@@ -47,7 +47,8 @@ const writeTurn = (userUuid, prompt, msgId, reply) => {
 
 const send = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 const state = (s) => { if (process.env.CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS) send({ type: 'system', subtype: 'session_state_changed', state: s, session_id: sessionId, uuid: randomUUID() }); };
-const models = [{ value: 'default', displayName: 'Default', description: 'Fake default' }, { value: 'fake-large', displayName: 'Fake Large', description: 'Fake' }];
+// ticket 202: the default row supports effort (low..max minus xhigh) and fast mode, as the SDK's ModelInfo says.
+const models = [{ value: 'default', displayName: 'Default', description: 'Fake default', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'max'], supportsFastMode: true }, { value: 'fake-large', displayName: 'Fake Large', description: 'Fake' }];
 // ticket 201: three scripted MCP servers; `mcp_status` / `mcp_reconnect` / `mcp_toggle` control requests change them (sdk.d.ts
 // SDKControlMcpStatusRequest / ReconnectRequest / ToggleRequest; the status answer is `{ mcpServers: McpServerStatus[] }`).
 const mcpServers = [
@@ -67,6 +68,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   if (m.type === 'control_request') {
     const sub = m.request?.subtype;
     log({ event: 'control', subtype: sub, model: m.request?.model, mode: m.request?.mode }); // ticket 166: what IDX asked for
+    if (sub === 'apply_flag_settings') { log({ event: 'apply_flag_settings', sessionId, settings: m.request.settings }); send({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: {} } }); return; }
     if (sub === 'mcp_status') { send({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { mcpServers } } }); return; }
     if (sub === 'mcp_reconnect' || sub === 'mcp_toggle') {
       const s = mcpServers.find((x) => x.name === m.request.serverName);
@@ -77,7 +79,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       return;
     }
     const response = sub === 'initialize'
-      ? { commands: [], agents: [], output_style: 'default', available_output_styles: ['default'], models, account: { email: 'fake@example.invalid', subscriptionType: 'max' } }
+      ? { commands: [], agents: [], output_style: 'default', available_output_styles: ['default', 'Explanatory'], models, account: { email: 'fake@example.invalid', subscriptionType: 'max' } }
       : {};
     send({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response } });
     return;

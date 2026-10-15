@@ -1,4 +1,4 @@
-import type { Activity, Message, ModelInfo, Permission, Profile, Project, Session, View as PoppedView } from '../host/rpc';
+import type { Activity, ChatOptions, Message, ModelInfo, Permission, Profile, Project, Session, View as PoppedView } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, PhoneState, TerminalLaunch } from '../host/rpc';
 import { LAYOUT } from '#config';
@@ -35,6 +35,8 @@ export interface TerminalTab {
 }
 export interface Draft {
   model: string | null; mode: PermissionMode; profileId: string | null;
+  /** ticket 202: effort / fast mode / output style the next new Claude chat starts with (the project's last choice). */
+  chatOptions?: ChatOptions | undefined;
   /** ticket 68: a metered account the user just confirmed with no project open yet (Home); sent with the quick chat. */
   consentFor?: string | null;
 }

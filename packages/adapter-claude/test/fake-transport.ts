@@ -148,6 +148,7 @@ export class FakeQuery implements QueryHandle {
   }
   reconnectMcpServer(name: string): Promise<void> { this.calls.push({ method: 'reconnectMcpServer', args: [name] }); return Promise.resolve(); }
   toggleMcpServer(name: string, enabled: boolean): Promise<void> { this.calls.push({ method: 'toggleMcpServer', args: [name, enabled] }); return Promise.resolve(); }
+  applyFlagSettings(...args: Parameters<QueryHandle['applyFlagSettings']>): Promise<void> { this.calls.push({ method: 'applyFlagSettings', args }); return Promise.resolve(); }
   stopTask(taskId: string): Promise<void> { this.calls.push({ method: 'stopTask', args: [taskId] }); return Promise.resolve(); }
   getContextUsage(...args: Parameters<QueryHandle['getContextUsage']>): ReturnType<QueryHandle['getContextUsage']> {
     this.calls.push({ method: 'getContextUsage', args });

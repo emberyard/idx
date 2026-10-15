@@ -286,6 +286,11 @@ export const SessionStatus = z.enum(['idle', 'working', 'needs_you', 'done', 'er
 export type SessionStatus = z.infer<typeof SessionStatus>;
 export const PermissionMode = z.enum(PERMISSION_MODE_IDS);
 export type PermissionMode = z.infer<typeof PermissionMode>;
+export const EffortId = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
+export type EffortId = z.infer<typeof EffortId>;
+/** ticket 202: a Claude chat's effort / fast mode / output style (absent = the CLI's own default). */
+export const ChatOptions = z.object({ effort: EffortId.optional(), fastMode: z.boolean().optional(), outputStyle: z.string().min(1).max(100).optional() });
+export type ChatOptions = z.infer<typeof ChatOptions>;
 export const Session = z.object({
   id: Id,
   projectId: ProjectId,
@@ -313,6 +318,8 @@ export const Session = z.object({
   archivedReason: ArchiveReason.optional(),
   /** IDX-63: per-chat phone access (Remote Control). Absent = follow Settings ▸ Chats default. */
   phoneAccess: z.boolean().optional(),
+  /** ticket 202 (Claude chats): effort / fast mode / output style, remembered per chat. */
+  chatOptions: ChatOptions.optional(),
   /** IDX-76: the first user message, whitespace-collapsed and cut to LISTS.previewChars (tells same-titled chats apart). */
   preview: z.string().optional(),
   /**
@@ -389,6 +396,10 @@ export const UsagePart = z.object({
   requestedModel: z.string().min(1).optional(),
   /** IDX-155: the account (profile id) the turn ran on, stamped by the host. Absent on older turns. */
   profileId: z.string().min(1).optional(),
+  /** ticket 202: effort / fast mode / output style the turn ran with (Claude), stamped by the host. */
+  effort: EffortId.optional(),
+  fastMode: z.boolean().optional(),
+  outputStyle: z.string().min(1).max(100).optional(),
 });
 export const FileChange = z.object({
   path: z.string().min(1),
@@ -754,6 +765,10 @@ export type McpServer = z.infer<typeof McpServer>;
 
 export const ModelInfo = z.object({
   value: z.string().min(1),
+  /** ticket 202: what the CLI says about the model (SDK ModelInfo.supportsEffort / supportedEffortLevels / supportsFastMode). */
+  supportsEffort: z.boolean().optional(),
+  effortLevels: z.array(EffortId).optional(),
+  supportsFastMode: z.boolean().optional(),
   displayName: z.string(),
   description: z.string().optional(),
   /** Canonical model id the alias resolves to, as reported by the CLI (never typed by IDX). */

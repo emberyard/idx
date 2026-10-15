@@ -2502,6 +2502,54 @@ export const CHAT_STOP = {
 } as const;
 
 /** Settings ▸ Connections (audit Later): words for the MCP statuses the Claude CLI reports; unknown ones show as-is. */
+/**
+ * ticket 202: effort, fast mode and output style of a Claude chat. Sources (sdk.d.ts 0.3.299, read 15 Oct 2026): `ModelInfo`
+ * carries `supportsEffort`, `supportedEffortLevels` ('low'|'medium'|'high'|'xhigh'|'max') and `supportsFastMode`; `Options.effort`
+ * sets the level at start; `Query.applyFlagSettings({ effortLevel, fastMode, outputStyle })` changes them mid-chat in the
+ * session-only flag layer (no settings file is written); `system/init` reports `output_style`, `fast_mode_state`
+ * (off|cooldown|on) and `fast_mode_disabled_reason`; `initializationResult().available_output_styles` lists the styles.
+ * Every control below is shown only where the CLI says the model supports it.
+ */
+export const CHAT_OPTIONS = {
+  effortLevels: [
+    { id: 'low', label: 'Low', help: 'Quickest. Fewest tokens.' },
+    { id: 'medium', label: 'Medium', help: 'A balance of speed and care.' },
+    { id: 'high', label: 'High', help: 'More careful thinking.' },
+    { id: 'xhigh', label: 'Extra high', help: 'Very careful. Uses noticeably more of your plan.' },
+    { id: 'max', label: 'Max', help: 'The most thinking. This chat only; uses the most of your plan.' },
+  ] as ReadonlyArray<{ id: 'low' | 'medium' | 'high' | 'xhigh' | 'max'; label: string; help: string }>,
+  /** localStorage: the effort / fast mode / output style last chosen per project (a per-viewer convenience). */
+  prefsStorageKey: 'idx.chatOptionsByProject',
+  effortDefault: 'Default',
+  effortDefaultHelp: "The model's own default for this account.",
+  effortTitle: 'Thinking effort',
+  fastTitle: 'Fast mode',
+  fastHelp: 'Faster replies from the same model, at a higher price per token.',
+  /** `fast_mode_disabled_reason` → one plain line. Unknown reasons use `fastUnavailable`. */
+  fastReasons: {
+    free: 'Fast mode is not part of a free plan.',
+    preference: 'Fast mode is switched off in your Claude settings.',
+    extra_usage_disabled: 'Fast mode needs extra usage, which is off for this account.',
+    network_error: "Fast mode couldn't be checked (no connection).",
+    not_first_party: 'Fast mode works only with Anthropic itself, not through Bedrock, Vertex or a gateway.',
+    disabled_by_env: 'Fast mode is switched off by an environment setting.',
+    model_not_allowed: 'This model has no fast mode.',
+    sdk_opt_in_required: 'Fast mode needs to be turned on for each chat.',
+    pending: 'Fast mode is still being checked.',
+  } as Readonly<Record<string, string>>,
+  fastUnavailable: "Fast mode isn't available right now.",
+  fastCooldown: 'Fast mode is paused for a while after a rate limit; replies run at normal speed.',
+  styleTitle: 'Output style',
+  styleDefault: 'default',
+  styleHelp: "How Claude words its answers. The styles come from your Claude Code setup.",
+  styleLabel: (id: string): string => (id === 'default' ? 'Default' : id),
+  /** Per-turn record: "High effort · Fast". */
+  turnEffort: (label: string): string => `${label} effort`,
+  turnFast: 'Fast',
+  turnStyle: (label: string): string => `${label} style`,
+  appliedToast: (what: string): string => `${what} applies from the next reply`,
+} as const;
+
 export const MCP = {
   statusLabels: { connected: 'Connected', failed: 'Failed', 'needs-auth': 'Needs sign-in', pending: 'Starting', disabled: 'Disabled' } as Readonly<Record<string, string>>,
   /** ticket 201: tool names kept per server for its row. */
@@ -3143,6 +3191,8 @@ export const ACCOUNTS = {
     metaFile: 'account-meta.json',
     /** Per-account model lists asked of the CLI are reused for this long. */
     modelsTtlMs: 6 * 60 * 60 * 1000,
+    /** ticket 202: a remembered list written before the model rows carried effort / fast-mode facts is refreshed once. */
+    modelsSchema: 2,
   },
   copy: {
     meteredBadge: 'Metered',

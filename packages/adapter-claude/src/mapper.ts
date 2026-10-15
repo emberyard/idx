@@ -96,6 +96,9 @@ export class TranscriptMapper {
         providerSessionId: msg.session_id, model: msg.model, permissionMode: msg.permissionMode,
         claudeCodeVersion: msg.claude_code_version, slashCommands: msg.slash_commands,
         terminalSlashCommands: msg.terminal_slash_commands ?? [], capabilities: msg.capabilities ?? [],
+        ...(typeof msg.output_style === 'string' ? { outputStyle: msg.output_style } : {}),
+        ...(msg.fast_mode_state ? { fastModeState: msg.fast_mode_state } : {}),
+        ...(msg.fast_mode_disabled_reason ? { fastModeDisabledReason: msg.fast_mode_disabled_reason } : {}),
       } }];
     }
     if (isCommandsChanged(msg)) return [{ kind: 'commands', commands: msg.commands }];

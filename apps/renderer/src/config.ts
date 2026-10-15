@@ -9,7 +9,7 @@ export {
 } from '@idx/protocol/config';
 export type { PermissionModeId } from '@idx/protocol/config';
 export type { TrustLevelId, PermissionDef, PermissionGroup, PermissionStatus } from '@idx/protocol/config';
-export { ELICITATION } from '@idx/protocol/config';
+export { ELICITATION, CHAT_OPTIONS } from '@idx/protocol/config';
 export type { AccountKindInfo, AccountKindId, AgentChoice, EarlyModel, AccountCapabilities, CapabilityCell, CapabilityId, CapabilityState, UsageStyle } from '@idx/protocol/config';
 export { DATA_REMOVAL, DOCK_MENU } from '@idx/protocol/config-desktop';
 export { SIDEBAR_NAV } from '@idx/protocol/config';

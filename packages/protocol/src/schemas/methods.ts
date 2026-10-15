@@ -3,7 +3,7 @@ import { OBSERVABILITY, PERMISSION_ANSWER, SEARCH } from '../config.js';
 import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
 import {
   RunningProcesses, ReleaseResult,
-  Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck,
+  Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck,
   Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
@@ -257,6 +257,8 @@ export const methods = {
       title: z.string().optional(),
       model: z.string().min(1).optional(),
       permissionMode: PermissionMode.optional(),
+      /** ticket 202: effort / fast mode / output style the chat starts with (Claude). */
+      chatOptions: ChatOptions.optional(),
       /** IDX-68: the user just confirmed this metered account for the project (recorded once). */
       meteredConsent: z.boolean().optional(),
       /** IDX-115: record the chat but start no CLI: it opens in a terminal tab (`claude --session-id`). */
@@ -267,7 +269,7 @@ export const methods = {
   /** IDX addition: a project-less chat = a fresh sandbox plus a Claude session in it, in one call. */
   'session.quickStart': {
     // IDX-61: `firstPrompt` names the quick chat's folder `<date>-<first words>-<id>` (the prompt itself is sent after).
-    params: z.object({ profileId: Id.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional(), firstPrompt: z.string().max(4000).optional(), meteredConsent: z.boolean().optional() }),
+    params: z.object({ profileId: Id.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional(), chatOptions: ChatOptions.optional(), firstPrompt: z.string().max(4000).optional(), meteredConsent: z.boolean().optional() }),
     result: z.object({ project: Project, session: Session }),
   },
   'session.resume': { params: ById, result: Session },
@@ -319,6 +321,16 @@ export const methods = {
       elicitation: ElicitationAnswer.optional(),
     }),
     result: Permission,
+  },
+  /** ticket 202: change a chat's effort / fast mode / output style; `null` goes back to the CLI default. Applied to the running CLI, kept on the chat. */
+  'session.setChatOptions': {
+    params: z.object({ id: Id, effort: EffortId.nullable().optional(), fastMode: z.boolean().nullable().optional(), outputStyle: z.string().min(1).max(100).nullable().optional() }),
+    result: Session,
+  },
+  /** ticket 202: what the chat's CLI reports: styles, fast-mode state and why not. Empty until the CLI has started. */
+  'session.chatOptionsInfo': {
+    params: ById,
+    result: z.object({ outputStyle: z.string().optional(), availableOutputStyles: z.array(z.string()), fastModeState: z.enum(['off', 'cooldown', 'on']).optional(), fastModeDisabledReason: z.string().optional() }),
   },
   'session.setModel': { params: z.object({ id: Id, model: z.string().min(1) }), result: Session },
   'session.setMode': { params: z.object({ id: Id, mode: PermissionMode }), result: Session },

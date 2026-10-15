@@ -76,6 +76,21 @@ describe('ClaudeDriver controls', () => {
     await driver.stop();
     expect(await driver.mcpServers()).toEqual(want);
   });
+  it('ticket 202: setChatOptions applies effort / fast mode / output style through applyFlagSettings (session only); the model list carries what the CLI said', async () => {
+    const t = new FakeTransport({ ...controls(), models: [{ value: 'm1', displayName: 'M1', description: '', supportsEffort: true, supportedEffortLevels: ['low', 'high'], supportsFastMode: true }, { value: 'm2', displayName: 'M2', description: '' }] });
+    const { driver } = makeDriver(t);
+    await expect(driver.setChatOptions({ effort: 'high' })).rejects.toThrow();
+    await driver.start(startOpts);
+    await driver.setChatOptions({ effort: 'high', fastMode: true });
+    await driver.setChatOptions({ effort: null, outputStyle: 'Explanatory' });
+    await driver.setChatOptions({});
+    expect(t.last.calls.filter((c) => c.method === 'applyFlagSettings').map((c) => c.args[0])).toEqual([{ effortLevel: 'high', fastMode: true }, { effortLevel: null, outputStyle: 'Explanatory' }]);
+    expect((await driver.chatOptionsInfo()).outputStyle).toBe('Explanatory');
+    const models = await driver.supportedModels();
+    expect(models[0]).toMatchObject({ supportsEffort: true, effortLevels: ['low', 'high'], supportsFastMode: true });
+    expect(models[1]).not.toHaveProperty('supportsEffort');
+    await driver.stop();
+  });
   it('ticket 201: reconnectMcpServer and toggleMcpServer reach the SDK query by name; nothing runs before the CLI does', async () => {
     const t = new FakeTransport(controls());
     const { driver } = makeDriver(t);

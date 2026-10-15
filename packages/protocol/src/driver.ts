@@ -27,7 +27,7 @@ export type Part =
   /** IDX-30: tokens, time and cost of the turn (see schemas UsagePart). */
   | { type: 'usage'; inputTokens: number; outputTokens: number; durationMs: number; costUsd: number; totalCostUsd: number; totalTokens: number;
       /** IDX-155: the model that answered (as the CLI reported it); the host stamps `profileId` and fills a missing model. */
-      model?: string; /** ticket 166: the chat's chip value when the turn started. */ requestedModel?: string; profileId?: string }
+      model?: string; /** ticket 166: the chat's chip value when the turn started. */ requestedModel?: string; profileId?: string; /** ticket 202 */ effort?: EffortId; fastMode?: boolean; outputStyle?: string }
   /** `diff` is set by the host once it holds before/after snapshots for this turn. */
   | { type: 'files_changed'; files: FileChange[]; diff?: boolean | undefined }
   /** IDX-63: "Updated from terminal" marker; `count` = messages the terminal added (see schemas SyncedPart). */
@@ -158,9 +158,28 @@ export interface InitInfo {
   slashCommands: string[];
   terminalSlashCommands: string[];
   capabilities: string[];
+  /** ticket 202 (Claude system/init): the output style and fast-mode state the CLI reports. */
+  outputStyle?: string | undefined;
+  fastModeState?: 'off' | 'cooldown' | 'on' | undefined;
+  fastModeDisabledReason?: string | undefined;
+}
+/** ticket 202: a chat's Claude-only knobs (SDK effort, fast mode, output style); absent = the CLI's own default. */
+export type EffortId = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+export interface ChatOptions { effort?: EffortId | undefined; fastMode?: boolean | undefined; outputStyle?: string | undefined }
+/** ticket 202: what the running CLI reports about those knobs (system/init + initializationResult). */
+export interface ChatOptionsInfo {
+  outputStyle?: string | undefined;
+  availableOutputStyles: string[];
+  fastModeState?: 'off' | 'cooldown' | 'on' | undefined;
+  fastModeDisabledReason?: string | undefined;
+  effort?: EffortId | null | undefined;
 }
 export interface ModelOption {
   value: string;
+  /** ticket 202 (SDK ModelInfo): the model takes an effort level / has a fast mode. Absent = not reported = not offered. */
+  supportsEffort?: boolean | undefined;
+  effortLevels?: EffortId[] | undefined;
+  supportsFastMode?: boolean | undefined;
   displayName: string;
   description: string;
   supportsAutoMode: boolean;
@@ -232,6 +251,8 @@ export interface StartOptions {
   envUnset?: readonly string[] | undefined;
   /** IDX-63: thinking display (`--thinking-display`); omitted = the CLI's own default (empty thinking blocks). */
   thinkingDisplay?: 'summarized' | 'omitted' | undefined;
+  /** ticket 202 (Claude): effort / fast mode / output style the chat starts with. */
+  chatOptions?: ChatOptions | undefined;
 }
 export interface ResumeOptions extends StartOptions {
   providerSessionId: string; fork?: boolean | undefined;
@@ -278,6 +299,10 @@ export interface ClaudeSessionDriver extends SessionDriver {
   supportedCommands(): Promise<CommandInfo[]>;
   /** MCP servers of the running CLI; [] until it has run. */
   mcpServers(): Promise<McpServerInfo[]>;
+  /** ticket 202: change effort / fast mode / output style of the running CLI (SDK applyFlagSettings: session only, no file written). `null` clears one back to the CLI default. */
+  setChatOptions(o: { effort?: EffortId | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<void>;
+  /** ticket 202: what the CLI reports about them; empty until it has started. */
+  chatOptionsInfo(): Promise<ChatOptionsInfo>;
   /** IDX-201: SDK `reconnectMcpServer(name)`; throws when the CLI could not reconnect it. */
   reconnectMcpServer(name: string): Promise<void>;
   /** IDX-201: SDK `toggleMcpServer(name, enabled)` (disable keeps the config, enable connects it). */

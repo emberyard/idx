@@ -25,6 +25,7 @@ import { Segmented } from '../ui/Segmented';
 import { useOpenInEntries } from '../lib/editor';
 import { Button, Dialog, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { McpServers } from '../settings/McpServers';
+import { useChatOptionEntries } from '../composer/ChatOptionsPickers';
 import { transcriptMarkdown } from './transcriptMarkdown';
 import { hasCost, latestUsage, useMetered } from './usage';
 import { formatTokens, formatUsd } from '../lib/format';
@@ -144,6 +145,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const stopChat = useStopChat(); // ticket 232
   const closingHelp = useClosingHelp();
   const live = useIdx((s) => (sessionId ? s.live[sessionId] === true : false));
+  const chatOptionEntries = useChatOptionEntries(live);
   const widthEntries = useChatWidthEntries(); // ticket 231
   const detail = useDetailLevelEntries(sessionId); // ticket 247
   const phone = useIdx((s) => (sessionId ? s.phone[sessionId] : undefined));
@@ -224,6 +226,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       ? { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, keys: keysFor('view.dockBack'), onSelect: () => void actions.dockBack() }
       : { kind: 'item', id: 'pop-out', label: 'Pop out to new window', icon: PictureInPicture2, keys: keysFor('view.popOut'),
         onSelect: () => void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId } }) },
+    // ticket 202: fast mode and output style (Claude chats whose CLI offers them; nothing otherwise).
+    ...chatOptionEntries,
     // ticket 201: MCP servers are a Claude Code feature, so Claude chats only; the list needs the chat to be running.
     ...(session.kind === 'claude' ? [{ kind: 'item', id: 'mcp', label: MCP.copy.menuEntry, icon: Plug, disabled: !live, description: live ? 'State, Reconnect, Turn on or off' : MCP.copy.needsRunning, onSelect: () => setMcpOpen(true) } satisfies MenuEntry] : []),
     // ticket 63: phone access is Claude Code Remote Control, so Claude chats only.

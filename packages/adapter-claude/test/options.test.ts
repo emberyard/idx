@@ -35,6 +35,15 @@ describe('buildQueryOptions', () => {
     expect(o.env?.API_KEY_21ST).toBe('k-123');
     expect(o.env?.PATH).toBe('/usr/bin');
   });
+  it('ticket 202: effort is the SDK option; fast mode and output style ride the inline flag settings; nothing is set unasked', () => {
+    const o = buildQueryOptions({ ...base, chatOptions: { effort: 'xhigh', fastMode: true, outputStyle: 'Explanatory' } });
+    expect(o.effort).toBe('xhigh');
+    expect(o.settings).toMatchObject({ fastMode: true, outputStyle: 'Explanatory' });
+    const plain = buildQueryOptions(base);
+    expect(plain.effort).toBeUndefined();
+    expect(plain.settings).not.toHaveProperty('fastMode');
+    expect(plain.settings).not.toHaveProperty('outputStyle');
+  });
   it('IDX-63: asks the CLI for thinking summaries only when told to', () => {
     expect(buildQueryOptions({ ...base, thinkingDisplay: 'summarized' }).extraArgs).toEqual({ 'replay-user-messages': null, 'thinking-display': 'summarized' });
     expect(buildQueryOptions(base).extraArgs).toEqual({ 'replay-user-messages': null });

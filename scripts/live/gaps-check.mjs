@@ -13,6 +13,9 @@
 //        Decline / Cancel say so; URL mode shows the full address and opens nothing until chosen (the open is recorded, never real).
 //   201: Settings ▸ Connections lists the chat's MCP servers with state, error text and tools; Reconnect turns a failed one connected,
 //        a server that stays down says why, Turn off / on switch it, and the chat menu opens the same list.
+//   202: the effort chip shows only for the model that supports it with the levels it lists; picking one is sent to the CLI as
+//        apply_flag_settings (session only), kept on the chat and remembered for the project; Fast mode and Output style are in the chat
+//        menu; a new chat starts the CLI with --effort; the finished turn's footer says the effort.
 // Exit 0 only when every check passes.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -163,6 +166,36 @@ try {
   check('201: the chat menu has "Tool servers (MCP)…"', await M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /Tool servers \(MCP\)/.test(e.innerText))`));
   await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Tool servers \(MCP\)/.test(e.innerText))?.click()`);
   check('201: it opens a dialog with the same list', await until('dialog list', () => M.eval(`!!document.querySelector('[role=dialog] [data-mcp-server=github]')`), 6000).catch(() => false));
+
+  // ---------- 202. Effort, fast mode, output style ----------
+  await sleep(800);
+  const c = await chat();
+  await openChat(c.id);
+  const effortChip = await until('effort chip', () => M.eval(`document.querySelector('[data-picker=effort]')?.getAttribute('aria-label') ?? null`), 15000).catch(() => null);
+  check('202: the effort chip shows for the model the CLI says supports it', effortChip === 'Thinking effort: Default', effortChip);
+  await M.eval(`document.querySelector('[data-picker=effort]').click()`);
+  await until('effort menu', () => M.eval(`!!document.querySelector('[role=menuitemcheckbox]')`), 4000);
+  const levels = await M.eval(`[...document.querySelectorAll('[role=menuitemcheckbox]')].map((e) => e.innerText.split('\\n')[0].trim())`);
+  check('202: it lists Default and only the levels the CLI listed (no Extra high)', JSON.stringify(levels) === JSON.stringify(['Default', 'Low', 'Medium', 'High', 'Max']), levels);
+  await M.eval(`[...document.querySelectorAll('[role=menuitemcheckbox]')].find((e) => /^High/.test(e.innerText.trim())).click()`);
+  const applied = await until('apply_flag_settings', () => clog().find((e) => e.event === 'apply_flag_settings' && e.settings?.effortLevel === 'high'), 8000).catch(() => null);
+  check('202: High went to the running CLI as apply_flag_settings effortLevel (session only)', !!applied, applied);
+  check('202: the chat keeps it and the chip says High', (await M.eval(`document.querySelector('[data-picker=effort]')?.getAttribute('aria-label')`)) === 'Thinking effort: High' && (await host.call('session.list', { projectId: project.id })).find((x) => x.id === c.id)?.chatOptions?.effort === 'high');
+  await M.eval(`[...document.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === 'Chat menu')?.click()`);
+  await until('chat menu 2', () => M.eval(`!!document.querySelector('[role=menuitemcheckbox], [role=menuitem]')`), 4000);
+  await sleep(500);
+  check('202: the chat menu has Fast mode and Output style', await M.eval(`[...document.querySelectorAll('[role=menuitemcheckbox]')].some((e) => /Fast mode/.test(e.innerText)) && [...document.querySelectorAll('[role=menuitem]')].some((e) => /Output style/.test(e.innerText))`));
+  await M.eval(`[...document.querySelectorAll('[role=menuitemcheckbox]')].find((e) => /Fast mode/.test(e.innerText)).click()`);
+  check('202: Fast mode on is sent to the CLI', !!(await until('fast', () => clog().find((e) => e.event === 'apply_flag_settings' && e.settings?.fastMode === true), 8000).catch(() => null)));
+  await send(c, 'hello with options');
+  await calm(c);
+  const foot = await until('footer', () => M.eval(`[...document.querySelectorAll('[data-testid=answer-usage]')].map((e) => e.title).join(' | ')`), 8000).catch(() => '');
+  check('202: the finished turn says High effort and Fast', /High effort/.test(foot) && /Fast/.test(foot), foot);
+  // a new chat starts the CLI with the project default
+  const d2 = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask', chatOptions: { effort: 'low' } });
+  await send(d2, 'x');
+  await calm(d2);
+  check('202: a chat created with an effort starts the CLI with --effort low', clog().some((e) => e.event === 'start' && Array.isArray(e.args) && e.args.includes('--effort') && e.args[e.args.indexOf('--effort') + 1] === 'low'), clog().filter((e) => e.event === 'start').map((e) => e.args).slice(-2));
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));
 } finally {
