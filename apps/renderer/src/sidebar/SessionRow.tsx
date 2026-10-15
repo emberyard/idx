@@ -139,7 +139,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect, reord
           {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
           <span className="ml-auto flex min-w-13 shrink-0 items-center justify-end gap-1 text-xs tabular-nums text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
-            {session.pinned ? <Pin aria-label="Pinned" className="size-icon-status" /> : null}
+            {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
             {formatAge(now - session.lastEventAt)}
           </span>
         </span>
