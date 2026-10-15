@@ -58,6 +58,28 @@ describe('ticket 234: schema to fields (MCP elicitation subset)', () => {
   });
 });
 
+describe('ticket 234: nothing answers by default', () => {
+  it('a secret-looking field never starts filled from a schema default, and the form starts on a field, not on Submit', () => {
+    const sch = { properties: { password: { type: 'string', default: 'hunter2' }, name: { type: 'string', default: 'Rahul' } } };
+    const { fields } = parseSchema({ requestedSchema: sch });
+    expect(initialValues(fields)).toEqual({ password: undefined, name: 'Rahul' });
+    renderWithIdx(<PermissionCard permission={formPerm({ elicitation: { serverName: 'x', message: 'm', mode: 'form', requestedSchema: sch } })} active />);
+    expect(document.activeElement?.tagName).toBe('INPUT');
+    expect(document.activeElement).not.toHaveValue('hunter2');
+  });
+  it('with no fields, and in URL mode, focus rests on the card: Enter answers nothing', async () => {
+    const none = renderWithIdx(<PermissionCard permission={formPerm({ elicitation: { serverName: 'x', message: 'm', mode: 'form', requestedSchema: { properties: {} } } })} active />);
+    expect(document.activeElement).toHaveAttribute('data-permission-card');
+    await none.user.keyboard('{Enter}');
+    expect(none.client.calls.filter((c) => c.method === 'session.answerPermission')).toEqual([]);
+    none.unmount();
+    const u = makePermission({ id: 'u9', sessionId: 's1', tool: ELICITATION.tool, input: {}, elicitation: { serverName: 'x', message: 'm', mode: 'url', url: 'https://example.com/a' } });
+    const url = renderWithIdx(<PermissionCard permission={u} active />);
+    await url.user.keyboard('{Enter}');
+    expect(url.client.calls.filter((c) => c.method === 'session.answerPermission')).toEqual([]);
+  });
+});
+
 describe('ticket 234: the elicitation card', () => {
   it('shows who asks and why, validates before sending, and Submit sends accept with the typed fields', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={formPerm()} active />);

@@ -46,7 +46,8 @@ function FormCard({ permission, active, enter }: { permission: Permission; activ
   const errors = Object.fromEntries(fields.map((f) => [f.name, fieldError(f, values[f.name])]));
   const valid = fields.every((f) => errors[f.name] === undefined);
   useEffect(() => {
-    if (active) root.current?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea, button')?.focus({ focusVisible: false });
+    // Focus the first FIELD, never a button: with no fields the card itself takes focus, so a stray Enter cannot Submit.
+    if (active) (root.current?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea') ?? root.current?.closest<HTMLElement>('[data-permission-card]'))?.focus({ focusVisible: false });
   }, [active, permission.id]);
   const set = (name: string, v: FieldValue) => setValues((s) => ({ ...s, [name]: v }));
   const submit = (e?: FormEvent) => {
@@ -147,7 +148,8 @@ function UrlCard({ permission, active, enter }: { permission: Permission; active
   const reply = useReply(permission);
   const u = urlParts(req.url);
   const open = useRef<HTMLButtonElement>(null);
-  useEffect(() => { if (active) open.current?.focus({ focusVisible: false }); }, [active, permission.id]);
+  // The card takes focus, not "Open": opening a page needs a deliberate press on the button.
+  useEffect(() => { if (active) open.current?.closest<HTMLElement>('[data-permission-card]')?.focus({ focusVisible: false }); }, [active, permission.id]);
   const go = () => {
     if (!u.ok) return;
     void preload().openExternal(u.url);

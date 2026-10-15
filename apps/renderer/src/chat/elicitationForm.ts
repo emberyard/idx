@@ -79,7 +79,8 @@ export function parseSchema(req: Pick<ElicitationRequest, 'requestedSchema' | 'p
   return { fields: fields.slice(0, ELICITATION.maxFields), total: fields.length };
 }
 
-export const initialValues = (fields: readonly Field[]): FormValues => Object.fromEntries(fields.map((f) => [f.name, f.initial]));
+/** Schema defaults pre-fill the form (the spec asks for it), except a secret-looking field: it always starts empty. */
+export const initialValues = (fields: readonly Field[]): FormValues => Object.fromEntries(fields.map((f) => [f.name, f.secret ? undefined : f.initial]));
 
 /** The first problem with one field's value, in plain words; undefined when it is fine. */
 export function fieldError(f: Field, v: FieldValue): string | undefined {
