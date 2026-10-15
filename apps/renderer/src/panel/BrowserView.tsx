@@ -170,7 +170,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
           <IconButton label="New tab" size="xs" variant="ghost-muted" onClick={() => api.newTab(projectId)}><Plus /></IconButton>
         </div>
       )}
-      <form className="flex items-center gap-1 p-2" onSubmit={(e) => { e.preventDefault(); if (address.trim()) open(address); }}>
+      <form className="flex flex-wrap items-center gap-1 p-2" onSubmit={(e) => { e.preventDefault(); if (address.trim()) open(address); }}>
         <Tooltip label="Back" keys={keysFor('browser.back')}>
           <IconButton label="Back" size="sm" variant="ghost-muted" disabled={!active?.canGoBack} onClick={() => active && api.backTab(active.id)}><ArrowLeft /></IconButton>
         </Tooltip>
@@ -183,7 +183,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
             <RotateCw className={cn(active?.isLoading && 'animate-pulse-status')} />
           </IconButton>
         </Tooltip>
-        <Input ref={addressRef} aria-label="Address" className="min-w-0" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Search or enter address"
+        <Input ref={addressRef} aria-label="Address" className="w-auto min-w-24 flex-1 basis-40" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Search or enter address"
           onFocus={(e) => e.currentTarget.select()} onContextMenu={(e) => { if (page) { e.preventDefault(); setAddressMenu(true); } }} />
         {addressMenu ? <DropdownMenu label="Address" entries={addressEntries} anchorRef={addressRef} open={addressMenu} onOpenChange={setAddressMenu} /> : null}
         <Tooltip label={OPEN_LINKS.copy.panelOpenButton}>
