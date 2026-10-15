@@ -11,8 +11,8 @@ export type { PermissionModeId } from '@idx/protocol/config';
 export type { TrustLevelId, PermissionDef, PermissionGroup, PermissionStatus } from '@idx/protocol/config';
 export type { AccountKindInfo, AccountKindId, AgentChoice, EarlyModel, AccountCapabilities, CapabilityCell, CapabilityId, CapabilityState, UsageStyle } from '@idx/protocol/config';
 export { DATA_REMOVAL, DOCK_MENU } from '@idx/protocol/config-desktop';
-export { OBSERVABILITY, DISPLAY, DISPLAY_SIZE_IDS, CHAT_WIDTH, CHAT_WIDTH_IDS, FOLDS } from '@idx/protocol/config';
-export type { DisplaySizeId, ChatWidthId } from '@idx/protocol/config';
+export { OBSERVABILITY, DISPLAY, DISPLAY_SIZE_IDS, CHAT_WIDTH, CHAT_WIDTH_IDS, FOLDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS } from '@idx/protocol/config';
+export type { DisplaySizeId, ChatWidthId, DetailLevelId } from '@idx/protocol/config';
 export type { TimingName } from '@idx/protocol/config';
 export type { PhoneAccessDefault, ShortcutGuideGroup, ShortcutId, ShortcutInfo, ShortcutScope, EditorChoice, EditorId, GeminiSignIn, OpenInTarget } from '@idx/protocol/config';
 

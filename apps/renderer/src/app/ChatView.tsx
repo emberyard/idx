@@ -7,6 +7,8 @@ import { LimitBanner } from '../chat/ChatStatus';
 import { lastAnswerMarkdown, transcriptMarkdown } from '../chat/transcriptMarkdown';
 import { useShortcuts } from '../keys/shortcuts';
 import { cycleChatWidth } from '../lib/readingWidth';
+import { cycleChatDetailLevel, setAllFolds } from '../chat/detailLevel';
+import { buildTimeline } from '../chat/timeline';
 import { copyText } from '../lib/clipboard';
 import { useSessionActions } from '../store/sessionActions';
 import { Transcript } from '../chat/Transcript';
@@ -74,6 +76,10 @@ export function ChatView() {
     'transcript.jumpLatest': () => follow.jump(),
     // ticket 231: ⌃⌘W steps the chat width for this project (the width button's menu picks one).
     'chat.width': () => { cycleChatWidth(projectId); },
+    // ticket 247: Detail level (⌥⌘L) and Expand / Collapse all steps (⌥⌘E, ⇧⌥⌘E) for this chat.
+    'detail.cycle': () => { if (sessionId) cycleChatDetailLevel(sessionId); },
+    'folds.expandAll': () => { if (sessionId) setAllFolds(sessionId, buildTimeline(messages, working), true); },
+    'folds.collapseAll': () => { if (sessionId) setAllFolds(sessionId, buildTimeline(messages, working), false); },
     // ⌘F again while open re-focuses the field (the bar remounts on the nonce).
     'transcript.find': () => { if (sessionId && !empty) setFind((n) => n + 1); },
   }, focused);

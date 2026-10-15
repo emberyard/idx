@@ -1,4 +1,4 @@
-import { FOLDS, LIFECYCLE } from '#config';
+import { DETAIL_LEVEL_IDS, type DetailLevelId, FOLDS, LIFECYCLE } from '#config';
 import { useSyncExternalStore } from 'react';
 
 /**
@@ -10,7 +10,7 @@ import { useSyncExternalStore } from 'react';
  * Fold ids are the ids that already exist (work-<first message id>, the tool_use id, a notice's message id, a file path), so
  * they survive resume and reload and are shared with the detail panel design (item ids are the same tool_use ids).
  */
-export interface ScopeFolds { open: Readonly<Record<string, boolean>> }
+export interface ScopeFolds { open: Readonly<Record<string, boolean>>; /** ticket 247: this chat's own Detail level (absent = the Settings default). */ level?: DetailLevelId }
 const EMPTY: ScopeFolds = Object.freeze({ open: Object.freeze({}) });
 
 interface Entry { v: ScopeFolds; at: number }
@@ -32,7 +32,8 @@ function parse(raw: string | null): ScopeFolds | null {
     if (e.v && typeof e.v === 'object' && e.v.open && typeof e.v.open === 'object') {
       for (const [k, x] of Object.entries(e.v.open)) if (typeof x === 'boolean') open[k] = x;
     }
-    return { open };
+    const level = (DETAIL_LEVEL_IDS as readonly unknown[]).includes((e.v as ScopeFolds | undefined)?.level) ? (e.v as ScopeFolds).level : undefined;
+    return level ? { open, level } : { open };
   } catch {
     return null;
   }
@@ -55,7 +56,7 @@ function writeNow(scope: string): void {
     const s = storage();
     if (!s) return;
     const v = cache.get(scope) ?? EMPTY;
-    if (Object.keys(v.open).length === 0) s.removeItem(FOLDS.keyPrefix + scope);
+    if (Object.keys(v.open).length === 0 && !v.level) s.removeItem(FOLDS.keyPrefix + scope);
     else s.setItem(FOLDS.keyPrefix + scope, JSON.stringify({ v, at: Date.now() } satisfies Entry));
   } catch {
     // Full or blocked storage: the folds still hold for this run.
@@ -86,7 +87,7 @@ export const foldMemory = {
     const cur = load(scope);
     if (cur.open[id] === open) return;
     const { [id]: _drop, ...rest } = cur.open;
-    commit(scope, { open: capped({ ...rest, [id]: open }) });
+    commit(scope, { ...cur, open: capped({ ...rest, [id]: open }) });
   },
   /** Many at once (Expand all / Collapse all / a Detail level change). */
   setMany(scope: string, ids: readonly string[], open: boolean): void {
@@ -94,22 +95,32 @@ export const foldMemory = {
     if (ids.every((id) => cur.open[id] === open)) return;
     const next = { ...cur.open };
     for (const id of ids) { delete next[id]; next[id] = open; }
-    commit(scope, { open: capped(next) });
+    commit(scope, { ...cur, open: capped(next) });
   },
   /** Forget the user's own state (the defaults apply again). Returns what was there, for Undo. */
   clear(scope: string, ids?: readonly string[]): Readonly<Record<string, boolean>> {
     const cur = load(scope);
     if (Object.keys(cur.open).length === 0) return cur.open;
-    if (!ids) commit(scope, EMPTY);
+    if (!ids) commit(scope, cur.level ? { open: EMPTY.open, level: cur.level } : EMPTY);
     else {
       const next = { ...cur.open };
       for (const id of ids) delete next[id];
-      commit(scope, { open: next });
+      commit(scope, { ...cur, open: next });
     }
     return cur.open;
   },
   /** Put back a snapshot taken by `all` / `clear`. */
-  restore(scope: string, open: Readonly<Record<string, boolean>>): void { commit(scope, { open: capped({ ...open }) }); },
+  restore(scope: string, open: Readonly<Record<string, boolean>>): void { commit(scope, { ...load(scope), open: capped({ ...open }) }); },
+  /** This chat's own Detail level, or undefined (the Settings default applies). */
+  level(scope: string): DetailLevelId | undefined { return load(scope).level; },
+  /** A level change resets the chat's own clicks (the level is the baseline). Returns the previous state for Undo. */
+  setLevel(scope: string, level: DetailLevelId | null): ScopeFolds {
+    const prev = load(scope);
+    commit(scope, level ? { open: EMPTY.open, level } : EMPTY);
+    return prev;
+  },
+  /** Put back a whole state taken by `setLevel`. */
+  restoreAll(scope: string, state: ScopeFolds): void { commit(scope, { open: capped({ ...state.open }), ...(state.level ? { level: state.level } : {}) }); },
   subscribe(scope: string, fn: () => void): () => void {
     let set = listeners.get(scope);
     if (!set) { set = new Set(); listeners.set(scope, set); }
@@ -159,6 +170,14 @@ export function useFoldMemory(scope: string | null, id: string): boolean | undef
   return useSyncExternalStore(
     (fn) => (scope ? foldMemory.subscribe(scope, fn) : () => {}),
     () => (scope ? foldMemory.get(scope, id) : undefined),
+  );
+}
+
+/** This chat's own Detail level (undefined = the Settings default). Re-renders only when it changes. */
+export function useFoldLevel(scope: string | null): DetailLevelId | undefined {
+  return useSyncExternalStore(
+    (fn) => (scope ? foldMemory.subscribe(scope, fn) : () => {}),
+    () => (scope ? foldMemory.level(scope) : undefined),
   );
 }
 

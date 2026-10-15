@@ -1796,6 +1796,11 @@ export const SHORTCUTS = [
   { id: 'turn.stopAsk', keys: ['esc'], label: 'Ask to stop the running turn (↵ stops, Esc keeps going)', scope: 'app' },
   // IDX-231: steps the chat width (Auto, Narrow, Medium, Wide, Full) for the project in front. ⌃⌘W is free in the app and in macOS; ⌘W closes, so the extra ⌃ keeps the two apart.
   { id: 'chat.width', keys: ['ctrl+mod+w'], label: 'Chat width: next size', scope: 'app', menu: 'chat', menuLabel: 'Chat Width: Next Size', command: 'next-chat-width' },
+  // IDX-247: folds. ⌥⌘E, ⌥⌘⇧E and ⌥⌘L are free in the app and in macOS (checked with shortcutCollisions). The design proposed ⌥⌘C for Collapse all,
+  // but ⌥⌘C is New chat in a new column (IDX-217), so Collapse all is ⇧⌥⌘E, next to Expand all.
+  { id: 'folds.expandAll', keys: ['mod+alt+e'], label: 'Expand all steps in this chat', scope: 'app', menu: 'chat', menuLabel: 'Expand All Steps', command: 'expand-all-steps' },
+  { id: 'folds.collapseAll', keys: ['mod+alt+shift+e'], label: 'Collapse all steps in this chat', scope: 'app', menu: 'chat', menuLabel: 'Collapse All Steps', command: 'collapse-all-steps' },
+  { id: 'detail.cycle', keys: ['mod+alt+l'], label: 'Detail level: next', scope: 'app', menu: 'chat', menuLabel: 'Detail Level: Next', command: 'next-detail-level' },
   { id: 'composer.focus', keys: ['mod+l'], label: 'Focus the message box', scope: 'app', menu: 'chat', menuLabel: 'Focus Message Box', command: 'focus-composer' },
   // Session and transcript actions (IDX-22). Bound where the chat lives; ⌘⇧C is the audit's "copy last answer".
   { id: 'session.rename', keys: ['mod+shift+e'], label: 'Rename the chat', scope: 'app', menu: 'chat', menuLabel: 'Rename Chat…', command: 'rename-session' },
@@ -1904,7 +1909,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
   'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
-  'composer.focus': G('chat'), 'chat.width': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
+  'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'),
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
   'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
@@ -3570,6 +3575,43 @@ export const FOLDS = {
     showFewer: 'Show fewer',
     /** A closed Thinking row says how long the thought is (never a bare "Thinking"). */
     notes: (n: number) => `${n} ${n === 1 ? 'note' : 'notes'}`,
+  },
+} as const;
+
+export const DETAIL_LEVEL_IDS = ['summary', 'normal', 'everything'] as const;
+export type DetailLevelId = (typeof DETAIL_LEVEL_IDS)[number];
+/**
+ * IDX-247 Detail level (design: Confluence "Folds and detail level", 3.2): one control sets the defaults of work blocks, thinking and
+ * tool steps together. The level is the baseline; the user's own clicks are exceptions on top (changing the level clears that chat's
+ * clicks, with one toast and Undo). Failed steps stay open at every level (nothing important hides).
+ */
+export const DETAIL_LEVEL = {
+  default: 'normal' as DetailLevelId,
+  /** The order the shortcut cycles through. */
+  cycle: DETAIL_LEVEL_IDS as readonly DetailLevelId[],
+  labels: { summary: 'Summary', normal: 'Normal', everything: 'Everything' } as Readonly<Record<DetailLevelId, string>>,
+  hints: {
+    summary: 'Closed rows that say what is inside; thinking stays out of the way',
+    normal: 'Closed rows; failed steps and edits open',
+    everything: 'Every step open (long output stays a preview)',
+  } as Readonly<Record<DetailLevelId, string>>,
+  /** Expand all / Collapse all are offered when a chat has at least this many folds. */
+  minFolds: 4,
+  copy: {
+    section: 'Detail level',
+    settingsHint: 'How much of Claude\'s work shows in a chat. Summary and Normal keep steps closed (each closed row says what is inside, and a failed step always shows); Everything opens every step. A chat can have its own (the chat menu).',
+    menu: 'Detail level',
+    useDefault: 'Use the Settings default',
+    command: 'Detail level: next',
+    commandSet: (label: string) => `Detail level: ${label}`,
+    expandAll: 'Expand all steps',
+    collapseAll: 'Collapse all steps',
+    scopeChat: 'this chat',
+    scopeDefault: 'from Settings',
+    toast: (label: string) => `Detail level: ${label} (this chat)`,
+    toastDefault: (label: string) => `Detail level: ${label} (the Settings default)`,
+    resetNote: 'Steps you opened or closed by hand were reset',
+    undo: 'Undo',
   },
 } as const;
 

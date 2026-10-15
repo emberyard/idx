@@ -28,6 +28,9 @@ describe('workCounts: what a closed work row says is inside', () => {
     expect(workCounts([run('pnpm test', true), run('pnpm build', false)], false)).toMatchObject({ failed: 1, fixed: 0 });
     expect(workCounts([run('pnpm test', true), run('pnpm test', false), run('pnpm lint', true)], false)).toMatchObject({ failed: 1, fixed: 1 });
   });
+  it('a step the user stopped is not a failure', () => {
+    expect(isFailedCall({ id: 't', name: 'Bash', input: {}, output: '[Request interrupted by user for tool use]', isError: true }, false)).toBe(false);
+  });
   it('an empty list says nothing', () => {
     expect(workCounts([], false)).toEqual({ steps: 0, failed: 0, fixed: 0, files: 0 });
   });

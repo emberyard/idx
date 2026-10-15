@@ -1,8 +1,8 @@
-import { CHAT_STOP, keysFor, LAYOUT } from '#config';
+import { CHAT_STOP, DETAIL_LEVEL, keysFor, LAYOUT } from '#config';
 import { useClosingHelp, useStopChat } from './stopChat';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, ChevronDown, Copy, Ellipsis, GitFork, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, PowerOff, Smartphone, ShieldAlert, SquareTerminal, X } from 'lucide-react';
+import { Archive, ArrowDownToLine, ChevronDown, ChevronsDownUp, Copy, Ellipsis, GitFork, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, PowerOff, Smartphone, ShieldAlert, SquareTerminal, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
@@ -62,6 +62,7 @@ function PhoneConnect({ onConnect, className, iconOnly = false, disabledReason }
 import { ContextMeter, RunningTray } from './ChatStatus';
 import { NeedsYouSheet } from '../app/ApprovalsRail';
 import { ChatWidthButton, useChatWidthEntries } from './ChatWidthMenu';
+import { useDetailLevelEntries } from './DetailLevelMenu';
 
 const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -139,6 +140,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const closingHelp = useClosingHelp();
   const live = useIdx((s) => (sessionId ? s.live[sessionId] === true : false));
   const widthEntries = useChatWidthEntries(); // ticket 231
+  const detail = useDetailLevelEntries(sessionId); // ticket 247
   const phone = useIdx((s) => (sessionId ? s.phone[sessionId] : undefined));
   // ticket 278: phone access needs a subscription login; on an account without one it is greyed with the reason (never hidden).
   const phoneCap = useAccountCapabilities(useIdx((s) => (sessionId ? s.sessions[sessionId]?.profileId : undefined))).view('phoneAccess');
@@ -202,6 +204,9 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
     { kind: 'item', id: 'copy', label: 'Copy transcript (Markdown)', icon: Copy, keys: keysFor('session.copyTranscript'), onSelect: copyTranscript },
     // ticket 231: the same choices as the width button next to this menu.
     { kind: 'item', id: 'chat-width', label: 'Chat width', icon: MoveHorizontal, keys: keysFor('chat.width'), submenu: widthEntries, onSelect: () => undefined },
+    // ticket 247: how much of Claude's work shows (this chat); Expand all / Collapse all once there are folds to act on.
+    { kind: 'item', id: 'detail-level', label: DETAIL_LEVEL.copy.menu, icon: ChevronsDownUp, keys: keysFor('detail.cycle'), submenu: detail.level, onSelect: () => undefined },
+    ...detail.all,
     // ticket 7: pop the chat out into its own window (composer and approvals go with it), or, there, dock it back.
     inViewWindow
       ? { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, keys: keysFor('view.dockBack'), onSelect: () => void actions.dockBack() }
