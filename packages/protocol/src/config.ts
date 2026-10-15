@@ -1343,6 +1343,17 @@ export const ABOUT = {
 } as const;
 
 /**
+ * IDX-233: the vendor CLI versions IDX was last checked against, in one place for `pnpm check:harness-versions` (scripts/
+ * check-harness-versions.mjs reads these lines with a regex, so keep the `claudeCode`/`agy` literals on one line each).
+ * Gemini's range is `GEMINI_CLI.verified`; the Agent SDK pin is `packages/adapter-claude/package.json`. Informational only:
+ * nothing is blocked by a newer CLI. Bump a value only after the gate and the live harnesses pass on that release.
+ */
+export const HARNESS_VERIFIED = {
+  claudeCode: { min: '2.1.283', max: '2.1.296' },
+  agy: '1.3.3',
+} as const;
+
+/**
  * IDX-70 — Antigravity CLI (`agy`) in the chat view: the terms gate, re-verified live on 2026-10-13.
  *
  * - FAQ (https://antigravity.google/docs/faq/), "Can I use Antigravity CLI headless mode in third-party coding agents
