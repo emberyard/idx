@@ -178,7 +178,7 @@ try {
 
   // 10. safety: only http(s) leaves
   const n10 = (await ext()).length;
-  const r = await M.eval(`Promise.all(['file:///etc/hosts', 'javascript:alert(1)', 'vscode://open', 'ftp://example.com/x'].map((u) => window.idx.openExternal(u).then((v) => v, (e) => String(e))))`);
+  const r = await M.eval(`Promise.all(['file:///etc/hosts', 'javascript:alert(1)', 'vscode://open', 'ftp://example.com/x'].map((u) => window.idx.shell.openExternal(u).then((v) => v, (e) => String(e))))`);
   await sleep(300);
   check('10 file:, javascript:, custom and ftp: addresses never reach openExternal', (await ext()).length === n10, { results: r });
 
