@@ -1,4 +1,4 @@
-import { FOLDS, PERMISSION_ANSWER, QUIET_WORK, RENDERER } from '#config';
+import { FOLDS, HOOK_BLOCK, PERMISSION_ANSWER, QUIET_WORK, RENDERER } from '#config';
 import { Code } from 'lucide-react';
 import { createContext, useContext, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -18,6 +18,7 @@ import {
 } from './toolSteps';
 import { plural } from '../lib/format';
 import { useFoldDefault } from './detailLevel';
+import { isHookDenied, parseHookDenial } from './hookBlock';
 
 /*
  * ticket 64 (parity gap 8): one readable step per tool call, Claude Desktop style. A one-line header (icon, tool, what it
@@ -174,6 +175,16 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
   // ticket 222: a call that never ran (the CLI's tool_use_error): the tool's own words, calm, not an error of the chat.
   const unrun = err && output !== null ? toolUseError(output) : null;
   if (unrun !== null) return <OutputBlock text={unrun} label={QUIET_WORK.toolFailedDetailLabel} />;
+  // ticket 313: the user's own hook said no: who, in plain words, and the hook's message.
+  const hook = err && isHookDenied(call) ? parseHookDenial(output) : null;
+  if (hook) {
+    return (
+      <div data-hook-blocked className="flex flex-col gap-1">
+        <p className="text-xs text-muted-foreground">{HOOK_BLOCK.copy.source(hook.event, hook.tool ?? name, hook.file)}</p>
+        {hook.message ? <OutputBlock text={hook.message} label={HOOK_BLOCK.copy.messageLabel} /> : null}
+      </div>
+    );
+  }
   const result = denied !== null
     ? <p data-denied className="text-xs text-error-foreground">{denied ? `You denied this: ${denied}` : 'You denied this.'}</p>
     : output !== null && output.trim() !== '' ? <OutputBlock text={output} error={err} label={err ? 'Error' : 'Result'} /> : null;
@@ -251,9 +262,11 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const status = stepStatus(call, live);
   // ticket 222: a call that never ran is a quiet "Tool call failed, retried" row, closed until clicked.
   const unrun = status === 'error' && toolUseError(call.output) !== null;
+  // ticket 313: a call the user's own hook refused is "blocked", a calm word, not a failure.
+  const blocked = status === 'error' && isHookDenied(call);
   // The default follows the live status (a step that fails while streaming opens itself); the user's click wins from then on and is
   // remembered per chat under the tool_use id (the same id the detail panel uses).
-  const fold = useFold(call.id, useFoldDefault('tool', { failed: status === 'error' && !unrun, edit: EDIT_TOOLS.includes(call.name) }));
+  const fold = useFold(call.id, useFoldDefault('tool', { failed: status === 'error' && !unrun && !blocked, edit: EDIT_TOOLS.includes(call.name) }));
   const open = fold.open;
   const rel = useRel();
   const Icon = toolIcon(call.name);
@@ -261,12 +274,12 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const mcp = mcpName(call.name);
   const filePath = FILE_TOOLS.includes(call.name) ? str(call.input, 'file_path') ?? str(call.input, 'notebook_path') : null;
   return (
-    <div data-tool-step={call.name} data-status={unrun ? 'retried' : status} className="min-w-0">
+    <div data-tool-step={call.name} data-status={unrun ? 'retried' : blocked ? 'blocked' : status} className="min-w-0">
       <div className="flex min-w-0 items-center gap-1">
         <button {...fold.buttonProps}
           className={cn(FOLD_HEADER, 'group/step w-auto flex-1 gap-2 py-1 hover:text-foreground', SOFT)}>
           <FoldChevron open={open} />
-          <Icon aria-hidden className={cn('size-icon shrink-0', status === 'error' && !unrun ? 'text-error-foreground' : 'text-muted-foreground')} />
+          <Icon aria-hidden className={cn('size-icon shrink-0', status === 'error' && !unrun && !blocked ? 'text-error-foreground' : 'text-muted-foreground')} />
           <span className="shrink-0 font-medium">{toolTitle(call.name, call.input)}</span>
           {mcp ? <span className="shrink-0 rounded-sm bg-muted px-1 text-xs text-muted-foreground">MCP</span> : null}
           <span data-tool-summary className={cn('min-w-0 truncate text-muted-foreground', !unrun && (call.name === 'Bash' || filePath) && 'font-mono text-code-inline')}>
@@ -274,7 +287,8 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
           </span>
           <span className="flex-1" />
           <StepFact call={call} />
-          {status === 'error' && !unrun ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}
+          {status === 'error' && !unrun && !blocked ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}
+          {blocked ? <span data-blocked className="shrink-0 text-xs text-muted-foreground">{HOOK_BLOCK.copy.blocked.toLowerCase()}</span> : null}
           {status === 'running' ? (
             <span data-running className="flex shrink-0 items-center"><StatusGlyph kind="working" label="Running" /></span>
           ) : null}

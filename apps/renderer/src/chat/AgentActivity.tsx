@@ -1,6 +1,6 @@
-import { AGENT_ACTIVITY, QUIET_WORK, RENDERER, REWIND } from '#config';
-import { Bot, CircleAlert, CircleCheck, CircleStop, Gauge, Info, type LucideIcon, Minimize2, RotateCw, Rewind, Square, Webhook } from 'lucide-react';
-import { memo } from 'react';
+import { AGENT_ACTIVITY, HOOK_BLOCK, QUIET_WORK, RENDERER, REWIND } from '#config';
+import { Bot, Check, CircleAlert, CircleCheck, CircleStop, Gauge, Info, type LucideIcon, Minimize2, RotateCw, Rewind, Square, Webhook, Copy } from 'lucide-react';
+import { memo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { formatDuration, formatTokens, plural } from '../lib/format';
 import { useNow } from '../lib/useNow';
@@ -9,11 +9,14 @@ import { Button, Fold, FOLD_HEADER, FoldChevron, StatusGlyph, type GlyphKind, us
 import type { NoticePart, TaskPart, TimelineItem } from './timeline';
 import { Entry } from './WorkRow';
 import { useFoldDefault } from './detailLevel';
+import { blockOfNotice, isHookBlockNotice, parseHookDenial, type HookBlock } from './hookBlock';
 
 type AgentItem = Extract<TimelineItem, { kind: 'agent' }>;
 
 /** ticket 62: working / done / failed / stopped, from the task (or, before the CLI reports one, from the tool call). */
-export function taskState(task: TaskPart | null, live: boolean, isError = false): { glyph: GlyphKind; label: string } {
+export function taskState(task: TaskPart | null, live: boolean, isError = false, blocked = false): { glyph: GlyphKind; label: string } {
+  // ticket 313: a hook of the user's refused the call: "Blocked", a calm grey dot, not a failure.
+  if (blocked && !live) return { glyph: 'idle', label: HOOK_BLOCK.copy.blocked };
   const status = task?.status ?? (live ? 'running' : isError ? 'failed' : 'completed');
   switch (status) {
     case 'running': return { glyph: 'working', label: 'Working' };
@@ -48,7 +51,9 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
   const { task, call } = item;
   const type = task?.subagentType ?? field(call.input, 'subagent_type') ?? 'Subagent';
   const description = task?.description || field(call.input, 'description') || '';
-  const state = taskState(task, item.live, call.isError);
+  // ticket 313: the sub-agent never started because a hook said no: Blocked, with the hook named in plain words.
+  const denial = call.isError ? parseHookDenial(call.output) ?? parseHookDenial(task?.error) : null;
+  const state = taskState(task, item.live, call.isError, denial !== null);
   const running = state.glyph === 'working';
   const stats = [
     task ? <Elapsed key="t" task={task} /> : null,
@@ -79,6 +84,7 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
         ) : null}
       </div>
       {/* ticket 248: a failed subagent says so on its closed header, not only inside. */}
+      {denial && !open ? <p data-testid="subagent-blocked" className="truncate px-2 pb-1.5 pl-8 text-xs text-muted-foreground">{HOOK_BLOCK.copy.source(denial.event, denial.tool ?? 'Agent', denial.file)}</p> : null}
       {state.glyph === 'error' && !open ? <p data-testid="subagent-error" className="truncate px-2 pb-1.5 pl-8 text-xs text-error-foreground">{task?.error ?? call.output?.split('\n')[0] ?? 'Failed'}</p> : null}
       {liveLine && !open ? <p data-testid="subagent-live" className="truncate px-2 pb-1.5 pl-8 text-xs text-muted-foreground">{liveLine}</p> : null}
       {open ? (
@@ -86,7 +92,7 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
           {item.steps.length > 0 ? item.steps.map((e, i) => <Entry key={i} entry={e} live={item.live} foldId={`${item.id}:thinking:${i}`} />) : (
             <p className="py-1 text-xs text-muted-foreground">{running ? 'Starting…' : 'No steps recorded.'}</p>
           )}
-          {task?.status === 'failed' && task.error ? <p className="py-1 text-xs text-error-foreground">{task.error}</p> : null}
+          {!denial && task?.status === 'failed' && task.error ? <p className="py-1 text-xs text-error-foreground">{task.error}</p> : null}
           {call.output ? (
             <Fold id={`${item.id}:report`} defaultOpen={reportDefault} label={<span className="text-xs">Report</span>} className="mt-1" headerClassName="min-h-control-xs text-xs"
               panelClassName="ml-6">
@@ -182,12 +188,50 @@ function RewindNotice({ part }: { part: NoticePart }) {
   );
 }
 
-function NoticeRowImpl({ part, group, id }: { part: NoticePart; group?: NoticePart[] | undefined; id?: string | undefined }) {
+/**
+ * ticket 313: a hook of the user's said no. Calm, not an alarm: "Blocked by your hook · 3 times · <message>". Open: who blocked it
+ * in plain words, the hook's message once (full text), and a one-click Copy.
+ */
+function HookBlockNotice({ part, id, repeat }: { part: NoticePart; id: string | undefined; repeat: number }) {
+  const block: HookBlock = blockOfNotice(part);
+  const fold = useFold(id ?? null, useFoldDefault('notice'));
+  const open = fold.open;
+  const [copied, setCopied] = useState(false);
+  const text = block.message || part.detail || '';
+  const copy = () => { void navigator.clipboard.writeText(text).then(() => setCopied(true), () => setCopied(false)); };
+  const first = text.split('\n')[0] ?? '';
+  return (
+    <div data-notice="hook" data-hook-block data-repeat={repeat > 1 ? repeat : undefined} className="text-xs text-muted-foreground">
+      <div className="flex min-w-0 items-center gap-1">
+        <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'min-h-control-xs w-auto flex-1 text-xs hover:text-foreground')}>
+          <FoldChevron open={open} />
+          <Webhook aria-hidden className="size-icon-sm shrink-0" />
+          <span className="shrink-0">{HOOK_BLOCK.copy.title}{repeat > 1 ? ` \u00b7 ${HOOK_BLOCK.copy.times(repeat)}` : ''}</span>
+          {!open && first ? <span className="min-w-0 truncate opacity-80">{`\u00b7 ${first}`}</span> : null}
+        </button>
+        {text ? (
+          <Button size="xs" variant="ghost-muted" aria-label={HOOK_BLOCK.copy.copy} onClick={copy} onBlur={() => setCopied(false)}>
+            {copied ? <Check /> : <Copy />}{copied ? HOOK_BLOCK.copy.copied : HOOK_BLOCK.copy.copy}
+          </Button>
+        ) : null}
+      </div>
+      {open ? (
+        <div {...fold.panelProps} className="mb-1 ml-6 flex flex-col gap-1">
+          <p data-hook-source>{HOOK_BLOCK.copy.source(block.event, block.tool, block.file)}. {HOOK_BLOCK.copy.sourceNote}</p>
+          {text ? <pre aria-label={HOOK_BLOCK.copy.messageLabel} className="max-h-composer-max overflow-auto whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{text}</pre> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function NoticeRowImpl({ part, group, id, repeat = 1 }: { part: NoticePart; group?: NoticePart[] | undefined; id?: string | undefined; repeat?: number | undefined }) {
   const detail = noticeDetail(part);
   const fold = useFold(id ?? null, useFoldDefault('notice'), { disabled: !detail });
   const open = fold.open;
   if (group && group.length > 1) return <HookGroup parts={group} id={id ?? `hooks-${group.length}`} />;
   if (part.kind === 'rewind') return <RewindNotice part={part} />;
+  if (isHookBlockNotice(part)) return <HookBlockNotice part={part} id={id} repeat={repeat} />;
   // ticket 146: a hook that errored is a muted line (details on click); only a hook that blocked is toned.
   const quietHook = part.kind === 'hook' && part.tone === 'error';
   const toned = !quietHook && (part.tone === 'error' || part.tone === 'warning');

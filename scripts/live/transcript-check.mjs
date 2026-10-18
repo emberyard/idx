@@ -18,6 +18,7 @@
 //   8. folds (ticket 244): a seeded turn with a failed step, edits, thinking and a subagent: the closed row names steps / failures / files,
 //      opening shows the failed step, what was opened survives a chat switch and a reload, every header is a labelled button with
 //      aria-expanded, no overflow from 720 to 3840 wide; 2560x1440 at 2x captures (closed, opened) go to outDir.
+//   9. a hook of the user's blocked a call (ticket 313): three identical notices are one row "3 times", the card says Blocked, Copy hook message.
 // Captures (both themes) and results JSON go to outDir. Exit 0 only when every check passes.
 import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -116,6 +117,15 @@ try {
   };
   seedFoldChat('chat-folds', 'fold test chat', 'f');
   seedFoldChat('chat-level', 'level test chat', 'l');
+  // ticket 313: the shape Rahul pasted: a sub-agent call refused by his own PreToolUse hook, and the same block notice three times.
+  sess('chat-hook', named.id, 'hook block chat');
+  const HOOK_MSG = 'Create the Jira sub-task first, then spawn the agent with its key in the prompt.';
+  msg('chat-hook', 'hk-u1', 'user', [{ type: 'text', text: 'run the insights sweep' }]);
+  msg('chat-hook', 'hk-a1', 'assistant', [{ type: 'tool_use', id: 'hk-t1', name: 'Agent', input: { subagent_type: 'Explore', description: 'Insights sweep across studies', prompt: 'sweep' } }]);
+  msg('chat-hook', 'tool:hk-t1', 'tool', [{ type: 'tool_result', id: 'hk-t1', output: `PreToolUse:Agent hook error: [/repo/.claude/require_subtask.sh]: ${HOOK_MSG}`, isError: true }]);
+  for (const n of [1, 2, 3]) msg('chat-hook', `hook:blk${n}`, 'system', [hook('Blocked by PreToolUse hook', 'warning', `PreToolUse:Agent\n${HOOK_MSG}`)]);
+  msg('chat-hook', 'hk-a2', 'assistant', [{ type: 'text', text: 'Your hook wants a sub-task first. Creating it now.' }]);
+  msg('chat-hook', 'turn:hk', 'system', [{ type: 'worked', durationMs: 4000, toolCount: 1 }, usage(6)]);
   // A chat whose real transcript (redacted fixture) was compacted by IDX's own /compact: read back live on send.
   const projReal = realpathSync(named.path);
   const tdir = join(DIR, 'home', '.claude', 'projects', ckey(projReal));
@@ -295,6 +305,32 @@ try {
   const sOpen = await M.eval(FOLDS_PROBE);
   check('8 detail level: Summary leaves thinking out of the opened block and shows the failed step', !sOpen.heads.some((h) => /^Thinking/.test(h.name)) && sOpen.failedText, sOpen.heads);
   await M.eval(`window.__idxTest.prefs.getState().update({ detailLevel: 'normal' })`);
+
+  // 9. a hook of the user's blocked a call (ticket 313): one calm row with a count, "Blocked" not "Failed", copy button.
+  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /hook block chat/i.test(b.innerText))?.click()`);
+  await until('hook chat open', () => M.eval(`/run the insights sweep/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
+  await sleep(600);
+  const HOOK_PROBE = `(() => {
+    const log = document.querySelector('[role=log]');
+    const rows = [...log.querySelectorAll('[data-hook-block]')];
+    const card = log.querySelector('[data-subagent]');
+    return { rows: rows.length, repeat: rows[0]?.getAttribute('data-repeat') ?? null, text: rows[0]?.innerText.replace(/\\s+/g, ' ') ?? '',
+      card: card?.innerText.replace(/\\s+/g, ' ') ?? '', cardBlocked: !!card?.querySelector('[data-testid=subagent-blocked]'),
+      source: rows[0]?.querySelector('[data-hook-source]')?.innerText ?? null, copyBtn: !!rows[0]?.querySelector('button[aria-label="Copy hook message"]'),
+      work: (log.querySelector('[data-work-label]')?.innerText ?? ''), overflow: log.scrollWidth > log.clientWidth + 1 };
+  })()`;
+  const hk = await M.eval(HOOK_PROBE);
+  check('9 hook block: three identical notices are ONE row that says "3 times"', hk.rows === 1 && hk.repeat === '3' && /Blocked by your hook · 3 times/.test(hk.text), hk);
+  check('9 hook block: the sub-agent card says Blocked (not Failed) and names the hook file', /Blocked/.test(hk.card) && !/Failed/.test(hk.card) && hk.cardBlocked, hk.card);
+  check('9 hook block: the work row does not count the block as a failure', !/failed/.test(hk.work), hk.work);
+  check('9 hook block: Copy hook message is one click away', hk.copyBtn, hk);
+  await M.eval(`document.querySelector('[role=log] [data-hook-block] button[aria-expanded]').click()`);
+  await sleep(400);
+  const hk2 = await M.eval(HOOK_PROBE);
+  check('9 hook block: open, it says who blocked it in plain words and shows the message once', /Your PreToolUse hook blocked this Agent call/.test(hk2.source ?? '') && (await M.eval(`document.querySelector('[role=log]').innerText.split(${JSON.stringify('Create the Jira sub-task first')}).length - 1`)) === 1, hk2);
+  check('9 hook block: no overflow', !hk2.overflow);
+  for (const t of ['light', 'dark']) { await theme(t); await sleep(250); await M.shot(join(OUT, `hook-block-${t}.png`)); }
+  await theme('light');
   host.close();
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));

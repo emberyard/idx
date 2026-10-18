@@ -2713,6 +2713,29 @@ export const QUIET_WORK = {
 } as const;
 
 /**
+ * IDX-313: a hook the user wrote (a PreToolUse hook in their Claude settings) said no to a tool call. That is the hook doing
+ * its job, not a failure: the call shows "Blocked", the work row does not count it as failed, a run of identical block notices
+ * is one row with a count, and the hook's message is shown once with a Copy button. All wording here.
+ */
+export const HOOK_BLOCK = {
+  /** The CLI's tool result for a denied call: "PreToolUse:Agent hook error: [<command>]: <message>". */
+  resultPattern: '^\\s*([A-Za-z]+)(?::([\\w.*|-]+))? hook (?:blocking )?error(?: from command)?:?\\s*(?:\\[([^\\]]*)\\]:?\\s*)?([\\s\\S]*)$',
+  copy: {
+    /** Row title; with a count: "Blocked by your hook · 3 times". */
+    title: 'Blocked by your hook',
+    times: (n: number) => `${n} times`,
+    /** "Your PreToolUse hook blocked this Agent call: require_subtask.sh" */
+    source: (event: string, tool: string | null, file: string | null) => `Your ${event} hook blocked this ${tool ?? 'tool'} call${file ? `: ${file}` : ''}`,
+    sourceNote: 'This is a hook you set up in your Claude settings doing its job, not an error in IDX or in the tool. The message below is the hook\'s own.',
+    messageLabel: 'Hook message',
+    copy: 'Copy hook message',
+    copied: 'Copied',
+    /** Sub-agent / tool status word. */
+    blocked: 'Blocked',
+  },
+} as const;
+
+/**
  * IDX-221: stopping a running turn is never an accident. Esc on a turn that has been working a while (or has run tools)
  * opens a small confirm right above the composer (Enter = Stop, Esc = Keep going); ⌘. and the Stop button stop at once.
  * Settings ▸ General ▸ "Stop with a single Esc" (default off) skips the confirm, like the claude CLI.

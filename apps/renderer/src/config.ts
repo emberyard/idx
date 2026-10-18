@@ -26,3 +26,4 @@ export const TERMINAL_PARITY_UI = {
 export { SESSION_COPY, TERMINAL_COPY } from '@idx/protocol/config';
 export { OPEN_LINKS } from '@idx/protocol/config';
 export type { OpenLinkMode, OpenLinkWay } from '@idx/protocol/config';
+export { HOOK_BLOCK } from '@idx/protocol/config';

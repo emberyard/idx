@@ -1,14 +1,15 @@
 import { FOLDS, PERMISSION_ANSWER } from '#config';
 import type { ToolCall, WorkEntry } from './timeline';
+import { isHookDenied } from './hookBlock';
 import { EDIT_TOOLS, stepStatus, str, toolUseError } from './toolSteps';
 
 /** What a closed work row says is inside: tool steps, the ones that failed, the files it edited. */
 export interface WorkCounts { steps: number; /** failures nothing later fixed */ failed: number; /** failures a later identical step then passed */ fixed: number; files: number }
 
 /** A call that ran and failed (a call that never ran, the CLI's tool_use_error, is a quiet retry, not a failure). */
-/** A step the user stopped, or a permission they denied, is their own act, not a failure. */
+/** A step the user stopped, or a permission they denied, is their own act, not a failure; so is a call their own hook blocked (ticket 313). */
 const byUser = (output: string | null): boolean => output !== null && (output.trim().startsWith('[Request interrupted') || output.trim() === PERMISSION_ANSWER.denyDefault || output.includes(PERMISSION_ANSWER.denyReasonPrefix));
-export const isFailedCall = (call: ToolCall, live: boolean): boolean => stepStatus(call, live) === 'error' && toolUseError(call.output) === null && !byUser(call.output);
+export const isFailedCall = (call: ToolCall, live: boolean): boolean => stepStatus(call, live) === 'error' && toolUseError(call.output) === null && !byUser(call.output) && !isHookDenied(call);
 
 /** The step's identity for "fixed": the same tool on the same command / file. */
 const callKey = (c: ToolCall): string => `${c.name}|${str(c.input, 'command') ?? str(c.input, 'file_path') ?? str(c.input, 'path') ?? JSON.stringify(c.input ?? null)}`;
