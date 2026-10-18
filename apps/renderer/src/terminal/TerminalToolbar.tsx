@@ -1,7 +1,8 @@
-import { ChevronDown, Copy } from 'lucide-react'
+import { ChevronDown, Copy, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { TERMINAL_COPY } from '@idx/protocol/config'
-import { Button, DropdownMenu } from '../ui'
+import { keysFor, TERMINAL_COPY, TERMINAL_FIND } from '@idx/protocol/config'
+import { Button, DropdownMenu, Tooltip } from '../ui'
+import { openTerminalFind } from './find-event.js'
 import { terminalCopyEntries } from './copy-action.js'
 import { useTerminalRegistry } from './TerminalRegistryContext.js'
 
@@ -27,12 +28,19 @@ export function TerminalToolbar({ terminalId, ready }: { terminalId: string; rea
   return (
     <div role="toolbar" aria-label="Terminal" data-testid="terminal-toolbar" className="flex h-control-xs shrink-0 items-center justify-between gap-2 px-2 text-xs text-muted-foreground">
       <span data-testid="terminal-select-hint" className="min-w-0 truncate">{captured ? C.selectHint : ''}</span>
+      <div className="flex shrink-0 items-center gap-1">
+      <Tooltip label={TERMINAL_FIND.copy.buttonHint} keys={keysFor('terminal.find')}>
+        <Button size="xs" variant="ghost-muted" disabled={!ready} aria-label={TERMINAL_FIND.copy.label} data-testid="terminal-find-button" onClick={() => openTerminalFind(terminalId)}>
+          <Search aria-hidden />{TERMINAL_FIND.copy.button}
+        </Button>
+      </Tooltip>
       <DropdownMenu label="Copy" align="end" entries={entries} open={open} onOpenChange={setOpen}
         trigger={(p) => (
           <Button {...p} size="xs" variant="ghost-muted" disabled={!ready} title={C.buttonHint} aria-label={C.menuLabel} data-testid="terminal-copy">
             <Copy aria-hidden />{C.button}<ChevronDown aria-hidden />
           </Button>
         )} />
+      </div>
     </div>
   )
 }
