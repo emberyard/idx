@@ -40,6 +40,7 @@
     "live:permissions": "node scripts/live/permissions-test.mjs",
     "live:sendnow": "node --no-warnings scripts/live/sendnow-check.mjs",
     "live:links": "node --no-warnings scripts/live/links-check.mjs",
+    "live:folds": "node --no-warnings scripts/live/folds-check.mjs",
     "live:openmode": "node --no-warnings scripts/live/open-mode-check.mjs",
     "live:display": "node --no-warnings scripts/live/display-check.mjs",
     "bench:chat": "node scripts/bench/chat-bench.mjs"

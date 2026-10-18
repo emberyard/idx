@@ -1,5 +1,6 @@
-import { Check, ChevronRight, Code, FileDiff, Undo2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { FOLDS } from '#config';
+import { Check, Code, FileDiff, Undo2 } from 'lucide-react';
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import type { FileDiff as FileDiffData } from '../host/rpc';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
@@ -10,8 +11,9 @@ import { useClient, useIdx } from '../store/context';
 import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { EMPTY_MESSAGES } from '../store/store';
-import { AsyncBoundary, Dialog, DropdownMenu, Button, EmptyState, IconButton, SkeletonList, Tabs, toast, Tooltip, TruncatePath } from '../ui';
+import { AsyncBoundary, Dialog, DropdownMenu, Button, EmptyState, FOLD_HEADER, FoldAllIconButton, FoldChevron, FoldScopeContext, IconButton, SkeletonList, Tabs, toast, Tooltip, TruncatePath, useFold, useScopeFoldAll } from '../ui';
 import { projectRelative } from '../chat/paths';
+import { useFoldRegion } from '../store/foldRegions';
 import { type DiffLine, parsePatch, toSplitRows, turnsWithChanges } from './diff';
 import { diffNum, diffTone } from './DiffLines';
 import { plural } from '../lib/format';
@@ -49,7 +51,9 @@ interface FileSectionProps {
 
 function FileSection({ file, path, abs, mode, target, reverted, onRevert }: FileSectionProps) {
   const editor = useEditor();
-  const [open, setOpen] = useState(true);
+  // ticket 250: the one fold primitive; a file starts open and what you closed is remembered per project (keyed by the file's path).
+  const fold = useFold(path, true);
+  const open = fold.open;
   const hunks = useMemo(() => parsePatch(file.patch), [file.patch]);
   const textual = file.kind === undefined || file.kind === 'text';
   const ref = useRef<HTMLElement>(null);
@@ -57,8 +61,8 @@ function FileSection({ file, path, abs, mode, target, reverted, onRevert }: File
   return (
     <section ref={ref} data-diff-path={path} data-target={target || undefined} className="border-b border-border data-[target]:bg-hover">
       <div className="flex h-control items-center pr-1">
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-full min-w-0 flex-1 items-center gap-2 pl-3 pr-2 text-left text-xs">
-          <ChevronRight aria-hidden className={cn('size-icon-status', open && 'rotate-90')} />
+        <button {...fold.buttonProps} data-diff-header className={cn(FOLD_HEADER, 'h-full flex-1 gap-2 pl-3 pr-2 text-xs')}>
+          <FoldChevron open={open} />
           <TruncatePath path={path} className="flex-1 font-mono" />
           {file.kind === undefined || file.kind === 'text' ? (
             <>
@@ -76,9 +80,9 @@ function FileSection({ file, path, abs, mode, target, reverted, onRevert }: File
         </Tooltip>
       </div>
       {open && file.kind !== undefined && file.kind !== 'text' ? (
-        <p className="px-3 pb-2 text-xs text-muted-foreground">{file.kind === 'binary' ? 'Binary file' : 'Too large to diff'}</p>
+        <p {...fold.panelProps} className="px-3 pb-2 text-xs text-muted-foreground">{file.kind === 'binary' ? 'Binary file' : 'Too large to diff'}</p>
       ) : open ? (
-        <div className="overflow-x-auto bg-well font-mono text-code-inline text-well-foreground">
+        <div {...fold.panelProps} className="overflow-x-auto bg-well font-mono text-code-inline text-well-foreground">
           {hunks.map((h, i) => (
             <div key={h.header}>
               <div className="flex items-center pr-1">
@@ -108,6 +112,29 @@ function FileSection({ file, path, abs, mode, target, reverted, onRevert }: File
       ) : null}
     </section>
   );
+}
+
+/** The scope a project's Diff folds are remembered under (the file path is the fold id). */
+export const diffFoldScope = (projectId: string): string => `diff:${projectId}`;
+
+/**
+ * The tree keys on the list of file headers (design 3.1): Up / Down / Home / End move between headers, Right opens a closed file,
+ * Left closes an open one. Enter and Space are the native button. Inside a file's own buttons the keys are left alone.
+ */
+function headerKeys(e: KeyboardEvent<HTMLElement>): void {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  const cur = (e.target as HTMLElement).closest<HTMLElement>('[data-diff-header]');
+  if (!cur || cur !== e.target) return;
+  const heads = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-diff-header]')];
+  const i = heads.indexOf(cur);
+  const go = (to: HTMLElement | undefined) => { if (to) { e.preventDefault(); to.focus(); } };
+  const open = cur.getAttribute('aria-expanded') === 'true';
+  if (e.key === 'ArrowDown') go(heads[i + 1]);
+  else if (e.key === 'ArrowUp') go(heads[i - 1]);
+  else if (e.key === 'Home') go(heads[0]);
+  else if (e.key === 'End') go(heads.at(-1));
+  else if (e.key === 'ArrowRight' && !open) { e.preventDefault(); cur.click(); }
+  else if (e.key === 'ArrowLeft' && open) { e.preventDefault(); cur.click(); }
 }
 
 /** ticket 7: the project's diff, unless it is popped out into its own window (then it is shown there only). */
@@ -147,18 +174,28 @@ function ProjectDiff({ projectId }: { projectId: string }) {
     [sessionId, messageId],
   );
 
+  const files = diff.data ?? [];
+  const foldScope = diffFoldScope(projectId);
+  const fileIds = useMemo(() => files.map((f) => projectRelative(root, f.path)), [files, root]);
+  const foldAll = useScopeFoldAll(foldScope, fileIds, true);
+  // ticket 252: ⌥⌘E / ⇧⌥⌘E act here while focus is in the Diff list.
+  useFoldRegion('diff', { expand: foldAll.expandAll, collapse: foldAll.collapseAll });
   if (!sessionId || turns.length === 0) return <EmptyState compact icon={FileDiff} title="No changes in this chat yet" />;
   const turnIndex = turns.findIndex((t) => t.messageId === messageId);
   const wanted = target?.sessionId === sessionId && target.messageId === messageId ? target.path ?? null : null;
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div data-fold-region="diff" className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-control items-center gap-2 border-b border-border px-2">
         <DropdownMenu label="Turn" entries={turns.map((t, i) => ({ kind: 'item', id: t.messageId, label: `Turn ${i + 1} · ${plural(t.files, 'file')}`, checked: t.messageId === messageId, onSelect: () => setPicked(t.messageId) }))}
           trigger={(p) => <Button {...p} size="xs" variant="ghost">{turnIndex === turns.length - 1 ? 'Latest turn' : `Turn ${turnIndex + 1}`}</Button>} />
         <div className="flex-1" />
+        {files.length >= FOLDS.diffMinFiles ? (
+          <FoldAllIconButton allOpen={foldAll.allOpen} onToggle={foldAll.toggle} expandLabel={FOLDS.copy.expandAllFiles} collapseLabel={FOLDS.copy.collapseAllFiles} />
+        ) : null}
         <Tabs label="Diff layout" value={mode} onValueChange={setMode} items={[{ value: 'unified', label: 'Unified' }, { value: 'split', label: 'Split' }]} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto" onKeyDown={headerKeys}>
+        <FoldScopeContext.Provider value={foldScope}>
         <AsyncBoundary status={diff.status} error={diff.error} isEmpty={!diff.data || diff.data.length === 0} onRetry={diff.retry} errorTitle="Diff didn't load"
           skeleton={<div className="p-3"><SkeletonList rows={4} rowClassName="h-control" label="Loading diff" /></div>}
           empty={<EmptyState compact icon={FileDiff} title="This turn changed no files" />}>
@@ -169,6 +206,7 @@ function ProjectDiff({ projectId }: { projectId: string }) {
           })}
           {diff.data && diff.data.length > 0 ? <DiffEnd files={diff.data} /> : null}
         </AsyncBoundary>
+        </FoldScopeContext.Provider>
       </div>
       <Dialog open={asking !== null} onOpenChange={(o) => { if (!o) setAsking(null); }} title={asking?.hunk === undefined ? 'Revert this file?' : 'Revert this change?'} initialFocusRef={cancelRef}>
         <div className="flex flex-col gap-1 px-4 pt-1 text-sm text-muted-foreground">

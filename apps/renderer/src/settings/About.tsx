@@ -1,11 +1,12 @@
-import { ABOUT } from '#config';
+import { ABOUT, FOLDS } from '#config';
 import { productName } from '../lib/productName';
 import { ArrowLeft, ExternalLink, PackageOpen } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { preload } from '../host/preload';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient } from '../store/context';
-import { AsyncBoundary, Badge, Button, EmptyState, IconButton, Input, SkeletonList, toast } from '../ui';
+import { cn } from '../lib/cn';
+import { AsyncBoundary, Badge, Button, EmptyState, FOLD_HEADER, FoldAllTextButton, FoldChevron, type FoldMemory, IconButton, Input, SkeletonList, toast, useFold, useFoldGroup } from '../ui';
 import { Card, Row } from './parts';
 import { useUpdateStatus } from '../shell/UpdatePill';
 import { UpdateControls } from '../shell/UpdateControls';
@@ -23,25 +24,27 @@ export const loadAppLicence = async (): Promise<string> => (await import('../../
 
 /** Settings ▸ About ▸ licence row: the licence id and copyright, with the full text one click away. */
 function AppLicence() {
-  const [open, setOpen] = useState(false);
+  // ticket 251: the licence text is a fold on the one primitive (it was a View / Hide button), loaded when first opened.
+  const [memo, setMemo] = useState<boolean | undefined>(undefined);
+  const open = memo === true;
   const text = useAsync(() => (open ? loadAppLicence() : Promise.resolve('')), [open]);
+  const fold = useFold('app-licence', false, { memory: { value: memo, set: setMemo } });
   return (
     <>
       <Row label="Licence" description={`${productName()} is proprietary software, private beta use only. ${ABOUT.copyright}. ${ABOUT.licence.name}.`} compact>
-        <div className="flex items-center gap-2">
-          <Badge>{ABOUT.licence.spdx}</Badge>
-          <Button size="sm" variant="outline" aria-expanded={open} aria-label={open ? 'Hide licence text' : 'View licence text'} onClick={() => setOpen(!open)}>
-            {open ? 'Hide' : 'View'}
-          </Button>
-        </div>
+        <Badge>{ABOUT.licence.spdx}</Badge>
       </Row>
-      {open ? (
-        <div className="px-4 pb-3">
-          <pre data-testid="app-licence-text" className="max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2 font-mono text-2xs text-muted-foreground">
+      <div className="px-4 pb-2">
+        <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'min-h-control-sm text-muted-foreground hover:text-foreground')}>
+          <FoldChevron open={fold.open} />
+          <span>Licence text</span>
+        </button>
+        {fold.open ? (
+          <pre {...fold.panelProps} data-testid="app-licence-text" className="ml-6 max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2 font-mono text-2xs text-muted-foreground">
             {text.data ?? '…'}
           </pre>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
     </>
   );
 }
@@ -106,28 +109,28 @@ export function About() {
   );
 }
 
-function NoticeRow({ n }: { n: Notice }) {
-  const [open, setOpen] = useState(false);
+/** One third-party package: the one fold primitive (ticket 251); its state is kept by the list so Expand all can reach it. */
+function NoticeRow({ n, memory }: { n: Notice; memory: FoldMemory }) {
+  const fold = useFold(`${n.name}@${n.version}`, false, { memory });
   return (
     <li className="border-b border-border last:border-b-0">
-      <details onToggle={(e) => setOpen(e.currentTarget.open)}>
-        <summary className="flex min-h-row-slim cursor-pointer items-center gap-2 px-4 py-1.5 text-sm hover:bg-hover">
-          <span className="min-w-0 flex-1 truncate">{n.name}</span>
-          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{n.version}</span>
-          <Badge tone={n.license === 'Proprietary' ? 'warning' : 'neutral'}>{n.license}</Badge>
-        </summary>
-        {open ? (
-          <div className="flex flex-col gap-2 px-4 pb-3">
-            {n.repository ? (
-              <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                <span className="min-w-0 truncate">{n.repository}</span>
-                <IconButton size="xs" label={`Open source of ${n.name}`} onClick={() => void preload().openExternal(n.repository)}><ExternalLink /></IconButton>
-              </div>
-            ) : null}
-            <pre className="max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2 font-mono text-2xs text-muted-foreground">{n.licenseText || `Licensed under ${n.license}; the package ships no licence file.`}</pre>
-          </div>
-        ) : null}
-      </details>
+      <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'min-h-row-slim px-4 py-1.5 hover:bg-hover')}>
+        <FoldChevron open={fold.open} />
+        <span className="min-w-0 flex-1 truncate">{n.name}</span>
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{n.version}</span>
+        <Badge tone={n.license === 'Proprietary' ? 'warning' : 'neutral'}>{n.license}</Badge>
+      </button>
+      {fold.open ? (
+        <div {...fold.panelProps} className="flex flex-col gap-2 px-4 pb-3 pl-11">
+          {n.repository ? (
+            <div className="flex items-center gap-1 text-xs text-muted-foreground">
+              <span className="min-w-0 truncate">{n.repository}</span>
+              <IconButton size="xs" label={`Open source of ${n.name}`} onClick={() => void preload().openExternal(n.repository)}><ExternalLink /></IconButton>
+            </div>
+          ) : null}
+          <pre className="max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2 font-mono text-2xs text-muted-foreground">{n.licenseText || `Licensed under ${n.license}; the package ships no licence file.`}</pre>
+        </div>
+      ) : null}
     </li>
   );
 }
@@ -137,11 +140,13 @@ export function Notices() {
   const actions = useActions();
   const notices = useAsync(loadNotices, []);
   const [query, setQuery] = useState('');
+  const group = useFoldGroup();
   const all = notices.data ?? [];
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? all.filter((n) => n.name.toLowerCase().includes(q) || n.license.toLowerCase().includes(q)) : all;
   }, [all, query]);
+  const ids = shown.map((n) => `${n.name}@${n.version}`);
   return (
     <div className="flex flex-col gap-3">
       <div>
@@ -157,8 +162,13 @@ export function Notices() {
       <AsyncBoundary status={notices.status} error={notices.error} isEmpty={shown.length === 0} onRetry={notices.retry}
         errorTitle="Notices didn't load" skeleton={<SkeletonList rows={4} label="Loading notices" />}
         empty={<EmptyState compact icon={PackageOpen} title="No package matches" description="Try a package name or a licence such as MIT." />}>
+        {shown.length >= FOLDS.settingsMinRows ? (
+          <div className="flex justify-end">
+            <FoldAllTextButton allOpen={group.allOpen(ids)} onToggle={() => group.setAll(ids, !group.allOpen(ids))} expandLabel={FOLDS.copy.expandAll} collapseLabel={FOLDS.copy.collapseAll} />
+          </div>
+        ) : null}
         <Card>
-          <ul aria-label="Third-party packages">{shown.map((n) => <NoticeRow key={`${n.name}@${n.version}`} n={n} />)}</ul>
+          <ul aria-label="Third-party packages">{shown.map((n) => <NoticeRow key={`${n.name}@${n.version}`} n={n} memory={group.memoryFor(`${n.name}@${n.version}`)} />)}</ul>
         </Card>
       </AsyncBoundary>
     </div>

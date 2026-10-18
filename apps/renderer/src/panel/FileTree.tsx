@@ -1,18 +1,18 @@
-import { ChevronRight, File, FileX, Folder } from 'lucide-react';
-import { useState } from 'react';
+import { File, FileX, Folder } from 'lucide-react';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import type { FileNode } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Skeleton, Truncate } from '../ui';
+import { FoldChevron, FoldScopeContext, Skeleton, Truncate, useFold } from '../ui';
 
 /** Right-click / menu key on a row: the row's path and element (the menu anchors to it). */
 export type RowMenu = (path: string, el: HTMLElement) => void;
-interface NodeProps { root: string; version: number; node: FileNode; depth: number; selected: string | null; onSelect: (p: string) => void; onMenu?: RowMenu | undefined }
+interface NodeProps { root: string; version: number; node: FileNode; depth: number; selected: string | null; tabStop: string | null; onSelect: (p: string) => void; onMenu?: RowMenu | undefined }
 
 /** Children of an open directory: inline when the host sent them, otherwise one `files.tree` level on demand. */
-function Children({ root, version, node, depth, selected, onSelect, onMenu }: NodeProps) {
+function Children({ root, version, node, depth, selected, tabStop, onSelect, onMenu, panelId }: NodeProps & { panelId: string }) {
   const client = useClient();
   const lazy = useAsync(
     () => (node.children ? Promise.resolve(node.children) : client.call('files.tree', { root, dir: node.path })),
@@ -24,15 +24,20 @@ function Children({ root, version, node, depth, selected, onSelect, onMenu }: No
       : <Skeleton className="mx-2 my-1 h-control-xs" />;
   }
   return (
-    <ul role="group">
-      {lazy.data.map((c) => <Node key={c.path} root={root} version={version} node={c} depth={depth + 1} selected={selected} onSelect={onSelect} onMenu={onMenu} />)}
+    <ul role="group" id={panelId}>
+      {lazy.data.map((c) => <Node key={c.path} root={root} version={version} node={c} depth={depth + 1} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} />)}
     </ul>
   );
 }
 
-function Node({ root, version, node, depth, selected, onSelect, onMenu }: NodeProps) {
-  const [open, setOpen] = useState(false);
+/**
+ * A row. A folder is the one fold primitive (ticket 245): a right chevron before the name, the whole row is the button, and what the
+ * user opened is remembered per project (the tree sits in a FoldScope), keyed by the folder's path.
+ */
+function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu }: NodeProps) {
   const isDir = node.kind === 'dir';
+  const fold = useFold(isDir ? node.path : null, false);
+  const open = isDir && fold.open;
   // Sockets, FIFOs, devices: listed so the tree is honest, but they cannot be read or previewed.
   const special = node.kind === 'other';
   const dim = node.name.startsWith('.') || special;
@@ -41,11 +46,16 @@ function Node({ root, version, node, depth, selected, onSelect, onMenu }: NodePr
       <button
         type="button"
         role="treeitem"
+        data-path={node.path}
+        data-depth={depth}
+        // One tab stop for the whole tree (roving): arrow keys move between rows.
+        tabIndex={node.path === tabStop ? 0 : -1}
         aria-expanded={isDir ? open : undefined}
+        aria-controls={isDir ? fold.buttonProps['aria-controls'] : undefined}
         aria-selected={node.path === selected}
         aria-disabled={special || undefined}
         title={special ? 'Special file (socket, pipe or device): no preview' : undefined}
-        onClick={() => { if (special) return; if (isDir) setOpen(!open); else onSelect(node.path); }}
+        onClick={(e) => { if (special) return; if (isDir) fold.toggle(e); else onSelect(node.path); }}
         onContextMenu={(e) => { if (special || !onMenu) return; e.preventDefault(); onMenu(node.path, e.currentTarget); }}
         onKeyDown={(e) => { if (!special && onMenu && isContextMenuKey(e)) { e.preventDefault(); onMenu(node.path, e.currentTarget); } }}
         style={{ paddingInlineStart: `calc(var(--idx-size-spacing) * ${2 + depth * 3})` }}
@@ -56,20 +66,66 @@ function Node({ root, version, node, depth, selected, onSelect, onMenu }: NodePr
           dim && 'text-subtle-foreground',
         )}
       >
-        {isDir ? <ChevronRight aria-hidden className={cn('size-icon-status', open && 'rotate-90')} /> : <span aria-hidden className="size-icon-status" />}
+        {isDir ? <FoldChevron open={open} /> : <span aria-hidden className="size-icon shrink-0" />}
         {isDir ? <Folder aria-hidden className="size-icon-sm text-muted-foreground" /> : special ? <FileX aria-hidden className="size-icon-sm text-muted-foreground" /> : <File aria-hidden className="size-icon-sm text-muted-foreground" />}
         <Truncate text={node.name} />
       </button>
-      {isDir && open ? <Children root={root} version={version} node={node} depth={depth} selected={selected} onSelect={onSelect} onMenu={onMenu} /> : null}
+      {open ? <Children root={root} version={version} node={node} depth={depth} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} panelId={fold.panelProps.id} /> : null}
     </li>
   );
 }
 
-export interface FileTreeProps { root: string; version: number; nodes: FileNode[]; selected: string | null; onSelect: (p: string) => void; onMenu?: RowMenu }
-export function FileTree({ root, version, nodes, selected, onSelect, onMenu }: FileTreeProps) {
+export interface FileTreeProps { root: string; projectId: string; version: number; nodes: FileNode[]; selected: string | null; onSelect: (p: string) => void; onMenu?: RowMenu }
+
+/** The scope a project's Files folds are remembered under (also read by Expand all / Collapse all). */
+export const filesFoldScope = (projectId: string): string => `files:${projectId}`;
+
+const items = (tree: HTMLElement): HTMLElement[] => [...tree.querySelectorAll<HTMLElement>('[role=treeitem]:not([aria-disabled=true])')];
+
+/**
+ * The WAI-ARIA tree keys (design 3.1): Up / Down move, Right opens a closed folder then enters it, Left closes an open folder then
+ * goes to its parent, Home / End, Enter and Space act on the row (a native button). One tab stop (roving tabindex).
+ */
+export function FileTree({ root, projectId, version, nodes, selected, onSelect, onMenu }: FileTreeProps) {
+  const tree = useRef<HTMLUListElement>(null);
+  const [tabStop, setTabStop] = useState<string | null>(selected ?? nodes[0]?.path ?? null);
+  // The row that holds the tab stop may be gone (its folder closed, a file removed): the first row takes over.
+  useEffect(() => {
+    const el = tree.current;
+    if (!el) return;
+    if (tabStop === null || !el.querySelector(`[data-path="${CSS.escape(tabStop)}"]`)) setTabStop(items(el)[0]?.dataset.path ?? null);
+  });
+  const onKeyDown = (e: KeyboardEvent<HTMLUListElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const el = tree.current;
+    const cur = (e.target as HTMLElement).closest<HTMLElement>('[role=treeitem]');
+    if (!el || !cur) return;
+    const rows = items(el);
+    const i = rows.indexOf(cur);
+    const go = (to: HTMLElement | undefined) => { if (to) { e.preventDefault(); to.focus(); } };
+    const depth = Number(cur.dataset.depth);
+    const isDir = cur.hasAttribute('aria-expanded');
+    const expanded = cur.getAttribute('aria-expanded') === 'true';
+    switch (e.key) {
+      case 'ArrowDown': go(rows[i + 1]); break;
+      case 'ArrowUp': go(rows[i - 1]); break;
+      case 'Home': go(rows[0]); break;
+      case 'End': go(rows.at(-1)); break;
+      case 'ArrowRight':
+        if (isDir && !expanded) { e.preventDefault(); cur.click(); } else if (isDir && expanded) { const next = rows[i + 1]; if (next && Number(next.dataset.depth) > depth) go(next); }
+        break;
+      case 'ArrowLeft':
+        if (isDir && expanded) { e.preventDefault(); cur.click(); } else { for (let j = i - 1; j >= 0; j--) if (Number(rows[j]!.dataset.depth) < depth) { go(rows[j]); break; } }
+        break;
+      default:
+    }
+  };
   return (
-    <ul role="tree" aria-label="Project files" className="flex flex-col p-1">
-      {nodes.map((n) => <Node key={n.path} root={root} version={version} node={n} depth={0} selected={selected} onSelect={onSelect} onMenu={onMenu} />)}
-    </ul>
+    <FoldScopeContext.Provider value={filesFoldScope(projectId)}>
+      <ul ref={tree} role="tree" aria-label="Project files" className="flex flex-col p-1" onKeyDown={onKeyDown}
+        onFocus={(e) => { const p = (e.target as HTMLElement).closest<HTMLElement>('[role=treeitem]')?.dataset.path; if (p) setTabStop(p); }}>
+        {nodes.map((n) => <Node key={n.path} root={root} version={version} node={n} depth={0} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} />)}
+      </ul>
+    </FoldScopeContext.Provider>
   );
 }

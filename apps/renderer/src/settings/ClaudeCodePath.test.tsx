@@ -76,7 +76,9 @@ describe('Settings ▸ Claude Code ▸ shell environment (Dock launch fix)', () 
     await user.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(screen.getByTestId('shell-env-status')).toHaveAttribute('data-source', 'login-shell'));
     expect(refreshed).toBe(1);
-    // ticket 82: the PATH sits behind a disclosure, one entry per line.
+    // ticket 82: the PATH sits behind a disclosure, one entry per line (ticket 251: the one fold primitive, closed until opened).
+    expect(screen.queryByLabelText('Tools PATH')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Tools PATH from your login shell/ }));
     expect(screen.getByLabelText('Tools PATH').textContent).toBe('/Users/me/.nvm/versions/node/v22/bin\n/opt/homebrew/bin\n/usr/bin');
     await waitFor(() => expect(checks()).toBeGreaterThan(before));
   });

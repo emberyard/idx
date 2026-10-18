@@ -1,4 +1,4 @@
-import { CHAT_STOP, PRODUCT_NAME, SHORTCUT_GUIDE, SHORTCUT_GUIDE_GROUPS, SHORTCUT_LEARNING, MAC_SYSTEM_SHORTCUTS, SHORTCUTS, type ShortcutGuideGroup, type ShortcutId, shortcutCollisions, shortcutsInGuideGroup } from '#config';
+import { CHAT_STOP, FOLDS, PRODUCT_NAME, SHORTCUT_GUIDE, SHORTCUT_GUIDE_GROUPS, SHORTCUT_LEARNING, MAC_SYSTEM_SHORTCUTS, SHORTCUTS, type ShortcutGuideGroup, type ShortcutId, shortcutCollisions, shortcutsInGuideGroup } from '#config';
 import { useMemo, useState } from 'react';
 import { formatShortcut } from '../lib/format';
 import { Check } from 'lucide-react';
@@ -137,6 +137,19 @@ export function ShortcutsGuide() {
             <p data-testid="guide-stop-line" className="min-w-0 flex-1 text-xs text-muted-foreground">{CHAT_STOP.copy.guideLine}</p>
             <Button size="xs" variant="outline" className="shrink-0" onClick={() => { setOpen(false); window.setTimeout(() => useClosingHelp.getState().show(), 0); }}>{CHAT_STOP.closing.menu}</Button>
           </div>
+        ) : null}
+        {kind !== 'standard' && query.trim() === '' ? (
+          <section aria-label={FOLDS.listKeys.title} data-testid="guide-list-keys" className="flex flex-col gap-1">
+            <h3 className="px-4 text-xs font-medium text-muted-foreground">{FOLDS.listKeys.title} <span className="font-normal text-subtle-foreground">· {FOLDS.listKeys.blurb}</span></h3>
+            <ul className="mx-4 rounded-xl border border-border bg-card">
+              {FOLDS.listKeys.rows.map((r) => (
+                <li key={r.label} className="flex items-center gap-3 border-b border-border px-4 py-1.5 last:border-b-0">
+                  <span className="min-w-0 flex-1 text-sm">{r.label}</span>
+                  <span className="flex shrink-0 items-center gap-1">{r.keys.map((k) => <kbd key={k} className="rounded-md border border-border bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{k}</kbd>)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
         ) : null}
         {kind !== 'idx' && query.trim() === '' ? (
           <section aria-label="Handled by macOS" className="flex flex-col gap-1">

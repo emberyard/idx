@@ -6,7 +6,7 @@ import type { ClaudeCheck, ShellEnvStatus } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { useAsync } from '../lib/useAsync';
-import { Button, Input, toast } from '../ui';
+import { Button, Fold, Input, toast } from '../ui';
 import { Row } from './parts';
 import { checkProblem } from '../claude/ClaudeSetupNotice';
 
@@ -101,14 +101,15 @@ export function ClaudeCodePath() {
         {shell && (
           // ticket 82: the PATH (often 1000+ characters) is one click away, one entry per line in a capped scroll well,
           // instead of a wall of wrapped text that pushed the row's label to the middle of the page.
-          <details data-testid="shell-env-status" data-source={shell.source} className="group w-full text-xs">
-            <summary className={cn('inline-block cursor-pointer select-none py-1 text-right', shell.source === 'fallback' ? 'text-warning-foreground' : 'text-muted-foreground hover:text-foreground')}>
-              {shellEnvLine(shell)}
-            </summary>
-            <pre aria-label="Tools PATH" className="mt-1 max-h-licence-text-max overflow-auto rounded-lg border border-border bg-well p-2 font-mono text-2xs text-well-foreground">
-              {shell.path.split(':').join('\n')}
-            </pre>
-          </details>
+          <div data-testid="shell-env-status" data-source={shell.source} className="w-full text-xs">
+            <Fold id="shell-env-path" label={<span className="min-w-0 truncate">{shellEnvLine(shell)}</span>} className="w-full"
+              headerClassName={cn('min-h-control-xs w-auto text-xs', shell.source === 'fallback' ? 'text-warning-foreground' : 'text-muted-foreground hover:text-foreground')}
+              panelClassName="ml-6">
+              <pre aria-label="Tools PATH" className="mt-1 max-h-licence-text-max overflow-auto rounded-lg border border-border bg-well p-2 font-mono text-2xs text-well-foreground">
+                {shell.path.split(':').join('\n')}
+              </pre>
+            </Fold>
+          </div>
         )}
       </div>
     </Row>

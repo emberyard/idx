@@ -24,3 +24,4 @@ export * from './VirtualList';
 export * from './Segmented';
 export * from './InlineCode';
 export * from './Fold';
+export * from './foldAll';

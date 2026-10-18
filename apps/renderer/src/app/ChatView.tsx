@@ -1,3 +1,4 @@
+import { runFoldAllInRegion } from '../store/foldRegions';
 import { JumpToLatest, useFollowLatest } from '../chat/JumpToLatest';
 import { usePrependOnly } from '../chat/useHistoryPaging';
 import { fullHistory } from '../store/hydrate';
@@ -84,8 +85,8 @@ export function ChatView() {
     'chat.width': () => { cycleChatWidth(projectId); },
     // ticket 247: Detail level (⌥⌘L) and Expand / Collapse all steps (⌥⌘E, ⇧⌥⌘E) for this chat.
     'detail.cycle': () => { if (sessionId) cycleChatDetailLevel(sessionId); },
-    'folds.expandAll': () => { if (sessionId) setAllFolds(sessionId, buildTimeline(messages, working), true); },
-    'folds.collapseAll': () => { if (sessionId) setAllFolds(sessionId, buildTimeline(messages, working), false); },
+    'folds.expandAll': () => { if (runFoldAllInRegion(true)) return; if (sessionId) setAllFolds(sessionId, buildTimeline(messages, working), true); },
+    'folds.collapseAll': () => { if (runFoldAllInRegion(false)) return; if (sessionId) setAllFolds(sessionId, buildTimeline(messages, working), false); },
     // ⌘F again while open re-focuses the field (the bar remounts on the nonce).
     'transcript.find': () => { if (sessionId && !empty && !focusedTerminalView()) setFind((n) => n + 1); }, // ticket 315: in a terminal, ⌘F finds in the terminal
   }, focused);
