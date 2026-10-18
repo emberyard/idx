@@ -191,6 +191,15 @@ try {
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Compare what each can do$/.test(b.innerText))?.click()`);
   check('wizard: the comparison table lists every capability for all six', await until('table', () => M.eval(`document.querySelectorAll('[data-testid=wizard-compare] tr[data-capability]').length === 5 && document.querySelectorAll('[data-testid=wizard-compare] thead th').length === 7`), 3000).catch(() => false));
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Cancel$/.test(b.innerText))?.click()`);
+  // ---- IDX-285: Google routes are said plainly; an unconfirmed Gemini Google sign-in is not promised
+  const gg = await host.call('account.create', { kind: 'gemini-google', label: 'Acme Gemini', config: {} });
+  const gl = await host.call('account.create', { kind: 'gemini-google', label: 'Acme Licenced', config: { codeAssistLicence: 'yes' } });
+  const gk = await host.call('account.create', { kind: 'gemini-api-key', label: 'Gem Key', config: { apiKey: 'AIza-NOT-REAL-FIXTURE' } });
+  await sleep(1200);
+  const badgeOf = (label) => M.eval(`(() => { const r = [...document.querySelectorAll('[data-account]')].find((r) => r.querySelector('[data-testid=account-name]')?.innerText === ${JSON.stringify(label)}); return r ? (r.querySelector('[data-testid=route-badge]')?.innerText ?? '') : null; })()`);
+  check('route: an unconfirmed Gemini Google sign-in shows "Route not confirmed"', await until('badge', async () => (await badgeOf('Acme Gemini')) === 'Route not confirmed', 8000).catch(() => false), String(await badgeOf('Acme Gemini')));
+  check('route: with the licence note, or with an API key, there is no such badge', (await badgeOf('Acme Licenced')) === '' && (await badgeOf('Gem Key')) === '');
+  check('route: the licence note was saved as typed', (await host.call('profile.list', {})).find((p) => p.id === gl.id)?.config?.codeAssistLicence === 'yes' && gg.id !== gk.id);
   host.close();
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));

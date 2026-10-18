@@ -1,4 +1,4 @@
-import { ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
+import { ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
 import { ChevronDown, Pencil, Plus } from 'lucide-react';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { AccountConfig, AccountDiagnosis, AccountStatus, Profile } from '../host/rpc';
@@ -6,7 +6,7 @@ import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isMetered, kindInfo } from '../store/profiles';
 import { usePrefs } from '../theme/prefs';
-import { Button, Dialog, DropdownMenu, IconButton, InlineCode, Input, Segmented, Tooltip, toast } from '../ui';
+import { Badge, Button, Dialog, DropdownMenu, IconButton, InlineCode, Input, Segmented, Tooltip, toast } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { preload } from '../host/preload';
 import { AccountIcon, LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind } from '../accounts/parts';
@@ -118,7 +118,7 @@ function ConfigFields({ kind, values, saved, onChange, accountId }: {
   const fields = FIELDS[kind];
   const visible = fields.filter((f) => (!f.existingOnly || (saved?.[f.key] ?? '') !== '') && (!f.advanced || advanced || (saved?.[f.key] ?? '') !== ''));
   const hasAdvanced = fields.some((f) => f.advanced && (!f.existingOnly || (saved?.[f.key] ?? '') !== ''));
-  if (fields.length === 0) return null;
+  if (fields.length === 0 && !GOOGLE_ROUTES.licenceKinds.includes(kind)) return null;
   return (
     <div className="flex flex-col gap-2">
       {kind === 'claude-custom' ? <CustomEndpointPresets onChange={onChange} /> : null}
@@ -132,12 +132,25 @@ function ConfigFields({ kind, values, saved, onChange, accountId }: {
         </label>
       ))}
       {kind === 'claude-custom' ? <CustomEndpointFields values={values} saved={saved} onChange={onChange} accountId={accountId} /> : null}
+      {GOOGLE_ROUTES.licenceKinds.includes(kind) ? <LicenceField values={values} saved={saved} onChange={onChange} /> : null}
       {hasAdvanced && !advanced ? (
         <button type="button" className="inline-flex h-control-xs items-center self-start text-xs text-muted-foreground underline decoration-muted-foreground/50 underline-offset-2" onClick={() => setAdvanced(true)}>
           Advanced…
         </button>
       ) : null}
     </div>
+  );
+}
+
+/** IDX-285: the person's own note that this Google account has a Code Assist licence (never checked); the Route line follows it. */
+function LicenceField({ values, saved, onChange }: { values: Record<string, string>; saved?: AccountConfig | undefined; onChange(key: string, v: string): void }) {
+  const on = (values[GOOGLE_ROUTES.licenceKey] ?? saved?.[GOOGLE_ROUTES.licenceKey as keyof AccountConfig] ?? '') === GOOGLE_ROUTES.licenceValue;
+  return (
+    <label data-testid="licence-field" className="flex cursor-pointer items-start gap-2 text-xs">
+      <input type="checkbox" className="mt-0.5 accent-primary" checked={on} aria-label={GOOGLE_ROUTES.copy.licenceLabel}
+        onChange={(e) => onChange(GOOGLE_ROUTES.licenceKey, e.target.checked ? GOOGLE_ROUTES.licenceValue : '')} />
+      <span className="flex flex-col gap-0.5"><span className="text-foreground">{GOOGLE_ROUTES.copy.licenceLabel}</span><span className="text-muted-foreground">{GOOGLE_ROUTES.copy.licenceHint}</span></span>
+    </label>
   );
 }
 
@@ -329,6 +342,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
   const client = useClient();
   const info = kindInfo(account);
   const kind = accountKind(account);
+  const route = googleRoute(kind, account.config);
   const signIn = useSignIn((s) => s.byAccount[account.id]);
   const [editing, setEditing] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -391,6 +405,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
               </Tooltip>
             )}
             {isMetered(account) ? <MeteredBadge /> : kind === 'claude-custom' ? <LocalBadge /> : null}
+            {route?.badge ? <Tooltip label={route.why}><span data-testid="route-badge"><Badge tone="warning">{route.label}</Badge></span></Tooltip> : null}
           </p>
           {/* ticket 78: what the CLI reports (plan, email, project); the user's name above always wins. */}
           <p data-testid="account-auto-label" className="truncate text-xs text-muted-foreground" title={info.label}>

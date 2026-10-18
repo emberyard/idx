@@ -88,6 +88,8 @@ export const AccountConfig = z.object({
   googleAccountType: ConfigText.optional(),
   /** IDX-275 antigravity-google: the Google account the user signs in with, typed by them as a reminder; never checked. */
   googleEmail: ConfigText.optional(),
+  /** IDX-285 gemini-google: `yes` = the user notes this Google account has a Code Assist Standard / Enterprise licence (never checked). */
+  codeAssistLicence: ConfigText.optional(),
 });
 export type AccountConfig = z.infer<typeof AccountConfig>;
 
