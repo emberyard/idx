@@ -1,4 +1,4 @@
-import { getSessionInfo, getSessionMessages, listSessions, query as sdkQuery } from '@anthropic-ai/claude-agent-sdk';
+import { getSessionInfo, getSessionMessages, getSubagentMessages, listSessions, listSubagents, query as sdkQuery } from '@anthropic-ai/claude-agent-sdk';
 import type { Options, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
 import { spawnGroup } from '@idx/protocol/proc';
 
@@ -47,6 +47,9 @@ export interface SessionStoreFns {
   listSessions: typeof listSessions;
   getSessionInfo: typeof getSessionInfo;
   getSessionMessages: typeof getSessionMessages;
+  /** IDX-270: a sub-agent's steps live in `<session>/subagents/agent-<id>.jsonl`, not in the main chain. Optional: a fake without them restores none. */
+  listSubagents?: typeof listSubagents;
+  getSubagentMessages?: typeof getSubagentMessages;
 }
 
-export const realSessionFns: SessionStoreFns = { listSessions, getSessionInfo, getSessionMessages };
+export const realSessionFns: SessionStoreFns = { listSessions, getSessionInfo, getSessionMessages, listSubagents, getSubagentMessages };

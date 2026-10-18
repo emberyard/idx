@@ -2651,6 +2651,8 @@ export const AGENT_ACTIVITY = {
   idleTickMs: 60_000,
   /** The usage-limit banner re-checks whether its window has reset this often. */
   limitTickMs: 30_000,
+  /** IDX-270: sub-agent runs whose steps are read back from the CLI's record when a chat is imported or caught up (newest kept). */
+  historyMaxSubagents: 120,
 } as const;
 
 /**

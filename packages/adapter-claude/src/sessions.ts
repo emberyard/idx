@@ -1,5 +1,6 @@
 import { classifyUserText } from '@idx/protocol/cli-markup';
-import { INTERRUPT } from '@idx/protocol/config';
+import { AGENT_ACTIVITY, INTERRUPT } from '@idx/protocol/config';
+import type { SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { DriverMessage, Part } from '@idx/protocol/driver';
 import { blockToPart, isObj, toolResultBlocks, userText } from './mapper.js';
 import { realSessionFns, type SessionStoreFns } from './transport.js';
@@ -56,7 +57,57 @@ export interface ClaudeHistory {
   checkpoints: Array<{ messageId: string; checkpointId: string }>;
   /** IDX-145: the main chain starts at a compaction (its summary row): fewer rows than before is not a rewind. */
   compacted: boolean;
+  /**
+   * IDX-270: the steps of every sub-agent run (assistant steps and their tool results), each tagged with the Agent call it ran
+   * under (`parentToolUseId`). Kept apart from `messages` so "what is new since the chat last looked" stays about the main chain.
+   */
+  subagentMessages: DriverMessage[];
 }
+
+/** The time a transcript row says it was written (the SDK passes the CLI's `timestamp` through), else `fallback`. */
+const rowTime = (row: object, fallback: number): number => {
+  const t = (row as { timestamp?: unknown }).timestamp;
+  const ms = typeof t === 'string' ? Date.parse(t) : typeof t === 'number' ? t : NaN;
+  return Number.isFinite(ms) ? ms : fallback;
+};
+
+/**
+ * IDX-270: sub-agent rows as the same messages the live mapper writes (an assistant step per message id, a tool message per
+ * result, the agent's own prompt skipped: it is on the Agent call). `parent` is the Agent call the rows run under when a row
+ * does not say (it always does in the SDK's sub-agent reader).
+ */
+export function subagentRowsToMessages(rows: readonly SessionMessage[], sessionId: string, now: () => number): DriverMessage[] {
+  const out: DriverMessage[] = [];
+  const assistantAt = new Map<string, number>();
+  for (const row of rows) {
+    const parent = row.parent_tool_use_id;
+    if (parent === null || parent === undefined || isCliInternalRow(row)) continue;
+    const msg = isObj(row.message) ? row.message : {};
+    const ts = rowTime(row, now());
+    if (row.type === 'assistant') {
+      const id = typeof msg.id === 'string' ? msg.id : row.uuid;
+      const parts = (Array.isArray(msg.content) ? msg.content : []).map(blockToPart).filter((p): p is Part => p !== undefined && !(p.type === 'thinking' && p.text.trim() === ''));
+      if (parts.length === 0) continue;
+      const at = assistantAt.get(id);
+      const prev = at === undefined ? undefined : out[at];
+      if (at === undefined || prev === undefined) {
+        assistantAt.set(id, out.length);
+        out.push({ id, sessionId, role: 'assistant', parts, ts, parentToolUseId: parent });
+      } else {
+        out[at] = { ...prev, parts: [...prev.parts, ...parts] };
+      }
+    } else if (row.type === 'user') {
+      for (const r of toolResultBlocks(msg.content)) {
+        out.push({ id: `tool:${r.id}`, sessionId, role: 'tool', ts, parts: [{ type: 'tool_result', id: r.id, output: r.output, isError: r.isError }], parentToolUseId: parent });
+      }
+    }
+  }
+  return out;
+}
+
+const startsAgent = (row: SessionMessage): boolean =>
+  row.type === 'assistant' && isObj(row.message) && Array.isArray(row.message.content)
+  && row.message.content.some((b) => isObj(b) && b.type === 'tool_use' && typeof b.name === 'string' && (AGENT_ACTIVITY.subagentTools as readonly string[]).includes(b.name));
 
 /**
  * IDX-144/145: rows the CLI writes for itself, never part of the conversation the user sees: the compaction summary
@@ -93,6 +144,8 @@ export async function loadClaudeHistory(
   const checkpoints: ClaudeHistory['checkpoints'] = [];
   const assistantAt = new Map<string, number>();
   let compacted = false;
+  // IDX-270: an older CLI wrote sub-agent steps into the main record (tagged with their Agent call): they are restored, not dropped.
+  const inline = rows.filter((r) => r.parent_tool_use_id !== null);
   for (const row of rows) {
     if (row.parent_tool_use_id !== null) continue;
     if ((row as { isCompactSummary?: unknown }).isCompactSummary === true) compacted = true;
@@ -151,5 +204,20 @@ export async function loadClaudeHistory(
       checkpoints.push({ messageId: row.uuid, checkpointId: row.uuid });
     }
   }
-  return { messages, checkpoints, compacted };
+  return { messages, checkpoints, compacted, subagentMessages: await readSubagents(providerSessionId, sessionId, rows, inline, { fns, now, dir: opts.dir }) };
+}
+
+/** IDX-270: the sub-agent runs of a conversation: the CLI's `subagents/agent-<id>.jsonl` files (when the chat ran any), plus any inline rows. Never throws: a missing file loses only that run's steps. */
+async function readSubagents(
+  providerSessionId: string, sessionId: string, main: readonly SessionMessage[], inline: readonly SessionMessage[],
+  o: { fns: SessionStoreFns; now: () => number; dir: string | undefined },
+): Promise<DriverMessage[]> {
+  const rows: SessionMessage[] = [...inline];
+  const { listSubagents, getSubagentMessages } = o.fns;
+  if (listSubagents && getSubagentMessages && main.some(startsAgent)) {
+    const where = o.dir === undefined ? undefined : { dir: o.dir };
+    const ids = (await listSubagents(providerSessionId, where).catch(() => [] as string[])).slice(-AGENT_ACTIVITY.historyMaxSubagents);
+    for (const id of ids) rows.push(...await getSubagentMessages(providerSessionId, id, where).catch(() => [] as SessionMessage[]));
+  }
+  return subagentRowsToMessages(rows, sessionId, o.now);
 }

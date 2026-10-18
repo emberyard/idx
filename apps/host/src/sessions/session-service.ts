@@ -707,6 +707,8 @@ export class SessionService {
     };
     this.store.insertSession(session);
     for (const m of history.messages) this.store.upsertMessage({ id: m.id, sessionId: session.id, role: m.role, parts: m.parts, ts: m.ts });
+    // IDX-270: the sub-agent runs' steps (the CLI keeps them in their own files) come along, tagged with their Agent call.
+    for (const m of history.subagentMessages) this.store.upsertMessage({ id: m.id, sessionId: session.id, role: m.role, parts: m.parts, ts: m.ts, ...(m.parentToolUseId ? { parentToolUseId: m.parentToolUseId } : {}) });
     for (const c of history.checkpoints) this.store.setCheckpoint(c.messageId, c.checkpointId);
     // The mark also tells resume that this conversation exists even if it shows no user text (image-only, commands).
     this.store.setTranscriptMark(session.id, mark ?? { lastModified: info.lastModified, fileSize: info.fileSize ?? 0, leaf: null });
@@ -2370,6 +2372,7 @@ export class SessionService {
       if (o.minQuietMs !== undefined && Date.now() - mark.lastModified < o.minQuietMs) return false; // mid-write: next tick
       const now = this.deps.now();
       const history = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => now, saveImage: this.saveHistoryImage, ...(fns ? { fns } : {}) });
+      this.restoreSubagentSteps(id, history.subagentMessages);
       const known_ = this.store.knownMessageIds(id, history.messages.map((m) => m.id));
       // IDX-77: rows shown earlier in this handoff that grew since (more content blocks of the same reply).
       const followed = this.followed.get(id);
@@ -2419,6 +2422,20 @@ export class SessionService {
     } catch (err) {
       this.deps.log(`transcript check for ${id} failed`, err);
       return false;
+    }
+  }
+
+  /**
+   * IDX-270: sub-agent steps the chat does not hold yet (a run made in a terminal, or before the chat was imported) are stored
+   * and shown quietly. They are not "new messages": they never count as turns added outside IDX, and a run IDX already
+   * stored live (same ids) is left alone.
+   */
+  private restoreSubagentSteps(id: string, steps: readonly { id: string; role: Message['role']; parts: Message['parts']; ts: number; parentToolUseId?: string | undefined }[]): void {
+    if (steps.length === 0) return;
+    const known = this.store.knownMessageIds(id, steps.map((m) => m.id));
+    for (const m of steps) {
+      if (known.has(m.id)) continue;
+      this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: m.ts, ...(m.parentToolUseId ? { parentToolUseId: m.parentToolUseId } : {}) }) });
     }
   }
 
