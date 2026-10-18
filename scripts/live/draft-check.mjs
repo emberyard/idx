@@ -189,6 +189,7 @@ try {
   await sleep(700);
   await pick(M, 'profile', claudeAcct.label);
   await pick(M, 'model', 'Fake Large');
+  await pick(M, 'mode', 'Plan'); // IDX-330: a new chat starts in the mode last used with THAT agent; Claude's Plan is picked here, not carried over from Gemini
   const claudeChip = await chip(M, 'model');
   await sendText(M, 'hello claude');
   const s3 = await until('third session', async () => (await allSessions()).find((s) => ![s1.id, s2.id, s2b.id].includes(s.id)), 15000);

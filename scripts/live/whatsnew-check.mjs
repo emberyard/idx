@@ -23,7 +23,7 @@ const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
 const PORTS = { cdp: 9571 + PORT_OFFSET, inspector: 9572 + PORT_OFFSET, renderer: 9573 + PORT_OFFSET }; // a fixed renderer port keeps localStorage across relaunches
 const { list, check } = results();
 const VERSION = JSON.parse(readFileSync(join(ROOT, 'apps/desktop/package.json'), 'utf8')).version;
-const ENV = { IDX_FAKE_DRIVER: '1' };
+const ENV = { IDX_FAKE_DRIVER: '1', IDX_LIVE_WHATS_NEW: '1' }; // IDX-334: the other checks start with the version already told
 
 let run;
 let M;
@@ -57,9 +57,9 @@ try {
   check('the version is marked as told at once', (await seen()) === VERSION, await seen());
   check('the card button opens the list', await clickButton(M, "^See what.s new$"));
   await until('list', () => M.eval(`!!document.querySelector('[data-testid=whats-new]')`), 8000);
-  const info = await M.eval(`(() => { const r = document.querySelector('[data-testid=whats-new]'); const v = [...r.querySelectorAll('section[data-version]')].map((s) => s.getAttribute('data-version')); const sc = r.querySelector('.overflow-y-auto'); return { v, scroll: sc.scrollHeight > sc.clientHeight, text: r.innerText.length }; })()`);
+  const info = await M.eval(`(() => { const r = document.querySelector('[data-testid=whats-new]'); const v = [...r.querySelectorAll('section[data-version]')].map((s) => s.getAttribute('data-version')); return { v, nested: !!r.querySelector('.overflow-y-auto, .overflow-auto'), text: r.innerText.length }; })()`);
   check('Settings > About lists the running version first and the first release last', info.v[0] === VERSION && info.v[info.v.length - 1] === '0.1.0' && info.v.length >= 27, { first: info.v[0], last: info.v[info.v.length - 1], n: info.v.length });
-  check('the list scrolls (every version, one list)', info.scroll === true, info);
+  check('the list is one list in the Settings page, not a scroller inside a scroller', info.nested === false && info.v.length >= 27, info);
   check('no ticket numbers in the shown text', !(await M.eval(`/\\b[A-Z][A-Z0-9]+-\\d+\\b/.test(document.querySelector('[data-testid=whats-new]').innerText)`)));
   await M.shot(join(OUT, 'whatsnew-about.png'));
   await quit();
