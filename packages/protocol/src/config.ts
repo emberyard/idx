@@ -1714,6 +1714,8 @@ export const WHATS_NEW = {
   seeAll: "See what's new",
   /** The card stays this long (ms) unless dismissed; it is shown once per version and never takes focus. */
   cardMs: 30_000,
+  /** Settings needs a moment to draw before the list is scrolled into view. */
+  scrollDelayMs: 120,
   /** The version's changes that are not listed (an update whose notes did not arrive with it). */
   none: 'No notes were published for this version.',
   /** The update button shows this above its headlines. */

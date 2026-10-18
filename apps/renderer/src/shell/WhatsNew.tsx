@@ -23,7 +23,7 @@ export function whatsNewToShow(version: string, seen: string | null): ChangelogE
 }
 
 /**
- * IDX-331: after an update, one quiet card says what changed in this version. A toast: never a modal or a native dialog, it
+ * ticket 331: after an update, one quiet card says what changed in this version. A toast: never a modal or a native dialog, it
  * never takes focus, it goes away on its own, and it appears once per version (marked as told the moment it shows,
  * so a second window or the next launch does not repeat it). The full list is Help > What's New and Settings > About.
  */
@@ -48,7 +48,7 @@ export function WhatsNewCard() {
 /** Settings > About, scrolled to the What's new list. */
 export function openWhatsNew(openSettings: (section: 'about') => void): void {
   openSettings('about');
-  window.setTimeout(() => document.querySelector('[data-testid=whats-new]')?.scrollIntoView({ block: 'start' }), 120);
+  window.setTimeout(() => document.querySelector('[data-testid=whats-new]')?.scrollIntoView({ block: 'start' }), WHATS_NEW.scrollDelayMs);
 }
 
 /** One version: its date, headlines and New / Improved / Fixed lines. */
