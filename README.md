@@ -4,11 +4,21 @@ A macOS desktop app: a cockpit for agentic-AI power users, running over your own
 (bring your own CLIs and accounts). It is per-project and multi-window: every AI coding session lives in its project,
 chat-first (a terminal tab is always one click away), and survives restarts. Successor to Yantra.
 
-**Status of the product (14 Oct 2026):** private and closed. Open source is undecided (a separate ticket owns the licence;
+**Status of the product (15 Oct 2026):** private and closed. Open source is undecided (a separate ticket owns the licence;
 this README does not state one). "IDX" is a working name, not final: UI strings read `PRODUCT_NAME`, so a rename is one
-constant. 4K-first display work (two 4K screens, many windows) is in progress.
-Current release line: v0.1.26 (15 Oct 2026, signed, notarized, auto-updating). The display name is the `PRODUCT_NAME` constant in
+constant. 4K-first display work (two 4K screens, many windows) has shipped.
+Current release line: v0.1.26 (15 Oct 2026, signed, notarized, auto-updating); v0.1.27 is pending on `main`. The display name is the `PRODUCT_NAME` constant in
 `packages/protocol/src/config.ts`; the codename `idx` is fixed (`@idx/*`, `dev.emberyard.idx`).
+
+
+## What it does today (v0.1.26)
+
+- Chat-first over your own Claude Code and Gemini CLI, with a terminal tab always one click away; Antigravity (`agy`) as a terminal.
+- Per-project windows, multi-pane chat columns with an approvals rail, a sidebar split into this project and other projects ("Needs you" first).
+- Folds with Collapse all / Expand all and a Detail level (Summary, Normal, Everything); Rewind to a prompt; Send now; Stop chat; Esc asks before stopping a turn.
+- Accounts with their own folders, "Share my setup", sign-in inside the account row; no automatic account rotation.
+- Display size, readability and wide-window layouts (4K first, small windows too); open links either way; terminal copy; image attach.
+- Smart approvals, trust levels and a Mac permissions center; Claude gaps such as plan usage, MCP elicitation, background tasks.
 
 ## Repo layout
 
@@ -87,8 +97,9 @@ and is squash-merged like any other PR.
    with a recorded fixture for a new Gemini max). A release under a day old is refused by pnpm's `minimumReleaseAge`; wait or pin the previous one.
 1. In the bump PR, set `version` in every `package.json` (the Release workflow fails if `apps/desktop` differs from the tag).
 2. Wait for CI on the squash commit on `main` to finish green (the `gate` check).
-3. Tag that commit and push the tag: `git tag v<version> <sha> && git push origin v<version>`.
-4. `.github/workflows/release.yml` runs on the self-hosted macOS ARM64 runner: install, typecheck, build, then the
+3. Run the FULL live suite once, on that merged release commit (every `pnpm live:*` in the table below). Per-PR runs cover only the harnesses that match the change. One live run at a time on the Mac: take the shared live-lock queue first.
+4. Tag that commit and push the tag: `git tag v<version> <sha> && git push origin v<version>`.
+5. `.github/workflows/release.yml` runs on the self-hosted macOS ARM64 runner: install, typecheck, build, then the
    tests only if CI's `gate` is not already green on the tagged commit (`scripts/release-gate-status.sh`; it waits up
    to 8 min for a still-running gate). Then it signs, notarizes and staples, uploads sequentially and publishes to the
    public `emberyard/idx-releases` repo, which installed apps poll through electron-updater.
@@ -100,8 +111,8 @@ Secrets on the repo, by name: `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `CSC_LI
 
 Updater rule (from Yantra): `autoInstallOnAppQuit = false`, and install only via `quitAndInstall(true, true)`.
 
-Before a release: run the live checks that match what changed (`CLAUDE.md` lists which; `live:switch` always), on a
-build of the release commit.
+Per PR: run only the live checks that match what changed (`CLAUDE.md` lists which), one live run at a time (shared live-lock queue).
+Before a release: the full suite once, on a build of the release commit.
 
 After it publishes, verify the installed app **read-only**: `scripts/post-install-check.sh` (version, Gatekeeper,
 notarization, stapling, which executable runs, LaunchServices registrations; it never launches or signals the app).
@@ -145,6 +156,18 @@ data, Keychain or screen). Run `pnpm build` first, then any of them, each as `pn
 | `live:trust` | Careful / Balanced / Full access and pre-trust |
 | `live:transcript` | transcript shapes (migrated sandboxes, screenshots, /compact, hooks) |
 | `live:dock` | the Dock menu and window titles |
+| `live:accounts` | Settings ▸ Accounts: sign-in inside the row, folders, Share my setup, existing folder, capabilities |
+| `live:gaps` | Claude gaps: plan usage, MCP elicitation, MCP servers, effort / fast mode, background, agent checklist |
+| `live:links` | open links either way: Browser panel, other browser, sign-in links, remembered sites |
+| `live:termcopy` | terminal Copy…, Select all, flood, Copy session as Markdown |
+| `live:sendnow` | Send / Send now / Redirect for Claude and Gemini |
+| `live:stopchat` | Stop chat and the Esc stop question |
+| `live:sidebar` | sidebar navigation: this project vs others, Needs you, collapse, move keys |
+| `live:openmode` | "Same as last time" opening mode, remembered per project |
+| `live:attach` | image attach from anywhere; unreadable files; Retry |
+| `live:rewind` | Rewind to a prompt, dry-run list, Restore code only |
+| `live:display` | text and target sizes across screen sizes and Display size |
+| `live:permissions` | Mac permissions center with a fake backend |
 
 ## Live tests against real services
 
