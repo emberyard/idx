@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ACCOUNTS } from '@idx/protocol/config';
 import { AccountMetaStore } from '../src/accounts/account-meta.js';
 import { AccountService } from '../src/accounts/account-service.js';
-import { applyGeminiSettings, applyShare, geminiShareable, inspectGeminiSettings, inspectShare, mergeSettings, relink, scanSettings, stripRisky } from '../src/accounts/share-setup.js';
+import { applyGeminiSettings, applyMcp, applyShare, pluginSeed, shareableMcp, geminiShareable, inspectGeminiSettings, inspectShare, mergeSettings, relink, scanSettings, stripRisky } from '../src/accounts/share-setup.js';
 import { ProfileService } from '../src/profiles/profile-service.js';
 import { makeTestEnv, unlockedSecrets, type TestEnv } from './helpers.js';
 
@@ -243,6 +243,63 @@ describe('Gemini: instructions and extensions are linked; settings are a copy re
   });
 });
 
+describe('IDX-287 plugins and MCP servers by reference (Claude)', () => {
+  const claudeJson = (servers: unknown) => JSON.stringify({ oauthAccount: 'SECRET-LOGIN', projects: { '/p': { hasTrustDialogAccepted: true } }, mcpServers: servers });
+  const servers = { fine: { command: 'node', args: ['s.js'] }, withEnv: { command: 'x', env: { TOKEN: 'abc' } }, remote: { type: 'http', url: 'https://x.example/mcp', headers: { Authorization: 'Bearer abc' } } };
+
+  it('only servers with no env, headers or key-like names are shared, by name; nothing else of .claude.json is read out', () => {
+    const r = shareableMcp(claudeJson(servers));
+    expect(Object.keys(r.servers)).toEqual(['fine']);
+    expect(r.left.sort()).toEqual(['remote', 'withEnv']);
+    expect(JSON.stringify(r)).not.toMatch(/SECRET-LOGIN|abc|hasTrustDialogAccepted/);
+    expect(shareableMcp('not json').ok).toBe(false);
+    expect(shareableMcp('{}')).toMatchObject({ ok: true, servers: {}, left: [] });
+  });
+
+  it('applyMcp writes one small 0600 file in the account folder, rewrites it when yours change, and removes it for Start clean; your file is never written', async () => {
+    t = makeTestEnv();
+    const json = join(t.root, 'home', '.claude.json');
+    mkdirSync(join(t.root, 'home'), { recursive: true });
+    writeFileSync(json, claudeJson(servers));
+    const folder = join(t.root, 'acct');
+    const w = await applyMcp({ folder, claudeJson: json, mode: 'share' });
+    expect(w.path).toBe(join(folder, 'idx-mcp.json'));
+    expect(JSON.parse(readFileSync(w.path!, 'utf8'))).toEqual({ mcpServers: { fine: servers.fine } });
+    expect(lstatSync(w.path!).mode & 0o777).toBe(0o600);
+    expect(w.row.state).toBe('refreshed');
+    expect(w.row.detail).toMatch(/Left out because they hold a sign-in .*remote.*withEnv|withEnv.*remote/);
+    writeFileSync(json, claudeJson({ ...servers, second: { command: 'y' } }));
+    await applyMcp({ folder, claudeJson: json, mode: 'share' });
+    expect(Object.keys(JSON.parse(readFileSync(w.path!, 'utf8')).mcpServers).sort()).toEqual(['fine', 'second']);
+    expect((await applyMcp({ folder, claudeJson: json, mode: 'share' }, false)).row.state).toBe('refreshed'); // inspect only
+    await applyMcp({ folder, claudeJson: json, mode: 'clean' });
+    expect(existsSync(w.path!)).toBe(false);
+    expect(JSON.parse(readFileSync(json, 'utf8')).oauthAccount).toBe('SECRET-LOGIN'); // yours is untouched
+  });
+
+  it('a choose-what-to-share account gets MCP only when it picked it; no servers says so', async () => {
+    t = makeTestEnv();
+    const json = join(t.root, '.claude.json');
+    writeFileSync(json, claudeJson({}));
+    const folder = join(t.root, 'acct');
+    expect((await applyMcp({ folder, claudeJson: json, mode: 'selected', selected: ['skills'] })).row.state).toBe('not-shared');
+    const none = await applyMcp({ folder, claudeJson: json, mode: 'selected', selected: ['mcp'] });
+    expect(none.path).toBeUndefined();
+    expect(none.row.detail).toMatch(/no MCP servers of your own/);
+  });
+
+  it('pluginSeed points at your plugins folder only when it exists and is wanted', async () => {
+    t = makeTestEnv();
+    const root = join(t.root, '.claude');
+    expect((await pluginSeed({ sourceRoot: root, mode: 'share' })).row.state).toBe('missing');
+    mkdirSync(join(root, 'plugins'), { recursive: true });
+    const on = await pluginSeed({ sourceRoot: root, mode: 'share' });
+    expect(on.path).toBe(join(root, 'plugins'));
+    expect(on.row.detail).toMatch(/read-only/);
+    expect((await pluginSeed({ sourceRoot: root, mode: 'clean' })).path).toBeUndefined();
+  });
+});
+
 describe('through the services', () => {
   function services() {
     const f = fixture();
@@ -321,6 +378,31 @@ describe('through the services', () => {
     await profiles.setSharing(g.id, 'clean');
     await profiles.resolveLaunch(g.id);
     expect(JSON.parse(readFileSync(join(g.folder!, '.gemini', 'settings.json'), 'utf8'))).toEqual({ security: { auth: { selectedType: 'oauth-personal' } } });
+  });
+
+  it('IDX-287 a new subscription account launches with your plugins as a read-only seed and your safe MCP servers as --mcp-config; Start clean takes both away', async () => {
+    const { profiles, home, src, accounts } = services();
+    mkdirSync(join(src, 'plugins'), { recursive: true });
+    writeFileSync(join(home, '.claude.json'), JSON.stringify({ mcpServers: { fine: { command: 'node' }, withEnv: { command: 'x', env: { T: 'abc' } } } }));
+    const a = await profiles.create('claude-subscription', 'Work');
+    const launch = await profiles.resolveLaunch(a.id);
+    expect(launch.env.CLAUDE_CODE_PLUGIN_SEED_DIR).toBe(join(src, 'plugins'));
+    expect(launch.mcpConfig).toBe(join(a.folder!, 'idx-mcp.json'));
+    expect(JSON.parse(readFileSync(launch.mcpConfig!, 'utf8'))).toEqual({ mcpServers: { fine: { command: 'node' } } });
+    const rows = (await accounts.sharing(a.id)).rows;
+    expect(rows.find((r) => r.id === 'plugins')?.state).toBe('linked');
+    expect(rows.find((r) => r.id === 'mcp')?.state).toBe('refreshed');
+    expect(existsSync(join(src, 'plugins', 'x'))).toBe(false); // your plugins folder is only read
+    await profiles.setSharing(a.id, 'clean');
+    const clean = await profiles.resolveLaunch(a.id);
+    expect('CLAUDE_CODE_PLUGIN_SEED_DIR' in clean.env).toBe(false);
+    expect(clean.mcpConfig).toBeUndefined();
+    expect(existsSync(join(a.folder!, 'idx-mcp.json'))).toBe(false);
+    // An API-key account has no folder of its own and never gets either.
+    const key = await profiles.create('claude-api-key', 'Key', { apiKey: 'sk-ant-xxxxxxxxxxxx' });
+    const kl = await profiles.resolveLaunch(key.id);
+    expect(kl.mcpConfig).toBeUndefined();
+    expect('CLAUDE_CODE_PLUGIN_SEED_DIR' in kl.env).toBe(false);
   });
 
   it('a symlink bomb in the source cannot make the share link outside: links only point at the user\'s items', async () => {

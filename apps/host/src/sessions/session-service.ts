@@ -1796,6 +1796,7 @@ export class SessionService {
       const launchEnv = await this.deps.profiles.resolveLaunch(session.profileId);
       opts.profileEnv = launchEnv.env;
       opts.envUnset = launchEnv.unset;
+      if (launchEnv.mcpConfig !== undefined) opts.mcpConfig = launchEnv.mcpConfig;
       // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
       // IDX-157: make room first, so the cap holds even while this one starts.
       if (!existing) await this.enforceCap(session.id);

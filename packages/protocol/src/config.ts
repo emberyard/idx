@@ -3586,12 +3586,22 @@ export const ACCOUNTS = {
       { id: 'geminiMd', rel: '.gemini/GEMINI.md', type: 'file', label: 'Your instructions (GEMINI.md)' },
       { id: 'extensions', rel: '.gemini/extensions', type: 'dir', label: 'Extensions' },
     ] as ReadonlyArray<{ id: string; rel: string; type: 'file' | 'dir'; label: string; guarded?: boolean }>,
+    /**
+     * IDX-287 plugins and MCP servers for a Claude account, by reference (docs read 19 Oct 2026: code.claude.com/docs/en/env-vars,
+     * /mcp). Plugins: `CLAUDE_CODE_PLUGIN_SEED_DIR` names read-only plugin folders whose marketplaces and cached plugins Claude Code
+     * registers at startup, so the account reads your `plugins/` without writing to it or linking it (`plugins/synced` follows the
+     * claude.ai account, so a link would mix accounts). MCP: your servers live in `.claude.json`, a file that also holds sign-in state
+     * and trust, so it is never linked; instead a small file of your servers (without any that hold env or headers) is written in the
+     * account's folder and passed with `--mcp-config`.
+     */
+    plugins: { id: 'plugins', label: 'Plugins', rel: 'plugins', seedEnv: 'CLAUDE_CODE_PLUGIN_SEED_DIR' },
+    mcp: { id: 'mcp', label: 'MCP servers', file: 'idx-mcp.json', sourceFile: '.claude.json', flag: '--mcp-config' },
     geminiSettingsItem: { id: 'settingsLayer', rel: '.gemini/settings.json', label: 'Settings' },
     /**
      * A settings file is shared only when NO key at any depth could carry a credential or run one. Checked by KEY NAME only
      * (values are never read out). Design list: env, apiKeyHelper, awsAuthRefresh, forceLogin*; the pattern widens it on purpose.
      */
-    riskyKeys: ['env', 'apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'gcpAuthRefresh'] as readonly string[],
+    riskyKeys: ['env', 'headers', 'apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'gcpAuthRefresh'] as readonly string[],
     riskyKeyPattern: /^forceLogin|key|token|secret|password|credential|helper|refresh|export/i,
     copy: {
       heading: 'Shares with your setup',
@@ -3603,7 +3613,7 @@ export const ACCOUNTS = {
       } as Record<'share' | 'clean' | 'selected', string>,
       legacy: 'Chat history only',
       inherits: 'What this account inherits',
-      states: { linked: 'Linked', own: 'Own copy', 'not-shared': 'Not shared', missing: 'Missing at source', 'copy-clean': 'Own copy, risky keys left out', refreshed: 'Copied at each start' } as Record<string, string>,
+      states: { linked: 'Linked', own: 'Own copy', 'not-shared': 'Not shared', missing: 'Missing at source', 'copy-clean': 'Own copy, risky keys left out', refreshed: 'Rebuilt at each start' } as Record<string, string>,
       stateHint: {
         linked: 'Points at your own file or folder.',
         own: 'This account has its own file here; it is never overwritten.',
@@ -3620,6 +3630,12 @@ export const ACCOUNTS = {
       reasonDefaultOnly: 'Only for accounts with a folder made by the app.',
       geminiSettingsOn: 'Copied from your settings each time this account starts; it keeps its own sign-in choice and anything it changed itself. MCP servers from that file load (checked with Gemini CLI 0.64.0).',
       geminiSettingsLeft: (names: string) => `Left out because they can carry a sign-in: ${names}.`,
+      pluginsOn: 'Your plugins are read from your own folder, read-only. Claude Code registers them at startup (documented); an install made inside this account stays in this account.',
+      pluginsUnconfirmed: 'Not confirmed here: the CLI\'s list commands do not show seeded plugins, so check inside a chat.',
+      pluginsMissing: 'You have no plugins folder yet.',
+      mcpOn: 'Your MCP servers are written to a small file in this account\'s folder at each start and passed to Claude Code.',
+      mcpLeft: (names: string) => `Left out because they hold a sign-in (env or headers): ${names}.`,
+      mcpNone: 'You have no MCP servers of your own to share.',
       geminiSettingsPending: 'Copied from your settings the next time this account starts.',
       geminiSettingsOwn: (names: string) => `Kept as this account\'s own: ${names}.`,
     },

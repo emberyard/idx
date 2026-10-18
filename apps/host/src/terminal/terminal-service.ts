@@ -44,6 +44,7 @@ export interface TerminalServiceDeps {
   checkConsent?: ((profileId: string | undefined, projectId: string) => void) | undefined
   /** IDX-68: what an account's "Sign in" runs (`account-login` launches). */
   accountLogin?: LaunchDeps['accountLogin']
+  claudeMcpConfig?: LaunchDeps['claudeMcpConfig']
   pauseChatForHandoff(sessionId: string, terminalId?: string): Promise<HandoffTarget>
   /** IDX-77: a tab closed or its process exited for good (a chat it held comes back). */
   onEnded?: ((terminalId: string) => void) | undefined

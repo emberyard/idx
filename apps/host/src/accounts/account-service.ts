@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { detectGeminiAuth } from '@idx/adapter-gemini';
 import { revealPath } from '../files/reveal.js';
 import { folderExists, folderInUse } from './account-folders.js';
-import { applyGeminiSettings, applyShare, inspectGeminiSettings, inspectShare, relink as relinkItem, type ShareMode, type ShareRow } from './share-setup.js';
+import { applyGeminiSettings, applyMcp, applyShare, inspectGeminiSettings, inspectShare, pluginSeed, relink as relinkItem, type ShareMode, type ShareRow } from './share-setup.js';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, CLAUDE_CLI, DATA_PERMISSIONS, GEMINI_CLI, UNITS, type AccountKindId } from '@idx/protocol/config';
 import type { ModelOption } from '@idx/protocol/driver';
 import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountFolderState, AccountStatus, AccountUsage, ModelInfo } from '@idx/protocol/schemas';
@@ -129,6 +129,10 @@ export class AccountService {
     if (a.sharing && ACCOUNTS.share.kinds.includes(a.kind)) {
       await applyShare({ provider: ACCOUNT_KIND_INFO[a.kind].provider, folder: a.folder, sourceRoot: userDir, mode: a.sharing.mode, selected: a.sharing.selected })
         .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not apply Share my setup`, e));
+      if (ACCOUNT_KIND_INFO[a.kind].provider === 'claude') {
+        await applyMcp({ folder: a.folder, claudeJson: ownClaude && ownClaude.trim() !== '' ? join(ownClaude, ACCOUNTS.share.mcp.sourceFile) : join(home, ACCOUNTS.share.mcp.sourceFile), mode: a.sharing.mode, selected: a.sharing.selected })
+          .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not write the shared MCP servers`, e));
+      }
       if (geminiShare) {
         await applyGeminiSettings({ folder: a.folder, sourceRoot: userDir, mode: a.sharing.mode, selected: a.sharing.selected, ...(authType !== undefined ? { authType } : {}) })
           .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not copy Gemini settings`, e));
@@ -176,6 +180,12 @@ export class AccountService {
     const claude = p.provider === 'claude';
     const sourceRoot = claude ? this.d.profiles.defaultClaudeDir() : this.d.profiles.defaultGeminiHome();
     const rows = await inspectShare({ provider: claude ? 'claude' : 'gemini', folder: p.folder, sourceRoot, mode: cur.mode, selected: cur.selected });
+    if (claude && ACCOUNTS.share.kinds.includes(p.kind ?? 'claude-default')) {
+      const seed = await pluginSeed({ sourceRoot, mode: cur.mode, selected: cur.selected });
+      rows.push({ ...seed.row, target: p.folder });
+      const mcp = await applyMcp({ folder: p.folder, claudeJson: this.d.profiles.defaultClaudeJson(), mode: cur.mode, selected: cur.selected }, false);
+      rows.push({ ...mcp.row, target: join(p.folder, ACCOUNTS.share.mcp.file) });
+    }
     if (!claude) {
       const row = await inspectGeminiSettings({ folder: p.folder, sourceRoot, mode: cur.mode, selected: cur.selected });
       rows.push({ ...row, target: join(p.folder, ACCOUNTS.geminiSettingsRelative) });

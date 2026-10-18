@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import type { DriverRegistry } from '@idx/protocol/driver';
 import { AttentionService } from '../src/attention/attention-service.js';
 import { ProfileService } from '../src/profiles/profile-service.js';
@@ -36,7 +37,7 @@ export function makeSessionEnv(opts: {
   const env = makeTestEnv();
   const made: FakeDriver[] = [];
   const secrets = unlockedSecrets(env.deps);
-  const profiles = new ProfileService(env.deps, secrets);
+  const profiles = new ProfileService(env.deps, secrets, { home: join(env.root, 'home'), env: {} });
   const projects = new ProjectService(env.deps);
   const attention = new AttentionService(env.deps);
   const drivers: DriverRegistry = {

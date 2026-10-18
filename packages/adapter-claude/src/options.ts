@@ -44,6 +44,8 @@ export interface BuildOptionsInput {
   profileEnv: Record<string, string>;
   /** IDX-68: inherited vars removed before `profileEnv` applies. */
   envUnset?: readonly string[] | undefined;
+  /** IDX-287: shared MCP servers file (`--mcp-config`). */
+  mcpConfig?: string | undefined;
   clientApp?: string | undefined;
   model?: string | undefined;
   mode: IdxPermissionMode;
@@ -135,6 +137,7 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     enableFileCheckpointing: true,
     extraArgs: {
       'replay-user-messages': null,
+      ...(i.mcpConfig === undefined ? {} : { 'mcp-config': i.mcpConfig }),
       ...(i.thinkingDisplay === undefined ? {} : { [CLAUDE_PARITY.thinkingDisplayArg]: i.thinkingDisplay }),
     },
     permissionMode: toSdkMode(i.mode),

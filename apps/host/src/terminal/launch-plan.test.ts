@@ -16,6 +16,16 @@ describe('planLaunch', () => {
     const p = await planLaunch({ ...base, launch: { type: 'claude', resumeId: 'abc-1', remoteControl: true } }, noHandoff)
     expect(p).toMatchObject({ launchLine: 'command claude --resume abc-1 --remote-control', captureClaude: false })
   })
+  it('IDX-287: an account with shared MCP servers launches claude with --mcp-config (new, and handoff)', async () => {
+    const claudeMcpConfig = vi.fn(async (id: string | undefined) => (id === 'work' ? '/d/accounts/w/claude/idx-mcp.json' : undefined))
+    const a = await planLaunch({ ...base, profileId: 'work', launch: { type: 'claude' } }, { ...noHandoff, claudeMcpConfig })
+    expect(a.launchLine).toBe("command claude --mcp-config '/d/accounts/w/claude/idx-mcp.json'")
+    const b = await planLaunch({ ...base, launch: { type: 'claude' } }, { ...noHandoff, claudeMcpConfig });
+    expect(b.launchLine).toBe('command claude'); // another account: nothing added
+    const h = await planLaunch({ ...base, launch: { type: 'claude-handoff', sessionId: 's1' } },
+      { pauseChatForHandoff: async () => ({ providerSessionId: 'prov-9', cwd: '/real', profileId: 'work' }), claudeMcpConfig })
+    expect(h.launchLine).toBe("command claude --resume prov-9 --mcp-config '/d/accounts/w/claude/idx-mcp.json'")
+  })
   it('handoff pauses the chat driver first and resumes its provider session', async () => {
     const order: string[] = []
     const pauseChatForHandoff = vi.fn(async (sid: string) => { order.push(`pause:${sid}`); return { providerSessionId: 'prov-9', cwd: '/real', profileId: 'bedrock' } })

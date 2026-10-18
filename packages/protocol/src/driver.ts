@@ -252,6 +252,8 @@ export interface StartOptions {
    * otherwise outrank a subscription login). Applied after the base env, before `profileEnv`.
    */
   envUnset?: readonly string[] | undefined;
+  /** IDX-287: a file of MCP servers shared from the user's own setup, passed to Claude Code as `--mcp-config`. */
+  mcpConfig?: string | undefined;
   /** IDX-63: thinking display (`--thinking-display`); omitted = the CLI's own default (empty thinking blocks). */
   thinkingDisplay?: 'summarized' | 'omitted' | undefined;
   /** ticket 202 (Claude): effort / fast mode / output style the chat starts with. */

@@ -244,7 +244,7 @@ describe('IDX never reads a Claude/Gemini login token', () => {
     };
     const reads: string[] = [];
     let accounts: AccountService | null = null;
-    const profiles = new ProfileService(t.deps, unlockedSecrets(t.deps), { prepareFolder: (a) => accounts!.prepareFolder(a) });
+    const profiles = new ProfileService(t.deps, unlockedSecrets(t.deps), { prepareFolder: (a) => accounts!.prepareFolder(a), home, env: {} });
     accounts = new AccountService({
       profiles, now: () => 5, run, home, env: { PATH: '/bin', ANTHROPIC_API_KEY: 'shell' }, claudePath: async () => '/fake/claude', geminiPath: async () => '/fake/gemini',
       readText: async (p) => { reads.push(p); throw new Error('absent'); },
