@@ -31,6 +31,12 @@ mkdirSync(join(USER_CLAUDE, 'skills', 'mine'), { recursive: true });
 writeFileSync(join(USER_CLAUDE, 'CLAUDE.md'), 'my instructions');
 writeFileSync(join(USER_CLAUDE, 'settings.json'), JSON.stringify({ model: 'x', env: { ANTHROPIC_API_KEY: 'sk-ant-NOT-REAL-LIVE-FIXTURE' } }));
 
+// IDX-286: a made-up Gemini setup in the scratch HOME (never the real ~/.gemini): safe settings, an MCP server, and one with a token.
+const USER_GEMINI = join(DIR, 'home', '.gemini');
+mkdirSync(USER_GEMINI, { recursive: true });
+writeFileSync(join(USER_GEMINI, 'GEMINI.md'), 'my gemini instructions');
+writeFileSync(join(USER_GEMINI, 'settings.json'), JSON.stringify({ theme: 'dark', mcpServers: { fine: { command: 'node' }, withToken: { command: 'x', env: { TOKEN: 'sk-NOT-REAL-LIVE-FIXTURE' } } } }));
+
 let run;
 try {
   run = await launch(DIR, PORTS, { IDX_CLAUDE_PATH: join(BIN, 'claude') });
@@ -214,6 +220,14 @@ try {
   const badgeOf = (label) => M.eval(`(() => { const r = [...document.querySelectorAll('[data-account]')].find((r) => r.querySelector('[data-testid=account-name]')?.innerText === ${JSON.stringify(label)}); return r ? (r.querySelector('[data-testid=route-badge]')?.innerText ?? '') : null; })()`);
   check('route: an unconfirmed Gemini Google sign-in shows "Route not confirmed"', await until('badge', async () => (await badgeOf('Acme Gemini')) === 'Route not confirmed', 8000).catch(() => false), String(await badgeOf('Acme Gemini')));
   check('route: with the licence note there is no such badge, and the API key route is Gemini CLI', (await badgeOf('Acme Licenced')) === '' && gk.kind === 'gemini-api-key');
+  // ---- IDX-286: Gemini sharing is a copy rebuilt at start (the documented system-defaults layer is refused by Gemini CLI for user-owned folders)
+  const gs = existsSync(join(gg.folder, '.gemini', 'settings.json')) ? JSON.parse(readFileSync(join(gg.folder, '.gemini', 'settings.json'), 'utf8')) : null;
+  check('gemini share: settings were copied without the server that holds a token', !!gs && gs.theme === 'dark' && !!gs.mcpServers?.fine && !gs.mcpServers?.withToken && !JSON.stringify(gs).includes('NOT-REAL'), JSON.stringify(gs));
+  check('gemini share: the account keeps its own sign-in choice', gs?.security?.auth?.selectedType === 'oauth-personal');
+  check('gemini share: GEMINI.md is linked to the user\'s file, not copied', existsSync(join(gg.folder, '.gemini', 'GEMINI.md')) && lstatSync(join(gg.folder, '.gemini', 'GEMINI.md')).isSymbolicLink());
+  const gsh = await host.call('account.sharing', { id: gg.id });
+  check('gemini share: the inherits table says "refreshed" for settings and names what was left out', gsh.rows.some((r) => r.id === 'settingsLayer' && r.state === 'refreshed' && /mcpServers\.withToken/.test(r.detail ?? '')), JSON.stringify(gsh.rows.map((r) => [r.id, r.state])));
+
   check('route: the licence note was saved as typed', (await host.call('profile.list', {})).find((p) => p.id === gl.id)?.config?.codeAssistLicence === 'yes' && gg.id !== gk.id);
   host.close();
 } catch (e) {

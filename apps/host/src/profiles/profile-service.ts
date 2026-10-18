@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, ACCOUNT_KINDS, ANTIGRAVITY, GOOGLE_ROUTES, SECRETS, type AccountKindId } from '@idx/protocol/config';
 import type { AccountConfig, FolderValidation, Profile, Provider, RetiredFolder } from '@idx/protocol/schemas';
-import { geminiDefaultsLayer, type ShareMode } from '../accounts/share-setup.js';
+import { type ShareMode } from '../accounts/share-setup.js';
 import { deleteFolderFiles, folderInUse, folderNames, folderSize, plainAbsolute, relation, samePlace, unsafeToDelete } from '../accounts/account-folders.js';
 import { accountFolder, buildAccountEnv, geminiAuthTypeFor, meteredAccount, missingConfig, type LaunchEnv } from '../accounts/account-env.js';
 import type { HostDeps } from '../context.js';
@@ -140,12 +140,6 @@ export class ProfileService {
       id: r.id, kind, config: plainConfig, dataRoot: this.deps.paths.root,
       extraEnv: Object.fromEntries(Object.entries(env).map(([k, v]) => [k, open(v)])),
     });
-    // Gemini: the user's settings reach an app-made account through the documented lowest-precedence "system defaults" layer.
-    const share = ACCOUNT_KIND_INFO[kind].provider === 'gemini' ? this.sharing(id) : undefined;
-    if (share) {
-      const layer = geminiDefaultsLayer({ sourceRoot: this.defaultGeminiHome(), mode: share.mode, selected: share.selected });
-      if (layer.path !== undefined && !(ACCOUNTS.share.geminiSystemDefaultsEnv in launch.env)) launch.env[ACCOUNTS.share.geminiSystemDefaultsEnv] = layer.path;
-    }
     return launch;
   }
 

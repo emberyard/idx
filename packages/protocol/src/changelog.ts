@@ -39,6 +39,9 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     fixed: [
       'The What\'s new card no longer shows on a first install, only after an update.',
     ],
+    improved: [
+      'Share my setup for a Gemini account now copies your Gemini settings (without anything that could carry a sign-in) each time the account starts, so your MCP servers and preferences show up there. Instructions and extensions are still linked.',
+    ],
   },
   {
     // Date: the day this version ships; the release step sets it.

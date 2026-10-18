@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, readlink, realpath, rename, symlink, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { ACCOUNTS, DATA_PERMISSIONS } from '@idx/protocol/config';
@@ -13,7 +13,7 @@ import { ACCOUNTS, DATA_PERMISSIONS } from '@idx/protocol/config';
  */
 
 export type ShareMode = 'share' | 'clean' | 'selected';
-export type ShareState = 'linked' | 'own' | 'not-shared' | 'missing' | 'copy-clean' | 'broken';
+export type ShareState = 'linked' | 'own' | 'not-shared' | 'missing' | 'copy-clean' | 'refreshed' | 'broken';
 export interface ShareRow { id: string; label: string; state: ShareState; source: string; target: string; detail?: string | undefined }
 export type ShareProvider = 'claude' | 'gemini';
 
@@ -66,11 +66,20 @@ export interface ShareInput {
 const wantedIds = (i: ShareInput): ((id: string) => boolean) => (id) => i.mode === 'share' || (i.mode === 'selected' && (i.selected ?? []).includes(id));
 const lst = (p: string) => lstat(p).catch(() => undefined);
 
-async function readMarker(folder: string): Promise<{ copied: string[] }> {
-  try { const j = JSON.parse(await readFile(join(folder, MARKER), 'utf8')) as { copied?: unknown }; return { copied: Array.isArray(j.copied) ? j.copied.filter((x): x is string => typeof x === 'string') : [] }; } catch { return { copied: [] }; }
+interface Marker { copied: string[]; geminiSettings?: { hash: string; authType?: string } | undefined }
+async function readMarker(folder: string): Promise<Marker> {
+  try {
+    const j = JSON.parse(await readFile(join(folder, MARKER), 'utf8')) as { copied?: unknown; geminiSettings?: { hash?: unknown; authType?: unknown } };
+    const g = j.geminiSettings;
+    return {
+      copied: Array.isArray(j.copied) ? j.copied.filter((x): x is string => typeof x === 'string') : [],
+      geminiSettings: g && typeof g.hash === 'string' ? { hash: g.hash, ...(typeof g.authType === 'string' ? { authType: g.authType } : {}) } : undefined,
+    };
+  } catch { return { copied: [] }; }
 }
-async function writeMarker(folder: string, copied: string[]): Promise<void> {
-  await writeFile(join(folder, MARKER), JSON.stringify({ copied }), { mode: DATA_PERMISSIONS.fileMode });
+async function writeMarker(folder: string, copied: string[], geminiSettings?: Marker['geminiSettings']): Promise<void> {
+  const keep = geminiSettings ?? (await readMarker(folder)).geminiSettings;
+  await writeFile(join(folder, MARKER), JSON.stringify({ copied, ...(keep ? { geminiSettings: keep } : {}) }), { mode: DATA_PERMISSIONS.fileMode });
 }
 
 /** Whether `link` is a symlink whose target is `source` (spelled the same or resolving to the same place). */
@@ -174,19 +183,99 @@ export async function relink(i: ShareInput, id: string, replace: boolean, now: n
 }
 
 /**
- * Gemini: the user's settings reach the account through the documented lowest-precedence "system defaults" layer, by path (no
- * link, no copy). Returns the file to point `GEMINI_CLI_SYSTEM_DEFAULTS_PATH` at, or why not.
+ * Gemini settings, shared by a COPY that is rebuilt at every start (IDX-286). Why not a link or the documented system-defaults layer:
+ * checked live 19 Oct 2026 with Gemini CLI 0.64.0 in a scratch home, `GEMINI_CLI_SYSTEM_DEFAULTS_PATH` is skipped unless the file's
+ * folder is owned by root ("Security Warning: Skipping system defaults file ... is not owned by root"), so it cannot point at a
+ * user's own `~/.gemini`. The same version does load `mcpServers` from the account home's own `.gemini/settings.json`. So the
+ * account's file = your settings with every key that could carry a sign-in left out (a server holding `env` or a header token is left
+ * out whole, by name), with the account's own sign-in choice (`security.auth.selectedType`) on top. It is rebuilt each time the
+ * account starts, so later changes in your settings arrive; an edit made inside the account's own file is moved aside to
+ * `settings.json.idx-backup-<time>` first, never deleted.
  */
-export function geminiDefaultsLayer(i: Pick<ShareInput, 'sourceRoot' | 'mode' | 'selected'>): { path?: string; row: Omit<ShareRow, 'target'> } {
+const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
+type Json = Record<string, unknown>;
+const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Deep merge of plain objects; `over` wins, arrays and scalars are replaced. */
+export function mergeSettings(base: Json, over: Json): Json {
+  const out: Json = { ...base };
+  for (const [k, v] of Object.entries(over)) out[k] = isObj(v) && isObj(out[k]) ? mergeSettings(out[k] as Json, v) : v;
+  return out;
+}
+
+/** Your Gemini settings without anything that could carry or run a sign-in; `left` names what was left out (key names only). */
+export function geminiShareable(text: string): { ok: boolean; settings: Json; left: string[] } {
+  let json: unknown;
+  try { json = JSON.parse(text); } catch { return { ok: false, settings: {}, left: [] }; }
+  if (!isObj(json)) return { ok: false, settings: {}, left: [] };
+  const risky = (v: unknown, name: string): boolean => S.riskyKeys.includes(name) || S.riskyKeyPattern.test(name) || scanSettings(JSON.stringify(v)).risky.length > 0;
+  const settings: Json = {};
+  const left: string[] = [];
+  for (const [k, v] of Object.entries(json)) {
+    if (k === 'mcpServers' && isObj(v)) {
+      const kept: Json = {};
+      for (const [name, def] of Object.entries(v)) { if (risky(def, name)) left.push(`mcpServers.${name}`); else kept[name] = def; }
+      if (Object.keys(kept).length > 0) settings[k] = kept;
+    } else if (risky(v, k)) left.push(k);
+    else settings[k] = v;
+  }
+  return { ok: true, settings, left };
+}
+
+export interface GeminiSettingsInput { folder: string; sourceRoot: string; mode: ShareMode; selected?: readonly string[] | undefined; authType?: string | undefined }
+type SettingsRow = Omit<ShareRow, 'target'>;
+
+const settingsWanted = (i: Pick<GeminiSettingsInput, 'mode' | 'selected'>): boolean => i.mode === 'share' || (i.mode === 'selected' && (i.selected ?? []).includes(S.geminiSettingsItem.id));
+const readText = (p: string): Promise<string | undefined> => readFile(p, 'utf8').then((t) => t, () => undefined);
+
+/** What the account's settings are right now, without changing anything (the "inherits" row). */
+export async function inspectGeminiSettings(i: GeminiSettingsInput): Promise<SettingsRow> {
   const item = S.geminiSettingsItem;
   const source = join(i.sourceRoot, item.rel);
   const row = { id: item.id, label: item.label, source };
-  const wanted = i.mode === 'share' || (i.mode === 'selected' && (i.selected ?? []).includes(item.id));
-  if (!wanted) return { row: { ...row, state: 'not-shared' } };
-  let text: string;
-  try { text = readFileSync(source, 'utf8'); } catch { return { row: { ...row, state: 'missing' } }; }
-  const scan = scanSettings(text);
-  if (!scan.ok) return { row: { ...row, state: 'not-shared', detail: S.copy.settingsUnreadable } };
-  if (scan.risky.length > 0) return { row: { ...row, state: 'not-shared', detail: S.copy.geminiLayerRisky(scan.risky.slice(0, 4).join(', ')) } };
-  return { path: source, row: { ...row, state: 'linked', detail: `${S.copy.geminiLayerOn} ${S.copy.geminiLayerUnconfirmed}` } };
+  if (!settingsWanted(i)) return { ...row, state: 'not-shared' };
+  const src = await readText(source);
+  if (src === undefined) return { ...row, state: 'missing' };
+  const sh = geminiShareable(src);
+  if (!sh.ok) return { ...row, state: 'not-shared', detail: S.copy.settingsUnreadable };
+  const marker = await readMarker(i.folder);
+  const cur = await readText(join(i.folder, ACCOUNTS.geminiSettingsRelative));
+  if (cur === undefined || marker.geminiSettings === undefined) return { ...row, state: 'not-shared', detail: S.copy.geminiSettingsPending };
+  if (sha(cur) !== marker.geminiSettings.hash) return { ...row, state: 'own', detail: S.copy.geminiSettingsEdited };
+  return { ...row, state: 'refreshed', detail: sh.left.length > 0 ? `${S.copy.geminiSettingsOn} ${S.copy.geminiSettingsLeft(sh.left.slice(0, 5).join(', '))}` : S.copy.geminiSettingsOn };
+}
+
+/**
+ * Writes the account's settings file for its mode. Idempotent; run at every start. Only the account's own file is written (never the
+ * user's), mode 0600, and a file someone edited is kept as a backup first.
+ */
+export async function applyGeminiSettings(i: GeminiSettingsInput, now: number): Promise<SettingsRow> {
+  const file = join(i.folder, ACCOUNTS.geminiSettingsRelative);
+  const marker = await readMarker(i.folder);
+  const cur = await readText(file);
+  let shared: Json = {};
+  if (settingsWanted(i)) {
+    const src = await readText(join(i.sourceRoot, S.geminiSettingsItem.rel));
+    const sh = src === undefined ? undefined : geminiShareable(src);
+    if (sh?.ok) shared = sh.settings;
+  }
+  let own: Json = {};
+  const authType = i.authType ?? marker.geminiSettings?.authType;
+  if (authType !== undefined) own = { security: { auth: { selectedType: authType } } };
+  else if (cur !== undefined) { try { const j = JSON.parse(cur) as Json; if (isObj(j) && isObj(j.security) && isObj(j.security.auth)) own = { security: { auth: j.security.auth } }; } catch { /* unreadable: starts fresh */ } }
+  const next = `${JSON.stringify(mergeSettings(shared, own), null, 2)}\n`;
+  const ours = marker.geminiSettings !== undefined && cur !== undefined && sha(cur) === marker.geminiSettings.hash;
+  if (cur !== undefined && cur !== next) {
+    // Not ours and not just the sign-in choice the app wrote before: someone edited it. Keep that copy.
+    let onlyChoice = false;
+    try { const j = JSON.parse(cur) as Json; onlyChoice = isObj(j) && Object.keys(j).length === 1 && isObj(j.security) && Object.keys(j.security).length === 1 && isObj(j.security.auth) && Object.keys(j.security.auth).length === 1; } catch { /* edited into non-JSON: back it up */ }
+    if (!ours && !onlyChoice) await rename(file, `${file}.idx-backup-${now}`).catch(() => undefined);
+  }
+  if (cur !== next) {
+    await mkdir(dirname(file), { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+    await writeFile(file, next, { mode: DATA_PERMISSIONS.fileMode });
+  }
+  const m2 = await readMarker(i.folder);
+  await writeMarker(i.folder, m2.copied, { hash: sha(next), ...(authType !== undefined ? { authType } : {}) });
+  return inspectGeminiSettings(i);
 }

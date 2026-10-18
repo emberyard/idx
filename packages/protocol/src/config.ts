@@ -3537,9 +3537,7 @@ export const ACCOUNTS = {
       { id: 'geminiMd', rel: '.gemini/GEMINI.md', type: 'file', label: 'Your instructions (GEMINI.md)' },
       { id: 'extensions', rel: '.gemini/extensions', type: 'dir', label: 'Extensions' },
     ] as ReadonlyArray<{ id: string; rel: string; type: 'file' | 'dir'; label: string; guarded?: boolean }>,
-    geminiSettingsItem: { id: 'settingsLayer', rel: '.gemini/settings.json', label: 'Settings (as defaults)' },
-    /** Gemini CLI configuration docs: the lowest-precedence "system defaults" file; the user file of the account sits above it. */
-    geminiSystemDefaultsEnv: 'GEMINI_CLI_SYSTEM_DEFAULTS_PATH',
+    geminiSettingsItem: { id: 'settingsLayer', rel: '.gemini/settings.json', label: 'Settings' },
     /**
      * A settings file is shared only when NO key at any depth could carry a credential or run one. Checked by KEY NAME only
      * (values are never read out). Design list: env, apiKeyHelper, awsAuthRefresh, forceLogin*; the pattern widens it on purpose.
@@ -3556,13 +3554,14 @@ export const ACCOUNTS = {
       } as Record<'share' | 'clean' | 'selected', string>,
       legacy: 'Chat history only',
       inherits: 'What this account inherits',
-      states: { linked: 'Linked', own: 'Own copy', 'not-shared': 'Not shared', missing: 'Missing at source', 'copy-clean': 'Own copy, risky keys left out' } as Record<string, string>,
+      states: { linked: 'Linked', own: 'Own copy', 'not-shared': 'Not shared', missing: 'Missing at source', 'copy-clean': 'Own copy, risky keys left out', refreshed: 'Copied at each start' } as Record<string, string>,
       stateHint: {
         linked: 'Points at your own file or folder.',
         own: 'This account has its own file here; it is never overwritten.',
         'not-shared': 'Not used by this account.',
         missing: 'You have none of these yet.',
         'copy-clean': 'Your settings hold keys that can carry a sign-in, so a copy without them is used. It will not follow later changes.',
+        refreshed: 'A copy of your settings, rebuilt every time this account starts.',
         broken: 'The link is gone. Re-link puts it back.',
       } as Record<string, string>,
       relink: 'Re-link',
@@ -3570,9 +3569,10 @@ export const ACCOUNTS = {
       settingsRisky: (keys: string) => `Not linked: your settings hold ${keys}, which can carry a sign-in.`,
       settingsUnreadable: 'Not linked: your settings file could not be read as JSON.',
       reasonDefaultOnly: 'Only for accounts with a folder made by the app.',
-      geminiLayerOn: 'Your Gemini settings apply as defaults; this account keeps its own sign-in choice.',
-      geminiLayerRisky: (keys: string) => `Settings not shared: ${keys} can carry a sign-in.`,
-      geminiLayerUnconfirmed: 'Whether servers and hooks from your settings load for this account is not confirmed yet.',
+      geminiSettingsOn: 'Copied from your settings each time this account starts; it keeps its own sign-in choice. MCP servers from that file load (checked with Gemini CLI 0.64.0).',
+      geminiSettingsLeft: (names: string) => `Left out because they can carry a sign-in: ${names}.`,
+      geminiSettingsPending: 'Copied from your settings the next time this account starts.',
+      geminiSettingsEdited: 'This account\'s settings were edited inside it, so they are kept as they are. The next start moves them aside to a backup and copies yours again.',
     },
   },
   /**

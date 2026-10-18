@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ACCOUNTS } from '@idx/protocol/config';
 import { AccountMetaStore } from '../src/accounts/account-meta.js';
 import { AccountService } from '../src/accounts/account-service.js';
-import { applyShare, geminiDefaultsLayer, inspectShare, relink, scanSettings, stripRisky } from '../src/accounts/share-setup.js';
+import { applyGeminiSettings, applyShare, geminiShareable, inspectGeminiSettings, inspectShare, mergeSettings, relink, scanSettings, stripRisky } from '../src/accounts/share-setup.js';
 import { ProfileService } from '../src/profiles/profile-service.js';
 import { makeTestEnv, unlockedSecrets, type TestEnv } from './helpers.js';
 
@@ -156,26 +156,86 @@ describe('applyShare (Claude)', () => {
   });
 });
 
-describe('Gemini: documented layers instead of links', () => {
-  it('GEMINI.md and extensions are linked; the settings go by path through the system-defaults layer after the key scan', async () => {
+describe('Gemini: instructions and extensions are linked; settings are a copy rebuilt at every start (IDX-286)', () => {
+  const gem = (settings: unknown) => {
     t = makeTestEnv();
     const home = join(t.root, 'ghome');
     mkdirSync(join(home, '.gemini', 'extensions', 'e1'), { recursive: true });
     writeFileSync(join(home, '.gemini', 'GEMINI.md'), 'hi');
-    writeFileSync(join(home, '.gemini', 'settings.json'), JSON.stringify({ mcpServers: { a: { command: 'x' } }, theme: 'dark' }));
-    const folder = join(t.root, 'gacct');
+    writeFileSync(join(home, '.gemini', 'settings.json'), typeof settings === 'string' ? settings : JSON.stringify(settings));
+    return { home, folder: join(t.root, 'gacct') };
+  };
+  const own = (folder: string) => JSON.parse(readFileSync(join(folder, '.gemini', 'settings.json'), 'utf8')) as Record<string, any>;
+
+  it('GEMINI.md and extensions are linked and the settings file is never linked', async () => {
+    const { home, folder } = gem({ theme: 'dark' });
     const rows = await applyShare({ provider: 'gemini', folder, sourceRoot: home, mode: 'share' });
     expect(state(rows, 'geminiMd')).toBe('linked');
     expect(state(rows, 'extensions')).toBe('linked');
-    expect(existsSync(join(folder, '.gemini', 'settings.json'))).toBe(false); // never linked
-    const layer = geminiDefaultsLayer({ sourceRoot: home, mode: 'share' });
-    expect(layer.path).toBe(join(home, '.gemini', 'settings.json'));
-    expect(layer.row.state).toBe('linked');
-    expect(geminiDefaultsLayer({ sourceRoot: home, mode: 'clean' }).path).toBeUndefined();
-    writeFileSync(join(home, '.gemini', 'settings.json'), JSON.stringify({ env: { GEMINI_API_KEY: 'k' } }));
-    const risky = geminiDefaultsLayer({ sourceRoot: home, mode: 'share' });
-    expect(risky.path).toBeUndefined();
-    expect(risky.row.detail).toMatch(/can carry a sign-in/);
+    await applyGeminiSettings({ folder, sourceRoot: home, mode: 'share', authType: 'oauth-personal' }, 1);
+    expect(lstatSync(join(folder, '.gemini', 'settings.json')).isSymbolicLink()).toBe(false);
+  });
+
+  it('your safe settings and MCP servers arrive; the account\'s own sign-in choice wins over yours; a risky server is left out by name', async () => {
+    const { home, folder } = gem({
+      theme: 'dark', security: { auth: { selectedType: 'gemini-api-key' } },
+      mcpServers: { fine: { command: 'node' }, withToken: { command: 'x', env: { TOKEN: 'abc' } } },
+      apiKey: 'NOT-REAL',
+    });
+    const row = await applyGeminiSettings({ folder, sourceRoot: home, mode: 'share', authType: 'oauth-personal' }, 1);
+    const j = own(folder);
+    expect(j.theme).toBe('dark');
+    expect(j.mcpServers).toEqual({ fine: { command: 'node' } });
+    expect(j.security.auth.selectedType).toBe('oauth-personal');
+    expect(JSON.stringify(j)).not.toMatch(/NOT-REAL|abc/);
+    expect(row.state).toBe('refreshed');
+    expect(row.detail).toMatch(/Left out because they can carry a sign-in: .*mcpServers\.withToken.*apiKey/);
+    expect(lstatSync(join(folder, '.gemini', 'settings.json')).mode & 0o777).toBe(0o600);
+  });
+
+  it('a change in your settings arrives at the next start; your own file is never written', async () => {
+    const { home, folder } = gem({ theme: 'dark' });
+    const input = { folder, sourceRoot: home, mode: 'share' as const, authType: 'oauth-personal' };
+    await applyGeminiSettings(input, 1);
+    writeFileSync(join(home, '.gemini', 'settings.json'), JSON.stringify({ theme: 'light' }));
+    await applyGeminiSettings(input, 2);
+    expect(own(folder).theme).toBe('light');
+    expect(JSON.parse(readFileSync(join(home, '.gemini', 'settings.json'), 'utf8'))).toEqual({ theme: 'light' });
+    expect(readdirSync(join(folder, '.gemini')).some((n) => n.includes('idx-backup'))).toBe(false); // ours, so no backup
+  });
+
+  it('an edit made inside the account is moved aside to a backup, not deleted', async () => {
+    const { home, folder } = gem({ theme: 'dark' });
+    const input = { folder, sourceRoot: home, mode: 'share' as const, authType: 'oauth-personal' };
+    await applyGeminiSettings(input, 1);
+    writeFileSync(join(folder, '.gemini', 'settings.json'), JSON.stringify({ theme: 'mine', extra: 1 }));
+    expect((await inspectGeminiSettings(input)).state).toBe('own');
+    await applyGeminiSettings(input, 7);
+    expect(JSON.parse(readFileSync(join(folder, '.gemini', 'settings.json.idx-backup-7'), 'utf8'))).toEqual({ theme: 'mine', extra: 1 });
+    expect(own(folder).theme).toBe('dark');
+  });
+
+  it('Start clean keeps only the sign-in choice, and an older file with just that choice is not backed up', async () => {
+    const { home, folder } = gem({ theme: 'dark' });
+    mkdirSync(join(folder, '.gemini'), { recursive: true });
+    writeFileSync(join(folder, '.gemini', 'settings.json'), JSON.stringify({ security: { auth: { selectedType: 'oauth-personal' } } }));
+    const row = await applyGeminiSettings({ folder, sourceRoot: home, mode: 'clean', authType: 'oauth-personal' }, 1);
+    expect(own(folder)).toEqual({ security: { auth: { selectedType: 'oauth-personal' } } });
+    expect(row.state).toBe('not-shared');
+    expect(readdirSync(join(folder, '.gemini')).some((n) => n.includes('idx-backup'))).toBe(false);
+  });
+
+  it('unreadable or missing settings share nothing and say so; the unit helpers behave', async () => {
+    const bad = gem('{not json');
+    const row = await applyGeminiSettings({ folder: bad.folder, sourceRoot: bad.home, mode: 'share', authType: 'oauth-personal' }, 1);
+    expect(own(bad.folder)).toEqual({ security: { auth: { selectedType: 'oauth-personal' } } });
+    expect(row.state).toBe('not-shared');
+    expect(geminiShareable('[]').ok).toBe(false);
+    expect(mergeSettings({ a: { b: 1, c: 2 }, l: [1] }, { a: { b: 9 }, l: [2] })).toEqual({ a: { b: 9, c: 2 }, l: [2] });
+  });
+
+  it('Gemini CLI 0.64.0 refuses a system-defaults file in a user-owned folder, so that route is not used (recorded finding)', () => {
+    expect(JSON.stringify(ACCOUNTS.share)).not.toMatch(/SYSTEM_DEFAULTS/);
   });
 });
 
@@ -243,16 +303,19 @@ describe('through the services', () => {
     expect(readFileSync(join(a.folder!, 'CLAUDE.md'), 'utf8')).toBe('CLI wrote this');
   });
 
-  it('a Gemini account shares through the system-defaults env only in Share mode and only when the scan passes', async () => {
+  it('a Gemini account copies your settings at launch only in Share mode, and never sets a system-defaults variable', async () => {
     const { profiles, home } = services();
     mkdirSync(join(home, '.gemini'), { recursive: true });
     writeFileSync(join(home, '.gemini', 'settings.json'), '{"theme":"dark"}');
     const g = await profiles.create('gemini-google', 'G');
     const env = (await profiles.resolveLaunch(g.id)).env;
-    expect(env[ACCOUNTS.share.geminiSystemDefaultsEnv]).toBe(join(home, '.gemini', 'settings.json'));
+    expect(Object.keys(env).some((k) => /SYSTEM_DEFAULTS/.test(k))).toBe(false);
+    expect(JSON.parse(readFileSync(join(g.folder!, '.gemini', 'settings.json'), 'utf8'))).toEqual({ theme: 'dark', security: { auth: { selectedType: 'oauth-personal' } } });
+    writeFileSync(join(home, '.gemini', 'settings.json'), '{"theme":"light"}');
+    await profiles.resolveLaunch(g.id);
+    expect(JSON.parse(readFileSync(join(g.folder!, '.gemini', 'settings.json'), 'utf8')).theme).toBe('light');
     await profiles.setSharing(g.id, 'clean');
-    expect(ACCOUNTS.share.geminiSystemDefaultsEnv in (await profiles.resolveLaunch(g.id)).env).toBe(false);
-    // Its own settings file keeps only the sign-in choice the app writes.
+    await profiles.resolveLaunch(g.id);
     expect(JSON.parse(readFileSync(join(g.folder!, '.gemini', 'settings.json'), 'utf8'))).toEqual({ security: { auth: { selectedType: 'oauth-personal' } } });
   });
 
