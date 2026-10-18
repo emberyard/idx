@@ -238,6 +238,28 @@ try {
   await W.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.trim().startsWith('Clear terminal')).click()`);
   await sleep(500);
   check('Clear terminal in the menu empties the screen', (await screen('menu-cat')).every((l) => !l.includes('pasted-text-42')), await screen('menu-cat'));
+
+  // TEXT SIZE (IDX-320): Terminal Text Bigger / Normal (⌃⌘= / ⌃⌘0) change the terminal's own size; Display size (⌘+) still scales it with the window.
+  const menuItem = (label) => run.main.eval(`(() => { const { Menu } = process.mainModule.require('electron'); const walk = (items) => { for (const i of items) { if (i.label === ${JSON.stringify(label)}) return i; if (i.submenu) { const r = walk(i.submenu.items); if (r) return r; } } }; const it = walk(Menu.getApplicationMenu().items); it.click(); return it.accelerator; })()`);
+  const colsOf = async (id) => (await W.eval(`window.__idxTerm.inspect(${JSON.stringify(id)})`)).cols;
+  await W.eval(`window.__idxTest.setState({ rightPanel: { open: true, tab: 'terminal' } })`);
+  await sleep(500);
+  const c0 = await colsOf('menu-cat');
+  const bigAccel = await menuItem('Terminal Text Bigger');
+  await menuItem('Terminal Text Bigger');
+  await sleep(800);
+  const c1 = await colsOf('menu-cat');
+  check('Terminal Text Bigger (⌃⌘=) shrinks the columns that fit: the text is bigger', /^Ctrl\+Cmd\+=$/.test(bigAccel) && c1 < c0, { bigAccel, c0, c1 });
+  await menuItem('Terminal Text Normal Size');
+  await sleep(800);
+  const c2 = await colsOf('menu-cat');
+  check('Terminal Text Normal Size (⌃⌘0) puts it back', c2 === c0, { c0, c2 });
+  await menuItem('Zoom In');
+  await sleep(1200);
+  const c3 = await colsOf('menu-cat');
+  check('Display size bigger (⌘+) scales the terminal text with the window', c3 < c0, { c0, c3 });
+  await menuItem('Actual Size');
+  await sleep(1000);
   host.close();
 } catch (e) {
   log('ERROR', e.stack ?? e);

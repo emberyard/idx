@@ -1302,6 +1302,10 @@ export const TERMINAL = {
   scrollbackChoices: [5000, 20000, 50000],
   scrollbackMin: 100,
   scrollbackMax: 200_000,
+  /** IDX-320: the terminal's own text size = the design size + a step (px, before Display size scales the page); smallest size, step limits. */
+  fontMin: 8,
+  fontStepMin: -4,
+  fontStepMax: 14,
   scrollbackCopy: {
     label: 'Terminal scrollback',
     description: 'Lines each terminal keeps to scroll back to and to copy or search. A bigger value uses more memory in every terminal tab once it has that much output (measured: about 15 MB per tab at 5,000 lines, 45 MB at 20,000 and 100 MB at 50,000; 20 full tabs add about 0.4, 0.9 and 2 GB). New tabs use it at once; a tab that is already open uses it the next time it is opened.',
@@ -2145,6 +2149,10 @@ export const SHORTCUTS = [
   { id: 'project.switch', keys: ['mod+1…9'], label: 'Switch to project 1–9', scope: 'app', menu: 'go' },
   // IDX-66: ⌘0 went to Home; Actual size moved to ⌘⇧0 (still View ▸ Actual Size).
   // IDX-211: these three drive Settings > Appearance > Display size for the focused window (not Electron's own zoom).
+  // IDX-320: the terminal's own text size, on top of Display size (⌘+ / ⌘−, which scale the whole window). ⌃⌘= / ⌃⌘− / ⌃⌘0 are free in the app and in macOS.
+  { id: 'terminal.fontBigger', keys: ['ctrl+mod+=', 'ctrl+mod+plus'], label: 'Terminal text: bigger', scope: 'app', menu: 'view', menuLabel: 'Terminal Text Bigger', command: 'terminal-font-bigger' },
+  { id: 'terminal.fontSmaller', keys: ['ctrl+mod+-'], label: 'Terminal text: smaller', scope: 'app', menu: 'view', menuLabel: 'Terminal Text Smaller', command: 'terminal-font-smaller' },
+  { id: 'terminal.fontReset', keys: ['ctrl+mod+0'], label: 'Terminal text: normal size', scope: 'app', menu: 'view', menuLabel: 'Terminal Text Normal Size', command: 'terminal-font-reset' },
   { id: 'view.zoomReset', keys: ['mod+shift+0'], label: 'Display size: back to the setting', scope: 'app', menu: 'view', menuLabel: 'Actual Size', command: 'display-reset' },
   { id: 'view.zoomIn', keys: ['mod+plus', 'mod+='], label: 'Display size: bigger', scope: 'app', menu: 'view', menuLabel: 'Zoom In', command: 'display-bigger' },
   { id: 'view.zoomOut', keys: ['mod+-'], label: 'Display size: smaller', scope: 'app', menu: 'view', menuLabel: 'Zoom Out', command: 'display-smaller' },
@@ -2226,7 +2234,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'chat.new': G('chat', true), 'session.new': G('project', true), 'sandbox.new': G('project'), 'claude.terminal': G('terminal'),
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
-  'terminal.copyOutput': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
+  'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'),
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
