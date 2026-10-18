@@ -1,6 +1,11 @@
+import { CODE_FOLD } from '#config';
 import { Check, Copy, WrapText } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { cn } from '../lib/cn';
 import { IconButton } from '../ui';
+import { FoldChevron, useFold } from '../ui/Fold';
+import { codeFoldId, codeFolds, codeLineCount, codePreview } from './codeFold';
+import { useFoldDefault } from './detailLevel';
 
 /** Shiki is loaded on first use (its own chunk), so the app shell stays small. */
 let highlighter: Promise<(code: string, lang: string) => Promise<string>> | null = null;
@@ -27,19 +32,25 @@ function loadHighlighter() {
   return highlighter;
 }
 
-export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetNonce }: { code: string; lang?: string | undefined; lineNumbers?: boolean; /** ticket 317: 1-based line to scroll to and mark. */ targetLine?: number | undefined; targetNonce?: number | undefined }) {
-  const [html, setHtml] = useState<string | null>(null);
+export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetNonce, foldLong = false }: { code: string; lang?: string | undefined; lineNumbers?: boolean; /** ticket 317: 1-based line to scroll to and mark. */ targetLine?: number | undefined; targetNonce?: number | undefined; /** ticket 253: a block in an answer folds to a preview when long (a file preview never does). */ foldLong?: boolean }) {
+  const foldable = foldLong && codeFolds(code);
+  const fold = useFold(foldable ? codeFoldId(code) : null, useFoldDefault('code'));
+  const folded = foldable && !fold.open;
+  const shown = folded ? codePreview(code) : code;
+  const total = codeLineCount(code);
+  const [highlighted, setHighlighted] = useState<{ of: string; html: string } | null>(null);
+  const html = highlighted?.of === shown ? highlighted.html : null;
   const [copied, setCopied] = useState(false);
   /** Soft-wrap by default; the header toggle turns it off for wide code. */
   const [wrap, setWrap] = useState(true);
   useEffect(() => {
     let live = true;
-    loadHighlighter().then((highlight) => highlight(code, lang ?? 'text')).then(
-      (h) => live && setHtml(h),
-      () => live && setHtml(null),
+    loadHighlighter().then((highlight) => highlight(shown, lang ?? 'text')).then(
+      (h) => live && setHighlighted({ of: shown, html: h }),
+      () => live && setHighlighted(null),
     );
     return () => { live = false; };
-  }, [code, lang]);
+  }, [shown, lang]);
   const body = useRef<HTMLDivElement>(null);
   // ticket 317: a path:line link from a terminal lands on that line (marked with a token tint, centred).
   useEffect(() => {
@@ -52,9 +63,9 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
     el.scrollIntoView({ block: 'center' });
   }, [html, targetLine, targetNonce]);
   return (
-    <div data-testid="code-block" data-block className="overflow-hidden rounded-code border border-well-border bg-well text-well-foreground">
+    <div data-testid="code-block" data-block data-folded={folded || undefined} className="overflow-hidden rounded-code border border-well-border bg-well text-well-foreground">
       <div data-code-header className="flex h-control-sm items-center gap-0.5 border-b border-well-border bg-well-raised pl-3 pr-1 font-mono text-2xs text-well-muted">
-        <span className="flex-1">{lang ?? 'text'}</span>
+        <span className="flex-1">{lang ?? 'text'}{foldable ? ` · ${CODE_FOLD.copy.lines(total)}` : ''}</span>
         <IconButton label={wrap ? 'Disable line wrap' : 'Wrap lines'} aria-pressed={wrap} size="xs" variant="ghost-muted"
           className="text-well-muted hover:bg-well-border hover:text-well-foreground aria-pressed:text-well-foreground"
           onClick={() => setWrap(!wrap)}>
@@ -66,11 +77,19 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
         </IconButton>
       </div>
       {html ? (
-        <div ref={body} className="code-html code-scroll p-3 font-mono text-code" data-wrap={wrap || undefined} data-line-numbers={lineNumbers || undefined}
+        <div ref={body} {...(foldable ? fold.panelProps : {})} className="code-html code-scroll p-3 font-mono text-code" data-wrap={wrap || undefined} data-line-numbers={lineNumbers || undefined}
           dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
-        <pre className="code-scroll p-3 font-mono text-code" data-wrap={wrap || undefined}><code>{code}</code></pre>
+        <pre {...(foldable ? fold.panelProps : {})} className="code-scroll p-3 font-mono text-code" data-wrap={wrap || undefined}><code>{shown}</code></pre>
       )}
+      {foldable ? (
+        <button {...fold.buttonProps} data-code-fold
+          className={cn('flex min-h-control-sm w-full items-center gap-1.5 border-t border-well-border bg-well-raised px-3 text-left font-mono text-2xs text-well-muted transition-quick',
+            'hover:bg-well-border hover:text-well-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70')}>
+          <FoldChevron open={fold.open} className="text-well-muted" />
+          {fold.open ? CODE_FOLD.copy.showFewer : CODE_FOLD.copy.showAll(total)}
+        </button>
+      ) : null}
     </div>
   );
 }
