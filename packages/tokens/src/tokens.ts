@@ -199,6 +199,8 @@ export const size = {
    */
   transcript: '24px', 'block-gap': '16px', 'bubble-max': '70%', 'details-tab': '240px', 'attachment-name-max': '160px', 'attachment-max': '96px', 'sent-thumb': '160px',
   'lightbox-w': '90vw', 'lightbox-h': '80vh',
+  /** IDX-263-266 file previews in Details: the HTML frame's least height, a CSV cell's widest text, a notebook image output's tallest. */
+  'checker': '16px', 'details-frame': '420px', 'details-cell': '280px', 'details-output': '320px',
   panel: '540px', 'panel-min': '320px', 'rewind-panel': '480px', 'file-tree': '240px',
   /** IDX-65 Browser panel: device W/H fields, the console drawer, the start page column, a tab title's cap. */
   'device-dim': '64px', 'console-drawer': '200px', 'browser-start': '560px', 'browser-tab-max': '180px',

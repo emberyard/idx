@@ -5,9 +5,9 @@ import { DETAILS } from '#config';
  * nothing, and an id whose messages are gone reads "no longer available".
  *
  * Kinds: `agent` (an Agent call), `output` (a long or failed tool result), `diff` (an Edit / Write call), `plan` (ExitPlanMode),
- * `todos` (the chat's checklist; its one id is `DETAILS.todosLatestId`, so it updates in place). Later phases add file and image.
+ * `todos` (the chat's checklist; its one id is `DETAILS.todosLatestId`, so it updates in place), `file` (an absolute path: Preview, Source, Changes).
  */
-export const ITEM_KINDS = ['agent', 'output', 'diff', 'plan', 'todos'] as const;
+export const ITEM_KINDS = ['agent', 'output', 'diff', 'plan', 'todos', 'file'] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 export interface ItemRef { kind: ItemKind; id: string }
 

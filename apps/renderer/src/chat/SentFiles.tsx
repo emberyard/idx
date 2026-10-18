@@ -1,9 +1,10 @@
-import { CHAT_LINKS } from '#config';
-import { FileText, Globe } from 'lucide-react';
+import { CHAT_LINKS, DETAILS } from '#config';
+import { FileText, Globe, PanelRight } from 'lucide-react';
 import { useState } from 'react';
 import { basename, fileUrl } from '../lib/fileUrl';
 import { Dialog } from '../ui';
 import { useChatLinks } from './ChatLinks';
+import { OpenChip } from '../details/OpenChip';
 import { isHtmlPath, isImagePath, resolveMentioned, sentFiles } from './links';
 import type { ToolCall, WorkEntry } from './timeline';
 
@@ -44,8 +45,10 @@ function SentItem({ abs, preview, onEnlarge }: { abs: string; preview: boolean; 
   // A picture outside every project folder cannot be read by the app's file scheme: it falls back to a card.
   const [broken, setBroken] = useState(false);
   const open = () => links?.openFile(abs);
-  if (preview && !broken && isImagePath(abs)) return <Thumb abs={abs} onOpen={() => onEnlarge(abs)} onBroken={() => setBroken(true)} />;
-  return <FileCard abs={abs} onOpen={open} />;
+  // ticket 263: next to the card, a small Preview opens the file in Details (rendered by kind; the card itself keeps its old action).
+  const chip = <OpenChip item={{ kind: 'file', id: abs }} label={DETAILS.file.copy.previewTitle(basename(abs))}><PanelRight aria-hidden />{DETAILS.file.copy.preview}</OpenChip>;
+  if (preview && !broken && isImagePath(abs)) return <div className="flex items-end gap-1.5"><Thumb abs={abs} onOpen={() => onEnlarge(abs)} onBroken={() => setBroken(true)} />{chip}</div>;
+  return <div className="flex min-w-0 items-center gap-1.5"><FileCard abs={abs} onOpen={open} />{chip}</div>;
 }
 
 export function SentFilesCard({ call }: { call: ToolCall }) {

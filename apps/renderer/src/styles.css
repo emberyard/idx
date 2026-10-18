@@ -242,3 +242,10 @@
 /* ⌘F in the transcript (chat/FindBar.tsx): CSS Custom Highlight API, so the transcript DOM is never rewritten. */
 ::highlight(idx-find) { background-color: var(--idx-selection); }
 ::highlight(idx-find-current) { background-color: var(--idx-primary); color: var(--idx-primary-foreground); }
+
+/* ticket 263: the checkerboard behind a transparent image in Details (two token greys, so it follows the theme). */
+.idx-checker {
+  background-color: var(--idx-background);
+  background-image: conic-gradient(var(--idx-muted) 25%, transparent 0 50%, var(--idx-muted) 0 75%, transparent 0);
+  background-size: var(--idx-size-checker) var(--idx-size-checker);
+}

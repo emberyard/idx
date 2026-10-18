@@ -1,0 +1,132 @@
+import { DETAILS, UNITS } from '#config';
+import { Code, Copy, FileQuestion, FolderOpen, Globe } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { CodeBlock } from '../chat/CodeBlock';
+import { useChatLinks } from '../chat/ChatLinks';
+import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
+import { insideProject } from '../chat/links';
+import { projectRelative } from '../chat/paths';
+import type { TimelineItem } from '../chat/timeline';
+import { editLines } from '../chat/ToolStep';
+import { preload } from '../host/preload';
+import { copyText } from '../lib/clipboard';
+import { basename, fileUrl } from '../lib/fileUrl';
+import { useEditor } from '../lib/editor';
+import { plural } from '../lib/format';
+import { useAsync } from '../lib/useAsync';
+import { UnifiedLines } from '../panel/DiffLines';
+import { langFor } from '../panel/FilePreview';
+import { useClient } from '../store/context';
+import { AsyncBoundary, Button, EmptyState, SkeletonList, Tabs } from '../ui';
+import { CsvPreview, HtmlPreview, ImagePreview, JsonPreview, NotebookPreview } from './FilePreviews';
+import { editsOf } from './itemKinds';
+import { fileKindOf, hasSourceTab, isTextKind, type FileKind } from './fileKinds';
+import { LinesViewer } from './LinesViewer';
+
+const C = DETAILS.file.copy;
+type Mode = 'preview' | 'source' | 'changes';
+const KIND_LABEL: Readonly<Record<FileKind, string>> = {
+  markdown: 'Markdown', html: 'HTML page', image: 'Image', svg: 'SVG image', pdf: 'PDF', video: 'Video', csv: 'Table', json: 'JSON', notebook: 'Notebook', text: 'Text', code: 'Source file',
+};
+
+/**
+ * tickets 263-266: one file Claude wrote, edited or sent, at full size. Preview renders it by kind (Markdown, image, SVG, PDF, a sandboxed
+ * HTML frame, a CSV table, a JSON tree, a read-only notebook, text or code); Source is the code view of the same text; Changes lists the
+ * edits Claude made to it in this chat. Read only, always: nothing here edits a file. Preview shows the file as it is now.
+ */
+export function FileView({ path, root, timeline }: { path: string; root: string; timeline: readonly TimelineItem[] }) {
+  const client = useClient();
+  const editor = useEditor();
+  const links = useChatLinks();
+  const kind = fileKindOf(path);
+  const name = basename(path);
+  const rel = insideProject(root, path);
+  const edits = useMemo(() => editsOf(timeline, path), [timeline, path]);
+  const [mode, setMode] = useState<Mode>('preview');
+  // "Now": read again whenever an edit of this file lands (its count or result changes).
+  const version = edits.map((e) => (e.output === null ? 'r' : e.isError ? 'e' : 'o')).join('');
+  const text = useAsync(
+    () => (rel !== null && isTextKind(kind) ? client.call('files.read', { root, path: rel }) : Promise.resolve(null)),
+    [root, rel, kind, version],
+  );
+  const tabs: { value: Mode; label: string }[] = [
+    { value: 'preview', label: C.preview },
+    ...(hasSourceTab(kind) ? [{ value: 'source' as const, label: C.source }] : []),
+    ...(edits.length > 0 ? [{ value: 'changes' as const, label: C.changes }] : []),
+  ];
+  const shownMode: Mode = tabs.some((t) => t.value === mode) ? mode : 'preview';
+  const body = text.data?.kind === 'text' ? text.data.text : null;
+  const facts = [KIND_LABEL[kind], body !== null ? plural(body === '' ? 0 : body.replace(/\n$/, '').split('\n').length, 'line') : null, edits.length > 0 && edits.some((e) => e.name === 'Write') ? C.newFile : null].filter((x): x is string => x !== null);
+  const abs = path;
+  const actions = (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <Button size="xs" variant="ghost-muted" onClick={() => editor.open(abs)}><Code />{C.openEditor}</Button>
+      <Button size="xs" variant="ghost-muted" onClick={() => void preload().revealInFinder(abs)}><FolderOpen />{C.reveal}</Button>
+      <Button size="xs" variant="ghost-muted" onClick={() => void copyText(abs, 'the path')}><Copy />{C.copyPath}</Button>
+      {kind === 'html' && links ? <Button size="xs" variant="ghost-muted" onClick={() => links.openFile(abs)}><Globe />{C.openBrowser}</Button> : null}
+    </div>
+  );
+  const head = (
+    <div className="flex min-w-0 flex-col gap-1">
+      <h2 data-testid="item-title" className="min-w-0 truncate text-sm font-medium" title={abs}>{name}</h2>
+      <p className="truncate text-xs text-muted-foreground" title={abs}>{projectRelative(root, abs)}</p>
+      <p className="text-xs text-muted-foreground tabular-nums">{facts.join(' · ')}</p>
+      {actions}
+      {tabs.length > 1 ? <div className="pt-1"><Tabs label="File view" value={shownMode} onValueChange={setMode} items={tabs} /></div> : null}
+    </div>
+  );
+  const calm = (title: string, description?: string) => <EmptyState compact icon={FileQuestion} title={title} {...(description ? { description } : {})} />;
+  let content: React.ReactNode;
+  if (shownMode === 'changes') content = <Changes calls={edits} />;
+  else if (!isTextKind(kind)) {
+    content = kind === 'image' || kind === 'svg' ? <ImagePreview abs={abs} />
+      : kind === 'pdf' ? <iframe title={name} src={fileUrl(abs)} className="min-h-details-frame w-full flex-1 rounded-md border border-well-border" />
+      : <video src={fileUrl(abs)} controls className="max-h-full max-w-full" />;
+  } else if (rel === null) content = calm(C.outside, C.outsideHint);
+  else {
+    content = (
+      <AsyncBoundary status={text.status} error={text.error} isEmpty={false} onRetry={text.retry} errorTitle={C.gone}
+        skeleton={<SkeletonList rows={6} rowClassName="h-control-xs" label="Loading file" />} empty={calm(C.gone, C.goneHint)}>
+        {text.data?.kind === 'binary' ? calm(C.binary)
+          : text.data?.kind === 'too_large' ? calm(C.tooLarge(Math.round(text.data.size / UNITS.kb)))
+          : body !== null ? <TextBody kind={kind} mode={shownMode} text={body} path={abs} name={name} />
+          : null}
+      </AsyncBoundary>
+    );
+  }
+  return (
+    <div data-testid="file-view" data-kind={kind} data-mode={shownMode} className="flex min-h-0 min-w-0 flex-col gap-3 p-3">
+      {head}
+      {content}
+    </div>
+  );
+}
+
+function TextBody({ kind, mode, text, path, name }: { kind: FileKind; mode: Mode; text: string; path: string; name: string }) {
+  if (mode === 'source' || kind === 'code') return <div className="min-w-0 overflow-auto"><CodeBlock code={text} lang={langFor(path)} lineNumbers /></div>;
+  switch (kind) {
+    case 'markdown': return <div data-testid="markdown-preview" className="min-w-0 text-sm"><Markdown text={text} /></div>;
+    case 'html': return <HtmlPreview text={text} dirUrl={fileUrl(path.slice(0, path.lastIndexOf('/')) || '/')} />;
+    case 'csv': return <CsvPreview text={text} name={name} />;
+    case 'json': return <JsonPreview text={text} />;
+    case 'notebook': return <NotebookPreview text={text} />;
+    default: return <LinesViewer text={text} />;
+  }
+}
+
+function Changes({ calls }: { calls: ReturnType<typeof editsOf> }) {
+  if (calls.length === 0) return <p className="text-xs text-muted-foreground">{C.noChanges}</p>;
+  return (
+    <div data-testid="file-changes" className="flex min-w-0 flex-col gap-3">
+      {calls.map((c, i) => {
+        const lines = editLines(c.name, c.input);
+        return (
+          <section key={c.id} className="flex min-w-0 flex-col gap-1">
+            <h3 className="text-xs font-medium text-subtle-foreground">{calls.length > 1 ? C.editOf(i + 1, calls.length) : c.name === 'Write' ? C.newFile : DETAILS.copy.diff.title}{c.isError ? ' · failed' : ''}</h3>
+            {lines ? <div className="overflow-x-auto rounded-md border border-well-border bg-well py-1 font-mono text-code-inline text-well-foreground"><UnifiedLines lines={lines} numbers={false} /></div> : <p className="text-xs text-muted-foreground">{DETAILS.copy.diff.tooLarge}</p>}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
