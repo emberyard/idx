@@ -36,6 +36,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     ],
     improved: [
       'Previous Chat and Next Chat follow the order you see in the sidebar: pinned first, then recent, in the order you set. A chat that needs you is no longer jumped to first (use Next Needs You for that).',
+      'One wording for chats that wait on you: Needs you, in the sidebar, the Dock menu and the project browser.',
     ],
     fixed: [
       'The What\'s new card no longer shows on a first install, only after an update.',

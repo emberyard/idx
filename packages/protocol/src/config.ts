@@ -1187,13 +1187,28 @@ export const LISTS = {
 } as const;
 
 /**
+ * IDX-338: ONE wording for "a chat is waiting for your approval, answer or a fix": "Needs you" (the sidebar section, the Dock menu, the project
+ * browser, the status dot, the ⌘⇧U command). Counts read "1 needs you" / "3 need you". Never "Waiting on you" (Words IDX uses).
+ */
+export const NEEDS_YOU = {
+  label: 'Needs you',
+  count: (n: number): string => (n === 1 ? '1 needs you' : `${n} need you`),
+  chats: 'Chats that need you',
+  filterChats: 'Filter chats that need you',
+  nothing: 'Nothing needs you.',
+  dockAll: 'All that need you…',
+  nextChat: 'Next chat that needs you',
+  jumpToNext: 'Jump to the next chat that needs you',
+} as const;
+
+/**
  * IDX-295 sidebar navigation: the sections, in order. Needs you (only when something waits, across every project) ->
  * This project (the one in front: pinned chats, recent chats, New chat) -> Other projects (one closed line each, a fold) ->
  * Quick chats (a fold). Words live here so the sidebar, the help text and the live checks agree.
  */
 export const SIDEBAR_NAV = {
   copy: {
-    needsYou: 'Needs you',
+    needsYou: NEEDS_YOU.label,
     thisProject: 'This project',
     otherProjects: 'Other projects',
     /** The same list when no project is in front (Home): there is no "other". */
@@ -1203,7 +1218,7 @@ export const SIDEBAR_NAV = {
     collapseAll: 'Collapse all',
     expandAll: 'Expand all',
     listOptions: 'Project list options',
-    needsYouRow: (n: number) => `${n} waiting on you`,
+    needsYouRow: (n: number) => NEEDS_YOU.count(n),
   },
   /** Waiting chats listed before "Show all N" (the section never grows the sidebar past this). */
   needsYouRows: 5,
@@ -2142,7 +2157,7 @@ export const SHORTCUTS = [
   // IDX-66: Home = the projects home (every project with its status, plus a quick-chat composer). ⌘0 is its key (the
   // Claude Desktop / browser "first place" slot); ⌘⇧H, its key before IDX-66, still works. Tabs stay in the strip.
   { id: 'home.go', keys: ['mod+0', 'mod+shift+h'], label: 'Projects home', scope: 'app', menu: 'go', menuLabel: 'Home', command: 'go-home' },
-  { id: 'attention.next', keys: ['mod+shift+u'], label: 'Next chat waiting on you', scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
+  { id: 'attention.next', keys: ['mod+shift+u'], label: NEEDS_YOU.nextChat, scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
   // IDX-182: the quick switcher (VS Code / Cursor / Linear habit): fuzzy projects and chats, open ones marked. ⌘P was free.
   { id: 'project.quickSwitch', keys: ['mod+p'], label: 'Switch project or chat', scope: 'app', menu: 'go', menuLabel: 'Switch Project…', command: 'quick-switch' },

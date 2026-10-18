@@ -9,7 +9,7 @@ import type { DockEntry } from './attention';
  * Mac apps (Safari, Slack, VS Code, Xcode): short groups with separators, no paths, titles cut short. macOS lists the
  * app's open windows above it by itself, so window titles (WINDOW_TITLE) are what make that part useful.
  *
- *   Waiting on you (N)   chats needing a permission or answer, "<project> — <chat>", oldest first, capped + All waiting…
+ *   Needs you (N)   chats needing a permission or answer, "<project> — <chat>", oldest first, capped + All that need you…
  *   Pinned               pinned projects in their manual order, capped
  *   Recent               other projects, most recently opened first, capped (never a pinned one again)
  *   New Chat · New Sandbox · Search… · New Window · Add Projects from Yantra… (only when Yantra data exists)

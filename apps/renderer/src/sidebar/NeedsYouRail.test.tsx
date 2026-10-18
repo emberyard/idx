@@ -8,7 +8,7 @@ import { markMotionSettled } from '../ui';
 it('renders nothing at all when nothing waits on you: no header, no empty line', () => {
   const { container } = renderWithIdx(<NeedsYouRail />);
   expect(container).toBeEmptyDOMElement();
-  expect(screen.queryByText(/waiting on you/i)).toBeNull();
+  expect(screen.queryByText(/needs? you|need you/i)).toBeNull();
 });
 
 it('appears with the token motion when the first item arrives, and goes again when it clears', () => {
@@ -79,7 +79,7 @@ it('IDX-295: lists every chat that waits, in every project including the one in 
   });
   expect(screen.getByRole('button', { name: 'Dismiss Here' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Dismiss Elsewhere' })).toBeInTheDocument();
-  expect(screen.getByLabelText('2 waiting on you')).toBeInTheDocument();
+  expect(screen.getByLabelText('2 need you')).toBeInTheDocument();
 });
 
 it('each item has a hover × that dismisses it (attention.dismiss) without opening the session', async () => {
@@ -130,10 +130,10 @@ it('ticket 76: 400 waiting chats render a bounded rail, "Show all" windows them,
   const rail = screen.getByRole('region', { name: 'Needs you' });
   expect(rail.querySelectorAll('button[type="button"]').length).toBeLessThan(20);
   await user.click(screen.getByRole('button', { name: 'Show all 400 waiting' }));
-  const list = screen.getByRole('list', { name: 'Waiting chats' });
+  const list = screen.getByRole('list', { name: 'Chats that need you' });
   expect(Number(list.getAttribute('data-rendered'))).toBeLessThan(60);
-  await user.type(screen.getByRole('searchbox', { name: 'Filter waiting chats' }), 'Chat 399');
-  expect(screen.getByRole('list', { name: 'Waiting chats' })).toHaveAttribute('data-total', '1');
+  await user.type(screen.getByRole('searchbox', { name: 'Filter chats that need you' }), 'Chat 399');
+  expect(screen.getByRole('list', { name: 'Chats that need you' })).toHaveAttribute('data-total', '1');
   await user.click(screen.getByText('Chat 399'));
   expect(store.getState().activeSessionByProject.p2).toBe('s399');
 });

@@ -1,4 +1,4 @@
-import { DAY_MS, keysFor, LISTS, RENDERER } from '#config';
+import { DAY_MS, keysFor, LISTS, NEEDS_YOU, RENDERER } from '#config';
 import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, Pencil, Pin, PinOff, Search } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { Project, Session } from '../host/rpc';
@@ -21,7 +21,7 @@ import { chatSecondary, previewOf } from './chatLabel';
 export const OPEN_NEW_WINDOW = 'Open in new window';
 
 type StatusFilter = 'all' | 'waiting' | 'working';
-const STATUS_FILTERS: ReadonlyArray<{ id: StatusFilter; label: string }> = [{ id: 'all', label: 'All' }, { id: 'waiting', label: 'Waiting' }, { id: 'working', label: 'Working' }];
+const STATUS_FILTERS: ReadonlyArray<{ id: StatusFilter; label: string }> = [{ id: 'all', label: 'All' }, { id: 'waiting', label: NEEDS_YOU.label }, { id: 'working', label: 'Working' }];
 
 const SORTS: ReadonlyArray<{ id: BrowserSort; label: string }> = [{ id: 'recent', label: 'Recent' }, { id: 'name', label: 'Name' }, { id: 'status', label: 'Status' }];
 
@@ -32,7 +32,7 @@ export function shortPath(path: string): string {
 }
 
 function statusText(i: Pick<ProjectInfo, 'status' | 'waiting'>): string {
-  if (i.status === 'waiting') return i.waiting === 1 ? 'Waiting on you' : `${i.waiting} waiting on you`;
+  if (i.status === 'waiting') return i.waiting === 1 ? NEEDS_YOU.label : NEEDS_YOU.count(i.waiting);
   return i.status === 'working' ? 'Working' : 'Idle';
 }
 
@@ -253,7 +253,7 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
   const [sort, setSort] = useState<BrowserSort>('recent');
   const [archived, setArchived] = useState(false);
   const archiveRev = useIdx((s) => s.archiveRev);
-  // ticket 112: All / Waiting on you / Working (a page of hundreds needs more than a search box).
+  // ticket 112: All / Needs you / Working (a page of hundreds needs more than a search box).
   const [status, setStatus] = useState<StatusFilter>('all');
   const [archivedRows, setArchivedRows] = useState<ChatItem[] | null>(null);
   const quick = projectId === null;

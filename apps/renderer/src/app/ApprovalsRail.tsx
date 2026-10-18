@@ -1,4 +1,4 @@
-import { CHECKLIST, ELICITATION, LAYOUT, RENDERER } from '#config';
+import { CHECKLIST, ELICITATION, LAYOUT, NEEDS_YOU, RENDERER } from '#config';
 import { MessageCircleQuestion, ShieldAlert } from 'lucide-react';
 import { useMemo } from 'react';
 import type { Permission, Session } from '../host/rpc';
@@ -65,7 +65,7 @@ export function RailBody({ waiting, working, compact = false }: { waiting: reado
   const now = useNow(RENDERER.ageTickMs);
   return (
     <div className={cn('flex flex-col gap-3 p-3', compact && 'p-2')}>
-      {waiting.length === 0 ? <p className="text-sm text-muted-foreground">Nothing is waiting on you.</p> : null}
+      {waiting.length === 0 ? <p className="text-sm text-muted-foreground">{NEEDS_YOU.nothing}</p> : null}
       {waiting.map((e) => <WaitingChat key={e.session.id} entry={e} now={now} />)}
       {working.length > 0 ? (
         <section aria-label="Working" className="flex flex-col gap-1">
@@ -103,10 +103,10 @@ function WaitingChat({ entry, now }: { entry: RailEntry; now: number }) {
   const actions = useActions();
   const { session, permissions } = entry;
   return (
-    <section aria-label={`Waiting: ${sessionLabel(session)}`} data-rail-chat={session.id} className="flex flex-col gap-2 rounded-xl border border-warning-border bg-warning-surface p-3">
+    <section aria-label={`${NEEDS_YOU.label}: ${sessionLabel(session)}`} data-rail-chat={session.id} className="flex flex-col gap-2 rounded-xl border border-warning-border bg-warning-surface p-3">
       <button type="button" onClick={() => actions.showChat(session.id)} aria-label={`Show ${sessionLabel(session)}`}
         className="flex min-w-0 items-center gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <StatusGlyph kind="approval" label="Waiting on you" />
+        <StatusGlyph kind="approval" label={NEEDS_YOU.label} />
         <Truncate text={sessionLabel(session)} className="min-w-0 flex-1 text-sm font-medium text-warning-foreground" />
         <span className="shrink-0 text-xs tabular-nums text-warning-foreground">{formatAge(now - (permissions[0]?.ts ?? now))}</span>
       </button>

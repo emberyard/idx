@@ -5,7 +5,7 @@
 //
 // The Dock's UI cannot be captured, so this reads the menu main builds (test hook `__idxWindows.dockRows()`) on a
 // hidden scratch IDX Dev (fresh data dir and HOME, fake driver, mock keychain) and clicks rows through the same handler:
-//   1. groups and order: Waiting on you (N) → Pinned → Recent → actions, separators between, Yantra row present;
+//   1. groups and order: Needs you (N) → Pinned → Recent → actions, separators between, Yantra row present;
 //   2. live: a chat asking a permission appears under Waiting; a pinned project moves from Recent to Pinned;
 //   3. the ONE open rule: a project row opens it once (again = same window, never a copy); ⌥-click on a project open
 //      nowhere opens a new window;
@@ -41,19 +41,19 @@ try {
   await host.call('project.setPinned', { id: gamma.id, pinned: true });
   const s1 = await host.call('session.create', { projectId: alpha.id, kind: 'claude', profileId: 'personal' });
   // IDX-219: smart approvals (IDX-179) answer SAFE requests for an unfocused chat at once (`pnpm test` is one), so the chat
-  // would never wait. A SERIOUS command is never auto-answered: it stays under "Waiting on you" until a person decides.
+  // would never wait. A SERIOUS command is never auto-answered: it stays under "Needs you" until a person decides.
   await host.call('session.send', { id: s1.id, input: { text: '!permission sudo rm -rf node_modules', attachments: [] } });
   await host.call('session.rename', { id: s1.id, title: 'Run the tests' }).catch(() => null);
 
   const rows = await until('dock menu with waiting + pinned', async () => {
     const r = await main.eval('__idxWindows.dockRows()');
     const l = r ? labels(r) : [];
-    return l.includes('Waiting on you (1)') && l.includes('Pinned') ? r : null;
+    return l.includes('Needs you (1)') && l.includes('Pinned') ? r : null;
   }, 15000);
   const l = labels(rows);
   log(`dock menu: ${JSON.stringify(l)}`);
   const at = (x) => l.indexOf(x);
-  check('groups in order: Waiting → Pinned → Recent → actions, separated', at('Waiting on you (1)') === 0 && at('Pinned') > at('Waiting on you (1)') && at('Recent') > at('Pinned') && at('New Chat') > at('Recent')
+  check('groups in order: Waiting → Pinned → Recent → actions, separated', at('Needs you (1)') === 0 && at('Pinned') > at('Needs you (1)') && at('Recent') > at('Pinned') && at('New Chat') > at('Recent')
     && l[at('Pinned') - 1] === '—' && l[at('Recent') - 1] === '—' && l[at('New Chat') - 1] === '—', l);
   check('waiting row names the project and is a session click', /^alpha — /.test(l[1] ?? '') && rows[1].action?.type === 'session' && rows[1].action.sessionId === s1.id, rows[1]);
   check('pinned holds gamma only; recent never repeats it', l.slice(at('Pinned') + 1, at('Recent') - 1).join() === 'gamma' && !l.slice(at('Recent')).includes('gamma'), l);
