@@ -161,11 +161,11 @@ export function ChatView() {
       {/* A popped-out chat shows this row in its title bar (ViewWindow), not twice. */}
       {(centred && !multi) || inViewWindow ? null : <SessionHeader />}
       {/* ticket 66: on the projects home the quick-chat composer sits near the top; the projects list fills the space below. */}
-      <div className={cn('relative flex min-h-0 flex-col', home ? 'flex-none' : 'flex-1 basis-0')}>
+      <div className={cn('relative flex min-h-0 flex-col', home ? 'flex-initial' : 'flex-1 basis-0')}>
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
         <div ref={scroller} data-transcript-scroller onScroll={topFade.onScroll}
           data-fade={!home && !centred && (topFade.fade === 'start' || topFade.fade === 'both') ? 'start' : undefined}
-          className={cn('min-h-0 overflow-y-auto', !home && !centred && 'edge-fade-y', home ? 'flex-none pt-8' : 'flex-1 basis-0', centred && 'flex flex-col justify-end')}>
+          className={cn('min-h-0 overflow-y-auto', !home && !centred && 'edge-fade-y', home ? 'flex-initial pt-8' : 'flex-1 basis-0', centred && 'flex flex-col justify-end')}>
           {home ? <HomeHero /> : empty ? <NewChatHero project={project} /> : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}
           {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} /> : null}
         </div>
