@@ -1,0 +1,128 @@
+#!/usr/bin/env node
+// ticket 315+ terminal surface check (live, hidden scratch IDX Dev, CDP only, fake CLI scripts/live/fake-copy-output.mjs, no model):
+//   node scripts/live/terminal-find-check.mjs [outDir]    (after `pnpm build`)
+// FIND (IDX-315): 3,000 rows in a terminal; the Find button / Edit ▸ Find (⌘F) opens the bar with the box focused; typing counts matches
+// in the WHOLE scrollback (rows long gone from the screen), Enter / ⇧Enter step and the screen scrolls to the match, Match case and
+// Regular expression change the count, a bad pattern is named, Esc closes, clears the highlights and puts the cursor back in the terminal.
+import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { FIND } from './fake-copy-output.mjs';
+
+const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-termfind-'));
+mkdirSync(OUT, { recursive: true });
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-termfind-scratch-')));
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9531 + PORT_OFFSET, inspector: 9532 + PORT_OFFSET };
+const CLI = join(ROOT, 'scripts/live/fake-copy-output.mjs');
+const { list, check } = results();
+const META = 4, SHIFT = 8;
+const act = (c, expr) => c.eval(`(async () => { const a = window.__idxTest.actions; const s = window.__idxTest.getState(); return ${expr}; })()`);
+const key = async (c, k, code, vk, modifiers = 0) => {
+  await c.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers });
+  await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers });
+};
+const ready = (c) => until('window ready', () => c.eval(`!!window.__idxTest && !!window.__idxTerm && !!document.querySelector('[data-placement], [data-home]') && !document.querySelector('[aria-label^=Starting]')`), 30000);
+
+let run;
+let W;
+try {
+  run = await launch(DIR, PORTS, {});
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  W = await rendererFor(PORTS, first.id);
+  await ready(W);
+  const host = await hostRpc(DIR);
+  const path = join(DIR, 'projects', 'alpha'); mkdirSync(path, { recursive: true });
+  const project = await host.call('project.create', { path });
+  await act(W, `a.openProject(${JSON.stringify(project.id)})`);
+  const d = (await run.main.eval('__idxWindows.displays()'))[0].workArea;
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, ${JSON.stringify({ x: d.x + 40, y: d.y + 40, width: 1300, height: 900 })})`);
+  await sleep(500);
+  const addTab = async (id, args) => {
+    const launch = { type: 'command', file: process.execPath, args: [CLI, ...args.split(' ').filter(Boolean)] };
+    await host.call('terminal.open', { terminalId: id, projectId: project.id, cwd: path, cols: 80, rows: 24, launch });
+    await W.eval(`window.__idxTest.setState((s) => ({ terminals: { ...s.terminals, [${JSON.stringify(project.id)}]: [...(s.terminals[${JSON.stringify(project.id)}] ?? []), { id: ${JSON.stringify(id)}, launch: ${JSON.stringify(launch)} }] }, rightPanel: { open: true, tab: 'terminal' } }))`);
+  };
+  const screenHas = (id, text) => until(`screen has ${text}`, async () => (await W.eval(`window.__idxTerm.inspect(${JSON.stringify(id)})`))?.lines.some((l) => l.includes(text)), 20000);
+  const screen = async (id) => (await W.eval(`window.__idxTerm.inspect(${JSON.stringify(id)})`)).lines;
+  const type = (text) => W.send('Input.insertText', { text });
+  const status = () => W.eval(`document.querySelector('[data-testid=terminal-find-status]')?.textContent ?? null`);
+  const barOpen = () => W.eval(`!!document.querySelector('[data-testid=terminal-find]')`);
+  const setQuery = async (q) => {
+    await W.eval(`(() => { const i = document.querySelector('[data-testid=terminal-find-input]'); i.focus(); i.select(); return true; })()`);
+    await key(W, 'Backspace', 'Backspace', 8);
+    if (q) await type(q);
+  };
+  const menuFind = () => run.main.eval(`(() => { const { Menu } = process.mainModule.require('electron'); const walk = (items) => { for (const i of items) { if (i.label === 'Find in Transcript…') return i; if (i.submenu) { const r = walk(i.submenu.items); if (r) return r; } } }; const it = walk(Menu.getApplicationMenu().items); it.click(); return it.accelerator; })()`);
+
+  await addTab('find-1', '--find');
+  await screenHas('find-1', 'find end');
+  await until('toolbar ready', () => W.eval(`[...document.querySelectorAll('[data-testid=terminal-find-button]')].some((b) => b.offsetParent !== null && !b.disabled)`), 10000);
+  check('the first match row is no longer on the screen (it is in the scrollback)', !(await screen('find-1')).some((l) => l.includes('needle at 10')));
+
+  // Open by the button; the box has the focus
+  await W.eval(`[...document.querySelectorAll('[data-testid=terminal-find-button]')].find((b) => b.offsetParent !== null).click()`);
+  await until('find bar', barOpen, 5000);
+  check('the Find button opens the bar with the box focused', await W.eval(`document.activeElement === document.querySelector('[data-testid=terminal-find-input]')`));
+  await W.shot(join(OUT, 'find-open.png'));
+  await type('needle');
+  await until('count', async () => /of 8$/.test((await status()) ?? ''), 8000).catch(() => null);
+  let st = await status();
+  const all = FIND.lower.length + FIND.upper.length;
+  check(`typing "needle" finds ${all} matches in the whole scrollback, case-insensitive`, new RegExp(`of ${all}$`).test(st ?? ''), st);
+  const firstShown = await until('scrolled to a match', async () => (await screen('find-1')).some((l) => /needle at \d+|NEEDLE \d+/i.test(l)), 8000).then(() => true, () => false);
+  check('the screen scrolls to a match that was in the scrollback', firstShown, await screen('find-1'));
+  await W.shot(join(OUT, 'find-match.png'));
+  const idx0 = Number(/^(\d+) of/.exec(st ?? '')?.[1]);
+  await key(W, 'Enter', 'Enter', 13);
+  await sleep(300);
+  const idx1 = Number(/^(\d+) of/.exec((await status()) ?? '')?.[1]);
+  check('Enter goes to the next match', idx1 === (idx0 % all) + 1, { idx0, idx1 });
+  await key(W, 'Enter', 'Enter', 13, SHIFT);
+  await sleep(300);
+  const idx2 = Number(/^(\d+) of/.exec((await status()) ?? '')?.[1]);
+  check('Shift+Enter goes back', idx2 === idx0, { idx0, idx2 });
+
+  // toggles
+  await W.eval(`document.querySelector('[data-testid=terminal-find-case]').click()`);
+  await sleep(1000);
+  await until('case count', async () => new RegExp(`of ${FIND.lower.length}$`).test((await status()) ?? ''), 8000).catch(() => null);
+  check(`Match case counts only the ${FIND.lower.length} lower-case rows`, new RegExp(`of ${FIND.lower.length}$`).test((await status()) ?? ''), await status());
+  await W.eval(`document.querySelector('[data-testid=terminal-find-case]').click()`);
+  await W.eval(`document.querySelector('[data-testid=terminal-find-regex]').click()`);
+  await setQuery('needle at \\d+0$');
+  await until('regex count', async () => new RegExp(`of ${FIND.lower.length}$`).test((await status()) ?? ''), 8000).catch(() => null);
+  check('Regular expression: "needle at \\d+0$" matches the 6 rows', new RegExp(`of ${FIND.lower.length}$`).test((await status()) ?? ''), await status());
+  await setQuery('(');
+  await until('invalid', async () => (await status()) === 'Invalid pattern', 5000).catch(() => null);
+  check('an invalid pattern is named, not searched', (await status()) === 'Invalid pattern', await status());
+  await W.eval(`document.querySelector('[data-testid=terminal-find-regex]').click()`);
+  await setQuery('zzz-not-there');
+  await until('none', async () => (await status()) === 'No matches', 5000).catch(() => null);
+  check('no match says No matches', (await status()) === 'No matches', await status());
+
+  // close with Esc
+  await key(W, 'Escape', 'Escape', 27);
+  await sleep(300);
+  check('Esc closes the bar', !(await barOpen()));
+  check('Esc returns the focus to the terminal', await W.eval(`document.activeElement?.classList.contains('xterm-helper-textarea') === true`), await W.eval(`document.activeElement?.className`));
+
+  // Edit ▸ Find (⌘F) with the focus in the terminal opens the terminal's find, not the transcript's
+  const accel = await menuFind();
+  await until('find bar via menu', barOpen, 5000).catch(() => null);
+  check('Edit ▸ Find (⌘F) with the focus in the terminal opens the terminal find bar', /^(Cmd|CmdOrCtrl)\+F$/.test(accel) && (await barOpen()), { accel });
+  await W.eval(`window.getSelection()?.removeAllRanges()`);
+  await key(W, 'Escape', 'Escape', 27);
+  host.close();
+} catch (e) {
+  log('ERROR', e.stack ?? e);
+  check('harness ran to the end', false, String(e.message ?? e).slice(0, 300));
+  try { await W?.shot(join(OUT, 'error.png')); } catch { /* gone */ }
+} finally {
+  W?.close();
+  await run?.close().catch(() => {});
+}
+const failed = list.filter((r) => !r.ok);
+log(`${list.length - failed.length}/${list.length} passed`);
+process.exit(failed.length ? 1 : 0);

@@ -3,6 +3,8 @@ import type { TerminalOpenParamsInput } from '@idx/protocol/schemas'
 import { useTerminalRegistry } from './TerminalRegistryContext.js'
 import type { RestoredInfo } from './terminal-registry.js'
 import { TerminalToolbar } from './TerminalToolbar.js'
+import { TerminalFind } from './TerminalFind.js'
+import { TERMINAL_FIND_EVENT } from './find-event.js'
 
 /**
  * ticket 69: a restored tab never re-runs its old command by itself. A chat handoff (or a `claude` tab whose conversation
@@ -42,6 +44,15 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
   const [attempt, setAttempt] = useState(0)
   const [restored, setRestored] = useState<RestoredInfo | undefined>(undefined)
   const [rerunning, setRerunning] = useState(false)
+  const [find, setFind] = useState<{ open: boolean; seq: number }>({ open: false, seq: 0 })
+  const viewRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const v = viewRef.current
+    if (!v) return undefined
+    const open = (): void => setFind((f) => ({ open: true, seq: f.seq + 1 }))
+    v.addEventListener(TERMINAL_FIND_EVENT, open)
+    return () => v.removeEventListener(TERMINAL_FIND_EVENT, open)
+  }, [])
 
   useEffect(() => {
     const el = ref.current
@@ -79,9 +90,10 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
   }, [registry, terminalId, visible, attempt])
 
   return (
-    <div className="relative flex h-full w-full flex-col bg-[var(--code-background)]" data-testid="terminal-view">
+    <div ref={viewRef} className="relative flex h-full w-full flex-col bg-[var(--code-background)]" data-testid="terminal-view" data-terminal-id={terminalId}>
       {toolbar && visible ? <TerminalToolbar terminalId={terminalId} ready={state.kind === 'ready'} /> : null}
       <div ref={ref} className="min-h-0 w-full flex-1" />
+      {find.open && visible ? <TerminalFind terminalId={terminalId} seq={find.seq} onClose={() => setFind((f) => ({ ...f, open: false }))} /> : null}
       {state.kind === 'ready' && rerunLabel(restored) !== null && (
         <div
           role="group"
