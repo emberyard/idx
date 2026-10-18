@@ -96,7 +96,7 @@ try {
   await until('three tabs', async () => (await tabsMain()).length === 3 && (await tabsDom()).length === 3, 10000);
   const [ta, tb, tc] = await tabsMain();
   check('1b tabs: they start in the order they were opened', JSON.stringify(await tabsDom()) === JSON.stringify([ta, tb, tc]), await tabsDom());
-  await M.eval(`window.idx.browser.moveTab(${JSON.stringify(proj.id)}, ${JSON.stringify(tc)}, { before: ${JSON.stringify(ta)} })`);
+  await M.eval(`window.idx.browser.move(${JSON.stringify(tc)}, { before: ${JSON.stringify(ta)} })`);
   await until('moved', async () => JSON.stringify(await tabsDom()) === JSON.stringify([tc, ta, tb]), 6000).catch(() => null);
   check('1b tabs: moving one next to another changes main and the strip, and only that tab moves', JSON.stringify(await tabsMain()) === JSON.stringify([tc, ta, tb]) && JSON.stringify(await tabsDom()) === JSON.stringify([tc, ta, tb]), { main: await tabsMain(), dom: await tabsDom() });
   // the key: with the Browser tab in front in the panel, the Move Tab Left key moves the tab you are on (the active one, tc was opened last, tb is active? read it)
@@ -108,10 +108,10 @@ try {
   const after1b = await tabsMain();
   const expect1b = (() => { const i = before1b.indexOf(activeId); if (i <= 0) return before1b; const o = [...before1b]; [o[i - 1], o[i]] = [o[i], o[i - 1]]; return o; })();
   check('1b tabs: the Move Tab Left key moves the tab you are on one place left', activeId !== null && JSON.stringify(after1b) === JSON.stringify(expect1b) && JSON.stringify(await tabsDom()) === JSON.stringify(expect1b), { activeId, before: before1b, after: after1b, dom: await tabsDom() });
-  await M.eval(`window.idx.browser.moveTab(${JSON.stringify(proj.id)}, ${JSON.stringify(after1b[0])}, { by: -1 })`);
+  await M.eval(`window.idx.browser.move(${JSON.stringify(after1b[0])}, { by: -1 })`);
   await sleep(300);
   check('1b tabs: the first tab cannot move left (nothing changes)', JSON.stringify(await tabsMain()) === JSON.stringify(after1b), await tabsMain());
-  for (const id of after1b.filter((x) => x !== ta)) await M.eval(`window.idx.browser.closeTab(${JSON.stringify(proj.id)}, ${JSON.stringify(id)})`);
+  for (const id of after1b.filter((x) => x !== ta)) await M.eval(`window.idx.browser.close(${JSON.stringify(id)})`);
   await until('one tab again', async () => (await tabsMain()).length === 1, 6000);
 
   // 2. the Browser panel's own button
