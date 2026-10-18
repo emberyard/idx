@@ -55,7 +55,13 @@ export function useDetails(chat: string | null) {
     else store.setState((s) => ({ composerFocus: s.composerFocus + 1 }));
   }, [actions, chat, store]);
 
-  return { details, showing, open, toggle, closeItem, dismiss, isActive: (ref: ItemRef) => showing && sameItem(details.active, ref) };
+  /** Back (-1) or forward (+1) through the items shown. Keeps the opener, so Esc still returns to the chip that started this. */
+  const go = useCallback((d: 1 | -1) => {
+    if (!chat) return;
+    if (detailsMemory.go(chat, d)) actions.openPanel('details');
+  }, [actions, chat]);
+
+  return { details, showing, open, toggle, closeItem, dismiss, go, isActive: (ref: ItemRef) => showing && sameItem(details.active, ref) };
 }
 
 /** Esc on a chip that focus came back to: on to the message box. */

@@ -8,8 +8,14 @@ import { type ItemRef, parseItemRef, sameItem } from './itemRef';
  * fold memory, ticket 245: written after a short debounce and on page hide, every access guarded, expired entries dropped), so
  * a reload, a resume or a restart brings back what was open. Opening NEVER happens here by itself: callers do it on a click or key.
  */
-export interface ChatDetails { pinned: readonly ItemRef[]; preview: ItemRef | null; active: ItemRef | null }
-const EMPTY: ChatDetails = Object.freeze({ pinned: Object.freeze([]) as readonly ItemRef[], preview: null, active: null });
+export interface ChatDetails {
+  pinned: readonly ItemRef[]; preview: ItemRef | null; active: ItemRef | null;
+  /** ticket 267: the items shown, oldest first, and the one showing now (back / forward move it). */
+  history: readonly ItemRef[]; cursor: number;
+  /** ticket 268: Follow agent (off by default, per chat). `paused` is this run only: the user opened something themselves. */
+  follow: boolean; paused: boolean;
+}
+const EMPTY: ChatDetails = Object.freeze({ pinned: Object.freeze([]) as readonly ItemRef[], preview: null, active: null, history: Object.freeze([]) as readonly ItemRef[], cursor: -1, follow: false, paused: false });
 interface Entry { v: ChatDetails; at: number }
 
 const storage = (): Storage | null => {
@@ -33,7 +39,11 @@ function parse(raw: string | null): ChatDetails | null {
     const wanted = parseItemRef(e.v.active);
     const shown = [...pinned, ...(preview ? [preview] : [])];
     const active = wanted && shown.some((s) => sameItem(s, wanted)) ? wanted : null;
-    return { pinned: pinned.slice(-DETAILS.maxPinned), preview, active };
+    const history: ItemRef[] = [];
+    for (const x of Array.isArray(e.v.history) ? e.v.history : []) { const r = parseItemRef(x); if (r) history.push(r); }
+    const kept = history.slice(-DETAILS.historyMax);
+    const cursor = typeof e.v.cursor === 'number' && Number.isInteger(e.v.cursor) ? Math.min(Math.max(e.v.cursor - (history.length - kept.length), -1), kept.length - 1) : kept.length - 1;
+    return { pinned: pinned.slice(-DETAILS.maxPinned), preview, active, history: kept, cursor, follow: e.v.follow === true, paused: false };
   } catch {
     return null;
   }
@@ -56,8 +66,8 @@ function writeNow(chat: string): void {
     const s = storage();
     if (!s) return;
     const v = cache.get(chat) ?? EMPTY;
-    if (v.pinned.length === 0 && !v.preview) s.removeItem(DETAILS.keyPrefix + chat);
-    else s.setItem(DETAILS.keyPrefix + chat, JSON.stringify({ v, at: Date.now() } satisfies Entry));
+    if (v.pinned.length === 0 && !v.preview && !v.follow) s.removeItem(DETAILS.keyPrefix + chat);
+    else s.setItem(DETAILS.keyPrefix + chat, JSON.stringify({ v: { ...v, paused: false }, at: Date.now() } satisfies Entry));
   } catch {
     // Full or blocked storage: what is open still holds for this run.
   }
@@ -73,28 +83,63 @@ function commit(chat: string, next: ChatDetails): void {
 
 const isPinned = (d: ChatDetails, r: ItemRef) => d.pinned.some((p) => sameItem(p, r));
 
+/** The user did something with the panel themselves: Follow agent steps aside until they resume it. */
+const userTouch = (d: ChatDetails): ChatDetails => (d.follow && !d.paused ? { ...d, paused: true } : d);
+/** Show `ref` in the history after the current place (a new item cuts off what was ahead, as in a browser). */
+function pushed(d: ChatDetails, ref: ItemRef): Pick<ChatDetails, 'history' | 'cursor'> {
+  if (sameItem(d.history[d.cursor], ref)) return { history: d.history, cursor: d.cursor };
+  const history = [...d.history.slice(0, d.cursor + 1), ref].slice(-DETAILS.historyMax);
+  return { history, cursor: history.length - 1 };
+}
+/** Make `ref` the showing item: a pinned one is activated, any other takes (replaces) the preview tab. */
+const shown = (d: ChatDetails, ref: ItemRef): ChatDetails => (isPinned(d, ref) ? { ...d, active: ref } : { ...d, preview: ref, active: ref });
+
 export const detailsMemory = {
   get(chat: string): ChatDetails { return load(chat); },
   /** Every item with a tab, pinned ones first (in the order they were kept), then the preview. */
   tabs(chat: string): ItemRef[] { const d = load(chat); return [...d.pinned, ...(d.preview && !isPinned(d, d.preview) ? [d.preview] : [])]; },
-  /** Show an item: a pinned one is just activated; any other takes (replaces) the preview tab. */
+  /** The user shows an item: a pinned one is just activated; any other takes (replaces) the preview tab. Counts as history. */
   open(chat: string, ref: ItemRef): void {
     const d = load(chat);
-    if (isPinned(d, ref)) { if (!sameItem(d.active, ref)) commit(chat, { ...d, active: ref }); return; }
-    if (sameItem(d.preview, ref) && sameItem(d.active, ref)) return;
-    commit(chat, { ...d, preview: ref, active: ref });
+    if (sameItem(d.active, ref) && (isPinned(d, ref) || sameItem(d.preview, ref))) { if (userTouch(d) !== d) commit(chat, userTouch(d)); return; }
+    commit(chat, { ...userTouch(shown(d, ref)), ...pushed(d, ref) });
+  },
+  /** Back (-1) or forward (+1) through the items shown. A closed item comes back as the preview tab. Returns the item, or null at an end. */
+  go(chat: string, delta: 1 | -1): ItemRef | null {
+    const d = load(chat);
+    const at = d.cursor + delta;
+    const ref = d.history[at];
+    if (!ref) return null;
+    commit(chat, { ...userTouch(shown(d, ref)), cursor: at });
+    return ref;
+  },
+  canGo(chat: string, delta: 1 | -1): boolean { const d = load(chat); return d.history[d.cursor + delta] !== undefined; },
+  /** Follow agent switches the content to the running sub-agent: no history entry, and it never counts as the user's own open. */
+  followTo(chat: string, ref: ItemRef): void {
+    const d = load(chat);
+    if (!d.follow || d.paused || sameItem(d.active, ref)) return;
+    commit(chat, shown(d, ref));
+  },
+  setFollow(chat: string, on: boolean): void {
+    const d = load(chat);
+    if (d.follow === on && !d.paused) return;
+    commit(chat, { ...d, follow: on, paused: false });
+  },
+  resumeFollow(chat: string): void {
+    const d = load(chat);
+    if (d.follow && d.paused) commit(chat, { ...d, paused: false });
   },
   /** Keep an item as a tab (a double click, the pin button). */
   pin(chat: string, ref: ItemRef): void {
     const d = load(chat);
     if (isPinned(d, ref)) return;
     const pinned = [...d.pinned, ref].slice(-DETAILS.maxPinned);
-    commit(chat, { pinned, preview: sameItem(d.preview, ref) ? null : d.preview, active: ref });
+    commit(chat, { ...userTouch(d), pinned, preview: sameItem(d.preview, ref) ? null : d.preview, active: ref, ...pushed(d, ref) });
   },
   unpin(chat: string, ref: ItemRef): void {
     const d = load(chat);
     if (!isPinned(d, ref)) return;
-    commit(chat, { pinned: d.pinned.filter((p) => !sameItem(p, ref)), preview: ref, active: sameItem(d.active, ref) ? ref : d.active });
+    commit(chat, { ...d, pinned: d.pinned.filter((p) => !sameItem(p, ref)), preview: ref, active: sameItem(d.active, ref) ? ref : d.active });
   },
   /** Close one item's tab. The tab next to it (else the preview, else nothing) becomes active. */
   close(chat: string, ref: ItemRef): void {
@@ -104,7 +149,7 @@ export const detailsMemory = {
     if (at < 0) return;
     const rest = tabs.filter((_, i) => i !== at);
     const active = sameItem(d.active, ref) ? (rest[at] ?? rest[at - 1] ?? null) : d.active;
-    commit(chat, { pinned: d.pinned.filter((p) => !sameItem(p, ref)), preview: sameItem(d.preview, ref) ? null : d.preview, active });
+    commit(chat, { ...userTouch(d), pinned: d.pinned.filter((p) => !sameItem(p, ref)), preview: sameItem(d.preview, ref) ? null : d.preview, active });
   },
   activate(chat: string, ref: ItemRef): void { detailsMemory.open(chat, ref); },
   subscribe(chat: string, fn: () => void): () => void {

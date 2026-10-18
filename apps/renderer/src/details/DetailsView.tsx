@@ -1,6 +1,6 @@
 import { DETAILS, keysFor, shortcutInfo } from '#config';
-import { Bot, FileText, ChevronLeft, ChevronRight, Copy, PanelRight, Pin, PinOff, Square, X } from 'lucide-react';
-import { type KeyboardEvent, useMemo } from 'react';
+import { ArrowLeft, ArrowRight, Bot, FileText, ChevronLeft, ChevronRight, Copy, PanelRight, Pin, PinOff, Radio, Square, X } from 'lucide-react';
+import { type KeyboardEvent, useEffect, useMemo } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
 import { DetailLevelContext, useChatDetailLevel } from '../chat/detailLevel';
 import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
@@ -18,7 +18,7 @@ import { useOverlayStore } from '../ui/overlay';
 import { FoldScopeContext } from '../ui/Fold';
 import { type AgentItem, agentDurationMs, agentIdentity, agentState, agentStepCount, agentStepsLabel, agentTickMs, agentTokens } from './agentFacts';
 import { type ItemRef, itemKey, sameItem } from './itemRef';
-import { itemsOfKind, resolveItem, useChatTimeline, type Resolved } from './useChatItems';
+import { agentItemsOf, agentRef, itemsOfKind, resolveItem, useChatTimeline, type Resolved } from './useChatItems';
 import { DiffItemView, OutputView, PlanView, TodosView } from './ItemViews';
 import { FileView } from './FileView';
 import { toolIcon } from '../chat/tools';
@@ -30,6 +30,7 @@ import { detailsMemory } from './detailsMemory';
 const K = {
   next: shortcutInfo('details.next').keys, prev: shortcutInfo('details.prev').keys,
   close: shortcutInfo('details.closeItem').keys, dismiss: shortcutInfo('details.dismiss').keys,
+  back: shortcutInfo('details.back').keys, forward: shortcutInfo('details.forward').keys, follow: shortcutInfo('details.follow').keys,
 };
 const hit = (e: KeyboardEvent, keys: readonly string[]) => keys.some((k) => matchShortcut(e, k));
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
@@ -153,7 +154,13 @@ export function DetailsView({ projectId }: { projectId: string }) {
   const project = useIdx((s) => s.projects[projectId]);
   const timeline = useChatTimeline(chat);
   const { level } = useChatDetailLevel(chat);
-  const { details, open, closeItem, dismiss } = useDetails(chat);
+  const { details, open, closeItem, dismiss, go } = useDetails(chat);
+  // ticket 268: Follow agent. The running sub-agent that started last; the content switches to it, nothing else moves.
+  const running = useMemo(() => agentItemsOf(timeline).filter((a) => agentState(a).state.glyph === 'working').at(-1), [timeline]);
+  const runningId = running?.call.id ?? null;
+  useEffect(() => {
+    if (chat && runningId && details.follow && !details.paused) detailsMemory.followTo(chat, { kind: 'agent', id: runningId });
+  }, [chat, runningId, details.follow, details.paused, details.active]);
   if (!chat) return <EmptyState icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />;
   const active = details.active;
   const resolved = active ? resolveItem(timeline, active) : undefined;
@@ -165,7 +172,13 @@ export function DetailsView({ projectId }: { projectId: string }) {
   };
   const pinned = !!active && details.pinned.some((p) => sameItem(p, active));
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
+    if (isTyping(e.target)) return;
+    if (!e.metaKey && !e.ctrlKey && e.altKey) {
+      if (hit(e, K.back)) { e.preventDefault(); go(-1); }
+      else if (hit(e, K.forward)) { e.preventDefault(); go(1); }
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (hit(e, K.dismiss)) {
       // A menu or dialog that is open keeps its own Esc.
       if (useOverlayStore.getState().count > 0) return;
@@ -173,6 +186,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
     } else if (hit(e, K.next)) { e.preventDefault(); step(1); }
     else if (hit(e, K.prev)) { e.preventDefault(); step(-1); }
     else if (hit(e, K.close) && active) { e.preventDefault(); closeItem(active); }
+    else if (hit(e, K.follow)) { e.preventDefault(); detailsMemory.setFollow(chat, !details.follow); }
   };
   return (
     <div data-testid="details-panel" onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
@@ -180,6 +194,12 @@ export function DetailsView({ projectId }: { projectId: string }) {
         <h2 data-details-header tabIndex={-1} className="min-w-0 flex-1 truncate text-sm font-medium focus-visible:outline-none">
           {active ? (resolved ? DETAILS.copy.itemTitle(active.kind, at, same.length) : DETAILS.copy.gone) : DETAILS.copy.empty}
         </h2>
+        <Tooltip label={DETAILS.copy.back} keys={keysFor('details.back')}>
+          <IconButton label={DETAILS.copy.back} size="sm" variant="ghost-muted" disabled={!detailsMemory.canGo(chat, -1)} onClick={() => go(-1)}><ArrowLeft /></IconButton>
+        </Tooltip>
+        <Tooltip label={DETAILS.copy.forward} keys={keysFor('details.forward')}>
+          <IconButton label={DETAILS.copy.forward} size="sm" variant="ghost-muted" disabled={!detailsMemory.canGo(chat, 1)} onClick={() => go(1)}><ArrowRight /></IconButton>
+        </Tooltip>
         {same.length > 1 ? (
           <>
             <Tooltip label={DETAILS.copy.previousOf(active?.kind ?? 'agent')} keys={keysFor('details.prev')}>
@@ -190,6 +210,10 @@ export function DetailsView({ projectId }: { projectId: string }) {
             </Tooltip>
           </>
         ) : null}
+        <Tooltip label={DETAILS.copy.followHint} keys={keysFor('details.follow')}>
+          <IconButton label={DETAILS.copy.follow} size="sm" variant="ghost-muted" aria-pressed={details.follow} data-follow={details.follow || undefined}
+            className={cn(details.follow && 'bg-hover text-foreground')} onClick={() => detailsMemory.setFollow(chat, !details.follow)}><Radio /></IconButton>
+        </Tooltip>
         {active ? (
           <Tooltip label={pinned ? DETAILS.copy.unpinTab : DETAILS.copy.pinTab}>
             <IconButton label={pinned ? DETAILS.copy.unpinTab : DETAILS.copy.pinTab} size="sm" variant="ghost-muted" aria-pressed={pinned}
@@ -197,6 +221,13 @@ export function DetailsView({ projectId }: { projectId: string }) {
           </Tooltip>
         ) : null}
       </div>
+      {details.follow ? (
+        <div data-testid="follow-status" data-paused={details.paused || undefined} className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1 text-xs text-muted-foreground">
+          <Radio aria-hidden className={cn('size-icon-sm shrink-0', !details.paused && runningId && 'text-status-working')} />
+          <span className="min-w-0 flex-1">{details.paused ? DETAILS.copy.followPaused : runningId ? DETAILS.copy.followOn : DETAILS.copy.followIdle}</span>
+          {details.paused ? <Button size="xs" variant="ghost-muted" onClick={() => detailsMemory.resumeFollow(chat)}>{DETAILS.copy.resumeFollow}</Button> : null}
+        </div>
+      ) : null}
       <Tabs chat={chat} items={timeline} root={project?.path ?? ''} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <FoldScopeContext.Provider value={chat}>
