@@ -97,6 +97,16 @@ describe('TerminalService', () => {
     expect((await svc.open({ ...params, scrollbackLines: 120 })).replay.startsWith('l50')).toBe(true)
   })
 
+  it('IDX-321: clearScrollback empties the replay; the shell keeps running and later output is kept', async () => {
+    const svc = make(); await svc.open(params)
+    last().emitData('old\r\n')
+    svc.clearScrollback('t1')
+    last().emitData('new\r\n')
+    expect((await svc.open(params)).replay).toBe('new\r\n')
+    expect(last().killed).toBe(false)
+    svc.clearScrollback('nope') // unknown: quiet
+  })
+
   it('resize always reaches the PTY; onDimsChanged only on change', async () => {
     const onDimsChanged = vi.fn()
     const svc = make({ onDimsChanged }); await svc.open(params)

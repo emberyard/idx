@@ -195,6 +195,16 @@ try {
   await drag(wFrom2, wTo2);
   const clip = await W.eval('window.__clip');
   check('Copy on select On: the drag-selection is on the clipboard as soon as the button comes up', clip.length >= 1 && clip.at(-1).startsWith('plain'), clip);
+  // CLEAR (IDX-321): Edit ▸ Clear Terminal (⌥⌘K) empties the screen and the scrollback, here and in the host's replay; the program goes on.
+  await addTab('clear-1', '--find');
+  await screenHas('clear-1', 'find end');
+  await W.eval(`[...document.querySelectorAll('[data-testid=terminal-view] .xterm-helper-textarea')].find((t) => t.closest('[data-testid=terminal-view]')?.offsetParent !== null)?.focus()`);
+  const clearAccel = await run.main.eval(`(() => { const { Menu } = process.mainModule.require('electron'); const walk = (items) => { for (const i of items) { if (i.label === 'Clear Terminal') return i; if (i.submenu) { const r = walk(i.submenu.items); if (r) return r; } } }; const it = walk(Menu.getApplicationMenu().items); it.click(); return it.accelerator; })()`);
+  await sleep(500);
+  const after = await screen('clear-1');
+  check('Edit ▸ Clear Terminal (⌥⌘K) empties the screen', /^Cmd\+Alt\+K$/.test(clearAccel) && after.every((l) => !l.includes('row ') && !l.includes('find end')), { clearAccel, after: after.filter(Boolean).slice(0, 3) });
+  const replay = await host.call('terminal.open', { terminalId: 'clear-1', projectId: project.id, cwd: path, cols: 80, rows: 24 });
+  check('the host replay is empty too (a window opened later does not bring the old output back)', !replay.replay.includes('row 1') && !replay.replay.includes('find end'), replay.replay.length);
   host.close();
 } catch (e) {
   log('ERROR', e.stack ?? e);

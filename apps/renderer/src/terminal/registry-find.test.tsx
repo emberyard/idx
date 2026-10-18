@@ -150,3 +150,18 @@ describe('IDX-322 copy on select', () => {
     expect(await make2(true, '')).toEqual([])
   })
 })
+
+describe('IDX-321 clear', () => {
+  it('empties this window\'s buffer and tells the host; a terminal that cannot clear says false; find is cleared', async () => {
+    const term = { ...xterm(), clear: vi.fn() } as unknown as XtermLike
+    const cleared: string[] = []
+    const search = fakeSearch()
+    const reg = new TerminalRegistry({ transport: { ...transport, clear: (id: string) => { cleared.push(id) } }, createTerminal: () => ({ term, fit: { proposeDimensions: () => ({ cols: 30, rows: 8 }), fit() {} }, search }), loadRenderer: () => ({ release() {} }), fontsReady: async () => {} })
+    await reg.attach(document.body.appendChild(document.createElement('div')), { terminalId: 't1', projectId: 'p', cwd: '/p', cols: 30, rows: 8 })
+    expect(reg.clear('t1')).toBe(true)
+    expect(term.clear).toHaveBeenCalled()
+    expect(cleared).toEqual(['t1'])
+    expect(search.calls.at(-1)).toEqual(['clear'])
+    expect(reg.clear('nope')).toBe(false)
+  })
+})

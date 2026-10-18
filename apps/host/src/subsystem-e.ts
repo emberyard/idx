@@ -133,6 +133,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
   ctx.server.handle('terminal.resize', (p) => { terminals.resize(p.terminalId, p.cols, p.rows); return ok; });
   ctx.server.handle('terminal.close', (p) => { terminals.close(p.terminalId); return ok; });
   ctx.server.handle('terminal.rerun', async (p) => { await terminals.rerun(p.terminalId); return ok; });
+  ctx.server.handle('terminal.clear', (p) => { terminals.clearScrollback(p.terminalId); return ok; });
   ctx.server.handle('terminal.foreground', async (p) => ({ command: await terminals.foreground(p.terminalId) }));
   const guard = new ProjectRootGuard(() => ctx.projectRoots());
   ctx.server.handle('files.tree', (p) => asInvalid(async () => files.tree({ ...p, root: await guard.root(p.root) })));

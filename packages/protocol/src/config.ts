@@ -2076,6 +2076,8 @@ export const SHORTCUTS = [
   // IDX-304: copies the terminal in front as plain text (whole scrollback); the Copy… button and ⌘K offer the other choices. ⌘⇧O was free in the app and is not a macOS-wide shortcut.
   { id: 'terminal.copyOutput', keys: ['mod+shift+o'], label: 'Copy the terminal output (whole scrollback)', scope: 'app', menu: 'edit', menuLabel: 'Copy Terminal Output', command: 'copy-terminal-output' },
   // IDX-304: the whole session as Markdown (the conversation; the menu and ⌘K add last answer, last turns and tool work). ⌥⌘O was free in the app and is not a macOS-wide shortcut.
+  // IDX-321: empties the terminal in front (scrollback and screen). ⌘K is the palette here, so ⌥⌘K (free in the app and in macOS).
+  { id: 'terminal.clear', keys: ['mod+alt+k'], label: 'Clear the terminal (scrollback and screen)', scope: 'app', menu: 'edit', menuLabel: 'Clear Terminal', command: 'clear-terminal' },
   { id: 'session.copyMarkdown', keys: ['mod+alt+o'], label: 'Copy the session as Markdown (whole session)', scope: 'app', menu: 'chat', menuLabel: 'Copy Session as Markdown', command: 'copy-session-markdown' },
   // IDX-7: pop the chat (or the right panel's terminal / diff / file) out into its own window, and dock it back. ⌥⌘N and
   // ⌥⌘B were free; ⌘⇧D is Fork and ⌥⌘D is the macOS Dock toggle (Confluence 224657557 §5).
@@ -2210,7 +2212,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'chat.new': G('chat', true), 'session.new': G('project', true), 'sandbox.new': G('project'), 'claude.terminal': G('terminal'),
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
-  'terminal.copyOutput': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
+  'terminal.copyOutput': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'),
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),

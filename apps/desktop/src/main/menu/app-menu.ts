@@ -98,6 +98,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         { role: 'pasteAndMatchStyle', accelerator: accel('edit.pasteMatchStyle') },
         sc('composer.pasteScreenshot'),
         sc('terminal.copyOutput'),
+        sc('terminal.clear'),
         { role: 'delete' },
         { label: 'Select All', accelerator: 'CmdOrCtrl+A', click: () => d.selectAll() },
       ],

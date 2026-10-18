@@ -396,6 +396,8 @@ export const methods = {
   'terminal.close': { params: z.object({ terminalId: Id }), result: Ok },
   /** IDX-69: run a restored tab's saved launch again (a chat handoff resumes the chat, pausing its driver first). */
   'terminal.rerun': { params: z.object({ terminalId: Id }), result: Ok },
+  /** IDX-321: Clear terminal: the host forgets the tab's replay and saved scrollback too (the program is never touched). */
+  'terminal.clear': { params: z.object({ terminalId: Id }), result: Ok },
   /** IDX-53: the command running in the tab's foreground (null at the prompt): ⌘W / × warn before stopping it. */
   'terminal.foreground': { params: z.object({ terminalId: Id }), result: z.object({ command: z.string().nullable() }) },
 

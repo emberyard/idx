@@ -243,6 +243,14 @@ export class TerminalService {
     this.#deps.emit('terminal.resized', { terminalId: id, cols, rows })
   }
 
+  /** IDX-321: Clear terminal. The replay a later window gets and the copy saved for a relaunch start empty; the shell and its program are untouched. */
+  clearScrollback(id: string): void {
+    const e = this.#terms.get(id)
+    if (!e) return
+    e.scrollback.clear()
+    this.#scheduleSave(e)
+  }
+
   close(id: string): void {
     const e = this.#terms.get(id)
     // A tab the user closed is gone for good, saved output included — also when its shell had already exited.
