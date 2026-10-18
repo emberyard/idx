@@ -3569,10 +3569,10 @@ export const ACCOUNTS = {
       settingsRisky: (keys: string) => `Not linked: your settings hold ${keys}, which can carry a sign-in.`,
       settingsUnreadable: 'Not linked: your settings file could not be read as JSON.',
       reasonDefaultOnly: 'Only for accounts with a folder made by the app.',
-      geminiSettingsOn: 'Copied from your settings each time this account starts; it keeps its own sign-in choice. MCP servers from that file load (checked with Gemini CLI 0.64.0).',
+      geminiSettingsOn: 'Copied from your settings each time this account starts; it keeps its own sign-in choice and anything it changed itself. MCP servers from that file load (checked with Gemini CLI 0.64.0).',
       geminiSettingsLeft: (names: string) => `Left out because they can carry a sign-in: ${names}.`,
       geminiSettingsPending: 'Copied from your settings the next time this account starts.',
-      geminiSettingsEdited: 'This account\'s settings were edited inside it, so they are kept as they are. The next start moves them aside to a backup and copies yours again.',
+      geminiSettingsOwn: (names: string) => `Kept as this account\'s own: ${names}.`,
     },
   },
   /**

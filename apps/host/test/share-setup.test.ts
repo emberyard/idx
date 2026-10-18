@@ -172,7 +172,7 @@ describe('Gemini: instructions and extensions are linked; settings are a copy re
     const rows = await applyShare({ provider: 'gemini', folder, sourceRoot: home, mode: 'share' });
     expect(state(rows, 'geminiMd')).toBe('linked');
     expect(state(rows, 'extensions')).toBe('linked');
-    await applyGeminiSettings({ folder, sourceRoot: home, mode: 'share', authType: 'oauth-personal' }, 1);
+    await applyGeminiSettings({ folder, sourceRoot: home, mode: 'share', authType: 'oauth-personal' });
     expect(lstatSync(join(folder, '.gemini', 'settings.json')).isSymbolicLink()).toBe(false);
   });
 
@@ -182,7 +182,7 @@ describe('Gemini: instructions and extensions are linked; settings are a copy re
       mcpServers: { fine: { command: 'node' }, withToken: { command: 'x', env: { TOKEN: 'abc' } } },
       apiKey: 'NOT-REAL',
     });
-    const row = await applyGeminiSettings({ folder, sourceRoot: home, mode: 'share', authType: 'oauth-personal' }, 1);
+    const row = await applyGeminiSettings({ folder, sourceRoot: home, mode: 'share', authType: 'oauth-personal' });
     const j = own(folder);
     expect(j.theme).toBe('dark');
     expect(j.mcpServers).toEqual({ fine: { command: 'node' } });
@@ -196,38 +196,42 @@ describe('Gemini: instructions and extensions are linked; settings are a copy re
   it('a change in your settings arrives at the next start; your own file is never written', async () => {
     const { home, folder } = gem({ theme: 'dark' });
     const input = { folder, sourceRoot: home, mode: 'share' as const, authType: 'oauth-personal' };
-    await applyGeminiSettings(input, 1);
+    await applyGeminiSettings(input);
     writeFileSync(join(home, '.gemini', 'settings.json'), JSON.stringify({ theme: 'light' }));
-    await applyGeminiSettings(input, 2);
+    await applyGeminiSettings(input);
     expect(own(folder).theme).toBe('light');
     expect(JSON.parse(readFileSync(join(home, '.gemini', 'settings.json'), 'utf8'))).toEqual({ theme: 'light' });
     expect(readdirSync(join(folder, '.gemini')).some((n) => n.includes('idx-backup'))).toBe(false); // ours, so no backup
   });
 
-  it('an edit made inside the account is moved aside to a backup, not deleted', async () => {
-    const { home, folder } = gem({ theme: 'dark' });
+  it('what the account wrote itself is kept on top; the keys the app copied keep following your settings', async () => {
+    const { home, folder } = gem({ theme: 'dark', model: 'm1' });
     const input = { folder, sourceRoot: home, mode: 'share' as const, authType: 'oauth-personal' };
-    await applyGeminiSettings(input, 1);
-    writeFileSync(join(folder, '.gemini', 'settings.json'), JSON.stringify({ theme: 'mine', extra: 1 }));
-    expect((await inspectGeminiSettings(input)).state).toBe('own');
-    await applyGeminiSettings(input, 7);
-    expect(JSON.parse(readFileSync(join(folder, '.gemini', 'settings.json.idx-backup-7'), 'utf8'))).toEqual({ theme: 'mine', extra: 1 });
-    expect(own(folder).theme).toBe('dark');
+    await applyGeminiSettings(input);
+    const f = join(folder, '.gemini', 'settings.json');
+    writeFileSync(f, JSON.stringify({ ...own(folder), theme: 'mine', extra: 1 })); // the CLI (or a person) changed theme and added extra
+    expect((await inspectGeminiSettings(input)).detail).toMatch(/Kept as this account's own: .*theme.*extra|Kept as this account's own: .*extra.*theme/);
+    writeFileSync(join(home, '.gemini', 'settings.json'), JSON.stringify({ theme: 'light', model: 'm2' }));
+    await applyGeminiSettings(input);
+    const j = own(folder);
+    expect(j.theme).toBe('mine'); // its own change wins
+    expect(j.extra).toBe(1);
+    expect(j.model).toBe('m2'); // untouched copy follows you
+    expect(readdirSync(join(folder, '.gemini')).some((n) => n.includes('idx-backup'))).toBe(false); // nothing was moved aside or lost
   });
 
-  it('Start clean keeps only the sign-in choice, and an older file with just that choice is not backed up', async () => {
+  it('Start clean returns to only the sign-in choice (the copy goes, nothing the account wrote is dropped)', async () => {
     const { home, folder } = gem({ theme: 'dark' });
     mkdirSync(join(folder, '.gemini'), { recursive: true });
     writeFileSync(join(folder, '.gemini', 'settings.json'), JSON.stringify({ security: { auth: { selectedType: 'oauth-personal' } } }));
-    const row = await applyGeminiSettings({ folder, sourceRoot: home, mode: 'clean', authType: 'oauth-personal' }, 1);
+    const row = await applyGeminiSettings({ folder, sourceRoot: home, mode: 'clean', authType: 'oauth-personal' });
     expect(own(folder)).toEqual({ security: { auth: { selectedType: 'oauth-personal' } } });
     expect(row.state).toBe('not-shared');
-    expect(readdirSync(join(folder, '.gemini')).some((n) => n.includes('idx-backup'))).toBe(false);
   });
 
   it('unreadable or missing settings share nothing and say so; the unit helpers behave', async () => {
     const bad = gem('{not json');
-    const row = await applyGeminiSettings({ folder: bad.folder, sourceRoot: bad.home, mode: 'share', authType: 'oauth-personal' }, 1);
+    const row = await applyGeminiSettings({ folder: bad.folder, sourceRoot: bad.home, mode: 'share', authType: 'oauth-personal' });
     expect(own(bad.folder)).toEqual({ security: { auth: { selectedType: 'oauth-personal' } } });
     expect(row.state).toBe('not-shared');
     expect(geminiShareable('[]').ok).toBe(false);

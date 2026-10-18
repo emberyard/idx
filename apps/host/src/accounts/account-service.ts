@@ -130,7 +130,7 @@ export class AccountService {
       await applyShare({ provider: ACCOUNT_KIND_INFO[a.kind].provider, folder: a.folder, sourceRoot: userDir, mode: a.sharing.mode, selected: a.sharing.selected })
         .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not apply Share my setup`, e));
       if (geminiShare) {
-        await applyGeminiSettings({ folder: a.folder, sourceRoot: userDir, mode: a.sharing.mode, selected: a.sharing.selected, ...(authType !== undefined ? { authType } : {}) }, this.d.now())
+        await applyGeminiSettings({ folder: a.folder, sourceRoot: userDir, mode: a.sharing.mode, selected: a.sharing.selected, ...(authType !== undefined ? { authType } : {}) })
           .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not copy Gemini settings`, e));
       }
     }
