@@ -219,6 +219,7 @@ export function registerCoreHandlers(
   server.handle('session.transcript', (p) => s.sessions.transcriptMessages(p.id));
   server.handle('session.keepChatBranch', (p) => s.sessions.keepChatBranch(p.id, p.messageId));
   server.handle('session.cancelQueued', (p) => s.sessions.cancelQueued(p.id, p.messageId));
+  server.handle('session.reorderQueued', (p) => s.sessions.reorderQueued(p.id, p.order));
   server.handle('session.takeReturned', (p) => s.sessions.takeReturned(p.id));
   server.handle('session.setPhoneAccess', (p) => s.sessions.setPhoneAccess(p.id, p.enabled));
   server.handle('session.phoneState', (p) => s.sessions.phoneState(p.id));

@@ -46,6 +46,15 @@ const idleWithoutResult = (): Fixture => ({ name: 'idle-without-result', sdkVers
   emit(assistant('msg_1', { type: 'text', text: 'Hi.' })), emit(idle()), { kind: 'awaitInput' },
 ] });
 
+/** A tool that stays open until the test opens the gate; the inputs after it are consumed so the test can read what was pushed, in order. */
+const gated = (cancelResult = true): Fixture => ({ name: 'gated', sdkVersion: v, cancelResult, steps: [
+  { kind: 'awaitInput' }, emit(init()), { kind: 'replayInput', index: 0 },
+  emit(assistant('msg_1', { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: bash })),
+  { kind: 'awaitGate' },
+  ...Array.from({ length: 9 }, () => ({ kind: 'awaitInput' as const })),
+] });
+const inputText = (m: { message: { content: unknown } }): string => (typeof m.message.content === 'string' ? m.message.content : '');
+
 const hasToolUse = (seen: ReturnType<typeof makeDriver>['seen']): boolean =>
   seen.messages.some((m) => m.parts.some((p) => p.type === 'tool_use'));
 
@@ -241,4 +250,68 @@ describe('ClaudeDriver mid-turn edge cases (IDX-63 verifier follow-ups)', () => 
     expect(removed).toEqual([q.messageId]);
     await driver.stop();
   }, 8000);
+});
+
+describe('ClaudeDriver reorderQueued (ticket 340)', () => {
+  const setup = async (cancelResult = true) => {
+    const t = new FakeTransport(gated(cancelResult));
+    const { driver, seen } = makeDriver(t);
+    const removed: string[] = [];
+    const queuedSeen: Array<{ id: string; text: string }> = [];
+    driver.events.on('messageRemoved', (r) => removed.push(r.id));
+    driver.events.on('message', (m) => { if (m.queued) queuedSeen.push({ id: m.id, text: m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('') }); });
+    await driver.start(startOpts);
+    await driver.send({ text: 'run it' });
+    await until(() => hasToolUse(seen), 'tool use');
+    const a = await driver.send({ text: 'A' });
+    const b = await driver.send({ text: 'B' });
+    const c = await driver.send({ text: 'C' });
+    return { t, driver, removed, queuedSeen, a: a.messageId, b: b.messageId, c: c.messageId };
+  };
+
+  it('withdraws from the first message that moves and pushes them again in the new order (new ids, same words)', async () => {
+    const { t, driver, removed, queuedSeen, a, b, c } = await setup();
+    queuedSeen.length = 0;
+    const r = await driver.reorderQueued([c, a, b]);
+    expect(removed).toEqual([a, b, c]);
+    expect(t.last.calls.filter((x) => x.method === 'cancelAsyncMessage').map((x) => x.args[0])).toEqual([a, b, c]);
+    expect(queuedSeen.map((q) => q.text)).toEqual(['C', 'A', 'B']);
+    expect(r.order).toEqual(queuedSeen.map((q) => q.id));
+    expect(r.read).toEqual([]);
+    t.last.openGate();
+    await until(() => t.last.inputs.length >= 7, 'inputs');
+    expect(t.last.inputs.slice(4).map(inputText)).toEqual(['C', 'A', 'B']);
+    expect(t.last.inputs.slice(4).map((m) => (m as { priority?: string }).priority)).toEqual(['next', 'next', 'next']);
+    await driver.stop();
+  });
+
+  it('only the tail from the first change is touched', async () => {
+    const { t, driver, removed, a, b, c } = await setup();
+    const r = await driver.reorderQueued([a, c, b]);
+    expect(removed).toEqual([b, c]);
+    expect(t.last.calls.filter((x) => x.method === 'cancelAsyncMessage').map((x) => x.args[0])).toEqual([b, c]);
+    expect(r.order[0]).toBe(a);
+    expect(r.order).toHaveLength(3);
+    await driver.stop();
+  });
+
+  it('the same order changes nothing', async () => {
+    const { t, driver, removed, a, b, c } = await setup();
+    const r = await driver.reorderQueued([a, b, c]);
+    expect(r).toEqual({ order: [a, b, c], read: [] });
+    expect(removed).toEqual([]);
+    expect(t.last.calls.some((x) => x.method === 'cancelAsyncMessage')).toBe(false);
+    await driver.stop();
+  });
+
+  it('a message the CLI already read is left alone and reported; nothing is dropped or pushed twice', async () => {
+    const { t, driver, removed, queuedSeen, a, b, c } = await setup(false);
+    queuedSeen.length = 0;
+    const r = await driver.reorderQueued([c, b, a]);
+    expect(r.read).toEqual([a, b, c]);
+    expect(removed).toEqual([]);
+    expect(queuedSeen).toEqual([]);
+    expect(r.order).toEqual([a, b, c]);
+    await driver.stop();
+  });
 });

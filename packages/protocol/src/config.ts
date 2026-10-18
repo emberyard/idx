@@ -420,6 +420,23 @@ export const SENDING = {
     held: 'Held until this turn ends · Gemini cannot take a message mid-turn',
     seen: 'Seen by Claude mid-turn',
   },
+  /**
+   * ticket 340: managing the line of queued messages. Never reordered by itself: only by the person (buttons, the handle's keys, drag), and
+   * every move is announced. A message the agent read meanwhile is left alone and said so.
+   */
+  queue: {
+    position: (at: number, total: number) => `${at} of ${total} in line`,
+    moveEarlier: 'Move earlier',
+    moveLater: 'Move later',
+    handle: 'Reorder (drag, or Option with the up and down arrows)',
+    handleLabel: (at: number, total: number) => `Reorder, ${at} of ${total}`,
+    moved: (at: number, total: number) => `Moved to ${at} of ${total} in line`,
+    alreadyRead: (n: number) => (n === 1 ? 'The agent already read 1 of them, so it stayed where it was. The rest follow your order.' : `The agent already read ${n} of them, so they stayed where they were. The rest follow your order.`),
+    couldNot: "Couldn't change the order",
+    mixed: 'These messages are held in different places, so their order cannot be changed.',
+    unsupported: 'This agent cannot change the order of queued messages.',
+    busy: 'The next message is being sent right now. Try again in a moment.',
+  },
   /** The choice offered when a message is typed while an approval or a question is waiting. */
   blocked: {
     approvalTitle: 'The agent is waiting for your answer on the card above.',

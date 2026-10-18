@@ -296,6 +296,8 @@ export const methods = {
   /** IDX-199: messages that never reached an agent (crash, quit): handed back once, then forgotten. One chat (`id`) or all. */
   'session.takeReturned': { params: z.object({ id: Id.optional() }), result: z.array(z.object({ sessionId: Id, messages: z.array(ReturnedMessage) })) },
   'session.cancelQueued': { params: z.object({ id: Id, messageId: Id }), result: z.object({ cancelled: z.boolean() }) },
+  /** ticket 340: the user put the queued messages of a chat in a new order (`order` = the wanted order, ids as shown). `order` back = the queue as it is now (ids change for messages the agent holds); `read` = taken by the agent meanwhile. */
+  'session.reorderQueued': { params: z.object({ id: Id, order: z.array(Id) }), result: z.object({ order: z.array(Id), read: z.array(Id) }) },
   /** IDX-63: turn phone access (Remote Control) on/off for one chat; remembered on the chat. */
   'session.setPhoneAccess': { params: z.object({ id: Id, enabled: z.boolean() }), result: PhoneState },
   'session.phoneState': { params: ById, result: PhoneState },

@@ -148,6 +148,7 @@ export interface RpcMap {
   'session.keepChatBranch': { params: { sessionId: string; messageId: string }; result: Session };
   /** ticket 63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = it was already delivered. */
   'session.cancelQueued': { params: { sessionId: string; messageId: string }; result: { cancelled: boolean } };
+  'session.reorderQueued': { params: { sessionId: string; order: string[] }; result: { order: string[]; read: string[] } };
   /** ticket 199: messages that never reached an agent (crash, quit, refused), handed back once. One chat, or all. */
   'session.takeReturned': { params: { sessionId?: string }; result: Array<{ sessionId: string; messages: ReturnedMessage[] }> };
   /** ticket 63: phone access (Claude Code Remote Control) for one chat. */

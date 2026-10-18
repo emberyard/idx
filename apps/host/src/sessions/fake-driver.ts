@@ -221,6 +221,26 @@ export class FakeDriver implements SessionDriver {
     if (this.cancelAnswer) this.events.emit('messageRemoved', { id: messageId });
     return this.cancelAnswer;
   }
+  /** ticket 340: what reorderQueued answers as already read (tests). */
+  readOnReorder: string[] = [];
+  async reorderQueued(order: readonly string[]): Promise<{ order: string[]; read: string[] }> {
+    this.record('reorderQueued', [...order]);
+    const have = this.heldQueue.map((q) => q.id);
+    const wanted = [...new Set([...order.filter((x) => have.includes(x)), ...have])];
+    const taken = new Set(this.readOnReorder);
+    const rows = wanted.map((x) => this.heldQueue.find((q) => q.id === x)!);
+    this.heldQueue.splice(0);
+    for (const q of rows) this.events.emit('messageRemoved', { id: q.id });
+    const out: string[] = [];
+    for (const q of rows) {
+      if (taken.has(q.id)) { this.events.emit('message', { id: q.id, sessionId: this.sessionId, role: 'user', parts: q.parts, ts: this.now() }); continue; }
+      const id = `r-${randomUUID()}`;
+      this.heldQueue.push({ ...q, id });
+      out.push(id);
+      this.events.emit('message', { id, sessionId: this.sessionId, role: 'user', parts: q.parts, ts: this.now(), queued: true, queuedAs: 'next' });
+    }
+    return { order: out, read: [...taken].filter((x) => have.includes(x)) };
+  }
   async setRemoteControl(enabled: boolean, name?: string): Promise<{ enabled: boolean; sessionUrl?: string | undefined }> {
     this.record('setRemoteControl', enabled, name);
     if (this.remote.fail !== undefined) throw new Error(this.remote.fail);

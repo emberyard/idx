@@ -231,6 +231,60 @@ describe('IDX-199 nothing typed while a turn runs is ever silently dropped', () 
   });
 });
 
+describe('ticket 340: reorder the queued messages (only on request)', () => {
+  it('an agent that holds them: the driver pushes them again in the new order; the transcript and the outbox follow; nothing is handed back', async () => {
+    env = makeSessionEnv({ holdPrefix: '!hold' });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: '!hold build it' });
+    const a = (await env.sessions.send(s.id, { text: 'A' })).messageId;
+    const b = (await env.sessions.send(s.id, { text: 'B' })).messageId;
+    const c = (await env.sessions.send(s.id, { text: 'C' })).messageId;
+    const done = await env.sessions.reorderQueued(s.id, [c, a, b]);
+    expect(done.read).toEqual([]);
+    expect(env.lastDriver().calls.find((x) => x.method === 'reorderQueued')?.args[0]).toEqual([c, a, b]);
+    expect(queuedIn(s.id).map(text)).toEqual(['C', 'A', 'B']);
+    expect(queuedIn(s.id).map((m) => m.id)).toEqual(done.order);
+    expect(env.sessions.takeReturned()).toEqual([]); // moved, not lost
+    const types = sessionEvents().map((e) => e.type);
+    expect(types).toContain('message_removed');
+  });
+
+  it('a message the agent read meanwhile stays where it was and is reported', async () => {
+    env = makeSessionEnv({ holdPrefix: '!hold' });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: '!hold build it' });
+    const a = (await env.sessions.send(s.id, { text: 'A' })).messageId;
+    const b = (await env.sessions.send(s.id, { text: 'B' })).messageId;
+    env.lastDriver().readOnReorder = [a];
+    const done = await env.sessions.reorderQueued(s.id, [b, a]);
+    expect(done.read).toEqual([a]);
+    expect(env.sessions.takeReturned()).toEqual([]);
+  });
+
+  it('messages IDX itself holds (Gemini): the order is rewritten here and shown in the new order', async () => {
+    env = makeSessionEnv({ holdPrefix: '!hold', gemini: true });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'gemini' });
+    await env.sessions.send(s.id, { text: '!hold one' });
+    const a = (await env.sessions.send(s.id, { text: 'A' })).messageId;
+    const b = (await env.sessions.send(s.id, { text: 'B' })).messageId;
+    const c = (await env.sessions.send(s.id, { text: 'C' })).messageId;
+    const done = await env.sessions.reorderQueued(s.id, [b, c, a]);
+    expect(done).toEqual({ order: [b, c, a], read: [] });
+    expect(queuedIn(s.id).map(text)).toEqual(['B', 'C', 'A']);
+    expect(env.sessions.takeReturned()).toEqual([]);
+  });
+
+  it('the same order changes nothing; a made-up id is ignored', async () => {
+    env = makeSessionEnv({ holdPrefix: '!hold' });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: '!hold build it' });
+    const a = (await env.sessions.send(s.id, { text: 'A' })).messageId;
+    const b = (await env.sessions.send(s.id, { text: 'B' })).messageId;
+    expect(await env.sessions.reorderQueued(s.id, ['nope', a, b])).toEqual({ order: [a, b], read: [] });
+    expect(env.lastDriver().calls.some((x) => x.method === 'reorderQueued')).toBe(false);
+  });
+});
+
 describe('IDX-199 terminal handoff', () => {
   it('a chat open in a terminal refuses every kind of send with the same plain message', async () => {
     env = makeSessionEnv();

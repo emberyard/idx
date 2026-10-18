@@ -309,6 +309,11 @@ export interface ClaudeSessionDriver extends SessionDriver {
   toggleMcpServer(name: string, enabled: boolean): Promise<void>;
   /** IDX-63: withdraw a queued (not yet delivered) message. False when it was already delivered. */
   cancelQueued(messageId: string): Promise<boolean>;
+  /**
+   * ticket 340: put the queued (not yet read) messages in the given order. The new order shows as `messageRemoved` for each moved message and a
+   * queued `message` (new id) in order. `read` = ids the agent took in the meantime (left alone). Optional: an agent that holds nothing itself has none.
+   */
+  reorderQueued?(order: readonly string[]): Promise<{ order: string[]; read: string[] }>;
   /** IDX-63: turn Remote Control on/off for the running CLI (the same control request the IDE extensions use). */
   setRemoteControl(enabled: boolean, name?: string | undefined): Promise<RemoteControlInfo>;
   /** IDX-62: stop one running task (SDK `stopTask`); a task_notification with status 'stopped' follows. */

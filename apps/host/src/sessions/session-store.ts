@@ -364,6 +364,13 @@ export class SessionStore {
     return rows.map(outboxEntry);
   }
 
+  /** ticket 340: give queued entries the order `ids` (oldest first) by rewriting their times from `from` upward. */
+  outboxReorder(ids: readonly string[], from: number): void {
+    const set = this.db.prepare("UPDATE outbox SET created_at = ? WHERE id = ? AND state = 'queued'");
+    this.db.exec('BEGIN');
+    try { ids.forEach((id, i) => set.run(from + i, id)); this.db.exec('COMMIT'); } catch (err) { this.db.exec('ROLLBACK'); throw err; }
+  }
+
   /** The agent never read it: keep it, marked returned with the reason, until the renderer takes it. */
   outboxReturn(id: string, reason: string): OutboxEntry | undefined {
     const info = this.db.prepare("UPDATE outbox SET state = 'returned', reason = ? WHERE id = ? AND state = 'queued'").run(reason, id);
