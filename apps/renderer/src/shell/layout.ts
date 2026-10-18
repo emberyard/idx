@@ -1,4 +1,4 @@
-import { LAYOUT } from '#config';
+import { DETAILS, LAYOUT } from '#config';
 
 /** Resizable parts of a window. Values are px; every bound comes from config `LAYOUT`. */
 export type ResizablePart = 'sidebar' | 'panel' | 'composer';
@@ -41,6 +41,19 @@ export function sidebarWidthFor(stored: number, windowWidth: number): number {
  */
 export function panelPlacement(windowWidth: number, sidebarWidth: number): 'dock' | 'overlay' {
   return windowWidth - sidebarWidth >= LAYOUT.mainMin + LAYOUT.rightPanel.min ? 'dock' : 'overlay';
+}
+
+/**
+ * ticket 259: the Details tab docks beside the chat from `DETAILS.sideBySideMinWindow` wide when the chat column still gets `mainMin`
+ * next to a panel of at least `DETAILS.panelMinWidth`; otherwise it is a drawer over the chat (with a scrim; the chat stays mounted).
+ */
+export function detailsPlacement(windowWidth: number, sidebarWidth: number): 'dock' | 'drawer' {
+  return windowWidth >= DETAILS.sideBySideMinWindow && windowWidth - sidebarWidth >= LAYOUT.mainMin + DETAILS.panelMinWidth ? 'dock' : 'drawer';
+}
+
+/** The drawer is never wider than the window less a strip of chat to click on (to close it), nor narrower than the Details minimum. */
+export function drawerWidth(preferred: number, windowWidth: number): number {
+  return Math.round(Math.max(Math.min(DETAILS.panelMinWidth, windowWidth), Math.min(preferred, windowWidth - LAYOUT.mainMin / 4)));
 }
 
 /** Width of a floating panel: its stored/default width, never wider than the space beside the window edge. */

@@ -444,6 +444,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-transcript: 24px;
   --idx-size-block-gap: 16px;
   --idx-size-bubble-max: 70%;
+  --idx-size-details-tab: 240px;
   --idx-size-attachment-name-max: 160px;
   --idx-size-attachment-max: 96px;
   --idx-size-sent-thumb: 160px;
@@ -646,6 +647,7 @@ exports[`toCss > is stable 1`] = `
   --spacing-transcript: var(--idx-size-transcript);
   --spacing-block-gap: var(--idx-size-block-gap);
   --spacing-bubble-max: var(--idx-size-bubble-max);
+  --spacing-details-tab: var(--idx-size-details-tab);
   --spacing-attachment-name-max: var(--idx-size-attachment-name-max);
   --spacing-attachment-max: var(--idx-size-attachment-max);
   --spacing-sent-thumb: var(--idx-size-sent-thumb);

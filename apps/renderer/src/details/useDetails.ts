@@ -1,0 +1,67 @@
+import { DETAILS } from '#config';
+import { useCallback } from 'react';
+import { useActions, useIdx, useIdxStore } from '../store/context';
+import { detailsMemory, useChatDetails } from './detailsMemory';
+import { type ItemRef, sameItem } from './itemRef';
+
+/** The chip that opened the item showing now: Esc in the panel goes back to it (design 4.3). Module state: one panel per window. */
+let opener: { chat: string; ref: ItemRef } | null = null;
+
+const chipOf = (o: { chat: string; ref: ItemRef }): HTMLElement | null =>
+  document.querySelector<HTMLElement>(`[data-detail-chip="${CSS.escape(`${o.ref.kind}:${o.ref.id}`)}"][data-chat="${CSS.escape(o.chat)}"]`);
+
+/** Keyboard open moves focus to the item header (it is tabIndex -1); a mouse open leaves focus alone. Retries while the tab mounts. */
+export function focusDetailsHeader(tries: number = DETAILS.focusRetries): void {
+  const el = document.querySelector<HTMLElement>('[data-details-header]');
+  if (el) { el.focus({ preventScroll: true }); return; }
+  if (tries > 0) requestAnimationFrame(() => focusDetailsHeader(tries - 1));
+}
+
+/**
+ * What a chip (or a tray row, or the panel) does with Details for one chat. Nothing here runs by itself: every call is a click or a
+ * key of the user's. `open` shows the item (a pinned one is activated, any other takes the preview tab) and brings the panel forward;
+ * `toggle` is the chip's click: the item that is already showing closes (and the panel with it when nothing else is open).
+ */
+export function useDetails(chat: string | null) {
+  const actions = useActions();
+  const store = useIdxStore();
+  const details = useChatDetails(chat);
+  const showing = useIdx((s) => s.rightPanel.open && s.rightPanel.tab === 'details');
+
+  const open = useCallback((ref: ItemRef, by: 'mouse' | 'keyboard' = 'mouse') => {
+    if (!chat) return;
+    opener = { chat, ref };
+    detailsMemory.open(chat, ref);
+    actions.openPanel('details');
+    if (by === 'keyboard') focusDetailsHeader();
+  }, [actions, chat]);
+
+  const closeItem = useCallback((ref: ItemRef) => {
+    if (!chat) return;
+    detailsMemory.close(chat, ref);
+    if (detailsMemory.tabs(chat).length === 0) actions.closePanel();
+  }, [actions, chat]);
+
+  const toggle = useCallback((ref: ItemRef, by: 'mouse' | 'keyboard' = 'mouse') => {
+    if (chat && showing && sameItem(detailsMemory.get(chat).active, ref)) closeItem(ref);
+    else open(ref, by);
+  }, [chat, showing, open, closeItem]);
+
+  /** Esc in the panel: the panel closes (what was open stays remembered) and focus goes back to the chip that opened it, else the message box. */
+  const dismiss = useCallback(() => {
+    actions.closePanel();
+    const chip = opener && opener.chat === chat ? chipOf(opener) : null;
+    if (chip) chip.focus();
+    else store.setState((s) => ({ composerFocus: s.composerFocus + 1 }));
+  }, [actions, chat, store]);
+
+  return { details, showing, open, toggle, closeItem, dismiss, isActive: (ref: ItemRef) => showing && sameItem(details.active, ref) };
+}
+
+/** Esc on a chip that focus came back to: on to the message box. */
+export function useFocusComposer(): () => void {
+  const store = useIdxStore();
+  return useCallback(() => store.setState((s) => ({ composerFocus: s.composerFocus + 1 })), [store]);
+}
+
+export const _resetOpenerForTests = (): void => { opener = null; };

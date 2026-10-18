@@ -154,6 +154,7 @@ export function CommandPalette() {
       cmd('files', 'Show files', () => actions.openPanel('files')),
       cmd('browser', 'Show browser', () => actions.openPanel('browser')),
       cmd('diff', 'Show diff', () => actions.openPanel('diff')),
+      cmd('details', 'Show details', () => actions.openPanel('details')),
       cmd('terminal', 'New terminal', () => void actions.openTerminal()),
       // ticket 181: manual fallback for a terminal whose screen looks scattered (a TUI drawn for the wrong size).
       // ticket 304: copy what the terminal in front shows, as plain text (only while a terminal is on screen in this window).

@@ -1,3 +1,4 @@
+import { detailsMemory } from '../details/detailsMemory';
 import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Message, Part } from '../host/rpc';
@@ -101,7 +102,7 @@ const chatState = (messages: Message[], status: 'working' | 'done' = 'done', ext
 
 describe('ticket 62 rendering', () => {
   it('renders a live subagent card with type, status, tokens and a Stop that calls session.stopTask; expands to its steps', async () => {
-    const { user, client } = renderWithIdx(<Transcript sessionId="s1" />, { state: chatState(subagentTurn(task()), 'working') });
+    const { user, client, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: chatState(subagentTurn(task()), 'working') });
     const card = document.querySelector('[data-subagent]') as HTMLElement;
     expect(card).toHaveAttribute('data-status', 'running');
     expect(within(card).getByText('Explore')).toBeInTheDocument();
@@ -110,9 +111,11 @@ describe('ticket 62 rendering', () => {
     expect(within(card).getByTestId('subagent-live')).toHaveTextContent('Using Bash');
     await user.click(within(card).getByRole('button', { name: 'Stop Explore' }));
     expect(client.calls.find((c) => c.method === 'session.stopTask')?.params).toEqual({ sessionId: 's1', taskId: 'a2f' });
-    await user.click(within(card).getByRole('button', { expanded: false }));
-    expect(card).toHaveTextContent('find .');
-    expect(card).toHaveTextContent('Report');
+    // ticket 258: the card is a chip; opening it shows the run in Details (steps live there, not in the thread).
+    expect(card).not.toHaveTextContent('find .');
+    await user.click(card.querySelector('[data-detail-chip]') as HTMLElement);
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'details' });
+    expect(detailsMemory.get('s1').active?.kind).toBe('agent');
   });
 
   it('shows compaction, hook and retry rows', () => {

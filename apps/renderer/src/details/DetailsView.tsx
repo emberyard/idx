@@ -1,0 +1,190 @@
+import { DETAILS, keysFor, shortcutInfo } from '#config';
+import { Bot, ChevronLeft, ChevronRight, Copy, PanelRight, Pin, PinOff, Square, X } from 'lucide-react';
+import { type KeyboardEvent } from 'react';
+import { ChatLinksProvider } from '../chat/ChatLinks';
+import { DetailLevelContext, useChatDetailLevel } from '../chat/detailLevel';
+import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
+import { ProjectRootContext } from '../chat/ToolStep';
+import { Entry } from '../chat/WorkRow';
+import { copyText } from '../lib/clipboard';
+import { cn } from '../lib/cn';
+import { formatDuration } from '../lib/format';
+import { useNow } from '../lib/useNow';
+import { matchShortcut } from '../keys/shortcuts';
+import { useActions, useIdx } from '../store/context';
+import { useChatSessionId } from '../store/chatScope';
+import { Button, EmptyState, IconButton, StatusGlyph, Tooltip } from '../ui';
+import { useOverlayStore } from '../ui/overlay';
+import { FoldScopeContext } from '../ui/Fold';
+import { type AgentItem, agentDurationMs, agentIdentity, agentState, agentStepCount, agentStepsLabel, agentTickMs, agentTokens } from './agentFacts';
+import { type ItemRef, itemKey, sameItem } from './itemRef';
+import { agentItemsOf, agentRef, resolveAgent, useChatTimeline } from './useChatItems';
+import { useDetails } from './useDetails';
+import { detailsMemory } from './detailsMemory';
+
+const K = {
+  next: shortcutInfo('details.next').keys, prev: shortcutInfo('details.prev').keys,
+  close: shortcutInfo('details.closeItem').keys, dismiss: shortcutInfo('details.dismiss').keys,
+};
+const hit = (e: KeyboardEvent, keys: readonly string[]) => keys.some((k) => matchShortcut(e, k));
+const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+
+/** One tab's label: the agent's name and what it was asked, from the transcript when it is loaded. */
+function tabLabel(items: ReturnType<typeof useChatTimeline>, ref: ItemRef): string {
+  const a = resolveAgent(items, ref);
+  if (!a) return 'Unavailable';
+  const { type, description } = agentIdentity(a);
+  return description ? `${type} · ${description}` : type;
+}
+
+function Tabs({ chat, items }: { chat: string; items: ReturnType<typeof useChatTimeline> }) {
+  const { details, closeItem } = useDetails(chat);
+  const tabs = detailsMemory.tabs(chat);
+  if (tabs.length === 0) return null;
+  return (
+    <div role="tablist" aria-label="Open items" className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-2 py-1">
+      {tabs.map((ref) => {
+        const selected = sameItem(details.active, ref);
+        const pinned = details.pinned.some((p) => sameItem(p, ref));
+        const label = tabLabel(items, ref);
+        return (
+          <div key={itemKey(ref)} data-details-tab={itemKey(ref)} data-pinned={pinned || undefined} className={cn('group/tab flex min-w-0 max-w-details-tab shrink-0 items-center rounded-control', selected ? 'bg-hover text-foreground' : 'text-muted-foreground hover:text-foreground')}>
+            <button type="button" role="tab" aria-selected={selected} title={label} tabIndex={selected ? 0 : -1}
+              onClick={() => detailsMemory.activate(chat, ref)} onDoubleClick={() => detailsMemory.pin(chat, ref)}
+              className={cn('flex h-control-xs min-w-0 items-center gap-1.5 rounded-control pl-2 pr-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', !pinned && 'italic')}>
+              <Bot aria-hidden className="size-icon-sm shrink-0" />
+              <span className="min-w-0 truncate">{label}</span>
+            </button>
+            <IconButton label={`${DETAILS.copy.closeItem}: ${label}`} size="xs" variant="ghost-muted" onClick={() => closeItem(ref)}><X /></IconButton>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="flex min-w-0 flex-col gap-1.5">
+      <h3 className="text-xs font-medium text-subtle-foreground">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function AgentView({ item, chat }: { item: AgentItem; chat: string }) {
+  const actions = useActions();
+  const canStop = useIdx((s) => s.sessions[chat]?.status === 'working') || item.task?.background === true;
+  const { task, call } = item;
+  const { type, description, prompt } = agentIdentity(item);
+  const { state, denial } = agentState(item);
+  const running = state.glyph === 'working';
+  const now = useNow(agentTickMs(running));
+  const steps = agentStepCount(item);
+  const ms = agentDurationMs(item, now);
+  const tokens = agentTokens(item);
+  const stats = [steps > 0 ? agentStepsLabel(steps) : null, ms !== null ? formatDuration(ms) : null, tokens].filter((x): x is string => x !== null);
+  return (
+    <div data-testid="agent-view" data-status={task?.status ?? (item.live ? 'running' : 'completed')} className="flex min-w-0 flex-col gap-4 p-3">
+      <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 data-testid="agent-title" className="shrink-0 text-sm font-medium">{type}</h2>
+          <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"><StatusGlyph kind={state.glyph} label={state.label} />{state.label}</span>
+          <span className="flex-1" />
+          {running && task && canStop ? (
+            <Button size="xs" variant="ghost-muted" aria-label={`Stop ${type}`} onClick={() => void actions.stopTask(chat, task.taskId)}><Square />{DETAILS.copy.stop}</Button>
+          ) : null}
+        </div>
+        {description ? <p className="text-sm text-muted-foreground wrap-anywhere">{description}</p> : null}
+        {stats.length > 0 ? <p className="text-xs text-muted-foreground tabular-nums">{stats.join(' · ')}</p> : null}
+        {!denial && task?.status === 'failed' && task.error ? <p className="text-xs text-error-foreground wrap-anywhere">{task.error}</p> : null}
+      </div>
+      {prompt ? (
+        <Section title={DETAILS.copy.prompt}>
+          <pre data-testid="agent-prompt" className="max-h-composer-max overflow-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{prompt}</pre>
+        </Section>
+      ) : null}
+      <Section title={`${DETAILS.copy.steps}${steps > 0 ? ` · ${steps}` : ''}`}>
+        {item.steps.length > 0
+          ? <div data-testid="agent-steps">{item.steps.map((e, i) => <Entry key={i} entry={e} live={item.live} now={now} foldId={`${item.id}:thinking:${i}`} />)}</div>
+          : <p className="text-xs text-muted-foreground">{running ? DETAILS.copy.starting : DETAILS.copy.noSteps}</p>}
+      </Section>
+      <Section title={DETAILS.copy.result}>
+        {call.output ? (
+          <>
+            <div data-testid="agent-result" className="text-sm"><Markdown text={call.output} /></div>
+            <Button size="xs" variant="ghost-muted" className="self-start" onClick={() => void copyText(call.output ?? '', 'the result')}><Copy />{DETAILS.copy.copyResult}</Button>
+          </>
+        ) : <p className="text-xs text-muted-foreground">{running ? 'Still working. The result appears here when it finishes.' : 'No result recorded.'}</p>}
+      </Section>
+    </div>
+  );
+}
+
+/** The right panel's fifth tab. Nothing in it opens by itself; it shows what the user opened from a chip, for the chat in front. */
+export function DetailsView({ projectId }: { projectId: string }) {
+  const chat = useChatSessionId();
+  const project = useIdx((s) => s.projects[projectId]);
+  const timeline = useChatTimeline(chat);
+  const { level } = useChatDetailLevel(chat);
+  const { details, open, closeItem, dismiss } = useDetails(chat);
+  if (!chat) return <EmptyState icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />;
+  const active = details.active;
+  const item = active ? resolveAgent(timeline, active) : undefined;
+  const agents = agentItemsOf(timeline);
+  const at = active ? agents.findIndex((a) => a.call.id === active.id) : -1;
+  const step = (d: 1 | -1) => {
+    const next = agents[at < 0 ? (d === 1 ? 0 : agents.length - 1) : at + d];
+    if (next) open(agentRef(next), 'keyboard');
+  };
+  const pinned = !!active && details.pinned.some((p) => sameItem(p, active));
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
+    if (hit(e, K.dismiss)) {
+      // A menu or dialog that is open keeps its own Esc.
+      if (useOverlayStore.getState().count > 0) return;
+      e.preventDefault(); e.stopPropagation(); dismiss();
+    } else if (hit(e, K.next)) { e.preventDefault(); step(1); }
+    else if (hit(e, K.prev)) { e.preventDefault(); step(-1); }
+    else if (hit(e, K.close) && active) { e.preventDefault(); closeItem(active); }
+  };
+  return (
+    <div data-testid="details-panel" onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
+      <div className="flex h-row-slim shrink-0 items-center gap-1 border-b border-border px-2">
+        <h2 data-details-header tabIndex={-1} className="min-w-0 flex-1 truncate text-sm font-medium focus-visible:outline-none">
+          {active ? (item ? DETAILS.copy.agentTitle(at, agents.length) : DETAILS.copy.gone) : DETAILS.copy.empty}
+        </h2>
+        {agents.length > 1 ? (
+          <>
+            <Tooltip label={DETAILS.copy.previousItem} keys={keysFor('details.prev')}>
+              <IconButton label={DETAILS.copy.previousItem} size="sm" variant="ghost-muted" disabled={at <= 0 && at !== -1} onClick={() => step(-1)}><ChevronLeft /></IconButton>
+            </Tooltip>
+            <Tooltip label={DETAILS.copy.nextItem} keys={keysFor('details.next')}>
+              <IconButton label={DETAILS.copy.nextItem} size="sm" variant="ghost-muted" disabled={at >= agents.length - 1} onClick={() => step(1)}><ChevronRight /></IconButton>
+            </Tooltip>
+          </>
+        ) : null}
+        {active ? (
+          <Tooltip label={pinned ? DETAILS.copy.unpinTab : DETAILS.copy.pinTab}>
+            <IconButton label={pinned ? DETAILS.copy.unpinTab : DETAILS.copy.pinTab} size="sm" variant="ghost-muted" aria-pressed={pinned}
+              onClick={() => (pinned ? detailsMemory.unpin(chat, active) : detailsMemory.pin(chat, active))}>{pinned ? <PinOff /> : <Pin />}</IconButton>
+          </Tooltip>
+        ) : null}
+      </div>
+      <Tabs chat={chat} items={timeline} />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <FoldScopeContext.Provider value={chat}>
+          <DetailLevelContext.Provider value={level}>
+            <ProjectRootContext.Provider value={project?.path ?? ''}>
+              <ChatLinksProvider projectId={projectId} root={project?.path ?? ''}>
+                {!active ? <EmptyState icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />
+                  : item ? <AgentView item={item} chat={chat} />
+                  : <EmptyState icon={PanelRight} title={DETAILS.copy.gone} description={DETAILS.copy.goneHint} />}
+              </ChatLinksProvider>
+            </ProjectRootContext.Provider>
+          </DetailLevelContext.Provider>
+        </FoldScopeContext.Provider>
+      </div>
+    </div>
+  );
+}

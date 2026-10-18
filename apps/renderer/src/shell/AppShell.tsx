@@ -1,12 +1,12 @@
 import { breakpoints } from '@idx/tokens';
-import { RENDERER } from '#config';
+import { DETAILS, RENDERER } from '#config';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
 import { markMotionSettled, ResizeHandle, useEnterMotion, useQuietOnChange } from '../ui';
 import { cn } from '../lib/cn';
-import { clamp, DEFAULT_SIZES, defaultPanelWidth, overlayPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor } from './layout';
+import { clamp, DEFAULT_SIZES, defaultPanelWidth, detailsPlacement, drawerWidth, overlayPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor } from './layout';
 
 interface ShellCtx { wide: boolean; overlayOpen: boolean; setOverlayOpen(o: boolean): void }
 const ShellContext = createContext<ShellCtx>({ wide: true, overlayOpen: false, setOverlayOpen: () => {} });
@@ -32,11 +32,16 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   const sb = sidebarBounds();
   const sidebarWidth = sidebarWidthFor(sizes.sidebar, windowWidth);
   const docked = sidebarDocked ? sidebarWidth : 0;
-  const pb = panelBounds(windowWidth, docked);
+  // ticket 259: Details has its own width rules (never docked under DETAILS.panelMinWidth; a drawer with a scrim when it does not fit).
+  const details = useIdx((s) => s.rightPanel.tab === 'details');
+  const rawBounds = panelBounds(windowWidth, docked);
+  const pb = details ? { min: Math.max(rawBounds.min, DETAILS.panelMinWidth), max: Math.max(rawBounds.max, DETAILS.panelMinWidth) } : rawBounds;
   const panelDefault = defaultPanelWidth(windowWidth, docked);
   // too narrow for chat + panel side by side → the panel floats over the chat instead of squeezing it.
-  const placement = panelPlacement(windowWidth, docked);
-  const panelWidth = placement === 'dock' ? clamp(sizes.panel ?? panelDefault, pb) : overlayPanelWidth(sizes.panel ?? panelDefault, windowWidth - docked);
+  const placement: 'dock' | 'overlay' | 'drawer' = details ? detailsPlacement(windowWidth, docked) : panelPlacement(windowWidth, docked);
+  const panelWidth = placement === 'dock' ? clamp(sizes.panel ?? panelDefault, pb)
+    : placement === 'drawer' ? drawerWidth(sizes.panel ?? panelDefault, windowWidth)
+    : overlayPanelWidth(sizes.panel ?? panelDefault, windowWidth - docked);
   return (
     <ShellContext.Provider value={{ wide, overlayOpen, setOverlayOpen }}>
       {/* The sidebar runs the full window height (its top bar-height strip is the traffic-light drag area);
@@ -60,6 +65,9 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
             ) : null}
             {/* Maximized panel: the chat stays mounted (scroll position, draft) but hidden. */}
             <main hidden={maximized && panel ? true : undefined} className="flex min-w-0 flex-1 flex-col">{main}</main>
+            {panelOpen && panel && placement === 'drawer' && !maximized ? (
+              <div data-testid="details-scrim" aria-label={DETAILS.copy.drawerScrim} role="presentation" onMouseDown={() => actions.closePanel()} className="absolute inset-0 z-20 bg-background/60" />
+            ) : null}
             {panelOpen && panel ? (
               <PanelAside placement={placement} maximized={maximized} width={panelWidth}>
                 {placement === 'dock' && !maximized ? (
@@ -103,7 +111,7 @@ function OverlaySidebar({ children }: { children: ReactNode }) {
   return <div className={cn('absolute inset-y-0 left-0 z-40 flex w-sidebar shadow-menu', useEnterMotion('animate-sidebar-in'))}>{children}</div>;
 }
 /** The right panel: its width snaps once (one layout), its content eases in from the right edge (transform + opacity). */
-function PanelAside({ placement, maximized, width, children }: { placement: 'dock' | 'overlay'; maximized: boolean; width: number; children: ReactNode }) {
+function PanelAside({ placement, maximized, width, children }: { placement: 'dock' | 'overlay' | 'drawer'; maximized: boolean; width: number; children: ReactNode }) {
   const enter = useEnterMotion('animate-panel-in');
   return (
     <aside aria-label="Panel" data-close-pane="panel" data-placement={placement} data-maximized={maximized} style={maximized ? undefined : { width }}

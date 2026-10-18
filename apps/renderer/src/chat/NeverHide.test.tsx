@@ -60,6 +60,6 @@ describe('never-hide rules (ticket 248)', () => {
       makeMessage({ id: 'turn:1', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 5000, toolCount: 1 }], ts: 6 })];
     renderWithIdx(<Transcript sessionId="s1" />, { state: state(msgs) });
     expect(screen.getByTestId('subagent-error')).toHaveTextContent('Agent crashed: out of context');
-    expect(screen.getByRole('button', { name: /Explore/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: /Explore/ })).toHaveAttribute('aria-pressed', 'false'); // ticket 258: a chip, not a fold
   });
 });

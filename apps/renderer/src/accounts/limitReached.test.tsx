@@ -1,7 +1,8 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LIMIT_REACHED } from '#config';
-import { NoticeRow, SubagentCard } from '../chat/AgentActivity';
+import { NoticeRow } from '../chat/AgentActivity';
+import { SubagentCard } from '../details/AgentChip';
 import type { AccountUsage, Message } from '../host/rpc';
 import { Composer } from '../composer/Composer';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';

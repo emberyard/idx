@@ -13,6 +13,7 @@ import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
 import { ChatsPage } from '../browse/Browser';
 import { BrowserView } from '../panel/BrowserView';
 import { DiffView } from '../panel/DiffView';
+import { DetailsView } from '../details/DetailsView';
 import { FilesView } from '../panel/FilesView';
 import { RightPanel } from '../panel/RightPanel';
 import { TerminalDrawer } from '../panel/TerminalDrawer';
@@ -185,6 +186,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
               browser: <BrowserView projectId={projectId} />,
               diff: <DiffView projectId={projectId} />,
               terminal: <TerminalPanel projectId={projectId} />,
+              details: <DetailsView projectId={projectId} />,
             }} />
           </ErrorBoundary>
         ) : null}

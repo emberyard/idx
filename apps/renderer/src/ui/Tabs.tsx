@@ -2,7 +2,7 @@ import type { LucideIcon } from 'lucide-react';
 import { type KeyboardEvent, useRef } from 'react';
 import { cn } from '../lib/cn';
 
-export interface TabItem<V extends string> { value: V; label: string; icon?: LucideIcon }
+export interface TabItem<V extends string> { value: V; label: string; icon?: LucideIcon; /** ticket 257: a small count after the label (Details: open items). */ badge?: number }
 export interface TabsProps<V extends string> {
   label: string;
   items: readonly TabItem<V>[];
@@ -46,7 +46,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
             id={idBase ? `${idBase}-tab-${t.value}` : undefined}
             aria-controls={idBase ? `${idBase}-panel-${t.value}` : undefined}
             aria-selected={selected}
-            aria-label={iconsOnly ? t.label : undefined}
+            aria-label={iconsOnly ? (t.badge ? `${t.label}, ${t.badge} open` : t.label) : undefined}
             title={iconsOnly ? t.label : undefined}
             tabIndex={selected ? 0 : -1}
             onClick={() => onValueChange(t.value)}
@@ -59,6 +59,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
           >
             {Icon ? <Icon aria-hidden /> : null}
             {iconsOnly ? null : t.label}
+            {t.badge ? <span data-tab-badge className="rounded-sm bg-hover px-1 text-2xs tabular-nums text-muted-foreground">{t.badge}</span> : null}
           </button>
         );
       })}

@@ -50,7 +50,8 @@ export function foldIdsOf(items: readonly TimelineItem[]): string[] {
   });
   for (const item of items) {
     if (item.kind === 'work') { if (item.entries.length > 0) { ids.push(item.id); entries(item.id, item.entries); } }
-    else if (item.kind === 'agent') { ids.push(item.id); entries(item.id, item.steps); if (item.call.output) ids.push(`${item.id}:report`); }
+    // ticket 258: a sub-agent is a chip; its steps live in Details (their folds keep these ids).
+    else if (item.kind === 'agent') entries(item.id, item.steps);
     else if (item.kind === 'notice') {
       const group = item.group && item.group.length > 1 ? item.group : null;
       if (group) { ids.push(item.id); group.forEach((p, i) => { if (noticeDetail(p)) ids.push(`${item.id}:${i}`); }); }
