@@ -3550,6 +3550,7 @@ export const ACCOUNTS = {
     folderDotDot: "Use the folder's full path, without '..' in it.",
     nameRequired: 'Give the account a name.',
     duplicateName: (name: string) => `You already have an account called "${name}". Pick another name so chats can tell them apart.`,
+    duplicateNameExisting: (other: string) => `Another account is also called "${other}". Rename one so chats can tell them apart.`,
     duplicateFolder: (name: string) => `That folder is already used by "${name}". Two accounts cannot share one sign-in folder.`,
     folderIsDefault: (name: string) => `That folder is your default setup (${name}). Use the default account for it.`,
     folderNested: (name: string) => `That folder is inside, or holds, the folder of "${name}". Accounts keep separate folders.`,
