@@ -37,6 +37,8 @@ export class DriverStartError extends Error { name = 'DriverStartError'; }
 
 type State = 'new' | 'running' | 'paused' | 'stopped' | 'dead';
 interface Live { q: QueryHandle; input: AsyncQueue<SDKUserMessage> }
+/** Sent but not yet replayed. ticket 340: a queued message keeps what was pushed to the CLI, so it can be pushed again in a new order. */
+interface Undelivered { message: DriverMessage; queued: boolean; sdk?: SDKUserMessage; priority?: SDKUserMessage['priority'] }
 const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 /** IDX-158: stderr kept per CLI, and how much of it a failure shows. */
 const STDERR_TAIL_CHARS = 4000;
@@ -67,7 +69,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
    */
   #turnActive = false;
   /** Sent but not yet replayed by the CLI, by uuid. `queued` = sent mid-turn (shown as a queued bubble). */
-  #undelivered = new Map<string, { message: DriverMessage; queued: boolean }>();
+  #undelivered = new Map<string, Undelivered>();
   #lastOutcome: StatusEvent = { status: 'idle' };
   #idleTimer: ReturnType<typeof setTimeout> | undefined;
   /** IDX-158: the CLI's last stderr (the group spawner hands it here); appended to exit failures that lack it. */
@@ -170,10 +172,11 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.events.emit('message', msg);
     this.#pendingCheckpoints.push(id);
     if (!this.#busy) this.#turnStartedAt = this.#now();
-    this.#undelivered.set(id, { message: msg, queued });
+    const priority = sendNow ? CLAUDE_PARITY.sendNowPriority : CLAUDE_PARITY.queuedPriority;
+    this.#undelivered.set(id, { message: msg, queued, ...(queued ? { sdk: message, priority } : {}) });
     // A permission prompt that is still open keeps the chat on "needs you" (a queued note doesn't answer it).
     if (this.#broker.pendingCount === 0) this.#setStatus({ status: 'working' });
-    live.input.push(queued ? { ...message, priority: sendNow ? CLAUDE_PARITY.sendNowPriority : CLAUDE_PARITY.queuedPriority } : message);
+    live.input.push(queued ? { ...message, priority } : message);
     return { messageId: id };
   }
 
@@ -190,6 +193,45 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.events.emit('messageRemoved', { id: messageId });
     this.#settleIfQuiet();
     return true;
+  }
+
+  /**
+   * ticket 340: put the queued (not yet read) messages in a new order. The CLI reads its queue in the order it was pushed, so the order
+   * changes by withdrawing every message from the first one that moves and pushing them again in the wanted order (new ids; the old ones
+   * go with `messageRemoved`, the new ones arrive as queued messages). A message the CLI read in the meantime is not touched: it is
+   * reported in `read`, and the rest keep your order. Nothing is ever dropped.
+   */
+  async reorderQueued(order: readonly string[]): Promise<{ order: string[]; read: string[] }> {
+    const live = this.#requireLive('reorder queued messages');
+    const now = [...this.#undelivered].filter(([, e]) => e.queued).map(([id]) => id);
+    const wanted = [...new Set([...order.filter((id) => now.includes(id)), ...now])];
+    let first = 0;
+    while (first < wanted.length && wanted[first] === now[first]) first++;
+    if (first >= wanted.length) return { order: now, read: [] };
+    if (live.q.cancelAsyncMessage === undefined) throw new DriverStateError('This Claude Code version cannot reorder queued messages');
+    const held = new Map<string, Undelivered>();
+    const read: string[] = [];
+    for (const id of now.slice(first)) {
+      const entry = this.#undelivered.get(id);
+      const cancelled = entry !== undefined && entry.sdk !== undefined && await live.q.cancelAsyncMessage(id);
+      if (!cancelled || entry === undefined || !this.#undelivered.has(id)) { read.push(id); continue; }
+      held.set(id, entry);
+      this.#undelivered.delete(id);
+      this.#pendingCheckpoints = this.#pendingCheckpoints.filter((p) => p !== id);
+      this.events.emit('messageRemoved', { id });
+    }
+    for (const oldId of wanted.slice(first)) {
+      const entry = held.get(oldId);
+      if (entry?.sdk === undefined) continue;
+      const id = this.#newId();
+      const message: DriverMessage = { ...entry.message, id, ts: this.#now() };
+      this.events.emit('message', message);
+      this.#pendingCheckpoints.push(id);
+      this.#undelivered.set(id, { message, queued: true, sdk: { ...entry.sdk, uuid: id }, ...(entry.priority !== undefined ? { priority: entry.priority } : {}) });
+      live.input.push({ ...entry.sdk, uuid: id, ...(entry.priority !== undefined ? { priority: entry.priority } : {}) });
+    }
+    this.#settleIfQuiet();
+    return { order: [...this.#undelivered].filter(([, e]) => e.queued).map(([id]) => id), read };
   }
 
   /** IDX-63: Remote Control for this chat (SDK runtime `enableRemoteControl`, the request the IDE extensions send). */

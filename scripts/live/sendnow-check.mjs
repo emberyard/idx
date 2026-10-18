@@ -8,7 +8,7 @@
 // mid-turn input: a second prompt aborts the running one). Never the user's data, CLIs, Keychain or screen; no sign-in; no model.
 //   1. Send: a message sent during a long tool call is read in the SAME turn, at the tool boundary (priority next, one result).
 //   2. Send now: while a reply is being written it cuts in at once; while a tool runs it waits for the tool (nothing killed).
-//   3. Redirect kills the running tool and sends. A queued message can be withdrawn.
+//   3. Redirect kills the running tool and sends. A queued message can be withdrawn; the queue can be reordered (ticket 340) and the agent reads it in the new order.
 //   4. Blocked: with an approval waiting, a typed message waits queued and approves nothing; once answered the agent reads it;
 //      Send now dismisses the card (never allows it) and sends. A stopped chat is resumed and then sent to.
 //   5. Nothing is lost: the CLI killed with a message unread, and the whole app killed with one unread, both hand it back.
@@ -164,6 +164,28 @@ try {
   await turnEnded(e);
   check('a withdrawn message is never read and never handed back', cl(e).find((x) => x.event === 'end')?.folded.length === 0 && (await host.call('session.takeReturned', { id: e.id })).length === 0);
   await calm(e);
+
+  // ---------- 3b. reorder the queue (ticket 340): only when asked; the agent reads them in the new order ----------
+  const rg = await chat();
+  await send(rg, '!long step');
+  await until('tool running', () => cl(rg).some((x) => x.event === 'turn'));
+  const ra = (await send(rg, 'first A')).messageId;
+  const rb = (await send(rg, 'then B')).messageId;
+  const rc = (await send(rg, 'last C')).messageId;
+  const before = (await queued(rg)).map((m) => m.parts.map((p) => p.text ?? '').join(''));
+  check('reorder: queued messages start in the order they were sent', before.join('|') === 'first A|then B|last C', before);
+  const moved = await host.call('session.reorderQueued', { id: rg.id, order: [rc, ra, rb] });
+  const after = (await queued(rg)).map((m) => m.parts.map((p) => p.text ?? '').join(''));
+  check('reorder: the queue shows the new order, nothing lost or doubled', after.join('|') === 'last C|first A|then B' && moved.order.length === 3 && moved.read.length === 0, { after, moved });
+  check('reorder: the agent cancelled the moved ones (the CLI queue is rebuilt, not just the screen)', cl(rg).filter((x) => x.event === 'cancel' && x.cancelled === true).length === 3);
+  const notBack = (await host.call('session.takeReturned', { id: rg.id })).length === 0;
+  check('reorder: a moved message is not handed back as lost', notBack);
+  const same = await host.call('session.reorderQueued', { id: rg.id, order: moved.order });
+  check('reorder: the same order changes nothing', JSON.stringify(same.order) === JSON.stringify(moved.order) && cl(rg).filter((x) => x.event === 'cancel').length === 3, same);
+  await turnEnded(rg);
+  const readOrder = cl(rg).find((x) => x.event === 'end')?.folded ?? [];
+  check('reorder: the agent reads them in the new order', readOrder.join('|') === 'last C|first A|then B', readOrder);
+  await calm(rg);
 
   // ---------- 4. blocked by an approval ----------
   const f = await chat();

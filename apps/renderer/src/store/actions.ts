@@ -1,4 +1,4 @@
-import { CLAUDE_CLI, GEMINI_CLI, LIFECYCLE, RENDERER, REWIND, SIDEBAR_NAV } from '#config';
+import { CLAUDE_CLI, GEMINI_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, SIDEBAR_NAV } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import type { ChatOptions, EffortId, Project, RewindMode, RewindResult, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
@@ -196,6 +196,12 @@ export interface Actions {
    * composer. Resolves false when it was already delivered (nothing to undo then).
    */
   withdrawQueued(sessionId: string, messageId: string, edit: boolean): Promise<boolean>;
+  /**
+   * ticket 340: put the chat's queued messages in `order` (the ids as shown, the wanted order). Only ever called by a person's gesture (buttons,
+   * the handle's keys, drag). Resolves the queue's new ids in order (the agent's own queue gets new ids for messages that moved), or null when
+   * nothing changed or it failed (a toast says why). A message the agent read meanwhile is said so and left where it was.
+   */
+  reorderQueued(sessionId: string, order: readonly string[]): Promise<string[] | null>;
   /** ticket 77: the chat continues here again (its terminal tab closes; the terminal's turns are read back). */
   returnToChat(sessionId: string): Promise<void>;
   /** ticket 77: after a terminal branched the chat, continue the chat's own branch (a new chat). */
@@ -1461,6 +1467,16 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         set((s) => ({ composerPut: { key: sessionId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
       }
       return true;
+    },
+    async reorderQueued(sessionId, order) {
+      try {
+        const r = await client.call('session.reorderQueued', { sessionId, order: [...order] });
+        if (r.read.length > 0) toast({ title: SENDING.queue.alreadyRead(r.read.length), tone: 'warning' });
+        return r.order;
+      } catch (e) {
+        fail(SENDING.queue.couldNot)(e);
+        return null;
+      }
     },
     async openTerminalChat(chat) {
       let sessionId = chat.sessionId;

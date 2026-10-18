@@ -1,10 +1,12 @@
 import { CHAT_SYNC, RENDERER, REWIND, SENDING } from '#config';
-import { Rewind } from 'lucide-react';
-import { memo, useState } from 'react';
+import { ArrowDown, ArrowUp, GripVertical, Rewind } from 'lucide-react';
+import { memo, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
 import { Button, IconButton, Tooltip } from '../ui';
 import { useRewind } from '../rewind/rewindStore';
+import { DROP_LINE } from '../sidebar/reorder';
+import { movedQueue, queueFromKey, queueKey, type QueueMove } from './queueOrder';
 import { useNow } from '../lib/useNow';
 import { NoticeRow } from './AgentActivity';
 import { SubagentCard } from '../details/AgentChip';
@@ -45,9 +47,13 @@ type UserItem = Extract<TimelineItem, { kind: 'user' }>;
  * ticket 63: a message sent while Claude works waits here (muted, labelled) until the host folds it into the turn.
  * Edit takes it back into the composer; Cancel drops it. Either says nothing when Claude already took it.
  */
+/** The drag payload of a queued message: the chat and the message, so a drop on another chat's queue does nothing. */
+const QUEUE_MIME = 'application/x-idx-queued';
+
 function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: string; enter: boolean }) {
   const actions = useActions();
   const [busy, setBusy] = useState(false);
+  const [drop, setDrop] = useState<'above' | 'below' | null>(null);
   // ticket 199: say plainly where the message is. The app holds it (the agent cannot read one mid-turn), the agent holds it behind a
   // card that still waits for the user's answer, or it was sent into the running turn / as Send now.
   const waitingCard = useIdx((s) => (s.permissions[sessionId]?.length ?? 0) > 0);
@@ -59,14 +65,66 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
     setBusy(true);
     void actions.withdrawQueued(sessionId, item.id, edit).finally(() => setBusy(false));
   };
+  // ticket 340: the line of queued messages. Reordering is only ever the person's gesture; the order never changes by itself.
+  const key = useIdx((s) => queueKey(s.messages[sessionId]));
+  const queue = useMemo(() => queueFromKey(key), [key]);
+  const at = queue.findIndex((q) => q.id === item.id);
+  const total = queue.length;
+  const reorder = total > 1 && at >= 0;
+  const earlier = reorder ? movedQueue(queue, item.id, 'earlier') : null;
+  const later = reorder ? movedQueue(queue, item.id, 'later') : null;
+  const move = (to: QueueMove, dragged = item.id) => {
+    const next = movedQueue(queue, dragged, to);
+    if (!next || busy) return;
+    const landed = next.indexOf(dragged);
+    setBusy(true);
+    void actions.reorderQueued(sessionId, next).then((order) => {
+      // The moved message may have a new id: put keyboard focus back on its handle at the place it landed.
+      if (order) requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-queued][data-queue-pos="${landed}"] [data-queue-handle]`)?.focus()));
+    }).finally(() => setBusy(false));
+  };
+  const onHandleKey = (e: React.KeyboardEvent) => {
+    if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    move(e.key === 'ArrowUp' ? 'earlier' : 'later');
+  };
+  const side = (e: React.DragEvent): 'above' | 'below' => { const r = e.currentTarget.getBoundingClientRect(); return e.clientY < r.top + r.height / 2 ? 'above' : 'below'; };
   return (
-    <div data-queued className={cn('flex flex-col items-end gap-1', enter && 'animate-message-in')}>
+    <div data-queued data-queue-pos={at >= 0 ? at : undefined} data-drop={drop ?? undefined} className={cn('relative flex flex-col items-end gap-1', DROP_LINE, enter && 'animate-message-in')}
+      {...(reorder ? {
+        onDragOver: (e: React.DragEvent) => { if (!e.dataTransfer.types.includes(QUEUE_MIME)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDrop(side(e)); },
+        onDragLeave: () => setDrop(null),
+        onDrop: (e: React.DragEvent) => {
+          setDrop(null);
+          const raw = e.dataTransfer.getData(QUEUE_MIME);
+          if (!raw) return;
+          e.preventDefault();
+          const from = JSON.parse(raw) as { sessionId?: string; id?: string };
+          if (from.sessionId !== sessionId || !from.id) return;
+          move(side(e) === 'above' ? { before: item.id } : { after: item.id }, from.id);
+        },
+      } : {})}>
       <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-2xl border border-dashed border-border px-3.5 py-2.5 text-prose text-muted-foreground">
         <BubbleAttachments paths={item.images} names={item.imageNames} />
         {item.text ? <p className="whitespace-pre-wrap wrap-anywhere">{item.text}</p> : null}
       </div>
-      <div className="flex items-center gap-1 text-xs text-muted-foreground">
-        <span data-queued-state className="min-w-0 px-1">{state}</span>
+      <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
+        {reorder ? (
+          <span data-queue-reorder className="flex items-center">
+            <Tooltip label={SENDING.queue.handle}>
+              <button type="button" data-queue-handle draggable aria-label={SENDING.queue.handleLabel(at + 1, total)} disabled={busy}
+                onKeyDown={onHandleKey}
+                onDragStart={(e) => { e.dataTransfer.setData(QUEUE_MIME, JSON.stringify({ sessionId, id: item.id })); e.dataTransfer.effectAllowed = 'move'; }}
+                onDragEnd={() => setDrop(null)}
+                className="flex size-control-xs cursor-grab items-center justify-center rounded-md text-muted-foreground transition-quick hover:bg-hover hover:text-foreground active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70 disabled:opacity-50">
+                <GripVertical aria-hidden className="size-icon-sm" />
+              </button>
+            </Tooltip>
+            <IconButton label={SENDING.queue.moveEarlier} size="xs" variant="ghost-muted" disabled={busy || !earlier} onClick={() => move('earlier')}><ArrowUp /></IconButton>
+            <IconButton label={SENDING.queue.moveLater} size="xs" variant="ghost-muted" disabled={busy || !later} onClick={() => move('later')}><ArrowDown /></IconButton>
+          </span>
+        ) : null}
+        <span data-queued-state className="min-w-0 px-1">{reorder ? `${SENDING.queue.position(at + 1, total)} · ${state}` : state}</span>
         <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(true)}>Edit</Button>
         <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(false)}>Cancel</Button>
       </div>

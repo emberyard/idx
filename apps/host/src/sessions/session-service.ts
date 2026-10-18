@@ -128,6 +128,8 @@ const NO_CLAUDE_DEFAULTS: ClaudeDefaults = { permissionMode: null, remoteControl
 type QueueDriver = SessionDriver & { cancelQueued(messageId: string): Promise<boolean> };
 type PhoneDriver = SessionDriver & { setRemoteControl(enabled: boolean, name?: string): Promise<{ enabled: boolean; sessionUrl?: string | undefined }> };
 const canQueue = (d: SessionDriver): d is QueueDriver => typeof (d as Partial<QueueDriver>).cancelQueued === 'function';
+type ReorderDriver = SessionDriver & { reorderQueued(order: readonly string[]): Promise<{ order: string[]; read: string[] }> };
+const canReorder = (d: SessionDriver): d is ReorderDriver => typeof (d as Partial<ReorderDriver>).reorderQueued === 'function';
 const canPhone = (d: SessionDriver): d is PhoneDriver => typeof (d as Partial<PhoneDriver>).setRemoteControl === 'function';
 
 export interface CreateSessionInput {
@@ -623,6 +625,38 @@ export class SessionService {
       return { cancelled };
     } finally {
       this.withdrawn.delete(messageId);
+    }
+  }
+
+  /**
+   * ticket 340: the person put the queued messages of a chat in a new order. Only ever on request. A message IDX holds (an agent that cannot
+   * read one mid-turn) is re-timed here; one inside the agent's queue is withdrawn and pushed again in the new order by the driver. A
+   * message the agent read meanwhile stays where it is and comes back in `read`.
+   */
+  async reorderQueued(id: string, order: readonly string[]): Promise<{ order: string[]; read: string[] }> {
+    this.get(id);
+    const queued = this.store.outboxQueued(id);
+    const ids = queued.map((e) => e.id);
+    const wanted = [...new Set([...order.filter((x) => ids.includes(x)), ...ids])];
+    if (wanted.every((x, i) => x === ids[i])) return { order: ids, read: [] };
+    if (new Set(queued.map((e) => e.heldBy)).size > 1) throw conflict(SENDING.queue.mixed);
+    if (queued[0]?.heldBy === 'host') {
+      if (this.dispatching.has(id)) throw conflict(SENDING.queue.busy);
+      this.store.outboxReorder(wanted, this.deps.now());
+      for (const x of wanted) this.emit(id, { type: 'message_removed', messageId: x });
+      for (const x of wanted) this.emit(id, { type: 'message', message: { ...this.queuedMessage(this.store.outboxGet(x)!) } });
+      return { order: wanted, read: [] };
+    }
+    const driver = this.usableDriver(id);
+    if (!driver || !canReorder(driver)) throw conflict(SENDING.queue.unsupported);
+    for (const x of ids) this.withdrawn.add(x);
+    try {
+      const done = await driver.reorderQueued(wanted);
+      // The driver pushed the moved ones again under new ids (their outbox rows came with the new `message` events); the old rows go.
+      for (const x of ids) if (!done.read.includes(x) && !done.order.includes(x)) this.store.outboxRemove(x);
+      return done;
+    } finally {
+      for (const x of ids) this.withdrawn.delete(x);
     }
   }
 
