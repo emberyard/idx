@@ -68,6 +68,8 @@ export interface BuildOptionsInput {
    */
   macAutomationAllowed?: (() => boolean) | undefined;
   onAutomationAttempt?: ((command: string, blocked: boolean) => void) | undefined;
+  /** IDX-342: ask the SDK for a model-written progress line on running sub-agents (task_progress.summary). Read at chat start. */
+  agentProgressSummaries?: boolean | undefined;
 }
 
 /** True when a Bash command scripts other Mac apps (osascript and friends). */
@@ -142,6 +144,7 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     allowDangerouslySkipPermissions: true,
     canUseTool: i.canUseTool,
     ...(i.onElicitation ? { onElicitation: i.onElicitation } : {}),
+    ...(i.agentProgressSummaries === undefined ? {} : { agentProgressSummaries: i.agentProgressSummaries }),
     env: mergeEnv(i.baseEnv, i.profileEnv, i.clientApp, i.envUnset),
   };
   // Ask-mode guard first (edit-guard.ts): "Ask first" asks before every edit, even when another hook says allow.

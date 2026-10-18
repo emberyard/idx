@@ -24,12 +24,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
-    // Next version, not yet released: the release step sets the date.
+    // NEXT, not yet released: add lines here as changes merge. The release step sets the date and, if needed, the headlines.
     version: '0.1.28', date: '2026-10-19',
     headlines: ['Adding an account starts with six plain choices that say what each costs and where you sign in.'],
     new: [
       'Add account: pick from six kinds (Claude subscription, Claude API key, Gemini API key, Gemini Google sign-in, Cloud or enterprise, Antigravity), with a comparison of what each can do and which sign-in opens your browser.',
       'An account\'s information now lists what it can do and what it cannot.',
+      'Long code blocks in an answer fold to the first lines with Show all N lines. Copy still copies everything; Detail level Everything opens them.',
+    ],
+    fixed: [
+      'The What\'s new card no longer shows on a first install, only after an update.',
     ],
   },
   {
@@ -43,6 +47,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Settings > Trust & permissions: Start new chats in the mode I used last, with an off switch.',
       'Same as last time: a new chat opens in Chat or Terminal, whichever you used last in that project.',
       'Details panel beside the chat, with a chip for each sub-agent.',
+      'Long command output, edits, the plan and the to-do list open in Details: search a long log, show only errors, copy or save it, see a change or the plan at full size.',
+      'A running sub-agent shows a short line about what it is doing. Settings > General > Sub-agent progress lines turns it off (it costs a little).',
       'Terminal: find in scrollback, clickable file paths, a Scroll to bottom button, Clear Terminal, a right-click menu and Copy on select (off by default).',
       'Terminal scrollback setting: 5,000, 20,000 or 50,000 lines, with the memory it uses.',
       'Terminal text size has its own keys (Control-Command plus, minus and 0).',

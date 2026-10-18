@@ -111,6 +111,18 @@ describe('Settings', () => {
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ tidyEmptyChats: true });
     await waitFor(() => expect(box).toBeChecked());
   });
+  it('sub-agent progress lines (IDX-342): on by default, says the cost in plain words, can be turned off', async () => {
+    let on: boolean | undefined;
+    const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, ...(on === undefined ? {} : { agentProgressSummaries: on }) }), 'settings.set': (p) => { on = p.agentProgressSummaries ?? on; return { sandboxCleanupDays: 0, ...(on === undefined ? {} : { agentProgressSummaries: on }) }; } });
+    const { user } = renderWithIdx(ui, { client, state: { view: 'settings' } });
+    const box = await screen.findByRole('checkbox', { name: 'Sub-agent progress lines' });
+    await waitFor(() => expect(box).toBeEnabled());
+    expect(box).toBeChecked();
+    expect(screen.getByText(/about one cheap cached call every 30 seconds/)).toBeInTheDocument();
+    await user.click(box);
+    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ agentProgressSummaries: false });
+    await waitFor(() => expect(box).not.toBeChecked());
+  });
   it('appearance radio sets the theme', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'appearance' } });
     await user.click(screen.getByRole('radio', { name: 'Light' }));

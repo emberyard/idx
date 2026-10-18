@@ -134,6 +134,19 @@ describe('ticket 258: the sub-agent chip and the Details view', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state(msgs) });
     expect(screen.getByTestId('subagent-error')).toHaveTextContent('out of context');
   });
+  it('IDX-342: a running chip shows the model-written progress line, follows the next one, and falls back to the step when none comes (Gemini)', () => {
+    const task = (summary?: string): Message => makeMessage({ id: 'task:a', role: 'system', parts: [{ type: 'task', taskId: 'a', toolUseId: 'toolu_A', taskType: 'local_agent', description: 'Map callers', status: 'running', background: false, startedAt: 1, ...(summary ? { summary } : {}) }], ts: 21 });
+    const base = turn(1, true);
+    const { store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([...base, task()], { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working', providerSessionId: 'prov' }) } }) });
+    const chip = () => document.querySelector('[data-detail-chip="agent:toolu_A"]') as HTMLElement;
+    expect(chip()).toHaveTextContent('Using Bash'); // no summary: the step, silently
+    const put = (m: Message) => act(() => { store.setState((st) => ({ messages: { ...st.messages, s1: [...st.messages.s1!.filter((x) => x.id !== 'task:a'), { ...m, sessionId: 's1' }] } })); });
+    put(task('Checking the login tests'));
+    expect(chip()).toHaveTextContent('Checking the login tests');
+    put(task('Fixing the redirect'));
+    expect(chip()).toHaveTextContent('Fixing the redirect');
+    expect(chip()).not.toHaveTextContent('Checking the login tests');
+  });
   it('Details shows the prompt, the steps and the result, and a running run adds steps live', () => {
     detailsMemory.open('s1', A);
     const { store } = renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn(1, true), { rightPanel: { open: true, tab: 'details' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working', providerSessionId: 'prov' }) } }) });

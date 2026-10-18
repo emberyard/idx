@@ -20,7 +20,7 @@ const components: Components = {
   code({ className, children }) {
     const lang = /language-([\w+-]+)/.exec(className ?? '')?.[1];
     const text = String(children).replace(/\n$/, '');
-    if (lang || text.includes('\n')) return <CodeBlock code={text} lang={lang} />;
+    if (lang || text.includes('\n')) return <CodeBlock code={text} lang={lang} foldLong />;
     const code = <code className={INLINE_CODE}>{children}</code>;
     // ticket 152: `design/screens.html` in inline code is a file link once it is known to exist.
     return looksLikeFilePath(text, true) ? <FileLink path={text} allowSpaces>{code}</FileLink> : code;

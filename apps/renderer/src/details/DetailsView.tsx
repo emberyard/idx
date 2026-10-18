@@ -1,6 +1,6 @@
 import { DETAILS, keysFor, shortcutInfo } from '#config';
 import { Bot, ChevronLeft, ChevronRight, Copy, PanelRight, Pin, PinOff, Square, X } from 'lucide-react';
-import { type KeyboardEvent } from 'react';
+import { type KeyboardEvent, useMemo } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
 import { DetailLevelContext, useChatDetailLevel } from '../chat/detailLevel';
 import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
@@ -18,7 +18,11 @@ import { useOverlayStore } from '../ui/overlay';
 import { FoldScopeContext } from '../ui/Fold';
 import { type AgentItem, agentDurationMs, agentIdentity, agentState, agentStepCount, agentStepsLabel, agentTickMs, agentTokens } from './agentFacts';
 import { type ItemRef, itemKey, sameItem } from './itemRef';
-import { agentItemsOf, agentRef, resolveAgent, useChatTimeline } from './useChatItems';
+import { itemsOfKind, resolveItem, useChatTimeline, type Resolved } from './useChatItems';
+import { DiffItemView, OutputView, PlanView, TodosView } from './ItemViews';
+import { toolIcon } from '../chat/tools';
+import { projectRelative } from '../chat/paths';
+import { str, toolSummary, toolTitle } from '../chat/toolSteps';
 import { useDetails } from './useDetails';
 import { detailsMemory } from './detailsMemory';
 
@@ -29,15 +33,24 @@ const K = {
 const hit = (e: KeyboardEvent, keys: readonly string[]) => keys.some((k) => matchShortcut(e, k));
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
-/** One tab's label: the agent's name and what it was asked, from the transcript when it is loaded. */
-function tabLabel(items: ReturnType<typeof useChatTimeline>, ref: ItemRef): string {
-  const a = resolveAgent(items, ref);
-  if (!a) return 'Unavailable';
-  const { type, description } = agentIdentity(a);
-  return description ? `${type} · ${description}` : type;
+/** One tab's label and icon, from the transcript when it is loaded. */
+function tabInfo(items: ReturnType<typeof useChatTimeline>, ref: ItemRef, root: string): { label: string; Icon: typeof Bot } {
+  const r = resolveItem(items, ref);
+  if (!r) return { label: 'Unavailable', Icon: Bot };
+  if (r.kind === 'agent') {
+    const { type, description } = agentIdentity(r.item);
+    return { label: description ? `${type} \u00b7 ${description}` : type, Icon: Bot };
+  }
+  if (r.kind === 'todos') return { label: DETAILS.copy.kindLabel.todos!, Icon: toolIcon(DETAILS.todoTool) };
+  if (r.kind === 'plan') return { label: DETAILS.copy.kindLabel.plan!, Icon: toolIcon(DETAILS.planTool) };
+  if (r.kind === 'diff') {
+    const path = str(r.call.input, 'file_path') ?? str(r.call.input, 'notebook_path') ?? r.call.name;
+    return { label: `${DETAILS.copy.kindLabel.diff} \u00b7 ${projectRelative(root, path)}`, Icon: toolIcon(r.call.name) };
+  }
+  return { label: `${toolTitle(r.call.name, r.call.input)} \u00b7 ${toolSummary(r.call.name, r.call.input, (p) => projectRelative(root, p))}`.slice(0, DETAILS.tabLabelMaxChars), Icon: toolIcon(r.call.name) };
 }
 
-function Tabs({ chat, items }: { chat: string; items: ReturnType<typeof useChatTimeline> }) {
+function Tabs({ chat, items, root }: { chat: string; items: ReturnType<typeof useChatTimeline>; root: string }) {
   const { details, closeItem } = useDetails(chat);
   const tabs = detailsMemory.tabs(chat);
   if (tabs.length === 0) return null;
@@ -46,13 +59,13 @@ function Tabs({ chat, items }: { chat: string; items: ReturnType<typeof useChatT
       {tabs.map((ref) => {
         const selected = sameItem(details.active, ref);
         const pinned = details.pinned.some((p) => sameItem(p, ref));
-        const label = tabLabel(items, ref);
+        const { label, Icon } = tabInfo(items, ref, root);
         return (
           <div key={itemKey(ref)} data-details-tab={itemKey(ref)} data-pinned={pinned || undefined} className={cn('group/tab flex min-w-0 max-w-details-tab shrink-0 items-center rounded-control', selected ? 'bg-hover text-foreground' : 'text-muted-foreground hover:text-foreground')}>
             <button type="button" role="tab" aria-selected={selected} title={label} tabIndex={selected ? 0 : -1}
               onClick={() => detailsMemory.activate(chat, ref)} onDoubleClick={() => detailsMemory.pin(chat, ref)}
               className={cn('flex h-control-xs min-w-0 items-center gap-1.5 rounded-control pl-2 pr-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', !pinned && 'italic')}>
-              <Bot aria-hidden className="size-icon-sm shrink-0" />
+              <Icon aria-hidden className="size-icon-sm shrink-0" />
               <span className="min-w-0 truncate">{label}</span>
             </button>
             <IconButton label={`${DETAILS.copy.closeItem}: ${label}`} size="xs" variant="ghost-muted" onClick={() => closeItem(ref)}><X /></IconButton>
@@ -121,6 +134,16 @@ function AgentView({ item, chat }: { item: AgentItem; chat: string }) {
   );
 }
 
+function ItemBody({ resolved, chat }: { resolved: Resolved; chat: string }) {
+  switch (resolved.kind) {
+    case 'agent': return <AgentView item={resolved.item} chat={chat} />;
+    case 'output': return <OutputView call={resolved.call} live={resolved.live} chat={chat} />;
+    case 'diff': return <DiffItemView call={resolved.call} />;
+    case 'plan': return <PlanView call={resolved.call} live={resolved.live} />;
+    case 'todos': return <TodosView chat={chat} />;
+  }
+}
+
 /** The right panel's fifth tab. Nothing in it opens by itself; it shows what the user opened from a chip, for the chat in front. */
 export function DetailsView({ projectId }: { projectId: string }) {
   const chat = useChatSessionId();
@@ -130,12 +153,12 @@ export function DetailsView({ projectId }: { projectId: string }) {
   const { details, open, closeItem, dismiss } = useDetails(chat);
   if (!chat) return <EmptyState icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />;
   const active = details.active;
-  const item = active ? resolveAgent(timeline, active) : undefined;
-  const agents = agentItemsOf(timeline);
-  const at = active ? agents.findIndex((a) => a.call.id === active.id) : -1;
+  const resolved = active ? resolveItem(timeline, active) : undefined;
+  const same = useMemo(() => (active ? itemsOfKind(timeline, active.kind) : []), [timeline, active]);
+  const at = active ? same.findIndex((a) => sameItem(a, active)) : -1;
   const step = (d: 1 | -1) => {
-    const next = agents[at < 0 ? (d === 1 ? 0 : agents.length - 1) : at + d];
-    if (next) open(agentRef(next), 'keyboard');
+    const next = same[at < 0 ? (d === 1 ? 0 : same.length - 1) : at + d];
+    if (next) open(next, 'keyboard');
   };
   const pinned = !!active && details.pinned.some((p) => sameItem(p, active));
   const onKeyDown = (e: KeyboardEvent) => {
@@ -152,15 +175,15 @@ export function DetailsView({ projectId }: { projectId: string }) {
     <div data-testid="details-panel" onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-row-slim shrink-0 items-center gap-1 border-b border-border px-2">
         <h2 data-details-header tabIndex={-1} className="min-w-0 flex-1 truncate text-sm font-medium focus-visible:outline-none">
-          {active ? (item ? DETAILS.copy.agentTitle(at, agents.length) : DETAILS.copy.gone) : DETAILS.copy.empty}
+          {active ? (resolved ? DETAILS.copy.itemTitle(active.kind, at, same.length) : DETAILS.copy.gone) : DETAILS.copy.empty}
         </h2>
-        {agents.length > 1 ? (
+        {same.length > 1 ? (
           <>
-            <Tooltip label={DETAILS.copy.previousItem} keys={keysFor('details.prev')}>
-              <IconButton label={DETAILS.copy.previousItem} size="sm" variant="ghost-muted" disabled={at <= 0 && at !== -1} onClick={() => step(-1)}><ChevronLeft /></IconButton>
+            <Tooltip label={DETAILS.copy.previousOf(active?.kind ?? 'agent')} keys={keysFor('details.prev')}>
+              <IconButton label={DETAILS.copy.previousOf(active?.kind ?? 'agent')} size="sm" variant="ghost-muted" disabled={at <= 0 && at !== -1} onClick={() => step(-1)}><ChevronLeft /></IconButton>
             </Tooltip>
-            <Tooltip label={DETAILS.copy.nextItem} keys={keysFor('details.next')}>
-              <IconButton label={DETAILS.copy.nextItem} size="sm" variant="ghost-muted" disabled={at >= agents.length - 1} onClick={() => step(1)}><ChevronRight /></IconButton>
+            <Tooltip label={DETAILS.copy.nextOf(active?.kind ?? 'agent')} keys={keysFor('details.next')}>
+              <IconButton label={DETAILS.copy.nextOf(active?.kind ?? 'agent')} size="sm" variant="ghost-muted" disabled={at >= same.length - 1} onClick={() => step(1)}><ChevronRight /></IconButton>
             </Tooltip>
           </>
         ) : null}
@@ -171,14 +194,14 @@ export function DetailsView({ projectId }: { projectId: string }) {
           </Tooltip>
         ) : null}
       </div>
-      <Tabs chat={chat} items={timeline} />
+      <Tabs chat={chat} items={timeline} root={project?.path ?? ''} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <FoldScopeContext.Provider value={chat}>
           <DetailLevelContext.Provider value={level}>
             <ProjectRootContext.Provider value={project?.path ?? ''}>
               <ChatLinksProvider projectId={projectId} root={project?.path ?? ''}>
                 {!active ? <EmptyState icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />
-                  : item ? <AgentView item={item} chat={chat} />
+                  : resolved ? <ItemBody resolved={resolved} chat={chat} />
                   : <EmptyState icon={PanelRight} title={DETAILS.copy.gone} description={DETAILS.copy.goneHint} />}
               </ChatLinksProvider>
             </ProjectRootContext.Provider>

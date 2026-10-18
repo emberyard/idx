@@ -4,7 +4,7 @@
 //   node scripts/live/whatsnew-check.mjs [outDir]
 //
 // A hidden scratch IDX Dev; never the user's data, Keychain, CLIs or screen.
-//   1. A launch that has told nothing yet (a first run, or an install from before this existed) shows the card and marks the version.
+//   1. A first install (no version recorded yet) shows NO card, and the running version is remembered (IDX-336).
 //   2. The next launch of the same version shows nothing (once per version).
 //   3. A launch after an update (an older version remembered): one quiet card "What's new in ...", not a dialog, and it takes no focus.
 //   4. Its button opens Settings > About at the What's new list: the running version first, the first release last, scrollable.
@@ -41,7 +41,7 @@ const dialogs = () => M.eval(`document.querySelectorAll('[role=dialog], [role=al
 
 try {
   await open();
-  check('nothing told yet: the card shows, and the running version is remembered', !!(await until('first card', card, 6000).catch(() => null)) && (await seen()) === VERSION, { card: await card(), seen: await seen() });
+  check('first install (no version recorded): no card, and the running version is remembered', (await until('version remembered', async () => (await seen()) === VERSION, 6000).catch(() => false)) === true && (await card()) === null, { card: await card(), seen: await seen() });
   await quit();
   await open();
   await sleep(1500);

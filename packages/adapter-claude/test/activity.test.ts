@@ -118,6 +118,18 @@ describe('IDX-62 activity mapping — compaction, retries, limits', () => {
     expect(notices(run([sys('informational', { content: 'Prompt blocked by hook', level: 'warning' })]))[0]!.part).toMatchObject({ kind: 'info', tone: 'warning', title: 'Prompt blocked by hook' });
   });
 
+  it('IDX-342: a model-written progress line stays until the next one; step descriptions never overwrite it; a background run adopted late gets it too', () => {
+    const m = mk();
+    run([sys('task_started', { task_id: 'a1', description: 'Audit login', subagent_type: 'Explore', tool_use_id: 'tu1' })], m);
+    const prog = (extra: Record<string, unknown>) => tasks(run([sys('task_progress', { task_id: 'a1', description: 'Audit login', usage: { total_tokens: 10, tool_uses: 1, duration_ms: 5 }, ...extra })], m)).at(-1)!;
+    expect(prog({ description: 'Running grep' }).summary).toBe('Running grep');
+    expect(prog({ summary: 'Checking the login tests', description: 'Reading a.ts' }).summary).toBe('Checking the login tests');
+    expect(prog({ description: 'Reading b.ts', last_tool_name: 'Read' })).toMatchObject({ summary: 'Checking the login tests', lastTool: 'Read' });
+    expect(prog({ summary: 'Fixing the redirect' }).summary).toBe('Fixing the redirect');
+    const late = tasks(run([sys('task_progress', { task_id: 'zz', description: 'Index docs', subagent_type: 'Explore', summary: 'Reading the docs folder', usage: { total_tokens: 1, tool_uses: 0, duration_ms: 1 } })], m)).at(-1)!;
+    expect(late).toMatchObject({ taskId: 'zz', status: 'running', summary: 'Reading the docs folder' });
+  });
+
   it('ambient tasks are never shown; a process exit stops the running ones', () => {
     const m = mk();
     expect(run([sys('task_started', { task_id: 'amb', description: 'watcher', ambient: true })], m)).toEqual([]);

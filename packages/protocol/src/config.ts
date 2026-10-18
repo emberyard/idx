@@ -2752,6 +2752,11 @@ export const AGENT_ACTIVITY = {
   limitTickMs: 30_000,
   /** IDX-270: sub-agent runs whose steps are read back from the CLI's record when a chat is imported or caught up (newest kept). */
   historyMaxSubagents: 120,
+  /** IDX-342: Settings row for the running sub-agent progress line (Claude Agent SDK `agentProgressSummaries`). */
+  progressSummaries: {
+    label: 'Sub-agent progress lines',
+    description: 'A running sub-agent shows a short line written by the model about what it is doing (for example "Checking the login tests"). The cost is small: about one cheap cached call every 30 seconds for each running sub-agent. Claude only; applies to chats started after you change it.',
+  },
 } as const;
 
 /**
@@ -4201,10 +4206,10 @@ export const DETAILS = {
     unpinTab: 'Unpin',
     closeItem: 'Close item',
     closePanel: 'Close Details',
-    previousItem: 'Previous sub-agent',
-    nextItem: 'Next sub-agent',
-    /** The panel header over a sub-agent: its place among the chat's sub-agents (the run's own name is in the view below). */
-    agentTitle: (index: number, total: number) => (total > 1 && index >= 0 ? `Sub-agent ${index + 1} of ${total}` : 'Sub-agent'),
+    /** The panel header over an item: its place among the chat's items of that kind (the item's own name is in the view below). */
+    itemTitle: (kind: string, index: number, total: number): string => { const k = ({ agent: 'Sub-agent', output: 'Output', diff: 'Change', plan: 'Plan', todos: 'To-do' } as Record<string, string>)[kind] ?? 'Item'; return total > 1 && index >= 0 ? `${k} ${index + 1} of ${total}` : k; },
+    previousOf: (kind: string): string => `Previous ${({ agent: 'sub-agent', output: 'output', diff: 'change', plan: 'plan', todos: 'item' } as Record<string, string>)[kind] ?? 'item'}`,
+    nextOf: (kind: string): string => `Next ${({ agent: 'sub-agent', output: 'output', diff: 'change', plan: 'plan', todos: 'item' } as Record<string, string>)[kind] ?? 'item'}`,
     prompt: 'Prompt',
     steps: 'Steps',
     result: 'Result',
@@ -4214,6 +4219,70 @@ export const DETAILS = {
     copied: 'Copied',
     stop: 'Stop',
     drawerScrim: 'Close Details',
+    /** The one word a thread chip or step button says (a sub-agent chip says it with a chevron). */
+    openIn: 'Open in Details',
+    kindLabel: { agent: 'Sub-agent', output: 'Output', diff: 'Changes', plan: 'Plan', todos: 'To-do' } as Readonly<Record<string, string>>,
+    /** ticket 261: the long-output chip in a tool step and the viewer's controls. */
+    openOutput: 'Open full output',
+    outputChip: (lines: number) => `${lines.toLocaleString('en-US')} lines`,
+    search: 'Search this output',
+    searchPlaceholder: 'Search',
+    matches: (n: number, of: number) => (n === of ? `${n.toLocaleString('en-US')} lines` : `${n.toLocaleString('en-US')} of ${of.toLocaleString('en-US')} lines`),
+    noMatches: 'No lines match',
+    wrap: 'Wrap lines',
+    errorsOnly: 'Errors only',
+    saveCopy: 'Save a copy',
+    copyOutput: 'Copy output',
+    saved: (path: string) => `Saved to ${path}`,
+    saveFailed: "Couldn't save the copy",
+    moreLines: (n: number) => `Show ${n.toLocaleString('en-US')} more lines`,
+    frames: (n: number) => `${n.toLocaleString('en-US')} stack frames`,
+    noOutput: 'No output',
+    running: 'Still running. The output appears here when it finishes.',
+    command: 'Command',
+    /** ticket 262 */
+    plan: { title: 'Plan', approved: 'Approved', declined: 'Not approved', waiting: 'Waiting for your answer', copy: 'Copy plan', empty: 'No plan text recorded.' },
+    todos: { title: 'To-do', progress: (done: number, total: number) => `${done} of ${total} done`, empty: 'The agent has not made a checklist yet.', latest: 'Latest list', inProgress: 'In progress' },
+    diff: { title: 'Changes', file: 'File', tooLarge: 'This change is too large to compare line by line. Open the file instead.', newFile: 'New file', openEditor: 'Open in editor', copyPath: 'Copy path' },
+  },
+  /** ticket 261: the viewer reads this much of one output (the chat's own copy is kept whole in the transcript). */
+  outputMaxChars: 2_000_000,
+  /** Lines shown at a time in the output viewer (the rest is one click away), so a huge log never freezes the panel. */
+  outputPageLines: 2000,
+  /** Runs of at least this many stack-frame lines fold into one row in the viewer. */
+  outputFrameFoldMin: 4,
+  /** A tab label (tool, what it worked on) is cut to this many characters. */
+  tabLabelMaxChars: 80,
+  /** The saved file's name keeps this many characters of what the tool did. */
+  saveNameMaxChars: 40,
+  /** A failing line quoted on a chip is cut to this many characters. */
+  failingLineMaxChars: 140,
+  /** Tools whose result is an output item; others use their own kind. */
+  outputTools: ['Bash', 'Grep', 'Glob', 'Read', 'WebFetch', 'WebSearch', 'NotebookRead', 'LS', 'BashOutput', 'KillShell', 'TaskOutput'] as readonly string[],
+  diffTools: ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'] as readonly string[],
+  planTool: 'ExitPlanMode',
+  todoTool: 'TodoWrite',
+  /** The id of the Tasks item: always the chat's latest TodoWrite, so it updates in place. */
+  todosLatestId: 'latest',
+} as const;
+
+/**
+ * IDX-253 long code blocks (design: Confluence "Folds and detail level"). A block in an answer longer than `minLines` shows its first
+ * `previewLines` and a footer "Show all N lines" (the same fold primitive: chevron, aria-expanded, remembered with the chat's folds).
+ * Copy always copies the whole block. Detail level: Everything opens long blocks; Summary and Normal keep the preview.
+ * Tables scroll sideways and a long answer is never folded (the answer is never hidden).
+ */
+export const CODE_FOLD = {
+  minLines: 30,
+  previewLines: 12,
+  /** FNV-1a, for the stable fold id of a block (the same code keeps its state across resume and reload). */
+  hashSeed: 0x811c9dc5,
+  hashPrime: 0x01000193,
+  hashRadix: 36,
+  copy: {
+    showAll: (n: number) => `Show all ${n.toLocaleString('en-US')} lines`,
+    showFewer: 'Show fewer lines',
+    lines: (n: number) => `${n.toLocaleString('en-US')} lines`,
   },
 } as const;
 

@@ -93,6 +93,12 @@ try {
   msg('chat-main', 'r3', 'user', [tr('ag2', 'Async agent launched. It will report back when done.')]);
   msg('chat-main', 'a4', 'assistant', [{ type: 'text', text: 'One agent has mapped the callers; the other is reviewing the tests.' }]);
   msg('chat-main', 'turn:1', 'system', [{ type: 'worked', durationMs: 90000, toolCount: 2 }]);
+  // Phase 2 (IDX-261/262): one chat with a long failing test run, an edit, a plan and a to-do list.
+  sess('chat-out', 'Outputs check');
+  msg('chat-out', 'o1', 'user', [{ type: 'text', text: 'Run the tests and fix what fails.' }]);
+  msg('chat-out', 'o2', 'assistant', [tu('o-bash', 'Bash', { command: 'pnpm test', description: 'Run the unit tests' }), tu('o-edit', 'Edit', { file_path: '/tmp/x/src/sync.ts', old_string: 'retry(1)', new_string: 'retry(3)' }), tu('o-plan', 'ExitPlanMode', { plan: '## Plan\n\n1. Raise the retry count\n2. Add a backoff test' }), tu('o-todo', 'TodoWrite', { todos: [{ content: 'Raise the retry count', status: 'completed' }, { content: 'Add a backoff test', status: 'in_progress' }] })]);
+  msg('chat-out', 'o3', 'tool', [tr('o-bash', 'Exit code 1\n' + lines(183, (i) => (i === 40 ? 'FAIL src/sync.test.ts > retries once' : i === 41 ? 'Error: expected 3 calls, got 1' : i >= 42 && i < 48 ? `    at run (/tmp/x/node_modules/runner/b${i}.js:${i}:1)` : `  PASS case ${i}`)), true), tr('o-edit', 'ok'), tr('o-plan', 'approved'), tr('o-todo', 'ok')]);
+  msg('chat-out', 'o4', 'assistant', [{ type: 'text', text: 'One test fails: the retry count is too low.' }]);
   sess('chat-b', 'Second chat');
   msg('chat-b', 'b1', 'user', [{ type: 'text', text: 'hello' }]);
   msg('chat-b', 'b2', 'assistant', [{ type: 'text', text: 'hi there' }]);
@@ -108,11 +114,11 @@ try {
   await boot();
   await setBounds(1440, 960);
   await M.eval(`document.documentElement.dataset.theme = 'light'`);
-  const openChat = async (re = 'Audit invoice sync') => {
+  const openChat = async (re = 'Audit invoice sync', expect = 'Audit the invoice module') => {
     await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
     await sleep(500);
     await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /${re}/i.test(b.innerText))?.click()`);
-    await until('chat open', () => M.eval(`document.querySelector('[role=log]')?.innerText.includes('Audit the invoice module')`));
+    await until('chat open', () => M.eval(`document.querySelector('[role=log]')?.innerText.includes(${JSON.stringify(expect)})`));
     await sleep(500);
   };
   // The host reads a task stored as running, with no process behind it, as Stopped (measured). A running agent is simulated in this window's
@@ -126,6 +132,15 @@ try {
   step('chips');
   const chips = await M.eval(`[...document.querySelectorAll('[data-detail-chip]')].map((c) => ({ id: c.getAttribute('data-detail-chip'), text: c.innerText.replace(/\\s+/g, ' ').trim() }))`);
   check('1 the thread holds one calm chip per sub-agent (name, status, steps, one-line result)', chips.length === 2 && /Explore.*Done.*14 steps.*Callers of syncInvoices/.test(chips[0].text) && /general-purpose.*Working.*Reading sync\.test\.ts/.test(chips[1].text), chips);
+  // IDX-342: the model-written line follows the next progress event in place, and a task without one shows the step it is on.
+  const setSummary = (v) => M.eval(`(() => { const s = __idxTest.getState(); const msgs = s.messages['chat-main'].map((m) => m.id === 'task:ag2' ? { ...m, parts: m.parts.map((p) => { const { summary, ...rest } = p; return ${'${v}'} === null ? rest : { ...rest, summary: ${'${v}'} }; }) } : m); __idxTest.setState({ messages: { ...s.messages, 'chat-main': msgs } }); })()`.replaceAll('${v}', JSON.stringify(v)));
+  const chip2 = () => M.eval(`document.querySelector('${chipSel('ag2')}')?.innerText.replace(/\\s+/g, ' ').trim()`);
+  await setSummary('Checking the retry backoff tests');
+  await until('progress line follows', async () => /Checking the retry backoff tests/.test(await chip2()));
+  await setSummary(null);
+  await until('fallback to the step', async () => /Using Read/.test(await chip2()) && !/Checking the retry/.test(await chip2()));
+  check('1 IDX-342 a running chip shows the model-written progress line, follows the next one in place, and falls back to the step when there is none', true);
+  await setSummary('Reading sync.test.ts');
   check('1 no inline steps in the thread (the card is a chip)', await M.eval(`!document.querySelector('[role=log] [data-subagent] [data-tool-step]')`));
   const closedState = await M.eval(`({ open: __idxTest.getState().rightPanel.open, aside: !!document.querySelector('aside[aria-label=Panel]'), tabs: Object.keys(localStorage).filter((k) => k.startsWith('idx.details.')).length })`);
   check('1 nothing opens by itself: no panel, no remembered item', !closedState.open && !closedState.aside && closedState.tabs === 0, closedState);
@@ -205,6 +220,55 @@ try {
   const restored = await M.eval(`(() => { __idxTest.actions.openPanel('details'); return null; })()`).then(() => sleep(500)).then(() => M.eval(`({ pinned: !!document.querySelector('[data-details-tab][data-pinned]'), head: document.querySelector('[data-testid=agent-title]')?.innerText ?? null })`));
   check('5 after a relaunch the pinned tab and the open item are back', restored.pinned && restored.head === 'Explore', restored);
   await M.eval(`__idxTest.actions.closePanel()`);
+
+  // 8. Phase 2 (IDX-261/262): outputs, changes, plan and to-do in Details
+  step('outputs');
+  await setBounds(1440, 960);
+  await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
+  await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'everything' })`);
+  await openChat('Outputs check', 'Run the tests and fix');
+  await sleep(500);
+  const outChip = `[data-output-chip] [data-detail-chip="output:o-bash"]`;
+  const o1 = await M.eval(`(() => { const c = document.querySelector('[data-output-chip]'); return { chip: c?.innerText.replace(/\\s+/g, ' ').trim() ?? null, more: [...document.querySelectorAll('button')].some((b) => /^Show \\d+ more line/.test(b.innerText)), edit: !!document.querySelector('[data-detail-chip="diff:o-edit"]'), plan: !!document.querySelector('[data-detail-chip="plan:o-plan"]'), todo: !!document.querySelector('[data-detail-chip="todos:latest"]'), panel: !!document.querySelector('aside[aria-label=Panel]') }; })()`);
+  check('8 a long failing run is one chip (line count, exit code, first failing line) and no unbounded Show more; Edit, plan and to-do carry an Open button; nothing is open', /Open full output.*183 lines.*exit 1.*FAIL src\/sync\.test\.ts/.test(o1.chip ?? '') && !o1.more && o1.edit && o1.plan && o1.todo && !o1.panel, o1);
+  await M.eval(`document.querySelector('[data-testid=composer-slot] textarea')?.focus()`);
+  await mouseClick(outChip);
+  await until('output view', () => M.eval(`!!document.querySelector('[data-testid=output-view]')`));
+  const f8 = await M.eval(active);
+  check('8 a click on the chip opens the output and focus stays on the chip, never jumps into the panel', f8.chip === 'output:o-bash' && !f8.header, f8);
+  const ov = await M.eval(`(() => { const v = document.querySelector('[data-testid=output-view]'); return { cmd: v.querySelector('[data-testid=output-summary]')?.innerText, failing: v.querySelector('[data-testid=output-failing]')?.innerText, lines: v.querySelectorAll('[data-line]').length, frames: v.querySelector('[data-frames]')?.innerText ?? null, tab: document.querySelector('[role=tablist][aria-label=Panel] [role=tab][aria-selected=true]')?.innerText.replace(/\\s+/g, ' ').trim() }; })()`);
+  check('8 the viewer shows the command, the first failing line, numbered lines and the stack frames folded', /pnpm test/.test(ov.cmd) && /FAIL src\/sync\.test\.ts/.test(ov.failing) && ov.lines > 100 && /6 stack frames/.test(ov.frames ?? '') && /^Details/.test(ov.tab), ov);
+  const setQuery = (q) => M.eval(`(() => { const i = document.querySelector('[data-testid=output-view] input[type=text], [data-testid=output-view] input:not([type])'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, ${JSON.stringify(q)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await setQuery('case 7');
+  await sleep(300);
+  const sq = await M.eval(`({ n: document.querySelectorAll('[data-testid=output-lines] [data-line]').length, says: document.querySelector('[data-testid=output-matches]')?.innerText, marks: document.querySelectorAll('[data-testid=output-lines] mark').length })`);
+  check('8 search keeps the matching lines and says how many (11 of 183)', sq.n === 11 && /11 of 183/.test(sq.says) && sq.marks >= 11, sq);
+  await setQuery('');
+  await M.eval(`document.querySelector('[data-testid=output-view] input[type=checkbox]')?.click()`);
+  await sleep(300);
+  const eo = await M.eval(`({ says: document.querySelector('[data-testid=output-matches]')?.innerText, has: !!document.querySelector('[data-line="41"]'), bare: !!document.querySelector('[data-line="10"]') })`);
+  check('8 Errors only keeps the failing line and the frames under it', /of 183/.test(eo.says) && eo.has && !eo.bare, eo);
+  await M.eval(`document.querySelector('[data-testid=output-view] input[type=checkbox]')?.click()`);
+  await shotThread('details-5-output-2560x1440@2x.png').catch(() => {});
+  // keyboard: O on the Edit's Open opens the change and moves focus to the header; Esc returns to that button
+  await M.eval(`document.querySelector('[data-detail-chip="diff:o-edit"]')?.focus()`);
+  await key('o'); await sleep(500);
+  const df = await M.eval(`({ ...${active}, view: !!document.querySelector('[data-testid=diff-view]'), counts: document.querySelector('[data-testid=diff-view] [data-counts]')?.innerText ?? null })`);
+  check('8 O on the Edit button opens the change at full size (+N) and moves focus to the item header', df.view && df.header && /\+1/.test(df.counts ?? ''), df);
+  await key('Escape'); await sleep(300);
+  check('8 Esc closes Details and focus returns to the Edit button', (await M.eval(active)).chip === 'diff:o-edit', await M.eval(active));
+  await mouseClick(`[data-detail-chip="plan:o-plan"]`); await sleep(500);
+  const pv = await M.eval(`({ body: document.querySelector('[data-testid=plan-body]')?.innerText ?? '', status: document.querySelector('[data-plan-status]')?.getAttribute('data-plan-status') })`);
+  check('8 the plan opens as a document with its decision', /Raise the retry count/.test(pv.body) && pv.status === 'approved', pv);
+  await mouseClick(`[data-detail-chip="todos:latest"]`); await sleep(500);
+  const tv = await M.eval(`document.querySelector('[data-testid=todos-view]')?.innerText ?? ''`);
+  check('8 the to-do list opens with its progress (1 of 2 done)', /1 of 2 done/.test(tv) && /Add a backoff test/.test(tv), tv);
+  await setBounds(1000, 700); await sleep(500);
+  await mouseClick(outChip); await sleep(600);
+  const dw = await M.eval(PROBE);
+  check('8 at 1000 px the output opens in the drawer without page overflow', dw.placement === 'drawer' && !dw.overflow && dw.aside && dw.aside.r <= dw.vw + 1, dw);
+  await M.eval(`__idxTest.actions.closePanel()`);
+  await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'normal' })`);
 
   // 6. widths
   step('widths');

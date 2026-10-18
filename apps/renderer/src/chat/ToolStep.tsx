@@ -1,5 +1,5 @@
-import { FOLDS, HOOK_BLOCK, PERMISSION_ANSWER, QUIET_WORK, RENDERER } from '#config';
-import { Code } from 'lucide-react';
+import { DETAILS, FOLDS, HOOK_BLOCK, PERMISSION_ANSWER, QUIET_WORK, RENDERER } from '#config';
+import { Code, PanelRight } from 'lucide-react';
 import { createContext, useContext, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useEditor } from '../lib/editor';
@@ -19,6 +19,10 @@ import {
 import { plural } from '../lib/format';
 import { useFoldDefault } from './detailLevel';
 import { isHookDenied, parseHookDenial } from './hookBlock';
+import { OpenChip, useMaybeChat } from '../details/OpenChip';
+import { refOfCall } from '../details/itemKinds';
+import { outputFacts } from '../details/outputFacts';
+
 
 /*
  * ticket 64 (parity gap 8): one readable step per tool call, Claude Desktop style. A one-line header (icon, tool, what it
@@ -37,8 +41,29 @@ const useRel = () => {
   return (p: string) => projectRelative(root, p);
 };
 
-/** Long text in a well: the head, then "Show N more lines". Errors read in the error colour. */
-export function OutputBlock({ text: raw, error = false, label, lines = RENDERER.toolOutputPreviewLines }: { text: string; error?: boolean; label?: string; lines?: number }) {
+/**
+ * ticket 261: under a long output, in a chat: one Open full output chip (line count, exit code, the first failing line) instead of an
+ * unbounded inline "Show more". The full text, search and copy live in Details.
+ */
+function OutputChip({ call }: { call: ToolCall }) {
+  const item = refOfCall(call);
+  const facts = outputFacts(call);
+  if (!item || item.kind !== 'output') return null;
+  const bits = [DETAILS.copy.outputChip(facts.lines), facts.exit !== null && facts.exit !== 0 ? `exit ${facts.exit}` : null].filter((x): x is string => x !== null);
+  return (
+    <div data-output-chip className="mt-1 flex min-w-0 flex-col gap-0.5">
+      <div className="flex min-w-0 items-center gap-2">
+        <OpenChip item={item} label={DETAILS.copy.openOutput}><PanelRight aria-hidden />{DETAILS.copy.openOutput}</OpenChip>
+        <span className="min-w-0 truncate text-xs text-muted-foreground tabular-nums">{bits.join(' · ')}</span>
+      </div>
+      {facts.failing ? <p data-testid="output-chip-failing" className="truncate text-xs text-error-foreground">{facts.failing}</p> : null}
+    </div>
+  );
+}
+
+/** Long text in a well: the head, then "Show N more lines" (in a chat, `chipFor` swaps that for the Open chip). Errors read in the error colour. */
+export function OutputBlock({ text: raw, error = false, label, lines = RENDERER.toolOutputPreviewLines, chipFor }: { text: string; error?: boolean; label?: string; lines?: number; chipFor?: ToolCall | undefined }) {
+  const chat = useMaybeChat();
   const [full, setFull] = useState(false);
   const text = useMemo(() => collapseRepeats(raw), [raw]);
   const { head, hiddenLines, cut } = useMemo(() => previewText(text, lines, RENDERER.toolOutputPreviewChars), [text, lines]);
@@ -54,7 +79,7 @@ export function OutputBlock({ text: raw, error = false, label, lines = RENDERER.
         <Linkified text={shown} />
         {omitted > 0 ? `\n… ${plural(omitted, 'more character', 'more characters')} not shown` : null}
       </pre>
-      {cut ? (
+      {cut && chipFor && chat && refOfCall(chipFor)?.kind === 'output' ? <OutputChip call={chipFor} /> : cut ? (
         <Button size="xs" variant="ghost-muted" className="mt-1" aria-expanded={full} onClick={() => setFull(!full)}>
           {full ? FOLDS.copy.showFewer : hiddenLines > 0 ? `Show ${plural(hiddenLines, 'more line', 'more lines')}` : FOLDS.copy.showMoreBare}
         </Button>
@@ -188,7 +213,7 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
   }
   const result = denied !== null
     ? <p data-denied className="text-xs text-error-foreground">{denied ? `You denied this: ${denied}` : 'You denied this.'}</p>
-    : output !== null && output.trim() !== '' ? <OutputBlock text={output} error={err} label={err ? 'Error' : 'Result'} /> : null;
+    : output !== null && output.trim() !== '' ? <OutputBlock text={output} error={err} label={err ? 'Error' : 'Result'} chipFor={call} /> : null;
   if (name === 'Bash') {
     const description = str(input, 'description');
     const out = bashOutput(output);
@@ -196,7 +221,7 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
       <div className="flex flex-col gap-2">
         {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
         <OutputBlock text={`$ ${str(input, 'command') ?? ''}`} lines={QUIET_WORK.commandPreviewLines} />
-        {out.trim() !== '' ? <OutputBlock text={out} error={err} label={err ? 'Output · failed' : 'Output'} /> : output !== null ? <p className="text-xs text-muted-foreground">No output</p> : null}
+        {out.trim() !== '' ? <OutputBlock text={out} error={err} label={err ? 'Output · failed' : 'Output'} chipFor={call} /> : output !== null ? <p className="text-xs text-muted-foreground">No output</p> : null}
       </div>
     );
   }
@@ -273,6 +298,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const Icon = toolIcon(call.name);
   const elapsed = stepElapsed(call, status, now);
   const mcp = mcpName(call.name);
+  const detailsItem = useMemo(() => refOfCall(call), [call.name, call.input, call.output, call.isError]); // eslint-disable-line react-hooks/exhaustive-deps
   const filePath = FILE_TOOLS.includes(call.name) ? str(call.input, 'file_path') ?? str(call.input, 'notebook_path') : null;
   return (
     <div data-tool-step={call.name} data-status={unrun ? 'retried' : blocked ? 'blocked' : status} className="min-w-0">
@@ -296,6 +322,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
           {elapsed !== null ? <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums">{formatElapsed(elapsed)}</span> : null}
         </button>
         {filePath ? <OpenFile path={filePath} /> : null}
+        {detailsItem ? <OpenChip item={detailsItem} /> : null}
       </div>
       {open ? <div {...fold.panelProps} className="mb-2 ml-6 mt-0.5 min-w-0"><ToolDetail call={call} status={status} /></div> : null}
     </div>

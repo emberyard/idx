@@ -73,7 +73,9 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   const prompt = text(m.message?.content);
   // `!hold` (ticket 232): the turn never finishes: the chat stays working until its process is stopped (live checks of Stop chat and closing).
   if (prompt.startsWith('!hold')) { log({ event: 'hold', sessionId, prompt: prompt.slice(0, 80) }); return; }
-  const reply = `fake reply to: ${prompt.slice(0, 60)}`;
+  // `LONGCODE n` (ticket 253): the answer is a fenced code block of n lines, for the long-code fold live check.
+  const long = /^LONGCODE (\d+)/.exec(prompt);
+  const reply = long ? `Here is the code:\n\n\`\`\`ts\n${Array.from({ length: Number(long[1]) }, (_, i) => `const line${i + 1} = ${i + 1};`).join('\n')}\n\`\`\`` : `fake reply to: ${prompt.slice(0, 60)}`;
   const msgId = `msg_${randomUUID()}`;
   writeTurn(uuid, prompt, msgId, reply);
   send({ type: 'assistant', message: { id: msgId, type: 'message', role: 'assistant', model: MODEL, content: [{ type: 'text', text: reply }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });

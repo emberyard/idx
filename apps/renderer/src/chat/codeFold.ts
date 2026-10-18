@@ -1,0 +1,28 @@
+import { CODE_FOLD } from '#config';
+
+/** FNV-1a over the code: a long block's fold id is stable across resume, reload and the streaming-to-final swap. */
+function hash(s: string): string {
+  let h: number = CODE_FOLD.hashSeed;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, CODE_FOLD.hashPrime) >>> 0; }
+  return h.toString(CODE_FOLD.hashRadix);
+}
+
+/** The fold id of a code block (the chat's fold memory keys on it). */
+export const codeFoldId = (code: string): string => `code-${hash(code)}-${code.length}`;
+
+export const codeLineCount = (code: string): number => code.split('\n').length;
+/** Does a block of this code fold (more than the preview, with room to spare)? */
+export const codeFolds = (code: string): boolean => codeLineCount(code) > CODE_FOLD.minLines;
+/** The part shown while folded. */
+export const codePreview = (code: string): string => code.split('\n').slice(0, CODE_FOLD.previewLines).join('\n');
+
+/** Fold ids of the long fenced blocks in a piece of Markdown (same text the renderer hands to CodeBlock: no trailing newline). */
+export function fencedCodeIds(markdown: string): string[] {
+  const ids: string[] = [];
+  const fence = /^ {0,3}(`{3,}|~{3,})[^\n]*\n([\s\S]*?)\n {0,3}\1[`~]*[ \t]*$/gm;
+  for (const m of markdown.matchAll(fence)) {
+    const code = m[2] ?? '';
+    if (codeFolds(code)) ids.push(codeFoldId(code));
+  }
+  return ids;
+}

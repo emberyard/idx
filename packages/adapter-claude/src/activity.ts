@@ -83,6 +83,8 @@ export class ActivityMapper {
   readonly #tasks = new Map<string, TaskPartShape>();
   /** Ambient / skip_transcript tasks: never shown. */
   readonly #hidden = new Set<string>();
+  /** IDX-342: tasks whose line is model-written; a later step description never overwrites it (a new summary replaces it). */
+  readonly #modelLine = new Set<string>();
   #activity: ActivityShape['kind'] = 'none';
   /** Last limit state per window, so only changes become rows. */
   readonly #limits = new Map<string, string>();
@@ -214,7 +216,9 @@ export class ActivityMapper {
     if (!t) return [];
     const usage = isObj(m.usage) ? m.usage : {};
     // A local_agent's progress `description` is its current step ("Running List all files…").
-    const line = str(m.summary) ?? (str(m.description) !== t.description ? str(m.description) : undefined);
+    const modelLine = str(m.summary);
+    if (modelLine) this.#modelLine.add(t.taskId);
+    const line = modelLine ?? (this.#modelLine.has(t.taskId) ? undefined : str(m.description) !== t.description ? str(m.description) : undefined);
     return [this.#put({
       ...t,
       ...(int(usage.total_tokens) !== undefined ? { tokens: int(usage.total_tokens) } : {}),

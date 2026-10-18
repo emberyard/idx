@@ -99,7 +99,7 @@ and is squash-merged like any other PR.
    with a recorded fixture for a new Gemini max). A release under a day old is refused by pnpm's `minimumReleaseAge`; wait or pin the previous one.
 1. In the bump PR, set `version` in every `package.json` (the Release workflow fails if `apps/desktop` differs from the tag) and add that version's entry (New / Improved / Fixed, plain words, one or two headlines, today's date) at the top of `packages/protocol/src/changelog.ts`. That list is the only source of the in-app What's new, the update button's headlines and the GitHub release notes; CI (`node scripts/release-notes.ts --check`) fails a bump without an entry.
 2. Wait for CI on the squash commit on `main` to finish green (the `gate` check).
-3. Run the FULL live suite once, on that merged release commit (every `pnpm live:*` in the table below). Per-PR runs cover only the harnesses that match the change. One live run at a time on the Mac: take the shared live-lock queue first.
+3. Run the FULL live suite once, on that merged release commit (every `pnpm live:*` in the table below). Per-PR runs cover only the harnesses that match the change. One live run at a time on the Mac: take the shared live-lock queue first: `scripts/live/live-lock.sh <label> pnpm live:<name>` (the script lives in the repo; never a copy under /tmp, which macOS cleans).
 4. Tag that commit and push the tag: `git tag v<version> <sha> && git push origin v<version>`.
 5. `.github/workflows/release.yml` runs on the self-hosted macOS ARM64 runner: install, typecheck, build, then the
    tests only if CI's `gate` is not already green on the tagged commit (`scripts/release-gate-status.sh`; it waits up
@@ -113,7 +113,7 @@ Secrets on the repo, by name: `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `CSC_LI
 
 Updater rule (from Yantra): `autoInstallOnAppQuit = false`, and install only via `quitAndInstall(true, true)`.
 
-Per PR: run only the live checks that match what changed (`CLAUDE.md` lists which), one live run at a time (shared live-lock queue).
+Per PR: run only the live checks that match what changed (`CLAUDE.md` lists which), one live run at a time (`scripts/live/live-lock.sh`, the shared queue).
 Before a release: the full suite once, on a build of the release commit.
 
 After it publishes, verify the installed app **read-only**: `scripts/post-install-check.sh` (version, Gatekeeper,

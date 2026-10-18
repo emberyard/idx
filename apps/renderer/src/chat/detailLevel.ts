@@ -3,6 +3,7 @@ import { createContext, useContext } from 'react';
 import { foldMemory, useFoldLevel } from '../store/foldMemory';
 import { usePrefs } from '../theme/prefs';
 import { noticeDetail } from './AgentActivity';
+import { fencedCodeIds } from './codeFold';
 import type { TimelineItem } from './timeline';
 import { toast } from '../ui/Toast';
 
@@ -10,7 +11,7 @@ import { toast } from '../ui/Toast';
  * ticket 247 Detail level. The level is the baseline for every fold's default (the user's own clicks, remembered per chat, are
  * exceptions on top). Failed steps stay open at every level: errors never hide.
  */
-export type FoldKind = 'work' | 'thinking' | 'tool' | 'notice' | 'agent' | 'report';
+export type FoldKind = 'work' | 'thinking' | 'tool' | 'notice' | 'agent' | 'report' | 'code';
 
 export function foldDefaultOpen(kind: FoldKind, level: DetailLevelId, o: { failed?: boolean; edit?: boolean } = {}): boolean {
   if (kind === 'tool' && o.failed) return true;
@@ -52,6 +53,8 @@ export function foldIdsOf(items: readonly TimelineItem[]): string[] {
     if (item.kind === 'work') { if (item.entries.length > 0) { ids.push(item.id); entries(item.id, item.entries); } }
     // ticket 258: a sub-agent is a chip; its steps live in Details (their folds keep these ids).
     else if (item.kind === 'agent') entries(item.id, item.steps);
+    // ticket 253: a long code block in an answer is a fold too (Expand all / Collapse all reach it).
+    else if (item.kind === 'text') ids.push(...fencedCodeIds(item.text));
     else if (item.kind === 'notice') {
       const group = item.group && item.group.length > 1 ? item.group : null;
       if (group) { ids.push(item.id); group.forEach((p, i) => { if (noticeDetail(p)) ids.push(`${item.id}:${i}`); }); }

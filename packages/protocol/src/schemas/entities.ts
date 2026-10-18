@@ -828,6 +828,8 @@ export const HostSettings = z.object({
   approvalAlwaysAsk: z.array(z.string().max(64)).max(100).optional(),
   /** IDX-209 Automation guard: agents may script other Mac apps (osascript). Absent = off (new installs). */
   agentsControlMacApps: z.boolean().optional(),
+  /** IDX-342: a running sub-agent's chip shows a short model-written progress line (Claude). Absent or true = on; applies to chats started after the change. */
+  agentProgressSummaries: z.boolean().optional(),
 });
 export type HostSettings = z.infer<typeof HostSettings>;
 

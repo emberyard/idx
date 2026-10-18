@@ -12,7 +12,7 @@ describe('IDX-331: when the What\'s new card shows', () => {
     expect(whatsNewToShow(v, v)).toBeNull();
     expect(whatsNewToShow('9.9.9', '0.1.0')).toBeNull();
     expect(whatsNewToShow(v, '0.1.0')?.version).toBe(v);
-    expect(whatsNewToShow(v, null)?.version).toBe(v); // an install from before this existed
+    expect(whatsNewToShow(v, null)).toBeNull(); // a first install: no version recorded, nothing changed for them
   });
 });
 

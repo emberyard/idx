@@ -28,6 +28,8 @@ export interface ClaudeDriverConfig {
   readFile?: ReadFileFn | undefined;
   /** IDX-209 Automation guard: read at every Bash call. Absent = no guard. */
   macAutomationAllowed?: (() => boolean) | undefined;
+  /** IDX-342: read when a chat's CLI starts; true = running sub-agents get a model-written progress line. */
+  agentProgressSummaries?: (() => boolean) | undefined;
 }
 
 export class DriverStateError extends Error { name = 'DriverStateError'; }
@@ -365,6 +367,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       sessionId: ids.sessionId, resume: ids.resume, fork: ids.fork, resumeAt: ids.resumeAt, canUseTool: this.#broker.canUseTool, onElicitation: this.#broker.onElicitation,
       onFileWillChange: (path, toolUseId) => { this.events.emit('fileWillChange', { path, toolUseId }); },
       macAutomationAllowed: this.#cfg.macAutomationAllowed,
+      ...(this.#cfg.agentProgressSummaries === undefined ? {} : { agentProgressSummaries: this.#cfg.agentProgressSummaries() }),
       onAutomationAttempt: (command, blocked) => { this.events.emit('automationAttempt', { command, blocked }); },
     }), stderr: (d: string) => { this.#stderrTail = (this.#stderrTail + d).slice(-STDERR_TAIL_CHARS); } } });
     const live: Live = { q, input };
