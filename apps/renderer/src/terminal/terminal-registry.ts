@@ -105,6 +105,8 @@ export interface RegistryDeps {
   fontsReady(): Promise<void>
   /** ticket 115: drag-and-drop paths and image paste (absent = xterm's defaults only). */
   files?: FileDeps | undefined
+  /** ticket 316: lines of scrollback a terminal opened now keeps (Settings); also sent to the host for its replay buffer. */
+  scrollback?: (() => number) | undefined
 }
 
 interface Entry {
@@ -408,7 +410,7 @@ export class TerminalRegistry {
       if (e.ready) this.#write(e, ev); else e.queued.push(ev)
     })
     e.cleanup.push(off)
-    const res = await this.#deps.transport.open({ ...p, cols: e.term.cols, rows: e.term.rows })
+    const res = await this.#deps.transport.open({ ...p, cols: e.term.cols, rows: e.term.rows, ...(e.term.options.scrollback !== undefined ? { scrollbackLines: e.term.options.scrollback } : {}) })
     if (res.replay) e.term.write(res.replay)
     e.replayEnd = res.replayEnd
     e.restored = res.restored

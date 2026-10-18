@@ -1,6 +1,6 @@
 /** Raw scrollback for replay on reattach. Unlike Yantra's MCP ring buffer this keeps ANSI. */
 export class ScrollbackBuffer {
-  readonly #maxLines: number
+  #maxLines: number
   readonly #maxPartial: number
   #lines: string[] = []
   #partial = ''
@@ -8,6 +8,13 @@ export class ScrollbackBuffer {
   constructor(maxLines: number, maxPartialChars = 1_000_000) {
     this.#maxLines = maxLines
     this.#maxPartial = maxPartialChars
+  }
+
+  /** A new limit applies from now on; a smaller one drops the oldest lines at once. */
+  setMaxLines(n: number): void {
+    this.#maxLines = n
+    const over = this.#lines.length - n
+    if (over > 0) this.#lines.splice(0, over)
   }
 
   append(data: string): void {

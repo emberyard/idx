@@ -18,6 +18,8 @@ export interface DefaultRegistryOptions {
   openLink?: ((url: string, otherWay: boolean) => void) | undefined
   /** ticket 294: the URL under the pointer (null when it leaves), for the right-click menu. */
   onLinkHover?: ((url: string | null) => void) | undefined
+  /** ticket 316: lines of scrollback for a terminal created now (Settings ▸ General ▸ Terminal scrollback). */
+  scrollback?: (() => number) | undefined
 }
 
 export function createDefaultRegistry(client: HostClient, o: DefaultRegistryOptions = {}): TerminalRegistry {
@@ -34,7 +36,7 @@ export function createDefaultRegistry(client: HostClient, o: DefaultRegistryOpti
         cursorBlink: false,
         // ticket 304: while a program has the mouse (Claude's TUI, tmux, vim) Option-drag still selects text (xterm 6: `shouldForceSelection` = altKey on macOS).
         macOptionClickForcesSelection: true,
-        scrollback: TERMINAL.scrollbackLines,
+        scrollback: o.scrollback?.() ?? TERMINAL.scrollbackLines,
         theme: a.theme,
         ...(a.fontFamily !== undefined ? { fontFamily: a.fontFamily } : {}),
         ...(a.fontSize !== undefined ? { fontSize: a.fontSize } : {}),

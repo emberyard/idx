@@ -25,7 +25,7 @@ it('empty → new terminal opens one tab through the terminal registry (cwd = pr
   expect(screen.getByRole('tab', { name: 'idx' })).toHaveAttribute('aria-selected', 'true');
   await waitFor(() => expect(client.calls.map((c) => c.method as string)).toContain('terminal.open'));
   expect(client.calls.find((c) => (c.method as string) === 'terminal.open')?.params).toEqual({
-    projectId: 'p1', cwd: '/work/idx', cols: 80, rows: 24, terminalId: tab?.id,
+    projectId: 'p1', cwd: '/work/idx', cols: 80, rows: 24, scrollbackLines: 5000, terminalId: tab?.id,
   });
 });
 

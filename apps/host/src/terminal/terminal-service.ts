@@ -141,7 +141,7 @@ export class TerminalService {
     await loginEnvReady() // IDX-96: a shell opened during startup still gets the merged login env
     if (p.terminalId !== undefined) {
       const live = this.#terms.get(p.terminalId)
-      if (live) return this.#result(live, true)
+      if (live) { if (p.scrollbackLines !== undefined) live.scrollback.setMaxLines(p.scrollbackLines); return this.#result(live, true) }
     }
     // IDX-77: the id is fixed before planning, so a handoff knows which tab holds its chat.
     const newId = p.terminalId ?? randomUUID()
@@ -164,6 +164,7 @@ export class TerminalService {
       const raced = this.#terms.get(id)
       if (raced) return this.#result(raced, true)
       e = this.#spawn(id, p.projectId, plan, env, unset, p.cols, p.rows, undefined, { persist, launch, saved })
+      if (p.scrollbackLines !== undefined) e.scrollback.setMaxLines(p.scrollbackLines)
     } catch (err) {
       // IDX-77: a handoff already locked its chat to this tab; a tab that never started must not hold it.
       if (!this.#terms.has(id)) this.#ended(id)

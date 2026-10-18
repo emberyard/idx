@@ -38,7 +38,7 @@ describe('terminal drawer (D5)', () => {
     expect(drawer).toHaveStyle({ height: `${LAYOUT.drawer.default}px` });
     const id = store.getState().drawerTerminals.p1;
     await waitFor(() => expect(client.calls.find((c) => (c.method as string) === 'terminal.open')?.params).toEqual({
-      projectId: 'p1', cwd: '/work/idx', cols: 80, rows: 24, terminalId: id,
+      projectId: 'p1', cwd: '/work/idx', cols: 80, rows: 24, scrollbackLines: 5000, terminalId: id,
     }));
     act(() => { ctrlBacktick(); });
     expect(screen.queryByTestId('terminal-drawer')).toBeNull();
