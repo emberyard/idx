@@ -30,6 +30,8 @@ export interface XtermLike {
   onScroll?(cb: () => void): { dispose(): void }
   onWriteParsed?(cb: () => void): { dispose(): void }
   scrollToBottom?(): void
+  /** ticket 321: empties the buffer (scrollback and screen) except the line the cursor is on. */
+  clear?(): void
   getSelection?(): string
   selectAll?(): void
   /** Terminal modes the program set; `mouseTrackingMode !== 'none'` = the program has the mouse (plain drag does not select). */
@@ -291,6 +293,17 @@ export class TerminalRegistry {
     let n = 0
     for (const e of this.#entries.values()) if (this.redraw(e.id)) n++
     return n
+  }
+
+  /** ticket 321: Clear terminal: this window's buffer and the host's replay. Never sends anything to the program. */
+  clear(id: string): boolean {
+    const e = this.#entries.get(id)
+    if (!e?.term.clear) return false
+    e.term.clear()
+    this.#deps.transport.clear?.(id)
+    this.clearFind(id)
+    this.#viewport(e, false)
+    return true
   }
 
   /** ticket 319: scroll position of the terminal and whether output arrived while scrolled up (drives the Scroll to bottom button). */
