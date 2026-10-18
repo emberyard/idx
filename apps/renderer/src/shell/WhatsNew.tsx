@@ -76,14 +76,14 @@ export function WhatsNewEntry({ entry }: { entry: ChangelogEntry }) {
   );
 }
 
-/** Settings > About: every version up to the running one, newest first, in a scrolling list. */
+/** Settings > About: every version up to the running one, newest first, in one list (the Settings page scrolls; no scroller inside a scroller, IDX-334). */
 export function WhatsNewList({ version }: { version: string }) {
   const entries = changelogUpTo(version);
   return (
     <div data-testid="whats-new" tabIndex={-1} role="region" aria-label={WHATS_NEW.section} className="flex flex-col gap-2">
       <h2 className="section-title">{WHATS_NEW.section}</h2>
       <p className="text-xs text-muted-foreground">{WHATS_NEW.hint}</p>
-      <div className="max-h-whats-new-max overflow-y-auto rounded-lg border border-border bg-card">
+      <div className="rounded-lg border border-border bg-card">
         {entries.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">{WHATS_NEW.none}</p> : entries.map((e) => <WhatsNewEntry key={e.version} entry={e} />)}
       </div>
     </div>

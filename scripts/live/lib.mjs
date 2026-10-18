@@ -92,11 +92,16 @@ export class Cdp {
 }
 
 /** Serves the built renderer (apps/renderer/dist) on 127.0.0.1; the unpackaged app loads it via IDX_RENDERER_URL. */
-function serveRenderer(port = 0, firstRun = false) {
+function serveRenderer(port = 0, firstRun = false, whatsNew = false) {
   // IDX-219: a fresh data dir is a first run, and the "Set up permissions" dialog (IDX-168) then sits over the window and eats
   // keystrokes. A live check is about something else, so the page starts with that offer already answered; only the permissions
   // check (firstRun) wants to see it. Seeded before the app runs, and only when the pref is still unset (a relaunch keeps its own).
   const seed = `<script>try{var k='idx.prefs',p=JSON.parse(localStorage.getItem(k)||'{}');if(p.permissionsIntroSeen===undefined){p.permissionsIntroSeen=true;localStorage.setItem(k,JSON.stringify(p));}}catch(e){}</script>`;
+  // IDX-334: after IDX-331 a launch that has told nothing shows the What's new toast over the window, which the layout audits read as a
+  // translucent card over text. A live check is about something else, so the version is already marked as told; only the What's new
+  // check (IDX_LIVE_WHATS_NEW=1) wants the card. Seeded only while unset, so a relaunch keeps its own.
+  const seenKey = 'idx.whatsnew.seen'; const appVersion = JSON.parse(readFileSync(join(ROOT, 'apps/desktop/package.json'), 'utf8')).version;
+  const seedWhatsNew = whatsNew ? '' : `<script>try{if(localStorage.getItem('${seenKey}')===null)localStorage.setItem('${seenKey}','${appVersion}');}catch(e){}</script>`;
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json' };
   const server = createServer((req, res) => {
     const rel = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
@@ -104,7 +109,7 @@ function serveRenderer(port = 0, firstRun = false) {
     if (!file.startsWith(DIST) || !existsSync(file)) file = join(DIST, 'index.html');
     res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
     const body = readFileSync(file);
-    res.end(!firstRun && extname(file) === '.html' ? body.toString('utf8').replace('<head>', `<head>${seed}`) : body);
+    res.end(!firstRun && extname(file) === '.html' ? body.toString('utf8').replace('<head>', `<head>${seed}${seedWhatsNew}`) : body);
   });
   return new Promise((r) => server.listen(port, '127.0.0.1', () => r(server)));
 }
@@ -116,7 +121,7 @@ function serveRenderer(port = 0, firstRun = false) {
 export async function launch(dir, ports, extraEnv = {}) {
   if (!existsSync(join(DIST, 'index.html')) || !existsSync(join(DESKTOP, 'out/main/index.js'))) throw new Error('build first: pnpm build');
   const exec = execFileSync(process.execPath, ['scripts/dev-app.ts'], { cwd: DESKTOP, encoding: 'utf8' }).trim().split('\n').at(-1);
-  const server = await serveRenderer(ports.renderer ?? 0, extraEnv.IDX_LIVE_FIRST_RUN === '1'); // a fixed port keeps the page origin (so localStorage) across a relaunch
+  const server = await serveRenderer(ports.renderer ?? 0, extraEnv.IDX_LIVE_FIRST_RUN === '1', extraEnv.IDX_LIVE_WHATS_NEW === '1'); // a fixed port keeps the page origin (so localStorage) across a relaunch
   for (const d of ['data', 'home']) mkdirSync(join(dir, d), { recursive: true });
   const env = {
     HOME: join(dir, 'home'), USER: process.env.USER ?? 'idx', SHELL: '/bin/zsh', TMPDIR: process.env.TMPDIR ?? '/tmp',
