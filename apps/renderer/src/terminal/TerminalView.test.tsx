@@ -9,7 +9,7 @@ beforeAll(() => {
   globalThis.ResizeObserver = class { observe() {} disconnect() {} unobserve() {} } as unknown as typeof ResizeObserver
 })
 const open = { projectId: 'p', cwd: '/proj', cols: 80, rows: 24 }
-const fake = (attach: TerminalRegistry['attach']) => ({ attach, detach: vi.fn(), fitAndSync: vi.fn() }) as unknown as TerminalRegistry
+const fake = (attach: TerminalRegistry['attach']) => ({ attach, detach: vi.fn(), fitAndSync: vi.fn(), onViewport: () => () => {} }) as unknown as TerminalRegistry
 
 describe('TerminalView', () => {
   it('shows a loading state until attached', async () => {
@@ -41,7 +41,7 @@ describe('TerminalView', () => {
 describe('TerminalView restored tab (ticket 69)', () => {
   const restoredFake = (launch: unknown) => {
     const rerun = vi.fn().mockResolvedValue(undefined)
-    const reg = { attach: vi.fn().mockResolvedValue({ terminalId: 't1', lease: 1, restored: { savedAt: 1, launch } }), detach: vi.fn(), fitAndSync: vi.fn(), rerun } as unknown as TerminalRegistry
+    const reg = { attach: vi.fn().mockResolvedValue({ terminalId: 't1', lease: 1, restored: { savedAt: 1, launch } }), detach: vi.fn(), fitAndSync: vi.fn(), onViewport: () => () => {}, rerun } as unknown as TerminalRegistry
     return { reg, rerun }
   }
   it('offers Resume for a chat handoff and runs it only on click', async () => {

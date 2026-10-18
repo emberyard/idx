@@ -4,6 +4,7 @@ import { useTerminalRegistry } from './TerminalRegistryContext.js'
 import type { RestoredInfo } from './terminal-registry.js'
 import { TerminalToolbar } from './TerminalToolbar.js'
 import { TerminalFind } from './TerminalFind.js'
+import { ScrollToBottom } from './ScrollToBottom.js'
 import { TERMINAL_FIND_EVENT } from './find-event.js'
 
 /**
@@ -93,6 +94,7 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
     <div ref={viewRef} className="relative flex h-full w-full flex-col bg-[var(--code-background)]" data-testid="terminal-view" data-terminal-id={terminalId}>
       {toolbar && visible ? <TerminalToolbar terminalId={terminalId} ready={state.kind === 'ready'} /> : null}
       <div ref={ref} className="min-h-0 w-full flex-1" />
+      {state.kind === 'ready' && visible ? <ScrollToBottom terminalId={terminalId} /> : null}
       {find.open && visible ? <TerminalFind terminalId={terminalId} seq={find.seq} onClose={() => setFind((f) => ({ ...f, open: false }))} /> : null}
       {state.kind === 'ready' && rerunLabel(restored) !== null && (
         <div

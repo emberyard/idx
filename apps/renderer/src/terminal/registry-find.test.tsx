@@ -116,3 +116,20 @@ describe('TerminalFind', () => {
     expect(validPattern('(')).toBe(false)
   })
 })
+
+describe('IDX-319 viewport state', () => {
+  it('scrolled up shows the button state; output while scrolled up marks it new; scrolling back or scrollToBottom clears it', async () => {
+    let viewportY = 10; const baseY = 10
+    let onScroll: () => void = () => {}; let onWrite: () => void = () => {}
+    const term = { ...xterm(), buffer: { get active() { return { viewportY, baseY, length: 30, type: 'normal', getLine: () => undefined } } }, onScroll: (cb: () => void) => { onScroll = cb; return { dispose() {} } }, onWriteParsed: (cb: () => void) => { onWrite = cb; return { dispose() {} } }, scrollToBottom: vi.fn(() => { viewportY = baseY }) } as unknown as XtermLike
+    const reg = new TerminalRegistry({ transport, createTerminal: () => ({ term, fit: { proposeDimensions: () => ({ cols: 30, rows: 8 }), fit() {} } }), loadRenderer: () => ({ release() {} }), fontsReady: async () => {} })
+    await reg.attach(document.body.appendChild(document.createElement('div')), { terminalId: 't1', projectId: 'p', cwd: '/p', cols: 30, rows: 8 })
+    const seen: Array<{ atBottom: boolean; newOutput: boolean }> = []
+    reg.onViewport('t1', (v) => seen.push(v))
+    viewportY = 4; onScroll(); onWrite()
+    viewportY = 10; onScroll()
+    viewportY = 3; onScroll(); onWrite(); reg.scrollToBottom('t1')
+    expect(seen).toEqual([{ atBottom: true, newOutput: false }, { atBottom: false, newOutput: false }, { atBottom: false, newOutput: true }, { atBottom: true, newOutput: false }, { atBottom: false, newOutput: false }, { atBottom: false, newOutput: true }, { atBottom: true, newOutput: false }])
+    expect(term.scrollToBottom).toHaveBeenCalled()
+  })
+})
