@@ -72,4 +72,20 @@ describe('Transcript rows', () => {
       expect(renders).toEqual([]);
     } finally { vi.useRealTimers(); }
   });
+
+  it('ticket 326: a user bubble sizes to its text: the 70% cap is on the column, not on a bubble inside a shrink-to-fit parent; the Rewind button takes no room', () => {
+    renderWithIdx(<Transcript sessionId="s1" />, {
+      state: {
+        activeProjectId: 'p1', sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) },
+        messages: { s1: [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('wtf man ?')], ts: 1 })] }, messagesLoad: { s1: { status: 'ready', error: null } },
+      },
+    });
+    const bubble = document.querySelector('[data-user-row] [data-bubble]')!;
+    expect(bubble).toHaveClass('max-w-full');
+    expect(bubble).not.toHaveClass('max-w-bubble-max');
+    expect(bubble.parentElement).toHaveClass('max-w-bubble-max');
+    expect(bubble.parentElement!.parentElement).toHaveAttribute('data-user-row');
+    expect(screen.getByTestId('rewind-here')).toHaveClass('absolute');
+    expect(bubble).toContainElement(screen.getByTestId('rewind-here'));
+  });
 });

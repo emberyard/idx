@@ -200,6 +200,29 @@ try {
   check('5 no "$" on a subscription chat (header and turns)', chat.header === null && !/\$\d/.test(chat.text), { header: chat.header });
   check('6 pasted images read "Screenshot N" and their thumbnails load', /Screenshot 1/.test(chat.text) && /Screenshot 2/.test(chat.text) && !/cc542bfe/.test(chat.text) && chat.imgs.length === 2 && chat.imgs.every((w) => w > 0), { imgs: chat.imgs });
   check('7 long unbroken lines do not widen the transcript', !chat.overflowX);
+  // 9. (IDX-326) a short user message sizes to its text: never wrapped below its natural width, at any window width (Rahul's 'wtf man ?').
+  const BUBBLES = `(() => {
+    const log = document.querySelector('[role=log]');
+    return [...log.querySelectorAll('[data-user-row] [data-bubble]')].flatMap((b) => {
+      const p = b.querySelector('p'); if (!p || p.innerText.length > 40) return [];
+      const probe = p.cloneNode(true); probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;width:auto;max-width:none';
+      p.parentElement.appendChild(probe); const natural = probe.getBoundingClientRect().width; probe.remove();
+      const lh = parseFloat(getComputedStyle(p).lineHeight) || parseFloat(getComputedStyle(p).fontSize) * 1.5;
+      const row = b.closest('[data-user-row]').getBoundingClientRect();
+      const fits = natural + 28 <= row.width * 0.7 - 40;
+      return [{ text: p.innerText, natural: Math.round(natural), width: Math.round(p.getBoundingClientRect().width), lines: Math.round(p.getBoundingClientRect().height / lh), fits }];
+    });
+  })()`;
+  const bubbleBad = {};
+  for (const [w, h] of [[720, 800], [1440, 960], [2560, 1440], [3840, 2160]]) {
+    await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900);
+    const bs = await M.eval(BUBBLES);
+    const bad = bs.filter((b) => b.fits && (b.lines !== 1 || b.width < b.natural - 1));
+    if (bs.length === 0 || bad.length > 0) bubbleBad[`${w}x${h}`] = bs.length === 0 ? 'no short bubbles found' : bad;
+    if (w === 2560) { await theme('dark'); await sleep(200); await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 2, mobile: false }); await sleep(500); await M.shot(join(OUT, `bubble-2560x1440@2x.png`)); await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false }); }
+  }
+  check('9 a short user message sizes to its text (one line, full natural width) from 720 to 3840 wide', Object.keys(bubbleBad).length === 0, bubbleBad);
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`); await sleep(700);
   for (const t of ['light', 'dark']) {
     await theme(t); await sleep(250);
     await M.eval(`document.querySelector('[role=log]').closest('[data-scroll], .overflow-y-auto, [class*=overflow-y]')?.scrollTo(0, 0)`);

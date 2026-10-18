@@ -279,3 +279,20 @@ export function parseQuestions(input: unknown): Question[] {
     options: (Array.isArray(q.options) ? q.options : []).map((o) => ({ label: str(o, 'label') ?? '', description: str(o, 'description') ?? '' })),
   }));
 }
+
+/**
+ * ticket 327: identical lines that follow each other (a retry loop printing the same failure three times) read as the line once with
+ * "×3" after it. Blank lines are left alone. Only the view changes; the stored output is untouched.
+ */
+export function collapseRepeats(text: string): string {
+  if (!text.includes('\n')) return text;
+  const lines = text.split('\n');
+  const out: string[] = [];
+  for (let i = 0; i < lines.length;) {
+    let j = i + 1;
+    while (j < lines.length && lines[j] === lines[i] && lines[i]!.trim() !== '') j++;
+    out.push(j - i > 1 ? `${lines[i]}  ×${j - i}` : lines[i]!);
+    i = j;
+  }
+  return out.join('\n');
+}
