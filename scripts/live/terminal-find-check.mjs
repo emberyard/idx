@@ -215,13 +215,14 @@ try {
   await mouse('mousePressed', catBox, { button: 'right', clickCount: 1 });
   await mouse('mouseReleased', catBox, { button: 'right', clickCount: 1 });
   await sleep(500);
-  const labels = await W.eval(`[...document.querySelectorAll('[role=menuitem]')].map((m) => m.textContent.replace(/\s+/g, ' ').trim())`);
+  const labels = await W.eval(`[...document.querySelectorAll('[role=menuitem]')].map((m) => m.textContent.trim())`);
   check('right-click in a terminal: Copy, Paste, Select all, Find…, Clear terminal, Copy output…', ['Copy', 'Paste', 'Select all', 'Find…', 'Clear terminal', 'Copy output…'].every((l) => labels.some((x) => x.startsWith(l))), labels);
   check('Copy is off while nothing is selected', await W.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.trim().startsWith('Copy') && !m.textContent.includes('output'))?.getAttribute('aria-disabled') === 'true'`));
   await W.shot(join(OUT, 'context-menu.png'));
   await W.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.trim().startsWith('Paste')).click()`);
   await until('pasted text echoed by cat', async () => (await screen('menu-cat')).some((l) => l.includes('pasted-text-42')), 8000).catch(() => null);
   check('Paste sends the clipboard text to the program', (await screen('menu-cat')).some((l) => l.includes('pasted-text-42')), await screen('menu-cat'));
+  await host.call('terminal.write', { terminalId: 'menu-cat', data: '\r' }); // the typed line is the cursor line, which Clear keeps
   await mouse('mouseMoved', catBox);
   await mouse('mousePressed', catBox, { button: 'right', clickCount: 1 });
   await mouse('mouseReleased', catBox, { button: 'right', clickCount: 1 });
