@@ -31,6 +31,9 @@ mkdirSync(join(USER_CLAUDE, 'skills', 'mine'), { recursive: true });
 writeFileSync(join(USER_CLAUDE, 'CLAUDE.md'), 'my instructions');
 writeFileSync(join(USER_CLAUDE, 'settings.json'), JSON.stringify({ model: 'x', env: { ANTHROPIC_API_KEY: 'sk-ant-NOT-REAL-LIVE-FIXTURE' } }));
 
+// IDX-287: made-up plugins folder and MCP servers of the user (one safe, one holding a token) in the scratch HOME.
+mkdirSync(join(USER_CLAUDE, 'plugins', 'marketplaces'), { recursive: true });
+writeFileSync(join(DIR, 'home', '.claude.json'), JSON.stringify({ oauthAccount: 'NOT-REAL-LIVE-FIXTURE', mcpServers: { fine: { command: 'node', args: ['s.js'] }, withToken: { command: 'x', env: { TOKEN: 'sk-NOT-REAL-LIVE-FIXTURE' } } } }));
 // IDX-286: a made-up Gemini setup in the scratch HOME (never the real ~/.gemini): safe settings, an MCP server, and one with a token.
 const USER_GEMINI = join(DIR, 'home', '.gemini');
 mkdirSync(USER_GEMINI, { recursive: true });
@@ -57,6 +60,18 @@ try {
   check('validate: a real Claude-looking folder passes with the "used as it is" table', okv.ok === true && okv.checks.some((c) => c.id === 'looks' && c.state === 'ok'));
   check('validate: checking wrote nothing into the folder', readdirSync(mine).join() === 'projects');
   check('the account folder exists with its row', existsSync(a.folder) && (await host.call('profile.list', {})).some((p) => p.id === a.id));
+
+  // ---- IDX-287: plugins and MCP servers by reference (the account's own folder gets one small file; your .claude.json is never copied)
+  const mcpFile = join(a.folder, 'idx-mcp.json');
+  check('mcp share: one small file of your safe servers is written in the account folder', existsSync(mcpFile) && JSON.stringify(Object.keys(JSON.parse(readFileSync(mcpFile, 'utf8')).mcpServers)) === '["fine"]', existsSync(mcpFile) ? readFileSync(mcpFile, 'utf8') : 'no file');
+  check('mcp share: nothing of your sign-in state or the token-holding server is in it', existsSync(mcpFile) && !/NOT-REAL|withToken|oauthAccount/.test(readFileSync(mcpFile, 'utf8')));
+  check('mcp share: the file is private (0600) and your .claude.json is not linked into the account', existsSync(mcpFile) && (lstatSync(mcpFile).mode & 0o777) === 0o600 && !existsSync(join(a.folder, '.claude.json')));
+  const ash = await host.call('account.sharing', { id: a.id });
+  check('inherits table: plugins read from your folder, MCP rebuilt at each start with the left-out server named', ash.rows.some((r) => r.id === 'plugins' && r.state === 'linked') && ash.rows.some((r) => r.id === 'mcp' && r.state === 'refreshed' && /withToken/.test(r.detail ?? '')), JSON.stringify(ash.rows.map((r) => [r.id, r.state])));
+  await host.call('account.setSharing', { id: a.id, mode: 'clean', selected: [] });
+  check('Start clean takes the MCP file away again', !existsSync(mcpFile));
+  await host.call('account.setSharing', { id: a.id, mode: 'share', selected: [] });
+  check('Share my setup brings it back', existsSync(mcpFile));
 
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
