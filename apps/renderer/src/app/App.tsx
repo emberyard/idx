@@ -274,7 +274,10 @@ function Wired({ client, store: injectedStore, queued }: { client: HostClient; s
     scrollback: () => usePrefs.getState().terminalScrollback,
     fileLinks: terminalFileLinks,
     copyOnSelect: { enabled: () => usePrefs.getState().terminalCopyOnSelect, copy: (t) => { void navigator.clipboard.writeText(t).catch(() => {}); } },
+    fontStep: () => usePrefs.getState().terminalFontStep,
   }));
+  // ticket 320: Terminal text bigger / smaller: every terminal restyles at once.
+  useEffect(() => usePrefs.subscribe((s, p) => { if (s.terminalFontStep !== p.terminalFontStep) terminals.restyle(); }), [terminals]);
   const [store] = useState(() => injectedStore ?? createIdxStore(preload().windowId, {
     windowKind: preload().windowKind ?? 'project',
     draft: { model: null, mode: modeForProject(null), profileId: usePrefs.getState().defaultProfileId },

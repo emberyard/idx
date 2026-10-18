@@ -165,3 +165,17 @@ describe('IDX-321 clear', () => {
     expect(reg.clear('nope')).toBe(false)
   })
 })
+
+describe('IDX-320 restyle', () => {
+  it('restyle re-reads the look (theme and font size with the step) and applies it to every terminal, refitting each', async () => {
+    const options: { fontSize?: number; theme?: unknown } = {}
+    const term = { ...xterm(), options } as unknown as XtermLike
+    let size = 13
+    const reg = new TerminalRegistry({ transport, createTerminal: () => ({ term, fit: { proposeDimensions: () => ({ cols: 30, rows: 8 }), fit() {} } }), loadRenderer: () => ({ release() {} }), fontsReady: async () => {}, appearance: () => ({ theme: { background: '#000' }, fontSize: size }) })
+    await reg.attach(document.body.appendChild(document.createElement('div')), { terminalId: 't1', projectId: 'p', cwd: '/p', cols: 30, rows: 8 })
+    size = 16
+    reg.restyle()
+    expect(options.fontSize).toBe(16)
+    expect(options.theme).toEqual({ background: '#000' })
+  })
+})

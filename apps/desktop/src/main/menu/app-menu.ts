@@ -117,6 +117,9 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sep,
         // IDX-211: Display size, not Electron's raw page zoom: the renderer steps its setting (per window) and main applies it.
         sc('view.zoomReset'),
+        sc('terminal.fontBigger'),
+        sc('terminal.fontSmaller'),
+        sc('terminal.fontReset'),
         sc('view.zoomIn'),
         // ⌘= is the unshifted twin of ⌘+ (US layouts): a hidden item keeps it working while a native view has focus.
         { label: 'Zoom In', accelerator: shortcutAccelerator(shortcutInfo('view.zoomIn').keys[1] ?? ''), visible: false, click: () => d.send('display-bigger') },

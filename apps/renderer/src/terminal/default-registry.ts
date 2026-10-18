@@ -11,7 +11,7 @@ import { createRendererLoader } from './renderer-addon.js'
 import { fileLinkProvider, type FileLinkDeps } from './file-links.js'
 import { type FileDeps, type FindOptions, type SearchLike, TerminalRegistry, type XtermLike } from './terminal-registry.js'
 import { createRpcTransport, type HostClient } from './transport.js'
-import { cssVarReader, readTerminalAppearance } from './xterm-appearance.js'
+import { cssVarReader, readTerminalAppearance, type TerminalAppearance } from './xterm-appearance.js'
 
 export interface DefaultRegistryOptions {
   files?: FileDeps | undefined
@@ -21,6 +21,8 @@ export interface DefaultRegistryOptions {
   onLinkHover?: ((url: string | null) => void) | undefined
   /** ticket 322 */
   copyOnSelect?: { enabled(): boolean; copy(text: string): void } | undefined
+  /** ticket 320: steps (px) added to the design font size (Terminal text bigger / smaller). */
+  fontStep?: (() => number) | undefined
   /** ticket 316: lines of scrollback for a terminal created now (Settings ▸ General ▸ Terminal scrollback). */
   scrollback?: (() => number) | undefined
   /** ticket 317: file paths in output (`src/a.ts:12`): resolve, check and open them the way chat file links do. Absent = no path links. */
@@ -28,15 +30,21 @@ export interface DefaultRegistryOptions {
 }
 
 export function createDefaultRegistry(client: HostClient, o: DefaultRegistryOptions = {}): TerminalRegistry {
+  const appearance = (): TerminalAppearance => {
+    const a = readTerminalAppearance(cssVarReader())
+    if (a.fontSize !== undefined) a.fontSize = Math.max(TERMINAL.fontMin, a.fontSize + (o.fontStep?.() ?? 0))
+    return a
+  }
   const loadWebgl = createRendererLoader({ maxWebgl: TERMINAL.maxWebglContexts, make: () => new WebglAddon() })
   const registry = new TerminalRegistry({
     transport: createRpcTransport(client),
     fontsReady: () => fontsReady(),
+    appearance,
     files: o.files,
     copyOnSelect: o.copyOnSelect,
     loadRenderer: (term) => loadWebgl(term),
     createTerminal: (ctx) => {
-      const a = readTerminalAppearance(cssVarReader())
+      const a = appearance()
       const term = new Terminal({
         allowProposedApi: true,
         cursorBlink: false,
@@ -78,7 +86,7 @@ export function createDefaultRegistry(client: HostClient, o: DefaultRegistryOpti
       return { term: term as unknown as XtermLike, fit, search }
     },
   })
-  const refresh = (): void => registry.applyAppearance(readTerminalAppearance(cssVarReader()))
+  const refresh = (): void => registry.restyle()
   new MutationObserver(refresh).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] })
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', refresh)
   return registry

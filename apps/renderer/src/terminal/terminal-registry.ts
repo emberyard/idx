@@ -118,6 +118,8 @@ export interface RegistryDeps {
   files?: FileDeps | undefined
   /** ticket 322: copy a mouse selection when it is made (Settings ▸ General ▸ Copy on select); `copy` writes the clipboard. */
   copyOnSelect?: { enabled(): boolean; copy(text: string): void } | undefined
+  /** ticket 320: the terminal look (theme, font) right now; `restyle()` re-applies it to every terminal. */
+  appearance?: (() => TerminalAppearance) | undefined
   /** ticket 316: lines of scrollback a terminal opened now keeps (Settings); also sent to the host for its replay buffer. */
   scrollback?: (() => number) | undefined
 }
@@ -380,6 +382,12 @@ export class TerminalRegistry {
 
   #emitFind(id: string, r: FindResults | null): void {
     for (const cb of this.#entries.get(id)?.findListeners ?? []) cb(r)
+  }
+
+  /** ticket 320: the font step (or any look setting) changed: re-read the look and apply it everywhere. */
+  restyle(): void {
+    const a = this.#deps.appearance?.()
+    if (a) this.applyAppearance(a)
   }
 
   applyAppearance(a: TerminalAppearance): void {

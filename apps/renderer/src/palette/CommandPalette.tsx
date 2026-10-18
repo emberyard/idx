@@ -159,6 +159,8 @@ export function CommandPalette() {
       // ticket 304: copy what the terminal in front shows, as plain text (only while a terminal is on screen in this window).
       ...(terminalRegistry?.front?.() ? [
         sc('terminal.find', 'Find in the terminal', () => { runShortcut('terminal.find'); }),
+        sc('terminal.fontBigger', 'Terminal text: bigger', () => { runShortcut('terminal.fontBigger'); }),
+        sc('terminal.fontSmaller', 'Terminal text: smaller', () => { runShortcut('terminal.fontSmaller'); }),
         sc('terminal.clear', 'Clear terminal', () => { runShortcut('terminal.clear'); }),
         sc('terminal.copyOutput', 'Copy terminal output', () => { runShortcut('terminal.copyOutput'); }),
         cmd('terminal-copy-last', `Copy terminal output: last ${TERMINAL_COPY.paletteLastLines} lines`, () => void copyTerminalOutput(terminalRegistry, null, { kind: 'lastLines', count: TERMINAL_COPY.paletteLastLines })),
