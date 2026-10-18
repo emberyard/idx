@@ -39,8 +39,8 @@ try {
   const d = (await run.main.eval('__idxWindows.displays()'))[0].workArea;
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, ${JSON.stringify({ x: d.x + 40, y: d.y + 40, width: 1300, height: 900 })})`);
   await sleep(500);
-  const addTab = async (id, args) => {
-    const launch = { type: 'command', file: process.execPath, args: [CLI, ...args.split(' ').filter(Boolean)] };
+  const addTab = async (id, args, file = process.execPath, argv = null) => {
+    const launch = { type: 'command', file, args: argv ?? [CLI, ...args.split(' ').filter(Boolean)] };
     await host.call('terminal.open', { terminalId: id, projectId: project.id, cwd: path, cols: 80, rows: 24, launch });
     await W.eval(`window.__idxTest.setState((s) => ({ terminals: { ...s.terminals, [${JSON.stringify(project.id)}]: [...(s.terminals[${JSON.stringify(project.id)}] ?? []), { id: ${JSON.stringify(id)}, launch: ${JSON.stringify(launch)} }] }, rightPanel: { open: true, tab: 'terminal' } }))`);
   };
@@ -205,6 +205,38 @@ try {
   check('Edit ▸ Clear Terminal (⌥⌘K) empties the screen', /^Cmd\+Alt\+K$/.test(clearAccel) && after.every((l) => !l.includes('row ') && !l.includes('find end')), { clearAccel, after: after.filter(Boolean).slice(0, 3) });
   const replay = await host.call('terminal.open', { terminalId: 'clear-1', projectId: project.id, cwd: path, cols: 80, rows: 24 });
   check('the host replay is empty too (a window opened later does not bring the old output back)', !replay.replay.includes('row 1') && !replay.replay.includes('find end'), replay.replay.length);
+
+  // RIGHT-CLICK MENU (IDX-323): Copy, Paste, Select all, Find…, Clear terminal, Copy output… over the text; Paste goes to the program, Find opens the bar.
+  await addTab('menu-cat', '', '/bin/cat', []);
+  await sleep(1200);
+  await W.eval(`navigator.clipboard.readText = () => Promise.resolve('pasted-text-42')`);
+  const catBox = await W.eval(`(() => { const r = [...document.querySelectorAll('[data-testid=terminal-view] .xterm-screen')].find((e) => e.offsetParent !== null).getBoundingClientRect(); return { x: r.x + 80, y: r.y + 40 }; })()`);
+  await mouse('mouseMoved', catBox);
+  await mouse('mousePressed', catBox, { button: 'right', clickCount: 1 });
+  await mouse('mouseReleased', catBox, { button: 'right', clickCount: 1 });
+  await sleep(500);
+  const labels = await W.eval(`[...document.querySelectorAll('[role=menuitem]')].map((m) => m.textContent.replace(/\s+/g, ' ').trim())`);
+  check('right-click in a terminal: Copy, Paste, Select all, Find…, Clear terminal, Copy output…', ['Copy', 'Paste', 'Select all', 'Find…', 'Clear terminal', 'Copy output…'].every((l) => labels.some((x) => x.startsWith(l))), labels);
+  check('Copy is off while nothing is selected', await W.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.trim().startsWith('Copy') && !m.textContent.includes('output'))?.getAttribute('aria-disabled') === 'true'`));
+  await W.shot(join(OUT, 'context-menu.png'));
+  await W.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.trim().startsWith('Paste')).click()`);
+  await until('pasted text echoed by cat', async () => (await screen('menu-cat')).some((l) => l.includes('pasted-text-42')), 8000).catch(() => null);
+  check('Paste sends the clipboard text to the program', (await screen('menu-cat')).some((l) => l.includes('pasted-text-42')), await screen('menu-cat'));
+  await mouse('mouseMoved', catBox);
+  await mouse('mousePressed', catBox, { button: 'right', clickCount: 1 });
+  await mouse('mouseReleased', catBox, { button: 'right', clickCount: 1 });
+  await sleep(400);
+  await W.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.trim().startsWith('Find')).click()`);
+  await until('find bar from the menu', barOpen, 5000).catch(() => null);
+  check('Find… in the menu opens the find bar', await barOpen());
+  await key(W, 'Escape', 'Escape', 27);
+  await mouse('mouseMoved', catBox);
+  await mouse('mousePressed', catBox, { button: 'right', clickCount: 1 });
+  await mouse('mouseReleased', catBox, { button: 'right', clickCount: 1 });
+  await sleep(400);
+  await W.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.trim().startsWith('Clear terminal')).click()`);
+  await sleep(500);
+  check('Clear terminal in the menu empties the screen', (await screen('menu-cat')).every((l) => !l.includes('pasted-text-42')), await screen('menu-cat'));
   host.close();
 } catch (e) {
   log('ERROR', e.stack ?? e);

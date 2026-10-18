@@ -32,6 +32,8 @@ export interface XtermLike {
   scrollToBottom?(): void
   /** ticket 321: empties the buffer (scrollback and screen) except the line the cursor is on. */
   clear?(): void
+  /** ticket 323: pastes text as the terminal does (bracketed when the program asked for it). */
+  paste?(data: string): void
   getSelection?(): string
   selectAll?(): void
   /** Terminal modes the program set; `mouseTrackingMode !== 'none'` = the program has the mouse (plain drag does not select). */
@@ -293,6 +295,11 @@ export class TerminalRegistry {
     let n = 0
     for (const e of this.#entries.values()) if (this.redraw(e.id)) n++
     return n
+  }
+
+  /** ticket 323: Paste from the right-click menu: through xterm, so bracketed paste and the 1 MB chunking behave as for ⌘V. */
+  paste(id: string, text: string): void {
+    this.#entries.get(id)?.term.paste?.(text)
   }
 
   /** ticket 321: Clear terminal: this window's buffer and the host's replay. Never sends anything to the program. */

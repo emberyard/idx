@@ -1348,6 +1348,20 @@ export const TERMINAL_COPY_ON_SELECT = {
   description: 'In a terminal, copy the text as soon as you select it with the mouse. Off by default.',
 };
 
+/** IDX-323: the right-click menu of a terminal. */
+export const TERMINAL_MENU = {
+  label: 'Terminal',
+  copy: 'Copy',
+  copyKeys: 'mod+c',
+  paste: 'Paste',
+  pasteKeys: 'mod+v',
+  selectAll: 'Select all',
+  selectAllKeys: 'mod+a',
+  find: 'Find…',
+  clear: 'Clear terminal',
+  copyOutput: 'Copy output…',
+} as const;
+
 /**
  * IDX-315 (IDX-303): find in the terminal's scrollback. Decorations paint every match in the buffer, so `highlightLimit`
  * caps how many are counted and painted (the count then reads "N+"). Colours are tokens (`--terminal-find-*`), never literals.
