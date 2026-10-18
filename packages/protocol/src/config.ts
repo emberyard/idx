@@ -3209,6 +3209,12 @@ export const CAPABILITY_COPY = {
   } as Record<UsageStyle, string>,
   billing: { flat: 'Flat plan', 'per-token': 'Pay per token', varies: 'Billing depends on the setup' } as Record<'flat' | 'per-token' | 'varies', string>,
   heading: 'What this account can do',
+  projectDefault: {
+    make: (name: string) => `Use ${name} for new chats in this project`,
+    isDefault: (name: string) => `${name} is this project's default. Click to stop.`,
+    meteredNo: 'A pay-per-token account is never a default: pick it by hand each time.',
+    hint: 'New chats in this project start with it. Chats already started keep theirs.',
+  },
   switch: {
     title: (from: string, to: string) => `Continue this chat with ${to} instead of ${from}?`,
     billing: (from: string, to: string) => `Billing changes: ${from} becomes ${to}.`,
@@ -3216,6 +3222,10 @@ export const CAPABILITY_COPY = {
     noFeatures: 'Nothing you use here goes away.',
     history: 'The chat history is shared, so switching back works and nothing is lost.',
     slower: 'The first reply may be slower: the new account re-reads the conversation without its saved speed-up.',
+    limits: (from: string, to: string) => `Limits differ: from now on this chat counts against ${to}'s limits, not ${from}'s.`,
+    historyAdopted: (from: string, to: string) => `The history is kept in a folder ${from} and ${to} do not share, so ${to} may not be able to continue this conversation.`,
+    heading: 'Switch this chat to',
+    chip: 'Switch this chat to another account',
     confirm: 'Continue with it',
     cancel: 'Stay',
   },

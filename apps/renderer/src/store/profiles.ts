@@ -21,7 +21,7 @@ export function sortProfiles(list: readonly Profile[]): Profile[] {
 }
 
 /**
- * Account for a new chat in a project: the last one used there, else the last one used anywhere, else the
+ * Account for a new chat in a project: the one pinned as its default, else the last one used there, else the last one used anywhere, else the
  * Settings default, else `personal`, else the first Claude account, else the first account. Only ids that still exist,
  * and never a metered account (ticket 68: those are picked by hand, every time).
  */
@@ -29,6 +29,7 @@ export function profileForProject(profiles: readonly Profile[], projectId: strin
   const ids = new Set(profiles.filter((p) => !isMetered(p)).map((p) => p.id));
   const prefs = usePrefs.getState();
   const candidates = [
+    projectId ? prefs.defaultAccountByProject[projectId] : undefined, // IDX-288: the pinned default wins over the last one used
     projectId ? prefs.profileByProject[projectId] : undefined,
     prefs.lastProfileId ?? undefined,
     prefs.defaultProfileId ?? undefined,
@@ -43,4 +44,11 @@ export function rememberProfile(projectId: string | null, profileId: string): vo
   const prefs = usePrefs.getState();
   if ((!projectId || prefs.profileByProject[projectId] === profileId) && prefs.lastProfileId === profileId) return;
   prefs.update({ ...(projectId ? { profileByProject: { ...prefs.profileByProject, [projectId]: profileId } } : {}), lastProfileId: profileId });
+}
+
+/** IDX-288: pin (or, with null, clear) the account new chats in a project start with. A metered account can never be pinned. */
+export function setProjectDefaultAccount(projectId: string, profileId: string | null): void {
+  const prefs = usePrefs.getState();
+  const { [projectId]: _old, ...rest } = prefs.defaultAccountByProject;
+  prefs.update({ defaultAccountByProject: profileId === null ? rest : { ...rest, [projectId]: profileId } });
 }

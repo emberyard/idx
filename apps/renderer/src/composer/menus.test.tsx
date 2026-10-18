@@ -95,11 +95,12 @@ describe('composer menus', () => {
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Plan only/ }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'plan' } });
     const profile = screen.getByRole('button', { name: /Account: Personal/ });
-    expect(profile).toBeDisabled();
-    // IDX-94: once the session exists the chip is fixed (disabled, no chevron) but keeps the account name.
+    // IDX-94 / IDX-288: once the session exists the chip keeps the account name; with other accounts of the same CLI it opens a
+    // "Switch this chat to" menu (with a warning before anything moves), without any it is fixed.
     expect(profile).toHaveTextContent('Personal');
     expect(profile).toHaveAttribute('data-locked', 'true');
-    expect(profile.getAttribute('title')).toBe('Account: Personal (fixed for this chat: a conversation stays on the account it started with; start a new chat to use another)');
+    expect(profile).toBeEnabled();
+    expect(profile.getAttribute('title')).toContain('unless you move it');
   });
   it('before the first send the profile chip shows its name and can change', async () => {
     renderWithIdx(<Composer />, { client: host(), state: { ...state(), activeSessionByProject: {} } });

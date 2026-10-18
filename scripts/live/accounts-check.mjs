@@ -229,6 +229,21 @@ try {
   check('gemini share: the inherits table says "refreshed" for settings and names what was left out', gsh.rows.some((r) => r.id === 'settingsLayer' && r.state === 'refreshed' && /mcpServers\.withToken/.test(r.detail ?? '')), JSON.stringify(gsh.rows.map((r) => [r.id, r.state])));
 
   check('route: the licence note was saved as typed', (await host.call('profile.list', {})).find((p) => p.id === gl.id)?.config?.codeAssistLicence === 'yes' && gg.id !== gk.id);
+  // ---- IDX-288: moving a started chat is the person's call, one agent only, and a pay-per-token target needs its project confirm
+  mkdirSync(join(DIR, 'projects', 'alpha'), { recursive: true });
+  const proj = await host.call('project.create', { path: join(DIR, 'projects', 'alpha') });
+  const sa = await host.call('account.create', { kind: 'claude-subscription', label: 'Switch A', config: {} });
+  const sb = await host.call('account.create', { kind: 'claude-subscription', label: 'Switch B', config: {} });
+  const sk = await host.call('account.create', { kind: 'claude-api-key', label: 'Switch Key', config: { apiKey: 'sk-ant-NOT-REAL-FIXTURE' } });
+  const chat = await host.call('session.create', { projectId: proj.id, kind: 'claude', profileId: sa.id });
+  const refused = (p) => host.call('session.setAccount', p).then(() => null, (e) => String(e.message));
+  check('switch: a Gemini account cannot take a Claude chat (a different CLI is a new chat)', /not a Claude account/.test((await refused({ id: chat.id, profileId: gg.id })) ?? ''), String(await refused({ id: chat.id, profileId: gg.id })));
+  check('switch: a pay-per-token account is refused until its project confirm', /confirm|billed per token|metered/i.test((await refused({ id: chat.id, profileId: sk.id })) ?? ''), String(await refused({ id: chat.id, profileId: sk.id })));
+  check('switch: nothing moved by those refusals', (await host.call('session.get', { id: chat.id })).profileId === sa.id);
+  await host.call('session.setAccount', { id: chat.id, profileId: sb.id }).catch(() => null); // the fake CLI cannot resume a chat; the account still moves
+  check('switch: by hand to another subscription account, the chat now belongs to it', (await host.call('session.get', { id: chat.id })).profileId === sb.id);
+  await sleep(500);
+  check('switch: and it stays there (no automatic rotation back or on)', (await host.call('session.get', { id: chat.id })).profileId === sb.id);
   host.close();
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));
