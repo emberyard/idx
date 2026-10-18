@@ -273,6 +273,7 @@ function Wired({ client, store: injectedStore, queued }: { client: HostClient; s
     onLinkHover: setHoveredTerminalLink,
     scrollback: () => usePrefs.getState().terminalScrollback,
     fileLinks: terminalFileLinks,
+    copyOnSelect: { enabled: () => usePrefs.getState().terminalCopyOnSelect, copy: (t) => { void navigator.clipboard.writeText(t).catch(() => {}); } },
   }));
   const [store] = useState(() => injectedStore ?? createIdxStore(preload().windowId, {
     windowKind: preload().windowKind ?? 'project',

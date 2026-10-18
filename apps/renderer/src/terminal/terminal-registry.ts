@@ -112,6 +112,8 @@ export interface RegistryDeps {
   fontsReady(): Promise<void>
   /** ticket 115: drag-and-drop paths and image paste (absent = xterm's defaults only). */
   files?: FileDeps | undefined
+  /** ticket 322: copy a mouse selection when it is made (Settings ▸ General ▸ Copy on select); `copy` writes the clipboard. */
+  copyOnSelect?: { enabled(): boolean; copy(text: string): void } | undefined
   /** ticket 316: lines of scrollback a terminal opened now keeps (Settings); also sent to the host for its replay buffer. */
   scrollback?: (() => number) | undefined
 }
@@ -391,6 +393,15 @@ export class TerminalRegistry {
     const focusIn = (): void => { this.#front = id }
     root.addEventListener('focusin', focusIn)
     e.cleanup.push(() => root.removeEventListener('focusin', focusIn))
+    // ticket 322: the mouse button comes up on a selection: copy it (never while a drag is still going, never an empty one).
+    const copyOnSelect = (): void => {
+      const c = this.#deps.copyOnSelect
+      if (!c?.enabled() || !term.hasSelection?.()) return
+      const t = term.getSelection?.() ?? ''
+      if (t !== '') c.copy(t)
+    }
+    root.addEventListener('mouseup', copyOnSelect)
+    e.cleanup.push(() => root.removeEventListener('mouseup', copyOnSelect))
     const input = term.onData((d) => this.#deps.transport.write(id, d))
     e.cleanup.push(() => input.dispose())
     const shiftEnter = shiftEnterHandler((d) => this.#deps.transport.write(id, d))

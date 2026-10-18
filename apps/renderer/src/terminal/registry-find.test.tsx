@@ -133,3 +133,20 @@ describe('IDX-319 viewport state', () => {
     expect(term.scrollToBottom).toHaveBeenCalled()
   })
 })
+
+describe('IDX-322 copy on select', () => {
+  const make2 = async (enabled: boolean, selection: string) => {
+    const copied: string[] = []
+    const term = { ...xterm(), hasSelection: () => selection !== '', getSelection: () => selection } as unknown as XtermLike
+    const reg = new TerminalRegistry({ transport, createTerminal: () => ({ term, fit: { proposeDimensions: () => ({ cols: 30, rows: 8 }), fit() {} } }), loadRenderer: () => ({ release() {} }), fontsReady: async () => {}, copyOnSelect: { enabled: () => enabled, copy: (t) => copied.push(t) } })
+    const box = document.body.appendChild(document.createElement('div'))
+    await reg.attach(box, { terminalId: 't1', projectId: 'p', cwd: '/p', cols: 30, rows: 8 })
+    box.firstElementChild!.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    return copied
+  }
+  it('copies a selection when the mouse button comes up, only when the setting is on and something is selected', async () => {
+    expect(await make2(true, 'some text')).toEqual(['some text'])
+    expect(await make2(false, 'some text')).toEqual([])
+    expect(await make2(true, '')).toEqual([])
+  })
+})

@@ -90,3 +90,15 @@ describe('ticket 316: Settings ▸ General ▸ Terminal scrollback', () => {
     usePrefs.getState().update({ terminalScrollback: 5000 });
   });
 });
+
+describe('ticket 322: Settings ▸ General ▸ Copy on select', () => {
+  it('is Off by default and remembers On', async () => {
+    const client = createFakeHost({ 'claude.defaults': () => ({ permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true }), 'settings.get': () => ({ sandboxCleanupDays: 14 }) });
+    const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'general' } });
+    const group = await screen.findByRole('tablist', { name: 'Copy on select' });
+    expect(within(group).getByRole('tab', { name: 'Off' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(within(group).getByRole('tab', { name: 'On' }));
+    expect(usePrefs.getState().terminalCopyOnSelect).toBe(true);
+    usePrefs.getState().update({ terminalCopyOnSelect: false });
+  });
+});

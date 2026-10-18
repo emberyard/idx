@@ -19,6 +19,8 @@ export interface DefaultRegistryOptions {
   openLink?: ((url: string, otherWay: boolean) => void) | undefined
   /** ticket 294: the URL under the pointer (null when it leaves), for the right-click menu. */
   onLinkHover?: ((url: string | null) => void) | undefined
+  /** ticket 322 */
+  copyOnSelect?: { enabled(): boolean; copy(text: string): void } | undefined
   /** ticket 316: lines of scrollback for a terminal created now (Settings ▸ General ▸ Terminal scrollback). */
   scrollback?: (() => number) | undefined
   /** ticket 317: file paths in output (`src/a.ts:12`): resolve, check and open them the way chat file links do. Absent = no path links. */
@@ -31,6 +33,7 @@ export function createDefaultRegistry(client: HostClient, o: DefaultRegistryOpti
     transport: createRpcTransport(client),
     fontsReady: () => fontsReady(),
     files: o.files,
+    copyOnSelect: o.copyOnSelect,
     loadRenderer: (term) => loadWebgl(term),
     createTerminal: (ctx) => {
       const a = readTerminalAppearance(cssVarReader())

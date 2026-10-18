@@ -1335,10 +1335,6 @@ export const TERMINAL = {
   persistProbeTimeoutMs: 1000,
 } as const
 
-/**
- * IDX-315 (IDX-303): find in the terminal's scrollback. Decorations paint every match in the buffer, so `highlightLimit`
- * caps how many are counted and painted (the count then reads "N+"). Colours are tokens (`--terminal-find-*`), never literals.
- */
 /** IDX-319: the Scroll to bottom button over a terminal that is scrolled up. */
 export const TERMINAL_SCROLL = {
   label: 'Scroll to bottom',
@@ -1346,6 +1342,16 @@ export const TERMINAL_SCROLL = {
   hint: 'Jump to the newest output',
 };
 
+/** IDX-322: Settings ▸ General ▸ Copy on select. Off by default: a selection stays a selection until the user copies it. */
+export const TERMINAL_COPY_ON_SELECT = {
+  label: 'Copy on select',
+  description: 'In a terminal, copy the text as soon as you select it with the mouse. Off by default.',
+};
+
+/**
+ * IDX-315 (IDX-303): find in the terminal's scrollback. Decorations paint every match in the buffer, so `highlightLimit`
+ * caps how many are counted and painted (the count then reads "N+"). Colours are tokens (`--terminal-find-*`), never literals.
+ */
 export const TERMINAL_FIND = {
   highlightLimit: 2_000,
   /** Characters of a selection that prefill the box when the bar opens. */
