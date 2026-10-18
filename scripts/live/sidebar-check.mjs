@@ -158,13 +158,13 @@ try {
     check('This project lists the front project\'s chats, the pinned one first', JSON.stringify(await chatsOf(C, `chats:${ids.alpha}:pinned`)) === '["00000000-0000-4000-8000-000000000002"]' && (await chatsOf(C, `chats:${ids.alpha}:recent`))[0] === '00000000-0000-4000-8000-000000000001', await chatsOf(C, `chats:${ids.alpha}:recent`));
     const others = await C.eval(`[...document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]')].map((e) => e.getAttribute('data-project-row'))`);
     check('Other projects: every project but the one in front, the pinned one first, all closed', others.length >= 3 && others[0] === ids.gamma && !others.includes(ids.alpha) && (await C.eval(`!document.querySelector('[data-project-row][data-expanded]')`)), others);
-    const line = await C.eval(`(() => { const e = document.querySelector('[data-project-row="${ids.beta}"]'); return { dot: !!e.querySelector('[role=img]'), dotText: e.querySelector('[role=img]')?.getAttribute('aria-label'), title: e.querySelector('[role=img]')?.title, count: e.querySelector('[aria-label$="waiting on you"]')?.innerText }; })()`);
+    const line = await C.eval(`(() => { const e = document.querySelector('[data-project-row="${ids.beta}"]'); return { dot: !!e.querySelector('[role=img]'), dotText: e.querySelector('[role=img]')?.getAttribute('aria-label'), title: e.querySelector('[role=img]')?.title, count: e.querySelector('[aria-label$="need you"], [data-project-row="${ids.beta}"] [aria-label$="needs you"]')?.innerText }; })()`);
     check('a closed line has a status dot with hover text', line.dot && !!line.dotText && !!line.title, line);
 
     // 2. Needs you
     await T(C, `s.setState({ attention: [{ sessionId: '00000000-0000-4000-8000-000000000005', projectId: ${JSON.stringify(ids.beta)}, kind: 'permission', since: Date.now() - 600000, summary: 'Run npm publish?' }] }); return 1`);
     check('Needs you appears first, with the chat waiting in another project', await until('needs you', async () => (await sections(C))[0] === 'needs-you', 5000).catch(() => false) && await C.eval(`/Run npm publish/.test(document.querySelector('[data-sidebar-section=needs-you]').innerText)`));
-    check('the Other projects line counts it', (await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] [aria-label$="waiting on you"]')?.innerText`)) === '1');
+    check('the Other projects line counts it', (await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] [aria-label$="need you"], [data-project-row="${ids.beta}"] [aria-label$="needs you"]')?.innerText`)) === '1');
     await clickText(C, '[data-sidebar-section=needs-you] button', 'Run npm publish');
     check('a Needs you row opens that chat (its project comes to the front)', await until('open', () => T(C, `return s.getState().activeProjectId === ${JSON.stringify(ids.beta)}`), 8000).catch(() => false));
     await T(C, `s.setState({ attention: [] }); return 1`);

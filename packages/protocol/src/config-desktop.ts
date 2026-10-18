@@ -4,7 +4,7 @@
  * Browser-safe: no node built-ins.
  */
 
-import { ABOUT, COMPOSER, LAYOUT, RENDERER_DEV_PORT } from './config.js';
+import { ABOUT, COMPOSER, LAYOUT, NEEDS_YOU, RENDERER_DEV_PORT } from './config.js';
 
 // PRODUCT_NAME, APP_ID, DATA_DIR_NAME, ENV_DATA_DIR, HOST_BIND_ADDRESS, hostUrl() and the lockfile path
 // (idxPathsFromRoot) live in config.ts; only desktop-specific values are here.
@@ -86,8 +86,8 @@ export const DOCK_MENU = {
   labelMax: 40,
   debounceMs: 250,
   copy: {
-    waiting: (n: number) => `Waiting on you (${n})`,
-    allWaiting: 'All waiting…',
+    waiting: (n: number) => `${NEEDS_YOU.label} (${n})`,
+    allWaiting: NEEDS_YOU.dockAll,
     pinned: 'Pinned',
     recent: 'Recent',
     newChat: 'New Chat',

@@ -1,4 +1,4 @@
-import { DAY_MS, keysFor, LISTS } from '#config';
+import { DAY_MS, keysFor, LISTS, NEEDS_YOU } from '#config';
 import { ChevronRight, Pin, Plus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
@@ -99,7 +99,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
             <SandboxBadge project={project} />
             {project.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status shrink-0 text-sidebar-muted-foreground"><title>Pinned: stays in the order you set</title></Pin> : null}
             <span className="ml-auto flex min-w-13 shrink-0 items-center justify-end gap-1.5 text-xs tabular-nums text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
-              {summary.waiting > 0 ? <Badge tone="warning"><span aria-label={`${summary.waiting} waiting on you`} title={`${summary.waiting} waiting on you`}>{summary.waiting}</span></Badge> : null}
+              {summary.waiting > 0 ? <Badge tone="warning"><span aria-label={NEEDS_YOU.count(summary.waiting)} title={NEEDS_YOU.count(summary.waiting)}>{summary.waiting}</span></Badge> : null}
               {' '}<span title="Last activity">{formatAge(now - summary.lastAt)}</span>
             </span>
           </button>

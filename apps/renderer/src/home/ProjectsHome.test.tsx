@@ -34,7 +34,7 @@ describe('Projects home (ticket 66)', () => {
     expect(rows.map((r) => r.getAttribute('data-browser-project'))).toEqual(['p1', 'p2', 'p3']);
     expect(rows[0]).toHaveTextContent('Working');
     expect(rows[0]).toHaveTextContent('1 chat');
-    expect(rows[1]).toHaveTextContent('Waiting on you');
+    expect(rows[1]).toHaveTextContent('Needs you');
     expect(rows[1]).toHaveTextContent('2 chats');
     expect(rows[2]).toHaveTextContent('Idle');
     await user.click(within(rows[1]!).getByRole('button', { name: 'Open in new window: website' }));

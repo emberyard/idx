@@ -38,6 +38,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     improved: [
       'Share my setup for a Gemini account now copies your Gemini settings (without anything that could carry a sign-in) each time the account starts, so your MCP servers and preferences show up there. Instructions and extensions are still linked.',
       'Previous Chat and Next Chat follow the order you see in the sidebar: pinned first, then recent, in the order you set. A chat that needs you is no longer jumped to first (use Next Needs You for that).',
+      'One wording for chats that wait on you: Needs you, in the sidebar, the Dock menu and the project browser.',
     ],
     fixed: [
       'The What\'s new card no longer shows on a first install, only after an update.',

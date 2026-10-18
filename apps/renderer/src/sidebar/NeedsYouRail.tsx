@@ -1,4 +1,4 @@
-import { LIST_CAPS, LISTS, RENDERER, SIDEBAR_NAV } from '#config';
+import { LIST_CAPS, LISTS, NEEDS_YOU, RENDERER, SIDEBAR_NAV } from '#config';
 import { X } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import type { AttentionItem } from '../host/rpc';
@@ -80,10 +80,10 @@ function RailList({ items }: { items: AttentionItem[] }) {
         <h2 className="group-label flex-1 text-sidebar-muted-foreground">{SIDEBAR_NAV.copy.needsYou}</h2>
         <Badge tone="warning"><span aria-label={SIDEBAR_NAV.copy.needsYouRow(items.length)}>{items.length}</span></Badge>
       </div>
-      {list.filterable && list.expanded ? <ListFilter label="Filter waiting chats" value={list.query} onChange={list.setQuery} className="mx-1" /> : null}
+      {list.filterable && list.expanded ? <ListFilter label={NEEDS_YOU.filterChats} value={list.query} onChange={list.setQuery} className="mx-1" /> : null}
       {list.expanded ? (
         <div className="flex min-h-0 flex-col" style={{ maxHeight: RAIL_EXPANDED_MAX }}>
-          <VirtualList label="Waiting chats" items={list.shown} rowPx={LISTS.rowPx.compact} virtualizeOver={LIST_CAPS.railExpandedRows}
+          <VirtualList label={NEEDS_YOU.chats} items={list.shown} rowPx={LISTS.rowPx.compact} virtualizeOver={LIST_CAPS.railExpandedRows}
             getKey={(a) => `${a.sessionId}-${a.kind}`} renderRow={row} />
         </div>
       ) : (

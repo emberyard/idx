@@ -173,7 +173,7 @@ describe('ticket 112 All chats page (in the window, never a modal)', () => {
     expect(Number(list.getAttribute('data-rendered'))).toBeLessThan(100);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('searchbox', { name: 'Search chats' })).toHaveFocus();
-    await user.click(screen.getByRole('radio', { name: 'Waiting' }));
+    await user.click(screen.getByRole('radio', { name: 'Needs you' }));
     expect(list.getAttribute('data-total') ?? screen.getByRole('listbox', { name: 'Chats' }).getAttribute('data-total')).toBe('1');
     await user.click(screen.getByRole('radio', { name: 'All' }));
     const box = screen.getByRole('searchbox', { name: 'Search chats' });

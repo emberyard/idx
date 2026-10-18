@@ -49,7 +49,7 @@ describe('IDX-295 sidebar sections', () => {
     const row = document.querySelector('[data-project-row="p2"]')!;
     expect(row).not.toHaveAttribute('data-expanded');
     expect(within(row as HTMLElement).getByRole('img', { name: 'Needs you' })).toBeInTheDocument();
-    expect(within(row as HTMLElement).getByLabelText('1 waiting on you')).toBeInTheDocument();
+    expect(within(row as HTMLElement).getByLabelText('1 needs you')).toBeInTheDocument();
     expect(within(row as HTMLElement).queryByText('Hero copy')).toBeNull();
   });
 

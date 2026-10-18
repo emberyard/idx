@@ -1,4 +1,4 @@
-import { CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, OPEN_LINKS, REWIND } from '#config';
+import { CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, REWIND } from '#config';
 import { openLastTheOtherWay } from '../links/openLink';
 import { useClosingHelp, useStopChat } from '../chat/stopChat';
 import { useRewind } from '../rewind/rewindStore';
@@ -123,7 +123,7 @@ export function CommandPalette() {
       ...(active ? [sc('claude.terminal', 'New Claude chat in a terminal', () => void actions.newClaudeTerminal())] : []),
       sc('window.new', 'New window', () => void preload().newWindow()),
       sc('project.open', 'Add folder as project…', () => void actions.addFolder()),
-      sc('attention.next', 'Jump to the next chat waiting on you', () => actions.jumpToNextAttention()),
+      sc('attention.next', NEEDS_YOU.jumpToNext, () => actions.jumpToNextAttention()),
       sc('sidebar.toggle', 'Toggle sidebar', () => actions.toggleSidebar()),
       sc('panel.toggle', 'Toggle right panel', () => actions.togglePanel()),
       sc('panel.maximize', 'Maximize or restore the right panel', () => actions.toggleMaximizePanel()),

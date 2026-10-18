@@ -39,7 +39,7 @@ describe('Sidebar (ticket 66): project-first', () => {
   it('a project with chats waiting on you shows a count badge, collapsed', () => {
     renderWithIdx(<Sidebar />, { state: base });
     const row = screen.getByRole('button', { name: /^(Needs you|Working|Idle) ?website/ });
-    expect(within(row).getAllByLabelText('1 waiting on you')).toHaveLength(1); // the count badge (no second marker)
+    expect(within(row).getAllByLabelText('1 needs you')).toHaveLength(1); // the count badge (no second marker)
   });
 
   it('the chevron expands a project in place: chats newest first with dots, and + New chat in this project', async () => {

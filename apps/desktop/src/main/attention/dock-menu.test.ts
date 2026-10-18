@@ -21,22 +21,22 @@ describe('Dock menu (IDX-159)', () => {
       yantra: true,
     });
     expect(labels(rows)).toEqual([
-      'Waiting on you (2)', 'idx — chat 0', 'idx — chat 1', '—',
+      'Needs you (2)', 'idx — chat 0', 'idx — chat 1', '—',
       'Pinned', 'alpha', '—',
       'Recent', 'beta', '—',
       ...ACTIONS, 'Add Projects from Yantra…',
     ]);
-    expect(rows[0]).toEqual({ kind: 'heading', label: 'Waiting on you (2)' });
+    expect(rows[0]).toEqual({ kind: 'heading', label: 'Needs you (2)' });
     expect(rows[1]).toMatchObject({ kind: 'item', action: { type: 'session', projectId: 'p1', sessionId: 's0' } });
   });
 
-  it('caps waiting rows, counts all of them, and adds All waiting…', () => {
+  it('caps waiting rows, counts all of them, and adds All that need you…', () => {
     const rows = buildDockMenu({ waiting: wait(8), projects: [], yantra: false });
     const items = rows.slice(0, rows.findIndex((r) => r.kind === 'separator'));
-    expect(items[0]).toEqual({ kind: 'heading', label: 'Waiting on you (8)' });
+    expect(items[0]).toEqual({ kind: 'heading', label: 'Needs you (8)' });
     expect(items).toHaveLength(1 + DOCK_MENU.waitingMax + 1);
-    expect(items.at(-1)).toMatchObject({ label: 'All waiting…', action: { type: 'command', command: 'go-home' } });
-    expect(labels(buildDockMenu({ waiting: wait(DOCK_MENU.waitingMax), projects: [], yantra: false }))).not.toContain('All waiting…');
+    expect(items.at(-1)).toMatchObject({ label: 'All that need you…', action: { type: 'command', command: 'go-home' } });
+    expect(labels(buildDockMenu({ waiting: wait(DOCK_MENU.waitingMax), projects: [], yantra: false }))).not.toContain('All that need you…');
   });
 
   it('pinned follow their manual order; recent are newest first, never repeat a pinned one, capped', () => {
@@ -112,7 +112,7 @@ describe('DockMenuController (live, debounced)', () => {
     expect(apply).not.toHaveBeenCalled();
     vi.advanceTimersByTime(100);
     expect(apply).toHaveBeenCalledTimes(1);
-    expect(labels(c.last)).toEqual(['Waiting on you (1)', 'idx — chat 0', '—', 'Recent', 'alpha', '—', ...ACTIONS, 'Add Projects from Yantra…']);
+    expect(labels(c.last)).toEqual(['Needs you (1)', 'idx — chat 0', '—', 'Recent', 'alpha', '—', ...ACTIONS, 'Add Projects from Yantra…']);
     c.update({ waiting: [] });
     vi.advanceTimersByTime(100);
     expect(apply).toHaveBeenCalledTimes(2);
