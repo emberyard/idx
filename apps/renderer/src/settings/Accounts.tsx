@@ -336,8 +336,8 @@ function AddAccount({ onAdded, existing }: { onAdded(p: Profile): void; existing
   );
 }
 
-function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose, sameEmailAs }: {
-  account: Profile; status: AccountStatus | undefined; checking: boolean; onCheck(patient?: boolean): void; onChanged(): void; onDiagnose(): void; sameEmailAs?: string | undefined;
+function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose, sameEmailAs, sameNameAs }: {
+  account: Profile; status: AccountStatus | undefined; checking: boolean; onCheck(patient?: boolean): void; onChanged(): void; onDiagnose(): void; sameEmailAs?: string | undefined; sameNameAs?: string | undefined;
 }) {
   const client = useClient();
   const info = kindInfo(account);
@@ -428,6 +428,13 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
             </span>
           ) : null}
           <AccountFolder account={account} hideSameIdentity={Boolean(sameEmailAs)} />
+          {/* ticket 290: accounts from before the name guard can share a name; say so once, with the way out. */}
+          {sameNameAs && !renaming ? (
+            <span data-testid="account-duplicate-name" className="flex flex-wrap items-center gap-2 text-xs text-warning-foreground">
+              <span>{ACCOUNTS.copy.duplicateNameExisting(sameNameAs)}</span>
+              <Button size="xs" variant="outline" aria-label={`Rename ${account.label} (same name)`} onClick={() => setRenaming(true)}>Rename</Button>
+            </span>
+          ) : null}
           {sameEmailAs ? <span data-testid="account-same-email" className="text-xs text-muted-foreground">Same email as {sameEmailAs}. Each account keeps its own login, so this one still needs its own sign-in.</span> : null}
           {/* ticket 82: no usage bars for an account that is signed out or expired (they describe a login it no longer has). */}
           {status?.state === 'not-signed-in' || status?.state === 'expired' ? null : <UsageArea account={account} meter={<UsageMeter usage={usage} asOf className="mt-1 max-w-md" />} />}
@@ -610,7 +617,8 @@ export function Accounts() {
             const mail = details[a.id]?.email?.toLowerCase();
             const other = mail ? accounts.find((o) => o.id !== a.id && kindInfo(o).agent === kindInfo(a).agent && details[o.id]?.email?.toLowerCase() === mail) : undefined;
             return <AccountRow key={a.id} account={a} status={statuses[a.id]} checking={checking[a.id] === true} onCheck={(patient) => check(a.id, patient)} onChanged={refresh}
-              onDiagnose={() => setDiagnose({ id: a.id, label: a.label })} sameEmailAs={other?.label} />;
+              onDiagnose={() => setDiagnose({ id: a.id, label: a.label })} sameEmailAs={other?.label}
+              sameNameAs={accounts.find((o) => o.id !== a.id && o.label.trim().toLowerCase() === a.label.trim().toLowerCase())?.label} />;
           }} />
       ))}
       <RetiredFolders refreshKey={ids} />

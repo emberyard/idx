@@ -42,6 +42,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A running sub-agent shows a short line about what it is doing. Settings > General > Sub-agent progress lines turns it off (it costs a little).',
     ],
     improved: [
+      'Accounts made in older versions keep their folders and settings untouched. Two accounts that share a name are flagged with a Rename button.',
       'Share my setup now also shares your plugins (read from your own folder, read-only) and your MCP servers with a Claude account. MCP servers that hold a sign-in are left out and named.',
       'Pin an account as a project\'s default for new chats from the account menu. A pay-per-token account can never be pinned.',
       'A chat can move to another account of the same tool from the account button in the message box. A short note first says what changes: billing, features, limits and where the history lives. It only ever happens when you choose it.',
