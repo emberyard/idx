@@ -12,6 +12,8 @@ export interface ChangedFile { path: string; add: number; del: number }
 export interface ToolCall {
   id: string; name: string; input: unknown; output: string | null; isError: boolean;
   startedAt?: number | undefined; endedAt?: number | undefined;
+  /** ticket 271: pictures the tool returned, saved as files. */
+  images?: Array<{ path: string; mime: string }> | undefined;
 }
 export type WorkEntry = { kind: 'tool'; call: ToolCall } | { kind: 'thinking'; text: string } | { kind: 'note'; text: string };
 export type TaskPart = Extract<Part, { type: 'task' }>;
@@ -68,7 +70,7 @@ function workEntries(parts: readonly { part: Part; ts?: number }[], skip: (p: Pa
       entries.push({ kind: 'tool', call });
     } else if (part.type === 'tool_result') {
       const c = calls.get(part.id);
-      if (c) { c.output = stringify(part.output); c.isError = part.isError; if (ts !== undefined) c.endedAt = ts; }
+      if (c) { c.output = stringify(part.output); c.isError = part.isError; if (part.images !== undefined && part.images.length > 0) c.images = part.images; if (ts !== undefined) c.endedAt = ts; }
       if (ts !== undefined) lastResultAt = Math.max(lastResultAt, ts);
     } else if (part.type === 'thinking') {
       if (!part.text.trim()) continue;

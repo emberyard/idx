@@ -1,4 +1,4 @@
-import { ClaudeDriver, probeClaudeAccount, probeClaudeModels } from '@idx/adapter-claude';
+import { ClaudeDriver, probeClaudeAccount, probeClaudeModels, type SaveImage } from '@idx/adapter-claude';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { probeGeminiCatalog } from '@idx/adapter-gemini';
@@ -19,14 +19,14 @@ import { FAKE_DEV_COMMANDS, FAKE_DEV_MODELS, FakeDriver } from './sessions/fake-
 export function defaultDrivers(
   env: Readonly<Record<string, string | undefined>> = process.env,
   /** IDX-46: the resolved `claude` (ClaudeCliService.currentPath), read when each driver is created. */
-  opts: { claudeExecutable?: (() => string) | undefined; macAutomationAllowed?: (() => boolean) | undefined; agentProgressSummaries?: (() => boolean) | undefined } = {},
+  opts: { claudeExecutable?: (() => string) | undefined; macAutomationAllowed?: (() => boolean) | undefined; agentProgressSummaries?: (() => boolean) | undefined; saveImage?: SaveImage | undefined } = {},
 ): DriverRegistry {
   if (env[ENV_FAKE_DRIVER] === '1') {
     return { claude: (sessionId) => Object.assign(new FakeDriver(sessionId, { autoReply: true, permissionPrefix: FAKE_DRIVER_PERMISSION_PROMPT, holdPrefix: FAKE_DRIVER_HOLD_PROMPT, checkpoints: env[ENV_FAKE_CHECKPOINTS] === '1' }), { commands: FAKE_DEV_COMMANDS, models: FAKE_DEV_MODELS }) };
   }
   const cfg = claudeDriverConfig({ env });
   return {
-    claude: (sessionId) => new ClaudeDriver({ sessionId, ...cfg, claudeExecutable: opts.claudeExecutable?.() ?? cfg.claudeExecutable, baseEnv: { ...env }, macAutomationAllowed: opts.macAutomationAllowed, agentProgressSummaries: opts.agentProgressSummaries }),
+    claude: (sessionId) => new ClaudeDriver({ sessionId, ...cfg, claudeExecutable: opts.claudeExecutable?.() ?? cfg.claudeExecutable, baseEnv: { ...env }, macAutomationAllowed: opts.macAutomationAllowed, agentProgressSummaries: opts.agentProgressSummaries, saveImage: opts.saveImage }),
   };
 }
 

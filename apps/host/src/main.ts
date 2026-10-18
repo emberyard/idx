@@ -1,4 +1,4 @@
-import { ENV_DATA_DIR, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { COMPOSER, ENV_DATA_DIR, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { readClaudeDefaults } from './claude/user-settings.js';
 import { ShellEnvService } from './env/shell-env.js';
 import { setLoginEnvReady } from './env/login-shell.js';
@@ -11,6 +11,8 @@ import { hostObservability } from './observability.js';
 import { HOST_VERSION } from './version.js';
 import { idxPaths, idxPathsFromRoot } from '@idx/protocol/config';
 import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { historyImageSaver } from './sessions/history-images.js';
 
 // Switch test (13 Oct): never inherit a Claude Code session's identity (IDX started from inside one); every Claude this
 // host starts (chats, terminals, the model probe) gets a clean env and keeps its transcript.
@@ -38,7 +40,7 @@ setLoginEnvReady(shellEnv.refresh());
 // IDX-46: the Claude driver spawns whatever `claude` the host resolved; with the real driver every Claude launch
 // first checks that one exists (the fake driver needs none).
 const host = await startHost({
-  drivers: ({ claudeCli, settings }) => defaultDrivers(process.env, { claudeExecutable: () => claudeCli.currentPath(), macAutomationAllowed: () => settings.get().agentsControlMacApps === true, agentProgressSummaries: () => settings.get().agentProgressSummaries !== false }),
+  drivers: ({ claudeCli, settings, paths }) => defaultDrivers(process.env, { saveImage: historyImageSaver(join(paths.root, COMPOSER.imageStoreDir)), claudeExecutable: () => claudeCli.currentPath(), macAutomationAllowed: () => settings.get().agentsControlMacApps === true, agentProgressSummaries: () => settings.get().agentProgressSummaries !== false }),
   claudePreflight: process.env[ENV_FAKE_DRIVER] !== '1',
   // IDX-63: new chats start like a terminal `claude` (defaultMode, thinking summaries, Remote Control at startup).
   ...(process.env[ENV_FAKE_DRIVER] === '1' ? {} : { claudeDefaults: () => readClaudeDefaults(), checkTranscripts: true }),

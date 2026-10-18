@@ -57,6 +57,19 @@ describe('sessions', () => {
     // without a saver (older callers) nothing about text rows changes
     expect((await loadClaudeHistory('p1', 'idx-s1', { fns, now: () => 9 })).messages.map((m) => m.parts.length)).toEqual([1, 1]);
   });
+  it('ticket 271 a picture a tool returned (a Read of a PNG) becomes a file on the tool result, in history; without a saver it stays the text "[image]"', async () => {
+    const png = Buffer.from('\x89PNG\r\n\x1a\nDATA', 'latin1');
+    const rows = [
+      row('user', 'u1', { role: 'user', content: 'look' }),
+      row('assistant', 'a1', { id: 'msg_1', content: [{ type: 'tool_use', id: 't1', name: 'Read', input: { file_path: '/p/a.png' } }] }),
+      row('user', 'r1', { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: png.toString('base64') } }] }] }),
+    ];
+    const fns = { listSessions: vi.fn(), getSessionInfo: vi.fn(), getSessionMessages: vi.fn(async () => rows) } as unknown as SessionStoreFns;
+    const saveImage = vi.fn(async (bytes: Buffer, type: string) => `/data/screenshots/${bytes.length}.${type.split('/')[1]}`);
+    const h = await loadClaudeHistory('p1', 'idx-s1', { fns, now: () => 9, saveImage });
+    expect(h.messages.at(-1)!.parts).toEqual([{ type: 'tool_result', id: 't1', output: '[image]', isError: false, images: [{ path: `/data/screenshots/${png.length}.png`, mime: 'image/png' }] }]);
+    expect((await loadClaudeHistory('p1', 'idx-s1', { fns, now: () => 9 })).messages.at(-1)!.parts).toEqual([{ type: 'tool_result', id: 't1', output: '[image]', isError: false }]);
+  });
   it('IDX-270 history carries the sub-agent steps from the subagents folder, tagged with their Agent call; a chat with no Agent call reads none', async () => {
     const main = [
       row('user', 'u1', { role: 'user', content: 'go' }),

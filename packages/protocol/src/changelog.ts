@@ -58,6 +58,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Long command output, edits, the plan and the to-do list open in Details: search a long log, show only errors, copy or save it, see a change or the plan at full size.',
       'Files Claude writes, edits or sends can be previewed in Details: Markdown, images, SVG, PDF, HTML (scripts off), CSV as a table, JSON as a tree, notebooks, text and code, with Source and Changes tabs.',
       'Details has Back and Forward (Option plus the arrow keys) and a Follow agent switch, off by default, that shows the running sub-agent without moving your focus.',
+      'Pictures a tool returns (Claude reading a PNG, a screenshot) show under the step and open full size in Details; they come back after a restart.',
       'A running sub-agent shows a short line about what it is doing. Settings > General > Sub-agent progress lines turns it off (it costs a little).',
       'Terminal: find in scrollback, clickable file paths, a Scroll to bottom button, Clear Terminal, a right-click menu and Copy on select (off by default).',
       'Terminal scrollback setting: 5,000, 20,000 or 50,000 lines, with the memory it uses.',

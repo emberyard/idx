@@ -1,7 +1,7 @@
 import { classifyUserText } from '@idx/protocol/cli-markup';
 import { AGENT_ACTIVITY, INTERRUPT } from '@idx/protocol/config';
 import type { SessionMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { DriverMessage, Part } from '@idx/protocol/driver';
+import type { DriverMessage, Part, ToolImage } from '@idx/protocol/driver';
 import { blockToPart, isObj, toolResultBlocks, userText } from './mapper.js';
 import { realSessionFns, type SessionStoreFns } from './transport.js';
 
@@ -167,7 +167,13 @@ export async function loadClaudeHistory(
       const results = toolResultBlocks(msg.content);
       if (results.length > 0) {
         for (const r of results) {
-          messages.push({ id: `tool:${r.id}`, sessionId, role: 'tool', ts: now(), parts: [{ type: 'tool_result', id: r.id, output: r.output, isError: r.isError }] });
+          // ticket 271: pictures a tool returned live in the CLI's record as base64; they become files, like the ones the person sent.
+          const images: ToolImage[] = [];
+          for (const img of opts.saveImage ? r.images : []) {
+            const path = await opts.saveImage!(Buffer.from(img.data, 'base64'), img.mediaType).catch(() => null);
+            if (path) images.push({ path, mime: img.mediaType });
+          }
+          messages.push({ id: `tool:${r.id}`, sessionId, role: 'tool', ts: now(), parts: [{ type: 'tool_result', id: r.id, output: r.output, isError: r.isError, ...(images.length > 0 ? { images } : {}) }] });
         }
         continue;
       }

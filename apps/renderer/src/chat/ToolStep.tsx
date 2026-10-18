@@ -10,6 +10,7 @@ import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { Linkified } from '../links/Linkified';
 import { WebLink } from './ChatLinks';
 import { projectRelative } from './paths';
+import { fileUrl } from '../lib/fileUrl';
 import type { ToolCall } from './timeline';
 import { toolIcon } from './tools';
 import {
@@ -211,9 +212,11 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
       </div>
     );
   }
+  // ticket 271: when the pictures are shown as thumbnails, the "[image]" placeholder lines are not text worth showing.
+  const shownOutput = output !== null && call.images && call.images.length > 0 ? output.replace(/^\[image\]$/gm, '').trim() : output;
   const result = denied !== null
     ? <p data-denied className="text-xs text-error-foreground">{denied ? `You denied this: ${denied}` : 'You denied this.'}</p>
-    : output !== null && output.trim() !== '' ? <OutputBlock text={output} error={err} label={err ? 'Error' : 'Result'} chipFor={call} /> : null;
+    : shownOutput !== null && shownOutput.trim() !== '' ? <OutputBlock text={shownOutput} error={err} label={err ? 'Error' : 'Result'} chipFor={call} /> : null;
   if (name === 'Bash') {
     const description = str(input, 'description');
     const out = bashOutput(output);
@@ -226,7 +229,7 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
     );
   }
   if (EDIT_TOOLS.includes(name)) return <div className="flex flex-col gap-2"><EditDiff name={name} input={input} />{err ? result : null}</div>;
-  if (name === 'Read') return result ?? <p className="text-xs text-muted-foreground">{output === null ? 'Reading…' : 'Empty'}</p>;
+  if (name === 'Read') return result ?? (call.images && call.images.length > 0 ? null : <p className="text-xs text-muted-foreground">{output === null ? 'Reading…' : 'Empty'}</p>);
   if (name === 'WebSearch') {
     const links = searchLinks(output).slice(0, RENDERER.toolSearchLinksShown);
     return links.length > 0 && !err ? (
@@ -284,6 +287,29 @@ function OpenFile({ path }: { path: string }) {
 
 const FILE_TOOLS: readonly string[] = ['Read', ...EDIT_TOOLS];
 
+/**
+ * ticket 271: pictures a tool returned (a Read of a PNG, a screenshot), as thumbnails under the step even while it is closed; one opens in
+ * Details at full size (fit, zoom). The files live in the app's image folder, so they survive a restart and a changed original.
+ */
+export function ToolImages({ call, className = 'ml-6' }: { call: ToolCall; className?: string }) {
+  const rel = useRel();
+  const chat = useMaybeChat();
+  if (!call.images || call.images.length === 0) return null;
+  const what = str(call.input, 'file_path') ?? str(call.input, 'url') ?? call.name;
+  const picture = (path: string) => <img src={fileUrl(path)} alt={rel(what)} className="block max-h-sent-thumb max-w-sent-thumb rounded-lg border border-border bg-well object-contain transition-quick hover:border-muted-foreground/50" />;
+  return (
+    <ul data-tool-images aria-label="Pictures from this step" className={cn('mb-1 flex min-w-0 flex-wrap items-start gap-2 pt-0.5', className)}>
+      {call.images.map((img, i) => (
+        <li key={img.path} className="min-w-0">
+          {chat ? (
+            <OpenChip bare item={{ kind: 'file', id: img.path }} label={`${DETAILS.copy.openIn}: ${rel(what)}${call.images!.length > 1 ? ` (${i + 1} of ${call.images!.length})` : ''}`}>{picture(img.path)}</OpenChip>
+          ) : picture(img.path)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; now: number }) {
   const status = stepStatus(call, live);
   // ticket 222: a call that never ran is a quiet "Tool call failed, retried" row, closed until clicked.
@@ -324,6 +350,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
         {filePath ? <OpenFile path={filePath} /> : null}
         {detailsItem ? <OpenChip item={detailsItem} /> : null}
       </div>
+      <ToolImages call={call} />
       {open ? <div {...fold.panelProps} className="mb-2 ml-6 mt-0.5 min-w-0"><ToolDetail call={call} status={status} /></div> : null}
     </div>
   );

@@ -114,6 +114,12 @@ try {
   msg('chat-files', 'f1', 'user', [{ type: 'text', text: 'Write the release files.' }]);
   msg('chat-files', 'f2', 'assistant', [...Object.keys(FILES).map((rel, i) => tu(`f-w${i}`, 'Write', { file_path: join(proj.path, rel), content: FILES[rel].slice(0, 400) })), tu('f-send', 'SendUserFile', { files: ['pixel.png'], status: 'normal', display: 'render', caption: 'One pixel' })]);
   msg('chat-files', 'f3', 'tool', [...Object.keys(FILES).map((rel, i) => tr(`f-w${i}`, 'ok')), tr('f-send', '1 file delivered to user.\n  pixel.png → file_uuid: abc')]);
+  // Phase 6 (IDX-271): a Read of a PNG whose picture was saved as a file in IDX's image folder (what the driver does), so it must survive this relaunch.
+  mkdirSync(join(DIR, 'data', 'screenshots'), { recursive: true });
+  const SHOT = join(DIR, 'data', 'screenshots', 'tool-shot.png');
+  writeFileSync(SHOT, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'));
+  msg('chat-files', 'f3b', 'assistant', [tu('f-read', 'Read', { file_path: join(proj.path, 'pixel.png') })]);
+  msg('chat-files', 'f3c', 'tool', [{ type: 'tool_result', id: 'f-read', output: '[image]', isError: false, images: [{ path: SHOT, mime: 'image/png' }] }]);
   msg('chat-files', 'f4', 'assistant', [{ type: 'text', text: 'Files written.' }]);
   sess('chat-b', 'Second chat');
   msg('chat-b', 'b1', 'user', [{ type: 'text', text: 'hello' }]);
@@ -326,6 +332,13 @@ try {
   await previewOf(keys.indexOf('logs/run.log'));
   const lg = await M.eval(`document.querySelectorAll('[data-testid=output-lines] [data-line]').length`);
   check('9 a log is numbered text with search', lg === 60, lg);
+  // a picture a tool returned (a Read of a PNG): thumbnail under the step, loaded from the saved file after a relaunch; a click opens it in Details
+  await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
+  const th = await M.eval(`(() => { const i = document.querySelector('[data-tool-images] img'); return { found: !!i, w: i?.naturalWidth, complete: i?.complete, text: document.body.innerText.includes('[image]') }; })()`);
+  await mouseClick(`[data-tool-images] [data-detail-chip^="file:"]`);
+  await until('tool image view', () => M.eval(`!!document.querySelector('[data-testid=file-view][data-kind=image]')`));
+  const thv = await M.eval(`({ w: document.querySelector('[data-testid=image-stage] img')?.naturalWidth, zoom: !!document.querySelector('button[aria-label="Zoom in"]'), focus: document.activeElement?.closest?.('[data-tool-images]') !== null })`);
+  check('12 a Read of a PNG shows its picture under the step (from the saved file, after a relaunch), no "[image]" text; a click opens it at full size and focus stays', th.found && th.w === 1 && !th.text && thv.w === 1 && thv.zoom && thv.focus, { th, thv });
   // a picture Claude sent: Preview next to its thumbnail; the app's file scheme really serves it
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
   await mouseClick(`[data-sent-files] [data-detail-chip^="file:"]`);
