@@ -1,4 +1,5 @@
-import { AGENT_ACTIVITY, CHECKLIST, RENDERER } from '#config';
+import { AGENT_ACTIVITY, CHECKLIST, DETAILS, RENDERER } from '#config';
+import { OpenChip } from '../details/OpenChip';
 import { LimitReached } from '../accounts/LimitReached';
 import { Bot, PanelRight, ChevronsRight, Circle, CircleCheck, CircleDashed, CircleDot, CircleSlash, Eye, ListChecks, FileText, Gauge, Layers, type LucideIcon, Minimize2, Square, SquareTerminal, X } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -190,6 +191,8 @@ export function ChecklistChip({ sessionId }: { sessionId: string }) {
         <span>{`${CHECKLIST.title} ${count}`}</span>
       </button>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label="Checklist of this chat">
+        {/* ticket 272: the same list at full size, live, in Details. */}
+        <div className="flex justify-end px-2 pt-1"><OpenChip chat={sessionId} item={{ kind: 'todos', id: DETAILS.todosLatestId }} onToggle={() => setOpen(false)} /></div>
         <ul className="max-h-tray-list-max overflow-y-auto">
           {list.items.slice(0, CHECKLIST.popoverMax).map((i) => <ChecklistItemRow key={i.id} text={i.text} activeText={i.activeText} status={i.status} blocked={i.blockedBy.some((b) => list.items.find((x) => x.id === b && x.status !== 'completed') !== undefined)} />)}
         </ul>

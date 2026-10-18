@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { RailBody } from '../app/ApprovalsRail';
 import type { Message, Part } from '../host/rpc';
@@ -70,6 +70,13 @@ describe('ticket 243: the chip and the rail', () => {
     await user.click(chip);
     const list = screen.getByRole('dialog', { name: 'Checklist of this chat' });
     expect(within(list).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Read (Done)', 'Fixing it (Working on it)']);
+  });
+  it('ticket 272: the list opens at full size, live, in Details (and the small list closes)', async () => {
+    const { user, store } = renderWithIdx(<ChecklistChip sessionId="s1" />, { state: state(m) });
+    await user.click(screen.getByTestId('checklist-chip'));
+    await user.click(within(screen.getByRole('dialog', { name: 'Checklist of this chat' })).getByRole('button', { name: 'Open in Details' }));
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'details' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Checklist of this chat' })).toBeNull());
   });
   it('no chip until the agent makes a list', () => {
     renderWithIdx(<ChecklistChip sessionId="s1" />, { state: state([]) });
