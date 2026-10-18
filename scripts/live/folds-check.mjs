@@ -157,10 +157,12 @@ try {
   // 6. long code blocks in an answer fold to a preview (ticket 253)
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }))`);
   await sleep(400);
+  await click('^Back to chats$'); // section 3 left Settings open
+  await sleep(600);
   const chat = await host.call('session.create', { projectId: proj.id, kind: 'claude' });
   await host.call('session.send', { id: chat.id, input: { text: 'LONGCODE 80' } });
   await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row=${JSON.stringify(chat.id)}]')`), 10000);
-  await M.eval(`document.querySelector('[data-chat-row=${JSON.stringify(chat.id)}]').click()`);
+  await M.eval(`document.querySelector('[data-chat-row=${JSON.stringify(chat.id)}] button').click()`);
   const codeLines = () => M.eval(`document.querySelectorAll('[data-testid=code-block] .line').length`);
   await until('long block', () => M.eval(`!!document.querySelector('[data-testid=code-block] [data-code-fold]')`), 15000).catch(() => null);
   check('6 code: a long block shows only its first lines (12) while folded', (await until('preview', async () => ((await codeLines()) === 12 ? 12 : null), 6000).catch(() => null)) === 12, await codeLines());
@@ -173,7 +175,7 @@ try {
   check('6 code: the footer now says Show fewer lines', (await foot())?.text === 'Show fewer lines');
   await M.eval('location.reload()');
   await until('reloaded 6', () => M.eval(`!!document.querySelector('[data-placement], [data-home], [role=tablist][aria-label=Panel]')`), 30000);
-  await until('chat after reload', async () => { await M.eval(`document.querySelector('[data-chat-row=${JSON.stringify(chat.id)}]')?.click()`); return M.eval(`!!document.querySelector('[data-testid=code-block]')`); }, 20000).catch(() => null);
+  await until('chat after reload', async () => { await M.eval(`document.querySelector('[data-chat-row=${JSON.stringify(chat.id)}] button')?.click()`); return M.eval(`!!document.querySelector('[data-testid=code-block]')`); }, 20000).catch(() => null);
   check('6 code: what you opened stays open after a reload (remembered with the chat)', (await until('still open', async () => ((await codeLines()) === 80 ? 80 : null), 8000).catch(() => null)) === 80, await codeLines());
   await M.shot(join(OUT, 'code-fold.png'));
   host.close();
