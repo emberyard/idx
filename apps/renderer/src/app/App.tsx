@@ -44,7 +44,7 @@ import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { useReconnectNotice } from './useReconnectNotice';
 import { productName } from '../lib/productName';
 import { LinkBridge, LinkChooser } from '../links/LinkChooser';
-import { setHoveredTerminalLink, openTerminalLink, TerminalLinkMenu } from '../links/TerminalLinks';
+import { setHoveredTerminalLink, openTerminalLink, TerminalLinkMenu, TerminalFileLinkHost, terminalFileLinks } from '../links/TerminalLinks';
 import { DevTestHook } from './DevTestHook';
 import { runShortcut, shortcutForKey, shortcutForMenuCommand, type ShortcutId } from '../keys/shortcuts';
 import { useDisplaySize } from '../display/useDisplaySize';
@@ -272,6 +272,7 @@ function Wired({ client, store: injectedStore, queued }: { client: HostClient; s
     openLink: openTerminalLink,
     onLinkHover: setHoveredTerminalLink,
     scrollback: () => usePrefs.getState().terminalScrollback,
+    fileLinks: terminalFileLinks,
   }));
   const [store] = useState(() => injectedStore ?? createIdxStore(preload().windowId, {
     windowKind: preload().windowKind ?? 'project',
@@ -282,6 +283,7 @@ function Wired({ client, store: injectedStore, queued }: { client: HostClient; s
       <TerminalRegistryProvider registry={terminals}>
         <DevTestHook />
         <TerminalCopyKeys />
+        <TerminalFileLinkHost />
         <div data-testid="app-root" className="h-full">
           {store.getState().windowKind === 'view' ? <ViewRoot /> : <Root queued={queued} />}
         </div>

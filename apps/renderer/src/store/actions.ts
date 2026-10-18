@@ -232,7 +232,8 @@ export interface Actions {
   /** ticket 151: a web page (or a local file:// page) in a new tab of the project's Browser panel, in front. */
   openUrlInPanel(projectId: string, url: string): void;
   /** ticket 152: a project file (path relative to the project) in the Files panel's viewer, in front. */
-  openFileInPanel(projectId: string, path: string): void;
+  /** ticket 317: `line` (1-based) scrolls the preview to that line. */
+  openFileInPanel(projectId: string, path: string, line?: number): void;
   togglePanel(): void;
   closePanel(): void;
   /** Maximize / restore the right panel; a closed panel opens maximized. */
@@ -1576,8 +1577,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       preload().browser.newTab(projectId, url);
       set({ rightPanel: { open: true, tab: 'browser' } });
     },
-    openFileInPanel: (projectId, path) => set((st) => ({
-      rightPanel: { open: true, tab: 'files' }, fileTarget: { projectId, path, nonce: (st.fileTarget?.nonce ?? 0) + 1 },
+    openFileInPanel: (projectId, path, line) => set((st) => ({
+      rightPanel: { open: true, tab: 'files' }, fileTarget: { projectId, path, nonce: (st.fileTarget?.nonce ?? 0) + 1, ...(line !== undefined ? { line } : {}) },
     })),
     togglePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: !s.rightPanel.open }, ...(s.rightPanel.open ? { panelMaximized: false } : {}) })),
     closePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false })),

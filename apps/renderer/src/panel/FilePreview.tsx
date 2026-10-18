@@ -20,7 +20,8 @@ export function previewKind(path: string): PreviewKind {
 const LANG: Record<string, string> = { js: 'javascript', mjs: 'javascript', cjs: 'javascript', ts: 'typescript', tsx: 'tsx', jsx: 'jsx', json: 'json', css: 'css', html: 'html', py: 'python', sh: 'bash', yml: 'yaml', yaml: 'yaml', toml: 'toml', rs: 'rust', go: 'go', swift: 'swift', sql: 'sql' };
 export const langFor = (path: string): string | undefined => LANG[path.split('.').pop()?.toLowerCase() ?? ''];
 
-export function FilePreview({ root, path }: { root: string; path: string }) {
+/** `line` (ticket 317): scroll to and mark that line of a code file; `lineNonce` re-runs it when the same line is asked for again. */
+export function FilePreview({ root, path, line, lineNonce }: { root: string; path: string; line?: number | undefined; lineNonce?: number | undefined }) {
   const client = useClient();
   const editor = useEditor();
   const kind = previewKind(path);
@@ -44,7 +45,7 @@ export function FilePreview({ root, path }: { root: string; path: string }) {
       ) : text.data?.kind === 'text' ? (
         kind === 'markdown'
           ? <div className="overflow-y-auto p-4"><Markdown text={text.data.text} /></div>
-          : <div className="overflow-auto px-2"><CodeBlock code={text.data.text} lang={langFor(path)} lineNumbers /></div>
+          : <div className="overflow-auto px-2"><CodeBlock code={text.data.text} lang={langFor(path)} lineNumbers {...(line !== undefined ? { targetLine: line, targetNonce: lineNonce } : {})} /></div>
       ) : null}
     </AsyncBoundary>
   );
