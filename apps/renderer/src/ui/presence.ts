@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
  * or when the stylesheet is absent (tests).
  */
 export function exitMs(): number {
-  if (typeof window === 'undefined') return 0;
+  if (typeof window === 'undefined' || typeof document === 'undefined') return 0; // a timer firing after the window is gone
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return 0;
   const v = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--idx-motion-exit'));
   return Number.isFinite(v) && v > 0 ? v : 0;

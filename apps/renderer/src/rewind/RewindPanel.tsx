@@ -117,7 +117,9 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
   const p = plan.data;
   const options = p ? optionsOf(p) : [];
   const mode: RewindMode | null = picked !== undefined ? picked : options.some((o) => o.mode === 'conversation' && o.reason === null) ? 'conversation' : null;
-  useEffect(() => {
+  // A layout effect: the choice is focused in the same commit that shows it (a passive effect ran a tick later, so a key press
+  // or a test could land between the first paint and the focus).
+  useLayoutEffect(() => {
     if (p && !p.terminalFallback) (group.current?.querySelector<HTMLElement>('[aria-checked="true"]:not([disabled])') ?? group.current?.querySelector<HTMLElement>('[role="radio"]:not([disabled])'))?.focus({ preventScroll: true });
   }, [p, mode === null]);
   const confirm = async () => {
