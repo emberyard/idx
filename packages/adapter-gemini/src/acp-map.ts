@@ -10,6 +10,9 @@ const CLAUDE_NAME: Record<string, string> = {
   write_file: 'Write', replace: 'Edit', edit: 'Edit', run_shell_command: 'Bash', read_file: 'Read',
   read_many_files: 'Read', grep: 'Grep', search_file_content: 'Grep', glob: 'Glob', list_directory: 'LS',
   web_fetch: 'WebFetch', google_web_search: 'WebSearch',
+  // ticket 269 (Details panel): a Gemini sub-agent (0.64 calls the `invoke_agent` tool) is an Agent step, and `exit_plan_mode` is the plan
+  // step, so the same chip and Details view as Claude's open for them. What ACP sends for them is only a title and a final status.
+  invoke_agent: 'Agent', exit_plan_mode: 'ExitPlanMode',
 }
 
 export function geminiToolName(toolCallId: string): string {
@@ -19,8 +22,23 @@ export function geminiToolName(toolCallId: string): string {
 
 const diffOf = (c: AcpToolCallContent[] | undefined) => c?.find((x): x is Extract<AcpToolCallContent, { type: 'diff' }> => x.type === 'diff')
 
-/** `{ name, input }` for a tool_use part: Claude's names where the tool matches, else the gemini tool name. */
-export function presentTool(t: AcpToolCall): { name: string; input: Record<string, unknown> } {
+/** The plan a Gemini plan-mode turn wrote: its last Markdown file, preferring one under a `plans` folder. */
+export function planFileText(written: ReadonlyMap<string, string>): string | undefined {
+  let any: string | undefined
+  let inPlans: string | undefined
+  for (const [path, text] of written) {
+    if (!/\.md$/i.test(path)) continue
+    any = text
+    if (/(^|\/)plans?\//i.test(path)) inPlans = text
+  }
+  return inPlans ?? any
+}
+
+/**
+ * `{ name, input }` for a tool_use part: Claude's names where the tool matches, else the gemini tool name. `plan` is the text of the plan
+ * file Gemini wrote earlier in the turn (ACP carries only the file's name, never its text, in the exit_plan_mode call).
+ */
+export function presentTool(t: AcpToolCall, plan?: string): { name: string; input: Record<string, unknown> } {
   const raw = geminiToolName(t.toolCallId)
   const name = CLAUDE_NAME[raw] ?? raw
   const diff = diffOf(t.content)
@@ -34,6 +52,14 @@ export function presentTool(t: AcpToolCall): { name: string; input: Record<strin
   if (name === 'Grep' || name === 'Glob') input.pattern = title
   if (name === 'WebFetch') input.url = title
   if (name === 'WebSearch') input.query = title
+  if (name === 'ExitPlanMode' && plan !== undefined) input.plan = plan
+  if (name === 'Agent') {
+    // The sub-agent's own name when the title carries a known one; the title is what the chip shows as its description.
+    const agent = GEMINI_CLI.subagentNames.find((n) => title.toLowerCase().includes(n))
+    if (agent !== undefined) input.subagent_type = agent
+    input.description = title
+    input.prompt = ''
+  }
   if (t.kind !== undefined) input.kind = t.kind
   if (t.rawInput !== undefined) input.raw = t.rawInput
   return { name, input }

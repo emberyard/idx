@@ -172,6 +172,31 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
     expect(t.r.errors).toEqual([])
   })
 
+  it('ticket 269: a plan-mode turn that writes the plan file and then exits plan mode shows the plan text on the ExitPlanMode step; a sub-agent call is an Agent step', async () => {
+    const A = (dir: 'in' | 'out', msg: Record<string, unknown>): FixtureLine => ({ proc: 'A', dir, msg: { jsonrpc: '2.0', ...msg } })
+    const upd = (update: Record<string, unknown>) => A('in', { method: 'session/update', params: { sessionId: SID, update } })
+    const lines: FixtureLine[] = [
+      { ...FIXTURE[0]! }, { ...FIXTURE[1]! }, A('out', { id: 2, method: 'session/new' }), { ...FIXTURE[3]! },
+      A('out', { id: 3, method: 'session/prompt' }),
+      upd({ sessionUpdate: 'tool_call', toolCallId: 'invoke_agent__invoke_agent_1_0', status: 'in_progress', title: 'codebase_investigator', kind: 'think' }),
+      upd({ sessionUpdate: 'tool_call_update', toolCallId: 'invoke_agent__invoke_agent_1_0', status: 'completed', content: [] }),
+      upd({ sessionUpdate: 'tool_call', toolCallId: 'write_file__write_file_2_0', status: 'pending', title: 'Writing to plans/feature.md', kind: 'edit', content: [{ type: 'diff', path: '/h/.gemini/tmp/p/plans/feature.md', oldText: '', newText: '# Plan\n1. one\n2. two' }] }),
+      upd({ sessionUpdate: 'tool_call_update', toolCallId: 'write_file__write_file_2_0', status: 'completed', content: [{ type: 'diff', path: '/h/.gemini/tmp/p/plans/feature.md', oldText: '', newText: '# Plan\n1. one\n2. two' }] }),
+      upd({ sessionUpdate: 'tool_call', toolCallId: 'exit_plan_mode__exit_plan_mode_3_0', status: 'in_progress', title: 'Exit Plan Mode', kind: 'switch_mode' }),
+      upd({ sessionUpdate: 'tool_call_update', toolCallId: 'exit_plan_mode__exit_plan_mode_3_0', status: 'completed', content: [] }),
+      A('in', { id: 3, result: { stopReason: 'end_turn' } }),
+    ]
+    const t = rig(lines, ['A'])
+    await t.driver.start({ cwd: CWD, mode: 'ask', profileEnv: {} })
+    await t.driver.send({ text: 'plan it' })
+    await until(() => last(t.statuses) === 'done', 'turn end')
+    const uses = [...t.messages.values()].flatMap((m) => m.parts.flatMap((p) => (p.type === 'tool_use' ? [p] : [])))
+    expect(uses.find((u) => u.name === 'Agent')?.input).toMatchObject({ subagent_type: 'codebase_investigator' })
+    expect(uses.find((u) => u.name === 'ExitPlanMode')?.input).toMatchObject({ plan: '# Plan\n1. one\n2. two' })
+    expect(t.r.errors).toEqual([])
+    await t.driver.stop()
+  })
+
   it('IDX-93: a reply that ends with "?" finishes as done, not waiting on you', async () => {
     const A = (dir: 'in' | 'out', msg: Record<string, unknown>): FixtureLine => ({ proc: 'A', dir, msg: { jsonrpc: '2.0', ...msg } })
     const chunk = (text: string) => A('in', { method: 'session/update', params: { sessionId: SID, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } })
