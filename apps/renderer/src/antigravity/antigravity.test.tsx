@@ -30,7 +30,7 @@ describe('ticket 275: Antigravity is a first-class agent in the account picker',
     await user.click(trigger);
     const menu = screen.getByRole('menu');
     for (const head of ['Claude', 'Gemini CLI', 'Antigravity (Google)']) expect(within(menu).getByText(head)).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitemcheckbox', { name: /Pro one/ })).toHaveTextContent(ANTIGRAVITY.copy.explain);
+    expect(within(menu).getByRole('menuitemcheckbox', { name: /^Pro one/ })).toHaveTextContent(ANTIGRAVITY.copy.explain);
   });
 });
 

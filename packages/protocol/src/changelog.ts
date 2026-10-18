@@ -38,6 +38,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Gemini chats use the same chips and Details: a sub-agent step, the plan it wrote, changed files and its checklist. Only what Gemini sends is shown.',
     ],
     improved: [
+      'Pin an account as a project\'s default for new chats from the account menu. A pay-per-token account can never be pinned.',
+      'A chat can move to another account of the same tool from the account button in the message box. A short note first says what changes: billing, features, limits and where the history lives. It only ever happens when you choose it.',
       'Share my setup for a Gemini account now copies your Gemini settings (without anything that could carry a sign-in) each time the account starts, so your MCP servers and preferences show up there. Instructions and extensions are still linked.',
       'Previous Chat and Next Chat follow the order you see in the sidebar: pinned first, then recent, in the order you set. A chat that needs you is no longer jumped to first (use Next Needs You for that).',
       'One wording for chats that wait on you: Needs you, in the sidebar, the Dock menu and the project browser.',

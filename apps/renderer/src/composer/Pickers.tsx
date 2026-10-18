@@ -5,7 +5,9 @@ import type { PermissionMode, Profile } from '../host/rpc';
 import { AccountIcon, MeteredConfirm } from '../accounts/parts';
 import { autoLabel, planOf, useAccountMeta } from '../accounts/meta';
 import { glanceEntries } from '../accounts/info';
-import { consentedIn, isMetered, kindInfo } from '../store/profiles';
+import { consentedIn, isMetered, kindInfo, setProjectDefaultAccount } from '../store/profiles';
+import { useSwitchFlow } from '../accounts/SwitchAccount';
+import { switchTargets } from '../accounts/limit';
 import { cn } from '../lib/cn';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { bypassConfirmed, confirmBypass, resolveMode } from '../store/modes';
@@ -199,17 +201,37 @@ export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
     actions.setDraftProfile(p.id);
   };
   const entries: MenuEntry[] = [];
-  for (const provider of ['claude', 'gemini', 'antigravity'] as const) {
-    const list = profiles.filter((p) => kindInfo(p).agent === provider);
-    if (list.length === 0) continue;
-    if (entries.length > 0) entries.push({ kind: 'separator', id: `sep-${provider}` });
-    entries.push({ kind: 'label', id: `head-${provider}`, label: AGENT_CHOICE_LABEL[provider] });
-    for (const p of list) {
-      entries.push({
-        kind: 'item', id: p.id, label: p.label, checked: p.id === profileId,
-        description: `${metaDetails[p.id] ? autoLabel(p, metaDetails[p.id]) : kindInfo(p).label}${isMetered(p) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}${provider === 'antigravity' ? ` · ${ANTIGRAVITY.copy.explain}` : ''}`,
-        onSelect: () => choose(p),
-      });
+  const defaultHere = usePrefs((s) => (projectId ? s.defaultAccountByProject[projectId] : undefined));
+  const flow = useSwitchFlow(chatId);
+  const canSwitch = locked && switchTargets(profiles, current).length > 0;
+  if (locked) {
+    // ticket 288: a started chat can move to another account of the same CLI, after a warning. Always by hand.
+    entries.push({ kind: 'label', id: 'switch-head', label: CAPABILITY_COPY.switch.heading });
+    for (const p of switchTargets(profiles, current)) {
+      entries.push({ kind: 'item', id: p.id, label: p.label, description: `${metaDetails[p.id] ? autoLabel(p, metaDetails[p.id]) : kindInfo(p).label}${isMetered(p) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}`, onSelect: () => flow.ask(p) });
+    }
+  } else {
+    for (const provider of ['claude', 'gemini', 'antigravity'] as const) {
+      const list = profiles.filter((p) => kindInfo(p).agent === provider);
+      if (list.length === 0) continue;
+      if (entries.length > 0) entries.push({ kind: 'separator', id: `sep-${provider}` });
+      entries.push({ kind: 'label', id: `head-${provider}`, label: AGENT_CHOICE_LABEL[provider] });
+      for (const p of list) {
+        entries.push({
+          kind: 'item', id: p.id, label: p.label, checked: p.id === profileId,
+          description: `${metaDetails[p.id] ? autoLabel(p, metaDetails[p.id]) : kindInfo(p).label}${isMetered(p) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}${defaultHere === p.id ? ' · Default here' : ''}${provider === 'antigravity' ? ` · ${ANTIGRAVITY.copy.explain}` : ''}`,
+          onSelect: () => choose(p),
+        });
+      }
+    }
+    // ticket 288: pin the chosen account as this project's default for new chats (never a pay-per-token one).
+    if (projectId && current) {
+      entries.push({ kind: 'separator', id: 'default-sep' });
+      const isDefault = defaultHere === current.id;
+      entries.push(isMetered(current)
+        ? { kind: 'item', id: 'project-default', label: CAPABILITY_COPY.projectDefault.meteredNo, disabled: true, onSelect: () => undefined }
+        : { kind: 'item', id: 'project-default', label: isDefault ? CAPABILITY_COPY.projectDefault.isDefault(current.label) : CAPABILITY_COPY.projectDefault.make(current.label), description: CAPABILITY_COPY.projectDefault.hint, checked: isDefault,
+            onSelect: () => setProjectDefaultAccount(projectId, isDefault ? null : current.id) });
     }
   }
   const metered = current ? isMetered(current) : false;
@@ -218,20 +240,21 @@ export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
   const metaUsage = useAccountMeta((s) => s.usage);
   const glance = current ? glanceEntries({ accounts: profiles, details: metaDetails, usage: metaUsage, defaultId: null, now: Date.now(), metered: isMetered }).find((e) => e.id === current.id) : undefined;
   const glanceBits = glance ? [glance.billing !== CAPABILITY_COPY.billing.varies ? glance.billing : undefined, glance.headroom !== ACCOUNTS.info.glance.notReported ? glance.headroom : undefined, glance.sharesWith ? ACCOUNTS.info.glance.sharesWith(glance.sharesWith) : undefined].filter(Boolean) : [];
-  const title = `Account: ${label}${glanceBits.length ? ` · ${glanceBits.join(' · ')}` : ''}${agyNote}${metered ? ` (${ACCOUNTS.copy.meteredBadge.toLowerCase()})` : ''}${locked ? ' (fixed for this chat: a conversation stays on the account it started with; start a new chat to use another)' : ''}`;
+  const title = `Account: ${label}${glanceBits.length ? ` · ${glanceBits.join(' · ')}` : ''}${agyNote}${metered ? ` (${ACCOUNTS.copy.meteredBadge.toLowerCase()})` : ''}${locked ? (canSwitch ? ' (this chat stays on this account unless you move it: open the menu to pick another, and you will see what changes first)' : ' (fixed for this chat: it has no other account of the same kind to move to. Add one in Settings, or start a new chat)') : ''}`;
   return (
     <>
       <DropdownMenu label="Account" side="top" entries={entries}
         trigger={(p) => (
-          <Button {...p} disabled={locked} title={title}
+          <Button {...p} disabled={locked && !canSwitch} title={title}
             aria-label={`Account: ${label}`} variant="ghost" data-picker="profile" data-metered={metered || undefined} data-locked={locked || undefined}
             className={cn(chipFor('profile'), metered && 'text-warning-foreground [&_svg]:text-warning-foreground')}>
             {/* ticket 94: fixed once the chat exists (no chevron, not clickable) but still named: an icon alone says nothing
                 (Gemini's is a generic sparkle). Only a compact slab drops the label, like the model chip. */}
             {current ? <AccountIcon account={current} className={cn(metered && 'text-warning-foreground')} /> : <UserRound />}
-            {compact ? null : <ChipLabel>{label}</ChipLabel>}{locked ? null : <ChevronDown />}
+            {compact ? null : <ChipLabel>{label}</ChipLabel>}{locked && !canSwitch ? null : <ChevronDown />}
           </Button>
         )} />
+      {flow.dialogs}
       <MeteredConfirm account={confirming} open={confirming !== null} onCancel={() => setConfirming(null)}
         onConfirm={() => {
           const p = confirming;

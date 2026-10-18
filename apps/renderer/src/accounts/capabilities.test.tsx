@@ -45,6 +45,20 @@ describe('IDX-278 per-chat switch warning lines', () => {
   });
 });
 
+describe('IDX-288 the switch warning also says limits differ and where the history lives', () => {
+  it('names both accounts for the limits line; history stays shared for IDX-made and default folders', () => {
+    const lines = switchLines(acct('claude-subscription', 'Main'), acct('claude-subscription', 'Work'));
+    expect(lines).toContain("Limits differ: from now on this chat counts against Work's limits, not Main's.");
+    expect(lines).toContain(CAPABILITY_COPY.switch.history);
+  });
+  it('a folder the person brought keeps its own history: the warning says the other account may not continue it', () => {
+    const adopted = { ...acct('claude-subscription', 'Brought'), folderOrigin: 'adopted' as const };
+    const lines = switchLines(acct('claude-subscription', 'Main'), adopted);
+    expect(lines).not.toContain(CAPABILITY_COPY.switch.history);
+    expect(lines.join(' ')).toMatch(/Main and Brought do not share, so Brought may not be able to continue this conversation/);
+  });
+});
+
 describe('IDX-278 the account row adapts (fake accounts per kind)', () => {
   const kinds: AccountKindId[] = ['claude-subscription', 'claude-api-key', 'claude-bedrock', 'claude-vertex', 'claude-custom', 'gemini-api-key', 'gemini-google'];
   it.each(kinds)('%s: fold lists the five features with the right state; usage area follows the style', async (kind) => {

@@ -39,14 +39,16 @@ export function useAccountCapabilities(accountId: string | undefined): { caps: A
  * The four lines of the per-chat switch warning (design 6): billing change, features that go away, where the history lives, and
  * that the first reply may be slower. Pure so it is tested per pair of kinds.
  */
-export function switchLines(from: Pick<Profile, 'kind' | 'provider' | 'label'>, to: Pick<Profile, 'kind' | 'provider' | 'label'>): string[] {
+export function switchLines(from: Pick<Profile, 'kind' | 'provider' | 'label' | 'folderOrigin'>, to: Pick<Profile, 'kind' | 'provider' | 'label' | 'folderOrigin'>): string[] {
   const a = capabilitiesOf(from);
   const b = capabilitiesOf(to);
   const S = CAPABILITY_COPY.switch;
   const gone = CAPABILITY_IDS.filter((id) => a.capabilities[id].state === 'yes' && b.capabilities[id].state === 'no').map((id) => CAPABILITY_LABELS[id].label);
   const lines: string[] = [];
   if (a.billing !== b.billing) lines.push(S.billing(CAPABILITY_COPY.billing[a.billing], CAPABILITY_COPY.billing[b.billing]));
-  lines.push(gone.length ? S.features(gone.join(', ')) : S.noFeatures, S.history, S.slower);
+  lines.push(gone.length ? S.features(gone.join(', ')) : S.noFeatures, S.limits(from.label, to.label));
+  // History is shared between the default setup and every folder the app made; a folder the person brought (adopted) keeps its own.
+  lines.push(from.folderOrigin === 'adopted' || to.folderOrigin === 'adopted' ? S.historyAdopted(from.label, to.label) : S.history, S.slower);
   return lines;
 }
 

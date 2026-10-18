@@ -93,7 +93,7 @@ describe('the pickers show the preselected choice as checked', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: /Plan only/ })).toHaveAttribute('aria-checked', 'true');
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Account: Work' }));
-    expect(screen.getByRole('menuitemcheckbox', { name: /Work/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: /^Work/ })).toHaveAttribute('aria-checked', 'true');
   });
 });
 
