@@ -16,7 +16,7 @@ Current release line: v0.1.26 (15 Oct 2026, signed, notarized, auto-updating); v
 - Chat-first over your own Claude Code and Gemini CLI, with a terminal tab always one click away; Antigravity (`agy`) as a terminal.
 - Per-project windows, multi-pane chat columns with an approvals rail, a sidebar split into this project and other projects ("Needs you" first).
 - Folds with Collapse all / Expand all and a Detail level (Summary, Normal, Everything), also in the Files tree, Diff and Settings lists (v0.1.27); Rewind to a prompt; Send now; Stop chat; Esc asks before stopping a turn.
-- Sub-agents as a calm chip that opens in a fifth right-panel tab, Details (first slice, v0.1.27; the later phases are open).
+- A fifth right-panel tab, Details, opens what is bulky in the thread, one calm chip each: sub-agents (with an optional model-written progress line), long command output (search, errors only, copy, save), changes, the plan, the to-do list, files Claude wrote or sent (Markdown, images, SVG, PDF, HTML in a sandbox, CSV, JSON, notebooks, text, code) and pictures a tool returned. Back and forward, pinned tabs, an optional Follow agent. Claude and Gemini (Gemini shows only what ACP sends). Nothing opens by itself and a click never moves focus.
 - Accounts with their own folders, "Share my setup", sign-in inside the account row; no automatic account rotation.
 - Display size, readability and wide-window layouts (4K first, small windows too); open links either way; image attach.
 - Terminals (all agents, v0.1.27): copy menu and session as Markdown, find in the scrollback, scrollback size setting, clickable file paths, scroll to bottom, Clear, copy on select, right-click menu, own text size keys. A reached plan limit is a calm strip with a manual Switch account (never automatic).
@@ -169,7 +169,7 @@ data, Keychain or screen). Run `pnpm build` first, then any of them, each as `pn
 | `live:stopchat` | Stop chat and the Esc stop question |
 | `live:sidebar` | sidebar navigation: this project vs others, Needs you, collapse, move keys |
 | `live:folds` | folds on Files, Diff and Settings lists: one primitive, tree keys, Expand all / Collapse all |
-| `live:details` | the Details panel: sub-agent chip, keys, widths 720 to 3840, drawer below 1100 px |
+| `live:details` | the Details panel: sub-agent chip and progress line, output viewer, change / plan / to-do, file previews on real files, back / forward / Follow, a Gemini chat, a tool-returned picture after a relaunch, keys, widths 720 to 3840, drawer below 1100 px |
 | `live:openmode` | "Same as last time" opening mode, remembered per project |
 | `live:attach` | image attach from anywhere; unreadable files; Retry |
 | `live:rewind` | Rewind to a prompt, dry-run list, Restore code only |
