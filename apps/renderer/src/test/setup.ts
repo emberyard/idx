@@ -4,6 +4,7 @@ import { afterEach, beforeEach } from 'vitest';
 import { installPreloadMock } from './preloadMock';
 import { resetRestoreMemoryForTests } from '../store/restoreMemory';
 import { resetFoldMemoryForTests } from '../store/foldMemory';
+import { resetDetailsMemoryForTests } from '../details/detailsMemory';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { useInstalledEditors } from '../lib/editor';
 import { useClaudeDefaults } from '../store/claudeDefaults';
@@ -25,6 +26,7 @@ beforeEach(() => {
   localStorage.clear();
   resetRestoreMemoryForTests();
   resetFoldMemoryForTests();
+  resetDetailsMemoryForTests();
   installPreloadMock();
 });
 afterEach(() => {

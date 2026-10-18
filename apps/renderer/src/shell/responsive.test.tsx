@@ -98,20 +98,20 @@ describe('composer: pickers go icon-only on a compact slab', () => {
 });
 
 describe('right panel: tab labels collapse to icons on a narrow panel', () => {
-  const views = { files: <div>files</div>, browser: <div>browser</div>, diff: <div>diff</div>, terminal: <div>terminal</div> };
+  const views = { files: <div>files</div>, browser: <div>browser</div>, diff: <div>diff</div>, terminal: <div>terminal</div>, details: <div>details</div> };
   const state = { ...ready, rightPanel: { open: true, tab: 'files' as const } };
   it(`below ${LAYOUT.panelTabLabelsMinWidth}px: the selected tab keeps its label, the others are icons named by aria-label and title`, () => {
     renderWithIdx(<RightPanel views={views} />, { state });
     ro.resizeAll(LAYOUT.panelTabLabelsMinWidth - 1);
     const mixed = within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab');
-    expect(mixed.map((t) => t.getAttribute('aria-label'))).toEqual([null, 'Browser', 'Diff', 'Terminal']);
+    expect(mixed.map((t) => t.getAttribute('aria-label'))).toEqual([null, 'Browser', 'Diff', 'Terminal', 'Details']);
     expect(mixed[0]).toHaveTextContent('Files');
   });
   it(`below ${LAYOUT.panelActiveLabelMinWidth}px: icon-only tabs named by aria-label and title`, () => {
     renderWithIdx(<RightPanel views={views} />, { state });
     ro.resizeAll(LAYOUT.panelActiveLabelMinWidth - 1);
     const tabs = within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab');
-    expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual(['Files', 'Browser', 'Diff', 'Terminal']);
+    expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual(['Files', 'Browser', 'Diff', 'Terminal', 'Details']);
     for (const t of tabs) { expect(t).toHaveTextContent(''); expect(t).toHaveAttribute('title'); }
   });
   it('roomy panel: text labels', () => {

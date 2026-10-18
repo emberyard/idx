@@ -319,7 +319,7 @@ try {
   const normal = await level('normal');
   check('8 detail level: Normal starts with the block closed', normal.heads.length > 0 && nOpen(normal) === 0, normal.heads);
   const every = await level('everything');
-  check('8 detail level: Everything opens the block, thinking and every step', every.heads.length >= 8 && every.heads.every((h) => h.open) && every.failedText, every.heads);
+  check('8 detail level: Everything opens the block, thinking and every step (a sub-agent is a chip since IDX-258, not a fold)', every.heads.length >= 7 && every.heads.every((h) => h.open) && every.failedText, every.heads);
   await dpr2(2560, 1440, 'detail-everything-2560x1440@2x.png');
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`); await sleep(500);
   const summary = await level('summary');

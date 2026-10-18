@@ -1,6 +1,6 @@
 import { AGENT_ACTIVITY, CHECKLIST, RENDERER } from '#config';
 import { LimitReached } from '../accounts/LimitReached';
-import { Bot, ChevronsRight, Circle, CircleCheck, CircleDashed, CircleDot, CircleSlash, Eye, ListChecks, FileText, Gauge, Layers, type LucideIcon, Minimize2, Square, SquareTerminal, X } from 'lucide-react';
+import { Bot, PanelRight, ChevronsRight, Circle, CircleCheck, CircleDashed, CircleDot, CircleSlash, Eye, ListChecks, FileText, Gauge, Layers, type LucideIcon, Minimize2, Square, SquareTerminal, X } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
 import { cn } from '../lib/cn';
@@ -9,6 +9,7 @@ import { useReadingWidth } from '../lib/readingWidth';
 import { formatDuration, formatTokens } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
+import { useDetails } from '../details/useDetails';
 import { EMPTY_MESSAGES } from '../store/store';
 import { Button, IconButton, Portal, StatusGlyph, useFloating } from '../ui';
 import { resetLabel, taskElapsed, taskState } from './AgentActivity';
@@ -62,8 +63,9 @@ export function outputFileOf(task: TaskPart, messages: readonly Message[]): stri
   return null;
 }
 
-function TaskRow({ task, sessionId, messages, now, nested = false }: { task: TaskPart; sessionId: string; messages: readonly Message[]; now: number; nested?: boolean }) {
+function TaskRow({ task, sessionId, messages, now, nested = false, onOpened }: { task: TaskPart; sessionId: string; messages: readonly Message[]; now: number; nested?: boolean; onOpened?: () => void }) {
   const actions = useActions();
+  const details = useDetails(sessionId);
   const editor = useEditor();
   const state = taskState(task, task.status === 'running');
   const Icon = taskIcon(task);
@@ -86,6 +88,10 @@ function TaskRow({ task, sessionId, messages, now, nested = false }: { task: Tas
         {task.summary && task.status !== 'running' && task.taskType !== 'local_agent' && !task.summary.includes(task.description) ? <span className="truncate text-xs text-muted-foreground" title={task.summary}>{task.summary}</span> : null}
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
+        {/* ticket 258 (absorbs 200): a sub-agent's row opens the same Details view the chat's chip opens. */}
+        {task.taskType === 'local_agent' && task.toolUseId ? (
+          <IconButton label={`Open ${task.description || taskKind(task)} in Details`} size="xs" variant="ghost-muted" onClick={() => { details.open({ kind: 'agent', id: task.toolUseId! }); onOpened?.(); }}><PanelRight /></IconButton>
+        ) : null}
         {file ? (
           <IconButton label={`Open output in ${editor.label}`} size="xs" variant="ghost-muted" onClick={() => editor.open(file)}><FileText /></IconButton>
         ) : null}
@@ -137,9 +143,9 @@ export function RunningTray({ sessionId }: { sessionId: string }) {
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label="Tasks of this chat">
         <div className="max-h-tray-list-max overflow-y-auto">
           {running.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-subtle-foreground">Running</p> : null}
-          <ul>{nestUnder(running).map(({ task: t, nested }) => <TaskRow key={t.taskId} task={t} nested={nested} sessionId={sessionId} messages={messages} now={now} />)}</ul>
+          <ul>{nestUnder(running).map(({ task: t, nested }) => <TaskRow key={t.taskId} task={t} nested={nested} sessionId={sessionId} messages={messages} now={now} onOpened={() => setOpen(false)} />)}</ul>
           {finished.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-subtle-foreground">Finished</p> : null}
-          <ul>{finished.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} />)}</ul>
+          <ul>{finished.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} onOpened={() => setOpen(false)} />)}</ul>
         </div>
       </Popover>
     </>

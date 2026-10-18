@@ -792,10 +792,10 @@ export const LAYOUT = {
   /**
    * IDX-18: a right-panel header narrower than this stops showing every tab's label; IDX-218: first only the selected tab
    * keeps its label, and under `panelActiveLabelMinWidth` all tabs are icon-only (name on hover and to screen readers).
-   * Measured: four labels plus the pop-out, maximize and close buttons need about 470px at the default text size.
+   * Measured: four labels plus the pop-out, maximize and close buttons need about 470px at the default text size; IDX-257 adds a fifth tab (Details), so 560.
    */
-  panelTabLabelsMinWidth: 480,
-  panelActiveLabelMinWidth: 340,
+  panelTabLabelsMinWidth: 560,
+  panelActiveLabelMinWidth: 380,
   /**
    * IDX-218: the chat header drops the "Continue on phone" label as it narrows, so the title and the chat menu never get
    * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
@@ -1960,11 +1960,11 @@ export const GEMINI_STATUS_MARKERS = {
  * Where a key works. `app` keys are global (native menu + window keydown); the rest only work inside
  * that surface and are listed in Settings ▸ Shortcuts for discoverability.
  */
-export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette' | 'find' | 'browser' | 'link' | 'terminal';
+export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette' | 'find' | 'browser' | 'link' | 'terminal' | 'details';
 /** Settings ▸ Shortcuts group headings, in display order. */
 export const SHORTCUT_SCOPE_LABELS: Readonly<Record<ShortcutScope, string>> = {
   app: 'Everywhere', composer: 'Composer', permission: 'Permission cards', palette: 'In the ⌘K palette', find: 'In the find bar',
-  browser: 'In the Browser panel', link: 'On a link', terminal: 'In a terminal',
+  browser: 'In the Browser panel', link: 'On a link', terminal: 'In a terminal', details: 'On a Details chip and in the Details panel',
 };
 /** Native menu the key's item lives in. */
 export type ShortcutMenu = 'app' | 'file' | 'edit' | 'view' | 'chat' | 'go' | 'help';
@@ -2197,6 +2197,13 @@ export const SHORTCUTS = [
   // IDX-294: a focused link (Tab to it). Enter opens it the way Settings > General > Open links in says; ⌘↵ the other way.
   { id: 'link.open', keys: ['enter'], label: 'Open the link the way Settings says', scope: 'link' },
   { id: 'link.otherWay', keys: ['mod+enter'], label: 'Open the link the other way (built-in browser or your browser)', scope: 'link' },
+  // IDX-259 Details panel (design: Confluence "Detail panel (inspector) design" 4.3). Bare keys, so they never fight a chord: a chip answers
+  // to ↵ / O only while it has focus; the panel answers to the rest only while focus is inside it and not in a text field.
+  { id: 'details.open', keys: ['enter', 'o'], label: 'Open the item a chip stands for in Details (chip focused)', scope: 'details' },
+  { id: 'details.next', keys: [']'], label: 'Next item in Details', scope: 'details' },
+  { id: 'details.prev', keys: ['['], label: 'Previous item in Details', scope: 'details' },
+  { id: 'details.closeItem', keys: ['w'], label: 'Close the item in Details', scope: 'details' },
+  { id: 'details.dismiss', keys: ['esc'], label: 'Close Details and go back to the chip (Esc again goes to the message box)', scope: 'details' },
 ] as const satisfies readonly ShortcutInfo[];
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
@@ -2241,6 +2248,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'browser.reload': G('browser', true), 'browser.hardReload': G('browser', true), 'browser.devtools': G('browser', true), 'browser.device': G('browser'),
   'browser.address': G('browser', true), 'browser.back': G('browser', true), 'browser.forward': G('browser', true),
   'link.open': G('chat'), 'link.otherWay': G('chat'), 'terminal.find': G('terminal', true),
+  'details.open': G('chat'), 'details.next': G('files'), 'details.prev': G('files'), 'details.closeItem': G('files'), 'details.dismiss': G('files'),
 };
 /** Rows of the guide in display order for one group (the table's own order inside a group). */
 export function shortcutsInGuideGroup(group: ShortcutGuideGroup): readonly (typeof SHORTCUTS)[number][] {
@@ -4082,6 +4090,55 @@ export const FOLDS = {
   /** Where Expand all / Collapse all shows: a Diff turn with at least this many files; a Settings list with at least this many rows. */
   diffMinFiles: 2,
   settingsMinRows: 4,
+} as const;
+
+/**
+ * IDX-257/258/259 Details panel (the inspector; design: Confluence "Detail panel (inspector) design"). Bulky or live things the agent does
+ * (first slice: sub-agent runs) are one calm chip in the thread; Open shows the whole item in a fifth right-panel tab. An item is a
+ * REFERENCE (kind + the id the folds already use: the Agent call's tool_use id) resolved against the stored transcript, never a copy.
+ * What is open and pinned is remembered per chat (local storage, like folds) and nothing ever opens by itself.
+ */
+export const DETAILS = {
+  /** Local-storage key prefix: `idx.details.<chat id>` holds `{ v: { pinned, preview, active }, at }`. */
+  keyPrefix: 'idx.details.',
+  saveDebounceMs: 400,
+  /** Most pinned items per chat (the oldest pin is dropped first). */
+  maxPinned: 12,
+  /** The Details panel never docks narrower than this (px, after Display size zoom). */
+  panelMinWidth: 420,
+  /** From this window width (CSS px) Details sits beside the chat; below it is a drawer over the chat with a scrim. */
+  sideBySideMinWindow: 1100,
+  /** A stored reference id longer than this is not read back (storage is untrusted). */
+  itemIdMaxChars: 200,
+  /** Animation frames a keyboard open waits for the Details header to mount before giving up on moving focus. */
+  focusRetries: 12,
+  /** A one-line result on a chip: characters kept. */
+  resultLineMaxChars: 200,
+  copy: {
+    tab: 'Details',
+    empty: 'Nothing open',
+    emptyHint: 'Open a sub-agent from its chip in the chat. Nothing here opens by itself.',
+    gone: 'This item is no longer available',
+    goneHint: 'It is not in the part of this chat that is loaded. Scroll up in the chat to load earlier messages.',
+    open: 'Open',
+    pinTab: 'Keep this tab',
+    unpinTab: 'Unpin',
+    closeItem: 'Close item',
+    closePanel: 'Close Details',
+    previousItem: 'Previous sub-agent',
+    nextItem: 'Next sub-agent',
+    /** The panel header over a sub-agent: its place among the chat's sub-agents (the run's own name is in the view below). */
+    agentTitle: (index: number, total: number) => (total > 1 && index >= 0 ? `Sub-agent ${index + 1} of ${total}` : 'Sub-agent'),
+    prompt: 'Prompt',
+    steps: 'Steps',
+    result: 'Result',
+    noSteps: 'No steps recorded.',
+    starting: 'Starting…',
+    copyResult: 'Copy result',
+    copied: 'Copied',
+    stop: 'Stop',
+    drawerScrim: 'Close Details',
+  },
 } as const;
 
 export const DETAIL_LEVEL_IDS = ['summary', 'normal', 'everything'] as const;

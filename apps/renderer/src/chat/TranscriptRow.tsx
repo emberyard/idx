@@ -6,7 +6,8 @@ import { useActions, useIdx } from '../store/context';
 import { Button, IconButton, Tooltip } from '../ui';
 import { useRewind } from '../rewind/rewindStore';
 import { useNow } from '../lib/useNow';
-import { NoticeRow, SubagentCard } from './AgentActivity';
+import { NoticeRow } from './AgentActivity';
+import { SubagentCard } from '../details/AgentChip';
 import { AnswerActions } from './AnswerActions';
 import { BubbleAttachments } from './BubbleAttachments';
 import { FilesChangedCard } from './FilesChangedCard';
@@ -110,9 +111,10 @@ function SyncedDivider({ item, sessionId }: { item: Extract<TimelineItem, { kind
 /** ticket 227: "Rewind to here" beside a prompt, shown on hover or keyboard focus; it sits left of the bubble, never over its text. */
 function RewindButton({ sessionId, promptId }: { sessionId: string; promptId: string }) {
   return (
-    <Tooltip label={REWIND.copy.tooltip}>
+    // ticket 326: the Tooltip's own wrapper is what is placed beside the bubble (absolute), so the tooltip anchors to the button, not to a zero-size span.
+    <Tooltip label={REWIND.copy.tooltip} className="absolute right-full top-1/2 mr-1 -translate-y-1/2">
       <IconButton label={REWIND.copy.menuItem} size="sm" variant="ghost-muted" data-testid="rewind-here"
-        className="absolute right-full top-1/2 mr-1 -translate-y-1/2 opacity-0 transition-quick group-hover/user:opacity-100 focus-visible:opacity-100"
+        className="opacity-0 transition-quick group-hover/user:opacity-100 focus-visible:opacity-100"
         onClick={() => useRewind.getState().open(sessionId, promptId)}>
         <Rewind aria-hidden className="size-icon-sm" />
       </IconButton>
