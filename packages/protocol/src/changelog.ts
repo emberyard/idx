@@ -24,6 +24,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // NEXT, not yet released: add lines here as changes merge. The release step sets the date and, if needed, the headlines.
+    version: '0.1.28', date: '2026-10-19',
+    headlines: ['Small fixes and tidy-ups.'],
+    fixed: [
+      'The What\'s new card no longer shows on a first install, only after an update.',
+    ],
+  },
+  {
     // Date: the day this version ships; the release step sets it.
     version: '0.1.27', date: '2026-10-19',
     headlines: ['New chats start the way you left them: view, permission mode, model and effort.', 'A Details panel for sub-agents, many Terminal upgrades, and a What\'s new card after every update.'],

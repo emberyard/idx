@@ -13,12 +13,12 @@ const writeSeen = (v: string): void => {
   try { localStorage.setItem(KEY, v); } catch { /* shown again next time */ }
 };
 /**
- * What to tell the person at launch: the running version's entry, once, when it is a version they have not been
- * told about (an install from before this existed has told nothing, so it hears about the version it just updated to).
- * Nothing on the same version again, or when the version has no entry.
+ * What to tell the person at launch: the running version's entry, once, after an UPDATE: an older version was recorded and
+ * this is a different one. Nothing on a first install (no version recorded yet: nothing has changed for them), nothing on the
+ * same version again, nothing when the version has no entry.
  */
 export function whatsNewToShow(version: string, seen: string | null): ChangelogEntry | null {
-  if (seen === version) return null;
+  if (seen === null || seen === version) return null;
   return changelogEntry(version) ?? null;
 }
 
@@ -48,7 +48,7 @@ export function WhatsNewCard() {
 /** Settings > About, scrolled to the What's new list. */
 export function openWhatsNew(openSettings: (section: 'about') => void): void {
   openSettings('about');
-  window.setTimeout(() => document.querySelector('[data-testid=whats-new]')?.scrollIntoView({ block: 'start' }), WHATS_NEW.scrollDelayMs);
+  window.setTimeout(() => typeof document !== 'undefined' && document.querySelector('[data-testid=whats-new]')?.scrollIntoView({ block: 'start' }), WHATS_NEW.scrollDelayMs);
 }
 
 /** One version: its date, headlines and New / Improved / Fixed lines. */
