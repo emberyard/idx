@@ -15,6 +15,8 @@ const rows: AccountSharing['rows'] = [
   { id: 'agents', label: 'Agents', state: 'broken', source: '/h/.claude/agents', target: '/d/agents' },
   { id: 'rules', label: 'Rules', state: 'missing', source: '/h/.claude/rules', target: '/d/rules' },
   { id: 'settings', label: 'Settings', state: 'copy-clean', source: '/h/.claude/settings.json', target: '/d/settings.json' },
+  { id: 'plugins', label: 'Plugins', state: 'linked', source: '/h/.claude/plugins', target: '/d/accounts/work/claude', detail: C.pluginsOn },
+  { id: 'mcp', label: 'MCP servers', state: 'refreshed', source: '/h/.claude.json', target: '/d/idx-mcp.json', detail: `${C.mcpOn} ${C.mcpLeft('withEnv')}` },
 ];
 
 function setup(mode: AccountSharing['mode'] = 'share', accounts = [makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' }), work]) {
@@ -54,6 +56,17 @@ describe('ticket 279 Shares with your setup', () => {
     expect(item('rules')).toHaveTextContent(C.states.missing!);
     expect(item('settings')).toHaveTextContent(C.stateHint['copy-clean']!);
     expect(item('agents')).toHaveTextContent(C.states.broken ?? 'broken');
+  });
+
+  it('IDX-287 plugins and MCP servers show as rows: plugins read from your folder, MCP rebuilt at each start with what was left out', async () => {
+    const { user } = setup();
+    const box = await openIt(user);
+    const item = (id: string) => within(box).getByText(rows.find((r) => r.id === id)!.label).closest('[data-share-item]') as HTMLElement;
+    expect(item('plugins')).toHaveTextContent(C.states.linked!);
+    expect(item('plugins')).toHaveTextContent('read-only');
+    expect(item('mcp')).toHaveTextContent(C.states.refreshed!);
+    expect(item('mcp')).toHaveTextContent('Left out because they hold a sign-in (env or headers): withEnv.');
+    expect(item('mcp').querySelector('button')).toBeNull(); // nothing to re-link: it is rebuilt by the app
   });
 
   it('picking Start clean asks the host and the label follows; Choose shows a checkbox per item and sends the picks', async () => {

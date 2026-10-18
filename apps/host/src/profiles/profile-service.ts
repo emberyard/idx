@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, ACCOUNT_KINDS, ANTIGRAVITY, GOOGLE_ROUTES, SECRETS, type AccountKindId } from '@idx/protocol/config';
 import type { AccountConfig, FolderValidation, Profile, Provider, RetiredFolder } from '@idx/protocol/schemas';
-import { type ShareMode } from '../accounts/share-setup.js';
+import { pluginSeed, type ShareMode } from '../accounts/share-setup.js';
 import { deleteFolderFiles, folderInUse, folderNames, folderSize, plainAbsolute, relation, samePlace, unsafeToDelete } from '../accounts/account-folders.js';
 import { accountFolder, buildAccountEnv, geminiAuthTypeFor, meteredAccount, missingConfig, type LaunchEnv } from '../accounts/account-env.js';
 import type { HostDeps } from '../context.js';
@@ -140,6 +140,15 @@ export class ProfileService {
       id: r.id, kind, config: plainConfig, dataRoot: this.deps.paths.root,
       extraEnv: Object.fromEntries(Object.entries(env).map(([k, v]) => [k, open(v)])),
     });
+    // IDX-287: plugins and MCP servers of the user's own setup, by reference (Claude, Share my setup only).
+    const folder = this.folder(id);
+    const share = ACCOUNTS.share.kinds.includes(kind) && ACCOUNT_KIND_INFO[kind].provider === 'claude' && folder !== undefined ? this.sharing(id) : undefined;
+    if (share && folder) {
+      const seed = await pluginSeed({ sourceRoot: this.defaultClaudeDir(), mode: share.mode, selected: share.selected });
+      if (seed.path !== undefined && !(ACCOUNTS.share.plugins.seedEnv in launch.env)) launch.env[ACCOUNTS.share.plugins.seedEnv] = seed.path;
+      const mcp = join(folder, ACCOUNTS.share.mcp.file);
+      if ((share.mode === 'share' || (share.mode === 'selected' && share.selected.includes(ACCOUNTS.share.mcp.id))) && existsSync(mcp)) launch.mcpConfig = mcp;
+    }
     return launch;
   }
 
@@ -476,6 +485,13 @@ export class ProfileService {
   defaultClaudeDir(): string {
     const home = this.opts.home ?? homedir();
     return (this.opts.env ?? process.env)[ACCOUNTS.env.claudeConfigDir]?.trim() || join(home, ACCOUNTS.claudeDefaultConfigRelative);
+  }
+
+  /** The file that holds the user's own MCP servers: `.claude.json` beside a custom config folder, else in the home folder (docs: user scope). */
+  defaultClaudeJson(): string {
+    const home = this.opts.home ?? homedir();
+    const custom = (this.opts.env ?? process.env)[ACCOUNTS.env.claudeConfigDir]?.trim();
+    return custom ? join(custom, ACCOUNTS.share.mcp.sourceFile) : join(home, ACCOUNTS.share.mcp.sourceFile);
   }
 
   /** The folders the built-in accounts use: Claude's config folder, and Gemini's `.gemini` inside its home. */

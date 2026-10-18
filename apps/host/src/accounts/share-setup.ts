@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises';
 import { lstat, mkdir, readFile, readlink, realpath, rename, symlink, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { ACCOUNTS, DATA_PERMISSIONS } from '@idx/protocol/config';
@@ -306,4 +307,58 @@ export async function applyGeminiSettings(i: GeminiSettingsInput): Promise<Setti
   const m2 = await readMarker(i.folder);
   await writeMarker(i.folder, m2.copied, { copied: g.shared, ...(authType !== undefined ? { authType } : {}) });
   return settingsRow(i, g, Object.keys(own), true);
+}
+
+// ---- IDX-287 plugins and MCP servers by reference (Claude) ----
+
+const wantedItem = (i: { mode: ShareMode; selected?: readonly string[] | undefined }, id: string): boolean => i.mode === 'share' || (i.mode === 'selected' && (i.selected ?? []).includes(id));
+
+/** Plugins: the user's own `plugins/` folder as a read-only seed. `path` is what `CLAUDE_CODE_PLUGIN_SEED_DIR` is set to. */
+export async function pluginSeed(i: { sourceRoot: string; mode: ShareMode; selected?: readonly string[] | undefined }): Promise<{ path?: string; row: SettingsRow }> {
+  const P = S.plugins;
+  const source = join(i.sourceRoot, P.rel);
+  const row = { id: P.id, label: P.label, source };
+  if (!wantedItem(i, P.id)) return { row: { ...row, state: 'not-shared' } };
+  const isDir = await stat(source).then((x) => x.isDirectory(), () => false);
+  if (!isDir) return { row: { ...row, state: 'missing', detail: S.copy.pluginsMissing } };
+  return { path: source, row: { ...row, state: 'linked', detail: `${S.copy.pluginsOn} ${S.copy.pluginsUnconfirmed}` } };
+}
+
+/** The `mcpServers` of the user's `.claude.json` without any server that holds env or headers (or any key-like name), by server name. */
+export function shareableMcp(text: string): { ok: boolean; servers: Json; left: string[] } {
+  let json: unknown;
+  try { json = JSON.parse(text); } catch { return { ok: false, servers: {}, left: [] }; }
+  const all = isObj(json) && isObj(json.mcpServers) ? json.mcpServers : {};
+  const servers: Json = {};
+  const left: string[] = [];
+  for (const [name, def] of Object.entries(all)) {
+    if (S.riskyKeys.includes(name) || S.riskyKeyPattern.test(name) || scanSettings(JSON.stringify(def)).risky.length > 0) left.push(name);
+    else servers[name] = def;
+  }
+  return { ok: isObj(json), servers, left };
+}
+
+export interface McpShareInput { folder: string; claudeJson: string; mode: ShareMode; selected?: readonly string[] | undefined }
+
+/** Writes (or removes) the account's `idx-mcp.json` for its mode; idempotent, only that one file in the account's own folder. */
+export async function applyMcp(i: McpShareInput, write = true): Promise<{ path?: string; row: SettingsRow }> {
+  const M = S.mcp;
+  const file = join(i.folder, M.file);
+  const row = { id: M.id, label: M.label, source: i.claudeJson };
+  if (!wantedItem(i, M.id)) {
+    if (write) await unlink(file).catch(() => undefined); // our own file only
+    return { row: { ...row, state: 'not-shared' } };
+  }
+  const src = await readText(i.claudeJson);
+  const sh = src === undefined ? undefined : shareableMcp(src);
+  if (!sh?.ok || Object.keys(sh.servers).length === 0) {
+    if (write) await unlink(file).catch(() => undefined);
+    return { row: { ...row, state: sh?.ok && sh.left.length > 0 ? 'refreshed' : 'missing', detail: sh?.ok && sh.left.length > 0 ? S.copy.mcpLeft(sh.left.slice(0, 5).join(', ')) : S.copy.mcpNone } };
+  }
+  const text = `${JSON.stringify({ mcpServers: sh.servers }, null, 2)}\n`;
+  if (write && (await readText(file)) !== text) {
+    await mkdir(i.folder, { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+    await writeFile(file, text, { mode: DATA_PERMISSIONS.fileMode });
+  }
+  return { path: file, row: { ...row, state: 'refreshed', detail: `${S.copy.mcpOn}${sh.left.length > 0 ? ` ${S.copy.mcpLeft(sh.left.slice(0, 5).join(', '))}` : ''}` } };
 }

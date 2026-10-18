@@ -17,6 +17,8 @@ export interface LaunchDeps {
   accountLogin?: ((accountId: string, logout?: boolean) => Promise<{ file: string; args: readonly string[]; assign: Record<string, string>; unset: readonly string[]; cwd?: string | undefined }>) | undefined
   /** IDX-116: the hooks settings file for `claude --settings` (null/absent = claude runs without IDX hooks). */
   claudeSettings?: (() => string | null) | undefined
+  /** IDX-287: the shared MCP servers file of an account (Share my setup), for `claude --mcp-config`. */
+  claudeMcpConfig?: ((profileId: string | undefined) => Promise<string | undefined>) | undefined
 }
 
 /**
@@ -38,6 +40,8 @@ export function accountLoginLine(l: { file: string; args: readonly string[]; ass
   return buildExecLine('/usr/bin/env', [...l.unset.flatMap((k) => ['-u', k]), ...Object.entries(l.assign).map(([k, v]) => `${k}=${v}`), l.file, ...l.args])
 }
 
+const mcp = (path: string | undefined): { mcpConfig?: string } => (path === undefined ? {} : { mcpConfig: path })
+
 export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps, terminalId: string | undefined = p.terminalId): Promise<LaunchPlan> {
   const launch = p.launch ?? { type: 'shell' as const }
   const settingsPath = deps.claudeSettings?.() ?? undefined
@@ -47,7 +51,7 @@ export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps, termin
     case 'claude':
       return {
         cwd: p.cwd, profileId: p.profileId,
-        launchLine: buildClaudeLaunchCommand({ resumeId: launch.resumeId, remoteControl: launch.remoteControl, settingsPath }),
+        launchLine: buildClaudeLaunchCommand({ resumeId: launch.resumeId, remoteControl: launch.remoteControl, settingsPath, ...mcp(await deps.claudeMcpConfig?.(p.profileId)) }),
         captureClaude: launch.resumeId === undefined,
       }
     case 'claude-handoff': {
@@ -65,7 +69,7 @@ export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps, termin
       return {
         cwd: t.cwd, profileId: t.profileId ?? p.profileId,
         // IDX-115: a chat with nothing said yet starts its conversation under the id IDX picked.
-        launchLine: buildClaudeLaunchCommand({ ...(t.fresh ? { sessionId: t.providerSessionId } : { resumeId: t.providerSessionId }), remoteControl: launch.remoteControl, settingsPath, ...(t.permissionMode ? { permissionMode: CLAUDE_TERMINAL_MODE[t.permissionMode] } : {}), ...(t.fresh && t.model ? { model: t.model } : {}), ...(t.fresh && t.effort ? { effort: t.effort } : {}) }),
+        launchLine: buildClaudeLaunchCommand({ ...(t.fresh ? { sessionId: t.providerSessionId } : { resumeId: t.providerSessionId }), remoteControl: launch.remoteControl, settingsPath, ...(t.permissionMode ? { permissionMode: CLAUDE_TERMINAL_MODE[t.permissionMode] } : {}), ...(t.fresh && t.model ? { model: t.model } : {}), ...(t.fresh && t.effort ? { effort: t.effort } : {}), ...mcp(await deps.claudeMcpConfig?.(t.profileId ?? p.profileId)) }),
         captureClaude: false,
       }
     }

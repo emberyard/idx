@@ -13,6 +13,8 @@ export interface ClaudeLaunchOptions {
   model?: string | undefined
   /** IDX-330: `--effort <level>` (low, medium, high, xhigh, max). */
   effort?: string | undefined
+  /** IDX-287: `--mcp-config <file>` (the user's MCP servers shared into an added account). */
+  mcpConfig?: string | undefined
 }
 
 /**
@@ -39,6 +41,7 @@ export function buildClaudeLaunchCommand(o: ClaudeLaunchOptions = {}): string {
     if (!SAFE_ID.test(o.effort)) throw new Error(`unsafe effort: ${o.effort}`)
     parts.push('--effort', o.effort)
   }
+  if (o.mcpConfig !== undefined) parts.push('--mcp-config', shellQuote(o.mcpConfig))
   if (o.remoteControl === true) parts.push('--remote-control')
   return parts.join(' ')
 }

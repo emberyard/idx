@@ -12,6 +12,9 @@ describe('buildClaudeLaunchCommand', () => {
   it('adds --remote-control when asked', () => {
     expect(buildClaudeLaunchCommand({ resumeId: 'abc-1', remoteControl: true })).toBe('command claude --resume abc-1 --remote-control')
   })
+  it('IDX-287: --mcp-config takes the shared servers file, quoted', () => {
+    expect(buildClaudeLaunchCommand({ resumeId: 'abc-1', mcpConfig: "/d/it's here/idx-mcp.json" })).toBe("command claude --resume abc-1 --mcp-config '/d/it'\\''s here/idx-mcp.json'")
+  })
   it('refuses shell-unsafe ids', () => {
     expect(() => buildClaudeLaunchCommand({ resumeId: 'a; rm -rf ~' })).toThrow(/unsafe/)
   })

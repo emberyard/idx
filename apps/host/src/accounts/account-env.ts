@@ -7,6 +7,8 @@ import type { AccountConfig, Profile } from '@idx/protocol/schemas';
 export interface LaunchEnv {
   env: Record<string, string>;
   unset: string[];
+  /** IDX-287: the account's shared MCP servers file, when Share my setup wrote one. */
+  mcpConfig?: string | undefined;
 }
 
 export interface AccountEnvInput {

@@ -15,6 +15,10 @@ describe('buildQueryOptions', () => {
     expect(buildQueryOptions({ ...base, agentProgressSummaries: true }).agentProgressSummaries).toBe(true);
     expect(buildQueryOptions({ ...base, agentProgressSummaries: false }).agentProgressSummaries).toBe(false);
   });
+  it('IDX-287: a shared MCP servers file rides as --mcp-config; none means no flag', () => {
+    expect(buildQueryOptions({ ...base, mcpConfig: '/d/accounts/a/claude/idx-mcp.json' }).extraArgs).toMatchObject({ 'mcp-config': '/d/accounts/a/claude/idx-mcp.json' });
+    expect(buildQueryOptions(base).extraArgs).not.toHaveProperty('mcp-config');
+  });
   it('applies the spec §6 fixed options', () => {
     const o = buildQueryOptions(base);
     expect(o).toMatchObject({

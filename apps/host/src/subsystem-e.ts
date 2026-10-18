@@ -35,6 +35,8 @@ export interface SubsystemEContext {
   profileEnv(profileId: string | undefined): Promise<Record<string, string>>;
   /** IDX-68: inherited vars the account removes from a terminal's env. */
   profileEnvUnset?: ((profileId: string | undefined) => Promise<readonly string[]>) | undefined;
+  /** IDX-287: the shared MCP servers file of an account, for terminal launches of Claude (`--mcp-config`). */
+  claudeMcpConfig?: ((profileId: string | undefined) => Promise<string | undefined>) | undefined;
   /** IDX-68: metered accounts need the project's confirm before their env reaches a terminal. */
   checkConsent?: ((profileId: string | undefined, projectId: string) => void) | undefined;
   /** IDX-68: an account's CLI sign-in (`account-login` terminals). */
@@ -119,6 +121,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
     profileEnvUnset: ctx.profileEnvUnset,
     checkConsent: ctx.checkConsent,
     accountLogin: ctx.accountLogin,
+    claudeMcpConfig: ctx.claudeMcpConfig,
     pauseChatForHandoff: (sid, tid) => ctx.pauseChatForHandoff(sid, tid),
     onEnded: ctx.onTerminalEnded,
     onClaudeSession: ctx.onClaudeSession,
@@ -165,6 +168,7 @@ export function subsystemEContextFrom(
     onTerminalSignal: (terminalId, signal) => host.sessions.terminalSignal(terminalId, signal),
     profileEnv: (profileId) => host.profiles.resolveEnv(profileId ?? DEFAULT_PROFILE_ID),
     profileEnvUnset: async (profileId) => (await host.profiles.resolveLaunch(profileId ?? DEFAULT_PROFILE_ID)).unset,
+    claudeMcpConfig: async (profileId) => (await host.profiles.resolveLaunch(profileId ?? DEFAULT_PROFILE_ID).catch(() => undefined))?.mcpConfig,
     checkConsent: (profileId, projectId) => host.profiles.requireConsent(profileId ?? DEFAULT_PROFILE_ID, projectId, false),
     ...(host.accounts ? { accountLogin: (id: string, logout?: boolean) => host.accounts!.login(id, logout) } : {}),
     profileModelFor: (sessionId) => host.profiles.get(host.sessions.get(sessionId).profileId).model,
