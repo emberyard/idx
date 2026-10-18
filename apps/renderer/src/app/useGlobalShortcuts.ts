@@ -8,7 +8,8 @@ import { ABOUT, DATA_REMOVAL, DOCK_MENU, RENDERER, OBSERVABILITY, WHATS_NEW } fr
 import { openWhatsNew } from '../shell/WhatsNew';
 import { openYantraPicker } from '../yantra-import/YantraPicker';
 import { preload } from '../host/preload';
-import { isWaitingOnYou, selectActiveSessionId, sidebarSessionIds, stripOrder } from '../store/selectors';
+import { adjacentChat, visibleChatIds } from '../sidebar/chatOrder';
+import { isWaitingOnYou, selectActiveSessionId, stripOrder } from '../store/selectors';
 import { useOverlayStore } from '../ui/overlay';
 import { paneOf } from '../store/closeFocused';
 import { resetDisplaySize, stepDisplaySize } from '../display/useDisplaySize';
@@ -83,15 +84,12 @@ export function useGlobalShortcuts() {
     window.addEventListener('keyup', up, true);
     return () => { off(); window.removeEventListener('keyup', up, true); };
   }, [store]);
-  /** Previous/next session in sidebar order (needs you, working, idle, settled), wrapping at the ends. */
+  /** ticket 339: previous/next chat in the order "This project" lists them (pinned, then recent, your own order first), wrapping at the ends. */
   const cycleSession = (dir: 1 | -1) => {
     const st = store.getState();
     const projectId = st.activeProjectId;
     if (!projectId) return;
-    const order = sidebarSessionIds(st, projectId, Date.now(), RENDERER.settleAfterMs);
-    if (order.length === 0) return;
-    const at = order.indexOf(selectActiveSessionId(st) ?? '');
-    const id = at < 0 ? order.at(dir === 1 ? 0 : -1) : order[(at + dir + order.length) % order.length];
+    const id = adjacentChat(visibleChatIds(st, projectId, Date.now()), selectActiveSessionId(st), dir);
     if (id) actions.selectSession(projectId, id);
   };
   /** ticket 298: ⌥⇧⌘↑ / ⌥⇧⌘↓. The row keeps keyboard focus where it lands. */

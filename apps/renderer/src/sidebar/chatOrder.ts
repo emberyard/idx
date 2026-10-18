@@ -1,0 +1,27 @@
+import { DAY_MS, LISTS } from '#config';
+import type { IdxState } from '../store/store';
+import { chatSections, projectChats, selectActiveSessionId } from '../store/selectors';
+import { applyManualOrder } from './manualOrder';
+
+/**
+ * ticket 339: the chats of a project in the order the sidebar's "This project" lists them: pinned chats first, then the recent ones,
+ * each group in the order the person set by hand (manual order) with everything else in recency order after it. This is the ONE
+ * order Previous Chat / Next Chat (⌥⌘↑ / ⌥⌘↓) walk, so the key and the list never disagree. Chats that need you are NOT moved to the
+ * front here (they have their own section and ⌘⇧U); the order is the one you arranged. Only chats the sidebar shows are in it (the
+ * ones past the list's cap are one "All N chats" away), and the chat in front is always shown.
+ */
+export function visibleChatIds(st: IdxState, projectId: string, now: number): string[] {
+  const chats = projectChats(st, projectId);
+  const current = st.activeProjectId === projectId ? selectActiveSessionId(st) : null;
+  const sections = chatSections(chats, st, current, now, { days: LISTS.activeDays, cap: LISTS.sidebarProjectChats, dayMs: DAY_MS });
+  const manual = st.nav.order.chats[projectId];
+  return [...applyManualOrder(sections.pinned.map((x) => x.id), manual), ...applyManualOrder(sections.active.map((x) => x.id), manual)];
+}
+
+/** The chat before / after `current` in that order, wrapping at the ends; none in front = the first / last. null = no chats. */
+export function adjacentChat(order: readonly string[], current: string | null, dir: 1 | -1): string | null {
+  if (order.length === 0) return null;
+  const at = current ? order.indexOf(current) : -1;
+  if (at < 0) return order.at(dir === 1 ? 0 : -1) ?? null;
+  return order[(at + dir + order.length) % order.length] ?? null;
+}

@@ -32,12 +32,6 @@ export function nextAttention(items: readonly AttentionItem[], currentSessionId:
   return ordered[(i + 1) % ordered.length] ?? null;
 }
 
-/** The project's sessions exactly as the sidebar lists them (groups top to bottom; rows mid-Undo left out). */
-export function sidebarSessionIds(s: Pick<IdxState, 'sessions' | 'pendingArchive'>, projectId: string, now: number, settleAfterMs: number): string[] {
-  const g = groupSessions(projectSessions(s.sessions, projectId).filter((x) => !s.pendingArchive[x.id]), now, settleAfterMs);
-  return [...g.needsYou, ...g.working, ...g.idle, ...g.settled].map((x) => x.id);
-}
-
 export const selectActiveSessionId = (s: IdxState): string | null =>
   s.activeProjectId ? s.activeSessionByProject[s.activeProjectId] ?? null : null;
 
