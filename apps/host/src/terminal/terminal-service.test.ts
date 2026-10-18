@@ -87,6 +87,16 @@ describe('TerminalService', () => {
     expect(FakePty.spawned).toHaveLength(1)
   })
 
+  it('IDX-316: the open call sets how many lines the replay keeps; a later open can change it (a smaller one trims at once)', async () => {
+    const svc = make(); await svc.open({ ...params, scrollbackLines: 100 })
+    last().emitData(Array.from({ length: 150 }, (_, i) => `l${i}\r\n`).join(''))
+    const first = await svc.open(params) // no value: unchanged
+    expect(first.replay.split('\n').filter(Boolean)).toHaveLength(100)
+    const smaller = await svc.open({ ...params, scrollbackLines: 100 })
+    expect(smaller.replay.startsWith('l50')).toBe(true)
+    expect((await svc.open({ ...params, scrollbackLines: 120 })).replay.startsWith('l50')).toBe(true)
+  })
+
   it('resize always reaches the PTY; onDimsChanged only on change', async () => {
     const onDimsChanged = vi.fn()
     const svc = make({ onDimsChanged }); await svc.open(params)

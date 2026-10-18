@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { OBSERVABILITY, PERMISSION_ANSWER, SEARCH } from '../config.js';
+import { OBSERVABILITY, PERMISSION_ANSWER, SEARCH, TERMINAL } from '../config.js';
 import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
 import {
   RunningProcesses, ReleaseResult,
@@ -79,6 +79,8 @@ export const TerminalOpenParams = z.object({
    * never run, even when no saved record is left (expired, deleted, corrupt). A live id still just reattaches.
    */
   restore: z.boolean().optional(),
+  /** IDX-316: lines of scrollback to keep for this tab's replay (Settings ▸ General ▸ Terminal scrollback); absent = the default. */
+  scrollbackLines: z.number().int().min(TERMINAL.scrollbackMin).max(TERMINAL.scrollbackMax).optional(),
 });
 export const TerminalOpenResult = z.object({
   terminalId: Id,

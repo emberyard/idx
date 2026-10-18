@@ -271,6 +271,7 @@ function Wired({ client, store: injectedStore, queued }: { client: HostClient; s
     files: { pathForFile: (f) => preload().pathForFile(f), saveClipboardImage: () => preload().saveClipboardImage() },
     openLink: openTerminalLink,
     onLinkHover: setHoveredTerminalLink,
+    scrollback: () => usePrefs.getState().terminalScrollback,
   }));
   const [store] = useState(() => injectedStore ?? createIdxStore(preload().windowId, {
     windowKind: preload().windowKind ?? 'project',
