@@ -1339,6 +1339,13 @@ export const TERMINAL = {
  * IDX-315 (IDX-303): find in the terminal's scrollback. Decorations paint every match in the buffer, so `highlightLimit`
  * caps how many are counted and painted (the count then reads "N+"). Colours are tokens (`--terminal-find-*`), never literals.
  */
+/** IDX-319: the Scroll to bottom button over a terminal that is scrolled up. */
+export const TERMINAL_SCROLL = {
+  label: 'Scroll to bottom',
+  labelNew: 'New output',
+  hint: 'Jump to the newest output',
+};
+
 export const TERMINAL_FIND = {
   highlightLimit: 2_000,
   /** Characters of a selection that prefill the box when the bar opens. */

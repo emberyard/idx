@@ -32,6 +32,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       if (i % 500 === 0) { out(s); s = ''; }
     }
     out('find end\r\n');
+    if (process.argv.includes('--tick')) { let n = 0; setInterval(() => out(`tick ${++n}\r\n`), 300); }
   } else if (process.argv.includes('--flood')) {
     let s = '';
     for (let i = 1; i <= 60000; i++) { s += `flood line ${i}\r\n`; if (i % 2000 === 0) { out(s); s = ''; } }
