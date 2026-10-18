@@ -13,7 +13,7 @@ export { ELICITATION, CHAT_OPTIONS, CHECKLIST } from '@idx/protocol/config';
 export type { AccountKindInfo, AccountKindId, AgentChoice, EarlyModel, AccountCapabilities, CapabilityCell, CapabilityId, CapabilityState, UsageStyle } from '@idx/protocol/config';
 export { DATA_REMOVAL, DOCK_MENU } from '@idx/protocol/config-desktop';
 export { SIDEBAR_NAV } from '@idx/protocol/config';
-export { TERMINAL, OBSERVABILITY, DISPLAY, DISPLAY_SIZE_IDS, CHAT_WIDTH, CHAT_WIDTH_IDS, FOLDS, OPEN_MODE, DETAIL_LEVEL, DETAIL_LEVEL_IDS } from '@idx/protocol/config';
+export { TERMINAL, TERMINAL_COPY_ON_SELECT, OBSERVABILITY, DISPLAY, DISPLAY_SIZE_IDS, CHAT_WIDTH, CHAT_WIDTH_IDS, FOLDS, OPEN_MODE, DETAIL_LEVEL, DETAIL_LEVEL_IDS } from '@idx/protocol/config';
 export type { DisplaySizeId, ChatWidthId, DetailLevelId, OpenModeId } from '@idx/protocol/config';
 export type { TimingName } from '@idx/protocol/config';
 export type { PhoneAccessDefault, ShortcutGuideGroup, ShortcutId, ShortcutInfo, ShortcutScope, EditorChoice, EditorId, GeminiSignIn, OpenInTarget } from '@idx/protocol/config';

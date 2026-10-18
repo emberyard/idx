@@ -75,6 +75,8 @@ export interface Prefs {
   chatColumns: boolean;
   /** ticket 221: Settings ▸ General ▸ Stop with a single Esc: Esc stops a running turn at once, like the claude CLI (off: it asks first). */
   stopWithSingleEsc: boolean;
+  /** ticket 322: Settings ▸ General ▸ Copy on select: a mouse selection in a terminal is copied at once (off by default). */
+  terminalCopyOnSelect: boolean;
   /** ticket 316: Settings ▸ General ▸ Terminal scrollback: lines a new terminal tab keeps (one of TERMINAL.scrollbackChoices). */
   terminalScrollback: number;
   /** ticket 294: Settings ▸ General ▸ Open links in: the built-in Browser panel, the default browser, or ask each time. */
@@ -86,7 +88,7 @@ export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, profileByProject: {}, modeByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastProfileId: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
-  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, linkMode: OPEN_LINKS.default, linkSites: {},
+  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, linkMode: OPEN_LINKS.default, linkSites: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
 const isDisplaySize = (v: unknown): v is DisplaySizeId => typeof v === 'string' && (DISPLAY_SIZE_IDS as readonly string[]).includes(v);
@@ -159,6 +161,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     displaySize: isDisplaySize(r.displaySize) ? r.displaySize : DISPLAY.default,
     chatColumns: r.chatColumns !== false,
     stopWithSingleEsc: r.stopWithSingleEsc === true,
+    terminalCopyOnSelect: r.terminalCopyOnSelect === true,
     terminalScrollback: (TERMINAL.scrollbackChoices as readonly unknown[]).includes(r.terminalScrollback) ? (r.terminalScrollback as number) : TERMINAL.scrollbackLines,
     linkMode: isLinkMode(r.linkMode) ? r.linkMode : OPEN_LINKS.default,
     linkSites: linkSites(r.linkSites),
@@ -181,11 +184,11 @@ export const usePrefs = create<Prefs & { update(p: Partial<Prefs>): void }>((set
   update(p) {
     const {
       defaultMode, defaultProfileId, chatWidth, chatWidthByProject, chatWidthByWindow, detailLevel, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
-      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceChosen, chatSurfaceByProject, lastSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow, chatColumns, stopWithSingleEsc, terminalScrollback, linkMode, linkSites,
+      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceChosen, chatSurfaceByProject, lastSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow, chatColumns, stopWithSingleEsc, terminalScrollback, terminalCopyOnSelect, linkMode, linkSites,
     } = { ...get(), ...p };
     const next: Prefs = {
       defaultMode, defaultProfileId, chatWidth, chatWidthByProject, chatWidthByWindow, detailLevel, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
-      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceChosen, chatSurfaceByProject, lastSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow, chatColumns, stopWithSingleEsc, terminalScrollback, linkMode, linkSites,
+      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceChosen, chatSurfaceByProject, lastSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow, chatColumns, stopWithSingleEsc, terminalScrollback, terminalCopyOnSelect, linkMode, linkSites,
     };
     localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(next));
     set(next);
