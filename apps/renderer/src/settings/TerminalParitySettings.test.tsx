@@ -4,6 +4,7 @@ import type { HostSettings, Profile } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { usePrefs } from '../theme/prefs';
 import { SettingsView } from './SettingsView';
 import { PROFILE_ENV_HELP } from './ProfileEnv';
 
@@ -74,5 +75,18 @@ describe('Settings ▸ Accounts: extra environment variables of a Claude account
     await user.click(await screen.findByRole('button', { name: 'Remove OLD_KEY' }));
     expect(client.calls).toContainEqual({ method: 'profile.setEnv', params: { profileId: 'personal', name: 'OLD_KEY', value: null } });
     await waitFor(() => expect(screen.queryByText('OLD_KEY=••••')).toBeNull());
+  });
+});
+
+describe('ticket 316: Settings ▸ General ▸ Terminal scrollback', () => {
+  it('offers 5,000 / 20,000 / 50,000 with the memory note, and remembers the pick', async () => {
+    const client = createFakeHost({ 'claude.defaults': () => ({ permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true }), 'settings.get': () => ({ sandboxCleanupDays: 14 }) });
+    const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'general' } });
+    const group = await screen.findByRole('tablist', { name: 'Terminal scrollback' });
+    expect(within(group).getAllByRole('tab').map((t) => t.textContent)).toEqual(['5,000', '20,000', '50,000']);
+    expect(screen.getByText(/about 15 MB per tab at 5,000 lines/)).toBeInTheDocument();
+    await user.click(within(group).getByRole('tab', { name: '20,000' }));
+    expect(usePrefs.getState().terminalScrollback).toBe(20000);
+    usePrefs.getState().update({ terminalScrollback: 5000 });
   });
 });

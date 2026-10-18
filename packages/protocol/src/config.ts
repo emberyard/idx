@@ -1295,6 +1295,17 @@ export const COMPOSER = {
 
 export const TERMINAL = {
   scrollbackLines: 5000,
+  /**
+   * IDX-316: Settings ▸ General ▸ Terminal scrollback. A new tab uses the chosen value; a tab that already exists keeps its
+   * own until it is opened again (the host's replay buffer follows on that open). `scrollbackMax` bounds what a client may ask for.
+   */
+  scrollbackChoices: [5000, 20000, 50000],
+  scrollbackMin: 100,
+  scrollbackMax: 200_000,
+  scrollbackCopy: {
+    label: 'Terminal scrollback',
+    description: 'Lines each terminal keeps to scroll back to and to copy or search. A bigger value uses more memory in every terminal tab once it has that much output (measured: about 15 MB per tab at 5,000 lines, 45 MB at 20,000 and 100 MB at 50,000; 20 full tabs add about 0.4, 0.9 and 2 GB). New tabs use it at once; a tab that is already open uses it the next time it is opened.',
+  },
   flushMs: 16,
   quickDeathMs: 3000,
   launchDelayMs: 500,

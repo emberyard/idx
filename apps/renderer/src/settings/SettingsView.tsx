@@ -1,4 +1,4 @@
-import { OPEN_MODE, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
+import { TERMINAL, OPEN_MODE, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { resetShortcutHints } from '../keys/hints';
 import { BypassConfirm } from '../composer/BypassConfirm';
@@ -169,6 +169,11 @@ function General() {
       <Row label="Claude terminals after a restart" description="Resume each chat when its terminal is first shown, or offer Resume.">
         <Tabs label="Claude terminals after a restart" value={prefs.autoResumeClaude ? 'resume' : 'ask'} onValueChange={(v) => prefs.update({ autoResumeClaude: v === 'resume' })}
           items={[{ value: 'resume', label: 'Resume' }, { value: 'ask', label: 'Ask' }]} />
+      </Row>
+      {/* ticket 316 */}
+      <Row label={TERMINAL.scrollbackCopy.label} description={TERMINAL.scrollbackCopy.description}>
+        <Tabs label={TERMINAL.scrollbackCopy.label} value={String(prefs.terminalScrollback)} onValueChange={(v) => prefs.update({ terminalScrollback: Number(v) })}
+          items={TERMINAL.scrollbackChoices.map((n) => ({ value: String(n), label: n.toLocaleString('en-US') }))} />
       </Row>
       <Row label={CHAT_WIDTH.copy.section} description={CHAT_WIDTH.copy.settingsHint}>
         <Tabs label={CHAT_WIDTH.copy.section} value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}

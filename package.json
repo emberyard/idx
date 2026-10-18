@@ -34,6 +34,7 @@
     "live:archive": "node scripts/live/archive-check.mjs",
     "live:sidebar": "node --no-warnings scripts/live/sidebar-check.mjs",
     "live:termcopy": "node --no-warnings scripts/live/terminal-copy-check.mjs",
+    "live:termmem": "node --no-warnings scripts/live/terminal-mem-measure.mjs",
     "live:termfind": "node --no-warnings scripts/live/terminal-find-check.mjs",
     "live:gaps": "node --no-warnings scripts/live/gaps-check.mjs",
     "live:titles": "node scripts/live/chat-titles-test.mjs",
