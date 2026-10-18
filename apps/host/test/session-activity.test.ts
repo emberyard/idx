@@ -22,6 +22,18 @@ describe('IDX-62 agent activity in the host', () => {
     expect(ev?.type === 'message' && ev.message.parentToolUseId).toBe('toolu_agent');
   });
 
+  it('ticket 271: a tool result that comes back again with its saved pictures replaces the first (same id), in the record and in the live event', async () => {
+    const { s, d } = await started();
+    const part = { type: 'tool_result' as const, id: 'toolu_img', output: '[image]', isError: false };
+    d.events.emit('message', { id: 'tool:toolu_img', sessionId: s.id, role: 'tool', ts: 1003, parts: [part] });
+    d.events.emit('message', { id: 'tool:toolu_img', sessionId: s.id, role: 'tool', ts: 1004, parts: [{ ...part, images: [{ path: '/data/screenshots/abc.png', mime: 'image/png' }] }] });
+    const msgs = env.sessions.messages(s.id).messages.filter((m) => m.id === 'tool:toolu_img');
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0]!.parts[0]).toMatchObject({ images: [{ path: '/data/screenshots/abc.png', mime: 'image/png' }] });
+    const last = sessionEvents().at(-1);
+    expect(last?.type === 'message' && last.message.parts[0]).toMatchObject({ images: [{ mime: 'image/png' }] });
+  });
+
   it('upserts task state in place and keeps its first position', async () => {
     const { s, d } = await started();
     d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1003, parts: [task('running')] });

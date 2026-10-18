@@ -368,7 +368,9 @@ export const ImagePart = z.object({ type: z.literal('image'), path: z.string().m
 export const ToolUsePart = z.object({ type: z.literal('tool_use'), id: Id, name: z.string().min(1), input: z.unknown() });
 export const ToolResultPart = z.object({ type: z.literal('tool_result'), id: Id, output: z.string(), isError: z.boolean(),
   /** ticket 243: the tool's structured result when it holds task facts (Claude TaskCreate / TaskList / TaskGet / TaskUpdate), small. */
-  data: z.unknown().optional() });
+  data: z.unknown().optional(),
+  /** ticket 271: pictures the tool returned (a Read of a PNG, a screenshot), as files in IDX's image folder. */
+  images: z.array(z.object({ path: z.string().min(1), mime: z.string().min(1) })).max(20).optional() });
 export const ThinkingPart = z.object({ type: z.literal('thinking'), text: z.string() });
 export const WorkedPart = z.object({
   type: z.literal('worked'),

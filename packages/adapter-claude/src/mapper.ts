@@ -12,6 +12,8 @@ export type MapperEvent =
   /** `sub`: inside a subagent (counts for files changed, not for the turn's own tool count). */
   | { kind: 'toolUse'; id: string; name: string; input: unknown; sub?: true }
   | { kind: 'toolResult'; id: string; isError: boolean; toolUseResult: unknown; sub?: true }
+  /** ticket 271: the pictures of a tool result just emitted as `message`; the driver saves them and re-emits the message with their paths. */
+  | { kind: 'toolImages'; message: DriverMessage; images: Array<{ mediaType: string; data: string }> }
   | { kind: 'assistantText'; text: string }
   | { kind: 'assistantError'; code: string }
   | { kind: 'replay'; uuid: string }
@@ -64,12 +66,22 @@ export function taskFacts(toolUseResult: unknown): unknown {
   }
 }
 
-export function toolResultBlocks(content: unknown): Array<{ id: string; output: string; isError: boolean }> {
+/** ticket 271: the base64 images inside a tool result's content, in order. */
+export function resultImages(content: unknown): Array<{ mediaType: string; data: string }> {
   if (!Array.isArray(content)) return [];
-  const out: Array<{ id: string; output: string; isError: boolean }> = [];
+  return content.flatMap((b) => {
+    if (!isObj(b) || b.type !== 'image' || !isObj(b.source) || b.source.type !== 'base64') return [];
+    const { media_type: mediaType, data } = b.source;
+    return typeof mediaType === 'string' && typeof data === 'string' && data.length > 0 ? [{ mediaType, data }] : [];
+  });
+}
+
+export function toolResultBlocks(content: unknown): Array<{ id: string; output: string; isError: boolean; images: Array<{ mediaType: string; data: string }> }> {
+  if (!Array.isArray(content)) return [];
+  const out: Array<{ id: string; output: string; isError: boolean; images: Array<{ mediaType: string; data: string }> }> = [];
   for (const b of content) {
     if (isObj(b) && b.type === 'tool_result' && typeof b.tool_use_id === 'string') {
-      out.push({ id: b.tool_use_id, output: stringifyToolOutput(b.content), isError: b.is_error === true });
+      out.push({ id: b.tool_use_id, output: stringifyToolOutput(b.content), isError: b.is_error === true, images: resultImages(b.content) });
     }
   }
   return out;
@@ -198,11 +210,13 @@ export class TranscriptMapper {
     if (blocks.length === 0) return [];
     const events: MapperEvent[] = parent === null ? this.flush() : [];
     for (const b of blocks) {
-      events.push({ kind: 'message', message: {
+      const message: DriverMessage = {
         id: `tool:${b.id}`, sessionId: this.#sessionId, role: 'tool', ts: this.#now(),
         parts: [{ type: 'tool_result', id: b.id, output: b.output, isError: b.isError, ...(blocks.length === 1 && taskFacts(msg.tool_use_result) !== undefined ? { data: taskFacts(msg.tool_use_result) } : {}) }],
         ...(parent === null ? {} : { parentToolUseId: parent }),
-      } });
+      };
+      events.push({ kind: 'message', message });
+      if (b.images.length > 0) events.push({ kind: 'toolImages', message, images: b.images });
       events.push({
         kind: 'toolResult', id: b.id, isError: b.isError, toolUseResult: blocks.length === 1 ? msg.tool_use_result : undefined,
         ...(parent === null ? {} : { sub: true as const }),

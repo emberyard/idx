@@ -6,7 +6,7 @@ import type { TimelineItem, WorkEntry } from './timeline';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { SentFiles } from './SentFiles';
 import { thinkingMarkdown } from './thinkingMarkdown';
-import { ToolStep } from './ToolStep';
+import { ToolImages, ToolStep } from './ToolStep';
 import { FOLD_HEADER, FoldChevron, useFold } from '../ui/Fold';
 import { formatElapsed, stepElapsed, stepStatus } from './toolSteps';
 import { toolIcon, toolSummary } from './tools';
@@ -86,6 +86,8 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
       {fold.open ? <div {...fold.panelProps} data-steps className="pb-2 pl-6">{item.entries.map((e, i) => (e.kind === 'thinking' && hidesThinking(level) && !thoughtOnly ? null : <Entry key={i} entry={e} live={item.live} now={now} foldId={`${item.id}:thinking:${i}`} />))}</div> : null}
       {/* ticket 152: files Claude sent show without opening the fold. */}
       <SentFiles entries={item.entries} />
+      {/* ticket 271: pictures a tool returned stay in view while the steps are folded (the open steps show their own). */}
+      {!fold.open ? item.entries.map((e) => (e.kind === 'tool' && e.call.images?.length ? <ToolImages key={e.call.id} call={e.call} className="ml-6" /> : null)) : null}
       {/* ticket 187: a finished turn with no prose (tool-only, thought only, an error) keeps its footer here. */}
       {item.footer && item.usage && sessionId && !item.live ? <TurnFooter sessionId={sessionId} usage={item.usage} sameModel={item.sameModel === true} omitTime={item.durationMs !== null} className="block py-1" /> : null}
     </div>

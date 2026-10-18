@@ -17,11 +17,14 @@ export type IdxPermissionMode = PermissionModeId;
 
 export interface FileChange { path: string; add: number; del: number }
 
+/** ticket 271: an image a tool returned, kept as a file (never as base64 in the chat record). */
+export interface ToolImage { path: string; mime: string }
+
 export type Part =
   | { type: 'text'; text: string }
   | { type: 'image'; path: string }
   | { type: 'tool_use'; id: string; name: string; input: unknown }
-  | { type: 'tool_result'; id: string; output: string; isError: boolean; /** ticket 243 */ data?: unknown }
+  | { type: 'tool_result'; id: string; output: string; isError: boolean; /** ticket 243 */ data?: unknown; /** ticket 271: pictures the tool returned (a Read of a PNG, a screenshot), saved as files in IDX's image folder. */ images?: ToolImage[] }
   | { type: 'thinking'; text: string }
   | { type: 'worked'; durationMs: number; toolCount: number }
   /** IDX-30: tokens, time and cost of the turn (see schemas UsagePart). */

@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { describe, expect, it, vi } from 'vitest';
 import { DriverStartError, DriverStateError } from '../src/driver.js';
-import { FakeTransport, until } from './fake-transport.js';
-import { init } from './fixtures/builders.js';
+import { FakeTransport, until, type Fixture } from './fake-transport.js';
+import { assistant, emit, init, replay, result } from './fixtures/builders.js';
 import { helloTurn, idleOnly } from './fixtures/scenarios.js';
 import { idN, makeDriver, startOpts } from './driver-harness.js';
 
@@ -32,6 +33,41 @@ describe('ClaudeDriver core', () => {
     await c.driver.start(startOpts);
     expect('agentProgressSummaries' in none.last.options).toBe(false);
     await c.driver.stop();
+  });
+  it('ticket 271: a picture in a tool result goes out as text at once, then again (same id) with its saved file; a failed save keeps the text; no saver changes nothing', async () => {
+    const png = Buffer.from('\x89PNG-DATA', 'latin1');
+    const imageResult = (id: string, parent: string | null = null) => ({
+      type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: [{ type: 'text', text: 'shot' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: png.toString('base64') } }] }] },
+      parent_tool_use_id: parent, uuid: `00000000-0000-4000-8000-0000000000${id.length}`, session_id: 's',
+    }) as unknown as SDKMessage;
+    const fixture = (): Fixture => ({ name: 'tool-image', sdkVersion: '0.3.296', steps: [
+      { kind: 'awaitInput' }, emit(init()), emit(replay('look')),
+      emit(assistant('msg_1', { type: 'tool_use', id: 'tu1', name: 'Read', input: { file_path: '/p/a.png' } })), emit(imageResult('tu1')),
+      emit(assistant('msg_2', { type: 'tool_use', id: 'tu2', name: 'mcp__pw__screenshot', input: {} })), emit(imageResult('tu2')),
+      emit(assistant('msg_3', { type: 'text', text: 'Seen.' })), emit(result()), { kind: 'awaitInput' },
+    ] });
+    const saveImage = vi.fn(async (bytes: Buffer, type: string) => (type === 'image/png' && saveImage.mock.calls.length === 1 ? `/data/screenshots/${bytes.length}.png` : null));
+    const t = new FakeTransport(fixture());
+    const { driver, seen } = makeDriver(t, { saveImage });
+    await driver.start(startOpts);
+    await driver.send({ text: 'look' });
+    await until(() => seen.statuses.some((s) => s.status === 'done'), 'turn done');
+    await driver.settleImages();
+    const results = seen.messages.filter((m) => m.id === 'tool:tu1').map((m) => m.parts[0]);
+    expect(results).toEqual([
+      { type: 'tool_result', id: 'tu1', output: 'shot\n[image]', isError: false },
+      { type: 'tool_result', id: 'tu1', output: 'shot\n[image]', isError: false, images: [{ path: `/data/screenshots/${png.length}.png`, mime: 'image/png' }] },
+    ]);
+    // the second picture could not be saved: its message stays the text, once
+    expect(seen.messages.filter((m) => m.id === 'tool:tu2')).toHaveLength(1);
+    await driver.stop();
+    const t2 = new FakeTransport(fixture());
+    const b = makeDriver(t2);
+    await b.driver.start(startOpts);
+    await b.driver.send({ text: 'look' });
+    await until(() => b.seen.statuses.some((s) => s.status === 'done'), 'turn done');
+    expect(b.seen.messages.filter((m) => m.id === 'tool:tu1')).toHaveLength(1);
+    await b.driver.stop();
   });
   it('send emits the user message, pushes an SDKUserMessage with our uuid, and streams the reply', async () => {
     const t = new FakeTransport(helloTurn());

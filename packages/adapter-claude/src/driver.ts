@@ -2,7 +2,7 @@ import { randomUUID, type UUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { ModelInfo, SDKMessage, SDKResultMessage, SDKUserMessage, SlashCommand } from '@anthropic-ai/claude-agent-sdk';
 import { AsyncQueue } from './async-queue.js';
-import type { ChatOptionsInfo, EffortId, ClaudeSessionDriver, CommandInfo, McpServerInfo, DriverEvents, DriverMessage, HandoffInfo, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, RemoteControlInfo, ResumeOptions, RewindOutcome, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
+import type { ChatOptionsInfo, EffortId, ClaudeSessionDriver, CommandInfo, McpServerInfo, DriverEvents, DriverMessage, HandoffInfo, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, RemoteControlInfo, ToolImage, ResumeOptions, RewindOutcome, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
 import { CLAUDE_PARITY } from '@idx/protocol/config';
 import { buildUserMessage, type ReadFileFn } from './images.js';
 import { AGENT_ACTIVITY, MCP } from '@idx/protocol/config';
@@ -12,6 +12,7 @@ import { TranscriptMapper } from './mapper.js';
 import { buildQueryOptions, toSdkMode } from './options.js';
 import { PermissionBroker } from './permissions.js';
 import { TurnTracker } from './turn.js';
+import type { SaveImage } from './sessions.js';
 import { realQuery, realSessionFns, type QueryFn, type QueryHandle, type SessionStoreFns } from './transport.js';
 
 export interface ClaudeDriverConfig {
@@ -30,6 +31,8 @@ export interface ClaudeDriverConfig {
   macAutomationAllowed?: (() => boolean) | undefined;
   /** IDX-342: read when a chat's CLI starts; true = running sub-agents get a model-written progress line. */
   agentProgressSummaries?: (() => boolean) | undefined;
+  /** ticket 271: saves a picture a tool returned (a Read of a PNG, a screenshot) as a file and returns its path; null = not kept. Absent = pictures stay the text "[image]". */
+  saveImage?: SaveImage | undefined;
 }
 
 export class DriverStateError extends Error { name = 'DriverStateError'; }
@@ -83,6 +86,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   #autoTurn = false;
   /** IDX-62: SessionStart hook notices of this process, shown with the next prompt (a restart adds no rows). */
   #deferredNotices: DriverMessage[] = [];
+  /** ticket 271: pictures being saved (settleImages waits for them in tests). */
+  readonly #imageJobs = new Set<Promise<void>>();
   #models: ModelInfo[] = [];
   #commands: SlashCommand[] = [];
   #mcp: McpServerInfo[] = [];
@@ -474,6 +479,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
         case 'output': this.#onOutput(); break;
         case 'task': this.events.emit('message', { id: `task:${ev.part.taskId}`, sessionId: this.sessionId, role: 'system', parts: [ev.part], ts: this.#now() }); break;
         case 'notice': this.#onNotice(ev.id, ev.part, ev.deferred === true); break;
+        case 'toolImages': this.#keepImages(ev); break;
         case 'activity': this.events.emit('activity', ev.activity); break;
         case 'compacted': break;
         case 'delta': this.events.emit('delta', { messageId: ev.messageId, kind: ev.part, text: ev.text }); break;
@@ -486,6 +492,27 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       }
     }
   }
+
+  /** ticket 271: the message is already out as text; once its pictures are files, it goes out again (same id) with their paths. */
+  #keepImages(ev: Extract<MapperEvent, { kind: 'toolImages' }>): void {
+    const save = this.#cfg.saveImage;
+    if (save === undefined) return;
+    const done = (async () => {
+      const images: ToolImage[] = [];
+      for (const img of ev.images) {
+        const path = await save(Buffer.from(img.data, 'base64'), img.mediaType).catch(() => null);
+        if (path) images.push({ path, mime: img.mediaType });
+      }
+      const [part] = ev.message.parts;
+      if (images.length === 0 || part?.type !== 'tool_result') return;
+      this.events.emit('message', { ...ev.message, parts: [{ ...part, images }] });
+    })();
+    this.#imageJobs.add(done);
+    void done.finally(() => this.#imageJobs.delete(done));
+  }
+
+  /** Tests: resolves when every picture of a tool result so far has been saved and re-emitted. */
+  async settleImages(): Promise<void> { await Promise.all([...this.#imageJobs]); }
 
   /**
    * IDX-62: model output with no send outstanding = Claude continued on its own (a background task finished). The
