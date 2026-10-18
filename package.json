@@ -32,6 +32,7 @@
     "live:approvals": "node scripts/live/approvals-test.mjs",
     "live:accounts": "node scripts/live/accounts-check.mjs",
     "live:archive": "node scripts/live/archive-check.mjs",
+    "live:acctui": "node --no-warnings scripts/live/account-ui-check.mjs",
     "live:sidebar": "node --no-warnings scripts/live/sidebar-check.mjs",
     "live:termcopy": "node --no-warnings scripts/live/terminal-copy-check.mjs",
     "live:termmem": "node --no-warnings scripts/live/terminal-mem-measure.mjs",
