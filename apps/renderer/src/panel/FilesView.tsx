@@ -187,7 +187,7 @@ export function FilesView({ projectId }: { projectId: string }) {
                   </Tooltip>
                 )}
               </div>
-              {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FilePreview root={root} path={selected} /></div>}
+              {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FilePreview root={root} path={selected} {...(fileTarget?.path === selected && fileTarget.line !== undefined ? { line: fileTarget.line, lineNonce: fileTarget.nonce } : {})} /></div>}
             </>
           ) : (
             <div className="flex flex-1 items-center justify-center p-4"><p className="text-xs text-muted-foreground">Pick a file to preview</p></div>

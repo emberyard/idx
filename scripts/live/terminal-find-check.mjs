@@ -4,7 +4,7 @@
 // FIND (IDX-315): 3,000 rows in a terminal; the Find button / Edit ▸ Find (⌘F) opens the bar with the box focused; typing counts matches
 // in the WHOLE scrollback (rows long gone from the screen), Enter / ⇧Enter step and the screen scrolls to the match, Match case and
 // Regular expression change the count, a bad pattern is named, Esc closes, clears the highlights and puts the cursor back in the terminal.
-import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
@@ -113,6 +113,50 @@ try {
   await until('find bar via menu', barOpen, 5000).catch(() => null);
   check('Edit ▸ Find (⌘F) with the focus in the terminal opens the terminal find bar', /^(Cmd|CmdOrCtrl)\+F$/.test(accel) && (await barOpen()), { accel });
   await W.eval(`window.getSelection()?.removeAllRanges()`);
+  await key(W, 'Escape', 'Escape', 27);
+
+  // FILE PATHS (IDX-317): src/hello.ts:12:5 in output is a link that opens the Files panel on that line; a path that does not exist is not.
+  mkdirSync(join(path, 'src'), { recursive: true });
+  writeFileSync(join(path, 'src', 'hello.ts'), Array.from({ length: 40 }, (_, i) => `export const line${i + 1} = ${i + 1};`).join('\n') + '\n');
+  await addTab('paths-1', '--paths');
+  await screenHas('paths-1', 'plain words only');
+  const cell = async (id, text, offset = 0) => {
+    const lines = await screen(id);
+    const row = lines.findIndex((l) => l.includes(text));
+    const col = lines[row]?.indexOf(text) + offset;
+    return W.eval(`(() => { const r = [...document.querySelectorAll('[data-testid=terminal-view] .xterm-screen')].find((e) => e.offsetParent !== null).getBoundingClientRect(); const t = window.__idxTerm.inspect(${JSON.stringify(id)}); return { x: r.x + (${col} + 0.5) * r.width / t.cols, y: r.y + (${row} + 0.5) * r.height / t.rows }; })()`);
+  };
+  const mouse = async (type, p, extra = {}) => W.send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, ...extra });
+  const hello = await cell('paths-1', 'src/hello.ts:12:5', 4);
+  await mouse('mouseMoved', hello);
+  await sleep(500);
+  await mouse('mouseMoved', { x: hello.x + 1, y: hello.y });
+  await sleep(500);
+  const cursor = await W.eval(`!!document.querySelector('.xterm-cursor-pointer')`);
+  check('hovering an existing path:line shows the link cursor', cursor === true, cursor);
+  await mouse('mousePressed', hello, { button: 'left', clickCount: 1 });
+  await mouse('mouseReleased', hello, { button: 'left', clickCount: 1 });
+  await until('files target', async () => (await W.eval(`window.__idxTest.getState().fileTarget?.path ?? null`)) === 'src/hello.ts', 5000).catch(() => null);
+  const ft = await W.eval(`window.__idxTest.getState().fileTarget`);
+  check('a click opens src/hello.ts in the Files panel at line 12', ft?.path === 'src/hello.ts' && ft?.line === 12, ft);
+  await until('line marked', () => W.eval(`document.querySelector('.code-html .line[data-target]')?.textContent?.includes('line12') === true`), 8000).catch(() => null);
+  check('the preview scrolls to and marks line 12', await W.eval(`document.querySelector('.code-html .line[data-target]')?.textContent?.includes('line12') === true`), await W.eval(`document.querySelector('.code-html .line[data-target]')?.textContent ?? null`));
+  await W.shot(join(OUT, 'file-line.png'));
+  await W.eval(`window.__idxTest.setState({ fileTarget: null, rightPanel: { open: true, tab: 'terminal' } })`);
+  await sleep(600);
+  const nope = await cell('paths-1', 'src/nope.ts:3', 4);
+  await mouse('mouseMoved', nope); await sleep(300); await mouse('mouseMoved', { x: nope.x + 1, y: nope.y }); await sleep(500);
+  await mouse('mousePressed', nope, { button: 'left', clickCount: 1 });
+  await mouse('mouseReleased', nope, { button: 'left', clickCount: 1 });
+  await sleep(600);
+  check('a path to a file that does not exist is not a link', (await W.eval(`window.__idxTest.getState().fileTarget`)) === null);
+  const hello2 = await cell('paths-1', 'src/hello.ts:12:5', 4);
+  await mouse('mouseMoved', hello2); await sleep(300); await mouse('mouseMoved', { x: hello2.x + 1, y: hello2.y }); await sleep(500);
+  await mouse('mousePressed', hello2, { button: 'right', clickCount: 1 });
+  await mouse('mouseReleased', hello2, { button: 'right', clickCount: 1 });
+  await sleep(500);
+  const items = await W.eval(`[...document.querySelectorAll('[role=menuitem]')].map((m) => m.textContent.trim())`);
+  check('right-click on a path offers Open in panel, Open in editor, Copy path, Reveal in Finder', ['Open in panel', 'Copy path', 'Reveal in Finder'].every((l) => items.some((i) => i.startsWith(l))) && items.some((i) => i.startsWith('Open in ')), items);
   await key(W, 'Escape', 'Escape', 27);
   host.close();
 } catch (e) {

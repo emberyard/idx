@@ -4,6 +4,7 @@ import type { TerminalOpenParamsInput, TerminalOpenResult } from '@idx/protocol/
 export type RestoredInfo = NonNullable<TerminalOpenResult['restored']>
 import { bufferText, readLines, selectionText, type BufferLike, type CopiedText, type CopyScope, type ReadOptions } from './copy-text.js'
 import type { TerminalStreamEvent, TerminalTransport } from './transport.js'
+import type { TerminalCtx } from './file-links.js'
 import type { TerminalAppearance } from './xterm-appearance.js'
 
 export interface XtermLike {
@@ -100,7 +101,7 @@ export interface SearchLike {
 export interface FitLike { fit(): void; proposeDimensions(): { cols: number; rows: number } | undefined }
 export interface RegistryDeps {
   transport: TerminalTransport
-  createTerminal(): { term: XtermLike; fit: FitLike; search?: SearchLike }
+  createTerminal(ctx: () => TerminalCtx | undefined): { term: XtermLike; fit: FitLike; search?: SearchLike }
   loadRenderer(term: XtermLike): { release(): void }
   fontsReady(): Promise<void>
   /** ticket 115: drag-and-drop paths and image paste (absent = xterm's defaults only). */
@@ -142,6 +143,8 @@ export class TerminalRegistry {
   readonly #deps: RegistryDeps
   readonly #entries = new Map<string, Entry>()
   #nextLease = 1
+  /** ticket 317: project and folder of each terminal this window attached (what relative paths in its output mean). */
+  readonly #ctx = new Map<string, TerminalCtx>()
   /** The terminal last attached or focused in this window: where ⌘K and the copy shortcut go. */
   #front: string | null = null
 
@@ -210,6 +213,7 @@ export class TerminalRegistry {
 
   async attach(container: HTMLElement, p: TerminalOpenParamsInput & { terminalId: string }): Promise<{ terminalId: string; lease: number; restored?: RestoredInfo | undefined }> {
     let e = this.#entries.get(p.terminalId)
+    this.#ctx.set(p.terminalId, { id: p.terminalId, projectId: p.projectId, cwd: p.cwd })
     if (!e) { e = this.#create(p.terminalId); this.#entries.set(e.id, e) }
     const lease = this.#mount(e, container)
     e.opening ??= this.#openRemote(e, p)
@@ -340,7 +344,7 @@ export class TerminalRegistry {
   }
 
   #create(id: string): Entry {
-    const { term, fit, search } = this.#deps.createTerminal()
+    const { term, fit, search } = this.#deps.createTerminal(() => this.#ctx.get(id))
     const root = document.createElement('div')
     root.style.width = '100%'
     root.style.height = '100%'

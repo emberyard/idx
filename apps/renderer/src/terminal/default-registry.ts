@@ -8,6 +8,7 @@ import { SearchAddon } from '@xterm/addon-search'
 import { TERMINAL, TERMINAL_FIND } from '@idx/protocol/config'
 import { fontsReady } from './fonts-gate.js'
 import { createRendererLoader } from './renderer-addon.js'
+import { fileLinkProvider, type FileLinkDeps } from './file-links.js'
 import { type FileDeps, type FindOptions, type SearchLike, TerminalRegistry, type XtermLike } from './terminal-registry.js'
 import { createRpcTransport, type HostClient } from './transport.js'
 import { cssVarReader, readTerminalAppearance } from './xterm-appearance.js'
@@ -20,6 +21,8 @@ export interface DefaultRegistryOptions {
   onLinkHover?: ((url: string | null) => void) | undefined
   /** ticket 316: lines of scrollback for a terminal created now (Settings ▸ General ▸ Terminal scrollback). */
   scrollback?: (() => number) | undefined
+  /** ticket 317: file paths in output (`src/a.ts:12`): resolve, check and open them the way chat file links do. Absent = no path links. */
+  fileLinks?: Omit<FileLinkDeps, 'ctx'> | undefined
 }
 
 export function createDefaultRegistry(client: HostClient, o: DefaultRegistryOptions = {}): TerminalRegistry {
@@ -29,7 +32,7 @@ export function createDefaultRegistry(client: HostClient, o: DefaultRegistryOpti
     fontsReady: () => fontsReady(),
     files: o.files,
     loadRenderer: (term) => loadWebgl(term),
-    createTerminal: () => {
+    createTerminal: (ctx) => {
       const a = readTerminalAppearance(cssVarReader())
       const term = new Terminal({
         allowProposedApi: true,
@@ -52,6 +55,7 @@ export function createDefaultRegistry(client: HostClient, o: DefaultRegistryOpti
         const hover = o.onLinkHover
         term.loadAddon(new WebLinksAddon((ev, uri) => open(uri, ev.metaKey), hover ? { hover: (_e, text) => hover(text), leave: () => hover(null) } : undefined))
       }
+      if (o.fileLinks) term.registerLinkProvider(fileLinkProvider(term, { ...o.fileLinks, ctx }))
       // ticket 315: find in the whole scrollback; match colours are tokens read when a search runs (they follow the theme).
       const addon = new SearchAddon({ highlightLimit: TERMINAL_FIND.highlightLimit })
       term.loadAddon(addon)

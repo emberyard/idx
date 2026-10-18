@@ -197,6 +197,7 @@
   & .line.diff-add { background: var(--idx-diff-add-surface); }
   & .line.diff-del { background: var(--idx-diff-del-surface); }
   & .line.diff-hunk { color: var(--idx-well-muted); }
+  & .line[data-target] { background: color-mix(in srgb, var(--idx-warning) 20%, transparent); }
   &[data-line-numbers] code { counter-reset: line; }
   /* ticket 59: a wrapped line continues at the code column, not under the number (hanging indent = gutter 4ch + 2ch). */
   &[data-line-numbers] .line { padding-left: 6ch; text-indent: -6ch; }

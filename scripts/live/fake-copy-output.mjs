@@ -25,6 +25,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (process.argv.includes('--alt')) {
     out('shell history line\r\n\x1b[?1049h\x1b[?1000h\x1b[2J');
     ALT_SCREEN.forEach((l, i) => out(`\x1b[${i + 1};1H${i === 0 ? `\x1b[7m${l}\x1b[0m` : l}`));
+  } else if (process.argv.includes('--paths')) {
+    // ticket 317: file paths in output; `src/hello.ts` exists in the project (the check writes it), `src/nope.ts` does not.
+    out('build failed at src/hello.ts:12:5 now\r\nmissing src/nope.ts:3 here\r\nplain words only\r\n');
   } else if (process.argv.includes('--find')) {
     let s = '';
     for (let i = 1; i <= FIND.rows; i++) {
