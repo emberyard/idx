@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { detectGeminiAuth } from '@idx/adapter-gemini';
 import { revealPath } from '../files/reveal.js';
 import { folderExists, folderInUse } from './account-folders.js';
-import { applyShare, geminiDefaultsLayer, inspectShare, relink as relinkItem, type ShareMode, type ShareRow } from './share-setup.js';
+import { applyGeminiSettings, applyShare, inspectGeminiSettings, inspectShare, relink as relinkItem, type ShareMode, type ShareRow } from './share-setup.js';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, CLAUDE_CLI, DATA_PERMISSIONS, GEMINI_CLI, UNITS, type AccountKindId } from '@idx/protocol/config';
 import type { ModelOption } from '@idx/protocol/driver';
 import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountFolderState, AccountStatus, AccountUsage, ModelInfo } from '@idx/protocol/schemas';
@@ -108,7 +108,9 @@ export class AccountService {
     await mkdir(a.folder, { recursive: true, mode: DATA_PERMISSIONS.dirMode });
     if (a.kind === 'antigravity-google') { await this.prepareAntigravityHome(a); return; }
     const authType = geminiAuthTypeFor(a.kind);
-    if (authType !== undefined) await writeSelectedType(join(a.folder, ACCOUNTS.geminiSettingsRelative), authType);
+    // Gemini settings: with Share my setup they are rebuilt from the user's own (IDX-286); otherwise only the sign-in choice is written.
+    const geminiShare = a.sharing && ACCOUNTS.share.kinds.includes(a.kind) && ACCOUNT_KIND_INFO[a.kind].provider === 'gemini';
+    if (authType !== undefined && !geminiShare) await writeSelectedType(join(a.folder, ACCOUNTS.geminiSettingsRelative), authType);
     const home = this.d.home ?? homedir();
     const ownClaude = this.env[ACCOUNTS.env.claudeConfigDir];
     const ownGemini = this.env[ACCOUNTS.env.geminiHome];
@@ -127,6 +129,10 @@ export class AccountService {
     if (a.sharing && ACCOUNTS.share.kinds.includes(a.kind)) {
       await applyShare({ provider: ACCOUNT_KIND_INFO[a.kind].provider, folder: a.folder, sourceRoot: userDir, mode: a.sharing.mode, selected: a.sharing.selected })
         .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not apply Share my setup`, e));
+      if (geminiShare) {
+        await applyGeminiSettings({ folder: a.folder, sourceRoot: userDir, mode: a.sharing.mode, selected: a.sharing.selected, ...(authType !== undefined ? { authType } : {}) })
+          .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not copy Gemini settings`, e));
+      }
     }
   }
 
@@ -171,8 +177,8 @@ export class AccountService {
     const sourceRoot = claude ? this.d.profiles.defaultClaudeDir() : this.d.profiles.defaultGeminiHome();
     const rows = await inspectShare({ provider: claude ? 'claude' : 'gemini', folder: p.folder, sourceRoot, mode: cur.mode, selected: cur.selected });
     if (!claude) {
-      const layer = geminiDefaultsLayer({ sourceRoot, mode: cur.mode, selected: cur.selected });
-      rows.push({ ...layer.row, target: p.folder });
+      const row = await inspectGeminiSettings({ folder: p.folder, sourceRoot, mode: cur.mode, selected: cur.selected });
+      rows.push({ ...row, target: join(p.folder, ACCOUNTS.geminiSettingsRelative) });
     }
     return { applicable: true, mode: cur.mode, selected: cur.selected, rows };
   }

@@ -148,7 +148,7 @@ export const AccountSharing = z.object({
   mode: z.enum(['share', 'clean', 'selected']),
   selected: z.array(z.string()),
   rows: z.array(z.object({
-    id: z.string(), label: z.string(), state: z.enum(['linked', 'own', 'not-shared', 'missing', 'copy-clean', 'broken']),
+    id: z.string(), label: z.string(), state: z.enum(['linked', 'own', 'not-shared', 'missing', 'copy-clean', 'refreshed', 'broken']),
     source: z.string(), target: z.string().optional(), detail: z.string().optional(),
   })),
   note: z.string().optional(),
