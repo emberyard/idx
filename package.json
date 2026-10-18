@@ -44,6 +44,7 @@
     "live:links": "node --no-warnings scripts/live/links-check.mjs",
     "live:folds": "node --no-warnings scripts/live/folds-check.mjs",
     "live:openmode": "node --no-warnings scripts/live/open-mode-check.mjs",
+    "live:details": "node --no-warnings scripts/live/details-check.mjs",
     "live:display": "node --no-warnings scripts/live/display-check.mjs",
     "bench:chat": "node scripts/bench/chat-bench.mjs"
   },
