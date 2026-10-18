@@ -8,7 +8,7 @@ import { switchLines } from './capabilities';
 import { MeteredConfirm } from './parts';
 
 /**
- * IDX-288 the one way a chat moves to another account: a short warning first (billing, features that go away, what changes about
+ * ticket 288 the one way a chat moves to another account: a short warning first (billing, features that go away, what changes about
  * limits, where the history lives, a slower first reply), then the metered confirm if the target bills per token, then the switch.
  * Always the person's press; nothing here is ever called by a limit or a timer.
  */

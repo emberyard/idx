@@ -205,7 +205,7 @@ export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
   const flow = useSwitchFlow(chatId);
   const canSwitch = locked && switchTargets(profiles, current).length > 0;
   if (locked) {
-    // IDX-288: a started chat can move to another account of the same CLI, after a warning. Always by hand.
+    // ticket 288: a started chat can move to another account of the same CLI, after a warning. Always by hand.
     entries.push({ kind: 'label', id: 'switch-head', label: CAPABILITY_COPY.switch.heading });
     for (const p of switchTargets(profiles, current)) {
       entries.push({ kind: 'item', id: p.id, label: p.label, description: `${metaDetails[p.id] ? autoLabel(p, metaDetails[p.id]) : kindInfo(p).label}${isMetered(p) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}`, onSelect: () => flow.ask(p) });
@@ -224,7 +224,7 @@ export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
         });
       }
     }
-    // IDX-288: pin the chosen account as this project's default for new chats (never a pay-per-token one).
+    // ticket 288: pin the chosen account as this project's default for new chats (never a pay-per-token one).
     if (projectId && current) {
       entries.push({ kind: 'separator', id: 'default-sep' });
       const isDefault = defaultHere === current.id;

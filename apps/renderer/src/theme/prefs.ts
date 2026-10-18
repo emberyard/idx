@@ -23,7 +23,7 @@ export interface Prefs {
   sessionHeader: boolean;
   /** Last profile used for a new session, per project id. */
   profileByProject: Record<string, string>;
-  /** IDX-288: the account the person pinned as the default for new chats in a project (wins over the last one used there). */
+  /** ticket 288: the account the person pinned as the default for new chats in a project (wins over the last one used there). */
   defaultAccountByProject: Record<string, string>;
   /** Last permission mode chosen, per project id. */
   modeByProject: Record<string, PermissionMode>;

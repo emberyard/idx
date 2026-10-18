@@ -47,7 +47,7 @@ export function switchLines(from: Pick<Profile, 'kind' | 'provider' | 'label' | 
   const lines: string[] = [];
   if (a.billing !== b.billing) lines.push(S.billing(CAPABILITY_COPY.billing[a.billing], CAPABILITY_COPY.billing[b.billing]));
   lines.push(gone.length ? S.features(gone.join(', ')) : S.noFeatures, S.limits(from.label, to.label));
-  // History is shared between the default setup and every IDX-made folder; a folder the person brought (adopted) keeps its own.
+  // History is shared between the default setup and every folder the app made; a folder the person brought (adopted) keeps its own.
   lines.push(from.folderOrigin === 'adopted' || to.folderOrigin === 'adopted' ? S.historyAdopted(from.label, to.label) : S.history, S.slower);
   return lines;
 }
