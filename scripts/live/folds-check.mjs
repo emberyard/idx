@@ -157,6 +157,8 @@ try {
   // 6. long code blocks in an answer fold to a preview (ticket 253)
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }))`);
   await sleep(400);
+  await click('^Back to chats$'); // section 3 left Settings open
+  await sleep(600);
   const chat = await host.call('session.create', { projectId: proj.id, kind: 'claude' });
   await host.call('session.send', { id: chat.id, input: { text: 'LONGCODE 80' } });
   await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row=${JSON.stringify(chat.id)}]')`), 10000);
