@@ -21,6 +21,7 @@ export const IPC = {
   browserOpen: 'idx:browser:open',
   browserClose: 'idx:browser:close',
   browserActivate: 'idx:browser:activate',
+  browserMove: 'idx:browser:move',
   browserList: 'idx:browser:list',
   browserNavigate: 'idx:browser:navigate',
   browserBack: 'idx:browser:back',

@@ -1340,6 +1340,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         if (next) set((st) => ({ terminals: { ...st.terminals, [pid]: next } }));
         return;
       }
+      // ticket 341: with the Browser tab in front in the panel, the key moves the browser tab you are on (the project's tab order lives in main).
+      if (pane === 'panel' && pid && s.rightPanel.tab === 'browser') {
+        const id = document.querySelector('[data-close-pane="panel"] [role="tab"][aria-selected="true"][data-tab-id]')?.getAttribute('data-tab-id');
+        if (id) preload().browser.moveTab(pid, id, { by: dir });
+        return;
+      }
       if (!pid) return;
       const cols = columnsOf(s.columns, pid, s.activeSessionByProject[pid] ?? null);
       if (cols.slots.length > 1) {

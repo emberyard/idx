@@ -323,3 +323,38 @@ describe('IDX-65 persistence', () => {
     expect(b.views[0]!.device?.id).toBe('iphone');
   });
 });
+
+describe('ticket 341: moving a tab in the strip', () => {
+  const order = (bm: BrowserManager, p = 'p1') => bm.list(p).map((t) => t.id);
+  it('moves one place or next to another tab; the active tab stays active; the others keep their order; it is saved and survives a restart', () => {
+    const a = setup();
+    const t1 = a.bm.openTab('p1', 'a.dev');
+    const t2 = a.bm.openTab('p1', 'b.dev');
+    const t3 = a.bm.openTab('p1', 'c.dev');
+    a.bm.activate(t2);
+    a.bm.moveTab(t3, { by: -1 });
+    expect(order(a.bm)).toEqual([t1, t3, t2]);
+    a.bm.moveTab(t1, { after: t2 });
+    expect(order(a.bm)).toEqual([t3, t2, t1]);
+    expect(a.bm.list('p1').find((t) => t.active)?.id).toBe(t2);
+    const saved = a.persisted.at(-1)!;
+    expect(saved.p1!.tabs.map((t) => t.id)).toEqual([t3, t2, t1]);
+    const b = setup(JSON.parse(JSON.stringify(saved)) as SavedBrowser);
+    expect(order(b.bm)).toEqual([t3, t2, t1]);
+  });
+  it('a move that is no move (an end, itself, a tab of another project, an unknown tab) changes and saves nothing', () => {
+    const a = setup();
+    const t1 = a.bm.openTab('p1', 'a.dev');
+    const t2 = a.bm.openTab('p1', 'b.dev');
+    const other = a.bm.openTab('p2', 'z.dev');
+    const saves = a.persisted.length;
+    a.bm.moveTab(t1, { by: -1 });
+    a.bm.moveTab(t2, { by: 1 });
+    a.bm.moveTab(t1, { before: t1 });
+    a.bm.moveTab(t1, { before: other });
+    a.bm.moveTab('nope', { by: 1 });
+    expect(order(a.bm)).toEqual([t1, t2]);
+    expect(order(a.bm, 'p2')).toEqual([other]);
+    expect(a.persisted.length).toBe(saves);
+  });
+});

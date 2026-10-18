@@ -88,6 +88,7 @@ export const IPC_ARGS = {
   [IPC.browserSetPanel]: z.tuple([ProjectId, PanelRectSchema.nullable()]),
   [IPC.browserClose]: z.tuple([TabId]),
   [IPC.browserActivate]: z.tuple([TabId]),
+  [IPC.browserMove]: z.tuple([TabId, z.union([z.object({ by: z.union([z.literal(-1), z.literal(1)]) }).strict(), z.object({ before: TabId }).strict(), z.object({ after: TabId }).strict()])]),
   [IPC.browserNavigate]: z.tuple([TabId, Url]),
   [IPC.browserBack]: z.tuple([TabId]),
   [IPC.browserForward]: z.tuple([TabId]),

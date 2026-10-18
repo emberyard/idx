@@ -6,7 +6,7 @@
 // ---------- Bridge (subsystem C) ----------
 import type {
   BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport,
-  BrowserCommand, BrowserTab as BridgeTab, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
+  BrowserCommand, BrowserTab as BridgeTab, BrowserTabMove, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
 } from '@idx/desktop/bridge';
 import { PRODUCT_NAME, type EditorChoice, type EditorId } from '#config';
 import { layoutFromWire, layoutToWire } from './client';
@@ -142,6 +142,8 @@ export interface IdxPreload {
     newTab(projectId: string, url?: string): void;
     selectTab(projectId: string, tabId: string): void;
     closeTab(projectId: string, tabId: string): void;
+    /** ticket 341: move a tab in this project's strip (one place left / right, or next to another of its tabs). */
+    moveTab(projectId: string, tabId: string, to: BrowserTabMove): void;
     onState(projectId: string, cb: (s: BrowserState) => void): () => void;
     /** PNG of the active tab saved under the screenshots folder (attachable); null when there is no page or it failed. */
     capture(projectId: string): Promise<string | null>;
@@ -289,6 +291,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       newTab: (projectId, url) => void b.browser.open(projectId, url),
       selectTab: (_p, tabId) => void b.browser.activate(tabId),
       closeTab: (_p, tabId) => void b.browser.close(tabId),
+      moveTab: (_p, tabId, to) => void b.browser.move(tabId, to),
       capture: async (projectId) => { const id = activeTab(projectId); return id ? b.browser.capture(id) : null; },
       onState: (projectId, cb) => {
         quiet(b.browser.list(projectId).then((e) => { tabsByProject.set(projectId, e.tabs); cb(toState(e)); }));

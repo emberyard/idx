@@ -21,6 +21,12 @@ import { NativeViewHost } from './NativeViewHost';
 import { plural } from '../lib/format';
 import { splitTabs, TabOverflowMenu } from '../ui/TabOverflow';
 
+/** ticket 341: the drag payload of a browser tab (its project and id: a drop from another project's strip does nothing). */
+const TAB_MIME = 'application/x-idx-browser-tab';
+/** The insertion line while a tab is dragged over another: a thin bar at its left or right edge (tokens only). */
+const TAB_DROP = 'relative data-[drop=before]:before:absolute data-[drop=before]:before:-left-1 data-[drop=before]:before:inset-y-0.5 data-[drop=before]:before:w-0.5 data-[drop=before]:before:rounded-full data-[drop=before]:before:bg-ring '
+  + 'data-[drop=after]:after:absolute data-[drop=after]:after:-right-1 data-[drop=after]:after:inset-y-0.5 data-[drop=after]:after:w-0.5 data-[drop=after]:after:rounded-full data-[drop=after]:after:bg-ring';
+
 export function normalizeUrl(input: string): string {
   const v = input.trim();
   if (/^[a-z][\w+.-]*:\/\//i.test(v)) return v;
@@ -154,14 +160,31 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
 
   // ticket 76: many tabs = the first few in the strip (the active one always among them), the rest in "N more".
   const tabStrip = splitTabs(state.tabs, active?.id, LIST_CAPS.tabStrip);
+  // ticket 341: drag a tab to put it before or after another (main keeps the order per project, saved with the project's tabs).
+  const [dropAt, setDropAt] = useState<{ id: string; side: 'before' | 'after' } | null>(null);
+  const sideOf = (e: React.DragEvent): 'before' | 'after' => { const r = e.currentTarget.getBoundingClientRect(); return e.clientX < r.left + r.width / 2 ? 'before' : 'after'; };
   return (
     <div data-testid="browser-view" className="flex min-h-0 flex-1 flex-col">
       {onlyTab ? null : (
         <div role="tablist" aria-label="Browser tabs" className="flex items-center gap-1 overflow-x-auto px-2 pt-2">
           {tabStrip.visible.map((t) => (
-            <div key={t.id} className={cn('flex h-control-xs min-w-0 items-center gap-1 rounded-md pl-2 text-xs', t.active ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
+            <div key={t.id} draggable data-browser-tab={t.id} data-drop={dropAt?.id === t.id ? dropAt.side : undefined}
+              onDragStart={(e) => { e.dataTransfer.setData(TAB_MIME, JSON.stringify({ projectId, id: t.id })); e.dataTransfer.effectAllowed = 'move'; }}
+              onDragOver={(e) => { if (!e.dataTransfer.types.includes(TAB_MIME)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDropAt({ id: t.id, side: sideOf(e) }); }}
+              onDragLeave={() => setDropAt((d) => (d?.id === t.id ? null : d))}
+              onDragEnd={() => setDropAt(null)}
+              onDrop={(e) => {
+                setDropAt(null);
+                const raw = e.dataTransfer.getData(TAB_MIME);
+                if (!raw) return;
+                e.preventDefault();
+                const from = JSON.parse(raw) as { projectId?: string; id?: string };
+                if (from.projectId !== projectId || !from.id || from.id === t.id) return;
+                api.moveTab(projectId, from.id, sideOf(e) === 'before' ? { before: t.id } : { after: t.id });
+              }}
+              className={cn('flex h-control-xs min-w-0 items-center gap-1 rounded-md pl-2 text-xs', TAB_DROP, t.active ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
               <Favicon tab={t} />
-              <button type="button" role="tab" aria-selected={t.active} onClick={() => api.selectTab(projectId, t.id)}
+              <button type="button" role="tab" data-tab-id={t.id} aria-selected={t.active} onClick={() => api.selectTab(projectId, t.id)}
                 className="max-w-browser-tab-max truncate">{browserTabLabel(t)}</button>
               <IconButton label={`Close ${t.title || t.url || 'new tab'}`} size="xs" variant="ghost-muted" onClick={() => api.closeTab(projectId, t.id)}><X /></IconButton>
             </div>

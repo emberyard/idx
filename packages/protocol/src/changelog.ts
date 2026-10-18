@@ -30,6 +30,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     new: [
       'Add account: pick from six kinds (Claude subscription, Claude API key, Gemini API key, Gemini Google sign-in, Cloud or enterprise, Antigravity), with a comparison of what each can do and which sign-in opens your browser.',
       'An account\'s information now lists what it can do and what it cannot.',
+      'Browser panel tabs can be reordered: drag a tab, or press the Move Tab Left and Move Tab Right keys. The order is remembered for each project.',
       'Long code blocks in an answer fold to the first lines with Show all N lines. Copy still copies everything; Detail level Everything opens them.',
     ],
     fixed: [
