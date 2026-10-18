@@ -158,6 +158,22 @@ try {
   const items = await W.eval(`[...document.querySelectorAll('[role=menuitem]')].map((m) => m.textContent.trim())`);
   check('right-click on a path offers Open in panel, Open in editor, Copy path, Reveal in Finder', ['Open in panel', 'Copy path', 'Reveal in Finder'].every((l) => items.some((i) => i.startsWith(l))) && items.some((i) => i.startsWith('Open in ')), items);
   await key(W, 'Escape', 'Escape', 27);
+  // SCROLL TO BOTTOM (IDX-319): a terminal that keeps printing; scrolled up the button shows "New output"; a click brings the newest line back.
+  await addTab('scroll-1', '--find --tick');
+  await screenHas('scroll-1', 'tick 2');
+  await sleep(500);
+  const btn = () => W.eval(`(() => { const b = document.querySelector('[data-testid=terminal-scroll-bottom]'); return b && b.offsetParent !== null ? b.textContent.trim() : null; })()`);
+  check('at the bottom there is no Scroll to bottom button', (await btn()) === null);
+  const box = await W.eval(`(() => { const r = [...document.querySelectorAll('[data-testid=terminal-view] .xterm-screen')].find((e) => e.offsetParent !== null).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  await W.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: box.x, y: box.y, deltaX: 0, deltaY: -1500 });
+  await until('button shows when scrolled up', async () => (await btn()) !== null, 5000).catch(() => null);
+  check('scrolled up: the Scroll to bottom button shows', (await btn()) !== null, await btn());
+  await until('new output label', async () => (await btn()) === 'New output', 5000).catch(() => null);
+  check('output that arrives while scrolled up changes it to "New output"', (await btn()) === 'New output', await btn());
+  await W.shot(join(OUT, 'scroll-bottom.png'));
+  await W.eval(`document.querySelector('[data-testid=terminal-scroll-bottom]').click()`);
+  await sleep(600);
+  check('clicking it returns to the newest output and hides the button', (await btn()) === null && (await screen('scroll-1')).some((l) => /^tick \d+$/.test(l)), await screen('scroll-1'));
   host.close();
 } catch (e) {
   log('ERROR', e.stack ?? e);

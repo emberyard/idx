@@ -26,6 +26,10 @@ export interface XtermLike {
   readonly buffer?: { readonly active: XtermBuffer; readonly normal?: XtermBuffer; readonly alternate?: XtermBuffer }
   /** ticket 304: the user's selection (xterm joins soft-wrapped rows itself). Optional for test doubles. */
   hasSelection?(): boolean
+  /** ticket 319: scroll position changes and output arriving; scrollToBottom. Optional for test doubles. */
+  onScroll?(cb: () => void): { dispose(): void }
+  onWriteParsed?(cb: () => void): { dispose(): void }
+  scrollToBottom?(): void
   getSelection?(): string
   selectAll?(): void
   /** Terminal modes the program set; `mouseTrackingMode !== 'none'` = the program has the mouse (plain drag does not select). */
@@ -98,6 +102,8 @@ export interface SearchLike {
   clearDecorations(): void
   onDidChangeResults(cb: (r: { resultIndex: number; resultCount: number }) => void): { dispose(): void }
 }
+/** ticket 319: is the view at the newest output; `newOutput`: something was printed while it was scrolled up. */
+export interface ViewportState { atBottom: boolean; newOutput: boolean }
 export interface FitLike { fit(): void; proposeDimensions(): { cols: number; rows: number } | undefined }
 export interface RegistryDeps {
   transport: TerminalTransport
@@ -130,6 +136,8 @@ interface Entry {
   search: SearchLike | undefined
   findOpts: { caseSensitive: boolean | undefined; regex: boolean | undefined } | undefined
   findListeners: Set<(r: FindResults | null) => void>
+  viewListeners: Set<(v: ViewportState) => void>
+  view: ViewportState
   cleanup: Array<() => void>
 }
 
@@ -283,6 +291,31 @@ export class TerminalRegistry {
     return n
   }
 
+  /** ticket 319: scroll position of the terminal and whether output arrived while scrolled up (drives the Scroll to bottom button). */
+  onViewport(id: string, cb: (v: ViewportState) => void): () => void {
+    const e = this.#entries.get(id)
+    if (!e) return () => {}
+    e.viewListeners.add(cb)
+    cb(e.view)
+    return () => { e.viewListeners.delete(cb) }
+  }
+
+  scrollToBottom(id: string): void {
+    const e = this.#entries.get(id)
+    if (!e) return
+    e.term.scrollToBottom?.()
+    this.#viewport(e, false)
+  }
+
+  #viewport(e: Entry, wrote: boolean): void {
+    const b = e.term.buffer?.active
+    const atBottom = !b || b.viewportY >= (b.baseY ?? b.viewportY)
+    const v: ViewportState = { atBottom, newOutput: !atBottom && (e.view.newOutput || wrote) }
+    if (v.atBottom === e.view.atBottom && v.newOutput === e.view.newOutput) return
+    e.view = v
+    for (const cb of e.viewListeners) cb(v)
+  }
+
   /** ticket 315: puts the keyboard focus in the terminal (Esc in the find bar returns here). */
   focus(id: string): void { this.#entries.get(id)?.term.focus?.() }
 
@@ -348,11 +381,13 @@ export class TerminalRegistry {
     const root = document.createElement('div')
     root.style.width = '100%'
     root.style.height = '100%'
-    const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, replayEnd: 0, queued: [], hostSize: null, restored: undefined, search, findOpts: undefined, findListeners: new Set(), cleanup: [] }
+    const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, replayEnd: 0, queued: [], hostSize: null, restored: undefined, search, findOpts: undefined, findListeners: new Set(), viewListeners: new Set(), view: { atBottom: true, newOutput: false }, cleanup: [] }
     if (search) {
       const sub = search.onDidChangeResults((r) => this.#emitFind(id, { index: r.resultIndex, count: r.resultCount }))
       e.cleanup.push(() => sub.dispose())
     }
+    if (term.onScroll) { const s = term.onScroll(() => this.#viewport(e, false)); e.cleanup.push(() => s.dispose()) }
+    if (term.onWriteParsed) { const s = term.onWriteParsed(() => this.#viewport(e, true)); e.cleanup.push(() => s.dispose()) }
     const focusIn = (): void => { this.#front = id }
     root.addEventListener('focusin', focusIn)
     e.cleanup.push(() => root.removeEventListener('focusin', focusIn))
