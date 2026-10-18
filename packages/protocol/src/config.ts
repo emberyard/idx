@@ -2262,6 +2262,10 @@ export const SHORTCUTS = [
   { id: 'details.prev', keys: ['['], label: 'Previous item in Details', scope: 'details' },
   { id: 'details.closeItem', keys: ['w'], label: 'Close the item in Details', scope: 'details' },
   { id: 'details.dismiss', keys: ['esc'], label: 'Close Details and go back to the chip (Esc again goes to the message box)', scope: 'details' },
+  // ticket 267/268: back and forward through the items shown (like a browser, with ⌥ so a bare arrow keeps moving the cursor), and Follow agent.
+  { id: 'details.back', keys: ['alt+left'], label: 'Back to the item shown before in Details', scope: 'details' },
+  { id: 'details.forward', keys: ['alt+right'], label: 'Forward to the next item in Details', scope: 'details' },
+  { id: 'details.follow', keys: ['f'], label: 'Follow the running sub-agent in Details (on or off)', scope: 'details' },
 ] as const satisfies readonly ShortcutInfo[];
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
@@ -2307,6 +2311,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'browser.address': G('browser', true), 'browser.back': G('browser', true), 'browser.forward': G('browser', true),
   'link.open': G('chat'), 'link.otherWay': G('chat'), 'terminal.find': G('terminal', true),
   'details.open': G('chat'), 'details.next': G('files'), 'details.prev': G('files'), 'details.closeItem': G('files'), 'details.dismiss': G('files'),
+  'details.back': G('files'), 'details.forward': G('files'), 'details.follow': G('files'),
 };
 /** Rows of the guide in display order for one group (the table's own order inside a group). */
 export function shortcutsInGuideGroup(group: ShortcutGuideGroup): readonly (typeof SHORTCUTS)[number][] {
@@ -4262,6 +4267,8 @@ export const DETAILS = {
   saveDebounceMs: 400,
   /** Most pinned items per chat (the oldest pin is dropped first). */
   maxPinned: 12,
+  /** Items kept in a chat's back / forward history (the oldest is dropped first). */
+  historyMax: 30,
   /** The Details panel never docks narrower than this (px, after Display size zoom). */
   panelMinWidth: 420,
   /** From this window width (CSS px) Details sits beside the chat; below it is a drawer over the chat with a scrim. */
@@ -4296,6 +4303,13 @@ export const DETAILS = {
     copied: 'Copied',
     stop: 'Stop',
     drawerScrim: 'Close Details',
+    back: 'Back', forward: 'Forward',
+    follow: 'Follow agent',
+    followOn: 'Following the running sub-agent. Details changes on its own; your focus and scroll do not.',
+    followIdle: 'Following: no sub-agent is running now. The next one shows here.',
+    followPaused: 'Paused, because you opened something yourself.',
+    resumeFollow: 'Resume following',
+    followHint: 'Show the running sub-agent here as it works. Off by default; it never moves your focus or the chat.',
     /** The one word a thread chip or step button says (a sub-agent chip says it with a chevron). */
     openIn: 'Open in Details',
     kindLabel: { agent: 'Sub-agent', output: 'Output', diff: 'Changes', plan: 'Plan', todos: 'To-do', file: 'File' } as Readonly<Record<string, string>>,

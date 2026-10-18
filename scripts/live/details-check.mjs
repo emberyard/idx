@@ -344,6 +344,39 @@ try {
   await setBounds(1440, 960);
   await openChat(); // back to the first chat for the width checks below
 
+  // 10. Phase 4 (IDX-267/268): back and forward, Follow agent
+  step('history and follow');
+  await setBounds(1440, 960);
+  await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
+  await clickChip('ag1'); await until('ag1 shown', () => M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText === 'Explore'`));
+  await clickChip('ag2'); await until('ag2 shown', () => M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText === 'general-purpose'`));
+  const nav = () => M.eval(`({ title: document.querySelector('[data-testid=agent-title]')?.innerText, back: !document.querySelector('button[aria-label=Back]')?.disabled, fwd: !document.querySelector('button[aria-label=Forward]')?.disabled })`);
+  const h1 = await nav();
+  await M.eval(`document.querySelector('button[aria-label=Back]')?.click()`); await sleep(300);
+  const h2 = await nav();
+  await M.eval(`document.querySelector('[data-details-header]')?.focus()`);
+  await key('ArrowRight', { altKey: true }); await sleep(300);
+  const h3 = await nav();
+  await key('ArrowLeft', { altKey: true }); await sleep(300);
+  const h4 = await nav();
+  check('10 Back and Forward walk the items shown (buttons and Alt+arrows)', h1.title === 'general-purpose' && h1.back && !h1.fwd && h2.title === 'Explore' && h2.fwd && h3.title === 'general-purpose' && h4.title === 'Explore', { h1, h2, h3, h4 });
+  // The other sections reloaded this chat from the host (which reads a run with no process as Stopped): simulate the running agent again.
+  await M.eval(`(() => { const s = __idxTest.getState(); const msgs = s.messages['chat-main'].map((m) => m.id === 'task:ag2' ? { ...m, parts: m.parts.map((p) => ({ ...p, status: 'running' })) } : m); __idxTest.setState({ messages: { ...s.messages, 'chat-main': msgs }, sessions: { ...s.sessions, 'chat-main': { ...s.sessions['chat-main'], status: 'working' } } }); })()`);
+  await sleep(300);
+  // Follow: off by default; on, the running agent shows without moving focus; opening another one pauses it; Resume brings it back
+  const off = await M.eval(`document.querySelector('button[aria-label="Follow agent"]')?.getAttribute('aria-pressed')`);
+  await M.eval(`document.querySelector('[data-testid=composer-slot] textarea')?.focus()`);
+  await M.eval(`document.querySelector('button[aria-label="Follow agent"]')?.click()`); await sleep(500);
+  const on = await M.eval(`({ title: document.querySelector('[data-testid=agent-title]')?.innerText, status: document.querySelector('[data-testid=follow-status]')?.innerText, composer: !!document.activeElement?.closest?.('[data-testid=composer-slot]') })`);
+  check('10 Follow agent is off by default; on, it shows the running sub-agent and focus stays in the message box', off === 'false' && on.title === 'general-purpose' && /Following the running sub-agent/.test(on.status) && on.composer, { off, on });
+  await clickChip('ag1'); await sleep(500);
+  const paused = await M.eval(`({ title: document.querySelector('[data-testid=agent-title]')?.innerText, paused: document.querySelector('[data-testid=follow-status]')?.hasAttribute('data-paused') })`);
+  await M.eval(`[...document.querySelectorAll('[data-testid=follow-status] button')].find((b) => /Resume following/.test(b.innerText))?.click()`); await sleep(500);
+  const resumed = await M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText`);
+  check('10 opening another item yourself pauses Follow; Resume following brings the running agent back', paused.title === 'Explore' && paused.paused && resumed === 'general-purpose', { paused, resumed });
+  await M.eval(`document.querySelector('button[aria-label="Follow agent"]')?.click()`);
+  await M.eval(`__idxTest.actions.closePanel()`);
+
   // 6. widths
   step('widths');
   const bad = {};
