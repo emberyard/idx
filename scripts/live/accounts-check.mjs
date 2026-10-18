@@ -260,6 +260,8 @@ try {
   check('switch: by hand to another subscription account, the chat now belongs to it', (await sessOf(chat.id)).profileId === sb.id);
   await sleep(500);
   check('switch: and it stays there (no automatic rotation back or on)', (await sessOf(chat.id)).profileId === sb.id);
+  // ---- IDX-290: names are unique through the guard, so no account carries the old-duplicate prompt on screen
+  check('migration: no account shows the duplicate-name prompt when every name is unique', (await M.eval(`document.querySelectorAll('[data-testid=account-duplicate-name]').length`)) === 0);
   host.close();
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));
