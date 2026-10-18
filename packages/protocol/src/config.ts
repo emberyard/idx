@@ -4167,6 +4167,26 @@ export const DETAILS = {
   },
 } as const;
 
+/**
+ * IDX-253 long code blocks (design: Confluence "Folds and detail level"). A block in an answer longer than `minLines` shows its first
+ * `previewLines` and a footer "Show all N lines" (the same fold primitive: chevron, aria-expanded, remembered with the chat's folds).
+ * Copy always copies the whole block. Detail level: Everything opens long blocks; Summary and Normal keep the preview.
+ * Tables scroll sideways and a long answer is never folded (the answer is never hidden).
+ */
+export const CODE_FOLD = {
+  minLines: 30,
+  previewLines: 12,
+  /** FNV-1a, for the stable fold id of a block (the same code keeps its state across resume and reload). */
+  hashSeed: 0x811c9dc5,
+  hashPrime: 0x01000193,
+  hashRadix: 36,
+  copy: {
+    showAll: (n: number) => `Show all ${n.toLocaleString('en-US')} lines`,
+    showFewer: 'Show fewer lines',
+    lines: (n: number) => `${n.toLocaleString('en-US')} lines`,
+  },
+} as const;
+
 export const DETAIL_LEVEL_IDS = ['summary', 'normal', 'everything'] as const;
 export type DetailLevelId = (typeof DETAIL_LEVEL_IDS)[number];
 /**

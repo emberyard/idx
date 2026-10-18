@@ -27,6 +27,9 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     // NEXT, not yet released: add lines here as changes merge. The release step sets the date and, if needed, the headlines.
     version: '0.1.28', date: '2026-10-19',
     headlines: ['Small fixes and tidy-ups.'],
+    new: [
+      'Long code blocks in an answer fold to the first lines with Show all N lines. Copy still copies everything; Detail level Everything opens them.',
+    ],
     fixed: [
       'The What\'s new card no longer shows on a first install, only after an update.',
     ],
