@@ -24,7 +24,11 @@ function fakeTranscripts(root: () => string) {
       .map((f) => f.info).sort((a, b) => b.lastModified - a.lastModified).slice(0, o?.limit ?? Infinity)) as SessionStoreFns['listSessions'],
     getSessionInfo: (async (id: string) => files.get(id)?.info) as SessionStoreFns['getSessionInfo'],
     getSessionMessages: (async (id: string) => { if (api.failReads) throw new Error('EIO'); return files.get(id)?.rows ?? []; }) as SessionStoreFns['getSessionMessages'],
+    listSubagents: (async (id: string) => [...(subs.get(id)?.keys() ?? [])]) as NonNullable<SessionStoreFns['listSubagents']>,
+    getSubagentMessages: (async (id: string, agent: string) => subs.get(id)?.get(agent) ?? []) as NonNullable<SessionStoreFns['getSubagentMessages']>,
   };
+  /** IDX-270: `<session>/subagents/agent-<id>.jsonl`, by session then agent. */
+  const subs = new Map<string, Map<string, SessionMessage[]>>();
   const api = {
     fns,
     add(id: string, rows: SessionMessage[], over: Partial<SDKSessionInfo> = {}) {
@@ -37,6 +41,8 @@ function fakeTranscripts(root: () => string) {
       f.info = { ...f.info, lastModified: f.info.lastModified + 10, fileSize: (f.info.fileSize ?? 0) + 7 };
     },
     failReads: false,
+    /** A sub-agent's own file; every row names the Agent call it ran under, as the SDK's reader does. */
+    addSubagent(id: string, agent: string, rows: SessionMessage[]) { (subs.get(id) ?? subs.set(id, new Map()).get(id)!).set(agent, rows); },
     /** The terminal appends a turn: the file grows and its leaf moves. */
     append(id: string, more: SessionMessage[]) {
       const f = files.get(id)!;
@@ -196,6 +202,28 @@ describe('IDX-63 terminal chats', () => {
     expect(env.lastDriver().resumedFrom).toEqual({ providerSessionId: 'p1', fork: false });
   });
 
+  it('IDX-270 import restores the sub-agent steps (they live in the CLI\'s subagents folder), each under its Agent call', async () => {
+    const t = fakeTranscripts(() => env!.root);
+    env = makeSessionEnv({ claudeSessions: t.fns });
+    t.add('p1', [
+      row('user', 'u1', { role: 'user', content: 'map the callers' }),
+      row('assistant', 'a1', { id: 'msg_1', content: [{ type: 'tool_use', id: 'toolu_agent', name: 'Agent', input: { subagent_type: 'Explore', description: 'Map callers', prompt: 'Find them' } }] }),
+      row('user', 'u2', { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_agent', content: 'Found 3 callers.' }] }),
+    ]);
+    const sub = (type: SessionMessage['type'], uuid: string, message: unknown): SessionMessage => ({ ...row(type, uuid, message), parent_tool_use_id: 'toolu_agent', timestamp: '2026-10-18T10:00:05.000Z' } as SessionMessage);
+    t.addSubagent('p1', 'agent-a1', [
+      sub('user', 's0', { role: 'user', content: 'Find them' }),
+      sub('assistant', 's1', { id: 'msg_s1', content: [{ type: 'tool_use', id: 'toolu_g', name: 'Grep', input: { pattern: 'sync' } }] }),
+      sub('user', 's2', { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_g', content: 'a.ts:1' }] }),
+    ]);
+    const s = await env.sessions.importTerminal(env.projectId, 'p1');
+    const msgs = env.sessions.messages(s.id).messages;
+    expect(msgs.filter((m) => m.parentToolUseId === 'toolu_agent').map((m) => m.id)).toEqual(['msg_s1', 'tool:toolu_g']);
+    expect(msgs.find((m) => m.id === 'msg_s1')?.ts).toBe(Date.parse('2026-10-18T10:00:05.000Z'));
+    // the main chain is unchanged: prompt, the Agent call, its result
+    expect(msgs.filter((m) => !m.parentToolUseId).map((m) => m.id)).toEqual(['u1', 'msg_1', 'tool:toolu_agent']);
+  });
+
   it('terminal changes are detected before the next send: history reloaded behind a marker, the stale CLI restarted', async () => {
     const t = fakeTranscripts(() => env!.root);
     env = makeSessionEnv({ claudeSessions: t.fns });
@@ -218,6 +246,23 @@ describe('IDX-63 terminal chats', () => {
     expect(second).not.toBe(first);
     expect(second.resumedFrom).toEqual({ providerSessionId: 'p1', fork: false });
     expect(second.calls.some((c) => c.method === 'send')).toBe(true);
+  });
+
+  it('IDX-270 a sub-agent run made in the terminal is caught up quietly: its steps appear, the marker still counts only the main turns', async () => {
+    const t = fakeTranscripts(() => env!.root);
+    env = makeSessionEnv({ claudeSessions: t.fns });
+    t.add('p1', terminalRows);
+    const s = await env.sessions.importTerminal(env.projectId, 'p1');
+    await env.sessions.send(s.id, { text: 'hi from IDX' });
+    t.append('p1', [
+      row('user', 'u9', { role: 'user', content: 'map it' }),
+      row('assistant', 'a9', { id: 'msg_9', content: [{ type: 'tool_use', id: 'toolu_x', name: 'Agent', input: { prompt: 'p' } }] }),
+    ]);
+    t.addSubagent('p1', 'agent-x', [{ ...row('assistant', 's1', { id: 'msg_s9', content: [{ type: 'text', text: 'reading' }] }), parent_tool_use_id: 'toolu_x' } as SessionMessage]);
+    await env.sessions.send(s.id, { text: 'next' });
+    const msgs = env.sessions.messages(s.id).messages;
+    expect(msgs.find((m) => m.id === 'msg_s9')?.parentToolUseId).toBe('toolu_x');
+    expect(msgs.find((m) => m.parts.some((p) => p.type === 'synced'))?.parts).toEqual([{ type: 'synced', source: 'terminal', count: 2 }]);
   });
 
   it('no outside change → no marker and the running CLI is kept', async () => {
