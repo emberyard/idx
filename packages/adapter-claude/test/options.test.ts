@@ -10,6 +10,11 @@ const base = {
 };
 
 describe('buildQueryOptions', () => {
+  it('IDX-342: agentProgressSummaries is the SDK option, set only when asked (either way)', () => {
+    expect('agentProgressSummaries' in buildQueryOptions(base)).toBe(false);
+    expect(buildQueryOptions({ ...base, agentProgressSummaries: true }).agentProgressSummaries).toBe(true);
+    expect(buildQueryOptions({ ...base, agentProgressSummaries: false }).agentProgressSummaries).toBe(false);
+  });
   it('applies the spec §6 fixed options', () => {
     const o = buildQueryOptions(base);
     expect(o).toMatchObject({

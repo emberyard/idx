@@ -1,4 +1,4 @@
-import { TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, MODE_MEMORY, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
+import { AGENT_ACTIVITY, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, MODE_MEMORY, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { resetShortcutHints } from '../keys/hints';
 import { BypassConfirm } from '../composer/BypassConfirm';
@@ -51,6 +51,24 @@ function SandboxCleanup() {
         entries={choices.map((d) => ({ kind: 'item' as const, id: String(d), label: label(d), checked: d === saved, onSelect: () => choose(d) }))}
         trigger={(p) => <Button {...p} variant="outline" size="sm" disabled={settings.status !== 'ready'}
           aria-label={`${C.label}: ${label(saved)}`}>{label(saved)}<ChevronDown /></Button>} />
+    </Row>
+  );
+}
+
+/** ticket 342: the running sub-agent progress line (on by default); the cost is said in plain words. */
+function AgentProgressLines() {
+  const client = useClient();
+  const C = AGENT_ACTIVITY.progressSummaries;
+  const settings = useAsync(() => client.call('settings.get', {}), []);
+  const on = settings.data?.agentProgressSummaries !== false;
+  return (
+    <Row label={C.label} description={C.description}>
+      <Check aria-label={C.label} checked={on} disabled={settings.status !== 'ready'}
+        onChange={(e) => {
+          void client.call('settings.set', { agentProgressSummaries: e.target.checked }).then(settings.retry, (err: unknown) => {
+            toast({ title: "Setting wasn't saved", description: err instanceof Error ? err.message : String(err), tone: 'error' });
+          });
+        }} />
     </Row>
   );
 }
@@ -224,6 +242,7 @@ function General() {
       <PhoneAccessDefaultRow />
       <DefaultEditor />
       <LinkSettings />
+      <AgentProgressLines />
       <SandboxCleanup />
       <TidyEmptyChats />
     </Card>

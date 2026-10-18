@@ -2752,6 +2752,11 @@ export const AGENT_ACTIVITY = {
   limitTickMs: 30_000,
   /** IDX-270: sub-agent runs whose steps are read back from the CLI's record when a chat is imported or caught up (newest kept). */
   historyMaxSubagents: 120,
+  /** IDX-342: Settings row for the running sub-agent progress line (Claude Agent SDK `agentProgressSummaries`). */
+  progressSummaries: {
+    label: 'Sub-agent progress lines',
+    description: 'A running sub-agent shows a short line written by the model about what it is doing (for example "Checking the login tests"). The cost is small: about one cheap cached call every 30 seconds for each running sub-agent. Claude only; applies to chats started after you change it.',
+  },
 } as const;
 
 /**

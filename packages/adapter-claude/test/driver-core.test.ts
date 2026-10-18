@@ -16,6 +16,23 @@ describe('ClaudeDriver core', () => {
     expect(seen.providerIds).toEqual([idN(1)]);
     await driver.stop();
   });
+  it('IDX-342: the progress-line option is read when the chat starts; nothing is set when no setting is wired (Gemini-free, older callers)', async () => {
+    const on = new FakeTransport(idleOnly());
+    const a = makeDriver(on, { agentProgressSummaries: () => true });
+    await a.driver.start(startOpts);
+    expect(on.last.options.agentProgressSummaries).toBe(true);
+    await a.driver.stop();
+    const off = new FakeTransport(idleOnly());
+    const b = makeDriver(off, { agentProgressSummaries: () => false });
+    await b.driver.start(startOpts);
+    expect(off.last.options.agentProgressSummaries).toBe(false);
+    await b.driver.stop();
+    const none = new FakeTransport(idleOnly());
+    const c = makeDriver(none);
+    await c.driver.start(startOpts);
+    expect('agentProgressSummaries' in none.last.options).toBe(false);
+    await c.driver.stop();
+  });
   it('send emits the user message, pushes an SDKUserMessage with our uuid, and streams the reply', async () => {
     const t = new FakeTransport(helloTurn());
     const { driver, seen } = makeDriver(t);
