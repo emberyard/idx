@@ -76,7 +76,7 @@ export function WhatsNewEntry({ entry }: { entry: ChangelogEntry }) {
   );
 }
 
-/** Settings > About: every version up to the running one, newest first, in one list (the Settings page scrolls; no scroller inside a scroller, IDX-334). */
+/** Settings > About: every version up to the running one, newest first, in one list (the Settings page scrolls; no scroller inside a scroller, ticket 334). */
 export function WhatsNewList({ version }: { version: string }) {
   const entries = changelogUpTo(version);
   return (
