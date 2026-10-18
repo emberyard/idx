@@ -4,10 +4,11 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebLinksAddon } from '@xterm/addon-web-links'
-import { TERMINAL } from '@idx/protocol/config'
+import { SearchAddon } from '@xterm/addon-search'
+import { TERMINAL, TERMINAL_FIND } from '@idx/protocol/config'
 import { fontsReady } from './fonts-gate.js'
 import { createRendererLoader } from './renderer-addon.js'
-import { type FileDeps, TerminalRegistry, type XtermLike } from './terminal-registry.js'
+import { type FileDeps, type FindOptions, type SearchLike, TerminalRegistry, type XtermLike } from './terminal-registry.js'
 import { createRpcTransport, type HostClient } from './transport.js'
 import { cssVarReader, readTerminalAppearance } from './xterm-appearance.js'
 
@@ -49,7 +50,23 @@ export function createDefaultRegistry(client: HostClient, o: DefaultRegistryOpti
         const hover = o.onLinkHover
         term.loadAddon(new WebLinksAddon((ev, uri) => open(uri, ev.metaKey), hover ? { hover: (_e, text) => hover(text), leave: () => hover(null) } : undefined))
       }
-      return { term: term as unknown as XtermLike, fit }
+      // ticket 315: find in the whole scrollback; match colours are tokens read when a search runs (they follow the theme).
+      const addon = new SearchAddon({ highlightLimit: TERMINAL_FIND.highlightLimit })
+      term.loadAddon(addon)
+      const withColours = (o?: FindOptions) => {
+        const v = cssVarReader()
+        const match = v('--terminal-find-match').trim()
+        const active = v('--terminal-find-active').trim()
+        const ruler = v('--terminal-find-ruler').trim()
+        return { ...o, ...(match && active && ruler ? { decorations: { matchBackground: match, matchOverviewRuler: ruler, activeMatchBackground: active, activeMatchColorOverviewRuler: ruler } } : {}) }
+      }
+      const search: SearchLike = {
+        findNext: (q, o) => addon.findNext(q, withColours(o)),
+        findPrevious: (q, o) => addon.findPrevious(q, withColours(o)),
+        clearDecorations: () => { addon.clearDecorations(); addon.clearActiveDecoration() },
+        onDidChangeResults: (cb) => addon.onDidChangeResults(cb),
+      }
+      return { term: term as unknown as XtermLike, fit, search }
     },
   })
   const refresh = (): void => registry.applyAppearance(readTerminalAppearance(cssVarReader()))

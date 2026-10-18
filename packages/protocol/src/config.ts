@@ -1325,6 +1325,29 @@ export const TERMINAL = {
 } as const
 
 /**
+ * IDX-315 (IDX-303): find in the terminal's scrollback. Decorations paint every match in the buffer, so `highlightLimit`
+ * caps how many are counted and painted (the count then reads "N+"). Colours are tokens (`--terminal-find-*`), never literals.
+ */
+export const TERMINAL_FIND = {
+  highlightLimit: 2_000,
+  /** Characters of a selection that prefill the box when the bar opens. */
+  prefillMaxChars: 200,
+  copy: {
+    label: 'Find in terminal',
+    placeholder: 'Find',
+    none: 'No matches',
+    invalid: 'Invalid pattern',
+    caseLabel: 'Match case',
+    regexLabel: 'Regular expression',
+    previous: 'Previous match',
+    next: 'Next match',
+    button: 'Find',
+    buttonHint: 'Search the whole scrollback',
+    more: (n: number): string => `${n.toLocaleString('en-US')}+`,
+  },
+} as const;
+
+/**
  * IDX-304 (IDX-303 slice 1): "Copy terminal output". Plain text only (never HTML), whatever the program drew: the terminal's
  * own buffer is read, so colours and cursor moves are already gone; soft-wrapped rows are joined back into the line the
  * program printed.
@@ -1899,11 +1922,11 @@ export const GEMINI_STATUS_MARKERS = {
  * Where a key works. `app` keys are global (native menu + window keydown); the rest only work inside
  * that surface and are listed in Settings ▸ Shortcuts for discoverability.
  */
-export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette' | 'find' | 'browser' | 'link';
+export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette' | 'find' | 'browser' | 'link' | 'terminal';
 /** Settings ▸ Shortcuts group headings, in display order. */
 export const SHORTCUT_SCOPE_LABELS: Readonly<Record<ShortcutScope, string>> = {
   app: 'Everywhere', composer: 'Composer', permission: 'Permission cards', palette: 'In the ⌘K palette', find: 'In the find bar',
-  browser: 'In the Browser panel', link: 'On a link',
+  browser: 'In the Browser panel', link: 'On a link', terminal: 'In a terminal',
 };
 /** Native menu the key's item lives in. */
 export type ShortcutMenu = 'app' | 'file' | 'edit' | 'view' | 'chat' | 'go' | 'help';
@@ -2129,6 +2152,8 @@ export const SHORTCUTS = [
   { id: 'browser.address', keys: ['mod+l'], label: 'Focus the address field', scope: 'browser' },
   { id: 'browser.back', keys: ['mod+['], label: 'Back', scope: 'browser' },
   { id: 'browser.forward', keys: ['mod+]'], label: 'Forward', scope: 'browser' },
+  // IDX-315: find in the terminal's scrollback. The native Find menu item (⌘F) sends find-in-transcript; with the focus in a terminal it opens this instead of the transcript find.
+  { id: 'terminal.find', keys: ['mod+f'], label: 'Find in the terminal (whole scrollback)', scope: 'terminal' },
   // IDX-294: a focused link (Tab to it). Enter opens it the way Settings > General > Open links in says; ⌘↵ the other way.
   { id: 'link.open', keys: ['enter'], label: 'Open the link the way Settings says', scope: 'link' },
   { id: 'link.otherWay', keys: ['mod+enter'], label: 'Open the link the other way (built-in browser or your browser)', scope: 'link' },
@@ -2175,7 +2200,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'browser.find': G('browser', true), 'browser.zoomIn': G('browser', true), 'browser.zoomOut': G('browser', true), 'browser.zoomReset': G('browser', true),
   'browser.reload': G('browser', true), 'browser.hardReload': G('browser', true), 'browser.devtools': G('browser', true), 'browser.device': G('browser'),
   'browser.address': G('browser', true), 'browser.back': G('browser', true), 'browser.forward': G('browser', true),
-  'link.open': G('chat'), 'link.otherWay': G('chat'),
+  'link.open': G('chat'), 'link.otherWay': G('chat'), 'terminal.find': G('terminal', true),
 };
 /** Rows of the guide in display order for one group (the table's own order inside a group). */
 export function shortcutsInGuideGroup(group: ShortcutGuideGroup): readonly (typeof SHORTCUTS)[number][] {
