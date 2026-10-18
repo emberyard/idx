@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  collapseRepeats,
   argsSummary, bashExit, bashOutput, editPairs, formatElapsed, keyValues, matchCount, mcpName, parseQuestions, plural, previewText, readRange,
   searchLinks, stepElapsed, stepStatus, toolSummary, toolTitle,
 } from './toolSteps';
@@ -118,5 +119,14 @@ describe('verifier follow-ups (ticket 64)', () => {
     expect(argsSummary({ taskId: '3', status: 'completed' })).toBe('taskId 3 · status completed');
     expect(argsSummary({ actions: [{}, {}, {}] })).toBe('actions ×3');
     expect(argsSummary({ title: 'Ship the release' })).toBe('Ship the release');
+  });
+});
+
+describe('collapseRepeats (ticket 327)', () => {
+  it('identical consecutive lines read once with a x count; blank lines and single lines are left alone', () => {
+    expect(collapseRepeats('TIME-AUDIT FAILED: 400\nTIME-AUDIT FAILED: 400\nTIME-AUDIT FAILED: 400\ndone')).toBe('TIME-AUDIT FAILED: 400  ×3\ndone');
+    expect(collapseRepeats('a\n\n\nb\na')).toBe('a\n\n\nb\na');
+    expect(collapseRepeats('one line')).toBe('one line');
+    expect(collapseRepeats('x\nx\ny\ny\ny\nx')).toBe('x  ×2\ny  ×3\nx');
   });
 });

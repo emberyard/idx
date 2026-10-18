@@ -14,7 +14,7 @@ import type { ToolCall } from './timeline';
 import { toolIcon } from './tools';
 import {
   bashExit, bashHeadline, bashOutput, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, mcpName, previewText, readRange, SEARCH_TOOLS,
-  searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle, toolUseError,
+  collapseRepeats, searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle, toolUseError,
 } from './toolSteps';
 import { plural } from '../lib/format';
 import { useFoldDefault } from './detailLevel';
@@ -37,8 +37,9 @@ const useRel = () => {
 };
 
 /** Long text in a well: the head, then "Show N more lines". Errors read in the error colour. */
-export function OutputBlock({ text, error = false, label, lines = RENDERER.toolOutputPreviewLines }: { text: string; error?: boolean; label?: string; lines?: number }) {
+export function OutputBlock({ text: raw, error = false, label, lines = RENDERER.toolOutputPreviewLines }: { text: string; error?: boolean; label?: string; lines?: number }) {
   const [full, setFull] = useState(false);
+  const text = useMemo(() => collapseRepeats(raw), [raw]);
   const { head, hiddenLines, cut } = useMemo(() => previewText(text, lines, RENDERER.toolOutputPreviewChars), [text, lines]);
   const shown = full ? text.slice(0, RENDERER.toolOutputMaxChars) : head;
   const omitted = full && text.length > RENDERER.toolOutputMaxChars ? text.length - RENDERER.toolOutputMaxChars : 0;

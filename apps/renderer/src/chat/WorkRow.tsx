@@ -45,11 +45,11 @@ function LiveStep({ entries, now }: { entries: WorkEntry[]; now: number }) {
   const elapsed = last.kind === 'tool' ? stepElapsed(last.call, stepStatus(last.call, true), now) : null;
   const Icon = last.kind === 'tool' ? toolIcon(last.call.name) : Brain;
   return (
-    <span data-testid="live-step" className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+    <span data-testid="live-step" className="flex min-w-0 flex-1 items-center gap-1.5 text-muted-foreground">
       <span aria-hidden>·</span>
       <Icon aria-hidden className="size-icon-sm shrink-0" />
       <span className="shrink-0">{last.kind === 'tool' ? last.call.name : 'Thinking'}</span>
-      {last.kind === 'tool' ? <span className="min-w-0 truncate">{toolSummary(last.call.name, last.call.input)}</span> : null}
+      {last.kind === 'tool' ? <span className="min-w-0 flex-1 truncate">{toolSummary(last.call.name, last.call.input)}</span> : null}
       {elapsed !== null ? <span data-elapsed className="shrink-0 tabular-nums">{formatElapsed(elapsed)}</span> : null}
     </span>
   );
@@ -74,7 +74,7 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
         title={item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : undefined}
         className={cn(FOLD_HEADER, 'h-control-sm text-muted-foreground hover:text-foreground')}>
         {empty ? <span aria-hidden className="size-icon shrink-0" /> : <FoldChevron open={fold.open} />}
-        <span data-work-label className={cn('min-w-0 truncate', item.live && 'animate-pulse-status')}>
+        <span data-work-label className={cn(item.live ? 'shrink-0 animate-pulse-status whitespace-nowrap' : 'min-w-0 truncate')}>
           {head}
           {steps > 0 ? ` \u00b7 ${plural(steps, 'step')}` : null}
           {failed > 0 ? <span data-failed-count className="text-error-foreground">{` \u00b7 ${failed} failed`}</span> : null}

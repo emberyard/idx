@@ -26,4 +26,12 @@ describe('Working row shows the live step (audit Next)', () => {
     render(<WorkRow item={work({ live: false, durationMs: 4000, entries: [bash('ls')] })} now={0} />);
     expect(screen.queryByTestId('live-step')).toBeNull();
   });
+  it('ticket 327: the label never truncates before a long command; the command is what gives way', () => {
+    render(<WorkRow item={work({ entries: [bash('cd /tmp && for k in ROS-365 ROS-366 ROS-367 ROS-368; do echo done; done')] })} now={5000} />);
+    const label = document.querySelector('[data-work-label]')!;
+    expect(label).toHaveClass('shrink-0');
+    expect(label).not.toHaveClass('truncate');
+    expect(screen.getByTestId('live-step')).toHaveClass('flex-1', 'min-w-0');
+    expect(screen.getByTestId('live-step').querySelector('.truncate')).not.toBeNull();
+  });
 });

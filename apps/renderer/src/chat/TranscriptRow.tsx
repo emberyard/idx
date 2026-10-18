@@ -112,7 +112,7 @@ function RewindButton({ sessionId, promptId }: { sessionId: string; promptId: st
   return (
     <Tooltip label={REWIND.copy.tooltip}>
       <IconButton label={REWIND.copy.menuItem} size="sm" variant="ghost-muted" data-testid="rewind-here"
-        className="shrink-0 opacity-0 transition-quick group-hover/user:opacity-100 focus-visible:opacity-100"
+        className="absolute right-full top-1/2 mr-1 -translate-y-1/2 opacity-0 transition-quick group-hover/user:opacity-100 focus-visible:opacity-100"
         onClick={() => useRewind.getState().open(sessionId, promptId)}>
         <Rewind aria-hidden className="size-icon-sm" />
       </IconButton>
@@ -126,11 +126,14 @@ function RewindButton({ sessionId, promptId }: { sessionId: string; promptId: st
  */
 function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId: string; enter: boolean }) {
   const seen = useIdx((s) => s.seenMidTurn[item.id] === true);
+  // ticket 326: the 70% cap is on the column (a percentage of the full row, which is definite). It used to sit on the bubble inside
+  // a shrink-to-fit column, so it resolved against the column the bubble itself sized and a short message got 70% of its own
+  // width ("wtf man ?" on three lines). The Rewind button is absolutely placed beside the bubble: it takes no room from it.
   return (
-    <div data-user-row data-prompt-id={item.id} className={cn('group/user flex items-center justify-end gap-1 not-first:mt-4 [[data-user-row]+&]:-mt-4', enter && 'animate-message-in')}>
-      <RewindButton sessionId={sessionId} promptId={item.id} />
-      <div className="flex min-w-0 flex-col items-end gap-1">
-        <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-2xl bg-message px-3.5 py-2.5 text-prose">
+    <div data-user-row data-prompt-id={item.id} className={cn('group/user flex items-center justify-end not-first:mt-4 [[data-user-row]+&]:-mt-4', enter && 'animate-message-in')}>
+      <div className="flex min-w-0 max-w-bubble-max flex-col items-end gap-1">
+        <div data-bubble className="relative flex min-w-0 max-w-full flex-col gap-2 rounded-2xl bg-message px-3.5 py-2.5 text-prose">
+          <RewindButton sessionId={sessionId} promptId={item.id} />
           <BubbleAttachments paths={item.images} names={item.imageNames} />
           {item.text ? <p className="whitespace-pre-wrap wrap-anywhere">{item.text}</p> : null}
         </div>
