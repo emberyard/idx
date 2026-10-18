@@ -1,3 +1,4 @@
+import { useFoldRegion } from '../store/foldRegions';
 import { DAY_MS, keysFor, LISTS, RENDERER, SIDEBAR_NAV } from '#config';
 import { ChevronsDownUp, ChevronsUpDown, Ellipsis, FlaskConical, FolderPlus, LayoutList } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -47,6 +48,8 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   const open = useIdx((s) => s.nav.otherOpen);
   const expanded = useIdx((s) => s.nav.expanded);
   const ids = [...pinned, ...active].map((p) => p.id);
+  // ticket 252: ⌥⌘E / ⇧⌥⌘E act on the projects while focus is in this list.
+  useFoldRegion('sidebar', { expand: () => actions.setNav({ expanded: ids }), collapse: () => actions.setNav({ expanded: [] }) });
   const waiting = useMemo(() => new Set(attention.filter((a) => a.kind !== 'done' && a.projectId !== currentId).map((a) => a.sessionId)).size, [attention, currentId]);
   if (sections.total === 0) {
     return (
@@ -57,7 +60,7 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
     );
   }
   return (
-    <section aria-label={label} data-sidebar-section="other-projects" className="flex flex-col gap-0.5">
+    <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" className="flex flex-col gap-0.5">
       <Fold id="other-projects" defaultOpen memory={{ value: open, set: (v) => actions.setNav({ otherOpen: v }) }}
         label={<><span className="group-label">{label}</span><span className="tabular-nums text-xs text-sidebar-subtle-foreground">{total}</span>{waiting > 0 ? <span className="sr-only">, {SIDEBAR_NAV.copy.needsYouRow(waiting)}</span> : null}</>}
         headerClassName="h-control-sm min-h-0 pl-1.5 text-sidebar-muted-foreground hover:text-sidebar-foreground" panelClassName="flex flex-col gap-0.5"

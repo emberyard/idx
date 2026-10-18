@@ -1,7 +1,7 @@
-import { ChevronDown, ChevronRight, FileArchive, FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
+import { FileArchive, FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ApprovalsLog } from './ApprovalSettings';
 import { type ReactNode, useState } from 'react';
-import { APPROVALS, GEMINI_CLI, geminiVersionStatus, LIST_CAPS, MODELS, OBSERVABILITY, PERF } from '#config';
+import { APPROVALS, FOLDS, GEMINI_CLI, geminiVersionStatus, LIST_CAPS, MODELS, OBSERVABILITY, PERF } from '#config';
 import { groupPrefix, sumPrefix, type MetricsWeek } from '@idx/protocol/observability';
 import { preload, type MainDiagnostics } from '../host/preload';
 import type { GeminiCheck, ShellEnvStatus } from '../host/rpc';
@@ -12,7 +12,8 @@ import { openReport } from '../obs/obs';
 import { useClient, useIdx } from '../store/context';
 import { modelLabel } from '../composer/models';
 import type { ModelInfo } from '../host/rpc';
-import { AsyncBoundary, Badge, Button, EmptyState, SkeletonList, toast } from '../ui';
+import { cn } from '../lib/cn';
+import { AsyncBoundary, Badge, Button, EmptyState, FOLD_HEADER, FoldAllTextButton, FoldChevron, type FoldMemory, SkeletonList, toast, useFold, useFoldGroup } from '../ui';
 import { Card, Row } from './parts';
 import { UsageMeter } from '../accounts/parts';
 import { RunningNow } from './RunningNow';
@@ -263,40 +264,49 @@ function YourWeek({ week, errorsThisWeek }: { week: MetricsWeek | null; errorsTh
   );
 }
 
+/** One recent error: the one fold primitive (ticket 251), its state kept by the list so Expand all can reach it. */
+function ErrorRow({ e, memory }: { e: ErrorRecord; memory: FoldMemory }) {
+  const fold = useFold(e.id, false, { memory });
+  return (
+    <li className="border-b border-border last:border-b-0">
+      <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'items-start px-4 py-2 hover:bg-sidebar-row-hover')}>
+        <FoldChevron open={fold.open} className="mt-0.5" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm">{e.message}</span>
+          <span className="block text-2xs text-muted-foreground">{`${new Date(e.lastTs ?? e.ts).toLocaleString()} · ${e.component} · ${e.kind}${e.count > 1 ? ` · ×${e.count}` : ''}`}</span>
+        </span>
+      </button>
+      {fold.open ? (
+        <pre {...fold.panelProps} aria-label="Error details" className="mx-4 mb-3 max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-well p-3 font-mono text-2xs text-well-foreground">
+          {[`version ${e.version}`, `first ${new Date(e.ts).toISOString()}`, ...Object.entries(e.context).map(([k, v]) => `${k} ${v}`), '', e.stack ?? '(no stack)'].join('\n')}
+        </pre>
+      ) : null}
+    </li>
+  );
+}
+
 function RecentErrors({ errors, onCleared }: { errors: ErrorRecord[]; onCleared: () => void }) {
-  const [open, setOpen] = useState<string | null>(null);
+  const group = useFoldGroup();
   // ticket 76: the newest few, "Show all N", and a filter once there are many (rows expand, so no virtualising).
   const list = useCappedList(errors, { cap: LIST_CAPS.errors, text: errorText });
   if (errors.length === 0) return <EmptyState compact icon={ShieldCheck} title="No errors recorded" description={`${productName()} keeps the last ${OBSERVABILITY.errors.maxRecords} for ${OBSERVABILITY.errors.retentionDays} days.`} />;
   const clear = async () => {
     await preload().obs.clearErrors().then(onCleared, (e: unknown) => toast({ title: "Couldn't clear errors", description: e instanceof Error ? e.message : String(e), tone: 'error' }));
   };
+  const ids = list.shown.map((e) => e.id);
   return (
     <div className="flex flex-col gap-2">
       {list.filterable ? <ListFilter label="Filter errors" value={list.query} onChange={list.setQuery} /> : null}
+      {/* ticket 251: Expand all / Collapse all once there are enough rows to be worth it. */}
+      {ids.length >= FOLDS.settingsMinRows ? (
+        <div className="flex justify-end">
+          <FoldAllTextButton allOpen={group.allOpen(ids)} onToggle={() => group.setAll(ids, !group.allOpen(ids))} expandLabel={FOLDS.copy.expandAll} collapseLabel={FOLDS.copy.collapseAll} />
+        </div>
+      ) : null}
       <Card>
         <NoMatches list={list} noun="errors" />
         <ul aria-label="Recent errors">
-          {list.shown.map((e) => {
-            const expanded = open === e.id;
-            return (
-              <li key={e.id} className="border-b border-border last:border-b-0">
-                <button type="button" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : e.id)}
-                  className="flex w-full items-start gap-2 px-4 py-2 text-left hover:bg-sidebar-row-hover">
-                  {expanded ? <ChevronDown aria-hidden className="mt-0.5 size-icon shrink-0" /> : <ChevronRight aria-hidden className="mt-0.5 size-icon shrink-0" />}
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm">{e.message}</span>
-                    <span className="block text-2xs text-muted-foreground">{`${new Date(e.lastTs ?? e.ts).toLocaleString()} · ${e.component} · ${e.kind}${e.count > 1 ? ` · ×${e.count}` : ''}`}</span>
-                  </span>
-                </button>
-                {expanded ? (
-                  <pre aria-label="Error details" className="mx-4 mb-3 max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-well p-3 font-mono text-2xs text-well-foreground">
-                    {[`version ${e.version}`, `first ${new Date(e.ts).toISOString()}`, ...Object.entries(e.context).map(([k, v]) => `${k} ${v}`), '', e.stack ?? '(no stack)'].join('\n')}
-                  </pre>
-                ) : null}
-              </li>
-            );
-          })}
+          {list.shown.map((e) => <ErrorRow key={e.id} e={e} memory={group.memoryFor(e.id)} />)}
         </ul>
       </Card>
       <div className="flex items-center justify-between"><ShowAllButton list={list} noun="errors" /><span className="flex-1" /><Button size="sm" variant="ghost" onClick={() => void clear()}>Clear errors</Button></div>

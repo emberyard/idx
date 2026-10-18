@@ -38,11 +38,11 @@ describe('Settings ▸ About (IDX-33)', () => {
     const { user } = renderWithIdx(ui, about);
     expect(screen.getByText('UNLICENSED')).toBeInTheDocument();
     expect(screen.getByText(new RegExp(`proprietary software, private beta use only\\. ${ABOUT.copyright}`))).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'View licence text' }));
+    await user.click(screen.getByRole('button', { name: 'Licence text' }));
     await waitFor(() => expect(screen.getByTestId('app-licence-text')).toHaveTextContent('All rights reserved'));
     expect(screen.getByTestId('app-licence-text')).toHaveTextContent('not open source');
     expect(screen.getByTestId('app-licence-text')).toHaveTextContent(ABOUT.copyright);
-    await user.click(screen.getByRole('button', { name: 'Hide licence text' }));
+    await user.click(screen.getByRole('button', { name: 'Licence text' })); // the same header closes it
     expect(screen.queryByTestId('app-licence-text')).toBeNull();
   });
   it('opens the Chromium / Node.js notices, and says so when the build has none', async () => {
@@ -86,6 +86,23 @@ describe('Settings ▸ About (IDX-33)', () => {
     await user.click(screen.getByRole('button', { name: 'Back to About' }));
     expect(store.getState().settingsSection).toBe('about');
   });
+  it('ticket 251: licences are the one fold (chevron first, aria-expanded); Expand all opens every package, Collapse all closes them', async () => {
+    const { user } = renderWithIdx(ui, about);
+    await user.click(screen.getByRole('button', { name: 'View third-party notices' }));
+    const list = await screen.findByRole('list', { name: 'Third-party packages' });
+    const heads = () => within(list).getAllByRole('button', { expanded: false }).filter((b) => b.hasAttribute('aria-expanded'));
+    const first = within(list).getAllByRole('listitem')[0]!.querySelector('button[aria-expanded]')!;
+    expect(first.firstElementChild).toHaveAttribute('data-fold-chevron');
+    expect(list.querySelector('details, summary')).toBeNull();
+    expect(heads().length).toBe(notices.packages.length);
+    await user.click(screen.getByRole('button', { name: 'Expand all' }));
+    await waitFor(() => expect(list.querySelectorAll('button[aria-expanded=true]')).toHaveLength(notices.packages.length));
+    await user.click(screen.getByRole('button', { name: 'Collapse all' }));
+    await waitFor(() => expect(list.querySelectorAll('button[aria-expanded=true]')).toHaveLength(0));
+    // a short list gets no toggle
+    await user.type(screen.getByRole('searchbox', { name: 'Filter notices' }), 'claude-agent-sdk');
+    expect(screen.queryByRole('button', { name: 'Expand all' })).toBeNull();
+  }, 30_000); // every package's licence text renders when all are open
   it('the native app menu ▸ About opens Settings ▸ About', async () => {
     const subs: ((c: MenuCommand) => void)[] = [];
     vi.mocked(pm().onMenuCommand).mockImplementation((cb) => { subs.push(cb); return () => {}; });

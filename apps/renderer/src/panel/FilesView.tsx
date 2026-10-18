@@ -1,4 +1,4 @@
-import { FILES_PANEL, keysFor, LAYOUT } from '#config';
+import { FILES_PANEL, FOLDS, keysFor, LAYOUT } from '#config';
 import { AtSign, ChevronLeft, Code, Copy, File, FolderOpen, FolderTree, PictureInPicture2, Search } from 'lucide-react';
 import { poppedElsewhere } from '../store/selectors';
 import { PoppedOutStub } from '../views/PoppedOutStub';
@@ -13,9 +13,11 @@ import { useAsync } from '../lib/useAsync';
 import { isContextMenuKey } from '../lib/dom';
 import { fuzzyScore } from '../lib/fuzzy';
 import { useActions, useClient, useIdx } from '../store/context';
-import { AsyncBoundary, DropdownMenu, EmptyState, IconButton, Input, SkeletonList, Tooltip, TruncatePath } from '../ui';
+import { foldMemory } from '../store/foldMemory';
+import { useFoldRegion } from '../store/foldRegions';
+import { AsyncBoundary, DropdownMenu, EmptyState, FoldAllIconButton, IconButton, Input, SkeletonList, Tooltip, TruncatePath, useScopeFolds } from '../ui';
 import { FilePreview } from './FilePreview';
-import { FileTree, type RowMenu } from './FileTree';
+import { FileTree, filesFoldScope, type RowMenu } from './FileTree';
 
 export { previewKind } from './FilePreview';
 
@@ -79,15 +81,51 @@ export function FilesView({ projectId }: { projectId: string }) {
   const pick = (path: string) => { setSelected(path); setShowPreview(true); };
   const previewOnly = narrow && showPreview && selected !== null;
   const treeOnly = narrow && !previewOnly;
+  // ticket 250: one Expand all / Collapse all toggle for the folders shown now (never walks the disk: a folder's contents load when it opens,
+  // so a second press goes one level deeper). State-aware: it says Expand while any shown folder is closed.
+  const foldScope = filesFoldScope(projectId);
+  const remembered = useScopeFolds(foldScope);
+  const treeBox = useRef<HTMLDivElement>(null);
+  const [folders, setFolders] = useState({ any: false, closed: false });
+  useEffect(() => {
+    const el = treeBox.current;
+    if (!el) return;
+    const calc = () => {
+      const dirs = [...el.querySelectorAll('[role=treeitem][aria-expanded]')];
+      const closed = dirs.some((d) => d.getAttribute('aria-expanded') === 'false');
+      setFolders((f) => (f.any === dirs.length > 0 && f.closed === closed ? f : { any: dirs.length > 0, closed }));
+    };
+    calc();
+    const mo = new MutationObserver(calc);
+    mo.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-expanded'] });
+    return () => mo.disconnect();
+  }, [filtering, tree.data, previewOnly]);
+  const expandFolders = () => {
+    const el = treeBox.current;
+    if (el) foldMemory.setMany(foldScope, [...el.querySelectorAll<HTMLElement>('[role=treeitem][aria-expanded=false]')].map((d) => d.dataset.path ?? '').filter(Boolean), true);
+  };
+  const collapseFolders = () => {
+    const el = treeBox.current;
+    const shown = el ? [...el.querySelectorAll<HTMLElement>('[role=treeitem][aria-expanded=true]')].map((d) => d.dataset.path ?? '').filter(Boolean) : [];
+    foldMemory.setMany(foldScope, [...new Set([...shown, ...Object.keys(remembered).filter((k) => remembered[k])])], false);
+  };
+  const toggleFolders = () => (folders.closed ? expandFolders() : collapseFolders());
+  // ticket 252: ⌥⌘E / ⇧⌥⌘E act here while focus is in the Files list.
+  useFoldRegion('files', { expand: expandFolders, collapse: collapseFolders });
   return (
-    <div ref={frame} className="flex min-h-0 flex-1">
+    <div ref={frame} data-fold-region="files" className="flex min-h-0 flex-1">
       <div hidden={previewOnly} className={cn('flex flex-col', treeOnly ? 'min-w-0 flex-1' : 'w-file-tree shrink-0 border-r border-border')}>
-        <div className="relative shrink-0 p-1">
-          <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-icon-sm -translate-y-1/2 text-muted-foreground" />
-          <Input type="search" aria-label="Filter files" placeholder="Filter files" value={query} className="h-control-sm pl-7 text-xs"
-            onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); } }} />
+        <div className="flex shrink-0 items-center gap-1 p-1">
+          <div className="relative min-w-0 flex-1">
+            <Search aria-hidden className="pointer-events-none absolute left-2 top-1/2 size-icon-sm -translate-y-1/2 text-muted-foreground" />
+            <Input type="search" aria-label="Filter files" placeholder="Filter files" value={query} className="h-control-sm pl-7 text-xs"
+              onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); } }} />
+          </div>
+          {!filtering && folders.any ? (
+            <FoldAllIconButton allOpen={!folders.closed} onToggle={toggleFolders} expandLabel={FOLDS.copy.expandAllFolders} collapseLabel={FOLDS.copy.collapseAllFolders} />
+          ) : null}
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div ref={treeBox} className="min-h-0 flex-1 overflow-y-auto">
         {filtering && capped ? <p role="note" className="px-3 py-1 text-2xs text-warning-foreground">{FILES_PANEL.filterCappedNotice}</p> : null}
         {filtering ? (
           <AsyncBoundary status={all.status} error={all.error} isEmpty={matches.length === 0} onRetry={all.retry} errorTitle="Files didn't load"
@@ -111,7 +149,7 @@ export function FilesView({ projectId }: { projectId: string }) {
         <AsyncBoundary status={tree.status} error={tree.error} isEmpty={!tree.data || tree.data.length === 0} onRetry={tree.retry} errorTitle="Files didn't load"
           skeleton={<div className="p-2"><SkeletonList rows={8} rowClassName="h-control-xs" label="Loading files" /></div>}
           empty={<EmptyState compact icon={FolderTree} title="No files here yet" />}>
-          <FileTree root={root} version={version} nodes={tree.data ?? []} selected={selected} onSelect={pick} onMenu={openMenu} />
+          <FileTree root={root} projectId={projectId} version={version} nodes={tree.data ?? []} selected={selected} onSelect={pick} onMenu={openMenu} />
         </AsyncBoundary>
         )}
         </div>

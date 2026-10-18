@@ -1,0 +1,169 @@
+#!/usr/bin/env node
+// Folds, lane B live check (IDX-250, 251, 252): run after `pnpm build`.
+//
+//   node scripts/live/folds-check.mjs [outDir]
+//
+// Hidden scratch IDX Dev (fake claude, scratch data dir and HOME, CDP only; never the user's data, Keychain or screen).
+// A project with nested folders and files. Checks:
+//   1. Files tree: folders are the one fold (chevron first, aria-expanded), one tab stop; arrow keys, Home / End;
+//      Expand all / Collapse all toggle; open folders survive a page reload (remembered per project);
+//   2. the Expand all / Collapse all keys (⌥⌘E, ⇧⌥⌘E) act on the focused Files list;
+//   3. Settings: third-party licences are folds (chevron first, no native <details>), Expand all / Collapse all;
+//   4. the Shortcuts guide lists the list keys ("In lists of folds");
+//   5. no overflow in the Files panel from 720 to 3840 wide; light and dark captures go to outDir.
+// Exit 0 only when every check passes. Results (JSON) go to outDir.
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+
+const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-folds-'));
+mkdirSync(OUT, { recursive: true });
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-folds-scratch-')));
+const OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9571 + OFFSET, inspector: 9572 + OFFSET, renderer: 9573 + OFFSET }; // a fixed renderer port keeps localStorage across the reload
+const { list, check } = results();
+
+const BIN = join(DIR, 'bin');
+mkdirSync(BIN, { recursive: true });
+mkdirSync(join(DIR, 'home'), { recursive: true });
+for (const [name, src] of [['claude', 'fake-claude-sdk.mjs'], ['gemini', 'fake-gemini-acp.mjs']]) {
+  writeFileSync(join(BIN, name), `#!${process.execPath}\n${readFileSync(join(ROOT, 'scripts/live', src), 'utf8').replace(/^#!.*\n/, '')}`);
+  chmodSync(join(BIN, name), 0o755);
+}
+writeFileSync(join(DIR, 'fake-claude.jsonl'), '');
+writeFileSync(join(DIR, 'fake-gemini.jsonl'), '');
+const ENV = {
+  IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), IDX_GEMINI_PATH: join(BIN, 'gemini'),
+  GEMINI_API_KEY: 'fake-key-never-sent', FAKE_CLAUDE_LOG: join(DIR, 'fake-claude.jsonl'), FAKE_GEMINI_LOG: join(DIR, 'fake-gemini.jsonl'), FAKE_CLI_MB: '20',
+};
+
+const project = join(DIR, 'projects', 'folds');
+for (const f of ['src/lib/a.ts', 'src/main.ts', 'docs/x.md', 'docs/guide/y.md', 'README.md']) {
+  mkdirSync(join(project, f.split('/').slice(0, -1).join('/') || '.'), { recursive: true });
+  writeFileSync(join(project, f), `// ${f}\n`);
+}
+
+let run;
+let host;
+let M;
+try {
+  run = await launch(DIR, PORTS, ENV);
+  host = await hostRpc(DIR);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`);
+  M = await rendererFor(PORTS, first.id);
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
+  await sleep(2500);
+  const proj = await host.call('project.create', { path: project });
+  const theme = (t) => M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`);
+  const click = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('button, [role=tab]')].find((x) => new RegExp(${JSON.stringify(re)}).test((x.getAttribute('aria-label') || x.innerText || '').trim().split('\\n')[0])); if (b) b.click(); return !!b; })()`);
+  const key = (k, code, vk, mods = 0) => M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers: mods }).then(() => M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers: mods }));
+  const rows = () => M.eval(`[...document.querySelectorAll('[role=tree] [role=treeitem]')].map((r) => r.dataset.path)`);
+  const focused = () => M.eval(`document.activeElement?.dataset?.path ?? null`);
+  const focusRow = (p) => M.eval(`document.querySelector('[role=treeitem][data-path=${JSON.stringify(p)}]')?.focus()`);
+  const sameRows = async (want, what) => { const got = await until(what, async () => { const r = await rows(); return JSON.stringify(r) === JSON.stringify(want) ? r : null; }, 6000).catch(async () => rows()); return JSON.stringify(got) === JSON.stringify(want) ? got : { want, got }; };
+
+  await until('project open', async () => { await M.eval(`document.querySelector('[data-project-open]')?.click()`); await sleep(500); return M.eval(`!!document.querySelector('[aria-label="Toggle right panel"], [role=tablist][aria-label=Panel]')`); }, 15000);
+  await sleep(800);
+  if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click('Toggle right panel');
+  await sleep(500);
+  await click('^Files$');
+  await until('tree', () => M.eval(`!!document.querySelector('[role=tree]')`), 10000);
+
+  // 1. the tree
+  const top = await rows();
+  check('1 tree: the project listing shows its top level', JSON.stringify(top) === JSON.stringify(['docs', 'src', 'README.md']), top);
+  const heads = await M.eval(`[...document.querySelectorAll('[role=treeitem][aria-expanded]')].map((b) => ({ chevronFirst: b.firstElementChild?.hasAttribute('data-fold-chevron') ?? false, open: b.getAttribute('aria-expanded'), h: Math.round(b.getBoundingClientRect().height) }))`);
+  check('1 tree: every folder is the one fold (chevron first, aria-expanded, a real row)', heads.length === 2 && heads.every((h) => h.chevronFirst && h.open === 'false' && h.h >= 20), heads);
+  check('1 tree: one tab stop for the whole tree', (await M.eval(`[...document.querySelectorAll('[role=treeitem]')].filter((r) => r.tabIndex === 0).length`)) === 1);
+  await focusRow('src');
+  await key('ArrowRight', 'ArrowRight', 39);
+  check('1 tree: Right opens a closed folder', (await M.eval(`document.querySelector('[role=treeitem][data-path=src]').getAttribute('aria-expanded')`)) === 'true');
+  await sleep(500);
+  await key('ArrowRight', 'ArrowRight', 39);
+  check('1 tree: Right again goes into it', (await focused()) === 'src/lib', await focused());
+  await key('ArrowDown', 'ArrowDown', 40);
+  check('1 tree: Down moves to the next row', (await focused()) === 'src/main.ts', await focused());
+  await key('ArrowLeft', 'ArrowLeft', 37);
+  check('1 tree: Left on a file goes to its parent folder', (await focused()) === 'src', await focused());
+  await key('ArrowLeft', 'ArrowLeft', 37);
+  check('1 tree: Left on an open folder closes it', (await M.eval(`document.querySelector('[role=treeitem][data-path=src]').getAttribute('aria-expanded')`)) === 'false');
+  await key('End', 'End', 35);
+  check('1 tree: End goes to the last row', (await focused()) === 'README.md', await focused());
+  await key('Home', 'Home', 36);
+  check('1 tree: Home goes to the first row', (await focused()) === 'docs', await focused());
+  check('1 tree: the tab stop followed the focus (still exactly one)', (await M.eval(`[...document.querySelectorAll('[role=treeitem]')].filter((r) => r.tabIndex === 0).map((r) => r.dataset.path)`)).join() === 'docs');
+
+  check('1 tree: Expand all folders is offered beside the filter', await M.eval(`!!document.querySelector('[aria-label="Expand all folders"]')`));
+  await click('^Expand all folders$');
+  const one = await sameRows(['docs', 'docs/guide', 'docs/x.md', 'src', 'src/lib', 'src/main.ts', 'README.md'], 'one level');
+  check('1 tree: Expand all opens the folders shown (one level, the disk is not walked)', Array.isArray(one), one);
+  await click('^Expand all folders$');
+  const two = await sameRows(['docs', 'docs/guide', 'docs/guide/y.md', 'docs/x.md', 'src', 'src/lib', 'src/lib/a.ts', 'src/main.ts', 'README.md'], 'two levels');
+  check('1 tree: a second press goes one level deeper', Array.isArray(two), two);
+  check('1 tree: the toggle now says Collapse all folders', await M.eval(`!!document.querySelector('[aria-label="Collapse all folders"]')`));
+
+  // 2. the keys act on the focused list
+  await focusRow('docs');
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE', metaKey: true, altKey: true, shiftKey: true, bubbles: true }))`);
+  const closed = await sameRows(['docs', 'src', 'README.md'], 'collapsed by key');
+  check('2 keys: ⇧⌥⌘E with the Files list focused collapses its folders', Array.isArray(closed), closed);
+  await M.eval(`document.querySelector('[role=treeitem][data-path=docs]').click()`);
+  await sleep(500);
+
+  // remembered per project: a page reload keeps what is open
+  const before = await rows();
+  await M.eval('location.reload()');
+  await until('reloaded', () => M.eval(`!!document.querySelector('[data-placement], [data-home], [role=tablist][aria-label=Panel]')`), 30000);
+  await until('tree after reload', async () => { if (!(await M.eval(`!!document.querySelector('[role=tree]')`))) { if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click('Toggle right panel'); await click('^Files$'); } return M.eval(`!!document.querySelector('[role=tree]')`); }, 30000);
+  await sleep(900);
+  const after = await rows();
+  check('1 tree: what was open is still open after a reload (remembered per project)', JSON.stringify(after) === JSON.stringify(before) && after.includes('docs/x.md'), { before, after });
+
+  // 5. widths and captures
+  const wid = {};
+  for (const [w, h] of [[720, 520], [1280, 800], [1920, 1080], [2560, 1440], [3840, 2160]]) {
+    await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900);
+    const o = await M.eval(`(() => { const t = document.querySelector('[role=tree]'); return !t ? 'no tree' : document.documentElement.scrollWidth > document.documentElement.clientWidth + 1; })()`);
+    if (o !== false) wid[`${w}x${h}`] = o;
+  }
+  check('5 no page overflow from 720 to 3840 wide with the Files panel open', Object.keys(wid).length === 0, wid);
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`); await sleep(700);
+  for (const t of ['light', 'dark']) { await theme(t); await sleep(250); await M.shot(join(OUT, `files-folds-${t}.png`)); }
+  await theme('light');
+
+  // 3. Settings: licences are folds
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
+  await sleep(800);
+  await until('About', async () => { await click('^About'); return M.eval(`/Third-party notices/.test(document.body.innerText)`); }, 10000);
+  await click('^View third-party notices$');
+  await until('notices list', () => M.eval(`!!document.querySelector('ul[aria-label="Third-party packages"] li')`), 15000);
+  const lic = await M.eval(`(() => { const l = document.querySelector('ul[aria-label="Third-party packages"]'); const b = [...l.querySelectorAll(':scope > li > button[aria-expanded]')]; return { n: b.length, chevronFirst: b.every((x) => x.firstElementChild?.hasAttribute('data-fold-chevron')), details: l.querySelectorAll('details, summary').length, closed: b.every((x) => x.getAttribute('aria-expanded') === 'false') }; })()`);
+  check('3 settings: licences are the one fold (chevron first), closed, no native details', lic.n > 3 && lic.chevronFirst && lic.details === 0 && lic.closed, lic);
+  await click('^Expand all$');
+  check('3 settings: Expand all opens every package', await until('all open', () => M.eval(`(() => { const b = [...document.querySelectorAll('ul[aria-label="Third-party packages"] > li > button[aria-expanded]')]; return b.length > 0 && b.every((x) => x.getAttribute('aria-expanded') === 'true'); })()`), 20000).catch(() => false));
+  await click('^Collapse all$');
+  check('3 settings: Collapse all closes them', await until('all closed', () => M.eval(`[...document.querySelectorAll('ul[aria-label="Third-party packages"] > li > button[aria-expanded]')].every((x) => x.getAttribute('aria-expanded') === 'false')`), 20000).catch(() => false));
+  await M.shot(join(OUT, 'licences-folds-light.png'));
+
+  // 4. the Shortcuts guide
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: '/', code: 'Slash', metaKey: true, bubbles: true }))`);
+  const guide = await until('guide', () => M.eval(`document.querySelector('[data-testid=guide-list-keys]')?.innerText.replace(/\\s+/g, ' ') ?? null`), 8000).catch(() => null);
+  check('4 guide: the list keys are listed ("In lists of folds")', /In lists of folds/.test(guide ?? '') && /Open or close the focused row/.test(guide ?? '') && /Move between rows/.test(guide ?? ''), guide);
+  check('4 guide: Expand all / Collapse all say they act on the focused list', await M.eval(`/Expand all \\(the focused list/.test(document.body.innerText) && /Collapse all \\(the focused list/.test(document.body.innerText)`));
+  host.close();
+} catch (err) {
+  check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
+  try { await M?.shot(join(OUT, 'failure.png')); log('body:', await M?.eval(`document.body.innerText.slice(0, 400).replace(/\\s+/g, ' ')`)); } catch { /* no page */ }
+  if (run) log('app output tail:', run.output().slice(-1500));
+} finally {
+  if (run) await run.close().catch(() => {});
+  await sleep(1200);
+  const left = killLeftovers(DIR);
+  check('quit: no process left behind', left.length === 0, left.map((r) => r.command.slice(0, 120)));
+  writeFileSync(join(OUT, 'folds-check.json'), JSON.stringify(list, null, 2));
+  const failed = list.filter((r) => !r.ok);
+  log(failed.length === 0 ? `ALL ${list.length} CHECKS PASSED` : `${failed.length} FAILED of ${list.length}`);
+  process.exit(failed.length === 0 ? 0 : 1);
+}

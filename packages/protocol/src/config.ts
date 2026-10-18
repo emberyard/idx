@@ -2041,8 +2041,8 @@ export const SHORTCUTS = [
   { id: 'chat.width', keys: ['ctrl+mod+w'], label: 'Chat width: next size', scope: 'app', menu: 'chat', menuLabel: 'Chat Width: Next Size', command: 'next-chat-width' },
   // IDX-247: folds. ⌥⌘E, ⌥⌘⇧E and ⌥⌘L are free in the app and in macOS (checked with shortcutCollisions). The design proposed ⌥⌘C for Collapse all,
   // but ⌥⌘C is New chat in a new column (IDX-217), so Collapse all is ⇧⌥⌘E, next to Expand all.
-  { id: 'folds.expandAll', keys: ['mod+alt+e'], label: 'Expand all steps in this chat', scope: 'app', menu: 'chat', menuLabel: 'Expand All Steps', command: 'expand-all-steps' },
-  { id: 'folds.collapseAll', keys: ['mod+alt+shift+e'], label: 'Collapse all steps in this chat', scope: 'app', menu: 'chat', menuLabel: 'Collapse All Steps', command: 'collapse-all-steps' },
+  { id: 'folds.expandAll', keys: ['mod+alt+e'], label: 'Expand all (the focused list, else this chat\'s steps)', scope: 'app', menu: 'chat', menuLabel: 'Expand All', command: 'expand-all-steps' },
+  { id: 'folds.collapseAll', keys: ['mod+alt+shift+e'], label: 'Collapse all (the focused list, else this chat\'s steps)', scope: 'app', menu: 'chat', menuLabel: 'Collapse All', command: 'collapse-all-steps' },
   { id: 'detail.cycle', keys: ['mod+alt+l'], label: 'Detail level: next', scope: 'app', menu: 'chat', menuLabel: 'Detail Level: Next', command: 'next-detail-level' },
   { id: 'composer.focus', keys: ['mod+l'], label: 'Focus the message box', scope: 'app', menu: 'chat', menuLabel: 'Focus Message Box', command: 'focus-composer' },
   // Session and transcript actions (IDX-22). Bound where the chat lives; ⌘⇧C is the audit's "copy last answer".
@@ -3991,7 +3991,32 @@ export const FOLDS = {
     showFewer: 'Show fewer',
     /** A closed Thinking row says how long the thought is (never a bare "Thinking"). */
     notes: (n: number) => `${n} ${n === 1 ? 'note' : 'notes'}`,
+    /** ticket 250/251: Expand all / Collapse all beside a list of folds (one state-aware toggle; the tooltip names what it does). */
+    expandAllFolders: 'Expand all folders',
+    collapseAllFolders: 'Collapse all folders',
+    expandAllFiles: 'Expand all files',
+    collapseAllFiles: 'Collapse all files',
+    expandAll: 'Expand all',
+    collapseAll: 'Collapse all',
   },
+  /**
+   * ticket 252: keys that work inside a list of folds. They are the list's own (not global, so not SHORTCUTS rows); the Shortcuts guide
+   * shows them under "In lists". Expand all / Collapse all (SHORTCUTS) act on the focused list.
+   */
+  listKeys: {
+    title: 'In lists of folds',
+    blurb: 'Files, Diff, the chat and Settings lists',
+    rows: [
+      { label: 'Open or close the focused row', keys: ['Enter', 'Space'] },
+      { label: 'Move between rows', keys: ['↑', '↓'] },
+      { label: 'First or last row', keys: ['Home', 'End'] },
+      { label: 'Open a folder or file, then go into it', keys: ['→'] },
+      { label: 'Close it, then go to its parent', keys: ['←'] },
+    ],
+  },
+  /** Where Expand all / Collapse all shows: a Diff turn with at least this many files; a Settings list with at least this many rows. */
+  diffMinFiles: 2,
+  settingsMinRows: 4,
 } as const;
 
 export const DETAIL_LEVEL_IDS = ['summary', 'normal', 'everything'] as const;
