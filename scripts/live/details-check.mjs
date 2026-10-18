@@ -360,6 +360,9 @@ try {
   await key('ArrowLeft', { altKey: true }); await sleep(300);
   const h4 = await nav();
   check('10 Back and Forward walk the items shown (buttons and Alt+arrows)', h1.title === 'general-purpose' && h1.back && !h1.fwd && h2.title === 'Explore' && h2.fwd && h3.title === 'general-purpose' && h4.title === 'Explore', { h1, h2, h3, h4 });
+  // The other sections reloaded this chat from the host (which reads a run with no process as Stopped): simulate the running agent again.
+  await M.eval(`(() => { const s = __idxTest.getState(); const msgs = s.messages['chat-main'].map((m) => m.id === 'task:ag2' ? { ...m, parts: m.parts.map((p) => ({ ...p, status: 'running' })) } : m); __idxTest.setState({ messages: { ...s.messages, 'chat-main': msgs }, sessions: { ...s.sessions, 'chat-main': { ...s.sessions['chat-main'], status: 'working' } } }); })()`);
+  await sleep(300);
   // Follow: off by default; on, the running agent shows without moving focus; opening another one pauses it; Resume brings it back
   const off = await M.eval(`document.querySelector('button[aria-label="Follow agent"]')?.getAttribute('aria-pressed')`);
   await M.eval(`document.querySelector('[data-testid=composer-slot] textarea')?.focus()`);
