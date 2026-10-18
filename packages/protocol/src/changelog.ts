@@ -25,26 +25,13 @@ export interface ChangelogEntry {
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     // Date: the day this version ships; the release step sets it.
-    version: '0.1.28', date: '2026-10-18',
-    headlines: ['New chats start the way you left them: view, permission mode, model and effort.', 'What\'s new: you will always see what changed after an update.'],
+    version: '0.1.27', date: '2026-10-19',
+    headlines: ['New chats start the way you left them: view, permission mode, model and effort.', 'A Details panel for sub-agents, many Terminal upgrades, and a What\'s new card after every update.'],
     new: [
       'What\'s new: after an update a quiet card tells you what changed. Help > What\'s New and Settings > About list every version.',
       'The update button now shows the top one or two changes before you restart.',
       'New chats start in the permission mode, model and effort you last used in that project, separately for Claude and Gemini.',
       'Settings > Trust & permissions: Start new chats in the mode I used last, with an off switch.',
-    ],
-    improved: [
-      'Chats come back after a restart in the view you left them in, Chat or Terminal.',
-      'A chat in Bypass is always named in the sidebar and the mode button says where the mode came from.',
-      'A Claude chat started in the terminal now begins with your chosen model and effort.',
-      'Bypass used in one project is never carried into a project that has not confirmed it.',
-      'Release notes on GitHub now come from the same list as the in-app What\'s new.',
-    ],
-  },
-  {
-    version: '0.1.27', date: '2026-10-18',
-    headlines: ['New chats can open in Chat or Terminal, whichever you used last in that project.', 'A Details panel for sub-agents, and many Terminal upgrades.'],
-    new: [
       'Same as last time: a new chat opens in Chat or Terminal, whichever you used last in that project.',
       'Details panel beside the chat, with a chip for each sub-agent.',
       'Terminal: find in scrollback, clickable file paths, a Scroll to bottom button, Clear Terminal, a right-click menu and Copy on select (off by default).',
@@ -52,6 +39,11 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Terminal text size has its own keys (Control-Command plus, minus and 0).',
     ],
     improved: [
+      'Chats come back after a restart in the view you left them in, Chat or Terminal.',
+      'A chat in Bypass is always named in the sidebar and the mode button says where the mode came from.',
+      'A Claude chat started in the terminal now begins with your chosen model and effort.',
+      'Bypass used in one project is never carried into a project that has not confirmed it.',
+      'Release notes on GitHub now come from the same list as the in-app What\'s new.',
       'When a plan limit is reached, a calm strip lets you switch account yourself and reminds you at reset. Stopped chats get a Resume button.',
       'A message blocked by your own hook shows as one row with a count and the hook message to copy.',
       'Sub-agent steps come back when you import or catch up a chat from the terminal.',
