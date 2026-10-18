@@ -6,17 +6,19 @@ import { useActions, useIdx } from '../store/context';
 import { consentedIn, isMetered, kindInfo } from '../store/profiles';
 import { Button, Dialog, DropdownMenu } from '../ui';
 import { switchLines } from './capabilities';
+import { switchTargets } from './limit';
 import { MeteredConfirm } from './parts';
 
 /**
  * ticket 68: on a usage limit, "Continue with another account…" — the user's choice only, never automatic. Lists the
  * chat's other accounts of the same CLI; a metered one asks for its per-project confirm first.
  */
-export function ContinueWithAccount({ sessionId }: { sessionId: string }) {
+export function ContinueWithAccount({ sessionId, label = ACCOUNTS.copy.continueWith, signInOnly = false }: { sessionId: string; label?: string; signInOnly?: boolean }) {
   const actions = useActions();
   const session = useIdx((s) => s.sessions[sessionId]);
   const profiles = useIdx((s) => s.profiles);
-  const others = useMemo(() => profiles.filter((p) => p.provider === session?.kind && p.id !== session?.profileId), [profiles, session?.kind, session?.profileId]);
+  // ticket 314: the same agent only (an Antigravity account is a different, terminal-only agent); `signInOnly` leaves out metered keys.
+  const others = useMemo(() => switchTargets(profiles, profiles.find((p) => p.id === session?.profileId), signInOnly), [profiles, session?.profileId, signInOnly]);
   const [confirming, setConfirming] = useState<Profile | null>(null);
   /** ticket 278: every switch shows what changes first; it is always the user's press. */
   const [warning, setWarning] = useState<Profile | null>(null);
@@ -28,13 +30,13 @@ export function ContinueWithAccount({ sessionId }: { sessionId: string }) {
   };
   return (
     <>
-      <DropdownMenu label={ACCOUNTS.copy.continueWith} align="end"
+      <DropdownMenu label={label} align="end"
         entries={others.map((p) => ({
           kind: 'item', id: p.id, label: p.label,
           description: `${kindInfo(p).label}${isMetered(p) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}`,
           onSelect: () => setWarning(p),
         }))}
-        trigger={(t) => <Button {...t} size="xs" variant="ghost" className="shrink-0">{ACCOUNTS.copy.continueWith}<ChevronDown /></Button>} />
+        trigger={(t) => <Button {...t} size="xs" variant="ghost" className="shrink-0">{label}<ChevronDown /></Button>} />
       {warning && from ? (
         <Dialog open onOpenChange={(o) => { if (!o) setWarning(null); }} title={CAPABILITY_COPY.switch.title(from.label, warning.label)}>
           <div className="flex flex-col gap-3 p-4">

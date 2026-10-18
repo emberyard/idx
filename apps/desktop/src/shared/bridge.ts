@@ -243,6 +243,11 @@ export interface IdxBridge {
     onDevServers(cb: (e: { projectId: string; servers: DevServer[] }) => void): Unsubscribe;
     onUi(cb: (e: BrowserUiRequest) => void): Unsubscribe;
   };
+  /** IDX-314: "notify me when it resets": main shows a local notification at `at` (while IDX is open); false when refused (past, too far, too many). */
+  readonly reminders?: {
+    set(r: { key: string; at: number; title: string; body: string; projectId?: string; sessionId?: string }): Promise<boolean>;
+    cancel(key: string): Promise<void>;
+  };
   readonly shell: {
     openExternal(url: string): Promise<boolean>;
     /** Native folder picker on this window; null when cancelled. IDX-108: `purpose: 'keep'` starts in ~/code, else ~. */

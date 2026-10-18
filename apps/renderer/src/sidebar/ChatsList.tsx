@@ -1,4 +1,4 @@
-import { keysFor, LISTS, RENDERER } from '#config';
+import { keysFor, LISTS, RENDERER, STATUS_HINTS } from '#config';
 import { SquarePen } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -8,6 +8,7 @@ import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { type ChatRow, chatTitle, isProjectBusy, isWaitingOnYou, sidebarChats } from '../store/selectors';
+import { useLimitTip } from '../accounts/limit';
 import { Badge, Fold, IconButton, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { chatSecondary } from '../browse/chatLabel';
@@ -41,6 +42,8 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   // ticket 76: many quick chats are all "hi": a preview or a time tells them apart.
   const secondary = chatSecondary({ title, session: row.session, lastAt: row.lastAt }, now, duplicate);
   const g = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? glyphFor('working') : glyphFor(row.session?.status ?? 'idle');
+  // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
+  const limitTip = useLimitTip(row.session?.profileId);
   const openWindow = () => void actions.openProjectWindow(row.project.id);
   if (renaming) {
     return (
@@ -63,7 +66,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
         onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
         className={cn('flex min-h-row-slim w-full items-center gap-1.5 rounded-md px-2.5 py-1.5 text-left transition-quick',
           active ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover')}>
-        <StatusGlyph kind={g.kind} label={g.label} />
+        <StatusGlyph kind={g.kind} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} · ${limitTip}` } : {})} />
         {/* ticket 230: the title may shrink (a long one used to push the time past the sidebar's edge: "2h" read "2l"); the time keeps its width. */}
         <Truncate text={title} full={row.session?.titleFull} className="min-w-0 shrink text-sm font-medium text-sidebar-foreground" />
         {secondary ? <span data-chat-secondary className="min-w-0 flex-1 truncate text-xs text-sidebar-subtle-foreground">{secondary}</span> : null}

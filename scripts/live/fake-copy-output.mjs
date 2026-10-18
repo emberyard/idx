@@ -16,22 +16,12 @@ export const EXPECTED = [
   'done',
 ];
 export const ALT_SCREEN = ['TUI header', 'body line one', 'body line two', '', 'footer prompt >'];
-// --find (ticket 315): 3,000 numbered rows (far more than the screen); "needle" on rows 10, 510, ... 2510 (6 rows, lower case)
-// and "NEEDLE" on rows 3 and 2999 (2 rows, upper case), then "find end".
-export const FIND = { rows: 3000, lower: [10, 510, 1010, 1510, 2010, 2510], upper: [3, 2999] };
 if (import.meta.url === `file://${process.argv[1]}`) {
   const out = (s) => process.stdout.write(s);
   out('\x1b[3J\x1b[2J\x1b[H'); // the shell's prompt and the echoed command line are not part of what this program prints
   if (process.argv.includes('--alt')) {
     out('shell history line\r\n\x1b[?1049h\x1b[?1000h\x1b[2J');
     ALT_SCREEN.forEach((l, i) => out(`\x1b[${i + 1};1H${i === 0 ? `\x1b[7m${l}\x1b[0m` : l}`));
-  } else if (process.argv.includes('--find')) {
-    let s = '';
-    for (let i = 1; i <= FIND.rows; i++) {
-      s += FIND.lower.includes(i) ? `row ${i} needle at ${i}\r\n` : FIND.upper.includes(i) ? `row ${i} NEEDLE ${i}\r\n` : `row ${i}\r\n`;
-      if (i % 500 === 0) { out(s); s = ''; }
-    }
-    out('find end\r\n');
   } else if (process.argv.includes('--flood')) {
     let s = '';
     for (let i = 1; i <= 60000; i++) { s += `flood line ${i}\r\n`; if (i % 2000 === 0) { out(s); s = ''; } }

@@ -91,6 +91,17 @@ try {
   await calm(a);
   const reached = await until('reached chip', async () => (await q('[data-testid=plan-usage]')) === '5-hour limit reached', 8000).catch(() => false);
   check('198: a reached limit says so, in red', !!reached && (await M.eval(`document.querySelector('[data-testid=plan-usage]').dataset.tone`)) === 'reached' && (await M.eval(`getComputedStyle(document.querySelector('[data-testid=plan-usage]')).color`)) !== (await M.eval(`getComputedStyle(document.body).color`)));
+  // ticket 314: the reached-limit strip, the quiet hint in the message box, the next steps (all the user's own press), the sidebar tooltip.
+  const strip = await until('limit strip', () => q('[data-testid=limit-banner]'), 6000).catch(() => null);
+  check('314: the strip says which limit, which account and when it resets', /^Session limit reached on .+ · resets .+/.test(strip ?? ''), strip);
+  check('314: calm: no error colour on the strip', await M.eval(`!/error/.test(document.querySelector('[data-testid=limit-banner]')?.className ?? 'error')`));
+  check('314: the message box still takes text and shows the quiet hint', await M.eval(`(() => { const b = document.querySelector('form[aria-label=Composer] textarea'); return !!b && !b.disabled && /Limit reached\\. You can still send/.test(b.placeholder); })()`));
+  check('314: Wait and Open usage settings are offered; no Switch (only one sign-in exists)', await M.eval(`!!document.querySelector('[data-testid=limit-wait]') && !!document.querySelector('[data-testid=limit-usage]') && ![...document.querySelectorAll('[data-testid=limit-banner] button')].some((b) => /Switch account/.test(b.innerText))`));
+  check('314: the sidebar dot of the chat says "limit reached" on hover', await M.eval(`[...document.querySelectorAll('[data-chat-row] [role=img], [data-quick-chat] [role=img]')].some((e) => /limit reached/.test(e.title))`));
+  await M.eval(`document.querySelector('[data-testid=limit-wait]')?.click()`);
+  check('314: Wait: notify me turns into "We will notify you at <time>" with a Cancel (a reminder only, nothing sent)', await until('waiting', () => q('[data-testid=limit-waiting]'), 4000).then((t) => /We will notify you at/.test(t ?? '') && /Cancel reminder/.test(t ?? '')).catch(() => false));
+  await M.eval(`[...document.querySelectorAll('[data-testid=limit-waiting] button')].find((b) => /Cancel/.test(b.innerText))?.click()`);
+  check('314: Cancel reminder puts the button back', await until('wait back', () => q('[data-testid=limit-wait]'), 3000).then((t) => /Wait: notify me/.test(t ?? '')).catch(() => false));
   const usage = await host.call('account.usage', {});
   check('198: the host persisted it per account with a time', usage.length === 1 && usage[0].accountId === 'personal' && usage[0].updatedAt > 0 && usage[0].windows.some((w) => w.id === 'seven_day' && w.percent === 40), usage);
   // Settings ▸ Accounts

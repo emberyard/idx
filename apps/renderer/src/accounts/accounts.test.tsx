@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ACCOUNTS, CAPABILITY_COPY } from '#config';
+import { ACCOUNTS, CAPABILITY_COPY, LIMIT_REACHED } from '#config';
 import { ProfilePicker } from '../composer/Pickers';
 import { LimitBanner } from '../chat/ChatStatus';
 import { createFakeHost } from '../test/fakeHost';
@@ -93,8 +93,9 @@ describe('ticket 68: account on Home and on a usage limit', () => {
       client, state: { sessions: { s1: s }, profiles: [personal, work, bedrock, gem], messages: { s1: [limitMsg()] } },
     });
     const banner = await screen.findByTestId('limit-banner');
-    await user.click(within(banner).getByRole('button', { name: new RegExp(ACCOUNTS.copy.continueWith) }));
-    expect(screen.queryByRole('menuitem', { name: /^G\b/ })).toBeNull();
+    await user.click(within(banner).getByRole('button', { name: new RegExp(LIMIT_REACHED.copy.switchAccount) }));
+    expect(screen.queryByRole('menuitem', { name: /^G\b/ })).toBeNull(); // another CLI
+    expect(screen.queryByRole('menuitem', { name: /AWS/ })).toBeNull(); // a metered key is never offered here: sign-ins only
     await user.click(screen.getByRole('menuitem', { name: /Work/ }));
     await user.click(await screen.findByRole('button', { name: CAPABILITY_COPY.switch.confirm })); // IDX-278: the switch asks first
     expect(client.calls).toContainEqual({ method: 'session.setAccount', params: { sessionId: 's1', profileId: 'work' } });

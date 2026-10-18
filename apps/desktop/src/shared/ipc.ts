@@ -33,6 +33,9 @@ export const IPC = {
   browserConsole: 'idx:browser:console',
   browserCaptureFull: 'idx:browser:capture-full',
   browserDevServers: 'idx:browser:dev-servers',
+  /** IDX-314: a local notification at a given time (a usage limit's reset), off unless the user asks; cancelled by key. */
+  reminderSet: 'idx:reminder:set',
+  reminderCancel: 'idx:reminder:cancel',
   openExternal: 'idx:shell:open-external',
   pickFolder: 'idx:shell:pick-folder',
   /** ticket 304: "Save as file…" of a terminal's text: a native save dialog (Desktop first), then the file. */

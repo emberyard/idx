@@ -2,7 +2,6 @@ import { useEffect } from 'react'
 import { preload } from '../host/preload'
 import { useShortcuts } from '../keys/shortcuts'
 import { copyTerminalOutput } from './copy-action.js'
-import { openTerminalFind } from './find-event.js'
 import { useTerminalRegistry } from './TerminalRegistryContext.js'
 
 /**
@@ -12,10 +11,8 @@ import { useTerminalRegistry } from './TerminalRegistryContext.js'
  */
 export function TerminalCopyKeys() {
   const registry = useTerminalRegistry()
-  useShortcuts({ 'terminal.copyOutput': () => { void copyTerminalOutput(registry, null, { kind: 'scrollback' }) }, 'terminal.find': () => { openTerminalFind(registry.front()) } })
+  useShortcuts({ 'terminal.copyOutput': () => { void copyTerminalOutput(registry, null, { kind: 'scrollback' }) } })
   useEffect(() => preload().onMenuCommand((c) => {
-    // ticket 315: ⌘F with the focus in a terminal finds in its scrollback (ChatView's transcript find stands down).
-    if (c === 'find-in-transcript') { openTerminalFind(null); return }
     if (c !== 'select-all') return
     const inTerminal = document.activeElement?.closest('[data-testid=terminal-view]') != null
     const id = inTerminal ? registry.front() : null

@@ -87,6 +87,9 @@ export interface IdxPreload {
    */
   closeThisWindow(): void;
   openExternal(url: string): Promise<void>;
+  /** ticket 314: a local notification at a time (a limit's reset); false when main refused or there is no bridge. */
+  setReminder(r: { key: string; at: number; title: string; body: string; projectId?: string; sessionId?: string }): Promise<boolean>;
+  cancelReminder(key: string): Promise<void>;
   revealInFinder(absPath: string): Promise<void>;
   openInEditor(absPath: string, editor: EditorChoice): Promise<void>;
   /** Installed editors (config EDITORS order). */
@@ -248,6 +251,8 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     // ticket 53: through main (the close button's path: a pop-out docks back, a closed window can be reopened).
     closeThisWindow: () => { if (b.window.closeSelf) void b.window.closeSelf().catch(() => window.close()); else window.close(); },
     async openExternal(url) { await b.shell.openExternal(url); },
+    setReminder: (r) => (b.reminders ? b.reminders.set(r).catch(() => false) : Promise.resolve(false)),
+    cancelReminder: (key) => (b.reminders ? b.reminders.cancel(key).catch(() => {}) : Promise.resolve()),
     revealInFinder: (abs) => b.shell.revealInFinder(abs),
     async openInEditor(abs, editor) { await b.shell.openInEditor(abs, editor); },
     listEditors: () => b.shell.listEditors(),

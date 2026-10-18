@@ -158,7 +158,6 @@ export function CommandPalette() {
       // ticket 181: manual fallback for a terminal whose screen looks scattered (a TUI drawn for the wrong size).
       // ticket 304: copy what the terminal in front shows, as plain text (only while a terminal is on screen in this window).
       ...(terminalRegistry?.front?.() ? [
-        sc('terminal.find', 'Find in the terminal', () => { runShortcut('terminal.find'); }),
         sc('terminal.copyOutput', 'Copy terminal output', () => { runShortcut('terminal.copyOutput'); }),
         cmd('terminal-copy-last', `Copy terminal output: last ${TERMINAL_COPY.paletteLastLines} lines`, () => void copyTerminalOutput(terminalRegistry, null, { kind: 'lastLines', count: TERMINAL_COPY.paletteLastLines })),
         cmd('terminal-save', 'Save terminal output as file…', () => void saveTerminalOutput(terminalRegistry, null)),
