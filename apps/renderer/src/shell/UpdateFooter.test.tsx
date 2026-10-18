@@ -56,4 +56,16 @@ describe('UpdateFooter (IDX-226)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(p.update.check).toHaveBeenCalledOnce();
   });
+
+  it('IDX-331: an update that is coming shows its one or two headline changes before restarting', async () => {
+    const { push } = withStatus({ state: 'downloading', version: '0.1.28', percent: 10, notes: ['New chats start the way you left them.', 'What\'s new after every update.'] });
+    render(<UpdateFooter />);
+    const box = await screen.findByTestId('update-headlines');
+    expect(box.textContent).toContain('In this update');
+    expect(screen.getAllByRole('listitem').map((l) => l.textContent)).toEqual(['New chats start the way you left them.', 'What\'s new after every update.']);
+    push({ state: 'ready', version: '0.1.28', notes: ['One'] });
+    expect(screen.getAllByRole('listitem').map((l) => l.textContent)).toEqual(['One']);
+    push({ state: 'ready', version: '0.1.28' });
+    expect(screen.queryByTestId('update-headlines')).toBeNull();
+  });
 });

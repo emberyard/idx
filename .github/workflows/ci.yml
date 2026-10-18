@@ -52,6 +52,11 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      # IDX-331: a version bump without What's new lines fails here, on the PR (the changelog is the one source of the app's
+      # What's new, the update button's headlines and the GitHub release notes).
+      - name: Changelog has an entry for this version
+        run: node scripts/release-notes.ts --check
+
       - name: Typecheck
         run: pnpm typecheck
 

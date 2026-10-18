@@ -49,7 +49,7 @@ export function UpdatePill({ compact = false }: { compact?: boolean }) {
   };
   return (
     <div role="status" aria-label={UPDATE_PILL.label(version)}
-      title={compact ? UPDATE_PILL.label(version) : undefined}
+      title={[compact ? UPDATE_PILL.label(version) : '', ...(status.notes ?? [])].filter(Boolean).join('\n') || undefined}
       className={cn('app-no-drag inline-flex h-control-sm shrink-0 animate-popup-in items-center gap-1 rounded-full border border-border bg-popover pr-1 text-sm text-muted-foreground', compact ? 'pl-1' : 'pl-3')}>
       {compact ? null : <span className="truncate">{UPDATE_PILL.label(version)}</span>}
       <Button size="xs" variant="secondary" className="rounded-full" disabled={busy} onClick={() => void restart()}>

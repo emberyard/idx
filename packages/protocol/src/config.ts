@@ -1105,7 +1105,7 @@ export const RENDERER = {
   newChatInBootWaitMs: 30_000,
   terminalOnlyCommands: ['login', 'logout', 'plugin', 'hooks', 'memory', 'voice', 'vim', 'theme', 'config', 'doctor'],
   fileUrlScheme: 'idx-file',
-  storage: { theme: 'idx.theme', prefs: 'idx.prefs', updateDismissed: 'idx.update.dismissed', windowsTipDismissed: 'idx.tip.windows', windowsTipCollapsed: 'idx.tip.windows.collapsed' },
+  storage: { theme: 'idx.theme', prefs: 'idx.prefs', updateDismissed: 'idx.update.dismissed', whatsNewSeen: 'idx.whatsnew.seen', windowsTipDismissed: 'idx.tip.windows', windowsTipCollapsed: 'idx.tip.windows.collapsed' },
   /**
    * `quietMs` (IDX-49): a dropped host socket (e.g. after the Mac wakes) reconnects silently; "Reconnecting to the
    * host…" shows only when it is still down after this long.
@@ -1704,6 +1704,24 @@ export const ATTENTION = {
  * IDX-212 (Rahul 2026-10-14): IDX is private and proprietary ("All rights reserved", repo-root LICENSE, package.json
  * UNLICENSED). Open source is undecided; do not describe IDX as open source anywhere. About shows the notice and its text.
  */
+/** IDX-331 What's new: the one-time card after an update, Help > What's New and the history in Settings > About. The text itself is changelog.ts. */
+export const WHATS_NEW = {
+  /** Help menu > What's New sends this renderer command: it opens Settings > About at the history. */
+  menuCommand: 'show-whats-new',
+  section: "What's new",
+  hint: 'What changed in each version, newest first.',
+  title: (name: string, version: string) => `What's new in ${name} ${version}`,
+  seeAll: "See what's new",
+  /** The card stays this long (ms) unless dismissed; it is shown once per version and never takes focus. */
+  cardMs: 30_000,
+  /** Settings needs a moment to draw before the list is scrolled into view. */
+  scrollDelayMs: 120,
+  /** The version's changes that are not listed (an update whose notes did not arrive with it). */
+  none: 'No notes were published for this version.',
+  /** The update button shows this above its headlines. */
+  updateLead: 'In this update',
+} as const;
+
 export const ABOUT = {
   /** Shown in About and on the macOS bundle (MAC_BUNDLE_INFO.copyright reads this). */
   copyright: 'Copyright © 2026 Rahul Soni',
@@ -4200,7 +4218,7 @@ export const OPEN_MODE = {
   labels: { chat: 'Chat', terminal: 'Terminal', last: 'Same as last time' } as Readonly<Record<OpenModeId, string>>,
   copy: {
     section: 'Open new chats as',
-    settingsHint: 'Chat: the chat view. Terminal: the claude CLI itself, in the chat\'s place. Same as last time: whichever you used last in that project (Chat if none yet). A project can choose its own from the chat menu. Switch any chat with Chat | Terminal in its header; a chat already open is never switched.',
+    settingsHint: 'Same as last time (the default) opens a new chat the way you used that project last, Chat or Terminal (Chat if none yet). Chat or Terminal always use that one. A project can choose its own from the chat menu. Switch any chat with Chat | Terminal in its header; a chat that is open is never switched, and after a restart each one comes back the way you left it.',
     menuSection: 'New chats here',
     always: { chat: 'Always Chat', terminal: 'Always Terminal', last: 'Same as last time' } as Readonly<Record<OpenModeId, string>>,
     followSettings: 'Follow Settings',
@@ -4212,6 +4230,25 @@ export const OPEN_MODE = {
         : source === 'fallback' ? 'same as last time (none yet in this project)'
         : 'Settings default'}`,
   },
+} as const;
+
+/** IDX-330: what a new chat remembers (Settings ▸ Trust & permissions, the mode chip's tooltip). */
+export const MODE_MEMORY = {
+  label: 'Start new chats in the mode I used last',
+  /** One plain sentence: what is remembered, per what, and what the opt-out does. */
+  hint: 'New chats start with the permission mode, model, effort and agent you last used in that project, separately for Claude and Gemini. Off: they always start in the Default permission mode below.',
+  hintOff: 'Off: every new chat starts in the Default permission mode.',
+  /** The mode chip's tooltip tail, by where the mode came from. */
+  from: {
+    project: 'Remembered from last time in this project',
+    last: 'Remembered from your last chat',
+    'claude-settings': 'From Claude Code settings',
+    trust: 'This project\'s Trust level',
+    'always-bypass': 'Full access is on in Settings',
+    default: 'Settings default',
+  } as Readonly<Record<'project' | 'last' | 'claude-settings' | 'trust' | 'always-bypass' | 'default', string>>,
+  /** Said next to a Bypass that a new chat inherited rather than the person picking it now. */
+  bypassInherited: 'Bypass is on because new chats here start the way you left them.',
 } as const;
 
 /** IDX-211 minimum sizes the display live check (pnpm live:display) enforces, in effective px (CSS px x display zoom). */

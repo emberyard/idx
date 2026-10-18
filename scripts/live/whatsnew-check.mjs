@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+// What's new check (IDX-331): live, hidden, scratch. Run after `pnpm build`:
+//
+//   node scripts/live/whatsnew-check.mjs [outDir]
+//
+// A hidden scratch IDX Dev; never the user's data, Keychain, CLIs or screen.
+//   1. A launch that has told nothing yet (a first run, or an install from before this existed) shows the card and marks the version.
+//   2. The next launch of the same version shows nothing (once per version).
+//   3. A launch after an update (an older version remembered): one quiet card "What's new in ...", not a dialog, and it takes no focus.
+//   4. Its button opens Settings > About at the What's new list: the running version first, the first release last, scrollable.
+//   5. Help > What's New opens the same list.
+// Exit 0 only when every check passes. Results (JSON) go to outDir.
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ROOT, clickButton, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { readFileSync } from 'node:fs';
+
+const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-whatsnew-'));
+mkdirSync(OUT, { recursive: true });
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-whatsnew-scratch-')));
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9571 + PORT_OFFSET, inspector: 9572 + PORT_OFFSET, renderer: 9573 + PORT_OFFSET }; // a fixed renderer port keeps localStorage across relaunches
+const { list, check } = results();
+const VERSION = JSON.parse(readFileSync(join(ROOT, 'apps/desktop/package.json'), 'utf8')).version;
+const ENV = { IDX_FAKE_DRIVER: '1' };
+
+let run;
+let M;
+const open = async () => {
+  run = await launch(DIR, PORTS, ENV);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  M = await rendererFor(PORTS, first.id);
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
+  await sleep(2500);
+};
+const quit = async () => { M?.close(); await run.close().catch(() => {}); await sleep(1500); };
+const seen = () => M.eval(`localStorage.getItem('idx.whatsnew.seen')`);
+const card = () => M.eval(`(() => { const t = [...document.querySelectorAll('[role=status]')].find((e) => /What.s new in/.test(e.innerText)); return t ? { text: t.innerText.replace(/\\s+/g, ' '), focused: t.contains(document.activeElement) } : null; })()`);
+const dialogs = () => M.eval(`document.querySelectorAll('[role=dialog], [role=alertdialog]').length`);
+
+try {
+  await open();
+  check('nothing told yet: the card shows, and the running version is remembered', !!(await until('first card', card, 6000).catch(() => null)) && (await seen()) === VERSION, { card: await card(), seen: await seen() });
+  await quit();
+  await open();
+  await sleep(1500);
+  check('same version again: no card (once per version)', (await card()) === null, await card());
+  // an update: an older version was the last one told
+  await M.eval(`localStorage.setItem('idx.whatsnew.seen', '0.1.20'); true`);
+  await quit();
+  await open();
+  const c = await until('card', card, 8000).catch(() => null);
+  check('after an update: one quiet "What\'s new in" card for this version', !!c && c.text.includes(VERSION), c);
+  check('the card shows the headlines and a button to the full list', !!c && /See what.s new/.test(c.text), c?.text);
+  check('the card is not a dialog and takes no focus', (await dialogs()) === 0 && c?.focused === false, { dialogs: await dialogs(), focused: c?.focused });
+  check('the version is marked as told at once', (await seen()) === VERSION, await seen());
+  check('the card button opens the list', await clickButton(M, "^See what.s new$"));
+  await until('list', () => M.eval(`!!document.querySelector('[data-testid=whats-new]')`), 8000);
+  const info = await M.eval(`(() => { const r = document.querySelector('[data-testid=whats-new]'); const v = [...r.querySelectorAll('section[data-version]')].map((s) => s.getAttribute('data-version')); const sc = r.querySelector('.overflow-y-auto'); return { v, scroll: sc.scrollHeight > sc.clientHeight, text: r.innerText.length }; })()`);
+  check('Settings > About lists the running version first and the first release last', info.v[0] === VERSION && info.v[info.v.length - 1] === '0.1.0' && info.v.length >= 27, { first: info.v[0], last: info.v[info.v.length - 1], n: info.v.length });
+  check('the list scrolls (every version, one list)', info.scroll === true, info);
+  check('no ticket numbers in the shown text', !(await M.eval(`/\\b[A-Z][A-Z0-9]+-\\d+\\b/.test(document.querySelector('[data-testid=whats-new]').innerText)`)));
+  await M.shot(join(OUT, 'whatsnew-about.png'));
+  await quit();
+  await open();
+  await sleep(1500);
+  check('next launch after the card: no card again', (await card()) === null, await card());
+
+  // Help > What's New opens the same list from anywhere
+  const helped = await run.main.eval(`(() => { const { Menu } = process.mainModule.require('electron'); const help = Menu.getApplicationMenu().items.find((i) => i.role === 'help' || i.label === 'Help'); const it = help.submenu.items.find((i) => /^What.s New/.test(i.label)); if (it) it.click(); return it ? it.label : null; })()`).catch((e) => String(e));
+  check('Help menu has What\'s New', typeof helped === 'string' && /^What.s New/.test(helped), helped);
+  check('Help > What\'s New opens Settings > About at the list', (await until('list via menu', () => M.eval(`!!document.querySelector('[data-testid=whats-new]')`), 8000).catch(() => false)) === true);
+} catch (err) {
+  check('run completed', false, String(err?.stack ?? err));
+} finally {
+  if (run) await run.close().catch(() => {});
+  await sleep(1500);
+  const left = killLeftovers(DIR);
+  check('quit: no process left behind', left.length === 0, left.map((r) => r.command.slice(0, 120)));
+  writeFileSync(join(OUT, 'whatsnew-results.json'), JSON.stringify({ list }, null, 2));
+  const failed = list.filter((r) => !r.ok);
+  log(failed.length === 0 ? `ALL ${list.length} CHECKS PASSED` : `${failed.length} FAILED of ${list.length}`);
+  process.exit(failed.length === 0 ? 0 : 1);
+}

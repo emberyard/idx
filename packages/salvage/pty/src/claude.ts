@@ -9,6 +9,10 @@ export interface ClaudeLaunchOptions {
   settingsPath?: string | undefined
   /** ticket 169: `--permission-mode <value>` (claude --help: acceptEdits, auto, bypassPermissions, manual, dontAsk, plan). */
   permissionMode?: string | undefined
+  /** IDX-330: `--model <alias or id>` (a fresh chat only; a resumed conversation keeps its own). */
+  model?: string | undefined
+  /** IDX-330: `--effort <level>` (low, medium, high, xhigh, max). */
+  effort?: string | undefined
 }
 
 /**
@@ -29,6 +33,11 @@ export function buildClaudeLaunchCommand(o: ClaudeLaunchOptions = {}): string {
   if (o.permissionMode !== undefined) {
     if (!SAFE_ID.test(o.permissionMode)) throw new Error(`unsafe permission mode: ${o.permissionMode}`)
     parts.push('--permission-mode', o.permissionMode)
+  }
+  if (o.model !== undefined) parts.push('--model', shellQuote(o.model))
+  if (o.effort !== undefined) {
+    if (!SAFE_ID.test(o.effort)) throw new Error(`unsafe effort: ${o.effort}`)
+    parts.push('--effort', o.effort)
   }
   if (o.remoteControl === true) parts.push('--remote-control')
   return parts.join(' ')

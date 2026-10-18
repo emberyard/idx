@@ -37,9 +37,10 @@ export function rowDetail(session: Session, ctx: RowDetailContext): RowPart[] {
   const effective = session.model ?? ctx.profileModel ?? MODELS.defaultAlias;
   const label = modelLabel(effective, ctx.models);
   if (label !== MODELS.unknownLabel && label !== modelLabel(expected, ctx.models)) out.push({ text: label, danger: false });
-  // The mode only when it is not the mode a new chat starts in (Settings / the project's pick, else Ask first); the name is
+  // The mode only when it is not the mode a new chat starts in (Settings / the project's pick, else Ask first) or it is dangerous; the name is
   // the one config name, the same as the composer's picker.
-  if (session.permissionMode && session.permissionMode !== (ctx.defaultMode ?? DEFAULT_PERMISSION_MODE)) {
+  // ticket 330: a mode that runs tools without asking (Bypass) is always named, even when it is what new chats here start in: an inherited Bypass is never silent.
+  if (session.permissionMode && (session.permissionMode !== (ctx.defaultMode ?? DEFAULT_PERMISSION_MODE) || permissionModeInfo(session.permissionMode).dangerous)) {
     const mode = permissionModeInfo(session.permissionMode);
     out.push({ text: `${MODE_ROW_PREFIX} ${mode.label}`, danger: mode.dangerous, hint: `Permission mode: ${mode.label}. ${mode.description}` });
   }

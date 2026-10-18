@@ -65,7 +65,7 @@ export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps, termin
       return {
         cwd: t.cwd, profileId: t.profileId ?? p.profileId,
         // IDX-115: a chat with nothing said yet starts its conversation under the id IDX picked.
-        launchLine: buildClaudeLaunchCommand({ ...(t.fresh ? { sessionId: t.providerSessionId } : { resumeId: t.providerSessionId }), remoteControl: launch.remoteControl, settingsPath, ...(t.permissionMode ? { permissionMode: CLAUDE_TERMINAL_MODE[t.permissionMode] } : {}) }),
+        launchLine: buildClaudeLaunchCommand({ ...(t.fresh ? { sessionId: t.providerSessionId } : { resumeId: t.providerSessionId }), remoteControl: launch.remoteControl, settingsPath, ...(t.permissionMode ? { permissionMode: CLAUDE_TERMINAL_MODE[t.permissionMode] } : {}), ...(t.fresh && t.model ? { model: t.model } : {}), ...(t.fresh && t.effort ? { effort: t.effort } : {}) }),
         captureClaude: false,
       }
     }

@@ -254,6 +254,7 @@ export const MENU_COMMAND_QUEUE_MAX = 8;
 /** IDX-41: the Help menu every Mac app has (macOS adds its own search field to it). `name` = the running product name. */
 export const HELP_MENU = {
   website: (name: string) => `${name} Website`,
+  whatsNew: (name: string) => `What\u2019s New in ${name}`,
   releaseNotes: 'Release Notes',
   releaseNotesUrl: 'https://github.com/emberyard/idx-releases/releases',
   reportIssue: 'Report an Issue…',

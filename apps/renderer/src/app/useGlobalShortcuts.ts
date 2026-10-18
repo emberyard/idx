@@ -4,7 +4,8 @@ import { openReport } from '../obs/obs';
 import { useShortcuts } from '../keys/shortcuts';
 import { useRequestStop } from '../composer/useRequestStop';
 import { useActions, useIdxStore } from '../store/context';
-import { ABOUT, DATA_REMOVAL, DOCK_MENU, RENDERER, OBSERVABILITY } from '#config';
+import { ABOUT, DATA_REMOVAL, DOCK_MENU, RENDERER, OBSERVABILITY, WHATS_NEW } from '#config';
+import { openWhatsNew } from '../shell/WhatsNew';
 import { openYantraPicker } from '../yantra-import/YantraPicker';
 import { preload } from '../host/preload';
 import { isWaitingOnYou, selectActiveSessionId, sidebarSessionIds, stripOrder } from '../store/selectors';
@@ -106,6 +107,7 @@ export function useGlobalShortcuts() {
   // App menu ▸ About is not a key: it opens Settings ▸ About.
   useEffect(() => preload().onMenuCommand((c) => {
     if (c === ABOUT.menuCommand) actions.openSettings('about');
+    else if (c === WHATS_NEW.menuCommand) openWhatsNew(actions.openSettings);
     else if (c === DATA_REMOVAL.menuCommand) actions.openSettings('data');
     else if (c === OBSERVABILITY.menuCommand) openReport();
     // ticket 159: Dock ▸ Add Projects from Yantra… (shown only when Yantra data exists).

@@ -181,6 +181,9 @@ export interface HandoffTarget {
   fresh?: boolean | undefined;
   /** ticket 169: the chat's current permission mode (live, including mid-chat changes) so the terminal starts in it. */
   permissionMode?: PermissionMode | undefined;
+  /** IDX-330: a fresh Claude terminal chat starts with the model and effort the chat was set up with (`--model`, `--effort`). */
+  model?: string | undefined;
+  effort?: string | undefined;
 }
 
 const isClaudeDriver = (d: SessionDriver): d is ClaudeSessionDriver =>
@@ -1070,8 +1073,10 @@ export class SessionService {
     this.update(id, {});
     this.startFollow(id);
     this.deps.log(`session ${id}: continuing in terminal${terminalId ? ` ${terminalId}` : ''}`);
-    const mode = this.get(id).permissionMode;
-    return mode ? { ...target, permissionMode: mode } : target;
+    const cur = this.get(id);
+    const mode = cur.permissionMode;
+    const withMode = mode ? { ...target, permissionMode: mode } : target;
+    return target.fresh && cur.kind === 'claude' ? { ...withMode, ...(cur.model ? { model: cur.model } : {}), ...(cur.chatOptions?.effort ? { effort: cur.chatOptions.effort } : {}) } : withMode;
   }
 
   /** IDX-77: Return to chat closes the terminal that holds a chat; wired by the host once terminals exist. */

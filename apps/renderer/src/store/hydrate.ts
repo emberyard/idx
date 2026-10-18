@@ -8,7 +8,7 @@ import { preloadMarkdown } from '../chat/LazyMarkdown';
 import { preload } from '../host/preload';
 import type { HostClient, Message, Project, SessionEvent } from '../host/rpc';
 import { DEFAULT_SIZES } from '../shell/layout';
-import { modeForProject } from './modes';
+import { agentOf, modeForProject } from './modes';
 import { preferredModel } from '../composer/modelPrefs';
 import { profileForProject, sortProfiles } from './profiles';
 import { createSessionEventQueue } from './eventQueue';
@@ -28,7 +28,7 @@ export async function syncClaudeDefaults(client: HostClient, store: IdxStore): P
   if (!fresh || fresh.permissionMode === before) return;
   const s = store.getState();
   if (selectActiveSessionId(s) !== null) return;
-  store.setState({ draft: { ...s.draft, mode: modeForProject(s.activeProjectId) } });
+  store.setState({ draft: { ...s.draft, mode: modeForProject(s.activeProjectId, agentOf(s.profiles.find((p) => p.id === s.draft.profileId)?.provider)) } });
 }
 
 /** ticket 232: which chats have a running CLI (the sidebar dims the rest). A host without it (older build, test fake) leaves everything as is. */
@@ -308,7 +308,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       ...(me?.layout?.activeSessionByProject ? { activeSessionByProject: savedChats(me.layout.activeSessionByProject, windowProjectIds) } : {}),
       // ticket 217: the chat columns each project had (validated; a chat gone since is dropped once the lists have loaded).
       ...(me?.layout?.chatColumns ? { columns: columnsFromSaved(me.layout.chatColumns, windowProjectIds) } : {}),
-      draft: { ...get().draft, profileId: profileForProject(profiles, activeProjectId), mode: modeForProject(activeProjectId), model: preferredModel(activeProjectId) },
+      draft: { ...get().draft, profileId: profileForProject(profiles, activeProjectId), mode: modeForProject(activeProjectId, agentOf(profiles.find((p) => p.id === profileForProject(profiles, activeProjectId))?.provider)), model: preferredModel(activeProjectId) },
       connection: 'open',
     });
     // The chat in front starts loading its newest page now, alongside the session lists (no waterfall).

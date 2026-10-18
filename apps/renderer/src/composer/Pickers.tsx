@@ -1,4 +1,4 @@
-import { ACCOUNTS, CAPABILITY_COPY, AGENT_CHOICE_LABEL, ANTIGRAVITY, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, geminiPermissionModes, permissionModeInfo } from '#config';
+import { ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, ANTIGRAVITY, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, geminiPermissionModes, permissionModeInfo } from '#config';
 import { ChevronDown, Cpu, Plus, ShieldCheck, ShieldOff, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
@@ -8,7 +8,7 @@ import { glanceEntries } from '../accounts/info';
 import { consentedIn, isMetered, kindInfo } from '../store/profiles';
 import { cn } from '../lib/cn';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { bypassConfirmed, confirmBypass } from '../store/modes';
+import { bypassConfirmed, confirmBypass, resolveMode } from '../store/modes';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 import { usePrefs } from '../theme/prefs';
 import { useChatSessionId } from '../store/chatScope';
@@ -128,10 +128,14 @@ export function ModePicker() {
   const claudeMode = useClaudeDefaults((d) => d.defaults?.permissionMode ?? null);
   const alwaysBypass = usePrefs((p) => p.alwaysBypass);
   const rememberChoice = usePrefs((p) => p.rememberModeChoice);
-  const fromSettings = !hasChat && !alwaysBypass ? claudeMode : null;
+  const { gemini } = useChatAgent();
+  const rememberOn = usePrefs((p) => p.rememberModeChoice);
+  // ticket 330: where a blank composer's mode came from (read when the mode or the memory changes).
+  const source = !hasChat ? resolveMode(projectId, gemini ? 'gemini' : 'claude').source : null;
+  void rememberOn;
+  const fromSettings = !hasChat && !alwaysBypass && source === 'claude-settings' ? claudeMode : null;
   const [confirming, setConfirming] = useState(false);
   // ticket 98: a Gemini chat offers only the modes its CLI really has (from its own availableModes when known).
-  const { gemini } = useChatAgent();
   const agentModes = useIdx((s) => s.agentModes);
   const allowed = useMemo(() => (gemini ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id)), [gemini, agentModes]);
   const store = useIdxStore();
@@ -139,7 +143,8 @@ export function ModePicker() {
     if (!hasChat && !allowed.includes(mode)) store.setState((s) => ({ draft: { ...s.draft, mode: DEFAULT_PERMISSION_MODE } }));
   }, [hasChat, allowed, mode, store]);
   const info = permissionModeInfo(mode);
-  const title = `Permission mode: ${info.label}. ${info.description}${fromSettings === mode ? ` (${FROM_CLAUDE_SETTINGS})` : ''}`;
+  const memo = source === 'project' || source === 'last' ? ` (${MODE_MEMORY.from[source]})` : '';
+  const title = `Permission mode: ${info.label}. ${info.description}${fromSettings === mode ? ` (${FROM_CLAUDE_SETTINGS})` : memo}${info.dangerous && memo ? ` ${MODE_MEMORY.bypassInherited}` : ''}`;
   // Bypass has no keyboard shortcut and asks once per project before it applies.
   const choose = (next: PermissionMode) => {
     if (next === 'bypass' && next !== mode && !bypassConfirmed(projectId)) { setConfirming(true); return; }

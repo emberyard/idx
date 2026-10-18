@@ -97,14 +97,14 @@ and is squash-merged like any other PR.
    A newer release is a prompt to re-verify (gate plus the live harnesses with the fake drivers), then bump in its own small PR
    (SDK pin in `packages/adapter-claude/package.json`, `HARNESS_VERIFIED` and `GEMINI_CLI.verified` in `packages/protocol/src/config.ts`
    with a recorded fixture for a new Gemini max). A release under a day old is refused by pnpm's `minimumReleaseAge`; wait or pin the previous one.
-1. In the bump PR, set `version` in every `package.json` (the Release workflow fails if `apps/desktop` differs from the tag).
+1. In the bump PR, set `version` in every `package.json` (the Release workflow fails if `apps/desktop` differs from the tag) and add that version's entry (New / Improved / Fixed, plain words, one or two headlines, today's date) at the top of `packages/protocol/src/changelog.ts`. That list is the only source of the in-app What's new, the update button's headlines and the GitHub release notes; CI (`node scripts/release-notes.ts --check`) fails a bump without an entry.
 2. Wait for CI on the squash commit on `main` to finish green (the `gate` check).
 3. Run the FULL live suite once, on that merged release commit (every `pnpm live:*` in the table below). Per-PR runs cover only the harnesses that match the change. One live run at a time on the Mac: take the shared live-lock queue first.
 4. Tag that commit and push the tag: `git tag v<version> <sha> && git push origin v<version>`.
 5. `.github/workflows/release.yml` runs on the self-hosted macOS ARM64 runner: install, typecheck, build, then the
    tests only if CI's `gate` is not already green on the tagged commit (`scripts/release-gate-status.sh`; it waits up
    to 8 min for a still-running gate). Then it signs, notarizes and staples, uploads sequentially and publishes to the
-   public `emberyard/idx-releases` repo, which installed apps poll through electron-updater.
+   public `emberyard/idx-releases` repo, which installed apps poll through electron-updater. The release body and `releaseNotes` in `latest-mac.yml` are written from the changelog entry (`scripts/release-notes.ts`), so the update button can show the headlines before restarting.
 
 Branch protection is untouched: nothing pushes to `main` except through a PR with `gate` and `ticket-key`.
 
