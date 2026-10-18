@@ -4,6 +4,7 @@ import type { MenuCommand } from '../host/preload';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { DEFAULT_NAV } from '../store/nav';
 import { useStopConfirm } from '../composer/stopState';
 import { useOverlayStore } from '../ui/overlay';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
@@ -78,34 +79,48 @@ describe('project cycling and composer focus', () => {
   });
 });
 
-describe('⌘⌥↑ / ⌘⌥↓ move through the sidebar sessions (audit Next)', () => {
+describe('⌘⌥↑ / ⌘⌥↓ walk the chats the way "This project" lists them (ticket 339)', () => {
   const now = Date.now();
-  const st = () => ({
+  const st = (extra: Record<string, unknown> = {}) => ({
     activeProjectId: 'p1',
     activeSessionByProject: { p1: 's2' },
     projects: { p1: makeProject({ id: 'p1' }) },
-    // Sidebar order: Needs you (s3), Working (s1), Idle (s2 newest, then s4); s5 is mid-Undo archive, s6 is another project.
+    // The list: pinned s4, then recent by activity: s1, s2, s3 (s3 needs you: it stays where the list puts it). s5 is mid-Undo archive, s6 is another project.
     sessions: {
       s1: makeSession({ id: 's1', projectId: 'p1', status: 'working', lastEventAt: now - 1000 }),
       s2: makeSession({ id: 's2', projectId: 'p1', status: 'idle', lastEventAt: now - 2000 }),
       s3: makeSession({ id: 's3', projectId: 'p1', status: 'needs_you', lastEventAt: now - 3000 }),
-      s4: makeSession({ id: 's4', projectId: 'p1', status: 'done', lastEventAt: now - 4000 }),
+      s4: makeSession({ id: 's4', projectId: 'p1', status: 'done', lastEventAt: now - 4000, pinned: true }),
       s5: makeSession({ id: 's5', projectId: 'p1', status: 'idle', lastEventAt: now }),
       s6: makeSession({ id: 's6', projectId: 'p2', status: 'idle', lastEventAt: now }),
     },
     pendingArchive: { s5: true as const },
+    ...extra,
   });
   const active = (store: { getState(): { activeSessionByProject: Record<string, string | null> } }) => store.getState().activeSessionByProject['p1'];
-  it('steps in sidebar order and wraps', () => {
+  it('steps pinned first, then recent; a chat that needs you is not jumped to; wraps at the ends', () => {
     const { store } = renderWithIdx(<Probe />, { state: st() });
     fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true });
-    expect(active(store)).toBe('s4');
+    expect(active(store)).toBe('s3');
     fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true });
+    expect(active(store)).toBe('s4'); // wrapped to the top (pinned)
+    fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true });
     expect(active(store)).toBe('s3');
     fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true });
-    expect(active(store)).toBe('s4');
+    expect(active(store)).toBe('s2');
   });
-  it('the Go ▸ Previous/Next Session menu items do the same', () => {
+  it('follows the order you set by hand', () => {
+    const base = st();
+    const { store } = renderWithIdx(<Probe />, { state: { ...base, nav: { ...DEFAULT_NAV, order: { ...DEFAULT_NAV.order, chats: { p1: ['s3', 's2'] } } } } });
+    // list: s4 (pinned), then your order s3, s2, then the rest by activity: s1
+    fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true });
+    expect(active(store)).toBe('s1');
+    fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true });
+    expect(active(store)).toBe('s2');
+    fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true });
+    expect(active(store)).toBe('s3');
+  });
+  it('the Go > Previous / Next Chat menu items do the same', () => {
     let fire: (c: MenuCommand) => void = () => {};
     vi.mocked(pm().onMenuCommand).mockImplementation((cb) => { fire = cb; return () => {}; });
     const { store } = renderWithIdx(<Probe />, { state: st() });
