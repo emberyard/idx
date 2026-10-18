@@ -176,12 +176,14 @@ try {
   check('clicking it returns to the newest output and hides the button', (await btn()) === null && (await screen('scroll-1')).some((l) => /^tick \d+$/.test(l)), await screen('scroll-1'));
 
   // COPY ON SELECT (IDX-322): off by default; Settings ▸ General ▸ Copy on select On: a drag-selection is copied when the button comes up.
+  await addTab('copy-1', '--paths'); // a fresh tab is the one in front
+  await screenHas('copy-1', 'plain words only');
   await W.eval(`window.__clip = []; navigator.clipboard.writeText = (t) => { window.__clip.push(t); return Promise.resolve(); }; true`);
   const drag = async (from, to) => { await mouse('mouseMoved', from); await mouse('mousePressed', from, { button: 'left', clickCount: 1 }); await mouse('mouseMoved', { x: (from.x + to.x) / 2, y: to.y }); await mouse('mouseMoved', to); await mouse('mouseReleased', to, { button: 'left', clickCount: 1 }); await sleep(300); };
   await W.eval(`window.__idxTest.setState({ rightPanel: { open: true, tab: 'terminal' } })`);
   await sleep(500);
-  const wFrom = await cell('paths-1', 'plain words only', 0);
-  const wTo = await cell('paths-1', 'plain words only', 5);
+  const wFrom = await cell('copy-1', 'plain words only', 0);
+  const wTo = await cell('copy-1', 'plain words only', 5);
   await drag(wFrom, wTo);
   check('Copy on select is off by default: a drag-selection copies nothing', (await W.eval('window.__clip.length')) === 0, await W.eval('window.__clip'));
   await W.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'general' })`);
@@ -190,8 +192,8 @@ try {
   await sleep(300);
   await W.eval(`window.__idxTest.setState({ view: 'chat', rightPanel: { open: true, tab: 'terminal' } })`);
   await sleep(800);
-  const wFrom2 = await cell('paths-1', 'plain words only', 0);
-  const wTo2 = await cell('paths-1', 'plain words only', 5);
+  const wFrom2 = await cell('copy-1', 'plain words only', 0);
+  const wTo2 = await cell('copy-1', 'plain words only', 5);
   await drag(wFrom2, wTo2);
   const clip = await W.eval('window.__clip');
   check('Copy on select On: the drag-selection is on the clipboard as soon as the button comes up', clip.length >= 1 && clip.at(-1).startsWith('plain'), clip);
