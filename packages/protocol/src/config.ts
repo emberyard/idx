@@ -1783,7 +1783,7 @@ export const ABOUT = {
  */
 export const HARNESS_VERIFIED = {
   claudeCode: { min: '2.1.283', max: '2.1.296' },
-  agy: '1.3.3',
+  agy: '1.4.2',
 } as const;
 
 /**
@@ -1990,7 +1990,7 @@ export const GEMINI = {
  * `needsYou` = waiting for approval, `working` = a turn is running, `idlePrompt` = the input box
  * is back (empty = rely on quiet time alone). Edit here when a CLI changes its wording.
  * gemini: strings verified in the @google/gemini-cli 0.64.0 bundle (2026-10-14).
- * agy: strings verified in the agy 1.3.3 binary; the docs (antigravity.google/docs/cli/reference)
+ * agy: strings verified in the agy 1.3.5 and 1.4.2 binaries; the docs (antigravity.google/docs/cli/reference)
  * only document the y / n approve keys (confirm.yes / confirm.no), not the prompt text.
  */
 export const GEMINI_STATUS_MARKERS = {
