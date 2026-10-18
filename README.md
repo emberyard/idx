@@ -7,7 +7,7 @@ chat-first (a terminal tab is always one click away), and survives restarts. Suc
 **Status of the product (18 Oct 2026):** private and closed. Open source is undecided (a separate ticket owns the licence;
 this README does not state one). "IDX" is a working name, not final: UI strings read `PRODUCT_NAME`, so a rename is one
 constant. 4K-first display work (two 4K screens, many windows) has shipped.
-Current release line: v0.1.26 (15 Oct 2026, signed, notarized, auto-updating); v0.1.27 is pending on `main` (about 18 changes merged since v0.1.26: Same as last time, terminal find / links / scrollback / clear / menu / text size, limit-reached strip, hook-blocked notices, folds in Files, Diff and Settings, the first slice of the Details panel; the list is on the Confluence Release history page). The display name is the `PRODUCT_NAME` constant in
+Current release line: v0.1.28 (19 Oct 2026, signed, notarized, auto-updating; previous v0.1.27, 19 Oct 2026). What changed in each version is the in-app What's new list (`packages/protocol/src/changelog.ts`) and the Confluence Release history page. The display name is the `PRODUCT_NAME` constant in
 `packages/protocol/src/config.ts`; the codename `idx` is fixed (`@idx/*`, `dev.emberyard.idx`).
 
 

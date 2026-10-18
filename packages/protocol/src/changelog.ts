@@ -24,7 +24,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
-    // NEXT, not yet released: add lines here as changes merge. The release step sets the date and, if needed, the headlines.
+    // Date: the day this version ships; the release step sets it.
     version: '0.1.28', date: '2026-10-19',
     headlines: ['Adding an account starts with six plain choices that say what each costs and where you sign in.', 'Details opens long output, changes, plans, files and pictures at full size, with search, previews, back / forward and an optional Follow agent.'],
     new: [
