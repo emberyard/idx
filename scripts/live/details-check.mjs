@@ -279,12 +279,14 @@ try {
   await mouseClick(`[data-detail-chip="todos:latest"]`); await sleep(500);
   const tv = await M.eval(`document.querySelector('[data-testid=todos-view]')?.innerText ?? ''`);
   check('8 the to-do list opens with its progress (1 of 2 done)', /1 of 2 done/.test(tv) && /Add a backoff test/.test(tv), tv);
+  await M.eval(`__idxTest.actions.closePanel()`); await sleep(300);
   await setBounds(1000, 700); await sleep(500);
   await mouseClick(outChip); await sleep(600);
   const dw = await M.eval(PROBE);
   check('8 at 1000 px the output opens in the drawer without page overflow', dw.placement === 'drawer' && !dw.overflow && dw.aside && dw.aside.r <= dw.vw + 1, dw);
   await M.eval(`__idxTest.actions.closePanel()`);
   await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'normal' })`);
+  await setBounds(1440, 960);
 
   // 9. Phase 3 (IDX-263-266): file previews
   step('files');
@@ -332,12 +334,15 @@ try {
   const png = await M.eval(`(() => { const i = document.querySelector('[data-testid=image-stage] img'); return { w: i?.naturalWidth, complete: i?.complete }; })()`);
   check('9 a sent picture opens from its Preview button and loads through the file scheme', png.complete && png.w === 1, png);
   await shotThread('details-6-file-2560x1440@2x.png').catch(() => {});
+  await M.eval(`__idxTest.actions.closePanel()`); await sleep(300);
   await setBounds(1000, 700); await sleep(400);
   await previewOf(keys.indexOf('data/scores.csv'));
   const narrow = await M.eval(PROBE);
   check('9 a wide CSV in the drawer never overflows the page (the table scrolls inside)', narrow.placement === 'drawer' && !narrow.overflow, narrow);
   await M.eval(`__idxTest.actions.closePanel()`);
   await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'normal' })`);
+  await setBounds(1440, 960);
+  await openChat(); // back to the first chat for the width checks below
 
   // 6. widths
   step('widths');
