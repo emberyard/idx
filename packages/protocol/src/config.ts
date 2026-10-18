@@ -3068,7 +3068,7 @@ export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'claude-custom': { provider: 'claude', agent: 'claude', label: 'Custom endpoint (gateway / local models)', description: 'An Anthropic-compatible URL: an LLM gateway, a LiteLLM proxy, or local models through Ollama.', metered: true, signIn: false, addable: true },
   'gemini-default': { provider: 'gemini', agent: 'gemini', label: 'Gemini (your setup)', description: 'Whatever plain `gemini` uses on this Mac.', metered: false, signIn: true, addable: false },
   'gemini-api-key': { provider: 'gemini', agent: 'gemini', label: 'Gemini API key', description: 'A Google AI Studio key. Billed per token beyond the free tier.', metered: true, signIn: false, addable: true },
-  'gemini-google': { provider: 'gemini', agent: 'gemini', label: 'Gemini Google sign-in', description: 'A Google work or school account (Code Assist Standard / Enterprise), kept in its own Gemini folder.', metered: false, signIn: true, addable: true },
+  'gemini-google': { provider: 'gemini', agent: 'gemini', label: 'Gemini Google sign-in', description: 'A Google work or school account with a Code Assist Standard or Enterprise licence, kept in its own Gemini folder. Free, Google AI Pro and Google AI Ultra accounts use Antigravity instead.', metered: false, signIn: true, addable: true },
   'gemini-vertex': { provider: 'gemini', agent: 'gemini', label: 'Gemini via Google Cloud (Vertex)', description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
   'antigravity-default': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity (your setup)', description: 'Whatever plain `agy` uses on this Mac. Opens in a terminal; you type to it.', metered: false, signIn: true, addable: false },
   'antigravity-google': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity Google sign-in', description: 'A personal or Workspace Google account, kept in its own folder so several can be signed in side by side. Opens in a terminal; you type to it.', metered: false, signIn: true, addable: true },
@@ -3252,6 +3252,51 @@ export const ACCOUNT_WIZARD = {
     kindLabel: { 'claude-vertex': 'Claude via Google Cloud (Vertex)', 'claude-bedrock': 'Claude via Amazon Bedrock', 'gemini-vertex': 'Gemini via Google Cloud (Vertex)', 'claude-custom': 'Your own gateway or local models' } as Partial<Record<AccountKindId, string>>,
   },
 } as const;
+
+/**
+ * IDX-285 Google routes: which CLI a Google account uses, said plainly and never guessed. Sources read live 19 Oct 2026:
+ * the Gemini CLI announcement (github.com/google-gemini/gemini-cli/discussions/28017, 18 Jun 2026: Gemini CLI "will stop serving
+ * requests for Google AI Pro, Google AI Ultra, and free tier individual accounts"; "Enterprise users with Gemini Code Assist licenses
+ * and API key authentication remain completely unaffected") and geminicli.com/docs/get-started/authentication ("Unpaid tier and Google
+ * One users: Gemini CLI was replaced by Antigravity CLI on June 18th, 2026"). Google's pages do not say that Gemini bundled into a
+ * Workspace plan works with either CLI, so such an account is "Not confirmed" until the person says it has a licence (a note, not a check).
+ */
+export const GOOGLE_ROUTES = {
+  /** The account setting the user ticks: "this Google account has a Code Assist Standard or Enterprise licence". A local note only. */
+  licenceKey: 'codeAssistLicence',
+  licenceValue: 'yes',
+  /** The kinds whose form asks for the licence note. */
+  licenceKinds: ['gemini-google'] as readonly AccountKindId[],
+  sourceUrl: 'https://github.com/google-gemini/gemini-cli/discussions/28017',
+  authUrl: 'https://geminicli.com/docs/get-started/authentication/',
+  checkedOn: '19 Oct 2026',
+  labels: { 'gemini-cli': 'Gemini CLI', antigravity: 'Antigravity', 'not-confirmed': 'Route not confirmed' } as Record<'gemini-cli' | 'antigravity' | 'not-confirmed', string>,
+  copy: {
+    row: 'Route',
+    licenceLabel: 'This Google account has a Code Assist Standard or Enterprise licence',
+    licenceHint: 'Your own note, never checked. Gemini CLI still serves accounts with that licence; it stopped serving free, Google AI Pro and Google AI Ultra accounts on 18 Jun 2026.',
+    keyOk: 'Gemini CLI still serves paid API keys and Google Cloud (Vertex) sign-ins.',
+    licenced: 'You noted a Code Assist licence. Gemini CLI still serves accounts with one; if a chat is refused, this note is wrong for this account.',
+    unconfirmed: "Google's pages do not say that Gemini included in a Workspace plan works here. Free, Google AI Pro and Google AI Ultra accounts moved to Antigravity on 18 Jun 2026. Add it as a note below if it has a Code Assist licence, or use Antigravity.",
+    antigravity: 'Opens in a terminal. Terminal only on personal plans, no automatic switching.',
+    own: 'Depends on how your own setup signs in.',
+    twoRoutes: 'The same Google login can be added once per route: two accounts, two folders, named so you can tell them apart.',
+  },
+} as const;
+
+export type GoogleRoute = 'gemini-cli' | 'antigravity' | 'not-confirmed';
+/** The route of a Google-family account and why; undefined for Claude accounts. Pure, so it is tested per kind and per note. */
+export function googleRoute(kind: AccountKindId, config: { codeAssistLicence?: string | undefined } = {}): { route: GoogleRoute; label: string; why: string; /** Show the "Route not confirmed" badge on the account row (not for your own setup, which is not a choice). */ badge: boolean } | undefined {
+  const C = GOOGLE_ROUTES.copy;
+  const make = (route: GoogleRoute, why: string, badge = false) => ({ route, label: GOOGLE_ROUTES.labels[route], why, badge });
+  switch (kind) {
+    case 'gemini-api-key': case 'gemini-vertex': return make('gemini-cli', C.keyOk);
+    case 'gemini-google': return config.codeAssistLicence === GOOGLE_ROUTES.licenceValue ? make('gemini-cli', C.licenced) : make('not-confirmed', C.unconfirmed, true);
+    case 'gemini-default': return make('not-confirmed', C.own);
+    case 'antigravity-google': case 'antigravity-default': return make('antigravity', C.antigravity);
+    default: return undefined;
+  }
+}
 
 export const ACCOUNTS = {
   /** Built-in default accounts (ids kept from the old profiles: `personal`, `gemini`). */
@@ -3558,7 +3603,7 @@ export const ACCOUNTS = {
     } as Record<AccountKindId, string>,
     rows: {
       agent: 'Agent', label: 'Name', signIn: 'Sign-in', plan: 'Plan', identity: 'Account', status: 'Status', billing: 'Billing', usage: 'Usage',
-      models: 'Models', folder: 'Where its sign-in lives', shares: 'Shares', usedBy: 'Used by', canDo: 'What it can do', compliance: 'Good to know', note: 'Your note',
+      models: 'Models', folder: 'Where its sign-in lives', route: 'Route', shares: 'Shares', usedBy: 'Used by', canDo: 'What it can do', compliance: 'Good to know', note: 'Your note',
     },
     canDoLine: (can: string, cannot: string, unsure: string) => [can && `Can: ${can}.`, cannot && `Cannot: ${cannot}.`, unsure && `Not confirmed: ${unsure}.`].filter(Boolean).join(' '),
     reveal: 'Show', hide: 'Hide', copy: 'Copy',

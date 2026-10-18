@@ -1,4 +1,4 @@
-import { ACCOUNTS, ACCOUNT_KIND_INFO, CAPABILITY_COPY, CAPABILITY_IDS, CAPABILITY_LABELS, type AccountKindId } from '#config';
+import { ACCOUNTS, ACCOUNT_KIND_INFO, CAPABILITY_COPY, GOOGLE_ROUTES, googleRoute, CAPABILITY_IDS, CAPABILITY_LABELS, type AccountKindId } from '#config';
 import type { AccountDetails, AccountInfo, AccountStatus, AccountUsage, Profile } from '../host/rpc';
 import { relativeAge } from '../lib/format';
 import { accountKind } from './parts';
@@ -43,6 +43,7 @@ export function infoRows(a: {
     ? (lines.length > 0 ? `${lines.join('. ')}${usageStamp}` : NR)
     : caps.usageStyle === 'tokens-cost' ? CAPABILITY_COPY.usage['tokens-cost'] : NR;
   const folder = account.folder;
+  const route = googleRoute(kind, account.config);
   const rows: InfoRow[] = [
     row('agent', [I.agentLabel[agent], info?.version].filter(Boolean).join(' ') || undefined),
     row('label', account.label),
@@ -54,6 +55,7 @@ export function infoRows(a: {
     row('usage', usageValue),
     row('models', info?.models ? I.modelsLine(info.models.count, relativeAge(now - info.models.listedAt)) : undefined),
     row('folder', folder ? `${folder}\n${ACCOUNTS.folder.copy.note}` : agent === 'antigravity' ? 'Shared with your Antigravity setup' : 'Your own setup, in its usual place'),
+    ...(route ? [row('route', `${route.label}. ${route.why} ${GOOGLE_ROUTES.copy.twoRoutes}`)] : []),
     ...(account.sharingMode ? [row('shares', ACCOUNTS.share.copy.modes[account.sharingMode])] : []),
     row('usedBy', info ? I.usedByLine(info.usedBy.projects, info.usedBy.chats, info.usedBy.lastUsedAt !== undefined ? relativeAge(now - info.usedBy.lastUsedAt) : undefined) : undefined),
     row('canDo', canDoText(account)),

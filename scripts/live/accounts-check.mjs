@@ -191,6 +191,30 @@ try {
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Compare what each can do$/.test(b.innerText))?.click()`);
   check('wizard: the comparison table lists every capability for all six', await until('table', () => M.eval(`document.querySelectorAll('[data-testid=wizard-compare] tr[data-capability]').length === 5 && document.querySelectorAll('[data-testid=wizard-compare] thead th').length === 7`), 3000).catch(() => false));
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Cancel$/.test(b.innerText))?.click()`);
+  // ---- IDX-285: Google routes are said plainly; an unconfirmed Gemini Google sign-in is not promised
+  // Added through the real wizard (which also refreshes the list on screen).
+  const addViaUi = async (choice, name, licence) => {
+    await until('no dialog open', () => M.eval(`!document.querySelector('[role=dialog]')`), 5000);
+    await until('Add account button', () => click('^Add account$'), 5000);
+    await until('wizard', () => M.eval(`!!document.querySelector('[data-testid=wizard-choices]')`), 5000);
+    await M.eval(`document.querySelector('[data-choice=${choice}]')?.click()`);
+    await M.eval(`(() => { const i = document.querySelector('input[aria-label="Account name"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, ${JSON.stringify(name)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    if (licence) await M.eval(`[...document.querySelectorAll('[data-testid=licence-field] input')].forEach((c) => c.click())`);
+    await sleep(200);
+    await M.eval(`[...document.querySelectorAll('form[aria-label="Add an account"] button')].find((b) => b.innerText === 'Add')?.click()`);
+    await until(`${name} added`, async () => (await host.call('profile.list', {})).some((p) => p.label === name), 8000).catch(async (e) => { throw new Error(`${e.message} :: dialog says ${await M.eval(`document.querySelector('[role=dialog]')?.innerText?.slice(0, 400) ?? 'no dialog'`)}`); });
+  };
+  await addViaUi('gemini-google', 'Acme Gemini', false);
+  await addViaUi('gemini-google', 'Acme Licenced', true);
+  const byLabel = async (l) => (await host.call('profile.list', {})).find((p) => p.label === l);
+  const gg = await byLabel('Acme Gemini');
+  const gl = await byLabel('Acme Licenced');
+  const gk = await host.call('account.create', { kind: 'gemini-api-key', label: 'Gem Key', config: { apiKey: 'AIza-NOT-REAL-FIXTURE' } });
+  await sleep(800);
+  const badgeOf = (label) => M.eval(`(() => { const r = [...document.querySelectorAll('[data-account]')].find((r) => r.querySelector('[data-testid=account-name]')?.innerText === ${JSON.stringify(label)}); return r ? (r.querySelector('[data-testid=route-badge]')?.innerText ?? '') : null; })()`);
+  check('route: an unconfirmed Gemini Google sign-in shows "Route not confirmed"', await until('badge', async () => (await badgeOf('Acme Gemini')) === 'Route not confirmed', 8000).catch(() => false), String(await badgeOf('Acme Gemini')));
+  check('route: with the licence note there is no such badge, and the API key route is Gemini CLI', (await badgeOf('Acme Licenced')) === '' && gk.kind === 'gemini-api-key');
+  check('route: the licence note was saved as typed', (await host.call('profile.list', {})).find((p) => p.id === gl.id)?.config?.codeAssistLicence === 'yes' && gg.id !== gk.id);
   host.close();
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));

@@ -28,6 +28,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     version: '0.1.28', date: '2026-10-19',
     headlines: ['Adding an account starts with six plain choices that say what each costs and where you sign in.'],
     new: [
+      'Google accounts show their route: Gemini CLI or Antigravity. A Gemini Google sign-in says Route not confirmed until you note it has a Code Assist licence, because Gemini CLI stopped serving free, Google AI Pro and Google AI Ultra accounts on 18 Jun 2026.',
       'Add account: pick from six kinds (Claude subscription, Claude API key, Gemini API key, Gemini Google sign-in, Cloud or enterprise, Antigravity), with a comparison of what each can do and which sign-in opens your browser.',
       'An account\'s information now lists what it can do and what it cannot.',
       'Long code blocks in an answer fold to the first lines with Show all N lines. Copy still copies everything; Detail level Everything opens them.',
