@@ -24,6 +24,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // Next version, not yet released: the release step sets the date.
+    version: '0.1.28', date: '2026-10-19',
+    headlines: ['Adding an account starts with six plain choices that say what each costs and where you sign in.'],
+    new: [
+      'Add account: pick from six kinds (Claude subscription, Claude API key, Gemini API key, Gemini Google sign-in, Cloud or enterprise, Antigravity), with a comparison of what each can do and which sign-in opens your browser.',
+      'An account\'s information now lists what it can do and what it cannot.',
+    ],
+  },
+  {
     // Date: the day this version ships; the release step sets it.
     version: '0.1.27', date: '2026-10-19',
     headlines: ['New chats start the way you left them: view, permission mode, model and effort.', 'A Details panel for sub-agents, many Terminal upgrades, and a What\'s new card after every update.'],

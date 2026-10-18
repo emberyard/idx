@@ -3199,6 +3199,55 @@ export const CAPABILITY_COPY = {
   },
 } as const;
 
+/**
+ * IDX-284 the add-account wizard: six plain choices before any form (design: Confluence IDX "Account folders and shared setup", 6, 2.6).
+ * `signIn` says where the sign-in happens, because the reader asks "will this open my browser?": `browser` = the CLI's own login in
+ * IDX's terminal, which hands the link to the Mac's default browser (IDX never sees the password or token); `none` = paste a key;
+ * `outside` = the cloud sign-in is made outside IDX. A choice with several `kinds` asks which one on the next line.
+ */
+export const ACCOUNT_WIZARD = {
+  choices: [
+    {
+      id: 'claude-subscription', kinds: ['claude-subscription'], title: 'Claude subscription', pitch: 'Your Pro, Max or Team login, in its own folder.',
+      signIn: 'browser', signInText: 'Sign in opens your browser for the Claude page.',
+    },
+    {
+      id: 'claude-api-key', kinds: ['claude-api-key'], title: 'Claude API key', pitch: 'A Console key. You pay per token.',
+      signIn: 'none', signInText: 'You paste the key. Nothing opens in your browser.',
+    },
+    {
+      id: 'gemini-api-key', kinds: ['gemini-api-key'], title: 'Gemini API key', pitch: 'A Google AI Studio key. You pay per token beyond the free tier.',
+      signIn: 'none', signInText: 'You paste the key. Nothing opens in your browser.',
+    },
+    {
+      id: 'gemini-google', kinds: ['gemini-google'], title: 'Gemini Google sign-in', pitch: 'A work or school Google account with a Code Assist licence.',
+      signIn: 'browser', signInText: 'Sign in opens your browser for the Google page.',
+      warn: 'Gemini CLI stopped serving free, Google AI Pro and Google AI Ultra accounts on 18 Jun 2026. For one of those, pick Antigravity.',
+    },
+    {
+      id: 'cloud', kinds: ['claude-vertex', 'claude-bedrock', 'gemini-vertex', 'claude-custom'], title: 'Cloud or enterprise', pitch: 'Vertex, Amazon Bedrock or your own gateway. Billed by that cloud.',
+      signIn: 'outside', signInText: 'Uses the cloud sign-in you already made outside IDX (for Google Cloud, gcloud opens your browser).',
+    },
+    {
+      id: 'antigravity-google', kinds: ['antigravity-google'], title: 'Antigravity (terminal only)', pitch: 'Google AI Pro, Ultra or free. Opens in a terminal; you type to it.',
+      signIn: 'browser', signInText: 'Sign in opens agy in a terminal, then your browser for the Google page.',
+      warn: 'Terminal only on personal plans: no chat view, and no automatic switching.',
+    },
+  ] as ReadonlyArray<{ id: string; kinds: readonly AccountKindId[]; title: string; pitch: string; signIn: 'browser' | 'none' | 'outside'; signInText: string; warn?: string }>,
+  copy: {
+    chooseHeading: 'What kind of account?',
+    detailsHeading: 'Details',
+    whichOne: 'Which one?',
+    compareHeading: 'Compare what each can do',
+    varies: 'Depends on the cloud',
+    yes: 'Yes', no: 'No', unknown: 'Not confirmed', needsCheck: 'Run Check',
+    billingRow: 'Billing',
+    signInRow: 'Sign-in',
+    browserYes: 'Opens your browser', browserNo: 'No browser', browserOutside: 'Outside IDX',
+    kindLabel: { 'claude-vertex': 'Claude via Google Cloud (Vertex)', 'claude-bedrock': 'Claude via Amazon Bedrock', 'gemini-vertex': 'Gemini via Google Cloud (Vertex)', 'claude-custom': 'Your own gateway or local models' } as Partial<Record<AccountKindId, string>>,
+  },
+} as const;
+
 export const ACCOUNTS = {
   /** Built-in default accounts (ids kept from the old profiles: `personal`, `gemini`). */
   defaultIds: { claude: 'personal', gemini: 'gemini' } as const,
@@ -3504,8 +3553,9 @@ export const ACCOUNTS = {
     } as Record<AccountKindId, string>,
     rows: {
       agent: 'Agent', label: 'Name', signIn: 'Sign-in', plan: 'Plan', identity: 'Account', status: 'Status', billing: 'Billing', usage: 'Usage',
-      models: 'Models', folder: 'Where its sign-in lives', shares: 'Shares', usedBy: 'Used by', compliance: 'Good to know', note: 'Your note',
+      models: 'Models', folder: 'Where its sign-in lives', shares: 'Shares', usedBy: 'Used by', canDo: 'What it can do', compliance: 'Good to know', note: 'Your note',
     },
+    canDoLine: (can: string, cannot: string, unsure: string) => [can && `Can: ${can}.`, cannot && `Cannot: ${cannot}.`, unsure && `Not confirmed: ${unsure}.`].filter(Boolean).join(' '),
     reveal: 'Show', hide: 'Hide', copy: 'Copy',
     asLastReported: (when: string) => `as last reported ${when}`,
     modelsLine: (n: number, when: string) => `${n} ${n === 1 ? 'model' : 'models'}, listed ${when}`,

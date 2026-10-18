@@ -19,6 +19,18 @@ const usage = (id: string): AccountUsage => ({ accountId: id, updatedAt: NOW - 1
   { id: 'five_hour', percent: 38, resetsAt: NOW + 3_600_000 }, { id: 'seven_day', percent: 21, resetsAt: NOW + 5 * 86_400_000 },
 ] });
 
+describe('IDX-284 what an account can do, in its information', () => {
+  it('a subscription can do the plan features; an API-key account says what it cannot', () => {
+    const rowsOf = (account: Profile) => infoRows({ account, details: undefined, status: undefined, usage: undefined, info: undefined, now: NOW, text: { status: undefined } });
+    const sub = rowsOf(main).find((r) => r.id === 'canDo')!.value;
+    expect(sub).toMatch(/Can: Phone access, claude\.ai connectors, Fast mode, Routines, Web search\./);
+    const k = rowsOf(key).find((r) => r.id === 'canDo')!.value;
+    expect(k).toMatch(/Can: Fast mode, Web search\./);
+    expect(k).toMatch(/Cannot: Phone access, claude\.ai connectors, Routines\./);
+    expect(rowsOf(key).find((r) => r.id === 'billing')!.value).toBe('Pay per token');
+  });
+});
+
 describe('ticket 282 information model (pure)', () => {
   it('every value is from the CLI or the app; what is missing reads Not reported (no tier is invented)', () => {
     const rows = infoRows({ account: main, details: { plan: 'Max', email: 'maria@northwind.example' }, status: undefined, usage: undefined, info: undefined, now: NOW, text: { status: undefined } });

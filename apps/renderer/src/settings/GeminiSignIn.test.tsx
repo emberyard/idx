@@ -31,8 +31,7 @@ describe('Settings ▸ Accounts ▸ Gemini API key (terms pass, Confluence 22472
     const { user } = open(client);
     await user.click(await screen.findByRole('button', { name: 'Add account' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add an account' });
-    await user.click(within(dialog).getByRole('button', { name: /^Account type:/ }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: /Gemini API key/ }));
+    await user.click(within(dialog).getByRole('radio', { name: /^Gemini API key/ }));
     expect(within(dialog).getByText(/Never picked on its own/)).toBeInTheDocument();
     expect(within(dialog).getByText(SECRETS.copy.keychain)).toBeInTheDocument(); // where the key will live
     const key = within(dialog).getByLabelText('Gemini API key');
@@ -51,8 +50,7 @@ describe('Settings ▸ Accounts ▸ Gemini API key (terms pass, Confluence 22472
     expect(await screen.findByRole('alert')).toHaveTextContent('No keychain on this Mac');
     await user.click(screen.getByRole('button', { name: 'Add account' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add an account' });
-    await user.click(within(dialog).getByRole('button', { name: /^Account type:/ }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: /Gemini API key/ }));
+    await user.click(within(dialog).getByRole('radio', { name: /^Gemini API key/ }));
     await user.type(within(dialog).getByLabelText('Gemini API key'), 'AIza-x');
     expect(within(dialog).getByRole('button', { name: 'Add' })).toBeDisabled();
     expect(client.calls.some((c) => c.method === 'account.create')).toBe(false);

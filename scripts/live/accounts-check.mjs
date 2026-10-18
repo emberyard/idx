@@ -174,6 +174,23 @@ try {
   check('...and enabled once it matches', await until('enabled', async () => (await delDisabled()) === false, 3000).catch(() => false));
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Delete files$/.test(b.innerText))?.click()`);
   check('Delete files removed the folder, and the list is empty again', await until('folder gone', async () => !existsSync(a.folder) && (await host.call('account.retiredFolders', {})).length === 0, 8000).catch(() => false));
+  // ---- IDX-284: the add-account wizard names the six kinds, says which sign-in opens the browser, and warns on Gemini Google sign-in
+  await until('Add account button', () => click('^Add account$'), 5000);
+  await until('wizard', () => M.eval(`!!document.querySelector('[data-testid=wizard-choices]')`), 5000);
+  const radios = () => M.eval(`[...document.querySelectorAll('[data-testid=wizard-choices] [role=radio]')].map((r) => r.dataset.choice)`);
+  check('wizard: six plain choices', JSON.stringify(await radios()) === JSON.stringify(['claude-subscription', 'claude-api-key', 'gemini-api-key', 'gemini-google', 'cloud', 'antigravity-google']), JSON.stringify(await radios()));
+  const pick = (id) => M.eval(`document.querySelector('[data-choice=${id}]')?.click()`);
+  const said = () => M.eval(`document.querySelector('[data-testid=wizard-signin]')?.innerText ?? ''`);
+  check('wizard: the subscription sign-in opens the browser', /opens your browser/i.test(await said()), await said());
+  await pick('claude-api-key');
+  check('wizard: an API key opens no browser', await until('no browser', async () => /Nothing opens in your browser/.test(await said()), 3000).catch(() => false), await said());
+  await pick('gemini-google');
+  check('wizard: Gemini Google sign-in says free / AI Pro / AI Ultra moved to Antigravity (18 Jun 2026)', await until('warn', () => M.eval(`/18 Jun 2026/.test(document.querySelector('[data-testid=wizard-warn]')?.innerText ?? '')`), 3000).catch(() => false));
+  await pick('antigravity-google');
+  check('wizard: Antigravity says terminal only, no switching', await until('agy', () => M.eval(`/Terminal only/.test(document.querySelector('[data-testid=wizard-warn]')?.innerText ?? '')`), 3000).catch(() => false));
+  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Compare what each can do$/.test(b.innerText))?.click()`);
+  check('wizard: the comparison table lists every capability for all six', await until('table', () => M.eval(`document.querySelectorAll('[data-testid=wizard-compare] tr[data-capability]').length === 5 && document.querySelectorAll('[data-testid=wizard-compare] thead th').length === 7`), 3000).catch(() => false));
+  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Cancel$/.test(b.innerText))?.click()`);
   host.close();
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));
