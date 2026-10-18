@@ -194,6 +194,7 @@ try {
   // ---- IDX-285: Google routes are said plainly; an unconfirmed Gemini Google sign-in is not promised
   // Added through the real wizard (which also refreshes the list on screen).
   const addViaUi = async (choice, name, licence) => {
+    await until('no dialog open', () => M.eval(`!document.querySelector('[role=dialog]')`), 5000);
     await until('Add account button', () => click('^Add account$'), 5000);
     await until('wizard', () => M.eval(`!!document.querySelector('[data-testid=wizard-choices]')`), 5000);
     await M.eval(`document.querySelector('[data-choice=${choice}]')?.click()`);
@@ -201,7 +202,7 @@ try {
     if (licence) await M.eval(`[...document.querySelectorAll('[data-testid=licence-field] input')].forEach((c) => c.click())`);
     await sleep(200);
     await M.eval(`[...document.querySelectorAll('form[aria-label="Add an account"] button')].find((b) => b.innerText === 'Add')?.click()`);
-    await until(`${name} added`, async () => (await host.call('profile.list', {})).some((p) => p.label === name), 8000);
+    await until(`${name} added`, async () => (await host.call('profile.list', {})).some((p) => p.label === name), 8000).catch(async (e) => { throw new Error(`${e.message} :: dialog says ${await M.eval(`document.querySelector('[role=dialog]')?.innerText?.slice(0, 400) ?? 'no dialog'`)}`); });
   };
   await addViaUi('gemini-google', 'Acme Gemini', false);
   await addViaUi('gemini-google', 'Acme Licenced', true);
