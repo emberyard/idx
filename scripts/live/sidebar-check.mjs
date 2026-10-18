@@ -213,6 +213,26 @@ try {
     check('dragging a chat onto the lower half of another puts it after it', !!afterDrag, afterDrag);
     const all = await C.eval(`window.__idxTest.getState().sessions`);
     check('reordering archived and deleted nothing', Object.values(all).filter((x) => /^[0]{8}-0000-4000-8000-0{11}[1-9]$/.test(x.id)).every((x) => !x.archived));
+    // 4b. Previous Chat / Next Chat (option-command up / down) walk the rows of This project exactly as listed, in the order you set (ticket 339)
+    const listed = () => C.eval(`[...document.querySelectorAll('[data-sidebar-section="this-project"] [data-chat-row]')].map((e) => e.dataset.chatRow)`);
+    const inFront = () => C.eval(`(() => { const s = window.__idxTest.getState(); return s.activeSessionByProject[s.activeProjectId] ?? null; })()`);
+    const rowsNow = await listed();
+    if (rowsNow.length >= 3) {
+      await C.eval(`document.querySelector('[data-sidebar-section="this-project"] [data-chat-row="${rowsNow[0]}"] button').click()`);
+      await until('first row in front', async () => (await inFront()) === rowsNow[0], 4000).catch(() => null);
+      const NAV = { metaKey: true, altKey: true };
+      await key(C, 'ArrowDown', NAV);
+      await sleep(300);
+      const second = await inFront();
+      await key(C, 'ArrowDown', NAV);
+      await sleep(300);
+      const third = await inFront();
+      await key(C, 'ArrowUp', NAV);
+      await sleep(300);
+      const back = await inFront();
+      check('4b Next Chat goes to the row below in This project, in the order shown (pinned, then recent, your own order)', second === rowsNow[1] && third === rowsNow[2] && back === rowsNow[1], { rows: rowsNow, second, third, back });
+    } else check('4b This project lists at least three chats to walk', false, rowsNow);
+
     const sideBefore = await chatsOf(C, `chats:${ids.alpha}:recent`);
 
     // 5. widths: sidebar 200 to 420 in windows 720 to 3840, dark and light
