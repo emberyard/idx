@@ -1,0 +1,54 @@
+import { DETAILS, shortcutInfo } from '#config';
+import { PanelRight } from 'lucide-react';
+import { type KeyboardEvent, type MouseEvent } from 'react';
+import { cn } from '../lib/cn';
+import { matchShortcut } from '../keys/shortcuts';
+import { useChatScope } from '../store/chatScope';
+import { useIdxOr } from '../store/context';
+import { selectActiveSessionId } from '../store/selectors';
+import { Button } from '../ui';
+import { itemKey, type ItemRef } from './itemRef';
+import { useFocusComposer, useDetails } from './useDetails';
+
+const openKeys = shortcutInfo('details.open').keys;
+const dismissKeys = shortcutInfo('details.dismiss').keys;
+
+/**
+ * ticket 261/262: the small Open button a tool step carries when its result belongs in Details (a long output, an edit, the plan, the
+ * to-do list). Same anatomy and keys as the sub-agent chip: a click toggles it (a second click closes it), Enter / O on the focused
+ * button open it, Esc comes back from the panel to this button. It never opens by itself and a click never moves focus.
+ * Null outside a chat (nothing to open into).
+ */
+export function OpenChip(props: { item: ItemRef; label?: string; className?: string | undefined; children?: React.ReactNode }) {
+  const chat = useMaybeChat();
+  return chat ? <OpenChipIn chat={chat} {...props} /> : null;
+}
+
+/**
+ * The chat a leaf row belongs to: its column's chat, else the focused chat; null when it is rendered on its own (no store, as in a
+ * unit test of one tool step), where there is nothing to open into.
+ */
+export function useMaybeChat(): string | null {
+  const scope = useChatScope();
+  const active = useIdxOr(selectActiveSessionId, null);
+  return scope ? scope.sessionId : active;
+}
+
+function OpenChipIn({ chat, item, label = DETAILS.copy.openIn, className, children }: { chat: string; item: ItemRef; label?: string; className?: string | undefined; children?: React.ReactNode }) {
+  const { toggle, open, isActive } = useDetails(chat);
+  const focusComposer = useFocusComposer();
+  const active = isActive(item);
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key !== 'Enter' && openKeys.some((k) => matchShortcut(e, k))) { e.preventDefault(); e.stopPropagation(); open(item, 'keyboard'); return; }
+    if (dismissKeys.some((k) => matchShortcut(e, k)) && !active) { e.preventDefault(); e.stopPropagation(); focusComposer(); }
+  };
+  return (
+    <Button size="xs" variant="ghost-muted" data-detail-chip={itemKey(item)} data-chat={chat} data-active={active || undefined} aria-pressed={active}
+      title={`${active ? 'Close' : DETAILS.copy.open} in Details`} aria-label={label}
+      className={cn('shrink-0', active && 'bg-hover text-foreground', className)}
+      onClick={(e: MouseEvent) => { e.stopPropagation(); toggle(item, e.detail === 0 ? 'keyboard' : 'mouse'); }} onKeyDown={onKeyDown}>
+      {children ?? <><PanelRight aria-hidden />{DETAILS.copy.open}</>}
+    </Button>
+  );
+}
