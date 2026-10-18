@@ -142,7 +142,7 @@ function ConfigFields({ kind, values, saved, onChange, accountId }: {
   );
 }
 
-/** IDX-285: the person's own note that this Google account has a Code Assist licence (never checked); the Route line follows it. */
+/** ticket 285: the person's own note that this Google account has a Code Assist licence (never checked); the Route line follows it. */
 function LicenceField({ values, saved, onChange }: { values: Record<string, string>; saved?: AccountConfig | undefined; onChange(key: string, v: string): void }) {
   const on = (values[GOOGLE_ROUTES.licenceKey] ?? saved?.[GOOGLE_ROUTES.licenceKey as keyof AccountConfig] ?? '') === GOOGLE_ROUTES.licenceValue;
   return (
