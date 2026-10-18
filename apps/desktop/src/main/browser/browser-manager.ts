@@ -1,8 +1,9 @@
 import { BROWSER } from '@idx/protocol/config';
-import type { BrowserCommand, BrowserTab, BrowserTabsEvent, ConsoleEntry, DeviceMode, DevToolsMode, FindState, ThrottleId } from '../../shared/bridge';
+import type { BrowserCommand, BrowserTab, BrowserTabMove, BrowserTabsEvent, ConsoleEntry, DeviceMode, DevToolsMode, FindState, ThrottleId } from '../../shared/bridge';
 import type { Rect, Size } from '../windows/bounds';
 import type { BrowserKeyAction } from './browser-keys';
 import { nextZoom, tabLayout } from './browser-layout';
+import { movedTabs } from './tab-order';
 import { hasBlockedScheme, isNavigableInPanel, isPageOpenableUrl, normalizeAddress, partitionFor } from './url';
 import { clampViewRect } from './view-bounds';
 
@@ -150,6 +151,18 @@ export class BrowserManager {
     if (!t) return;
     this.active.set(t.projectId, tabId);
     this.sync(t.projectId);
+    this.emit(t.projectId);
+    this.persist();
+  }
+
+  /** ticket 341: move a tab within its project's strip. Only on request; remembered with the project's tabs. */
+  moveTab(tabId: string, to: BrowserTabMove): void {
+    const t = this.tabs.get(tabId);
+    if (!t) return;
+    const ids = this.order.get(t.projectId) ?? [];
+    const next = movedTabs(ids, tabId, to);
+    if (!next) return;
+    this.order.set(t.projectId, next);
     this.emit(t.projectId);
     this.persist();
   }

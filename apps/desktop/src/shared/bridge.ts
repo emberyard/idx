@@ -65,6 +65,8 @@ export interface BrowserTab {
   /** The view window this tab is popped out into; null = at home in the project's panel. */
   poppedWindowId: string | null;
 }
+/** ticket 341: where a browser tab goes in its project's strip: one place left (-1) or right (1), or right before / after another tab of that project. */
+export type BrowserTabMove = { by: -1 | 1 } | { before: string } | { after: string };
 export interface BrowserTabsEvent { projectId: string; tabs: BrowserTab[]; recent: string[] }
 /** IDX-65 page-level actions on one tab. */
 export type BrowserCommand =
@@ -224,6 +226,8 @@ export interface IdxBridge {
     open(projectId: string, url?: string): Promise<string>;
     close(tabId: string): Promise<void>;
     activate(tabId: string): Promise<void>;
+    /** ticket 341: move a tab within its project's strip (one place, or next to another tab of the same project). */
+    move(tabId: string, to: BrowserTabMove): Promise<void>;
     list(projectId: string): Promise<BrowserTabsEvent>;
     navigate(tabId: string, input: string): Promise<void>;
     back(tabId: string): Promise<void>;

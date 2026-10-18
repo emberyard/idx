@@ -1,12 +1,15 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { act, screen } from '@testing-library/react';
+import { act, createEvent, fireEvent, screen } from '@testing-library/react';
 import { renderWithIdx } from '../test/render';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BrowserState, BrowserTab, DevServer } from '../host/preload';
 import { useOverlayStore } from '../ui';
+import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
 import { BrowserView, normalizeUrl } from './BrowserView';
+
+function Keys() { useGlobalShortcuts(); return null; }
 
 const tab = (over: Partial<BrowserTab> = {}): BrowserTab => ({
   id: 't1', url: 'http://localhost:3000/', title: 'Dev', active: true, isLoading: false, canGoBack: false, canGoForward: false,
@@ -219,5 +222,54 @@ describe('ticket 76: many browser tabs', () => {
     await userEvent.click(screen.getByRole('button', { name: /More browser tabs: \d+ more/ }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Page 100' }));
     expect(pm().browser.selectTab).toHaveBeenCalledWith('p1', 't100');
+  });
+});
+
+describe('ticket 341: reorder browser tabs', () => {
+  const three = () => state([tab({ id: 't1', title: 'One', active: false }), tab({ id: 't2', title: 'Two', active: true }), tab({ id: 't3', title: 'Three', active: false })]);
+  const chip = (id: string) => document.querySelector(`[data-browser-tab="${id}"]`) as HTMLElement;
+  const at = (ev: Event, clientX: number, dataTransfer: unknown): Event => { Object.defineProperty(ev, 'clientX', { value: clientX }); return Object.assign(ev, { dataTransfer }); };
+  const transfer = () => ({ data: {} as Record<string, string>, types: [] as string[], effectAllowed: 'all', dropEffect: 'none', setData(k: string, v: string) { this.data[k] = v; this.types.push(k); }, getData(k: string) { return this.data[k] ?? ''; } });
+  const place = (el: HTMLElement) => { el.getBoundingClientRect = () => ({ left: 100, width: 80, top: 0, height: 24, right: 180, bottom: 24, x: 100, y: 0, toJSON: () => ({}) }); };
+
+  it('every tab can be dragged; dropping on the left half of another puts it before, the right half after (main keeps the order)', () => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(three()));
+    const dt = transfer();
+    fireEvent(chip('t1'), Object.assign(createEvent.dragStart(chip('t1')), { dataTransfer: dt }));
+    place(chip('t3'));
+    fireEvent(chip('t3'), at(createEvent.dragOver(chip('t3')), 170, dt));
+    expect(chip('t3')).toHaveAttribute('data-drop', 'after');
+    fireEvent(chip('t3'), at(createEvent.drop(chip('t3')), 170, dt));
+    expect(pm().browser.moveTab).toHaveBeenLastCalledWith('p1', 't1', { after: 't3' });
+    expect(chip('t3')).not.toHaveAttribute('data-drop');
+    fireEvent(chip('t3'), at(createEvent.dragOver(chip('t3')), 110, dt));
+    expect(chip('t3')).toHaveAttribute('data-drop', 'before');
+    fireEvent(chip('t3'), at(createEvent.drop(chip('t3')), 110, dt));
+    expect(pm().browser.moveTab).toHaveBeenLastCalledWith('p1', 't1', { before: 't3' });
+  });
+
+  it('a drop of itself, from another project or from outside does nothing', () => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(three()));
+    const mine = transfer();
+    fireEvent(chip('t2'), Object.assign(createEvent.dragStart(chip('t2')), { dataTransfer: mine }));
+    place(chip('t2'));
+    fireEvent(chip('t2'), at(createEvent.drop(chip('t2')), 170, mine));
+    const other = { types: ['application/x-idx-browser-tab'], getData: () => JSON.stringify({ projectId: 'p2', id: 't9' }), dropEffect: 'none' };
+    fireEvent(chip('t1'), at(createEvent.drop(chip('t1')), 110, other));
+    fireEvent(chip('t1'), at(createEvent.dragOver(chip('t1')), 110, { types: ['Files'], getData: () => '', dropEffect: 'none' }));
+    expect(pm().browser.moveTab).not.toHaveBeenCalled();
+    expect(chip('t1')).not.toHaveAttribute('data-drop');
+  });
+
+  it('the Move Tab Left / Right keys move the tab you are on when the panel shows the browser', () => {
+    renderWithIdx(<div data-close-pane="panel"><BrowserView projectId="p1" /><Keys /></div>, { state: { activeProjectId: 'p1', rightPanel: { open: true, tab: 'browser' } } });
+    act(() => push(three()));
+    screen.getByRole('tab', { name: 'Two' }).focus();
+    fireEvent.keyDown(window, { key: 'ArrowRight', metaKey: true, altKey: true, shiftKey: true });
+    expect(pm().browser.moveTab).toHaveBeenLastCalledWith('p1', 't2', { by: 1 });
+    fireEvent.keyDown(window, { key: 'ArrowLeft', metaKey: true, altKey: true, shiftKey: true });
+    expect(pm().browser.moveTab).toHaveBeenLastCalledWith('p1', 't2', { by: -1 });
   });
 });

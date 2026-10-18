@@ -31,6 +31,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Google accounts show their route: Gemini CLI or Antigravity. A Gemini Google sign-in says Route not confirmed until you note it has a Code Assist licence, because Gemini CLI stopped serving free, Google AI Pro and Google AI Ultra accounts on 18 Jun 2026.',
       'Add account: pick from six kinds (Claude subscription, Claude API key, Gemini API key, Gemini Google sign-in, Cloud or enterprise, Antigravity), with a comparison of what each can do and which sign-in opens your browser.',
       'An account\'s information now lists what it can do and what it cannot.',
+      'Browser panel tabs can be reordered: drag a tab, or press the Move Tab Left and Move Tab Right keys. The order is remembered for each project.',
       'Long code blocks in an answer fold to the first lines with Show all N lines. Copy still copies everything; Detail level Everything opens them.',
     ],
     improved: [
