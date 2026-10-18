@@ -121,6 +121,13 @@ try {
   msg('chat-files', 'f3b', 'assistant', [tu('f-read', 'Read', { file_path: join(proj.path, 'pixel.png') })]);
   msg('chat-files', 'f3c', 'tool', [{ type: 'tool_result', id: 'f-read', output: '[image]', isError: false, images: [{ path: SHOT, mime: 'image/png' }] }]);
   msg('chat-files', 'f4', 'assistant', [{ type: 'text', text: 'Files written.' }]);
+  // Phase 5 (IDX-269): a Gemini chat, messages shaped as the Gemini adapter emits them over ACP (a sub-agent step with no inner steps, a written file, a plan, a checklist).
+  db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at)
+    VALUES ('chat-gem', ?, 'gemini', 'gemini', 'Gemini check', 'idle', NULL, ?, ?, ?)`).run(proj.id, now - 900000, now - 900000, now - 1500);
+  msg('chat-gem', 'g1', 'user', [{ type: 'text', text: 'Plan and build the thing.' }]);
+  msg('chat-gem', 'g2', 'assistant', [tu('g-agent', 'Agent', { title: 'codebase_investigator', subagent_type: 'codebase_investigator', description: 'codebase_investigator', prompt: '', kind: 'think' }), tu('g-write', 'Write', { title: 'Writing to notes/README.md', file_path: join(proj.path, 'notes/README.md'), content: FILES['notes/README.md'], kind: 'edit' }), tu('g-plan', 'ExitPlanMode', { title: 'Exit Plan Mode', plan: '# Plan\n1. one\n2. two', kind: 'switch_mode' }), tu('g-todo', 'TodoWrite', { todos: [{ content: 'Write the file', activeForm: 'Write the file', status: 'completed' }, { content: 'Test', activeForm: 'Test', status: 'in_progress' }] })]);
+  msg('chat-gem', 'g3', 'tool', [tr('g-agent', 'Done'), tr('g-write', join(proj.path, 'notes/README.md') + ': +4 −0'), tr('g-plan', 'Done'), tr('g-todo', '')]);
+  msg('chat-gem', 'g4', 'assistant', [{ type: 'text', text: 'Planned.' }]);
   sess('chat-b', 'Second chat');
   msg('chat-b', 'b1', 'user', [{ type: 'text', text: 'hello' }]);
   msg('chat-b', 'b2', 'assistant', [{ type: 'text', text: 'hi there' }]);
@@ -389,6 +396,27 @@ try {
   check('10 opening another item yourself pauses Follow; Resume following brings the running agent back', paused.title === 'Explore' && paused.paused && resumed === 'general-purpose', { paused, resumed });
   await M.eval(`document.querySelector('button[aria-label="Follow agent"]')?.click()`);
   await M.eval(`__idxTest.actions.closePanel()`);
+  // 11. Phase 5 (IDX-269): a Gemini chat gets the same chips and Details
+  step('gemini');
+  await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
+  await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'everything' })`);
+  await openChat('Gemini check', 'Plan and build the thing');
+  await sleep(500);
+  await mouseClick(`[data-detail-chip="agent:g-agent"]`);
+  await until('gemini agent', () => M.eval(`!!document.querySelector('[data-testid=agent-view]')`));
+  const ga = await M.eval(`({ title: document.querySelector('[data-testid=agent-title]')?.innerText, text: document.querySelector('[data-testid=agent-view]')?.innerText ?? '' })`);
+  check('11 a Gemini sub-agent is a chip and opens in Details with the plain "No steps recorded" (ACP sends none)', ga.title === 'codebase_investigator' && /No steps recorded/.test(ga.text), ga);
+  await mouseClick(`[data-detail-chip="plan:g-plan"]`); await sleep(400);
+  const gp = await M.eval(`document.querySelector('[data-testid=plan-body]')?.innerText ?? ''`);
+  await mouseClick(`[data-detail-chip="todos:latest"]`); await sleep(400);
+  const gt = await M.eval(`document.querySelector('[data-testid=todos-view]')?.innerText ?? ''`);
+  await mouseClick(`[data-detail-chip="diff:g-write"]`); await sleep(400);
+  const gd = await M.eval(`document.querySelector('[data-testid=diff-view] [data-counts]')?.innerText ?? ''`);
+  check('11 a Gemini plan, checklist and written file open as the same Details items', /Plan/.test(gp) && /1 of 2 done/.test(gt) && /\+4/.test(gd), { gp, gt, gd });
+  await M.eval(`__idxTest.actions.closePanel()`);
+  await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'normal' })`);
+  await setBounds(1440, 960);
+  await openChat();
 
   // 6. widths
   step('widths');

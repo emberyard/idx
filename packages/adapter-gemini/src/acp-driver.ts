@@ -8,7 +8,7 @@ import type {
   PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
 } from '@idx/protocol/driver'
 import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from './acp-connection.js'
-import { ACP_MODE, aggregateChanges, fileChanges, geminiFailureText, geminiToolName, isUntrustedFolderError, permissionOutcome, planAsTodos, presentTool, toolOutput } from './acp-map.js'
+import { ACP_MODE, aggregateChanges, fileChanges, geminiFailureText, geminiToolName, isUntrustedFolderError, permissionOutcome, planAsTodos, planFileText, presentTool, toolOutput } from './acp-map.js'
 import type {
   AcpContentBlock, AcpInitializeResult, AcpModelInfo, AcpPermissionOutcome, AcpPromptResult, AcpRequestPermission,
   AcpSessionSetup, AcpSessionUpdate, AcpToolCall,
@@ -57,6 +57,8 @@ interface Turn {
   planId?: string | undefined
   planTs?: number | undefined
   changes: FileChange[]
+  /** ticket 269: files written this turn (path to new text): the plan Gemini wrote before exit_plan_mode comes from here. */
+  written: Map<string, string>
   interrupted: boolean
   quiet: ReturnType<typeof setTimeout> | undefined
   done: Promise<void>
@@ -136,7 +138,7 @@ export class GeminiAcpDriver implements SessionDriver {
     const prompt = await this.#promptBlocks(input.text, images)
     let finish: () => void = () => undefined
     const turn: Turn = {
-      startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], interrupted: false, quiet: undefined,
+      startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], written: new Map(), interrupted: false, quiet: undefined,
       done: new Promise<void>((r) => { finish = r }),
     }
     this.#turn = turn
@@ -471,7 +473,7 @@ export class GeminiAcpDriver implements SessionDriver {
     turn.tools.set(t.toolCallId, t)
     turn.toolCount += 1
     if (t.kind === 'edit' || t.kind === 'delete' || t.kind === 'move') this.#lastEditTool = t.toolCallId
-    const { name, input } = presentTool(t)
+    const { name, input } = presentTool(t, geminiToolName(t.toolCallId) === 'exit_plan_mode' ? planFileText(turn.written) : undefined)
     const now = this.#d.now ?? Date.now
     const open = turn.open ?? { id: `gemini-msg:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'assistant' as const, parts: [], ts: now() }
     turn.open = undefined
@@ -488,7 +490,11 @@ export class GeminiAcpDriver implements SessionDriver {
       id: `tool:${t.toolCallId}`, sessionId: this.sessionId, role: 'tool', ts: now(),
       parts: [{ type: 'tool_result', id: t.toolCallId, output: toolOutput(u.content ?? t.content) || (failed ? 'Failed' : 'Done'), isError: failed }],
     })
-    if (!failed) turn.changes.push(...fileChanges({ ...t, content: u.content ?? t.content ?? [] }, this.#cwd))
+    if (!failed) {
+      const content = u.content ?? t.content ?? []
+      turn.changes.push(...fileChanges({ ...t, content }, this.#cwd))
+      for (const c of content) if (c.type === 'diff') turn.written.set(c.path, c.newText)
+    }
   }
 
   /** (Re)starts the "still waiting" hint for a turn that has gone quiet (e.g. gemini's silent 429 retries). */

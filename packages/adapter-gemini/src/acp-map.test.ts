@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { planAsTodos, aggregateChanges, classifyGeminiError, fileChanges, geminiToolName, lineDelta, permissionOutcome, presentTool, toolOutput, ACP_MODE } from './acp-map.js'
+import { planFileText, planAsTodos, aggregateChanges, classifyGeminiError, fileChanges, geminiToolName, lineDelta, permissionOutcome, presentTool, toolOutput, ACP_MODE } from './acp-map.js'
 
 const OPTIONS = [
   { optionId: 'proceed_always', name: 'Allow for this session', kind: 'allow_always' as const },
@@ -60,5 +60,24 @@ describe('ticket 243: Gemini checklist', () => {
     expect(a.result).toMatchObject({ id: 'tool:gemini-plan:1', role: 'tool', parts: [{ type: 'tool_result', id: 'gemini-plan:1', isError: false }] })
     expect([a.use.id, a.result.id]).toEqual([b.use.id, b.result.id])
     expect(a.use.ts).toBe(b.use.ts)
+  })
+})
+
+describe('ticket 269: Gemini sub-agents and plans in the Details panel', () => {
+  it('invoke_agent is an Agent step named after the built-in it ran; an unknown agent keeps the title and the generic name', () => {
+    expect(presentTool({ toolCallId: 'invoke_agent__invoke_agent_1_0', title: 'codebase_investigator', kind: 'think' }))
+      .toMatchObject({ name: 'Agent', input: { subagent_type: 'codebase_investigator', description: 'codebase_investigator', prompt: '' } })
+    const other = presentTool({ toolCallId: 'invoke_agent__invoke_agent_1_1', title: 'Reviewing the release notes', kind: 'think' })
+    expect(other).toMatchObject({ name: 'Agent', input: { description: 'Reviewing the release notes' } })
+    expect('subagent_type' in other.input).toBe(false)
+  })
+  it('exit_plan_mode is the plan step; its text is the plan file written earlier in the turn (a plans folder first), never invented', () => {
+    const written = new Map([['/p/src/a.ts', 'code'], ['/p/notes.md', 'notes'], ['/h/.gemini/tmp/x/plans/feature.md', '# Plan\n1. one'], ['/p/README.md', 'readme']])
+    expect(planFileText(written)).toBe('# Plan\n1. one')
+    expect(planFileText(new Map([['/p/a.md', 'a'], ['/p/b.md', 'b']]))).toBe('b')
+    expect(planFileText(new Map([['/p/a.ts', 'x']]))).toBeUndefined()
+    expect(presentTool({ toolCallId: 'exit_plan_mode__exit_plan_mode_1_0', title: 'Exit Plan Mode', kind: 'switch_mode' }, '# Plan'))
+      .toMatchObject({ name: 'ExitPlanMode', input: { plan: '# Plan' } })
+    expect('plan' in presentTool({ toolCallId: 'exit_plan_mode__x_0', title: 'Exit Plan Mode' }).input).toBe(false)
   })
 })

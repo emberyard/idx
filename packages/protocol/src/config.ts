@@ -1883,6 +1883,8 @@ export type GeminiSignIn = (typeof GEMINI_SIGN_IN.methods)[number]['id'];
  * available_commands_update, user_message_chunk on load). Docs: geminicli.com/docs, agentclientprotocol.com.
  */
 export const GEMINI_CLI = {
+  /** Built-in sub-agents of Gemini CLI 0.64 (bundle read, not run): a tool title naming one of them gives the Agent chip its name. */
+  subagentNames: ['codebase_investigator', 'cli_help', 'generalist'] as readonly string[],
   binaryName: 'gemini',
   /** Searched after the setting, the env override and the login shell (same places npm/Homebrew put CLIs). */
   candidateDirs: ['~/.local/bin', '/opt/homebrew/bin', '/usr/local/bin', '~/.npm-global/bin', '~/.volta/bin', '~/.bun/bin'] as readonly string[],
