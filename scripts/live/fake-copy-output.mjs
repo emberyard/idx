@@ -35,6 +35,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       if (i % 500 === 0) { out(s); s = ''; }
     }
     out('find end\r\n');
+  } else if (process.argv.includes('--colour')) {
+    // ticket 324: rapid colour output: 30,000 rows, eight colour changes each (256-colour and truecolor mixed).
+    let s = '';
+    for (let i = 1; i <= 30000; i++) {
+      s += `\x1b[3${i % 8}m r${i}\x1b[38;5;${16 + (i % 200)}m word\x1b[38;2;${i % 255};${(i * 7) % 255};128m mix\x1b[1;4;4${(i + 3) % 8}m bg\x1b[0m end ok\r\n`;
+      if (i % 1000 === 0) { out(s); s = ''; }
+    }
+    out('colour end\r\n');
   } else if (process.argv.includes('--flood')) {
     let s = '';
     for (let i = 1; i <= 60000; i++) { s += `flood line ${i}\r\n`; if (i % 2000 === 0) { out(s); s = ''; } }
