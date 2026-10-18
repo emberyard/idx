@@ -450,6 +450,10 @@ exports[`toCss > is stable 1`] = `
   --idx-size-sent-thumb: 160px;
   --idx-size-lightbox-w: 90vw;
   --idx-size-lightbox-h: 80vh;
+  --idx-size-checker: 16px;
+  --idx-size-details-frame: 420px;
+  --idx-size-details-cell: 280px;
+  --idx-size-details-output: 320px;
   --idx-size-panel: 540px;
   --idx-size-panel-min: 320px;
   --idx-size-rewind-panel: 480px;
@@ -654,6 +658,10 @@ exports[`toCss > is stable 1`] = `
   --spacing-sent-thumb: var(--idx-size-sent-thumb);
   --spacing-lightbox-w: var(--idx-size-lightbox-w);
   --spacing-lightbox-h: var(--idx-size-lightbox-h);
+  --spacing-checker: var(--idx-size-checker);
+  --spacing-details-frame: var(--idx-size-details-frame);
+  --spacing-details-cell: var(--idx-size-details-cell);
+  --spacing-details-output: var(--idx-size-details-output);
   --spacing-panel: var(--idx-size-panel);
   --spacing-panel-min: var(--idx-size-panel-min);
   --spacing-rewind-panel: var(--idx-size-rewind-panel);

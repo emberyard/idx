@@ -4190,7 +4190,7 @@ export const DETAILS = {
   /** From this window width (CSS px) Details sits beside the chat; below it is a drawer over the chat with a scrim. */
   sideBySideMinWindow: 1100,
   /** A stored reference id longer than this is not read back (storage is untrusted). */
-  itemIdMaxChars: 200,
+  itemIdMaxChars: 512,
   /** Animation frames a keyboard open waits for the Details header to mount before giving up on moving focus. */
   focusRetries: 12,
   /** A one-line result on a chip: characters kept. */
@@ -4207,9 +4207,9 @@ export const DETAILS = {
     closeItem: 'Close item',
     closePanel: 'Close Details',
     /** The panel header over an item: its place among the chat's items of that kind (the item's own name is in the view below). */
-    itemTitle: (kind: string, index: number, total: number): string => { const k = ({ agent: 'Sub-agent', output: 'Output', diff: 'Change', plan: 'Plan', todos: 'To-do' } as Record<string, string>)[kind] ?? 'Item'; return total > 1 && index >= 0 ? `${k} ${index + 1} of ${total}` : k; },
-    previousOf: (kind: string): string => `Previous ${({ agent: 'sub-agent', output: 'output', diff: 'change', plan: 'plan', todos: 'item' } as Record<string, string>)[kind] ?? 'item'}`,
-    nextOf: (kind: string): string => `Next ${({ agent: 'sub-agent', output: 'output', diff: 'change', plan: 'plan', todos: 'item' } as Record<string, string>)[kind] ?? 'item'}`,
+    itemTitle: (kind: string, index: number, total: number): string => { const k = ({ agent: 'Sub-agent', output: 'Output', diff: 'Change', plan: 'Plan', todos: 'To-do', file: 'File' } as Record<string, string>)[kind] ?? 'Item'; return total > 1 && index >= 0 ? `${k} ${index + 1} of ${total}` : k; },
+    previousOf: (kind: string): string => `Previous ${({ agent: 'sub-agent', output: 'output', diff: 'change', plan: 'plan', todos: 'item', file: 'file' } as Record<string, string>)[kind] ?? 'item'}`,
+    nextOf: (kind: string): string => `Next ${({ agent: 'sub-agent', output: 'output', diff: 'change', plan: 'plan', todos: 'item', file: 'file' } as Record<string, string>)[kind] ?? 'item'}`,
     prompt: 'Prompt',
     steps: 'Steps',
     result: 'Result',
@@ -4221,7 +4221,7 @@ export const DETAILS = {
     drawerScrim: 'Close Details',
     /** The one word a thread chip or step button says (a sub-agent chip says it with a chevron). */
     openIn: 'Open in Details',
-    kindLabel: { agent: 'Sub-agent', output: 'Output', diff: 'Changes', plan: 'Plan', todos: 'To-do' } as Readonly<Record<string, string>>,
+    kindLabel: { agent: 'Sub-agent', output: 'Output', diff: 'Changes', plan: 'Plan', todos: 'To-do', file: 'File' } as Readonly<Record<string, string>>,
     /** ticket 261: the long-output chip in a tool step and the viewer's controls. */
     openOutput: 'Open full output',
     outputChip: (lines: number) => `${lines.toLocaleString('en-US')} lines`,
@@ -4244,6 +4244,47 @@ export const DETAILS = {
     plan: { title: 'Plan', approved: 'Approved', declined: 'Not approved', waiting: 'Waiting for your answer', copy: 'Copy plan', empty: 'No plan text recorded.' },
     todos: { title: 'To-do', progress: (done: number, total: number) => `${done} of ${total} done`, empty: 'The agent has not made a checklist yet.', latest: 'Latest list', inProgress: 'In progress' },
     diff: { title: 'Changes', file: 'File', tooLarge: 'This change is too large to compare line by line. Open the file instead.', newFile: 'New file', openEditor: 'Open in editor', copyPath: 'Copy path' },
+  },
+  /** ticket 263-266: file previews. */
+  file: {
+    /** The CSV table shows this many rows (sticky header, sortable); the count says how many there are. */
+    csvMaxRows: 1000,
+    /** A JSON array or object shows this many children at a time. */
+    jsonPageSize: 100,
+    /** A notebook cell's text output shows this many lines before "Show more". */
+    notebookOutputLines: 40,
+    /** A string value in the JSON tree is cut to this many characters (the rest opens on click). */
+    jsonStringMax: 160,
+    /** Zoom steps of the image viewer (percent); Fit is the default. */
+    zoomSteps: [25, 50, 100, 200, 400] as readonly number[],
+    copy: {
+      preview: 'Preview', source: 'Source', changes: 'Changes',
+      openEditor: 'Open in editor', reveal: 'Reveal in Finder', copyPath: 'Copy path', openBrowser: 'Open in Browser tab',
+      gone: 'This file is no longer there', goneHint: 'It was moved or deleted after Claude wrote it.',
+      outside: 'This file is outside the project', outsideHint: 'The preview reads files inside the project folder. Open it in your editor or reveal it in Finder.',
+      binary: 'No preview for this file type', tooLarge: (kb: number) => `Too large to preview (${kb.toLocaleString('en-US')} KB). Open it in your editor instead.`,
+      noChanges: 'No edits to this file in the loaded chat.',
+      editOf: (n: number, total: number) => `Edit ${n} of ${total}`,
+      newFile: 'Created in this chat',
+      csvCounts: (rows: number, cols: number) => `${rows.toLocaleString('en-US')} ${rows === 1 ? 'row' : 'rows'} · ${cols.toLocaleString('en-US')} ${cols === 1 ? 'column' : 'columns'}`,
+      csvShown: (shown: number, rows: number) => `Showing the first ${shown.toLocaleString('en-US')} of ${rows.toLocaleString('en-US')} rows. Open it in your editor for the rest.`,
+      csvEmpty: 'This file has no rows.',
+      sortBy: (name: string) => `Sort by ${name}`,
+      jsonInvalid: 'This is not valid JSON, so it shows as text.',
+      jsonSearch: 'Search keys and values',
+      jsonCopyPath: (p: string) => `Copy path ${p}`,
+      jsonMore: (n: number) => `Show ${n.toLocaleString('en-US')} more`,
+      jsonEmpty: 'Nothing matches',
+      expandAll: 'Expand all', collapseAll: 'Collapse all',
+      notebookInvalid: 'This is not a readable notebook, so it shows as text.',
+      notebookNote: 'Read only. Nothing in a notebook is run.',
+      notebookSkipped: (mime: string) => `Output not shown (${mime})`,
+      notebookCells: (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'cell' : 'cells'}`,
+      htmlNote: 'Scripts are off in this preview. Open in Browser tab to see the page run.',
+      imageAlt: (name: string) => `Preview of ${name}`,
+      fit: 'Fit', zoomIn: 'Zoom in', zoomOut: 'Zoom out', actual: 'Actual size',
+      previewTitle: (name: string) => `Preview ${name}`,
+    },
   },
   /** ticket 261: the viewer reads this much of one output (the chat's own copy is kept whole in the transcript). */
   outputMaxChars: 2_000_000,

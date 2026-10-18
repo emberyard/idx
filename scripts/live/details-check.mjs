@@ -99,6 +99,22 @@ try {
   msg('chat-out', 'o2', 'assistant', [tu('o-bash', 'Bash', { command: 'pnpm test', description: 'Run the unit tests' }), tu('o-edit', 'Edit', { file_path: '/tmp/x/src/sync.ts', old_string: 'retry(1)', new_string: 'retry(3)' }), tu('o-plan', 'ExitPlanMode', { plan: '## Plan\n\n1. Raise the retry count\n2. Add a backoff test' }), tu('o-todo', 'TodoWrite', { todos: [{ content: 'Raise the retry count', status: 'completed' }, { content: 'Add a backoff test', status: 'in_progress' }] })]);
   msg('chat-out', 'o3', 'tool', [tr('o-bash', 'Exit code 1\n' + lines(183, (i) => (i === 40 ? 'FAIL src/sync.test.ts > retries once' : i === 41 ? 'Error: expected 3 calls, got 1' : i >= 42 && i < 48 ? `    at run (/tmp/x/node_modules/runner/b${i}.js:${i}:1)` : `  PASS case ${i}`)), true), tr('o-edit', 'ok'), tr('o-plan', 'approved'), tr('o-todo', 'ok')]);
   msg('chat-out', 'o4', 'assistant', [{ type: 'text', text: 'One test fails: the retry count is too low.' }]);
+  // Phase 3 (IDX-263-266): real files in the project folder, written by Write calls, plus a picture Claude sent.
+  const FILES = {
+    'notes/README.md': '# Release notes\n\n- fast sync\n- fewer retries\n',
+    'data/scores.csv': 'id,name,score\n' + lines(1200, (i) => `${i + 1},"Name, ${i + 1}",${(i * 7) % 13}`) + '\n',
+    'config/app.json': JSON.stringify({ name: 'idx', deps: { react: '19', zod: '4' }, tags: ['a', 'b'] }, null, 2),
+    'site/page.html': '<h1 id="hi">Hello page</h1><p>Static content</p><script>document.title = "ran"</script>',
+    'lab/run.ipynb': JSON.stringify({ metadata: { language_info: { name: 'python' } }, nbformat: 4, cells: [{ cell_type: 'markdown', source: '# Analysis' }, { cell_type: 'code', execution_count: 1, source: 'print(1)', outputs: [{ output_type: 'stream', name: 'stdout', text: '1\n' }] }] }),
+    'logs/run.log': lines(60, (i) => (i === 7 ? 'Error: boom' : `line ${i}`)) + '\n',
+  };
+  for (const [rel, body] of Object.entries(FILES)) { mkdirSync(join(proj.path, rel, '..'), { recursive: true }); writeFileSync(join(proj.path, rel), body); }
+  writeFileSync(join(proj.path, 'pixel.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'));
+  sess('chat-files', 'Files check');
+  msg('chat-files', 'f1', 'user', [{ type: 'text', text: 'Write the release files.' }]);
+  msg('chat-files', 'f2', 'assistant', [...Object.keys(FILES).map((rel, i) => tu(`f-w${i}`, 'Write', { file_path: join(proj.path, rel), content: FILES[rel].slice(0, 400) })), tu('f-send', 'SendUserFile', { files: ['pixel.png'], status: 'normal', display: 'render', caption: 'One pixel' })]);
+  msg('chat-files', 'f3', 'tool', [...Object.keys(FILES).map((rel, i) => tr(`f-w${i}`, 'ok')), tr('f-send', '1 file delivered to user.\n  pixel.png → file_uuid: abc')]);
+  msg('chat-files', 'f4', 'assistant', [{ type: 'text', text: 'Files written.' }]);
   sess('chat-b', 'Second chat');
   msg('chat-b', 'b1', 'user', [{ type: 'text', text: 'hello' }]);
   msg('chat-b', 'b2', 'assistant', [{ type: 'text', text: 'hi there' }]);
@@ -263,12 +279,70 @@ try {
   await mouseClick(`[data-detail-chip="todos:latest"]`); await sleep(500);
   const tv = await M.eval(`document.querySelector('[data-testid=todos-view]')?.innerText ?? ''`);
   check('8 the to-do list opens with its progress (1 of 2 done)', /1 of 2 done/.test(tv) && /Add a backoff test/.test(tv), tv);
+  await M.eval(`__idxTest.actions.closePanel()`); await sleep(300);
   await setBounds(1000, 700); await sleep(500);
   await mouseClick(outChip); await sleep(600);
   const dw = await M.eval(PROBE);
   check('8 at 1000 px the output opens in the drawer without page overflow', dw.placement === 'drawer' && !dw.overflow && dw.aside && dw.aside.r <= dw.vw + 1, dw);
   await M.eval(`__idxTest.actions.closePanel()`);
   await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'normal' })`);
+  await setBounds(1440, 960);
+
+  // 9. Phase 3 (IDX-263-266): file previews
+  step('files');
+  await setBounds(1440, 960);
+  await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
+  await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'everything' })`);
+  await openChat('Files check', 'Write the release files');
+  await sleep(500);
+  const previewOf = async (i) => {
+    await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
+    await mouseClick(`[data-detail-chip="diff:f-w${i}"]`);
+    await until('diff view', () => M.eval(`!!document.querySelector('[data-testid=diff-view]')`));
+    await M.eval(`[...document.querySelectorAll('[data-testid=diff-view] button')].find((b) => /^Preview/.test(b.innerText))?.click()`);
+    await until('file view', () => M.eval(`!!document.querySelector('[data-testid=file-view]')`));
+    await sleep(500);
+  };
+  const keys = Object.keys(FILES);
+  await previewOf(keys.indexOf('notes/README.md'));
+  const md = await M.eval(`({ h1: document.querySelector('[data-testid=markdown-preview] h1')?.innerText, tabs: [...document.querySelectorAll('[aria-label="File view"] [role=tab]')].map((t) => t.innerText) })`);
+  check('9 Markdown is rendered in Details, with Preview, Source and Changes (the Write)', md.h1 === 'Release notes' && md.tabs.join() === 'Preview,Source,Changes', md);
+  await previewOf(keys.indexOf('data/scores.csv'));
+  const csv = await M.eval(`({ counts: document.querySelector('[data-testid=csv-counts]')?.innerText, rows: document.querySelectorAll('[data-testid=csv-table] tbody tr').length })`);
+  check('9 CSV is a table (1,200 rows counted, the first 1,000 drawn)', /1,200 rows · 3 columns/.test(csv.counts) && csv.rows === 1000, csv);
+  await M.eval(`[...document.querySelectorAll('[data-testid=csv-table] th button')].find((b) => /score/.test(b.getAttribute('aria-label')))?.click()`); await sleep(200);
+  const sorted = await M.eval(`document.querySelector('[data-testid=csv-table] tbody tr td:nth-child(4)')?.innerText`);
+  check('9 a header click sorts the table', sorted === '0', sorted);
+  await previewOf(keys.indexOf('config/app.json'));
+  await until('json tree', () => M.eval(`!!document.querySelector('[data-testid=json-tree]')`));
+  const js = await M.eval(`({ paths: [...document.querySelectorAll('[data-json-path]')].map((e) => e.getAttribute('data-json-path')) })`);
+  check('9 JSON is a tree with pasteable paths', js.paths.includes('$.deps.react') && js.paths.includes('$.tags[1]'), js);
+  await previewOf(keys.indexOf('site/page.html'));
+  const html = await M.eval(`(() => { const f = document.querySelector('[data-testid=html-frame]'); return { sandbox: f?.getAttribute('sandbox'), hasSrcdoc: (f?.getAttribute('srcdoc') ?? '').includes('Hello page'), ran: f?.contentDocument?.title ?? null, note: document.querySelector('[data-testid=html-note]')?.innerText }; })()`);
+  check('9 HTML shows in a frame with sandbox="" and no script runs (the page tried to set its title)', html.sandbox === '' && html.hasSrcdoc && !/ran/.test(html.ran ?? '') && /Scripts are off/.test(html.note), html);
+  await previewOf(keys.indexOf('lab/run.ipynb'));
+  const nb = await M.eval(`document.querySelector('[data-testid=notebook]')?.innerText ?? ''`);
+  check('9 a notebook shows its cells and output, read only', /Analysis/.test(nb) && /Read only/.test(nb) && /\b1\b/.test(nb), nb.slice(0, 200));
+  await previewOf(keys.indexOf('logs/run.log'));
+  const lg = await M.eval(`document.querySelectorAll('[data-testid=output-lines] [data-line]').length`);
+  check('9 a log is numbered text with search', lg === 60, lg);
+  // a picture Claude sent: Preview next to its thumbnail; the app's file scheme really serves it
+  await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
+  await mouseClick(`[data-sent-files] [data-detail-chip^="file:"]`);
+  await until('image stage', () => M.eval(`!!document.querySelector('[data-testid=image-stage] img')`));
+  await sleep(500);
+  const png = await M.eval(`(() => { const i = document.querySelector('[data-testid=image-stage] img'); return { w: i?.naturalWidth, complete: i?.complete }; })()`);
+  check('9 a sent picture opens from its Preview button and loads through the file scheme', png.complete && png.w === 1, png);
+  await shotThread('details-6-file-2560x1440@2x.png').catch(() => {});
+  await M.eval(`__idxTest.actions.closePanel()`); await sleep(300);
+  await setBounds(1000, 700); await sleep(400);
+  await previewOf(keys.indexOf('data/scores.csv'));
+  const narrow = await M.eval(PROBE);
+  check('9 a wide CSV in the drawer never overflows the page (the table scrolls inside)', narrow.placement === 'drawer' && !narrow.overflow, narrow);
+  await M.eval(`__idxTest.actions.closePanel()`);
+  await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'normal' })`);
+  await setBounds(1440, 960);
+  await openChat(); // back to the first chat for the width checks below
 
   // 6. widths
   step('widths');

@@ -1,4 +1,6 @@
-import { FileDiff } from 'lucide-react';
+import { DETAILS } from '#config';
+import { FileDiff, PanelRight } from 'lucide-react';
+import { OpenChip } from '../details/OpenChip';
 import { useActions, useIdx } from '../store/context';
 import { Button } from '../ui';
 import { projectRelative } from './paths';
@@ -45,13 +47,16 @@ export function FilesChangedCard({ sessionId, messageId, files, diffAvailable }:
             </>
           );
           return (
-            <li key={f.path}>
+            <li key={f.path} className="flex items-center gap-1">
+              <div className="min-w-0 flex-1">
               {diffAvailable ? (
                 <button type="button" aria-label={`Open diff of ${rel}`} onClick={() => actions.openDiff({ sessionId, messageId, path: rel })}
                   className={`${row} rounded-md px-2 transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}>
                   {body}
                 </button>
               ) : <div className={`${row} px-2`}>{body}</div>}
+              </div>
+              <OpenChip item={{ kind: 'file', id: f.path }} label={DETAILS.file.copy.previewTitle(rel)}><PanelRight aria-hidden />{DETAILS.file.copy.preview}</OpenChip>
             </li>
           );
         })}

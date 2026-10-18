@@ -1,5 +1,5 @@
 import { DETAILS, keysFor, shortcutInfo } from '#config';
-import { Bot, ChevronLeft, ChevronRight, Copy, PanelRight, Pin, PinOff, Square, X } from 'lucide-react';
+import { Bot, FileText, ChevronLeft, ChevronRight, Copy, PanelRight, Pin, PinOff, Square, X } from 'lucide-react';
 import { type KeyboardEvent, useMemo } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
 import { DetailLevelContext, useChatDetailLevel } from '../chat/detailLevel';
@@ -20,6 +20,7 @@ import { type AgentItem, agentDurationMs, agentIdentity, agentState, agentStepCo
 import { type ItemRef, itemKey, sameItem } from './itemRef';
 import { itemsOfKind, resolveItem, useChatTimeline, type Resolved } from './useChatItems';
 import { DiffItemView, OutputView, PlanView, TodosView } from './ItemViews';
+import { FileView } from './FileView';
 import { toolIcon } from '../chat/tools';
 import { projectRelative } from '../chat/paths';
 import { str, toolSummary, toolTitle } from '../chat/toolSteps';
@@ -42,6 +43,7 @@ function tabInfo(items: ReturnType<typeof useChatTimeline>, ref: ItemRef, root: 
     return { label: description ? `${type} \u00b7 ${description}` : type, Icon: Bot };
   }
   if (r.kind === 'todos') return { label: DETAILS.copy.kindLabel.todos!, Icon: toolIcon(DETAILS.todoTool) };
+  if (r.kind === 'file') return { label: r.path.split('/').pop() ?? r.path, Icon: FileText };
   if (r.kind === 'plan') return { label: DETAILS.copy.kindLabel.plan!, Icon: toolIcon(DETAILS.planTool) };
   if (r.kind === 'diff') {
     const path = str(r.call.input, 'file_path') ?? str(r.call.input, 'notebook_path') ?? r.call.name;
@@ -134,13 +136,14 @@ function AgentView({ item, chat }: { item: AgentItem; chat: string }) {
   );
 }
 
-function ItemBody({ resolved, chat }: { resolved: Resolved; chat: string }) {
+function ItemBody({ resolved, chat, root, timeline }: { resolved: Resolved; chat: string; root: string; timeline: ReturnType<typeof useChatTimeline> }) {
   switch (resolved.kind) {
     case 'agent': return <AgentView item={resolved.item} chat={chat} />;
     case 'output': return <OutputView call={resolved.call} live={resolved.live} chat={chat} />;
-    case 'diff': return <DiffItemView call={resolved.call} />;
+    case 'diff': return <DiffItemView call={resolved.call} chat={chat} />;
     case 'plan': return <PlanView call={resolved.call} live={resolved.live} />;
     case 'todos': return <TodosView chat={chat} />;
+    case 'file': return <FileView key={resolved.path} path={resolved.path} root={root} timeline={timeline} />;
   }
 }
 
@@ -154,7 +157,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
   if (!chat) return <EmptyState icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />;
   const active = details.active;
   const resolved = active ? resolveItem(timeline, active) : undefined;
-  const same = useMemo(() => (active ? itemsOfKind(timeline, active.kind) : []), [timeline, active]);
+  const same = useMemo(() => (active ? itemsOfKind(timeline, active.kind, project?.path ?? '') : []), [timeline, active, project?.path]);
   const at = active ? same.findIndex((a) => sameItem(a, active)) : -1;
   const step = (d: 1 | -1) => {
     const next = same[at < 0 ? (d === 1 ? 0 : same.length - 1) : at + d];
@@ -201,7 +204,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
             <ProjectRootContext.Provider value={project?.path ?? ''}>
               <ChatLinksProvider projectId={projectId} root={project?.path ?? ''}>
                 {!active ? <EmptyState icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />
-                  : resolved ? <ItemBody resolved={resolved} chat={chat} />
+                  : resolved ? <ItemBody resolved={resolved} chat={chat} root={project?.path ?? ''} timeline={timeline} />
                   : <EmptyState icon={PanelRight} title={DETAILS.copy.gone} description={DETAILS.copy.goneHint} />}
               </ChatLinksProvider>
             </ProjectRootContext.Provider>
