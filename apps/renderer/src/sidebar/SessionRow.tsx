@@ -1,4 +1,5 @@
-import { CHAT_STOP, keysFor, LAYOUT, LISTS, type ShortcutId } from '#config';
+import { CHAT_STOP, keysFor, LAYOUT, LISTS, STATUS_HINTS, type ShortcutId } from '#config';
+import { useLimitTip } from '../accounts/limit';
 import { useStopChat } from '../chat/stopChat';
 import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
@@ -88,6 +89,8 @@ export function SessionRow({ session, active, slim = false, now, onSelect, reord
   const stopChat = useStopChat();
   // ticket 232: a started chat whose CLI is not running reads as stopped (a quiet outline, not a filled dot).
   const live = useIdx((s) => s.live[session.id] === true);
+  // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
+  const limitTip = useLimitTip(session.profileId);
   const stopped = !live && session.providerSessionId !== undefined && session.kind !== 'shell' && !session.handoff && (g.kind === 'idle' || g.kind === 'done');
   // ticket 217: a wide window (the sidebar is wider too) gives each chat a second line: what it is doing, or how it ended.
   const wide = useMediaQuery(`(min-width: ${LAYOUT.wide.minWidth}px)`);
@@ -132,7 +135,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect, reord
         )}
       >
         <span className="flex min-w-0 items-center gap-1.5">
-          <StatusGlyph kind={g.kind} label={stopped ? `${g.label}, ${CHAT_STOP.copy.stoppedLabel}` : g.label} hollow={stopped} {...(stopped ? { title: CHAT_STOP.copy.stoppedTitle } : {})} />
+          <StatusGlyph kind={g.kind} label={stopped ? `${g.label}, ${CHAT_STOP.copy.stoppedLabel}` : g.label} hollow={stopped} {...(stopped || limitTip ? { title: [stopped ? CHAT_STOP.copy.stoppedTitle : STATUS_HINTS[g.kind], limitTip].filter(Boolean).join(' · ') } : {})} />
           <Truncate text={title} full={session.titleFull} className={cn('text-sm font-medium', slim ? 'text-sidebar-muted-foreground' : 'text-sidebar-foreground')} />
           {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}

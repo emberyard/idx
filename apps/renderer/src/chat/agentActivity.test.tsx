@@ -158,8 +158,7 @@ describe('ticket 62 rendering', () => {
     const soon = Date.now() + 3_600_000;
     const msgs = [makeMessage({ id: 'l1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'Usage limit reached · 5-hour limit', limitStatus: 'rejected', resetsAt: soon, tone: 'error' }] })];
     const { unmount } = renderWithIdx(<LimitBanner sessionId="s1" />, { state: chatState(msgs) });
-    expect(screen.getByTestId('limit-banner')).toHaveTextContent('Usage limit reached · 5-hour limit');
-    expect(screen.getByTestId('limit-banner')).toHaveTextContent('Resets');
+    expect(screen.getByTestId('limit-banner')).toHaveTextContent(/Session limit reached on your account · resets/);
     unmount();
     const past = [makeMessage({ id: 'l1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'x', limitStatus: 'rejected', resetsAt: Date.now() - 1 }] })];
     renderWithIdx(<LimitBanner sessionId="s1" />, { state: chatState(past) });

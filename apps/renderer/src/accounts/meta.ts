@@ -101,7 +101,7 @@ export interface UsageGlance {
   /** Every window still before its reset, in display order. */
   windows: UsageWindowShape[];
 }
-const isReached = (w: UsageWindowShape): boolean => w.status === 'rejected' || (w.percent !== undefined && w.percent >= ACCOUNTS.usage.reachedAtPercent);
+export const isReached = (w: UsageWindowShape): boolean => w.status === 'rejected' || (w.percent !== undefined && w.percent >= ACCOUNTS.usage.reachedAtPercent);
 const isApproaching = (w: UsageWindowShape): boolean => w.status === 'allowed_warning' || (w.percent !== undefined && w.percent >= ACCOUNTS.usage.warnAtPercent);
 
 /**

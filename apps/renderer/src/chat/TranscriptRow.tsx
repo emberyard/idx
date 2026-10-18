@@ -174,7 +174,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
     case 'agent':
       return <SubagentCard item={item} sessionId={sessionId} />;
     case 'notice':
-      return item.part.kind === 'stopped' ? <StoppedRow sessionId={sessionId} messageId={item.id.replace(/-notice$/, '')} /> : <NoticeRow id={item.id} part={item.part} group={item.group} repeat={item.repeat} />;
+      return item.part.kind === 'stopped' ? <StoppedRow sessionId={sessionId} messageId={item.id.replace(/-notice$/, '')} /> : <NoticeRow id={item.id} part={item.part} group={item.group} repeat={item.repeat} sessionId={sessionId} />;
   }
 }
 

@@ -1,6 +1,7 @@
-import { CHAT_SYNC, CLAUDE_CLI, COMPOSER, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, RENDERER, REWIND, SENDING, shortcutInfo } from '#config';
+import { CHAT_SYNC, CLAUDE_CLI, COMPOSER, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, RENDERER, REWIND, SENDING, shortcutInfo } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { PlanUsageChip } from '../accounts/PlanUsageChip';
+import { useChatLimit } from '../accounts/limit';
 import { UsageWarning } from '../accounts/UsageWarning';
 import { formatShortcut } from '../lib/format';
 import { ArrowUp, Paperclip, Square, SquareTerminal, Zap } from 'lucide-react';
@@ -82,6 +83,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const statusHere = useIdx((s) => !headerShown && s.windowKind !== 'view');
   const status = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status : undefined));
   // ticket 78: the chat's (or the draft's) account, for the calm usage warning above the composer.
+  // ticket 314: a reached plan limit: sending stays allowed, the box says so quietly.
+  const limitReached = useChatLimit(sessionId ?? null).reach !== null;
   const accountId = useIdx((s) => (sessionId ? s.sessions[sessionId]?.profileId : null) ?? s.draft.profileId ?? null);
   /** ticket 199: the first approval or question waiting on this chat (typing is still allowed: see SendChoice). */
   const waitingCard = useIdx((s) => (sessionId ? s.permissions[sessionId]?.[0] : undefined));
@@ -494,7 +497,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           aria-activedescendant={menuOpen && activeOpt ? optionDomId(COMPOSER_MENU_ID, activeOpt) : undefined}
           aria-autocomplete="list"
           onKeyDown={onKeyDown}
-          placeholder={handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? 'Starting a new chat…' : composerPlaceholder(emptySandbox)}
+          placeholder={handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? 'Starting a new chat…' : limitReached ? LIMIT_REACHED.copy.hint : composerPlaceholder(emptySandbox)}
           style={sizing.style}
           className="field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-subtle-foreground disabled:opacity-(--idx-effect-disabled-opacity)"
         />

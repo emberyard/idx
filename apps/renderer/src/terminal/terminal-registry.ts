@@ -88,19 +88,10 @@ export function selectAllHandler(selectAll: () => void): (e: KeyboardEvent) => b
     return false
   }
 }
-/** ticket 315: what find needs of xterm's search addon (the default registry wraps the real one and adds colours). */
-export interface FindOptions { caseSensitive?: boolean; regex?: boolean; incremental?: boolean }
-export interface FindResults { index: number; count: number }
-export interface SearchLike {
-  findNext(q: string, o?: FindOptions): boolean
-  findPrevious(q: string, o?: FindOptions): boolean
-  clearDecorations(): void
-  onDidChangeResults(cb: (r: { resultIndex: number; resultCount: number }) => void): { dispose(): void }
-}
 export interface FitLike { fit(): void; proposeDimensions(): { cols: number; rows: number } | undefined }
 export interface RegistryDeps {
   transport: TerminalTransport
-  createTerminal(): { term: XtermLike; fit: FitLike; search?: SearchLike }
+  createTerminal(): { term: XtermLike; fit: FitLike }
   loadRenderer(term: XtermLike): { release(): void }
   fontsReady(): Promise<void>
   /** ticket 115: drag-and-drop paths and image paste (absent = xterm's defaults only). */
@@ -124,9 +115,6 @@ interface Entry {
    */
   hostSize: { cols: number; rows: number } | null
   restored: RestoredInfo | undefined
-  search: SearchLike | undefined
-  findOpts: { caseSensitive: boolean | undefined; regex: boolean | undefined } | undefined
-  findListeners: Set<(r: FindResults | null) => void>
   cleanup: Array<() => void>
 }
 
@@ -277,50 +265,6 @@ export class TerminalRegistry {
     return n
   }
 
-  /** ticket 315: puts the keyboard focus in the terminal (Esc in the find bar returns here). */
-  focus(id: string): void { this.#entries.get(id)?.term.focus?.() }
-
-  /**
-   * ticket 315: find in the whole scrollback (the buffer, not only the screen). `dir`: 'edit' re-searches from the current
-   * match as the query is typed; 'next' / 'previous' step. Results (index of the current match, count) go to `onFindResults`
-   * listeners. false = nothing matched, or an invalid pattern (never throws).
-   */
-  find(id: string, query: string, o: FindOptions, dir: 'edit' | 'next' | 'previous'): boolean {
-    const e = this.#entries.get(id)
-    const s = e?.search
-    if (!e || !s) return false
-    if (query === '') { s.clearDecorations(); e.findOpts = undefined; this.#emitFind(id, null); return false }
-    // xterm's search addon (0.16) compares the new options with themselves, so a changed toggle re-counts nothing: forget the cached search first.
-    if (e.findOpts && (e.findOpts.caseSensitive !== o.caseSensitive || e.findOpts.regex !== o.regex)) s.clearDecorations()
-    e.findOpts = { caseSensitive: o.caseSensitive, regex: o.regex }
-    try {
-      return dir === 'previous' ? s.findPrevious(query, { ...o, incremental: false }) : s.findNext(query, { ...o, incremental: dir === 'edit' })
-    } catch {
-      this.#emitFind(id, { index: -1, count: 0 })
-      return false
-    }
-  }
-
-  /** ticket 315: removes the highlights (the find bar closed or was emptied). */
-  clearFind(id: string): void {
-    const e = this.#entries.get(id)
-    if (e) e.findOpts = undefined
-    e?.search?.clearDecorations()
-    this.#emitFind(id, null)
-  }
-
-  /** ticket 315: results of the last search; null = no search active. Returns the unsubscribe. */
-  onFindResults(id: string, cb: (r: FindResults | null) => void): () => void {
-    const e = this.#entries.get(id)
-    if (!e) return () => {}
-    e.findListeners.add(cb)
-    return () => { e.findListeners.delete(cb) }
-  }
-
-  #emitFind(id: string, r: FindResults | null): void {
-    for (const cb of this.#entries.get(id)?.findListeners ?? []) cb(r)
-  }
-
   applyAppearance(a: TerminalAppearance): void {
     for (const e of this.#entries.values()) {
       e.term.options.theme = a.theme
@@ -338,15 +282,11 @@ export class TerminalRegistry {
   }
 
   #create(id: string): Entry {
-    const { term, fit, search } = this.#deps.createTerminal()
+    const { term, fit } = this.#deps.createTerminal()
     const root = document.createElement('div')
     root.style.width = '100%'
     root.style.height = '100%'
-    const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, replayEnd: 0, queued: [], hostSize: null, restored: undefined, search, findOpts: undefined, findListeners: new Set(), cleanup: [] }
-    if (search) {
-      const sub = search.onDidChangeResults((r) => this.#emitFind(id, { index: r.resultIndex, count: r.resultCount }))
-      e.cleanup.push(() => sub.dispose())
-    }
+    const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, replayEnd: 0, queued: [], hostSize: null, restored: undefined, cleanup: [] }
     const focusIn = (): void => { this.#front = id }
     root.addEventListener('focusin', focusIn)
     e.cleanup.push(() => root.removeEventListener('focusin', focusIn))

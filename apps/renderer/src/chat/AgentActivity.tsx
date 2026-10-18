@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, HOOK_BLOCK, QUIET_WORK, RENDERER, REWIND } from '#config';
+import { AGENT_ACTIVITY, HOOK_BLOCK, LIMIT_REACHED, QUIET_WORK, RENDERER, REWIND } from '#config';
 import { Bot, Check, CircleAlert, CircleCheck, CircleStop, Gauge, Info, type LucideIcon, Minimize2, RotateCw, Rewind, Square, Webhook, Copy } from 'lucide-react';
 import { memo, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -9,6 +9,8 @@ import { Button, Fold, FOLD_HEADER, FoldChevron, StatusGlyph, type GlyphKind, us
 import type { NoticePart, TaskPart, TimelineItem } from './timeline';
 import { Entry } from './WorkRow';
 import { useFoldDefault } from './detailLevel';
+import { LimitResume, LimitStoppedRow } from '../accounts/LimitStopped';
+import { isLimitText, nameFromText } from '../accounts/limit';
 import { blockOfNotice, isHookBlockNotice, parseHookDenial, type HookBlock } from './hookBlock';
 
 type AgentItem = Extract<TimelineItem, { kind: 'agent' }>;
@@ -53,7 +55,10 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
   const description = task?.description || field(call.input, 'description') || '';
   // ticket 313: the sub-agent never started because a hook said no: Blocked, with the hook named in plain words.
   const denial = call.isError ? parseHookDenial(call.output) ?? parseHookDenial(task?.error) : null;
-  const state = taskState(task, item.live, call.isError, denial !== null);
+  // ticket 314: work that died on a plan limit is "Stopped: weekly limit" with a manual Resume, not a failure.
+  const failedText = task?.status === 'failed' ? task.error ?? call.output : call.isError ? call.output : null;
+  const limitStop = denial === null && !item.live && isLimitText(failedText) ? nameFromText(failedText ?? '') : null;
+  const state = limitStop ? { glyph: 'idle' as const, label: 'Stopped' } : taskState(task, item.live, call.isError, denial !== null);
   const running = state.glyph === 'working';
   const stats = [
     task ? <Elapsed key="t" task={task} /> : null,
@@ -84,15 +89,16 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
         ) : null}
       </div>
       {/* ticket 248: a failed subagent says so on its closed header, not only inside. */}
+      {limitStop && !open ? <p data-testid="subagent-limit" className="flex flex-wrap items-center gap-2 px-2 pb-1.5 pl-8 text-xs text-muted-foreground">{LIMIT_REACHED.copy.stopped(limitStop)} <LimitResume sessionId={sessionId} /></p> : null}
       {denial && !open ? <p data-testid="subagent-blocked" className="truncate px-2 pb-1.5 pl-8 text-xs text-muted-foreground">{HOOK_BLOCK.copy.source(denial.event, denial.tool ?? 'Agent', denial.file)}</p> : null}
-      {state.glyph === 'error' && !open ? <p data-testid="subagent-error" className="truncate px-2 pb-1.5 pl-8 text-xs text-error-foreground">{task?.error ?? call.output?.split('\n')[0] ?? 'Failed'}</p> : null}
+      {state.glyph === 'error' && !open && !limitStop ? <p data-testid="subagent-error" className="truncate px-2 pb-1.5 pl-8 text-xs text-error-foreground">{task?.error ?? call.output?.split('\n')[0] ?? 'Failed'}</p> : null}
       {liveLine && !open ? <p data-testid="subagent-live" className="truncate px-2 pb-1.5 pl-8 text-xs text-muted-foreground">{liveLine}</p> : null}
       {open ? (
         <div {...fold.panelProps} className="border-t border-border/60 px-2 pb-2 pl-8 pt-1">
           {item.steps.length > 0 ? item.steps.map((e, i) => <Entry key={i} entry={e} live={item.live} foldId={`${item.id}:thinking:${i}`} />) : (
             <p className="py-1 text-xs text-muted-foreground">{running ? 'Starting…' : 'No steps recorded.'}</p>
           )}
-          {!denial && task?.status === 'failed' && task.error ? <p className="py-1 text-xs text-error-foreground">{task.error}</p> : null}
+          {!denial && !limitStop && task?.status === 'failed' && task.error ? <p className="py-1 text-xs text-error-foreground">{task.error}</p> : null}
           {call.output ? (
             <Fold id={`${item.id}:report`} defaultOpen={reportDefault} label={<span className="text-xs">Report</span>} className="mt-1" headerClassName="min-h-control-xs text-xs"
               panelClassName="ml-6">
@@ -225,12 +231,13 @@ function HookBlockNotice({ part, id, repeat }: { part: NoticePart; id: string | 
   );
 }
 
-function NoticeRowImpl({ part, group, id, repeat = 1 }: { part: NoticePart; group?: NoticePart[] | undefined; id?: string | undefined; repeat?: number | undefined }) {
+function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: NoticePart; group?: NoticePart[] | undefined; id?: string | undefined; repeat?: number | undefined; sessionId?: string | undefined }) {
   const detail = noticeDetail(part);
   const fold = useFold(id ?? null, useFoldDefault('notice'), { disabled: !detail });
   const open = fold.open;
   if (group && group.length > 1) return <HookGroup parts={group} id={id ?? `hooks-${group.length}`} />;
   if (part.kind === 'rewind') return <RewindNotice part={part} />;
+  if (part.kind === 'limit' && part.limitStatus === 'rejected') return <LimitStoppedRow part={part} sessionId={sessionId} />;
   if (isHookBlockNotice(part)) return <HookBlockNotice part={part} id={id} repeat={repeat} />;
   // ticket 146: a hook that errored is a muted line (details on click); only a hook that blocked is toned.
   const quietHook = part.kind === 'hook' && part.tone === 'error';

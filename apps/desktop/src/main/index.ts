@@ -14,6 +14,7 @@ import { windowBackground } from '@idx/tokens';
 import { IPC } from '../shared/ipc';
 import { DockMenuController, type DockAction, type DockRow } from './attention/dock-menu';
 import { setDockBadge, setDockMenu, showNotification } from './attention/electron';
+import { createReminders } from './attention/reminders';
 import { AttentionNotifier } from './attention/notifier';
 import { BrowserManager, type SavedBrowser } from './browser/browser-manager';
 import { readBrowserState, writeBrowserState } from './browser/browser-state';
@@ -499,6 +500,8 @@ async function main(): Promise<void> {
     },
   });
 
+  // IDX-314: "notify me when my limit resets" (a timer in this process; clicking it opens the chat).
+  const reminders = createReminders({ notify: (copy, onClick) => showNotification(copy, onClick), focusSession: (p, sid) => focusSession(p, sid) });
   const hintFile = join(userData, C.WINDOW_HINT_FILE);
   const saveHint = (): void => { const h = windows.hint(); if (h) writeWindowHint(hintFile, h); };
   let windowsReady = false;
@@ -617,6 +620,7 @@ async function main(): Promise<void> {
     registerIpc: () => registerIpc(ipcMain, {
       windows, drag, browser, updater, showProjectMenu, views,
       openExternal: (url) => shell.openExternal(url),
+      reminders,
       pickFolder: (windowId, opts) => pickFolder(factory.browserWindow(windowId), opts),
       saveTextFile: (windowId, name, text) => saveTextFile(factory.browserWindow(windowId), name, text),
       lastScreenshot: lastScreenshotPath,

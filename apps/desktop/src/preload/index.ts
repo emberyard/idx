@@ -106,6 +106,10 @@ const bridge: IdxBridge = {
     onDevServers: (cb) => subscribe<{ projectId: string; servers: DevServer[] }>(IPC.browserDevServersChanged, cb),
     onUi: (cb) => subscribe<BrowserUiRequest>(IPC.browserUi, cb),
   },
+  reminders: {
+    set: (r) => invoke<boolean>(IPC.reminderSet, r),
+    cancel: (key) => invoke<void>(IPC.reminderCancel, key),
+  },
   shell: {
     openExternal: (url) => invoke<boolean>(IPC.openExternal, url),
     saveTextFile: (suggestedName, text) => invoke<SaveTextResult>(IPC.saveTextFile, { suggestedName, text }),

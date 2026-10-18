@@ -1325,29 +1325,6 @@ export const TERMINAL = {
 } as const
 
 /**
- * IDX-315 (IDX-303): find in the terminal's scrollback. Decorations paint every match in the buffer, so `highlightLimit`
- * caps how many are counted and painted (the count then reads "N+"). Colours are tokens (`--terminal-find-*`), never literals.
- */
-export const TERMINAL_FIND = {
-  highlightLimit: 2_000,
-  /** Characters of a selection that prefill the box when the bar opens. */
-  prefillMaxChars: 200,
-  copy: {
-    label: 'Find in terminal',
-    placeholder: 'Find',
-    none: 'No matches',
-    invalid: 'Invalid pattern',
-    caseLabel: 'Match case',
-    regexLabel: 'Regular expression',
-    previous: 'Previous match',
-    next: 'Next match',
-    button: 'Find',
-    buttonHint: 'Search the whole scrollback',
-    more: (n: number): string => `${n.toLocaleString('en-US')}+`,
-  },
-} as const;
-
-/**
  * IDX-304 (IDX-303 slice 1): "Copy terminal output". Plain text only (never HTML), whatever the program drew: the terminal's
  * own buffer is read, so colours and cursor moves are already gone; soft-wrapped rows are joined back into the line the
  * program printed.
@@ -1922,11 +1899,11 @@ export const GEMINI_STATUS_MARKERS = {
  * Where a key works. `app` keys are global (native menu + window keydown); the rest only work inside
  * that surface and are listed in Settings ▸ Shortcuts for discoverability.
  */
-export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette' | 'find' | 'browser' | 'link' | 'terminal';
+export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette' | 'find' | 'browser' | 'link';
 /** Settings ▸ Shortcuts group headings, in display order. */
 export const SHORTCUT_SCOPE_LABELS: Readonly<Record<ShortcutScope, string>> = {
   app: 'Everywhere', composer: 'Composer', permission: 'Permission cards', palette: 'In the ⌘K palette', find: 'In the find bar',
-  browser: 'In the Browser panel', link: 'On a link', terminal: 'In a terminal',
+  browser: 'In the Browser panel', link: 'On a link',
 };
 /** Native menu the key's item lives in. */
 export type ShortcutMenu = 'app' | 'file' | 'edit' | 'view' | 'chat' | 'go' | 'help';
@@ -2152,8 +2129,6 @@ export const SHORTCUTS = [
   { id: 'browser.address', keys: ['mod+l'], label: 'Focus the address field', scope: 'browser' },
   { id: 'browser.back', keys: ['mod+['], label: 'Back', scope: 'browser' },
   { id: 'browser.forward', keys: ['mod+]'], label: 'Forward', scope: 'browser' },
-  // IDX-315: find in the terminal's scrollback. The native Find menu item (⌘F) sends find-in-transcript; with the focus in a terminal it opens this instead of the transcript find.
-  { id: 'terminal.find', keys: ['mod+f'], label: 'Find in the terminal (whole scrollback)', scope: 'terminal' },
   // IDX-294: a focused link (Tab to it). Enter opens it the way Settings > General > Open links in says; ⌘↵ the other way.
   { id: 'link.open', keys: ['enter'], label: 'Open the link the way Settings says', scope: 'link' },
   { id: 'link.otherWay', keys: ['mod+enter'], label: 'Open the link the other way (built-in browser or your browser)', scope: 'link' },
@@ -2200,7 +2175,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'browser.find': G('browser', true), 'browser.zoomIn': G('browser', true), 'browser.zoomOut': G('browser', true), 'browser.zoomReset': G('browser', true),
   'browser.reload': G('browser', true), 'browser.hardReload': G('browser', true), 'browser.devtools': G('browser', true), 'browser.device': G('browser'),
   'browser.address': G('browser', true), 'browser.back': G('browser', true), 'browser.forward': G('browser', true),
-  'link.open': G('chat'), 'link.otherWay': G('chat'), 'terminal.find': G('terminal', true),
+  'link.open': G('chat'), 'link.otherWay': G('chat'),
 };
 /** Rows of the guide in display order for one group (the table's own order inside a group). */
 export function shortcutsInGuideGroup(group: ShortcutGuideGroup): readonly (typeof SHORTCUTS)[number][] {
@@ -2757,6 +2732,39 @@ export const HOOK_BLOCK = {
     copied: 'Copied',
     /** Sub-agent / tool status word. */
     blocked: 'Blocked',
+  },
+} as const;
+
+/**
+ * IDX-314: a plan limit that is reached, said calmly. The composer area names the window and the account and when it resets;
+ * sending stays allowed (the CLI answers with its own limit message); every next step is the user's own press (switching
+ * account is never automatic). All wording here.
+ */
+export const LIMIT_REACHED = {
+  /** Window ids as Claude reports them (rateLimitType) -> the plain name. */
+  windowName: { five_hour: 'Session', seven_day: 'Weekly', seven_day_opus: 'Weekly Opus', seven_day_sonnet: 'Weekly Sonnet', seven_day_overage_included: 'Weekly', overage: 'Extra usage' } as Readonly<Record<string, string>>,
+  fallbackName: 'Usage',
+  fallbackAccount: 'your account',
+  /** Claude's own page for plan usage (claude.ai Settings > Usage); opened through the open-links rules. */
+  usageUrl: 'https://claude.ai/settings/usage',
+  copy: {
+    title: (window: string, account: string, resets: string | null) => `${window} limit reached on ${account}${resets ? ` · resets ${resets}` : ''}`,
+    /** Placeholder of the message box while the limit is reached. */
+    hint: 'Limit reached. You can still send: Claude will answer with its own limit message.',
+    switchAccount: 'Switch account for this chat',
+    wait: 'Wait: notify me when it resets',
+    waiting: (when: string) => `We will notify you at ${when}`,
+    waitingNote: `Works while ${PRODUCT_NAME} is open.`,
+    cancelWait: 'Cancel reminder',
+    openUsage: 'Open usage settings',
+    dotTip: (window: string, resets: string | null) => `${window} limit reached${resets ? ` · resets ${resets}` : ''}`,
+    stopped: (window: string) => `Stopped: ${window.toLowerCase()} limit`,
+    stoppedDetail: 'Your work stopped when the limit was reached. Nothing was lost.',
+    resume: 'Resume',
+    resumeAfter: (when: string) => `You can resume after ${when}`,
+    notifyTitle: (account: string) => `${account} is available again`,
+    notifyBody: (window: string) => `Your ${window.toLowerCase()} limit has reset. Open ${PRODUCT_NAME} to carry on.`,
+    dismiss: 'Dismiss',
   },
 } as const;
 

@@ -1,5 +1,5 @@
 import { AGENT_ACTIVITY, CHECKLIST, RENDERER } from '#config';
-import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
+import { LimitReached } from '../accounts/LimitReached';
 import { Bot, ChevronsRight, Circle, CircleCheck, CircleDashed, CircleDot, CircleSlash, Eye, ListChecks, FileText, Gauge, Layers, type LucideIcon, Minimize2, Square, SquareTerminal, X } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
@@ -231,30 +231,5 @@ export function ContextMeter({ sessionId }: { sessionId: string }) {
   );
 }
 
-/** ticket 62: a banner while a usage limit blocks, with the reset time; it goes away once the window resets. (A warning is UsageWarning's line.) */
-export function LimitBanner({ sessionId }: { sessionId: string }) {
-  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
-  const limit = useMemo(() => latestLimit(messages), [messages]);
-  const now = useNow(AGENT_ACTIVITY.limitTickMs);
-  const [dismissed, setDismissed] = useState<string | null>(null);
-  const width = useReadingWidth();
-  // ticket 230: a WARNING is the calm line above the composer (UsageWarning), never also this banner (they printed the same
-  // sentence twice back to back); the banner is for a limit that is reached.
-  if (!limit || limit.limitStatus === 'allowed' || limit.limitStatus === 'allowed_warning') return null;
-  if (limit.resetsAt !== undefined && limit.resetsAt <= now) return null;
-  const key = `${limit.limitStatus}:${limit.resetsAt ?? ''}`;
-  if (dismissed === key) return null;
-  const blocked = limit.limitStatus === 'rejected';
-  return (
-    <div className={cn('mx-auto w-full px-gutter pb-1', width)}>
-    <div role="status" data-testid="limit-banner" data-limit={limit.limitStatus}
-      className={cn('flex min-w-0 items-center gap-2 rounded-lg px-3 py-1.5 text-sm', blocked ? 'bg-error-surface text-error-foreground' : 'bg-warning-surface text-warning-foreground')}>
-      <Gauge aria-hidden className="size-icon shrink-0" />
-      <span className="min-w-0 flex-1 truncate">{limit.title}</span>
-      {limit.resetsAt !== undefined ? <span className="shrink-0 tabular-nums">Resets {resetLabel(limit.resetsAt, now)}</span> : null}
-      <ContinueWithAccount sessionId={sessionId} />
-      <IconButton label="Dismiss" size="xs" variant="ghost-muted" onClick={() => setDismissed(key)}><X /></IconButton>
-    </div>
-    </div>
-  );
-}
+/** ticket 62 / 314: the reached-limit strip above the composer (see accounts/LimitReached). */
+export function LimitBanner({ sessionId }: { sessionId: string }) { return <LimitReached sessionId={sessionId} />; }

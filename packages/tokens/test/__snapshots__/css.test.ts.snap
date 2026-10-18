@@ -104,9 +104,6 @@ exports[`toCss > is stable 1`] = `
   --code-background: #fdfcf9;
   --code-foreground: #282622;
   --terminal-selection: rgba(40,30,10,0.16);
-  --terminal-find-match: #f1dd9c;
-  --terminal-find-active: #e8b92c;
-  --terminal-find-ruler: #b8860b;
   --error: var(--idx-error);
   --success: var(--idx-success);
   --warning: var(--idx-warning);
@@ -229,9 +226,6 @@ exports[`toCss > is stable 1`] = `
   --code-background: #13110f;
   --code-foreground: #e7e4df;
   --terminal-selection: rgba(255,255,255,0.2);
-  --terminal-find-match: #5a4a1c;
-  --terminal-find-active: #a8801f;
-  --terminal-find-ruler: #c9a227;
   --error: var(--idx-error);
   --success: var(--idx-success);
   --warning: var(--idx-warning);
@@ -355,9 +349,6 @@ exports[`toCss > is stable 1`] = `
     --code-background: #13110f;
     --code-foreground: #e7e4df;
     --terminal-selection: rgba(255,255,255,0.2);
-    --terminal-find-match: #5a4a1c;
-    --terminal-find-active: #a8801f;
-    --terminal-find-ruler: #c9a227;
     --error: var(--idx-error);
     --success: var(--idx-success);
     --warning: var(--idx-warning);

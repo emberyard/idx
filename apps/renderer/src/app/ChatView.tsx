@@ -34,7 +34,6 @@ import { pathsFromFiles } from '../composer/attachments';
 import { useEmptyChat } from './useEmptyChat';
 import { useDockFlip } from './useDockFlip';
 import { ChatTerminal, useChatTerminalTab } from '../chat/ChatTerminal';
-import { focusedTerminalView } from '../terminal';
 import { AntigravityChat, AntigravityStart, useIsAntigravityChat, useIsAntigravityDraft } from '../antigravity/AntigravityChat';
 
 export function ChatView() {
@@ -87,7 +86,7 @@ export function ChatView() {
     'folds.expandAll': () => { if (sessionId) setAllFolds(sessionId, buildTimeline(messages, working), true); },
     'folds.collapseAll': () => { if (sessionId) setAllFolds(sessionId, buildTimeline(messages, working), false); },
     // ⌘F again while open re-focuses the field (the bar remounts on the nonce).
-    'transcript.find': () => { if (sessionId && !empty && !focusedTerminalView()) setFind((n) => n + 1); }, // ticket 315: in a terminal, ⌘F finds in the terminal
+    'transcript.find': () => { if (sessionId && !empty) setFind((n) => n + 1); },
   }, focused);
   const [find, setFind] = useState(0);
   const [findOpen, setFindOpen] = useState(false);

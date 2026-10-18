@@ -346,12 +346,6 @@ export const ansiVar = (name: AnsiName) => `--idx-ansi-${name.replace(/[A-Z]/g, 
 /** Terminal selection over the code well, per theme. */
 export const TERMINAL_SELECTION: Record<ThemeName, string> = { dark: 'rgba(255,255,255,0.2)', light: 'rgba(40,30,10,0.16)' };
 
-/** IDX-315: find-in-terminal highlights over the code well (opaque hex: the search addon paints with these). No purple. */
-export const TERMINAL_FIND: Record<ThemeName, { match: string; active: string; ruler: string }> = {
-  dark: { match: '#5a4a1c', active: '#a8801f', ruler: '#c9a227' },
-  light: { match: '#f1dd9c', active: '#e8b92c', ruler: '#b8860b' },
-};
-
 export const terminalFont = { family: font.mono, size: 13, lineHeight: 1.2 } as const;
 
 export function terminalTheme(t: ThemeName) {

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { Id, PanelLayout, ViewSpec } from '@idx/protocol/schemas';
 import { BROWSER, BROWSER_THROTTLE, COMPOSER, EDITOR_IDS, OBSERVABILITY, PERMISSIONS, TERMINAL_COPY, type BrowserThrottleId } from '@idx/protocol/config';
-import { IPC_LIMITS } from '@idx/protocol/config-desktop';
+import { IPC_LIMITS, REMINDERS } from '@idx/protocol/config-desktop';
 import { IPC } from '../../shared/ipc';
 
 const MAX_URL = IPC_LIMITS.urlChars;
@@ -70,6 +70,12 @@ export const IPC_ARGS = {
   [IPC.windowOpenNew]: z.tuple([z.array(ProjectId).max(IPC_LIMITS.projectsPerWindow).optional()]),
   [IPC.windowProjectMenu]: z.tuple([ProjectId]),
   [IPC.displaySetZoom]: z.tuple([z.number().finite()]),
+  [IPC.reminderSet]: z.tuple([z.strictObject({
+    key: z.string().min(1).max(IPC_LIMITS.idChars), at: z.number().finite(),
+    title: z.string().min(1).max(REMINDERS.titleChars), body: z.string().max(REMINDERS.bodyChars),
+    projectId: ProjectId.optional(), sessionId: z.string().min(1).max(IPC_LIMITS.idChars).optional(),
+  })]),
+  [IPC.reminderCancel]: z.tuple([z.string().min(1).max(IPC_LIMITS.idChars)]),
   [IPC.windowFocusProject]: z.tuple([ProjectId]),
   [IPC.windowOpenPlace]: z.tuple([ProjectId, z.object({ mode: z.enum(['default', 'newWindow', 'bringHere']).optional(), newWindow: z.boolean().optional(), sessionId: z.string().min(1).optional(), newChat: z.boolean().optional() })]),
   [IPC.windowReopenClosed]: z.tuple([]),
