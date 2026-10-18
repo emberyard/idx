@@ -4,10 +4,10 @@ A macOS desktop app: a cockpit for agentic-AI power users, running over your own
 (bring your own CLIs and accounts). It is per-project and multi-window: every AI coding session lives in its project,
 chat-first (a terminal tab is always one click away), and survives restarts. Successor to Yantra.
 
-**Status of the product (15 Oct 2026):** private and closed. Open source is undecided (a separate ticket owns the licence;
+**Status of the product (18 Oct 2026):** private and closed. Open source is undecided (a separate ticket owns the licence;
 this README does not state one). "IDX" is a working name, not final: UI strings read `PRODUCT_NAME`, so a rename is one
 constant. 4K-first display work (two 4K screens, many windows) has shipped.
-Current release line: v0.1.26 (15 Oct 2026, signed, notarized, auto-updating); v0.1.27 is pending on `main`. The display name is the `PRODUCT_NAME` constant in
+Current release line: v0.1.26 (15 Oct 2026, signed, notarized, auto-updating); v0.1.27 is pending on `main` (about 18 changes merged since v0.1.26: Same as last time, terminal find / links / scrollback / clear / menu / text size, limit-reached strip, hook-blocked notices, folds in Files, Diff and Settings, the first slice of the Details panel; the list is on the Confluence Release history page). The display name is the `PRODUCT_NAME` constant in
 `packages/protocol/src/config.ts`; the codename `idx` is fixed (`@idx/*`, `dev.emberyard.idx`).
 
 
@@ -15,9 +15,11 @@ Current release line: v0.1.26 (15 Oct 2026, signed, notarized, auto-updating); v
 
 - Chat-first over your own Claude Code and Gemini CLI, with a terminal tab always one click away; Antigravity (`agy`) as a terminal.
 - Per-project windows, multi-pane chat columns with an approvals rail, a sidebar split into this project and other projects ("Needs you" first).
-- Folds with Collapse all / Expand all and a Detail level (Summary, Normal, Everything); Rewind to a prompt; Send now; Stop chat; Esc asks before stopping a turn.
+- Folds with Collapse all / Expand all and a Detail level (Summary, Normal, Everything), also in the Files tree, Diff and Settings lists (v0.1.27); Rewind to a prompt; Send now; Stop chat; Esc asks before stopping a turn.
+- Sub-agents as a calm chip that opens in a fifth right-panel tab, Details (first slice, v0.1.27; the later phases are open).
 - Accounts with their own folders, "Share my setup", sign-in inside the account row; no automatic account rotation.
-- Display size, readability and wide-window layouts (4K first, small windows too); open links either way; terminal copy; image attach.
+- Display size, readability and wide-window layouts (4K first, small windows too); open links either way; image attach.
+- Terminals (all agents, v0.1.27): copy menu and session as Markdown, find in the scrollback, scrollback size setting, clickable file paths, scroll to bottom, Clear, copy on select, right-click menu, own text size keys. A reached plan limit is a calm strip with a manual Switch account (never automatic).
 - Smart approvals, trust levels and a Mac permissions center; Claude gaps such as plan usage, MCP elicitation, background tasks.
 
 ## Repo layout
@@ -160,9 +162,14 @@ data, Keychain or screen). Run `pnpm build` first, then any of them, each as `pn
 | `live:gaps` | Claude gaps: plan usage, MCP elicitation, MCP servers, effort / fast mode, background, agent checklist |
 | `live:links` | open links either way: Browser panel, other browser, sign-in links, remembered sites |
 | `live:termcopy` | terminal Copy…, Select all, flood, Copy session as Markdown |
+| `live:termfind` | terminal find, scroll to bottom, Clear, file-path links, copy on select, right-click menu, text size |
+| `live:termmem` | prints memory with N full terminal tabs at a scrollback size (measurement, not part of the release gate) |
+| `live:termperf` | prints flood, key-echo and resize timings for the terminal (measurement, not part of the release gate) |
 | `live:sendnow` | Send / Send now / Redirect for Claude and Gemini |
 | `live:stopchat` | Stop chat and the Esc stop question |
 | `live:sidebar` | sidebar navigation: this project vs others, Needs you, collapse, move keys |
+| `live:folds` | folds on Files, Diff and Settings lists: one primitive, tree keys, Expand all / Collapse all |
+| `live:details` | the Details panel: sub-agent chip, keys, widths 720 to 3840, drawer below 1100 px |
 | `live:openmode` | "Same as last time" opening mode, remembered per project |
 | `live:attach` | image attach from anywhere; unreadable files; Retry |
 | `live:rewind` | Rewind to a prompt, dry-run list, Restore code only |
