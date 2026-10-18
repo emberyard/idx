@@ -1,4 +1,5 @@
 import { AGENT_ACTIVITY, INTERRUPT } from '#config';
+import { isHookBlockNotice, sameBlock } from './hookBlock';
 import { classifyUserText } from '@idx/protocol/cli-markup';
 import type { Usage } from './usage';
 import type { Message, Part } from '../host/rpc';
@@ -26,7 +27,7 @@ export type TimelineItem =
   /** ticket 62: a subagent (Agent tool call) with its live task state and its own nested steps. */
   | { kind: 'agent'; id: string; call: ToolCall; task: TaskPart | null; steps: WorkEntry[]; live: boolean }
   /** ticket 62: a quiet system row (background task finished, compaction, hook, limit, info). */
-  | { kind: 'notice'; id: string; part: NoticePart; /** ticket 146: consecutive hook lines folded into this one row. */ group?: NoticePart[] };
+  | { kind: 'notice'; id: string; part: NoticePart; /** ticket 146: consecutive hook lines folded into this one row. */ group?: NoticePart[]; /** ticket 313: identical consecutive hook-block notices folded into this one (how many). */ repeat?: number };
 
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
 /** ticket 187: `usage` on every finished answer (with or without a work row): its footer is always visible. `sameModel`: the previous footer named the same model, so this one leaves the name out. */
@@ -318,6 +319,7 @@ export function buildTimeline(raw: readonly Message[], working: boolean): Timeli
     else out.push(...groupItems(grp, i === lastTurn && working, side, taskMsgs, names));
   });
   foldHookNotices(out);
+  foldRepeatedBlocks(out);
   dropRepeatedStops(out);
   markRepeatedModels(out);
   for (const m of queued) {
@@ -373,6 +375,23 @@ function foldHookNotices(items: TimelineItem[]): void {
     const item = hit && hit.parts.length === parts.length && hit.parts.every((p, k) => p === parts[k])
       ? hit.item : { kind: 'notice' as const, id: first.id, part: first.part, group: parts };
     hookGroupCache.set(first.part, { parts, item });
+    items.splice(i, j - i, item);
+  }
+}
+
+/** ticket 313: the same hook refusing the same call three times in a row is one row that says "3 times". */
+const blockCache = new WeakMap<NoticePart, { n: number; last: NoticePart; item: TimelineItem }>();
+function foldRepeatedBlocks(items: TimelineItem[]): void {
+  for (let i = 0; i < items.length; i++) {
+    const first = items[i]!;
+    if (first.kind !== 'notice' || !isHookBlockNotice(first.part)) continue;
+    let j = i + 1;
+    while (j < items.length) { const n = items[j]!; if (n.kind === 'notice' && sameBlock(first.part, n.part)) j++; else break; }
+    if (j - i < 2) continue;
+    const last = (items[j - 1] as Extract<TimelineItem, { kind: 'notice' }>).part;
+    const hit = blockCache.get(first.part);
+    const item = hit && hit.n === j - i && hit.last === last ? hit.item : { kind: 'notice' as const, id: first.id, part: first.part, repeat: j - i };
+    blockCache.set(first.part, { n: j - i, last, item });
     items.splice(i, j - i, item);
   }
 }

@@ -124,8 +124,9 @@ describe('ticket 62 rendering', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: chatState(msgs, 'working', { activity: { s1: { kind: 'retry', attempt: 2, maxRetries: 10, delayMs: 500 } } }) });
     expect(document.querySelector('[data-notice="compact"]')).toHaveTextContent(/Conversation compacted\s*· 79k tokens freed/);
     const hook = document.querySelector('[data-notice="hook"]') as HTMLElement;
-    expect(hook).toHaveTextContent('Blocked by PreToolUse hook');
-    expect(hook).not.toHaveTextContent('rm -rf');
+    // ticket 313: calm, in plain words, with the hook's own message beside it
+    expect(hook).toHaveTextContent('Blocked by your hook');
+    expect(hook).toHaveTextContent('rm -rf is not allowed');
     expect(screen.getByTestId('chat-activity')).toHaveTextContent('Retrying… (2/10)');
   });
 
