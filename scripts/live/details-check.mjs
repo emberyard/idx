@@ -126,6 +126,15 @@ try {
   step('chips');
   const chips = await M.eval(`[...document.querySelectorAll('[data-detail-chip]')].map((c) => ({ id: c.getAttribute('data-detail-chip'), text: c.innerText.replace(/\\s+/g, ' ').trim() }))`);
   check('1 the thread holds one calm chip per sub-agent (name, status, steps, one-line result)', chips.length === 2 && /Explore.*Done.*14 steps.*Callers of syncInvoices/.test(chips[0].text) && /general-purpose.*Working.*Reading sync\.test\.ts/.test(chips[1].text), chips);
+  // IDX-342: the model-written line follows the next progress event in place, and a task without one shows the step it is on.
+  const setSummary = (v) => M.eval(`(() => { const s = __idxTest.getState(); const msgs = s.messages['chat-main'].map((m) => m.id === 'task:ag2' ? { ...m, parts: m.parts.map((p) => { const { summary, ...rest } = p; return ${'${v}'} === null ? rest : { ...rest, summary: ${'${v}'} }; }) } : m); __idxTest.setState({ messages: { ...s.messages, 'chat-main': msgs } }); })()`.replaceAll('${v}', JSON.stringify(v)));
+  const chip2 = () => M.eval(`document.querySelector('${chipSel('ag2')}')?.innerText.replace(/\\s+/g, ' ').trim()`);
+  await setSummary('Checking the retry backoff tests');
+  await until('progress line follows', async () => /Checking the retry backoff tests/.test(await chip2()));
+  await setSummary(null);
+  await until('fallback to the step', async () => /Using Read/.test(await chip2()) && !/Checking the retry/.test(await chip2()));
+  check('1 IDX-342 a running chip shows the model-written progress line, follows the next one in place, and falls back to the step when there is none', true);
+  await setSummary('Reading sync.test.ts');
   check('1 no inline steps in the thread (the card is a chip)', await M.eval(`!document.querySelector('[role=log] [data-subagent] [data-tool-step]')`));
   const closedState = await M.eval(`({ open: __idxTest.getState().rightPanel.open, aside: !!document.querySelector('aside[aria-label=Panel]'), tabs: Object.keys(localStorage).filter((k) => k.startsWith('idx.details.')).length })`);
   check('1 nothing opens by itself: no panel, no remembered item', !closedState.open && !closedState.aside && closedState.tabs === 0, closedState);

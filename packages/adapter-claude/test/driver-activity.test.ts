@@ -23,6 +23,36 @@ const backgroundThenAutoTurn = (): Fixture => ({ name: 'bg-auto-turn', sdkVersio
   { kind: 'awaitInput' },
 ] });
 
+/** IDX-342: a foreground and a background sub-agent report model-written progress lines; the background one keeps reporting after the turn's result. */
+const progressLines = (): Fixture => ({ name: 'progress-lines', sdkVersion: '0.3.296', context: { totalTokens: 1000, maxTokens: 200000, percentage: 1 }, steps: [
+  { kind: 'awaitInput' }, emit(init()), emit(replay('audit')),
+  emit(assistant('msg_1', { type: 'tool_use', id: 'toolu_fg', name: 'Agent', input: { description: 'Map callers', subagent_type: 'Explore', prompt: 'p' } })),
+  emit(sys('task_started', { task_id: 'fg1', tool_use_id: 'toolu_fg', description: 'Map callers', subagent_type: 'Explore', task_type: 'local_agent' })),
+  emit(sys('task_progress', { task_id: 'fg1', tool_use_id: 'toolu_fg', description: 'Running Grep', usage: { total_tokens: 100, tool_uses: 1, duration_ms: 900 }, last_tool_name: 'Grep' })),
+  emit(sys('task_progress', { task_id: 'fg1', tool_use_id: 'toolu_fg', description: 'Running Read', summary: 'Tracing who calls syncInvoices', usage: { total_tokens: 200, tool_uses: 2, duration_ms: 1900 }, last_tool_name: 'Read' })),
+  emit(sys('task_started', { task_id: 'bg1', tool_use_id: 'toolu_bg', description: 'Review tests', subagent_type: 'general-purpose', task_type: 'local_agent', is_backgrounded: true })),
+  emit(assistant('msg_2', { type: 'text', text: 'Started.' })), emit(result()),
+  { kind: 'awaitGate' },
+  emit(sys('task_progress', { task_id: 'bg1', tool_use_id: 'toolu_bg', description: 'Running Glob', summary: 'Listing the retry tests', usage: { total_tokens: 50, tool_uses: 1, duration_ms: 400 } })),
+  { kind: 'awaitInput' },
+] });
+
+describe('ClaudeDriver — IDX-342 sub-agent progress lines reach the store as task messages', () => {
+  it('foreground and background agents both carry the model-written line; a step description never replaces it; idle chats still get it', async () => {
+    const t = new FakeTransport(progressLines());
+    const { driver, seen } = makeDriver(t);
+    await driver.start(startOpts);
+    await driver.send({ text: 'audit' });
+    await until(() => seen.statuses.some((s) => s.status === 'done'), 'turn done');
+    const last = (id: string) => seen.messages.filter((m) => m.id === id).at(-1)?.parts[0];
+    expect(last('task:fg1')).toMatchObject({ type: 'task', status: 'running', summary: 'Tracing who calls syncInvoices', toolUses: 2, lastTool: 'Read' });
+    expect(seen.messages.filter((m) => m.id === 'task:fg1').map((m) => (m.parts[0] as { summary?: string }).summary)).toEqual([undefined, 'Running Grep', 'Tracing who calls syncInvoices']);
+    t.last.openGate();
+    await until(() => (last('task:bg1') as { summary?: string } | undefined)?.summary === 'Listing the retry tests', 'background line while idle');
+    await driver.stop();
+  });
+});
+
 describe('ClaudeDriver — IDX-62 agent activity', () => {
   it('times an auto-turn from its own start, shows it working, and marks the background finish before it', async () => {
     let clock = 1000;

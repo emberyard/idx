@@ -42,6 +42,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Settings > Trust & permissions: Start new chats in the mode I used last, with an off switch.',
       'Same as last time: a new chat opens in Chat or Terminal, whichever you used last in that project.',
       'Details panel beside the chat, with a chip for each sub-agent.',
+      'A running sub-agent shows a short line about what it is doing. Settings > General > Sub-agent progress lines turns it off (it costs a little).',
       'Terminal: find in scrollback, clickable file paths, a Scroll to bottom button, Clear Terminal, a right-click menu and Copy on select (off by default).',
       'Terminal scrollback setting: 5,000, 20,000 or 50,000 lines, with the memory it uses.',
       'Terminal text size has its own keys (Control-Command plus, minus and 0).',
