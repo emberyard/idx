@@ -263,12 +263,13 @@ describe('ticket 294 terminals', () => {
     openTerminalLink('https://example.com/y', true);
     expect(panel).toHaveBeenLastCalledWith('https://example.com/y');
   });
-  it('right-click on a terminal link opens the same menu as every link; elsewhere in a terminal nothing changes', async () => {
+  it('right-click on a terminal link opens the same link entries as every link; elsewhere in a terminal it is the terminal menu (ticket 323), without link entries', async () => {
     const { user } = renderWithIdx(<><div className="xterm"><span data-testid="cell">x</span></div><TerminalLinkMenu /></>);
     setPanelOpener(() => true);
     setHoveredTerminalLink(null);
-    expect(fireEvent.contextMenu(screen.getByTestId('cell'))).toBe(true);
-    expect(screen.queryByRole('menu')).toBeNull();
+    expect(fireEvent.contextMenu(screen.getByTestId('cell'))).toBe(false);
+    expect(screen.queryByText('Open in browser')).toBeNull();
+    await user.keyboard('{Escape}');
     setHoveredTerminalLink('https://example.com/t?token=SECRET');
     expect(fireEvent.contextMenu(screen.getByTestId('cell'))).toBe(false);
     await screen.findByRole('menu');
