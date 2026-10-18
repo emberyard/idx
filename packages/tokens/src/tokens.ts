@@ -213,6 +213,8 @@ export const size = {
   'empty-tile': '36px', 'palette-top': '64px',
   /** Settings ▸ Third-party notices (IDX-33): an expanded licence text scrolls past this height. */
   'licence-text-max': '320px',
+  /** IDX-331: the What's new list in Settings > About scrolls inside this height. */
+  'whats-new-max': '420px',
   /** Settings ▸ General ▸ Claude Code (IDX-47): the path field + Detect, and its status line, cap at this width. */
   'settings-field': '420px',
   /** Project strip: a tab ellipsizes down to this before the strip scrolls; hidden overflow fades out over this width. */

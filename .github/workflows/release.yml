@@ -31,6 +31,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # IDX-331: no release without What's new lines for this version (packages/protocol/src/changelog.ts). Fails in seconds,
+      # before any build, signing or upload.
+      - name: Changelog has this version
+        run: node scripts/release-notes.ts "${GITHUB_REF_NAME#v}"  > /dev/null
+
       - name: Tag matches desktop version
         run: |
           TAG="${GITHUB_REF_NAME#v}"
@@ -71,7 +76,8 @@ jobs:
           if [ -n "$ID" ]; then
             echo "release $TAG already exists on $RELEASES_REPO (id $ID), reusing"
           else
-            gh release create "$TAG" --repo "$RELEASES_REPO" --draft --title "$TAG" --notes "IDX $TAG"
+            node scripts/release-notes.ts "${TAG#v}" > "$RUNNER_TEMP/release-notes.md"
+            gh release create "$TAG" --repo "$RELEASES_REPO" --draft --title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
           fi
 
       # Build + sign + notarize the app and sign the DMG, but do NOT publish from electron-builder: the DMG still has
@@ -110,12 +116,15 @@ jobs:
           VERSION="${TAG#v}"
           ASSETS=("release/IDX-$VERSION-arm64.dmg" "release/IDX-$VERSION-arm64.dmg.blockmap" "release/IDX-$VERSION-arm64-mac.zip" "release/IDX-$VERSION-arm64-mac.zip.blockmap" release/latest-mac.yml)
           for f in "${ASSETS[@]}"; do [ -s "$f" ] || { echo "missing build output: $f"; exit 1; }; done
+          # IDX-331: the release body and the update feed's releaseNotes (what the update button shows before restarting) both come from the changelog.
+          node ../../scripts/release-notes.ts "$VERSION" > "$RUNNER_TEMP/release-notes.md"
+          node ../../scripts/release-notes.ts "$VERSION" --yml release/latest-mac.yml
           gh release upload "$TAG" "${ASSETS[@]}" --repo "$RELEASES_REPO" --clobber
           # Publish only when every file is attached, as a non-draft *latest* release (what electron-updater reads).
           ID="$(gh api "repos/$RELEASES_REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n1)"
           COUNT="$(gh api "repos/$RELEASES_REPO/releases/$ID" --jq '.assets | length')"
           if [ "$COUNT" -ne "${#ASSETS[@]}" ]; then echo "release has $COUNT assets, expected ${#ASSETS[@]}; leaving it as a draft"; exit 1; fi
-          gh api -X PATCH "repos/$RELEASES_REPO/releases/$ID" -F draft=false -f make_latest=true --jq '"published \(.tag_name) draft=\(.draft) prerelease=\(.prerelease)"'
+          gh api -X PATCH "repos/$RELEASES_REPO/releases/$ID" -F draft=false -f make_latest=true -F body=@"$RUNNER_TEMP/release-notes.md" --jq '"published \(.tag_name) draft=\(.draft) prerelease=\(.prerelease)"'
 
       # IDX-100: electron-builder registers every IDX.app it produces with LaunchServices, and `open -a IDX` can then
       # launch a runner build copy instead of /Applications/IDX.app (26 copies were registered during v0.1.13).

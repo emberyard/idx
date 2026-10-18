@@ -36,6 +36,7 @@ import { ProjectTrustDialog, TrustEffects } from '../settings/TrustSettings';
 import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
+import { WhatsNewCard } from '../shell/WhatsNew';
 import { ChatColumns } from './ChatColumns';
 import { ImportFromTerminal } from '../shell/ImportTerminalDialog';
 import { UnlockPrompt } from '../shell/WindowLock';
@@ -210,6 +211,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <TrustEffects />
       <FocusReporter />
       <ToastViewport />
+      <WhatsNewCard />
       <LinkBridge />
       <LinkChooser />
       <TerminalLinkMenu />

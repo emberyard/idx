@@ -1,4 +1,4 @@
-import { type TrustLevelId, trustLevelMode, trustLevelOfMode } from '#config';
+import { type TrustLevelId, permissionModeInfo, trustLevelMode, trustLevelOfMode } from '#config';
 import type { PermissionMode } from '../host/rpc';
 import { usePrefs } from '../theme/prefs';
 import { claudeDefaultMode } from './claudeDefaults';
@@ -27,22 +27,45 @@ export function setProjectTrust(projectId: string, level: TrustLevelId | null): 
   const prefs = usePrefs.getState();
   const trustByProject = { ...prefs.trustByProject };
   const modeByProject = { ...prefs.modeByProject };
-  if (level === null) delete trustByProject[projectId]; else { trustByProject[projectId] = level; delete modeByProject[projectId]; }
+  if (level === null) delete trustByProject[projectId]; else { trustByProject[projectId] = level; delete modeByProject[projectId]; delete modeByProject[modeKey(projectId, 'gemini')]; }
   prefs.update({ trustByProject, modeByProject, ...(level === 'full' ? { bypassConfirmed: { ...prefs.bypassConfirmed, [projectId]: true as const } } : {}) });
 }
 
+/** ticket 330: a mode is remembered per agent: Claude and Gemini have different mode lists, so one never overwrites the other. */
+export type ModeAgent = 'claude' | 'gemini';
+export const agentOf = (provider: string | null | undefined): ModeAgent => (provider === 'gemini' ? 'gemini' : 'claude');
+/** The `modeByProject` key: the project id for Claude, `<id>#gemini` for Gemini (same scheme as the per-project model). */
+export const modeKey = (projectId: string, agent: ModeAgent): string => (agent === 'gemini' ? `${projectId}#gemini` : projectId);
+
+/** ticket 330: where a new chat's mode came from (the composer says so, so an inherited Bypass is never a surprise). */
+export type ModeSource = 'trust' | 'always-bypass' | 'project' | 'claude-settings' | 'last' | 'default';
+export interface ResolvedMode { mode: PermissionMode; source: ModeSource; }
+
 /**
  * Permission mode for a new session in a project. A project's own Trust level comes first (ticket 169). With Always use Bypass on: Bypass, whatever was used before.
- * ticket 63: else the mode Claude Code's own settings start new chats in (`permissions.defaultMode`, like the terminal).
- * Otherwise the last one chosen there, else the last one used anywhere, else the Settings default.
+ * ticket 330: then what the person last chose for that agent in that project, then (Claude only) the mode Claude Code's own
+ * settings start new chats in (`permissions.defaultMode`, ticket 63), then the mode last used in any project, then the Settings default.
+ * A Bypass last used elsewhere is not carried into a project that never confirmed it. "Start new chats in the mode I used last"
+ * off (rememberModeChoice): no memory is read at all, only Claude Code's setting and the Settings default.
  */
-export function modeForProject(projectId: string | null): PermissionMode {
+export function resolveMode(projectId: string | null, agent: ModeAgent = 'claude'): ResolvedMode {
   const prefs = usePrefs.getState();
   const own = projectId ? prefs.trustByProject[projectId] : undefined;
-  if (own) return trustLevelMode(own);
-  if (prefs.alwaysBypass) return 'bypass';
-  return claudeDefaultMode() ?? (projectId ? prefs.modeByProject[projectId] : undefined) ?? prefs.lastMode ?? prefs.defaultMode;
+  if (own) return { mode: trustLevelMode(own), source: 'trust' };
+  if (prefs.alwaysBypass) return { mode: 'bypass', source: 'always-bypass' };
+  const fromClaude = agent === 'claude' ? claudeDefaultMode() : null;
+  if (prefs.rememberModeChoice) {
+    const mine = projectId ? prefs.modeByProject[modeKey(projectId, agent)] : undefined;
+    if (mine) return { mode: mine, source: 'project' };
+    if (fromClaude) return { mode: fromClaude, source: 'claude-settings' };
+    const last = agent === 'gemini' ? prefs.lastGeminiMode : prefs.lastMode;
+    if (last && !(permissionModeInfo(last).dangerous && !bypassConfirmed(projectId))) return { mode: last, source: 'last' };
+    return { mode: prefs.defaultMode, source: 'default' };
+  }
+  return fromClaude ? { mode: fromClaude, source: 'claude-settings' } : { mode: prefs.defaultMode, source: 'default' };
 }
+
+export const modeForProject = (projectId: string | null, agent: ModeAgent = 'claude'): PermissionMode => resolveMode(projectId, agent).mode;
 
 /** ticket 63: the new-chat mode came from Claude Code's settings (the picker says so). */
 export function modeFromClaudeSettings(): PermissionMode | null {
@@ -50,12 +73,13 @@ export function modeFromClaudeSettings(): PermissionMode | null {
 }
 
 /** No-op while Always use Bypass is on: switching it off later returns to the memory from before. */
-export function rememberMode(projectId: string | null, mode: PermissionMode): void {
+export function rememberMode(projectId: string | null, mode: PermissionMode, agent: ModeAgent = 'claude'): void {
   const prefs = usePrefs.getState();
   if (prefs.alwaysBypass) return;
   if (!prefs.rememberModeChoice) return; // ticket 169: "Remember for this project" is off
-  if ((!projectId || prefs.modeByProject[projectId] === mode) && prefs.lastMode === mode) return;
-  prefs.update({ ...(projectId ? { modeByProject: { ...prefs.modeByProject, [projectId]: mode } } : {}), lastMode: mode });
+  const lastKey = agent === 'gemini' ? 'lastGeminiMode' : 'lastMode';
+  if ((!projectId || prefs.modeByProject[modeKey(projectId, agent)] === mode) && prefs[lastKey] === mode) return;
+  prefs.update({ ...(projectId ? { modeByProject: { ...prefs.modeByProject, [modeKey(projectId, agent)]: mode } } : {}), [lastKey]: mode });
 }
 
 /** Bypass asks once per project (never while Always use Bypass is on); after that the picker switches straight away. */
@@ -75,12 +99,12 @@ export function confirmBypass(projectId: string): void {
  * ticket 169: the user picked a mode in the composer. With "Remember for this project" on it becomes the project's default,
  * so a Trust level set earlier for the project (which would outrank it) is dropped. Off: this chat only.
  */
-export function pickMode(projectId: string | null, mode: PermissionMode): void {
+export function pickMode(projectId: string | null, mode: PermissionMode, agent: ModeAgent = 'claude'): void {
   const prefs = usePrefs.getState();
   if (projectId && prefs.rememberModeChoice && !prefs.alwaysBypass && prefs.trustByProject[projectId] && trustLevelMode(prefs.trustByProject[projectId]!) !== mode) {
     const trustByProject = { ...prefs.trustByProject };
     delete trustByProject[projectId];
     prefs.update({ trustByProject });
   }
-  rememberMode(projectId, mode);
+  rememberMode(projectId, mode, agent);
 }

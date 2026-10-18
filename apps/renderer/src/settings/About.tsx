@@ -11,6 +11,7 @@ import { Card, Row } from './parts';
 import { useUpdateStatus } from '../shell/UpdatePill';
 import { UpdateControls } from '../shell/UpdateControls';
 import { describeUpdate } from '../shell/updateText';
+import { WhatsNewList } from '../shell/WhatsNew';
 
 /** Set by the renderer build from `git rev-parse --short HEAD` (vite.config.ts); empty in a tree without git. */
 const BUILD_COMMIT: string = import.meta.env.VITE_BUILD_COMMIT ?? '';
@@ -77,6 +78,7 @@ export function About() {
           <UpdateControls status={status} withCheck />
         </Row>
       </Card>
+      <WhatsNewList version={preload().appVersion} />
       <Card>
         <div className="flex flex-col gap-2 px-4 py-3 text-sm">
           <p>{ABOUT.bringYourOwn}</p>

@@ -1,4 +1,4 @@
-import { TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
+import { TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, MODE_MEMORY, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { resetShortcutHints } from '../keys/hints';
 import { BypassConfirm } from '../composer/BypassConfirm';
@@ -119,6 +119,16 @@ function DefaultEditor() {
   );
 }
 
+/** ticket 330: new chats start in the mode last used (per project and agent); off = always the Default permission mode. */
+function ModeMemory() {
+  const prefs = usePrefs();
+  return (
+    <Row label={MODE_MEMORY.label} description={prefs.alwaysBypass ? 'Not used while Full access is on.' : prefs.rememberModeChoice ? MODE_MEMORY.hint : MODE_MEMORY.hintOff}>
+      <Check aria-label={MODE_MEMORY.label} checked={prefs.rememberModeChoice} disabled={prefs.alwaysBypass} onChange={(e) => prefs.update({ rememberModeChoice: e.target.checked })} />
+    </Row>
+  );
+}
+
 /** Every SDK mode; projects remember their own last mode, this is the fallback. Bypass confirms first. */
 function DefaultMode() {
   const prefs = usePrefs();
@@ -148,6 +158,7 @@ function Permissions() {
     <>
       <Card>
         <TrustLevelRow />
+        <ModeMemory />
         <DefaultMode />
         <ApprovalRows />
       </Card>

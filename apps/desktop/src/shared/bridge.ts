@@ -1,4 +1,4 @@
-import type { ABOUT, BrowserThrottleId, EditorChoice, EditorId, ShortcutMenuCommand } from '@idx/protocol/config';
+import type { ABOUT, WHATS_NEW, BrowserThrottleId, EditorChoice, EditorId, ShortcutMenuCommand } from '@idx/protocol/config';
 import type { DATA_REMOVAL, DOCK_MENU } from '@idx/protocol/config-desktop';
 import type { PermissionStatus } from '@idx/protocol/config';
 import type { OBSERVABILITY } from '@idx/protocol/config';
@@ -84,7 +84,7 @@ export interface BrowserUiRequest { projectId: string; tabId: string; action: 'f
 
 export type ProjectSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 /** Native menu → renderer commands: one per `SHORTCUTS` row with a `command` (config.ts), plus the project slots. */
-export type MenuCommand = ShortcutMenuCommand | 'select-all' | `select-project-${ProjectSlot}` | (typeof ABOUT)['menuCommand'] | (typeof DATA_REMOVAL)['menuCommand'] | (typeof OBSERVABILITY)['menuCommand'] | (typeof DOCK_MENU)['yantraCommand'];
+export type MenuCommand = ShortcutMenuCommand | 'select-all' | `select-project-${ProjectSlot}` | (typeof ABOUT)['menuCommand'] | (typeof WHATS_NEW)['menuCommand'] | (typeof DATA_REMOVAL)['menuCommand'] | (typeof OBSERVABILITY)['menuCommand'] | (typeof DOCK_MENU)['yantraCommand'];
 
 /** IDX-67: what main knows for Settings ▸ Diagnostics (the host's own half comes over RPC `diagnostics.info`). */
 export interface MainDiagnostics {
@@ -132,13 +132,14 @@ export type UpdateStatus =
   /** IDX-41/226: the last check found nothing newer: the running version and when the check ended (epoch ms). */
   | { phase: 'current'; version: string; checkedAt: number }
   /** `replaces`: a downloaded older version that was dropped because this newer one appeared (IDX-226). */
-  | { phase: 'available'; version: string; replaces?: string }
-  | { phase: 'downloading'; version: string; percent: number; replaces?: string }
+  | { phase: 'available'; version: string; replaces?: string; notes?: string[] }
+  | { phase: 'downloading'; version: string; percent: number; replaces?: string; notes?: string[] }
   /**
    * `skipped`: the user chose "Skip this version" (nothing nags, Restart stays in About / the menu); `checking`: a
    * check the user asked for is running; `error`: that check failed (the downloaded update is still ready).
    */
-  | { phase: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string }
+  /** `notes`: the update's one or two headline changes (from its release notes), shown before restarting. */
+  | { phase: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string; notes?: string[] }
   | { phase: 'installing'; version: string }
   /** `version`: the update whose download failed (Retry checks again). */
   | { phase: 'error'; message: string; version?: string };

@@ -166,8 +166,8 @@ describe('ticket 98: a new chat shows the chosen agent’s real models and modes
     // Pick Gemini in the account menu.
     await user.click(screen.getByRole('button', { name: /^Account: Personal/ }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /^Gemini/ }));
-    // The Claude pick is not a Gemini model: back to Auto; Claude's "auto" mode has no Gemini twin: back to Ask.
-    await vi.waitFor(() => expect(store.getState().draft).toMatchObject({ model: null, mode: 'ask', profileId: 'gemini' }));
+    // The Claude pick is not a Gemini model: back to Auto; Claude's "auto" mode has no Gemini twin: the draft takes the mode a Gemini chat starts in (nothing remembered: the Settings default).
+    await vi.waitFor(() => expect(store.getState().draft).toMatchObject({ model: null, mode: 'accept-edits', profileId: 'gemini' }));
     await user.click(await screen.findByRole('button', { name: 'Model: Auto' }));
     expect(screen.getByRole('menuitemcheckbox', { name: /Gemini 3\.1 Pro · Preview/ })).toBeInTheDocument();
     expect(screen.queryByRole('menuitemcheckbox', { name: /Fam A/ })).toBeNull();

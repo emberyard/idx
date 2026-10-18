@@ -128,6 +128,15 @@ try {
   await open();
   check('after a restart the memory is still there', (await prefs()).lastSurfaceByProject?.[alpha.id] === 'terminal', await prefs());
   await until('alpha in sidebar again', async () => (await clickButton(M, '^Expand alpha$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${alpha.id}"]')`), 10000);
+  // IDX-330 (b): each open chat comes back the way it was left: a chat held by a terminal shows the terminal, the others the chat view.
+  const chatsBefore = (await claudeChats()).filter((c) => c.projectId === alpha.id);
+  check('after a restart the host still knows which chats were left as a terminal', chatsBefore.some((c) => c.handoff) && chatsBefore.some((c) => !c.handoff), chatsBefore.map((c) => ({ id: c.id, handoff: !!c.handoff })));
+  for (const c of chatsBefore) {
+    const want = c.handoff ? 'terminal' : 'chat';
+    const clicked = await M.eval(`(() => { const b = document.querySelector('[data-chat-row="${c.id}"] button'); if (b) b.click(); return !!b; })()`);
+    const ok = clicked && (await until('restored view', async () => (await surface()) === want, 8000).catch(() => false)) === true;
+    check(`after a restart chat ${c.id.slice(0, 6)} (${want}) comes back as a ${want}`, ok, { clicked, now: await surface() });
+  }
   const n4 = (await claudeChats()).length;
   check('after a restart a fresh chat in alpha opens as a terminal', (await newChatIn(alpha.id)) && (await until('terminal after restart', async () => (await claudeChats()).length === n4 + 1 && (await surface()) === 'terminal', 15000).catch(() => false)) === true);
 
@@ -135,6 +144,38 @@ try {
   await until('beta in sidebar', async () => (await clickButton(M, '^Expand beta$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${beta.id}"]')`), 10000);
   const n5 = (await claudeChats()).length;
   check('beta (no history) opens a chat view, alpha\'s memory does not leak', (await newChatIn(beta.id)) && (await sleep(1500), true) && (await surface()) === 'chat' && (await claudeChats()).length === n5);
+
+  // IDX-330 (c): new chats start in the mode last used, per project; Bypass is shown, never silent, and never leaks to a project that did not confirm it.
+  const gamma = await mk('gamma');
+  const delta = await mk('delta');
+  const modeChip = () => M.eval(`(() => { const b = document.querySelector('button[data-picker="mode"]'); return b ? { label: b.getAttribute('aria-label'), title: b.getAttribute('title') || '' } : null; })()`);
+  await until('gamma in sidebar', async () => (await clickButton(M, '^Expand gamma$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${gamma.id}"]')`), 10000);
+  check('gamma: a new chat opens a draft', (await newChatIn(gamma.id)) && (await until('gamma draft', async () => (await surface()) === 'chat' && (await modeChip()) !== null, 8000).catch(() => false)) === true);
+  const firstLabel = (await modeChip())?.label;
+  check("gamma: nothing remembered yet, the mode chip is not Bypass", firstLabel !== "Mode: Bypass", firstLabel);
+  await M.eval(`document.querySelector('button[data-picker="mode"]').click()`);
+  await sleep(400);
+  check('gamma: pick Bypass in the composer', await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find((e) => /^Bypass/.test(e.innerText.trim())); if (r) r.click(); return !!r; })()`));
+  await sleep(400);
+  check('gamma: the in-app Bypass confirm appears and is accepted', await until('bypass confirm', () => M.eval(`(() => { const d = document.querySelector('[role=dialog]'); const b = d && [...d.querySelectorAll('button')].find((x) => x.innerText.trim() === 'Bypass'); if (b) b.click(); return !!b; })()`), 6000).catch(() => false));
+  await until('chip says Bypass', async () => (await modeChip())?.label === 'Mode: Bypass', 6000);
+  await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
+  await M.send('Input.insertText', { text: 'hello gamma' });
+  await sleep(200);
+  await M.eval(`document.querySelector('button[aria-label=Send]').click()`);
+  await until('gamma reply', () => M.eval(`!!document.querySelector('[data-testid=answer-usage]') || /Fake/.test(document.body.innerText)`), 20000);
+  check('gamma: the pick is stored for the project', (await prefs()).modeByProject?.[gamma.id] === 'bypass', (await prefs()).modeByProject);
+  check('gamma: the started chat is a Bypass chat in the host', (await claudeChats()).some((c) => c.projectId === gamma.id && c.permissionMode === 'bypass'));
+  check('gamma: the sidebar row says "Mode: Bypass" (even though new chats here start in it)', await until('row text', () => M.eval(`/Mode: Bypass/.test(document.body.innerText)`), 6000).catch(() => false));
+  check('gamma: New chat is a draft that starts in Bypass, said in words, in the danger colour', (await newChatIn(gamma.id)) && (await until('gamma draft 2', async () => (await modeChip())?.label === 'Mode: Bypass', 8000).catch(() => false)) === true && /Remembered from last time in this project/.test((await modeChip())?.title ?? '') && /Bypass is on because new chats here start/.test((await modeChip())?.title ?? ''), await modeChip());
+  check('gamma: the draft chip is red (danger styling)', await M.eval(`(() => { const b = document.querySelector('button[data-picker="mode"]'); return !!b && /text-error-foreground/.test(b.className); })()`));
+  await quit();
+  await open();
+  await until('gamma in sidebar again', async () => (await clickButton(M, '^Expand gamma$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${gamma.id}"]')`), 10000);
+  check('after a restart the mode is still remembered', (await prefs()).modeByProject?.[gamma.id] === 'bypass');
+  check('after a restart a new chat in gamma starts in Bypass', (await newChatIn(gamma.id)) && (await until('gamma draft after restart', async () => (await modeChip())?.label === 'Mode: Bypass', 8000).catch(() => false)) === true, await modeChip());
+  await until('delta in sidebar', async () => (await clickButton(M, '^Expand delta$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${delta.id}"]')`), 10000);
+  check('delta (never confirmed Bypass) does not inherit gamma\'s Bypass', (await newChatIn(delta.id)) && (await until('delta draft', async () => (await modeChip()) !== null, 8000).catch(() => false)) === true && (await modeChip())?.label !== 'Mode: Bypass', await modeChip());
 
   await M.shot(join(OUT, 'open-mode-final.png'));
 } catch (err) {

@@ -1,6 +1,6 @@
 import type { MenuItemConstructorOptions } from 'electron';
 import { DATA_REMOVAL, HELP_MENU, UPDATE_NOTICE } from '@idx/protocol/config-desktop';
-import { ABOUT, OBSERVABILITY, projectSlotKeys, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
+import { ABOUT, WHATS_NEW, OBSERVABILITY, projectSlotKeys, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
 import type { MenuCommand, ProjectSlot, UpdateStatus } from '../../shared/bridge';
 
 export interface AppMenuDeps {
@@ -194,6 +194,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('shortcuts.guide'),
         sep,
         { label: HELP_MENU.website(d.appName), click: () => d.openExternal(ABOUT.siteUrl) },
+        { label: HELP_MENU.whatsNew(d.appName), click: () => d.send(WHATS_NEW.menuCommand) },
         { label: HELP_MENU.releaseNotes, click: () => d.openExternal(HELP_MENU.releaseNotesUrl) },
         sep,
         // IDX-67: builds a local diagnostics zip (preview first, saved to ~/Downloads); nothing is uploaded.

@@ -8,7 +8,7 @@ import { plural } from '../lib/format';
 import { uid } from '../lib/uid';
 import { toast } from '../ui/Toast';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
-import { modeForProject, pickMode, rememberMode } from './modes';
+import { agentOf, modeForProject, pickMode, rememberMode } from './modes';
 import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs } from '../theme/prefs';
 import { chatTerminalTab } from '../chat/ChatTerminal';
 import { isAntigravity, profileForProject, rememberProfile, sortProfiles } from './profiles';
@@ -321,7 +321,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    */
   const draftDefaults = (s: ReturnType<typeof get>, projectId: string | null): Pick<Draft, 'profileId' | 'model' | 'mode' | 'chatOptions'> => {
     const profileId = profileForProject(s.profiles, projectId) ?? s.draft.profileId;
-    return { profileId, chatOptions: chatOptionsForProject(projectId), model: preferredModel(projectId, s.profiles.find((p) => p.id === profileId)?.provider), mode: modeForProject(projectId) };
+    return { profileId, chatOptions: chatOptionsForProject(projectId), model: preferredModel(projectId, s.profiles.find((p) => p.id === profileId)?.provider), mode: modeForProject(projectId, agentOf(s.profiles.find((p) => p.id === profileId)?.provider)) };
   };
 
   /** Projects whose blank composer was opened on purpose (New chat): its first send starts a new chat, never continues a quick chat's only one. */
@@ -394,7 +394,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   /** A pick on the blank composer applies to the session it creates; the one after starts from the resolved mode again. */
-  const resetDraftMode = (projectId: string) => set((s) => ({ draft: { ...s.draft, mode: modeForProject(projectId) } }));
+  const resetDraftMode = (projectId: string) => set((s) => ({ draft: { ...s.draft, mode: modeForProject(projectId, agentOf(s.profiles.find((p) => p.id === s.draft.profileId)?.provider)) } }));
 
   /**
    * ticket 115: the chat's terminal in the chat column. A tab that already holds it (this window's panel, or one restored after a
@@ -465,7 +465,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       openedDrafts.delete(session.projectId);
       set((st) => ({ sessions: { ...st.sessions, [session.id]: session }, messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } } }));
       rememberProfile(session.projectId, session.profileId);
-      if (session.permissionMode) rememberMode(session.projectId, session.permissionMode);
+      if (session.permissionMode) rememberMode(session.projectId, session.permissionMode, agentOf(session.kind));
       if (session.model) rememberModel(session.projectId, session.model, session.kind);
       resetDraftMode(session.projectId);
       // ticket 293: a Claude chat opened in either surface is the project's "last" (Gemini has no Chat | Terminal, so it never changes it).
@@ -538,7 +538,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       rememberProfile(project.id, session.profileId);
       // ticket 68: a Home confirm covers this one quick chat (its own new project), never the next.
       set((st) => ({ draft: { ...st.draft, consentFor: null } }));
-      if (session.permissionMode) rememberMode(project.id, session.permissionMode);
+      if (session.permissionMode) rememberMode(project.id, session.permissionMode, agentOf(session.kind));
       if (session.model) rememberModel(project.id, session.model, session.kind);
       resetDraftMode(project.id);
       await openProject(project.id);
@@ -1460,7 +1460,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       let sessionId = chat.sessionId;
       if (!sessionId) {
         // Same mode a new chat in this folder would get (Always use Bypass, Claude Code's defaultMode, memory).
-        const session = await client.call('session.importTerminal', { projectId: chat.projectId, providerSessionId: chat.providerSessionId, permissionMode: modeForProject(chat.projectId) })
+        const session = await client.call('session.importTerminal', { projectId: chat.projectId, providerSessionId: chat.providerSessionId, permissionMode: modeForProject(chat.projectId, 'claude') })
           .catch(fail("Couldn't open the terminal chat"));
         if (!session) return;
         set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
@@ -1521,13 +1521,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const sessionOnly = usePrefs.getState().alwaysBypass && selectActiveSessionId(get()) !== null;
       if (!sessionOnly) set((s) => ({ draft: { ...s.draft, mode } }));
       const projectId = get().activeProjectId;
-      pickMode(projectId, mode);
+      pickMode(projectId, mode, agentOf(get().sessions[selectActiveSessionId(get()) ?? '']?.kind ?? get().profiles.find((p) => p.id === get().draft.profileId)?.provider));
       await withSession((sessionId) => client.call('session.setMode', { sessionId, mode }).catch(fail("Couldn't switch mode")))();
     },
     setDraftProfile: (profileId) => {
       // Gemini parity: a model alias belongs to one CLI; switching to another provider drops it (no `--model opus` for gemini).
       const provider = (id: string | null) => get().profiles.find((p) => p.id === id)?.provider;
-      set((s) => ({ draft: { ...s.draft, profileId, ...(s.draft.consentFor && s.draft.consentFor !== profileId ? { consentFor: null } : {}), ...(provider(s.draft.profileId) !== provider(profileId) ? { model: null } : {}) } }));
+      set((s) => ({ draft: { ...s.draft, profileId, ...(s.draft.consentFor && s.draft.consentFor !== profileId ? { consentFor: null } : {}), ...(provider(s.draft.profileId) !== provider(profileId) ? { model: null, mode: modeForProject(get().activeProjectId, agentOf(provider(profileId))) } : {}) } }));
       const projectId = get().activeProjectId;
       rememberProfile(projectId, profileId);
     },

@@ -21,6 +21,7 @@ import { usePreferredModel } from '../composer/modelPrefs';
 import { previewLine, rowDetail } from './rowDetail';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useActions, useIdx } from '../store/context';
+import { agentOf, modeKey } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 
@@ -74,7 +75,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect, reord
   const models = useIdx((s) => s.models);
   const profileModel = useIdx((s) => s.profiles.find((p) => p.id === session.profileId)?.model ?? null);
   const projectModel = usePreferredModel(session.projectId);
-  const defaultMode = usePrefs((p) => p.modeByProject[session.projectId] ?? p.defaultMode);
+  const defaultMode = usePrefs((p) => p.modeByProject[modeKey(session.projectId, agentOf(session.kind))] ?? p.defaultMode);
   const actions = useActions();
   const poppedViewId = useIdx((s) => poppedSession(s, session.projectId, session.id)?.id ?? null);
   // ticket 217: the chat is of the project in front and the window has room for columns.

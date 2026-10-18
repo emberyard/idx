@@ -1,4 +1,5 @@
 import type { UpdateStatus } from '../../shared/bridge';
+import { parseHeadlines } from '@idx/protocol/changelog';
 import { UPDATE_NO_RELEASE, UPDATE_REASON_MAX } from '@idx/protocol/config-desktop';
 import type { Level, Log } from '../log';
 
@@ -121,6 +122,8 @@ export class UpdaterController {
   /** The version being fetched right now, and the older ready one it replaces. */
   private incoming: { version: string; replaces?: string } | undefined;
   private checkedAt: number | undefined;
+  /** Headline changes by version, read from the release notes the feed carries (latest-mac.yml). */
+  private readonly notes = new Map<string, string[]>();
 
   constructor(private readonly d: UpdaterDeps) {}
 
@@ -179,7 +182,8 @@ export class UpdaterController {
 
   private readyStatus(version: string, extra: { checking?: boolean; error?: string } = {}): UpdateStatus {
     const skipped = this.isSkipped(version);
-    return { phase: 'ready', version, ...(skipped ? { skipped } : {}), ...(this.checkedAt === undefined ? {} : { checkedAt: this.checkedAt }), ...(extra.checking ? { checking: true } : {}), ...(extra.error === undefined ? {} : { error: extra.error }) };
+    const notes = this.notes.get(version);
+    return { phase: 'ready', version, ...(notes && notes.length > 0 ? { notes } : {}), ...(skipped ? { skipped } : {}), ...(this.checkedAt === undefined ? {} : { checkedAt: this.checkedAt }), ...(extra.checking ? { checking: true } : {}), ...(extra.error === undefined ? {} : { error: extra.error }) };
   }
 
   async install(): Promise<void> {
@@ -219,6 +223,7 @@ export class UpdaterController {
     });
     u.on('update-available', (info) => {
       const version = versionOf(info);
+      this.rememberNotes(version, info);
       const ready = this.readyVersion;
       if (ready !== undefined && !isNewerVersion(version, ready)) {
         // The feed's newest is the one already downloaded (electron-updater re-announces it): nothing changes.
@@ -230,7 +235,7 @@ export class UpdaterController {
       if (ready !== undefined) this.d.log('info', `update ${version} appeared while ${ready} was ready: dropping ${ready}, downloading ${version}`);
       this.readyVersion = undefined;
       this.incoming = { version, ...(ready === undefined ? {} : { replaces: ready }) };
-      this.set({ phase: 'available', ...this.incoming });
+      this.set({ phase: 'available', ...this.incoming, ...this.notesFor(version) });
       // A menu check hears "downloading" now and "ready" when it lands; it is not answered twice.
       if (this.manual) { const m = this.manual; this.manual = false; if (m === 'dialog') this.d.notify?.({ kind: 'downloading', version }); }
     });
@@ -243,11 +248,12 @@ export class UpdaterController {
     });
     u.on('download-progress', (p) => {
       if (this.readyVersion !== undefined) return; // re-verifying the update that is already here
-      this.set({ phase: 'downloading', version: this.incoming?.version ?? '', percent: Math.round(percentOf(p)), ...(this.incoming?.replaces === undefined ? {} : { replaces: this.incoming.replaces }) });
+      this.set({ phase: 'downloading', version: this.incoming?.version ?? '', percent: Math.round(percentOf(p)), ...(this.incoming?.replaces === undefined ? {} : { replaces: this.incoming.replaces }), ...this.notesFor(this.incoming?.version ?? '') });
     });
     u.on('update-downloaded', (info) => {
       this.retries = 0;
       const version = versionOf(info);
+      this.rememberNotes(version, info);
       this.readyVersion = version;
       this.incoming = undefined;
       this.checkedAt = this.now();
@@ -259,6 +265,16 @@ export class UpdaterController {
       this.announceReady(version, manual === 'dialog');
     });
     u.on('error', (err) => this.onError(err));
+  }
+
+  private rememberNotes(version: string, info: unknown): void {
+    const notes = parseHeadlines(typeof info === 'object' && info !== null ? (info as { releaseNotes?: unknown }).releaseNotes : undefined);
+    if (notes.length > 0) this.notes.set(version, notes);
+  }
+
+  private notesFor(version: string): { notes?: string[] } {
+    const notes = this.notes.get(version);
+    return notes && notes.length > 0 ? { notes } : {};
   }
 
   private now(): number { return (this.d.now ?? Date.now)(); }

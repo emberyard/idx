@@ -61,6 +61,20 @@ describe('UpdaterController', () => {
     expect(statuses).toEqual([{ phase: 'checking' }, { phase: 'available', version: '0.2.0' }, { phase: 'downloading', version: '0.2.0', percent: 42 }, { phase: 'ready', version: '0.2.0', checkedAt: 1000 }]);
   });
 
+  it('IDX-331: the headlines in the feed\'s release notes travel with available, downloading and ready; HTML notes give none', () => {
+    const { c, u, statuses } = setup();
+    c.start();
+    const notes = "## What's new in IDX 0.2.0\n\n**First headline.**\n\n**Second headline.**\n\n**Third is not shown.**\n\n### New\n- a\n";
+    u.emit('update-available', { version: '0.2.0', releaseNotes: notes });
+    u.emit('download-progress', { percent: 10 });
+    u.emit('update-downloaded', { version: '0.2.0', releaseNotes: notes });
+    expect(statuses.map((s) => ('notes' in s ? s.notes : undefined))).toEqual([['First headline.', 'Second headline.'], ['First headline.', 'Second headline.'], ['First headline.', 'Second headline.']]);
+    const html = setup();
+    html.c.start();
+    html.u.emit('update-available', { version: '0.3.0', releaseNotes: '<p>from the feed</p>' });
+    expect(html.statuses.at(-1)).toEqual({ phase: 'available', version: '0.3.0' });
+  });
+
   it('install: prepares for quit then quitAndInstall(true, true) after the delay', async () => {
     const { c, u, order, statuses } = setup();
     c.start();
