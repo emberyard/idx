@@ -1,4 +1,4 @@
-import { ACCOUNTS, ACCOUNT_KIND_INFO, CAPABILITY_COPY, type AccountKindId } from '#config';
+import { ACCOUNTS, ACCOUNT_KIND_INFO, CAPABILITY_COPY, CAPABILITY_IDS, CAPABILITY_LABELS, type AccountKindId } from '#config';
 import type { AccountDetails, AccountInfo, AccountStatus, AccountUsage, Profile } from '../host/rpc';
 import { relativeAge } from '../lib/format';
 import { accountKind } from './parts';
@@ -56,9 +56,17 @@ export function infoRows(a: {
     row('folder', folder ? `${folder}\n${ACCOUNTS.folder.copy.note}` : agent === 'antigravity' ? 'Shared with your Antigravity setup' : 'Your own setup, in its usual place'),
     ...(account.sharingMode ? [row('shares', ACCOUNTS.share.copy.modes[account.sharingMode])] : []),
     row('usedBy', info ? I.usedByLine(info.usedBy.projects, info.usedBy.chats, info.usedBy.lastUsedAt !== undefined ? relativeAge(now - info.usedBy.lastUsedAt) : undefined) : undefined),
+    row('canDo', canDoText(account)),
     row('compliance', I.compliance[agent]),
   ];
   return rows;
+}
+
+/** "Can: Phone access, Web search. Cannot: Fast mode." from the capability table; the plain facts an API-key or cloud account differs by. */
+export function canDoText(account: Pick<Profile, 'kind' | 'provider'>): string {
+  const cells = capabilitiesOf(account).capabilities;
+  const pick = (states: readonly string[]) => CAPABILITY_IDS.filter((id) => states.includes(cells[id].state)).map((id) => CAPABILITY_LABELS[id].label).join(', ');
+  return I.canDoLine(pick(['yes']), pick(['no']), pick(['unknown', 'needs-check']));
 }
 
 export interface GlanceEntry {

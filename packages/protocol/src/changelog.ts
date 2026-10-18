@@ -26,8 +26,10 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     // NEXT, not yet released: add lines here as changes merge. The release step sets the date and, if needed, the headlines.
     version: '0.1.28', date: '2026-10-19',
-    headlines: ['Small fixes and tidy-ups.'],
+    headlines: ['Adding an account starts with six plain choices that say what each costs and where you sign in.'],
     new: [
+      'Add account: pick from six kinds (Claude subscription, Claude API key, Gemini API key, Gemini Google sign-in, Cloud or enterprise, Antigravity), with a comparison of what each can do and which sign-in opens your browser.',
+      'An account\'s information now lists what it can do and what it cannot.',
       'Long code blocks in an answer fold to the first lines with Show all N lines. Copy still copies everything; Detail level Everything opens them.',
     ],
     fixed: [

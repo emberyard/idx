@@ -1,4 +1,4 @@
-import { ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
+import { ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
 import { ChevronDown, Pencil, Plus } from 'lucide-react';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { AccountConfig, AccountDiagnosis, AccountStatus, Profile } from '../host/rpc';
@@ -14,6 +14,7 @@ import { autoLabel, rememberStatus, useAccountMeta, useAccountMetaFeed } from '.
 import { SignInPanel } from '../accounts/SignInPanel';
 import { AccountInfoPanel } from '../accounts/AccountInfoPanel';
 import { glanceEntries, glanceText } from '../accounts/info';
+import { WizardChoices, WizardNotes, kindOptionLabel, kindsOf } from '../accounts/AddAccountWizard';
 import { ExistingFolder } from '../accounts/ExistingFolder';
 import { ShareSetup } from '../accounts/ShareSetup';
 import { CapabilityFold, UsageArea } from '../accounts/capabilities';
@@ -245,7 +246,6 @@ function AddAccount({ onAdded, existing }: { onAdded(p: Profile): void; existing
   const [source, setSource] = useState<'new' | 'existing'>('new');
   const [folderOk, setFolderOk] = useState(false);
   const first = useRef<HTMLInputElement>(null);
-  const addable = ACCOUNT_KINDS.filter((k) => ACCOUNT_KIND_INFO[k].addable);
   const info = ACCOUNT_KIND_INFO[kind];
   const secrets = useSecretsStatus();
   // Fail closed (ticket 34 rule): with no usable secret store a key cannot be saved.
@@ -281,17 +281,14 @@ function AddAccount({ onAdded, existing }: { onAdded(p: Profile): void; existing
       <Button size="sm" variant="outline" onClick={() => setOpen(true)}><Plus />Add account</Button>
       <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) reset(); }} title="Add an account" initialFocusRef={first}>
         <form aria-label="Add an account" onSubmit={(e) => void submit(e)} className="flex flex-col gap-3 p-4">
-          <DropdownMenu label="Account type" align="start"
-            entries={addable.map((k) => ({
-              kind: 'item', id: k, label: ACCOUNT_KIND_INFO[k].label, checked: k === kind,
-              description: `${ACCOUNT_KIND_INFO[k].description}${ACCOUNT_KIND_INFO[k].metered ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}`,
-              onSelect: () => { setKind(k); setValues({}); setSource('new'); setFolderOk(false); },
-            }))}
-            trigger={(p) => (
-              <Button {...p} type="button" variant="outline" size="sm" aria-label={`Account type: ${info.label}`} className="justify-between">
-                <span className="flex items-center gap-2"><AccountIcon account={{ kind, provider: info.provider }} />{info.label}</span><ChevronDown />
-              </Button>
-            )} />
+          <p className="text-xs text-foreground">{ACCOUNT_WIZARD.copy.chooseHeading}</p>
+          <WizardChoices kind={kind} onPick={(c) => { setKind(c.kinds[0]!); setValues({}); setSource('new'); setFolderOk(false); }} />
+          {kindsOf(kind).length > 0 ? (
+            <Segmented<AccountKindId> label={ACCOUNT_WIZARD.copy.whichOne} value={kind} options={kindsOf(kind).map((k) => ({ value: k, label: kindOptionLabel(k) }))}
+              onValueChange={(k) => { setKind(k); setValues({}); setSource('new'); setFolderOk(false); }} />
+          ) : null}
+          <WizardNotes kind={kind} />
+          <p className="pt-1 text-xs text-foreground">{ACCOUNT_WIZARD.copy.detailsHeading}</p>
           <p className="text-xs text-muted-foreground"><InlineCode text={info.description} /></p>
           {kind === 'claude-custom' && values.endpointMode === 'local'
             ? <p className="flex items-center gap-2 text-xs text-muted-foreground"><LocalBadge />{CUSTOM.copy.localNote}</p>
