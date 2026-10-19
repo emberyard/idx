@@ -23,7 +23,8 @@ function pulses(status: SessionStatus): number {
       messages: { s1: turns }, messagesLoad: { s1: { status: 'ready', error: null } },
     },
   });
-  const n = container.querySelectorAll('.animate-pulse-status').length;
+  // ticket 347: the live status line's own dot is the connection heartbeat, not a turn's pulse.
+  const n = [...container.querySelectorAll('.animate-pulse-status')].filter((e) => !e.closest('[data-testid="live-status"]')).length;
   unmount();
   return n;
 }

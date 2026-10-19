@@ -1,0 +1,128 @@
+import { act, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LIVE_STATUS } from '#config';
+import type { Activity, Message, SessionStatus } from '../host/rpc';
+import { noteSignals } from '../store/liveSignal';
+import { makeMessage, makeSession, textPart } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { LiveStatusLine } from './LiveStatusLine';
+import { liveStatus, liveStatusText, quietLevel, type LiveStatusInput } from './liveStatus';
+import { buildTimeline, type TaskPart } from './timeline';
+
+const T = 1_000_000;
+const task = (o: Partial<TaskPart> = {}): TaskPart => ({ type: 'task', taskId: 't1', taskType: 'local_bash', description: 'npm run dev', status: 'running', background: true, startedAt: T, ...o });
+const prompt = makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('go')], ts: T });
+const use = (id: string, name: string, input: unknown, ts: number, mid = id): Message => makeMessage({ id: `a-${mid}`, sessionId: 's1', role: 'assistant', parts: [{ type: 'tool_use', id, name, input }], ts });
+const result = (id: string, ts: number): Message => makeMessage({ id: `r-${id}`, sessionId: 's1', role: 'user', parts: [{ type: 'tool_result', id, output: 'ok', isError: false }], ts });
+
+function input(messages: Message[], o: Partial<LiveStatusInput> = {}): LiveStatusInput {
+  const status = o.status ?? 'working';
+  return { status, connection: 'open', items: buildTimeline(messages, status === 'working'), messages, activity: undefined as Activity | undefined, pending: 0, sending: 0, lastSignalAt: undefined, now: T + 42_000, ...o };
+}
+
+describe('ticket 347 liveStatus: what the chat is doing now', () => {
+  it('sent, before any word from the model', () => {
+    const s = liveStatus(input([prompt]))!;
+    expect(s.kind).toBe('sent');
+    expect(liveStatusText(s, 'normal', T + 5000)).toBe('Sent · waiting for the model · 5s');
+  });
+  it('a send still in flight is sent even though the chat is idle', () => {
+    expect(liveStatus(input([prompt], { status: 'idle', sending: 1 }))?.kind).toBe('sent');
+  });
+  it('a running tool is named with its time; Summary drops the arguments', () => {
+    const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
+    const s = liveStatus(input(msgs))!;
+    expect(s.kind).toBe('tool');
+    expect(liveStatusText(s, 'normal', T + 43_000)).toBe('Working · Bash npm test · 42s');
+    expect(liveStatusText(s, 'summary', T + 43_000)).toBe('Working · Bash · 42s');
+  });
+  it('the newest running tool is the step; a finished one is not', () => {
+    const msgs = [prompt, use('b1', 'Bash', { command: 'a' }, T + 1000), result('b1', T + 2000), use('r1', 'Read', { file_path: '/x/y.ts' }, T + 3000)];
+    expect(liveStatus(input(msgs))?.step).toMatch(/^Read/);
+  });
+  it('parallel sub-agents: Waiting for N agents, counted from the ones that run', () => {
+    const msgs = [prompt,
+      makeMessage({ id: 'a-1', sessionId: 's1', role: 'assistant', ts: T + 1000, parts: [
+        { type: 'tool_use', id: 'ag1', name: 'Agent', input: { description: 'one', subagent_type: 'Explore' } },
+        { type: 'tool_use', id: 'ag2', name: 'Agent', input: { description: 'two', subagent_type: 'Explore' } },
+        { type: 'tool_use', id: 'ag3', name: 'Agent', input: { description: 'three', subagent_type: 'Explore' } }] }),
+      result('ag3', T + 5000)];
+    const s = liveStatus(input(msgs))!;
+    expect(s.kind).toBe('agents');
+    expect(s.label).toBe(LIVE_STATUS.copy.agents(2));
+    expect(s.since).toBe(T + 1000);
+  });
+  it('thinking, writing, retrying, compacting, waiting for you, reconnecting', () => {
+    const think = makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [{ type: 'thinking', text: 'hmm' }], ts: T + 1000 });
+    expect(liveStatus(input([prompt, think]))?.kind).toBe('thinking');
+    const write = makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [textPart('Here is')], ts: T + 1000 });
+    expect(liveStatus(input([prompt, write]))?.kind).toBe('writing');
+    expect(liveStatus(input([prompt], { activity: { kind: 'retry', attempt: 2, maxRetries: 10, error: 'rate_limit' } as Activity }))?.label).toBe('Retrying… (2/10)');
+    expect(liveStatus(input([prompt], { activity: { kind: 'compacting' } as Activity }))?.kind).toBe('compacting');
+    const wait = liveStatus(input([prompt], { status: 'needs_you' }))!;
+    expect(wait.kind).toBe('waiting-you');
+    expect(wait.stoppable).toBe(false);
+    expect(liveStatus(input([prompt], { connection: 'closed' }))?.kind).toBe('reconnecting');
+  });
+  it('queued messages are said quietly beside the step', () => {
+    const queued = makeMessage({ id: 'u2', sessionId: 's1', role: 'user', parts: [textPart('also')], ts: T + 2000, queued: true });
+    const s = liveStatus(input([prompt, use('b1', 'Bash', { command: 'x' }, T + 1000), queued]))!;
+    expect(s.extra).toEqual([LIVE_STATUS.copy.queued(1)]);
+  });
+  it('after the turn: only a running background task keeps a line (and it is not stoppable as a turn)', () => {
+    const msgs = [prompt, makeMessage({ id: 'task:t1', sessionId: 's1', role: 'system', parts: [task()], ts: T + 1 })];
+    const s = liveStatus(input(msgs, { status: 'idle' }))!;
+    expect(s.kind).toBe('background');
+    expect(s.label).toBe(LIVE_STATUS.copy.background(1));
+    expect(s.stoppable).toBe(false);
+    const done = [prompt, makeMessage({ id: 'task:t1', sessionId: 's1', role: 'system', parts: [task({ status: 'completed' })], ts: T + 1 })];
+    expect(liveStatus(input(done, { status: 'idle' }))).toBeNull();
+  });
+  it('NEVER LIES: idle, done and error chips with nothing running have no status, whatever the thread holds', () => {
+    const busyThread = [prompt, use('b1', 'Bash', { command: 'x' }, T + 1000)]; // a dangling tool_use in an old, ended turn
+    for (const status of ['idle', 'done', 'error'] as SessionStatus[]) {
+      expect(liveStatus(input(busyThread, { status }))).toBeNull();
+      expect(liveStatus(input([prompt], { status }))).toBeNull();
+    }
+  });
+  it('quiet scale: nothing, last output age, then the plain no-output hint', () => {
+    const base = liveStatus(input([prompt, use('b1', 'Bash', { command: 'x' }, T + 1000)], { lastSignalAt: T + 42_000 - 3000 }))!;
+    expect(quietLevel(base)).toBe('none');
+    expect(quietLevel({ ...base, quietMs: LIVE_STATUS.signalAfterMs })).toBe('age');
+    expect(quietLevel({ ...base, quietMs: LIVE_STATUS.quietHintMs })).toBe('quiet');
+    expect(quietLevel({ ...base, stoppable: false, quietMs: LIVE_STATUS.quietHintMs })).toBe('none');
+  });
+});
+
+describe('ticket 347 LiveStatusLine in the thread', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] }); vi.setSystemTime(T + 10_000); });
+  afterEach(() => vi.useRealTimers());
+  const state = (status: SessionStatus, messages: Message[]) => ({ activeProjectId: 'p1', connection: 'open' as const, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status }) }, messages: { s1: messages } });
+
+  it('shows the step with a clock that ticks, then the no-output hint with Stop; goes away when the chat goes idle', () => {
+    const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
+    noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 9000);
+    const { store, client } = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: state('working', msgs) });
+    const line = () => screen.getByTestId('live-status');
+    expect(line().textContent).toContain('Working · Bash npm test · 9s');
+    act(() => { vi.advanceTimersByTime(5000); });
+    expect(line().textContent).toContain('14s');
+    expect(screen.queryByRole('button', { name: LIVE_STATUS.copy.stop })).toBeNull();
+    act(() => { vi.advanceTimersByTime(100_000); });
+    expect(line().textContent).toMatch(/No output for 1m \d+s, still working/);
+    expect(line()).toHaveAttribute('data-quiet', 'quiet');
+    act(() => { screen.getByRole('button', { name: LIVE_STATUS.copy.stop }).click(); });
+    expect(client.calls.some((c) => c.method === 'session.interrupt')).toBe(true);
+    act(() => { store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, status: 'idle' } } })); });
+    expect(screen.queryByTestId('live-status')).toBeNull();
+  });
+  it('the words a screen reader hears leave the clock out, so they change with the step, not every second', () => {
+    const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
+    renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: state('working', msgs) });
+    const spoken = screen.getByRole('status');
+    const first = spoken.textContent;
+    act(() => { vi.advanceTimersByTime(3000); });
+    expect(screen.getByRole('status').textContent).toBe(first);
+    expect(first).toBe('Working · Bash npm test');
+  });
+});

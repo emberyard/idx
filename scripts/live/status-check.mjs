@@ -1,0 +1,150 @@
+#!/usr/bin/env node
+// Live status line check (ticket 347): live, hidden scratch IDX Dev, REAL Claude driver on scripts/live/fake-claude-sendnow.mjs, CDP/RPC only.
+//
+//   pnpm build && pnpm live:status [outDir]
+//
+// The main thread must never feel stuck, and its status must never lie. The fake CLI runs a slow tool, three parallel sub-agents, a
+// background shell that outlives the turn and a tool that stays silent for 100 s. Every 400 ms the window's status line (the host's own
+// status beside it) is sampled:
+//   1. a slow tool: the line names it ("Working · Bash …") with a clock that moves; the line is there exactly while the host says
+//      working (idle: no line; the only tolerated difference is the one sample either side of a change);
+//   2. parallel sub-agents: three chips appear in start order within seconds, each with its own progress line; the line says Waiting for
+//      3 agents, then 2, then 1, and goes when the turn ends;
+//   3. a background task after the turn: the chat is idle, the line says 1 background task is running, and it goes when the task ends;
+//   4. a message queued during a turn is named on the line;
+//   5. a tool silent for 100 s: after 15 s "last output Ns ago", after 90 s "No output for 1m …, still working" with Stop beside it; Stop
+//      stops the turn and the line goes.
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+
+const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-status-'));
+mkdirSync(OUT, { recursive: true });
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-status-scratch-')));
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9541 + PORT_OFFSET, inspector: 9542 + PORT_OFFSET, renderer: 9543 + PORT_OFFSET };
+const { list, check } = results();
+const BIN = join(DIR, 'bin');
+mkdirSync(BIN, { recursive: true });
+mkdirSync(join(DIR, 'home'), { recursive: true });
+writeFileSync(join(BIN, 'claude'), `#!${process.execPath}\n${readFileSync(join(ROOT, 'scripts/live/fake-claude-sendnow.mjs'), 'utf8').replace(/^#!.*\n/, '')}`);
+chmodSync(join(BIN, 'claude'), 0o755);
+const CLAUDE_LOG = join(DIR, 'fake-claude.jsonl');
+writeFileSync(CLAUDE_LOG, '');
+const ENV = { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_CLAUDE_LOG: CLAUDE_LOG, FAKE_TOOL_MS: '8000', FAKE_BG_MS: '9000', PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` };
+
+let run; let host;
+try {
+  run = await launch(DIR, PORTS, ENV);
+  host = await hostRpc(DIR);
+  await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  const M = await rendererFor(PORTS, first.id);
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
+  const path = join(DIR, 'projects', 'p');
+  mkdirSync(path, { recursive: true });
+  const project = await host.call('project.create', { path });
+  const chat = () => host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
+  const send = (s, text, delivery) => host.call('session.send', { id: s.id, input: { text, ...(delivery ? { delivery } : {}) } });
+  const hostStatus = async (s) => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === s.id)?.status;
+  const openChat = async (id) => {
+    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
+    await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
+    await M.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
+    await sleep(900);
+  };
+  const line = () => M.eval(`(() => { const l = document.querySelector('[data-testid=live-status]'); return l ? { text: l.querySelector('[data-live-text]')?.textContent ?? '', all: l.innerText, quiet: l.getAttribute('data-quiet'), kind: l.getAttribute('data-kind'), stop: !!([...l.querySelectorAll('button')].find((b) => /Stop/.test(b.innerText))), spoken: l.querySelector('[role=status]')?.textContent ?? '' } : null; })()`);
+  const chips = () => M.eval(`[...document.querySelectorAll('[data-subagent]')].map((c) => ({ text: c.innerText.replace(/\\s+/g, ' '), live: c.querySelector('[data-testid=subagent-live]')?.textContent ?? null }))`);
+  /** Samples the window and the host together until `done()` or the time is up. */
+  async function watch(s, done, ms, extra) {
+    const samples = [];
+    const t0 = Date.now();
+    while (Date.now() - t0 < ms) {
+      const [l, st] = await Promise.all([line(), hostStatus(s)]);
+      samples.push({ t: Date.now() - t0, line: l, status: st, ...(extra ? { extra: await extra() } : {}) });
+      if (await done(samples.at(-1))) break;
+      await sleep(400);
+    }
+    return samples;
+  }
+  /** A line shown while the host says idle (or none while it says working) for more than one sample in a row is a lie. */
+  const wrong = (y) => (y.line?.kind === 'background' ? false : (['working', 'needs_you'].includes(y.status)) !== (y.line !== null));
+  const lies = (samples) => samples.filter((x, i) => wrong(x) && samples[i + 1] && wrong(samples[i + 1]));
+
+  // ---------- 1. a slow tool ----------
+  const a = await chat();
+  await openChat(a.id);
+  await send(a, '!long slow step');
+  const s1 = await watch(a, async (x) => x.status !== 'working' && x.t > 3000, 30000);
+  const tool = s1.filter((x) => x.line?.kind === 'tool');
+  check('1 slow tool: the line names the step ("Working · Bash …")', tool.length > 3 && /^Working · Bash/.test(tool[2].line.text), tool[2]?.line);
+  const clocks = tool.map((x) => /(\d+)s$/.exec(x.line.text)?.[1]).filter(Boolean).map(Number);
+  check('1 slow tool: the clock moves (seconds go up while the tool runs)', clocks.length > 3 && clocks.at(-1) > clocks[0], clocks);
+  const sent = s1.find((x) => x.line?.kind === 'sent' || x.line?.kind === 'tool');
+  check('1 slow tool: a line is on screen from the first samples after Send (never a blank wait)', !!sent && sent.t < 2500, sent?.t);
+  await until('settled', async () => (await hostStatus(a)) !== 'working', 20000);
+  await sleep(800);
+  check('1 the line is gone when the chat is idle, and was never shown while idle', (await line()) === null && lies(s1).length === 0, lies(s1).slice(0, 2));
+  await M.shot(join(OUT, 'slow-tool.png'));
+
+  // ---------- 4 (while a turn runs): a queued message ----------
+  const q = await chat();
+  await openChat(q.id);
+  await send(q, '!long queue me');
+  await until('working', async () => (await hostStatus(q)) === 'working', 10000);
+  await send(q, 'also add tests', 'queue');
+  const sq = await watch(q, (x) => /queued/.test(x.line?.text ?? ''), 8000);
+  check('4 a queued message is named on the line ("1 message queued")', /1 message queued/.test(sq.at(-1)?.line?.text ?? ''), sq.at(-1)?.line);
+  await until('settled', async () => (await hostStatus(q)) !== 'working', 30000);
+
+  // ---------- 2. parallel sub-agents ----------
+  const g = await chat();
+  await openChat(g.id);
+  await send(g, '!agents go');
+  const s2 = await watch(g, async (x) => x.status !== 'working' && x.t > 4000, 40000, chips);
+  const firstChips = s2.find((x) => x.extra?.length === 3);
+  check('2 three sub-agent chips show within seconds of starting, in start order', !!firstChips && firstChips.t < 4000 && ['one', 'two', 'three'].every((n, i) => new RegExp(`Agent ${n}`).test(firstChips.extra[i].text)), firstChips?.extra);
+  check('2 each running chip carries its own progress line', s2.some((x) => x.extra?.length === 3 && x.extra.every((c, i) => c.live === `Checking part ${['one', 'two', 'three'][i]}`)), s2.find((x) => x.extra?.length === 3 && x.extra[0].live)?.extra);
+  const words = [...new Set(s2.filter((x) => x.line?.kind === 'agents').map((x) => x.line.text.split(' · ')[0]))];
+  check('2 the line counts down: Waiting for 3 agents, 2 agents, 1 agent', words.join('|').includes('Waiting for 3 agents') && words.join('|').includes('Waiting for 2 agents') && words.join('|').includes('Waiting for 1 agent'), words);
+  await until('settled', async () => (await hostStatus(g)) !== 'working', 20000);
+  await sleep(800);
+  check('2 the line is gone when the turn ends, and never showed while idle', (await line()) === null && lies(s2).length === 0, lies(s2).slice(0, 2));
+  await M.shot(join(OUT, 'parallel-agents.png'));
+
+  // ---------- 3. a background task after the turn ----------
+  const b = await chat();
+  await openChat(b.id);
+  await send(b, '!bg start');
+  const s3 = await watch(b, async (x) => x.status !== 'working' && x.line === null && x.t > 3000, 30000);
+  const bgSamples = s3.filter((x) => x.line?.kind === 'background');
+  check('3 after the turn the chat is idle and the line says a background task is running', bgSamples.length > 2 && ['idle', 'done'].includes(bgSamples.at(-1).status) && /1 background task is running/.test(bgSamples.at(-1).line.text), bgSamples.at(-1));
+  check('3 the line goes when the background task ends', (await line()) === null);
+
+  // ---------- 5. silent for 100 s ----------
+  const z = await chat();
+  await openChat(z.id);
+  await send(z, '!long:100000 silent');
+  const s5 = await watch(z, async (x) => x.line?.quiet === 'quiet', 120000);
+  const age = s5.find((x) => x.line?.quiet === 'age');
+  const quiet = s5.at(-1);
+  check('5 after ~15 s of silence the line says "last output Ns ago"', !!age && /last output \d+s ago/.test(age.line.all) && age.t > 12000 && age.t < 22000, age?.line);
+  check('5 after 90 s: "No output for 1m …, still working", with Stop beside it', quiet.line?.quiet === 'quiet' && /No output for 1m \d+s, still working/.test(quiet.line.all) && quiet.line.stop && quiet.t > 88000 && quiet.t < 100000, quiet.line);
+  check('5 the words a screen reader hears name the step, not the clock', /^Working · Bash/.test(quiet.line?.spoken ?? '') && !/\d+s/.test((quiet.line?.spoken ?? '').split('. ')[0]), quiet.line?.spoken);
+  await M.shot(join(OUT, 'no-output.png'));
+  await M.eval(`[...document.querySelectorAll('[data-testid=live-status] button')].find((b) => /Stop/.test(b.innerText))?.click()`);
+  await until('stopped', async () => (await hostStatus(z)) !== 'working', 15000);
+  await sleep(1000);
+  check('5 Stop stops the turn and the line goes', (await line()) === null);
+} catch (err) {
+  check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
+  if (run) log('app output tail:', run.output().slice(-1500));
+} finally {
+  host?.close();
+  if (run) await run.close();
+}
+writeFileSync(join(OUT, 'status-check.json'), JSON.stringify(list, null, 2));
+const passed = list.filter((r) => r.ok).length;
+log(`${passed}/${list.length} passed — results in ${OUT}`);
+process.exit(passed === list.length && list.length > 0 ? 0 : 1);

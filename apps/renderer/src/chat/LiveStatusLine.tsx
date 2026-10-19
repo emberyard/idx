@@ -1,0 +1,56 @@
+import { LIVE_STATUS, RENDERER } from '#config';
+import { Square } from 'lucide-react';
+import { useMemo } from 'react';
+import { formatDuration } from '../lib/format';
+import { useNow } from '../lib/useNow';
+import { useIdx } from '../store/context';
+import { lastSignal } from '../store/liveSignal';
+import { useSessionActions } from '../store/sessionActions';
+import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
+import { Button, StatusGlyph } from '../ui';
+import { useDetailLevelInForce } from './detailLevel';
+import { liveStatus, liveStatusText, quietLevel, type LiveStatus, type LiveStatusInput } from './liveStatus';
+import type { TimelineItem } from './timeline';
+
+/**
+ * ticket 347: the one live status line at the bottom of the thread. Present exactly while the chat's own state says something is going
+ * on (see `liveStatus`), gone the moment it is not. The clock and the "last output" age tick once a second; the words a screen reader
+ * hears change only when the step does (a polite status, never the clock). Detail level Summary drops the step's arguments; the dot
+ * pulses only while the agent has said something lately (steady when it has been quiet, and always steady with reduced motion).
+ */
+function Line({ sessionId, input }: { sessionId: string; input: LiveStatusInput }) {
+  const now = useNow(RENDERER.clockTickMs);
+  const level = useDetailLevelInForce();
+  const sa = useSessionActions();
+  const s: LiveStatus | null = liveStatus({ ...input, now, lastSignalAt: lastSignal(sessionId) });
+  if (!s) return null;
+  const quiet = quietLevel(s);
+  const text = liveStatusText(s, level, now);
+  const spoken = liveStatusText(s, level, now, false);
+  return (
+    <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className="flex min-h-control-sm min-w-0 items-center gap-2 text-xs text-muted-foreground">
+      <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'background' || s.kind === 'reconnecting' ? 'idle' : 'working'} label={s.label} title={s.label} />
+      <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums text-foreground/90" title={text}>{text}</span>
+      {quiet === 'age' && s.quietMs !== null ? <span aria-hidden data-live-age className="shrink-0 tabular-nums">{`· ${LIVE_STATUS.copy.lastOutput(formatDuration(s.quietMs))}`}</span> : null}
+      {quiet === 'quiet' && s.quietMs !== null ? <span aria-hidden data-live-quiet className="shrink-0 tabular-nums text-foreground">{`· ${LIVE_STATUS.copy.quiet(formatDuration(s.quietMs))}`}</span> : null}
+      <span role="status" aria-live="polite" className="sr-only">{quiet === 'quiet' && s.quietMs !== null ? `${spoken}. ${LIVE_STATUS.copy.quiet(formatDuration(s.quietMs))}` : spoken}</span>
+      {s.stoppable && quiet !== 'none' ? (
+        <Button size="xs" variant="ghost-muted" className="ml-auto shrink-0" title={LIVE_STATUS.copy.stopTitle} onClick={() => void sa.stopTurn(sessionId, 'send')}><Square />{LIVE_STATUS.copy.stop}</Button>
+      ) : null}
+    </div>
+  );
+}
+
+export function LiveStatusLine({ sessionId, items }: { sessionId: string; items: readonly TimelineItem[] }) {
+  const status = useIdx((s) => s.sessions[sessionId]?.status ?? 'idle');
+  const connection = useIdx((s) => s.connection);
+  const activity = useIdx((s) => s.activity[sessionId]);
+  const pending = useIdx((s) => (s.permissions[sessionId] ?? EMPTY_PERMISSIONS).length);
+  const sending = useIdx((s) => s.sending[sessionId] ?? 0);
+  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
+  const now = Date.now();
+  const input = useMemo<LiveStatusInput>(() => ({ status, connection, items, messages, activity, pending, sending, lastSignalAt: lastSignal(sessionId), now }), [status, connection, items, messages, activity, pending, sending, sessionId, now]);
+  // Present or not is decided here, from the chat's state; the ticking child only keeps the clock.
+  if (!liveStatus(input)) return null;
+  return <Line sessionId={sessionId} input={input} />;
+}
