@@ -28,7 +28,7 @@ export function caretRows(el: HTMLTextAreaElement): { first: boolean; last: bool
     const line = Number.parseFloat(cs.lineHeight) || marker.offsetHeight || 1;
     const padTop = Number.parseFloat(cs.paddingTop) || 0;
     const padBottom = Number.parseFloat(cs.paddingBottom) || 0;
-    const row = Math.floor((marker.offsetTop - padTop) / line + 0.25);
+    const row = Math.floor((marker.offsetTop - padTop + marker.offsetHeight / 2) / line); // the span's middle decides its row
     const rows = Math.max(1, Math.round((mirror.scrollHeight - padTop - padBottom) / line));
     return { first: row <= 0, last: row >= rows - 1 };
   } finally {
