@@ -1,4 +1,4 @@
-import { CHAT_SYNC, CLAUDE_CLI, COMPOSER, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, RENDERER, REWIND, SENDING, shortcutInfo } from '#config';
+import { CHAT_SYNC, CLAUDE_CLI, COMPOSER, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, geminiPermissionModes, permissionModeInfo, shortcutInfo } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { PlanUsageChip } from '../accounts/PlanUsageChip';
 import { useChatLimit } from '../accounts/limit';
@@ -29,6 +29,8 @@ import { AttachmentStrip } from './AttachmentStrip';
 import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
 import { ModelPicker, ModePicker, ProfilePicker } from './Pickers';
+import { useChatAgent } from './models';
+import { nextMode } from './modeCycle';
 import { EffortPicker } from './ChatOptionsPickers';
 import { ChecklistChip, ContextMeter, RunningTray } from '../chat/ChatStatus';
 import { usePrefs } from '../theme/prefs';
@@ -105,7 +107,14 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     client.call('prompt.history', { projectId, limit: RENDERER.historyLimit }).then((r) => { if (live) setProjectPrompts(r ?? []); }, () => undefined);
     return () => { live = false; };
   }, [client, projectId, sessionId]);
-  const prompts = useMemo(() => mergeHistory(projectPrompts, promptHistory(messages, RENDERER.historyLimit), RENDERER.historyLimit), [projectPrompts, messages]);
+  /** Ticket 351: text cleared with Esc Esc or Ctrl+C (oldest first). The CLI saves it to history so Up brings it back. */
+  const [cleared, setCleared] = useState<readonly string[]>([]);
+  const prompts = useMemo(() => mergeHistory(projectPrompts, [...promptHistory(messages, RENDERER.historyLimit), ...cleared], RENDERER.historyLimit), [projectPrompts, messages, cleared]);
+  // Ticket 351: Shift+Tab cycles the permission mode (what the chip shows).
+  const mode = useIdx((s) => (sessionId ? s.sessions[sessionId]?.permissionMode : null) ?? s.draft.mode);
+  const agentModes = useIdx((s) => s.agentModes);
+  const { gemini: draftGemini } = useChatAgent();
+  const [modeNote, setModeNote] = useState('');
   const emptySandbox = useIdx((s) => (s.activeProjectId ? isQuickChat(s.projects[s.activeProjectId]) : true)) && messages.length === 0;
   const focusNonce = useIdx((s) => s.composerFocus);
   const startingChat = useIdx((s) => s.startingChat);
@@ -354,6 +363,28 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       if (e.key === 'Enter' && !activeOpt) setTrigger(null);
       if (e.key === 'Escape') { e.preventDefault(); setTrigger(null); return; }
     }
+    // Ticket 351: Shift+Tab cycles the permission mode, like the CLI. With no other mode to go to (Gemini) it keeps its normal job (focus back).
+    if (e.key === 'Tab' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.nativeEvent.isComposing) {
+      const allowed = draftGemini || geminiChat ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id);
+      const next = nextMode(mode, allowed);
+      if (next) {
+        e.preventDefault();
+        void actions.setMode(next);
+        setModeNote(`Mode: ${permissionModeInfo(next).label}`);
+        return;
+      }
+    }
+    // Ticket 351: Ctrl+C clears the typed text (↑ brings it back); on an empty box while a turn runs it asks to stop, like the CLI's interrupt.
+    if (e.key === 'c' && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.nativeEvent.isComposing && e.currentTarget.selectionStart === e.currentTarget.selectionEnd) {
+      if (text.trim().length > 0) {
+        e.preventDefault();
+        setCleared((c) => [...c, text]);
+        setText('');
+        setHist(HISTORY_IDLE);
+        return;
+      }
+      if (sessionId && working) { e.preventDefault(); requestStop(sessionId); return; }
+    }
     // ticket 199: Esc on the "waiting card" choice goes back to the card (the text stays in the box).
     if (e.key === 'Escape' && choice !== null && !e.nativeEvent.isComposing) { e.preventDefault(); pick('answer-first'); return; }
     // ticket 221: Esc on a running turn asks first (or stops at once for a just-started turn / the single-Esc setting); with the confirm already open it is "Keep going".
@@ -373,6 +404,19 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       if (twice && useOverlayStore.getState().count === 0 && (idxStore.getState().messages[sessionId] ?? []).some((m) => m.role === 'user')) {
         e.preventDefault();
         useRewind.getState().open(sessionId);
+        return;
+      }
+    }
+    // Ticket 351: Esc Esc with text in the box clears it and keeps it in history (↑ brings it back), like the CLI. Esc while a turn runs still asks to stop (above).
+    if (e.key === 'Escape' && !e.nativeEvent.isComposing && !working && !confirmOpen && text.length > 0 && useOverlayStore.getState().count === 0) {
+      const now = Date.now();
+      const twice = now - lastEsc.current <= REWIND.doubleEscMs;
+      lastEsc.current = twice ? 0 : now;
+      if (twice) {
+        e.preventDefault();
+        setCleared((c) => [...c, text]);
+        setText('');
+        setHist(HISTORY_IDLE);
         return;
       }
     }
@@ -440,6 +484,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       <UsageWarning profileId={accountId} sessionId={sessionId} />
       {confirmOpen && sessionId ? <StopConfirm sessionId={sessionId} queued={queuedCount} focusComposer={focusBox} /> : null}
       {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} onPick={pick} /> : null}
+      <span aria-live="polite" className="sr-only">{modeNote}</span>
       <form
         aria-label="Composer"
         onSubmit={onSubmit}
