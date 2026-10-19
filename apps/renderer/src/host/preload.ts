@@ -92,7 +92,8 @@ export interface IdxPreload {
   setReminder(r: { key: string; at: number; title: string; body: string; projectId?: string; sessionId?: string }): Promise<boolean>;
   cancelReminder(key: string): Promise<void>;
   revealInFinder(absPath: string): Promise<void>;
-  openInEditor(absPath: string, editor: EditorChoice): Promise<void>;
+  /** True when an editor (or the system default app) opened the file. */
+  openInEditor(absPath: string, editor: EditorChoice): Promise<boolean>;
   /** Installed editors (config EDITORS order). */
   listEditors(): Promise<EditorId[]>;
   /** Electron's Chromium + Node.js notices in the default app; false when this build has none. */
@@ -257,7 +258,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     setReminder: (r) => (b.reminders ? b.reminders.set(r).catch(() => false) : Promise.resolve(false)),
     cancelReminder: (key) => (b.reminders ? b.reminders.cancel(key).catch(() => {}) : Promise.resolve()),
     revealInFinder: (abs) => b.shell.revealInFinder(abs),
-    async openInEditor(abs, editor) { await b.shell.openInEditor(abs, editor); },
+    openInEditor: (abs, editor) => b.shell.openInEditor(abs, editor),
     listEditors: () => b.shell.listEditors(),
     openRuntimeLicences: () => b.shell.openRuntimeLicences(),
     resetSavedKeys: () => b.secrets.reset(),

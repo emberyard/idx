@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL } from '../config.js';
+import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL } from '../config.js';
 import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
 import {
   RunningProcesses, ReleaseResult,
@@ -283,6 +283,11 @@ export const methods = {
   'session.send': { params: z.object({ id: Id, input: UserInput }), result: z.object({ messageId: Id }) },
   /** IDX-357: run a command typed after `!` in the message box (this Mac, the project folder). Only ever called by the user's Enter in shell mode. */
   'session.runShell': { params: z.object({ id: Id, command: z.string().min(1).max(SHELL_MODE.commandMaxChars) }), result: z.object({ messageId: Id }) },
+  /** IDX-358: Ctrl+G: write the draft to a file in the app's data folder to edit it elsewhere. `id` names it for the calls below (never a path). */
+  'draft.editCreate': { params: z.object({ text: z.string().max(DRAFT_EDIT.maxChars) }), result: z.object({ id: z.string(), path: z.string(), mtimeMs: z.number() }) },
+  /** IDX-358: the file's text and when it was last saved; null once it is gone. */
+  'draft.editRead': { params: z.object({ id: z.string() }), result: z.object({ text: z.string(), mtimeMs: z.number() }).nullable() },
+  'draft.editDiscard': { params: z.object({ id: z.string() }), result: Ok },
   /** IDX-357: stop a running `!` command (its whole process group). */
   'session.stopShell': { params: z.object({ id: Id, messageId: Id }), result: Ok },
   'session.interrupt': { params: ById.extend({ redirect: z.boolean().optional() }), result: Ok },

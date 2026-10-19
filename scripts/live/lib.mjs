@@ -96,7 +96,7 @@ function serveRenderer(port = 0, firstRun = false, whatsNew = false) {
   // IDX-219: a fresh data dir is a first run, and the "Set up permissions" dialog (IDX-168) then sits over the window and eats
   // keystrokes. A live check is about something else, so the page starts with that offer already answered; only the permissions
   // check (firstRun) wants to see it. Seeded before the app runs, and only when the pref is still unset (a relaunch keeps its own).
-  const seed = `<script>try{var k='idx.prefs',p=JSON.parse(localStorage.getItem(k)||'{}');if(p.permissionsIntroSeen===undefined){p.permissionsIntroSeen=true;localStorage.setItem(k,JSON.stringify(p));}}catch(e){}</script>`;
+  const seed = `<script>try{var k='idx.prefs',p=JSON.parse(localStorage.getItem(k)||'{}');if(p.permissionsIntroSeen===undefined){p.permissionsIntroSeen=true;if(p.editor===undefined)p.editor='default';localStorage.setItem(k,JSON.stringify(p));}}catch(e){}</script>`;
   // IDX-334: after IDX-331 a launch that has told nothing shows the What's new toast over the window, which the layout audits read as a
   // translucent card over text. A live check is about something else, so the version is already marked as told; only the What's new
   // check (IDX_LIVE_WHATS_NEW=1) wants the card. Seeded only while unset, so a relaunch keeps its own.

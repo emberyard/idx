@@ -31,6 +31,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Shell mode: a ! first in the message box switches it to shell mode ("Shell \u00b7 runs on this Mac in <folder>"). Enter runs the command in the project folder with the same setup as the Terminal tab; the output streams into the chat as a "You ran" row with its exit code and time, a Stop button, Copy, and the full text in Details. Esc, or Backspace on an empty box, leaves it; Ctrl+C stops the running command. The agent reads the commands and their output with your next message. It never runs anything the agent suggested, and not while an approval is waiting. Settings \u25b8 General can turn it off.',
     ],
     improved: [
+      'Ctrl+S in the message box stashes your draft (text, shell mode and attachments) and clears the box; on an empty box it brings the newest stash back, like the Claude Code CLI. A quiet line above the box shows what is stashed, with Bring back and Drop.',
+      'Ctrl+G opens your draft in the editor chosen in Settings and takes the text back each time you save the file; Done ends it. Option+P opens the model list.',
       'Up and Ctrl+R in the message box also bring back the commands you ran with !, in shell mode.',
     ],
   },

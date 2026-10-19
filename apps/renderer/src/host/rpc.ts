@@ -140,6 +140,10 @@ export interface RpcMap {
     result: void;
   };
   'session.interrupt': { params: { sessionId: string; redirect?: boolean }; result: void };
+  /** ticket 358: Ctrl+G: the draft as a file in the app's data folder (named by `id`, never a path). */
+  'draft.editCreate': { params: { text: string }; result: { id: string; path: string; mtimeMs: number } };
+  'draft.editRead': { params: { id: string }; result: { text: string; mtimeMs: number } | null };
+  'draft.editDiscard': { params: { id: string }; result: void };
   /** ticket 357: run a command typed after `!` (this Mac, the project folder). Only the user's Enter in shell mode calls it. */
   'session.runShell': { params: { sessionId: string; command: string }; result: { messageId: string } };
   'session.stopShell': { params: { sessionId: string; messageId: string }; result: void };

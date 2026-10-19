@@ -1,4 +1,4 @@
-import { CHAT_SYNC, CLAUDE_CLI, COMPOSER, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, SHELL_MODE, geminiPermissionModes, permissionModeInfo, shortcutInfo } from '#config';
+import { CHAT_SYNC, CLAUDE_CLI, COMPOSER, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, DRAFT_EDIT, SHELL_MODE, geminiPermissionModes, permissionModeInfo, shortcutInfo } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { PlanUsageChip } from '../accounts/PlanUsageChip';
 import { useChatLimit } from '../accounts/limit';
@@ -49,6 +49,9 @@ import { applyCompletion, detectTrigger, isTerminalOnly, terminalCommand, type T
 import type { SlashCommand } from '../host/rpc';
 import { HISTORY_IDLE, type HistoryState, historyStep, keyIntent, mergeHistory, promptHistory } from './logic';
 import { ShellFirstUse } from './ShellFirstUse';
+import { EditingNote, StashNote } from './DraftNotes';
+import { stashPop, stashPush, useStashed } from './stash';
+import { useEditor } from '../lib/editor';
 import { decodeBox, encodeBox, loadShellSettings, saveShellSettings, useShellSettings } from './shellMode';
 
 // ticket 221: the button and ⌘. stop at once; Esc asks first.
@@ -308,10 +311,93 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   /** A prompt taken from the history or the search: one that starts with `!` comes back as a command, in shell mode. */
   const putBox = (raw: string) => { const b = shellOn ? decodeBox(raw) : { shell: false, text: raw }; setShell(b.shell); setText(b.text); return b.text; };
 
+  // ---- ticket 358: Ctrl+S stash, Ctrl+G edit in the editor ----
+  const stash = useStashed(key);
+  const editor = useEditor();
+  const [editing, setEditing] = useState<{ id: string; path: string; mtime: number } | null>(null);
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
+  const hasContent = text.trim() !== '' || att.items.length > 0;
+  const currentDraft = () => ({ text: encodeBox(shell, text), attachments: saveAttachments(att.items) });
+  /** Puts a stashed draft in the box (text, shell mode, attachments). */
+  const putDraft = (d: SavedDraft) => {
+    const b = shellOn ? decodeBox(d.text) : { shell: false, text: d.text };
+    setShell(b.shell); setText(b.text); setTrigger(null); setHist(HISTORY_IDLE);
+    resetAttachments(loadAttachments(d.attachments));
+    requestAnimationFrame(() => box.current?.setSelectionRange(b.text.length, b.text.length));
+  };
+  /** Ctrl+S: a draft goes aside and the box clears; on an empty box the newest stash comes back. */
+  const stashKey = () => {
+    if (hasContent) {
+      stashPush(key, currentDraft());
+      setText(''); setShell(false); setTrigger(null); setHist(HISTORY_IDLE); clearAttachments();
+      return;
+    }
+    const d = stashPop(key);
+    if (d) putDraft(d);
+  };
+  /** The note's Bring back: what is in the box is stashed in its place, never lost. */
+  const restoreStash = () => {
+    const d = stashPop(key);
+    if (!d) return;
+    if (hasContent) stashPush(key, currentDraft());
+    putDraft(d);
+    focusBox();
+  };
+  const endEdit = useCallback(async () => {
+    const cur = editingRef.current;
+    if (!cur) return;
+    editingRef.current = null;
+    setEditing(null);
+    await client.call('draft.editDiscard', { id: cur.id }).catch(() => undefined);
+  }, [client]);
+  /** Looks for a save: the file's text replaces the box. The first look only learns when the file was written. */
+  const readEdit = useCallback(async () => {
+    const cur = editingRef.current;
+    if (!cur) return;
+    const r = await client.call('draft.editRead', { id: cur.id }).catch(() => undefined);
+    if (r === undefined || editingRef.current?.id !== cur.id) return;
+    if (r === null) { void endEdit(); toast({ title: DRAFT_EDIT.copy.fileGone }); return; }
+    if (r.mtimeMs === cur.mtime) return;
+    const next = { ...cur, mtime: r.mtimeMs };
+    editingRef.current = next;
+    setEditing(next);
+    const body = r.text.replace(/\r?\n$/, '');
+    setText(body); setHist(HISTORY_IDLE); setTrigger(null);
+    requestAnimationFrame(() => box.current?.setSelectionRange(body.length, body.length));
+  }, [client, endEdit]);
+  const finishEdit = async () => { await readEdit(); await endEdit(); focusBox(); };
+  /** Ctrl+G: the draft in the editor chosen in Settings. Again while editing = bring that file to the front. */
+  const editDraft = async () => {
+    const cur = editingRef.current;
+    if (cur) { void preload().openInEditor(cur.path, editor.choice); return; }
+    try {
+      const f = await client.call('draft.editCreate', { text });
+      const next = { id: f.id, path: f.path, mtime: f.mtimeMs };
+      editingRef.current = next;
+      setEditing(next);
+      if (!(await preload().openInEditor(f.path, editor.choice))) {
+        void endEdit();
+        toast({ title: DRAFT_EDIT.copy.couldNotOpen, description: DRAFT_EDIT.copy.couldNotOpenDetail, tone: 'warning' });
+      }
+    } catch (e) {
+      toast({ title: DRAFT_EDIT.copy.couldNotOpen, description: e instanceof Error ? e.message : String(e), tone: 'error' });
+    }
+  };
+  useEffect(() => {
+    if (!editing) return;
+    const t = window.setInterval(() => { void readEdit(); }, DRAFT_EDIT.pollMs);
+    return () => window.clearInterval(t);
+  }, [editing?.id, readEdit]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Leaving the chat (or the window) ends the edit and removes its file.
+  useEffect(() => () => { const cur = editingRef.current; if (cur) void client.call('draft.editDiscard', { id: cur.id }).catch(() => undefined); }, [client]);
+  useEffect(() => { void endEdit(); }, [key, endEdit]);
+
   const lastEsc = useRef(0);
   const submit = async (mode: SendMode, confirmed = false) => {
     if (startingChat) return; // keep the text; Send comes back once the new chat is in front
     if (handedOff) return; // ticket 77: the terminal holds this chat (the text stays for after Return to chat)
+    if (editingRef.current) { await finishEdit(); return; } // ticket 358: Enter while the editor holds the draft takes its text back first; a second Enter sends
     if (shell) { await runShell(); return; } // ticket 357: Enter in shell mode runs the command; nothing is sent to the agent
     const body = text.trim();
     if (!body && att.items.length === 0) return;
@@ -428,6 +514,12 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       // Nothing to pick ("No matching …"): the menu closes and Enter does what it does without one (send).
       if (e.key === 'Enter' && !activeOpt) setTrigger(null);
       if (e.key === 'Escape') { e.preventDefault(); setTrigger(null); return; }
+    }
+    // Ticket 358: the CLI's Ctrl+S (stash / bring back), Ctrl+G (edit in the editor) and Option+P (switch model).
+    if (!search && !e.nativeEvent.isComposing && !e.metaKey && !e.shiftKey) {
+      if (e.ctrlKey && !e.altKey && e.key === 's') { e.preventDefault(); stashKey(); return; }
+      if (e.ctrlKey && !e.altKey && e.key === 'g') { e.preventDefault(); void editDraft(); return; }
+      if (e.altKey && !e.ctrlKey && e.code === 'KeyP') { e.preventDefault(); e.currentTarget.closest('form')?.querySelector<HTMLElement>('[data-picker=model]')?.click(); return; }
     }
     // Ticket 357 shell mode keys, as in the CLI: Esc leaves (the command stays in the box); Backspace or Ctrl+U on an empty box leaves;
     // Ctrl+C on an empty box stops the command that is running, else leaves. Everything else is the box as usual.
@@ -562,6 +654,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       {confirmOpen && sessionId ? <StopConfirm sessionId={sessionId} queued={queuedCount} focusComposer={focusBox} /> : null}
       {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
+      {editing ? <EditingNote editor={editor.label} onDone={() => { void finishEdit(); }} /> : null}
+      {stash.length > 0 && !editing ? <StashNote list={stash} onRestore={restoreStash} onDrop={() => { stashPop(key); focusBox(); }} /> : null}
       {explaining && shell ? (
         <ShellFirstUse folder={folderName} onCancel={() => { setExplaining(false); focusBox(); }}
           onRun={() => { void saveShellSettings(client, { shellModeExplained: true }).then(() => runShell(true)); }} />

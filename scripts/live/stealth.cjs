@@ -24,6 +24,9 @@ if (process.type === 'browser') setImmediate(() => {
   // IDX-234: no link ever opens the user's real browser from a scratch run; each is recorded (globalThis.__idxOpenedExternal).
   const opened = (globalThis.__idxOpenedExternal = []);
   shell.openExternal = async (url) => { opened.push(String(url)); };
+  // IDX-358: no file opens in a real app from a scratch run (Ctrl+G opens the draft file in the default app); each path is recorded (globalThis.__idxOpenedPaths).
+  const openedPaths = (globalThis.__idxOpenedPaths = []);
+  shell.openPath = async (p) => { openedPaths.push(String(p)); return ''; };
   app.on('browser-window-created', (_e, win) => {
     try { win.setOpacity(0); win.setIgnoreMouseEvents(true); } catch { /* window already gone */ }
   });
