@@ -173,6 +173,7 @@ try {
     await new Promise((res) => { const step = (t) => { const gap = t - last; last = t; frames++; if (gap > 25) dropped++; maxGap = Math.max(maxGap, gap); const el = (t - t0) / 1000; s.scrollTop = Math.max(0, start - el * 3000); if (el < 3 && s.scrollTop > 0) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
     return { frames, dropped, maxGap: +maxGap.toFixed(1), seconds: +((performance.now() - t0) / 1000).toFixed(2) }; })()`);
   note('perf.big.scrollUp3000pxs', fps);
+  await M.send('Performance.enable');
   note('perf.big.heapMB_nodes', await M.send('Performance.getMetrics').then((r) => Object.fromEntries(r.metrics.filter((m) => /JSHeapUsedSize|^Nodes$/.test(m.name)).map((m) => [m.name, m.name === 'Nodes' ? m.value : Math.round(m.value / 1e6)]))));
   await M.shot(join(OUT, 'big-chat.png'));
 
