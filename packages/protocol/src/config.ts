@@ -774,6 +774,9 @@ export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
   { id: 'bypass', label: 'Bypass', description: 'Bypasses all permission checks', dangerous: true },
 ];
 
+/** IDX-351: Shift+Tab walks these (the CLI's default, acceptEdits, plan). Auto, Don't ask and Bypass are chosen on purpose from the chip; from any of them one press goes back to the first. */
+export const PERMISSION_CYCLE: readonly PermissionModeId[] = ['ask', 'accept-edits', 'plan'];
+
 export function permissionModeInfo(id: PermissionModeId): PermissionModeInfo {
   return PERMISSION_MODES.find((m) => m.id === id) ?? PERMISSION_MODES[0]!;
 }
@@ -2269,6 +2272,10 @@ export const SHORTCUTS = [
   { id: 'composer.redirect', keys: ['mod+enter'], label: 'Redirect: stop the turn, even a running tool, and send', scope: 'composer' },
   { id: 'composer.newline', keys: ['shift+enter'], label: 'New line', scope: 'composer' },
   { id: 'composer.history', keys: ['up', 'down'], label: 'Previous / next prompt', scope: 'composer' },
+  // IDX-351: the CLI's own keys, verified against its interactive-mode doc: Shift+Tab cycles the permission mode; Esc Esc and Ctrl+C clear the draft (↑ brings it back; Ctrl+C on an empty box while a turn runs asks to stop).
+  { id: 'composer.cycleMode', keys: ['shift+tab'], label: 'Cycle the permission mode: Ask first, Accept edits, Plan only', scope: 'composer' },
+  { id: 'composer.clearDraft', keys: ['esc'], label: 'Press Esc twice with text in the message box to clear it (↑ brings it back)', scope: 'composer' },
+  { id: 'composer.clearCtrlC', keys: ['ctrl+c'], label: 'Clear the message box (↑ brings it back)', scope: 'composer' },
   { id: 'composer.mention', keys: ['@'], label: 'Mention a file', scope: 'composer' },
   { id: 'composer.command', keys: ['/'], label: 'Slash command', scope: 'composer' },
   { id: 'composer.menu', keys: ['up', 'down', 'enter', 'tab', 'esc'], label: 'In the @ and / menus: move, pick, close', scope: 'composer' },
@@ -2356,7 +2363,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
   'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
-  'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'),
+  'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'),
   'composer.mention': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
   'permission.allow': G('chat'), 'permission.always': G('chat'), 'permission.deny': G('chat'),
   'palette.move': G('everywhere'), 'palette.open': G('everywhere'), 'palette.close': G('everywhere'), 'palette.openNewWindow': G('everywhere'), 'palette.bringHere': G('everywhere'), 'palette.openInColumn': G('everywhere'),

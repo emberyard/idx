@@ -136,6 +136,29 @@ describe('Composer', () => {
     await user.keyboard('{ArrowUp}');
     expect(box).toHaveValue('older from another chat');
   });
+  it('ticket 351: Shift+Tab cycles the permission mode and keeps the focus in the box', async () => {
+    const { user, client } = renderWithIdx(<Composer />, { state: { ...state('idle'), sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle', permissionMode: 'ask' }) } } });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    await user.click(box);
+    await user.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(client.calls.filter((c) => c.method === 'session.setMode').map((c) => c.params)).toEqual([{ sessionId: 's1', mode: 'accept-edits' }]);
+    expect(box).toHaveFocus();
+  });
+  it('ticket 351: Esc Esc clears the typed text and Up brings it back; so does Ctrl+C; one Esc changes nothing', async () => {
+    const { user } = renderWithIdx(<Composer />, { state: state('idle', { messages: { s1: [] } }) });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    await user.type(box, 'half a thought');
+    await user.keyboard('{Escape}');
+    expect(box).toHaveValue('half a thought');
+    await user.keyboard('{Escape}');
+    expect(box).toHaveValue('');
+    await user.keyboard('{ArrowUp}');
+    expect(box).toHaveValue('half a thought');
+    await user.keyboard('{Control>}c{/Control}');
+    expect(box).toHaveValue('');
+    await user.keyboard('{ArrowUp}');
+    expect(box).toHaveValue('half a thought');
+  });
   it('ticket 199: stays typeable while a permission is pending (the message is held for after the answer)', () => {
     renderWithIdx(<Composer />, { state: state('working', { permissions: { s1: [makePermission({ sessionId: 's1' })] } }) });
     const box = screen.getByRole('textbox', { name: 'Message' });

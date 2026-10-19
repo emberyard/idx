@@ -74,6 +74,33 @@ try {
   const d2 = await down();
   check('2 Down past the newest restores the (empty) draft', d2 === '', d2);
 
+
+  // 3. Shift+Tab cycles the mode (Ask first, Accept edits, Plan only)
+  const modeLabel = () => M.eval(`document.querySelector('[data-picker=mode]')?.getAttribute('aria-label')`);
+  await setBox(''); await focus();
+  const modes = [await modeLabel()];
+  for (let i = 0; i < 3; i++) { await press(M, 'Tab', { mods: 8, vk: 9 }); await sleep(250); modes.push(await modeLabel()); }
+  check('3 Shift+Tab cycles Ask first, Accept edits, Plan only and round (from Accept edits: Plan, Ask, Accept)', JSON.stringify(modes) === JSON.stringify(['Mode: Accept edits', 'Mode: Plan only', 'Mode: Ask first', 'Mode: Accept edits']), modes);
+  check('3 Shift+Tab keeps the focus in the message box (no jump backwards)', await M.eval(`document.activeElement === ${box}`));
+
+  // 4. Esc Esc clears typed text and keeps it for Up
+  await typeText(M, 'half written thought'); await sleep(100);
+  await pressNamed(M, 'Escape'); await sleep(60);
+  const afterOneEsc = await val();
+  await pressNamed(M, 'Escape'); await sleep(150);
+  const afterTwoEsc = await val();
+  const recalled = await up();
+  check('4 one Esc keeps the text; Esc Esc clears it; Up brings it back', afterOneEsc === 'half written thought' && afterTwoEsc === '' && recalled === 'half written thought', { afterOneEsc, afterTwoEsc, recalled });
+  await setBox('');
+
+  // 5. Ctrl+C clears typed text and keeps it for Up
+  await typeText(M, 'second thought'); await sleep(100);
+  await press(M, 'c', { mods: 2 }); await sleep(150);
+  const afterCtrlC = await val();
+  const recalled2 = await up();
+  check('5 Ctrl+C clears the box; Up brings the text back', afterCtrlC === '' && recalled2 === 'second thought', { afterCtrlC, recalled2 });
+  await setBox('');
+
   await M.shot(join(OUT, 'keys-final.png'));
   const leaked = await run.screenGuard();
   console.log(JSON.stringify({ leaked: leaked.dialogs.length + leaked.visible.length }));
