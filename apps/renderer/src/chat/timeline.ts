@@ -113,11 +113,11 @@ function foldTurn(turn: Turn, live: boolean, side: Side): TimelineItem[] {
     // Subagents get their own card under the work row, visible without expanding it (the terminal shows them inline).
     const results = new Map<string, Extract<Part, { type: 'tool_result' }>>();
     for (const { part: p } of workParts) if (p.type === 'tool_result') results.set(p.id, p);
-    for (const { part: p } of workParts) {
+    for (const { part: p, ts } of workParts) {
       if (p.type !== 'tool_use' || !isAgentCall(p, side)) continue;
       const r = results.get(p.id);
       const task = side.tasks.get(p.id) ?? null;
-      const call: ToolCall = { id: p.id, name: p.name, input: p.input, output: r ? stringify(r.output) : null, isError: r?.isError ?? false };
+      const call: ToolCall = { id: p.id, name: p.name, input: p.input, output: r ? stringify(r.output) : null, isError: r?.isError ?? false, ...(ts !== undefined ? { startedAt: ts } : {}) };
       const steps = workEntries((side.children.get(p.id) ?? []).flatMap((m) => m.parts.map((part) => ({ part, ts: m.ts }))));
       const running = task ? task.status === 'running' : live && r === undefined;
       items.push({ kind: 'agent', id: `agent-${p.id}`, call, task, steps, live: running });

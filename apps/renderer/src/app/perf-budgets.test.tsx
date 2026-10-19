@@ -35,8 +35,8 @@ describe('perf budgets (structural)', () => {
   it('a long chat mounts one page of rows, not its whole history', () => {
     renderWithIdx(<ChatView />, { state: state() });
     const rows = screen.getByRole('log', { name: 'Transcript' }).children.length;
-    // One page of messages, plus the sr-only heading and the live work row of the running turn.
-    expect(rows).toBeLessThanOrEqual(HISTORY.pageSize + 2);
+    // One page of messages, plus the sr-only heading, the live work row of the running turn and (ticket 347) the live status line.
+    expect(rows).toBeLessThanOrEqual(HISTORY.pageSize + 3);
   });
 
   it('typing in the composer never changes the transcript DOM (keystrokes stay cheap on long chats)', async () => {

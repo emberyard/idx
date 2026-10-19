@@ -1,0 +1,148 @@
+import { AGENT_ACTIVITY, LIVE_STATUS, type DetailLevelId } from '#config';
+import type { Activity, Message, SessionStatus } from '../host/rpc';
+import { formatDuration } from '../lib/format';
+import { toolSummary } from './tools';
+import { chatTasks, type TaskPart, type TimelineItem, type ToolCall } from './timeline';
+
+/**
+ * ticket 347: what the chat is doing RIGHT NOW, in one line, from the chat's own state (the status, the timeline the person is reading,
+ * the tasks, the connection). Null means nothing is happening: the line is simply not there. It never keeps a clock of its own that
+ * could outlive the work: when the state says idle, there is no status.
+ */
+export type LiveKind =
+  | 'sent' | 'thinking' | 'tool' | 'writing' | 'agents' | 'working' | 'waiting-you' | 'retrying' | 'compacting' | 'background' | 'reconnecting';
+
+export interface LiveStatusInput {
+  status: SessionStatus;
+  /** The host connection ('open' = the app is talking to its host). */
+  connection: 'connecting' | 'open' | 'closed';
+  items: readonly TimelineItem[];
+  messages: readonly Message[];
+  activity: Activity | undefined;
+  /** Cards waiting for the person (approvals, questions). */
+  pending: number;
+  /** Sends in flight (the message has left the box, the host has not confirmed it). */
+  sending: number;
+  /** When the host last said anything about this chat (undefined = not since this window opened). */
+  lastSignalAt: number | undefined;
+  now: number;
+}
+
+export interface LiveStatus {
+  kind: LiveKind;
+  /** "Working", "Waiting for 3 agents", "Sent · waiting for the model". */
+  label: string;
+  /** The named step: "Bash npm test" (tool name and its one-line summary). */
+  step?: string | undefined;
+  /** The step's name without its summary (Detail level Summary). */
+  stepShort?: string | undefined;
+  /** When this step began; the line shows the time since. */
+  since: number | null;
+  /** "2 messages queued" and other quiet extras. */
+  extra: string[];
+  /** The agent is working (Stop makes sense); false for a wait on the person and for background tasks. */
+  stoppable: boolean;
+  /** Ms since the host last said anything; null when unknown. */
+  quietMs: number | null;
+}
+
+const isAgentName = (name: string): boolean => (AGENT_ACTIVITY.subagentTools as readonly string[]).includes(name);
+
+/** The running steps of the live turn: tool calls that have started and not returned. */
+function runningCalls(items: readonly TimelineItem[]): ToolCall[] {
+  const out: ToolCall[] = [];
+  for (const it of items) {
+    if (it.kind !== 'work' || !it.live) continue;
+    for (const e of it.entries) if (e.kind === 'tool' && e.call.output === null && !isAgentName(e.call.name)) out.push(e.call);
+  }
+  return out;
+}
+
+const liveAgents = (items: readonly TimelineItem[]) => items.filter((i): i is Extract<TimelineItem, { kind: 'agent' }> => i.kind === 'agent' && i.live);
+
+/** Is the last thing in the thread the person's own message (nothing from the agent after it yet)? */
+function lastIsPrompt(items: readonly TimelineItem[]): boolean {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i]!;
+    if (it.kind === 'user') return it.queued !== true;
+    if (it.kind === 'synced' || (it.kind === 'work' && it.entries.length === 0)) continue;
+    return false;
+  }
+  return false;
+}
+
+const lastPromptAt = (messages: readonly Message[]): number | null => {
+  for (let i = messages.length - 1; i >= 0; i--) { const m = messages[i]!; if (m.role === 'user' && !m.queued && !m.parts.some((p) => p.type === 'tool_result')) return m.ts; }
+  return null;
+};
+
+export function runningTasks(messages: readonly Message[]): TaskPart[] {
+  const seen = new Set<string>();
+  const out: TaskPart[] = [];
+  for (const t of chatTasks(messages)) {
+    if (seen.has(t.taskId)) continue;
+    seen.add(t.taskId);
+    if (t.status === 'running') out.push(t);
+  }
+  return out;
+}
+
+export function liveStatus(i: LiveStatusInput): LiveStatus | null {
+  const working = i.status === 'working';
+  const queued = i.items.filter((x) => x.kind === 'user' && x.queued === true).length;
+  const extra = queued > 0 ? [LIVE_STATUS.copy.queued(queued)] : [];
+  const quietMs = i.lastSignalAt !== undefined ? Math.max(0, i.now - i.lastSignalAt) : null;
+  const base = { extra, quietMs, since: null as number | null, stoppable: true };
+
+  if ((working || i.status === 'needs_you') && i.connection === 'closed') {
+    return { ...base, kind: 'reconnecting', label: LIVE_STATUS.copy.reconnecting, step: LIVE_STATUS.copy.reconnectingDetail, stoppable: false, quietMs: null };
+  }
+  if (i.status === 'needs_you' || (i.pending > 0 && working)) {
+    return { ...base, kind: 'waiting-you', label: LIVE_STATUS.copy.waitingYou, stoppable: false, quietMs: null, since: i.lastSignalAt ?? null };
+  }
+  if (working) {
+    if (i.activity?.kind === 'retry') return { ...base, kind: 'retrying', label: LIVE_STATUS.copy.retrying(i.activity.attempt, i.activity.maxRetries), step: i.activity.error ? i.activity.error.replaceAll('_', ' ') : undefined, since: i.lastSignalAt ?? null };
+    if (i.activity?.kind === 'compacting') return { ...base, kind: 'compacting', label: LIVE_STATUS.copy.compacting, since: i.lastSignalAt ?? null };
+    const calls = runningCalls(i.items);
+    if (calls.length > 0) {
+      const call = [...calls].sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0)).at(-1)!;
+      const detail = toolSummary(call.name, call.input).trim();
+      return { ...base, kind: 'tool', label: LIVE_STATUS.copy.working, step: detail ? `${call.name} ${detail}` : call.name, stepShort: call.name, since: call.startedAt ?? null };
+    }
+    const agents = liveAgents(i.items);
+    if (agents.length > 0) {
+      const started = agents.map((a) => a.call.startedAt ?? a.task?.startedAt).filter((x): x is number => x !== undefined);
+      return { ...base, kind: 'agents', label: LIVE_STATUS.copy.agents(agents.length), since: started.length > 0 ? Math.min(...started) : null };
+    }
+    if (i.sending > 0 || lastIsPrompt(i.items)) return { ...base, kind: 'sent', label: LIVE_STATUS.copy.sent, since: lastPromptAt(i.messages) };
+    const work = i.items.findLast((x) => x.kind === 'work' && x.live);
+    const last = i.items.at(-1);
+    if (last?.kind === 'text' && last.streaming) return { ...base, kind: 'writing', label: LIVE_STATUS.copy.writing, since: i.lastSignalAt ?? null };
+    if (work?.kind === 'work' && work.entries.at(-1)?.kind === 'thinking') return { ...base, kind: 'thinking', label: LIVE_STATUS.copy.thinking, since: i.lastSignalAt ?? work.startedAt };
+    return { ...base, kind: 'working', label: LIVE_STATUS.copy.working, since: work?.kind === 'work' ? work.startedAt : null };
+  }
+  // Not working: a send in flight is still "sent"; otherwise only background tasks keep the line.
+  if (i.sending > 0) return { ...base, kind: 'sent', label: LIVE_STATUS.copy.sent, since: lastPromptAt(i.messages) };
+  const tasks = runningTasks(i.messages);
+  if (tasks.length > 0) {
+    return { ...base, kind: 'background', label: LIVE_STATUS.copy.background(tasks.length), step: tasks.length === 1 ? tasks[0]!.description : undefined, since: Math.min(...tasks.map((t) => t.startedAt)), stoppable: false, quietMs: null };
+  }
+  return null;
+}
+
+/** "Working · Bash npm test · 42 s" as one plain string (the screen-reader text leaves the clock out). */
+export function liveStatusText(s: LiveStatus, level: DetailLevelId, now: number, withClock = true): string {
+  const parts: string[] = [s.label];
+  const step = level === 'summary' ? s.stepShort ?? s.step : s.step;
+  if (step) parts.push(step);
+  if (withClock && s.since !== null) parts.push(formatDuration(Math.max(0, now - s.since)));
+  parts.push(...s.extra);
+  return parts.join(' · ');
+}
+
+/** Where the line sits on the quiet scale: nothing to say, "last output Ns ago", or the plain no-output hint. */
+export function quietLevel(s: LiveStatus): 'none' | 'age' | 'quiet' {
+  if (!s.stoppable || s.quietMs === null) return 'none';
+  if (s.quietMs >= LIVE_STATUS.quietHintMs) return 'quiet';
+  return s.quietMs >= LIVE_STATUS.signalAfterMs ? 'age' : 'none';
+}
