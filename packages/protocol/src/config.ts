@@ -1115,6 +1115,8 @@ export const RENDERER = {
   ageTickMs: 30_000,
   /** The transcript follows new output while scrolled within this distance (px) of the bottom; further up shows "Jump to latest". */
   followLatestPx: 48,
+  /** A window event (detail = the chat's session id) the composer fires when you send: that chat's transcript jumps to the bottom and follows again, like the CLI. */
+  ownSendEvent: 'idx:own-send',
   historyLimit: 200,
   paletteLimit: 40,
   terminalInitial: { cols: 80, rows: 24 },

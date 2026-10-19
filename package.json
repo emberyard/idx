@@ -47,6 +47,8 @@
     "live:openmode": "node --no-warnings scripts/live/open-mode-check.mjs",
     "live:whatsnew": "node --no-warnings scripts/live/whatsnew-check.mjs",
     "live:details": "node --no-warnings scripts/live/details-check.mjs",
+    "live:chatdogfood": "node --no-warnings scripts/live/chat-dogfood.mjs",
+    "live:chatstream": "node --no-warnings scripts/live/chat-stream-dogfood.mjs",
     "live:display": "node --no-warnings scripts/live/display-check.mjs",
     "bench:chat": "node scripts/bench/chat-bench.mjs"
   },

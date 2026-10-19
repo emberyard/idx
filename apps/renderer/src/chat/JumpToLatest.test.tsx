@@ -1,3 +1,4 @@
+import { RENDERER } from '#config';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -48,6 +49,23 @@ describe('Jump to latest', () => {
     await user.click(pill);
     expect(el.scrollTop).toBe(2800);
     expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
+  });
+  it('sending from the composer while scrolled up jumps to the bottom and follows again (the CLI does the same)', async () => {
+    const { store } = renderWithIdx(<ChatView />, { state: state('idle') });
+    const el = scroller();
+    const geo = { scroll: 2000, client: 500 };
+    fakeGeometry(el, geo);
+    scrollTo(el, 1500);
+    scrollTo(el, 200);
+    // another chat's send is not ours
+    act(() => { window.dispatchEvent(new CustomEvent(RENDERER.ownSendEvent, { detail: 'other' })); });
+    expect(el.scrollTop).toBe(200);
+    act(() => { window.dispatchEvent(new CustomEvent(RENDERER.ownSendEvent, { detail: 's1' })); });
+    expect(el.scrollTop).toBe(2000);
+    geo.scroll = 2400;
+    act(() => store.setState((s) => ({ messages: { s1: [...(s.messages.s1 ?? []), msg('u2', 'user', 'next')] } })));
+    await nextFrame();
+    expect(el.scrollTop).toBe(2400);
   });
   it('idle and scrolled up: no pill until something new arrives below', async () => {
     const { store } = renderWithIdx(<ChatView />, { state: state('idle') });

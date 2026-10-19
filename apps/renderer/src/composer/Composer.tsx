@@ -297,6 +297,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     const snapshot = att.items;
     clearAttachments();
     const key = draftKey.current;
+    if (sessionId) window.dispatchEvent(new CustomEvent(RENDERER.ownSendEvent, { detail: sessionId }));
     const result = await actions.send({ text: message, attachments, mode: pending && mode === 'send' ? 'queue' : mode });
     if (result.sent) return;
     // ticket 46: a prompt that did not leave is never lost: text and attachments go back (anything typed since stays after it).
