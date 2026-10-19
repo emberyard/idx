@@ -15,7 +15,7 @@ const running = (messages: ReturnType<typeof makeMessage>[], kind: 'claude' | 'g
   activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, projects: { p1: makeProject({ id: 'p1' }) },
   sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working', kind }) }, messages: { s1: messages },
 });
-const calls = (c: { method: string }[]) => c.map((x) => x.method).filter((m) => m !== 'session.models' && m !== 'account.models');
+const calls = (c: { method: string }[]) => c.map((x) => x.method).filter((m) => m !== 'session.models' && m !== 'account.models' && m !== 'prompt.history');
 const choice = (c: string) => screen.getByTestId('stop-confirm').querySelector(`[data-choice="${c}"]`) as HTMLButtonElement;
 const box = () => screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement;
 

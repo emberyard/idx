@@ -1,7 +1,11 @@
 import type { Message } from '../host/rpc';
 
 export type KeyIntent = 'send' | 'queue' | 'now' | 'redirect' | 'history-prev' | 'history-next' | 'none';
-export interface KeyCtx { working: boolean; menuOpen: boolean; caretAtStart: boolean; caretAtEnd: boolean; empty: boolean; browsingHistory: boolean }
+export interface KeyCtx {
+  working: boolean; menuOpen: boolean; caretAtStart: boolean; caretAtEnd: boolean; empty: boolean; browsingHistory: boolean;
+  /** Ticket 350: the caret is on the first / last visual row (a wrapped line counts); history steps from there, like the CLI. Default: the very start / end. */
+  firstRow?: boolean; lastRow?: boolean;
+}
 
 export function keyIntent(e: { key: string; shiftKey: boolean; metaKey: boolean; isComposing: boolean; ctrlKey?: boolean }, c: KeyCtx): KeyIntent {
   if (e.isComposing || c.menuOpen) return 'none';
@@ -11,8 +15,8 @@ export function keyIntent(e: { key: string; shiftKey: boolean; metaKey: boolean;
     if (e.ctrlKey) return c.working ? 'now' : 'send';
     return c.working ? 'queue' : 'send';
   }
-  if (e.key === 'ArrowUp' && c.caretAtStart && (c.empty || c.browsingHistory)) return 'history-prev';
-  if (e.key === 'ArrowDown' && c.browsingHistory && c.caretAtEnd) return 'history-next';
+  if (e.key === 'ArrowUp' && (c.firstRow ?? c.caretAtStart) && (c.empty || c.browsingHistory)) return 'history-prev';
+  if (e.key === 'ArrowDown' && c.browsingHistory && (c.lastRow ?? c.caretAtEnd)) return 'history-next';
   return 'none';
 }
 
@@ -37,4 +41,22 @@ export function promptHistory(messages: readonly Message[], limit: number): stri
     .map((m) => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'))
     .filter((t) => t.trim().length > 0)
     .slice(-limit);
+}
+
+/**
+ * Ticket 350: the list Up walks, oldest to newest: the project's earlier prompts (the host sends them newest first, across
+ * every chat) with this chat's own prompts last, so the nearest Up is always the last thing said here. A prompt that
+ * appears twice keeps only its latest place, as in the CLI's history.
+ */
+export function mergeHistory(project: readonly string[], chat: readonly string[], limit: number): string[] {
+  const all = [...[...project].reverse(), ...chat];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (let i = all.length - 1; i >= 0; i--) {
+    const t = all[i]!;
+    if (seen.has(t)) continue;
+    seen.add(t);
+    out.push(t);
+  }
+  return out.reverse().slice(-limit);
 }

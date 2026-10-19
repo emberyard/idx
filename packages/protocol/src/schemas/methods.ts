@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { OBSERVABILITY, PERMISSION_ANSWER, SEARCH, TERMINAL } from '../config.js';
+import { OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, TERMINAL } from '../config.js';
 import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
 import {
   RunningProcesses, ReleaseResult,
@@ -383,6 +383,11 @@ export const methods = {
   'mcp.reconnect': { params: z.object({ sessionId: Id, name: z.string().min(1) }), result: z.object({ sessionId: Id, servers: z.array(McpServer) }) },
   /** ticket 201: SDK `toggleMcpServer`; same result. */
   'mcp.toggle': { params: z.object({ sessionId: Id, name: z.string().min(1), enabled: z.boolean() }), result: z.object({ sessionId: Id, servers: z.array(McpServer) }) },
+  /** IDX-350: the project's earlier prompts, newest first, distinct, across all its chats (Up and Ctrl+R in the message box). */
+  'prompt.history': {
+    params: z.object({ projectId: ProjectId, limit: z.number().int().positive().max(PROMPT_HISTORY.maxLimit).optional() }),
+    result: z.array(z.string()),
+  },
   /** IDX addition (audit Later): full-text search over message text in sessions that are not archived. */
   'session.search': {
     params: z.object({
