@@ -190,7 +190,7 @@ async function main(): Promise<void> {
 
   // IDX-34: the host cannot reach the Keychain; main unwraps the secrets key with safeStorage and hands it over, but
   // only when the host asks (keyRequested), so a data folder without saved keys never touches the Keychain.
-  // See README "Where secrets live".
+  // See docs/DEVELOPING.md "Where secrets live".
   const secretsLog = createLogger('secrets');
   const secretsProvider = new SecretsProvider({
     safeStorage: auditedSafeStorage(safeStorage, (m) => secretsLog('info', `keychain access: ${m}`)),

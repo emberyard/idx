@@ -1,258 +1,168 @@
+<div align="center">
+
 # IDX
 
-A macOS desktop app: a cockpit for agentic-AI power users, running over your own Claude Code and Gemini CLI
-(bring your own CLIs and accounts). It is per-project and multi-window: every AI coding session lives in its project,
-chat-first (a terminal tab is always one click away), and survives restarts. Successor to Yantra.
+**A Mac cockpit for people who run Claude Code and Gemini CLI all day.**
+One window per project, chat and terminal side by side, every sub-agent one click from full size, and you always choose the account.
 
-**Status of the product (18 Oct 2026):** private and closed. Open source is undecided (a separate ticket owns the licence;
-this README does not state one). "IDX" is a working name, not final: UI strings read `PRODUCT_NAME`, so a rename is one
-constant. 4K-first display work (two 4K screens, many windows) has shipped.
-Current release line: v0.1.28 (19 Oct 2026, signed, notarized, auto-updating; previous v0.1.27, 19 Oct 2026). What changed in each version is the in-app What's new list (`packages/protocol/src/changelog.ts`) and the Confluence Release history page. The display name is the `PRODUCT_NAME` constant in
-`packages/protocol/src/config.ts`; the codename `idx` is fixed (`@idx/*`, `dev.emberyard.idx`).
+[![CI](https://github.com/emberyard/idx/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emberyard/idx/actions/workflows/ci.yml)
+&nbsp;macOS, Apple Silicon&nbsp;·&nbsp;v0.1.28&nbsp;·&nbsp;private beta, working name
 
+[Landing page](https://emberyard.github.io/idx-site/) · [Download](https://github.com/emberyard/idx-releases/releases/latest) · [What's new](https://github.com/emberyard/idx-releases/releases) · [Developing](docs/DEVELOPING.md)
 
-## What it does today (v0.1.26)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://emberyard.github.io/idx-site/img/hero-light-2560.webp">
+  <img src="https://emberyard.github.io/idx-site/img/hero-dark-2560.webp" alt="IDX: a project window with a chat, the sidebar of projects and chats, and the Files panel" width="100%">
+</picture>
 
-- Chat-first over your own Claude Code and Gemini CLI, with a terminal tab always one click away; Antigravity (`agy`) as a terminal.
-- Per-project windows, multi-pane chat columns with an approvals rail, a sidebar split into this project and other projects ("Needs you" first).
-- Folds with Collapse all / Expand all and a Detail level (Summary, Normal, Everything), also in the Files tree, Diff and Settings lists (v0.1.27); Rewind to a prompt; Send now; Stop chat; Esc asks before stopping a turn.
-- A fifth right-panel tab, Details, opens what is bulky in the thread, one calm chip each: sub-agents (with an optional model-written progress line), long command output (search, errors only, copy, save), changes, the plan, the to-do list, files Claude wrote or sent (Markdown, images, SVG, PDF, HTML in a sandbox, CSV, JSON, notebooks, text, code) and pictures a tool returned. Back and forward, pinned tabs, an optional Follow agent. Claude and Gemini (Gemini shows only what ACP sends). Nothing opens by itself and a click never moves focus.
-- Accounts with their own folders, "Share my setup", sign-in inside the account row; no automatic account rotation.
-- Display size, readability and wide-window layouts (4K first, small windows too); open links either way; image attach.
-- Terminals (all agents, v0.1.27): copy menu and session as Markdown, find in the scrollback, scrollback size setting, clickable file paths, scroll to bottom, Clear, copy on select, right-click menu, own text size keys. A reached plan limit is a calm strip with a manual Switch account (never automatic).
-- Smart approvals, trust levels and a Mac permissions center; Claude gaps such as plan usage, MCP elicitation, background tasks.
+</div>
 
-## Repo layout
+## What it is
 
-pnpm workspace (`apps/*`, `packages/*`, `packages/salvage/*`). Everything below is on `main` (no open feature PRs).
+IDX is a native-feeling desktop app that sits on top of the agent CLIs you already pay for and already trust. It does not
+replace them and it does not hold your keys: it starts your own `claude` and `gemini` with your own accounts, shows
+the work as a calm chat, and keeps a real terminal one click away for the moments you want the raw TUI.
 
-| Path | What it is |
-|---|---|
-| `apps/host` | Long-lived Node daemon: projects, sessions, windows, attention, SQLite; JSON-RPC over a local WebSocket. |
-| `apps/desktop` | Electron main + preload: supervises the host, windows/restore, browser views, menus, updater, packaging. |
-| `apps/renderer` | React UI loaded by every window (subsystem D). |
-| `packages/protocol` | zod schemas, RPC methods/events, RPC client/server, and all config constants (`config.ts`). |
-| `packages/adapter-claude` | Claude Code driver via the Agent SDK, using the installed `claude` CLI. |
-| `packages/adapter-gemini` | Gemini CLI over ACP in the chat view, with the terminal as fallback; the Antigravity `agy` stream-json driver (chat view for business accounts only). Verified Gemini CLI range: `GEMINI_CLI.verified` (0.63 to 0.64; 0.65 preview is reported as newer). |
-| `packages/tokens` | Design tokens (OKLCH tokens for both themes, with contrast tests). |
-| `packages/salvage/pty` | PTY manager ported from Yantra (terminals, subsystem E). |
+The point is the shape of a working day with many agents: five projects open, a dozen chats running, two of them
+waiting on you. IDX keeps each project in its own window, tells you which chat needs you, and survives restarts so
+nothing you started is lost.
 
-## Prerequisites
+**Who it is for:** developers and technical operators who already live in Claude Code (and increasingly Gemini CLI),
+run several sessions in parallel across several projects, and want one place that shows what every agent is doing
+without giving up the CLI.
 
-- macOS on Apple Silicon.
-- Node 22 (`.nvmrc`). With nvm: `export PATH="$HOME/.nvm/versions/node/v22.22.2/bin:$PATH"`.
-- pnpm 12. The exact version is in the root `package.json` `packageManager` field (`corepack enable` picks it up).
-- Claude Code CLI (verified against 2.1.283 to 2.1.296; Agent SDK 0.3.299), already logged in (`claude` once in a terminal). IDX finds it from Settings ▸ Claude Code path, `$IDX_CLAUDE_PATH`, your login-shell PATH, then the usual install folders (`~/.local/bin/claude` for the native installer).
-- Antigravity (`agy`) is a first-class agent, hosted only as a terminal you type into (account kinds `antigravity-default` / `antigravity-google`, one isolated HOME per account, local-only Check, no `-p` or stream-json, no prompt injection, no account switching; Google's FAQ forbids wrapping it on consumer plans). Decisions and limits: Confluence IDX "Antigravity support (decisions and limits)"; hidden check: `pnpm live:agy`.
-- Optional: `gemini` CLI (API-key or company plans; Google ended free personal use in the CLI on 18 Jun 2026) or `agy` (Antigravity; chat view only for business accounts, personal logins stay in the terminal). Agents and tests never run a real sign-in; they use the fake CLIs in `scripts/live`.
+**Who it is not for (yet):** anyone looking for a hosted service, a team product or a Windows or Linux app. It is a
+single-user Mac app, in private beta.
 
-```sh
-pnpm install
-```
+## A tour
 
-pnpm 12 only runs approved build scripts (`allowBuilds` in `pnpm-workspace.yaml`). Electron downloads its
-binary lazily on first launch.
+### One window per project, and a sidebar that says who needs you
 
-## Run in development
+Each project gets its own window (or a tab in one). The sidebar splits "this project" from "other projects", puts
+chats that are waiting on you first, and `⌘K` jumps to any project or chat. Chats and their windows come back after a
+restart or a crash.
 
-```sh
-pnpm dev                     # electron-vite dev for apps/desktop
-```
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://emberyard.github.io/idx-site/img/switcher-light-1485.webp">
+  <img src="https://emberyard.github.io/idx-site/img/switcher-dark-1485.webp" alt="The ⌘K switcher listing projects and chats" width="560">
+</picture>
 
-- Data dir: `~/Library/Application Support/IDX-dev` (the installed app uses `.../IDX`, so dev never adopts
-  or overwrites the installed app's host).
-- `IDX_DATA_DIR=/tmp/idx-try pnpm dev` puts all data elsewhere; the value is passed to the host unchanged.
-- `IDX_RENDERER_URL` points the windows at a different renderer dev server (default is
-  `RENDERER_DEV_PORT` in config).
-- `IDX_HOST_NODE=/path/to/node` runs the host under that Node instead of Electron-as-Node.
-- Logs: `<data>/logs/main.log` (desktop) and `<data>/logs/host.log` (host stdout/stderr).
+### Chat and terminal in one place
 
-The desktop starts the host itself (`@idx/host/dist/main.js` under Electron-as-Node), so build it first:
-`pnpm build`, or at least `pnpm --filter @idx/protocol --filter @idx/host build`.
+Chat is the default view; the same session is one click away as a real terminal tab (`Chat | Terminal`), and the
+Terminal panel gives you plain shells next to it. Terminals have find in the whole scrollback, a copy menu, copy
+session as Markdown, clickable `file:line` paths that open in the Files panel, scroll to bottom, Clear, copy on select
+and their own text size keys. Claude terminals, Gemini and Antigravity all get them.
 
-## Package (unsigned, local)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://emberyard.github.io/idx-site/img/terminal-light-1562.webp">
+  <img src="https://emberyard.github.io/idx-site/img/terminal-dark-1562.webp" alt="The Terminal panel with a test run and a clickable file path" width="640">
+</picture>
 
-```sh
-pnpm --filter @idx/desktop package:dir
-```
+### Sub-agents and everything bulky, in a Details panel
 
-Output: `apps/desktop/release/mac-arm64/IDX.app` (plus a zip). Check it with `codesign -dv` → `Signature=adhoc`.
+Long command output, edits, plans, to-do lists, files an agent wrote and pictures a tool returned each show up as one
+calm chip in the thread. Click it and it opens at full size in the **Details** tab: search a long log or show only the
+errors, preview Markdown, images, SVG, PDF, HTML (scripts off), CSV, JSON and notebooks, step back and forward, pin
+tabs, and optionally follow the running sub-agent. Nothing opens on its own and a click never steals focus. For Gemini
+it shows what Gemini's protocol sends, no more.
 
-> **Warning:** do not run plain `electron-builder` on a Mac that has a Developer ID certificate in the
-> keychain. It auto-discovers the identity and signs. `package:dir` turns discovery off
-> (`CSC_IDENTITY_AUTO_DISCOVERY=false`, `mac.identity=null`, `mac.notarize=false`).
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://emberyard.github.io/idx-site/img/details-light-1280.webp">
+  <img src="https://emberyard.github.io/idx-site/img/details-dark-1280.webp" alt="The Details panel showing a finished sub-agent with its prompt, steps and result" width="100%">
+</picture>
 
-Config is `apps/desktop/electron-builder.ts`. It reads `APP_ID` and `PRODUCT_NAME` from protocol config and
-has no signing identity.
+### Folds and Detail level
 
-## Release
+A long turn is a short summary you can open. Detail level (Summary, Normal, Everything) sets how much of each turn
+is unfolded; Collapse all and Expand all steps work on the whole thread, and the same fold behaviour runs through the
+Files tree, Diff and Settings lists. Long code blocks fold to their first lines and still copy in full.
 
-The version bump is its own small PR, as v0.1.21 and v0.1.22 did (`IDX-194`, `IDX-215`): feature and fix PRs never
-bump the version. When the fixes for a release are merged, one bump PR (titled with its own ticket key, for example
-`IDX-215 Release v0.1.22: version bump`) changes `version` in every `package.json` and the status line in `CLAUDE.md`,
-and is squash-merged like any other PR.
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://emberyard.github.io/idx-site/img/folds-light-900.webp">
+  <img src="https://emberyard.github.io/idx-site/img/folds-dark-900.webp" alt="A turn with folded steps and an expanded edit" width="480">
+</picture>
 
-0. Check the CLIs we drive: `pnpm check:harness-versions` prints the pinned Agent SDK and the verified Claude Code, Gemini CLI and
-   Antigravity (`agy`) versions next to the latest on npm / GitHub (read-only; `--strict` exits 1 when a latest stable is newer).
-   A newer release is a prompt to re-verify (gate plus the live harnesses with the fake drivers), then bump in its own small PR
-   (SDK pin in `packages/adapter-claude/package.json`, `HARNESS_VERIFIED` and `GEMINI_CLI.verified` in `packages/protocol/src/config.ts`
-   with a recorded fixture for a new Gemini max). A release under a day old is refused by pnpm's `minimumReleaseAge`; wait or pin the previous one.
-1. In the bump PR, set `version` in every `package.json` (the Release workflow fails if `apps/desktop` differs from the tag) and add that version's entry (New / Improved / Fixed, plain words, one or two headlines, today's date) at the top of `packages/protocol/src/changelog.ts`. That list is the only source of the in-app What's new, the update button's headlines and the GitHub release notes; CI (`node scripts/release-notes.ts --check`) fails a bump without an entry.
-2. Wait for CI on the squash commit on `main` to finish green (the `gate` check).
-3. Run the FULL live suite once, on that merged release commit (every `pnpm live:*` in the table below). Per-PR runs cover only the harnesses that match the change. One live run at a time on the Mac: take the shared live-lock queue first: `scripts/live/live-lock.sh <label> pnpm live:<name>` (the script lives in the repo; never a copy under /tmp, which macOS cleans).
-4. Tag that commit and push the tag: `git tag v<version> <sha> && git push origin v<version>`.
-5. `.github/workflows/release.yml` runs on the self-hosted macOS ARM64 runner: install, typecheck, build, then the
-   tests only if CI's `gate` is not already green on the tagged commit (`scripts/release-gate-status.sh`; it waits up
-   to 8 min for a still-running gate). Then it signs, notarizes and staples, uploads sequentially and publishes to the
-   public `emberyard/idx-releases` repo, which installed apps poll through electron-updater. The release body and `releaseNotes` in `latest-mac.yml` are written from the changelog entry (`scripts/release-notes.ts`), so the update button can show the headlines before restarting.
+### Send, Send now, and a queue you can reorder
 
-Branch protection is untouched: nothing pushes to `main` except through a PR with `gate` and `ticket-key`.
+Type while the agent is working. **Send** queues your message and the agent reads it at the next tool boundary;
+**Send now** cuts the reply being written (never a running tool); **Redirect** stops the tool too. Queued messages can
+be reordered by drag or keyboard, and the agent reads them in your order. Esc asks before it stops a turn, so a stray
+key does not cost you a long run.
 
-Secrets on the repo, by name: `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `CSC_LINK`, `CSC_KEY_PASSWORD`,
-`GH_PAT` (write access to `emberyard/idx-releases`).
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://emberyard.github.io/idx-site/img/sendnow-light-900.webp">
+  <img src="https://emberyard.github.io/idx-site/img/sendnow-dark-900.webp" alt="A message typed into the box while a command is running" width="560">
+</picture>
 
-Updater rule (from Yantra): `autoInstallOnAppQuit = false`, and install only via `quitAndInstall(true, true)`.
+### Accounts and limits are yours to handle
 
-Per PR: run only the live checks that match what changed (`CLAUDE.md` lists which), one live run at a time (`scripts/live/live-lock.sh`, the shared queue).
-Before a release: the full suite once, on a build of the release commit.
+Accounts each get their own folder, so a work account and a personal one never share state. "Share my setup" brings
+your instructions, plugins and MCP servers over; sign-in happens inside the account row. When a plan limit is reached
+you get a calm strip with the reset time and a **Switch account** button. IDX never rotates accounts for you:
+every account change is a click of yours.
 
-After it publishes, verify the installed app **read-only**: `scripts/post-install-check.sh` (version, Gatekeeper,
-notarization, stapling, which executable runs, LaunchServices registrations; it never launches or signals the app).
-Before restarting a running IDX onto the new version, look at its database read-only
-(`sqlite3 -readonly "$HOME/Library/Application Support/IDX/idx.db"`, for example `PRAGMA integrity_check;` and
-`PRAGMA user_version;`). Migrations are append-only and run on the first start of the new version, so this is the last
-look at the pre-upgrade file. Never write to, copy over or delete the live data folder.
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://emberyard.github.io/idx-site/img/limit-light-900.webp">
+  <img src="https://emberyard.github.io/idx-site/img/limit-dark-900.webp" alt="Connected accounts, and a chat that stopped at a session limit with the reset time" width="560">
+</picture>
 
-## The gate
+### What's new, in the app
 
-```sh
-pnpm typecheck && pnpm test && pnpm build
-```
+Every update shows a one-card "What's new" (not on a first install) and the same list lives in Help and Settings ▸
+About. The text comes from one changelog file that also writes the update button's headlines and the release notes.
+Keyboard people: `⌘/` opens the shortcuts guide, which also lists the list and fold keys.
 
-(Run them as separate commands when you want a clear failure point; `pnpm test -- --maxWorkers=3` keeps a busy Mac usable.)
+## Honest scope
 
-Run it before every commit. CI (`.github/workflows/ci.yml`) runs the same on ubuntu-latest for pushes to
-`main` and for pull requests, as parallel jobs (`check`: typecheck, non-renderer tests, build; `renderer-test`: 4
-vitest shards) behind one required wrapper check named `gate` (about 3 min wall-clock, down from about 5.5).
+- **Claude Code** is the main driver, through the Agent SDK and your installed `claude`. **Gemini CLI** runs over its
+  agent protocol (ACP) in the chat view, with the terminal as the fallback. Both need your own CLI and login.
+- **Antigravity (`agy`) is terminal-only.** Google's FAQ does not support wrapping it in other apps or rotating its
+  accounts on consumer plans, so IDX hosts it as a terminal you type into: no scripted prompts, no account switching.
+- **Accounts are chosen manually.** No automatic rotation, ever. Moving a chat to another account asks first and says
+  what changes.
+- **Gemini sign-in note:** Gemini CLI stopped serving free, Google AI Pro and Google AI Ultra accounts on
+  18 Jun 2026; IDX shows a route-not-confirmed note for a Google sign-in until you say it has a Code Assist licence.
+- **Mac only, Apple Silicon.** Single user. Closed source for now; the licence is undecided.
+- It is a beta with a working name: "IDX" is not final.
 
-## Live checks (scratch app, fake CLIs)
+## Install and update
 
-Release-time checks that drive a hidden scratch `IDX Dev` (fresh data dir and HOME, fake drivers, CDP only; never your
-data, Keychain or screen). Run `pnpm build` first, then any of them, each as `pnpm live:<name> [outDir]`. The root
-`package.json` lists them; `CLAUDE.md` says which release-time changes need which.
+Download the signed and notarized DMG from the
+[latest release](https://github.com/emberyard/idx-releases/releases/latest), open it and drag IDX to Applications.
+You need Claude Code installed and logged in (`claude` once in a terminal); Gemini CLI is optional.
 
-| Command | What it checks |
-|---|---|
-| `live:switch` | startup, chat switching, pop-out, the ⌘W chain, sandboxes, window placement (grouping, lock, Move to Window, Bring Here) |
-| `live:agy` | Antigravity: a fake agy in two accounts gets two homes, no flags, nothing typed or written outside its folder, Check stays local, Resume only on request |
-| `live:menus` | every menu, tooltip and list stays inside the window, next to its trigger |
-| `live:layout` | hostile content and size matrix: no overflow, clipping, overlap |
-| `live:draft` | a new chat is a draft until the first send; the chips' model reaches the CLI |
-| `live:lifecycle` | chat CLIs start on send, stop when idle, no orphans, memory budget |
-| `live:terminals` | 120 terminals across 3 windows: hooks, paste, flood, relaunch, SIGKILL relaunch |
-| `live:scatter` | terminal/TUI size and visibility |
-| `live:titles` | short chat names, CLI title upgrade, rename always wins |
-| `live:archive` | archive, toast, Archive page, restore in place |
-| `live:shortcuts` | shortcuts guide and adaptive hints |
-| `live:approvals` | smart approvals: risk judge, timeout default, away auto-allow, log |
-| `live:trust` | Careful / Balanced / Full access and pre-trust |
-| `live:transcript` | transcript shapes (migrated sandboxes, screenshots, /compact, hooks) |
-| `live:dock` | the Dock menu and window titles |
-| `live:accounts` | Settings ▸ Accounts: sign-in inside the row, folders, Share my setup, existing folder, capabilities |
-| `live:gaps` | Claude gaps: plan usage, MCP elicitation, MCP servers, effort / fast mode, background, agent checklist |
-| `live:links` | open links either way: Browser panel, other browser, sign-in links, remembered sites |
-| `live:termcopy` | terminal Copy…, Select all, flood, Copy session as Markdown |
-| `live:termfind` | terminal find, scroll to bottom, Clear, file-path links, copy on select, right-click menu, text size |
-| `live:termmem` | prints memory with N full terminal tabs at a scrollback size (measurement, not part of the release gate) |
-| `live:termperf` | prints flood, key-echo and resize timings for the terminal (measurement, not part of the release gate) |
-| `live:sendnow` | Send / Send now / Redirect for Claude and Gemini |
-| `live:stopchat` | Stop chat and the Esc stop question |
-| `live:sidebar` | sidebar navigation: this project vs others, Needs you, collapse, move keys |
-| `live:folds` | folds on Files, Diff and Settings lists: one primitive, tree keys, Expand all / Collapse all |
-| `live:details` | the Details panel: sub-agent chip and progress line, output viewer, change / plan / to-do, file previews on real files, back / forward / Follow, a Gemini chat, a tool-returned picture after a relaunch, keys, widths 720 to 3840, drawer below 1100 px |
-| `live:openmode` | "Same as last time" opening mode, remembered per project |
-| `live:attach` | image attach from anywhere; unreadable files; Retry |
-| `live:rewind` | Rewind to a prompt, dry-run list, Restore code only |
-| `live:display` | text and target sizes across screen sizes and Display size |
-| `live:permissions` | Mac permissions center with a fake backend |
+Updates are automatic in the background. When one is ready, a pill appears in the title bar with the headlines of that
+version; nothing restarts until you press **Restart**. Your chats, windows and terminals come back after it.
 
-## Live tests against real services
+## How it is built
 
-Tests that talk to real services are skipped unless `IDX_LIVE=1`. Run them per package, for example:
+pnpm monorepo, TypeScript throughout.
 
-```sh
-IDX_LIVE=1 pnpm --filter @idx/adapter-claude exec vitest run test/live.smoke.test.ts
-```
+- `apps/host`: a long-lived Node daemon (projects, sessions, windows, attention, SQLite) speaking JSON-RPC over a
+  token-protected loopback WebSocket. The host, not a window, owns your sessions.
+- `apps/desktop`: Electron main and preload. Supervises the host, restores windows, runs the updater and packaging.
+- `apps/renderer`: the React UI every window loads.
+- `packages/protocol`: zod schemas, RPC methods and events, and every config constant.
+- `packages/adapter-claude`: the Claude Code driver (Agent SDK on your installed CLI).
+- `packages/adapter-gemini`: Gemini CLI over ACP, plus the Antigravity terminal host.
+- `packages/tokens`: OKLCH design tokens for light and dark, with contrast tests.
+- `packages/salvage/pty`: the terminal manager.
+- Account secrets are sealed with AES-256-GCM, with the key held in the macOS Keychain via Electron `safeStorage`.
 
-`IDX_LIVE=1 pnpm test` at the root runs every live test. That includes sending a real prompt to Claude with
-your logged-in account, which spends tokens.
+## Quality: live checks
 
-## Profiles, storage, lockfile
+Unit and renderer tests gate every PR in CI (`pnpm typecheck && pnpm test && pnpm build`). On top of that, more than thirty
+live harnesses drive a hidden scratch copy of the real app (fresh data, fake CLIs, over CDP; never your data or screen)
+and check what unit tests cannot: layout at 720 to 3840 px wide, menus staying inside windows, 120 terminals across
+windows, restore after a crash, sending while an agent runs. Run one with `pnpm build && pnpm live:<name>`; the list and
+what each checks is in [docs/DEVELOPING.md](docs/DEVELOPING.md).
 
-- Accounts (Settings ▸ Accounts; stored as `profiles`) are env maps applied to a session's provider process. `personal` = Claude
-  with no extra env (seeded). Account kinds include Claude, Gemini, `agy` (terminal-only unless a business account) and
-  Custom endpoint (an AI gateway or local models such as Ollama).
-- SQLite database: `<data>/idx.db` (projects, sessions, windows, profiles, message cache). Claude transcripts
-  stay in `~/.claude/projects`.
-- `<data>/host.json` is the host lockfile, mode `0600`: `{ pid, port, token, version, protocol, startedAt }`.
-  Clients connect to `ws://127.0.0.1:<port>/?token=<token>`. Never log the token.
-- The desktop restarts a host that exits or misses three pings in a row (5 s interval, 3 s timeout).
+## Status and contributing
 
-## Where secrets live
+Private beta, working name, single maintainer. The repo is private and not open to outside contributions. Work is
+tracked in Jira (every PR title carries its `IDX-n` key), branches are short-lived, `main` is protected and PRs are
+squash-merged behind the `gate` check. Developer setup, the release procedure and the on-disk data layout are in
+[docs/DEVELOPING.md](docs/DEVELOPING.md); agent rules are in [CLAUDE.md](CLAUDE.md).
 
-Account env values (e.g. `GEMINI_API_KEY` from Settings ▸ Accounts) are never stored as plaintext in `idx.db` (IDX-34).
-
-- **In `idx.db`:** `profiles.env` holds `{ "NAME": { "kind": "secret", "ref": "<uuid>" } }`. The value is AES-256-GCM
-  ciphertext in the `secrets` table (the row id is the AAD), plus the masked hint the UI already shows (`••••56`).
-  `secret_meta.check` (a sealed constant) proves a later key is the same key. `secure_delete` is on, so replaced
-  values do not linger in freed pages.
-- **The data key:** 32 random bytes, generated by the desktop main process and kept only as Electron `safeStorage`
-  ciphertext in `<data>/secrets.key` (mode `0600`). On macOS `safeStorage` encrypts with a key stored in your login
-  Keychain ("IDX Safe Storage"), so copying the data folder to another Mac or user does not expose the keys.
-- **Why the desktop hands the key over:** the host is a plain Node process (`ELECTRON_RUN_AS_NODE`) and cannot call
-  `safeStorage`, and it starts and resumes sessions on its own (eager resume, a message to an idle session), so asking
-  the desktop to decrypt per spawn would need host→client requests and would fail whenever no window is open. Instead
-  main unwraps the key at most once per app run and sends it with `secrets.provide` over the token-protected loopback
-  socket. The host keeps it in memory only and never sends it back; decryption happens only at driver spawn.
-- **Lazy Keychain access:** main touches `safeStorage` only when the host reports `keyRequested`: a saved key is needed
-  (a session starts), a key is being saved, or pre-IDX-34 plaintext waits to be migrated. A data folder with no saved
-  keys never touches the Keychain (an ad-hoc or unsigned build may prompt on each access after an update). Every access
-  is logged in `logs/main.log` as `keychain access: safeStorage.<method>`. A restarted host gets the cached key.
-- **Only main may provide or reset:** main writes a random one-time provider token (new per spawn) as the first line
-  of the host's stdin (`IDX_SECRETS_PROVIDER_STDIN=1` says it is coming). It is never in any process env (`ps eww`
-  shows launch environments), `host.json` or a log. `secrets.provide`
-  and `secrets.reset` must carry it, so a window, which holds the host token, cannot install or wipe the key. Main
-  also keeps it in `<data>/secrets.provider` (`0600`) so it can provide to a host it adopts after a crash.
-- **Locked host:** until the key arrives the host is `locked`. A session start waits up to 15 s, a save up to 2 min (a
-  Keychain prompt may be showing), then fails with a clear error.
-- **Fail closed:** if `safeStorage` is unavailable (or on Linux it would use the `basic_text` backend, i.e. a hard-coded
-  password), the host refuses to save secrets and Settings shows why. Nothing falls back to plaintext.
-- **Lost or foreign key:** if `secrets.key` was deleted, comes from another Mac or user, or the Keychain item is gone,
-  the host stays `unavailable` and never adopts a newly made key over the keys it already holds. Settings ▸ Accounts
-  shows **Reset saved keys…**: after a confirmation, main calls `secrets.reset` (the host deletes every sealed value,
-  the key check and every profile env ref) and deletes `secrets.key`; the next save makes a new key. The old keys
-  cannot be recovered without their key, so you enter them again.
-- **Upgrade:** values saved before IDX-34 were plaintext. On the first unlock the host seals them, overwrites the rows
-  and truncates the WAL, so the old bytes leave the file. This is the one case that opens the Keychain at launch.
-- **Tests / CLI without the desktop:** `IDX_INSECURE_SECRETS=1` makes the host use a raw key in
-  `<data>/secrets.insecure.key` (`0600`). Anyone who can read the data folder can read the secrets; the app never sets it.
-  A host started without a provider token (and without this flag) can read no secrets and save none.
-
-## Licence status
-
-IDX is private and proprietary: all rights reserved (see `LICENSE`; `package.json` says `UNLICENSED`). It is not open
-source. The licence may change: whether to open it is undecided, and nothing public should say otherwise until it is.
-
-## Uninstall
-
-Help ▸ **Uninstall IDX…** opens Settings ▸ Data & privacy, which lists every place IDX writes and offers
-**Remove all IDX data…** (quits, then deletes the data folder, Library items and the "IDX Safe Storage" Keychain item;
-the app bundle stays). Full list, sources and the by-hand commands: `docs/uninstall.md`.
-
-## Docs
-
-- Spec (the contract): `docs/superpowers/specs/2026-10-11-idx-spec.md`
-- Design language and tokens: `docs/design/design-language.md`, `docs/design/reference-tokens.dtcg.json`
-- Plans, deviations, integration checklists: `docs/superpowers/plans/`
-- Uninstall and every on-disk location: `docs/uninstall.md`
-- Agent rules: `CLAUDE.md`
+All rights reserved; see `LICENSE`.

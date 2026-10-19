@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // IDX-233: pinned vs latest versions of the CLIs IDX drives. Read-only, no tokens, no sign-in: only public registry reads
-// (npm registry + the Antigravity CLI GitHub releases). Run it as a step of the release checklist (README "Release").
+// (npm registry + the Antigravity CLI GitHub releases). Run it as a step of the release checklist (docs/DEVELOPING.md "Release").
 //
 //   pnpm check:harness-versions            print the table (exit 0 even when something is newer)
 //   pnpm check:harness-versions --strict   exit 1 when a latest stable release is newer than what IDX is verified against
@@ -81,6 +81,6 @@ console.log(line(cols.map(([h]) => h)));
 console.log(line(width.map((w) => '-'.repeat(w))));
 for (const r of rows) console.log(line(cols.map(([, k]) => r[k] ?? '')));
 const newer = rows.filter((r) => /NEWER/.test(r.status));
-console.log(newer.length ? `\n${newer.length} newer than verified: re-run the gate and the live harnesses before bumping (see README Release).` : '\nAll verified ranges cover the latest stable releases.');
+console.log(newer.length ? `\n${newer.length} newer than verified: re-run the gate and the live harnesses before bumping (see docs/DEVELOPING.md Release).` : '\nAll verified ranges cover the latest stable releases.');
 if (problems.length) console.log(`Lookup failed for: ${problems.join(', ')} (offline or rate limited).`);
 if (strict && (newer.length || problems.length)) process.exit(1);
