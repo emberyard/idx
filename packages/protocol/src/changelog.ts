@@ -24,7 +24,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
-    // NEXT, not released yet: feature and fix PRs add their lines here; the release PR sets the date.
+    // Date: the day this version ships; the release step sets it.
     version: '0.1.30', date: '2026-10-19',
     headlines: ['Type ! first in the message box to run a command on this Mac, like in the Claude Code CLI.'],
     new: [
