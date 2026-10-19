@@ -141,11 +141,14 @@ try {
   await focus();
   await press(M, 'c', { mods: 2 });
   const ctrlc = await until('ctrl+c stop', async () => { const r = await rowOf('sleep 30.8'); return r?.status === 'stopped' ? r : null; }, 8000);
-  check('3 Ctrl+C on the empty box stops the running command', !!ctrlc && (await mode()) === 'shell' && !alive('sleep 30.8'), ctrlc);
+  check('3 Ctrl+C on the empty box stops the running command', !!ctrlc && !alive('sleep 30.8'), ctrlc);
 
   // ---------- 4. the agent reads it with the next message ----------
   const before = await rows();
   check('4 before a message is sent the finished rows say the agent reads them with the next message', before.filter((r) => r.status !== 'running').every((r) => /next message/.test(r.facts) || r.open === 'false'), before.map((r) => [r.cmd, r.facts]));
+  check('4 after a run the box is back in normal mode (it does not stay in shell mode)', (await mode()) === null, await mode());
+  await typeIn('!');
+  check('4 a new ! enters shell mode again', (await mode()) === 'shell', await mode());
   await pressNamed(M, 'Escape'); await sleep(150);
   check('4 Esc leaves shell mode', (await mode()) === null);
   await typeIn('what did you see?');

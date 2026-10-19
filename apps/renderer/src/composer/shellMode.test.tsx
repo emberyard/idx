@@ -74,13 +74,15 @@ describe('ticket 357: shell mode in the message box', () => {
     expect(form()).toHaveAttribute('data-mode', 'shell');
     expect(box()).toHaveValue('echo pasted');
   });
-  it('Enter runs the command through the host, sends nothing to the agent, clears the box and stays in shell mode', async () => {
+  it('Enter runs the command through the host, sends nothing to the agent, clears the box and drops back to normal mode', async () => {
     const client = host();
     const { user } = renderWithIdx(<Composer />, { client, state: state() });
     await user.type(box(), '!git status{Enter}');
     expect(shellCalls(client.calls)).toEqual([{ method: 'session.runShell', params: { sessionId: 's1', command: 'git status' } }]);
     expect(box()).toHaveValue('');
-    expect(form()).toHaveAttribute('data-mode', 'shell');
+    expect(form()).not.toHaveAttribute('data-mode');
+    await user.type(box(), '!ls{Enter}');
+    expect(shellCalls(client.calls).map((c) => (c as unknown as { params: { command: string } }).params.command)).toEqual(['git status', 'ls']);
   });
   it('the first time it explains and asks; Cancel runs nothing and keeps the command; Run it saves the answer and runs', async () => {
     const client = host({ sandboxCleanupDays: 0 });

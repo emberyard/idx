@@ -489,7 +489,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     if (!useShellSettings.getState().loaded) await loadShellSettings(client);
     if (!useShellSettings.getState().explained && !confirmed) { setExplaining(true); return; }
     setExplaining(false);
-    if (await actions.runShell(sessionId, command) && mounted.current) { setText(''); setHist(HISTORY_IDLE); }
+    // ticket 363: the box drops back to normal after each run (the CLI docs say nothing about staying); a new `!` goes back in. A refused run keeps the command and the mode.
+    if (await actions.runShell(sessionId, command) && mounted.current) { setText(''); setShell(false); setHist(HISTORY_IDLE); }
     focusBox();
   };
 
@@ -552,6 +553,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
         setHist(HISTORY_IDLE);
         return;
       }
+      // ticket 363: after a run the box is in normal mode, so Ctrl+C on the empty box still stops the command that is running.
+      if (runningShell && sessionId) { e.preventDefault(); void actions.stopShell(sessionId, runningShell); return; }
       if (sessionId && working) { e.preventDefault(); requestStop(sessionId); return; }
     }
     // ticket 199: Esc on the "waiting card" choice goes back to the card (the text stays in the box).
