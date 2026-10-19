@@ -301,12 +301,15 @@ export class SessionStore {
    */
   promptHistory(projectId: string, limit: number): string[] {
     const rows = this.stmt(`SELECT m.parts FROM messages m JOIN sessions s ON s.id = m.session_id
-      WHERE s.project_id = @projectId AND m.role = 'user' AND m.parent_tool_use_id IS NULL
+      WHERE s.project_id = @projectId AND ((m.role = 'user' AND m.parent_tool_use_id IS NULL) OR m.id LIKE 'shell:%')
       ORDER BY m.ts DESC, m.rowid DESC LIMIT @scan`).all({ projectId, scan: PROMPT_HISTORY.scanRows }) as Array<{ parts: string }>;
     const seen = new Set<string>();
     const out: string[] = [];
     for (const r of rows) {
-      const text = (JSON.parse(r.parts) as Part[]).flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+      const parts = JSON.parse(r.parts) as Part[];
+      // IDX-357: a command run with `!` is history too, as `!command` (the message box brings it back in shell mode).
+      const ran = parts.find((p): p is Extract<Part, { type: 'shell' }> => p.type === 'shell');
+      const text = ran ? `!${ran.command.trim()}` : parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
       if (!text || text.length > PROMPT_HISTORY.maxChars || /^<(local-command|command-|system-reminder|bash-)/.test(text) || seen.has(text)) continue;
       seen.add(text);
       out.push(text);
@@ -432,6 +435,26 @@ export class SessionStore {
       out.push(this.upsertMessage({ ...m, parts }));
     }
     return out;
+  }
+
+  /**
+   * IDX-357: `!` command rows (ids `shell:…`) of a chat that are finished and not yet given to the agent, oldest first.
+   * A row still running waits: it is read with a later message.
+   */
+  pendingShellRuns(sessionId: string): Message[] {
+    const rows = this.db.prepare(`SELECT * FROM messages WHERE session_id = ? AND id LIKE 'shell:%' AND parts LIKE '%"context":"pending"%' ORDER BY ts, rowid`).all(sessionId) as MessageRow[];
+    return rows.map(toMessage).filter((m) => m.parts.some((p) => p.type === 'shell' && p.status !== 'running' && p.context === 'pending'));
+  }
+
+  /** IDX-357: `!` rows still marked running when no process of this host can be running them (the host quit or crashed): stopped. */
+  stopStaleShellRuns(reason: string, now: number): Message[] {
+    const rows = this.db.prepare(`SELECT * FROM messages WHERE id LIKE 'shell:%' AND parts LIKE '%"status":"running"%'`).all() as MessageRow[];
+    return rows.map(toMessage).flatMap((m) => {
+      if (!m.parts.some((p) => p.type === 'shell' && p.status === 'running')) return [];
+      const parts = m.parts.map((p) => (p.type === 'shell' && p.status === 'running'
+        ? { ...p, status: 'stopped' as const, endedAt: now, durationMs: Math.max(0, now - p.startedAt), exitCode: null, error: reason } : p));
+      return [this.upsertMessage({ ...m, parts })];
+    });
   }
 
   /** Attaches a rewind checkpoint to a message; undefined when the message is unknown. */

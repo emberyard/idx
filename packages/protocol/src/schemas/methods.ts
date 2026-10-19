@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, TERMINAL } from '../config.js';
+import { OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL } from '../config.js';
 import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
 import {
   RunningProcesses, ReleaseResult,
@@ -281,6 +281,10 @@ export const methods = {
   /** IDX-227: rewind to this prompt: files, conversation (a new chat forked there), or both. */
   'session.rewind': { params: z.object({ id: Id, messageId: Id, mode: RewindMode }), result: RewindResult },
   'session.send': { params: z.object({ id: Id, input: UserInput }), result: z.object({ messageId: Id }) },
+  /** IDX-357: run a command typed after `!` in the message box (this Mac, the project folder). Only ever called by the user's Enter in shell mode. */
+  'session.runShell': { params: z.object({ id: Id, command: z.string().min(1).max(SHELL_MODE.commandMaxChars) }), result: z.object({ messageId: Id }) },
+  /** IDX-357: stop a running `!` command (its whole process group). */
+  'session.stopShell': { params: z.object({ id: Id, messageId: Id }), result: Ok },
   'session.interrupt': { params: ById.extend({ redirect: z.boolean().optional() }), result: Ok },
   /** IDX-63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = already delivered. */
   /** IDX-77: end a terminal handoff: close that terminal tab, read back its turns, restart the chat's CLI. */

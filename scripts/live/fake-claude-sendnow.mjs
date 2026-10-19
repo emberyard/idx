@@ -59,7 +59,7 @@ function startTurn(m) {
   state('running');
   replay(m);
   const prompt = text(m.message?.content).trim();
-  log({ event: 'turn', prompt: prompt.slice(0, 60) });
+  log({ event: 'turn', prompt: prompt.slice(0, 60), full: prompt }); // IDX-357: the whole text, to see what rode ahead of the prompt
   writeTurn(m.uuid ?? randomUUID(), prompt);
   const t = { phase: null, toolId: null, timer: null, folded: [], prompt, finish: null };
   turn = t;

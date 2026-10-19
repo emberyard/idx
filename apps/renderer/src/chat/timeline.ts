@@ -14,10 +14,13 @@ export interface ToolCall {
   startedAt?: number | undefined; endedAt?: number | undefined;
   /** ticket 271: pictures the tool returned, saved as files. */
   images?: Array<{ path: string; mime: string }> | undefined;
+  /** ticket 357: the output so far of a call that has not finished (a `!` command running); `output` stays null until it ends. */
+  partial?: string | undefined;
 }
 export type WorkEntry = { kind: 'tool'; call: ToolCall } | { kind: 'thinking'; text: string } | { kind: 'note'; text: string };
 export type TaskPart = Extract<Part, { type: 'task' }>;
 export type NoticePart = Extract<Part, { type: 'notice' }>;
+export type ShellPart = Extract<Part, { type: 'shell' }>;
 export type TimelineItem =
   /** `queued` (ticket 63): sent mid-turn, not yet delivered to Claude; always shown last, editable / cancellable. */
   | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 199: how it was sent, and who holds it until the agent reads it. */ queuedAs?: 'next' | 'now'; heldBy?: 'cli' | 'host'; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[] }
@@ -29,6 +32,8 @@ export type TimelineItem =
   /** ticket 62: a subagent (Agent tool call) with its live task state and its own nested steps. */
   | { kind: 'agent'; id: string; call: ToolCall; task: TaskPart | null; steps: WorkEntry[]; live: boolean }
   /** ticket 62: a quiet system row (background task finished, compaction, hook, limit, info). */
+  /** ticket 357: a command the user ran with `!`. `call` is the same run shaped as a Bash step, so Details and its output viewer read it unchanged. */
+  | { kind: 'shell'; id: string; part: ShellPart; call: ToolCall }
   | { kind: 'notice'; id: string; part: NoticePart; /** ticket 146: consecutive hook lines folded into this one row. */ group?: NoticePart[]; /** ticket 313: identical consecutive hook-block notices folded into this one (how many). */ repeat?: number };
 
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
@@ -194,6 +199,37 @@ function userItem(m: Message, names?: ReadonlyMap<string, string>): TimelineItem
   };
 }
 
+/**
+ * ticket 357: a `!` run as a Bash tool step: "Exit code N" leads a failed run's output (the Bash convention every viewer already
+ * reads), a running one has no output yet but its text so far in `partial`. Cached per part: an unchanged row is the same object.
+ */
+const shellCallCache = new WeakMap<ShellPart, ToolCall>();
+export function shellCall(id: string, p: ShellPart): ToolCall {
+  const hit = shellCallCache.get(p);
+  if (hit) return hit;
+  const running = p.status === 'running';
+  const failed = p.status === 'failed';
+  const output = running ? null
+    : failed && p.exitCode !== null && p.exitCode !== undefined ? `Exit code ${p.exitCode}\n${p.output}`
+    : failed ? `${p.error ? `${p.error}\n` : ''}${p.output}`
+    : p.output;
+  const call: ToolCall = {
+    id, name: 'Bash', input: { command: p.command }, output, isError: failed, startedAt: p.startedAt,
+    ...(p.endedAt !== undefined ? { endedAt: p.endedAt } : {}), ...(running ? { partial: p.output } : {}),
+  };
+  shellCallCache.set(p, call);
+  return call;
+}
+const shellItemCache = new WeakMap<Message, TimelineItem>();
+function shellItem(m: Message): TimelineItem | null {
+  if (m.role !== 'system') return null;
+  const part = m.parts.find((p): p is ShellPart => p.type === 'shell');
+  if (!part) return null;
+  let item = shellItemCache.get(m);
+  if (!item) { item = { kind: 'shell', id: m.id, part, call: shellCall(m.id, part) }; shellItemCache.set(m, item); }
+  return item;
+}
+
 const syncedPart = (m: Message) => (m.role === 'system' ? m.parts.find((p) => p.type === 'synced') : undefined);
 /** Queued items are rebuilt only when their message object changes. */
 const queuedCache = new WeakMap<Message, TimelineItem>();
@@ -294,6 +330,9 @@ export function buildTimeline(raw: readonly Message[], working: boolean): Timeli
     for (const p of m.parts) {
       if (p.type === 'task' && p.toolUseId) { tasks.set(p.toolUseId, p); taskMsgs.set(p.toolUseId, m); }
     }
+    // ticket 357: a `!` run is its own row in the order it happened; it never joins or ends a turn.
+    const ran = shellItem(m);
+    if (ran) { groups.push({ synced: ran }); continue; }
     const synced = syncedPart(m);
     if (synced?.type === 'synced') {
       groups.push({ synced: { kind: 'synced', id: m.id, count: synced.count, ...(synced.note ? { note: synced.note } : {}), ...(synced.fork ? { fork: true } : {}), ...(synced.fork && synced.chatLeaf ? { branchable: true } : {}) } });

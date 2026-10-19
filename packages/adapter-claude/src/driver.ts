@@ -154,13 +154,16 @@ export class ClaudeDriver implements ClaudeSessionDriver {
 
   /** IDX-199: the CLI folds a message sent mid-turn into the running turn. */
   readonly midTurnInput = true;
+  /** IDX-357: takes `SendInput.context`. */
+  readonly acceptsContext = true;
 
   async send(input: SendInput): Promise<{ messageId: string }> {
     this.#requireLive('send');
     if (input.redirect === true && this.#busy) await this.interrupt();
     const id = this.#newId();
     const imagePaths = input.imagePaths ?? [];
-    const message = await buildUserMessage({ uuid: id, text: input.text, imagePaths, readFile: this.#cfg.readFile });
+    // IDX-357: the commands the user ran with `!` are read before the text; the chat shows only the text.
+    const message = await buildUserMessage({ uuid: id, text: input.context ? `${input.context}\n\n${input.text}` : input.text, imagePaths, readFile: this.#cfg.readFile });
     const live = this.#requireLive('send');
     const parts: Part[] = [];
     if (input.text.length > 0) parts.push({ type: 'text', text: input.text });

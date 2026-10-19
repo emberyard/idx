@@ -212,6 +212,13 @@ export interface Actions {
   setPhoneAccess(sessionId: string, enabled: boolean): Promise<void>;
   /** ticket 62: stop one task (subagent, background shell, monitor) of a chat. */
   stopTask(sessionId: string, taskId: string): Promise<void>;
+  /**
+   * ticket 357: run a command typed in shell mode (`!`). False = it did not start (the reason is a toast: shell mode off, an approval waiting, too many running).
+   * Only ever called by the person's Enter in the message box.
+   */
+  runShell(sessionId: string, command: string): Promise<boolean>;
+  /** ticket 357: stop a running `!` command (its whole process group). */
+  stopShell(sessionId: string, messageId: string): Promise<void>;
   /** ticket 200: Ctrl+B for a running foreground task (or every one when `toolUseId` is omitted). True when something moved. */
   moveToBackground(sessionId: string, toolUseId?: string): Promise<boolean>;
   answerPermission(sessionId: string, permissionId: string, decision: PermissionDecision, extra?: PermissionAnswerExtra): Promise<void>;
@@ -1502,6 +1509,16 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     moveToBackground: (sessionId, toolUseId) => client.call('session.moveToBackground', { sessionId, ...(toolUseId ? { toolUseId } : {}) }).then((r) => r.moved, (e: unknown) => { fail("Couldn't move it to the background")(e); return false; }),
     stopTask: (sessionId, taskId) => client.call('session.stopTask', { sessionId, taskId }).catch(fail("Couldn't stop the task")),
+    async runShell(sessionId, command) {
+      try {
+        await client.call('session.runShell', { sessionId, command });
+        return true;
+      } catch (e) {
+        toast({ title: "The command didn't run", description: e instanceof Error ? e.message : String(e), tone: 'warning' });
+        return false;
+      }
+    },
+    stopShell: (sessionId, messageId) => client.call('session.stopShell', { sessionId, messageId }).catch(fail("Couldn't stop the command")),
     answerPermission: (sessionId, permissionId, decision, extra = {}) =>
       client.call('session.answerPermission', { sessionId, permissionId, decision, ...extra }).catch(fail("Answer wasn't delivered")),
     async setModel(model) {

@@ -32,7 +32,7 @@ export interface OutputFacts { lines: number; chars: number; exit: number | null
 
 /** The text a tool step shows as its output (Bash without the exit-code line). */
 export function outputText(call: ToolCall): string {
-  if (call.output === null) return '';
+  if (call.output === null) return call.partial ?? ''; // ticket 357: a `!` command still running shows what it has printed
   return call.name === 'Bash' ? bashOutput(call.output) : call.output;
 }
 

@@ -15,6 +15,7 @@ import { BubbleAttachments } from './BubbleAttachments';
 import { SentText } from './SentText';
 import { FilesChangedCard } from './FilesChangedCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
+import { ShellRunRow } from './ShellRunRow';
 import { StoppedRow } from './StoppedRow';
 import { StreamingMarkdown } from './StreamingMarkdown';
 import type { TimelineItem } from './timeline';
@@ -210,6 +211,8 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
   switch (item.kind) {
     case 'synced':
       return <SyncedDivider item={item} sessionId={sessionId} />;
+    case 'shell':
+      return <ShellRunRow item={item} sessionId={sessionId} enter={enter} />;
     case 'user':
       if (item.queued) return <QueuedBubble item={item} sessionId={sessionId} enter={enter} />;
       return <DeliveredPrompt item={item} sessionId={sessionId} enter={enter} />;
@@ -251,6 +254,7 @@ export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
   }
   if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.queued === b.queued && a.text === b.text && a.images.join('\n') === b.images.join('\n') && (a.imageNames ?? []).join('\n') === (b.imageNames ?? []).join('\n');
   if (a.kind === 'notice' && b.kind === 'notice') return a.id === b.id && a.part === b.part && a.group === b.group && a.repeat === b.repeat;
+  if (a.kind === 'shell' && b.kind === 'shell') return a.id === b.id && a.part === b.part && a.call === b.call;
   if (a.kind === 'synced' && b.kind === 'synced') return a.id === b.id && a.count === b.count && a.note === b.note && a.fork === b.fork && a.branchable === b.branchable;
   return false;
 }

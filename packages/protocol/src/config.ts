@@ -343,6 +343,8 @@ export const CLAUDE_SESSION_ENV = {
     'CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH', 'CLAUDE_CODE_SDK_HAS_OAUTH_REFRESH', 'CLAUDE_CODE_SDK_READS_SESSION_STATE',
     'CLAUDE_CODE_REMOTE', 'CLAUDE_CODE_REMOTE_SESSION_ID', 'CLAUDE_CODE_REMOTE_SESSION_UUID', 'CLAUDE_CODE_REMOTE_SESSION_ORIGIN',
     'CLAUDE_AGENT_SDK_CLIENT_APP',
+    // IDX-357: set by the Agent SDK inside the host the moment a chat starts; a command run with `!` (or a terminal) must not look like an SDK child.
+    'CLAUDE_AGENT_SDK_VERSION',
   ],
   /** Whole families that only ever describe the running session (bridge, messaging socket, workflow run). */
   prefixes: ['CLAUDE_CODE_MESSAGING_', 'CLAUDE_CODE_BRIDGE_', 'CLAUDE_CODE_WORKFLOW_'],
@@ -2287,6 +2289,8 @@ export const SHORTCUTS = [
   // IDX-352: Ctrl+R searches earlier prompts (the CLI's reverse search): type to filter, ↑↓ choose, ↵ or Tab puts it in the box (never sends), Esc keeps your draft, Ctrl+R again goes to the next older match.
   { id: 'composer.historySearch', keys: ['ctrl+r'], label: 'Search earlier prompts (↵ puts one in the box, Esc keeps your draft)', scope: 'composer' },
   { id: 'composer.clearCtrlC', keys: ['ctrl+c'], label: 'Clear the message box (↑ brings it back)', scope: 'composer' },
+  // IDX-357: `!` first switches the message box to shell mode (runs on this Mac, in the project folder). Esc, or Backspace on an empty box, leaves it; Ctrl+C stops the command that is running.
+  { id: 'composer.shellMode', keys: ['!'], label: 'Shell mode: type ! first to run a command on this Mac (Esc or Backspace on an empty box leaves)', scope: 'composer' },
   { id: 'composer.mention', keys: ['@'], label: 'Mention a file', scope: 'composer' },
   { id: 'composer.command', keys: ['/'], label: 'Slash command', scope: 'composer' },
   { id: 'composer.menu', keys: ['up', 'down', 'enter', 'tab', 'esc'], label: 'In the @ and / menus: move, pick, close', scope: 'composer' },
@@ -2375,7 +2379,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
   'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
-  'composer.mention': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
+  'composer.mention': G('chat'), 'composer.shellMode': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
   'permission.allow': G('chat'), 'permission.always': G('chat'), 'permission.deny': G('chat'),
   'palette.move': G('everywhere'), 'palette.open': G('everywhere'), 'palette.close': G('everywhere'), 'palette.openNewWindow': G('everywhere'), 'palette.bringHere': G('everywhere'), 'palette.openInColumn': G('everywhere'),
   'find.next': G('chat'), 'find.prev': G('chat'), 'find.close': G('chat'),
@@ -2911,6 +2915,74 @@ export const CLI_MARKUP = {
     commandOutput: (name: string) => `${name}`,
     bashRan: (cmd: string) => `Ran ! ${cmd}`,
     memorySaved: 'Saved to memory',
+  },
+} as const;
+
+/**
+ * IDX-357: `!` shell mode in the message box, like the Claude Code CLI's (verified against its interactive-mode doc: a `!` at the
+ * start runs the command directly, shows live output, adds the command and its output to the conversation, exits with Esc, Backspace
+ * or Ctrl+U on an empty prompt). It is the user's own shell on the user's own Mac, with the same trust as the Terminal tab: it runs
+ * only from the user's Enter, never from anything the agent suggested, and not while an approval waits.
+ * Differences from the CLI, said in the row and in Settings: the agent reads the output with the NEXT message (the CLI answers by
+ * itself), and Gemini cannot take it as context over ACP.
+ */
+export const SHELL_MODE = {
+  /** Longest command accepted. */
+  commandMaxChars: 8_000,
+  /** What a row keeps of the output: the start and the end; the middle is cut with a notice. */
+  headChars: 20_000,
+  tailChars: 80_000,
+  /** What the agent gets per command, and in all for one message (the start and the end of each). */
+  contextHeadChars: 4_000,
+  contextTailChars: 16_000,
+  contextTotalChars: 60_000,
+  /** A running row is sent to the windows at most this often. */
+  emitMs: 150,
+  /** A running row is saved to the database at most this often (the windows see every change; a crash loses at most this much output). */
+  persistMs: 1_000,
+  /** After the command exits: how long its pipes get to drain before the row closes (a background child may hold them open). */
+  drainMs: 400,
+  /** Commands running at the same time in one chat. */
+  maxRunning: 4,
+  /** SIGTERM first, SIGKILL after this long. */
+  killGraceMs: 2_000,
+  /** Added to the environment of the command (the login-shell env of the Terminal tab is the base). Colour and pagers need a terminal, which this is not. */
+  env: { TERM: 'dumb', NO_COLOR: '1', PAGER: 'cat', GIT_PAGER: 'cat' } as Readonly<Record<string, string>>,
+  /** Rows of the Details viewer name the command by this id prefix. */
+  detailsIdPrefix: 'shell:',
+  /** Wraps what the agent reads so a replay of the CLI's transcript hides it (the `system-reminder` rule of CLI_MARKUP). */
+  contextTag: 'system-reminder',
+  copy: {
+    label: (folder: string) => `Shell \u00b7 runs on this Mac in ${folder}`,
+    labelShort: 'Shell',
+    placeholder: 'A command to run on this Mac. Esc leaves shell mode.',
+    rowTitle: 'You ran',
+    running: 'Running',
+    done: 'Done',
+    failed: (code: number | null) => (code === null ? 'Failed' : `Exit ${code}`),
+    stopped: 'Stopped',
+    exit: (code: number) => `exit ${code}`,
+    stop: 'Stop',
+    copyBoth: 'Copy command and output',
+    noOutput: 'No output',
+    cutNote: (chars: number) => `${chars.toLocaleString('en-US')} characters from the middle of the output were left out.`,
+    contextPending: 'The agent reads this with your next message.',
+    contextSent: 'The agent has read this.',
+    contextUnsupported: 'Gemini cannot read this yet, so it stays on your screen only.',
+    runHere: 'Runs on this Mac, in this folder.',
+    firstUseTitle: 'Run commands from the message box?',
+    firstUseDetail: (folder: string) => `Shell mode runs what you type on this Mac, in ${folder}, with the same setup as the Terminal tab, like ! in the Claude Code CLI. It never runs anything the agent suggested. The agent reads the output with your next message. You can turn it off in Settings.`,
+    firstUseRun: 'Run it',
+    firstUseCancel: 'Cancel',
+    needsChat: 'Send a first message to start this chat, then ! commands run here.',
+    toolbarHint: 'The agent reads the output with your next message',
+    off: 'Shell mode is off. Turn it on in Settings \u25b8 General.',
+    waitingApproval: 'An approval is waiting. Answer it first, then run the command.',
+    tooMany: (n: number) => `${n} commands are already running in this chat. Stop one or wait.`,
+    notRunning: 'That command is not running any more.',
+    settingLabel: 'Run commands with ! in the message box',
+    settingDescription: 'Type ! first to run a command on this Mac, in the project folder, like the Claude Code CLI. The output shows in the chat and goes to the agent with your next message. Nothing the agent suggests ever runs this way.',
+    stoppedByQuit: 'Stopped because the chat was closed.',
   },
 } as const;
 

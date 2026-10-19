@@ -108,6 +108,8 @@
   /* Focus = the hairline firms up to the input border, neutral like Claude's composer (the textarea has no outline of
      its own). The composer is focused most of the time, so a coloured ring here would be a permanent accent. */
   &:focus-within { outline-color: var(--idx-input); }
+  /* ticket 357: shell mode (a `!` command runs on this Mac): a firmer ring, so the mode is never missed. */
+  &[data-mode='shell'], &[data-mode='shell']:focus-within { outline: calc(var(--idx-size-hairline) * 2) solid var(--idx-ring); }
 }
 @utility surface-grain {
   position: relative;

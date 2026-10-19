@@ -140,6 +140,9 @@ export interface RpcMap {
     result: void;
   };
   'session.interrupt': { params: { sessionId: string; redirect?: boolean }; result: void };
+  /** ticket 357: run a command typed after `!` (this Mac, the project folder). Only the user's Enter in shell mode calls it. */
+  'session.runShell': { params: { sessionId: string; command: string }; result: { messageId: string } };
+  'session.stopShell': { params: { sessionId: string; messageId: string }; result: void };
   /** ticket 77: end a terminal handoff (closes that tab, reads its turns back, restarts the chat's CLI). */
   'session.returnToChat': { params: { sessionId: string }; result: Session };
   /** ticket 304: the chat's turns read straight from the CLI's own saved transcript now (read-only); for "Copy session as Markdown". */

@@ -51,6 +51,10 @@ export function transcriptMarkdown(title: string, messages: readonly Message[], 
       if (item.text.trim()) blocks.push(item.text.trim());
       for (const p of item.images) blocks.push(`![screenshot](${p})`);
       speaker = 'user';
+    } else if (item.kind === 'shell') {
+      // ticket 357: a command the person ran themselves is part of the conversation they had, tools on or off.
+      blocks.push('## You ran', fence(cut(`$ ${item.part.command}${item.part.output ? `\n${item.part.output.replace(/\n$/, '')}` : ''}`, SESSION_COPY.toolOutputMaxChars)));
+      speaker = 'user';
     } else if (item.kind === 'text') {
       if (speaker !== 'assistant') blocks.push(`## ${assistant}`);
       blocks.push(item.text.trim());

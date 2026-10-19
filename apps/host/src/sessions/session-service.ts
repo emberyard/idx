@@ -9,13 +9,13 @@ import { accountCustomModels, isUnknownModelError } from '../accounts/account-en
 import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SaveImage, type SessionStoreFns } from '@idx/adapter-claude';
 import { historyImageSaver } from './history-images.js';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
 import type {
   AttentionKind, ChatOptions, EffortId, ElicitationAnswer, FileDiff, Message, ModelInfo, Permission, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
-  SessionStatus, UserInput, ReturnedMessage,
+  SessionStatus, UserInput, ReturnedMessage, ShellPart,
   SessionSearchHit, McpServer, ClaudeDefaults, HostSettings, PhoneState, TerminalChat, RewindMode, RewindPlan, RewindResult,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
@@ -44,6 +44,7 @@ import { TurnSnapshots } from './turn-snapshots.js';
 import { procContext, type ChildKind } from '@idx/protocol/proc';
 import { pickStops, type ChatLifecycleSettings, type LiveChatState } from './chat-lifecycle.js';
 import { SessionStore, type OutboxEntry, type SessionPatch } from './session-store.js';
+import { ShellRuns, shellContextText } from './shell-runs.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import { OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
 
@@ -299,8 +300,24 @@ export class SessionService {
   /** IDX-199: a redirect is in flight: held messages wait for ITS turn to end, they never jump in front of it. */
   private readonly holdDispatch = new Set<string>();
 
+  /** IDX-357: the `!` commands of the message box. */
+  private readonly shellRuns: ShellRuns;
+
   constructor(private readonly deps: SessionServiceDeps) {
     this.store = new SessionStore(deps.db);
+    this.shellRuns = new ShellRuns({
+      store: this.store,
+      emit: (sessionId, event) => { this.emit(sessionId, event); },
+      now: () => deps.now(),
+      log: deps.log,
+      enabled: () => deps.settings?.get().shellMode !== false,
+      approvalWaiting: (sessionId) => this.store.pendingPermissions(sessionId).some((p) => !(p.isQuestion === true || p.tool === 'AskUserQuestion')),
+      folder: (sessionId) => deps.projects.get(this.get(sessionId).projectId).path,
+      accountEnv: async (sessionId) => {
+        const profileId = this.get(sessionId).profileId;
+        return { env: await deps.profiles.resolveEnv(profileId), unset: (await deps.profiles.resolveLaunch(profileId)).unset };
+      },
+    });
     this.modelCache = new ModelCache(join(deps.paths.root, MODELS.cacheFile), deps.now);
     this.commandCache = new CommandCache(join(deps.paths.root, COMPOSER.commandCacheFile));
     this.snapshots = new TurnSnapshots(join(deps.paths.root, DIFFS.dirName), deps.log);
@@ -395,6 +412,7 @@ export class SessionService {
     // ticket 174: archiving is not activity: the chat keeps its place in every list, so Restore puts it back where it was.
     const { lastEventAt } = this.get(id);
     this.stopFollow(id); // IDX-77: an archived chat is not followed (the lock stays until its terminal ends)
+    await this.shellRuns.stopSession(id); // IDX-357: its `!` commands end with it
     await this.stop(id);
     this.setStatus(id, 'idle');
     return this.update(id, { archived: true, archivedAt: this.deps.now(), archivedReason: 'you', lastEventAt });
@@ -530,7 +548,9 @@ export class SessionService {
     try {
       if (session.status !== 'working') this.sentAt.set(id, this.deps.now());
       if (session.kind === 'gemini') this.sentSinceMark.set(id, [...(this.sentSinceMark.get(id) ?? []), input.text]);
-      const sent = await driver.send(toSendInput(input));
+      const shellContext = this.takeShellContext(id, driver);
+      const sent = await driver.send({ ...toSendInput(input), ...(shellContext ? { context: shellContext.text } : {}) });
+      shellContext?.commit();
       this.deps.metrics?.count(`prompts.${session.kind}`);
       if (first) this.titleFromFirstPrompt(id, input.text, input.images);
       return sent;
@@ -540,6 +560,43 @@ export class SessionService {
     } finally {
       if (redirecting) this.holdDispatch.delete(id);
     }
+  }
+
+  /**
+   * IDX-357: run a command the user typed after `!`. Only the user's Enter in shell mode calls this; nothing the agent says does.
+   * The row is on screen when this resolves; the run goes on in the background.
+   */
+  async runShell(id: string, command: string): Promise<{ messageId: string }> {
+    const session = this.get(id);
+    if (session.archived) throw conflict('Session is archived');
+    if (session.kind === 'shell') throw conflict('This chat is a terminal: type the command there.');
+    const { messageId } = await this.shellRuns.run(id, command);
+    this.touch(id);
+    this.deps.metrics?.count('shell.run');
+    return { messageId };
+  }
+
+  async stopShell(id: string, messageId: string): Promise<void> {
+    this.get(id);
+    if (!await this.shellRuns.stop(messageId)) throw conflict(SHELL_MODE.copy.notRunning);
+  }
+
+  /**
+   * IDX-357: the finished `!` commands the agent has not read yet, as context for the message about to be sent. An agent that cannot
+   * take context (a Gemini terminal) marks them "unsupported" on their row instead. `commit` marks them read once the send went through.
+   */
+  private takeShellContext(id: string, driver: SessionDriver): { text: string; commit(): void } | null {
+    const rows = this.store.pendingShellRuns(id);
+    if (rows.length === 0) return null;
+    const mark = (state: ShellPart['context']): void => {
+      for (const m of rows) {
+        const parts = m.parts.map((p) => (p.type === 'shell' && p.context === 'pending' ? { ...p, context: state } : p));
+        this.emit(id, { type: 'message', message: this.store.upsertMessage({ ...m, parts }) });
+      }
+    };
+    if (driver.acceptsContext !== true) { mark('unsupported'); return null; }
+    const runs = rows.flatMap((m) => m.parts.filter((p): p is ShellPart => p.type === 'shell'));
+    return { text: shellContextText(runs, runs[0]?.cwd ?? ''), commit: () => { mark('sent'); } };
   }
 
   /** IDX-199: keep a message for an agent that is busy and cannot read one now. Persisted at once; sent when the turn ends. */
@@ -571,7 +628,9 @@ export class SessionService {
       // The row stays until the agent has the message, so a refusal hands it back in its original order.
       this.emit(id, { type: 'message_removed', messageId: next.id });
       try {
-        await driver.send({ text: next.text, ...(next.images.length > 0 ? { imagePaths: next.images } : {}) });
+        const shellContext = this.takeShellContext(id, driver);
+        await driver.send({ text: next.text, ...(next.images.length > 0 ? { imagePaths: next.images } : {}), ...(shellContext ? { context: shellContext.text } : {}) });
+        shellContext?.commit();
         this.store.outboxRemove(next.id);
         this.deps.metrics?.count(`prompts.${this.get(id).kind}`);
       } catch (err) {
@@ -1452,6 +1511,8 @@ export class SessionService {
     for (const m of this.store.stopStaleTasks('IDX restarted', this.deps.now())) {
       if (!this.live.has(m.sessionId)) this.emit(m.sessionId, { type: 'message', message: m });
     }
+    // IDX-357: a `!` command that was still running when the host went away did not finish.
+    for (const m of this.store.stopStaleShellRuns('IDX closed while it ran', this.deps.now())) this.emit(m.sessionId, { type: 'message', message: m });
     return ids;
   }
 
@@ -1500,6 +1561,7 @@ export class SessionService {
   async stopAll(): Promise<void> {
     this.stopLifecycle();
     for (const id of [...this.followTimers.keys()]) this.stopFollow(id);
+    await this.shellRuns.stopSession(); // IDX-357
     await Promise.all([...this.live.keys()].map((id) => this.stop(id)));
   }
 
@@ -1597,6 +1659,7 @@ export class SessionService {
    */
   async release(id: string, opts: { force?: boolean } = {}): Promise<{ stopped: boolean; reason?: string | undefined }> {
     this.get(id);
+    await this.shellRuns.stopSession(id); // IDX-357: closing the chat ends the `!` commands it started
     if (!this.live.has(id)) return { stopped: false, reason: 'not running' };
     const busy = this.busyReason(id);
     if (busy && !opts.force) return { stopped: false, reason: busy };

@@ -11,10 +11,12 @@ import { toast } from '../ui/Toast';
  * ticket 247 Detail level. The level is the baseline for every fold's default (the user's own clicks, remembered per chat, are
  * exceptions on top). Failed steps stay open at every level: errors never hide.
  */
-export type FoldKind = 'work' | 'thinking' | 'tool' | 'notice' | 'agent' | 'report' | 'code';
+export type FoldKind = 'work' | 'thinking' | 'tool' | 'notice' | 'agent' | 'report' | 'code' | 'shell';
 
 export function foldDefaultOpen(kind: FoldKind, level: DetailLevelId, o: { failed?: boolean; edit?: boolean } = {}): boolean {
   if (kind === 'tool' && o.failed) return true;
+  // ticket 357: a command the person ran themselves: its output is what they asked for. Open at Normal and Everything (a failed one at every level); Summary keeps the header only.
+  if (kind === 'shell') return o.failed === true || level !== 'summary';
   if (level === 'everything') return true;
   if (level === 'normal' && kind === 'tool') return o.edit === true;
   return false;
@@ -55,6 +57,7 @@ export function foldIdsOf(items: readonly TimelineItem[]): string[] {
     else if (item.kind === 'agent') entries(item.id, item.steps);
     // ticket 253: a long code block in an answer is a fold too (Expand all / Collapse all reach it).
     else if (item.kind === 'text') ids.push(...fencedCodeIds(item.text));
+    else if (item.kind === 'shell') ids.push(item.id);
     else if (item.kind === 'notice') {
       const group = item.group && item.group.length > 1 ? item.group : null;
       if (group) { ids.push(item.id); group.forEach((p, i) => { if (noticeDetail(p)) ids.push(`${item.id}:${i}`); }); }
