@@ -1,3 +1,4 @@
+import { RENDERER } from '#config';
 import { runFoldAllInRegion } from '../store/foldRegions';
 import { JumpToLatest, useFollowLatest } from '../chat/JumpToLatest';
 import { usePrependOnly } from '../chat/useHistoryPaging';
@@ -62,6 +63,12 @@ export function ChatView() {
   // Polish A: each chat reopens where it was left (this run and after a relaunch).
   const firstPageIn = useIdx((s) => (sessionId ? s.messagesLoad[sessionId]?.status === 'ready' : false));
   const follow = useFollowLatest(scroller, [messages, pending, empty, firstPageIn], sessionId, working, olderOnly, { store: scrollMemory, ready: firstPageIn });
+  // Sending a message (typed, queued, or sent now) from the composer takes the reader to the bottom, like the CLI: it never leaves them reading old output with their own message below the fold.
+  useEffect(() => {
+    const on = (e: Event) => { if (sessionId && (e as CustomEvent<string>).detail === sessionId) follow.jump(); };
+    window.addEventListener(RENDERER.ownSendEvent, on);
+    return () => window.removeEventListener(RENDERER.ownSendEvent, on);
+  }, [sessionId, follow.jump]);
   const client = useClient();
   const store = useIdxStore();
   const sa = useSessionActions();

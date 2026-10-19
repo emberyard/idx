@@ -24,6 +24,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // Next version, not released yet: add plain lines here as work lands; the release step sets the date.
+    version: '0.1.29', date: '2026-10-19',
+    headlines: ['The message box keeps more of the Claude Code habits: Up recalls your prompts from every chat of the project, and Shift+Tab changes the mode.'],
+    fixed: [
+      'Sending a message while you are scrolled up in a long chat now takes you to the bottom, so your message and the answer are on screen.',
+    ],
+  },
+  {
     // Date: the day this version ships; the release step sets it.
     version: '0.1.28', date: '2026-10-19',
     headlines: ['Adding an account starts with six plain choices that say what each costs and where you sign in.', 'Details opens long output, changes, plans, files and pictures at full size, with search, previews, back / forward and an optional Follow agent.'],
