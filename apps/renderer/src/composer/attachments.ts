@@ -14,6 +14,8 @@ import { plural } from '../lib/format';
 export type Attachment =
   | {
     id: string; kind: 'image' | 'file' | 'dir'; path: string; name: string; previewUrl: string | null;
+    /** ticket 346: bytes, when main reported them (the chip says "4.2 KB · PDF"). */
+    size?: number | undefined;
     /** ticket 224: the file as the person attached it; Retry reads it again into the app's folder (`path` is the copy). */
     source?: string | undefined;
     /** ticket 224: why this one could not be attached: shown as an error chip (file name, reason, Retry / Remove), never sent. */
@@ -80,7 +82,7 @@ export function fromPrepared(results: readonly PreparedAttachment[]): { ok: Path
   for (const r of results) {
     const name = CLIPBOARD_NAME.test(basename(r.path)) ? 'Pasted image' : basename(r.path);
     // Clipboard images are saved as `<uuid>.png`: show them as what they are.
-    if (r.ok) ok.push({ ...attachmentFromPath(r.sendPath, r.kind), name, ...(r.kind === 'image' ? { source: r.path } : {}) });
+    if (r.ok) ok.push({ ...attachmentFromPath(r.sendPath, r.kind), name, size: r.size, ...(r.kind === 'image' ? { source: r.path } : {}) });
     // ticket 224: a picture that could not be read stays in the strip as an error chip (name, reason, Retry / Remove).
     else if (isImageName(r.path)) ok.push({ id: uid('att'), kind: 'image', path: r.path, name, previewUrl: null, source: r.path, error: REASONS[r.reason] });
     else refused.push(`${basename(r.path)}: ${REASONS[r.reason]}`);
@@ -149,8 +151,8 @@ export function useAttachments() {
 
 /** Polish A: attachments ↔ their saved form (previews are rebuilt from the path; pasted text from its text). */
 export function saveAttachments(list: readonly Attachment[]): SavedAttachment[] {
-  return list.filter((a) => a.kind === 'text' || a.error === undefined).map((a) => (a.kind === 'text' ? { kind: 'text' as const, name: a.name, text: a.text } : { kind: a.kind, path: a.path, name: a.name }));
+  return list.filter((a) => a.kind === 'text' || a.error === undefined).map((a) => (a.kind === 'text' ? { kind: 'text' as const, name: a.name, text: a.text } : { kind: a.kind, path: a.path, name: a.name, ...(a.size === undefined ? {} : { size: a.size }) }));
 }
 export function loadAttachments(list: readonly SavedAttachment[]): Attachment[] {
-  return list.map((a) => (a.kind === 'text' ? { ...textAttachment(a.text), name: a.name } : { ...attachmentFromPath(a.path, a.kind), name: a.name }));
+  return list.map((a) => (a.kind === 'text' ? { ...textAttachment(a.text), name: a.name } : { ...attachmentFromPath(a.path, a.kind), name: a.name, ...(a.size === undefined ? {} : { size: a.size }) }));
 }

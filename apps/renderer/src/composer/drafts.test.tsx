@@ -38,6 +38,18 @@ describe('per-chat drafts', () => {
     expect(screen.getByRole('button', { name: 'Remove Pasted text' })).toBeInTheDocument();
   });
 
+  it('IDX-346: a pasted-text chip and a file chip (with its size) survive a relaunch, and Send still sends the full pasted text', async () => {
+    const long = Array.from({ length: 30 }, (_, i) => `row ${i}`).join('\n');
+    draftMemory.set('s1', { text: 'see this', attachments: [{ kind: 'text', name: 'Pasted text', text: long }, { kind: 'file', path: '/Users/r/spec.pdf', name: 'spec.pdf', size: 4300 }] }, true);
+    const { user, client } = renderWithIdx(<Composer />, { state });
+    expect(screen.getByRole('button', { name: /Pasted text, 30 lines/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^spec\.pdf, 4\.2 KB \u00b7 PDF/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    const sent = client.calls.find((c) => c.method === 'session.send')?.params as { text: string; attachments: Array<{ path: string }> };
+    expect(sent.text).toBe(`see this\n\nPasted text:\n\`\`\`\n${long}\n\`\`\``);
+    expect(sent.attachments.map((a) => a.path)).toEqual(['/Users/r/spec.pdf']);
+  });
+
   it('IDX-192: archiving a chat keeps its draft; Restore brings the text and attachment back', async () => {
     draftMemory.set('s2', { text: 'unsent thought', attachments: [{ kind: 'image', path: '/tmp/y.png', name: 'y.png' }] }, true);
     const { store, unmount } = renderWithIdx(<div />, { state });

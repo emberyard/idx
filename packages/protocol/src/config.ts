@@ -1325,6 +1325,27 @@ export const COMPOSER = {
   commandCacheFile: 'command-cache.json',
 } as const;
 
+/**
+ * IDX-346: how a long paste and other attachments read in the message box and in the sent message (the Claude Code CLI shows a
+ * long paste as `[Pasted text #1 +N lines]`; IDX names it the same way, in words). The pasted text itself is always sent in full.
+ */
+export const PASTE_CHIP = {
+  name: 'Pasted text',
+  label: (lines: number): string => `Pasted text \u00b7 ${lines} ${lines === 1 ? 'line' : 'lines'}`,
+  show: 'Show text',
+  hide: 'Hide text',
+  copy: 'Copy full text',
+  copied: 'Copied',
+  inline: 'Paste as text instead',
+  /** A sent message that is long but carries no marked paste (a prompt read back from a terminal chat, an older version) folds past these. */
+  fold: { previewLines: 6, previewChars: 400 },
+  showAll: (lines: number): string => `Show all ${lines} lines`,
+  showMore: 'Show all',
+  showLess: 'Show less',
+  /** File chip: "name \u00b7 4.2 KB \u00b7 PDF". */
+  revealFile: (name: string): string => `Show ${name} in Finder`,
+} as const;
+
 // ---- Subsystem E: terminals, Claude session capture, files, Gemini ----
 
 export const TERMINAL = {

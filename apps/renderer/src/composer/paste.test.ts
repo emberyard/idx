@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { COMPOSER } from '#config';
-import { classifyPaste, composeMessage, fenceFor, pastedPaths, pasteSummary, spliceText } from './paste';
+import { COMPOSER, PASTE_CHIP } from '#config';
+import { classifyPaste, composeMessage, fenceFor, foldedLongText, pastedPaths, pasteSummary, splitSentText, spliceText } from './paste';
 
 describe('classifyPaste', () => {
   it('short text and a long dictated paragraph stay inline; many lines become a chip', () => {
@@ -38,5 +38,41 @@ describe('composeMessage', () => {
     expect(pasteSummary('\n  first line\nsecond\n')).toEqual({ lines: 3, preview: 'first line' });
     expect(pasteSummary('x'.repeat(COMPOSER.pastePreviewChars + 5)).preview.endsWith('…')).toBe(true);
     expect(spliceText('hello world', 6, 11, 'there')).toEqual({ text: 'hello there', caret: 11 });
+  });
+});
+
+describe('IDX-346 splitSentText: the inverse of composeMessage', () => {
+  const code = Array.from({ length: 30 }, (_, i) => `line ${i}`).join('\n');
+  it('typed text + one block, two blocks, and a block with no typed text', () => {
+    const one = splitSentText(composeMessage('why does this fail?', [{ text: code }]));
+    expect(one?.body).toBe('why does this fail?');
+    expect(one?.blocks).toHaveLength(1);
+    expect(one?.blocks[0]).toMatchObject({ text: code, lines: 30, preview: 'line 0' });
+    const two = splitSentText(composeMessage('', [{ text: 'a\nb' }, { text: 'c' }]));
+    expect(two?.body).toBe('');
+    expect(two?.blocks.map((b) => b.text)).toEqual(['a\nb', 'c']);
+  });
+  it('code with its own fences stays whole, and the text is not altered (the agent got it in full)', () => {
+    const tricky = 'before\n```js\nconst a = 1;\n```\nafter\n';
+    const split = splitSentText(composeMessage('look', [{ text: tricky }]));
+    expect(split?.blocks[0]?.text).toBe(tricky.replace(/\n$/, ''));
+  });
+  it('plain messages and a typed mention of the words are left alone; a tail after the blocks is kept', () => {
+    expect(splitSentText('hello')).toBeNull();
+    expect(splitSentText('I pasted text earlier')).toBeNull();
+    // Whatever follows the last block (the host's own lines) is the tail, shown after the chips.
+    expect(splitSentText('Pasted text:\n```\nx\n```\n\n@/a/b.pdf')?.tail).toBe('@/a/b.pdf');
+  });
+});
+
+describe('IDX-346 foldedLongText', () => {
+  it('short and dictated-paragraph messages are not folded; a long one shows its first lines', () => {
+    expect(foldedLongText('hello')).toBeNull();
+    expect(foldedLongText('word '.repeat(COMPOSER.pasteInlineMaxChars / 5 - 1))).toBeNull();
+    const long = Array.from({ length: 40 }, (_, i) => `row ${i}`).join('\n');
+    const f = foldedLongText(long);
+    expect(f?.lines).toBe(40);
+    expect(f?.shown.split('\n')).toHaveLength(PASTE_CHIP.fold.previewLines);
+    expect(foldedLongText('x'.repeat(COMPOSER.pasteInlineMaxChars + 1))?.shown.length).toBeLessThanOrEqual(PASTE_CHIP.fold.previewChars + 1);
   });
 });

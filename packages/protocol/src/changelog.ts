@@ -33,6 +33,15 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   },
   {
     // Date: the day this version ships; the release step sets it.
+    version: '0.1.29', date: '2026-10-19',
+    headlines: ['A long paste shows as a Pasted text chip in your message too, not as a wall of text.'],
+    improved: [
+      'A long paste is a "Pasted text \u00b7 N lines" chip in the message box and in the sent message: open it in place, copy the full text, remove it with one click or Backspace. The agent still gets every line.',
+      'File chips in the message box show their size and type, and open in Finder. A long prompt read back from a terminal chat folds to its first lines with Show all.',
+    ],
+  },
+  {
+    // Date: the day this version ships; the release step sets it.
     version: '0.1.28', date: '2026-10-19',
     headlines: ['Adding an account starts with six plain choices that say what each costs and where you sign in.', 'Details opens long output, changes, plans, files and pictures at full size, with search, previews, back / forward and an optional Follow agent.'],
     new: [
