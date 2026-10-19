@@ -117,6 +117,18 @@ try {
   await M.shot(join(OUT, 'newchat-slash.png'));
   await setBox('');
 
+
+  // ---------- B2. walk your own prompts (⌃⌘↑ / ⌃⌘↓) ----------
+  await openChat('/long messy/i'); await toBottom(); await sleep(300);
+  const topPrompt = () => M.eval(`(() => { const s = ${scrollerJs}; const base = s.getBoundingClientRect().top; const r = [...s.querySelectorAll('[data-user-row]')].map((e) => ({ t: Math.round(e.getBoundingClientRect().top - base), x: e.innerText.slice(0, 24) })).filter((e) => e.t > -5)[0]; return r ?? null; })()`);
+  await press(M, 'ArrowUp', { mods: 6, vk: 38 }); await sleep(250);
+  const p1 = await topPrompt();
+  await press(M, 'ArrowUp', { mods: 6, vk: 38 }); await sleep(250);
+  const p2 = await topPrompt();
+  await press(M, 'ArrowDown', { mods: 6, vk: 40 }); await sleep(250);
+  const p3 = await topPrompt();
+  note('probe.promptJump', { prev1: p1, prev2: p2, nextBack: p3, atTopEdge: [p1, p2, p3].every((p) => p && p.t >= 20 && p.t <= 28) });
+
   // ---------- C. glitch probes in the long chat ----------
   await openChat('/long messy/i');
   await toBottom(); await sleep(300);

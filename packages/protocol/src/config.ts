@@ -1118,6 +1118,8 @@ export const RENDERER = {
   ageTickMs: 30_000,
   /** The transcript follows new output while scrolled within this distance (px) of the bottom; further up shows "Jump to latest". */
   followLatestPx: 48,
+  /** Ticket 356: a prompt jumped to sits this far under the top edge of the transcript; a prompt within this distance of the edge counts as the one you are at. */
+  promptJumpMarginPx: 24,
   /** A window event (detail = the chat's session id) the composer fires when you send: that chat's transcript jumps to the bottom and follows again, like the CLI. */
   ownSendEvent: 'idx:own-send',
   historyLimit: 200,
@@ -2232,6 +2234,9 @@ export const SHORTCUTS = [
   { id: 'answer.copy', keys: ['mod+shift+c'], label: 'Copy the last answer (Markdown)', scope: 'app', menu: 'chat', menuLabel: 'Copy Last Answer', command: 'copy-last-answer' },
   { id: 'session.copyTranscript', keys: ['mod+shift+m'], label: 'Copy the transcript (Markdown)', scope: 'app', menu: 'chat', menuLabel: 'Copy Transcript', command: 'copy-transcript' },
   { id: 'transcript.find', keys: ['mod+f'], label: 'Find in the transcript', scope: 'app', menu: 'chat', menuLabel: 'Find in Transcript…', command: 'find-in-transcript' },
+  // IDX-356: walk your own prompts in a long chat (the CLI's { and } in its transcript view). ⌃⌘↑ / ⌃⌘↓ are free in the app and in macOS (checked with shortcutCollisions).
+  { id: 'transcript.prevPrompt', keys: ['ctrl+mod+up'], label: 'Jump to your previous prompt', scope: 'app', menu: 'chat', menuLabel: 'Previous Prompt', command: 'prev-prompt' },
+  { id: 'transcript.nextPrompt', keys: ['ctrl+mod+down'], label: 'Jump to your next prompt (the end of the chat after the last)', scope: 'app', menu: 'chat', menuLabel: 'Next Prompt', command: 'next-prompt' },
   { id: 'transcript.jumpLatest', keys: ['mod+shift+l'], label: 'Jump to the latest message', scope: 'app', menu: 'chat', menuLabel: 'Jump to Latest', command: 'jump-to-latest' },
   // IDX-66: Home = the projects home (every project with its status, plus a quick-chat composer). ⌘0 is its key (the
   // Claude Desktop / browser "first place" slot); ⌘⇧H, its key before IDX-66, still works. Tabs stay in the strip.
@@ -2365,7 +2370,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
   'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
-  'answer.copy': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'),
+  'answer.copy': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
   'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),

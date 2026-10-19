@@ -1,6 +1,7 @@
 import { RENDERER } from '#config';
 import { runFoldAllInRegion } from '../store/foldRegions';
 import { JumpToLatest, useFollowLatest } from '../chat/JumpToLatest';
+import { jumpPrompt } from '../chat/promptJump';
 import { usePrependOnly } from '../chat/useHistoryPaging';
 import { fullHistory } from '../store/hydrate';
 import { scrollMemory } from '../store/restoreMemory';
@@ -88,6 +89,9 @@ export function ChatView() {
       if (sessionId && !agyChat) void copySessionMarkdown({ client, store, sessionId, title: sessionTitle || 'Chat' }, { kind: 'whole' }, useSessionCopyPrefs.getState().tools);
     },
     'transcript.jumpLatest': () => follow.jump(),
+    // ticket 356: your own prompts, one by one (past the last one: the end of the chat and following again).
+    'transcript.prevPrompt': () => { if (scroller.current && sessionId) jumpPrompt(scroller.current, -1); },
+    'transcript.nextPrompt': () => { if (scroller.current && sessionId && jumpPrompt(scroller.current, 1) === 'bottom') follow.jump(); },
     // ticket 231: ⌃⌘W steps the chat width for this project (the width button's menu picks one).
     'chat.width': () => { cycleChatWidth(projectId); },
     // ticket 247: Detail level (⌥⌘L) and Expand / Collapse all steps (⌥⌘E, ⇧⌥⌘E) for this chat.

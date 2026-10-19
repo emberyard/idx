@@ -145,6 +145,8 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('session.copyMarkdown'),
         sc('transcript.find'),
         sc('transcript.jumpLatest'),
+        sc('transcript.prevPrompt'),
+        sc('transcript.nextPrompt'),
         sc('chat.width'),
         sep,
         sc('detail.cycle'),
