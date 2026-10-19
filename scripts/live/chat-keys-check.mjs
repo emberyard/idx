@@ -55,14 +55,17 @@ try {
   await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /second chat/i.test(b.innerText))?.click()`);
   await until('second chat open', () => M.eval(`/check the build/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
   await focus();
-  const seq = [await up(), await up(), await up(), await up()];
-  check('1 Up walks the whole project history newest first, one press per prompt (this chat, then the other chat)', JSON.stringify(seq) === JSON.stringify(['check the build', 'write the docs for the parser', 'run the tests\nand show failures', 'refactor the loader']), seq);
+  const seq = [await up(), await up(), await up(), await up(), await up()];
+  // A two-line prompt: the caret first moves to its first row (the CLI does the same), the next Up steps on.
+  check('1 Up walks the whole project history newest first, one press per prompt (this chat, then the other chat; a two-line prompt takes one extra press to cross its rows)',
+    JSON.stringify(seq) === JSON.stringify(['check the build', 'write the docs for the parser', 'run the tests\nand show failures', 'run the tests\nand show failures', 'refactor the loader']), seq);
   await setBox('');
   await M.eval(`${box}.blur()`);
 
   // 2. a new chat (draft) recalls the project's prompts too
-  await M.eval(`[...document.querySelectorAll('button')].find((b) => /^New chat/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`);
-  await sleep(900);
+  await press(M, 't', { mods: 4 });
+  await until('draft chat', () => M.eval(`/Start a chat in keys|Message ·|Start a chat/.test(document.querySelector('[data-testid=composer-slot] textarea')?.placeholder ?? '') && !/check the build/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
+  await sleep(400);
   await focus();
   const n1 = await up(); const n2 = await up();
   check('2 a new chat: Up recalls the newest prompt of the project, then the next one', n1 === 'check the build' && n2 === 'write the docs for the parser', [n1, n2]);

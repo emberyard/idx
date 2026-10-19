@@ -24,11 +24,13 @@ export function caretRows(el: HTMLTextAreaElement): { first: boolean; last: bool
   mirror.append(document.createTextNode(value.slice(0, pos)), marker, document.createTextNode(value.slice(pos)));
   document.body.append(mirror);
   try {
-    const line = marker.offsetHeight || Number.parseFloat(cs.lineHeight) || 0;
-    const top = marker.offsetTop;
+    // The span sits a few px inside its line box, so rows are counted in line heights, not compared in px.
+    const line = Number.parseFloat(cs.lineHeight) || marker.offsetHeight || 1;
     const padTop = Number.parseFloat(cs.paddingTop) || 0;
     const padBottom = Number.parseFloat(cs.paddingBottom) || 0;
-    return { first: top <= padTop + 1, last: top + line >= mirror.scrollHeight - padBottom - 1 };
+    const row = Math.floor((marker.offsetTop - padTop) / line + 0.25);
+    const rows = Math.max(1, Math.round((mirror.scrollHeight - padTop - padBottom) / line));
+    return { first: row <= 0, last: row >= rows - 1 };
   } finally {
     mirror.remove();
   }
