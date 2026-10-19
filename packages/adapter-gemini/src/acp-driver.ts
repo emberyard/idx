@@ -105,6 +105,8 @@ export class GeminiAcpDriver implements SessionDriver {
     this.#d = deps
   }
 
+  /** IDX-357: takes `SendInput.context` (sent as its own text block before the prompt). */
+  readonly acceptsContext = true
   get status(): SessionStatus { return this.#status }
   get providerSessionId(): string | undefined { return this.#providerSessionId }
   get running(): boolean { return this.#conn !== null && !this.#conn.closed }
@@ -136,6 +138,8 @@ export class GeminiAcpDriver implements SessionDriver {
       parts: [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))],
     })
     const prompt = await this.#promptBlocks(input.text, images)
+    // IDX-357: the commands the user ran with `!` go ahead of the text as their own block; the chat shows only the text.
+    if (input.context) prompt.unshift({ type: 'text', text: input.context })
     let finish: () => void = () => undefined
     const turn: Turn = {
       startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], written: new Map(), interrupted: false, quiet: undefined,

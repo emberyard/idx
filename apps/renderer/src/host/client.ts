@@ -165,6 +165,8 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
     result: ok,
   },
   'session.interrupt': { params: (p: { sessionId: string; redirect?: boolean }) => ({ id: p.sessionId, ...(p.redirect ? { redirect: true } : {}) }), result: ok },
+  'session.runShell': { params: (p: { sessionId: string; command: string }) => ({ id: p.sessionId, command: p.command }) },
+  'session.stopShell': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }), result: ok },
   'session.returnToChat': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.transcript': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.keepChatBranch': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },

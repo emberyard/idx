@@ -37,8 +37,12 @@ export function historyStep(s: HistoryState, dir: 'prev' | 'next', prompts: read
 
 export function promptHistory(messages: readonly Message[], limit: number): string[] {
   return messages
-    .filter((m) => m.role === 'user')
-    .map((m) => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'))
+    .flatMap((m) => {
+      if (m.role === 'user') return [m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n')];
+      // ticket 357: a command run with `!` is in the history as `!command` (it comes back in shell mode).
+      const ran = m.role === 'system' ? m.parts.find((p) => p.type === 'shell') : undefined;
+      return ran?.type === 'shell' ? [`!${ran.command.trim()}`] : [];
+    })
     .filter((t) => t.trim().length > 0)
     .slice(-limit);
 }

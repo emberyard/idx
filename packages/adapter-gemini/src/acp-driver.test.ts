@@ -84,11 +84,14 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
     // 3. Plan mode + model switch; the `[MODE_UPDATE]` echo never reaches the transcript; @file → resource link.
     await t.driver.setMode('plan')
     await t.driver.setModel('gemini-3.5-flash-lite')
-    await t.driver.send({ text: `WRITE in plan mode\n\n@${CWD}/a.txt` })
+    await t.driver.send({ text: `WRITE in plan mode\n\n@${CWD}/a.txt`, context: '<system-reminder>ctx</system-reminder>' })
     await until(() => [...t.messages.values()].some((m) => m.role === 'tool' && m.parts.some((x) => x.type === 'tool_result' && x.isError)), 'plan denial')
     await until(() => last(t.statuses) === 'done', 'turn 3 done')
     const prompt3 = t.r.sent.find((m) => m.method === 'session/prompt' && JSON.stringify(m).includes('plan mode')) as { params: { prompt: unknown[] } }
-    expect(prompt3.params.prompt).toEqual([{ type: 'text', text: 'WRITE in plan mode' }, { type: 'resource_link', uri: `file://${CWD}/a.txt`, name: 'a.txt' }])
+    // IDX-357: the context goes ahead of the prompt as its own block; the chat's message holds only what was typed.
+    expect(prompt3.params.prompt).toEqual([{ type: 'text', text: '<system-reminder>ctx</system-reminder>' }, { type: 'text', text: 'WRITE in plan mode' }, { type: 'resource_link', uri: `file://${CWD}/a.txt`, name: 'a.txt' }])
+    expect(JSON.stringify([...t.messages.values()].filter((m) => m.role === 'user'))).not.toContain('ctx</system-reminder>')
+    expect(t.driver.acceptsContext).toBe(true)
     expect(JSON.stringify([...t.messages.values()])).not.toContain('MODE_UPDATE')
     await t.driver.setMode('ask')
 

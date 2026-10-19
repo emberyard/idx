@@ -36,6 +36,7 @@ export function allCalls(items: readonly TimelineItem[]): FoundCall[] {
   const out: FoundCall[] = [];
   for (const it of items) {
     if (it.kind === 'work') for (const e of it.entries) { if (e.kind === 'tool') out.push({ call: e.call, live: it.live }); }
+    else if (it.kind === 'shell') out.push({ call: it.call, live: it.part.status === 'running' });
     else if (it.kind === 'agent') {
       out.push({ call: it.call, live: it.live });
       for (const e of it.steps) { if (e.kind === 'tool') out.push({ call: e.call, live: it.live }); }

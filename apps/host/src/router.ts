@@ -211,6 +211,11 @@ export function registerCoreHandlers(
   server.handle('session.rewindPlan', (p) => s.sessions.rewindPlan(p.id, p.messageId));
   server.handle('session.rewind', (p) => s.sessions.rewind(p.id, p.messageId, p.mode));
   server.handle('session.send', (p) => s.sessions.send(p.id, p.input));
+  server.handle('session.runShell', (p) => s.sessions.runShell(p.id, p.command));
+  server.handle('session.stopShell', async (p) => {
+    await s.sessions.stopShell(p.id, p.messageId);
+    return ok;
+  });
   server.handle('session.interrupt', async (p) => {
     await s.sessions.interrupt(p.id, p.redirect === true);
     return ok;

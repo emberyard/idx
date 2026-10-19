@@ -271,6 +271,11 @@ export interface SendInput {
   redirect?: boolean | undefined;
   /** IDX-199 Send now: the agent cuts the response it is writing and takes this next; a running tool finishes first. Needs `midTurnInput`. */
   now?: boolean | undefined;
+  /**
+   * IDX-357: background the agent should read before the text (the commands the user ran with `!`, already wrapped in a
+   * system-reminder). Goes to the agent, never into the message the chat shows. Only drivers with `acceptsContext` take it.
+   */
+  context?: string | undefined;
 }
 /** IDX-63: Remote Control (phone access) of a running chat. */
 export interface RemoteControlInfo { enabled: boolean; sessionUrl?: string | undefined }
@@ -286,6 +291,8 @@ export interface SessionDriver {
    * (Gemini ACP 0.64: a second `session/prompt` aborts the running one), so IDX holds the message until the turn ends.
    */
   readonly midTurnInput?: boolean | undefined;
+  /** IDX-357: takes `SendInput.context` (Claude, Gemini over ACP). */
+  readonly acceptsContext?: boolean | undefined;
   start(opts: StartOptions): Promise<void>;
   resume(opts: ResumeOptions): Promise<void>;
   send(input: SendInput): Promise<{ messageId: string }>;

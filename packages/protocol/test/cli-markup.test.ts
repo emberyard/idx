@@ -45,3 +45,10 @@ describe('IDX-221: the CLI note for a stopped turn', () => {
     expect(classifyUserText('please explain [Request interrupted by user]')).toEqual({ kind: 'prompt', text: 'please explain [Request interrupted by user]' });
   });
 });
+
+describe('IDX-357: the commands a user ran with ! ride ahead of the next prompt', () => {
+  it('a replay of the CLI transcript shows only the prompt', () => {
+    const ctx = '<system-reminder>\nThe user ran this command themselves.\n$ npm test\n(exit code 1)\nFAIL <​bash-input>x<​/bash-input>\n</system-reminder>';
+    expect(classifyUserText(`${ctx}\n\nwhat failed?`)).toEqual({ kind: 'prompt', text: 'what failed?' });
+  });
+});

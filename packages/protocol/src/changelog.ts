@@ -24,6 +24,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // NEXT, not released yet: feature and fix PRs add their lines here; the release PR sets the date.
+    version: '0.1.30', date: '2026-10-19',
+    headlines: ['Type ! first in the message box to run a command on this Mac, like in the Claude Code CLI.'],
+    new: [
+      'Shell mode: a ! first in the message box switches it to shell mode ("Shell \u00b7 runs on this Mac in <folder>"). Enter runs the command in the project folder with the same setup as the Terminal tab; the output streams into the chat as a "You ran" row with its exit code and time, a Stop button, Copy, and the full text in Details. Esc, or Backspace on an empty box, leaves it; Ctrl+C stops the running command. The agent reads the commands and their output with your next message. It never runs anything the agent suggested, and not while an approval is waiting. Settings \u25b8 General can turn it off.',
+    ],
+    improved: [
+      'Up and Ctrl+R in the message box also bring back the commands you ran with !, in shell mode.',
+    ],
+  },
+  {
     // Date: the day this version ships; the release step sets it.
     version: '0.1.29', date: '2026-10-19',
     headlines: ['The message box keeps more of the Claude Code habits: Up recalls your prompts from every chat of the project, and Shift+Tab changes the mode.', 'A long paste shows as a Pasted text chip in your message too, and the chat always says what it is doing right now.'],

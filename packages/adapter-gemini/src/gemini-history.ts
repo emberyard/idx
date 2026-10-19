@@ -1,6 +1,7 @@
 import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { CHAT_SYNC } from '@idx/protocol/config'
+import { classifyUserText } from '@idx/protocol/cli-markup'
 import type { DriverMessage, Part } from '@idx/protocol/driver'
 
 /**
@@ -183,7 +184,10 @@ export function geminiRecordsToMessages(records: readonly GeminiRecord[], sessio
   for (const r of records) {
     if (!isConversationRecord(r)) continue
     if (r.type === 'user') {
-      out.push({ id: geminiFileMessageId(r.id), sessionId, role: 'user', ts, parts: [{ type: 'text', text: contentText(r.content, false) }] })
+      // IDX-357: the commands the user ran with `!` ride ahead of the prompt inside a system-reminder; a replay shows only the prompt.
+      const raw = contentText(r.content, false)
+      const cli = raw.includes('<') ? classifyUserText(raw) : null
+      out.push({ id: geminiFileMessageId(r.id), sessionId, role: 'user', ts, parts: [{ type: 'text', text: cli?.kind === 'prompt' ? cli.text : raw }] })
       continue
     }
     const parts: Part[] = []

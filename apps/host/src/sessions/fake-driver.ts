@@ -65,6 +65,8 @@ export class FakeDriver implements SessionDriver {
   private held = false;
   private readonly heldQueue: Array<{ id: string; parts: Part[]; now: boolean }> = [];
   readonly midTurnInput: boolean;
+  /** IDX-357: takes `SendInput.context` (a Claude or Gemini ACP driver does). */
+  acceptsContext = true;
   private heldToolId = '';
   /** Permissions asked by a permission-prefix prompt: answering one finishes that turn (like a real tool run). */
   private readonly finishOnAnswer = new Set<string>();

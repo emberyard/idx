@@ -1,10 +1,10 @@
-import { CHAT_SYNC, CLAUDE_CLI, COMPOSER, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, geminiPermissionModes, permissionModeInfo, shortcutInfo } from '#config';
+import { CHAT_SYNC, CLAUDE_CLI, COMPOSER, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, SHELL_MODE, geminiPermissionModes, permissionModeInfo, shortcutInfo } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { PlanUsageChip } from '../accounts/PlanUsageChip';
 import { useChatLimit } from '../accounts/limit';
 import { UsageWarning } from '../accounts/UsageWarning';
 import { formatShortcut } from '../lib/format';
-import { ArrowUp, Paperclip, Square, SquareTerminal, Zap } from 'lucide-react';
+import { ArrowUp, Paperclip, Play, Square, SquareTerminal, Zap } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -48,6 +48,8 @@ import { caretRows } from './caretRows';
 import { applyCompletion, detectTrigger, isTerminalOnly, terminalCommand, type Trigger } from './trigger';
 import type { SlashCommand } from '../host/rpc';
 import { HISTORY_IDLE, type HistoryState, historyStep, keyIntent, mergeHistory, promptHistory } from './logic';
+import { ShellFirstUse } from './ShellFirstUse';
+import { decodeBox, encodeBox, loadShellSettings, saveShellSettings, useShellSettings } from './shellMode';
 
 // ticket 221: the button and ⌘. stop at once; Esc asks first.
 const STOP_TOOLTIP = `Stop (${shortcutInfo('turn.stop').keys.map(formatShortcut).join(' or ')}) · Esc asks first`;
@@ -128,9 +130,13 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const draftKey = useRef(key);
   const initial = useRef<SavedDraft | null>(null);
   if (initial.current === null) initial.current = takeDraft(idxStoreForDraft, key);
-  const [text, setText] = useState(() => initial.current?.text ?? '');
+  // ticket 357: a draft saved in shell mode starts with `!` (see shellMode.ts); the box shows the command without it.
+  const [shell, setShell] = useState(() => decodeBox(initial.current?.text ?? '').shell);
+  const [text, setText] = useState(() => decodeBox(initial.current?.text ?? '').text);
   const textRef = useRef(text);
   textRef.current = text;
+  const shellRef = useRef(shell);
+  shellRef.current = shell;
   const searchHits = useMemo(() => (search ? searchPrompts(prompts, text) : []), [search, prompts, text]);
   /** ticket 46: Claude Code was not found for this place's last send (kept in the store: it outlives an unmount). */
   const claudeNotice = useIdx((s) => (s.claudeNotice && s.claudeNotice.key === (projectId ?? '') ? s.claudeNotice : null));
@@ -195,11 +201,14 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   useLayoutEffect(() => {
     const prev = draftKey.current;
     if (prev === key) return;
-    draftMemory.set(prev, { text: textRef.current, attachments: saveAttachments(attItemsRef.current) }, true);
+    draftMemory.set(prev, { text: encodeBox(shellRef.current, textRef.current), attachments: saveAttachments(attItemsRef.current) }, true);
     draftKey.current = key;
     const next = takeDraft(idxStoreForDraft, key);
-    setText(next?.text ?? '');
-    textRef.current = next?.text ?? '';
+    const box = decodeBox(next?.text ?? '');
+    setText(box.text);
+    setShell(box.shell);
+    textRef.current = box.text;
+    shellRef.current = box.shell;
     resetAttachments(next ? loadAttachments(next.attachments) : []);
     setTrigger(null);
     setHist(HISTORY_IDLE);
@@ -207,11 +216,11 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   // Every change is written (debounced) so a relaunch, even a crash, finds it; unmount writes at once.
   useEffect(() => {
     if (draftKey.current !== key) return;
-    draftMemory.set(key, { text, attachments: saveAttachments(att.items) });
-  }, [key, text, att.items]);
+    draftMemory.set(key, { text: encodeBox(shell, text), attachments: saveAttachments(att.items) });
+  }, [key, text, shell, att.items]);
   useEffect(() => () => {
     const k = draftKey.current;
-    const value = textRef.current;
+    const value = encodeBox(shellRef.current, textRef.current);
     draftMemory.set(k, { text: value, attachments: saveAttachments(attItemsRef.current) }, true);
     // Kept in the store too: a send that fails after the composer went away parks its prompt there (ticket 46).
     idxStoreForDraft.setState((s) => {
@@ -277,10 +286,33 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     requestAnimationFrame(() => box.current?.setSelectionRange(r.caret, r.caret));
   };
 
+  // ---- ticket 357: `!` shell mode (runs on this Mac in the project folder; the agent reads the output with the next message) ----
+  const shellOn = useShellSettings((s) => s.enabled);
+  const projectEntry = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId] : undefined));
+  const folderName = projectEntry ? projectEntry.path.split('/').filter(Boolean).pop() ?? projectEntry.path : '';
+  const [explaining, setExplaining] = useState(false);
+  /** The newest `!` command of this chat that is still running: Ctrl+C in shell mode stops it. */
+  const runningShell = useIdx((s) => {
+    const list = sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES;
+    for (let i = list.length - 1; i >= 0; i--) { const p = list[i]!.parts[0]; if (p?.type === 'shell' && p.status === 'running') return list[i]!.id; }
+    return null;
+  });
+  const leaveShell = () => { setShell(false); setExplaining(false); setHist(HISTORY_IDLE); };
+  const enterShell = (rest: string) => {
+    setShell(true); setText(rest); setTrigger(null); setHist(HISTORY_IDLE);
+  };
+  // Asked once per window, the first time the mode is on (a draft saved in shell mode counts too).
+  useEffect(() => { if (shell && !useShellSettings.getState().loaded) void loadShellSettings(client); }, [shell, client]);
+  // The setting arrived (or changed in Settings) as off while the mode is on: the box goes back to a normal message.
+  useEffect(() => { if (!shellOn && shell) { setShell(false); setExplaining(false); } }, [shellOn, shell]);
+  /** A prompt taken from the history or the search: one that starts with `!` comes back as a command, in shell mode. */
+  const putBox = (raw: string) => { const b = shellOn ? decodeBox(raw) : { shell: false, text: raw }; setShell(b.shell); setText(b.text); return b.text; };
+
   const lastEsc = useRef(0);
   const submit = async (mode: SendMode, confirmed = false) => {
     if (startingChat) return; // keep the text; Send comes back once the new chat is in front
     if (handedOff) return; // ticket 77: the terminal holds this chat (the text stays for after Return to chat)
+    if (shell) { await runShell(); return; } // ticket 357: Enter in shell mode runs the command; nothing is sent to the agent
     const body = text.trim();
     if (!body && att.items.length === 0) return;
     // ticket 224: a picture that could not be read is never silently left out of the message: fix it (Retry) or remove it first.
@@ -359,19 +391,35 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     if (card) { card.scrollIntoView({ block: 'nearest' }); card.focus({ preventScroll: true }); } else focusBox();
   };
 
+  /**
+   * ticket 357: run what is in the box. Only ever from the person's Enter (or the Run button). Not in a chat that has not started yet,
+   * not while an approval card waits (a question does not count), and the first time only after a plain explanation.
+   */
+  const runShell = async (confirmed = false) => {
+    const command = text.trim();
+    if (command === '' || startingChat || handedOff) return;
+    if (!sessionId) { toast({ title: SHELL_MODE.copy.needsChat, tone: 'warning' }); return; }
+    if (pending && questions === null) { toast({ title: SHELL_MODE.copy.waitingApproval, tone: 'warning' }); return; }
+    if (!useShellSettings.getState().loaded) await loadShellSettings(client);
+    if (!useShellSettings.getState().explained && !confirmed) { setExplaining(true); return; }
+    setExplaining(false);
+    if (await actions.runShell(sessionId, command) && mounted.current) { setText(''); setHist(HISTORY_IDLE); }
+    focusBox();
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // Ticket 352: Ctrl+R opens the history search; while it is open the box holds the query and these keys belong to it.
     if (e.key === 'r' && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      if (!search) { setSearch({ draft: text, active: 0 }); setText(''); setTrigger(null); setHist(HISTORY_IDLE); }
+      if (!search) { setSearch({ draft: encodeBox(shell, text), active: 0 }); setText(''); setTrigger(null); setHist(HISTORY_IDLE); }
       else setSearch({ ...search, active: searchHits.length === 0 ? 0 : (search.active + 1) % searchHits.length });
       return;
     }
     if (search && !e.nativeEvent.isComposing) {
-      const take = (at: number) => { const hit = searchHits[at]; setSearch(null); if (hit) { setText(hit.text); requestAnimationFrame(() => box.current?.setSelectionRange(hit.text.length, hit.text.length)); } else setText(search.draft); };
+      const take = (at: number) => { const hit = searchHits[at]; setSearch(null); if (hit) { const shown = putBox(hit.text); requestAnimationFrame(() => box.current?.setSelectionRange(shown.length, shown.length)); } else putBox(search.draft); };
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = searchHits.length; if (n > 0) setSearch({ ...search, active: (search.active + (e.key === 'ArrowDown' ? 1 : n - 1)) % n }); return; }
       if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); take(search.active); return; }
-      if (e.key === 'Escape') { e.preventDefault(); setSearch(null); setText(search.draft); return; }
+      if (e.key === 'Escape') { e.preventDefault(); setSearch(null); putBox(search.draft); return; }
     }
     if (menuOpen && trigger) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActiveOpt(moveActive(menuOptions, activeOpt, e.key === 'ArrowDown' ? 1 : -1)); return; }
@@ -380,6 +428,17 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       // Nothing to pick ("No matching …"): the menu closes and Enter does what it does without one (send).
       if (e.key === 'Enter' && !activeOpt) setTrigger(null);
       if (e.key === 'Escape') { e.preventDefault(); setTrigger(null); return; }
+    }
+    // Ticket 357 shell mode keys, as in the CLI: Esc leaves (the command stays in the box); Backspace or Ctrl+U on an empty box leaves;
+    // Ctrl+C on an empty box stops the command that is running, else leaves. Everything else is the box as usual.
+    if (shell && !e.nativeEvent.isComposing) {
+      if (e.key === 'Escape') { e.preventDefault(); leaveShell(); return; }
+      if (text === '' && (e.key === 'Backspace' || (e.key === 'u' && e.ctrlKey && !e.metaKey && !e.altKey))) { e.preventDefault(); leaveShell(); return; }
+      if (text === '' && e.key === 'c' && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        if (runningShell && sessionId) void actions.stopShell(sessionId, runningShell); else leaveShell();
+        return;
+      }
     }
     // Ticket 351: Shift+Tab cycles the permission mode, like the CLI. With no other mode to go to (Gemini) it keeps its normal job (focus back).
     if (e.key === 'Tab' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.nativeEvent.isComposing) {
@@ -396,7 +455,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     if (e.key === 'c' && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.nativeEvent.isComposing && e.currentTarget.selectionStart === e.currentTarget.selectionEnd) {
       if (text.trim().length > 0) {
         e.preventDefault();
-        setCleared((c) => [...c, text]);
+        setCleared((c) => [...c, encodeBox(shell, text)]);
         setText('');
         setHist(HISTORY_IDLE);
         return;
@@ -432,7 +491,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       lastEsc.current = twice ? 0 : now;
       if (twice) {
         e.preventDefault();
-        setCleared((c) => [...c, text]);
+        setCleared((c) => [...c, encodeBox(shell, text)]);
         setText('');
         setHist(HISTORY_IDLE);
         return;
@@ -451,9 +510,9 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     if (intent === 'none') return;
     e.preventDefault();
     if (intent === 'history-prev' || intent === 'history-next') {
-      const r = historyStep(hist, intent === 'history-prev' ? 'prev' : 'next', prompts, text);
+      const r = historyStep(hist, intent === 'history-prev' ? 'prev' : 'next', prompts, encodeBox(shell, text));
       setHist(r.state);
-      setText(r.text);
+      putBox(r.text); // ticket 357: an earlier `!` command comes back in shell mode
       return;
     }
     void submit(intent);
@@ -503,8 +562,13 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       {confirmOpen && sessionId ? <StopConfirm sessionId={sessionId} queued={queuedCount} focusComposer={focusBox} /> : null}
       {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
+      {explaining && shell ? (
+        <ShellFirstUse folder={folderName} onCancel={() => { setExplaining(false); focusBox(); }}
+          onRun={() => { void saveShellSettings(client, { shellModeExplained: true }).then(() => runShell(true)); }} />
+      ) : null}
       <form
         aria-label="Composer"
+        data-mode={shell ? 'shell' : undefined}
         onSubmit={onSubmit}
         // Enter/leave stop here so the chat column's zone steps aside while the pointer is over the slab.
         onDragEnter={(e) => { if (e.dataTransfer.types.includes('Files')) e.stopPropagation(); }}
@@ -526,9 +590,16 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           </div>
         ) : null}
         {sizing.edge}
+        {shell ? (
+          <div data-shell-label className="flex min-w-0 items-center gap-2 px-4 pt-2.5 text-xs font-medium text-foreground/80">
+            <SquareTerminal aria-hidden className="size-icon-sm shrink-0" />
+            <span className="min-w-0 truncate" title={projectEntry?.path}>{folderName ? SHELL_MODE.copy.label(folderName) : SHELL_MODE.copy.labelShort}</span>
+            <span className="ml-auto shrink-0 font-normal text-muted-foreground">Esc leaves</span>
+          </div>
+        ) : null}
         {search ? (
           <HistorySearchList hits={searchHits} active={search.active} onActive={(active) => setSearch({ ...search, active })}
-            onPick={(at) => { const hit = searchHits[at]; setSearch(null); setText(hit ? hit.text : search.draft); focusBox(); }} />
+            onPick={(at) => { const hit = searchHits[at]; setSearch(null); putBox(hit ? hit.text : search.draft); focusBox(); }} />
         ) : null}
         {menuOpen && trigger ? (
           <ComposerMenu trigger={trigger} projectId={projectId} sessionId={sessionId} activeId={activeOpt}
@@ -571,19 +642,27 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           rows={1}
           value={text}
           disabled={blocked}
-          onChange={(e) => { if (search) setSearch({ ...search, active: 0 }); setText(e.target.value); setTrigger(detectTrigger(e.target.value, e.target.selectionStart)); if (hist.index !== null) setHist(HISTORY_IDLE); }}
+          onChange={(e) => {
+            const v = e.target.value;
+            // ticket 357: a `!` first on an empty box (typed or pasted) switches to shell mode and is not part of the command, like the CLI.
+            if (!shell && !search && shellOn && text === '' && v.startsWith('!') && hist.index === null) { enterShell(v.slice(1)); return; }
+            if (search) setSearch({ ...search, active: 0 });
+            setText(v);
+            setTrigger(shell ? null : detectTrigger(v, e.target.selectionStart));
+            if (hist.index !== null) setHist(HISTORY_IDLE);
+          }}
           aria-controls={search ? HISTORY_SEARCH_ID : menuOpen ? COMPOSER_MENU_ID : undefined}
           aria-activedescendant={search ? (searchHits[search.active] ? optionDomId(HISTORY_SEARCH_ID, String(search.active)) : undefined) : menuOpen && activeOpt ? optionDomId(COMPOSER_MENU_ID, activeOpt) : undefined}
           aria-autocomplete="list"
           onKeyDown={onKeyDown}
-          placeholder={search ? COMPOSER.historySearchPlaceholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? 'Starting a new chat…' : limitReached ? LIMIT_REACHED.copy.hint : composerPlaceholder(emptySandbox)}
+          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? 'Starting a new chat…' : limitReached ? LIMIT_REACHED.copy.hint : composerPlaceholder(emptySandbox)}
           style={sizing.style}
-          className="field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-subtle-foreground disabled:opacity-(--idx-effect-disabled-opacity)"
+          className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 text-foreground outline-none placeholder:text-subtle-foreground disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 font-mono text-code-inline' : 'pt-3 text-prompt')}
         />
         {/* Room runs out in this order: profile label, model label, the queue hint, mode label (see toolbarFit.ts). */}
         <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
           <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><ModelPicker compact={compact} /><EffortPicker compact={compact} /><ModePicker /><ProfilePicker compact={compact} /></div>
-          {midTurn && hintFits ? <span data-send-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{hint}</span> : null}
+          {shell ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : midTurn && hintFits ? <span data-send-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{hint}</span> : null}
           {midTurn ? <span data-hint-probe data-text={hint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
           <div data-actions className="ml-auto flex shrink-0 items-center gap-1">
           {/* ticket 62: with the chat header hidden (Settings), the Running tray and context meter live here instead. */}
@@ -601,12 +680,18 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
               <IconButton label="Stop" shape="round" size="sm" variant="destructive" onClick={() => void actions.interrupt()}><Square /></IconButton>
             </Tooltip>
           ) : null}
-          {midTurn && !geminiChat && (text.trim() || att.items.length > 0) ? (
+          {midTurn && !shell && !geminiChat && (text.trim() || att.items.length > 0) ? (
             <Tooltip label={`${SENDING.names.sendNow} (${formatShortcut(shortcutInfo('composer.sendNow').keys[0] ?? '')}) · ${SENDING.explain.sendNow}`}>
               <IconButton label={SENDING.names.sendNow} shape="round" size="sm" variant="secondary" disabled={blocked || startingChat} onClick={() => void submit('now')}><Zap /></IconButton>
             </Tooltip>
           ) : null}
-          {!midTurn || text.trim() || att.items.length > 0 ? (
+          {shell ? (
+            text.trim() ? (
+              <Tooltip label="Run on this Mac (↵)">
+                <IconButton type="submit" label="Run" shape="round" size="sm" variant="primary" disabled={blocked || startingChat}><Play /></IconButton>
+              </Tooltip>
+            ) : null
+          ) : !midTurn || text.trim() || att.items.length > 0 ? (
             <Tooltip label={midTurn ? `${geminiChat ? 'Queue' : SENDING.names.send} (↵) · ${geminiChat ? SENDING.explain.geminiQueue : SENDING.explain.send}` : 'Send (↵)'}>
               <IconButton type="submit" label={midTurn && geminiChat ? 'Queue' : 'Send'} shape="round" size="sm" variant="primary" disabled={blocked || startingChat || (!text.trim() && att.items.length === 0)}>
                 <ArrowUp />

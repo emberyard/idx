@@ -463,6 +463,29 @@ export const TaskPart = z.object({
 });
 export type TaskPart = z.infer<typeof TaskPart>;
 /**
+ * IDX-357: a command the user ran with `!` in the message box. Stored on a system message, so it survives a relaunch and a replay.
+ * `output` is the kept text (the start and the end of a long run); `omittedChars` is what was cut from the middle.
+ * `context` says whether the agent has it: `pending` goes with the next message, `sent` already went, `unsupported` this agent cannot take it.
+ */
+export const ShellRunStatus = z.enum(['running', 'done', 'failed', 'stopped']);
+export type ShellRunStatus = z.infer<typeof ShellRunStatus>;
+export const ShellPart = z.object({
+  type: z.literal('shell'),
+  command: z.string(),
+  cwd: z.string(),
+  status: ShellRunStatus,
+  output: z.string(),
+  omittedChars: z.number().int().nonnegative().optional(),
+  exitCode: z.number().int().nullable().optional(),
+  startedAt: Timestamp,
+  endedAt: Timestamp.optional(),
+  durationMs: z.number().int().nonnegative().optional(),
+  context: z.enum(['pending', 'sent', 'unsupported']),
+  /** The command could not start (no such folder, no shell). */
+  error: z.string().optional(),
+});
+export type ShellPart = z.infer<typeof ShellPart>;
+/**
  * IDX-62: a quiet system row: a background task finished, the conversation was compacted, a hook spoke or blocked,
  * a usage limit, or an informational line from Claude Code.
  */
@@ -498,7 +521,7 @@ export const ContextPart = z.object({
 export type ContextPart = z.infer<typeof ContextPart>;
 export const Part = z.discriminatedUnion('type', [
   TextPart, ImagePart, ToolUsePart, ToolResultPart, ThinkingPart, WorkedPart, FilesChangedPart, UsagePart,
-  TaskPart, NoticePart, ContextPart, SyncedPart,
+  TaskPart, NoticePart, ContextPart, SyncedPart, ShellPart,
 ]);
 export type Part = z.infer<typeof Part>;
 
@@ -834,6 +857,10 @@ export const HostSettings = z.object({
   agentsControlMacApps: z.boolean().optional(),
   /** IDX-342: a running sub-agent's chip shows a short model-written progress line (Claude). Absent or true = on; applies to chats started after the change. */
   agentProgressSummaries: z.boolean().optional(),
+  /** IDX-357: `!` shell mode in the message box. Absent or true = on. */
+  shellMode: z.boolean().optional(),
+  /** IDX-357: the first-use explanation was accepted. */
+  shellModeExplained: z.boolean().optional(),
 });
 export type HostSettings = z.infer<typeof HostSettings>;
 

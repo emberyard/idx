@@ -1,7 +1,8 @@
-import { AGENT_ACTIVITY, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, MODE_MEMORY, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
+import { AGENT_ACTIVITY, SHELL_MODE, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, MODE_MEMORY, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { resetShortcutHints } from '../keys/hints';
 import { BypassConfirm } from '../composer/BypassConfirm';
+import { loadShellSettings, saveShellSettings, useShellSettings } from '../composer/shellMode';
 import { About, Notices } from './About';
 import { ArchiveSettings } from './Archive';
 import { ClaudeCodePath } from './ClaudeCodePath';
@@ -67,6 +68,25 @@ function AgentProgressLines() {
         onChange={(e) => {
           void client.call('settings.set', { agentProgressSummaries: e.target.checked }).then(settings.retry, (err: unknown) => {
             toast({ title: "Setting wasn't saved", description: err instanceof Error ? err.message : String(err), tone: 'error' });
+          });
+        }} />
+    </Row>
+  );
+}
+
+/** ticket 357: `!` shell mode in the message box (on by default). The host refuses a command while it is off. */
+function ShellModeRow() {
+  const client = useClient();
+  const C = SHELL_MODE.copy;
+  const on = useShellSettings((s) => s.enabled);
+  const loaded = useShellSettings((s) => s.loaded);
+  useEffect(() => { void loadShellSettings(client); }, [client]);
+  return (
+    <Row label={C.settingLabel} description={C.settingDescription}>
+      <Check aria-label={C.settingLabel} checked={on} disabled={!loaded}
+        onChange={(e) => {
+          void saveShellSettings(client, { shellMode: e.target.checked }).then((saved) => {
+            if (!saved) toast({ title: "Setting wasn't saved", tone: 'error' });
           });
         }} />
     </Row>
@@ -243,6 +263,7 @@ function General() {
       <DefaultEditor />
       <LinkSettings />
       <AgentProgressLines />
+      <ShellModeRow />
       <SandboxCleanup />
       <TidyEmptyChats />
     </Card>
