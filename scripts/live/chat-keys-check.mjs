@@ -101,6 +101,22 @@ try {
   check('5 Ctrl+C clears the box; Up brings the text back', afterCtrlC === '' && recalled2 === 'second thought', { afterCtrlC, recalled2 });
   await setBox('');
 
+  // 6. Ctrl+R searches earlier prompts
+  await setBox('unsent draft'); await focus();
+  await press(M, 'r', { mods: 2 }); await sleep(300);
+  const listed = await M.eval(`[...document.querySelectorAll('[data-composer-history] [role=option]')].map((o) => o.innerText.replace(/\\s+/g, ' ').trim())`);
+  check('6 Ctrl+R opens the history list, newest first (the two cleared drafts included), the box is the query', listed.length === 6 && listed[0] === 'second thought' && listed[2] === 'check the build' && (await val()) === '', listed);
+  await M.shot(join(OUT, 'keys-search.png'));
+  await typeText(M, 'docs'); await sleep(200);
+  const filtered = await M.eval(`[...document.querySelectorAll('[data-composer-history] [role=option]')].map((o) => o.innerText.replace(/\\s+/g, ' ').trim())`);
+  check('6 typing filters the list', filtered.length === 1 && /docs/.test(filtered[0]), filtered);
+  await pressNamed(M, 'Enter'); await sleep(200);
+  check('6 Enter puts the prompt in the box and sends nothing', (await val()) === 'write the docs for the parser' && !(await M.eval(`!!document.querySelector('[data-composer-history]')`)), await val());
+  await press(M, 'r', { mods: 2 }); await sleep(200);
+  await pressNamed(M, 'Escape'); await sleep(200);
+  check('6 Esc closes the list and brings back what was in the box', (await val()) === 'write the docs for the parser', await val());
+  await setBox('');
+
   await M.shot(join(OUT, 'keys-final.png'));
   const leaked = await run.screenGuard();
   console.log(JSON.stringify({ leaked: leaked.dialogs.length + leaked.visible.length }));

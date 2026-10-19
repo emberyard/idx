@@ -28,6 +28,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     version: '0.1.29', date: '2026-10-19',
     headlines: ['The message box keeps more of the Claude Code habits: Up recalls your prompts from every chat of the project, and Shift+Tab changes the mode.', 'A long paste shows as a Pasted text chip in your message too, and the chat always says what it is doing right now.'],
     improved: [
+      'Ctrl+R in the message box searches your earlier prompts, like the Claude Code CLI: type to filter, Up and Down to choose, Enter puts one in the box (it never sends), Esc keeps what you had.',
       'Shift+Tab in the message box cycles the mode (Ask first, Accept edits, Plan only) like the Claude Code CLI. Esc twice or Ctrl+C clears what you typed, and Up brings it back; Ctrl+C on an empty box while a turn runs asks to stop.',
       'Up in the message box recalls your earlier prompts from every chat of the project, not only this one, like the Claude Code CLI. A new chat has them too. One press steps one prompt (a two-line prompt takes one extra press to cross its lines).',
       'A long paste is a "Pasted text \u00b7 N lines" chip in the message box and in the sent message: open it in place, copy the full text, remove it with one click or Backspace. The agent still gets every line.',

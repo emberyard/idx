@@ -159,6 +159,29 @@ describe('Composer', () => {
     await user.keyboard('{ArrowUp}');
     expect(box).toHaveValue('half a thought');
   });
+  it('ticket 352: Ctrl+R searches earlier prompts: type filters, ↵ puts one in the box (never sends), Esc keeps the draft', async () => {
+    const host = createFakeHost({ 'prompt.history': () => ['check the build', 'run the tests', 'build the docs'] }); // the host sends newest first
+    const { user, client } = renderWithIdx(<Composer />, { state: state('idle', { messages: { s1: [] } }), client: host });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    await user.type(box, 'my draft');
+    await user.keyboard('{Control>}r{/Control}');
+    expect(box).toHaveValue('');
+    expect(box).toHaveAttribute('placeholder', 'Search earlier prompts…');
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['check the build', 'run the tests', 'build the docs']); // newest first
+    await user.type(box, 'build');
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['check the build', 'build the docs']);
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(box).toHaveValue('build the docs');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
+    await user.keyboard('{Control>}r{/Control}');
+    await user.type(box, 'zzz');
+    expect(screen.getByText('No earlier prompt matches')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(box).toHaveValue('build the docs'); // the draft from before the search
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
   it('ticket 199: stays typeable while a permission is pending (the message is held for after the answer)', () => {
     renderWithIdx(<Composer />, { state: state('working', { permissions: { s1: [makePermission({ sessionId: 's1' })] } }) });
     const box = screen.getByRole('textbox', { name: 'Message' });
