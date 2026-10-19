@@ -75,6 +75,17 @@ try {
   }
   await theme('dark'); await size(1440, 960);
 
+
+  // ---------- A2. expanded tool work (⌥⌘E) at 2560x1440@2x: a failed 400-line command, a big edit, a sub-agent, a to-do ----------
+  await size(2560, 1440); await dpr(2); await sleep(500);
+  await press(M, 'e', { mods: 5 }); await sleep(900);
+  for (const [name, re] of [['failed-run', 'step 60: run the tests'], ['edit', 'step 56: add a flag'], ['agent', 'step 58: check the build'], ['todo', 'step 59: ship it']]) {
+    await M.eval(`(() => { const p = [...document.querySelectorAll('[role=log] p')].find((e) => /${re}/.test(e.innerText)); p?.scrollIntoView({ block: 'start' }); })()`);
+    await sleep(400); await M.shot(join(OUT, `expanded-${name}-2560x1440.png`));
+  }
+  note('expanded.rows', await M.eval(`document.querySelector('[role=log]').children.length`));
+  await dpr(1); await size(1440, 960);
+
   // ---------- B. parity probes ----------
   await openChat('/long messy/i');
   await toBottom();

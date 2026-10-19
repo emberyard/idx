@@ -31,6 +31,8 @@ import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
 import { ModelPicker, ModePicker, ProfilePicker } from './Pickers';
 import { useChatAgent } from './models';
 import { nextMode } from './modeCycle';
+import { HISTORY_SEARCH_ID, HistorySearchList } from './HistorySearchList';
+import { searchPrompts } from './historySearch';
 import { EffortPicker } from './ChatOptionsPickers';
 import { ChecklistChip, ContextMeter, RunningTray } from '../chat/ChatStatus';
 import { usePrefs } from '../theme/prefs';
@@ -115,6 +117,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const agentModes = useIdx((s) => s.agentModes);
   const { gemini: draftGemini } = useChatAgent();
   const [modeNote, setModeNote] = useState('');
+  /** Ticket 352: Ctrl+R history search: the box holds the query; `draft` is what was typed before, restored by Esc. */
+  const [search, setSearch] = useState<{ draft: string; active: number } | null>(null);
   const emptySandbox = useIdx((s) => (s.activeProjectId ? isQuickChat(s.projects[s.activeProjectId]) : true)) && messages.length === 0;
   const focusNonce = useIdx((s) => s.composerFocus);
   const startingChat = useIdx((s) => s.startingChat);
@@ -127,6 +131,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const [text, setText] = useState(() => initial.current?.text ?? '');
   const textRef = useRef(text);
   textRef.current = text;
+  const searchHits = useMemo(() => (search ? searchPrompts(prompts, text) : []), [search, prompts, text]);
   /** ticket 46: Claude Code was not found for this place's last send (kept in the store: it outlives an unmount). */
   const claudeNotice = useIdx((s) => (s.claudeNotice && s.claudeNotice.key === (projectId ?? '') ? s.claudeNotice : null));
   /** Polish A: a calm heads-up, never a block: another chat in this folder is working at the same time. */
@@ -355,6 +360,19 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    // Ticket 352: Ctrl+R opens the history search; while it is open the box holds the query and these keys belong to it.
+    if (e.key === 'r' && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      if (!search) { setSearch({ draft: text, active: 0 }); setText(''); setTrigger(null); setHist(HISTORY_IDLE); }
+      else setSearch({ ...search, active: searchHits.length === 0 ? 0 : (search.active + 1) % searchHits.length });
+      return;
+    }
+    if (search && !e.nativeEvent.isComposing) {
+      const take = (at: number) => { const hit = searchHits[at]; setSearch(null); if (hit) { setText(hit.text); requestAnimationFrame(() => box.current?.setSelectionRange(hit.text.length, hit.text.length)); } else setText(search.draft); };
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = searchHits.length; if (n > 0) setSearch({ ...search, active: (search.active + (e.key === 'ArrowDown' ? 1 : n - 1)) % n }); return; }
+      if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); take(search.active); return; }
+      if (e.key === 'Escape') { e.preventDefault(); setSearch(null); setText(search.draft); return; }
+    }
     if (menuOpen && trigger) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActiveOpt(moveActive(menuOptions, activeOpt, e.key === 'ArrowDown' ? 1 : -1)); return; }
       if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); setActiveOpt(jumpActive(menuOptions, activeOpt, e.key === 'PageDown' ? 'pageDown' : 'pageUp')); return; }
@@ -508,6 +526,10 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           </div>
         ) : null}
         {sizing.edge}
+        {search ? (
+          <HistorySearchList hits={searchHits} active={search.active} onActive={(active) => setSearch({ ...search, active })}
+            onPick={(at) => { const hit = searchHits[at]; setSearch(null); setText(hit ? hit.text : search.draft); focusBox(); }} />
+        ) : null}
         {menuOpen && trigger ? (
           <ComposerMenu trigger={trigger} projectId={projectId} sessionId={sessionId} activeId={activeOpt}
             onActiveChange={setActiveOpt} onOptions={onOptions} onSelect={complete} onCommands={onCommands} />
@@ -549,12 +571,12 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           rows={1}
           value={text}
           disabled={blocked}
-          onChange={(e) => { setText(e.target.value); setTrigger(detectTrigger(e.target.value, e.target.selectionStart)); if (hist.index !== null) setHist(HISTORY_IDLE); }}
-          aria-controls={menuOpen ? COMPOSER_MENU_ID : undefined}
-          aria-activedescendant={menuOpen && activeOpt ? optionDomId(COMPOSER_MENU_ID, activeOpt) : undefined}
+          onChange={(e) => { if (search) setSearch({ ...search, active: 0 }); setText(e.target.value); setTrigger(detectTrigger(e.target.value, e.target.selectionStart)); if (hist.index !== null) setHist(HISTORY_IDLE); }}
+          aria-controls={search ? HISTORY_SEARCH_ID : menuOpen ? COMPOSER_MENU_ID : undefined}
+          aria-activedescendant={search ? (searchHits[search.active] ? optionDomId(HISTORY_SEARCH_ID, String(search.active)) : undefined) : menuOpen && activeOpt ? optionDomId(COMPOSER_MENU_ID, activeOpt) : undefined}
           aria-autocomplete="list"
           onKeyDown={onKeyDown}
-          placeholder={handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? 'Starting a new chat…' : limitReached ? LIMIT_REACHED.copy.hint : composerPlaceholder(emptySandbox)}
+          placeholder={search ? COMPOSER.historySearchPlaceholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? 'Starting a new chat…' : limitReached ? LIMIT_REACHED.copy.hint : composerPlaceholder(emptySandbox)}
           style={sizing.style}
           className="field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-subtle-foreground disabled:opacity-(--idx-effect-disabled-opacity)"
         />
