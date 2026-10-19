@@ -21,6 +21,7 @@ import { loadInsecureKey } from './secrets/insecure-key.js';
 import { SecretStore } from './secrets/secret-store.js';
 import { registerCoreHandlers } from './router.js';
 import { registerYantraImport } from './yantra-import/index.js';
+import { DraftEdit } from './composer/draft-edit.js';
 import { registerTrust } from './trust/index.js';
 import { ApprovalService } from './approvals/approval-service.js';
 import { realpathSync } from 'node:fs';
@@ -264,6 +265,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
   registerYantraImport(server, { projects, log });
+  // IDX-358: Ctrl+G, the message box in the user's editor (files in the data folder only).
+  const draftEdit = new DraftEdit(paths.root, log, now);
+  server.handle('draft.editCreate', (p) => draftEdit.create(p.text));
+  server.handle('draft.editRead', (p) => draftEdit.read(p.id));
+  server.handle('draft.editDiscard', (p) => { draftEdit.discard(p.id); return { ok: true as const }; });
   // IDX-169/170: folder pre-trust for the CLIs, Always-allow rules, macOS permission guide.
   registerTrust(server, { projects, log, approvals: { setFocus: (w, f, s) => approvals.setFocus(w, f, s), entries: () => approvals.entries(), settings } });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({

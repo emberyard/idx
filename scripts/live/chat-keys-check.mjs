@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // CLI muscle memory in the message box (IDX-348..352): Up recalls prompts from every chat of the project (one press per prompt),
 // Shift+Tab cycles the mode, Esc Esc / Ctrl+C clear the draft (Up brings it back), Ctrl+R searches the history.
+// IDX-358 adds Ctrl+S (stash / bring back), Ctrl+G (the draft in the editor chosen in Settings, text back on save) and Option+P (model list).
 //   pnpm build && pnpm live:chatkeys [outDir]
 // Hidden scratch IDX Dev, fake driver, scratch data and HOME, real (trusted) key events over CDP only. Exit 0 only when every check passes.
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -116,6 +117,36 @@ try {
   await pressNamed(M, 'Escape'); await sleep(200);
   check('6 Esc closes the list and brings back what was in the box', (await val()) === 'write the docs for the parser', await val());
   await setBox('');
+
+  // 7. Ctrl+S stashes the draft and brings it back (IDX-358)
+  await setBox('half a thought'); await focus();
+  await press(M, 's', { mods: 2 }); await sleep(250);
+  const stashNote = await M.eval(`document.querySelector('[data-testid=stash-note]')?.innerText ?? null`);
+  check('7 Ctrl+S clears the box and says one draft is stashed, with its first words', (await val()) === '' && /Stashed draft/.test(stashNote ?? '') && /half a thought/.test(stashNote), { value: await val(), stashNote });
+  await press(M, 's', { mods: 2 }); await sleep(250);
+  check('7 Ctrl+S on the empty box brings it back and the note goes', (await val()) === 'half a thought' && !(await M.eval(`!!document.querySelector('[data-testid=stash-note]')`)), await val());
+  await setBox('');
+
+  // 8. Ctrl+G: the draft in the editor chosen in Settings (the live run uses "System default"; nothing really opens: stealth.cjs records the path)
+  await setBox('write this in my editor'); await focus();
+  await press(M, 'g', { mods: 2 });
+  const opened = await until('draft file opened', async () => (await run.main.eval('globalThis.__idxOpenedPaths')).find((p) => p.includes('draft-edit')), 8000);
+  check('8 Ctrl+G writes the draft to a file in the data folder and opens it in the chosen editor', opened.startsWith(join(DIR, 'data', 'draft-edit')) && readFileSync(opened, 'utf8') === 'write this in my editor', { opened });
+  check('8 the box says where the draft is being edited', /Editing in System default/.test(await M.eval(`document.querySelector('[data-testid=editing-note]')?.innerText ?? ''`)));
+  await sleep(1200);
+  writeFileSync(opened, 'rewritten in the editor\n');
+  await until('text back', async () => (await val()) === 'rewritten in the editor', 8000).catch(() => null);
+  check('8 saving the file brings the text back into the box', (await val()) === 'rewritten in the editor', await val());
+  await M.eval(`[...document.querySelectorAll('[data-testid=editing-note] button')].find((b) => /Done/.test(b.innerText)).click()`);
+  await sleep(400);
+  check('8 Done ends the edit and the file is removed', !existsSync(opened) && !(await M.eval(`!!document.querySelector('[data-testid=editing-note]')`)), { exists: existsSync(opened) });
+  await setBox('');
+
+  // 9. Option+P opens the model list
+  await focus();
+  await press(M, 'p', { mods: 1, code: 'KeyP' }); await sleep(400);
+  check('9 Option+P opens the model list (the chip\'s own menu) and types nothing', (await M.eval(`document.querySelector('[data-picker=model]')?.getAttribute('aria-expanded')`)) === 'true' && (await val()) === '', { expanded: await M.eval(`document.querySelector('[data-picker=model]')?.getAttribute('aria-expanded')`), value: await val() });
+  await pressNamed(M, 'Escape'); await sleep(200);
 
   await M.shot(join(OUT, 'keys-final.png'));
   const leaked = await run.screenGuard();

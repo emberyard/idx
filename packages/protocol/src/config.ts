@@ -2291,6 +2291,10 @@ export const SHORTCUTS = [
   { id: 'composer.clearCtrlC', keys: ['ctrl+c'], label: 'Clear the message box (↑ brings it back)', scope: 'composer' },
   // IDX-357: `!` first switches the message box to shell mode (runs on this Mac, in the project folder). Esc, or Backspace on an empty box, leaves it; Ctrl+C stops the command that is running.
   { id: 'composer.shellMode', keys: ['!'], label: 'Shell mode: type ! first to run a command on this Mac (Esc or Backspace on an empty box leaves)', scope: 'composer' },
+  // IDX-358: more of the CLI's own keys (verified against its interactive-mode doc). Ctrl+S stashes the draft and clears the box; on an empty box it brings the last stash back (with its shell mode and attachments). Ctrl+G opens the draft in the editor chosen in Settings and takes the text back when the file is saved. Option+P opens the model list. Ctrl+L (redraw) has nothing to do in a window; ⌘L focuses the box.
+  { id: 'composer.stash', keys: ['ctrl+s'], label: 'Stash the draft; on an empty box bring the stash back', scope: 'composer' },
+  { id: 'composer.editor', keys: ['ctrl+g'], label: 'Edit the draft in your editor (the text comes back when you save)', scope: 'composer' },
+  { id: 'composer.model', keys: ['alt+p'], label: 'Switch model', scope: 'composer' },
   { id: 'composer.mention', keys: ['@'], label: 'Mention a file', scope: 'composer' },
   { id: 'composer.command', keys: ['/'], label: 'Slash command', scope: 'composer' },
   { id: 'composer.menu', keys: ['up', 'down', 'enter', 'tab', 'esc'], label: 'In the @ and / menus: move, pick, close', scope: 'composer' },
@@ -2379,7 +2383,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
   'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
-  'composer.mention': G('chat'), 'composer.shellMode': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
+  'composer.mention': G('chat'), 'composer.shellMode': G('chat'), 'composer.stash': G('chat'), 'composer.editor': G('chat'), 'composer.model': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
   'permission.allow': G('chat'), 'permission.always': G('chat'), 'permission.deny': G('chat'),
   'palette.move': G('everywhere'), 'palette.open': G('everywhere'), 'palette.close': G('everywhere'), 'palette.openNewWindow': G('everywhere'), 'palette.bringHere': G('everywhere'), 'palette.openInColumn': G('everywhere'),
   'find.next': G('chat'), 'find.prev': G('chat'), 'find.close': G('chat'),
@@ -2983,6 +2987,44 @@ export const SHELL_MODE = {
     settingLabel: 'Run commands with ! in the message box',
     settingDescription: 'Type ! first to run a command on this Mac, in the project folder, like the Claude Code CLI. The output shows in the chat and goes to the agent with your next message. Nothing the agent suggests ever runs this way.',
     stoppedByQuit: 'Stopped because the chat was closed.',
+  },
+} as const;
+
+/**
+ * IDX-358: Ctrl+G, the message box in the user's editor (the CLI's "open in default text editor"). The draft is written to a file in the
+ * app's own data folder (`draft-edit/<id>.md`, owner-only), opened with the editor chosen in Settings ▸ General, and read back whenever the
+ * file is saved. Nothing opens a native dialog; the file is deleted when editing ends and old ones are swept.
+ */
+export const DRAFT_EDIT = {
+  dir: 'draft-edit',
+  ext: '.md',
+  /** How often the box looks for a save while editing. */
+  pollMs: 1_000,
+  /** Files older than this are deleted when a new one is made. */
+  maxAgeDays: 2,
+  maxChars: 200_000,
+  copy: {
+    banner: (editor: string) => `Editing in ${editor}. Save the file and the text comes back here.`,
+    done: 'Done',
+    couldNotOpen: "Couldn't open the editor",
+    couldNotOpenDetail: 'Pick another in Settings \u25b8 General, or the text stays here.',
+    fileGone: 'The file was removed, so editing ended.',
+  },
+} as const;
+
+/** IDX-358: Ctrl+S, a stashed draft waits above the message box until it is brought back or dropped. */
+export const DRAFT_STASH = {
+  /** Most drafts kept per chat (the newest comes back first). */
+  maxPerChat: 5,
+  /** localStorage key prefix, one entry per chat. */
+  keyPrefix: 'idx.stash.',
+  previewChars: 60,
+  copy: {
+    stashed: 'Stashed',
+    restore: 'Bring back',
+    drop: 'Drop',
+    hint: 'Ctrl+S on an empty box brings it back',
+    count: (n: number) => (n === 1 ? 'Stashed draft' : `${n} stashed drafts`),
   },
 } as const;
 

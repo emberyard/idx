@@ -28,7 +28,7 @@ export function createPreloadMock(): IdxPreload {
     setReminder: vi.fn(async () => true),
     cancelReminder: vi.fn(async () => {}),
     revealInFinder: vi.fn(async () => {}),
-    openInEditor: vi.fn(async () => {}),
+    openInEditor: vi.fn(async () => true),
     listEditors: vi.fn(async (): Promise<EditorId[]> => ['cursor']),
     openRuntimeLicences: vi.fn(async () => true),
     permissions: {
