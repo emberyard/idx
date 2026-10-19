@@ -5,6 +5,7 @@ import { act, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { SENDING } from '#config';
 import { makeMessage, makePermission, makeProject, makeSession, textPart } from '../test/fixtures';
+import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
 import { usePrefs } from '../theme/prefs';
@@ -17,7 +18,7 @@ const state = (status: 'idle' | 'working', extra = {}) => ({
   ...extra,
 });
 // The model picker loads the chat's catalogue (account.models, then session.models); these tests are about turn control.
-const methods = (calls: { method: string }[]) => calls.map((c) => c.method).filter((m) => m !== 'session.models' && m !== 'account.models');
+const methods = (calls: { method: string }[]) => calls.map((c) => c.method).filter((m) => m !== 'session.models' && m !== 'account.models' && m !== 'prompt.history');
 
 describe('Composer', () => {
   it('with the chat header hidden, the context meter and Running tray sit by the composer (ticket 62 fallback)', () => {
@@ -121,6 +122,19 @@ describe('Composer', () => {
     await user.click(box);
     await user.keyboard('{ArrowUp}');
     expect(box).toHaveValue('earlier prompt');
+  });
+  it('IDX-350: ↑ also recalls prompts from the project\'s other chats (newest first, this chat\'s last), and a new chat has them too', async () => {
+    const host = createFakeHost({ 'prompt.history': () => ['from another chat', 'older from another chat', 'earlier prompt'] });
+    const { user } = renderWithIdx(<Composer />, { state: state('idle'), client: host });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    await user.click(box);
+    await user.keyboard('{ArrowUp}');
+    expect(box).toHaveValue('earlier prompt'); // this chat's own prompt is nearest
+    await user.keyboard('{ArrowUp}');
+    expect(box).toHaveValue('from another chat');
+    await user.keyboard('{ArrowUp}');
+    expect(box).toHaveValue('older from another chat');
   });
   it('ticket 199: stays typeable while a permission is pending (the message is held for after the answer)', () => {
     renderWithIdx(<Composer />, { state: state('working', { permissions: { s1: [makePermission({ sessionId: 's1' })] } }) });

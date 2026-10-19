@@ -214,6 +214,7 @@ export interface RpcMap {
   'mcp.reconnect': { params: { sessionId: string; name: string }; result: { sessionId: string; servers: McpServer[] } };
   'mcp.toggle': { params: { sessionId: string; name: string; enabled: boolean }; result: { sessionId: string; servers: McpServer[] } };
   /** Full-text search over message text in listed sessions (⌘K). */
+  'prompt.history': { params: { projectId: string; limit?: number }; result: string[] };
   'session.search': { params: { query: string; limit?: number }; result: SessionSearchHit[] };
   /** One directory level (`dir` relative to the project root, '' = root). */
   /** `root` is the project's path (from project.list); `dir` is relative to it. One level. */

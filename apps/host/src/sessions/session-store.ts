@@ -3,7 +3,7 @@ import type {
   ChatOptions, Message, Permission, PermissionMode, PermissionResolution, Role, Session, SessionKind, SessionStatus,
 } from '@idx/protocol/schemas';
 import { ChatOptions as ChatOptionsSchema, Part } from '@idx/protocol/schemas';
-import { LISTS } from '@idx/protocol/config';
+import { LISTS, PROMPT_HISTORY } from '@idx/protocol/config';
 import type Database from 'better-sqlite3';
 import { titleFromPrompt } from '../projects/sandbox.js';
 import type { Db } from '../db/database.js';
@@ -292,6 +292,27 @@ export class SessionStore {
       }
       return [];
     });
+  }
+
+  /**
+   * IDX-350: the project's earlier prompts, newest first and distinct, across all its chats (archived ones too: a prompt
+   * you typed is yours). Text parts only; the CLI's own wrappers (`<command-name>`, `<local-command-stdout>`, system
+   * reminders) and empty rows are not prompts. `scanRows` bounds the work on a huge project.
+   */
+  promptHistory(projectId: string, limit: number): string[] {
+    const rows = this.stmt(`SELECT m.parts FROM messages m JOIN sessions s ON s.id = m.session_id
+      WHERE s.project_id = @projectId AND m.role = 'user' AND m.parent_tool_use_id IS NULL
+      ORDER BY m.ts DESC, m.rowid DESC LIMIT @scan`).all({ projectId, scan: PROMPT_HISTORY.scanRows }) as Array<{ parts: string }>;
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const r of rows) {
+      const text = (JSON.parse(r.parts) as Part[]).flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+      if (!text || text.length > PROMPT_HISTORY.maxChars || /^<(local-command|command-|system-reminder|bash-)/.test(text) || seen.has(text)) continue;
+      seen.add(text);
+      out.push(text);
+      if (out.length >= limit) break;
+    }
+    return out;
   }
 
   /** Prepared statements are compiled once per SQL text (better-sqlite3 statements are reusable). */

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { makeMessage, textPart } from '../test/fixtures';
-import { HISTORY_IDLE, historyStep, keyIntent, promptHistory } from './logic';
+import { HISTORY_IDLE, historyStep, keyIntent, mergeHistory, promptHistory } from './logic';
 
 const k = (key: string, o: Partial<{ shiftKey: boolean; metaKey: boolean; isComposing: boolean }> = {}) => ({ key, shiftKey: false, metaKey: false, isComposing: false, ...o });
 const ctx = (o: Partial<Parameters<typeof keyIntent>[1]> = {}) => ({ working: false, menuOpen: false, caretAtStart: false, caretAtEnd: true, empty: false, browsingHistory: false, ...o });
@@ -29,4 +29,19 @@ it('walks prompt history with ↑/↓', () => {
 it('derives history from user messages', () => {
   const msgs = [makeMessage({ role: 'user', parts: [textPart('a')] }), makeMessage({ role: 'assistant', parts: [textPart('x')] }), makeMessage({ role: 'user', parts: [textPart('b')] })];
   expect(promptHistory(msgs, 10)).toEqual(['a', 'b']);
+});
+
+it('IDX-350 mergeHistory: project prompts (newest first) go under this chat\'s own (oldest first); a repeated prompt keeps its latest place; capped', () => {
+  expect(mergeHistory(['p3', 'p2', 'p1'], ['c1', 'p2', 'c2'], 10)).toEqual(['p1', 'p3', 'c1', 'p2', 'c2']);
+  expect(mergeHistory([], ['a'], 10)).toEqual(['a']);
+  expect(mergeHistory(['x', 'y', 'z'], [], 2)).toEqual(['y', 'x']);
+});
+
+it('ticket 350: while browsing history, ↑ steps from the first visual row and ↓ from the last (one press per prompt, like the CLI)', () => {
+  const ctx = { working: false, menuOpen: false, caretAtStart: false, caretAtEnd: false, empty: false, browsingHistory: true };
+  expect(keyIntent(k('ArrowUp'), ctx)).toBe('none'); // caret mid-text, no row info: moves the caret
+  expect(keyIntent(k('ArrowUp'), { ...ctx, firstRow: true })).toBe('history-prev');
+  expect(keyIntent(k('ArrowDown'), { ...ctx, lastRow: true })).toBe('history-next');
+  expect(keyIntent(k('ArrowUp'), { ...ctx, firstRow: false })).toBe('none');
+  expect(keyIntent(k('ArrowUp'), { ...ctx, firstRow: true, browsingHistory: false })).toBe('none'); // typed text: ↑ only moves the caret
 });

@@ -14,7 +14,7 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'project.list': [], 'session.list': [], 'session.messages': { messages: [], pendingPermissions: [] }, 'session.commands': [],
   'session.models': [], 'session.diff': [], 'files.tree': [], 'files.scan': { entries: [], truncated: false }, 'attention.list': [],
   'window.list': [], 'view.list': [], 'profile.list': [], 'host.version': { version: '0.0.0-test' },
-  'settings.get': { sandboxCleanupDays: 0 }, 'session.search': [], 'secrets.status': { state: 'keychain', sealed: false, keyRequested: false },
+  'settings.get': { sandboxCleanupDays: 0 }, 'session.search': [], 'prompt.history': [], 'secrets.status': { state: 'keychain', sealed: false, keyRequested: false },
   'claude.defaults': { permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true },
   'shellEnv.status': null, 'session.terminalChats': [], 'session.phoneState': { status: 'off' }, 'session.cancelQueued': { cancelled: true }, 'session.reorderQueued': { order: [], read: [] }, 'session.takeReturned': [], 'session.transcript': { available: false, messages: [] },
   'account.models': { models: [], source: 'none' }, 'account.usage': [], 'account.details': [],

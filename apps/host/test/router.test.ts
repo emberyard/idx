@@ -116,6 +116,22 @@ describe('registerCoreHandlers', () => {
     expect(await call('session.search', { query: 'nothing like it' })).toEqual([]);
   });
 
+  it('prompt.history: the project\'s earlier prompts across its chats, newest first, distinct, without CLI wrappers (IDX-350)', async () => {
+    const { call } = wire();
+    const a = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    const b = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    const ins = env.deps.db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)');
+    const t = (text: string) => JSON.stringify([{ type: 'text', text }]);
+    ins.run('h1', a.id, 'user', t('first prompt'), 1);
+    ins.run('h2', a.id, 'assistant', t('an answer'), 2);
+    ins.run('h3', b.id, 'user', t('second prompt\nwith two lines'), 3);
+    ins.run('h4', b.id, 'user', t('first prompt'), 4);
+    ins.run('h5', b.id, 'user', t('<local-command-stdout>Compacted</local-command-stdout>'), 5);
+    ins.run('h6', b.id, 'user', JSON.stringify([{ type: 'image', path: '/x.png' }]), 6);
+    expect(await call('prompt.history', { projectId: env.projectId })).toEqual(['first prompt', 'second prompt\nwith two lines']);
+    expect(await call('prompt.history', { projectId: env.projectId, limit: 1 })).toEqual(['first prompt']);
+  });
+
   it('serves the subsystem D additions: empty catalogues without a live session, NotFound for a turn without snapshots', async () => {
     const { call } = wire();
     expect(await call('session.commands', { projectId: '11111111-1111-4111-8111-111111111111' })).toEqual([]);

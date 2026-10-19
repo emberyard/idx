@@ -1,0 +1,88 @@
+#!/usr/bin/env node
+// CLI muscle memory in the message box (IDX-348..352): Up recalls prompts from every chat of the project (one press per prompt),
+// Shift+Tab cycles the mode, Esc Esc / Ctrl+C clear the draft (Up brings it back), Ctrl+R searches the history.
+//   pnpm build && pnpm live:chatkeys [outDir]
+// Hidden scratch IDX Dev, fake driver, scratch data and HOME, real (trusted) key events over CDP only. Exit 0 only when every check passes.
+import { mkdirSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { hostRpc, launch, rendererFor, results, sleep, until } from './lib.mjs';
+import { press, pressNamed, typeText } from './dogfood-lib.mjs';
+
+const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-chatkeys-'));
+mkdirSync(OUT, { recursive: true });
+const DIR = mkdtempSync(join(tmpdir(), 'idx-chatkeys-scratch-'));
+const PO = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9631 + PO, inspector: 9632 + PO };
+const { list, check } = results();
+
+let run;
+try {
+  run = await launch(DIR, PORTS);
+  let host = await hostRpc(DIR);
+  const proj = await host.call('project.createSandbox', { asProject: true, name: 'keys' });
+  host.close(); await run.close(); run = undefined;
+  await until('port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
+  const db = new DatabaseSync(join(DIR, 'data', 'idx.db'));
+  const now = Date.now();
+  const sess = (id, title, ago) => db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at) VALUES (?, ?, 'personal', 'claude', ?, 'idle', NULL, ?, ?, ?)`).run(id, proj.id, title, now - ago, now - ago, now - ago);
+  let ts = now - 100000;
+  const msg = (sid, id, role, text) => db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run(id, sid, role, JSON.stringify([{ type: 'text', text }]), (ts += 1000));
+  sess('s1', 'first chat', 90000); sess('s2', 'second chat', 30000);
+  msg('s1', 'a1', 'user', 'refactor the loader'); msg('s1', 'a2', 'assistant', 'ok');
+  msg('s1', 'a3', 'user', 'run the tests\nand show failures'); msg('s1', 'a4', 'assistant', 'ok');
+  msg('s2', 'b1', 'user', 'write the docs for the parser'); msg('s2', 'b2', 'assistant', 'done');
+  msg('s2', 'b3', 'user', 'check the build'); msg('s2', 'b4', 'assistant', 'done');
+  db.close();
+
+  run = await launch(DIR, PORTS);
+  host = await hostRpc(DIR);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`);
+  const M = await rendererFor(PORTS, first.id);
+  await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
+  await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
+  await sleep(500);
+  const box = `document.querySelector('[data-testid=composer-slot] textarea')`;
+  const val = () => M.eval(`${box}?.value ?? null`);
+  const setBox = (v) => M.eval(`(() => { const t = ${box}; const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(t, ${JSON.stringify(v)}); t.dispatchEvent(new Event('input', { bubbles: true })); t.setSelectionRange(${v.length}, ${v.length}); })()`);
+  const focus = () => M.eval(`${box}.focus()`);
+  const up = async () => { await pressNamed(M, 'ArrowUp'); await sleep(120); return val(); };
+  const down = async () => { await pressNamed(M, 'ArrowDown'); await sleep(120); return val(); };
+
+  // 1. Up across chats, one press per prompt, in the second chat
+  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /second chat/i.test(b.innerText))?.click()`);
+  await until('second chat open', () => M.eval(`/check the build/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
+  await focus();
+  const seq = [await up(), await up(), await up(), await up(), await up()];
+  // A two-line prompt: the caret first moves to its first row (the CLI does the same), the next Up steps on.
+  check('1 Up walks the whole project history newest first, one press per prompt (this chat, then the other chat; a two-line prompt takes one extra press to cross its rows)',
+    JSON.stringify(seq) === JSON.stringify(['check the build', 'write the docs for the parser', 'run the tests\nand show failures', 'run the tests\nand show failures', 'refactor the loader']), seq);
+  await setBox('');
+  await M.eval(`${box}.blur()`);
+
+  // 2. a new chat (draft) recalls the project's prompts too
+  await press(M, 't', { mods: 4 });
+  await until('draft chat', () => M.eval(`/Start a chat in keys|Message ·|Start a chat/.test(document.querySelector('[data-testid=composer-slot] textarea')?.placeholder ?? '') && !/check the build/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
+  await sleep(400);
+  await focus();
+  const n1 = await up(); const n2 = await up();
+  check('2 a new chat: Up recalls the newest prompt of the project, then the next one', n1 === 'check the build' && n2 === 'write the docs for the parser', [n1, n2]);
+  const d1 = await down();
+  check('2 Down steps forward again, one press', d1 === 'check the build', d1);
+  const d2 = await down();
+  check('2 Down past the newest restores the (empty) draft', d2 === '', d2);
+
+  await M.shot(join(OUT, 'keys-final.png'));
+  const leaked = await run.screenGuard();
+  console.log(JSON.stringify({ leaked: leaked.dialogs.length + leaked.visible.length }));
+} catch (err) {
+  console.error('FAILED', err);
+  process.exitCode = 1;
+} finally {
+  if (run) await run.close().catch(() => {});
+  const bad = list.filter((r) => !r.ok);
+  console.log(`${list.length - bad.length}/${list.length} checks passed`);
+  if (bad.length) { console.log(JSON.stringify(bad, null, 1)); process.exitCode = 1; }
+}

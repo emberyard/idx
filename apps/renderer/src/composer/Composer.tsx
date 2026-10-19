@@ -13,7 +13,7 @@ import { ChatWidthButton } from '../chat/ChatWidthMenu';
 import type { SendMode } from '../store/actions';
 import { ClaudeSetupNotice } from '../claude/ClaudeSetupNotice';
 import { GeminiSetupNotice } from '../gemini/GeminiSetupNotice';
-import { useActions, useIdx, useIdxStore } from '../store/context';
+import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
 import { Button, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip } from '../ui';
 import { isQuickChat, otherChatWorking } from '../store/selectors';
@@ -40,9 +40,10 @@ import { parseQuestions } from '../chat/toolSteps';
 import { queuedMessages, useStopConfirm } from './stopState';
 import { useRequestStop } from './useRequestStop';
 import { useHintFits } from './toolbarFit';
+import { caretRows } from './caretRows';
 import { applyCompletion, detectTrigger, isTerminalOnly, terminalCommand, type Trigger } from './trigger';
 import type { SlashCommand } from '../host/rpc';
-import { HISTORY_IDLE, type HistoryState, historyStep, keyIntent, promptHistory } from './logic';
+import { HISTORY_IDLE, type HistoryState, historyStep, keyIntent, mergeHistory, promptHistory } from './logic';
 
 // ticket 221: the button and ⌘. stop at once; Esc asks first.
 const STOP_TOOLTIP = `Stop (${shortcutInfo('turn.stop').keys.map(formatShortcut).join(' or ')}) · Esc asks first`;
@@ -95,7 +96,16 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const [returning, setReturning] = useState(false);
   const blocked = handedOff;
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
-  const prompts = useMemo(() => promptHistory(messages, RENDERER.historyLimit), [messages]);
+  // Ticket 350: Up walks the project's prompts across all its chats (the CLI keeps one history per project), this chat's last.
+  const client = useClient();
+  const [projectPrompts, setProjectPrompts] = useState<readonly string[]>([]);
+  useEffect(() => {
+    if (!projectId) { setProjectPrompts([]); return; }
+    let live = true;
+    client.call('prompt.history', { projectId, limit: RENDERER.historyLimit }).then((r) => { if (live) setProjectPrompts(r ?? []); }, () => undefined);
+    return () => { live = false; };
+  }, [client, projectId, sessionId]);
+  const prompts = useMemo(() => mergeHistory(projectPrompts, promptHistory(messages, RENDERER.historyLimit), RENDERER.historyLimit), [projectPrompts, messages]);
   const emptySandbox = useIdx((s) => (s.activeProjectId ? isQuickChat(s.projects[s.activeProjectId]) : true)) && messages.length === 0;
   const focusNonce = useIdx((s) => s.composerFocus);
   const startingChat = useIdx((s) => s.startingChat);
@@ -371,9 +381,10 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       const edge = e.key === 'ArrowDown' ? el.selectionStart === el.value.length : el.selectionEnd === 0;
       if (edge && onLeave(e.key === 'ArrowDown' ? 'first' : 'last')) { e.preventDefault(); return; }
     }
+    const rows = (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey ? caretRows(el) : null;
     const intent = keyIntent(
       { key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey, isComposing: e.nativeEvent.isComposing },
-      { working: midTurn, menuOpen: menuOpen && !(e.key === 'Enter' && !activeOpt), caretAtStart: el.selectionStart === 0 && el.selectionEnd === 0, caretAtEnd: el.selectionStart === el.value.length, empty: text.length === 0, browsingHistory: hist.index !== null },
+      { working: midTurn, menuOpen: menuOpen && !(e.key === 'Enter' && !activeOpt), caretAtStart: el.selectionStart === 0 && el.selectionEnd === 0, caretAtEnd: el.selectionStart === el.value.length, empty: text.length === 0, browsingHistory: hist.index !== null, ...(rows ? { firstRow: rows.first, lastRow: rows.last } : {}) },
     );
     if (intent === 'none') return;
     e.preventDefault();
