@@ -26,7 +26,13 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     // Next version, not released yet: add plain lines here as work lands; the release step sets the date.
     version: '0.1.29', date: '2026-10-19',
-    headlines: ['The message box keeps more of the Claude Code habits: Up recalls your prompts from every chat of the project, and Shift+Tab changes the mode.'],
+    headlines: ['The message box keeps more of the Claude Code habits: Up recalls your prompts from every chat of the project, and Shift+Tab changes the mode.', 'A long paste shows as a Pasted text chip in your message too, and the chat always says what it is doing right now.'],
+    improved: [
+      'A long paste is a "Pasted text \u00b7 N lines" chip in the message box and in the sent message: open it in place, copy the full text, remove it with one click or Backspace. The agent still gets every line.',
+      'File chips in the message box show their size and type, and open in Finder. A long prompt read back from a terminal chat folds to its first lines with Show all.',
+      'One status line at the bottom of the chat says what is happening now: "Working \u00b7 Bash npm test \u00b7 42s", "Waiting for 3 agents", "Sent \u00b7 waiting for the model", or that a background task is still running. It is there only while something is happening.',
+      'After 15 seconds without output it says when the last output was; after 90 seconds it says "No output for 1m 30s, still working" and shows Stop.',
+    ],
     fixed: [
       'Sending a message while you are scrolled up in a long chat now takes you to the bottom, so your message and the answer are on screen.',
     ],

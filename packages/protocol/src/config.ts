@@ -1325,6 +1325,57 @@ export const COMPOSER = {
   commandCacheFile: 'command-cache.json',
 } as const;
 
+/**
+ * IDX-346: how a long paste and other attachments read in the message box and in the sent message (the Claude Code CLI shows a
+ * long paste as `[Pasted text #1 +N lines]`; IDX names it the same way, in words). The pasted text itself is always sent in full.
+ */
+export const PASTE_CHIP = {
+  name: 'Pasted text',
+  label: (lines: number): string => `Pasted text \u00b7 ${lines} ${lines === 1 ? 'line' : 'lines'}`,
+  show: 'Show text',
+  hide: 'Hide text',
+  copy: 'Copy full text',
+  copied: 'Copied',
+  inline: 'Paste as text instead',
+  /** A sent message that is long but carries no marked paste (a prompt read back from a terminal chat, an older version) folds past these. */
+  fold: { previewLines: 6, previewChars: 400 },
+  showAll: (lines: number): string => `Show all ${lines} lines`,
+  showMore: 'Show all',
+  showLess: 'Show less',
+  /** File chip: "name \u00b7 4.2 KB \u00b7 PDF". */
+  revealFile: (name: string): string => `Show ${name} in Finder`,
+} as const;
+
+/**
+ * IDX-347: the one live status line at the bottom of a chat thread. It exists exactly while something is happening (a turn, a send in
+ * flight, a wait on you, a background task) and says what, with a clock that ticks. It is derived from the chat's own state, never
+ * from a timer that runs by itself, so it cannot say "working" for a chat that is idle (`liveStatus` in the renderer).
+ */
+export const LIVE_STATUS = {
+  /** From this long without any signal from the agent the line says when the last one was ("last output 24 s ago"). */
+  signalAfterMs: 15_000,
+  /** From this long without output the line says so plainly and offers Stop beside it. */
+  quietHintMs: 90_000,
+  copy: {
+    sent: 'Sent \u00b7 waiting for the model',
+    thinking: 'Thinking',
+    writing: 'Writing the answer',
+    working: 'Working',
+    waitingYou: 'Waiting for your answer',
+    reconnecting: 'Reconnecting to the app',
+    reconnectingDetail: 'Your chat is safe; the line comes back when the connection does',
+    retrying: (attempt: number, max: number): string => `Retrying\u2026${max > 0 ? ` (${attempt}/${max})` : ''}`,
+    compacting: 'Compacting the conversation',
+    agents: (n: number): string => (n === 1 ? 'Waiting for 1 agent' : `Waiting for ${n} agents`),
+    background: (n: number): string => (n === 1 ? '1 background task is running' : `${n} background tasks are running`),
+    queued: (n: number): string => (n === 1 ? '1 message queued' : `${n} messages queued`),
+    lastOutput: (ago: string): string => `last output ${ago} ago`,
+    quiet: (ago: string): string => `No output for ${ago}, still working`,
+    stop: 'Stop',
+    stopTitle: 'Stop this turn',
+  },
+} as const;
+
 // ---- Subsystem E: terminals, Claude session capture, files, Gemini ----
 
 export const TERMINAL = {

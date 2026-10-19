@@ -130,7 +130,7 @@ describe('ticket 62 rendering', () => {
     // ticket 313: calm, in plain words, with the hook's own message beside it
     expect(hook).toHaveTextContent('Blocked by your hook');
     expect(hook).toHaveTextContent('rm -rf is not allowed');
-    expect(screen.getByTestId('chat-activity')).toHaveTextContent('Retrying… (2/10)');
+    expect(screen.getByTestId('live-status')).toHaveTextContent('Retrying… (2/10)');
   });
 
   it('header: Running badge opens the tray with status, elapsed, output and Stop; context meter offers Compact now', async () => {

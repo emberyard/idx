@@ -5,7 +5,9 @@
 // `priority: 'now'` cuts a reply being written at once, but lets a running tool finish; a pending approval is dismissed
 // (never approved); an interrupt kills the running tool). Prompts: `!long` (a tool call that runs $FAKE_TOOL_MS, default
 // 6000), `!stream` (a reply written over $FAKE_STREAM_MS, default 8000), `!ask` (a Bash approval the user must answer);
-// anything else answers at once. Every step is appended to $FAKE_CLAUDE_LOG. Never signs in, never calls a model.
+// anything else answers at once. Ticket 347 adds `!agents` (three parallel sub-agents that start together, show a progress line and
+// end at 3, 6 and 9 s; then the parent answers) and `!bg` (a background shell that starts, the turn answers and ends at once, and the shell
+// runs on for $FAKE_BG_MS, default 8000, then reports done). Every step is appended to $FAKE_CLAUDE_LOG. Never signs in, never calls a model.
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -82,7 +84,28 @@ function startTurn(m) {
       for (const x of inbox.splice(0).filter((y) => y.priority !== 'later')) { replay({ uuid: x.uuid, message: x.message }); t.folded.push(text(x.message?.content)); }
       assistant([{ type: 'text', text: `done; read ${t.folded.length} message(s) mid-turn` }]);
       end('done', 'done');
-    }, TOOL_MS);
+    }, Number(/^!long:(\d+)/.exec(prompt)?.[1] ?? TOOL_MS)); // `!long:100000` runs that many ms (ticket 347: the no-output hint)
+  } else if (prompt.startsWith('!agents')) {
+    t.phase = 'tool';
+    const ids = ['one', 'two', 'three'].map((n) => ({ n, id: `toolu_ag_${n}`, task: `ag-${n}` }));
+    assistant([{ type: 'text', text: 'Starting three agents.' }, ...ids.map((a) => ({ type: 'tool_use', id: a.id, name: 'Agent', input: { description: `Agent ${a.n}`, subagent_type: 'Explore', prompt: 'look' } }))]);
+    for (const a of ids) send({ type: 'system', subtype: 'task_started', task_id: a.task, tool_use_id: a.id, description: `Agent ${a.n}`, task_type: 'local_agent', subagent_type: 'Explore', is_backgrounded: false, uuid: randomUUID(), session_id: sessionId });
+    setTimeout(() => { for (const a of ids) send({ type: 'system', subtype: 'task_progress', task_id: a.task, tool_use_id: a.id, description: `Agent ${a.n}`, summary: `Checking part ${a.n}`, usage: { total_tokens: 1200, tool_uses: 1, duration_ms: 1000 }, uuid: randomUUID(), session_id: sessionId }); }, 1000);
+    const finishOne = (a, ms) => setTimeout(() => {
+      if (turn !== t) return;
+      send({ type: 'system', subtype: 'task_notification', task_id: a.task, tool_use_id: a.id, status: 'completed', summary: `${a.n} done`, usage: { total_tokens: 2000, tool_uses: 2, duration_ms: ms }, uuid: randomUUID(), session_id: sessionId });
+      toolResult(a.id, `${a.n} done`);
+    }, ms);
+    finishOne(ids[0], 3000); finishOne(ids[1], 6000); finishOne(ids[2], 9000);
+    t.timer = setTimeout(() => { assistant([{ type: 'text', text: 'all three agents are done' }]); end('done', 'all three agents are done'); }, 9500);
+  } else if (prompt.startsWith('!bg')) {
+    const bg = { id: 'toolu_bgx', task: 'bgx' };
+    assistant([{ type: 'text', text: 'Starting it in the background.' }, { type: 'tool_use', id: bg.id, name: 'Bash', input: { command: 'npm run dev', run_in_background: true } }]);
+    send({ type: 'system', subtype: 'task_started', task_id: bg.task, tool_use_id: bg.id, description: 'npm run dev', task_type: 'local_bash', is_backgrounded: true, uuid: randomUUID(), session_id: sessionId });
+    toolResult(bg.id, 'Command running in background');
+    setTimeout(() => { send({ type: 'system', subtype: 'task_notification', task_id: bg.task, tool_use_id: bg.id, status: 'completed', summary: 'npm run dev finished', uuid: randomUUID(), session_id: sessionId }); log({ event: 'bg-done' }); }, Number(process.env.FAKE_BG_MS ?? 8000));
+    assistant([{ type: 'text', text: 'It runs in the background.' }]);
+    end('done', 'It runs in the background.');
   } else if (prompt.startsWith('!stream')) {
     t.phase = 'stream';
     t.timer = setTimeout(() => { assistant([{ type: 'text', text: 'a long written reply' }]); end('done', 'a long written reply'); }, STREAM_MS);

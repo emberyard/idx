@@ -166,3 +166,47 @@ describe('smart paste', () => {
     await waitFor(() => expect(screen.getAllByRole('button', { name: /^Remove f/ })).toHaveLength(COMPOSER.maxAttachments));
   });
 });
+
+describe('IDX-346 chips: names, keys, copy', () => {
+  it('the pasted chip reads "Pasted text · N lines"; its preview has Copy full text', async () => {
+    const { user } = renderWithIdx(<Composer />, { state });
+    fireEvent.paste(screen.getByRole('textbox', { name: 'Message' }), textPaste(longCode));
+    const chip = await screen.findByRole('button', { name: /Pasted text, \d+ lines: show preview/ });
+    expect(chip.textContent).toContain(`Pasted text · ${COMPOSER.pasteInlineMaxLines + 5} lines`);
+    await user.click(chip);
+    await user.click(screen.getByRole('button', { name: 'Copy full text' }));
+    expect(await navigator.clipboard.readText()).toBe(longCode);
+  });
+  it('Enter on a focused chip opens its preview; Backspace removes it and focus goes back to the message box', async () => {
+    const { user } = renderWithIdx(<Composer />, { state });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    fireEvent.paste(box, textPaste(longCode));
+    const chip = await screen.findByRole('button', { name: /Pasted text, \d+ lines/ });
+    chip.focus();
+    await user.keyboard('{Enter}');
+    expect(chip).toHaveAttribute('aria-expanded', 'true');
+    await user.keyboard('{Backspace}');
+    expect(screen.queryByRole('list', { name: 'Attachments' })).toBeNull();
+    await waitFor(() => expect(box).toHaveFocus());
+  });
+  it('Backspace on a chip removes only that chip and focus lands on its neighbour', async () => {
+    const { user } = renderWithIdx(<Composer />, { state });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    fireEvent.paste(box, textPaste(longCode));
+    fireEvent.paste(box, textPaste(`${longCode}\nmore`));
+    const chips = await screen.findAllByRole('button', { name: /Pasted text, \d+ lines/ });
+    expect(chips).toHaveLength(2);
+    chips[0]!.focus();
+    await user.keyboard('{Backspace}');
+    expect(screen.getAllByRole('button', { name: /Pasted text, \d+ lines/ })).toHaveLength(1);
+    await waitFor(() => expect(screen.getByRole('button', { name: /Pasted text, \d+ lines/ })).toHaveFocus());
+  });
+  it('a file chip says its size and type, and shows it in Finder', async () => {
+    const { user } = renderWithIdx(<Composer />, { state });
+    vi.mocked(pm().prepareAttachments).mockResolvedValue([{ path: '/Users/r/spec.pdf', ok: true, kind: 'file', sendPath: '/Users/r/spec.pdf', size: 4300 }]);
+    fireEvent.paste(screen.getByRole('textbox', { name: 'Message' }), textPaste('/Users/r/spec.pdf'));
+    const chip = await screen.findByRole('button', { name: /^spec\.pdf, 4\.2 KB · PDF/ });
+    await user.click(chip);
+    expect(pm().revealInFinder).toHaveBeenCalledWith('/Users/r/spec.pdf');
+  });
+});

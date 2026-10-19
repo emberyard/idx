@@ -1,4 +1,4 @@
-import { COMPOSER } from '#config';
+import { COMPOSER, PASTE_CHIP } from '#config';
 
 /** Smart paste: what a plain-text paste becomes. */
 export type PasteKind = { kind: 'inline' } | { kind: 'text' } | { kind: 'paths'; paths: string[] };
@@ -58,4 +58,46 @@ export function pasteSummary(text: string): { lines: number; preview: string } {
 /** Inserts `insert` over the selection [start, end) and returns the new value and caret. */
 export function spliceText(value: string, start: number, end: number, insert: string): { text: string; caret: number } {
   return { text: `${value.slice(0, start)}${insert}${value.slice(end)}`, caret: start + insert.length };
+}
+
+/** A pasted block read back out of a sent message. */
+export interface SentBlock { text: string; lines: number; preview: string }
+export interface SentSplit {
+  /** What was typed (the pasted blocks removed). */
+  body: string;
+  blocks: SentBlock[];
+  /** Whatever follows the last block (the host may add its own lines after the typed text and pasted blocks). */
+  tail: string;
+}
+
+/**
+ * ticket 346: the inverse of `composeMessage`. A sent message is the typed text followed by `Pasted text:` blocks, each in a fence longer
+ * than any backtick run inside it, so the closing fence is the first line that is exactly the opening one. Null when the message
+ * carries no such block (the text is shown as it is). The pasted blocks are contiguous; anything after the last one is the tail.
+ */
+export function splitSentText(text: string): SentSplit | null {
+  if (!text.includes('Pasted text')) return null;
+  const re = /(^|\n\n)Pasted text(?: \d+)?:\n(`{3,})\n([\s\S]*?)\n\2(?=\n\n|$)/g;
+  const blocks: SentBlock[] = [];
+  let bodyEnd = -1;
+  let expect = -1;
+  for (const m of text.matchAll(re)) {
+    const at = m.index ?? 0;
+    // Blocks must be contiguous from the first one to the end of the message.
+    if (bodyEnd === -1) bodyEnd = at; else if (at !== expect) return null;
+    expect = at + m[0].length;
+    const inner = m[3] ?? '';
+    blocks.push({ text: inner, ...pasteSummary(inner) });
+  }
+  if (blocks.length === 0) return null;
+  return { body: text.slice(0, bodyEnd), blocks, tail: text.slice(expect).trim() };
+}
+
+/** A long message with no marked paste (read back from a terminal chat, or sent by an older version): the part shown while folded, or null when it is short. */
+export function foldedLongText(text: string): { shown: string; lines: number } | null {
+  const lines = text.replace(/\r?\n$/, '').split('\n');
+  if (lines.length <= COMPOSER.pasteInlineMaxLines && text.length <= COMPOSER.pasteInlineMaxChars) return null;
+  const byLines = lines.slice(0, PASTE_CHIP.fold.previewLines).join('\n');
+  const shown = byLines.length > PASTE_CHIP.fold.previewChars ? `${byLines.slice(0, PASTE_CHIP.fold.previewChars).trimEnd()}\u2026` : byLines;
+  return { shown, lines: lines.length };
 }

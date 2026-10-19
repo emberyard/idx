@@ -1,11 +1,21 @@
-import { ClipboardList, FileText, Folder, X } from 'lucide-react';
-import { useState } from 'react';
-import { IconButton } from '../ui';
+import { PASTE_CHIP } from '#config';
+import { Check, ClipboardList, Copy, FileText, Folder, X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { preload } from '../host/preload';
+import { formatBytes } from '../lib/format';
+import { Button, IconButton } from '../ui';
 import { ImageChip } from '../chat/ImageChip';
 import { attachmentFromPath, type Attachment, type TextAttachment } from './attachments';
 import { plural } from '../lib/format';
 
 const PREVIEW_ID = 'composer-paste-preview';
+
+/** ticket 346: "4.2 KB · PDF" for a file chip, "Folder" for a folder; nothing it does not know. */
+export function fileFacts(a: { kind: string; name: string; size?: number | undefined }): string {
+  if (a.kind === 'dir') return 'Folder';
+  const ext = /\.([A-Za-z0-9]{1,6})$/.exec(a.name)?.[1]?.toUpperCase();
+  return [a.size !== undefined ? formatBytes(a.size) : null, ext ?? null].filter(Boolean).join(' \u00b7 ');
+}
 
 export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
   items: Attachment[];
@@ -16,16 +26,37 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
   onInline?: (a: TextAttachment) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
   if (items.length === 0) return null;
+  // ticket 346: Backspace or Delete on a focused chip removes it (Enter on it opens its preview: the chip is a button). Focus moves to the
+  // neighbouring chip, or back to the message box when none is left, so a keyboard user never loses their place.
+  const onChipKey = (e: React.KeyboardEvent<HTMLLIElement>, id: string) => {
+    if ((e.key !== 'Backspace' && e.key !== 'Delete') || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const t = e.target as HTMLElement;
+    if (!t.matches('[data-chip-main], button[aria-label^="Preview "]')) return;
+    e.preventDefault();
+    const row = list.current ? [...list.current.querySelectorAll<HTMLElement>('li')] : [];
+    const at = row.findIndex((r) => r === e.currentTarget);
+    const next = row[at + 1] ?? row[at - 1];
+    const form = list.current?.closest('form');
+    if (open === id) setOpen(null);
+    onRemove(id);
+    requestAnimationFrame(() => {
+      const target = next?.isConnected ? next.querySelector<HTMLElement>('[data-chip-main], button[aria-label^="Preview "]') : null;
+      (target ?? form?.querySelector<HTMLElement>('textarea'))?.focus();
+    });
+  };
   const expanded = items.find((a): a is TextAttachment => a.kind === 'text' && a.id === open) ?? null;
   return (
     <div className="flex flex-col gap-2 px-3 pt-3">
-      <ul aria-label="Attachments" className="flex flex-wrap gap-2">
+      <ul ref={list} aria-label="Attachments" className="flex flex-wrap gap-2">
         {items.map((a) => (
-          <li key={a.id} data-kind={a.kind} className={a.kind === 'image' ? 'group relative flex max-w-full items-center text-xs' : 'group relative flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-card pr-1 text-xs'}>
+          <li key={a.id} data-kind={a.kind} onKeyDown={(e) => onChipKey(e, a.id)} className={a.kind === 'image' ? 'group relative flex max-w-full items-center text-xs' : 'group relative flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-card pr-1 text-xs'}>
             {a.kind === 'text' ? (
               <button
                 type="button"
+                data-chip-main
                 aria-expanded={open === a.id}
                 aria-controls={open === a.id ? PREVIEW_ID : undefined}
                 aria-label={`${a.name}, ${plural(a.lines, 'line')}: ${open === a.id ? 'hide' : 'show'} preview`}
@@ -33,20 +64,23 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
                 className="flex h-control-sm min-w-0 items-center gap-1.5 rounded-lg pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
               >
                 <ClipboardList aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-                <span className="shrink-0 font-medium">{a.name}</span>
-                <span className="shrink-0 text-muted-foreground">{a.lines} lines</span>
+                <span className="shrink-0 font-medium">{PASTE_CHIP.label(a.lines)}</span>
                 <span className="min-w-0 truncate font-mono text-subtle-foreground">{a.preview}</span>
               </button>
             ) : a.kind === 'image' ? (
               <ImageChip path={a.path} name={a.name} source={a.source} failed={a.error} onRemove={() => onRemove(a.id)}
                 onRecovered={(r) => onReplace?.(a.id, attachmentFromPath(r.path, 'image', a.name, a.source))} />
             ) : (
-              <span title={a.path} className="flex h-control-sm min-w-0 items-center gap-1.5 pl-2">
+              // ticket 346: a file or folder is a labelled chip: name, size and type; Enter shows it in Finder.
+              <button type="button" data-chip-main title={a.path} aria-label={`${a.name}${fileFacts(a) ? `, ${fileFacts(a)}` : ''}: ${PASTE_CHIP.revealFile(a.name)}`}
+                onClick={() => { void preload().revealInFinder(a.path).catch(() => {}); }}
+                className="flex h-control-sm min-w-0 items-center gap-1.5 rounded-lg pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
                 {a.kind === 'dir'
                   ? <Folder aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
                   : <FileText aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
                 <span className="truncate">{a.name}{a.kind === 'dir' ? '/' : ''}</span>
-              </span>
+                {fileFacts(a) ? <span className="shrink-0 text-muted-foreground">{fileFacts(a)}</span> : null}
+              </button>
             )}
             {a.kind === 'image' ? null : <IconButton label={`Remove ${a.name}`} size="xs" variant="ghost-muted" onClick={() => { if (open === a.id) setOpen(null); onRemove(a.id); }}><X /></IconButton>}
           </li>
@@ -55,14 +89,18 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
       {expanded ? (
         <section id={PREVIEW_ID} aria-label={`${expanded.name} preview`} className="rounded-lg border border-border bg-card">
           <pre className="max-h-composer-max overflow-auto whitespace-pre p-2 font-mono text-xs text-foreground">{expanded.text}</pre>
-          {onInline ? (
-            <div className="flex justify-end border-t border-border p-1">
+          <div className="flex justify-end gap-1 border-t border-border p-1">
+            <Button size="xs" variant="ghost-muted" aria-label={PASTE_CHIP.copy} onBlur={() => setCopied(false)}
+              onClick={() => { void navigator.clipboard?.writeText(expanded.text).then(() => setCopied(true), () => setCopied(false)); }}>
+              {copied ? <Check /> : <Copy />}{copied ? PASTE_CHIP.copied : 'Copy'}
+            </Button>
+            {onInline ? (
               <button type="button" onClick={() => { setOpen(null); onInline(expanded); }}
                 className="rounded-md px-2 py-0.5 text-xs text-muted-foreground outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring/40">
-                Paste as text instead
+                {PASTE_CHIP.inline}
               </button>
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </section>
       ) : null}
     </div>

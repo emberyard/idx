@@ -21,7 +21,7 @@ describe('ticket 63: queued bubbles', () => {
     const later = makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('still going')], ts: 3 });
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued, later]) });
     const log = screen.getByRole('log', { name: 'Transcript' });
-    const rows = [...log.children].filter((c) => !c.classList.contains('sr-only'));
+    const rows = [...log.children].filter((c) => !c.classList.contains('sr-only') && c.getAttribute('data-testid') !== 'live-status'); // ticket 347: the live status line sits below the queue
     const last = rows.at(-1) as HTMLElement;
     expect(last).toHaveAttribute('data-queued');
     expect(last).toHaveTextContent('also run the tests');

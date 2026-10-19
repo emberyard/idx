@@ -6,7 +6,7 @@ import { LIFECYCLE } from '#config';
  * entries; writes are debounced; every access is guarded (storage can be missing, full or blocked).
  */
 export type SavedAttachment =
-  | { kind: 'image' | 'file' | 'dir'; path: string; name: string }
+  | { kind: 'image' | 'file' | 'dir'; path: string; name: string; size?: number }
   | { kind: 'text'; name: string; text: string };
 export interface SavedDraft { text: string; attachments: SavedAttachment[] }
 

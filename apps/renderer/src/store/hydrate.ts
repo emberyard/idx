@@ -12,6 +12,7 @@ import { agentOf, modeForProject } from './modes';
 import { preferredModel } from '../composer/modelPrefs';
 import { profileForProject, sortProfiles } from './profiles';
 import { createSessionEventQueue } from './eventQueue';
+import { noteSignals } from './liveSignal';
 import { applyProjectChanged, applySessionEvents, applyWindowChanged } from './reduce';
 import { failed, navFromSaved, type History, type IdxState, type IdxStore, LOADING, READY } from './store';
 import { columnsFromSaved } from './columns';
@@ -218,7 +219,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
   foldMemory.sweep();
   detailsMemory.sweep();
   // Streaming deltas are applied once per frame; every other event applies at once, in order.
-  const events = createSessionEventQueue((batch) => { set(applySessionEvents(get(), batch)); noteAutoStops(batch); });
+  const events = createSessionEventQueue((batch) => { noteSignals(batch); set(applySessionEvents(get(), batch)); noteAutoStops(batch); });
   const offs = [
     () => events.dispose(),
     client.onStatus((connection) => set({ connection })),
