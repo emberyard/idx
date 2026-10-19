@@ -15,7 +15,10 @@
 //   3. the originals are DELETED after attaching: the composer still shows them, the send keeps them, a renderer reload keeps them;
 //   4. an old message whose picture is outside the served folders (and one that is gone) shows an error row with its name and Retry;
 //      Retry on the one that still exists re-attaches it from a copy; the gone one says so;
-//   5. a click enlarges a picture with its pixel size.
+//   5. a click enlarges a picture with its pixel size;
+//   6. (IDX-346) a long paste is a "Pasted text · N lines" chip: Enter opens it, Backspace removes it (focus returns to the box), a file chip
+//      says its size and type; the sent bubble shows the chip (not the raw text), expands in place, and the stored message holds every line;
+//   7. (IDX-346) a long prompt read back from a terminal chat (no marked paste) folds to its first lines with "Show all N lines".
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -95,6 +98,10 @@ try {
   sess('chat-old', 'old pictures');
   msg('chat-old', 'o-1', 'user', [{ type: 'text', text: 'see these' }, { type: 'image', path: legacyAlive }, { type: 'image', path: legacyGone }], now - 5000);
   msg('chat-old', 'o-2', 'assistant', [{ type: 'text', text: 'I can see them.' }], now - 4000);
+  const TERM_LINES = 60;
+  const termPrompt = Array.from({ length: TERM_LINES }, (_, i) => `terminal log line ${i}`).join('\n');
+  msg('chat-old', 'o-3', 'user', [{ type: 'text', text: termPrompt }], now - 3000);
+  msg('chat-old', 'o-4', 'assistant', [{ type: 'text', text: 'Read the log.' }], now - 2000);
   db.close();
 
   run = await launch(DIR, PORTS);
@@ -204,6 +211,70 @@ try {
   const gone = await until('gone says so', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=log] [data-image-error]')].find((x) => /2\\.png/.test(x.getAttribute('aria-label'))); return e && /not found/.test(e.innerText) ? e.innerText : null; })()`), 10000);
   check('4 Retry on an old picture that still exists re-attaches it from a copy; one that is gone says "not found"', !!gone, gone);
   await M.shot(join(OUT, 'old-pictures.png'));
+
+  // ---------- 7: a long prompt from a terminal chat folds ----------
+  const folded = await M.eval(`(() => { const l = document.querySelector('[data-long-text]'); return l ? { text: l.innerText, hasAll: /Show all ${TERM_LINES} lines/.test(l.innerText) } : null; })()`);
+  check('7 a 60-line prompt read back from a terminal chat folds (first lines + "Show all 60 lines")', !!folded && folded.hasAll && !folded.text.includes('terminal log line 30'), folded);
+  await M.eval(`[...document.querySelectorAll('[data-long-text] button')].find((b) => /Show all/.test(b.innerText))?.click()`);
+  await sleep(200);
+  check('7 Show all opens every line', await M.eval(`document.querySelector('[data-long-text]')?.innerText.includes('terminal log line 59')`));
+
+  // ---------- 6: a long paste, files, keys, the sent bubble ----------
+  await openChat('attach flow');
+  const LONG = Array.from({ length: 30 }, (_, i) => `    pasted row ${i}  // keep   spacing`).join('\n');
+  const pasteText = (text) => M.eval(`(() => {
+    const box = document.querySelector('textarea[aria-label=Message]'); box.focus();
+    const dt = new DataTransfer(); dt.setData('text/plain', ${JSON.stringify(text)});
+    box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  })()`);
+  const pressKey = (key, vk, text) => M.send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', key, code: key, windowsVirtualKeyCode: vk, ...(text ? { text } : {}) }).then(() => M.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: vk }));
+  const pasteChip = () => M.eval(`(() => { const b = document.querySelector('ul[aria-label=Attachments] button[aria-label^="Pasted text"]'); return b ? { text: b.innerText, expanded: b.getAttribute('aria-expanded') } : null; })()`);
+  await pasteText(LONG);
+  await until('pasted chip', pasteChip, 10000);
+  const chip = await pasteChip();
+  check('6 a long paste is a "Pasted text · 30 lines" chip, the box stays empty', /Pasted text · 30 lines/.test(chip.text) && (await M.eval(`document.querySelector('textarea[aria-label=Message]').value`)) === '', chip);
+  await M.eval(`document.querySelector('ul[aria-label=Attachments] button[aria-label^="Pasted text"]').focus()`);
+  await pressKey('Enter', 13, '\r');
+  await sleep(200);
+  check('6 Enter on the focused chip opens its preview', (await pasteChip()).expanded === 'true');
+  await pressKey('Backspace', 8);
+  await sleep(400);
+  const gone2 = await M.eval(`({ chips: document.querySelectorAll('ul[aria-label=Attachments] > li').length, focus: document.activeElement?.getAttribute('aria-label') })`);
+  check('6 Backspace on the chip removes it and focus returns to the message box', gone2.chips === 0 && gone2.focus === 'Message', gone2);
+  await pasteText(LONG);
+  await until('pasted chip again', pasteChip, 10000);
+  const note = join(DIR, 'notes for review.pdf');
+  writeFileSync(note, Buffer.alloc(4300, 1));
+  await pastePaths([note]);
+  await until('file chip', () => M.eval(`!!document.querySelector('ul[aria-label=Attachments] button[aria-label^="notes for review.pdf"]')`), 15000);
+  const file = await M.eval(`document.querySelector('ul[aria-label=Attachments] button[aria-label^="notes for review.pdf"]').innerText`);
+  check('6 a file chip says its name, size and type', /notes for review\.pdf/.test(file) && /4\.2 KB/.test(file) && /PDF/.test(file), file);
+  await M.eval(`(() => { const box = document.querySelector('textarea[aria-label=Message]'); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(box, 'why does this fail?'); box.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await M.shot(join(OUT, 'composer-paste-chip.png'));
+  const n0 = (await host.call('session.messages', { id: 'chat-new' })).messages.length;
+  await M.eval(`document.querySelector('button[aria-label=Send]')?.click()`);
+  await until('pasted message stored', async () => (await host.call('session.messages', { id: 'chat-new' })).messages.length > n0, 15000);
+  const storedMsg = (await host.call('session.messages', { id: 'chat-new' })).messages.filter((m) => m.role === 'user').at(-1);
+  const storedText = storedMsg.parts.filter((p) => p.type === 'text').map((p) => p.text).join('\n');
+  check('6 the stored message holds every pasted line verbatim', storedText.includes('pasted row 0  // keep   spacing') && storedText.includes('pasted row 29  // keep   spacing') && storedText.startsWith('why does this fail?'), storedText.slice(0, 120));
+  await until('bubble chip', () => M.eval(`!![...document.querySelectorAll('[role=log] [data-pasted-block]')].at(-1)`), 15000).catch(async (e) => {
+    log('DEBUG log text:', (await M.eval(`document.querySelector('[role=log]')?.innerText.slice(-600)`)));
+    await M.shot(join(OUT, 'bubble-missing.png'));
+    throw e;
+  });
+  const bub = await M.eval(`(() => { const b = [...document.querySelectorAll('[role=log] [data-bubble]')].at(-1); return { text: b.innerText, rawShown: b.innerText.includes('pasted row 12') }; })()`);
+  check('6 the sent bubble shows the typed words and the Pasted text chip, not the raw text', /why does this fail\?/.test(bub.text) && /Pasted text · 30 lines/.test(bub.text) && !bub.rawShown, bub.text.slice(0, 160));
+  await M.eval(`[...document.querySelectorAll('[role=log] [data-pasted-block] button[aria-expanded]')].at(-1).click()`);
+  await sleep(200);
+  const open2 = await M.eval(`[...document.querySelectorAll('[role=log] [data-pasted-block] pre')].at(-1)?.textContent`);
+  check('6 the chip opens in place to the full text', open2 === LONG, open2?.slice(0, 80));
+  await M.shot(join(OUT, 'bubble-paste-chip.png'));
+  await M.send('Page.reload');
+  await sleep(2500);
+  await until('log again', () => M.eval(`!!document.querySelector('[role=log]')`), 30000);
+  await openChat('attach flow');
+  await until('bubble chip after reload', () => M.eval(`!![...document.querySelectorAll('[role=log] [data-pasted-block]')].at(-1)`), 20000);
+  check('6 after a reload the thread still shows the chip', true);
   host.close();
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));

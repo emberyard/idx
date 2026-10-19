@@ -12,6 +12,7 @@ import { NoticeRow } from './AgentActivity';
 import { SubagentCard } from '../details/AgentChip';
 import { AnswerActions } from './AnswerActions';
 import { BubbleAttachments } from './BubbleAttachments';
+import { SentText } from './SentText';
 import { FilesChangedCard } from './FilesChangedCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { StoppedRow } from './StoppedRow';
@@ -106,7 +107,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
       } : {})}>
       <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-2xl border border-dashed border-border px-3.5 py-2.5 text-prose text-muted-foreground">
         <BubbleAttachments paths={item.images} names={item.imageNames} />
-        {item.text ? <p className="whitespace-pre-wrap wrap-anywhere">{item.text}</p> : null}
+        <SentText text={item.text} muted />
       </div>
       <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
         {reorder ? (
@@ -195,7 +196,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
         <div data-bubble className="relative flex min-w-0 max-w-full flex-col gap-2 rounded-2xl bg-message px-3.5 py-2.5 text-prose">
           <RewindButton sessionId={sessionId} promptId={item.id} />
           <BubbleAttachments paths={item.images} names={item.imageNames} />
-          {item.text ? <p className="whitespace-pre-wrap wrap-anywhere">{item.text}</p> : null}
+          <SentText text={item.text} />
         </div>
         {seen ? <span data-seen className="px-1 text-xs text-muted-foreground">{SENDING.state.seen}</span> : null}
       </div>
