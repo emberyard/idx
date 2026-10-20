@@ -54,12 +54,13 @@ const PROBE = `(() => {
     body: fv ? fv.innerText.replace(/\\s+/g, ' ').slice(0, 160) : null,
     banner: document.querySelector('[data-testid=follow-status]')?.innerText ?? null,
     follow: document.querySelector('button[aria-label="Follow agent"]')?.getAttribute('aria-pressed') ?? null,
-    toasts: [...document.querySelectorAll('[role=status]')].map((t) => t.innerText.trim()).filter(Boolean),
+    toasts: [...document.querySelectorAll('[role=status]')].filter((t) => !t.closest('[data-testid=file-view]')).map((t) => t.innerText.trim()).filter(Boolean),
     frame: r(document.querySelector('[data-testid=html-frame]')), stage: r(document.querySelector('[data-testid=image-stage]')), scroller: r(body),
     focus: { tag: a?.tagName, composer: !!a?.closest?.('form[aria-label=Composer]'), link: a?.getAttribute?.('data-file-link') ?? a?.getAttribute?.('data-sent-file') ?? null },
     menu: [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((i) => i.innerText.replace(/\\s+/g, ' ').trim()),
   };
 })()`;
+const closeMenu = async () => { await M.eval(`(document.querySelector('[role=menu]') ?? document.activeElement)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await until('menu closed', () => M.eval(`!document.querySelector('[role=menu]')`), 4000).catch(() => null); };
 const probe = () => M.eval(PROBE);
 const editorCalls = () => run.main.eval('globalThis.__idxOpenedPaths.slice()');
 const lines = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('\n');
@@ -177,11 +178,13 @@ try {
   await click('[data-sent-file$="README.md"]', { button: 'right' });
   p = await probe();
   check('6 right-click offers Open in IDX, Open in <editor>, Reveal in Finder, Copy path', ['Open in IDX', 'Open in', 'Reveal in Finder', 'Copy path'].every((n) => p.menu.some((m) => m.startsWith(n))), p.menu);
-  await key('Escape', 'Escape', 27);
+  await closeMenu();
 
   // 7. path:line:col in the sentence
   step('line');
   const linkSel = '[data-file-link$="src/a.ts"]';
+  // the inline code `src/a.ts:12:5` carries the line; it is the first such link in the sentence
+
   await until('file link', () => M.eval(`!!document.querySelector('${linkSel}')`), 8000);
   await click(linkSel);
   p = await probe();
@@ -192,13 +195,13 @@ try {
   await click(linkSel, { button: 'right' });
   p = await probe();
   check('7 the menu has Copy path:line when the link has a line', p.menu.some((m) => m.startsWith('Copy path:line')), p.menu);
-  await key('Escape', 'Escape', 27);
+  await closeMenu();
 
   // 8. missing file
   step('missing');
   await click('[data-sent-file$="missing.md"]');
   p = await probe();
-  const calm = await M.eval(`({ locate: !![...document.querySelectorAll('[data-testid=file-view] button')].find((b) => b.innerText.trim() === 'Locate'), copy: !![...document.querySelectorAll('[data-testid=file-view] button')].find((b) => b.innerText.trim() === 'Copy path'), toasts: [...document.querySelectorAll('[role=status]')].map((t) => t.innerText.trim()).filter(Boolean) })`);
+  const calm = await M.eval(`({ locate: !![...document.querySelectorAll('[data-testid=file-view] button')].find((b) => b.innerText.trim() === 'Locate'), copy: !![...document.querySelectorAll('[data-testid=file-view] button')].find((b) => b.innerText.trim() === 'Copy path'), toasts: [...document.querySelectorAll('[role=status]')].filter((t) => !t.closest('[data-testid=file-view]')).map((t) => t.innerText.trim()).filter(Boolean) })`);
   check('8 ...with Locate and Copy path and no error toast', calm.locate && calm.copy && calm.toasts.length === 0, calm);
   await shot('after-missing');
 

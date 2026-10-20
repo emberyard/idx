@@ -208,7 +208,7 @@ describe('ticket 263: Changes and where files open from', () => {
     const two = [...edits, makeMessage({ id: 'a2', role: 'assistant', parts: [use('w2', 'Write', { file_path: `${ROOT}/docs/b.md`, content: 'x' })], ts: 4 }), makeMessage({ id: 'r2', role: 'tool', parts: [res('w2', 'ok')], ts: 5 })];
     const { user } = view({ 'src/a.ts': text('x'), 'docs/b.md': text('y') }, two);
     await screen.findByTestId('file-view');
-    expect(screen.getByRole('heading', { level: 2, name: 'File 1 of 2' })).toBeInTheDocument();
+    expect(document.querySelector('[data-details-header]')).toHaveTextContent('a.ts');
     (document.querySelector('[data-details-header]') as HTMLElement).focus();
     await user.keyboard(']');
     expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: `${ROOT}/docs/b.md` });

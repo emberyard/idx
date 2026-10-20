@@ -1,6 +1,7 @@
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { preload } from '../host/preload';
+import { splitTarget } from '../files/openFile';
 import { FileLink, useChatLinks, WebLink } from './ChatLinks';
 import { CodeBlock } from './CodeBlock';
 import { linkTarget, looksLikeFilePath } from './links';
@@ -23,7 +24,8 @@ const components: Components = {
     if (lang || text.includes('\n')) return <CodeBlock code={text} lang={lang} foldLong />;
     const code = <code className={INLINE_CODE}>{children}</code>;
     // ticket 152: `design/screens.html` in inline code is a file link once it is known to exist.
-    return looksLikeFilePath(text, true) ? <FileLink path={text} allowSpaces>{code}</FileLink> : code;
+    // ticket 365: `src/a.ts:12:5` is the file at that line.
+    return looksLikeFilePath(splitTarget(text).abs, true) ? <FileLink path={text} allowSpaces>{code}</FileLink> : code;
   },
   a(props) {
     const { href, children } = props;
