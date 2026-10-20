@@ -13,7 +13,7 @@ import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountFolderStat
 import type { Log } from '../context.js';
 import type { ProfileService } from '../profiles/profile-service.js';
 import { customModels, geminiAuthTypeFor, hostOf, isLocalUrl, normalizeBaseUrl, type LaunchEnv } from './account-env.js';
-import { freshUsage, mergeRateLimit, type AccountMetaStore } from './account-meta.js';
+import { clearAnswered, freshUsage, mergeRateLimit, type AccountMetaStore } from './account-meta.js';
 
 /** IDX-78: what one model probe under an account's env reports (models + the SDK's accountInfo()). */
 export interface AccountProbeResult { models: ModelOption[]; account?: Record<string, unknown> | undefined }
@@ -83,6 +83,8 @@ export interface AccountServiceDeps {
    * Absent = Gemini lists are only learnt from running chats.
    */
   geminiProbe?: ((launch: LaunchEnv) => Promise<{ models: ModelInfo[]; modes: string[] }>) | undefined;
+  /** IDX-370: when this account's newest real reply (any chat, not a limit message) was written, from the chat store. Absent = unknown. */
+  lastAnswerAt?: ((accountId: string) => number | undefined) | undefined;
   /** IDX-277: Reveal in Finder for a folder (tests pass a recorder). Default: `open -R`. */
   reveal?: ((path: string) => Promise<void>) | undefined;
   /** IDX-274: file existence (tests pass a fake). Default: lstat. */
@@ -349,11 +351,25 @@ export class AccountService {
     return next;
   }
 
+  /** IDX-370: the account answered at `at`: ends older rejections, stored. Returns the new usage, or undefined when nothing changed. */
+  recordAnswered(id: string, at: number): AccountUsage | undefined {
+    const prev = this.d.meta?.get(id).usage;
+    const next = prev ? clearAnswered(prev, at) : undefined;
+    if (next && this.d.meta) this.d.meta.patch(id, { usage: next });
+    return next;
+  }
+
   /** IDX-78: every account's last known usage (accounts that still exist only). */
   usage(): AccountUsage[] {
     if (!this.d.meta) return [];
     const ids = new Set(this.d.profiles.list().map((p) => p.id));
-    return Object.entries(this.d.meta.all()).flatMap(([id, e]) => (ids.has(id) && e.usage ? [freshUsage(e.usage, this.d.now())] : []));
+    return Object.entries(this.d.meta.all()).flatMap(([id, e]) => {
+      if (!ids.has(id) || !e.usage) return [];
+      // IDX-370: expire on load. A verdict older than the account's newest good reply is not standing (Home shows this with no chat).
+      const answered = e.usage.windows.some((w) => w.status === 'rejected') || e.usage.status === 'rejected' ? this.d.lastAnswerAt?.(id) : undefined;
+      const settled = answered !== undefined ? this.recordAnswered(id, answered) ?? e.usage : e.usage;
+      return [freshUsage(settled, this.d.now())];
+    });
   }
 
   /** IDX-78: a removed account's remembered plan / usage / models go too. */

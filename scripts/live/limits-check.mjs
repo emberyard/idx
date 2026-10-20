@@ -2,7 +2,7 @@
 // Plan-limit truth live check (ticket 364): live, hidden, scratch. Run after `pnpm build`:  pnpm live:limits
 // Fake `claude` (fake-claude-gaps.mjs `!rl {json}`) sends real-shaped rate_limit_info; the strip, the message-box hint, the composer chip,
 // Settings ▸ Diagnostics and the account scope must agree: "limit reached" only on a standing genuine rejection.
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
@@ -32,7 +32,7 @@ try {
   host = await hostRpc(DIR);
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
-  const M = await rendererFor(PORTS, first.id);
+  let M = await rendererFor(PORTS, first.id);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
   const path = join(DIR, 'projects', 'p');
   mkdirSync(path, { recursive: true });
@@ -122,6 +122,75 @@ try {
     check('364: the strip clears itself when the reset time passes (no event needed)', !!gone, await strip());
   });
 
+
+  // ticket 370: the stale verdict on LAUNCH. The seed is exactly what Rahul had on 21 Oct: a weekly `rejected` stored this week (its reset is
+  // still ahead, so it "stands"), while the account has answered since in a chat. Home (no chat open) used to read only the stored verdict
+  // and showed the red chip + "Weekly limit reached"; the chat view cleared it once a reply arrived. Expired on load now, everywhere.
+  const SHOTS = process.env.LIMITS_SHOTS;
+  const shot = async (name) => {
+    if (!SHOTS) return;
+    mkdirSync(SHOTS, { recursive: true });
+    await M.send('Emulation.setDeviceMetricsOverride', { width: 2560, height: 1440, deviceScaleFactor: 2, mobile: false });
+    await sleep(500);
+    const r = await M.send('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(join(SHOTS, `${name}.png`), Buffer.from(r.data, 'base64'));
+    await M.send('Emulation.clearDeviceMetricsOverride');
+  };
+  const goHome = async () => { await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Home/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`); await sleep(800); };
+  const metaFile = join(DIR, 'data', 'accounts', 'account-meta.json');
+  const reboot = async (seed) => {
+    await goHome();
+    host.close();
+    await run.close();
+    writeFileSync(metaFile, JSON.stringify({ personal: { usage: seed } }));
+    run = await launch(DIR, PORTS, ENV);
+    host = await hostRpc(DIR);
+    await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
+    const w = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+    M = await rendererFor(PORTS, w.id);
+    await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
+    await sleep(1500);
+  };
+  const homeChip = async () => { await goHome(); return chip(); };
+  let repliedAt;
+  await section('370 setup', async () => {
+    const r = await chat();
+    await send(r, 'hello');
+    await calm(r);
+    repliedAt = Date.now();
+    check('370: setup: the account answered a normal reply', true);
+  });
+  const rejectedAt = (at) => ({ accountId: 'personal', current: 'seven_day', status: 'rejected',
+    windows: [{ id: 'five_hour', percent: 3, status: 'allowed', resetsAt: Date.now() + 3 * 3600_000 }, { id: 'seven_day', percent: 100, status: 'rejected', statusAt: at, resetsAt: Date.now() + 4 * 86400_000 }],
+    last: { status: 'rejected', type: 'seven_day', percent: 100, resetsAt: Date.now() + 4 * 86400_000, at }, updatedAt: at });
+  if (repliedAt !== undefined) {
+    await reboot(rejectedAt(repliedAt - 2 * 3600_000));
+    await section('370 stale on launch', async () => {
+      const c = await homeChip();
+      await shot('after-home-stale-seed');
+      check('370: Home (no chat): a rejection older than the account\'s last reply shows NO red chip', c?.tone !== 'reached', c);
+      check('370: ...and no "limit reached" text anywhere on Home', !/limit reached/i.test(await M.eval(`document.body.innerText`)), null);
+      const u = (await diag())[0];
+      check('370: the host hands usage out with the verdict already expired', !u || !u.windows.some((w) => w.status === 'rejected') && u.status !== 'rejected', u);
+      const list = await host.call('session.list', { projectId: project.id });
+      const r = list.find((x) => x.title && /hello/.test(x.title)) ?? list.at(-1);
+      await openChat(r.id);
+      await shot('after-chat-stale-seed');
+      check('370: a chat opened after launch (resumed history): no strip, no red chip', (await stripGone()) && (await chip())?.tone !== 'reached', [await strip(), await chip()]);
+      await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
+      await sleep(500);
+      await until('Diagnostics page', async () => { await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Diagnostics/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`); return M.eval(`!!document.querySelector('[data-testid=limit-why]')`); }, 10000);
+      check('370: Diagnostics has the "why" line (none shown: "No limit is shown")', /No limit is shown/.test((await q('[data-testid=limit-why]')) ?? ''), await q('[data-testid=limit-why]'));
+    });
+    // Control: the same verdict reported AFTER the reply is a genuine standing rejection and must still show (the fix must not hide real limits).
+    await reboot(rejectedAt(Date.now()));
+    await section('370 genuine on launch', async () => {
+      const c = await homeChip();
+      await shot('control-home-genuine');
+      check('370: control: a rejection NEWER than the last reply still shows on Home (red chip)', c?.tone === 'reached', c);
+      check('370: ...and its tooltip says why (source, event time, reset)', /Why: Claude reported seven_day rejected at .+, resets /.test(c?.name ?? ''), c?.name);
+    });
+  }
 
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));

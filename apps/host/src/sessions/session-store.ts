@@ -3,7 +3,7 @@ import type {
   ChatOptions, Message, Permission, PermissionMode, PermissionResolution, Role, Session, SessionKind, SessionStatus,
 } from '@idx/protocol/schemas';
 import { ChatOptions as ChatOptionsSchema, Part } from '@idx/protocol/schemas';
-import { LISTS, PROMPT_HISTORY } from '@idx/protocol/config';
+import { ACCOUNTS, LISTS, PROMPT_HISTORY } from '@idx/protocol/config';
 import type Database from 'better-sqlite3';
 import { titleFromPrompt } from '../projects/sandbox.js';
 import type { Db } from '../db/database.js';
@@ -232,6 +232,22 @@ export class SessionStore {
     const kinds = typeof kind === 'string' ? [kind] : [...kind];
     return (this.db.prepare(`SELECT * FROM sessions WHERE kind IN (${kinds.map(() => '?').join(',')}) AND archived = 0 AND provider_session_id IS NOT NULL
       ORDER BY last_event_at DESC, rowid DESC LIMIT ?`).all(...kinds, limit) as SessionRow[]).map(toSession);
+  }
+
+  /**
+   * IDX-370: the time of this account's newest real reply in ANY of its chats (an assistant text that is not a plan-limit message).
+   * A plan-limit verdict older than this is over. Scans only the newest few replies; undefined when there is none.
+   */
+  lastAnswerAt(profileId: string): number | undefined {
+    const rows = this.db.prepare(`SELECT m.ts AS ts, m.parts AS parts FROM messages m JOIN sessions s ON s.id = m.session_id
+      WHERE s.profile_id = ? AND m.role = 'assistant' AND m.parent_tool_use_id IS NULL AND m.parts LIKE '%"type":"text"%'
+      ORDER BY m.ts DESC LIMIT ?`).all(profileId, ACCOUNTS.usage.answerScanRows) as Array<{ ts: number; parts: string }>;
+    for (const r of rows) {
+      let parts: unknown;
+      try { parts = JSON.parse(r.parts); } catch { continue; }
+      if (isRealReply(parts)) return r.ts;
+    }
+    return undefined;
   }
 
   upsertMessage(m: Message): Message {
@@ -513,4 +529,11 @@ export class SessionStore {
   pendingPermissions(sessionId: string): Permission[] {
     return (this.db.prepare('SELECT * FROM permissions WHERE session_id = ? AND resolved_as IS NULL ORDER BY ts, rowid').all(sessionId) as PermissionRow[]).map(toPermission);
   }
+}
+
+/** IDX-370: a message's parts hold real assistant text that is not Claude's plan-limit wording. */
+export function isRealReply(parts: unknown): boolean {
+  if (!Array.isArray(parts)) return false;
+  const text = parts.flatMap((p) => (p && typeof p === 'object' && (p as { type?: unknown }).type === 'text' && typeof (p as { text?: unknown }).text === 'string' ? [(p as { text: string }).text] : [])).join(' ').trim();
+  return text !== '' && !ACCOUNTS.usage.limitText.test(text);
 }

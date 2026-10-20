@@ -43,7 +43,7 @@ const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.m
 import { TurnSnapshots } from './turn-snapshots.js';
 import { procContext, type ChildKind } from '@idx/protocol/proc';
 import { pickStops, type ChatLifecycleSettings, type LiveChatState } from './chat-lifecycle.js';
-import { SessionStore, type OutboxEntry, type SessionPatch } from './session-store.js';
+import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from './session-store.js';
 import { ShellRuns, shellContextText } from './shell-runs.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import { OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
@@ -75,6 +75,8 @@ export interface SessionServiceDeps extends HostDeps {
    */
   readonly accountSignals?: {
     usage(profileId: string, info: unknown): void;
+    /** IDX-370: the account gave a real reply (not a limit message) at `at`: any older `rejected` verdict is over. */
+    answered?(profileId: string, at: number): void;
     account(profileId: string, info: Record<string, unknown>): void;
     /** IDX-98: `modes` = the agent's own session mode ids (Gemini ACP), when known. */
     models(profileId: string, list: ModelInfo[], source: 'cli' | 'acp', modes?: readonly string[]): void;
@@ -1982,7 +1984,14 @@ export class SessionService {
     const out = m.partial || m.queued ? message : this.store.upsertMessage(message);
     this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
     this.emit(sessionId, { type: 'message', message: out });
-    if (!m.partial && !m.queued) { this.trackTurn(sessionId, out); this.countMessage(sessionId, out); }
+    if (!m.partial && !m.queued) { this.trackTurn(sessionId, out); this.countMessage(sessionId, out); this.noteAnswered(sessionId, out); }
+  }
+
+  /** IDX-370: a finished assistant reply with real text proves the account works: the plan-limit verdict stored before it no longer stands. */
+  private noteAnswered(sessionId: string, message: Message): void {
+    if (message.role !== 'assistant' || message.parentToolUseId || !this.deps.accountSignals?.answered || !isRealReply(message.parts)) return;
+    const session = this.store.getSession(sessionId);
+    if (session) this.deps.accountSignals.answered(session.profileId, message.ts);
   }
 
   /**

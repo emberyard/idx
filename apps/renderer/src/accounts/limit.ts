@@ -32,8 +32,7 @@ export function nameFromText(text: string): string {
  * ticket 364: Claude's own wording only ("You've hit your limit", "5-hour limit reached", "Claude usage limit reached", "out of extra
  * usage"). A bare "rate limit" (an HTTP 429, a tool's output, code that mentions one) is NOT a plan limit.
  */
-export const isLimitText = (text: string | null | undefined): boolean =>
-  !!text && /hit your (usage |session |weekly |5-hour )?limit|\b(usage|weekly|session|5-hour|weekly opus|weekly sonnet) limit (reached|hit|exceeded)|limit reached ·|out of (extra )?usage/i.test(text);
+export const isLimitText = (text: string | null | undefined): boolean => !!text && ACCOUNTS.usage.limitText.test(text);
 
 /** The reached window that stays blocked longest (a weekly beats a session), from an account's last usage report. */
 export function reachFromUsage(u: AccountUsage | undefined, now = Date.now(), model?: string | null): LimitReach | null {

@@ -189,6 +189,42 @@ describe('IDX-78 AccountService: names, auto label, usage, per-account models, C
     expect(fresh.usage()).toEqual([]);
   });
 
+  it('IDX-370: a reply the account gave AFTER a rejection ends it (Home reads the stored verdict, so it must not stand)', async () => {
+    const { accounts, profiles, tick } = setup();
+    const sub = await profiles.create('claude-subscription', 'Work');
+    const weekly = Math.floor(10_000_000);
+    accounts.recordUsage(sub.id, { status: 'rejected', rateLimitType: 'seven_day', resetsAt: weekly, utilization: 1 });
+    expect(accounts.usage()[0]!.windows.find((w) => w.id === 'seven_day')?.status).toBe('rejected');
+    tick(60_000);
+    // A turn that answered after the verdict: recordAnswered clears it, stored and returned.
+    const u = accounts.recordAnswered(sub.id, 1_000 + 60_000);
+    expect(u?.windows.find((w) => w.id === 'seven_day')).toMatchObject({ id: 'seven_day', resetsAt: weekly * 1000 });
+    expect(u?.windows.find((w) => w.id === 'seven_day')?.status).toBeUndefined();
+    expect(u?.windows.find((w) => w.id === 'seven_day')?.percent).toBeUndefined(); // the stale 100% goes with the verdict
+    expect(u?.status).not.toBe('rejected');
+    expect(accounts.usage()[0]!.windows.find((w) => w.id === 'seven_day')?.status).toBeUndefined();
+    // A reply OLDER than the verdict changes nothing.
+    accounts.recordUsage(sub.id, { status: 'rejected', rateLimitType: 'seven_day', resetsAt: weekly });
+    expect(accounts.recordAnswered(sub.id, 500)).toBeUndefined();
+    expect(accounts.usage()[0]!.windows.find((w) => w.id === 'seven_day')?.status).toBe('rejected');
+  });
+
+  it('IDX-370: on load, a stored rejection older than the account\'s newest good reply (any chat) is expired, so a relaunch never shows it', async () => {
+    t = makeTestEnv();
+    const profiles = new ProfileService(t.deps, unlockedSecrets(t.deps));
+    const meta = new AccountMetaStore(t.root);
+    const sub = await profiles.create('claude-subscription', 'Work');
+    meta.patch(sub.id, { usage: { accountId: sub.id, status: 'rejected', current: 'seven_day', windows: [{ id: 'seven_day', percent: 100, resetsAt: 9_999_999_000, status: 'rejected', statusAt: 5_000 }], updatedAt: 5_000 } });
+    let lastGood: number | undefined = 4_000;
+    const mk = () => new AccountService({ profiles, now: () => 8_000, meta, claudePath: async () => '', geminiPath: async () => '', lastAnswerAt: () => lastGood });
+    expect(mk().usage()[0]!.windows[0]!.status).toBe('rejected'); // the last good reply is before the verdict: it stands
+    lastGood = 6_000; // the account answered after it
+    const u = mk().usage()[0]!;
+    expect(u.windows[0]!.status).toBeUndefined();
+    expect(u.status).toBe('allowed');
+    expect(meta.get(sub.id).usage?.windows[0]?.status).toBeUndefined(); // and it is stored that way
+  });
+
   it('models per account: custom + Bedrock/Vertex = the saved ids (no cloud call); subscription = the SDK list under ITS env; Gemini = ACP', async () => {
     const probes: Array<Record<string, string>> = [];
     const probe: AccountProbe = async (launch) => { probes.push(launch.env); return { models: [{ value: 'sonnet', displayName: 'Sonnet', description: '', supportsAutoMode: false }], account: { subscriptionType: 'pro', email: 'w@x.com' } }; };

@@ -17,7 +17,7 @@ import { AsyncBoundary, Badge, Button, EmptyState, FOLD_HEADER, FoldAllTextButto
 import { Card, Row } from './parts';
 import { UsageMeter } from '../accounts/parts';
 import { RunningNow } from './RunningNow';
-import { autoLabel, useAccountMeta, useAccountMetaFeed } from '../accounts/meta';
+import { autoLabel, limitWhy, useAccountMeta, useAccountMetaFeed } from '../accounts/meta';
 import { ListFilter, NoMatches, ShowAllButton, useCappedList } from '../ui/ListControls';
 
 const errorText = (e: ErrorRecord): string => `${e.message} ${e.component} ${e.kind}`;
@@ -146,7 +146,8 @@ function AccountUsage() {
               <span className="block" data-testid="last-rate-event" data-account={p.id}>
                 {ACCOUNTS.copy.lastEventTitle}: {last ? ACCOUNTS.copy.lastEvent(last.status, last.type, last.percent, last.resetsAt !== undefined ? new Date(last.resetsAt).toLocaleString() : null,
                   [last.overageStatus ? `extra usage ${last.overageStatus}` : null, last.isUsingOverage ? 'using extra usage' : null].filter(Boolean).join(', ') || null) : ACCOUNTS.copy.lastEventNone}
-              </span></>}>
+              </span>
+              <span className="block" data-testid="limit-why" data-account={p.id}>{limitWhy(usage[p.id], Date.now()) ?? ACCOUNTS.copy.limitWhyNone}</span></>}>
             <UsageMeter usage={usage[p.id]} className="w-1/2 min-w-48 shrink-0" />
           </Row>
         );

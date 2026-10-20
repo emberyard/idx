@@ -121,7 +121,8 @@ describe('Sidebar (ticket 66): Quick chats', () => {
   it('collapsed, a quick chat waiting on you is still listed and counted', () => {
     const st = many();
     st.sessions.s5 = { ...st.sessions.s5!, status: 'needs_you' };
-    renderWithIdx(<Sidebar />, { state: { ...ready, ...st } });
+    // ticket 371: "waiting" is what the Needs you rail lists (an attention item), so the two counts cannot disagree.
+    renderWithIdx(<Sidebar />, { state: { ...ready, ...st, attention: [{ sessionId: 's5', projectId: 'c5', kind: 'question', since: now }] } });
     expect(screen.getByRole('button', { name: /Quick chats/ })).toHaveTextContent('1 waiting');
     expect(within(screen.getByRole('list', { name: 'Quick chats' })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'))).toEqual(['c5']);
   });

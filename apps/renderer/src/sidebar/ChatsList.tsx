@@ -106,11 +106,9 @@ export function ChatsList() {
     const by = new Map(all.map((r) => [r.project.id, r]));
     return applyManualOrder(all.map((r) => r.project.id), manual).flatMap((id) => { const r = by.get(id); return r ? [r] : []; });
   }, [projects, sessions, hidden, manualKey]); // eslint-disable-line react-hooks/exhaustive-deps -- `manualKey` is `manual` by value
-  const urgent = useMemo(() => {
-    const ids = new Set(attention.filter(isWaitingOnYou).map((a) => a.projectId));
-    for (const r of rows) if (r.session && (r.session.status === 'needs_you' || r.session.status === 'error')) ids.add(r.project.id);
-    return ids;
-  }, [attention, rows]);
+  // ticket 371: "waiting" is exactly what the Needs you rail lists (the same attention items), so the two counts always agree. (A chat whose
+  // status said needs_you with no attention item used to be counted here and not there.)
+  const urgent = useMemo(() => new Set(attention.filter(isWaitingOnYou).map((a) => a.projectId)), [attention]);
   const waiting = rows.filter((r) => urgent.has(r.project.id)).length;
   const max = LISTS.sidebarQuickChats;
   // ticket 76: the newest up to the cap; the one in front and waiting ones always listed. Everything else is one

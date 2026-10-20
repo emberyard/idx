@@ -1,4 +1,4 @@
-import { APPROVALS, PERMISSION_ANSWER, shortcutInfo } from '#config';
+import { APPROVALS, PERMISSION_ANSWER, shortcutInfo, STOPPED_ASK } from '#config';
 import { MessageCircleQuestion, ShieldAlert } from 'lucide-react';
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -13,6 +13,8 @@ import { EditDiff, KeyValueView } from './ToolStep';
 import { EDIT_TOOLS, mcpName, parseQuestions, type Question, str, toolTitle } from './toolSteps';
 import { toolSummary } from './tools';
 import { plural } from '../lib/format';
+import { loadAnswerDraft, type Picked, saveAnswerDraft } from '../store/answerDrafts';
+import { useStoppedChat } from './stoppedAsk';
 
 /*
  * Permission requests (parity gap 4, ticket 64). Three cards:
@@ -100,6 +102,18 @@ export function CardShell({ label, tone, icon, title, enter, sessionId, children
   );
 }
 
+/** ticket 371: the chat behind this request is not running; says so, once, with what the next click does. */
+export function StoppedNote({ sessionId }: { sessionId: string }) {
+  const { stopped, resuming } = useStoppedChat(sessionId);
+  if (!stopped) return null;
+  return (
+    <p role="status" data-stopped-note className="mt-2 text-xs text-warning-foreground">
+      <span className="font-medium">{resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.title}</span>
+      <span className="text-muted-foreground"> · {STOPPED_ASK.copy.note}</span>
+    </p>
+  );
+}
+
 /** What is being approved: the whole command, the edit as a diff, an MCP call's arguments. */
 function PermissionBody({ permission }: { permission: Permission }) {
   const { tool, input } = permission;
@@ -155,7 +169,9 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
   const answer = useAnswer(permission);
   const allowRef = useRef<HTMLButtonElement>(null);
   const [reason, setReason] = useState(false);
-  const allowAlways = permission.allowAlways !== false;
+  // ticket 371: a stopped chat cannot take Allow / Deny in place: the same buttons resume it and send the verdict as the next message.
+  const { stopped, resuming } = useStoppedChat(permission.sessionId);
+  const allowAlways = permission.allowAlways !== false && !stopped;
 
   useEffect(() => {
     // Focus for the 1/2/3 + Enter keys, but no ring until the user actually moves focus with the keyboard.
@@ -163,10 +179,10 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
   }, [active, permission.id]);
   useCardKeys(active, (e) => {
     const d = KEY[e.key];
-    if (!d || (d === 'always' && !allowAlways)) return false;
+    if (!d || (d === 'always' && !allowAlways) || resuming) return false;
     answer(d);
     return true;
-  }, [permission.id, allowAlways]);
+  }, [permission.id, allowAlways, resuming]);
 
   // A description that only repeats what the body shows (WebFetch's URL, say) is dropped.
   const rawNote = permission.description ?? permission.decisionReason;
@@ -183,14 +199,14 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
       {note ? <p className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
       <PermissionBody permission={permission} />
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button ref={allowRef} size="sm" onClick={() => answer('allow')}>Allow once <Kbd keys={KEYS.allow} tone="on-primary" /></Button>
+        <Button ref={allowRef} size="sm" disabled={resuming} onClick={() => answer('allow')}>{stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : 'Allow once'} <Kbd keys={KEYS.allow} tone="on-primary" /></Button>
         {allowAlways ? <Button size="sm" variant="outline" onClick={() => answer('always')}>Always allow <Kbd keys={KEYS.always} /></Button> : null}
-        <Button size="sm" variant="ghost" onClick={() => answer('deny')}>Deny <Kbd keys={KEYS.deny} /></Button>
+        <Button size="sm" variant="ghost" disabled={resuming} onClick={() => answer('deny')}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} /></Button>
         {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
       </div>
-      <AutoAllowNote at={permission.autoAllowAt} />
+      {stopped ? <StoppedNote sessionId={permission.sessionId} /> : <AutoAllowNote at={permission.autoAllowAt} />}
       {reason ? (
-        <ReasonBox label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel="Deny"
+        <ReasonBox label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : 'Deny'}
           onSubmit={(t) => answer('deny', { message: denyMessage(t) })} onClose={() => { setReason(false); allowRef.current?.focus({ focusVisible: false }); }} />
       ) : null}
     </CardShell>
@@ -246,6 +262,7 @@ function PlanCard({ permission, active, enter }: { permission: Permission; activ
           </Button>
         ))}
       </div>
+      <StoppedNote sessionId={permission.sessionId} />
       {keep ? (
         <ReasonBox label="What should Claude change in the plan?" placeholder="e.g. Use a Makefile target instead of a script" submitLabel="Keep planning" allowEmpty
           onSubmit={(t) => answer('deny', { message: t.trim() ? `${PERMISSION_ANSWER.keepPlanning}\n${PERMISSION_ANSWER.keepPlanningFeedbackPrefix}\n${t.trim()}` : PERMISSION_ANSWER.keepPlanning })}
@@ -255,7 +272,6 @@ function PlanCard({ permission, active, enter }: { permission: Permission; activ
   );
 }
 
-interface Picked { labels: string[]; other: boolean; otherText: string }
 const EMPTY_PICK: Picked = { labels: [], other: false, otherText: '' };
 const answered = (p: Picked): boolean => p.labels.length > 0 || (p.other && p.otherText.trim() !== '');
 
@@ -274,7 +290,10 @@ export function questionAnswers(qs: readonly Question[], picks: readonly Picked[
 function QuestionCard({ permission, active, enter }: { permission: Permission; active: boolean; enter: boolean }) {
   const answer = useAnswer(permission);
   const qs = parseQuestions(permission.input);
-  const [picks, setPicks] = useState<Picked[]>(() => qs.map(() => EMPTY_PICK));
+  // ticket 371: what you chose is kept (per request) until it is sent, so a stopped chat's card still has it after a restart.
+  const [picks, setPicks] = useState<Picked[]>(() => loadAnswerDraft(permission.id, qs.length) ?? qs.map(() => EMPTY_PICK));
+  useEffect(() => { saveAnswerDraft(permission.id, picks); }, [permission.id, picks]);
+  const { stopped, resuming } = useStoppedChat(permission.sessionId);
   const [current, setCurrent] = useState(0);
   const [reason, setReason] = useState(false);
   const otherRefs = useRef<(HTMLInputElement | null)[]>([]);
@@ -301,7 +320,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
     update(qi, (x) => (q.multiSelect ? { ...x, other: !x.other } : { ...x, labels: [], other: true }));
     if (checking && focus) requestAnimationFrame(() => otherRefs.current[qi]?.focus());
   };
-  const submit = () => { if (complete) answer('allow', { answers: questionAnswers(qs, picks) }); };
+  const submit = () => { if (complete && !resuming) answer('allow', { answers: questionAnswers(qs, picks) }); };
 
   useEffect(() => { if (active) submitRef.current?.focus({ focusVisible: false }); }, [active, permission.id]);
   useCardKeys(active, (e) => {
@@ -358,11 +377,14 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
         })}
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button ref={submitRef} size="sm" disabled={!complete} onClick={submit}>{qs.length > 1 ? 'Submit answers' : 'Submit answer'}</Button>
+        <Button ref={submitRef} size="sm" disabled={!complete || resuming} onClick={submit}>
+          {stopped ? (resuming ? STOPPED_ASK.copy.resuming : qs.length > 1 ? STOPPED_ASK.copy.sendAnswers : STOPPED_ASK.copy.sendAnswer) : qs.length > 1 ? 'Submit answers' : 'Submit answer'}
+        </Button>
         {!reason ? <Button size="sm" variant="ghost-muted" onClick={() => setReason(true)}>Deny and tell Claude why…</Button> : null}
       </div>
+      <StoppedNote sessionId={permission.sessionId} />
       {reason ? (
-        <ReasonBox label="Tell Claude why, or what to do instead" placeholder="e.g. Just pick the simplest option" submitLabel="Deny"
+        <ReasonBox label="Tell Claude why, or what to do instead" placeholder="e.g. Just pick the simplest option" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : 'Deny'}
           onSubmit={(t) => answer('deny', { message: denyMessage(t) })} onClose={() => setReason(false)} />
       ) : null}
     </CardShell>

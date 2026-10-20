@@ -6,7 +6,7 @@ import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import { useIdx } from '../store/context';
 import { settleUsage, whenText } from './limit';
-import { asOfText, isReached, resetText, useAccountMeta, usageGlance, windowInfo, type UsageTone } from './meta';
+import { asOfText, isReached, limitWhy, resetText, useAccountMeta, usageGlance, windowInfo, type UsageTone } from './meta';
 import { useAccountCapabilities } from './capabilities';
 import { meterTone } from './parts';
 
@@ -36,7 +36,8 @@ export function PlanUsageChip({ profileId, model = null, sessionId = null, compa
   const reached = tone === 'reached';
   const text = reached ? `${name} limit reached` : `${name} ${Math.min(100, top.percent ?? 0)}%`;
   const warnHint = ACCOUNTS.copy.usageWarnHint(top.percent !== undefined ? Math.min(100, top.percent) : undefined, ACCOUNTS.copy.usageHintName[top.id] ?? ACCOUNTS.copy.usageHintFallback, top.resetsAt !== undefined ? whenText(top.resetsAt, now) : null);
-  const title = reached ? ACCOUNTS.copy.usageReached(name) : top.covered ? ACCOUNTS.copy.usageCovered : tone === 'approaching' ? warnHint : ACCOUNTS.copy.usageHealthy(name, Math.min(100, top.percent ?? 0));
+  const why = reached ? limitWhy(usage, now, model) : undefined;
+  const title = reached ? `${ACCOUNTS.copy.usageReached(name)}${why ? ` ${why}` : ''}` : top.covered ? ACCOUNTS.copy.usageCovered : tone === 'approaching' ? warnHint : ACCOUNTS.copy.usageHealthy(name, Math.min(100, top.percent ?? 0));
   return (
     <>
       <button ref={anchor} type="button" data-testid="plan-usage" data-tone={tone} aria-haspopup="dialog" aria-expanded={open}

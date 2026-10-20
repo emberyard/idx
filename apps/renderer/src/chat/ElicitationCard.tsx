@@ -7,7 +7,7 @@ import { cn } from '../lib/cn';
 import { useActions } from '../store/context';
 import { Button, Input } from '../ui';
 import { buildContent, type Field, fieldError, type FieldValue, type FormValues, initialValues, parseSchema, urlParts } from './elicitationForm';
-import { CardShell } from './PermissionCard';
+import { CardShell, StoppedNote } from './PermissionCard';
 
 /*
  * ticket 234: an MCP server asking the user for input. A calm card in the thread: who is asking, why, the fields (form mode) or the
@@ -20,9 +20,14 @@ const copy = ELICITATION.copy;
 export function ElicitationCard({ permission, active, enter }: { permission: Permission; active: boolean; enter: boolean }) {
   const req = permission.elicitation;
   if (!req) return null;
-  return req.mode === 'url'
-    ? <UrlCard permission={permission} active={active} enter={enter} />
-    : <FormCard permission={permission} active={active} enter={enter} />;
+  return (
+    <>
+      {req.mode === 'url'
+        ? <UrlCard permission={permission} active={active} enter={enter} />
+        : <FormCard permission={permission} active={active} enter={enter} />}
+      <StoppedNote sessionId={permission.sessionId} />
+    </>
+  );
 }
 
 function useReply(permission: Permission) {

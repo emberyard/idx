@@ -105,6 +105,25 @@ export function mergeRateLimit(prev: AccountUsage | undefined, accountId: string
   };
 }
 
+/**
+ * IDX-370: the account ANSWERED at `at` (a real reply, not a limit message). Any `rejected` verdict reported before that moment is over:
+ * the CLI sends no event when a rejection simply stops applying, so without this a stored verdict outlived the account working again
+ * (Home has no chat to prove otherwise). Returns undefined when nothing changed.
+ */
+export function clearAnswered(u: AccountUsage, at: number): AccountUsage | undefined {
+  let changed = false;
+  const windows = u.windows.map((w) => {
+    if (w.status !== 'rejected' || (w.statusAt ?? u.updatedAt) >= at) return w;
+    changed = true;
+    // The figure that came with the verdict (100%) is as old as the verdict: dropped too, so nothing keeps saying "used 100%".
+    const { status: _s, covered: _c, statusAt: _a, percent: _p, ...rest } = w;
+    return rest;
+  });
+  const topLevel = u.status === 'rejected' && (u.last?.at ?? u.updatedAt) < at;
+  if (!changed && !topLevel) return undefined;
+  return { ...u, windows, ...(topLevel ? { status: 'allowed' as const } : {}) };
+}
+
 /** The display form of usage at read time: a window past its reset shows no percentage. */
 export function freshUsage(u: AccountUsage, now: number): AccountUsage {
   return { ...u, windows: u.windows.map((w) => (w.resetsAt !== undefined && w.resetsAt <= now ? { id: w.id } : w)) };
