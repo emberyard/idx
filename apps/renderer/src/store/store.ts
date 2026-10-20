@@ -142,6 +142,8 @@ export interface IdxState {
   phone: Record<string, PhoneState>;
   /** ticket 232: chats whose CLI process runs now (from session.liveIds and 'live' events). Any other chat is stopped: kept in the list, resumed by the next message. */
   live: Record<string, true>;
+  /** ticket 371: `live` has been loaded from the host. Until then nobody is called "stopped" (a card keeps its normal buttons). */
+  liveKnown: boolean;
   /** Text to append to the composer (e.g. Files ▸ Mention in chat); `nonce` makes a repeat count. */
   composerInsert: { text: string; nonce: number } | null;
   /** Files to attach in the composer (e.g. Browser ▸ Attach page screenshot); consumed once. */
@@ -238,6 +240,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     seenMidTurn: {},
     phone: {},
     live: {},
+    liveKnown: false,
     composerAttach: null,
     transcriptTarget: null,
     pendingArchive: {},

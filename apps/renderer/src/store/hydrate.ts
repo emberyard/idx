@@ -35,7 +35,7 @@ export async function syncClaudeDefaults(client: HostClient, store: IdxStore): P
 /** ticket 232: which chats have a running CLI (the sidebar dims the rest). A host without it (older build, test fake) leaves everything as is. */
 export async function loadLive(client: HostClient, store: IdxStore): Promise<void> {
   const ids = await client.call('session.liveIds', {}).catch(() => null);
-  if (Array.isArray(ids)) store.setState({ live: Object.fromEntries(ids.map((id) => [id, true as const])) });
+  if (Array.isArray(ids)) store.setState({ live: Object.fromEntries(ids.map((id) => [id, true as const])), liveKnown: true });
 }
 
 /** ticket 7: popped-out views. A host without views (older build, test fake) = none popped out. */

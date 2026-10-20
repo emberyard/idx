@@ -1,0 +1,167 @@
+#!/usr/bin/env node
+// Stopped-chat answer check (ticket 371): live, hidden, scratch. Run after `pnpm build`:  pnpm live:stopped [outDir]
+// Fake `claude` (fake-claude-gaps.mjs `!ask` / `!approve`) asks a real question / permission over the CLI control protocol. We SIGKILL its
+// process (the request dies with it), then drive the real UI: the card says "Session stopped" BEFORE any click, keeps the choice (also
+// across a relaunch), "Resume and send answer" restarts the chat and delivers the answer as the next message with the question quoted, an
+// approval does the same with Resume and allow / deny, the Needs you rail says "Stopped · question waiting", the Quick chats count agrees
+// with it, and nothing resumes by itself.
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+
+const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-stopped-'));
+mkdirSync(OUT, { recursive: true });
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-stopped-scratch-')));
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9571 + PORT_OFFSET, inspector: 9572 + PORT_OFFSET, renderer: 9573 + PORT_OFFSET };
+const { list, check } = results();
+const BIN = join(DIR, 'bin');
+mkdirSync(BIN, { recursive: true });
+mkdirSync(join(DIR, 'home'), { recursive: true });
+writeFileSync(join(BIN, 'claude'), `#!${process.execPath}\n${readFileSync(join(ROOT, 'scripts/live/fake-claude-gaps.mjs'), 'utf8').replace(/^#!.*\n/, '')}`);
+chmodSync(join(BIN, 'claude'), 0o755);
+const LOG = join(DIR, 'fake-claude.jsonl');
+const ENV = { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_CLAUDE_LOG: LOG, FAKE_CLI_MB: '20', PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` };
+const clog = () => { try { return readFileSync(LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+
+let run; let host; let M;
+const boot = async () => {
+  run = await launch(DIR, PORTS, ENV);
+  host = await hostRpc(DIR);
+  await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  M = await rendererFor(PORTS, first.id);
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
+};
+const q = (sel) => M.eval(`document.querySelector(${JSON.stringify(sel)})?.innerText.replace(/\\s+/g, ' ') ?? null`);
+const shot = async (name) => {
+  await M.send('Emulation.setDeviceMetricsOverride', { width: 2560, height: 1440, deviceScaleFactor: 2, mobile: false });
+  await sleep(500);
+  const r = await M.send('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(OUT, `${name}.png`), Buffer.from(r.data, 'base64'));
+  await M.send('Emulation.clearDeviceMetricsOverride');
+};
+const openChat = async (id) => {
+  if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
+  await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
+  await M.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
+  await sleep(900);
+};
+const openQuick = async (projectId) => {
+  if (!(await M.eval(`!!document.querySelector('[data-quick-chat="${projectId}"] button')`))) { await M.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.click()`); await sleep(500); }
+  await until('quick chat row', () => M.eval(`!!document.querySelector('[data-quick-chat="${projectId}"] button')`), 10000);
+  await M.eval(`document.querySelector('[data-quick-chat="${projectId}"] button').click()`);
+  await sleep(900);
+};
+const btn = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('[data-permission-card] button')].find((b) => new RegExp(${JSON.stringify(re)}).test(b.innerText.trim())); return b ? { text: b.innerText.trim(), disabled: b.disabled } : null; })()`);
+const clickBtn = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('[data-permission-card] button')].find((b) => new RegExp(${JSON.stringify(re)}).test(b.innerText.trim())); b?.click(); return !!b; })()`);
+let PROJECTS = [];
+const status = async (id) => { for (const projectId of PROJECTS) { const f = (await host.call('session.list', { projectId })).find((x) => x.id === id); if (f) return f.status; } return undefined; };
+
+try {
+  await boot();
+  const proj = await host.call('project.create', { path: (mkdirSync(join(DIR, 'projects', 'p'), { recursive: true }), join(DIR, 'projects', 'p')) });
+  const quick = await host.call('project.createSandbox', {});
+  const mk = (projectId) => host.call('session.create', { projectId, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
+  PROJECTS = [proj.id, quick.id];
+  const ask = await mk(quick.id);   // a quick chat with a question
+  const appr = await mk(proj.id);   // a project chat with an approval
+  await host.call('session.send', { id: ask.id, input: { text: '!ask' } });
+  await host.call('session.send', { id: appr.id, input: { text: '!approve' } });
+  await until('both wait on you', async () => (await status(ask.id)) === 'needs_you' && (await status(appr.id)) === 'needs_you', 30000).catch(async (e) => { throw new Error(`${e.message} statuses ${await status(ask.id)} / ${await status(appr.id)}; log ${JSON.stringify(clog().slice(-6))}`); });
+  await openQuick(quick.id);
+  const live = await btn('Submit answer');
+  check('371: while the chat runs, the card is the normal one (Submit answer, no stopped note)', !!live && (await q('[data-stopped-note]')) === null, live);
+  await shot('stopped-1-live-question');
+
+  // Leave the chat first: a chat on screen at launch is resumed eagerly (and that ends its question); one that is not stays as it was.
+  await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Home/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`);
+  await sleep(800);
+  // ---- the app dies with the question still pending (an update that force-quits, a crash): nothing cleans up, the CLI process is gone ----
+  const hostPid = await run.main.eval('__idxWindows.hostPid()');
+  host.close();
+  try { process.kill(hostPid, 'SIGKILL'); } catch { /* gone */ } // the host first, so it never sees its CLIs die and cannot tidy anything
+  run.app.kill('SIGKILL');
+  await sleep(1500);
+  run.dropAfterCrash();
+  killLeftovers(DIR);
+  rmSync(join(DIR, 'data', 'host.json'), { force: true }); // the dead host's lockfile
+  run = null;
+  await boot();
+  await sleep(1500);
+  const starts0 = clog().filter((e) => e.event === 'start').length;
+  log('DEBUG after kill+boot: status', await status(ask.id), 'starts', JSON.stringify(clog().filter((e) => e.event === 'start').map((e) => e.mode)), 'perm', JSON.stringify((await host.call('session.messages', { id: ask.id })).pendingPermissions.length), 'live', JSON.stringify(await host.call('session.liveIds', {})), 'err', JSON.stringify((await host.call('session.list', { projectId: quick.id }))[0]?.lastError));
+  await until('chat rows', () => M.eval(`!!document.querySelector('[data-chat-row], [data-quick-chat]')`), 15000).catch(() => null);
+  await openQuick(quick.id);
+  await until('card says stopped before any click', () => q('[data-stopped-note]'), 15000).catch(async (e) => { throw new Error(`${e.message}; liveIds ${JSON.stringify(await host.call('session.liveIds', {}))}; status ${await status(ask.id)}; card ${await q('[data-permission-card]')}; starts ${JSON.stringify(clog().filter((e) => e.event === 'start').map((e) => e.mode))}; lastErr ${JSON.stringify((await host.call('session.list', { projectId: quick.id }))[0])?.slice(0, 600)}; main ${JSON.stringify((await run.main.eval('1')))}`); });
+  const note = await q('[data-stopped-note]');
+  check('371: the card says "Session stopped" by itself (before you click)', /^Session stopped/.test(note ?? ''), note);
+  const resumeBtn = await btn('Resume and send answer');
+  check('371: the Submit button is now "Resume and send answer" (disabled until you choose)', !!resumeBtn && resumeBtn.disabled, resumeBtn);
+  await M.eval(`document.querySelector('[data-permission-card] [data-option="Disable it"] input')?.click()`);
+  await sleep(400);
+  check('371: choosing enables it', (await btn('Resume and send answer'))?.disabled === false, await btn('Resume and send answer'));
+  const rail = await q('[data-sidebar-section=needs-you]');
+  check('371: Needs you says "Stopped · question waiting" and "Stopped · approval waiting" (not a live request)', /Stopped · question waiting/.test(rail ?? '') && /Stopped · approval waiting/.test(rail ?? ''), rail);
+  const railCount = await M.eval(`document.querySelector('[data-sidebar-section=needs-you] h2 + *')?.innerText ?? null`);
+  if (!(await M.eval(`!!document.querySelector('[data-sidebar-section=quick-chats] [data-quick-chat]')`))) await M.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.click()`);
+  const qHead = await q('[data-sidebar-section=quick-chats] button[aria-expanded]');
+  check('371: the Needs you count (2) and Quick chats "1 waiting" agree: one source', railCount === '2' && /1 waiting/.test(qHead ?? ''), { railCount, qHead });
+  check('371: nothing resumed by itself (no new CLI start since the kill)', clog().filter((e) => e.event === 'start').length === starts0, clog().filter((e) => e.event === 'start').length - starts0);
+  await shot('stopped-2-question-stopped-with-choice');
+
+  // ---- relaunch again: the unsent choice survives ----
+  await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Home/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`);
+  await sleep(800);
+  host.close(); await run.close(); run = null;
+  await boot();
+  await until('chat rows', () => M.eval(`!!document.querySelector('[data-chat-row], [data-quick-chat]')`), 15000).catch(() => null);
+  await openQuick(quick.id);
+  await until('stopped card after relaunch', () => q('[data-stopped-note]'), 15000);
+  const kept = await M.eval(`document.querySelector('[data-permission-card] [data-option="Disable it"] input')?.checked === true`);
+  check('371: after a relaunch the card is still there, still stopped, and your choice is still selected', kept === true && (await btn('Resume and send answer'))?.disabled === false, kept);
+  check('371: ...and still no CLI was started (no auto resume on launch)', clog().filter((e) => e.event === 'start').length === starts0);
+  await shot('stopped-3-after-relaunch');
+
+  // ---- one click: resume + deliver ----
+  await clickBtn('Resume and send answer');
+  await until('the chat ran again', async () => clog().some((e) => e.event === 'turn' && /^Re: your question/.test(e.prompt ?? '')), 30000).catch(async (e) => {
+    throw new Error(`${e.message}; log ${JSON.stringify(clog().map((e) => [e.event, e.mode, e.prompt?.slice(0, 40), e.subtype]))}; toast ${await q('[role=status], [data-toast]')}; sess ${JSON.stringify((await host.call('session.list', { projectId: quick.id }))[0])?.slice(0, 500)}`);
+  });
+  const turn = clog().find((e) => e.event === 'turn' && /^Re: your question/.test(e.prompt ?? ''));
+  check('371: one click resumed the chat and sent the answer as the next message, question quoted', turn?.prompt === 'Re: your question "Token hook" — my answer: Disable it', turn?.prompt);
+  const resumed = clog().filter((e) => e.event === 'start').slice(starts0);
+  check('371: it was a RESUME of the same session (not a new chat)', resumed.length === 1 && resumed[0].mode === 'resume', resumed);
+  await until('card gone', async () => (await q('[data-permission-card]')) === null, 15000);
+  check('371: the card is gone and the draft is cleared', (await M.eval(`Object.keys(localStorage).filter((k) => k.startsWith('idx.answerDraft.')).length`)) === 0);
+  const msgs = (await host.call('session.messages', { id: ask.id }))?.messages ?? [];
+  const text = JSON.stringify(msgs);
+  check('371: the thread shows your answer message', /Re: your question/.test(text) && /Disable it/.test(text));
+  await shot('stopped-4-after-resume-and-send');
+
+  // ---- approval: Resume and allow / deny ----
+  await openChat(appr.id);
+  await until('approval card stopped', () => q('[data-stopped-note]'), 15000);
+  const allow = await btn('Resume and allow'); const deny = await btn('Resume and deny'); const always = await btn('Always allow');
+  check('371: an approval on a stopped chat offers Resume and allow / Resume and deny, and no Always allow', !!allow && !!deny && !always, { allow, deny, always });
+  await shot('stopped-5-approval-stopped');
+  await clickBtn('Resume and deny');
+  await until('approval message delivered', async () => clog().some((e) => e.event === 'turn' && /^Re: your request to/.test(e.prompt ?? '')), 30000);
+  const t2 = clog().find((e) => e.event === 'turn' && /^Re: your request to/.test(e.prompt ?? ''));
+  check('371: Resume and deny sent the verdict as the next message', /sudo rm -rf \/var\/tmp\/build/.test(t2?.prompt ?? '') && /I do not allow it/.test(t2?.prompt ?? ''), t2?.prompt);
+  await until('rail clears', async () => (await q('[data-sidebar-section=needs-you]')) === null, 15000);
+  check('371: Needs you is empty once both were answered', true);
+} catch (e) {
+  writeFileSync(join(OUT, 'last-error.txt'), String(e.stack ?? e));
+  check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));
+} finally {
+  host?.close();
+  await run?.close().catch(() => undefined);
+  const stray = killLeftovers(DIR);
+  check('no process left behind', stray.length === 0, stray.map((r) => r.command.slice(0, 120)));
+  const failed = list.filter((r) => !r.ok);
+  log(failed.length === 0 ? `ALL ${list.length} CHECKS PASSED` : `${failed.length} of ${list.length} FAILED`);
+  log(`screenshots in ${OUT}`);
+  process.exit(failed.length === 0 ? 0 : 1);
+}

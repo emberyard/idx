@@ -31,7 +31,7 @@ const cwd = process.cwd();
 const log = (o) => { if (process.env.FAKE_CLAUDE_LOG) appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ t: Date.now(), pid: process.pid, ...o }) + '\n'); };
 const ballast = Buffer.alloc(Number(process.env.FAKE_CLI_MB ?? 60) * 1024 * 1024, 1);
 const helper = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1 << 30)'], { stdio: 'ignore' });
-log({ event: 'start', sessionId, mode: resume ? 'resume' : 'new', helperPid: helper.pid, args: argv.filter((a) => !a.startsWith('--settings')) });
+log({ event: 'start', sessionId, pid: process.pid, mode: resume ? 'resume' : 'new', helperPid: helper.pid, args: argv.filter((a) => !a.startsWith('--settings')) });
 
 const projDir = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'));
 let parent = null;
@@ -162,6 +162,20 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     send({ type: 'system', subtype: 'task_started', task_id: 'bg1', tool_use_id: 'toolu_bg1', description: 'sleep 600', task_type: 'local_bash', is_backgrounded: false, uuid: randomUUID(), session_id: sessionId });
     fgTask = () => finish('the shell task now runs in the background');
     log({ event: 'task-started', sessionId });
+    return;
+  }
+  // ticket 371: `!ask` makes the agent ask a question (AskUserQuestion), `!approve` ask permission for a Bash command, and finish only when
+  // the host answers (a real can_use_tool control request). The answer is logged. Kill this process first and the request is dead.
+  if (prompt.startsWith('!ask') || prompt.startsWith('!approve')) {
+    const question = prompt.startsWith('!ask');
+    writeTurn(uuid, prompt, `msg_${randomUUID()}`, 'I have a question for you.'); // the real CLI has the prompt in its transcript before it asks
+    const request_id = `ask-${randomUUID()}`;
+    waiting.set(request_id, (response) => { log({ event: question ? 'ask-answer' : 'approve-answer', sessionId, response }); finish('got your answer'); });
+    send({ type: 'control_request', request_id, request: { subtype: 'can_use_tool', tool_use_id: `tu_${request_id}`,
+      ...(question
+        ? { tool_name: 'AskUserQuestion', input: { questions: [{ question: 'Token hook', header: 'Hook', multiSelect: false, options: [{ label: 'Allow once', description: 'Let it run this time' }, { label: 'Disable it', description: 'Turn the hook off' }, { label: 'Ask each time', description: 'Keep asking' }, { label: 'Never', description: 'Block it' }] }] } }
+        : { tool_name: 'Bash', input: { command: 'sudo rm -rf /var/tmp/build', description: 'Remove the build output' } }) } });
+    log({ event: 'ask-sent', sessionId, question });
     return;
   }
   if (prompt.startsWith('!elicit')) {

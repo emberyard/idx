@@ -1,12 +1,14 @@
-import { CLAUDE_CLI, GEMINI_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, SIDEBAR_NAV } from '#config';
+import { CLAUDE_CLI, GEMINI_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, SIDEBAR_NAV, STOPPED_ASK } from '#config';
 import { markChatSwitch } from '../obs/obs';
-import type { ChatOptions, EffortId, Project, RewindMode, RewindResult, Session } from '../host/rpc';
+import type { ChatOptions, EffortId, Permission, Project, RewindMode, RewindResult, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
 import { claudeNotFoundDetail, cliNotFound } from '../host/client';
 import { plural } from '../lib/format';
 import { uid } from '../lib/uid';
 import { toast } from '../ui/Toast';
+import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
+import { clearAnswerDraft } from './answerDrafts';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
 import { agentOf, modeForProject, pickMode, rememberMode } from './modes';
 import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs } from '../theme/prefs';
@@ -579,6 +581,22 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       return true;
     } catch (e) {
       failSend("Message wasn't sent")(e);
+      return false;
+    } finally {
+      bumpSending(sessionId, -1);
+    }
+  };
+
+  /** ticket 371: resume a stopped chat and deliver the answer to its dead request as the next message. True when it went. */
+  const answerStopped = async (sessionId: string, permission: Permission, decision: PermissionDecision, extra: PermissionAnswerExtra): Promise<boolean> => {
+    bumpSending(sessionId, 1);
+    try {
+      await client.call('session.send', { sessionId, text: stoppedAnswerText(permission, decision, extra), attachments: [] });
+      clearAnswerDraft(permission.id);
+      toast({ title: STOPPED_ASK.copy.sent, description: STOPPED_ASK.copy.sentDetail, tone: 'success' });
+      return true;
+    } catch (e) {
+      toast({ title: STOPPED_ASK.copy.failed, description: `${e instanceof Error ? e.message : String(e)} ${STOPPED_ASK.copy.failedDetail}`, tone: 'error' });
       return false;
     } finally {
       bumpSending(sessionId, -1);
@@ -1519,8 +1537,25 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     },
     stopShell: (sessionId, messageId) => client.call('session.stopShell', { sessionId, messageId }).catch(fail("Couldn't stop the command")),
-    answerPermission: (sessionId, permissionId, decision, extra = {}) =>
-      client.call('session.answerPermission', { sessionId, permissionId, decision, ...extra }).catch(fail("Answer wasn't delivered")),
+    async answerPermission(sessionId, permissionId, decision, extra = {}) {
+      const st = get();
+      const permission = st.permissions[sessionId]?.find((p) => p.id === permissionId);
+      // ticket 371: the chat is not running, so the request died with it. This click resumes the chat and sends the answer as the next
+      // message (the request quoted). Never without a click, and the card's own choices stay if it fails.
+      if (permission && isChatStopped(st, sessionId)) { await answerStopped(sessionId, permission, decision, extra); return; }
+      try {
+        await client.call('session.answerPermission', { sessionId, permissionId, decision, ...extra });
+        clearAnswerDraft(permissionId);
+      } catch (e) {
+        // The list said it ran but it had stopped meanwhile: the card flips to its stopped state and keeps the answer.
+        if (permission && /not running/i.test(e instanceof Error ? e.message : String(e))) {
+          set((s) => { const { [sessionId]: _gone, ...rest } = s.live; return { live: rest, liveKnown: true }; });
+          toast({ title: STOPPED_ASK.copy.title, description: STOPPED_ASK.copy.noteShort, tone: 'warning' });
+          return;
+        }
+        fail("Answer wasn't delivered")(e);
+      }
+    },
     async setModel(model) {
       const st = get();
       const sessionId = selectActiveSessionId(st);

@@ -138,6 +138,16 @@ export function usageGlance(u: AccountUsage | undefined, now = Date.now(), model
   return { tone, top, windows };
 }
 
+/**
+ * ticket 370: one line that explains a shown limit: which window, what Claude said, when, and the reset. Undefined when no window is
+ * reached. The same line sits in the chip tooltip and in Diagnostics, so "why am I seeing this" never needs a guess.
+ */
+export function limitWhy(u: AccountUsage | undefined, now = Date.now(), model?: string | null): string | undefined {
+  const w = u?.windows.find((x) => isReached(x, now, model));
+  if (!u || !w) return undefined;
+  return ACCOUNTS.copy.limitWhy(w.id, w.status ?? 'rejected', asOfText(w.statusAt ?? u.updatedAt, now), w.resetsAt !== undefined ? whenText(w.resetsAt, now) : null);
+}
+
 /** "09:12" today, "Tue 09:12" another day: when Claude last reported the usage. */
 export function asOfText(at: number, now = Date.now()): string {
   const d = new Date(at);

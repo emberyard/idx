@@ -1,8 +1,9 @@
-import { CHECKLIST, ELICITATION, LAYOUT, NEEDS_YOU, RENDERER } from '#config';
+import { CHECKLIST, ELICITATION, LAYOUT, NEEDS_YOU, RENDERER, STOPPED_ASK } from '#config';
 import { MessageCircleQuestion, ShieldAlert } from 'lucide-react';
 import { useMemo } from 'react';
 import type { Permission, Session } from '../host/rpc';
 import { toolSummary } from '../chat/tools';
+import { useStoppedChat } from '../chat/stoppedAsk';
 import { chatTasks } from '../chat/timeline';
 import { chatChecklist } from '../chat/checklist';
 import { formatAge, plural } from '../lib/format';
@@ -118,6 +119,7 @@ function WaitingChat({ entry, now }: { entry: RailEntry; now: number }) {
 function RailRequest({ permission }: { permission: Permission }) {
   const actions = useActions();
   const can = answerable(permission);
+  const { stopped, resuming } = useStoppedChat(permission.sessionId);
   const Icon = can ? ShieldAlert : MessageCircleQuestion;
   const summary = permission.elicitation ? permission.elicitation.message : toolSummary(permission.tool, permission.input);
   const title = permission.elicitation ? ELICITATION.copy.needsYou(permission.elicitation.serverName) : permission.title ?? (can ? `Allow ${permission.displayName ?? permission.tool}?` : permission.tool === 'ExitPlanMode' ? 'A plan to approve' : 'A question for you');
@@ -128,11 +130,11 @@ function RailRequest({ permission }: { permission: Permission }) {
       {can ? (
         // Same two buttons, same order, in every row (the chat card: Allow once, then Deny).
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => void actions.answerPermission(permission.sessionId, permission.id, 'allow')}>Allow once</Button>
-          <Button size="sm" variant="ghost" onClick={() => void actions.answerPermission(permission.sessionId, permission.id, 'deny')}>Deny</Button>
+          <Button size="sm" disabled={resuming} onClick={() => void actions.answerPermission(permission.sessionId, permission.id, 'allow')}>{stopped ? STOPPED_ASK.copy.allow : 'Allow once'}</Button>
+          <Button size="sm" variant="ghost" disabled={resuming} onClick={() => void actions.answerPermission(permission.sessionId, permission.id, 'deny')}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'}</Button>
         </div>
       ) : (
-        <div className="flex"><Button size="sm" variant="outline" onClick={() => actions.showChat(permission.sessionId)}>Open chat to answer</Button></div>
+        <div className="flex"><Button size="sm" variant="outline" onClick={() => actions.showChat(permission.sessionId)}>{stopped ? STOPPED_ASK.copy.railOpen : 'Open chat to answer'}</Button></div>
       )}
     </div>
   );

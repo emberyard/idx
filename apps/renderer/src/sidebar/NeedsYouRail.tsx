@@ -6,6 +6,7 @@ import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { orderAttention, placeOf } from '../store/selectors';
+import { isChatStopped, stoppedRailLabel } from '../chat/stoppedAsk';
 import { Badge, type GlyphKind, IconButton, StatusGlyph, Truncate, useEnterMotion } from '../ui';
 import { cn } from '../lib/cn';
 import { ListFilter, ShowAllButton, useCappedList } from '../ui/ListControls';
@@ -37,6 +38,8 @@ export function NeedsYouRail() {
 function RailList({ items }: { items: AttentionItem[] }) {
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
+  const live = useIdx((s) => s.live);
+  const liveKnown = useIdx((s) => s.liveKnown);
   const actions = useActions();
   const now = useNow(RENDERER.ageTickMs);
   const enter = useEnterMotion('rail-in');
@@ -50,13 +53,16 @@ function RailList({ items }: { items: AttentionItem[] }) {
     if (a.kind === 'done') return null;
     const g = GLYPH[a.kind];
     const title = titleOf(a);
+    // ticket 371: a request whose chat is not running is not live: it says so, and opening it offers Resume and send answer.
+    const stopped = isChatStopped({ live, liveKnown, sessions }, a.sessionId) ? stoppedRailLabel(a.kind) : null;
     return (
       // ticket 58: same geometry as a Chats row (padding, gap, age at the right edge); Dismiss overlays the age on hover.
       <div className="group relative flex h-row-slim items-center rounded-md transition-quick hover:bg-sidebar-row-hover">
         <button type="button" onClick={() => open(a)} className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md px-2.5 text-left">
           <StatusGlyph kind={g.kind} label={g.label} />
-          <Truncate text={`${title} · ${placeOf(projects[a.projectId])}`} className="flex-1 text-sm text-sidebar-foreground">
+          <Truncate text={`${title}${stopped ? ` · ${stopped}` : ''} · ${placeOf(projects[a.projectId])}`} className="flex-1 text-sm text-sidebar-foreground" data-stopped={stopped ? '' : undefined}>
             {title}
+            {stopped ? <span className="text-warning-foreground"> · {stopped}</span> : null}
             <span className="text-sidebar-muted-foreground"> · {placeOf(projects[a.projectId])}</span>
           </Truncate>
           <span className="shrink-0 text-xs tabular-nums text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0">{formatAge(now - a.since)}</span>

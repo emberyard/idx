@@ -206,3 +206,21 @@ describe('IDX-80: a context reading with missing numbers never breaks loading th
     expect(store.listMessages('s1', { limit: 5 })[0]?.parts).toEqual([part]);
   });
 });
+
+describe('IDX-370 lastAnswerAt: the account\'s newest REAL reply, in any of its chats', () => {
+  it('skips plan-limit messages, sub-agent replies and tool rows; other accounts do not count', () => {
+    const store = setup();
+    store.insertSession(sessionFixture());
+    store.insertSession(sessionFixture({ id: 's2', profileId: 'gemini' }));
+    const say = (id: string, sessionId: string, ts: number, text: string, extra: Partial<Parameters<SessionStore['upsertMessage']>[0]> = {}) =>
+      store.upsertMessage({ id, sessionId, role: 'assistant', ts, parts: [{ type: 'text', text }], ...extra });
+    expect(store.lastAnswerAt('personal')).toBeUndefined();
+    say('m1', 's1', 100, 'Done, here is the plan');
+    say('m2', 's1', 200, "You've hit your limit · resets 3:30pm");
+    say('m3', 's1', 300, 'a sub-agent said this', { parentToolUseId: 'tu1' });
+    say('m4', 's2', 400, 'another account answered');
+    expect(store.lastAnswerAt('personal')).toBe(100);
+    say('m5', 's1', 500, 'Next answer');
+    expect(store.lastAnswerAt('personal')).toBe(500);
+  });
+});

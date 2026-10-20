@@ -731,6 +731,52 @@ export const PERMISSION_ANSWER = {
   otherLabel: 'Other',
 } as const;
 
+/**
+ * IDX-371: a question, plan or approval whose chat is NOT running (the app restarted, the chat was stopped). The old request died with its
+ * process, so it cannot be answered in place. The card stays, keeps what you chose, says so, and ONE click ("Resume and send answer")
+ * restarts the chat (same account, mode and model) and sends the answer as your next message with the request quoted. Never automatic.
+ */
+export const STOPPED_ASK = {
+  /** localStorage prefix of a question card's unsent choices (by permission id). */
+  draftKeyPrefix: 'idx.answerDraft.',
+  /** How long an unsent choice is kept. */
+  draftTtlMs: 14 * 24 * 60 * 60 * 1000,
+  /** Longest quoted text of the request inside the message. */
+  quoteMaxChars: 400,
+  copy: {
+    title: 'Session stopped',
+    note: 'Your answer is kept. Resume restarts the chat and sends it as your next message, with this request quoted.',
+    noteShort: 'Session stopped. Your answer is kept.',
+    sendAnswer: 'Resume and send answer',
+    sendAnswers: 'Resume and send answers',
+    allow: 'Resume and allow',
+    deny: 'Resume and deny',
+    denyWhy: 'Resume and send',
+    resuming: 'Resuming…',
+    resume: 'Resume',
+    sent: 'Chat resumed',
+    sentDetail: 'Your answer went as your next message, with the request quoted.',
+    failed: "Couldn't resume the chat",
+    failedDetail: 'Your answer is kept on the card. Try again, or type a message below.',
+    railQuestion: 'Stopped · question waiting',
+    railApproval: 'Stopped · approval waiting',
+    railPlan: 'Stopped · plan waiting',
+    railOpen: 'Open to resume and answer',
+  },
+  /** The next-message wording (plain, so the agent has the context it lost). */
+  text: {
+    question: (question: string, answer: string) => `Re: your question "${question}" — my answer: ${answer}`,
+    plan: (verdict: string) => `Re: your plan — ${verdict}`,
+    planApproved: 'approved, go ahead.',
+    planKeep: 'not yet, keep planning.',
+    tool: (what: string, verdict: string) => `Re: your request to ${what} — ${verdict}`,
+    toolAllowed: 'I allow it, go ahead.',
+    toolDenied: 'I do not allow it.',
+    because: (reason: string) => ` My reason: ${reason}`,
+    form: (server: string, verdict: string) => `Re: the input ${server} asked for — ${verdict}`,
+  },
+} as const;
+
 // ---- Status dots (IDX-230) ----
 
 /** What each dot colour in the sidebar, tabs and lists means: the dot's tooltip and accessible name ("Working: ..."). */
@@ -3734,6 +3780,13 @@ export const ACCOUNTS = {
      */
     /** A rejection that carried no reset time expires after this (the CLI re-reports on the next send). */
     rejectionNoResetMs: 30 * 60 * 1000,
+    /**
+     * IDX-370: Claude's own wording of a plan-limit reply ("You've hit your limit", "5-hour limit reached", "out of extra usage"). Shared by the host
+     * and the renderer: a reply that is NOT this proves the account answered, which ends any older `rejected` verdict (the CLI sends no event for that).
+     */
+    /** How many of an account's newest assistant texts are looked at to find its last real reply. */
+    answerScanRows: 20,
+    limitText: /hit your (usage |session |weekly |5-hour )?limit|\b(usage|weekly|session|5-hour|weekly opus|weekly sonnet) limit (reached|hit|exceeded)|limit reached ·|out of (extra )?usage/i,
     /** Windows that only bind one model family: window id -> a lowercase substring of the model id/name. */
     modelScoped: { seven_day_opus: 'opus', seven_day_sonnet: 'sonnet' } as Readonly<Record<string, string>>,
     /** Window ids that are information only and never block by themselves (extra usage budget). */
@@ -3782,6 +3835,10 @@ export const ACCOUNTS = {
     lastEvent: (status: string, type: string | undefined, percent: number | undefined, resets: string | null, extra: string | null) =>
       `${status}${type ? ` · ${type}` : ''}${percent !== undefined ? ` · ${percent}%` : ''}${resets ? ` · resets ${resets}` : ' · no reset time'}${extra ? ` · ${extra}` : ''}`,
     lastEventNone: 'No rate-limit event received yet',
+    /** IDX-370: "why am I seeing this" for a limit that is shown (chip tooltip, Diagnostics). */
+    limitWhy: (window: string, status: string, at: string, resets: string | null) =>
+      `Why: Claude reported ${window} ${status} at ${at}${resets ? `, resets ${resets}` : ''}. A newer report or a real reply clears it.`,
+    limitWhyNone: 'No limit is shown for this account.',
     lastEventTitle: 'Last rate-limit event',
     noUsageYet: 'Usage shows after the first reply on this account.',
     meteredTitle: (name: string) => `Use ${name} in this project?`,

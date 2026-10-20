@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { PlanUsageChip } from './PlanUsageChip';
 import { LimitReached } from './LimitReached';
 import { chatReach, reachFromUsage, settleUsage } from './limit';
-import { isReached, usageGlance, whenText, resetText } from './meta';
+import { isReached, limitWhy, usageGlance, whenText, resetText } from './meta';
 import type { AccountUsage, Message } from '../host/rpc';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -112,5 +112,24 @@ describe('ticket 364: the transcript notice follows the same scope rule', () => 
     expect(chatReach(undefined, [note('Usage limit reached · weekly Opus limit')], NOW, 'claude-opus-4-7')).not.toBeNull();
     expect(chatReach(undefined, [note('Usage limit reached · extra usage')], NOW, 'claude-opus-4-7')).toBeNull();
     expect(chatReach(undefined, [note('Usage limit reached · weekly limit')], NOW, null)).not.toBeNull();
+  });
+});
+
+/** ticket 370: "why am I seeing this", in the chip tooltip and Diagnostics: the source, the event time and the reset. */
+describe('ticket 370: limitWhy explains a shown limit in one line', () => {
+  it('names the source, when Claude said it and the reset; undefined when nothing is shown', () => {
+    const w = win({ id: 'seven_day', status: 'rejected', statusAt: NOW - H, resetsAt: NOW + 24 * H });
+    const why = limitWhy(usage([w]), NOW);
+    expect(why).toContain('Claude reported');
+    expect(why).toContain('seven_day');
+    expect(why).toContain('rejected');
+    expect(why).toContain('resets');
+    expect(limitWhy(usage([win({ id: 'seven_day', percent: 40, status: 'allowed', resetsAt: NOW + H })]), NOW)).toBeUndefined();
+    expect(limitWhy(undefined, NOW)).toBeUndefined();
+  });
+  it('the Home composer chip carries it in its tooltip', () => {
+    useAccountMeta.setState({ usage: { personal: usage([win({ id: 'seven_day', status: 'rejected', statusAt: NOW - H, resetsAt: NOW + 24 * H })]) } });
+    renderWithIdx(<PlanUsageChip profileId="personal" />, { state: { profiles: [personal] } });
+    expect(screen.getByTestId('plan-usage').getAttribute('title')).toContain('Claude reported');
   });
 });

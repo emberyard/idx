@@ -46,6 +46,7 @@ import { join } from 'node:path';
 import { GeminiCliService } from './gemini/gemini-cli-service.js';
 import type { ShellEnvService } from './env/shell-env.js';
 import type { ClaudeDefaults } from '@idx/protocol/schemas';
+import { SessionStore } from './sessions/session-store.js';
 import type { SessionStoreFns } from '@idx/adapter-claude';
 
 export interface StartHostOptions {
@@ -213,11 +214,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
   const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
   const accountProbe = options.accountProbe?.({ claudeCli, paths });
+  const answerStore = new SessionStore(db);
   const accounts = new AccountService({
     profiles, now, log, claudePath: () => claudeCli.ensure(), geminiPath: () => geminiCli.path(),
     agyPath: async () => { if (!(await geminiCli.agyFound())) throw new Error(ANTIGRAVITY.copy.notFound); return geminiCli.agyPath(); },
     ...(options.accountRun ? { run: options.accountRun } : {}),
     meta: new AccountMetaStore(paths.root, log),
+    // IDX-370: an old plan-limit verdict is expired on load when the account has answered since (read-only query on the chat store).
+    lastAnswerAt: (id) => { try { return answerStore.lastAnswerAt(id); } catch { return undefined; } },
     ...(accountProbe ? { probe: accountProbe } : {}),
     ...(options.geminiProbe ? { geminiProbe: options.geminiProbe({ geminiCli, paths }) } : {}),
     ...(options.accountFetch ? { fetch: options.accountFetch } : {}),
@@ -249,6 +253,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     metrics,
     accountSignals: {
       usage: (profileId, info) => { const u = accounts.recordUsage(profileId, info); if (u) deps.broadcast('account.usage', u); },
+      answered: (profileId, at) => { const u = accounts.recordAnswered(profileId, at); if (u) deps.broadcast('account.usage', u); },
       account: (profileId, info) => { accounts.recordAccountInfo(profileId, info); },
       models: (profileId, list, source, modes) => { accounts.recordModels(profileId, list, source, modes); },
     },
