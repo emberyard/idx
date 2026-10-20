@@ -95,6 +95,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   // ticket 78: the chat's (or the draft's) account, for the calm usage warning above the composer.
   // ticket 314: a reached plan limit: sending stays allowed, the box says so quietly.
   const limitReached = useChatLimit(sessionId ?? null).reach !== null;
+  const chatModel = useIdx((s) => (sessionId ? s.sessions[sessionId]?.model : undefined) ?? null);
   const accountId = useIdx((s) => (sessionId ? s.sessions[sessionId]?.profileId : null) ?? s.draft.profileId ?? null);
   /** ticket 199: the first approval or question waiting on this chat (typing is still allowed: see SendChoice). */
   const waitingCard = useIdx((s) => (sessionId ? s.permissions[sessionId]?.[0] : undefined));
@@ -766,7 +767,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           {/* ticket 231: the width button lives in the header; with the header hidden it sits here, left of Attach. */}
           {statusHere ? <ChatWidthButton /> : null}
           {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChip sessionId={sessionId} /><RunningTray sessionId={sessionId} /><ContextMeter sessionId={sessionId} /></span> : null}
-          <PlanUsageChip profileId={accountId} compact={compact} />
+          <PlanUsageChip profileId={accountId} model={chatModel} sessionId={sessionId ?? null} compact={compact} />
           <Tooltip label="Attach files">
             <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
           </Tooltip>

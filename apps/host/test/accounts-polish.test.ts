@@ -92,7 +92,7 @@ describe('IDX-78 usage from Claude\'s own rate_limit_event (parity fixture shape
   it('reads every window of unifiedWindows (utilization 0–1 → %, resetsAt s → ms)', () => {
     const u = mergeRateLimit(undefined, 'personal', fixture.rate_limit_info, NOW)!;
     expect(u.windows).toEqual([
-      { id: 'five_hour', percent: 23, resetsAt: 1_791_844_800_000, status: 'allowed' },
+      { id: 'five_hour', percent: 23, resetsAt: 1_791_844_800_000, status: 'allowed', statusAt: NOW },
       { id: 'seven_day', percent: 25, resetsAt: 1_792_317_600_000 },
     ]);
     expect(u).toMatchObject({ accountId: 'personal', current: 'five_hour', status: 'allowed', overageStatus: 'rejected', updatedAt: NOW });
@@ -105,12 +105,15 @@ describe('IDX-78 usage from Claude\'s own rate_limit_event (parity fixture shape
     expect(next.windows.find((w) => w.id === 'seven_day')).toMatchObject({ percent: 86, status: 'allowed_warning' });
   });
 
-  it('IDX-198: a rejected report with no figure still marks that window reached, and a later report keeps it until the reset', () => {
+  it('IDX-198 / IDX-364: a rejected report with no figure marks that window; a later allowed report (the CLI could send) clears it', () => {
     const u = mergeRateLimit(undefined, 'a', { status: 'rejected', rateLimitType: 'five_hour', resetsAt: 1_791_844_800 }, NOW)!;
-    expect(u.windows).toEqual([{ id: 'five_hour', resetsAt: 1_791_844_800_000, status: 'rejected' }]);
+    expect(u.windows).toEqual([{ id: 'five_hour', resetsAt: 1_791_844_800_000, status: 'rejected', statusAt: NOW }]);
     expect(u.status).toBe('rejected');
     const later = mergeRateLimit(u, 'a', { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.3, resetsAt: 1_792_317_600 }, NOW + 1)!;
-    expect(later.windows.find((w) => w.id === 'five_hour')?.status).toBe('rejected');
+    expect(later.windows.find((w) => w.id === 'five_hour')?.status).toBeUndefined();
+    // ...but a later report that is itself a rejection of another window leaves the first one standing
+    const both = mergeRateLimit(u, 'a', { status: 'rejected', rateLimitType: 'seven_day', resetsAt: 1_792_317_600 }, NOW + 1)!;
+    expect(both.windows.map((w) => w.status)).toEqual(['rejected', 'rejected']);
   });
 
   it('a window past its reset loses its percentage; junk is ignored', () => {
@@ -338,5 +341,65 @@ describe('IDX-78 AccountService: names, auto label, usage, per-account models, C
     const sub = await profiles.create('claude-subscription', 'Work');
     expect(await accounts.login(sub.id, true)).toMatchObject({ file: '/fake/claude', args: CLAUDE_CLI.logoutArgs, assign: { CLAUDE_CONFIG_DIR: expect.stringContaining(sub.id) } });
     await expect(accounts.login('gemini', true)).rejects.toThrow(/no sign-out/);
+  });
+});
+
+/**
+ * IDX-364: real-shaped rate_limit_info fixtures (SDK 0.3.296 SDKRateLimitInfo: status, rateLimitType, utilization 0-1, resetsAt s,
+ * overageStatus, isUsingOverage, plus unifiedWindows as seen in the parity fixture). The table pins the strict rule's host half:
+ * what is remembered as a standing rejection, and what clears it.
+ */
+describe('IDX-364 rate_limit_info shapes: a rejection stands only while it is genuine', () => {
+  const T0 = 1_791_840_000_000;
+  const S = (ms: number) => Math.round(ms / 1000);
+  const H = 3_600_000;
+  const rej = (u: ReturnType<typeof mergeRateLimit>, id: string) => u?.windows.find((w) => w.id === id)?.status === 'rejected';
+  const table: Array<[string, Record<string, unknown>, { rejected?: string; covered?: boolean; percent?: number }]> = [
+    ['allowed with utilization', { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.42, resetsAt: S(T0 + 24 * H) }, { percent: 42 }],
+    ['allowed_warning at 85%', { status: 'allowed_warning', rateLimitType: 'seven_day', utilization: 0.85, resetsAt: S(T0 + 24 * H) }, { percent: 85 }],
+    ['rejected five_hour', { status: 'rejected', rateLimitType: 'five_hour', resetsAt: S(T0 + H) }, { rejected: 'five_hour' }],
+    ['rejected seven_day', { status: 'rejected', rateLimitType: 'seven_day', utilization: 1, resetsAt: S(T0 + 24 * H) }, { rejected: 'seven_day', percent: 100 }],
+    ['rejected seven_day_opus', { status: 'rejected', rateLimitType: 'seven_day_opus', resetsAt: S(T0 + 24 * H) }, { rejected: 'seven_day_opus' }],
+    ['rejected but extra usage in use', { status: 'rejected', rateLimitType: 'seven_day', resetsAt: S(T0 + 24 * H), isUsingOverage: true, overageStatus: 'allowed' }, { rejected: 'seven_day', covered: true }],
+    ['rejected but extra usage allowed', { status: 'rejected', rateLimitType: 'five_hour', resetsAt: S(T0 + H), overageStatus: 'allowed' }, { rejected: 'five_hour', covered: true }],
+    ['overage allowed', { status: 'allowed', rateLimitType: 'overage', overageStatus: 'allowed', resetsAt: S(T0 + 24 * H) }, {}],
+    ['99.6% (rounds to 100) and still allowed', { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.996, resetsAt: S(T0 + 24 * H) }, { percent: 100 }],
+    ['missing fields', { status: 'allowed' }, {}],
+    ['rejected with no rateLimitType', { status: 'rejected', resetsAt: S(T0 + H) }, { rejected: 'usage' }],
+  ];
+  it.each(table)('%s', (_name, info, want) => {
+    const u = mergeRateLimit(undefined, 'a', info, T0)!;
+    expect(u.last).toMatchObject({ status: info.status, at: T0 });
+    if (want.rejected) {
+      expect(rej(u, want.rejected)).toBe(true);
+      expect(u.windows.find((w) => w.id === want.rejected)?.covered ?? false).toBe(want.covered ?? false);
+    } else expect(u.windows.some((w) => w.status === 'rejected')).toBe(false);
+    if (want.percent !== undefined) expect(u.windows.find((w) => w.percent !== undefined)?.percent).toBe(want.percent);
+  });
+  it('keeps the raw last event (status, type, percent, reset, overage) for Diagnostics', () => {
+    const u = mergeRateLimit(undefined, 'a', { status: 'allowed_warning', rateLimitType: 'seven_day', utilization: 0.85, resetsAt: S(T0 + H), overageStatus: 'rejected', isUsingOverage: false }, T0)!;
+    expect(u.last).toEqual({ status: 'allowed_warning', type: 'seven_day', percent: 85, resetsAt: T0 + H, overageStatus: 'rejected', isUsingOverage: false, at: T0 });
+  });
+  it('THE false positive: last week\'s rejected seven_day does not survive into the next week when a new report brings the new reset time', () => {
+    const week1 = mergeRateLimit(undefined, 'a', { status: 'rejected', rateLimitType: 'seven_day', resetsAt: S(T0 + 3 * 24 * H) }, T0)!;
+    const NEXT = T0 + 4 * 24 * H; // the old window ended; the CLI reports the new one on a five_hour event
+    const week2 = mergeRateLimit(week1, 'a', { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.1, resetsAt: S(NEXT + 5 * H), unifiedWindows: { seven_day: { utilization: 0.2, resetsAt: S(NEXT + 3 * 24 * H) } } }, NEXT)!;
+    expect(rej(week2, 'seven_day')).toBe(false);
+    expect(week2.windows.find((w) => w.id === 'seven_day')).toMatchObject({ percent: 20 });
+  });
+  it('a window with a new reset time is a new window: the old verdict does not carry over even before the old reset', () => {
+    const old = mergeRateLimit(undefined, 'a', { status: 'rejected', rateLimitType: 'seven_day', resetsAt: S(T0 + 24 * H) }, T0)!;
+    const next = mergeRateLimit(old, 'a', { status: 'allowed_warning', rateLimitType: 'five_hour', utilization: 0.5, resetsAt: S(T0 + 2 * H), unifiedWindows: { seven_day: { utilization: 0.9, resetsAt: S(T0 + 48 * H) } } }, T0 + 1000)!;
+    expect(rej(next, 'seven_day')).toBe(false);
+  });
+  it('a model window (Opus) is cleared only by its own event or its reset, not by a Sonnet success', () => {
+    const o = mergeRateLimit(undefined, 'a', { status: 'rejected', rateLimitType: 'seven_day_opus', resetsAt: S(T0 + 24 * H) }, T0)!;
+    const s = mergeRateLimit(o, 'a', { status: 'allowed', rateLimitType: 'seven_day_sonnet', utilization: 0.1, resetsAt: S(T0 + 24 * H) }, T0 + 1)!;
+    expect(rej(s, 'seven_day_opus')).toBe(true);
+    const back = mergeRateLimit(s, 'a', { status: 'allowed', rateLimitType: 'seven_day_opus', utilization: 0.2, resetsAt: S(T0 + 24 * H) }, T0 + 2)!;
+    expect(rej(back, 'seven_day_opus')).toBe(false);
+  });
+  it('a legacy stored report (rejected, no statusAt) still reads back; the renderer judges it', () => {
+    expect(mergeRateLimit({ accountId: 'a', windows: [{ id: 'seven_day', status: 'rejected', resetsAt: T0 + H }], updatedAt: T0 }, 'a', { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.1 }, T0 + 1)!.windows.find((w) => w.id === 'seven_day')?.status).toBeUndefined();
   });
 });

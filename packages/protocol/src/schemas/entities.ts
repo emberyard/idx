@@ -266,6 +266,10 @@ export const UsageWindow = z.object({
   percent: z.number().min(0).max(1000).optional(),
   resetsAt: Timestamp.optional(),
   status: z.enum(['allowed', 'allowed_warning', 'rejected']).optional(),
+  /** IDX-364: when `status` is rejected, extra usage was allowed or in use at that time, so the CLI can still send. */
+  covered: z.boolean().optional(),
+  /** IDX-364: when the rejection was reported (epoch ms); a rejection with no reset time expires from here. */
+  statusAt: Timestamp.optional(),
 });
 export type UsageWindow = z.infer<typeof UsageWindow>;
 /** IDX-78: the last usage Claude reported for an account (persisted; never polled). */
@@ -277,6 +281,16 @@ export const AccountUsage = z.object({
   windows: z.array(UsageWindow),
   /** Extra usage (overage) as reported, e.g. "rejected"; absent when not reported. */
   overageStatus: z.string().max(40).optional(),
+  /** IDX-364: the newest rate-limit event exactly as received (Diagnostics explains a false positive from it). */
+  last: z.object({
+    status: z.string().max(40),
+    type: z.string().max(60).optional(),
+    percent: z.number().min(0).max(1000).optional(),
+    resetsAt: Timestamp.optional(),
+    overageStatus: z.string().max(40).optional(),
+    isUsingOverage: z.boolean().optional(),
+    at: Timestamp,
+  }).optional(),
   updatedAt: Timestamp,
 });
 export type AccountUsage = z.infer<typeof AccountUsage>;

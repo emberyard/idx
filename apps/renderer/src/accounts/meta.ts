@@ -82,6 +82,13 @@ export function topWindow(u: AccountUsage | undefined, now = Date.now()): UsageW
 
 export const usageWarns = (w: UsageWindowShape | undefined): boolean => w?.percent !== undefined && w.percent >= ACCOUNTS.usage.warnAtPercent;
 
+/** "3:30 PM" today, "Sun 3:30 PM" another day (the device's own clock style): the one reset-time format everywhere. */
+export function whenText(at: number, now = Date.now()): string {
+  const d = new Date(at);
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return new Date(now).toDateString() === d.toDateString() ? time : `${d.toLocaleDateString([], { weekday: 'short' })} ${time}`;
+}
+
 /** "in 2 h 5 min" / "Tue 14:00" — a calm reset hint. */
 export function resetText(at: number | undefined, now = Date.now()): string | undefined {
   if (at === undefined) return undefined;
@@ -90,7 +97,7 @@ export function resetText(at: number | undefined, now = Date.now()): string | un
   if (mins <= 0) return undefined;
   if (mins < perHour) return `in ${mins} min`;
   if (mins < hoursPerDay * perHour) return `in ${Math.floor(mins / perHour)} h${mins % perHour ? ` ${mins % perHour} min` : ''}`;
-  return new Date(at).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  return whenText(at, now);
 }
 
 export type UsageTone = 'ok' | 'approaching' | 'reached';
@@ -101,19 +108,33 @@ export interface UsageGlance {
   /** Every window still before its reset, in display order. */
   windows: UsageWindowShape[];
 }
-export const isReached = (w: UsageWindowShape): boolean => w.status === 'rejected' || (w.percent !== undefined && w.percent >= ACCOUNTS.usage.reachedAtPercent);
-const isApproaching = (w: UsageWindowShape): boolean => w.status === 'allowed_warning' || (w.percent !== undefined && w.percent >= ACCOUNTS.usage.warnAtPercent);
+/** ticket 364: does a window bind this chat's model? Opus / Sonnet windows only bind their own family; an unknown model is not bound by them. */
+export function windowApplies(id: string, model?: string | null): boolean {
+  const scope = ACCOUNTS.usage.modelScoped[id];
+  return scope === undefined ? true : !!model && model.toLowerCase().includes(scope);
+}
+/**
+ * ticket 364, THE rule: a window is "reached" only on a genuine `rejected` verdict from the CLI that still stands: not covered by
+ * extra usage, not information-only (the extra-usage budget), for this chat's model, before its reset (or, with no reset time,
+ * within `rejectionNoResetMs` of being reported). A percentage never makes a window "reached" (99.6% rounds to 100 and still sends).
+ */
+export function isReached(w: UsageWindowShape, now = Date.now(), model?: string | null): boolean {
+  if (w.status !== 'rejected' || w.covered || ACCOUNTS.usage.infoOnly.includes(w.id) || !windowApplies(w.id, model)) return false;
+  if (w.resetsAt !== undefined) return w.resetsAt > now;
+  return w.statusAt !== undefined && now - w.statusAt < ACCOUNTS.usage.rejectionNoResetMs;
+}
+const isApproaching = (w: UsageWindowShape): boolean => w.status === 'allowed_warning' || w.covered === true || (w.percent !== undefined && w.percent >= ACCOUNTS.usage.warnAtPercent);
 
 /**
  * ticket 198: what the composer chip and Settings say about one account's plan usage, from the last report only. A window
  * past its reset time no longer counts (its old figure is stale); nothing usable returns undefined, and the chip hides.
  */
-export function usageGlance(u: AccountUsage | undefined, now = Date.now()): UsageGlance | undefined {
+export function usageGlance(u: AccountUsage | undefined, now = Date.now(), model?: string | null): UsageGlance | undefined {
   if (!u) return undefined;
-  const windows = u.windows.filter((w) => (w.percent !== undefined || w.status === 'rejected') && (w.resetsAt === undefined || w.resetsAt > now));
+  const windows = u.windows.filter((w) => (w.percent !== undefined || w.status === 'rejected') && (w.resetsAt === undefined || w.resetsAt > now) && !ACCOUNTS.usage.infoOnly.includes(w.id));
   if (windows.length === 0) return undefined;
-  const top = [...windows].sort((a, b) => Number(isReached(b)) - Number(isReached(a)) || (b.percent ?? 0) - (a.percent ?? 0))[0]!;
-  const tone: UsageTone = windows.some(isReached) ? 'reached' : windows.some(isApproaching) ? 'approaching' : 'ok';
+  const top = [...windows].sort((a, b) => Number(isReached(b, now, model)) - Number(isReached(a, now, model)) || Number(b.covered === true) - Number(a.covered === true) || (b.percent ?? 0) - (a.percent ?? 0))[0]!;
+  const tone: UsageTone = windows.some((w) => isReached(w, now, model)) ? 'reached' : windows.filter((w) => windowApplies(w.id, model)).some(isApproaching) ? 'approaching' : 'ok';
   return { tone, top, windows };
 }
 

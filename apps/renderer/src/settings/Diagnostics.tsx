@@ -1,7 +1,7 @@
 import { FileArchive, FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ApprovalsLog } from './ApprovalSettings';
 import { type ReactNode, useState } from 'react';
-import { APPROVALS, FOLDS, GEMINI_CLI, geminiVersionStatus, LIST_CAPS, MODELS, OBSERVABILITY, PERF } from '#config';
+import { ACCOUNTS, APPROVALS, FOLDS, GEMINI_CLI, geminiVersionStatus, LIST_CAPS, MODELS, OBSERVABILITY, PERF } from '#config';
 import { groupPrefix, sumPrefix, type MetricsWeek } from '@idx/protocol/observability';
 import { preload, type MainDiagnostics } from '../host/preload';
 import type { GeminiCheck, ShellEnvStatus } from '../host/rpc';
@@ -134,15 +134,23 @@ function AccountUsage() {
   const profiles = useIdx((s) => s.profiles);
   const usage = useAccountMeta((s) => s.usage);
   const details = useAccountMeta((s) => s.details);
-  const rows = profiles.filter((p) => usage[p.id]?.windows.some((w) => w.percent !== undefined));
+  const rows = profiles.filter((p) => usage[p.id]?.windows.some((w) => w.percent !== undefined) || usage[p.id]?.last !== undefined);
   if (rows.length === 0) return <p className="text-xs text-muted-foreground">No account has reported usage yet. Claude reports it with its replies.</p>;
   return (
     <Card>
-      {rows.map((p) => (
-        <Row key={p.id} label={p.label} description={`${autoLabel(p, details[p.id])} · reported ${new Date(usage[p.id]!.updatedAt).toLocaleString()}`}>
-          <UsageMeter usage={usage[p.id]} className="w-1/2 min-w-48 shrink-0" />
-        </Row>
-      ))}
+      {rows.map((p) => {
+        const last = usage[p.id]!.last;
+        return (
+          <Row key={p.id} label={p.label}
+            description={<><span>{`${autoLabel(p, details[p.id])} · reported ${new Date(usage[p.id]!.updatedAt).toLocaleString()}`}</span>
+              <span className="block" data-testid="last-rate-event" data-account={p.id}>
+                {ACCOUNTS.copy.lastEventTitle}: {last ? ACCOUNTS.copy.lastEvent(last.status, last.type, last.percent, last.resetsAt !== undefined ? new Date(last.resetsAt).toLocaleString() : null,
+                  [last.overageStatus ? `extra usage ${last.overageStatus}` : null, last.isUsingOverage ? 'using extra usage' : null].filter(Boolean).join(', ') || null) : ACCOUNTS.copy.lastEventNone}
+              </span></>}>
+            <UsageMeter usage={usage[p.id]} className="w-1/2 min-w-48 shrink-0" />
+          </Row>
+        );
+      })}
     </Card>
   );
 }

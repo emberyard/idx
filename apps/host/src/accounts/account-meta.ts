@@ -31,18 +31,30 @@ const WINDOW_ID = /^[a-z0-9_]{1,60}$/;
 export function mergeRateLimit(prev: AccountUsage | undefined, accountId: string, info: unknown, now: number): AccountUsage | undefined {
   if (!isObj(info)) return undefined;
   const windows = new Map<string, UsageWindow>((prev?.windows ?? []).map((w) => [w.id, w]));
+  // IDX-364: a window past its reset starts over BEFORE the new report merges in. (Merging first let the new reset time hide that the
+  // old window had ended, so last week's `rejected` survived into the next week: the false "Weekly limit reached".)
+  for (const [id, w] of windows) if (w.resetsAt !== undefined && w.resetsAt <= now) windows.set(id, { id });
   const put = (id: string, w: Omit<UsageWindow, 'id'>): void => {
     if (!WINDOW_ID.test(id)) return;
-    const before = windows.get(id) ?? { id };
+    let before = windows.get(id) ?? { id };
+    // A different reset time is a new window instance: the old verdict and figure do not carry over.
+    if (w.resetsAt !== undefined && before.resetsAt !== undefined && w.resetsAt !== before.resetsAt) before = { id };
     windows.set(id, {
       id,
       ...(w.percent !== undefined ? { percent: w.percent } : before.percent !== undefined ? { percent: before.percent } : {}),
       ...(w.resetsAt !== undefined ? { resetsAt: w.resetsAt } : before.resetsAt !== undefined ? { resetsAt: before.resetsAt } : {}),
       ...(w.status !== undefined ? { status: w.status } : before.status !== undefined ? { status: before.status } : {}),
+      ...(w.status !== undefined ? (w.covered ? { covered: true } : {}) : before.covered ? { covered: true } : {}),
+      ...(w.status !== undefined ? (w.statusAt !== undefined ? { statusAt: w.statusAt } : {}) : before.statusAt !== undefined ? { statusAt: before.statusAt } : {}),
     });
   };
-  const current = typeof info.rateLimitType === 'string' && WINDOW_ID.test(info.rateLimitType) ? info.rateLimitType : undefined;
+  const typed = typeof info.rateLimitType === 'string' && WINDOW_ID.test(info.rateLimitType) ? info.rateLimitType : undefined;
   const st = status(info.status);
+  // IDX-364: a rejection with no named window is still a rejection, but it belongs to no plan window we can name.
+  const current = typed ?? (st === 'rejected' ? 'usage' : undefined);
+  const generalWindow = (id: string): boolean => !(id in ACCOUNTS.usage.modelScoped) && !ACCOUNTS.usage.infoOnly.includes(id);
+  const using = info.isUsingOverage === true || info.overageInUse === true;
+  const overageOk = info.overageStatus === 'allowed' || info.overageStatus === 'allowed_warning';
   if (isObj(info.unifiedWindows)) {
     for (const [id, w] of Object.entries(info.unifiedWindows)) {
       if (!isObj(w)) continue;
@@ -51,13 +63,26 @@ export function mergeRateLimit(prev: AccountUsage | undefined, accountId: string
       put(id, { ...(percent !== undefined ? { percent } : {}), ...(resetsAt !== undefined ? { resetsAt } : {}) });
     }
   }
+  const percent = pct(info.utilization);
+  const resetsAt = ms(info.resetsAt);
+  const typedWindow = typed && isObj(info.unifiedWindows) && isObj(info.unifiedWindows[typed]) ? info.unifiedWindows[typed] : undefined;
+  const lastPercent = percent ?? pct(typedWindow?.utilization);
   if (current !== undefined) {
-    const percent = pct(info.utilization);
-    const resetsAt = ms(info.resetsAt);
-    put(current, { ...(percent !== undefined ? { percent } : {}), ...(resetsAt !== undefined ? { resetsAt } : {}), ...(st ? { status: st } : {}) });
+    put(current, {
+      ...(percent !== undefined ? { percent } : {}), ...(resetsAt !== undefined ? { resetsAt } : {}),
+      ...(st ? { status: st } : {}), ...(st === 'rejected' && (using || overageOk) ? { covered: true } : {}), ...(st ? { statusAt: now } : {}),
+    });
+  }
+  // A newer verdict that is not a rejection means the CLI could send: it clears earlier rejections of every general window
+  // (Opus / Sonnet windows only bind their own model, so only an event about them clears them).
+  if (st !== undefined && st !== 'rejected') {
+    for (const [id, w] of windows) if (w.status === 'rejected' && generalWindow(id) && id !== current) {
+      const { status: _s, covered: _c, statusAt: _a, ...rest } = w;
+      windows.set(id, rest);
+    }
   }
   if (windows.size === 0 && st === undefined) return undefined;
-  // Windows whose reset time has passed start over: their old percentage no longer applies.
+  // A report that itself names a reset already in the past describes a window that has ended.
   for (const [id, w] of windows) if (w.resetsAt !== undefined && w.resetsAt <= now) windows.set(id, { id, resetsAt: w.resetsAt });
   const overage = typeof info.overageStatus === 'string' && info.overageStatus.length <= ACCOUNTS.usage.overageStatusMax ? info.overageStatus : prev?.overageStatus;
   const order = ACCOUNTS.usage.windows.map((w) => w.id);
@@ -68,13 +93,21 @@ export function mergeRateLimit(prev: AccountUsage | undefined, accountId: string
     ...(st ? { status: st } : prev?.status ? { status: prev.status } : {}),
     windows: [...windows.values()].sort((a, b) => rank(a.id) - rank(b.id) || a.id.localeCompare(b.id)),
     ...(overage ? { overageStatus: overage } : {}),
+    ...(st ? { last: {
+      status: st, ...(typed ? { type: typed } : {}),
+      ...(lastPercent !== undefined ? { percent: lastPercent } : {}),
+      ...(resetsAt !== undefined ? { resetsAt } : {}),
+      ...(typeof info.overageStatus === 'string' && info.overageStatus.length <= ACCOUNTS.usage.overageStatusMax ? { overageStatus: info.overageStatus } : {}),
+      ...(typeof info.isUsingOverage === 'boolean' ? { isUsingOverage: info.isUsingOverage } : {}),
+      at: now,
+    } } : prev?.last ? { last: prev.last } : {}),
     updatedAt: now,
   };
 }
 
 /** The display form of usage at read time: a window past its reset shows no percentage. */
 export function freshUsage(u: AccountUsage, now: number): AccountUsage {
-  return { ...u, windows: u.windows.map((w) => (w.resetsAt !== undefined && w.resetsAt <= now ? { id: w.id, resetsAt: w.resetsAt } : w)) };
+  return { ...u, windows: u.windows.map((w) => (w.resetsAt !== undefined && w.resetsAt <= now ? { id: w.id } : w)) };
 }
 
 /**

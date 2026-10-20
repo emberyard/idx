@@ -39,7 +39,7 @@ describe('ticket 198: the plan usage chip in the composer', () => {
     useAccountMeta.setState({ usage: { personal: usage(88, 20) } });
     renderWithIdx(<PlanUsageChip profileId="personal" />, { state: { profiles } });
     expect(screen.getByTestId('plan-usage')).toHaveAttribute('data-tone', 'approaching');
-    expect(screen.getByTestId('plan-usage')).toHaveAccessibleName(/Getting close to your 5-hour limit/);
+    expect(screen.getByTestId('plan-usage')).toHaveAccessibleName(/88% of the 5-hour limit · resets/);
     act(() => useAccountMeta.setState({ usage: { personal: usage(0, 20, { windows: [{ id: 'five_hour', status: 'rejected', resetsAt: FUTURE }] }) } }));
     expect(screen.getByTestId('plan-usage')).toHaveAttribute('data-tone', 'reached');
     expect(screen.getByTestId('plan-usage')).toHaveTextContent('5-hour limit reached');

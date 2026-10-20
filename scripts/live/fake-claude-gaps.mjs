@@ -118,8 +118,21 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     send({ type: 'rate_limit_event', rate_limit_info: { status: reached ? 'rejected' : 'allowed_warning', rateLimitType: 'five_hour', utilization: five, resetsAt,
       unifiedWindows: { five_hour: { utilization: five, resetsAt }, seven_day: { utilization: 0.4, resetsAt: resetsAt + 4 * 86400 } } }, uuid: randomUUID(), session_id: sessionId });
   }
+  // ticket 364: `!rl {json}` sends that rate_limit_info exactly (a `resetsAt` under 1e8 is seconds from now; "-n" = in the past). A
+  // rejected one ends the turn the way the CLI does: with its own limit message, not a normal answer.
+  const rl = /^!rl\s+(\{.*\})/s.exec(prompt)?.[1];
+  let limitReply = null;
+  if (rl) {
+    const info = JSON.parse(rl);
+    const now = Math.floor(Date.now() / 1000);
+    const fix = (o) => { for (const k of Object.keys(o)) { if (k === 'resetsAt' && Math.abs(o[k]) < 1e8) o[k] = now + o[k]; else if (o[k] && typeof o[k] === 'object') fix(o[k]); } };
+    fix(info);
+    send({ type: 'rate_limit_event', rate_limit_info: info, uuid: randomUUID(), session_id: sessionId });
+    if (info.status === 'rejected') limitReply = "You've hit your limit · resets 3pm";
+  }
+  if (prompt.startsWith('!usage:reached')) limitReply = "You've hit your limit · resets 3pm";
   const finish = (replyText) => {
-    const reply = replyText;
+    const reply = limitReply ?? replyText;
     const msgId = `msg_${randomUUID()}`;
     writeTurn(uuid, prompt, msgId, reply);
     send({ type: 'assistant', message: { id: msgId, type: 'message', role: 'assistant', model: MODEL, content: [{ type: 'text', text: reply }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });

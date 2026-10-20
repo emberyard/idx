@@ -39,6 +39,7 @@
     "live:termmem": "node --no-warnings scripts/live/terminal-mem-measure.mjs",
     "live:termperf": "node --no-warnings scripts/live/terminal-perf-measure.mjs",
     "live:termfind": "node --no-warnings scripts/live/terminal-find-check.mjs",
+    "live:limits": "node --no-warnings scripts/live/limits-check.mjs",
     "live:gaps": "node --no-warnings scripts/live/gaps-check.mjs",
     "live:titles": "node scripts/live/chat-titles-test.mjs",
     "live:permissions": "node scripts/live/permissions-test.mjs",
