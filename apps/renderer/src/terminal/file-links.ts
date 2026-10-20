@@ -67,7 +67,8 @@ export function fileLinkProvider(term: Terminal, d: FileLinkDeps): ILinkProvider
             range: range(h),
             text: text.slice(h.start, h.end),
             decorations: { pointerCursor: true, underline: true },
-            activate: (e) => d.open(ctx, abs, h.line, h.col, e?.metaKey === true),
+            // ticket 365: only the primary button opens (a right-click is for the menu and used to open the file as well).
+            activate: (e) => { if (e && e.button !== 0) return; d.open(ctx, abs, h.line, h.col, e?.metaKey === true) },
             hover: () => d.hover?.({ abs, ctx, line: h.line, col: h.col }),
             leave: () => d.hover?.(null),
           })
