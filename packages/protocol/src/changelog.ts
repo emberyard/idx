@@ -24,13 +24,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
-    // Unreleased: the next version. The release step sets the date.
+    // Date: the day this version ships; the release step sets it.
     version: '0.1.32', date: '2026-10-21',
     headlines: ['A question or approval on a stopped chat can now be answered: one click resumes the chat and sends your answer.', 'An old "Weekly limit reached" no longer lingers on the new-chat box.'],
     fixed: [
       'The red "Weekly limit reached" no longer stays on the new-chat box after your account has answered again. Settings > Diagnostics and the chip tooltip say why a limit is shown.',
       'Answering a question or approval in a chat that is not running no longer fails with "Session is not running". The card says "Session stopped", keeps your answer, and "Resume and send answer" restarts the chat and sends it as your next message with the question quoted.',
       'Needs you shows a stopped chat\'s waiting request as "Stopped · question waiting", and its count now matches "waiting" under Quick chats.',
+      'Esc now closes the right-click menu in a terminal.',
     ],
   },
   {
