@@ -318,7 +318,7 @@ try {
     await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
     await mouseClick(`[data-detail-chip="diff:f-w${i}"]`);
     await until('diff view', () => M.eval(`!!document.querySelector('[data-testid=diff-view]')`));
-    await M.eval(`[...document.querySelectorAll('[data-testid=diff-view] button')].find((b) => /^Preview/.test(b.innerText))?.click()`);
+    await M.eval(`[...document.querySelectorAll('[data-testid=diff-view] button')].find((b) => /^Open$/.test(b.innerText.trim()))?.click()`);
     await until('file view', () => M.eval(`!!document.querySelector('[data-testid=file-view]')`));
     await sleep(500);
   };
@@ -352,13 +352,13 @@ try {
   await until('tool image view', () => M.eval(`!!document.querySelector('[data-testid=file-view][data-kind=image]')`));
   const thv = await M.eval(`({ w: document.querySelector('[data-testid=image-stage] img')?.naturalWidth, zoom: !!document.querySelector('button[aria-label="Zoom in"]'), focus: document.activeElement?.closest?.('[data-tool-images]') !== null })`);
   check('12 a Read of a PNG shows its picture under the step (from the saved file, after a relaunch), no "[image]" text; a click opens it at full size and focus stays', th.found && th.w === 1 && !th.text && thv.w === 1 && thv.zoom && thv.focus, { th, thv });
-  // a picture Claude sent: Preview next to its thumbnail; the app's file scheme really serves it
+  // a picture Claude sent: the thumbnail is the one control (IDX-365); the app's file scheme really serves it
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
-  await mouseClick(`[data-sent-files] [data-detail-chip^="file:"]`);
+  await mouseClick(`[data-sent-image]`);
   await until('image stage', () => M.eval(`!!document.querySelector('[data-testid=image-stage] img')`));
   await sleep(500);
   const png = await M.eval(`(() => { const i = document.querySelector('[data-testid=image-stage] img'); return { w: i?.naturalWidth, complete: i?.complete }; })()`);
-  check('9 a sent picture opens from its Preview button and loads through the file scheme', png.complete && png.w === 1, png);
+  check('9 a sent picture opens from its thumbnail and loads through the file scheme', png.complete && png.w === 1, png);
   await shotThread('details-6-file-2560x1440@2x.png').catch(() => {});
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(300);
   await setBounds(1000, 700); await sleep(400);

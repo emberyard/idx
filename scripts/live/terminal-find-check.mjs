@@ -156,8 +156,13 @@ try {
   await mouse('mouseReleased', hello2, { button: 'right', clickCount: 1 });
   await sleep(500);
   const items = await W.eval(`[...document.querySelectorAll('[role=menuitem]')].map((m) => m.textContent.trim())`);
-  check('right-click on a path offers Open in panel, Open in editor, Copy path, Reveal in Finder', ['Open in panel', 'Copy path', 'Reveal in Finder'].every((l) => items.some((i) => i.startsWith(l))) && items.some((i) => i.startsWith('Open in ')), items);
-  await key(W, 'Escape', 'Escape', 27);
+  // IDX-365: the shared file menu (one opener everywhere): Open in IDX (click), Open in System default (⌘-click), Reveal in Finder, Copy path, Copy path:line.
+  check('right-click on a path offers the shared file menu: Open in IDX, Open in System default, Reveal in Finder, Copy path', ['Open in IDX', 'Open in System default', 'Reveal in Finder', 'Copy path'].every((l) => items.some((i) => i.startsWith(l))), items);
+  // The menu closes on a click outside it (Esc with focus in the terminal goes to the terminal, the same as in v0.1.30).
+  await mouse('mousePressed', { x: 3, y: 3 }, { button: 'left', clickCount: 1 });
+  await mouse('mouseReleased', { x: 3, y: 3 }, { button: 'left', clickCount: 1 });
+  await sleep(300);
+  check('a click outside closes the file menu', (await W.eval(`document.querySelectorAll('[role=menuitem]').length`)) === 0, await W.eval(`document.querySelectorAll('[role=menuitem]').length`));
   // SCROLL TO BOTTOM (IDX-319): a terminal that keeps printing; scrolled up the button shows "New output"; a click brings the newest line back.
   await addTab('scroll-1', '--find --tick');
   await screenHas('scroll-1', 'tick 2');
