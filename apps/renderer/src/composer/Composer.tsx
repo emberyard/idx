@@ -760,8 +760,9 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
         {/* Room runs out in this order: profile label, model label, the queue hint, mode label (see toolbarFit.ts). */}
         <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
           <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><ModelPicker compact={compact} /><EffortPicker compact={compact} /><ModePicker /><ProfilePicker compact={compact} /></div>
-          {shell ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : midTurn && hintFits ? <span data-send-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{hint}</span> : null}
-          {midTurn ? <span data-hint-probe data-text={hint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
+          {/* ticket 368: the shell hint obeys the same measured rule as the queue hint: it shows only while the toolbar can hold it beside the chips and buttons. */}
+          {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : !shell && midTurn && hintFits ? <span data-send-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{hint}</span> : null}
+          {shell || midTurn ? <span data-hint-probe data-text={shell ? SHELL_MODE.copy.toolbarHint : hint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
           <div data-actions className="ml-auto flex shrink-0 items-center gap-1">
           {/* ticket 62: with the chat header hidden (Settings), the Running tray and context meter live here instead. */}
           {/* ticket 231: the width button lives in the header; with the header hidden it sits here, left of Attach. */}
