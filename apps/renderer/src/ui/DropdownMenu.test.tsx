@@ -30,6 +30,20 @@ it('opens a keyboard-navigable menu and selects an item', async () => {
   expect(trigger).toHaveFocus();
 });
 
+// ticket 373: focus left outside the menu (terminal right-click menu): Esc still closes it.
+it('Esc closes a menu while focus is outside it', async () => {
+  const user = userEvent.setup();
+  const closed = vi.fn();
+  function Wrap() {
+    const ref = useRef<HTMLSpanElement>(null);
+    return <><textarea aria-label="term" /><span ref={ref} /><DropdownMenu label="Ctx" entries={[{ kind: 'item', id: 'a', label: 'A', onSelect: vi.fn() }]} anchorRef={ref} open onOpenChange={closed} /></>;
+  }
+  render(<Wrap />);
+  screen.getByLabelText('term').focus();
+  await user.keyboard('{Escape}');
+  expect(closed).toHaveBeenCalledWith(false);
+});
+
 // ticket 76: paging, type-ahead, labels skipped, active row scrolled into view, checked row active on open.
 const many = (n: number, onSelect = vi.fn()): MenuEntry[] => [
   { kind: 'label', id: 'head', label: 'Section' },
