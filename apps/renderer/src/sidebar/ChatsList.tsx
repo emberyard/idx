@@ -43,7 +43,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const secondary = chatSecondary({ title, session: row.session, lastAt: row.lastAt }, now, duplicate);
   const g = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? glyphFor('working') : glyphFor(row.session?.status ?? 'idle');
   // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
-  const limitTip = useLimitTip(row.session?.profileId);
+  const limitTip = useLimitTip(row.session?.profileId, row.session?.model);
   const openWindow = () => void actions.openProjectWindow(row.project.id);
   if (renaming) {
     return (

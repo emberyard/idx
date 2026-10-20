@@ -3687,8 +3687,17 @@ export const ACCOUNTS = {
     warnAtPercent: 80,
     /** IDX-82: from here the meter turns red (nearly out), so 81% and 96% no longer share one amber. */
     criticalAtPercent: 95,
-    /** IDX-198: from here a window counts as reached even when no `rejected` status arrived yet. */
-    reachedAtPercent: 100,
+    /**
+     * IDX-364: "reached" is NEVER inferred from a percentage (99.6% rounds to 100 and the CLI still sends). Only a genuine
+     * `rejected` verdict counts, for the window it names, and only while all of these hold: its reset has not passed, a newer
+     * non-rejected event has not arrived, extra usage does not cover it, and (for Opus / Sonnet windows) the chat's model matches.
+     */
+    /** A rejection that carried no reset time expires after this (the CLI re-reports on the next send). */
+    rejectionNoResetMs: 30 * 60 * 1000,
+    /** Windows that only bind one model family: window id -> a lowercase substring of the model id/name. */
+    modelScoped: { seven_day_opus: 'opus', seven_day_sonnet: 'sonnet' } as Readonly<Record<string, string>>,
+    /** Window ids that are information only and never block by themselves (extra usage budget). */
+    infoOnly: ['overage'] as readonly string[],
     /** Percent is clamped here (a bad report must not draw a huge bar or overflow the schema). */
     percentMax: 1000,
     percent: 100,
@@ -3724,6 +3733,16 @@ export const ACCOUNTS = {
     usageReached: (window: string) => `You have reached your ${window.toLowerCase()} limit.`,
     usageReachedNoReset: 'Work resumes when the limit resets.',
     usageHealthy: (window: string, percent: number) => `${window} ${percent}% used`,
+    /** IDX-364: the calm hint for a warning: "85% of this week's limit used · resets Sun 3:30 PM". */
+    usageWarnHint: (percent: number | undefined, window: string, resets: string | null) => `${percent !== undefined ? `${percent}% of ` : 'Close to '}${window}${resets ? ` · resets ${resets}` : ''}`,
+    usageHintName: { five_hour: 'the 5-hour limit', seven_day: "this week's limit", seven_day_opus: "this week's Opus limit", seven_day_sonnet: "this week's Sonnet limit", seven_day_overage_included: "this week's limit" } as Readonly<Record<string, string>>,
+    usageHintFallback: 'your usage limit',
+    usageCovered: 'Over the plan limit; extra usage is covering it, so you can keep going.',
+    /** IDX-364 Diagnostics: the last rate-limit event received for an account, raw. */
+    lastEvent: (status: string, type: string | undefined, percent: number | undefined, resets: string | null, extra: string | null) =>
+      `${status}${type ? ` · ${type}` : ''}${percent !== undefined ? ` · ${percent}%` : ''}${resets ? ` · resets ${resets}` : ' · no reset time'}${extra ? ` · ${extra}` : ''}`,
+    lastEventNone: 'No rate-limit event received yet',
+    lastEventTitle: 'Last rate-limit event',
     noUsageYet: 'Usage shows after the first reply on this account.',
     meteredTitle: (name: string) => `Use ${name} in this project?`,
     meteredBody: `This account is billed per token. ${PRODUCT_NAME} never picks it on its own or falls back to it; it is used only for chats you start with it.`,

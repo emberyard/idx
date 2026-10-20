@@ -363,7 +363,9 @@ export class ActivityMapper {
     const window = str(info.rateLimitType) ?? 'usage';
     // resetsAt is epoch seconds on the wire.
     const resetsAt = typeof info.resetsAt === 'number' && info.resetsAt > 0 ? Math.round(info.resetsAt * 1000) : undefined;
-    const key = `${status}:${resetsAt ?? ''}`;
+    // ticket 364: a rejection that extra usage covers (isUsingOverage / overage allowed) does not stop work: it reads as a warning.
+    const covered = status === 'rejected' && (info.isUsingOverage === true || info.overageInUse === true || info.overageStatus === 'allowed' || info.overageStatus === 'allowed_warning');
+    const key = `${status}${covered ? '+covered' : ''}:${resetsAt ?? ''}`;
     const prev = this.#limits.get(window);
     this.#limits.set(window, key);
     if (prev === key || (prev === undefined && status === 'allowed')) return [];
@@ -373,12 +375,13 @@ export class ActivityMapper {
     const win = isObj(windows[window]) ? windows[window] : {};
     const util = typeof win.utilization === 'number' ? win.utilization : info.utilization;
     const utilization = typeof util === 'number' ? Math.round(util * 100) : undefined;
-    const title = status === 'rejected' ? `Usage limit reached · ${label}`
+    const title = covered ? `Over your ${label} · extra usage is covering it`
+      : status === 'rejected' ? `Usage limit reached · ${label}`
       : status === 'allowed_warning' ? `Approaching your ${label}${utilization !== undefined ? ` · ${utilization}% used` : ''}`
         : `Usage available again · ${label}`;
     return [{ kind: 'notice', id: `limit:${str(m.uuid) ?? this.#now()}`, part: {
-      type: 'notice', kind: 'limit', title, limitStatus: status,
-      tone: status === 'rejected' ? 'error' : status === 'allowed_warning' ? 'warning' : 'info',
+      type: 'notice', kind: 'limit', title, limitStatus: covered ? 'allowed_warning' : status,
+      tone: covered ? 'warning' : status === 'rejected' ? 'error' : status === 'allowed_warning' ? 'warning' : 'info',
       ...(resetsAt !== undefined ? { resetsAt } : {}),
     } }];
   }

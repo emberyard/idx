@@ -1,0 +1,136 @@
+#!/usr/bin/env node
+// Plan-limit truth live check (ticket 364): live, hidden, scratch. Run after `pnpm build`:  pnpm live:limits
+// Fake `claude` (fake-claude-gaps.mjs `!rl {json}`) sends real-shaped rate_limit_info; the strip, the message-box hint, the composer chip,
+// Settings ▸ Diagnostics and the account scope must agree: "limit reached" only on a standing genuine rejection.
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-limits-scratch-')));
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9561 + PORT_OFFSET, inspector: 9562 + PORT_OFFSET };
+const { list, check } = results();
+const BIN = join(DIR, 'bin');
+mkdirSync(BIN, { recursive: true });
+mkdirSync(join(DIR, 'home'), { recursive: true });
+writeFileSync(join(BIN, 'claude'), `#!${process.execPath}\n${readFileSync(join(ROOT, 'scripts/live/fake-claude-gaps.mjs'), 'utf8').replace(/^#!.*\n/, '')}`);
+chmodSync(join(BIN, 'claude'), 0o755);
+const ENV = { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_CLAUDE_LOG: join(DIR, 'fake-claude.jsonl'), FAKE_CLI_MB: '20', PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` };
+
+// ticket 364: seed what an older IDX left in account-meta.json: last week's rejected weekly window whose reset is in the past
+// (and a five-hour one that is fine). It must not show as a limit on launch.
+mkdirSync(join(DIR, 'data', 'accounts'), { recursive: true });
+const NOWS = Date.now();
+writeFileSync(join(DIR, 'data', 'accounts', 'account-meta.json'), JSON.stringify({ personal: { usage: { accountId: 'personal', current: 'seven_day', status: 'rejected',
+  windows: [{ id: 'five_hour', percent: 3, status: 'allowed', resetsAt: NOWS + 3 * 3600_000 }, { id: 'seven_day', percent: 100, status: 'rejected', resetsAt: NOWS - 2 * 86400_000 }], updatedAt: NOWS - 5 * 86400_000 } } }));
+
+let run;
+let host;
+try {
+  run = await launch(DIR, PORTS, ENV);
+  host = await hostRpc(DIR);
+  await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  const M = await rendererFor(PORTS, first.id);
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
+  const path = join(DIR, 'projects', 'p');
+  mkdirSync(path, { recursive: true });
+  const project = await host.call('project.create', { path });
+  const chat = (profileId = 'personal') => host.call('session.create', { projectId: project.id, kind: 'claude', profileId, permissionMode: 'ask' });
+  const send = (s, text) => host.call('session.send', { id: s.id, input: { text } });
+  const status = async (s) => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === s.id)?.status;
+  const calm = (s) => until('chat calm', async () => ['idle', 'done'].includes(await status(s)), 30000);
+  const openChat = async (id) => {
+    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
+    await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
+    await M.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
+    await sleep(900);
+  };
+  const pressKey = (key, code, vk) => M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: vk }).then(() => M.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk }));
+  const q = (sel) => M.eval(`document.querySelector(${JSON.stringify(sel)})?.innerText.replace(/\\s+/g, ' ') ?? null`);
+
+  /** Each section stands alone (own chat, back at the chat list first) and a failure in one never hides the next. */
+  const clog = () => readFileSync(join(DIR, 'fake-claude.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const leaveSettings = async () => {
+    if (await M.eval(`!!document.querySelector('[data-chat-row]')`)) return;
+    await M.eval(`[...document.querySelectorAll('button')].find((b) => /Back to chats/.test(b.innerText))?.click()`);
+    await sleep(600);
+  };
+  const section = async (name, fn) => {
+    try { await leaveSettings(); await fn(); } catch (e) { check(`${name}: section ran to the end`, false, String(e.stack ?? e).slice(0, 500)); }
+  };
+  const strip = () => q('[data-testid=limit-banner]');
+  const chip = () => M.eval(`(() => { const c = document.querySelector('[data-testid=plan-usage]'); return c ? { tone: c.dataset.tone, text: c.innerText.trim(), name: c.getAttribute('aria-label') } : null; })()`);
+  const placeholder = () => M.eval(`document.querySelector('form[aria-label=Composer] textarea')?.placeholder ?? ''`);
+  const ev = async (s, info) => { await send(s, `!rl ${JSON.stringify(info)}`); await calm(s); await sleep(700); };
+  const stripGone = async () => (await strip()) === null;
+  const diag = () => host.call('account.usage', {});
+
+  await section('364 launch', async () => {
+    const a = await chat();
+    await openChat(a.id);
+    check('364: a stale rejected weekly window (reset two days ago, persisted by an older build) shows no strip on launch', await stripGone(), await strip());
+    check('364: ...and no red chip, and the message box has no limit hint', (await chip())?.tone !== 'reached' && !/Limit reached/.test(await placeholder()), await chip());
+    const u = (await diag())[0];
+    check('364: the host drops the ended window\'s verdict when it hands usage out', !u || !u.windows.some((w) => w.status === 'rejected'), u);
+  });
+
+  await section('364 table', async () => {
+    const a = await chat();
+    await openChat(a.id);
+    await ev(a, { status: 'allowed_warning', rateLimitType: 'seven_day', utilization: 0.85, resetsAt: 2 * 86400 });
+    const c1 = await chip();
+    check('364: a warning is the calm chip, not a limit', c1?.tone === 'approaching' && (await stripGone()) && !/Limit reached/.test(await placeholder()), c1);
+    check('364: ...with the hint "85% of this week\'s limit · resets <time>"', /^85% of this week's limit · resets .+/.test(c1?.name?.replace(/^Plan usage: /, '') ?? ''), c1?.name);
+    await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.996, resetsAt: 2 * 86400 });
+    check('364: 99.6% (shown 100%) with status allowed is NOT reached', (await stripGone()) && (await chip())?.tone !== 'reached', await chip());
+    await ev(a, { status: 'rejected', rateLimitType: 'seven_day_opus', resetsAt: 2 * 86400 });
+    check('364: an Opus-only rejection does not block a chat on another model', (await stripGone()) && (await chip())?.tone !== 'reached', await chip());
+    await ev(a, { status: 'rejected', rateLimitType: 'overage', overageStatus: 'rejected', resetsAt: 2 * 86400 });
+    check('364: a rejected extra-usage budget alone is not a limit', (await stripGone()) && (await chip())?.tone !== 'reached', await chip());
+    await ev(a, { status: 'rejected', rateLimitType: 'seven_day', isUsingOverage: true, overageStatus: 'allowed', resetsAt: 2 * 86400 });
+    check('364: a rejection that extra usage covers is not a limit (and says so)', (await stripGone()) && /extra usage is covering/.test((await chip())?.name ?? ''), await chip());
+    // a genuine rejection
+    await ev(a, { status: 'rejected', rateLimitType: 'seven_day', utilization: 1, resetsAt: 2 * 86400 });
+    const s1 = await until('strip', strip, 6000).catch(() => null);
+    check('364: a genuine weekly rejection shows the strip, the hint and the red chip together', /^Weekly limit reached on .+ · resets .+/.test(s1 ?? '') && /Limit reached\. You can still send/.test(await placeholder()) && (await chip())?.tone === 'reached', [s1, await chip()]);
+    const last = (await diag())[0]?.last;
+    check('364: Diagnostics has the raw last event for the account', last?.status === 'rejected' && last?.type === 'seven_day' && last?.percent === 100 && last?.resetsAt > Date.now(), last);
+    // sending stays possible and a newer allowed event clears the strip at once
+    await ev(a, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.1, resetsAt: 3600 });
+    check('364: a newer allowed event clears the strip, the hint and the chip colour immediately', (await stripGone()) && !/Limit reached/.test(await placeholder()) && (await chip())?.tone !== 'reached', [await strip(), await chip()]);
+    // Diagnostics row
+    await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
+    await sleep(500);
+    await until('Diagnostics page', async () => { await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Diagnostics/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`); return M.eval(`!!document.querySelector('[data-testid=last-rate-event]')`); }, 10000);
+    const d = await q('[data-testid=last-rate-event]');
+    check('364: Settings ▸ Diagnostics says the last rate-limit event in one line', /^Last rate-limit event: allowed · five_hour · 10% · resets /.test(d ?? ''), d);
+  });
+
+  await section('364 account + reset', async () => {
+    const b = await chat();
+    const w = await host.call('account.create', { kind: 'claude-subscription', label: 'Work', config: {} });
+    const c = await chat(w.id);
+    await openChat(b.id);
+    await ev(b, { status: 'rejected', rateLimitType: 'five_hour', resetsAt: 4 });
+    check('364: a rejection shows on the account that reported it', /^Session limit reached on /.test((await until('strip', strip, 6000).catch(() => null)) ?? ''), await strip());
+    await openChat(c.id);
+    check('364: ...and not in a chat on another account', await stripGone() && (await chip()) === null, [await strip(), await chip()]);
+    await openChat(b.id);
+    const gone = await until('cleared by the reset passing', stripGone, 50000, 1000).catch(() => false);
+    check('364: the strip clears itself when the reset time passes (no event needed)', !!gone, await strip());
+  });
+
+
+} catch (e) {
+  check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));
+} finally {
+  host?.close();
+  await run?.close().catch(() => undefined);
+  const stray = killLeftovers(DIR);
+  check('no process left behind', stray.length === 0, stray.map((r) => r.command.slice(0, 120)));
+  const failed = list.filter((r) => !r.ok);
+  log(failed.length === 0 ? `ALL ${list.length} CHECKS PASSED` : `${failed.length} of ${list.length} FAILED`);
+  process.exit(failed.length === 0 ? 0 : 1);
+}

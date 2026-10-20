@@ -91,7 +91,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect, reord
   // ticket 232: a started chat whose CLI is not running reads as stopped (a quiet outline, not a filled dot).
   const live = useIdx((s) => s.live[session.id] === true);
   // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
-  const limitTip = useLimitTip(session.profileId);
+  const limitTip = useLimitTip(session.profileId, session.model);
   const stopped = !live && session.providerSessionId !== undefined && session.kind !== 'shell' && !session.handoff && (g.kind === 'idle' || g.kind === 'done');
   // ticket 217: a wide window (the sidebar is wider too) gives each chat a second line: what it is doing, or how it ended.
   const wide = useMediaQuery(`(min-width: ${LAYOUT.wide.minWidth}px)`);

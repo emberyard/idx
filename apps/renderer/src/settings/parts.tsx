@@ -5,7 +5,7 @@ import { cn } from '../lib/cn';
 export const StackContext = createContext(false);
 
 /** Two columns (label · control) on a roomy page; one column (control under its label) on a narrow one. */
-export function Row({ label, description, compact = false, children }: { label: string; description?: string | undefined; compact?: boolean; children: ReactNode }) {
+export function Row({ label, description, compact = false, children }: { label: string; description?: ReactNode | undefined; compact?: boolean; children: ReactNode }) {
   const stack = useContext(StackContext);
   return (
     <div data-row-layout={stack ? 'stack' : 'split'}

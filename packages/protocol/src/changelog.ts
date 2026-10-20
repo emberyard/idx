@@ -24,6 +24,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // Next release: the date is set when it ships.
+    version: '0.1.31', date: '2026-10-20',
+    headlines: ['"Weekly limit reached" no longer shows when your account still works.'],
+    fixed: [
+      '"Weekly limit reached" (and the red limit chip) showed up when your account was fine. It now shows only when Claude actually refuses a message, clears the moment a newer report says you are fine, a real answer arrives, or the reset time passes, and only for the account and model it is about.',
+      'Getting close to a limit is a calm note on the usage chip ("85% of this week\'s limit · resets Sun 3:30 PM"), never a stop.',
+      'Settings > Diagnostics shows the last limit report Claude sent for each account, so any doubt can be settled at a glance.',
+    ],
+  },
+  {
     // Date: the day this version ships; the release step sets it.
     version: '0.1.30', date: '2026-10-19',
     headlines: ['Type ! first in the message box to run a command on this Mac, like in the Claude Code CLI.'],
