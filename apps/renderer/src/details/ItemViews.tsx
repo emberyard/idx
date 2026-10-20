@@ -1,4 +1,4 @@
-import { DETAILS, CHECKLIST } from '#config';
+import { DETAILS, CHECKLIST, FILE_OPEN } from '#config';
 import { Code, Copy, Download, Eye } from 'lucide-react';
 import { type ReactNode, useContext, useMemo } from 'react';
 import { ChecklistItemRow } from '../chat/ChatStatus';
@@ -85,7 +85,7 @@ export function DiffItemView({ call, chat }: { call: ToolCall; chat?: string | u
       <div className="flex flex-wrap items-center gap-1.5">
         {path ? <Button size="xs" variant="ghost-muted" onClick={() => editor.open(path)}><Code />{DETAILS.copy.diff.openEditor}</Button> : null}
         {path ? <Button size="xs" variant="ghost-muted" onClick={() => void copyText(path, 'the path')}><Copy />{DETAILS.copy.diff.copyPath}</Button> : null}
-        {path && chat ? <OpenChip item={{ kind: 'file', id: path }} label={DETAILS.file.copy.previewTitle(rel)}><Eye aria-hidden />{DETAILS.file.copy.preview}</OpenChip> : null}
+        {path && chat ? <OpenChip item={{ kind: 'file', id: path }} label={FILE_OPEN.copy.chipTitle(rel)}><Eye aria-hidden />{DETAILS.copy.open}</OpenChip> : null}
       </div>
       {failed && call.output ? <p className="text-xs text-error-foreground wrap-anywhere">{call.output.split('\n')[0]}</p> : null}
       {lines ? (

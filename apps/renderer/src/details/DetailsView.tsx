@@ -7,6 +7,7 @@ import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
 import { ProjectRootContext } from '../chat/ToolStep';
 import { Entry } from '../chat/WorkRow';
 import { copyText } from '../lib/clipboard';
+import { basename } from '../lib/fileUrl';
 import { cn } from '../lib/cn';
 import { formatDuration } from '../lib/format';
 import { useNow } from '../lib/useNow';
@@ -176,6 +177,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
     if (!e.metaKey && !e.ctrlKey && e.altKey) {
       if (hit(e, K.back)) { e.preventDefault(); go(-1); }
       else if (hit(e, K.forward)) { e.preventDefault(); go(1); }
+      else if (hit(e, K.follow)) { e.preventDefault(); detailsMemory.setFollow(chat, !details.follow); }
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -186,13 +188,12 @@ export function DetailsView({ projectId }: { projectId: string }) {
     } else if (hit(e, K.next)) { e.preventDefault(); step(1); }
     else if (hit(e, K.prev)) { e.preventDefault(); step(-1); }
     else if (hit(e, K.close) && active) { e.preventDefault(); closeItem(active); }
-    else if (hit(e, K.follow)) { e.preventDefault(); detailsMemory.setFollow(chat, !details.follow); }
   };
   return (
     <div data-testid="details-panel" onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-row-slim shrink-0 items-center gap-1 border-b border-border px-2">
         <h2 data-details-header tabIndex={-1} className="min-w-0 flex-1 truncate text-sm font-medium focus-visible:outline-none">
-          {active ? (resolved ? DETAILS.copy.itemTitle(active.kind, at, same.length) : DETAILS.copy.gone) : DETAILS.copy.empty}
+          {active ? (resolved ? (active.kind === 'file' ? basename(active.id) : DETAILS.copy.itemTitle(active.kind, at, same.length)) : DETAILS.copy.gone) : DETAILS.copy.empty}
         </h2>
         <Tooltip label={DETAILS.copy.back} keys={keysFor('details.back')}>
           <IconButton label={DETAILS.copy.back} size="sm" variant="ghost-muted" disabled={!detailsMemory.canGo(chat, -1)} onClick={() => go(-1)}><ArrowLeft /></IconButton>

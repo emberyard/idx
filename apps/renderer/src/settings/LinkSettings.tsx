@@ -1,4 +1,5 @@
-import { OPEN_LINKS } from '#config';
+import { FILE_OPEN, OPEN_LINKS } from '#config';
+import { useEditor } from '../lib/editor';
 import { forgetSite } from '../links/openLink';
 import { usePrefs } from '../theme/prefs';
 import { Button, Tabs } from '../ui';
@@ -30,5 +31,19 @@ export function LinkSettings() {
         </Row>
       ) : null}
     </>
+  );
+}
+
+/** ticket 365: Settings ▸ General ▸ Open files with: what a click on a file does (the same two ways as links: a click, and ⌘-click for the other). */
+export function FileOpenSettings() {
+  const C = FILE_OPEN.copy;
+  const mode = usePrefs((p) => p.fileOpen);
+  const update = usePrefs((p) => p.update);
+  const editor = useEditor();
+  return (
+    <Row label={C.setting} description={C.settingHelp(editor.label, mode)}>
+      <Tabs label={C.setting} value={mode} onValueChange={(v) => update({ fileOpen: v })}
+        items={FILE_OPEN.modes.map((m) => ({ value: m, label: m === 'editor' ? editor.label : FILE_OPEN.labels[m] }))} />
+    </Row>
   );
 }

@@ -26,11 +26,18 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     // Next release: the date is set when it ships.
     version: '0.1.31', date: '2026-10-20',
-    headlines: ['"Weekly limit reached" no longer shows when your account still works.'],
+    headlines: ['"Weekly limit reached" no longer shows when your account still works.', 'Files open one way everywhere: a click shows them in Details, ⌘-click opens your editor.'],
+    improved: [
+      'Opening a file works the same in the chat, the terminal, the Files list and the diff: a click opens it in Details (at the line when there is one), ⌘-click opens it in your editor, right-click gives Open, Reveal in Finder and Copy path. Settings > General > Open files with swaps the two.',
+      'A picture or file Claude sends is one control that opens in Details. The extra Preview button and the pop-up picture window are gone, and a second click no longer closes it.',
+      'HTML pages and pictures in Details now fill the panel instead of sitting in a small box.',
+      'A file that was moved or deleted shows a calm note with Locate and Copy path instead of an error.',
+    ],
     fixed: [
       '"Weekly limit reached" (and the red limit chip) showed up when your account was fine. It now shows only when Claude actually refuses a message, clears the moment a newer report says you are fine, a real answer arrives, or the reset time passes, and only for the account and model it is about.',
       'Getting close to a limit is a calm note on the usage chip ("85% of this week\'s limit · resets Sun 3:30 PM"), never a stop.',
       'Settings > Diagnostics shows the last limit report Claude sent for each account, so any doubt can be settled at a glance.',
+      'Follow agent in Details is no longer switched on by a stray F key (it is now Option+F) and no longer stays on after a restart.',
     ],
   },
   {

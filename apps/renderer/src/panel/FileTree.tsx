@@ -9,7 +9,7 @@ import { FoldChevron, FoldScopeContext, Skeleton, Truncate, useFold } from '../u
 
 /** Right-click / menu key on a row: the row's path and element (the menu anchors to it). */
 export type RowMenu = (path: string, el: HTMLElement) => void;
-interface NodeProps { root: string; version: number; node: FileNode; depth: number; selected: string | null; tabStop: string | null; onSelect: (p: string) => void; onMenu?: RowMenu | undefined }
+interface NodeProps { root: string; version: number; node: FileNode; depth: number; selected: string | null; tabStop: string | null; onSelect: (p: string, other?: boolean) => void; onMenu?: RowMenu | undefined }
 
 /** Children of an open directory: inline when the host sent them, otherwise one `files.tree` level on demand. */
 function Children({ root, version, node, depth, selected, tabStop, onSelect, onMenu, panelId }: NodeProps & { panelId: string }) {
@@ -55,7 +55,7 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
         aria-selected={node.path === selected}
         aria-disabled={special || undefined}
         title={special ? 'Special file (socket, pipe or device): no preview' : undefined}
-        onClick={(e) => { if (special) return; if (isDir) fold.toggle(e); else onSelect(node.path); }}
+        onClick={(e) => { if (special) return; if (isDir) fold.toggle(e); else onSelect(node.path, e.metaKey); }}
         onContextMenu={(e) => { if (special || !onMenu) return; e.preventDefault(); onMenu(node.path, e.currentTarget); }}
         onKeyDown={(e) => { if (!special && onMenu && isContextMenuKey(e)) { e.preventDefault(); onMenu(node.path, e.currentTarget); } }}
         style={{ paddingInlineStart: `calc(var(--idx-size-spacing) * ${2 + depth * 3})` }}
@@ -75,7 +75,7 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
   );
 }
 
-export interface FileTreeProps { root: string; projectId: string; version: number; nodes: FileNode[]; selected: string | null; onSelect: (p: string) => void; onMenu?: RowMenu }
+export interface FileTreeProps { root: string; projectId: string; version: number; nodes: FileNode[]; selected: string | null; onSelect: (p: string, other?: boolean) => void; onMenu?: RowMenu }
 
 /** The scope a project's Files folds are remembered under (also read by Expand all / Collapse all). */
 export const filesFoldScope = (projectId: string): string => `files:${projectId}`;

@@ -12,7 +12,7 @@ export interface ChatDetails {
   pinned: readonly ItemRef[]; preview: ItemRef | null; active: ItemRef | null;
   /** ticket 267: the items shown, oldest first, and the one showing now (back / forward move it). */
   history: readonly ItemRef[]; cursor: number;
-  /** ticket 268: Follow agent (off by default, per chat). `paused` is this run only: the user opened something themselves. */
+  /** ticket 268: Follow agent (off by default, per chat). Ticket 365: never remembered across a restart, so it is on only when switched on in this run. `paused` is this run only: the user opened something themselves. */
   follow: boolean; paused: boolean;
 }
 const EMPTY: ChatDetails = Object.freeze({ pinned: Object.freeze([]) as readonly ItemRef[], preview: null, active: null, history: Object.freeze([]) as readonly ItemRef[], cursor: -1, follow: false, paused: false });
@@ -43,7 +43,7 @@ function parse(raw: string | null): ChatDetails | null {
     for (const x of Array.isArray(e.v.history) ? e.v.history : []) { const r = parseItemRef(x); if (r) history.push(r); }
     const kept = history.slice(-DETAILS.historyMax);
     const cursor = typeof e.v.cursor === 'number' && Number.isInteger(e.v.cursor) ? Math.min(Math.max(e.v.cursor - (history.length - kept.length), -1), kept.length - 1) : kept.length - 1;
-    return { pinned: pinned.slice(-DETAILS.maxPinned), preview, active, history: kept, cursor, follow: e.v.follow === true, paused: false };
+    return { pinned: pinned.slice(-DETAILS.maxPinned), preview, active, history: kept, cursor, follow: false, paused: false };
   } catch {
     return null;
   }
@@ -66,7 +66,7 @@ function writeNow(chat: string): void {
     const s = storage();
     if (!s) return;
     const v = cache.get(chat) ?? EMPTY;
-    if (v.pinned.length === 0 && !v.preview && !v.follow) s.removeItem(DETAILS.keyPrefix + chat);
+    if (v.pinned.length === 0 && !v.preview) s.removeItem(DETAILS.keyPrefix + chat);
     else s.setItem(DETAILS.keyPrefix + chat, JSON.stringify({ v: { ...v, paused: false }, at: Date.now() } satisfies Entry));
   } catch {
     // Full or blocked storage: what is open still holds for this run.

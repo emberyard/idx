@@ -1691,6 +1691,45 @@ export const CHAT_LINKS = {
 } as const;
 
 /**
+ * IDX-365: opening a FILE, one model for every place a file can be clicked (chat path, sent-file chip or picture, tool step, changed-files
+ * row, terminal path, Files tree, diff header, Details actions). It follows the web-link philosophy (IDX-294): a click goes where the
+ * setting says, the other way is one gesture / one menu row away, and nothing opens twice.
+ *
+ *   click / Enter      -> `primary` (setting): in Details, in front, at the line; focus stays where it was (a key press = "asked", so the panel takes it)
+ *   ⌘-click / ⌘↵       -> the other way (the chosen editor)
+ *   right-click / menu -> Open in <app>, Open in <editor>, Reveal in Finder, Copy path, Copy path:line (only with a line)
+ *   second click       -> never closes it (closing is the panel's own X / W)
+ *   missing file       -> a calm line in Details with Locate (reveals the folder) and Copy path; never an error toast
+ */
+export const FILE_OPEN = {
+  modes: ['idx', 'editor'] as const,
+  default: 'idx',
+  labels: { idx: PRODUCT_NAME, editor: 'My editor' } as Readonly<Record<'idx' | 'editor', string>>,
+  copy: {
+    setting: 'Open files with',
+    settingHelp: (editor: string, primary: 'idx' | 'editor') => primary === 'idx'
+      ? `A click opens a file in Details, at the line when there is one. ⌘-click opens it in ${editor}. Right-click for Reveal in Finder and Copy path.`
+      : `A click opens a file in ${editor}. ⌘-click opens it in Details. Right-click for Reveal in Finder and Copy path.`,
+    openIn: `Open in ${PRODUCT_NAME}`,
+    openInEditor: (editor: string) => `Open in ${editor}`,
+    reveal: 'Reveal in Finder',
+    copyPath: 'Copy path',
+    copyPathLine: 'Copy path:line',
+    locate: 'Locate',
+    locateTitle: 'Show the folder it was in',
+    missingTitle: 'This file is no longer there',
+    missingHint: 'It was moved or deleted. Locate shows the folder it was in.',
+    /** Aria / tooltip for the chip or thumbnail that stands for a file. */
+    chipTitle: (name: string) => `Open ${name}`,
+  },
+  /** Where a line number may follow a path: `path:12` or `path:12:5` (1-based). */
+  lineSuffix: /:(\d{1,7})(?::(\d{1,7}))?$/,
+  /** A file chip / picture in a sent-files row: the picture is capped to this share of the panel and never opens a second window. */
+  noLightbox: true,
+} as const;
+export type FileOpenMode = (typeof FILE_OPEN.modes)[number];
+
+/**
  * IDX-294: open links either way. Where a web link opens (the built-in Browser panel or the user's default browser) is a
  * setting, remembered per site on request, and always one click the other way. Sign-in pages go to the user's own
  * browser by themselves (embedded browsers are a poor place to sign in: no password manager, no passkeys, blocked by
@@ -2346,7 +2385,8 @@ export const SHORTCUTS = [
   // ticket 267/268: back and forward through the items shown (like a browser, with ⌥ so a bare arrow keeps moving the cursor), and Follow agent.
   { id: 'details.back', keys: ['alt+left'], label: 'Back to the item shown before in Details', scope: 'details' },
   { id: 'details.forward', keys: ['alt+right'], label: 'Forward to the next item in Details', scope: 'details' },
-  { id: 'details.follow', keys: ['f'], label: 'Follow the running sub-agent in Details (on or off)', scope: 'details' },
+  // ticket 365: not a bare letter (an F typed while the panel had focus switched it on, unseen, and it stayed on).
+  { id: 'details.follow', keys: ['alt+f'], label: 'Follow the running sub-agent in Details (on or off)', scope: 'details' },
 ] as const satisfies readonly ShortcutInfo[];
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];

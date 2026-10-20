@@ -5,6 +5,9 @@ import type { FileDiff as FileDiffData } from '../host/rpc';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
 import { useEditor } from '../lib/editor';
+import { fileMenu } from '../files/openFile';
+import { useFileDeps } from '../files/useFileDeps';
+import { useFileMenu } from '../files/useFileMenu';
 import { joinPath } from '../lib/fileUrl';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
@@ -51,6 +54,9 @@ interface FileSectionProps {
 
 function FileSection({ file, path, abs, mode, target, reverted, onRevert }: FileSectionProps) {
   const editor = useEditor();
+  // ticket 365: the same file menu as everywhere on the header (the click stays the fold).
+  const deps = useFileDeps();
+  const menu = useFileMenu<HTMLElement>(() => fileMenu(deps, { abs }), abs);
   // ticket 250: the one fold primitive; a file starts open and what you closed is remembered per project (keyed by the file's path).
   const fold = useFold(path, true);
   const open = fold.open;
@@ -59,7 +65,7 @@ function FileSection({ file, path, abs, mode, target, reverted, onRevert }: File
   const ref = useRef<HTMLElement>(null);
   useEffect(() => { if (target) ref.current?.scrollIntoView({ block: 'start' }); }, [target]);
   return (
-    <section ref={ref} data-diff-path={path} data-target={target || undefined} className="border-b border-border data-[target]:bg-hover">
+    <section ref={(el) => { ref.current = el; menu.ref.current = el; }} onContextMenu={(e) => { if ((e.target as HTMLElement).closest('[data-diff-header]')) menu.onContextMenu(e); }} data-diff-path={path} data-target={target || undefined} className="border-b border-border data-[target]:bg-hover">
       <div className="flex h-control items-center pr-1">
         <button {...fold.buttonProps} data-diff-header className={cn(FOLD_HEADER, 'h-full flex-1 gap-2 pl-3 pr-2 text-xs')}>
           <FoldChevron open={open} />
@@ -79,6 +85,7 @@ function FileSection({ file, path, abs, mode, target, reverted, onRevert }: File
           <IconButton label={`Open ${path} in ${editor.label}`} size="xs" variant="ghost-muted" onClick={() => editor.open(abs)}><Code /></IconButton>
         </Tooltip>
       </div>
+      {menu.menu}
       {open && file.kind !== undefined && file.kind !== 'text' ? (
         <p {...fold.panelProps} className="px-3 pb-2 text-xs text-muted-foreground">{file.kind === 'binary' ? 'Binary file' : 'Too large to diff'}</p>
       ) : open ? (
