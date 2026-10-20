@@ -1,20 +1,23 @@
-import { describe, expect, it } from 'vitest'
-import { findFilePaths } from './file-links.js'
+import type { ILink, Terminal } from '@xterm/xterm';
+import { describe, expect, it, vi } from 'vitest';
+import { fileLinkProvider } from './file-links';
 
-describe('IDX-317 findFilePaths', () => {
-  const find = (s: string) => findFilePaths(s).map((h) => [s.slice(h.start, h.end), h.path, h.line, h.col])
-  it('finds src/a.ts:12:5, a.ts(3,4), absolute paths and bare names with a line', () => {
-    expect(find('error at src/app/App.tsx:42:7 failed')).toEqual([['src/app/App.tsx:42:7', 'src/app/App.tsx', 42, 7]])
-    expect(find('foo.ts(3,4): error TS2322')).toEqual([['foo.ts(3,4)', 'foo.ts', 3, 4]])
-    expect(find('see /Users/r/proj/README.md.')).toEqual([['/Users/r/proj/README', '/Users/r/proj/README', undefined, undefined]].slice(0, 0).concat([['/Users/r/proj/README.md', '/Users/r/proj/README.md', undefined, undefined]]))
-    expect(find('index.ts:9: warning')).toEqual([['index.ts:9', 'index.ts', 9, undefined]])
-    expect(find('./scripts/run.sh and ../x/y.py:1')).toEqual([['./scripts/run.sh', './scripts/run.sh', undefined, undefined], ['../x/y.py:1', '../x/y.py', 1, undefined]])
-  })
-  it('leaves URLs, versions and unknown extensions alone', () => {
-    expect(find('https://example.com/a/b.html and v1.2.3 and file.unknownext')).toEqual([])
-    expect(find('3.14 and 1.0.0')).toEqual([])
-  })
-  it('a trailing comma or full stop is not part of the path', () => {
-    expect(find('edited src/x.ts, then src/y.ts.')).toEqual([['src/x.ts', 'src/x.ts', undefined, undefined], ['src/y.ts', 'src/y.ts', undefined, undefined]])
-  })
-})
+const ctx = { id: 't1', projectId: 'p1', cwd: '/w' };
+const term = (line: string) => ({ cols: 200, buffer: { active: { getLine: (y: number) => (y === 0 ? { isWrapped: false, translateToString: () => line } : undefined) } } }) as unknown as Terminal;
+const links = (open: (...a: unknown[]) => void): Promise<ILink[]> => new Promise((resolve) => {
+  fileLinkProvider(term('error at src/a.ts:12:5 here'), { ctx: () => ctx, resolve: (_c, p) => `/w/${p}`, exists: async () => true, open }).provideLinks(1, (l) => resolve(l ?? []));
+});
+
+describe('ticket 365: terminal file links', () => {
+  it('only the primary button opens (a right-click is for the menu); ⌘ is passed on; line and column come along', async () => {
+    const open = vi.fn<(...a: unknown[]) => void>();
+    const [link] = await links(open);
+    expect(link!.text).toBe('src/a.ts:12:5');
+    link!.activate({ button: 2 } as MouseEvent, link!.text);
+    expect(open).not.toHaveBeenCalled();
+    link!.activate({ button: 0, metaKey: false } as MouseEvent, link!.text);
+    expect(open).toHaveBeenLastCalledWith(ctx, '/w/src/a.ts', 12, 5, false);
+    link!.activate({ button: 0, metaKey: true } as MouseEvent, link!.text);
+    expect(open).toHaveBeenLastCalledWith(ctx, '/w/src/a.ts', 12, 5, true);
+  });
+});
