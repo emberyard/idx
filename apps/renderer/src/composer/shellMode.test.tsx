@@ -1,5 +1,5 @@
 import { act, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHELL_MODE } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makePermission, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -207,5 +207,29 @@ describe('ticket 357: the settings store', () => {
     useShellSettings.setState({ enabled: true, explained: false, loaded: true });
     expect(await saveShellSettings(bad, { shellMode: false })).toBe(false);
     expect(useShellSettings.getState().enabled).toBe(true);
+  });
+});
+
+describe('ticket 368: the shell hint never sits on the account chip', () => {
+  const hintShown = () => document.querySelector('[data-shell-hint]') !== null;
+  it('roomy toolbar: the hint shows, with a probe that measures it', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: host(), state: state() });
+    await user.type(box(), '!');
+    expect(hintShown()).toBe(true);
+    expect(document.querySelector('[data-hint-probe]')?.getAttribute('data-text')).toBe(SHELL_MODE.copy.toolbarHint);
+  });
+  it('a toolbar too narrow for the hint beside the chips and buttons hides it (no overlap at any width)', async () => {
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const w = this.hasAttribute('data-hint-probe') ? 330 : this.hasAttribute('data-actions') ? 120 : 90;
+      return { width: w, height: 20, left: 0, top: 0, right: w, bottom: 20, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
+    try {
+      const { user } = renderWithIdx(<Composer />, { client: host(), state: state() });
+      await user.type(box(), '!');
+      expect(form()).toHaveAttribute('data-mode', 'shell');
+      expect(hintShown()).toBe(false);
+      expect(screen.getByText(SHELL_MODE.copy.label('my-app'))).toBeInTheDocument(); // the label still says where it runs
+    } finally { rect.mockRestore(); client.mockRestore(); }
   });
 });

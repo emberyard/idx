@@ -33,7 +33,7 @@ const DIR = mkdtempSync(join(tmpdir(), 'idx-layout-scratch-'));
 const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
 const PORTS = { cdp: 9483 + PORT_OFFSET, inspector: 9484 + PORT_OFFSET };
 const { list, check } = results();
-const SIZES = [[360, 640], [520, 760], [700, 500], [900, 520], [1280, 720], [1920, 1080], [3840, 2160], [5000, 1000]];
+const SIZES = [[360, 640], [520, 760], [600, 700], [700, 500], [855, 700], [900, 520], [1280, 720], [1920, 1080], [3840, 2160], [5000, 1000]];
 const LONG = 'Averyveryverylongprojectnamewithoutanyspacesatall'.repeat(4);
 
 

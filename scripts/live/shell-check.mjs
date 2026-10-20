@@ -40,6 +40,12 @@ const ENV = {
 };
 const alive = (needle) => { try { execFileSync('pgrep', ['-f', needle]); return true; } catch { return false; } };
 
+// IDX-368: a plan-usage chip (the longest text it can show) so the toolbar of section 5b is as crowded as a real account's.
+mkdirSync(join(DIR, 'data', 'accounts'), { recursive: true });
+const NOWS = Date.now();
+writeFileSync(join(DIR, 'data', 'accounts', 'account-meta.json'), JSON.stringify({ personal: { usage: { accountId: 'personal', current: 'seven_day', status: 'allowed_warning',
+  windows: [{ id: 'five_hour', percent: 12, status: 'allowed', resetsAt: NOWS + 3 * 3600_000 }, { id: 'seven_day', percent: 91, status: 'allowed_warning', resetsAt: NOWS + 2 * 86400_000 }], updatedAt: NOWS - 60_000 } } }));
+
 let run;
 let host;
 let M;
@@ -222,6 +228,42 @@ try {
   await focus();
   await typeIn('!');
   check('5 ...a ! enters shell mode again', (await mode()) === 'shell', { mode: await mode(), value: await val(), page: await M.eval(`document.body.innerText.slice(0, 160)`) });
+  await pressNamed(M, 'Escape'); await sleep(150);
+
+  // ---------- 5b. the toolbar of the shell box at every width (IDX-368): the hint never sits on the account chip or the buttons ----------
+  const toolbarBoxes = () => M.eval(`(() => {
+    const tb = document.querySelector('form[aria-label=Composer] [role=group][aria-label="Message options"]');
+    if (!tb) return null;
+    const r = (el, name) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0 ? { name, l: b.left, r: b.right, t: b.top, b: b.bottom } : null; };
+    const parts = [
+      ...[...tb.querySelectorAll('[data-pickers] > *')].map((el, i) => r(el, 'picker' + i + ':' + (el.getAttribute('data-picker') ?? ''))),
+      ...[...tb.querySelectorAll('[data-actions] > *')].map((el, i) => r(el, 'action' + i + ':' + (el.getAttribute('aria-label') ?? el.tagName))),
+      ...[...tb.querySelectorAll('[data-shell-hint]')].map((el) => r(el, 'hint')),
+    ].filter(Boolean);
+    const box = tb.getBoundingClientRect();
+    return { toolbar: { l: box.left, r: box.right }, parts, hint: !!tb.querySelector('[data-shell-hint]') };
+  })()`);
+  await host.call('account.update', { id: 'personal', label: 'Rahul Soni personal Max account' }).catch(() => undefined);
+  for (const w of ['full', 'auto']) {
+  await M.eval(`window.__idxTest.prefs.getState().update({ chatWidth: ${JSON.stringify(w)} })`); await sleep(300);
+  await typeIn('!');
+  for (const width of [480, 600, 760, 855, 1000, 1440, 2560]) {
+    await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${width},height:900})`);
+    await sleep(700);
+    const tb = await toolbarBoxes();
+    const hits = [];
+    for (let i = 0; i < (tb?.parts.length ?? 0); i++) for (let j = i + 1; j < tb.parts.length; j++) {
+      const a = tb.parts[i]; const b = tb.parts[j];
+      if (a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1) hits.push(`${a.name} x ${b.name}`);
+    }
+    const outside = (tb?.parts ?? []).filter((p) => p.r > tb.toolbar.r + 1 || p.l < tb.toolbar.l - 1).map((p) => p.name);
+    check(`5b ${w} width, shell toolbar at ${width} px window (toolbar ${Math.round((tb?.toolbar.r ?? 0) - (tb?.toolbar.l ?? 0))} px): nothing overlaps, nothing past the box (hint ${tb?.hint ? 'shown' : 'hidden'}; chip ${tb?.parts.some((p) => p.name.startsWith('action') && p.r - p.l > 60) ? 'yes' : 'no'})`, !!tb && hits.length === 0 && outside.length === 0, { hits, outside, parts: tb?.parts });
+    if (width === 855 || width === 600) await M.shot(join(OUT, `shell-toolbar-${w}-${width}.png`));
+  }
+  await pressNamed(M, 'Escape'); await sleep(150);
+  }
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`);
+  await sleep(500);
   await pressNamed(M, 'Escape'); await sleep(150);
 
   // ---------- 6. relaunch ----------

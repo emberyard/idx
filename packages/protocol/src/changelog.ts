@@ -38,6 +38,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Getting close to a limit is a calm note on the usage chip ("85% of this week\'s limit · resets Sun 3:30 PM"), never a stop.',
       'Settings > Diagnostics shows the last limit report Claude sent for each account, so any doubt can be settled at a glance.',
       'Follow agent in Details is no longer switched on by a stray F key (it is now Option+F) and no longer stays on after a restart.',
+      'In shell mode the note "The agent reads the output with your next message" hides when the message box is too narrow for it, so it never sits on top of the account chip.',
     ],
   },
   {
