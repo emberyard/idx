@@ -121,7 +121,14 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
       if (!menu.current?.contains(t) && !anchor.current?.contains(t) && !triggerEl.current?.contains(t)) setOpen(false);
     };
     document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
+    // ticket 373: Esc closes the menu even when focus stayed outside it (a terminal keeps focus on its own input, so the menu's
+    // own key handler never saw the key and the right-click menu stayed open).
+    const onEsc = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape' || menu.current?.contains(e.target as Node)) return;
+      e.preventDefault(); e.stopPropagation(); setOpen(false);
+    };
+    document.addEventListener('keydown', onEsc, true);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onEsc, true); };
   }, [open, anchor, setOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep the active row visible when the list scrolls inside its cap (keyboard or type-ahead).
