@@ -1,5 +1,6 @@
 import { DETAILS } from '#config';
 import { useCallback } from 'react';
+import type { Actions } from '../store/actions';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { detailsMemory, useChatDetails } from './detailsMemory';
 import { type ItemRef, sameItem } from './itemRef';
@@ -18,6 +19,17 @@ export function focusDetailsHeader(tries: number = DETAILS.focusRetries): void {
 }
 
 /**
+ * Show an item in the chat's Details panel and bring the panel forward (a click or a key of the user's; nothing calls this by itself). The
+ * non-hook form, so a terminal path or a plain function can open a file in Details too. A key press moves focus to the item header; a click does not.
+ */
+export function showInDetails(actions: Pick<Actions, 'openPanel'>, chat: string, ref: ItemRef, by: 'mouse' | 'keyboard' = 'mouse'): void {
+  opener = { chat, ref };
+  detailsMemory.open(chat, ref);
+  actions.openPanel('details');
+  if (by === 'keyboard') focusDetailsHeader();
+}
+
+/**
  * What a chip (or a tray row, or the panel) does with Details for one chat. Nothing here runs by itself: every call is a click or a
  * key of the user's. `open` shows the item (a pinned one is activated, any other takes the preview tab) and brings the panel forward;
  * `toggle` is the chip's click: the item that is already showing closes (and the panel with it when nothing else is open).
@@ -30,10 +42,7 @@ export function useDetails(chat: string | null) {
 
   const open = useCallback((ref: ItemRef, by: 'mouse' | 'keyboard' = 'mouse') => {
     if (!chat) return;
-    opener = { chat, ref };
-    detailsMemory.open(chat, ref);
-    actions.openPanel('details');
-    if (by === 'keyboard') focusDetailsHeader();
+    showInDetails(actions, chat, ref, by);
   }, [actions, chat]);
 
   const closeItem = useCallback((ref: ItemRef) => {

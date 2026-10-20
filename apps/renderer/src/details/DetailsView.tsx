@@ -176,6 +176,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
     if (!e.metaKey && !e.ctrlKey && e.altKey) {
       if (hit(e, K.back)) { e.preventDefault(); go(-1); }
       else if (hit(e, K.forward)) { e.preventDefault(); go(1); }
+      else if (hit(e, K.follow)) { e.preventDefault(); detailsMemory.setFollow(chat, !details.follow); }
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -186,7 +187,6 @@ export function DetailsView({ projectId }: { projectId: string }) {
     } else if (hit(e, K.next)) { e.preventDefault(); step(1); }
     else if (hit(e, K.prev)) { e.preventDefault(); step(-1); }
     else if (hit(e, K.close) && active) { e.preventDefault(); closeItem(active); }
-    else if (hit(e, K.follow)) { e.preventDefault(); detailsMemory.setFollow(chat, !details.follow); }
   };
   return (
     <div data-testid="details-panel" onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">

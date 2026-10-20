@@ -6,7 +6,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
-import { useEditor, useOpenInEntries } from '../lib/editor';
+import { useEditor } from '../lib/editor';
+import { fileMenu, openInEditor, wayFor, type FileOpenDeps } from '../files/openFile';
+import { usePrefs } from '../theme/prefs';
 import { joinPath } from '../lib/fileUrl';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useAsync } from '../lib/useAsync';
@@ -23,7 +25,6 @@ export { previewKind } from './FilePreview';
 
 export function FilesView({ projectId }: { projectId: string }) {
   const editor = useEditor();
-  const openIn = useOpenInEntries();
   const client = useClient();
   const root = useIdx((s) => s.projects[projectId]?.path ?? '');
   const [version, setVersion] = useState(0);
@@ -64,6 +65,7 @@ export function FilesView({ projectId }: { projectId: string }) {
 
   // Row menu (tree rows and filter results): Reveal, Copy path, Mention in chat, Open in <editor>.
   const actions = useActions();
+  const prefs = usePrefs();
   const [menuPath, setMenuPath] = useState<string | null>(null);
   const menuAnchor = useRef<HTMLElement | null>(null);
   const openMenu: RowMenu = (path, el) => { menuAnchor.current = el; setMenuPath(path); };
@@ -78,7 +80,12 @@ export function FilesView({ projectId }: { projectId: string }) {
   // Wide: tree left, preview right. Narrow: the tree fills the panel; a picked file replaces it, with a way back.
   const narrow = useNarrowerThan(frame, LAYOUT.filesSplitMinWidth);
   const [showPreview, setShowPreview] = useState(false);
-  const pick = (path: string) => { setSelected(path); setShowPreview(true); };
+  // ticket 365: the tree's click is the setting's way (here: shown in this panel; ⌘-click: the editor), like every other file.
+  const deps = useMemo<FileOpenDeps>(() => ({ actions, chat: null, projectId, root }), [actions, projectId, root]);
+  const pick = (path: string, other = false) => {
+    if (wayFor(prefs.fileOpen, other) === 'editor') { openInEditor(deps, { abs: joinPath(root, path) }); return; }
+    setSelected(path); setShowPreview(true);
+  };
   const previewOnly = narrow && showPreview && selected !== null;
   const treeOnly = narrow && !previewOnly;
   // ticket 250: one Expand all / Collapse all toggle for the folders shown now (never walks the disk: a folder's contents load when it opens,
@@ -134,7 +141,7 @@ export function FilesView({ projectId }: { projectId: string }) {
             <ul aria-label="Matching files" className="flex flex-col p-1">
               {matches.map((path) => (
                 <li key={path}>
-                  <button type="button" aria-label={path} aria-current={path === selected || undefined} onClick={() => pick(path)}
+                  <button type="button" aria-label={path} aria-current={path === selected || undefined} onClick={(e) => pick(path, e.metaKey)}
                     onContextMenu={(e) => { e.preventDefault(); openMenu(path, e.currentTarget); }}
                     onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); openMenu(path, e.currentTarget); } }}
                     className={cn('flex h-control-xs w-full items-center gap-1.5 rounded-sm px-2 text-left text-xs transition-quick hover:bg-hover', path === selected && 'bg-hover text-foreground')}>
@@ -154,14 +161,9 @@ export function FilesView({ projectId }: { projectId: string }) {
         )}
         </div>
         <DropdownMenu label="File" anchorRef={menuAnchor} open={menuPath !== null} onOpenChange={(o) => { if (!o) setMenuPath(null); }}
-          entries={menuPath ? [
-            { kind: 'item', id: 'editor', label: 'Open', description: editor.label, icon: Code, onSelect: () => editor.open(menuAbs) },
-            { kind: 'item', id: 'copy', label: 'Copy path', icon: Copy, onSelect: () => void copyText(menuAbs, 'Path') },
+          entries={menuPath ? fileMenu(deps, { abs: menuAbs }, [
             { kind: 'item', id: 'mention', label: 'Mention in chat', icon: AtSign, onSelect: () => actions.mentionInComposer(`@${menuPath}`) },
-            { kind: 'separator', id: 'sep-open-in' },
-            // Decision D4: every installed editor in config order (Cursor, Finder, VS Code, Zed, Xcode).
-            ...openIn(menuAbs),
-          ] : []} />
+          ]) : []} />
       </div>
       {treeOnly ? null : (
         <section aria-label="Preview" className="flex min-w-0 flex-1 flex-col">

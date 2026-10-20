@@ -1,8 +1,9 @@
-import { DETAILS, UNITS } from '#config';
+import { DETAILS, FILE_OPEN, UNITS } from '#config';
 import { Code, Copy, FileQuestion, FolderOpen, Globe } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CodeBlock } from '../chat/CodeBlock';
 import { useChatLinks } from '../chat/ChatLinks';
+import { locate, useFileLine } from '../files/openFile';
 import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
 import { insideProject } from '../chat/links';
 import { projectRelative } from '../chat/paths';
@@ -43,6 +44,9 @@ export function FileView({ path, root, timeline }: { path: string; root: string;
   const rel = insideProject(root, path);
   const edits = useMemo(() => editsOf(timeline, path), [timeline, path]);
   const [mode, setMode] = useState<Mode>('preview');
+  // ticket 365: opened at a line (`a.ts:12`): the code view, scrolled to that line and marked.
+  const at = useFileLine((st) => (st.at?.abs === path ? st.at : null));
+  useEffect(() => { if (at) setMode('source'); }, [at?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
   // "Now": read again whenever an edit of this file lands (its count or result changes).
   const version = edits.map((e) => (e.output === null ? 'r' : e.isError ? 'e' : 'o')).join('');
   const text = useAsync(
@@ -60,9 +64,9 @@ export function FileView({ path, root, timeline }: { path: string; root: string;
   const abs = path;
   const actions = (
     <div className="flex flex-wrap items-center gap-1.5">
-      <Button size="xs" variant="ghost-muted" onClick={() => editor.open(abs)}><Code />{C.openEditor}</Button>
-      <Button size="xs" variant="ghost-muted" onClick={() => void preload().revealInFinder(abs)}><FolderOpen />{C.reveal}</Button>
-      <Button size="xs" variant="ghost-muted" onClick={() => void copyText(abs, 'the path')}><Copy />{C.copyPath}</Button>
+      <Button size="xs" variant="ghost-muted" onClick={() => editor.open(abs)}><Code />{FILE_OPEN.copy.openInEditor(editor.label)}</Button>
+      <Button size="xs" variant="ghost-muted" onClick={() => void preload().revealInFinder(abs)}><FolderOpen />{FILE_OPEN.copy.reveal}</Button>
+      <Button size="xs" variant="ghost-muted" onClick={() => void copyText(abs, 'the path')}><Copy />{FILE_OPEN.copy.copyPath}</Button>
       {kind === 'html' && links ? <Button size="xs" variant="ghost-muted" onClick={() => links.openFile(abs)}><Globe />{C.openBrowser}</Button> : null}
     </div>
   );
@@ -75,7 +79,14 @@ export function FileView({ path, root, timeline }: { path: string; root: string;
       {tabs.length > 1 ? <div className="pt-1"><Tabs label="File view" value={shownMode} onValueChange={setMode} items={tabs} /></div> : null}
     </div>
   );
-  const calm = (title: string, description?: string) => <EmptyState compact icon={FileQuestion} title={title} {...(description ? { description } : {})} />;
+  const calm = (title: string, description?: string, withLocate = false) => (
+    <EmptyState compact icon={FileQuestion} title={title} {...(description ? { description } : {})}
+      {...(withLocate ? { action: (
+        <div className="flex flex-wrap items-center justify-center gap-1.5">
+          <Button size="xs" variant="outline" title={FILE_OPEN.copy.locateTitle} onClick={() => locate({ abs })}><FolderOpen />{FILE_OPEN.copy.locate}</Button>
+          <Button size="xs" variant="ghost-muted" onClick={() => void copyText(abs, 'the path')}><Copy />{FILE_OPEN.copy.copyPath}</Button>
+        </div>) } : {})} />
+  );
   let content: React.ReactNode;
   if (shownMode === 'changes') content = <Changes calls={edits} />;
   else if (!isTextKind(kind)) {
@@ -83,27 +94,28 @@ export function FileView({ path, root, timeline }: { path: string; root: string;
       : kind === 'pdf' ? <iframe title={name} src={fileUrl(abs)} className="min-h-details-frame w-full flex-1 rounded-md border border-well-border" />
       : <video src={fileUrl(abs)} controls className="max-h-full max-w-full" />;
   } else if (rel === null) content = calm(C.outside, C.outsideHint);
+  else if (text.status === 'error') content = calm(C.gone, C.goneHint, true);
   else {
     content = (
       <AsyncBoundary status={text.status} error={text.error} isEmpty={false} onRetry={text.retry} errorTitle={C.gone}
-        skeleton={<SkeletonList rows={6} rowClassName="h-control-xs" label="Loading file" />} empty={calm(C.gone, C.goneHint)}>
+        skeleton={<SkeletonList rows={6} rowClassName="h-control-xs" label="Loading file" />} empty={calm(C.gone, C.goneHint, true)}>
         {text.data?.kind === 'binary' ? calm(C.binary)
           : text.data?.kind === 'too_large' ? calm(C.tooLarge(Math.round(text.data.size / UNITS.kb)))
-          : body !== null ? <TextBody kind={kind} mode={shownMode} text={body} path={abs} name={name} />
+          : body !== null ? <TextBody kind={kind} mode={shownMode} text={body} path={abs} name={name} {...(at ? { line: at.line, nonce: at.nonce } : {})} />
           : null}
       </AsyncBoundary>
     );
   }
   return (
-    <div data-testid="file-view" data-kind={kind} data-mode={shownMode} className="flex min-h-0 min-w-0 flex-col gap-3 p-3">
+    <div data-testid="file-view" data-kind={kind} data-mode={shownMode} className="flex min-h-full min-w-0 flex-col gap-3 p-3">
       {head}
       {content}
     </div>
   );
 }
 
-function TextBody({ kind, mode, text, path, name }: { kind: FileKind; mode: Mode; text: string; path: string; name: string }) {
-  if (mode === 'source' || kind === 'code') return <div className="min-w-0 overflow-auto"><CodeBlock code={text} lang={langFor(path)} lineNumbers /></div>;
+function TextBody({ kind, mode, text, path, name, line, nonce }: { kind: FileKind; mode: Mode; text: string; path: string; name: string; line?: number; nonce?: number }) {
+  if (mode === 'source' || kind === 'code') return <div className="min-w-0 overflow-auto"><CodeBlock code={text} lang={langFor(path)} lineNumbers targetLine={line} targetNonce={nonce} /></div>;
   switch (kind) {
     case 'markdown': return <div data-testid="markdown-preview" className="min-w-0 text-sm"><Markdown text={text} /></div>;
     case 'html': return <HtmlPreview text={text} dirUrl={fileUrl(path.slice(0, path.lastIndexOf('/')) || '/')} />;

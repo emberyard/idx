@@ -1,11 +1,12 @@
-import { DETAILS, shortcutInfo } from '#config';
+import { DETAILS, FILE_OPEN, shortcutInfo } from '#config';
 import { PanelRight } from 'lucide-react';
 import { type KeyboardEvent, type MouseEvent } from 'react';
+import { openFile } from '../files/openFile';
+import { useFileDeps } from '../files/useFileDeps';
 import { cn } from '../lib/cn';
+import { basename } from '../lib/fileUrl';
 import { matchShortcut } from '../keys/shortcuts';
-import { useChatScope } from '../store/chatScope';
-import { useIdxOr } from '../store/context';
-import { selectActiveSessionId } from '../store/selectors';
+import { useMaybeChat } from './useMaybeChat';
 import { Button } from '../ui';
 import { itemKey, type ItemRef } from './itemRef';
 import { useFocusComposer, useDetails } from './useDetails';
@@ -26,20 +27,21 @@ export function OpenChip(props: { item: ItemRef; label?: string; className?: str
   return chat ? <OpenChipIn chat={chat} {...rest} /> : null;
 }
 
-/**
- * The chat a leaf row belongs to: its column's chat, else the focused chat; null when it is rendered on its own (no store, as in a
- * unit test of one tool step), where there is nothing to open into.
- */
-export function useMaybeChat(): string | null {
-  const scope = useChatScope();
-  const active = useIdxOr(selectActiveSessionId, null);
-  return scope ? scope.sessionId : active;
-}
+export { useMaybeChat };
 
 function OpenChipIn({ chat, item, label = DETAILS.copy.openIn, className, children, bare = false, onToggle }: { onToggle?: (() => void) | undefined; chat: string; item: ItemRef; label?: string; className?: string | undefined; children?: React.ReactNode; bare?: boolean }) {
   const { toggle, open, isActive } = useDetails(chat);
   const focusComposer = useFocusComposer();
   const active = isActive(item);
+  // ticket 365: a FILE opens the one way every file opens (⌘-click: the editor) and a second click never closes it; closing is the panel's own X / W.
+  const deps = useFileDeps({ chat });
+  const isFile = item.kind === 'file';
+  const press = (e: MouseEvent) => {
+    e.stopPropagation();
+    const by = e.detail === 0 ? 'keyboard' : 'mouse';
+    if (isFile) openFile(deps, { abs: item.id }, { other: e.metaKey, by }); else toggle(item, by);
+    onToggle?.();
+  };
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key !== 'Enter' && openKeys.some((k) => matchShortcut(e, k))) { e.preventDefault(); e.stopPropagation(); open(item, 'keyboard'); return; }
@@ -47,18 +49,18 @@ function OpenChipIn({ chat, item, label = DETAILS.copy.openIn, className, childr
   };
   if (bare) {
     return (
-      <button type="button" data-detail-chip={itemKey(item)} data-chat={chat} data-active={active || undefined} aria-pressed={active} aria-label={label} title={`${active ? 'Close' : DETAILS.copy.open} in Details`}
+      <button type="button" data-detail-chip={itemKey(item)} data-chat={chat} data-active={active || undefined} aria-pressed={isFile ? undefined : active} aria-label={label} title={isFile ? FILE_OPEN.copy.chipTitle(basename(item.id)) : `${active ? 'Close' : DETAILS.copy.open} in Details`}
         className={cn('rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}
-        onClick={(e: MouseEvent) => { e.stopPropagation(); toggle(item, e.detail === 0 ? 'keyboard' : 'mouse'); onToggle?.(); }} onKeyDown={onKeyDown}>
+        onClick={press} onKeyDown={onKeyDown}>
         {children}
       </button>
     );
   }
   return (
-    <Button size="xs" variant="ghost-muted" data-detail-chip={itemKey(item)} data-chat={chat} data-active={active || undefined} aria-pressed={active}
-      title={`${active ? 'Close' : DETAILS.copy.open} in Details`} aria-label={label}
+    <Button size="xs" variant="ghost-muted" data-detail-chip={itemKey(item)} data-chat={chat} data-active={active || undefined} aria-pressed={isFile ? undefined : active}
+      title={isFile ? FILE_OPEN.copy.chipTitle(basename(item.id)) : `${active ? 'Close' : DETAILS.copy.open} in Details`} aria-label={label}
       className={cn('shrink-0', active && 'bg-hover text-foreground', className)}
-      onClick={(e: MouseEvent) => { e.stopPropagation(); toggle(item, e.detail === 0 ? 'keyboard' : 'mouse'); onToggle?.(); }} onKeyDown={onKeyDown}>
+      onClick={press} onKeyDown={onKeyDown}>
       {children ?? <><PanelRight aria-hidden />{DETAILS.copy.open}</>}
     </Button>
   );

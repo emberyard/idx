@@ -36,7 +36,7 @@ describe('ticket 271: pictures a tool returned', () => {
     expect(img).toHaveAttribute('alt', 'shots/home.png');
     expect(document.body.textContent).not.toContain('[image]');
   });
-  it('a click opens it in Details at full size (fit, zoom) without moving focus; a second click closes it', async () => {
+  it('a click opens it in Details at full size (fit, zoom) without moving focus; a second click does not close it (ticket 365)', async () => {
     const { user, store } = renderWithIdx(<><Transcript sessionId="s1" /><DetailsView projectId="p1" /></>, { state: state(turn(true)) });
     const thumb = document.querySelector('[data-tool-images] [data-detail-chip]') as HTMLElement;
     expect(thumb).toHaveAttribute('data-detail-chip', `file:${SHOT}`);
@@ -48,7 +48,8 @@ describe('ticket 271: pictures a tool returned', () => {
     expect(within(v).getByRole('button', { name: DETAILS.file.copy.zoomIn })).toBeInTheDocument();
     expect(document.activeElement).toBe(thumb);
     await user.click(thumb);
-    expect(detailsMemory.tabs('s1')).toEqual([]);
+    expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: SHOT });
+    expect(screen.getByTestId('file-view')).toBeInTheDocument();
   });
   it('a result without saved pictures is the same as before: the "[image]" text, no thumbnail', () => {
     usePrefs.getState().update({ detailLevel: 'everything' });

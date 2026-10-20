@@ -1,14 +1,13 @@
 import { CHAT_LINKS } from '#config';
-import { Copy, FileText, FolderOpen } from 'lucide-react';
 import { createContext, type ReactNode, type RefObject, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { HostClient } from '../host/rpc';
-import { preload } from '../host/preload';
-import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
 import { useActions, useClient } from '../store/context';
 import { DropdownMenu, type MenuEntry } from '../ui';
 import { LinkHoverButtons, onLinkClick, onLinkKeyDown, useLinkMenuEntries } from '../links/LinkParts';
-import { fileOpenTarget, insideProject, looksLikeFilePath, resolveMentioned } from './links';
+import { fileMenu, openFile, pathWithLine, splitTarget, type OpenOptions } from '../files/openFile';
+import { useFileDeps } from '../files/useFileDeps';
+import { insideProject, looksLikeFilePath, resolveMentioned } from './links';
 
 /*
  * tickets 151 / 152: links and file mentions in the transcript. The Transcript provides where they open (its project's
@@ -20,7 +19,10 @@ export interface ChatLinks {
   /** The chat's project folder; relative paths are relative to it (the CLI's cwd). */
   root: string;
   openInPanel(url: string): void;
-  openFile(abs: string): void;
+  /** ticket 365: the one way a file opens (click: the setting; ⌘-click / `other`: the other way). A trailing `:12` or `:12:5` is the line. */
+  openFile(abs: string, o?: OpenOptions): void;
+  /** ticket 365: the right-click menu of a file, the same on every surface. */
+  fileMenu(abs: string, extra?: MenuEntry[]): MenuEntry[];
   /** True when the file exists (inside the project), or is outside it and so cannot be checked (shape only). */
   exists(abs: string): Promise<boolean>;
 }
@@ -52,16 +54,14 @@ export function fileExists(client: HostClient, root: string, abs: string, now = 
 export function ChatLinksProvider({ projectId, root, children }: { projectId: string | null; root: string; children: ReactNode }) {
   const actions = useActions();
   const client = useClient();
+  const deps = useFileDeps({ projectId, root });
   const value = useMemo<ChatLinks | null>(() => (projectId ? {
     root,
     openInPanel: (url) => actions.openUrlInPanel(projectId, url),
-    openFile(abs) {
-      const t = fileOpenTarget(root, abs);
-      if (t.kind === 'files') actions.openFileInPanel(projectId, t.rel);
-      else actions.openUrlInPanel(projectId, t.url);
-    },
-    exists: (abs) => fileExists(client, root, abs),
-  } : null), [actions, client, projectId, root]);
+    openFile: (abs, o) => { openFile(deps, splitTarget(abs), o); },
+    fileMenu: (abs, extra) => fileMenu(deps, splitTarget(abs), extra),
+    exists: (abs) => fileExists(client, root, splitTarget(abs).abs),
+  } : null), [actions, client, deps, projectId, root]);
   return <ChatLinksContext.Provider value={value}>{children}</ChatLinksContext.Provider>;
 }
 
@@ -99,12 +99,14 @@ export function WebLink({ url, children }: { url: string; children: ReactNode })
 
 /**
  * A file Claude mentioned. Shown as plain content until it is known to be a file (`verify`: it must exist when it is
- * inside the project); then a link that opens it in the Files viewer or, for HTML and files outside the project, the
- * Browser panel. Right-click: Open / Copy path / Reveal in Finder.
+ * inside the project); then a link. Click: where Settings > Open files with says (Details by default, at the line when the path has
+ * one); ⌘-click: the other way; right-click: the same file menu as everywhere (ticket 365).
  */
 export function FileLink({ path, verify = true, allowSpaces = false, children }: { path: string; verify?: boolean; allowSpaces?: boolean; children: ReactNode }) {
   const links = useChatLinks();
-  const abs = links && looksLikeFilePath(path, allowSpaces) ? resolveMentioned(links.root, path) : null;
+  // ticket 365: `src/a.ts:12:5` links to the file at that line.
+  const { abs: bare, line, col } = splitTarget(path);
+  const abs = links && looksLikeFilePath(bare, allowSpaces) ? resolveMentioned(links.root, bare) : null;
   const [ok, setOk] = useState(abs !== null && !verify);
   useEffect(() => {
     if (!abs || !links || !verify) return;
@@ -115,15 +117,12 @@ export function FileLink({ path, verify = true, allowSpaces = false, children }:
   const ref = useRef<HTMLAnchorElement>(null);
   const [menu, setMenu] = useState(false);
   if (!links || !abs || !ok) return <>{children}</>;
-  const entries: MenuEntry[] = [
-    { kind: 'item', id: 'open', label: CHAT_LINKS.openFile, icon: FileText, onSelect: () => links.openFile(abs) },
-    { kind: 'item', id: 'copy', label: CHAT_LINKS.copyPath, icon: Copy, onSelect: () => { void copyText(abs, 'Path'); } },
-    { kind: 'item', id: 'reveal', label: CHAT_LINKS.revealInFinder, icon: FolderOpen, onSelect: () => { void preload().revealInFinder(abs); } },
-  ];
+  const target = pathWithLine({ abs, line, col });
+  const entries = links.fileMenu(target);
   return (
     <>
       <a ref={ref} href={`file://${abs}`} data-file-link={abs} title={abs} className={cn(LINK_CLASS, 'cursor-pointer')}
-        onClick={(e) => { e.preventDefault(); links.openFile(abs); }}
+        onClick={(e) => { e.preventDefault(); links.openFile(target, { other: e.metaKey, by: e.detail === 0 ? 'keyboard' : 'mouse' }); }}
         onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
         {children}
       </a>

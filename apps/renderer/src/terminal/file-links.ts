@@ -30,9 +30,10 @@ export interface FileLinkDeps {
   /** Absolute path of a mentioned file, and whether it exists (checked the way chat file links are). */
   resolve(ctx: TerminalCtx, path: string): string
   exists(ctx: TerminalCtx, abs: string): Promise<boolean>
-  open(ctx: TerminalCtx, abs: string, line?: number, col?: number): void
+  /** `other`: ⌘ was held (the other way than the Settings choice). */
+  open(ctx: TerminalCtx, abs: string, line?: number, col?: number, other?: boolean): void
   /** The file under the pointer (null when it leaves), for the right-click menu. */
-  hover?(h: { abs: string; ctx: TerminalCtx; line?: number | undefined } | null): void
+  hover?(h: { abs: string; ctx: TerminalCtx; line?: number | undefined; col?: number | undefined } | null): void
 }
 
 /** xterm link provider for file paths. Wrapped rows are joined into the logical line the program printed. */
@@ -66,8 +67,8 @@ export function fileLinkProvider(term: Terminal, d: FileLinkDeps): ILinkProvider
             range: range(h),
             text: text.slice(h.start, h.end),
             decorations: { pointerCursor: true, underline: true },
-            activate: () => d.open(ctx, abs, h.line, h.col),
-            hover: () => d.hover?.({ abs, ctx, line: h.line }),
+            activate: (e) => d.open(ctx, abs, h.line, h.col, e?.metaKey === true),
+            hover: () => d.hover?.({ abs, ctx, line: h.line, col: h.col }),
             leave: () => d.hover?.(null),
           })
         }

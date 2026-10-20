@@ -1,4 +1,4 @@
-import { DETAILS } from '#config';
+import { DETAILS, FILE_OPEN } from '#config';
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { FileContent, Message, Part } from '../host/rpc';
@@ -42,7 +42,7 @@ describe('ticket 263: a file opens in Details with Preview, Source and Changes',
     expect(await within(v).findByRole('heading', { name: 'Hello' })).toBeInTheDocument();
     expect(within(v).getByTestId('item-title')).toHaveTextContent('README.md');
     expect(within(v).queryByRole('tab', { name: DETAILS.file.copy.changes })).toBeNull();
-    for (const n of [DETAILS.file.copy.openEditor, DETAILS.file.copy.reveal, DETAILS.file.copy.copyPath]) expect(within(v).getByRole('button', { name: new RegExp(n) })).toBeInTheDocument();
+    for (const n of ['^Open in ', FILE_OPEN.copy.reveal, FILE_OPEN.copy.copyPath]) expect(within(v).getByRole('button', { name: new RegExp(n) })).toBeInTheDocument();
     await user.click(within(v).getByRole('tab', { name: DETAILS.file.copy.source }));
     expect(v).toHaveAttribute('data-mode', 'source');
     await waitFor(() => expect(v.textContent).toContain('# Hello'));
@@ -185,21 +185,21 @@ describe('ticket 263: Changes and where files open from', () => {
     expect(c).toHaveTextContent('Edit 2 of 2');
     expect(c).toHaveTextContent('three');
   });
-  it('an Edit step opens its change, which links to the file preview; the files-changed card and a sent file carry a Preview button', async () => {
+  it('an Edit step opens its change, which links to the file preview; the files-changed card and a sent file carry one Open control per file', async () => {
     usePrefs.getState().update({ detailLevel: 'everything' });
     const { user } = renderWithIdx(<><Transcript sessionId="s1" /><DetailsView projectId="p1" /></>, { state: state(edits, { rightPanel: { open: false, tab: 'files' as const } }), client: createFakeHost({ 'files.read': () => text('one\nthree') }) });
     await user.click(document.querySelector('[data-detail-chip="diff:e1"]')!);
     const v = await screen.findByTestId('diff-view');
-    await user.click(within(v).getByRole('button', { name: DETAILS.file.copy.previewTitle('src/a.ts') }));
+    await user.click(within(v).getByRole('button', { name: FILE_OPEN.copy.chipTitle('src/a.ts') }));
     expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: `${ROOT}/src/a.ts` });
     expect(await screen.findByTestId('file-view')).toBeInTheDocument();
   });
-  it('Preview buttons: the changed-files card has one per file; they open the file and never move focus', async () => {
+  it('Open buttons: the changed-files card has one per file; they open the file and never move focus', async () => {
     const files = [{ path: `${ROOT}/src/a.ts`, add: 1, del: 0 }, { path: `${ROOT}/docs/README.md`, add: 2, del: 0 }];
     const { user, store } = renderWithIdx(<FilesChangedCard sessionId="s1" messageId="a1" files={files} diffAvailable />, { state: state(base(), { rightPanel: { open: false, tab: 'files' as const } }) });
-    const btns = screen.getAllByRole('button', { name: /^Preview / });
+    const btns = screen.getAllByRole('button', { name: /^Open (?!diff)/ });
     expect(btns).toHaveLength(2);
-    await user.click(screen.getByRole('button', { name: 'Preview docs/README.md' }));
+    await user.click(screen.getByRole('button', { name: FILE_OPEN.copy.chipTitle('docs/README.md') }));
     expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: `${ROOT}/docs/README.md` });
     expect(store.getState().rightPanel.tab).toBe('details');
   });

@@ -1,4 +1,4 @@
-import { DETAILS } from '#config';
+import { DETAILS, FILE_OPEN } from '#config';
 import { screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Message, Part } from '../host/rpc';
@@ -58,7 +58,7 @@ describe('ticket 269: a Gemini chat uses the same chips and Details as a Claude 
     await user.click(chip('diff', 'write_file__write_file_2_0')!);
     const d = await screen.findByTestId('diff-view');
     expect(d.querySelector('[data-counts]')).toHaveTextContent('+1');
-    await user.click(within(d).getByRole('button', { name: DETAILS.file.copy.previewTitle('src/a.ts') }));
+    await user.click(within(d).getByRole('button', { name: FILE_OPEN.copy.chipTitle('src/a.ts') }));
     expect(await screen.findByTestId('file-view')).toHaveAttribute('data-kind', 'code');
     await user.click(chip('plan', 'exit_plan_mode__exit_plan_mode_4_0')!);
     expect(await screen.findByTestId('plan-body')).toHaveTextContent('one');

@@ -127,7 +127,7 @@ describe('ticket 268: Follow agent', () => {
     expect(detailsMemory.get('s1').active).toEqual(B);
     expect(document.activeElement).toBe(box);
   });
-  it('opening something yourself pauses it ("Paused · Resume following"); Resume brings the running one back; the F key and button toggle it', async () => {
+  it('opening something yourself pauses it ("Paused · Resume following"); Resume brings the running one back; ⌥F and the button toggle it, a bare F does nothing (ticket 365)', async () => {
     const { store, user } = renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn([task('toolu_B', 'running')])) });
     act(() => detailsMemory.setFollow('s1', true));
     expect(detailsMemory.get('s1').active).toEqual(B);
@@ -142,16 +142,18 @@ describe('ticket 268: Follow agent', () => {
     expect(detailsMemory.get('s1')).toMatchObject({ paused: false, active: B });
     (document.querySelector('[data-details-header]') as HTMLElement).focus();
     await user.keyboard('f');
+    expect(detailsMemory.get('s1').follow).toBe(true);
+    await user.keyboard('{Alt>}f{/Alt}');
     expect(detailsMemory.get('s1').follow).toBe(false);
-    await user.keyboard('f');
+    await user.keyboard('{Alt>}f{/Alt}');
     expect(detailsMemory.get('s1').follow).toBe(true);
   });
-  it('is remembered per chat across a restart (but not the pause)', () => {
+  it('is NOT remembered across a restart: it is on only when switched on in this run (ticket 365)', () => {
     detailsMemory.setFollow('s1', true);
     detailsMemory.open('s1', A);
     detailsMemory.flush();
     resetDetailsMemoryForTests();
-    expect(detailsMemory.get('s1')).toMatchObject({ follow: true, paused: false });
+    expect(detailsMemory.get('s1')).toMatchObject({ follow: false, paused: false });
     expect(detailsMemory.get('s2').follow).toBe(false);
   });
   it('it never opens the panel: with Details closed nothing changes in the layout', () => {

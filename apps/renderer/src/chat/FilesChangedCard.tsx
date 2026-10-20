@@ -1,4 +1,4 @@
-import { DETAILS } from '#config';
+import { DETAILS, FILE_OPEN } from '#config';
 import { FileDiff, PanelRight } from 'lucide-react';
 import { OpenChip } from '../details/OpenChip';
 import { useActions, useIdx } from '../store/context';
@@ -56,7 +56,7 @@ export function FilesChangedCard({ sessionId, messageId, files, diffAvailable }:
                 </button>
               ) : <div className={`${row} px-2`}>{body}</div>}
               </div>
-              <OpenChip item={{ kind: 'file', id: f.path }} label={DETAILS.file.copy.previewTitle(rel)}><PanelRight aria-hidden />{DETAILS.file.copy.preview}</OpenChip>
+              <OpenChip item={{ kind: 'file', id: f.path }} label={FILE_OPEN.copy.chipTitle(rel)}><PanelRight aria-hidden />{DETAILS.copy.open}</OpenChip>
             </li>
           );
         })}

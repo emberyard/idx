@@ -1,0 +1,160 @@
+import { FILE_OPEN } from '#config';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ChatLinksProvider, FileLink } from '../chat/ChatLinks';
+import { FileView } from '../details/FileView';
+import { detailsMemory, resetDetailsMemoryForTests } from '../details/detailsMemory';
+import { DetailsView } from '../details/DetailsView';
+import { openTerminalFile, TerminalFileLinkHost } from '../links/TerminalLinks';
+import { createFakeHost } from '../test/fakeHost';
+import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
+import { getPreloadMock as pm } from '../test/preloadMock';
+import { renderWithIdx } from '../test/render';
+import { usePrefs, DEFAULT_PREFS } from '../theme/prefs';
+import { fileMenu, openFile, pathWithLine, splitTarget, useFileLine, wayFor, type FileOpenDeps } from './openFile';
+
+const ROOT = '/Users/r/fit';
+const state = (extra: Record<string, unknown> = {}) => ({
+  activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
+  projects: { p1: makeProject({ id: 'p1', name: 'fit', kind: 'repo', path: ROOT }) },
+  sessions: { s1: makeSession({ id: 's1', projectId: 'p1', providerSessionId: 'prov' }) },
+  messages: { s1: [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('hi')] })] },
+  rightPanel: { open: false, tab: 'files' as const },
+  ...extra,
+});
+const actionsStub = () => ({ openPanel: vi.fn(), openFileInPanel: vi.fn(), openUrlInPanel: vi.fn() });
+const deps = (over: Partial<FileOpenDeps> = {}): FileOpenDeps => ({ actions: actionsStub(), chat: 's1', projectId: 'p1', root: ROOT, ...over });
+
+beforeEach(() => {
+  resetDetailsMemoryForTests();
+  act(() => { usePrefs.getState().update({ ...DEFAULT_PREFS }); useFileLine.setState({ at: null }); });
+});
+
+describe('ticket 365: the file-open model (one function, every surface)', () => {
+  it('splits path:line:col; a path without a suffix is left alone', () => {
+    expect(splitTarget('/a/b.ts:12:5')).toEqual({ abs: '/a/b.ts', line: 12, col: 5 });
+    expect(splitTarget('/a/b.ts:12')).toEqual({ abs: '/a/b.ts', line: 12 });
+    expect(splitTarget('/a/b.ts')).toEqual({ abs: '/a/b.ts' });
+    expect(splitTarget('/a/b:c.ts')).toEqual({ abs: '/a/b:c.ts' });
+    expect(pathWithLine({ abs: '/a/b.ts', line: 12, col: 5 })).toBe('/a/b.ts:12:5');
+  });
+  it('the way table: the setting decides a click, ⌘ flips it', () => {
+    expect([wayFor('idx', false), wayFor('idx', true), wayFor('editor', false), wayFor('editor', true)]).toEqual(['idx', 'editor', 'editor', 'idx']);
+  });
+  it('a click opens the file in the chat\'s Details, at the line, and a key press (not a click) takes focus', () => {
+    const d = deps();
+    expect(openFile(d, { abs: `${ROOT}/src/a.ts`, line: 12 })).toBe('idx');
+    expect(d.actions.openPanel).toHaveBeenCalledWith('details');
+    expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: `${ROOT}/src/a.ts` });
+    expect(useFileLine.getState().at).toMatchObject({ abs: `${ROOT}/src/a.ts`, line: 12 });
+    expect(pm().openInEditor).not.toHaveBeenCalled();
+  });
+  it('a second click on the same file does not close it', () => {
+    const d = deps();
+    openFile(d, { abs: `${ROOT}/a.md` });
+    openFile(d, { abs: `${ROOT}/a.md` });
+    expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: `${ROOT}/a.md` });
+  });
+  it('⌘-click opens the chosen editor (and not Details); with "editor" as the setting the two swap', () => {
+    const d = deps();
+    expect(openFile(d, { abs: `${ROOT}/a.md` }, { other: true })).toBe('editor');
+    expect(pm().openInEditor).toHaveBeenCalledWith(`${ROOT}/a.md`, expect.anything());
+    expect(detailsMemory.get('s1').active).toBeNull();
+    usePrefs.getState().update({ fileOpen: 'editor' });
+    expect(openFile(d, { abs: `${ROOT}/b.md` })).toBe('editor');
+    expect(openFile(d, { abs: `${ROOT}/c.md` }, { other: true })).toBe('idx');
+    expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: `${ROOT}/c.md` });
+  });
+  it('an editor that cannot open the file (it is gone) falls back to the calm state in the app, never an error', async () => {
+    vi.mocked(pm().openInEditor).mockResolvedValueOnce(false);
+    const d = deps();
+    openFile(d, { abs: `${ROOT}/gone.md` }, { other: true });
+    await waitFor(() => expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: `${ROOT}/gone.md` }));
+  });
+  it('with no chat: the Files panel for a project file (at the line), the Browser panel for HTML and files outside', () => {
+    const d = deps({ chat: null });
+    openFile(d, { abs: `${ROOT}/src/a.ts`, line: 9 });
+    expect(d.actions.openFileInPanel).toHaveBeenCalledWith('p1', 'src/a.ts', 9);
+    openFile(d, { abs: `${ROOT}/page.html` });
+    openFile(d, { abs: '/tmp/x.md' });
+    expect(d.actions.openUrlInPanel).toHaveBeenCalledTimes(2);
+  });
+  it('the menu is the same everywhere: app, editor, Reveal, Copy path, and Copy path:line only with a line', () => {
+    const ids = (e: ReturnType<typeof fileMenu>) => e.filter((x) => x.kind === 'item').map((x) => x.kind === 'item' ? x.label : '');
+    expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts` }))).toEqual([FILE_OPEN.copy.openIn, expect.stringMatching(/^Open in /), 'Reveal in Finder', 'Copy path']);
+    expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts`, line: 3 }))).toContain('Copy path:line');
+    usePrefs.getState().update({ fileOpen: 'editor' });
+    expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts` }))[0]).toMatch(/^Open in (?!IDX)/);
+  });
+  it('Copy path:line copies the path with its line', async () => {
+    userEvent.setup();
+    const e = fileMenu(deps(), { abs: `${ROOT}/a.ts`, line: 3, col: 2 }).find((x) => x.kind === 'item' && x.id === 'file-copy-path-line');
+    if (e?.kind !== 'item') throw new Error('no row');
+    e.onSelect();
+    await waitFor(async () => expect(await navigator.clipboard.readText()).toBe(`${ROOT}/a.ts:3:2`));
+  });
+});
+
+describe('ticket 365: the surfaces use it', () => {
+  it('a chat path with :line:col links to the file at that line (Details), ⌘-click goes to the editor, right-click shows the menu', async () => {
+    const client = createFakeHost({ 'files.tree': () => [{ name: 'a.ts', path: 'src/a.ts', kind: 'file' }] });
+    const { user } = renderWithIdx(<ChatLinksProvider projectId="p1" root={ROOT}><p><FileLink path="src/a.ts:12:5">src/a.ts:12:5</FileLink></p></ChatLinksProvider>, { state: state(), client });
+    const link = await screen.findByTitle(`${ROOT}/src/a.ts`);
+    await user.click(link);
+    expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: `${ROOT}/src/a.ts` });
+    expect(useFileLine.getState().at).toMatchObject({ line: 12 });
+    await user.keyboard('{Meta>}');
+    await user.click(link);
+    await user.keyboard('{/Meta}');
+    expect(pm().openInEditor).toHaveBeenCalledWith(`${ROOT}/src/a.ts`, expect.anything());
+    fireEvent.contextMenu(link);
+    for (const n of [/^Open in IDX/, /^Open in /, /Reveal in Finder/, /^Copy path$/, /Copy path:line/]) expect((await screen.findAllByRole('menuitem', { name: n })).length).toBeGreaterThan(0);
+  });
+  it('a terminal path: click opens Details of the chat in front at the line; ⌘-click the editor', () => {
+    const ctx = { id: 't1', projectId: 'p1', cwd: ROOT };
+    const { store } = renderWithIdx(<TerminalFileLinkHost />, { state: state() });
+    openTerminalFile(ctx, `${ROOT}/src/a.ts`, 7, 2);
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'details' });
+    expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: `${ROOT}/src/a.ts` });
+    expect(useFileLine.getState().at).toMatchObject({ line: 7 });
+    openTerminalFile(ctx, `${ROOT}/src/b.ts`, 1, 1, true);
+    expect(pm().openInEditor).toHaveBeenCalledWith(`${ROOT}/src/b.ts`, expect.anything());
+  });
+  it('Details: a file that is gone is a calm line with Locate and Copy path, not an error', async () => {
+    detailsMemory.open('s1', { kind: 'file', id: `${ROOT}/gone.md` });
+    const client = createFakeHost({ 'files.read': () => { throw new Error('ENOENT'); } });
+    const { user } = renderWithIdx(<DetailsView projectId="p1" />, { state: state({ rightPanel: { open: true, tab: 'details' as const } }), client });
+    expect(await screen.findByText(FILE_OPEN.copy.missingTitle)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /retry/i })).toBeNull();
+    await user.click(screen.getByRole('button', { name: FILE_OPEN.copy.locate }));
+    expect(pm().revealInFinder).toHaveBeenCalledWith(`${ROOT}/gone.md`);
+    expect(screen.getAllByRole('button', { name: FILE_OPEN.copy.copyPath }).length).toBeGreaterThan(0);
+  });
+  it('Details: a file opened at a line shows the code with that line marked; the panel fills its height (fit to the panel)', async () => {
+    const client = createFakeHost({ 'files.read': () => ({ kind: 'text', text: Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join('\n') }) });
+    useFileLine.getState().set(`${ROOT}/docs/a.md`, 12);
+    const { container } = renderWithIdx(<FileView path={`${ROOT}/docs/a.md`} root={ROOT} timeline={[]} />, { state: state(), client });
+    const v = await screen.findByTestId('file-view');
+    await waitFor(() => expect(v).toHaveAttribute('data-mode', 'source'));
+    expect(v.className).toContain('min-h-full');
+    expect(within(container).getByRole('tab', { name: 'Source' })).toBeInTheDocument();
+  });
+});
+
+describe('ticket 365: Settings > Open files with', () => {
+  it('IDX is the default; the choice is stored, swaps what a click does, and the sentence says so; junk is sanitised', async () => {
+    const { FileOpenSettings } = await import('../settings/LinkSettings');
+    const { sanitizePrefs } = await import('../theme/prefs');
+    expect(usePrefs.getState().fileOpen).toBe('idx');
+    const { user } = renderWithIdx(<FileOpenSettings />);
+    const group = screen.getByRole('tablist', { name: 'Open files with' });
+    expect(within(group).getAllByRole('tab')).toHaveLength(2);
+    expect(screen.getByText(/A click opens a file in Details/)).toBeInTheDocument();
+    await user.click(within(group).getAllByRole('tab')[1]!);
+    expect(usePrefs.getState().fileOpen).toBe('editor');
+    expect(screen.getByText(/A click opens a file in .*⌘-click opens it in Details/)).toBeInTheDocument();
+    expect(sanitizePrefs({ fileOpen: 'evil' }).fileOpen).toBe('idx');
+    expect(sanitizePrefs({ fileOpen: 'editor' }).fileOpen).toBe('editor');
+  });
+});
