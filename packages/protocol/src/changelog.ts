@@ -24,7 +24,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
-    // Next release: the date is set when it ships.
+    // Date: the day this version ships; the release step sets it.
     version: '0.1.31', date: '2026-10-20',
     headlines: ['"Weekly limit reached" no longer shows when your account still works.', 'Files open one way everywhere: a click shows them in Details, ⌘-click opens your editor.'],
     improved: [
