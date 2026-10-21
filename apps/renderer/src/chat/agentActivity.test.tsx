@@ -141,7 +141,7 @@ describe('ticket 62 rendering', () => {
     const { user, client } = renderWithIdx(<><RunningTray sessionId="s1" /><ContextMeter sessionId="s1" /></>, { state: chatState(msgs) });
     await user.click(screen.getByTestId('running-badge'));
     expect(screen.getByTestId('running-badge')).toHaveTextContent('Running · 1');
-    const tray = screen.getByRole('dialog', { name: 'Tasks of this chat' });
+    const tray = screen.getByRole('dialog', { name: 'Jobs and sub-agents of this chat' });
     const row = tray.querySelector('[data-task="b1"]') as HTMLElement;
     expect(row).toHaveTextContent('npm test');
     expect(row).toHaveTextContent('Shell · background');
@@ -176,7 +176,7 @@ describe('Running tray wording (design review, 13 Oct)', () => {
     const msgs = [makeMessage({ id: 'task:b1', role: 'system', parts: [same], ts: 1 }), makeMessage({ id: 'task:b2', role: 'system', parts: [other], ts: 2 })];
     const { user } = renderWithIdx(<RunningTray sessionId="s1" />, { state: chatState(msgs) });
     await user.click(screen.getByTestId('running-badge'));
-    const tray = screen.getByRole('dialog', { name: 'Tasks of this chat' });
+    const tray = screen.getByRole('dialog', { name: 'Jobs and sub-agents of this chat' });
     expect(tray).not.toHaveTextContent('Background command "Sleep 20 seconds" completed');
     expect(tray).toHaveTextContent('42 tests passed');
   });

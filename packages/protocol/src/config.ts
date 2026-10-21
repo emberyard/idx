@@ -5001,3 +5001,11 @@ export const START_OVER = {
     emptyChatHint: 'Nothing was said in it, so there is nothing to continue. Type below to begin.',
   },
 } as const;
+
+/** IDX-396: the header chip that opens the list of every job and sub-agent of the chat. */
+export const TASKS_CHIP = {
+  running: (n: number): string => `Running · ${n}`,
+  finished: (n: number): string => `Finished · ${n}`,
+  listLabel: 'Jobs and sub-agents of this chat',
+  title: (running: number, finished: number): string => `Jobs and sub-agents of this chat: ${running} running, ${finished} finished. Click for the list.`,
+} as const;

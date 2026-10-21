@@ -39,3 +39,19 @@ describe('ticket 200: background tasks', () => {
     expect(screen.getByRole('button', { name: /Show/ })).toHaveTextContent('Working · 2 tasks running');
   });
 });
+
+describe('ticket 396: the header chip says what it counts', () => {
+  it('finished jobs only: "Finished · N" with a tooltip that explains it; running: "Running · N"; click opens the list', async () => {
+    const done = state([task({ taskId: 'a', status: 'completed' })]);
+    const { user } = renderWithIdx(<RunningTray sessionId="s1" />, { state: done });
+    const chip = screen.getByTestId('running-badge');
+    expect(chip).toHaveTextContent('Finished · 1');
+    expect(chip).toHaveAttribute('title', expect.stringMatching(/0 running, 1 finished\. Click for the list/));
+    await user.click(chip);
+    expect(screen.getByRole('dialog', { name: 'Jobs and sub-agents of this chat' })).toBeInTheDocument();
+  });
+  it('running jobs: "Running · 2"', () => {
+    renderWithIdx(<RunningTray sessionId="s1" />, { state: state([task(), task({ taskId: 'b' })]) });
+    expect(screen.getByTestId('running-badge')).toHaveTextContent('Running · 2');
+  });
+});

@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, CHECKLIST, DETAILS, RENDERER } from '#config';
+import { AGENT_ACTIVITY, CHECKLIST, TASKS_CHIP, DETAILS, RENDERER } from '#config';
 import { OpenChip } from '../details/OpenChip';
 import { LimitReached } from '../accounts/LimitReached';
 import { Bot, PanelRight, ChevronsRight, Circle, CircleCheck, CircleDashed, CircleDot, CircleSlash, Eye, ListChecks, FileText, Gauge, Layers, type LucideIcon, Minimize2, Square, SquareTerminal, X } from 'lucide-react';
@@ -133,15 +133,17 @@ export function RunningTray({ sessionId }: { sessionId: string }) {
   const now = useNow(open || running.length > 0 ? RENDERER.clockTickMs : AGENT_ACTIVITY.idleTickMs);
   if (tasks.length === 0) return null;
   const finished = tasks.filter((t) => t.status !== 'running').slice(0, AGENT_ACTIVITY.trayRecentFinished);
-  const label = running.length > 0 ? `Running · ${running.length}` : `Tasks · ${tasks.length}`;
+  // ticket 396: "Tasks · 1" said nothing. Running jobs say so; otherwise the chip says what the number counts (finished jobs and sub-agents).
+  const label = running.length > 0 ? TASKS_CHIP.running(running.length) : TASKS_CHIP.finished(tasks.length);
+  const hint = TASKS_CHIP.title(running.length, tasks.length - running.length);
   return (
     <>
       <button ref={anchor} type="button" data-testid="running-badge" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
-        className={cn(chip, 'tabular-nums', running.length > 0 && 'text-foreground')}>
+        aria-label={hint} title={hint} className={cn(chip, 'tabular-nums', running.length > 0 && 'text-foreground')}>
         {running.length > 0 ? <StatusGlyph kind="working" label="Running" /> : <Layers aria-hidden />}
         <span>{label}</span>
       </button>
-      <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label="Tasks of this chat">
+      <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={TASKS_CHIP.listLabel}>
         <div className="max-h-tray-list-max overflow-y-auto">
           {running.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-subtle-foreground">Running</p> : null}
           <ul>{nestUnder(running).map(({ task: t, nested }) => <TaskRow key={t.taskId} task={t} nested={nested} sessionId={sessionId} messages={messages} now={now} onOpened={() => setOpen(false)} />)}</ul>
