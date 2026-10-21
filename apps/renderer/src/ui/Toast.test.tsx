@@ -65,3 +65,21 @@ it('the top stack ends above the composer slot', () => {
   expect(region.style.maxHeight).toBe('392px'); // jsdom stack top is 0: slot top 400 - 8
   slot.remove();
 });
+
+// ticket 388 (audit V2 + K5)
+it('an error toast lasts longer than a normal one, is announced as an alert, and a hovered toast is held', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  act(() => { useToasts.setState({ items: [] }); });
+  render(<ToastViewport />);
+  act(() => { toast({ title: "Couldn't archive", tone: 'error' }); toast({ title: 'Saved' }); });
+  expect(screen.getByRole('alert')).toHaveTextContent("Couldn't archive");
+  act(() => { vi.advanceTimersByTime(6000); });
+  expect(useToasts.getState().items.map((i) => i.title)).toEqual(["Couldn't archive"]);
+  await userEvent.hover(screen.getByRole('alert'));
+  act(() => { vi.advanceTimersByTime(20000); });
+  expect(useToasts.getState().items).toHaveLength(1); // held while hovered, even past its time
+  await userEvent.unhover(screen.getByRole('alert'));
+  act(() => { vi.advanceTimersByTime(2500); });
+  expect(useToasts.getState().items).toHaveLength(0);
+  vi.useRealTimers();
+});

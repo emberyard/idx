@@ -1158,6 +1158,10 @@ export const RENDERER = {
   toastDurationMs: 5000,
   /** ticket 387 (audit V1): most toasts shown at once per corner; a new one pushes the oldest (without an action first) out. */
   toastMax: 3,
+  /** ticket 388 (audit V2): an error toast stays this long (others: toastDurationMs); hovering or focusing a toast holds it. */
+  toastErrorMs: 15000,
+  /** ticket 388: after the pointer or focus leaves a held toast, it stays this much longer. */
+  toastResumeMs: 2000,
   /** IDX-174: the "Archived · Undo · View archived" toast stays this long; a chat's host archive waits it out (Undo). */
   archiveToastMs: 8000,
   tooltipDelayMs: 500,

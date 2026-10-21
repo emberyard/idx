@@ -22,8 +22,17 @@ export interface ToastInput {
 }
 interface ToastItem extends ToastInput { id: string; /** Playing its exit (ticket 61) before it is removed. */ leaving?: boolean }
 
-export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): string; dismiss(id: string): void }>((set, get) => ({
+/** ticket 388: toasts being hovered or focused are held; one whose time ran out meanwhile is waiting in `expired`. */
+const held = new Set<string>();
+const expired = new Set<string>();
+
+export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): string; dismiss(id: string): void; hold(id: string, on: boolean): void }>((set, get) => ({
   items: [],
+  hold(id, on) {
+    if (on) { held.add(id); return; }
+    held.delete(id);
+    if (expired.delete(id)) window.setTimeout(() => get().dismiss(id), RENDERER.toastResumeMs);
+  },
   push(t) {
     const id = uid('toast');
     const place = t.placement ?? 'top';
@@ -38,10 +47,11 @@ export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): strin
       if (victim) items = items.filter((i) => i.id !== victim.id);
     }
     set({ items });
-    window.setTimeout(() => get().dismiss(id), t.durationMs ?? RENDERER.toastDurationMs);
+    window.setTimeout(() => { if (held.has(id)) expired.add(id); else get().dismiss(id); }, t.durationMs ?? (t.tone === 'error' ? RENDERER.toastErrorMs : RENDERER.toastDurationMs));
     return id;
   },
   dismiss(id) {
+    held.delete(id); expired.delete(id);
     const ms = exitMs();
     const drop = () => set({ items: get().items.filter((i) => i.id !== id) });
     if (ms <= 0) { drop(); return; }
@@ -99,6 +109,7 @@ function useClearOfComposer(ref: React.RefObject<HTMLElement | null>, count: num
 export function ToastViewport() {
   const items = useToasts((s) => s.items);
   const dismiss = useToasts((s) => s.dismiss);
+  const hold = useToasts((s) => s.hold);
   const aboveComposer = useAboveComposer(items.some((t) => t.placement === 'bottom'));
   // A native browser page draws over any HTML: while one is on screen, toasts sit just left of it.
   const nativeLeft = useOverlayStore((s) => s.nativeLeft);
@@ -106,7 +117,7 @@ export function ToastViewport() {
   const topItems = items.filter((t) => t.placement !== 'bottom');
   const topMax = useClearOfComposer(topRef, topItems.length);
   const style = nativeLeft !== null ? { right: `calc(100vw - ${nativeLeft}px + var(--spacing) * 3)` } : undefined;
-  const view = (list: ToastItem[]) => list.map((t) => <ToastCard key={t.id} t={t} onDismiss={dismiss} />);
+  const view = (list: ToastItem[]) => list.map((t) => <ToastCard key={t.id} t={t} onDismiss={dismiss} onHold={hold} />);
   return (
     <>
       {/* Clear of the window edge and of the header row below the top bar. */}
@@ -122,11 +133,12 @@ export function ToastViewport() {
   );
 }
 
-function ToastCard({ t, onDismiss }: { t: ToastItem; onDismiss: (id: string) => void }) {
+function ToastCard({ t, onDismiss, onHold }: { t: ToastItem; onDismiss: (id: string) => void; onHold: (id: string, on: boolean) => void }) {
   const tone = t.tone ?? 'neutral';
   const Icon = ICON[tone];
   return (
-    <div role="status" data-closing={t.leaving || undefined}
+    <div role={tone === 'error' ? 'alert' : 'status'} data-closing={t.leaving || undefined}
+      onMouseEnter={() => onHold(t.id, true)} onMouseLeave={() => onHold(t.id, false)} onFocus={() => onHold(t.id, true)} onBlur={() => onHold(t.id, false)}
       className="glass pointer-events-auto flex animate-toast-in gap-2.5 rounded-xl border border-border p-3 shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out">
       <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', TINT[tone])} />
       <div className="min-w-0 flex-1">
