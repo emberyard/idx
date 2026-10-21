@@ -5,9 +5,9 @@ import type { NotifyAction } from './notifier';
 // Keep references until the user acts, or click handlers can be lost to GC.
 const live = new Set<Notification>();
 
-export function showNotification(copy: { title: string; body: string }, onClick: () => void, actions: NotifyAction[] = []): void {
+export function showNotification(copy: { title: string; body: string }, onClick: () => void, actions: NotifyAction[] = [], opts: { silent?: boolean } = {}): void {
   if (!Notification.isSupported()) return;
-  const n = new Notification({ title: copy.title, body: copy.body, actions: actions.map((a) => ({ type: 'button' as const, text: a.label })) });
+  const n = new Notification({ title: copy.title, body: copy.body, ...(opts.silent === undefined ? {} : { silent: opts.silent }), actions: actions.map((a) => ({ type: 'button' as const, text: a.label })) });
   live.add(n);
   const release = (): void => { live.delete(n); };
   n.on('click', () => { release(); onClick(); });
@@ -19,6 +19,11 @@ export function showNotification(copy: { title: string; body: string }, onClick:
 
 export function setDockBadge(text: string): void {
   app.dock?.setBadge(text);
+}
+
+/** IDX-416: one Dock bounce. macOS only bounces an app that is not active, which is exactly "he is not looking". */
+export function bounceDock(kind: 'informational' | 'critical'): void {
+  app.dock?.bounce(kind);
 }
 
 /**

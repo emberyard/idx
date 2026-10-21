@@ -56,6 +56,7 @@
     "live:folderdrop": "node --no-warnings scripts/live/folder-drop-check.mjs",
     "live:whatsnew": "node --no-warnings scripts/live/whatsnew-check.mjs",
     "live:details": "node --no-warnings scripts/live/details-check.mjs",
+    "live:termattn": "node --no-warnings scripts/live/terminal-attention-check.mjs",
     "live:chatkeys": "node --no-warnings scripts/live/chat-keys-check.mjs",
     "live:shell": "node --no-warnings scripts/live/shell-check.mjs",
     "live:chatdogfood": "node --no-warnings scripts/live/chat-dogfood.mjs",

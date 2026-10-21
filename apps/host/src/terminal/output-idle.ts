@@ -1,0 +1,71 @@
+import { TERMINAL_ACTIVITY } from '@idx/protocol/config'
+import { isTyping } from './claude-hooks.js'
+
+export type ActivityKind = 'working' | 'done' | 'seen'
+
+type Phase = 'quiet' | 'submitted' | 'working' | 'done'
+
+/**
+ * IDX-416: the attention signal for CLIs that have no hooks IDX can inject (Gemini CLI reads hooks only from the user's own settings
+ * files; Antigravity `agy` documents none): DERIVED FROM THE TERMINAL ITSELF. Enter starts a turn once real output follows (a
+ * spinner or a streamed answer, not just the echo); output that then stays silent for `idleMs` means the CLI is waiting at its prompt,
+ * so the chat is `done`; typing marks it seen. It cannot tell a finished answer from a permission dialog (both are quiet screens),
+ * and a silent long tool reads as done; both are listed gaps, the user is called to the chat either way.
+ */
+export class OutputIdle {
+  readonly #emit: (terminalId: string, kind: ActivityKind) => void
+  readonly #idleMs: number
+  readonly #phase = new Map<string, Phase>()
+  readonly #bytes = new Map<string, { n: number; since: number }>()
+  readonly #timers = new Map<string, ReturnType<typeof setTimeout>>()
+  readonly #now: () => number
+
+  constructor(emit: (terminalId: string, kind: ActivityKind) => void, idleMs: number = TERMINAL_ACTIVITY.idleMs, now: () => number = Date.now) {
+    this.#emit = emit
+    this.#idleMs = idleMs
+    this.#now = now
+  }
+
+  /** What the terminal wrote to the PTY (its own replies are not typing). Enter submits a turn. */
+  input(id: string, data: string): void {
+    if (!isTyping(data)) return
+    const p = this.#phase.get(id) ?? 'quiet'
+    if (p === 'done') { this.#phase.set(id, 'quiet'); this.#emit(id, 'seen') }
+    if (/[\r\n]/.test(data)) { this.#phase.set(id, 'submitted'); this.#bytes.set(id, { n: 0, since: this.#now() }); this.#cancel(id) }
+  }
+
+  /** `len` characters of output arrived. */
+  output(id: string, len: number): void {
+    const p = this.#phase.get(id)
+    if (p === 'submitted') {
+      const b = this.#bytes.get(id) ?? { n: 0, since: this.#now() }
+      if (this.#now() - b.since > TERMINAL_ACTIVITY.startWindowMs) { b.n = 0; b.since = this.#now() }
+      b.n += len
+      this.#bytes.set(id, b)
+      if (b.n < TERMINAL_ACTIVITY.startBytes) return
+      this.#phase.set(id, 'working')
+      this.#emit(id, 'working')
+    } else if (p !== 'working') return
+    this.#arm(id)
+  }
+
+  forget(id: string): void {
+    this.#cancel(id)
+    this.#phase.delete(id)
+    this.#bytes.delete(id)
+  }
+
+  #arm(id: string): void {
+    this.#cancel(id)
+    this.#timers.set(id, setTimeout(() => {
+      this.#timers.delete(id)
+      this.#phase.set(id, 'done')
+      this.#emit(id, 'done')
+    }, this.#idleMs))
+  }
+
+  #cancel(id: string): void {
+    const t = this.#timers.get(id)
+    if (t) { clearTimeout(t); this.#timers.delete(id) }
+  }
+}

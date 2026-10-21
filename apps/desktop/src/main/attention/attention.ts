@@ -1,11 +1,12 @@
-import { ATTENTION, PRODUCT_NAME, URGENT_ATTENTION_KINDS } from '@idx/protocol/config';
+import { ATTENTION, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, PRODUCT_NAME, URGENT_ATTENTION_KINDS } from '@idx/protocol/config';
 import { DOCK_BADGE_MAX } from '@idx/protocol/config-desktop';
 import type { AttentionItem, AttentionKind } from '../host/host-api';
 
 const NEEDS_YOU: ReadonlySet<AttentionKind> = new Set<AttentionKind>(URGENT_ATTENTION_KINDS);
 
+/** IDX-416: what the Dock badge counts: chats that need you plus finished replies you have not looked at (one count per chat). */
 export function badgeCount(items: readonly AttentionItem[]): number {
-  return new Set(items.filter((i) => NEEDS_YOU.has(i.kind)).map((i) => i.sessionId)).size;
+  return new Set(items.map((i) => i.sessionId)).size;
 }
 
 export function badgeText(n: number): string {
@@ -28,8 +29,12 @@ const BODY: Record<AttentionKind, string> = {
 };
 
 /** `detail` (a permission's tool + command) replaces the generic body, so Allow once is never blind. */
-export function notificationCopy(item: AttentionItem, projectName?: string, detail?: string, appName: string = PRODUCT_NAME): { title: string; body: string } {
-  return { title: projectName ?? appName, body: detail ? `Needs your permission: ${detail}` : BODY[item.kind] };
+export function notificationCopy(item: AttentionItem, projectName?: string, detail?: string, appName: string = PRODUCT_NAME, chatTitle?: string): { title: string; body: string } {
+  const body = detail ? `Needs your permission: ${detail}` : BODY[item.kind];
+  // IDX-416: two terminal chats of one project must be told apart: the chat's title leads the line.
+  const t = chatTitle?.trim();
+  const named = t && t !== DEFAULT_SESSION_TITLE && !LEGACY_DEFAULT_SESSION_TITLES.includes(t) ? t : undefined;
+  return { title: projectName ?? appName, body: named ? `${named.length > ATTENTION.titleMax ? `${named.slice(0, ATTENTION.titleMax - 1)}…` : named}: ${body}` : body };
 }
 
 const LINE_MAX = ATTENTION.permissionLineMax;

@@ -44,7 +44,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const raw = chatSecondary({ title, session: row.session, lastAt: row.lastAt }, now, duplicate);
   // ticket 382 one repeated-preview rule: never the title again.
   const secondary = raw ? distinctPreview(title, raw) : '';
-  const g = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? glyphFor('working') : glyphFor(row.session?.status ?? 'idle');
+  const g = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? glyphFor('working') : glyphFor(row.session?.status ?? 'idle', busy === 'done');
   // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
   const limitTip = useLimitTip(row.session?.profileId, row.session?.model);
   const openWindow = () => void actions.openProjectWindow(row.project.id);

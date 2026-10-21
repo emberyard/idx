@@ -142,6 +142,7 @@ data, Keychain or screen). Run `pnpm build` first, then any of them, each as `pn
 | `live:shortcuts` | shortcuts guide and adaptive hints |
 | `live:approvals` | smart approvals: risk judge, timeout default, away auto-allow, log |
 | `live:trust` | Careful / Balanced / Full access and pre-trust |
+| `live:termattn` | IDX-416 terminal attention: fake hook CLI + every surface (sidebar, rail, tab, title, Dock, notifications, chip), IDX_LIVE_SHOTS=1 for screenshots |
 | `live:transcript` | transcript shapes (migrated sandboxes, screenshots, /compact, hooks) |
 | `live:dock` | the Dock menu and window titles |
 | `live:accounts` | Settings ▸ Accounts: sign-in inside the row, folders, Share my setup, existing folder, capabilities |
@@ -214,6 +215,28 @@ the other rows get a `transform` (token `--idx-motion-base`, curve `--ease-out`,
 landing slot (`[data-live-dragged]` in styles.css), a scroll container scrolls at its edge, and the drop reads `liveReorder.result()`
 (`{before}` / `{after}`). Geometry is the pure `planReorder` (tested). A new reorderable list calls `begin`, nothing else. Locked by
 `lib/liveReorder.test.ts` and `pnpm live:openprojects` (mid-drag transforms, pictures with `--shots`).
+
+## Attention path of a terminal chat (IDX-416)
+
+How IDX learns a terminal chat needs him, and where it shows. Claude: the `claude` in the tab gets `--settings claude-hooks.json`
+(HTTP hooks: SessionStart, UserPromptSubmit, PreToolUse, PermissionRequest, Elicitation, Notification, PostToolUse(Failure), Stop,
+StopFailure; names checked against code.claude.com/docs/en/hooks) -> `HookSignals` (de-spam: a prompt counts after `promptSettleMs`,
+one per dialog) -> `SessionService.terminalSignal` -> status (working / needs_you / done / error) -> the `attention` table ->
+renderer. Keystroke rules (`isTyping`): terminal replies (focus reports, cursor/device replies, mouse) are not typing; typing after a
+prompt means Claude carries on (Working); Esc / Ctrl-C with no hook for `interruptSettleMs` means interrupted (Idle; Claude sends no
+Stop for an interrupt). Gemini CLI / agy have no injectable hooks: `OutputIdle` derives working / done from the tab's own output
+(Enter + output, then silence); it cannot tell a finished answer from a permission dialog.
+
+| Surface | Rule |
+|---|---|
+| Sidebar row, Needs you rail + count, project tab | status = shape; a finished reply keeps the check (row and tab) until the chat has been in front of a focused window for `seenAfterMs` (`useMarkSeen` dismisses the `done` attention item) |
+| Dock badge, window title `(N) name` | chats that need you + finished unread, one per chat |
+| macOS notification | only when he is NOT looking: window unfocused, or another chat/project in front (`windows.viewing()`); one cooldown per chat and kind; silent unless Settings ▸ General sound is on (Do Not Disturb silences it); setting `notifyAttention` (default on) |
+| Dock bounce | once, for something that needs you; never for a finished reply |
+| In the terminal | edge pulse once (`attn-flash`) when the chat starts waiting / finishes; chip "Claude is waiting for you" only while scrolled up |
+
+Locked by `terminal-claude.test.ts`, `output-idle.test.ts`, `notifier*.test.ts`, `chat/terminalAttention.test.tsx` and `pnpm live:termattn`
+(`scripts/live/fake-claude-hooks.mjs` posts the CLI's own hook events when the check appends them to its control file).
 
 ## Live tests against real services
 

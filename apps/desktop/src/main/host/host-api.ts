@@ -41,6 +41,8 @@ export interface HostApi {
   viewClose(id: string): Promise<void>;
   viewLocate(q: { sessionId?: string; terminalId?: string }): Promise<ViewRecord | null>;
   attentionList(): Promise<AttentionItem[]>;
+  /** IDX-416: Settings ▸ General notification choices (absent = on / off). */
+  notifyPrefs(): Promise<{ enabled: boolean; sound: boolean }>;
   projectList(): Promise<ProjectSummary[]>;
   /** IDX-390: adds a folder as a project (the host reuses an existing one for the same folder). */
   projectCreate(path: string): Promise<ProjectSummary | null>;
@@ -233,6 +235,10 @@ export class HostConnection implements HostApi {
   }
   async attentionList(): Promise<AttentionItem[]> {
     return listFrom(await this.call('attention.list', {}), 'items').map(toAttention).filter(notNull);
+  }
+  async notifyPrefs(): Promise<{ enabled: boolean; sound: boolean }> {
+    const r = await this.call('settings.get', {});
+    return { enabled: !isObj(r) || r['notifyAttention'] !== false, sound: isObj(r) && r['notifySound'] === true };
   }
   async projectList(): Promise<ProjectSummary[]> {
     return listFrom(await this.call('project.list', {}), 'projects').map(toProject).filter(notNull);

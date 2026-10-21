@@ -173,7 +173,7 @@ interface StatusDetail {
 /** IDX-116: Claude Code's hook events in a terminal tab, reduced to what a chat shows. */
 export type TerminalClaudeSignal =
   | { kind: 'session'; providerSessionId: string; source?: string | undefined }
-  | { kind: 'working' | 'permission' | 'question' | 'done' | 'seen' }
+  | { kind: 'working' | 'permission' | 'question' | 'done' | 'seen' | 'interrupted' }
   | { kind: 'error'; message?: string | undefined };
 
 /** Where a paused chat session continues in a terminal (`claude --resume <providerSessionId>` in `cwd`). */
@@ -1244,9 +1244,27 @@ export class SessionService {
         case 'error': this.setStatus(s.id, 'error', { attention: 'error', error: signal.message ?? 'Claude Code stopped with an error' }); return;
         // Typing in the tab: the prompt or finished turn there has been seen (an Esc'd prompt sends no later hook).
         case 'seen': if (s.status === 'done' || s.status === 'error' || s.status === 'needs_you') this.setStatus(s.id, 'idle'); return;
+        // IDX-416: Esc / Ctrl-C ended the turn and Claude Code sends no Stop for that.
+        case 'interrupted': if (s.status === 'working' || s.status === 'needs_you') this.setStatus(s.id, 'idle'); return;
       }
     } catch (err) {
       this.deps.log(`terminal signal ${signal.kind} for ${terminalId} failed`, err);
+    }
+  }
+
+  /**
+   * IDX-416: a hook-less CLI (Gemini CLI, Antigravity agy) in the terminal tab that holds a chat: its state is derived from the tab's
+   * output (OutputIdle). Claude chats are ignored here (their hooks are exact). Never throws.
+   */
+  terminalActivity(terminalId: string, kind: 'working' | 'done' | 'seen'): void {
+    try {
+      const s = this.store.findByHandoffTerminal(terminalId);
+      if (!s || s.archived || s.kind !== 'gemini') return;
+      if (kind === 'working') { if (s.status !== 'working') this.setStatus(s.id, 'working'); return; }
+      if (kind === 'done') { if (s.status !== 'done') this.setStatus(s.id, 'done'); return; }
+      if (s.status === 'done') this.setStatus(s.id, 'idle');
+    } catch (err) {
+      this.deps.log(`terminal activity ${kind} for ${terminalId} failed`, err);
     }
   }
 

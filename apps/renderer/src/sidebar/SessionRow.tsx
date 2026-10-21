@@ -3,7 +3,7 @@ import { useLimitTip } from '../accounts/limit';
 import { useStopChat } from '../chat/stopChat';
 import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
-import { poppedSession, sessionLabel } from '../store/selectors';
+import { isUnread, poppedSession, sessionLabel } from '../store/selectors';
 import { dragOutProps, OPEN_NEW_COLUMN, RowActions } from './RowActions';
 import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, type RowReorder, useReorderTarget } from './reorder';
@@ -76,7 +76,8 @@ function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, r
  * `nested`: under a project row (its glyph lines up under the project's icon).
  */
 export function SessionRow({ session, active, slim = false, nested = false, now, onSelect, reorder }: { session: Session; active: boolean; slim?: boolean; nested?: boolean; now: number; onSelect: () => void; reorder?: RowReorder }) {
-  const g = glyphFor(session.status);
+  const unread = useIdx((s) => isUnread(s, session.id));
+  const g = glyphFor(session.status, unread);
   const models = useIdx((s) => s.models);
   const profileModel = useIdx((s) => s.profiles.find((p) => p.id === session.profileId)?.model ?? null);
   const projectModel = usePreferredModel(session.projectId);
