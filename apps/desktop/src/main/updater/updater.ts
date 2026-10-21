@@ -52,6 +52,8 @@ export interface UpdaterDeps {
   periodicMs: number;
   installDelayMs: number;
   retryBackoffMs: readonly number[];
+  /** IDX-395: background re-check delays after a failed check (last one repeats); empty = no background retry. */
+  checkRetryMs: readonly number[];
 }
 
 export function isNetworkError(msg: string): boolean {
@@ -122,6 +124,9 @@ export class UpdaterController {
   /** The version being fetched right now, and the older ready one it replaces. */
   private incoming: { version: string; replaces?: string } | undefined;
   private checkedAt: number | undefined;
+  /** IDX-395: the single pending background re-check after a failed check, and how far along the backoff it is. */
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private retryStep = 0;
   /** Headline changes by version, read from the release notes the feed carries (latest-mac.yml). */
   private readonly notes = new Map<string, string[]>();
 
@@ -156,6 +161,8 @@ export class UpdaterController {
     }
     this.init();
     if (mode) this.manual = mode;
+    if (opts.manual) this.retryStep = 0; // the user asked: start the background backoff over
+    this.clearRetryTimer(); // this check replaces the pending background one
     this.retries = 0;
     void this.run();
   }
@@ -180,10 +187,10 @@ export class UpdaterController {
     return skipped !== undefined && !isNewerVersion(version, skipped);
   }
 
-  private readyStatus(version: string, extra: { checking?: boolean; error?: string } = {}): UpdateStatus {
+  private readyStatus(version: string, extra: { checking?: boolean; error?: string; failedAt?: number } = {}): UpdateStatus {
     const skipped = this.isSkipped(version);
     const notes = this.notes.get(version);
-    return { phase: 'ready', version, ...(notes && notes.length > 0 ? { notes } : {}), ...(skipped ? { skipped } : {}), ...(this.checkedAt === undefined ? {} : { checkedAt: this.checkedAt }), ...(extra.checking ? { checking: true } : {}), ...(extra.error === undefined ? {} : { error: extra.error }) };
+    return { phase: 'ready', version, ...(notes && notes.length > 0 ? { notes } : {}), ...(skipped ? { skipped } : {}), ...(this.checkedAt === undefined ? {} : { checkedAt: this.checkedAt }), ...(extra.checking ? { checking: true } : {}), ...(extra.error === undefined ? {} : { error: extra.error }), ...(extra.failedAt === undefined ? {} : { failedAt: extra.failedAt }) };
   }
 
   async install(): Promise<void> {
@@ -222,6 +229,7 @@ export class UpdaterController {
       this.set({ phase: 'checking' });
     });
     u.on('update-available', (info) => {
+      this.checkSucceeded();
       const version = versionOf(info);
       this.rememberNotes(version, info);
       const ready = this.readyVersion;
@@ -241,6 +249,7 @@ export class UpdaterController {
     });
     u.on('update-not-available', () => {
       this.retries = 0;
+      this.checkSucceeded();
       this.checkedAt = this.now();
       if (this.readyVersion !== undefined) { this.set(this.readyStatus(this.readyVersion)); this.answerManual({ kind: 'ready', version: this.readyVersion, manual: true }); return; }
       this.set({ phase: 'current', version: this.d.currentVersion ?? 'unknown', checkedAt: this.checkedAt });
@@ -252,6 +261,7 @@ export class UpdaterController {
     });
     u.on('update-downloaded', (info) => {
       this.retries = 0;
+      this.checkSucceeded();
       const version = versionOf(info);
       this.rememberNotes(version, info);
       this.readyVersion = version;
@@ -304,6 +314,7 @@ export class UpdaterController {
       if (!this.noReleaseLogged) this.d.log('info', 'updater: no published release yet; nothing to update to');
       this.noReleaseLogged = true;
       this.retries = 0;
+      this.checkSucceeded();
       this.checkedAt = this.now();
       if (this.readyVersion !== undefined) { this.set(this.readyStatus(this.readyVersion)); return; }
       this.set({ phase: 'current', version: this.d.currentVersion ?? 'unknown', checkedAt: this.checkedAt });
@@ -319,9 +330,32 @@ export class UpdaterController {
     }
     this.retries = 0;
     const reason = plainReason(message);
-    if (this.readyVersion !== undefined) this.set(this.readyStatus(this.readyVersion, { error: reason })); // the downloaded update is still there
-    else this.set({ phase: 'error', message: reason, ...(this.incoming ? { version: this.incoming.version } : {}) });
+    const failedAt = this.now();
+    if (this.readyVersion !== undefined) this.set(this.readyStatus(this.readyVersion, { error: reason, failedAt })); // the downloaded update is still there
+    else this.set({ phase: 'error', message: reason, failedAt, ...(this.incoming ? { version: this.incoming.version } : {}) });
+    if (!this.incoming) this.scheduleCheckRetry(); // a failed CHECK keeps trying quietly; a failed download waits for Retry / the next periodic check
     this.answerManual({ kind: 'failed', message: reason });
+  }
+
+  /** IDX-395: a check got an answer: the background backoff starts over and nothing is pending. */
+  private checkSucceeded(): void {
+    this.retryStep = 0;
+    this.clearRetryTimer();
+  }
+
+  private clearRetryTimer(): void {
+    if (this.retryTimer !== undefined) { clearTimeout(this.retryTimer); this.retryTimer = undefined; }
+  }
+
+  /** IDX-395: one timer, re-armed after each failed check with the next (longer, capped) delay; `check()` and success disarm it. */
+  private scheduleCheckRetry(): void {
+    const steps = this.d.checkRetryMs;
+    const delay = steps[Math.min(this.retryStep, steps.length - 1)];
+    if (delay === undefined) return;
+    this.retryStep += 1;
+    this.clearRetryTimer();
+    this.retryTimer = setTimeout(() => { this.retryTimer = undefined; this.background(); }, delay);
+    this.d.log('info', `update check failed; trying again in ${delay} ms`);
   }
 
   /** Tell the user how a check they asked for ended (background checks stay quiet). */

@@ -561,6 +561,7 @@ async function main(): Promise<void> {
     periodicMs: C.UPDATE_PERIODIC_CHECK_MS,
     installDelayMs: C.UPDATE_INSTALL_DELAY_MS,
     retryBackoffMs: C.UPDATE_RETRY_BACKOFF_MS,
+    checkRetryMs: C.UPDATE_CHECK_RETRY_MS,
   });
 
   const showProjectMenu = (windowId: string, projectId: string): void => {

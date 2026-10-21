@@ -25,7 +25,7 @@ export function UpdateControls({ status, withCheck = false }: { status: UpdateSt
   const check = (label: string, disabled = false) =>
     <Button size="sm" variant="outline" disabled={disabled} onClick={() => void preload().update.check()}>{label}</Button>;
   if (status.state === 'ready') return <ReadyButtons status={status} busy={busy} restart={restart} withCheck={withCheck} check={check} />;
-  if (status.state === 'error') return check(UPDATE_UI.retry);
+  if (status.state === 'error') return status.version === undefined ? (withCheck ? check(UPDATE_UI.check) : null) : check(UPDATE_UI.retry);
   if (!withCheck) return null;
   return check(status.state === 'checking' ? UPDATE_UI.checking : UPDATE_UI.check, status.state === 'checking' || status.state === 'available' || status.state === 'downloading');
 }

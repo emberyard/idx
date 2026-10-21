@@ -141,10 +141,10 @@ export type UpdateStatus =
    * check the user asked for is running; `error`: that check failed (the downloaded update is still ready).
    */
   /** `notes`: the update's one or two headline changes (from its release notes), shown before restarting. */
-  | { phase: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string; notes?: string[] }
+  | { phase: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string; failedAt?: number; notes?: string[] }
   | { phase: 'installing'; version: string }
   /** `version`: the update whose download failed (Retry checks again). */
-  | { phase: 'error'; message: string; version?: string };
+  | { phase: 'error'; message: string; version?: string; failedAt?: number };
 
 /** IDX-209: one row of Settings ▸ Mac permissions. `detail` is a short plain-words note (why Unknown, what to do). */
 export interface PermissionState { id: string; status: PermissionStatus; detail?: string | undefined }

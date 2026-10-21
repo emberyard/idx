@@ -81,7 +81,7 @@ describe('UpdaterController against a fake localhost feed with the real electron
       updater: u as unknown as UpdaterLike, isDev: false, currentVersion: '0.1.22', now: () => 1_700_000_000_000,
       emit: (s) => { statuses.push(s); }, resetNetwork: async () => {}, prepareForQuit: async () => {}, log: () => {},
       notify: (n) => { notices.push(n); }, skipStore: { get: () => skipped, set: (v) => { skipped = v; } },
-      checkDelayMs: 0, periodicMs: 1e9, installDelayMs: 0, retryBackoffMs: [],
+      checkDelayMs: 0, periodicMs: 1e9, installDelayMs: 0, retryBackoffMs: [], checkRetryMs: [],
     });
     const settle = async (pred: (s: UpdateStatus) => boolean) => { await vi.waitFor(() => { expect(pred(c.getStatus())).toBe(true); }, { timeout: 5000, interval: 20 }); };
     return { c, statuses, notices, settle, pending: () => readdirSync(join(dir, 'cache', 'idx-test-updater', 'pending')).filter((f) => f.endsWith('.zip')) };

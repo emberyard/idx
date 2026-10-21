@@ -62,6 +62,8 @@ export const UPDATE_INSTALL_DELAY_MS = 3_000;
 export const UPDATE_BLOCKMAP_FETCH_TIMEOUT_MS = 60_000;
 export const UPDATE_GITHUB_RELEASES_BASE = 'https://github.com';
 export const UPDATE_RETRY_BACKOFF_MS = [2_000, 8_000, 20_000] as const;
+/** IDX-395: after a check has failed (the quick retries above are used up), main tries again in the background after 5 min, then 15, then every 60 min, until one succeeds. */
+export const UPDATE_CHECK_RETRY_MS = [5 * 60_000, 15 * 60_000, 60 * 60_000] as const;
 /** Renderer Vite dev server. */
 export const RENDERER_DEV_URL_DEFAULT = `http://localhost:${RENDERER_DEV_PORT}`;
 /** Dev override for the renderer URL. */

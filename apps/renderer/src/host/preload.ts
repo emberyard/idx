@@ -32,8 +32,8 @@ export type UpdateStatus =
   | { state: 'downloading'; version: string; percent?: number; replaces?: string; notes?: string[] }
   /** `skipped`: the user chose "Skip this version"; `checking`: a user check is running; `error`: it failed (this update is still ready). */
   /** `notes`: the update's one or two headline changes, shown before restarting. */
-  | { state: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string; notes?: string[] }
-  | { state: 'error'; message: string; version?: string };
+  | { state: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string; failedAt?: number; notes?: string[] }
+  | { state: 'error'; message: string; version?: string; failedAt?: number };
 
 export interface WindowSnapshot { projectIds: string[]; activeProjectId: string | null; layout: RendererLayout }
 
@@ -195,9 +195,9 @@ export function updateFromBridge(s: BridgeUpdate): UpdateStatus {
     case 'current': return { state: 'none', version: s.version, checkedAt: s.checkedAt };
     case 'available': return { state: 'available', version: s.version, ...(s.replaces === undefined ? {} : { replaces: s.replaces }), ...(s.notes ? { notes: s.notes } : {}) };
     case 'downloading': return { state: 'downloading', version: s.version, percent: s.percent, ...(s.replaces === undefined ? {} : { replaces: s.replaces }), ...(s.notes ? { notes: s.notes } : {}) };
-    case 'ready': return { state: 'ready', version: s.version, ...(s.notes ? { notes: s.notes } : {}), ...(s.skipped ? { skipped: true } : {}), ...(s.checking ? { checking: true } : {}), ...(s.checkedAt === undefined ? {} : { checkedAt: s.checkedAt }), ...(s.error === undefined ? {} : { error: s.error }) };
+    case 'ready': return { state: 'ready', version: s.version, ...(s.notes ? { notes: s.notes } : {}), ...(s.skipped ? { skipped: true } : {}), ...(s.checking ? { checking: true } : {}), ...(s.checkedAt === undefined ? {} : { checkedAt: s.checkedAt }), ...(s.error === undefined ? {} : { error: s.error }), ...(s.failedAt === undefined ? {} : { failedAt: s.failedAt }) };
     case 'installing': return { state: 'ready', version: s.version };
-    case 'error': return { state: 'error', message: s.message, ...(s.version === undefined ? {} : { version: s.version }) };
+    case 'error': return { state: 'error', message: s.message, ...(s.version === undefined ? {} : { version: s.version }), ...(s.failedAt === undefined ? {} : { failedAt: s.failedAt }) };
   }
 }
 

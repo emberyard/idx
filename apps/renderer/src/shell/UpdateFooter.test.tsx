@@ -57,6 +57,19 @@ describe('UpdateFooter (IDX-226)', () => {
     expect(p.update.check).toHaveBeenCalledOnce();
   });
 
+  it('IDX-395: a failed CHECK is not in the footer (idle-style, no red), a failed download is quiet with Retry', async () => {
+    const { push } = withStatus({ state: 'idle' });
+    render(<UpdateFooter />);
+    await act(async () => {});
+    push({ state: 'error', message: "Couldn't reach the update server. Check your internet connection." });
+    expect(screen.queryByTestId('update-footer')).toBeNull();
+    push({ state: 'ready', version: '0.1.23', error: 'Offline' });
+    expect(screen.getByText('Version 0.1.23 is ready.')).toBeTruthy();
+    expect(screen.queryByText(/Offline|Couldn't check/)).toBeNull();
+    push({ state: 'error', message: 'HTTP 503', version: '0.1.24' });
+    expect(screen.getByText(/Couldn't download 0\.1\.24: HTTP 503/).className).not.toMatch(/destructive|error/);
+  });
+
   it('IDX-331: an update that is coming shows its one or two headline changes before restarting', async () => {
     const { push } = withStatus({ state: 'downloading', version: '0.1.28', percent: 10, notes: ['New chats start the way you left them.', 'What\'s new after every update.'] });
     render(<UpdateFooter />);

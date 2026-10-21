@@ -79,6 +79,16 @@ describe('UpdatePill (IDX-48)', () => {
     expect(screen.getByRole('status', { name: UPDATE_PILL.label('0.3.0') })).toBeTruthy();
   });
 
+  it('IDX-395: a failed check never shows in the pill', async () => {
+    const { push } = withStatus({ state: 'idle' });
+    render(<UpdatePill />);
+    await act(async () => {});
+    push({ state: 'error', message: 'Offline' });
+    expect(screen.queryByRole('status')).toBeNull();
+    push({ state: 'error', message: 'HTTP 503', version: '0.2.0' });
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('a very narrow window keeps the pill (buttons only, label as its name)', async () => {
     withStatus({ state: 'ready', version: '0.2.0' });
     render(<UpdatePill compact />);

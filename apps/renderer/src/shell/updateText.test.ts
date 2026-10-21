@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeUpdate } from './updateText';
+import { checkFailure, describeUpdate, footerShows } from './updateText';
 
 describe('describeUpdate (IDX-226)', () => {
   it('has a sentence for every state', () => {
@@ -11,8 +11,22 @@ describe('describeUpdate (IDX-226)', () => {
     expect(describeUpdate({ state: 'ready', version: '0.1.24' })).toEqual({ tone: 'ready', text: 'Version 0.1.24 is ready.' });
     expect(describeUpdate({ state: 'ready', version: '0.1.23', skipped: true }).tone).toBe('quiet');
     expect(describeUpdate({ state: 'ready', version: '0.1.23', checking: true }).text).toMatch(/Checking for a newer one/);
-    expect(describeUpdate({ state: 'ready', version: '0.1.23', error: 'Offline' })).toEqual({ tone: 'error', text: "Version 0.1.23 is ready. Couldn't check for a newer one: Offline" });
-    expect(describeUpdate({ state: 'error', message: 'HTTP 503', version: '0.1.24' }).text).toBe("Couldn't download 0.1.24: HTTP 503");
-    expect(describeUpdate({ state: 'error', message: 'Offline' }).text).toBe("Couldn't check for updates: Offline");
+    // IDX-395: a failed check is never an error tone and never a sentence of its own; a failed download is quiet too.
+    expect(describeUpdate({ state: 'ready', version: '0.1.23', error: 'Offline' })).toEqual({ tone: 'ready', text: 'Version 0.1.23 is ready.' });
+    expect(describeUpdate({ state: 'error', message: 'HTTP 503', version: '0.1.24' })).toEqual({ tone: 'quiet', text: "Couldn't download 0.1.24: HTTP 503" });
+    expect(describeUpdate({ state: 'error', message: 'Offline' }).tone).toBe('quiet');
+  });
+
+  it('IDX-395: a failed check is a note for About only, keyed by the failure; the footer never shows it', () => {
+    const f = checkFailure({ state: 'error', message: 'Offline', failedAt: 5 });
+    expect(f?.text).toBe("Couldn't check for updates just now. Retrying in the background.");
+    expect(f?.at).toMatch(/^Last tried .+\.$/);
+    expect(checkFailure({ state: 'error', message: 'Offline', failedAt: 6 })?.key).not.toBe(f?.key);
+    expect(checkFailure({ state: 'ready', version: '0.1.23', error: 'Offline' })).toBeDefined();
+    expect(checkFailure({ state: 'error', message: 'x', version: '0.1.24' })).toBeUndefined();
+    expect(checkFailure({ state: 'none' })).toBeUndefined();
+    expect(footerShows({ state: 'error', message: 'Offline' })).toBe(false);
+    expect(footerShows({ state: 'error', message: 'x', version: '0.1.24' })).toBe(true);
+    expect(footerShows({ state: 'ready', version: '0.1.23', error: 'Offline' })).toBe(true); // the ready update, without any error text
   });
 });
