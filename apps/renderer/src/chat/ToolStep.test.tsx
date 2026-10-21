@@ -20,11 +20,13 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     const user = userEvent.setup();
     const output = Array.from({ length: 30 }, (_, i) => `row ${i + 1}`).join('\n');
     const { container } = step({ input: { command: 'seq 30', description: 'Count to 30' }, output, startedAt: 1000, endedAt: 3500 });
-    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent('seq 30');
+    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent('Count to 30'); // IDX-392: the description is the title
     expect(container.querySelector('[data-exit="0"]')).toHaveTextContent('exit 0');
     expect(container.querySelector('[data-elapsed]')).toHaveTextContent('2.5s');
     await user.click(header('Bash'));
-    expect(screen.getByText('Count to 30')).toBeInTheDocument();
+    expect(screen.getAllByText('Count to 30')).toHaveLength(1); // never printed twice
+    expect(screen.queryByText('$ seq 30')).toBeNull(); // the command is behind "Command"
+    await user.click(screen.getByRole('button', { name: 'Command' }));
     expect(screen.getByText('$ seq 30')).toBeInTheDocument();
     expect(screen.getByText(/row 12$/m)).toBeInTheDocument();
     expect(screen.queryByText(/row 30/)).toBeNull();

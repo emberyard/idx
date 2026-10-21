@@ -62,7 +62,7 @@ describe('transcript folds (ticket 246)', () => {
     const byId = Object.fromEntries([...steps].map((s) => [s.querySelector('[data-tool-summary]')?.textContent, s]));
     expect(within(byId['ls']!).getByRole('button', { name: /Bash/ })).toHaveAttribute('aria-expanded', 'false');
     expect(within(byId['pnpm test']!).getByRole('button', { name: /Bash/ })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText(/3 tests failed/)).toBeInTheDocument();
+    expect(screen.getAllByText(/3 tests failed/).length).toBeGreaterThanOrEqual(1); // the output, and the one-line reason under the header (IDX-392)
   });
   it('Enter and Space on a focused header open and close it', async () => {
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state('s1', turn('s1')) });
