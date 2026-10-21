@@ -27,7 +27,7 @@ pnpm workspace (`apps/*`, `packages/*`, `packages/salvage/*`).
 
 - macOS on Apple Silicon.
 - Node 22 (`.nvmrc`). With nvm: `export PATH="$HOME/.nvm/versions/node/v22.22.2/bin:$PATH"`.
-- pnpm 12. The exact version is in the root `package.json` `packageManager` field (`corepack enable` picks it up).
+- pnpm 12. The exact version is in the root `package.json` `packageManager` field (`corepack enable` picks it up). A fresh clone needs pnpm 12.11.2 (`corepack pnpm@12.11.2 install`); pnpm 10 fails with BROKEN_LOCKFILE.
 - Claude Code CLI (verified against 2.1.283 to 2.1.296; Agent SDK 0.3.299), already logged in (`claude` once in a terminal). IDX finds it from Settings ▸ Claude Code path, `$IDX_CLAUDE_PATH`, your login-shell PATH, then the usual install folders (`~/.local/bin/claude` for the native installer).
 - Antigravity (`agy`) is a first-class agent, hosted only as a terminal you type into (account kinds `antigravity-default` / `antigravity-google`, one isolated HOME per account, local-only Check, no `-p` or stream-json, no prompt injection, no account switching; Google's FAQ forbids wrapping it on consumer plans). Decisions and limits: Confluence IDX "Antigravity support (decisions and limits)"; hidden check: `pnpm live:agy`.
 - Optional: `gemini` CLI (API-key or company plans; Google ended free personal use in the CLI on 18 Jun 2026) or `agy` (Antigravity; chat view only for business accounts, personal logins stay in the terminal). Agents and tests never run a real sign-in; they use the fake CLIs in `scripts/live`.
@@ -148,6 +148,9 @@ data, Keychain or screen). Run `pnpm build` first, then any of them, each as `pn
 | `live:gaps` | Claude gaps: plan usage, MCP elicitation, MCP servers, effort / fast mode, background, agent checklist |
 | `live:colour` | project colour: clear accents in both themes, choose / Automatic in the project menu, same colour on tab, Home and ⌘K, remembered after a relaunch |
 | `live:sentfiles` | sent files under the answer text: readable thumbnails with name and size, file cards, calm missing state, Retry tip below the row |
+| `live:folderdrop` | a Finder folder dropped anywhere in the window opens as a project; message-box drop still attaches; missed drop never replaces the app |
+| `live:chatworking` | chat working-state audit: human step titles, Command button, failure reasons, background-work strip, status line in words, Running / Finished chip |
+| `live:startover` | a chat the CLI cannot open ("Session ID is already in use"): opens fresh or Start this chat over, empty chat wording |
 | `live:links` | open links either way: Browser panel, other browser, sign-in links, remembered sites |
 | `live:termcopy` | terminal Copy…, Select all, flood, Copy session as Markdown |
 | `live:termfind` | terminal find, scroll to bottom, Clear, file-path links, copy on select, right-click menu, text size |

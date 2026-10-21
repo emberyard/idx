@@ -166,8 +166,9 @@ try {
   await until('gamma reply', () => M.eval(`!!document.querySelector('[data-testid=answer-usage]') || /Fake/.test(document.body.innerText)`), 20000);
   check('gamma: the pick is stored for the project', (await prefs()).modeByProject?.[gamma.id] === 'bypass', (await prefs()).modeByProject);
   check('gamma: the started chat is a Bypass chat in the host', (await claudeChats()).some((c) => c.projectId === gamma.id && c.permissionMode === 'bypass'));
-  check('gamma: the sidebar row says "Mode: Bypass" (even though new chats here start in it)', await until('row text', () => M.eval(`/Mode: Bypass/.test(document.body.innerText)`), 6000).catch(() => false));
-  check('gamma: New chat is a draft that starts in Bypass, said in words, in the danger colour', (await newChatIn(gamma.id)) && (await until('gamma draft 2', async () => (await modeChip())?.label === 'Mode: Bypass', 8000).catch(() => false)) === true && /Remembered from last time in this project/.test((await modeChip())?.title ?? '') && /Bypass is on because new chats here start/.test((await modeChip())?.title ?? ''), await modeChip());
+  // IDX-382: the badge says it once, on the project row (the project differs from what new chats start in elsewhere); it is a title, not 'Mode: Bypass' text.
+  check('gamma: the sidebar project row carries one Bypass badge', await until('row badge', () => M.eval(`!![...document.querySelectorAll('[title^=Permission]')].some((b) => /Bypass/.test(b.innerText))`), 6000).catch(() => false));
+  check('gamma: New chat is a draft that starts in Bypass, said in words, in the danger colour', (await newChatIn(gamma.id)) && (await until('gamma draft 2', async () => (await modeChip())?.label === 'Mode: Bypass' && /Remembered from last time/.test((await modeChip())?.title ?? ''), 8000).catch(() => false)) === true && /Remembered from last time in this project/.test((await modeChip())?.title ?? '') && /Bypass is on because new chats here start/.test((await modeChip())?.title ?? ''), await modeChip());
   check('gamma: the draft chip is red (danger styling)', await M.eval(`(() => { const b = document.querySelector('button[data-picker="mode"]'); return !!b && /text-error-foreground/.test(b.className); })()`));
   await quit();
   await open();
