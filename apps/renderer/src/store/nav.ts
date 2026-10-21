@@ -9,7 +9,7 @@ import { SIDEBAR_NAV } from '#config';
 export interface ManualOrder { projects: string[]; chats: Record<string, string[]> }
 /** ticket 383: how this window orders its projects (tab strip and sidebar alike); null = not chosen (manual once you moved one, else recent). */
 export type ProjectSort = (typeof SIDEBAR_NAV.projectSorts)[number];
-export interface NavState { expanded: string[]; quickOpen: boolean; quickAll: boolean; homeSort: HomeSort; homeFilter: string; /** ticket 249: the Other projects fold (open unless the user closed it). */ otherOpen: boolean; order: ManualOrder; projectSort: ProjectSort | null; /** IDX-415: this window already moved to "the sidebar lists open projects only" (a layout saved before has no flag: its sidebar-only projects stay open once). */ sidebarOpenOnly: boolean }
+export interface NavState { expanded: string[]; quickOpen: boolean; quickAll: boolean; homeSort: HomeSort; homeFilter: string; /** ticket 249: the Other projects fold (open unless the user closed it). */ otherOpen: boolean; order: ManualOrder; projectSort: ProjectSort | null; /** ticket 415: this window already moved to "the sidebar lists open projects only" (a layout saved before has no flag: its sidebar-only projects stay open once). */ sidebarOpenOnly: boolean }
 export type HomeSort = 'recent' | 'name' | 'status';
 export const DEFAULT_NAV: NavState = Object.freeze({ expanded: [], quickOpen: false, quickAll: false, homeSort: 'recent', homeFilter: '', otherOpen: true, order: Object.freeze({ projects: [], chats: {} }) as ManualOrder, projectSort: null, sidebarOpenOnly: true }) as NavState;
 /** A saved `nav` (loose layout JSON) → a NavState; anything malformed falls back to the default. */

@@ -14,7 +14,7 @@ import { SECTION_HEADER, SectionLabel } from './marks';
 import { effectiveProjectSort, type ProjectSort } from '../store/nav';
 
 /**
- * IDX-415 OPEN PROJECTS (was "Other projects"): exactly the projects open in this window, in the SAME order as the project tab strip
+ * ticket 415 OPEN PROJECTS (was "Other projects"): exactly the projects open in this window, in the SAME order as the project tab strip
  * (one shared order: pinned first, then Manual or opening order; ticket 383), minus the one in "This project". Closing a project (tab ×, its
  * menu, ⌘W) removes it here; its chats keep running and nothing is deleted. Other projects open from All projects (kept at the foot),
  * ⌘K, Open project… (recent first) or a dropped folder, and join the end of this list. A chat working in a closed project is listed
@@ -80,7 +80,7 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
 }
 
 /**
- * IDX-415: chats still working in a project that is not open here (it was closed). One quiet line per project; a click reopens the
+ * ticket 415: chats still working in a project that is not open here (it was closed). One quiet line per project; a click reopens the
  * project and focuses the working chat. Chats that need you are not here: they stay in Needs you (their row reopens the project too).
  */
 function ClosedRunning({ openIds, currentId }: { openIds: readonly string[]; currentId: string | null }) {

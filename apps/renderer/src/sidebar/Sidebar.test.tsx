@@ -22,13 +22,13 @@ const sessions = {
   c: makeSession({ id: 'c', projectId: 'p2', title: 'Hero copy', lastEventAt: now - 5000, status: 'needs_you' }),
   q: makeSession({ id: 'q', projectId: 'c1', title: 'Quick one', lastEventAt: now - 2000 }),
 };
-const base = { ...ready, projects, sessions, activeProjectId: null, windowProjectIds: [] as string[] };
+const base = { ...ready, projects, sessions, activeProjectId: null, windowProjectIds: ['p1', 'p2'] as string[] };
 
 describe('Sidebar (ticket 66): project-first', () => {
   it('Home first, then every project (not quick chats), then a collapsed Quick chats section; no status groups', () => {
     renderWithIdx(<Sidebar />, { state: base });
     expect(screen.getByRole('button', { name: /Home/ })).toHaveAttribute('aria-current', 'true');
-    const list = screen.getByRole('list', { name: 'Active projects' });
+    const list = screen.getByRole('list', { name: 'Open projects' });
     expect(within(list).getAllByRole('listitem').map((li) => li.getAttribute('data-project-row'))).toEqual(['p1', 'p2']);
     for (const old of ['Idle', 'Settled', 'Working', 'Needs you', 'Chats in this quick chat']) expect(screen.queryByText(old, { exact: true })).toBeNull();
     const quick = screen.getByRole('button', { name: /Quick chats/ });
@@ -67,7 +67,8 @@ describe('Sidebar (ticket 66): project-first', () => {
     const { user } = renderWithIdx(<Sidebar />, { state: { ...base, nav: { ...DEFAULT_NAV, expanded: ['p1'], quickOpen: true } } });
     const projectRow = screen.getByRole('button', { name: /^website/ }).closest('[data-menu-open], .group')!;
     await user.click(within(projectRow as HTMLElement).getByRole('button', { name: 'Open in new window' }));
-    expect(pm().openPlace).toHaveBeenCalledWith('p2', { newWindow: true });
+    // ticket 415: an open project (a tab here) moves into its own window.
+    expect(pm().moveProject).toHaveBeenCalledWith('p2', expect.objectContaining({ kind: 'new-window' }));
     const chat = screen.getByRole('button', { name: /Fix login/ }).parentElement!;
     await user.click(within(chat).getByRole('button', { name: 'Open in new window' }));
     expect(pm().views.popOut).toHaveBeenCalledWith({ kind: 'session', projectId: 'p1', ref: { sessionId: 'a' } });
@@ -77,13 +78,12 @@ describe('Sidebar (ticket 66): project-first', () => {
     await waitFor(() => expect(pm().openPlace).toHaveBeenCalledWith('c1', { newWindow: true }));
   });
 
-  it('a project open in another window comes forward there instead of moving (the one open rule in main)', async () => {
+  it('ticket 415: Open in new window on an open project moves it into its own window', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state: base });
     vi.mocked(pm().moveProject).mockClear();
     const projectRow = screen.getByRole('button', { name: /^idx/ }).closest('.group')!;
     await user.click(within(projectRow as HTMLElement).getByRole('button', { name: 'Open in new window' }));
-    await waitFor(() => expect(pm().openPlace).toHaveBeenCalledWith('p1', { newWindow: true }));
-    expect(pm().moveProject).not.toHaveBeenCalled();
+    await waitFor(() => expect(pm().moveProject).toHaveBeenCalledWith('p1', expect.objectContaining({ kind: 'new-window' })));
   });
 
   it('dragging a project row out starts main\'s tear-off (a new window on drop outside)', () => {
@@ -128,7 +128,7 @@ describe('Sidebar (ticket 66): Quick chats', () => {
   });
 
   it('untitled chats read "New chat", never "New session"', () => {
-    renderWithIdx(<Sidebar />, { state: { ...ready, nav: { ...DEFAULT_NAV, quickOpen: true, expanded: ['p1'] },
+    renderWithIdx(<Sidebar />, { state: { ...ready, windowProjectIds: ['p1'], nav: { ...DEFAULT_NAV, quickOpen: true, expanded: ['p1'] },
       projects: { c1: makeProject({ id: 'c1', name: 'chat-abc234', kind: 'sandbox' }), p1: projects.p1 },
       sessions: { q: makeSession({ id: 'q', projectId: 'c1', title: 'New session' }), a: makeSession({ id: 'a', projectId: 'p1', title: 'New session', lastEventAt: now }) } } });
     expect(screen.queryByText('New session')).toBeNull();

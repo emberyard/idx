@@ -115,7 +115,7 @@ export function ProjectStrip() {
     e.preventDefault();
     // The pointer lands between visible tabs; main wants an index into the window's own project list.
     const rects = ordered.map((pid) => tabs.current[pid]?.getBoundingClientRect() ?? { left: 0, width: 0 });
-    // IDX-415: a tab of this window lands exactly where the live reorder opened the gap; a tab from another window uses the pointer.
+    // ticket 415: a tab of this window lands exactly where the live reorder opened the gap; a tab from another window uses the pointer.
     const live = liveReorder.moved() ? liveReorder.result() : null;
     const at = live ? ('before' in live ? ordered.indexOf(live.before) : ordered.indexOf(live.after) + 1) : indexFromPointer(e.clientX, rects);
     const target = ordered[at];
@@ -182,7 +182,7 @@ export function ProjectStrip() {
               e.dataTransfer.setData(PROJECT_MIME, id);
               e.dataTransfer.effectAllowed = 'move';
               preload().drag.start(id);
-              // IDX-415: the other tabs slide aside while this one is dragged (the browser's drag image is the lifted tab).
+              // ticket 415: the other tabs slide aside while this one is dragged (the browser's drag image is the lifted tab).
               liveReorder.begin({ items: () => [...(list.current?.querySelectorAll<HTMLElement>('[data-strip-item]') ?? [])], ids: (el) => el.dataset.stripItem ?? '', draggedId: id, axis: 'x' });
             }}
             onDragEnd={() => preload().drag.end()}
@@ -227,11 +227,11 @@ export function ProjectStrip() {
               </IconButton>
             </span>
             ) : tabEl}
-            {/* IDX-415: Close sits at the far end, a clear gap (PROJECT_CLOSE.gapPx) away from the icon (the drag handle) and the tab menu, with a
-                real hit target (PROJECT_CLOSE.hitPx). It shows on hover, keyboard focus and for the tab in front; the space is always reserved, so
+            {/* ticket 415: Close sits at the far end, a clear gap (PROJECT_CLOSE.gap) away from the icon (the drag handle) and the tab menu, with a
+                real hit target (PROJECT_CLOSE.hit). It shows on hover, keyboard focus and for the tab in front; the space is always reserved, so
                 nothing shifts. Pointer only (tabIndex -1): keyboard users close from the tab's menu (context-menu key) or with ⌘W. */}
             <button type="button" tabIndex={-1} aria-label={`Close ${projectLabel(p)}`} title="Close project (chats keep running; Undo in the notice)" data-strip-close={id}
-              style={{ width: PROJECT_CLOSE.hitPx, height: PROJECT_CLOSE.hitPx, marginLeft: PROJECT_CLOSE.gapPx }}
+              style={{ width: PROJECT_CLOSE.hit, height: PROJECT_CLOSE.hit, marginLeft: PROJECT_CLOSE.gap }}
               onClick={(e) => { e.stopPropagation(); actions.closeProject(id); }}
               className={cn('inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground transition-quick hover:bg-hover hover:text-foreground [&_svg]:size-icon-sm',
                 id === activeId ? 'visible' : 'invisible group-hover/tab:visible')}>

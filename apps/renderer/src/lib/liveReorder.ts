@@ -1,7 +1,7 @@
 import { LIVE_REORDER } from '#config';
 
 /**
- * IDX-415 live reorder: ONE engine behind every drag-to-reorder list (project tab strip, sidebar projects and chats, queued messages,
+ * ticket 415 live reorder: ONE engine behind every drag-to-reorder list (project tab strip, sidebar projects and chats, queued messages,
  * browser tabs). While a row is dragged the others slide out of the way (a `transform` with the `base` motion token and the `out`
  * curve), the dragged row's own slot shows where it will land, and the list scrolls when the pointer is near its edge. The browser's
  * drag image is the lifted ghost that follows the pointer. On drop the transforms are cleared in the same frame the real order
@@ -112,16 +112,17 @@ function finish() {
   const a = cur;
   if (!a) return;
   cur = null;
+  last = null; // the list's drop handler has run by now; a later event must never read this drag's result
   if (a.raf) cancelAnimationFrame(a.raf);
   window.removeEventListener('dragover', onOver, true);
-  window.removeEventListener('dragend', onEnd, true);
+  window.removeEventListener('dragend', finish, true);
   window.removeEventListener('drop', onEnd, true);
   const dragged = a.els[a.from];
   for (const el of a.els) { el.style.transition = 'none'; el.style.transform = ''; el.removeAttribute('data-live-reorder'); el.removeAttribute('data-live-dragged'); }
   // Back to the stylesheet next frame (the real order has rendered by then).
   requestAnimationFrame(() => { for (const el of a.els) el.style.transition = ''; });
   if (a.moved && dragged && !reduced() && typeof dragged.animate === 'function') {
-    dragged.animate([{ opacity: 0.55, transform: 'scale(1.015)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
+    dragged.animate([{ opacity: LIVE_REORDER.settleOpacity, transform: `scale(${LIVE_REORDER.settleScale})` }, { opacity: 1, transform: 'none' }], { duration: LIVE_REORDER.settleMs, easing: getComputedStyle(document.documentElement).getPropertyValue('--ease-out').trim() || 'ease-out' });
   }
 }
 // The list's own drop handler runs in the same event; clear after it so it can still read `result()`.
@@ -145,7 +146,7 @@ export const liveReorder = {
       el.style.transition = `transform ${ms} var(--ease-out)`;
     });
     window.addEventListener('dragover', onOver, true);
-    window.addEventListener('dragend', onEnd, true);
+    window.addEventListener('dragend', finish, true);
     window.addEventListener('drop', onEnd, true);
     return true;
   },

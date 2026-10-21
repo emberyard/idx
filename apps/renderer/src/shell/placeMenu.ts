@@ -80,7 +80,7 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
     // ticket 174: archived chats are hidden, never deleted: the project's own menu says how many and where.
     { kind: 'item', id: 'archived-chats', label: `Archived chats in this ${noun}${actions.archivedCount(p.id) > 0 ? ` (${actions.archivedCount(p.id)})` : ''}`, icon: ArchiveRestore,
       onSelect: () => actions.openArchive({ query: projectLabel(p) }) },
-    // IDX-415: Close is its own group at the end (never first, never next to Rename / Move), plain styling: it is undone by the notice's Undo.
+    // ticket 415: Close is its own group at the end (never first, never next to Rename / Move), plain styling: it is undone by the notice's Undo.
     ...(o.close ? [{ kind: 'separator' as const, id: 'sep-close' }, { kind: 'item' as const, id: 'close', label: 'Close project', description: 'Leaves the sidebar and tabs; chats keep running', icon: X, onSelect: o.close }] : []),
   ];
 }

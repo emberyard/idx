@@ -172,7 +172,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
             <div key={t.id} draggable data-browser-tab={t.id} data-drop={dropAt?.id === t.id ? dropAt.side : undefined}
               onDragStart={(e) => {
                 e.dataTransfer.setData(TAB_MIME, JSON.stringify({ projectId, id: t.id })); e.dataTransfer.effectAllowed = 'move';
-                // IDX-415: the other tabs slide aside while this one is dragged.
+                // ticket 415: the other tabs slide aside while this one is dragged.
                 liveReorder.begin({ items: () => [...(e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[data-browser-tab]') ?? [])], ids: (el) => el.dataset.browserTab ?? '', draggedId: t.id, axis: 'x' });
               }}
               onDragOver={(e) => { if (!e.dataTransfer.types.includes(TAB_MIME)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDropAt({ id: t.id, side: sideOf(e) }); }}

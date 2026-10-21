@@ -5,7 +5,7 @@ import { useActions, useIdx } from '../store/context';
 import { projectLabel } from '../store/selectors';
 import { Button, Dialog } from '../ui';
 
-/** IDX-415: the project whose "Close project?" question is open, and the chats that are working or waiting for you in it. */
+/** ticket 415: the project whose "Close project?" question is open, and the chats that are working or waiting for you in it. */
 export const useCloseConfirm = create<{ pending: { projectId: string; chats: string[] } | null; ask(projectId: string, chats: string[]): void; close(): void }>((set) => ({
   pending: null,
   ask: (projectId, chats) => set({ pending: { projectId, chats } }),

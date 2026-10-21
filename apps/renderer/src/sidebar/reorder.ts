@@ -44,7 +44,7 @@ export function reorderTargetNow(fallbackId: string | null): { list: string; id:
 const itemOf = (el: HTMLElement): HTMLElement => (el.parentElement?.tagName === 'LI' && el.parentElement.firstElementChild === el ? el.parentElement : el);
 const idOf = (el: HTMLElement): string => (el.dataset.reorderId ? el.dataset.reorderId : el.querySelector<HTMLElement>('[data-reorder-id]')?.dataset.reorderId ?? '');
 
-/** The drag in flight (one at a time, this window only). A drag out of the window keeps its tear-off behaviour. The live reorder (IDX-415) slides the other rows aside. */
+/** The drag in flight (one at a time, this window only). A drag out of the window keeps its tear-off behaviour. The live reorder (ticket 415) slides the other rows aside. */
 let dragging: { list: string; id: string } | null = null;
 export const reorderDrag = {
   start(list: string, id: string) {
@@ -61,7 +61,7 @@ export const reorderDrag = {
 export interface RowReorder { list: string; visible: readonly string[] }
 
 /**
- * Drop-target handlers for one row. IDX-415: the rows already slid apart while dragging (lib/liveReorder.ts), so the drop lands exactly
+ * Drop-target handlers for one row. ticket 415: the rows already slid apart while dragging (lib/liveReorder.ts), so the drop lands exactly
  * where the gap was; the old insertion line is only the fallback when the live reorder could not start (a one-row list).
  */
 export function useReorderTarget(r: RowReorder | undefined, id: string, move: (movedId: string, to: MoveTo) => void) {
@@ -74,10 +74,14 @@ export function useReorderTarget(r: RowReorder | undefined, id: string, move: (m
     if (!r || !dragging || dragging.list !== r.list) return;
     e.preventDefault();
     const moved = dragging.id;
-    const to = liveReorder.result();
+    const live = liveReorder.moved() ? liveReorder.result() : null;
     dragging = null;
-    if (to && liveReorder.moved()) move(moved, to);
-  }, [r, move]);
+    if (live) { move(moved, live); return; }
+    // The live reorder did not run (a quick drop, no layout): the row under the pointer decides, above or below its middle.
+    if (moved === id) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    move(moved, e.clientY < box.top + box.height / 2 ? { before: id } : { after: id });
+  }, [r, id, move]);
   return {
     ...(r ? { 'data-reorder-list': r.list, 'data-reorder-id': id } : {}),
     onDragOver: over,

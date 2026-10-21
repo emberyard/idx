@@ -5,6 +5,8 @@ import { installResizeObserver } from '../test/resizeObserver';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { ProjectStrip } from './ProjectStrip';
+import { PROJECT_CLOSE } from '#config';
+import { useCloseConfirm } from './closeProjectConfirm';
 
 /** ticket 108: a sandbox in the strip is a sandbox project (a quick chat never gets a tab). */
 const mkp = (o: Parameters<typeof makeProject>[0] = {}) => makeProject({ quick: false, ...o });
@@ -216,14 +218,31 @@ it('the tab menu is keyboard-operable: Shift+F10 / the Menu key open it, arrows 
   await user.keyboard('{ArrowDown}{ArrowDown}{Enter}'); // New chat, Open in new window, Pin to top
   await waitFor(() => expect(client.calls).toContainEqual({ method: 'project.setPinned', params: { projectId: 'p2', pinned: true } }));
 });
-it('Polish A: the × closes the tab without archiving it; middle-click does too', async () => {
+it('Polish A: the × closes the tab without archiving it; middle-click does too (ticket 415: a project with a working chat asks once first)', async () => {
   const { user, client, store } = renderWithIdx(<ProjectStrip />, { state });
+  // sandbox-7 has a working chat: the × asks (Cancel is the default), nothing closes until confirmed.
+  await user.click(screen.getByRole('button', { name: 'Close sandbox-7' }));
+  expect(store.getState().windowProjectIds).toEqual(['p1', 'p2']);
+  expect(useCloseConfirm.getState().pending?.projectId).toBe('p2');
+  useCloseConfirm.getState().close();
+  store.setState({ sessions: {} });
   await user.click(screen.getByRole('button', { name: 'Close sandbox-7' }));
   expect(store.getState().windowProjectIds).toEqual(['p1']);
   expect(client.calls.some((c) => c.method === 'project.archive')).toBe(false);
   fireEvent(screen.getByRole('tab', { name: /idx/ }), new MouseEvent('auxclick', { bubbles: true, button: 1 }));
   expect(store.getState().windowProjectIds).toEqual([]);
   expect(store.getState().closedTabs.map((e) => (e.kind === 'tab' ? e.projectId : null))).toEqual(['p2', 'p1']);
+});
+it('ticket 415: the × sits at the tab end with its own hit target and gap, away from the icon (the drag handle); the tab body is the only middle-click area', () => {
+  renderWithIdx(<ProjectStrip />, { state });
+  const close = screen.getByRole('button', { name: 'Close idx' });
+  expect(close.style.width).toBe(`${PROJECT_CLOSE.hit}px`);
+  expect(close.style.marginLeft).toBe(`${PROJECT_CLOSE.gap}px`);
+  const tab = screen.getByRole('tab', { name: /idx/ });
+  expect(tab.contains(close)).toBe(false);
+  expect(tab.querySelector('[data-place-icon], svg')).not.toBeNull();
+  // The inactive tab's × is hidden until hover or focus, but keeps its space.
+  expect(screen.getByRole('button', { name: 'Close sandbox-7' }).className).toContain('invisible');
 });
 
 describe('ticket 90: "N more" menu for tabs out of view', () => {
@@ -316,4 +335,19 @@ describe('ticket 90: "N more" menu for tabs out of view', () => {
       window.removeEventListener('error', onError);
     }
   });
+});
+
+it('ticket 415: Close project in the tab menu is its own group at the end (never first, never beside Rename), plain not danger', async () => {
+  const { user } = renderWithIdx(<ProjectStrip />, { state });
+  fireEvent.contextMenu(screen.getByRole('tab', { name: /sandbox-7/ }));
+  const menu = await screen.findByRole('menu', { name: 'Project tab' });
+  const items = within(menu).getAllByRole('menuitem').map((m) => m.textContent ?? '');
+  const at = items.findIndex((t) => t.startsWith('Close project'));
+  expect(at).toBe(items.length - 1 - (items.some((t) => t.startsWith('Archived chats')) ? 0 : 0));
+  expect(items[0]).not.toMatch(/^Close/);
+  expect(items.findIndex((t) => t.startsWith('Rename'))).toBeLessThan(at - 2);
+  const sep = menu.querySelectorAll('[role="separator"]');
+  expect(sep.length).toBeGreaterThan(0);
+  expect(within(menu).getByRole('menuitem', { name: /^Close project/ }).className).not.toMatch(/destructive|danger/);
+  await user.keyboard('{Escape}');
 });

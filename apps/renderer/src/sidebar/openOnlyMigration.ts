@@ -5,7 +5,7 @@ import { isListedProject, sidebarSections } from '../store/selectors';
 import { toast } from '../ui';
 
 /**
- * IDX-415 migration. Before this version the sidebar listed every active project and the tab strip only the tabs. A window whose saved
+ * ticket 415 migration. Before this version the sidebar listed every active project and the tab strip only the tabs. A window whose saved
  * layout predates the flag (`nav.sidebarOpenOnly`) keeps every project its sidebar used to list OPEN, once, so nothing disappears
  * overnight; it then says so quietly, once. Projects open in another window stay there. Dedicated project windows have no list.
  */
@@ -21,6 +21,6 @@ export function useOpenOnlyMigration(enabled: boolean): void {
     const sections = sidebarSections(s, { here, anywhere: elsewhere }, Date.now(), { days: LISTS.activeDays, cap: LISTS.sidebarActiveProjects, dayMs: DAY_MS });
     const add = [...sections.pinned, ...sections.active].map((i) => i.project.id).filter((id) => !here.has(id) && !elsewhere.has(id) && isListedProject(s.projects[id]));
     store.setState((st) => ({ windowProjectIds: [...st.windowProjectIds, ...add.filter((id) => !st.windowProjectIds.includes(id))], nav: { ...st.nav, sidebarOpenOnly: true } }));
-    if (add.length > 0) toast({ title: PROJECT_CLOSE.copy.migrated, durationMs: 12000 });
+    if (add.length > 0) toast({ title: PROJECT_CLOSE.copy.migrated, durationMs: PROJECT_CLOSE.migratedToastMs });
   }, [enabled, ready, done, store]);
 }

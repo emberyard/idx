@@ -206,7 +206,7 @@ export function CommandPalette() {
       cmd('theme-light', 'Appearance: light', () => setTheme('light')),
       cmd('theme-system', 'Appearance: match system', () => setTheme('system')),
     ];
-    // IDX-415 Open project…: projects only (no quick chats), most recently used first; opening one adds it as a tab and a sidebar entry.
+    // ticket 415 Open project…: projects only (no quick chats), most recently used first; opening one adds it as a tab and a sidebar entry.
     if (scope === 'projects') return projectItems.filter((i) => !isQuickChat(projects[i.id.slice('project:'.length)]));
     if (scope === 'switch') {
       // ticket 182: the quick switcher: pinned projects first, then recent; every open project says where it is open.

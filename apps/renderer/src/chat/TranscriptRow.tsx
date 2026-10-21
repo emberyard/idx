@@ -105,7 +105,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
           e.preventDefault();
           const from = JSON.parse(raw) as { sessionId?: string; id?: string };
           if (from.sessionId !== sessionId || !from.id) return;
-          // IDX-415: lands where the gap was (the live reorder's result); the row under the pointer is the fallback.
+          // ticket 415: lands where the gap was (the live reorder's result); the row under the pointer is the fallback.
           move((liveReorder.moved() ? liveReorder.result() : null) ?? (side(e) === 'above' ? { before: item.id } : { after: item.id }), from.id);
         },
       } : {})}>
@@ -120,7 +120,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
               <button type="button" data-queue-handle draggable aria-label={SENDING.queue.handleLabel(at + 1, total)} disabled={busy}
                 onKeyDown={onHandleKey}
                 onDragStart={(e) => { e.dataTransfer.setData(QUEUE_MIME, JSON.stringify({ sessionId, id: item.id })); e.dataTransfer.effectAllowed = 'move';
-                  // IDX-415: the other queued messages slide aside while this one is dragged.
+                  // ticket 415: the other queued messages slide aside while this one is dragged.
                   liveReorder.begin({ items: () => [...document.querySelectorAll<HTMLElement>('[data-queued]')].filter((q) => q.dataset.queuedSession === sessionId), ids: (q) => q.dataset.queuedId ?? '', draggedId: item.id, axis: 'y' });
                 }}
                 onDragEnd={() => setDrop(null)}

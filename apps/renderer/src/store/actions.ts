@@ -92,7 +92,7 @@ export interface Actions {
    * running on the host and it stays in Home's recents and ⌘K. ⌘⇧T brings it back in the same slot.
    */
   closeProject(projectId: string): void;
-  /** IDX-415: the close itself, after the question a project with working or waiting chats asks once. Toast with Undo (position and active state come back). */
+  /** ticket 415: the close itself, after the question a project with working or waiting chats asks once. Toast with Undo (position and active state come back). */
   closeProjectNow(projectId: string): void;
   /** ⌘⇧T: the last closed tab or popped-out view in this window; with none left, the last closed window. */
   reopenClosed(): Promise<void>;
@@ -1119,7 +1119,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     closeProject(projectId) {
       const s = get();
       if (!s.windowProjectIds.includes(projectId) && s.activeProjectId !== projectId) return;
-      // IDX-415: a project with a working chat or one waiting for you asks once (Cancel is the default); anything else closes at once.
+      // ticket 415: a project with a working chat or one waiting for you asks once (Cancel is the default); anything else closes at once.
       const busy = Object.values(s.sessions).filter((x) => x.projectId === projectId && !x.archived
         && (x.status === 'working' || s.attention.some((a) => a.sessionId === x.id && a.kind !== 'done'))).map((x) => sessionLabel(x));
       if (busy.length > 0) { useCloseConfirm.getState().ask(projectId, busy); return; }
@@ -1144,7 +1144,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         else goHome();
       }
       const p = get().projects[projectId];
-      // IDX-415: no dialog, but a calm notice with Undo (same place in the order, in front again if it was in front).
+      // ticket 415: no dialog, but a calm notice with Undo (same place in the order, in front again if it was in front).
       toast({
         title: PROJECT_CLOSE.copy.toast(p ? projectLabel(p) : 'project'),
         description: PROJECT_CLOSE.copy.toastDetail,

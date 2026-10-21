@@ -1200,6 +1200,10 @@ export const LIVE_REORDER = {
   scrollMaxPx: 18,
   /** Pointer movement (px) along the axis before the rows start to move (a click that wobbles never reflows). */
   startPx: 4,
+  /** The dropped row's settle pulse: how long (ms), how faint it starts (opacity) and how much larger (scale). */
+  settleMs: 180,
+  settleOpacity: 0.55,
+  settleScale: 1.015,
 } as const;
 
 /**
@@ -1207,11 +1211,13 @@ export const LIVE_REORDER = {
  * gap away from the icon (the drag handle) and the tab's own menu, and only shows on hover, keyboard focus or for the tab in front.
  */
 export const PROJECT_CLOSE = {
-  /** Close button hit target (px, square) and the gap (px) between it and the tab body / menu button. */
-  hitPx: 24,
-  gapPx: 6,
+  /** Close button hit target (square, px) and the gap (px) between it and the tab body / menu button. */
+  hit: 24,
+  gap: 6,
   /** The "Closed <name>. Undo" toast stays this long (ms). */
   undoToastMs: 8000,
+  /** The one-time "open projects only" note stays this long (ms). */
+  migratedToastMs: 12000,
   copy: {
     toast: (name: string) => `Closed \u201c${name}\u201d`,
     toastDetail: 'Its chats keep running. Reopen from All projects.',
