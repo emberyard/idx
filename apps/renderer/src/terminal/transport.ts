@@ -15,7 +15,7 @@ export interface TerminalTransport {
   resize(terminalId: string, cols: number, rows: number): void
   close(terminalId: string): void
   /** ticket 69: run a restored tab's saved launch again (Run again / Resume); never automatic. */
-  rerun(terminalId: string): Promise<void>
+  rerun(terminalId: string, again?: boolean): Promise<void>
   /** ticket 321: the host drops its replay buffer too. */
   clear?(terminalId: string): void
   onEvent(terminalId: string, cb: (e: TerminalStreamEvent) => void): () => void
@@ -37,7 +37,7 @@ export function createRpcTransport(client: HostClient): TerminalTransport {
     resize: (terminalId, cols, rows) => fire(client.call('terminal.resize', { terminalId, cols, rows })),
     close: (terminalId) => fire(client.call('terminal.close', { terminalId })),
     clear: (terminalId) => fire(client.call('terminal.clear', { terminalId })),
-    rerun: async (terminalId) => { await client.call('terminal.rerun', { terminalId }) },
+    rerun: async (terminalId, again) => { await client.call('terminal.rerun', { terminalId, ...(again ? { again } : {}) }) },
     onEvent: (terminalId, cb) => {
       const set = subs.get(terminalId) ?? new Set()
       set.add(cb); subs.set(terminalId, set)

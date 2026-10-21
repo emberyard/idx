@@ -177,9 +177,10 @@ export class TerminalService {
   }
 
   /** IDX-69: Run again / Resume on a restored tab: its saved launch, planned now (a handoff pauses the chat first). */
-  async rerun(id: string): Promise<void> {
+  async rerun(id: string, again = false): Promise<void> {
     const e = this.#terms.get(id)
-    const launch = e?.restored?.launch
+    // IDX-375: `again`: a live chat tab can be launched again too (Start this chat over: the CLI refused the chat and the shell is back at its prompt).
+    const launch = e?.restored?.launch ?? (again && e?.launch?.type === 'claude-handoff' ? e.launch : undefined)
     if (!e || !launch) return
     e.restored = undefined
     const plan = await planLaunch({ terminalId: id, projectId: e.projectId, cwd: e.cwd, cols: e.cols, rows: e.rows, launch }, this.#launchDeps(), id)

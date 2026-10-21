@@ -8,6 +8,7 @@ import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
 import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SaveImage, type SessionStoreFns } from '@idx/adapter-claude';
 import { historyImageSaver } from './history-images.js';
+import { decideTerminalLaunch, transcriptFileState } from './transcript-file.js';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
 import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE } from '@idx/protocol/config';
 import type {
@@ -268,6 +269,8 @@ export class SessionService {
    * map kept only the last (the earlier CLI processes ran on, orphaned). Later callers wait for the same promise.
    */
   private readonly resuming = new Map<string, Promise<Session>>();
+  /** IDX-375: provider ids minted by "Start this chat over" that the CLI has not written yet (the next terminal start uses `--session-id`). */
+  private readonly startedOver = new Set<string>();
   private readonly modelCache: ModelCache;
   private readonly commandCache: CommandCache;
   private probing: Promise<ModelInfo[]> | null = null;
@@ -1268,6 +1271,25 @@ export class SessionService {
     return this.forkFrom(source, { at: part.chatLeaf, before: markerId, title: source.title });
   }
 
+  /**
+   * IDX-375 "Start this chat over": the CLI has no conversation for this chat (its transcript is missing or holds only
+   * start-up lines), so no resume can ever work. Mint a fresh provider session id for the SAME chat (title, project, mode,
+   * model, account and the rows IDX already shows stay); the next start, in the chat or in a terminal, begins a new CLI
+   * conversation. Earlier CLI history is not carried over because the CLI has none to carry.
+   */
+  async startOver(id: string): Promise<Session> {
+    const session = this.get(id);
+    if (session.kind !== 'claude') throw invalid('Start over is for Claude chats');
+    if (session.archived) throw conflict('Session is archived');
+    const entry = this.live.get(id);
+    if (entry && !entry.paused) await this.stop(id);
+    const providerSessionId = randomUUID();
+    this.deps.log(`start over: chat ${id} gets a new provider session id (old ${session.providerSessionId ?? 'none'} left unused)`);
+    this.store.setTranscriptMark(id, undefined);
+    this.startedOver.add(providerSessionId);
+    return this.update(id, { providerSessionId });
+  }
+
   private async pauseForHandoffOnce(id: string): Promise<HandoffTarget> {
     const session = this.get(id);
     if (session.kind === 'gemini') return this.stopForGeminiTerminal(id);
@@ -1290,7 +1312,20 @@ export class SessionService {
       return { providerSessionId, cwd: project.path, profileId: latest.profileId, fresh: true };
     }
     // Picked by IDX but never written (nothing typed in the terminal yet): `--resume` would find no conversation.
-    if (!this.store.hasUserMessage(id) && this.store.getTranscriptMark(id) === undefined && !(await this.transcriptExists(latest.providerSessionId, project.path))) {
+    if (!this.store.hasUserMessage(id) && this.store.getTranscriptMark(id) === undefined) {
+      // IDX-375: a transcript file that holds no conversation (the CLI wrote its start-up lines, nothing was typed) makes
+      // the id unusable both ways: `--session-id` says "already in use", `--resume` finds nothing. Burn it, mint another.
+      const file = await transcriptFileState(await this.claudeConfigDir(latest), project.path, latest.providerSessionId);
+      const decision = decideTerminalLaunch(file, file === 'none' ? await this.transcriptExists(latest.providerSessionId, project.path) : false);
+      if (decision === 'start-new-id') {
+        const providerSessionId = randomUUID();
+        this.deps.log(`terminal open: transcript of chat ${id} has no conversation; new provider session id (old ${latest.providerSessionId} left unused)`);
+        this.update(id, { providerSessionId });
+        return { providerSessionId, cwd: project.path, profileId: latest.profileId, fresh: true };
+      }
+      if (decision === 'start-same-id') return { providerSessionId: latest.providerSessionId, cwd: project.path, profileId: latest.profileId, fresh: true };
+    }
+    if (this.startedOver.delete(latest.providerSessionId) && (await transcriptFileState(await this.claudeConfigDir(latest), project.path, latest.providerSessionId)) === 'none') {
       return { providerSessionId: latest.providerSessionId, cwd: project.path, profileId: latest.profileId, fresh: true };
     }
     return { providerSessionId: latest.providerSessionId, cwd: project.path, profileId: latest.profileId };

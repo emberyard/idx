@@ -30,5 +30,5 @@ export { SESSION_COPY, TERMINAL_COPY } from '@idx/protocol/config';
 export { OPEN_LINKS, PASTE_CHIP, LIVE_STATUS } from '@idx/protocol/config';
 export type { OpenLinkMode, OpenLinkWay } from '@idx/protocol/config';
 export { HOOK_BLOCK } from '@idx/protocol/config';
-export { LIMIT_REACHED, STOPPED_ASK } from '@idx/protocol/config';
+export { LIMIT_REACHED, STOPPED_ASK, START_OVER } from '@idx/protocol/config';
 export { SHELL_MODE, DRAFT_EDIT, DRAFT_STASH } from '@idx/protocol/config';

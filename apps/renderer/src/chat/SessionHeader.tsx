@@ -1,8 +1,8 @@
-import { CHAT_STOP, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, OPEN_MODE } from '#config';
+import { CHAT_STOP, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, OPEN_MODE, START_OVER } from '#config';
 import { useClosingHelp, useStopChat } from './stopChat';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, ChevronDown, ChevronsDownUp, Copy, Ellipsis, GitFork, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, Smartphone, ShieldAlert, SquareTerminal, X } from 'lucide-react';
+import { Archive, ArrowDownToLine, ChevronDown, ChevronsDownUp, Copy, Ellipsis, GitFork, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, Smartphone, ShieldAlert, SquareTerminal, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
@@ -145,6 +145,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const stopChat = useStopChat(); // ticket 232
   const closingHelp = useClosingHelp();
   const live = useIdx((s) => (sessionId ? s.live[sessionId] === true : false));
+  const nothingSaid = useIdx((s) => (sessionId ? (s.messages[sessionId]?.length ?? 0) === 0 : false)); // ticket 375
   const chatOptionEntries = useChatOptionEntries(live);
   const widthEntries = useChatWidthEntries(); // ticket 231
   const detail = useDetailLevelEntries(sessionId); // ticket 247
@@ -211,6 +212,9 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
     ...(session.kind === 'claude' ? [{ kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, keys: keysFor('session.fork'), disabled: !started, description: started ? 'Copy into a new chat' : 'Nothing to fork yet', onSelect: () => void sa.forkSession(sessionId) } satisfies MenuEntry] : []),
     // ticket 232: frees this chat's memory and keeps it in the list; a busy chat asks first.
     { kind: 'item', id: 'stop-chat', label: CHAT_STOP.copy.menu, icon: PowerOff, disabled: !live, description: live ? CHAT_STOP.copy.menuHint : CHAT_STOP.copy.menuAlready, onSelect: () => void stopChat(sessionId) },
+    // ticket 375: a chat the CLI cannot open gets a fresh provider session id; only offered while nothing has been said in it
+    // (a chat with history shows the same action in its terminal when the CLI actually refuses it).
+    ...(session.kind === 'claude' && started ? [{ kind: 'item', id: 'start-over', label: START_OVER.copy.action, icon: RotateCcw, disabled: !nothingSaid || live, description: nothingSaid && !live ? START_OVER.copy.menuHint : START_OVER.copy.menuNotEmpty, onSelect: () => void actions.startChatOver(sessionId).catch(() => undefined) } satisfies MenuEntry] : []),
     { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, keys: keysFor('session.archive'), onSelect: () => void sa.archiveSession(sessionId) },
     { kind: 'separator', id: 'sep-1' },
     { kind: 'item', id: 'copy', label: 'Copy transcript (Markdown)', icon: Copy, keys: keysFor('session.copyTranscript'), onSelect: copyTranscript },

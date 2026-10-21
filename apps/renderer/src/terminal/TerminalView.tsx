@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { TerminalOpenParamsInput } from '@idx/protocol/schemas'
+import { START_OVER } from '@idx/protocol/config'
+import { startOverReason, type StartOverReason } from './startOverReason.js'
 import { useTerminalRegistry } from './TerminalRegistryContext.js'
 import type { RestoredInfo } from './terminal-registry.js'
 import { TerminalToolbar } from './TerminalToolbar.js'
@@ -29,12 +31,17 @@ export interface TerminalViewProps {
   autoResume?: boolean | undefined
   /** ticket 304: the strip with the Copy… menu above the terminal (default on; a sign-in terminal has none). */
   toolbar?: boolean | undefined
+  /**
+   * ticket 375: a chat held by this terminal can be started over (a fresh provider session id for the same chat). When the CLI
+   * refuses the chat ("already in use", "No conversation found"), one calm line offers it; the terminal then starts again.
+   */
+  recovery?: { startOver(): Promise<void> } | undefined
 }
 
 type ViewState = { kind: 'loading' } | { kind: 'ready' } | { kind: 'error'; message: string }
 
 /** Never calls fit() itself: every geometry change goes through registry.fitAndSync (PTY-resize invariant). */
-export function TerminalView({ terminalId, open, visible, autoResume = false, toolbar = true }: TerminalViewProps) {
+export function TerminalView({ terminalId, open, visible, autoResume = false, toolbar = true, recovery }: TerminalViewProps) {
   const registry = useTerminalRegistry()
   const ref = useRef<HTMLDivElement>(null)
   const openRef = useRef(open)
@@ -45,6 +52,11 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
   const [attempt, setAttempt] = useState(0)
   const [restored, setRestored] = useState<RestoredInfo | undefined>(undefined)
   const [rerunning, setRerunning] = useState(false)
+  const [refused, setRefused] = useState<StartOverReason | null>(null)
+  const [startingOver, setStartingOver] = useState(false)
+  const hasRecovery = recovery !== undefined
+  const recoveryRef = useRef(recovery)
+  recoveryRef.current = recovery
   const [find, setFind] = useState<{ open: boolean; seq: number }>({ open: false, seq: 0 })
   const viewRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -60,11 +72,13 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
     if (!el || !visible) return
     let cancelled = false
     let lease: number | null = null
+    let offOutput: (() => void) | undefined
     setState({ kind: 'loading' })
     registry.attach(el, { ...openRef.current, terminalId }).then(
       (r) => {
         if (cancelled) { registry.detach(terminalId, r.lease); return }
         lease = r.lease
+        if (hasRecovery) offOutput = registry.onOutput?.(terminalId, (tail) => setRefused(startOverReason(tail)))
         if (autoResumeRef.current && rerunLabel(r.restored) === 'Resume') {
           setRestored(undefined)
           setRerunning(true)
@@ -82,17 +96,37 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
     document.addEventListener('visibilitychange', refit)
     return () => {
       cancelled = true
+      offOutput?.()
       ro.disconnect()
       cancelAnimationFrame(raf)
       window.removeEventListener('focus', refit)
       document.removeEventListener('visibilitychange', refit)
       if (lease !== null) registry.detach(terminalId, lease)
     }
-  }, [registry, terminalId, visible, attempt])
+  }, [registry, terminalId, visible, attempt, hasRecovery])
 
   return (
     <div ref={viewRef} className="relative flex h-full w-full flex-col bg-[var(--code-background)]" data-testid="terminal-view" data-terminal-id={terminalId}>
       {toolbar && visible ? <TerminalToolbar terminalId={terminalId} ready={state.kind === 'ready'} /> : null}
+      {refused !== null && visible ? (
+        <div role="status" data-testid="terminal-start-over" className="flex shrink-0 items-center gap-2 px-2 pb-1 text-xs text-muted-foreground">
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{START_OVER.copy[refused]}</span>
+          <button
+            type="button"
+            disabled={startingOver}
+            className="h-control-xs shrink-0 rounded-[var(--control-radius)] border border-[color:var(--border)] px-[var(--control-padding-x)] text-[color:var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-[var(--disabled-opacity)]"
+            onClick={() => {
+              setStartingOver(true)
+              void (recoveryRef.current?.startOver() ?? Promise.reject(new Error('no recovery')))
+                .then(() => registry.rerun(terminalId, true))
+                .then(() => setRefused(null), () => undefined)
+                .finally(() => setStartingOver(false))
+            }}
+          >
+            {startingOver ? START_OVER.copy.working : START_OVER.copy.action}
+          </button>
+        </div>
+      ) : null}
       <div ref={ref} className="min-h-0 w-full flex-1" />
       {state.kind === 'ready' && visible ? <ScrollToBottom terminalId={terminalId} /> : null}
       {find.open && visible ? <TerminalFind terminalId={terminalId} seq={find.seq} onClose={() => setFind((f) => ({ ...f, open: false }))} /> : null}

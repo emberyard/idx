@@ -25,6 +25,16 @@ export interface ChangelogEntry {
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     // Date: the day this version ships; the release step sets it.
+    version: '0.1.33', date: '2026-10-21',
+    headlines: ['A chat the Claude CLI could not open ("Session ID is already in use") no longer dead-ends: it opens, or you can start it over in one click.'],
+    fixed: [
+      'Opening a chat in the terminal no longer fails with "Session ID ... is already in use" when an earlier terminal start left nothing but start-up lines behind. The chat gets a fresh conversation id and keeps its title and settings.',
+      'When the Claude CLI refuses a chat ("already in use" or "No conversation found"), the terminal shows one line with "Start this chat over". Earlier history is not carried over, because the CLI has none to carry. The same action is in the chat menu for a chat with nothing said in it.',
+      'A chat that exists but has no messages now says "This chat has no messages yet" instead of "Start a chat".',
+    ],
+  },
+  {
+    // Date: the day this version ships; the release step sets it.
     version: '0.1.32', date: '2026-10-21',
     headlines: ['A question or approval on a stopped chat can now be answered: one click resumes the chat and sends your answer.', 'An old "Weekly limit reached" no longer lingers on the new-chat box.'],
     fixed: [

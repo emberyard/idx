@@ -15,7 +15,7 @@ export function createLazyRegistry(client: HostClient, opts: DefaultRegistryOpti
     loading ??= import('./default-registry.js').then((m) => (real = m.createDefaultRegistry(client, opts)));
     return loading;
   };
-  const lazy: Pick<TerminalRegistry, 'has' | 'attach' | 'detach' | 'fitAndSync' | 'applyAppearance' | 'dispose' | 'rerun' | 'inspect' | 'redraw' | 'redrawVisible' | 'front' | 'hasSelection' | 'selectAll' | 'readText' | 'mouseCaptured' | 'focus' | 'find' | 'clearFind' | 'onFindResults' | 'onViewport' | 'scrollToBottom' | 'clear' | 'paste' | 'restyle'> = {
+  const lazy: Pick<TerminalRegistry, 'has' | 'attach' | 'detach' | 'fitAndSync' | 'applyAppearance' | 'dispose' | 'rerun' | 'inspect' | 'redraw' | 'redrawVisible' | 'front' | 'hasSelection' | 'selectAll' | 'readText' | 'mouseCaptured' | 'focus' | 'find' | 'clearFind' | 'onFindResults' | 'onOutput' | 'onViewport' | 'scrollToBottom' | 'clear' | 'paste' | 'restyle'> = {
     has: (id) => real?.has(id) ?? false,
     attach: async (container, p) => (await load()).attach(container, p),
     // Before the module loads nothing is mounted, so there is nothing to detach, size or restyle.
@@ -38,12 +38,13 @@ export function createLazyRegistry(client: HostClient, opts: DefaultRegistryOpti
     find: (id, q, o, dir) => real?.find(id, q, o, dir) ?? false,
     clearFind: (id) => real?.clearFind(id),
     onFindResults: (id, cb) => real?.onFindResults(id, cb) ?? (() => {}),
+    onOutput: (id, cb) => real?.onOutput(id, cb) ?? (() => {}),
     onViewport: (id, cb) => real?.onViewport(id, cb) ?? (() => {}),
     scrollToBottom: (id) => real?.scrollToBottom(id),
     restyle: () => real?.restyle(),
     paste: (id, t) => real?.paste(id, t),
     clear: (id) => real?.clear(id) ?? false,
-    rerun: async (id) => { await (await load()).rerun(id) },
+    rerun: async (id, again) => { await (await load()).rerun(id, again) },
   };
   return lazy as TerminalRegistry;
 }

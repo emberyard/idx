@@ -601,7 +601,8 @@ try {
     // Approvals rail and sheet, sidebar previews (ticket 217).
     await setW(3840, 2160);
     await setCols(['chat-claude', cA, 'chat-gemini'], 0); await sleep(800);
-    await M.eval(`window.__ans.length = 0; window.__idxTest.setState((s) => ({ permissions: { ...s.permissions, ${JSON.stringify(cA)}: [window.__card(${JSON.stringify(cA)}, 'perm-a')], ${JSON.stringify(cB)}: [window.__card(${JSON.stringify(cB)}, 'perm-b')] } }))`); await sleep(500);
+    // IDX-374: both chats are seeded as running; a chat that is not running says Resume and allow (IDX-371), not Allow once.
+    await M.eval(`window.__ans.length = 0; window.__idxTest.setState((s) => ({ live: { ...s.live, ${JSON.stringify(cA)}: true, ${JSON.stringify(cB)}: true }, permissions: { ...s.permissions, ${JSON.stringify(cA)}: [window.__card(${JSON.stringify(cA)}, 'perm-a')], ${JSON.stringify(cB)}: [window.__card(${JSON.stringify(cB)}, 'perm-b')] } }))`); await sleep(500);
     const railInfo = await M.eval(`(() => { const a = document.querySelector('[data-testid=approvals-rail]'); if (!a) return null; const r = a.getBoundingClientRect(); return { w: Math.round(r.width), right: Math.round(r.right), vw: innerWidth, requests: a.querySelectorAll('[data-rail-request]').length, chats: [...a.querySelectorAll('[data-rail-chat]')].map((x) => x.dataset.railChat) }; })()`);
     check(`rail: ${COLS.railWidth}px wide beside the columns inside the window, listing every waiting chat of the project (also one not in a column)`, railInfo && railInfo.w === COLS.railWidth && railInfo.right <= railInfo.vw + 1 && railInfo.requests === 2 && railInfo.chats.includes(cB), railInfo);
     const domR = await colDom();

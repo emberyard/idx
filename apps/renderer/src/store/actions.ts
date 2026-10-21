@@ -1,4 +1,4 @@
-import { CLAUDE_CLI, GEMINI_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, SIDEBAR_NAV, STOPPED_ASK } from '#config';
+import { CLAUDE_CLI, GEMINI_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, SIDEBAR_NAV, START_OVER, STOPPED_ASK } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import type { ChatOptions, EffortId, Permission, Project, RewindMode, RewindResult, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
@@ -208,6 +208,8 @@ export interface Actions {
   returnToChat(sessionId: string): Promise<void>;
   /** ticket 77: after a terminal branched the chat, continue the chat's own branch (a new chat). */
   keepChatBranch(sessionId: string, markerId: string): Promise<void>;
+  /** ticket 375: the CLI has no conversation for this chat: give the same chat a fresh provider session id (title, settings and rows stay). */
+  startChatOver(sessionId: string): Promise<void>;
   /** ticket 63: a terminal chat: open the chat that already holds it, else import it first, then open it. */
   openTerminalChat(chat: TerminalChat): Promise<void>;
   /** ticket 63: phone access (Remote Control) on/off for one chat; the new state lands in `phone`. */
@@ -1464,6 +1466,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         }
       } catch (e) {
         fail("Couldn't return to the chat")(e);
+      }
+    },
+    async startChatOver(sessionId) {
+      try {
+        putSession(await client.call('session.startOver', { sessionId }));
+        toast({ title: START_OVER.copy.toast, tone: 'success' });
+      } catch (e) {
+        fail("Couldn't start the chat over")(e);
+        throw e;
       }
     },
     async keepChatBranch(sessionId, markerId) {
