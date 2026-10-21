@@ -3,6 +3,7 @@
  * so a host started with no flags serves terminal.*, files.* and runs Gemini sessions. `profile.list` stays A's (router).
  */
 import { CLAUDE_HOOKS, DAY_MS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, TERMINAL } from '@idx/protocol/config';
+import { OutputIdle, type ActivityKind } from './terminal/output-idle.js';
 import { ClaudeHookServer, HookSignals, type HookSignal } from './terminal/claude-hooks.js';
 import { accountCustomModels } from './accounts/account-env.js';
 import type { AccountService } from './accounts/account-service.js';
@@ -51,6 +52,8 @@ export interface SubsystemEContext {
   onClaudeSession?: ((terminalId: string, providerSessionId: string) => void) | undefined;
   /** IDX-116: Claude Code's hook signals from a terminal tab (the chat it holds shows them). */
   onTerminalSignal?: ((terminalId: string, signal: HookSignal) => void) | undefined;
+  /** IDX-416: working / finished derived from a hook-less CLI's terminal output (Gemini, agy). */
+  onTerminalActivity?: ((terminalId: string, kind: ActivityKind) => void) | undefined;
   log?: Log | undefined;
   /** IDX-69: the data folder; terminal tabs are saved under `terminals/` (absent = tabs are not saved, e.g. tests). */
   dataDir?: string | undefined;
@@ -104,13 +107,15 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
   });
   const hookServer = ctx.dataDir === undefined ? null : new ClaudeHookServer((e) => signals.event(e));
   if (hookServer) void hookServer.start(join(ctx.dataDir!, CLAUDE_HOOKS.settingsFile)).catch((err: unknown) => log('claude hook server failed to start (terminal claude runs without IDX hooks)', err));
+  const idle = new OutputIdle((terminalId, kind) => { try { ctx.onTerminalActivity?.(terminalId, kind); } catch (err) { log('terminal activity failed', err); } });
   const terminals = new TerminalService({
     store,
+    activity: { input: (id, data) => idle.input(id, data), output: (id, n) => idle.output(id, n), forget: (id) => idle.forget(id) },
     ...(hookServer ? { hooks: {
       settingsPath: () => hookServer.settingsPath,
       tokenFor: (id: string) => hookServer.tokenFor(id),
       forget: (id: string) => { hookServer.revoke(id); signals.forget(id); },
-      input: (id: string) => signals.input(id),
+      input: (id: string, data: string) => signals.input(id, data),
     } } : {}),
     // Real probes only for real PTYs (a test's fake pid must never be looked up on this Mac).
     probe: ctx.probe ?? (store && !ctx.spawn ? createTtyProbe() : undefined),
@@ -166,6 +171,7 @@ export function subsystemEContextFrom(
     pauseChatForHandoff: (sessionId, terminalId) => host.sessions.pauseForHandoff(sessionId, terminalId),
     onTerminalEnded: (terminalId) => host.sessions.terminalEnded(terminalId),
     onTerminalSignal: (terminalId, signal) => host.sessions.terminalSignal(terminalId, signal),
+    onTerminalActivity: (terminalId, kind) => host.sessions.terminalActivity(terminalId, kind),
     profileEnv: (profileId) => host.profiles.resolveEnv(profileId ?? DEFAULT_PROFILE_ID),
     profileEnvUnset: async (profileId) => (await host.profiles.resolveLaunch(profileId ?? DEFAULT_PROFILE_ID)).unset,
     claudeMcpConfig: async (profileId) => (await host.profiles.resolveLaunch(profileId ?? DEFAULT_PROFILE_ID).catch(() => undefined))?.mcpConfig,

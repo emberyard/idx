@@ -3,7 +3,16 @@
 // user's displays while a live check runs. Never used by the real app.
 if (process.type === 'browser') setImmediate(() => {
   const { app, Notification, dialog, BrowserWindow, shell } = require('electron');
-  Notification.prototype.show = function show() {};
+  // IDX-416: a scratch run shows no notification; each one is recorded (globalThis.__idxNotifications) so a check can assert what was sent.
+  const notes = (globalThis.__idxNotifications = []);
+  Notification.prototype.show = function show() { notes.push({ title: this.title, body: this.body, silent: this.silent === true, at: Date.now() }); };
+  const dockCalls = (globalThis.__idxDock = { badge: [], bounce: [] });
+  app.whenReady().then(() => {
+    if (!app.dock) return;
+    const sb = app.dock.setBadge.bind(app.dock);
+    app.dock.setBadge = (t) => { dockCalls.badge.push(t); try { sb(t); } catch { /* hidden */ } };
+    app.dock.bounce = (type) => { dockCalls.bounce.push(type ?? 'informational'); return 0; };
+  });
   // ticket 222: a hidden window does not hide a NATIVE dialog (the quit-while-working confirm once appeared on the user's
   // screen). In a scratch run no dialog is ever shown: each call is recorded (globalThis.__idxNativeDialogs, read and
   // asserted by lib.mjs) and answered with the safe choice (the cancel button, else the default, else nothing picked).

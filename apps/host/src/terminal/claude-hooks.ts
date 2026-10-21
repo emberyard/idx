@@ -128,46 +128,70 @@ export class ClaudeHookServer {
 /** IDX-116: hook events and keystrokes of one tab, reduced to chat signals (mirrors the session service's type). */
 export type HookSignal =
   | { kind: 'session'; providerSessionId: string; source?: string | undefined }
-  | { kind: 'working' | 'permission' | 'question' | 'done' | 'seen' }
+  | { kind: 'working' | 'permission' | 'question' | 'done' | 'seen' | 'interrupted' }
   | { kind: 'error'; message?: string | undefined }
 
 type Shown = 'working' | 'prompt' | 'done' | 'quiet'
 
 /**
+ * IDX-416: what an xterm writes BACK to the program on its own: focus in/out reports (`ESC[I` / `ESC[O`, sent when the window
+ * gains or loses focus), cursor-position and device-attribute replies, OSC/DCS replies and mouse reports. None of it is the user
+ * typing, so none of it may mark a prompt or a finished turn as seen (a window switch used to clear "needs you").
+ */
+// eslint-disable-next-line no-control-regex
+const TERMINAL_REPLY = /\x1b\[[IO]|\x1b\[[?>=]?[\d;]*[cRn]|\x1b\[<[\d;]*[mM]|\x1b\[M[\s\S]{3}|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1bP[^\x1b]*\x1b\\/g
+
+/** True when `data` (what the terminal wrote to the PTY) contains something the user typed. */
+export function isTyping(data: string): boolean {
+  return data.replace(TERMINAL_REPLY, '').length > 0
+}
+
+/** Esc or Ctrl-C alone: Claude Code's interrupt keys. */
+const isInterruptKey = (data: string): boolean => data === '\x1b' || data === '\x03'
+
+/**
  * De-spam (Yantra fired 76k bell alerts in 11 days): a prompt counts only once it has stayed open `settleMs`; repeated
- * hooks in one state send nothing; a keystroke in the tab after a prompt or a finished turn marks it seen, once.
+ * hooks in one state send nothing; a keystroke in the tab after a finished turn marks it seen, once. IDX-416: a keystroke
+ * after a prompt means it was answered, so the turn is working again (it used to read "idle" while a tool ran); Esc / Ctrl-C
+ * with no hook after `interruptMs` means the turn was interrupted (Claude Code fires no Stop for that).
  */
 export class HookSignals {
   readonly #emit: (terminalId: string, s: HookSignal) => void
   readonly #settleMs: number
+  readonly #interruptMs: number
   readonly #state = new Map<string, Shown>()
   readonly #timers = new Map<string, ReturnType<typeof setTimeout>>()
+  readonly #interrupt = new Map<string, ReturnType<typeof setTimeout>>()
 
-  constructor(emit: (terminalId: string, s: HookSignal) => void, settleMs: number = CLAUDE_HOOKS.promptSettleMs) {
+  constructor(emit: (terminalId: string, s: HookSignal) => void, settleMs: number = CLAUDE_HOOKS.promptSettleMs, interruptMs: number = CLAUDE_HOOKS.interruptSettleMs) {
     this.#emit = emit
     this.#settleMs = settleMs
+    this.#interruptMs = interruptMs
   }
 
   event(e: ClaudeHookEvent): void {
     const id = e.terminalId
+    if (e.event !== 'SessionStart') this.#cancelInterrupt(id) // any real activity: the turn was not (or is no longer) interrupted
     switch (e.event) {
       case 'SessionStart':
         if (e.sessionId) this.#emit(id, { kind: 'session', providerSessionId: e.sessionId, source: e.source })
         return
+      case 'PreToolUse':
+        // Fires BEFORE the permission dialog: it must not cancel the prompt that follows, nor flip a shown one back to working.
+        if (this.#timers.has(id) || this.#state.get(id) === 'prompt') return
+        this.#working(id)
+        return
       case 'UserPromptSubmit': case 'PostToolUse': case 'PostToolUseFailure':
         this.#cancel(id)
-        if (this.#state.get(id) !== 'working') { this.#state.set(id, 'working'); this.#emit(id, { kind: 'working' }) }
+        this.#working(id)
         return
+      case 'PermissionRequest': this.#arm(id, 'permission'); return
+      case 'Elicitation': this.#arm(id, 'question'); return
       case 'Notification': {
         const t = e.notificationType ?? ''
         const kind = (CLAUDE_HOOKS.permissionTypes as readonly string[]).includes(t) ? 'permission'
           : (CLAUDE_HOOKS.questionTypes as readonly string[]).includes(t) ? 'question' : null
-        if (kind === null || this.#timers.has(id)) return // idle_prompt, auth… never need you
-        this.#timers.set(id, setTimeout(() => {
-          this.#timers.delete(id)
-          this.#state.set(id, 'prompt')
-          this.#emit(id, { kind })
-        }, this.#settleMs))
+        if (kind !== null) this.#arm(id, kind) // idle_prompt, auth… never need you
         return
       }
       case 'Stop':
@@ -182,17 +206,59 @@ export class HookSignals {
     }
   }
 
-  /** The user typed in the tab. */
-  input(terminalId: string): void {
+  /** The user typed in the tab (`data` = what the terminal wrote to the PTY; its own replies are ignored). */
+  input(terminalId: string, data: string): void {
+    if (!isTyping(data)) return
     const s = this.#state.get(terminalId)
-    if (s !== 'prompt' && s !== 'done') return
-    this.#state.set(terminalId, 'quiet')
-    this.#emit(terminalId, { kind: 'seen' })
+    const interrupt = isInterruptKey(data)
+    if (s === 'prompt' || this.#timers.has(terminalId)) {
+      // Answered (or declined) in the dialog: Claude carries on, so the chat is working again until a hook says otherwise.
+      this.#cancel(terminalId)
+      this.#working(terminalId)
+      if (interrupt) this.#armInterrupt(terminalId)
+      return
+    }
+    if (s === 'done') {
+      this.#state.set(terminalId, 'quiet')
+      this.#emit(terminalId, { kind: 'seen' })
+      return
+    }
+    if (s === 'working' && interrupt) this.#armInterrupt(terminalId)
   }
 
   forget(terminalId: string): void {
     this.#cancel(terminalId)
+    this.#cancelInterrupt(terminalId)
     this.#state.delete(terminalId)
+  }
+
+  #working(id: string): void {
+    if (this.#state.get(id) !== 'working') { this.#state.set(id, 'working'); this.#emit(id, { kind: 'working' }) }
+  }
+
+  /** A prompt counts once it stays open `settleMs`; the second hook for the same dialog (Notification after PermissionRequest) adds nothing. */
+  #arm(id: string, kind: 'permission' | 'question'): void {
+    if (this.#timers.has(id) || this.#state.get(id) === 'prompt') return
+    this.#timers.set(id, setTimeout(() => {
+      this.#timers.delete(id)
+      this.#state.set(id, 'prompt')
+      this.#emit(id, { kind })
+    }, this.#settleMs))
+  }
+
+  #armInterrupt(id: string): void {
+    this.#cancelInterrupt(id)
+    this.#interrupt.set(id, setTimeout(() => {
+      this.#interrupt.delete(id)
+      this.#cancel(id)
+      this.#state.set(id, 'quiet')
+      this.#emit(id, { kind: 'interrupted' })
+    }, this.#interruptMs))
+  }
+
+  #cancelInterrupt(id: string): void {
+    const t = this.#interrupt.get(id)
+    if (t) { clearTimeout(t); this.#interrupt.delete(id) }
   }
 
   #cancel(id: string): void {

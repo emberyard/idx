@@ -1691,7 +1691,10 @@ export const SESSION_COPY = {
 export const CLAUDE_HOOKS = {
   settingsFile: 'claude-hooks.json',
   path: '/claude-hook',
-  events: ['SessionStart', 'UserPromptSubmit', 'Notification', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure'],
+  // IDX-416: PermissionRequest / Elicitation are the CLI's own "about to ask you" events (earlier and surer than the Notification
+  // that follows ~6 s later); PreToolUse says a tool is starting (a turn resumed after a prompt, a long tool). Verified against
+  // https://code.claude.com/docs/en/hooks on 22 Oct 2026.
+  events: ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'Elicitation', 'Notification', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure'],
   /** Claude Code waits on an HTTP hook: a dead host costs at most this per event. */
   timeoutSec: 2,
   /** A Stop event carries the whole last answer. */
@@ -1709,7 +1712,18 @@ export const CLAUDE_HOOKS = {
    * another hook) never flashes the rail or a notification.
    */
   promptSettleMs: 1_500,
+  /**
+   * IDX-416: Esc / Ctrl-C interrupts a turn and Claude Code fires NO Stop for it ("does not run if the stoppage occurred due to a
+   * user interrupt"). After one of those keys on a working or prompting tab, if no hook arrives within this time the turn is over.
+   */
+  interruptSettleMs: 2_500,
 } as const;
+
+/**
+ * IDX-416: terminal chats of CLIs without hooks IDX can inject (Gemini CLI, Antigravity `agy`) get their working / finished state from
+ * the terminal's own output: Enter followed by `startBytes` of output within `startWindowMs` starts a turn, `idleMs` of silence ends it.
+ */
+export const TERMINAL_ACTIVITY = { idleMs: 4_000, startBytes: 400, startWindowMs: 1_500 } as const;
 
 export const CLAUDE_SESSION_POLL = {
   sessionsSubdir: '.claude/sessions',
@@ -1955,6 +1969,30 @@ export type OpenLinkWay = 'panel' | 'browser';
 
 /** Desktop attention (notifications, Dock). */
 export const ATTENTION = {
+  /**
+   * IDX-416: the attention path of a chat, one meaning per channel. A finished reply is UNREAD until the chat has been in front of a
+   * focused window for `seenAfterMs`; unread/waiting chats count in the Dock badge and the window title; a notification goes out
+   * only when he is NOT looking at that chat (window unfocused, or another chat/project in front).
+   */
+  seenAfterMs: 700,
+  /** A notification line leads with the chat's title, cut to this many characters. */
+  titleMax: 48,
+  /** In the terminal in front: the pane edge pulses this long when the chat starts waiting on you or finishes. */
+  flashMs: 1_400,
+  /** Dock bounce kind for something that needs you (a finished reply only badges; it never bounces). */
+  bounce: 'informational',
+  /** Settings ▸ General (host settings `notifyAttention`, `notifySound`). */
+  copy: {
+    settingLabel: 'Notify when a chat finishes or needs me',
+    settingHelp: 'A macOS notification (and a Dock bounce when a chat needs you) when a reply arrives, only while you are not looking at that chat. The Dock badge and the Needs you list always show. Do Not Disturb is honoured by macOS.',
+    soundLabel: 'Play a sound with notifications',
+    soundHelp: 'Off by default. The sound belongs to the notification, so Do Not Disturb silences it.',
+    chip: 'Claude is waiting for you',
+    chipDone: 'Claude finished',
+    chipJump: 'Jump to the latest output',
+    unreadHint: 'Finished: a reply you have not looked at yet',
+    unreadLabel: 'Finished, unread',
+  },
   /** A permission notification's "Tool: command" line is cut to this many characters. */
   permissionLineMax: 120,
   /**

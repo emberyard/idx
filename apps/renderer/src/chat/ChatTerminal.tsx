@@ -1,8 +1,10 @@
-import { RENDERER } from '#config';
+import type { CSSProperties } from 'react';
+import { ATTENTION, RENDERER } from '#config';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_TERMINALS, type IdxState, type TerminalTab } from '../store/store';
 import { TerminalView } from '../terminal';
 import { usePrefs } from '../theme/prefs';
+import { useAttentionFlash, useChatAttention, WaitingChip } from './TerminalAttention';
 
 /** ticket 115: the terminal tab that shows this chat in the chat column (its `claude` holds the conversation), if any. */
 export function chatTerminalTab(s: IdxState, projectId: string | null, sessionId: string | null): TerminalTab | undefined {
@@ -20,9 +22,13 @@ export function ChatTerminal({ projectId, tab }: { projectId: string; tab: Termi
   const autoResume = usePrefs((p) => p.autoResumeClaude);
   const actions = useActions();
   const sessionId = tab.launch?.type === 'claude-handoff' ? tab.launch.sessionId : undefined;
+  const attention = useChatAttention(sessionId);
+  const flash = useAttentionFlash(attention);
   const open = { projectId, cwd, ...RENDERER.terminalInitial, ...(tab.launch ? { launch: tab.launch } : {}), ...(tab.restored ? { restore: true } : {}) };
   return (
-    <div data-testid="chat-terminal" data-terminal-id={tab.id} className="relative flex min-h-0 flex-1 flex-col bg-well p-3">
+    <div data-testid="chat-terminal" data-terminal-id={tab.id} data-attention={attention ?? undefined} data-attn-flash={flash ?? undefined}
+      style={{ '--attn-flash-ms': `${ATTENTION.flashMs}ms` } as CSSProperties} className="attn-flash relative flex min-h-0 flex-1 flex-col bg-well p-3">
+      {attention ? <WaitingChip terminalId={tab.id} kind={attention} /> : null}
       <TerminalView key={tab.id} terminalId={tab.id} open={open} visible autoResume={autoResume}
         {...(sessionId ? { recovery: { startOver: () => actions.startChatOver(sessionId) } } : {})} />
     </div>

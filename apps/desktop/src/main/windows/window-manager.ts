@@ -372,12 +372,26 @@ export class WindowManager {
     return undefined;
   }
 
+  /** IDX-416 live checks only (the IDX_TEST_WINDOWS_HOOK): pretend this window is focused (null = none is), so "never notify while he is looking" is testable on hidden windows. */
+  testFocus: string | null | undefined;
+
   focused(): string | undefined {
+    if (this.testFocus !== undefined) return this.testFocus ?? undefined;
     for (const [id, h] of this.handles) if (h.isFocused()) return id;
     return undefined;
   }
 
   anyFocused(): boolean { return this.focused() !== undefined; }
+
+  /** IDX-416: what the focused window shows in front (its active project and that project's open chat), or null when none is focused. */
+  viewing(): { projectId: string; sessionId: string | null } | null {
+    const id = this.focused();
+    const st = id === undefined ? undefined : this.getState(id);
+    if (!st?.activeProjectId) return null;
+    const by = layoutObj(st.layout)['activeSessionByProject'];
+    const sid = by && typeof by === 'object' ? (by as Record<string, unknown>)[st.activeProjectId] : undefined;
+    return { projectId: st.activeProjectId, sessionId: typeof sid === 'string' ? sid : null };
+  }
 
   /** The first project window (menu routing, relaunch); a view window only when no project window is open. */
   first(): string | undefined {

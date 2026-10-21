@@ -14,7 +14,9 @@ const clip = (s: string): string => (s.length > STOPPED_ASK.quoteMaxChars ? `${s
 /** Stopped = the live list is known and this chat's CLI is not in it. Unknown (not loaded yet) is never "stopped". */
 export const isChatStopped = (s: Pick<IdxState, 'live' | 'liveKnown' | 'sessions'>, sessionId: string): boolean => {
   const session = s.sessions[sessionId];
-  return s.liveKnown && s.live[sessionId] !== true && session !== undefined && session.kind !== 'shell';
+  // ticket 416: a chat held by a terminal tab runs in that tab's CLI, not in the app's own driver: it is not "stopped" (the Needs you rail
+  // said "Stopped · approval" for a terminal chat that was simply waiting at its dialog).
+  return s.liveKnown && s.live[sessionId] !== true && session !== undefined && session.kind !== 'shell' && session.handoff === undefined;
 };
 
 /** `stopped` for the card's wording, `resuming` while the resume + send is in flight. */

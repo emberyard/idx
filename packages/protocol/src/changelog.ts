@@ -25,8 +25,17 @@ export interface ChangelogEntry {
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     version: '0.1.35', date: '2026-10-22',
-    headlines: ['Project colours now tell your projects apart: each project gets a different colour, and none of them looks like an error.'],
+    headlines: ['Project colours now tell your projects apart: each project gets a different colour, and none of them looks like an error.', 'Chats in the terminal now get your attention: a notification, Dock badge and window count when Claude finishes or needs you in a chat you are not looking at.'],
+    new: [
+      'Settings ▸ General ▸ "Notify when a chat finishes or needs me" (on) and "Play a sound with notifications" (off). A notification names the chat, appears only for a chat you are not looking at (another chat or project in front, or IDX in the background), and macOS Do Not Disturb silences it. A chat that needs you also bounces the Dock once; a finished reply only badges.',
+      'A finished reply stays marked (a check in the chat list and on the project tab) until you have looked at that chat; the Dock badge and the window title count chats that need you or finished unread, for example "(2) alpha". In a terminal scrolled up, a chip says "Claude is waiting for you" and the edge pulses once when the chat starts waiting.',
+    ],
+    improved: [
+      'Terminal chats react to Claude Code sooner and more reliably: a permission dialog or question counts as soon as Claude Code asks (it used to wait for a later notification), and a prompt you answer by typing goes back to Working at once.',
+    ],
     fixed: [
+      'A terminal chat that needed you was never announced while IDX was in front, even when another chat was showing. A finished reply and a prompt right after it no longer swallow each other, and the notification no longer plays a sound unless you turn that on.',
+      'Switching windows no longer marks a waiting terminal chat as seen (the terminal\'s focus reports counted as typing), and pressing Esc to interrupt Claude no longer leaves the chat showing Working forever.',
       'Several projects could end up with the same colour (four of five were salmon). A new project now gets the colour least used by your other projects, and keeps it; the colours you picked yourself are never changed.',
       'The red, amber and pink project colours looked like errors or warnings. Project colours now run from olive to pink, none of them in the red or amber range that means danger.',
     ],

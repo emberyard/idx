@@ -5,7 +5,7 @@ import { stat } from 'node:fs/promises';
 import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { DATA_PERMISSIONS, ENV_SECRETS_PROVIDER_STDIN, OBSERVABILITY, SECRETS, UNITS, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { ATTENTION, DATA_PERMISSIONS, ENV_SECRETS_PROVIDER_STDIN, OBSERVABILITY, SECRETS, UNITS, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { MainObservability } from './obs/main-obs';
 import { buildBundle, previewOf } from './obs/bundle';
 import { writeZip } from '@idx/protocol/zip';
@@ -14,7 +14,7 @@ import * as C from '@idx/protocol/config-desktop';
 import { windowBackground } from '@idx/tokens';
 import { IPC } from '../shared/ipc';
 import { DockMenuController, type DockAction, type DockRow } from './attention/dock-menu';
-import { setDockBadge, setDockMenu, showNotification } from './attention/electron';
+import { bounceDock, setDockBadge, setDockMenu, showNotification } from './attention/electron';
 import { createReminders } from './attention/reminders';
 import { AttentionNotifier } from './attention/notifier';
 import { BrowserManager, type SavedBrowser } from './browser/browser-manager';
@@ -235,6 +235,8 @@ async function main(): Promise<void> {
   if (FLAVOR === 'dev' && process.env[C.ENV_TEST_WINDOWS_HOOK] === '1') {
     (globalThis as { __idxWindows?: unknown }).__idxWindows = {
       list: () => windows.describe(),
+      // IDX-416: pretend a window is focused (null = none, undefined = the real focus).
+      focusAs: (id: string | null | undefined) => { windows.testFocus = id; },
       // Ticket 165 placement checks: the one open rule, moves, the lock, and each window's projects.
       place: (projectId: string, from: string, mode: 'default' | 'newWindow' | 'bringHere') => windows.openPlace(projectId, from, { mode }),
       move: (projectId: string, to: string, unlock = false) => windows.moveProject(projectId, to, unlock ? { unlock: true } : {}),
@@ -487,10 +489,12 @@ async function main(): Promise<void> {
     setBadge: setDockBadge,
     setDock: (waiting) => dock.update({ waiting }),
     notify: showNotification,
+    viewing: () => windows.viewing(),
+    prefs: () => host.notifyPrefs(),
+    bounce: () => bounceDock(ATTENTION.bounce),
     sessionTitles: () => host.sessionTitles(),
     pendingPermission: (sessionId) => host.pendingPermission(sessionId),
     allowOnce: (sessionId, permissionId) => host.allowOnce(sessionId, permissionId),
-    appFocused: () => windows.anyFocused(),
     projectName: (id) => projectNames.get(id),
     focusSession,
     appName: IDENTITY.notificationTitle,

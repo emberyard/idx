@@ -80,7 +80,7 @@ export function CommandPalette() {
     const projectItems = Object.values(projects).filter((p) => !p.archived && !chatWithSession.has(p.id)).map((p): PaletteItem => ({
       id: `project:${p.id}`, group: 'Projects', label: projectLabel(p),
       hint: isQuickChat(p) ? SANDBOX_CHAT_HINT : isSandbox(p) ? SANDBOX_PROJECT_HINT : p.path, recency: p.lastOpenedAt,
-      running: isProjectBusy(st, p.id) !== null,
+      running: ['needs_you', 'working'].includes(isProjectBusy(st, p.id) ?? ''),
       run: () => void actions.openChat(p.id),
       runNewWindow: () => void actions.openProjectWindow(p.id),
       runBringHere: () => void actions.bringProjectHere(p.id),

@@ -192,6 +192,7 @@ export function ProjectStrip() {
             <Truncate text={projectLabel(p)} data-tab-label />
             {b === 'needs_you' ? <StatusGlyph kind="approval" label="Needs you" /> : null}
             {b === 'working' ? <StatusGlyph kind="working" label="Working" /> : null}
+            {b === 'done' ? <StatusGlyph kind="done" label="Finished" /> : null}
           </button>
           );
           return (

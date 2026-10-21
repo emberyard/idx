@@ -24,7 +24,7 @@ export { shortPath } from '../browse/Browser';
 function QuickChatItem({ row, now }: { row: ChatRow; now: number }) {
   const actions = useActions();
   const busy = useIdx((s) => isProjectBusy(s, row.project.id));
-  const g = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? glyphFor('working') : glyphFor(row.session?.status ?? 'idle');
+  const g = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? glyphFor('working') : glyphFor(row.session?.status ?? 'idle', busy === 'done');
   return (
     <li className="group flex h-row-slim items-center gap-2.5 rounded-md px-2.5 transition-quick hover:bg-hover" data-home-quick-chat={row.project.id}>
       <span className="flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind={g.kind} label={g.label} /></span>
