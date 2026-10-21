@@ -1157,8 +1157,8 @@ export const UPDATE_UI = {
 /** IDX-182: how many per-project accent colours exist (tokens `project-1`…, `PROJECT_ACCENT_HUES`); a project's slot comes from its id. */
 export const PROJECT_ACCENT = {
   count: 7, hashSeed: 2166136261, hashPrime: 16777619,
-  /** IDX-379: the slot names, in token order (hues 28, 62, 105, 150, 192, 232, 352); a person picks one in the project menu. */
-  names: ['Red', 'Amber', 'Lime', 'Green', 'Teal', 'Blue', 'Pink'],
+  /** IDX-379: the slot names, in token order (hues 108, 134, 162, 198, 226, 262, 336; none in the red or amber band, IDX-414); a person picks one in the project menu. */
+  names: ['Olive', 'Green', 'Mint', 'Teal', 'Blue', 'Cobalt', 'Pink'],
   copy: {
     label: 'Project colour',
     automatic: 'Automatic',

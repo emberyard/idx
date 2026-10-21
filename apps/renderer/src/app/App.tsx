@@ -10,6 +10,7 @@ import { ShortcutsGuide } from '../keys/ShortcutsGuide';
 import { StopChatDialogs } from '../chat/stopChat';
 import { ArchivePage } from '../archive/ArchivePage';
 import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
+import { useAssignProjectAccents } from '../lib/projectAccent';
 import { ChatsPage } from '../browse/Browser';
 import { BrowserView } from '../panel/BrowserView';
 import { DiffView } from '../panel/DiffView';
@@ -130,6 +131,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useDesktopSignals();
   useObservability();
   useIdleArchiveNotice();
+  useAssignProjectAccents();
   // the native title names the chat and project, so the Window menu and ⌘` can tell windows apart.
   const title = useIdx((s) => windowTitle(s, productName()));
   useEffect(() => { document.title = title; }, [title]);

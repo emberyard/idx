@@ -87,13 +87,13 @@ try {
   await clickItem(C, '^Project colour…');
   await sleep(300);
   const sub = await menuTexts(C);
-  check('its submenu lists Automatic and the seven colours, Automatic checked', sub.some((t) => /^Automatic/.test(t)) && ['Red', 'Amber', 'Lime', 'Green', 'Teal', 'Blue', 'Pink'].every((n) => sub.some((t) => t === n || t.startsWith(`${n} `))) && (await C.eval(`document.querySelector('[role=menuitemcheckbox][aria-checked=true]')?.innerText.trim().startsWith('Automatic')`)), sub);
+  check('its submenu lists Automatic and the seven colours, Automatic checked', sub.some((t) => /^Automatic/.test(t)) && ['Olive', 'Green', 'Mint', 'Teal', 'Blue', 'Cobalt', 'Pink'].every((n) => sub.some((t) => t === n || t.startsWith(`${n} `))) && (await C.eval(`document.querySelector('[role=menuitemcheckbox][aria-checked=true]')?.innerText.trim().startsWith('Automatic')`)), sub);
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, 'menu-dark.png'), Buffer.from((await C.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
-  await clickItem(C, '^Teal$');
+  await clickItem(C, '^Blue$');
   await sleep(500);
   const idRebel = ids[0];
-  check('choosing Teal changes the tab icon at once', (await tabSlot(C, 'rebel-lekhak')) === '5', await tabSlot(C, 'rebel-lekhak'));
+  check('choosing Blue changes the tab icon at once', (await tabSlot(C, 'rebel-lekhak')) === '5', await tabSlot(C, 'rebel-lekhak'));
   await C.eval(`window.__idxTest.actions.openProject(${JSON.stringify(idRebel)})`);
   await sleep(500);
   const sideIcon = await rowSlot(C, idRebel);
