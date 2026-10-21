@@ -32,7 +32,7 @@ import { useChatOrder } from './useChatOrder';
  * starts chats in a mode other than New chat does. `grip` (ticket 383): a movable row shows a grip in place of its icon while hovered.
  */
 export function ProjectName({ project, grip = false }: { project: Project; grip?: boolean }) {
-  // Select the two primitive mode ids, never the badge object: a selector that returns a new object each call loops forever (React #185) as soon as a badge exists.
+  // Select the two primitive mode ids, never the badge object: a selector that returns a new object each call loops forever as soon as a badge exists.
   const projectMode = usePrefs(() => modeForProject(project.id));
   const newChatMode = usePrefs(() => modeForProject(null));
   const mode = modeBadge(projectMode, newChatMode);
