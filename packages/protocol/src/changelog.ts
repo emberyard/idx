@@ -24,6 +24,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // NEXT (not yet released). Date: the day this version ships; the release step sets it.
+    version: '0.1.34', date: '2026-10-21',
+    headlines: ['Notifications no longer pile up over the message box.'],
+    fixed: [
+      'At most three notifications show at once, newest on top; a repeat of the same message replaces it, and the stack always stops above the message box so Send stays clickable in small windows.',
+    ],
+  },
+  {
     // Date: the day this version ships; the release step sets it.
     version: '0.1.33', date: '2026-10-21',
     headlines: ['A chat the Claude CLI could not open ("Session ID is already in use") no longer dead-ends: it opens, or you can start it over in one click.'],
