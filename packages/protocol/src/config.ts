@@ -1291,7 +1291,20 @@ export const SIDEBAR_NAV = {
     expandAll: 'Expand all',
     listOptions: 'Project list options',
     needsYouRow: (n: number) => NEEDS_YOU.count(n),
+    /** IDX-383: what each place is for (tooltips and empty states say it the same way). */
+    otherProjectsHint: 'Your other projects. Drag a project, or use its menu, to change the order; the project tabs at the top follow the same order.',
+    tabsHint: 'Project tabs: the projects you have open in this window. Drag to reorder (the sidebar follows); × closes the tab and its chats keep running.',
+    sortRecent: 'Sort: Recent',
+    sortManual: 'Sort: Manual (your order)',
+    showTabs: 'Project tabs',
+    showTabsHint: 'Show the projects you have open as tabs at the top of the window. Off: the sidebar alone lists your projects (same order, same actions).',
   },
+  /**
+   * IDX-383 project order: ONE order per window, shared by the tab strip and the sidebar. `manual` = the order you set (drag in either
+   * place, or Move up / down / to top); `recent` = most recent activity. Until you move a project the default is `recent`; the first move
+   * switches to `manual`. Pinned projects stay first in both places.
+   */
+  projectSorts: ['recent', 'manual'] as const,
   /** Waiting chats listed before "Show all N" (the section never grows the sidebar past this). */
   needsYouRows: 5,
   /** IDX-298 manual order: most ids remembered per list (projects, or one project's chats). */

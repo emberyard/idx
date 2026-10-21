@@ -1,4 +1,5 @@
-import { keysFor, RENDERER } from '#config';
+import { keysFor, RENDERER, SIDEBAR_NAV } from '#config';
+import { moveTab, sharedProjectOrder } from '../sidebar/projectOrder';
 import { ChevronDown, Plus, X } from 'lucide-react';
 import { type DragEvent, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type WheelEvent } from 'react';
 import { preload } from '../host/preload';
@@ -19,7 +20,10 @@ export function ProjectStrip() {
   const projects = useIdx((s) => s.projects);
   const activeId = useIdx((s) => s.activeProjectId);
   const windowId = useIdx((s) => s.windowId);
-  const ordered = useMemo(() => stripProjectIds(ids, projects), [ids, projects]);
+  // ticket 383: the strip and the sidebar show one order (pinned first, then the window's manual order or the opening order).
+  const sort = useIdx((s) => s.nav.projectSort);
+  const manual = useIdx((s) => s.nav.order.projects);
+  const ordered = useMemo(() => sharedProjectOrder(stripProjectIds(ids, projects), projects, { projectSort: sort, order: { projects: manual, chats: {} } }), [ids, projects, sort, manual]);
   const busy = useIdx((s) => ordered.map((id) => isProjectBusy(s, id)).join(','));
   const actions = useActions();
   const openIn = useOpenInEntries();
@@ -112,6 +116,9 @@ export function ProjectStrip() {
     const rects = ordered.map((pid) => tabs.current[pid]?.getBoundingClientRect() ?? { left: 0, width: 0 });
     const at = indexFromPointer(e.clientX, rects);
     const target = ordered[at];
+    // ticket 383: a tab of this window dropped here is a reorder: the same move as the sidebar's, so both keep one order.
+    const dragged = e.dataTransfer.getData(PROJECT_MIME);
+    if (dragged && ordered.includes(dragged)) moveTab(actions, ordered, projects, dragged, at);
     preload().drag.drop(target === undefined ? ids.length : ids.indexOf(target));
   };
 
@@ -161,6 +168,8 @@ export function ProjectStrip() {
             type="button"
             role="tab"
             aria-selected={id === activeId}
+            data-strip-tab={id}
+            title={`${projectLabel(p)}. ${SIDEBAR_NAV.copy.tabsHint}`}
             draggable
             onClick={() => void actions.openProject(id)}
             onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); actions.closeProject(id); } }}
