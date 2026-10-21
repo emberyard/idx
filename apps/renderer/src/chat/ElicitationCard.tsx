@@ -1,4 +1,5 @@
 import { ELICITATION } from '#config';
+import { focusCardIfIdle, focusIsIdle } from './cardFocus';
 import { ExternalLink, FormInput } from 'lucide-react';
 import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { preload } from '../host/preload';
@@ -52,7 +53,8 @@ function FormCard({ permission, active, enter }: { permission: Permission; activ
   const valid = fields.every((f) => errors[f.name] === undefined);
   useEffect(() => {
     // Focus the first FIELD, never a button: with no fields the card itself takes focus, so a stray Enter cannot Submit.
-    if (active) (root.current?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea') ?? root.current?.closest<HTMLElement>('[data-permission-card]'))?.focus({ focusVisible: false });
+    // ticket 384: and only when nothing else has focus: a form that arrives while you type in the composer must not take the keys.
+    if (active && focusIsIdle()) (root.current?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea') ?? root.current?.closest<HTMLElement>('[data-permission-card]'))?.focus({ focusVisible: false });
   }, [active, permission.id]);
   const set = (name: string, v: FieldValue) => setValues((s) => ({ ...s, [name]: v }));
   const submit = (e?: FormEvent) => {
@@ -154,7 +156,7 @@ function UrlCard({ permission, active, enter }: { permission: Permission; active
   const u = urlParts(req.url);
   const open = useRef<HTMLButtonElement>(null);
   // The card takes focus, not "Open": opening a page needs a deliberate press on the button.
-  useEffect(() => { if (active) open.current?.closest<HTMLElement>('[data-permission-card]')?.focus({ focusVisible: false }); }, [active, permission.id]);
+  useEffect(() => { if (active) focusCardIfIdle(open.current); }, [active, permission.id]);
   const go = () => {
     if (!u.ok) return;
     void preload().openExternal(u.url);
