@@ -4434,6 +4434,11 @@ export const APPROVALS = {
   cautionRecheckMs: 5000,
   /** One second: the countdown tick and the seconds-to-ms factor. */
   secondMs: 1000,
+  /**
+   * IDX-384: a card that just appeared ignores 1/2/3 and keyboard presses (Space / Enter) on its buttons for this long, so
+   * a key that began before it showed up (you were typing) can never answer it. Mouse clicks are never held back.
+   */
+  armMs: 700,
   logShown: 50,
   logLineChars: 80,
   logMax: 200,
