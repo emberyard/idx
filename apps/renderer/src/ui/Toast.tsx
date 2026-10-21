@@ -1,7 +1,7 @@
 import { useOverlayStore } from './overlay';
 import { RENDERER } from '#config';
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { cn } from '../lib/cn';
 import { uid } from '../lib/uid';
@@ -26,7 +26,18 @@ export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): strin
   items: [],
   push(t) {
     const id = uid('toast');
-    set({ items: [...get().items, { ...t, id }] });
+    const place = t.placement ?? 'top';
+    // A repeat of what is already showing replaces it (and restarts its time) instead of stacking another card.
+    const rest = get().items.filter((i) => !(i.title === t.title && i.description === t.description && (i.placement ?? 'top') === place && !i.leaving));
+    const same = rest.filter((i) => (i.placement ?? 'top') === place);
+    let items = [...rest, { ...t, id }];
+    // Over the cap: drop the oldest card, preferring one with no Undo or action to lose.
+    for (let n = same.length + 1 - RENDERER.toastMax; n > 0; n--) {
+      const mine = items.filter((i) => (i.placement ?? 'top') === place && i.id !== id);
+      const victim = mine.find((i) => !i.action && !i.secondaryAction) ?? mine[0];
+      if (victim) items = items.filter((i) => i.id !== victim.id);
+    }
+    set({ items });
     window.setTimeout(() => get().dismiss(id), t.durationMs ?? RENDERER.toastDurationMs);
     return id;
   },
@@ -67,20 +78,41 @@ function useAboveComposer(active: boolean): { bottom: number; right: number } | 
   return pos;
 }
 
+/** ticket 387: the top-right stack ends above the chat's composer (Send / Attach), however tall the stack or short the window. */
+function useClearOfComposer(ref: React.RefObject<HTMLElement | null>, count: number): number | null {
+  const [max, set] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const slot = document.querySelector<HTMLElement>('[data-testid=composer-slot]');
+      const el = ref.current;
+      if (!slot || !el) { set(null); return; }
+      const next = Math.max(0, Math.round(slot.getBoundingClientRect().top - el.getBoundingClientRect().top - 8));
+      set((prev) => (prev === next ? prev : next));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [ref, count]);
+  return max;
+}
+
 export function ToastViewport() {
   const items = useToasts((s) => s.items);
   const dismiss = useToasts((s) => s.dismiss);
   const aboveComposer = useAboveComposer(items.some((t) => t.placement === 'bottom'));
   // A native browser page draws over any HTML: while one is on screen, toasts sit just left of it.
   const nativeLeft = useOverlayStore((s) => s.nativeLeft);
+  const topRef = useRef<HTMLDivElement>(null);
+  const topItems = items.filter((t) => t.placement !== 'bottom');
+  const topMax = useClearOfComposer(topRef, topItems.length);
   const style = nativeLeft !== null ? { right: `calc(100vw - ${nativeLeft}px + var(--spacing) * 3)` } : undefined;
   const view = (list: ToastItem[]) => list.map((t) => <ToastCard key={t.id} t={t} onDismiss={dismiss} />);
   return (
     <>
       {/* Clear of the window edge and of the header row below the top bar. */}
-      <div aria-live="polite" style={style}
-        className="pointer-events-none fixed right-3 top-[calc(var(--idx-size-topbar)+var(--idx-size-row-slim))] z-50 mt-3 flex w-toast flex-col gap-2">
-        {view(items.filter((t) => t.placement !== 'bottom'))}
+      <div ref={topRef} aria-live="polite" data-toast-region="top" style={topMax === null ? style : { ...style, maxHeight: topMax }}
+        className="pointer-events-none fixed right-3 top-[calc(var(--idx-size-topbar)+var(--idx-size-row-slim))] z-50 mt-3 flex w-toast flex-col gap-2 overflow-hidden">
+        {view([...topItems].reverse())}
       </div>
       <div aria-live="polite" data-toast-region="bottom" className="pointer-events-none fixed bottom-3 right-3 z-50 flex w-toast flex-col gap-2"
         style={nativeLeft === null && aboveComposer ? { bottom: `calc(${aboveComposer.bottom}px + var(--spacing) * 2)`, right: aboveComposer.right } : style}>

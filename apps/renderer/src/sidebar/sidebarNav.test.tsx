@@ -38,7 +38,8 @@ describe('IDX-295 sidebar sections', () => {
     expect(within(mine).getByText('idx')).toBeInTheDocument();
     const chats = [...mine.querySelectorAll('[data-chat-row]')].map((e) => e.getAttribute('data-chat-row'));
     expect(chats).toEqual(['b', 'a']);
-    expect(within(mine).getByRole('button', { name: 'New chat in idx' })).toBeInTheDocument();
+    // IDX-382: one "New chat" line (the last row) plus the project's hover "+", both named for the project.
+    expect(mine.querySelector('[data-new-chat-in="p1"]')).toHaveAccessibleName('New chat in idx');
     const other = screen.getByRole('region', { name: 'Other projects' });
     expect([...other.querySelectorAll('[data-project-row]')].map((e) => e.getAttribute('data-project-row')).sort()).toEqual(['p2']); // notes has had no activity for a week: one All projects… away
     expect(other.querySelector('[data-project-row="p1"]')).toBeNull();

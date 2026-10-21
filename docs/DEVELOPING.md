@@ -166,6 +166,30 @@ data, Keychain or screen). Run `pnpm build` first, then any of them, each as `pn
 | `live:chatdogfood` | chat vs the CLI: a 60-turn messy chat and a 500-message chat, captures, muscle-memory probes, typing latency (measurement plus checks) |
 | `live:chatstream` | streaming feel on a long thread: frame gaps, stick-to-bottom, scroll-up and selection while streaming (measurement, not a gate) |
 
+## Visual language: one channel per meaning (IDX-382)
+
+Every list surface (sidebar first, then Home, ⌘K, the tab strip) uses each visual channel for ONE meaning, so nothing is told
+apart by hue alone and nothing repeats on every row. Design page: Confluence IDX "Sidebar nav" ▸ "Sidebar visual language".
+
+| Meaning | Channel | Rule |
+|---|---|---|
+| Status | SHAPE (+ motion), `StatusGlyph` | idle small dot · working spinning open ring · needs you / question / plan filled diamond · finished check · error cross · stopped empty ring. Colour backs the shape up; every glyph has an `aria-label` and hover text, at the row's left. |
+| Project identity | the project's accent, on its icon only (`PlaceIcon`) | never on a status, a dot or a row background. |
+| Mode / danger | one small badge (`sidebar/marks.tsx` `ModeBadge`) | only where the mode changes from its parent: a chat in another mode than its project, a project in another mode than New chat (`rowDetail.modeBadge`). Red only for a mode that runs tools without asking (Bypass). |
+| Recency | `Age` | always time since the last activity (Needs you: since the request), one short form, the full date on hover. |
+| Hierarchy | weight + indent | section header (`group-label`, one style, `SectionLabel`) > project row (icon + semibold name, chevron slot) > chat row (indented so its glyph sits under the project icon, normal weight, one meta line). |
+| Selection / focus | row background (`sidebar-row-active`) / the focus ring | never colour on the text. |
+
+Text rules: a meta line never repeats the title (`rowDetail.distinctPreview`, whole words, any case or punctuation); "New
+chat" appears once (the last row of This project; other projects have a "+" on hover). Locked by `sidebar/*.test.ts(x)`,
+`ui/basic.test.tsx` and `pnpm live:sidebar` (section 1b).
+
+Project order (IDX-383): one order per window for the tab strip and the sidebar (`sidebar/projectOrder.ts`): pinned first, then
+Manual (the order you dragged, in either place, or Move up / down / to top) or Recent; the first move switches to Manual; Other
+projects ▸ ⋯ ▸ Sort. Saved with the window layout (`nav.projectSort`, `nav.order.projects`). Settings ▸ General ▸ Project tabs hides
+the strip for sidebar-only use. Tabs = the projects open in this window (the working set; × closes the tab, chats keep running);
+the sidebar = this project's chats first, then the other projects.
+
 ## Live tests against real services
 
 Tests that talk to real services are skipped unless `IDX_LIVE=1`. Run them per package, for example:

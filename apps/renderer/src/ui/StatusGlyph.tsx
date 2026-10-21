@@ -1,25 +1,37 @@
 import { STATUS_HINTS } from '#config';
-import { cn } from '../lib/cn';
+import { Check, X } from 'lucide-react';
 export type GlyphKind = 'working' | 'approval' | 'input' | 'plan' | 'done' | 'error' | 'idle';
-const cls: Record<GlyphKind, string> = {
-  working: 'bg-status-working animate-pulse-status',
-  approval: 'bg-status-approval',
-  input: 'bg-status-input',
-  plan: 'bg-status-plan',
-  done: 'bg-status-done',
-  error: 'bg-status-error',
-  idle: 'bg-status-idle',
+
+/**
+ * ticket 382 visual language: status is told by SHAPE (and motion), colour only backs it up, so two glyphs never differ by hue alone.
+ *   idle      small filled dot (neutral)          done   check mark
+ *   working   spinning open ring (static arc when motion is reduced)
+ *   approval / input / plan   filled diamond: something waits for you
+ *   error     cross
+ *   stopped   (`hollow`, ticket 232) an empty ring: the chat's process is not running
+ * Every glyph sits in the same `icon-status` box so rows line up whatever the state.
+ */
+const shape: Record<GlyphKind, string> = {
+  idle: 'size-1.5 rounded-full bg-status-idle',
+  working: 'size-2.5 rounded-full border-2 border-status-working border-t-transparent animate-spin',
+  approval: 'size-2 rotate-45 bg-status-approval',
+  input: 'size-2 rotate-45 bg-status-input',
+  plan: 'size-2 rotate-45 bg-status-plan',
+  done: '',
+  error: '',
 };
-/** ticket 232: the outline of a stopped chat's dot (same colour, no fill). */
-const ring: Record<GlyphKind, string> = {
-  working: 'border-status-working', approval: 'border-status-approval', input: 'border-status-input', plan: 'border-status-plan',
-  done: 'border-status-done', error: 'border-status-error', idle: 'border-status-idle',
-};
-/** ticket 230: a coloured dot alone says nothing, so the hover title says what it means (STATUS_HINTS) unless the caller gives its own.
- * `hollow` (ticket 232): a chat whose process is stopped, a quiet outline instead of a filled dot; `title` is its hover text. */
+
+/** ticket 230: a glyph alone says nothing, so the hover title says what it means (STATUS_HINTS) unless the caller gives its own. */
 export function StatusGlyph({ kind, label, hollow = false, title }: { kind: GlyphKind; label: string; hollow?: boolean; title?: string }) {
+  const inner = hollow
+    ? <span className="size-2 rounded-full border border-status-idle" />
+    : kind === 'done' ? <Check aria-hidden strokeWidth={3} className="size-icon-status text-status-done" />
+      : kind === 'error' ? <X aria-hidden strokeWidth={3} className="size-icon-status text-status-error" />
+        : <span className={shape[kind]} />;
   return (
-    <span role="img" aria-label={label} title={title ?? STATUS_HINTS[kind]} {...(hollow ? { 'data-stopped': true } : {})}
-      className={cn('inline-block size-2 shrink-0 rounded-full', hollow ? cn('border bg-transparent', ring[kind]) : cls[kind])} />
+    <span role="img" aria-label={label} title={title ?? STATUS_HINTS[kind]} data-glyph={hollow ? 'stopped' : kind} {...(hollow ? { 'data-stopped': true } : {})}
+      className="inline-flex size-icon-status shrink-0 items-center justify-center">
+      {inner}
+    </span>
   );
 }

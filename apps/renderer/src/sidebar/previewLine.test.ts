@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeMessage, makePermission, makeSession, textPart } from '../test/fixtures';
-import { plainLine, previewLine, rowDetail } from './rowDetail';
+import { distinctPreview, modeBadge, plainLine, previewLine } from './rowDetail';
 
 describe('ticket 217 sidebar preview line', () => {
   it('a waiting request wins over everything, then working, then an error', () => {
@@ -22,12 +22,24 @@ describe('ticket 217 sidebar preview line', () => {
   });
 });
 
-describe('ticket 330: the row names a dangerous mode even when new chats start in it', () => {
-  const ctx = { models: [], projectModel: null, profileModel: null } as const;
-  it('Bypass shows (in danger styling) although it is the default; Ask first and the default stay quiet', () => {
-    const bypass = rowDetail(makeSession({ id: 's', permissionMode: 'bypass' }), { ...ctx, defaultMode: 'bypass' });
-    expect(bypass).toMatchObject([{ text: 'Mode: Bypass', danger: true }]);
-    expect(rowDetail(makeSession({ id: 's', permissionMode: 'plan' }), { ...ctx, defaultMode: 'plan' })).toEqual([]);
-    expect(rowDetail(makeSession({ id: 's', permissionMode: 'ask' }), ctx)).toEqual([]);
+describe('IDX-382 mode badge: only where the mode changes from its parent (ticket 330: an inherited Bypass is said once, on the project)', () => {
+  it('a chat in its project\'s mode has no badge, Bypass included; another mode has one, red only for Bypass', () => {
+    expect(modeBadge('bypass', 'bypass')).toBeNull();
+    expect(modeBadge('plan', 'plan')).toBeNull();
+    expect(modeBadge(undefined, 'ask')).toBeNull();
+    expect(modeBadge('bypass', 'ask')).toMatchObject({ label: 'Bypass', danger: true, hint: expect.stringContaining('Permission mode: Bypass') });
+    expect(modeBadge('plan', 'ask')).toMatchObject({ label: 'Plan only', danger: false });
+    expect(modeBadge('ask', 'bypass')).toMatchObject({ label: 'Ask first', danger: false });
+  });
+});
+
+describe('IDX-382 one repeated-preview rule: a row never reads its own title twice', () => {
+  it('drops a preview that is the title again (any case, punctuation) or one cut short of the other at a word', () => {
+    expect(distinctPreview('What we have in this project..???', 'what we have in this project..???')).toBe('');
+    expect(distinctPreview('Write the release notes', 'write the release notes for 0.1.34 and the blog')).toBe('');
+    expect(distinctPreview('Why is the build slow when nothing changed', 'Why is the build slow…')).toBe('');
+    expect(distinctPreview('claude chats history', 'is my chats history kept anywhere')).toBe('is my chats history kept anywhere');
+    expect(distinctPreview('Fix', 'Fixing the login redirect')).toBe('Fixing the login redirect');
+    expect(distinctPreview('Row', '')).toBe('');
   });
 });
