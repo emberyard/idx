@@ -1,0 +1,48 @@
+import { Shield, ShieldAlert } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { cn } from '../lib/cn';
+import { formatAge } from '../lib/format';
+import type { ModeBadgeInfo } from './rowDetail';
+
+/**
+ * ticket 382 sidebar visual language: one channel per meaning (Confluence "Sidebar nav" > "Sidebar visual language"; docs/DEVELOPING.md).
+ * These are the shared marks every sidebar row uses, so the same meaning always looks the same.
+ */
+
+/**
+ * Recency: always the time since the LAST ACTIVITY (never created), in one short form, with the full date on hover. The one exception
+ * is Needs you, whose rows count from when the request came in (`what` says so on hover).
+ */
+export function Age({ at, now, what = 'Last activity' }: { at: number; now: number; what?: string }) {
+  const when = new Date(at);
+  return (
+    <time data-age dateTime={when.toISOString()} title={`${what}: ${when.toLocaleString()}`} className="tabular-nums">
+      {formatAge(now - at)}
+    </time>
+  );
+}
+
+/** Mode: one small badge, only where the mode differs from its parent (rowDetail.modeBadge). Red only for a mode that runs tools unasked. */
+export function ModeBadge({ info }: { info: ModeBadgeInfo }) {
+  const Icon = info.danger ? ShieldAlert : Shield;
+  return (
+    <span data-mode-badge={info.danger ? 'danger' : 'mode'} role="img" aria-label={info.hint} title={info.hint}
+      className={cn('inline-flex h-badge shrink-0 items-center gap-0.5 rounded-sm px-1 text-2xs font-medium',
+        info.danger ? 'bg-error-surface text-error-foreground' : 'bg-sidebar-row-hover text-sidebar-muted-foreground')}>
+      <Icon aria-hidden className="size-icon-status" />{info.label}
+    </span>
+  );
+}
+
+/** Section header: the one style for This project, Other projects, Quick chats and Needs you (small caps, muted, count after it). */
+export function SectionLabel({ label, count }: { label: string; count?: ReactNode }) {
+  return (
+    <>
+      <span className="group-label shrink-0 whitespace-nowrap text-sidebar-muted-foreground">{label}</span>
+      {count !== undefined && count !== null ? <span data-section-count className="text-xs tabular-nums text-sidebar-subtle-foreground">{count}</span> : null}
+    </>
+  );
+}
+
+/** The header row geometry shared by every section (folds pass the same classes to Fold's header). */
+export const SECTION_HEADER = 'h-control-sm min-h-0 overflow-hidden pl-1.5 text-sidebar-muted-foreground hover:text-sidebar-foreground';

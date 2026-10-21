@@ -152,6 +152,8 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   const windowsKey = useIdx((s) => Object.keys(s.openByWindow).sort().join(','));
   const lockActions = useActions();
   useEffect(() => { void lockActions.refreshWindowLocks().catch(() => {}); }, [windowsKey, lockActions]);
+  // ticket 383: Settings ▸ General ▸ Project tabs (off: the sidebar alone lists the projects).
+  const showTabs = usePrefs((p) => p.showProjectTabs);
 
   if (boot.status === 'idle' || boot.status === 'loading') {
     return (
@@ -175,7 +177,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   return (
     <>
       <AppShell
-        topBar={<TopBar strip={<ProjectStrip />} />}
+        topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
         sidebar={view === 'settings' ? <SettingsNav /> : <Sidebar />}
         main={view === 'settings' ? <SettingsView /> : view === 'chats' ? <ChatsPage /> : view === 'archive' ? <ArchivePage /> : <><ChatColumns /><TerminalDrawer /></>}
         // ticket 82: Settings is a full page; the project's right panel (terminal, files…) stays shut there instead of

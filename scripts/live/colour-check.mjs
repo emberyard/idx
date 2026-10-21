@@ -96,13 +96,15 @@ try {
   check('choosing Teal changes the tab icon at once', (await tabSlot(C, 'rebel-lekhak')) === '5', await tabSlot(C, 'rebel-lekhak'));
   await C.eval(`window.__idxTest.actions.openProject(${JSON.stringify(idRebel)})`);
   await sleep(500);
-  // The sidebar's project line shows the same PlaceIcon once the sidebar draws one (ticket 382); until then there is nothing to compare.
   const sideIcon = await rowSlot(C, idRebel);
-  check('...and the sidebar project line, when it draws the icon, shows the same colour', sideIcon === null || sideIcon === '5', sideIcon);
+  check('...and the sidebar (This project) shows the same colour on the folder icon', sideIcon === '5', sideIcon);
+  // The sidebar spec (ticket 382, one channel per meaning): the colour is on the icon only, never on the name or a status.
+  const only = await C.eval(`(() => { const h = document.querySelector('[data-project-row="${idRebel}"] svg[data-project-colour], [data-this-project="${idRebel}"] svg[data-project-colour]'); let e = h; while (e && !e.nextElementSibling) e = e.parentElement; const name = e?.nextElementSibling ?? null; return { icon: h ? getComputedStyle(h).color : null, name: name ? getComputedStyle(name).color : null, nameText: name?.textContent.trim().slice(0, 20) ?? null }; })()`);
+  check('...and ONLY on the icon: the project name keeps the sidebar text colour', !!only.icon && !!only.name && only.icon !== only.name, only);
   await C.eval(`window.__idxTest.actions.openProject(${JSON.stringify(ids[1])})`);
   await sleep(500);
   const otherIcon = await rowSlot(C, idRebel);
-  check('...and its Other projects row, when it draws the icon, shows it', otherIcon === null || otherIcon === '5', otherIcon);
+  check('...and its Other projects row shows it', otherIcon === '5', otherIcon);
   // command palette
   await C.eval(`[...document.querySelectorAll('button')].find((b) => /^Search/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`);
   const palette = await until('palette', () => C.eval(`!!document.querySelector('[role=dialog] [role=listbox], [role=dialog] input')`), 5000).catch(() => false);
