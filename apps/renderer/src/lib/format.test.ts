@@ -11,6 +11,10 @@ it('formats ages compactly', () => {
   expect(formatAge(5 * 60_000)).toBe('5m');
   expect(formatAge(2 * 3_600_000)).toBe('2h');
   expect(formatAge(3 * 86_400_000)).toBe('3d');
+  expect(formatAge(29 * 86_400_000)).toBe('29d');
+  expect(formatAge(45 * 86_400_000)).toBe('1mo');
+  expect(formatAge(200 * 86_400_000)).toBe('6mo');
+  expect(formatAge(366 * 86_400_000)).toBe('1y');
 });
 it('renders mac shortcut glyphs', () => {
   expect(formatShortcut('mod+shift+u')).toBe('⌘⇧U');

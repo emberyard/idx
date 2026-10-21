@@ -195,6 +195,8 @@ export const UNITS = {
   million: 1_000_000,
 } as const;
 export const DAY_MS = UNITS.hoursPerDay * UNITS.minutesPerHour * UNITS.minuteMs;
+/** ticket 389 (audit N10, K8): list ages switch from days to months at this many days (and to years at a 365-day year); a reset time shows its date past this many days ahead. */
+export const AGE_LABELS = { monthDays: 30, yearDays: 365, resetDateAfterDays: 6 } as const;
 /** Highest TCP port; a host lockfile naming a port above it is corrupt. */
 export const MAX_TCP_PORT = 65_535;
 /** The host lockfile (it carries the WebSocket token) is readable by the user only. */
@@ -1167,6 +1169,10 @@ export const RENDERER = {
   toastDurationMs: 5000,
   /** ticket 387 (audit V1): most toasts shown at once per corner; a new one pushes the oldest (without an action first) out. */
   toastMax: 3,
+  /** ticket 388 (audit V2): an error toast stays this long (others: toastDurationMs); hovering or focusing a toast holds it. */
+  toastErrorMs: 15000,
+  /** ticket 388: after the pointer or focus leaves a held toast, it stays this much longer. */
+  toastResumeMs: 2000,
   /** IDX-174: the "Archived · Undo · View archived" toast stays this long; a chat's host archive waits it out (Undo). */
   archiveToastMs: 8000,
   tooltipDelayMs: 500,

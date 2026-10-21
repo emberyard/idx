@@ -189,29 +189,59 @@ export function sanitizePrefs(raw: unknown): Prefs {
 
 const trueMap = (v: unknown): Record<string, true> => (isRecord(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => x === true).map(([k]) => [k, true as const])) : {});
 
-function load(): Prefs {
+function readStored(): Prefs | null {
   try {
-    return sanitizePrefs(JSON.parse(localStorage.getItem(RENDERER.storage.prefs) ?? '{}'));
+    const raw = localStorage.getItem(RENDERER.storage.prefs);
+    return raw === null ? null : sanitizePrefs(JSON.parse(raw));
   } catch {
-    return DEFAULT_PREFS;
+    return null;
   }
+}
+function load(): Prefs {
+  return readStored() ?? DEFAULT_PREFS;
+}
+
+const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * ticket 386 (audit S6): windows share one stored blob, so a write must carry only what THIS window changed.
+ * `base` is what this window last knew, `patch` the new values, `fresh` what is stored right now (another
+ * window may have changed it). Scalars the patch left unchanged keep the fresh value; map fields (trust and
+ * Bypass memory, per-project picks) are merged key by key, so a key another window added survives and a key
+ * this window removed is removed. Last writer wins only on the very key both windows changed. Pure.
+ */
+export function mergePrefs(base: Prefs, patch: Partial<Prefs>, fresh: Prefs): Prefs {
+  const out: Record<string, unknown> = { ...fresh };
+  for (const [k, v] of Object.entries(patch)) {
+    const was = (base as unknown as Record<string, unknown>)[k];
+    if (same(v, was)) continue;
+    if (isRecord(v) && isRecord(was)) {
+      const merged = { ...(isRecord(out[k]) ? (out[k] as Record<string, unknown>) : {}) };
+      for (const key of Object.keys(was)) if (!(key in v)) delete merged[key];
+      for (const [key, val] of Object.entries(v)) if (!same(val, was[key])) merged[key] = val;
+      out[k] = merged;
+    } else out[k] = v;
+  }
+  return sanitizePrefs(out);
 }
 
 export const usePrefs = create<Prefs & { update(p: Partial<Prefs>): void }>((set, get) => ({
   ...load(),
   update(p) {
-    const {
-      defaultMode, defaultProfileId, chatWidth, chatWidthByProject, chatWidthByWindow, detailLevel, sessionHeader, profileByProject, defaultAccountByProject, accentByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
-      lastModel, lastMode, lastGeminiMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceChosen, chatSurfaceByProject, lastSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow, chatColumns, stopWithSingleEsc, terminalScrollback, terminalCopyOnSelect, terminalFontStep, linkMode, fileOpen, linkSites, showProjectTabs,
-    } = { ...get(), ...p };
-    const next: Prefs = {
-      defaultMode, defaultProfileId, chatWidth, chatWidthByProject, chatWidthByWindow, detailLevel, sessionHeader, profileByProject, defaultAccountByProject, accentByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
-      lastModel, lastMode, lastGeminiMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceChosen, chatSurfaceByProject, lastSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow, chatColumns, stopWithSingleEsc, terminalScrollback, terminalCopyOnSelect, terminalFontStep, linkMode, fileOpen, linkSites, showProjectTabs,
-    };
-    localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(next));
+    const base = sanitizePrefs(get());
+    const next = mergePrefs(base, p, readStored() ?? base);
+    try { localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(next)); } catch { /* quota or blocked: keep it in memory */ }
     set(next);
   },
 }));
+
+/** ticket 386: another window wrote the prefs; take its values so this window never writes from a stale copy. */
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key !== RENDERER.storage.prefs || e.newValue === null) return;
+    try { usePrefs.setState(sanitizePrefs(JSON.parse(e.newValue))); } catch { /* ignore a malformed write */ }
+  });
+}
 
 /** ticket 293: where a new chat's surface came from: the project's own rule, the last one used, or the Settings default. */
 export type SurfaceSource = 'project' | 'last' | 'fallback' | 'setting';

@@ -26,18 +26,23 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     // NEXT (not yet released). Date: the day this version ships; the release step sets it.
     version: '0.1.34', date: '2026-10-21',
-    headlines: ['A new approval can no longer be answered by a key you typed before it appeared.', 'The sidebar is easier to scan: projects, chats and states each look different, and projects keep the order you drag them into, in the sidebar and the tabs alike.'],
+    headlines: ['Approvals and Quit are safer: a new approval can no longer be answered by a key you typed before it appeared, and Quit warns about chats waiting on you.', 'The sidebar is easier to scan: projects, chats and states each look different, and projects keep the order you drag them into, in the sidebar and the tabs alike.'],
     improved: [
       'Sidebar: a project row has its icon in its own colour and a bold name; its chats sit under it, lighter, each starting with its state. States differ by shape, not only colour: a spinner while working, a diamond when it needs you, a check when finished, a cross on an error, an empty ring when stopped.',
       'The permission mode shows once, as a small badge, only where it differs: on a chat that runs in another mode than its project, or on a project that differs from new chats. Red only for Bypass. It no longer repeats "Mode: Bypass" under every chat.',
       'A chat no longer shows its own title again as its preview, every time in the sidebar is the time since the last activity (hover for the date), every section header looks the same, and "New chat" appears once (other projects have a + on hover).',
       'One project order for the sidebar and the project tabs: drag a project in either (or use Move up / down / to top) and the other follows; it is kept after a restart. Other projects ▸ ⋯ ▸ Sort: Recent or Manual. A grip appears on hover to show a project can be dragged.',
       'Settings ▸ General ▸ Project tabs: turn the tabs at the top off to use the sidebar alone.',
+      'Ages in lists switch from days to months and years after 30 days (a year-old chat no longer reads "366d").',
+      'A usage-limit reset more than a week away now names its date, so "Mon" on a Monday is no longer ambiguous.',
       'Project colours are brighter and clearly different from each other in both themes, so a tab icon never looks grey or "special" for no reason. Pick one in the project menu (Project colour, or Automatic); it shows on the tab, Home, the sidebar and \u2318K. Hover the icon: it says "Project colour" so it is never mistaken for a status.',
     ],
     fixed: [
       'A permission or question card that arrives while you type in the message box no longer takes the keyboard: your next Space or Enter stays in the box instead of pressing Allow. Keys 1, 2 and 3 answer only when nothing else has focus, and not in the first moment after a card appears.',
+      'Quitting or restarting to update used to ignore a chat paused on an approval or a question, and gave up checking after a second and a half and quit anyway. It now lists every chat that is working or waiting for you, Cancel is the default, and if IDX cannot check it asks instead of quitting. An update never restarts the app by itself.',
       'At most three notifications show at once, newest on top; a repeat of the same message replaces it, and the stack always stops above the message box so Send stays clickable in small windows.',
+      'Settings made in one window (Trust level, Bypass confirmations, per-project choices) are no longer overwritten by another open window. Windows now pick up each other\'s changes straight away.',
+      'Error notifications stay about 15 seconds, are announced to screen readers, and any notification waits while the pointer or keyboard focus is on it.',
     ],
   },
   {

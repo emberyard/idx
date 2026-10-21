@@ -1,4 +1,4 @@
-import { ACCOUNTS, UNITS } from '#config';
+import { ACCOUNTS, AGE_LABELS, DAY_MS, UNITS } from '#config';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { AccountDetails, AccountStatus, AccountUsage, HostClient, Profile } from '../host/rpc';
@@ -86,7 +86,10 @@ export const usageWarns = (w: UsageWindowShape | undefined): boolean => w?.perce
 export function whenText(at: number, now = Date.now()): string {
   const d = new Date(at);
   const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return new Date(now).toDateString() === d.toDateString() ? time : `${d.toLocaleDateString([], { weekday: 'short' })} ${time}`;
+  if (new Date(now).toDateString() === d.toDateString()) return time;
+  // Within a week the weekday is enough; further out it would repeat ("Mon" on a Monday), so say the date.
+  const far = Math.abs(at - now) > AGE_LABELS.resetDateAfterDays * DAY_MS;
+  return `${d.toLocaleDateString([], far ? { weekday: 'short', day: 'numeric', month: 'short' } : { weekday: 'short' })} ${time}`;
 }
 
 /** "in 2 h 5 min" / "Tue 14:00" — a calm reset hint. */
