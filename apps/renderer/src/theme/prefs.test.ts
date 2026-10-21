@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PREFS, rememberSurface, resolveSurface, sanitizePrefs, setProjectSurface, surfaceForProject, usePrefs } from './prefs';
+import { DEFAULT_PREFS, mergePrefs, rememberSurface, resolveSurface, sanitizePrefs, setProjectSurface, surfaceForProject, usePrefs } from './prefs';
 
 it('updates and persists prefs', () => {
   expect(usePrefs.getState().chatWidth).toBe(DEFAULT_PREFS.chatWidth);
@@ -77,5 +77,51 @@ describe('open mode: Same as last time (IDX-293)', () => {
     setProjectSurface('p8', null);
     expect(usePrefs.getState().chatSurfaceByProject).toEqual({});
     usePrefs.getState().update({ ...DEFAULT_PREFS });
+  });
+});
+
+describe('cross-window prefs (IDX-386, audit S6)', () => {
+  const stored = () => JSON.parse(localStorage.getItem('idx.prefs') ?? '{}');
+  it('a stale window changing chat width does not undo a trust level another window set', () => {
+    localStorage.clear();
+    usePrefs.setState({ ...DEFAULT_PREFS });
+    localStorage.setItem('idx.prefs', JSON.stringify({ ...DEFAULT_PREFS, trustByProject: { p1: 'careful' }, bypassConfirmed: { p1: true } }));
+    usePrefs.getState().update({ chatWidth: 'full' });
+    expect(stored().chatWidth).toBe('full');
+    expect(stored().trustByProject).toEqual({ p1: 'careful' });
+    expect(stored().bypassConfirmed).toEqual({ p1: true });
+  });
+  it('map fields merge per key: both windows adding different projects keeps both', () => {
+    localStorage.clear();
+    usePrefs.setState({ ...DEFAULT_PREFS });
+    localStorage.setItem('idx.prefs', JSON.stringify({ ...DEFAULT_PREFS, trustByProject: { b: 'full' } }));
+    usePrefs.getState().update({ trustByProject: { a: 'careful' } });
+    expect(stored().trustByProject).toEqual({ a: 'careful', b: 'full' });
+  });
+  it('removing a key in this window removes only that key', () => {
+    const base = { ...DEFAULT_PREFS, chatSurfaceByProject: { a: 'chat', b: 'terminal' } as const };
+    const fresh = { ...base, chatSurfaceByProject: { a: 'chat', b: 'terminal', c: 'chat' } as const };
+    const out = mergePrefs(base, { chatSurfaceByProject: { b: 'terminal' } }, fresh);
+    expect(out.chatSurfaceByProject).toEqual({ b: 'terminal', c: 'chat' });
+  });
+  it('last writer wins only on the key both windows changed', () => {
+    const base = { ...DEFAULT_PREFS, trustByProject: { a: 'balanced' } as const };
+    const fresh = { ...base, trustByProject: { a: 'full' } as const };
+    expect(mergePrefs(base, { trustByProject: { a: 'careful' } }, fresh).trustByProject).toEqual({ a: 'careful' });
+  });
+  it('a storage event from another window is taken, so the next write starts from it', () => {
+    localStorage.clear();
+    usePrefs.setState({ ...DEFAULT_PREFS });
+    const next = { ...DEFAULT_PREFS, alwaysBypass: true, trustByProject: { p9: 'full' } };
+    localStorage.setItem('idx.prefs', JSON.stringify(next));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'idx.prefs', newValue: JSON.stringify(next) }));
+    expect(usePrefs.getState().alwaysBypass).toBe(true);
+    expect(usePrefs.getState().trustByProject).toEqual({ p9: 'full' });
+  });
+  it("emptied site data does not lose this window's memory on the next write", () => {
+    localStorage.clear();
+    usePrefs.setState({ ...DEFAULT_PREFS, trustByProject: { p1: 'careful' } });
+    usePrefs.getState().update({ chatWidth: 'wide' });
+    expect(stored().trustByProject).toEqual({ p1: 'careful' });
   });
 });
