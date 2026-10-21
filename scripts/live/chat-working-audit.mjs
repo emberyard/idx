@@ -1,0 +1,121 @@
+#!/usr/bin/env node
+// Chat working-state audit (IDX-391): live, hidden scratch IDX Dev, REAL Claude driver on scripts/live/fake-claude-sendnow.mjs (`!rahul`), CDP only.
+//
+//   pnpm build && node --no-warnings scripts/live/chat-working-audit.mjs <outDir> [label]
+//
+// Replays the shape of Rahul's v0.1.33 chat ("I have few videos in here..."): a thinking note, a long multi-command Bash that fails (exit 1,
+// 28 lines), a call that never ran, two background jobs (an upload that reports progress and an encode that does not), then a foreground
+// wait. It samples the working state and the settled state, records plain facts (what the live line, the step headers and the header chips
+// say) and captures 5120x2880 and 1280-wide screenshots in dark and light into <outDir>/<label>-*.png. Facts go to <outDir>/<label>.json.
+// Exit 0 when the harness ran to the end; the verdicts per fix are the `check` lines (they FAIL before the fixes, PASS after).
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+
+const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-working-'));
+const LABEL = process.argv[3] ?? 'audit';
+mkdirSync(OUT, { recursive: true });
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-working-scratch-')));
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9551 + PORT_OFFSET, inspector: 9552 + PORT_OFFSET, renderer: 9553 + PORT_OFFSET };
+const { list, check } = results();
+const BIN = join(DIR, 'bin');
+mkdirSync(BIN, { recursive: true });
+mkdirSync(join(DIR, 'home'), { recursive: true });
+writeFileSync(join(BIN, 'claude'), `#!${process.execPath}\n${readFileSync(join(ROOT, 'scripts/live/fake-claude-sendnow.mjs'), 'utf8').replace(/^#!.*\n/, '')}`);
+chmodSync(join(BIN, 'claude'), 0o755);
+const CLAUDE_LOG = join(DIR, 'fake-claude.jsonl');
+writeFileSync(CLAUDE_LOG, '');
+const ENV = { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_CLAUDE_LOG: CLAUDE_LOG, FAKE_RAHUL_MS: '60000', PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` };
+const facts = {};
+
+let run; let host;
+try {
+  run = await launch(DIR, PORTS, ENV);
+  host = await hostRpc(DIR);
+  await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  const M = await rendererFor(PORTS, first.id);
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
+  await M.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined);
+  const path = join(DIR, 'projects', 'videos');
+  mkdirSync(path, { recursive: true });
+  const project = await host.call('project.create', { path });
+  const chat = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
+  const hostStatus = async () => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === chat.id)?.status;
+  if (!(await M.eval(`!!document.querySelector('[data-chat-row="${chat.id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
+  await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${chat.id}"] button')`), 10000);
+  await M.eval(`document.querySelector('[data-chat-row="${chat.id}"] button').click()`);
+  await sleep(900);
+  const setTheme = async (t) => { await M.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: t }] }); await M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`); await sleep(250); };
+  const size = async (w, h) => { await M.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await sleep(400); };
+  /** The facts a person can read: the live line, every step header, the header chips, the sidebar footer. */
+  const read = () => M.eval(`(() => {
+    const t = (e) => (e?.innerText ?? '').replace(/\\s+/g, ' ').trim();
+    const live = document.querySelector('[data-testid=live-status]');
+    return {
+      live: live ? t(live) : null,
+      work: t(document.querySelector('[data-work-label]')),
+      steps: [...document.querySelectorAll('[data-tool-step]')].map((s) => ({ tool: s.getAttribute('data-tool-step'), status: s.getAttribute('data-status'), header: t(s.firstElementChild), open: s.querySelector('[aria-expanded]')?.getAttribute('aria-expanded'), detail: t(s.querySelector('[role=region], [data-steps] > div > div:nth-child(2)')).slice(0, 400), dupCmd: (t(s).match(/ffprobe -v error/g) ?? []).length })),
+      chips: [...document.querySelectorAll('[data-testid=running-badge], [data-testid=checklist-chip], [data-testid=context-meter]')].map((c) => ({ id: c.getAttribute('data-testid'), text: t(c), title: c.getAttribute('title') })),
+      bgStrip: !!document.querySelector('[data-testid=background-work]'),
+      bgRows: [...document.querySelectorAll('[data-testid=background-work] [data-bg-job]')].map(t),
+      update: t(document.querySelector('[data-testid=update-footer]')) || null,
+    };
+  })()`);
+  const expandAll = () => M.eval(`(() => { const w = document.querySelector('[data-work-label]')?.closest('button'); if (w && w.getAttribute('aria-expanded') === 'false') w.click(); return true; })()`);
+  const openSteps = () => M.eval(`[...document.querySelectorAll('[data-tool-step]')].forEach((s) => { const b = s.querySelector('button[aria-expanded=false]'); if (b && !/^(Edit|Read)$/.test(s.getAttribute('data-tool-step'))) b.click(); })`);
+  const shots = async (tag) => {
+    for (const theme of ['dark', 'light']) {
+      await setTheme(theme);
+      for (const [w, h, name] of [[5120, 2880, '5120'], [1280, 800, '1280']]) { await size(w, h); await M.shot(join(OUT, `${LABEL}-${tag}-${name}-${theme}.png`)); }
+    }
+    await setTheme('dark'); await size(1600, 1000);
+  };
+
+  await size(1600, 1000);
+  await setTheme('dark');
+  await M.eval(`(() => { const ta = document.querySelector('textarea, [contenteditable=true]'); ta?.focus(); })()`);
+  await host.call('session.send', { id: chat.id, input: { text: '!rahul I have few videos in here, upload them and make proxies' } });
+  await until('working', async () => (await hostStatus()) === 'working', 15000);
+  await sleep(9000); // jobs started, the foreground wait is running
+  await expandAll();
+  await sleep(500);
+  await openSteps();
+  await sleep(400);
+  facts.working = await read();
+  log('working:', JSON.stringify(facts.working).slice(0, 900));
+  await shots('working');
+  const w = facts.working;
+  const bashStep = w.steps.find((s) => s.tool === 'Bash');
+  check('1 Bash header reads as a human title (the description), not a shell line', !!bashStep && /List videos and probe their specs/.test(bashStep.header) && !/ls -la|for f in/.test(bashStep.header), bashStep?.header);
+  check('1 the command is never printed twice in one step', !!bashStep && bashStep.dupCmd <= 1, bashStep?.dupCmd);
+  const failedStep = w.steps.find((s) => s.status === 'error' && s.tool === 'Bash');
+  check('1 a failed step shows a one-line reason in its header', !!failedStep && /ffprobe|Invalid data|exit 1/i.test(failedStep.header) && failedStep.header.length < 260, failedStep?.header);
+  const retried = w.steps.find((s) => s.status === 'retried');
+  check('1 a retried step says what was retried and why', !!retried && /Read/.test(retried.header) && /bogus|unexpected parameter/i.test(retried.header + retried.detail), retried?.header);
+  check('2 a Background work list names the upload and the encode while they run', w.bgStrip && w.bgRows.length === 2 && w.bgRows.some((r) => /Upload/.test(r)) && w.bgRows.some((r) => /Encode 720p/.test(r)), w.bgRows);
+  check('2 the upload row carries its progress line', w.bgRows.some((r) => /15%/.test(r)), w.bgRows);
+  check('3 the live status line names the current step in words (the description), not a raw command', /Wait for the proxy encode to finish/.test(w.live ?? '') && !/pgrep|while /.test(w.live ?? ''), w.live);
+  check('5 the header task chip says what it is (Running · N background jobs)', w.chips.some((c) => c.id === 'running-badge' && /Running|background/i.test(c.text) && !!c.title), w.chips);
+
+  await until('settled', async () => (await hostStatus()) !== 'working', 90000);
+  await sleep(1200);
+  facts.after = await read();
+  log('after:', JSON.stringify(facts.after).slice(0, 600));
+  await shots('after');
+  const a = facts.after;
+  check('5 after the turn the chip is not an unexplained "Tasks · N"', !a.chips.some((c) => /^Tasks · \d+$/.test(c.text) && !c.title), a.chips);
+  check('2 after the turn the still-running upload stays visible as background work', a.bgStrip && a.bgRows.some((r) => /Upload/.test(r)), a.bgRows);
+} catch (err) {
+  check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
+  if (run) log('app output tail:', run.output().slice(-1500));
+} finally {
+  host?.close();
+  if (run) await run.close();
+}
+writeFileSync(join(OUT, `${LABEL}.json`), JSON.stringify({ facts, checks: list }, null, 2));
+const passed = list.filter((r) => r.ok).length;
+log(`${passed}/${list.length} passed — results in ${OUT}`);
+process.exit(0);
