@@ -24,9 +24,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
-    // NEXT (not yet released). Date: the day this version ships; the release step sets it.
+    // Date: the day this version ships; the release step sets it.
     version: '0.1.34', date: '2026-10-21',
-    headlines: ['Old chats and projects show "2mo" or "1y" instead of "366d"; limit reset times name the date when it is more than a week away.'],
+    headlines: ['A new approval can no longer be answered by a key you typed before it appeared.'],
+    fixed: [
+      'A permission or question card that arrives while you type in the message box no longer takes the keyboard: your next Space or Enter stays in the box instead of pressing Allow. Keys 1, 2 and 3 answer only when nothing else has focus, and not in the first moment after a card appears.',
+    ],
     improved: [
       'Ages in lists switch from days to months and years after 30 days (a year-old chat no longer reads "366d").',
       'A usage-limit reset more than a week away now names its date, so "Mon" on a Monday is no longer ambiguous.',
