@@ -12,7 +12,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, sleep, until, openProject } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-sentfiles-'));
 mkdirSync(OUT, { recursive: true });
@@ -72,6 +72,7 @@ try {
   await M.eval(`localStorage.setItem('idx.prefs', JSON.stringify({ editor: 'default' })); location.reload()`);
   await sleep(2500);
   M = await rendererFor(PORTS, first.id);
+  await openProject(M, proj.id);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
   const setSize = async (w, h, dpr) => {
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`);

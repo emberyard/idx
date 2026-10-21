@@ -21,7 +21,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-folderdrop-'));
 mkdirSync(OUT, { recursive: true });
@@ -50,7 +50,8 @@ try {
   M = await rendererFor(PORTS, first.id);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('nav[aria-label=Sidebar]')`));
   const alpha = await host.call('project.create', { path: join(DIR, 'projects', 'alpha') });
-  await host.call('project.create', { path: join(DIR, 'projects', 'beta') });
+  const beta0 = await host.call('project.create', { path: join(DIR, 'projects', 'beta') });
+  await openProject(M, alpha.id); await openProject(M, beta0.id);
   await until('alpha in sidebar', () => M.eval(`/alpha/.test(document.querySelector('nav[aria-label=Sidebar]')?.innerText ?? '')`), 15000);
   await M.eval(`window.__marker = 'alive-' + location.href`);
   const startHref = await M.eval('location.href');
