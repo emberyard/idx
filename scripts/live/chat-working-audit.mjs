@@ -57,7 +57,7 @@ try {
     return {
       live: live ? t(live) : null,
       work: t(document.querySelector('[data-work-label]')),
-      steps: [...document.querySelectorAll('[data-tool-step]')].map((s) => ({ tool: s.getAttribute('data-tool-step'), status: s.getAttribute('data-status'), header: t(s.firstElementChild), open: s.querySelector('[aria-expanded]')?.getAttribute('aria-expanded'), detail: t(s.querySelector('[role=region], [data-steps] > div > div:nth-child(2)')).slice(0, 400), dupCmd: (t(s).match(/ffprobe -v error/g) ?? []).length })),
+      steps: [...document.querySelectorAll('[data-tool-step]')].map((s) => ({ tool: s.getAttribute('data-tool-step'), status: s.getAttribute('data-status'), header: t(s.firstElementChild), reason: t(s.querySelector('[data-failure-reason]')), open: s.querySelector('[aria-expanded]')?.getAttribute('aria-expanded'), detail: t(s.querySelector('[role=region], [data-steps] > div > div:nth-child(2)')).slice(0, 400), dupCmd: (t(s).match(/ffprobe -v error/g) ?? []).length })),
       chips: [...document.querySelectorAll('[data-testid=running-badge], [data-testid=checklist-chip], [data-testid=context-meter]')].map((c) => ({ id: c.getAttribute('data-testid'), text: t(c), title: c.getAttribute('title') })),
       bgStrip: !!document.querySelector('[data-testid=background-work]'),
       bgRows: [...document.querySelectorAll('[data-testid=background-work] [data-bg-job]')].map(t),
@@ -92,13 +92,13 @@ try {
   check('1 Bash header reads as a human title (the description), not a shell line', !!bashStep && /List videos and probe their specs/.test(bashStep.header) && !/ls -la|for f in/.test(bashStep.header), bashStep?.header);
   check('1 the command is never printed twice in one step', !!bashStep && bashStep.dupCmd <= 1, bashStep?.dupCmd);
   const failedStep = w.steps.find((s) => s.status === 'error' && s.tool === 'Bash');
-  check('1 a failed step shows a one-line reason in its header', !!failedStep && /ffprobe|Invalid data|exit 1/i.test(failedStep.header) && failedStep.header.length < 260, failedStep?.header);
+  check('1 a failed step shows a one-line reason (what failed, not only exit 1)', !!failedStep && /Invalid data found/.test(failedStep.reason) && failedStep.reason.length < 160, failedStep?.reason || failedStep?.header);
   const retried = w.steps.find((s) => s.status === 'retried');
   check('1 a retried step says what was retried and why', !!retried && /Read/.test(retried.header) && /bogus|unexpected parameter/i.test(retried.header + retried.detail), retried?.header);
   check('2 a Background work list names the upload and the encode while they run', w.bgStrip && w.bgRows.length === 2 && w.bgRows.some((r) => /Upload/.test(r)) && w.bgRows.some((r) => /Encode 720p/.test(r)), w.bgRows);
   check('2 the upload row carries its progress line', w.bgRows.some((r) => /15%/.test(r)), w.bgRows);
   check('3 the live status line names the current step in words (the description), not a raw command', /Wait for the proxy encode to finish/.test(w.live ?? '') && !/pgrep|while /.test(w.live ?? ''), w.live);
-  check('5 the header task chip says what it is (Running · N background jobs)', w.chips.some((c) => c.id === 'running-badge' && /Running|background/i.test(c.text) && !!c.title), w.chips);
+  check('5 the header chip says what it counts and explains itself on hover', w.chips.some((c) => c.id === 'running-badge' && /^Running · 2$/.test(c.text) && /jobs and sub-agents/i.test(c.title ?? '')), w.chips);
 
   await until('settled', async () => (await hostStatus()) !== 'working', 90000);
   await sleep(1200);
@@ -106,7 +106,7 @@ try {
   log('after:', JSON.stringify(facts.after).slice(0, 600));
   await shots('after');
   const a = facts.after;
-  check('5 after the turn the chip is not an unexplained "Tasks · N"', !a.chips.some((c) => /^Tasks · \d+$/.test(c.text) && !c.title), a.chips);
+  check('5 after the turn the chip is not an unexplained "Tasks · N"', a.chips.some((c) => c.id === 'running-badge' && !!c.title) && !a.chips.some((c) => /^Tasks · /.test(c.text)), a.chips);
   check('2 after the turn the still-running upload stays visible as background work', a.bgStrip && a.bgRows.some((r) => /Upload/.test(r)), a.bgRows);
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
