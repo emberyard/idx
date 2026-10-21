@@ -283,13 +283,14 @@ try {
   await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
 
   // 5. empty state and the Open project… palette
+  await T(C, `const st = s.getState(); s.setState({ sessions: Object.fromEntries(Object.entries(st.sessions).map(([k, x]) => [k, { ...x, status: 'idle' }])) }); return 1`);
   for (const id of (await stripIds(C)).filter((x) => x !== ids.idx)) await C.eval(`document.querySelector('[data-strip-close="${id}"]')?.click()`);
   await until('only front open', async () => (await stripIds(C)).length === 1, 8000).catch(() => null);
   check('5 with nothing else open the sidebar says so', await C.eval(`/No other project is open/.test(document.querySelector('[data-open-projects-empty]')?.innerText ?? '')`));
   await clickBtn(C, '[data-open-project]', '.');
   check('5 Open project… opens the palette on projects (recent first, no commands)', await until('palette', () => C.eval(`(() => { const i = document.querySelector('input[aria-label="Open a project (recent first)"]'); const o = [...document.querySelectorAll('[role=option]')].map((e) => e.innerText); return i && o.length >= 3 && !o.some((t) => /New chat|Toggle/.test(t)) ? o : null; })()`), 6000).catch(() => false));
-  await C.eval(`document.querySelector('[role=option]')?.click()`);
-  check('5 choosing a project adds it as a tab and a sidebar entry at the end and brings it to the front', await until('opened', async () => (await stripIds(C)).length === 2 && (await frontId(C)) !== ids.idx, 8000).catch(() => false), await stripIds(C));
+  await C.eval(`[...document.querySelectorAll('[role=option]')].find((e) => /^docs/.test(e.innerText))?.click()`);
+  check('5 choosing docs (never opened) adds it as a tab and a sidebar entry at the end and brings it to the front', await until('opened', async () => (await stripIds(C)).length === 2 && (await frontId(C)) === ids.docs, 8000).catch(() => false), await stripIds(C));
   if (SHOTS) log(`pictures in ${OUT}`);
 } catch (err) {
   check('script ran to the end', false, String(err.stack ?? err).slice(0, 700));

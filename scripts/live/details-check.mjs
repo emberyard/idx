@@ -19,7 +19,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, step, until } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, sleep, step, until, openAllProjects } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-details-'));
 mkdirSync(OUT, { recursive: true });
@@ -138,7 +138,8 @@ try {
     run = await launch(DIR, PORTS);
     first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
     M = await rendererFor(PORTS, first.id);
-    await until('sidebar', () => M.eval(`document.querySelectorAll('[data-chat-row]').length >= 1 || document.querySelectorAll('[data-project-row]').length >= 1`)).catch(async (e) => { throw new Error(`${e.message}; page: ${(await M.eval('document.body.innerText.slice(0, 300)')).replace(/\\s+/g, ' ')}`); });
+    await openAllProjects(M);
+  await until('sidebar', () => M.eval(`document.querySelectorAll('[data-chat-row]').length >= 1 || document.querySelectorAll('[data-project-row]').length >= 1`)).catch(async (e) => { throw new Error(`${e.message}; page: ${(await M.eval('document.body.innerText.slice(0, 300)')).replace(/\\s+/g, ' ')}`); });
   };
   await boot();
   await setBounds(1440, 960);

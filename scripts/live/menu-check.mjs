@@ -17,7 +17,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-menus-'));
 mkdirSync(OUT, { recursive: true });
@@ -164,6 +164,7 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const setSize = async (id, s) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(id)}, {x:0,y:0,width:${s.width},height:${s.height}})`); await sleep(700); };
   const M = await rendererFor(PORTS, first.id);
+  await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 2`));
   const theme = (C, t) => C.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`);
   const openChat = async (C, id, project) => {

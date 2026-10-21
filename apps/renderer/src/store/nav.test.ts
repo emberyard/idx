@@ -84,7 +84,7 @@ describe('ticket 66: navigation state persists per window', () => {
     const nav = { expanded: ['p1', 'p2'], quickOpen: true, quickAll: true, homeSort: 'name' as const, homeFilter: 'web', otherOpen: false, order: { projects: ['p2'], chats: { p1: ['a', 'b'] } }, projectSort: 'manual' as const, sidebarOpenOnly: true };
     const wire = layoutToWire({ sidebarOpen: true, rightPanel: { open: false, tab: 'files' }, nav });
     expect(layoutFromWire(wire).nav).toEqual(nav);
-    expect(navFromSaved({ expanded: [1, 'x'], homeSort: 'weird', quickOpen: 'yes' })).toEqual({ ...DEFAULT_NAV, expanded: ['x'] });
+    expect(navFromSaved({ expanded: [1, 'x'], homeSort: 'weird', quickOpen: 'yes' })).toEqual({ ...DEFAULT_NAV, expanded: ['x'], sidebarOpenOnly: false });
     expect(navFromSaved(null)).toEqual(DEFAULT_NAV);
     // ticket 415: a layout saved before the flag is a legacy window: its sidebar-only projects stay open once (sidebar/openOnlyMigration.ts).
     expect(navFromSaved({ expanded: [] }).sidebarOpenOnly).toBe(false);
