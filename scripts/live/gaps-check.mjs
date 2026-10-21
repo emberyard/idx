@@ -236,7 +236,7 @@ try {
   const badge = await until('running badge', () => q('[data-testid=running-badge]'), 15000).catch(() => null);
   check('200: a running task shows in the header tray badge', !!badge && /Running · 1/.test(badge), badge);
   await M.eval(`document.querySelector('[data-testid=running-badge]').click()`);
-  await until('tray', () => M.eval(`!!document.querySelector('[role=dialog][aria-label="Tasks of this chat"] [data-task=bg1]')`), 5000);
+  await until('tray', () => M.eval(`!!document.querySelector('[role=dialog][aria-label="Jobs and sub-agents of this chat"] [data-task=bg1]')`), 5000);
   check('200: the foreground task offers "Move to the background"', await M.eval(`!![...document.querySelectorAll('[data-task=bg1] button')].find((b) => /to the background/.test(b.getAttribute('aria-label') ?? ''))`));
   await M.eval(`[...document.querySelectorAll('[data-task=bg1] button')].find((b) => /to the background/.test(b.getAttribute('aria-label') ?? '')).click()`);
   check('200: the CLI got background_tasks for that tool call', !!(await until('bg request', () => clog().find((e) => e.event === 'background_tasks' && e.toolUseId === 'toolu_bg1'), 8000).catch(() => null)));

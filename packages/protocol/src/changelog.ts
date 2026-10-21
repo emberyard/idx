@@ -36,6 +36,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Ages in lists switch from days to months and years after 30 days (a year-old chat no longer reads "366d").',
       'A usage-limit reset more than a week away now names its date, so "Mon" on a Monday is no longer ambiguous.',
       'Project colours are brighter and clearly different from each other in both themes, so a tab icon never looks grey or "special" for no reason. Pick one in the project menu (Project colour, or Automatic); it shows on the tab, Home, the sidebar and \u2318K. Hover the icon: it says "Project colour" so it is never mistaken for a status.',
+      'The chip at the top of a chat that said "Tasks · 1" now says what it counts ("Running · 2", or "Finished · 1"), explains itself on hover, and opens the list of jobs and sub-agents when clicked.',
       'Files Claude sends you are easier to read and open: a picture is a readable thumbnail (up to 320 px wide, a tall one shows its top) with its name, size and pixel size; any other file is a card with its kind and size; a file that is gone says so calmly. They sit under the answer text that introduces them. Click opens the file in Details, \u2318-click opens your editor, right-click gives Reveal in Finder and Copy path.',
     ],
     fixed: [

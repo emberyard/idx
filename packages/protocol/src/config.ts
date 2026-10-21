@@ -1460,6 +1460,14 @@ export const PASTE_CHIP = {
  * flight, a wait on you, a background task) and says what, with a clock that ticks. It is derived from the chat's own state, never
  * from a timer that runs by itself, so it cannot say "working" for a chat that is idle (`liveStatus` in the renderer).
  */
+/** IDX-396: the header chip that opens the list of every job and sub-agent of the chat. */
+export const TASKS_CHIP = {
+  running: (n: number): string => `Running · ${n}`,
+  finished: (n: number): string => `Finished · ${n}`,
+  listLabel: 'Jobs and sub-agents of this chat',
+  title: (running: number, finished: number): string => `Jobs and sub-agents of this chat: ${running} running, ${finished} finished. Click for the list.`,
+} as const;
+
 export const LIVE_STATUS = {
   /** From this long without any signal from the agent the line says when the last one was ("last output 24 s ago"). */
   signalAfterMs: 15_000,
