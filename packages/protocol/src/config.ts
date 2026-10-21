@@ -1828,6 +1828,25 @@ export const FILE_OPEN = {
 export type FileOpenMode = (typeof FILE_OPEN.modes)[number];
 
 /**
+ * IDX-380: the "sent to you" block under an answer (files Claude delivers with SendUserFile). A picture is a readable thumbnail
+ * (up to `thumbMaxWidth` wide; a tall one shows its top `thumbMaxHeight`), a file is a card; each is ONE control that follows
+ * FILE_OPEN (click opens in Details, ⌘-click the other way, right-click the shared file menu).
+ */
+export const SENT_FILES = {
+  /** CSS pixels: a picture card is at most this wide, at least `thumbMinWidth` (so its name and size fit), and never enlarged past the picture. */
+  thumbMaxWidth: 320,
+  thumbMinWidth: 160,
+  thumbMaxHeight: 240,
+  fileCardWidth: 280,
+  copy: {
+    heading: (n: number) => (n === 1 ? 'Sent to you' : `${n} files sent to you`),
+    open: 'Open',
+    cropped: 'top shown',
+    missing: 'No longer there',
+  },
+} as const;
+
+/**
  * IDX-294: open links either way. Where a web link opens (the built-in Browser panel or the user's default browser) is a
  * setting, remembered per site on request, and always one click the other way. Sign-in pages go to the user's own
  * browser by themselves (embedded browsers are a poor place to sign in: no password manager, no passkeys, blocked by

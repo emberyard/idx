@@ -25,17 +25,20 @@ export interface ChatLinks {
   fileMenu(abs: string, extra?: MenuEntry[]): MenuEntry[];
   /** True when the file exists (inside the project), or is outside it and so cannot be checked (shape only). */
   exists(abs: string): Promise<boolean>;
+  /** ticket 380: what is known about a file without reading it: whether it is there and its size (a file outside the project: shape only, no size). */
+  info(abs: string): Promise<FileInfo>;
 }
+export interface FileInfo { exists: boolean; size?: number | undefined }
 export const ChatLinksContext = createContext<ChatLinks | null>(null);
 export const useChatLinks = (): ChatLinks | null => useContext(ChatLinksContext);
 
-/** Folder listings for the exists check, per project folder + folder, reused for `CHAT_LINKS.existsCacheMs`. */
-const listings = new Map<string, { at: number; names: Promise<ReadonlySet<string>> }>();
+/** Folder listings for the exists check, per project folder + folder, reused for `CHAT_LINKS.existsCacheMs` (name -> size). */
+const listings = new Map<string, { at: number; names: Promise<ReadonlyMap<string, number | undefined>> }>();
 export function clearExistsCache(): void { listings.clear(); }
 
-export function fileExists(client: HostClient, root: string, abs: string, now = Date.now()): Promise<boolean> {
+export function fileInfo(client: HostClient, root: string, abs: string, now = Date.now()): Promise<FileInfo> {
   const rel = insideProject(root, abs);
-  if (rel === null) return Promise.resolve(abs.startsWith('/'));
+  if (rel === null) return Promise.resolve({ exists: abs.startsWith('/') });
   const cut = rel.lastIndexOf('/');
   const dir = cut < 0 ? '' : rel.slice(0, cut);
   const name = rel.slice(cut + 1);
@@ -43,13 +46,15 @@ export function fileExists(client: HostClient, root: string, abs: string, now = 
   let hit = listings.get(key);
   if (!hit || now - hit.at > CHAT_LINKS.existsCacheMs) {
     const names = client.call('files.tree', { root, dir, depth: 1 })
-      .then((nodes) => new Set(nodes.filter((n) => n.kind === 'file').map((n) => n.name)))
-      .catch(() => new Set<string>());
+      .then((nodes) => new Map<string, number | undefined>(nodes.filter((n) => n.kind === 'file').map((n) => [n.name, n.size] as const)))
+      .catch(() => new Map<string, number | undefined>());
     hit = { at: now, names };
     listings.set(key, hit);
   }
-  return hit.names.then((s) => s.has(name));
+  return hit.names.then((m) => ({ exists: m.has(name), size: m.get(name) }));
 }
+
+export const fileExists = (client: HostClient, root: string, abs: string, now = Date.now()): Promise<boolean> => fileInfo(client, root, abs, now).then((i) => i.exists);
 
 export function ChatLinksProvider({ projectId, root, children }: { projectId: string | null; root: string; children: ReactNode }) {
   const actions = useActions();
@@ -61,6 +66,7 @@ export function ChatLinksProvider({ projectId, root, children }: { projectId: st
     openFile: (abs, o) => { openFile(deps, splitTarget(abs), o); },
     fileMenu: (abs, extra) => fileMenu(deps, splitTarget(abs), extra),
     exists: (abs) => fileExists(client, root, splitTarget(abs).abs),
+    info: (abs) => fileInfo(client, root, abs),
   } : null), [actions, client, deps, projectId, root]);
   return <ChatLinksContext.Provider value={value}>{children}</ChatLinksContext.Provider>;
 }

@@ -1,7 +1,10 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { fireEvent, screen, within } from '@testing-library/react';
+import { FILE_OPEN } from '#config';
 import { describe, expect, it } from 'vitest';
 import { renderWithIdx } from '../test/render';
+import { createFakeHost } from '../test/fakeHost';
+import { clearExistsCache } from './ChatLinks';
 import { ChatLinksProvider } from './ChatLinks';
 import { sentCalls } from './SentFiles';
 import type { TimelineItem, ToolCall } from './timeline';
@@ -15,9 +18,17 @@ const send = (id: string, input: unknown, over: Partial<ToolCall> = {}): ToolCal
 const work = (calls: ToolCall[]): Extract<TimelineItem, { kind: 'work' }> => ({
   kind: 'work', id: 'w1', durationMs: 4000, startedAt: 0, live: false, entries: calls.map((call) => ({ kind: 'tool' as const, call })),
 });
-const renderRow = (calls: ToolCall[]) => renderWithIdx(
-  <ChatLinksProvider projectId="p1" root={ROOT}><WorkRow item={work(calls)} now={0} /></ChatLinksProvider>,
-);
+/** A project that holds card-top.png (245 KB), out/report.csv and design/fitness-screens-v0.html (12 KB); nothing else. */
+const host = () => createFakeHost({
+  'files.tree': ({ dir }) => {
+    const files: Record<string, Array<[string, number]>> = { '': [['card-top.png', 250880]], out: [['report.csv', 2048]], design: [['fitness-screens-v0.html', 12288]] };
+    return (files[dir ?? ''] ?? []).map(([name, size]) => ({ name, path: dir ? `${dir}/${name}` : name, kind: 'file' as const, size }));
+  },
+});
+const renderRow = (calls: ToolCall[]) => {
+  clearExistsCache();
+  return renderWithIdx(<ChatLinksProvider projectId="p1" root={ROOT}><WorkRow item={work(calls)} now={0} /></ChatLinksProvider>, { client: host() });
+};
 
 describe('IDX-152 files Claude sent (SendUserFile)', () => {
   it('only finished, successful SendUserFile calls count', () => {
@@ -67,5 +78,41 @@ describe('IDX-152 files Claude sent (SendUserFile)', () => {
     fireEvent.error(screen.getByRole('img'));
     await user.click(await screen.findByTitle('/private/tmp/s/mock.png'));
     expect(pm().browser.newTab).toHaveBeenCalledWith('p1', 'file:///private/tmp/s/mock.png');
+  });
+
+  it('ticket 380: a picture shows its name, kind and size under a readable thumbnail; an HTML file is a card with kind and size', async () => {
+    renderRow([send('t5', { files: ['card-top.png', 'design/fitness-screens-v0.html'], status: 'normal', display: 'render' })]);
+    const thumb = await screen.findByRole('button', { name: 'Open card-top.png' });
+    expect(await within(thumb).findByText(/Image \u00b7 245 KB/)).toBeInTheDocument();
+    expect(within(thumb).getByText('card-top.png')).toBeInTheDocument();
+    const html = screen.getByRole('button', { name: 'Open fitness-screens-v0.html' });
+    expect(await within(html).findByText('HTML page \u00b7 12 KB')).toBeInTheDocument();
+    expect(within(html).getByText('Open')).toBeInTheDocument();
+    expect(screen.getByText('2 files sent to you')).toBeInTheDocument();
+  });
+
+  it('ticket 380: a tall picture is cropped to its top at the configured size, a small one is never enlarged', () => {
+    renderRow([send('t6', { files: ['card-top.png'], status: 'normal' })]);
+    const img = screen.getByRole('img');
+    Object.defineProperty(img, 'naturalWidth', { value: 1170, configurable: true });
+    Object.defineProperty(img, 'naturalHeight', { value: 2532, configurable: true });
+    fireEvent.load(img);
+    expect(img).toHaveStyle({ width: '320px', height: '240px' });
+    expect(img.className).toContain('object-cover');
+    expect(screen.getByText(/1170\u00d72532/)).toBeInTheDocument();
+    Object.defineProperty(img, 'naturalWidth', { value: 100, configurable: true });
+    Object.defineProperty(img, 'naturalHeight', { value: 80, configurable: true });
+    fireEvent.load(img);
+    expect(img).toHaveStyle({ width: '100px', height: '80px' });
+  });
+
+  it('ticket 380: a file that is gone is a calm card that says so and still opens the calm missing view', async () => {
+    const { user, store } = renderRow([send('t7', { files: ['out/gone.csv', 'gone.png'], status: 'normal' })]);
+    const csv = await screen.findByTitle(`${FILE_OPEN.copy.missingTitle}: ${ROOT}/out/gone.csv`);
+    expect(within(csv).getByText('No longer there')).toBeInTheDocument();
+    await screen.findByTitle(`${FILE_OPEN.copy.missingTitle}: ${ROOT}/gone.png`);
+    expect(screen.queryByRole('img')).toBeNull();
+    await user.click(csv);
+    expect(store.getState().fileTarget).toMatchObject({ path: 'out/gone.csv' });
   });
 });

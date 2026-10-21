@@ -21,14 +21,11 @@ import { useClient } from '../store/context';
 import { AsyncBoundary, Button, EmptyState, SkeletonList, Tabs } from '../ui';
 import { CsvPreview, HtmlPreview, ImagePreview, JsonPreview, NotebookPreview } from './FilePreviews';
 import { editsOf } from './itemKinds';
-import { fileKindOf, hasSourceTab, isTextKind, type FileKind } from './fileKinds';
+import { FILE_KIND_LABEL, fileKindOf, hasSourceTab, isTextKind, type FileKind } from './fileKinds';
 import { LinesViewer } from './LinesViewer';
 
 const C = DETAILS.file.copy;
 type Mode = 'preview' | 'source' | 'changes';
-const KIND_LABEL: Readonly<Record<FileKind, string>> = {
-  markdown: 'Markdown', html: 'HTML page', image: 'Image', svg: 'SVG image', pdf: 'PDF', video: 'Video', csv: 'Table', json: 'JSON', notebook: 'Notebook', text: 'Text', code: 'Source file',
-};
 
 /**
  * tickets 263-266: one file Claude wrote, edited or sent, at full size. Preview renders it by kind (Markdown, image, SVG, PDF, a sandboxed
@@ -60,7 +57,7 @@ export function FileView({ path, root, timeline }: { path: string; root: string;
   ];
   const shownMode: Mode = tabs.some((t) => t.value === mode) ? mode : 'preview';
   const body = text.data?.kind === 'text' ? text.data.text : null;
-  const facts = [KIND_LABEL[kind], body !== null ? plural(body === '' ? 0 : body.replace(/\n$/, '').split('\n').length, 'line') : null, edits.length > 0 && edits.some((e) => e.name === 'Write') ? C.newFile : null].filter((x): x is string => x !== null);
+  const facts = [FILE_KIND_LABEL[kind], body !== null ? plural(body === '' ? 0 : body.replace(/\n$/, '').split('\n').length, 'line') : null, edits.length > 0 && edits.some((e) => e.name === 'Write') ? C.newFile : null].filter((x): x is string => x !== null);
   const abs = path;
   const actions = (
     <div className="flex flex-wrap items-center gap-1.5">

@@ -98,3 +98,25 @@ it('ticket 80: the context meter skips a reading without usable numbers and show
   ];
   expect(latestContext(messages)).toEqual(good);
 });
+
+it("ticket 380: files Claude sent come under the turn's last text, not above it; with no text they stay under the work row", () => {
+  const send: Part = { type: 'tool_use', id: 's1', name: 'SendUserFile', input: { files: ['a.png'] } };
+  const done: Part = { type: 'tool_result', id: 's1', output: '1 file delivered', isError: false };
+  const withText = buildTimeline([
+    makeMessage({ id: 'u1', role: 'user', parts: [textPart('show me')], ts: 1 }),
+    makeMessage({ id: 'a1', role: 'assistant', parts: [send], ts: 2 }),
+    makeMessage({ id: 'r1', role: 'user', parts: [done], ts: 3 }),
+    makeMessage({ id: 'a2', role: 'assistant', parts: [textPart('Sent it.')], ts: 4 }),
+  ], false);
+  const work = withText.find((i) => i.kind === 'work');
+  const text = withText.find((i) => i.kind === 'text');
+  expect(work?.kind === 'work' && work.sentBelow).toBe(true);
+  expect(text?.kind === 'text' && text.sent?.map((c) => c.id)).toEqual(['s1']);
+  const noText = buildTimeline([
+    makeMessage({ id: 'u1', role: 'user', parts: [textPart('show me')], ts: 1 }),
+    makeMessage({ id: 'a1', role: 'assistant', parts: [send], ts: 2 }),
+    makeMessage({ id: 'r1', role: 'user', parts: [done], ts: 3 }),
+  ], false);
+  const w2 = noText.find((i) => i.kind === 'work');
+  expect(w2?.kind === 'work' && w2.sentBelow).toBeUndefined();
+});
