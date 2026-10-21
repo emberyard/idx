@@ -1,4 +1,4 @@
-import { CLAUDE_CLI, GEMINI_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, SIDEBAR_NAV, START_OVER, STOPPED_ASK } from '#config';
+import { CLAUDE_CLI, FOLDER_DROP, GEMINI_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, SIDEBAR_NAV, START_OVER, STOPPED_ASK } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import type { ChatOptions, EffortId, Permission, Project, RewindMode, RewindResult, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
@@ -1709,6 +1709,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (added.length === 0) return;
       set((s) => ({ projects: { ...s.projects, ...Object.fromEntries(added.map((p) => [p.id, p])) } }));
       if (added.length > 1) toast({ title: `Added ${plural(added.length, 'project')}`, tone: 'success' });
+      else if (refused.length === 0) toast({ title: FOLDER_DROP.openedTitle(added[0]!.name), tone: 'success', durationMs: FOLDER_DROP.hintMs });
       await openAdded(added[added.length - 1]!);
     },
     async openTerminal(handoffSessionId, opts) {

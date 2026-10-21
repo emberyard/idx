@@ -23,6 +23,7 @@ import { SettingsView } from '../settings/SettingsView';
 import { AppShell } from '../shell/AppShell';
 import { ProjectStrip } from '../shell/ProjectStrip';
 import { TopBar } from '../shell/TopBar';
+import { WindowDrop } from '../shell/WindowDrop';
 import { Sidebar } from '../sidebar/Sidebar';
 import { IdxProvider, useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { hydrate, loadSessions, refresh } from '../store/hydrate';
@@ -292,6 +293,7 @@ function Wired({ client, store: injectedStore, queued }: { client: HostClient; s
     <IdxProvider store={store} client={client}>
       <TerminalRegistryProvider registry={terminals}>
         <DevTestHook />
+        <WindowDrop />
         <TerminalCopyKeys />
         <TerminalFileLinkHost />
         <div data-testid="app-root" className="h-full">

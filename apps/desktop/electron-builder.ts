@@ -44,7 +44,7 @@ export function builderConfig(flavor: BuildFlavor): Configuration {
       notarize: true,
       hardenedRuntime: true,
       // IDX-30: notification buttons (Allow once / Open) need the alert style (and a signed app) on macOS.
-      extendInfo: { NSUserNotificationAlertStyle: 'alert', ...MAC_BUNDLE_INFO.usage },
+      extendInfo: { NSUserNotificationAlertStyle: 'alert', ...MAC_BUNDLE_INFO.usage, CFBundleDocumentTypes: MAC_BUNDLE_INFO.documentTypes },
       gatekeeperAssess: false,
       target: [
         { target: 'dmg', arch: ['arm64'] },

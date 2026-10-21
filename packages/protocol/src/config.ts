@@ -1153,6 +1153,26 @@ export const UPDATE_UI = {
 /** IDX-182: how many per-project accent colours exist (tokens `project-1`…, `PROJECT_ACCENT_HUES`); a project's slot comes from its id. */
 export const PROJECT_ACCENT = { count: 7, hashSeed: 2166136261, hashPrime: 16777619 } as const;
 
+/**
+ * IDX-390: one drop model for the whole window. A Finder folder dropped anywhere outside the message box (and outside a
+ * terminal, which types the path) opens as a project; a file there gets a hint. `ownerAttr` marks the surfaces that
+ * handle their own drops (the message box, a terminal, the chat column's attach zone).
+ */
+export const FOLDER_DROP = {
+  ownerAttr: 'data-drop-owner',
+  overlay: 'Drop a folder to open it as a project',
+  overlayHint: 'It opens as a project in this window.',
+  fileHint: 'Drop onto the message box to attach',
+  fileHintDetail: 'Files attach to a message. Drop a folder to open it as a project.',
+  hintMs: 4000,
+  /** A drag with no event for this long has left the window (dragleave is lost when the pointer crosses a native region). */
+  staleMs: 450,
+  openedTitle: (name: string) => `Opened ${name}`,
+  composerOffer: (name: string) => `Attached ${name}`,
+  composerOfferDetail: 'Folders attach as context. You can also open it as a project.',
+  openAsProject: 'Open as project',
+} as const;
+
 export const RENDERER = {
   settleAfterMs: 24 * 60 * 60 * 1000,
   toastDurationMs: 5000,

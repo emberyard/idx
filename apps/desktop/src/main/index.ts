@@ -1,6 +1,7 @@
 import { BrowserWindow, Menu, Notification, app, crashReporter, dialog, ipcMain, nativeTheme, powerMonitor, safeStorage, screen, shell, systemPreferences, webContents } from 'electron';
 import { createPermissions } from './permissions';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -47,6 +48,7 @@ import { UpdaterController, type UpdateNotice } from './updater/updater';
 import { readSkippedVersion, writeSkippedVersion } from './updater/prefs';
 import { DragCoordinator } from './windows/drag';
 import { createElectronWindowFactory } from './windows/electron-window';
+import { createFolderOpener } from './windows/open-folders';
 import { WindowPersister } from './windows/persister';
 import { readWindowHint, writeWindowHint } from './windows/window-hint';
 import { buildProjectMenu, windowLabel } from './windows/project-menu';
@@ -72,6 +74,11 @@ registerFileSchemePrivileged(); // before ready
 // IDX-67: crash reports stay on this Mac (never uploaded), in the data folder; started before any renderer exists.
 app.setPath('crashDumps', join(app.getPath('userData'), OBSERVABILITY.crashes.dir));
 crashReporter.start({ uploadToServer: false, compress: true, productName: PRODUCT_NAME });
+
+// IDX-390: a folder dropped on the Dock icon or opened with `open -a` arrives as `open-file`, possibly before the app is up.
+const openFileRequests: string[] = [];
+let openFileHandler: ((path: string) => void) | undefined;
+app.on('open-file', (event, path) => { event.preventDefault(); if (openFileHandler) openFileHandler(path); else openFileRequests.push(path); });
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -684,4 +691,13 @@ async function main(): Promise<void> {
   if (!started) { app.quit(); return; }
   await Promise.all([refreshNames(), refreshYantra()]);
   dock.flush();
+  const folderOpener = createFolderOpener({
+    isFolder: async (p) => (await stat(p).catch(() => null))?.isDirectory() === true,
+    create: (p) => host.projectCreate(p),
+    open: (projectId) => { void refreshNames(); openProjectFromDock(projectId, false); },
+    log: (level, msg) => log(level, msg),
+  });
+  openFileHandler = (p) => folderOpener.request(p);
+  folderOpener.ready();
+  for (const p of openFileRequests.splice(0)) folderOpener.request(p);
 }

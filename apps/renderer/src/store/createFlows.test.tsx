@@ -1,6 +1,5 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ProjectsHome } from '../home/ProjectsHome';
 import { CommandPalette } from '../palette/CommandPalette';
 import { Sidebar } from '../sidebar/Sidebar';
 import { createFakeHost } from '../test/fakeHost';
@@ -27,11 +26,6 @@ function setup(state: Parameters<typeof createIdxStore>[1] = {}) {
   return { store, host, actions: createActions(host, store) };
 }
 beforeEach(() => { useToasts.setState({ items: [] }); });
-
-/** Home's Projects inside an outer drop zone standing in for the chat column (which attaches drops). */
-function HomeProjectsDrop({ onOuterDrop }: { onOuterDrop: () => void }) {
-  return <div onDrop={onOuterDrop} onDragOver={(e) => e.preventDefault()}><ProjectsHome /></div>;
-}
 
 describe('ticket 99: creating a project', () => {
   it('Add folder opens the new project and puts the caret in its composer', async () => {
@@ -61,33 +55,6 @@ describe('ticket 99: creating a project', () => {
     await actions.addFolders(['/Desktop/shot.png']);
     expect(store.getState().activeProjectId).toBeNull();
     expect(useToasts.getState().items[0]).toMatchObject({ title: "Couldn't add shot.png", description: expect.stringMatching(/Only folders/) });
-  });
-
-  it('a folder dragged onto the sidebar is added (highlight while over); a drop with no path says so', () => {
-    const client = createHost();
-    vi.mocked(pm().pathForFile).mockImplementation((f: File) => `/code/${f.name}`);
-    renderWithIdx(<Sidebar />, { client });
-    const nav = screen.getByRole('navigation', { name: 'Sidebar' });
-    const dt = { types: ['Files'], files: [new File([], 'site')], dropEffect: 'none' };
-    fireEvent.dragEnter(nav, { dataTransfer: dt });
-    expect(nav).toHaveAttribute('data-folder-drop', 'true');
-    fireEvent.drop(nav, { dataTransfer: dt });
-    expect(nav).not.toHaveAttribute('data-folder-drop');
-    expect(client.calls).toContainEqual({ method: 'project.create', params: { path: '/code/site' } });
-    vi.mocked(pm().pathForFile).mockReturnValue('');
-    fireEvent.drop(nav, { dataTransfer: dt });
-    expect(useToasts.getState().items.at(-1)?.title).toBe("Couldn't add that as a project");
-  });
-
-  it("Home's Projects owns its folder drops: the chat column around it never attaches them", () => {
-    const client = createHost();
-    vi.mocked(pm().pathForFile).mockImplementation((f: File) => `/code/${f.name}`);
-    const outer = vi.fn();
-    renderWithIdx(<HomeProjectsDrop onOuterDrop={outer} />, { client });
-    const zone = screen.getByRole('region', { name: 'Projects' });
-    fireEvent.drop(zone, { dataTransfer: { types: ['Files'], files: [new File([], 'api')] } });
-    expect(client.calls).toContainEqual({ method: 'project.create', params: { path: '/code/api' } });
-    expect(outer).not.toHaveBeenCalled();
   });
 });
 

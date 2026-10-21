@@ -42,6 +42,8 @@ export interface HostApi {
   viewLocate(q: { sessionId?: string; terminalId?: string }): Promise<ViewRecord | null>;
   attentionList(): Promise<AttentionItem[]>;
   projectList(): Promise<ProjectSummary[]>;
+  /** IDX-390: adds a folder as a project (the host reuses an existing one for the same folder). */
+  projectCreate(path: string): Promise<ProjectSummary | null>;
   /** IDX-114/159: whether Yantra's project list exists here (the Dock's "Add Projects from Yantra…"). */
   yantraFound(): Promise<boolean>;
   /** Live sessions' titles by id, every project (Dock rows). */
@@ -234,6 +236,10 @@ export class HostConnection implements HostApi {
   }
   async projectList(): Promise<ProjectSummary[]> {
     return listFrom(await this.call('project.list', {}), 'projects').map(toProject).filter(notNull);
+  }
+
+  async projectCreate(path: string): Promise<ProjectSummary | null> {
+    return toProject(await this.call('project.create', { path }));
   }
 
   async yantraFound(): Promise<boolean> {

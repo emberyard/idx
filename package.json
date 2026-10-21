@@ -50,6 +50,7 @@
     "live:links": "node --no-warnings scripts/live/links-check.mjs",
     "live:folds": "node --no-warnings scripts/live/folds-check.mjs",
     "live:openmode": "node --no-warnings scripts/live/open-mode-check.mjs",
+    "live:folderdrop": "node --no-warnings scripts/live/folder-drop-check.mjs",
     "live:whatsnew": "node --no-warnings scripts/live/whatsnew-check.mjs",
     "live:details": "node --no-warnings scripts/live/details-check.mjs",
     "live:chatkeys": "node --no-warnings scripts/live/chat-keys-check.mjs",

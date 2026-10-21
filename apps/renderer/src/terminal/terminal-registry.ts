@@ -3,7 +3,7 @@ import type { TerminalOpenParamsInput, TerminalOpenResult } from '@idx/protocol/
 /** ticket 69: a tab restored after a relaunch (old output shown dimmed above a fresh shell) and what it ran before. */
 export type RestoredInfo = NonNullable<TerminalOpenResult['restored']>
 import { bufferText, readLines, selectionText, type BufferLike, type CopiedText, type CopyScope, type ReadOptions } from './copy-text.js'
-import { START_OVER } from '@idx/protocol/config'
+import { FOLDER_DROP, START_OVER } from '@idx/protocol/config'
 import type { TerminalStreamEvent, TerminalTransport } from './transport.js'
 import type { TerminalCtx } from './file-links.js'
 import type { TerminalAppearance } from './xterm-appearance.js'
@@ -431,6 +431,7 @@ export class TerminalRegistry {
   #create(id: string): Entry {
     const { term, fit, search } = this.#deps.createTerminal(() => this.#ctx.get(id))
     const root = document.createElement('div')
+    root.setAttribute(FOLDER_DROP.ownerAttr, 'terminal') // IDX-390: a drop here types the path; the window leaves it alone
     root.style.width = '100%'
     root.style.height = '100%'
     const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, replayEnd: 0, queued: [], hostSize: null, restored: undefined, search, findOpts: undefined, findListeners: new Set(), outputListeners: new Set(), tail: '', viewListeners: new Set(), view: { atBottom: true, newOutput: false }, cleanup: [] }

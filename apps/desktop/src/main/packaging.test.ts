@@ -84,6 +84,14 @@ describe('packaging: Info.plist strings the user sees (IDX-41)', () => {
   });
 });
 
+describe('packaging: folders dropped on the Dock icon (IDX-390)', () => {
+  it('declares a folder document type so the Dock accepts a folder, as an alternate handler only', () => {
+    const types = (config.mac?.extendInfo as Record<string, unknown>).CFBundleDocumentTypes as Array<Record<string, unknown>>;
+    expect(types).toHaveLength(1);
+    expect(types[0]).toMatchObject({ CFBundleTypeRole: 'Viewer', LSHandlerRank: 'Alternate', LSItemContentTypes: ['public.folder'] });
+  });
+});
+
 describe('packaging: permission strings and entitlements (IDX-209)', () => {
   const desktop = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
   const entitlements = readFileSync(join(desktop, 'build/entitlements.mac.plist'), 'utf8');
