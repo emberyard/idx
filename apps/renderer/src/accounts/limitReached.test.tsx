@@ -52,7 +52,9 @@ describe('ticket 314: the limit state from what the CLI reported', () => {
     expect(isLimitText('Exit code 1')).toBe(false);
     const now = new Date(2026, 9, 18, 10, 0).getTime();
     expect(whenText(new Date(2026, 9, 18, 15, 30).getTime(), now)).toMatch(/3:30/);
-    expect(whenText(new Date(2026, 9, 25, 15, 30).getTime(), now)).toMatch(/^[A-Z][a-z]{2} .*3:30/);
+    expect(whenText(new Date(2026, 9, 25, 15, 30).getTime(), now)).toMatch(/^[A-Z][a-z]{2},? .*3:30/);
+    // ticket 389 (K8): past a week the date is named, so "Mon" on a Monday is not ambiguous
+    expect(whenText(now + 8 * 86_400_000, now)).toMatch(/^[A-Z][a-z]{2},? \d{1,2} [A-Z][a-z]{2}|^[A-Z][a-z]{2},? [A-Z][a-z]{2} \d{1,2}/);
   });
   it('switch targets: another sign-in of the same agent only; never a metered key, never Antigravity for Gemini', () => {
     expect(switchTargets([personal, work, aws, gem], personal, true).map((p) => p.id)).toEqual(['work']);

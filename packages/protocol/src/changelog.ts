@@ -24,6 +24,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // NEXT (not yet released). Date: the day this version ships; the release step sets it.
+    version: '0.1.34', date: '2026-10-21',
+    headlines: ['Old chats and projects show "2mo" or "1y" instead of "366d"; limit reset times name the date when it is more than a week away.'],
+    improved: [
+      'Ages in lists switch from days to months and years after 30 days (a year-old chat no longer reads "366d").',
+      'A usage-limit reset more than a week away now names its date, so "Mon" on a Monday is no longer ambiguous.',
+    ],
+  },
+  {
     // Date: the day this version ships; the release step sets it.
     version: '0.1.33', date: '2026-10-21',
     headlines: ['A chat the Claude CLI could not open ("Session ID is already in use") no longer dead-ends: it opens, or you can start it over in one click.'],
