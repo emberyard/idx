@@ -6,7 +6,7 @@ import { cycleChatWidth, setChatWidth, currentChatWidth } from '../lib/readingWi
 import { cycleChatDetailLevel, setAllFolds, setChatDetailLevel } from '../chat/detailLevel';
 import { buildTimeline } from '../chat/timeline';
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
-import { keysFor, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT } from '#config';
+import { keysFor, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT } from '#config';
 import type { SessionSearchHit, TerminalChat } from '../host/rpc';
 import { relativeAge } from '../lib/format';
 import { useElementWidth } from '../lib/useElementWidth';
@@ -39,7 +39,7 @@ export function CommandPalette() {
   const yantra = useYantraFound(); // ticket 114 (temporary)
   const open = useIdx((s) => s.paletteOpen);
   const scope = useIdx((s) => s.paletteScope);
-  const recentOnly = scope === 'recent' || scope === 'switch';
+  const recentOnly = scope === 'recent' || scope === 'switch' || scope === 'projects';
   const openByWindow = useIdx((s) => s.openByWindow);
   const myWindow = useIdx((s) => s.windowId);
   const projects = useIdx((s) => s.projects);
@@ -122,6 +122,7 @@ export function CommandPalette() {
       cmd('antigravity.new', 'New Antigravity (Google) chat in a terminal', () => void actions.newAntigravityChat()),
       ...(active ? [sc('claude.terminal', 'New Claude chat in a terminal', () => void actions.newClaudeTerminal())] : []),
       sc('window.new', 'New window', () => void preload().newWindow()),
+      cmd('project.openRecent', PROJECT_CLOSE.copy.openProject, () => actions.setPaletteOpen(true, 'projects')),
       sc('project.open', 'Add folder as project…', () => void actions.addFolder()),
       sc('attention.next', NEEDS_YOU.jumpToNext, () => actions.jumpToNextAttention()),
       sc('sidebar.toggle', 'Toggle sidebar', () => actions.toggleSidebar()),
@@ -205,6 +206,8 @@ export function CommandPalette() {
       cmd('theme-light', 'Appearance: light', () => setTheme('light')),
       cmd('theme-system', 'Appearance: match system', () => setTheme('system')),
     ];
+    // IDX-415 Open project…: projects only (no quick chats), most recently used first; opening one adds it as a tab and a sidebar entry.
+    if (scope === 'projects') return projectItems.filter((i) => !isQuickChat(projects[i.id.slice('project:'.length)]));
     if (scope === 'switch') {
       // ticket 182: the quick switcher: pinned projects first, then recent; every open project says where it is open.
       const where = (projectId: string): string | undefined => {
@@ -219,7 +222,7 @@ export function CommandPalette() {
     return recentOnly ? [...projectItems, ...sessionItems] : [...projectItems, ...sessionItems, ...commands];
     // `open`: the active project/session are read from the store each time the palette opens.
   }, [open, recentOnly, scope, openByWindow, myWindow, projects, sessions, store, actions, setTheme, yantra, archiveCount, stopChat, closingHelp]);
-  const prompt = scope === 'switch' ? 'Switch to a project or chat' : recentOnly ? 'Open a recent project or chat' : 'Search projects, chats and commands';
+  const prompt = scope === 'projects' ? 'Open a project (recent first)' : scope === 'switch' ? 'Switch to a project or chat' : recentOnly ? 'Open a recent project or chat' : 'Search projects, chats and commands';
 
   // Full-text search over message text (audit Later): asked of the host after a pause, listed under the ranked items.
   const client = useClient();

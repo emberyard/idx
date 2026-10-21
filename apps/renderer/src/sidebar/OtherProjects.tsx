@@ -1,75 +1,52 @@
 import { useFoldRegion } from '../store/foldRegions';
-import { DAY_MS, keysFor, LISTS, RENDERER, SIDEBAR_NAV } from '#config';
-import { ChevronsDownUp, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical, LayoutList } from 'lucide-react';
+import { keysFor, PROJECT_CLOSE, RENDERER, SIDEBAR_NAV } from '#config';
+import { ChevronsDownUp, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical, LayoutList, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { formatShortcut } from '../lib/format';
 import { useNow } from '../lib/useNow';
+import { PlaceIcon } from '../shell/PlaceIcon';
 import { useActions, useIdx } from '../store/context';
-import { sidebarSections } from '../store/selectors';
-import { DropdownMenu, Fold, IconButton, type MenuEntry, Tooltip } from '../ui';
-import { applyManualOrder } from './manualOrder';
+import { isListedProject, projectLabel, stripProjectIds } from '../store/selectors';
+import { DropdownMenu, Fold, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { ProjectRow } from './ProjectRow';
 import { reorderKeys } from './reorder';
-import { useStableOrder } from './stableOrder';
+import { sharedProjectOrder } from './projectOrder';
 import { SECTION_HEADER, SectionLabel } from './marks';
 import { effectiveProjectSort, type ProjectSort } from '../store/nav';
 
 /**
- * ticket 295 OTHER PROJECTS (PROJECTS when no project is in front): every project but the one in "This project", one closed line each
- * (status dot, chats waiting on you, time). Pinned projects first in their manual order, then the active ones (open in any window,
- * waiting, working, or used in the last `LISTS.activeDays` days; capped). A fold: collapse it when you only want the project you are
- * in. A row opens that project through the one open rule (focus the window that has it, else here); the chevron opens its chats in place.
+ * IDX-415 OPEN PROJECTS (was "Other projects"): exactly the projects open in this window, in the SAME order as the project tab strip
+ * (one shared order: pinned first, then Manual or opening order; ticket 383), minus the one in "This project". Closing a project (tab ×, its
+ * menu, ⌘W) removes it here; its chats keep running and nothing is deleted. Other projects open from All projects (kept at the foot),
+ * ⌘K, Open project… (recent first) or a dropped folder, and join the end of this list. A chat working in a closed project is listed
+ * under "Running in closed projects"; one that needs you stays in Needs you. A row opens that project; the chevron opens its chats in place.
  */
 export function OtherProjects({ currentId }: { currentId: string | null }) {
   const actions = useActions();
   const now = useNow(RENDERER.ageTickMs);
   const projects = useIdx((s) => s.projects);
-  const sessions = useIdx((s) => s.sessions);
-  const pendingArchive = useIdx((s) => s.pendingArchive);
   const attention = useIdx((s) => s.attention);
   const here = useIdx((s) => s.windowProjectIds);
-  const openByWindow = useIdx((s) => s.openByWindow);
-  // Activity windows are in days: re-evaluate membership on a slow tick, not every age tick.
-  const day = Math.floor(now / LISTS.resortIdleMs);
-  const sections = useMemo(() => sidebarSections(
-    { projects, sessions, pendingArchive, attention },
-    { here: new Set(here), anywhere: new Set(Object.values(openByWindow).flat()) },
-    day * LISTS.resortIdleMs,
-    { days: LISTS.activeDays, cap: LISTS.sidebarActiveProjects, dayMs: DAY_MS },
-  ), [projects, sessions, pendingArchive, attention, here, openByWindow, day]);
   const sort = useIdx((s) => effectiveProjectSort(s.nav));
+  const sortChoice = useIdx((s) => s.nav.projectSort);
   const manual = useIdx((s) => s.nav.order.projects);
-  const manualKey = `${sort}\n${manual.join('\n')}`;
-  // Active projects: Manual = the ones you moved first (your list, the tab strip's order too, ticket 383), the rest in the stable recency
-  // order; Recent = recency only. A move or a sort change shows at once.
-  const activeOrder = useStableOrder(useMemo(() => {
-    const recent = sections.active.map((i) => i.project.id).filter((id) => id !== currentId);
-    return sort === 'manual' ? applyManualOrder(recent, manual) : recent;
-  }, [sections.active, currentId, manualKey]), manualKey); // eslint-disable-line react-hooks/exhaustive-deps -- `manualKey` is `sort` + `manual` by value
-  const pinned = sections.pinned.map((i) => i.project).filter((p) => p.id !== currentId);
-  const active = activeOrder.flatMap((id) => { const p = projects[id]; return p ? [p] : []; });
+  const ordered = useMemo(
+    () => sharedProjectOrder(stripProjectIds(here, projects), projects, { projectSort: sortChoice, order: { projects: manual, chats: {} } }).filter((id) => id !== currentId),
+    [here, projects, sortChoice, manual, currentId],
+  );
+  const pinned = ordered.flatMap((id) => (projects[id]?.pinned ? [projects[id]!] : []));
+  const active = ordered.flatMap((id) => (projects[id] && !projects[id]!.pinned ? [projects[id]!] : []));
   const pinnedIds = pinned.map((p) => p.id);
-  const total = sections.total - (currentId && projects[currentId] ? 1 : 0);
-  const shown = pinned.length + active.length;
   const label = currentId ? SIDEBAR_NAV.copy.otherProjects : SIDEBAR_NAV.copy.projects;
   const open = useIdx((s) => s.nav.otherOpen);
   const expanded = useIdx((s) => s.nav.expanded);
-  const ids = [...pinned, ...active].map((p) => p.id);
-  // ticket 252: ⌥⌘E / ⇧⌥⌘E act on the projects while focus is in this list.
+  const ids = ordered;
+  const totalListed = useMemo(() => Object.values(projects).filter(isListedProject).length, [projects]);
   useFoldRegion('sidebar', { expand: () => actions.setNav({ expanded: ids }), collapse: () => actions.setNav({ expanded: [] }) });
   const waiting = useMemo(() => new Set(attention.filter((a) => a.kind !== 'done' && a.projectId !== currentId).map((a) => a.sessionId)).size, [attention, currentId]);
-  if (sections.total === 0) {
-    return (
-      <section aria-label={label} data-sidebar-section="other-projects" className="flex flex-col gap-0.5">
-        <Header label={label} count={0} />
-        <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">Add a folder ({formatShortcut(keysFor('project.open'))}) or drop one here, or start a sandbox ({formatShortcut(keysFor('sandbox.new'))}).</p>
-      </section>
-    );
-  }
   return (
     <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" className="flex flex-col gap-0.5">
       <Fold id="other-projects" defaultOpen title={SIDEBAR_NAV.copy.otherProjectsHint} memory={{ value: open, set: (v) => actions.setNav({ otherOpen: v }) }}
-        label={<><SectionLabel label={label} count={total} />{waiting > 0 ? <span className="sr-only">, {SIDEBAR_NAV.copy.needsYouRow(waiting)}</span> : null}</>}
+        label={<><SectionLabel label={label} count={ordered.length} />{waiting > 0 ? <span className="sr-only">, {SIDEBAR_NAV.copy.needsYouRow(waiting)}</span> : null}</>}
         headerClassName={SECTION_HEADER} panelClassName="flex flex-col gap-px"
         actions={<HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} />}>
         {pinned.length > 0 ? (
@@ -78,21 +55,67 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
           </ul>
         ) : null}
         {active.length > 0 ? (
-          <ul aria-label="Active projects" className="flex flex-col gap-px">
+          <ul aria-label="Open projects" className="flex flex-col gap-px">
             {active.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.activeProjects, visible: active.map((a) => a.id) }} />)}
           </ul>
-        ) : pinned.length === 0 && total > 0 ? (
-          <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">Nothing active in the last {LISTS.activeDays} days.</p>
         ) : null}
+        {ordered.length === 0 ? <p data-open-projects-empty className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">{PROJECT_CLOSE.copy.emptyOthers}</p> : null}
+        <ClosedRunning openIds={here} currentId={currentId} />
+        <button type="button" data-open-project onClick={() => actions.setPaletteOpen(true, 'projects')}
+          className="flex h-control-sm items-center gap-1.5 rounded-md pl-1 pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground">
+          <span aria-hidden className="size-control-xs shrink-0" />
+          <Search aria-hidden className="size-icon shrink-0" />
+          <span className="flex-1 text-left">{PROJECT_CLOSE.copy.openProject}</span>
+        </button>
         <button type="button" data-all-projects onClick={() => actions.openBrowser({ kind: 'projects' })}
           className="flex h-control-sm items-center gap-1.5 rounded-md pl-1 pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground">
           <span aria-hidden className="size-control-xs shrink-0" />
           <LayoutList aria-hidden className="size-icon shrink-0" />
           <span className="flex-1 text-left">All projects…</span>
-          <span className="tabular-nums text-sidebar-subtle-foreground">{total - shown > 0 ? `${total} · ${total - shown} more` : total}</span>
+          <span className="tabular-nums text-sidebar-subtle-foreground">{totalListed}</span>
         </button>
       </Fold>
     </section>
+  );
+}
+
+/**
+ * IDX-415: chats still working in a project that is not open here (it was closed). One quiet line per project; a click reopens the
+ * project and focuses the working chat. Chats that need you are not here: they stay in Needs you (their row reopens the project too).
+ */
+function ClosedRunning({ openIds, currentId }: { openIds: readonly string[]; currentId: string | null }) {
+  const actions = useActions();
+  const projects = useIdx((s) => s.projects);
+  const sessions = useIdx((s) => s.sessions);
+  const openByWindow = useIdx((s) => s.openByWindow);
+  const rows = useMemo(() => {
+    const elsewhere = new Set(Object.values(openByWindow).flat());
+    const open = new Set(openIds);
+    const by = new Map<string, { sessionId: string; n: number }>();
+    for (const x of Object.values(sessions)) {
+      if (x.status !== 'working' || x.archived) continue;
+      const p = projects[x.projectId];
+      if (!isListedProject(p) || open.has(x.projectId) || elsewhere.has(x.projectId) || x.projectId === currentId) continue;
+      const cur = by.get(x.projectId);
+      by.set(x.projectId, { sessionId: cur?.sessionId ?? x.id, n: (cur?.n ?? 0) + 1 });
+    }
+    return [...by].map(([projectId, v]) => ({ projectId, ...v }));
+  }, [sessions, projects, openIds, openByWindow, currentId]);
+  if (rows.length === 0) return null;
+  return (
+    <div data-closed-running className="mt-1 flex flex-col gap-px">
+      <p className="px-2.5 pt-1 text-2xs font-medium uppercase tracking-wide text-sidebar-subtle-foreground">{PROJECT_CLOSE.copy.closedRunning}</p>
+      {rows.map((r) => (
+        <button key={r.projectId} type="button" data-closed-running-row={r.projectId} onClick={() => void actions.openChat(r.projectId, r.sessionId)}
+          title={`${projectLabel(projects[r.projectId]!)} is closed; ${r.n === 1 ? 'a chat is' : `${r.n} chats are`} still working. Click to reopen it.`}
+          className="flex h-control-sm items-center gap-2 rounded-md pl-2.5 pr-2 text-left text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground">
+          <PlaceIcon project={projects[r.projectId]!} className="size-icon-sm shrink-0" />
+          <Truncate text={projectLabel(projects[r.projectId]!)} className="min-w-0 flex-1" />
+          <StatusGlyph kind="working" label="Working" />
+          <span className="tabular-nums">{r.n}</span>
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -108,6 +131,7 @@ function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; 
     { kind: 'item', id: 'collapse-all', label: SIDEBAR_NAV.copy.collapseAll, icon: ChevronsDownUp, disabled: expandedCount === 0, onSelect: () => actions.setNav({ expanded: [] }) },
     { kind: 'item', id: 'expand-all', label: SIDEBAR_NAV.copy.expandAll, icon: ChevronsUpDown, disabled: ids.length === 0 || expandedCount === ids.length, onSelect: () => actions.setNav({ expanded: ids }) },
     { kind: 'separator', id: 'sep-all' },
+    { kind: 'item', id: 'open-project', label: PROJECT_CLOSE.copy.openProject, description: PROJECT_CLOSE.copy.openProjectHint, icon: Search, onSelect: () => actions.setPaletteOpen(true, 'projects') },
     { kind: 'item', id: 'all-projects', label: 'All projects…', icon: LayoutList, onSelect: () => actions.openBrowser({ kind: 'projects' }) },
   ];
   return (
@@ -122,16 +146,6 @@ function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; 
       <Tooltip label="Add folder as project" keys={keysFor('project.open')}>
         <IconButton label="Add folder as project" size="xs" variant="ghost-muted" onClick={() => void actions.addFolder()}><FolderPlus /></IconButton>
       </Tooltip>
-    </div>
-  );
-}
-
-function Header({ label, count }: { label: string; count: number }) {
-  return (
-    <div className="flex h-control-sm items-center gap-1.5 pl-1.5 pr-1">
-      <span aria-hidden className="size-icon shrink-0" />
-      <h2 className="flex flex-1 items-center gap-1.5"><SectionLabel label={label} {...(count > 0 ? { count } : {})} /></h2>
-      <HeaderActions />
     </div>
   );
 }

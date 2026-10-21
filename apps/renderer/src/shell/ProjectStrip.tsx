@@ -252,7 +252,7 @@ export function ProjectStrip() {
         }} />
       {/* ticket 230: this + opens a PROJECT as a tab; chats are made with New chat (left) or the sidebar's New chat. */}
       <Tooltip label="Open a project as a tab" keys={keysFor('project.quickSwitch')}>
-        <IconButton label="Open a project" size="sm" variant="ghost-muted" className="app-no-drag" onClick={() => actions.setPaletteOpen(true)}>
+        <IconButton label="Open a project" size="sm" variant="ghost-muted" className="app-no-drag" onClick={() => actions.setPaletteOpen(true, 'projects')}>
           <Plus />
         </IconButton>
       </Tooltip>

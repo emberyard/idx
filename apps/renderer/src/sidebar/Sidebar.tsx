@@ -19,6 +19,7 @@ import { OtherProjects } from './OtherProjects';
 import { SidebarHold, useSidebarHold } from './stableOrder';
 import { ThisProject } from './ThisProject';
 import { WindowsTip } from './WindowsTip';
+import { useOpenOnlyMigration } from './openOnlyMigration';
 import { UpdateFooter } from '../shell/UpdateFooter';
 
 function NavItem({ icon, label, keys, current, onClick }: { icon: ReactNode; label: string; keys: string; current: boolean; onClick: () => void }) {
@@ -51,6 +52,7 @@ export function Sidebar() {
   const hold = useSidebarHold(ref);
   const scroller = useRef<HTMLDivElement>(null);
   const scrollFade = useEdgeFadeY(scroller);
+  useOpenOnlyMigration(!focused);
   // Every project's chats (status dots, counts, expansion): one cross-project list, shared with Home.
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
   return (
