@@ -1477,6 +1477,7 @@ export const LIVE_STATUS = {
     compacting: 'Compacting the conversation',
     agents: (n: number): string => (n === 1 ? 'Waiting for 1 agent' : `Waiting for ${n} agents`),
     background: (n: number): string => (n === 1 ? '1 background task is running' : `${n} background tasks are running`),
+    alsoRunning: (n: number): string => (n === 1 ? '1 job in the background' : `${n} jobs in the background`),
     queued: (n: number): string => (n === 1 ? '1 message queued' : `${n} messages queued`),
     lastOutput: (ago: string): string => `last output ${ago} ago`,
     quiet: (ago: string): string => `No output for ${ago}, still working`,

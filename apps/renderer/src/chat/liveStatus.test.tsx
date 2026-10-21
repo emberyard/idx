@@ -36,6 +36,18 @@ describe('ticket 347 liveStatus: what the chat is doing now', () => {
     expect(liveStatusText(s, 'normal', T + 43_000)).toBe('Working · Bash npm test · 42s');
     expect(liveStatusText(s, 'summary', T + 43_000)).toBe('Working · Bash · 42s');
   });
+  it('ticket 394: a command Claude described reads as that sentence, alone; a multi-line script without one reads as its first line', () => {
+    const described = liveStatus(input([prompt, use('b1', 'Bash', { command: 'while pgrep ffmpeg; do sleep 2; done\nls', description: 'Encoding proxies' }, T + 1000)]))!;
+    expect(liveStatusText(described, 'normal', T + 68_000)).toBe('Encoding proxies · 1m 7s');
+    expect(liveStatusText(described, 'summary', T + 68_000)).toBe('Encoding proxies · 1m 7s');
+    const bare = liveStatus(input([prompt, use('b2', 'Bash', { command: '#!/bin/bash\nset -e\ncd /repo\nnpm test' }, T + 1000)]))!;
+    expect(liveStatusText(bare, 'normal', T + 43_000)).toBe('Working · Bash cd /repo … · 42s');
+  });
+  it('ticket 394: the line says how many jobs run in the background behind the step', () => {
+    const job = (id: string): Message => makeMessage({ id: `task:${id}`, sessionId: 's1', role: 'system', parts: [task({ taskId: id, description: id })], ts: T });
+    const s = liveStatus(input([prompt, job('j1'), job('j2'), use('b1', 'Bash', { command: 'sleep 9', description: 'Waiting' }, T + 1000)]))!;
+    expect(liveStatusText(s, 'normal', T + 11_000)).toBe('Waiting · 10s · 2 jobs in the background');
+  });
   it('the newest running tool is the step; a finished one is not', () => {
     const msgs = [prompt, use('b1', 'Bash', { command: 'a' }, T + 1000), result('b1', T + 2000), use('r1', 'Read', { file_path: '/x/y.ts' }, T + 3000)];
     expect(liveStatus(input(msgs))?.step).toMatch(/^Read/);

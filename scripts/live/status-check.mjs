@@ -6,7 +6,7 @@
 // The main thread must never feel stuck, and its status must never lie. The fake CLI runs a slow tool, three parallel sub-agents, a
 // background shell that outlives the turn and a tool that stays silent for 100 s. Every 400 ms the window's status line (the host's own
 // status beside it) is sampled:
-//   1. a slow tool: the line names it ("Working · Bash …") with a clock that moves; the line is there exactly while the host says
+//   1. a slow tool: the line names it in words (the description, "long step · 1s"; ticket 394) with a clock that moves; the line is there exactly while the host says
 //      working (idle: no line; the only tolerated difference is the one sample either side of a change);
 //   2. parallel sub-agents: three chips appear in start order within seconds, each with its own progress line; the line says Waiting for
 //      3 agents, then 2, then 1, and goes when the turn ends;
@@ -78,7 +78,7 @@ try {
   await send(a, '!long slow step');
   const s1 = await watch(a, async (x) => x.status !== 'working' && x.t > 3000, 30000);
   const tool = s1.filter((x) => x.line?.kind === 'tool');
-  check('1 slow tool: the line names the step ("Working · Bash …")', tool.length > 3 && /^Working · Bash/.test(tool[2].line.text), tool[2]?.line);
+  check('1 slow tool: the line names the step in words (ticket 394: Claude\'s description, "long step · 1s")', tool.length > 3 && /^long step · \d+s/.test(tool[2].line.text), tool[2]?.line);
   const clocks = tool.map((x) => /(\d+)s$/.exec(x.line.text)?.[1]).filter(Boolean).map(Number);
   check('1 slow tool: the clock moves (seconds go up while the tool runs)', clocks.length > 3 && clocks.at(-1) > clocks[0], clocks);
   const sent = s1.find((x) => x.line?.kind === 'sent' || x.line?.kind === 'tool');
@@ -131,7 +131,7 @@ try {
   const quiet = s5.at(-1);
   check('5 after ~15 s of silence the line says "last output Ns ago"', !!age && /last output \d+s ago/.test(age.line.all) && age.t > 12000 && age.t < 22000, age?.line);
   check('5 after 90 s: "No output for 1m …, still working", with Stop beside it', quiet.line?.quiet === 'quiet' && /No output for 1m \d+s, still working/.test(quiet.line.all) && quiet.line.stop && quiet.t > 88000 && quiet.t < 100000, quiet.line);
-  check('5 the words a screen reader hears name the step, not the clock', /^Working · Bash/.test(quiet.line?.spoken ?? '') && !/\d+s/.test((quiet.line?.spoken ?? '').split('. ')[0]), quiet.line?.spoken);
+  check('5 the words a screen reader hears name the step, not the clock', /^long step/.test(quiet.line?.spoken ?? '') && !/\d+s/.test((quiet.line?.spoken ?? '').split('. ')[0]), quiet.line?.spoken);
   await M.shot(join(OUT, 'no-output.png'));
   await M.eval(`[...document.querySelectorAll('[data-testid=live-status] button')].find((b) => /Stop/.test(b.innerText))?.click()`);
   await until('stopped', async () => (await hostStatus(z)) !== 'working', 15000);

@@ -2,6 +2,7 @@ import { AGENT_ACTIVITY, LIVE_STATUS, type DetailLevelId } from '#config';
 import type { Activity, Message, SessionStatus } from '../host/rpc';
 import { formatDuration } from '../lib/format';
 import { toolSummary } from './tools';
+import { bashHeadline } from './toolSteps';
 import { chatTasks, type TaskPart, type TimelineItem, type ToolCall } from './timeline';
 
 /**
@@ -34,6 +35,8 @@ export interface LiveStatus {
   label: string;
   /** The named step: "Bash npm test" (tool name and its one-line summary). */
   step?: string | undefined;
+  /** ticket 394: the step is already a sentence (Claude's description of a command): the line says it alone, without the leading "Working". */
+  sentence?: boolean | undefined;
   /** The step's name without its summary (Detail level Summary). */
   stepShort?: string | undefined;
   /** When this step began; the line shows the time since. */
@@ -92,6 +95,9 @@ export function liveStatus(i: LiveStatusInput): LiveStatus | null {
   const queued = i.items.filter((x) => x.kind === 'user' && x.queued === true).length;
   const extra = queued > 0 ? [LIVE_STATUS.copy.queued(queued)] : [];
   const quietMs = i.lastSignalAt !== undefined ? Math.max(0, i.now - i.lastSignalAt) : null;
+  // ticket 394: with the turn waiting on one step, say how many jobs it left running behind it.
+  const behind = i.status === 'working' ? runningTasks(i.messages).filter((t) => t.background && t.taskType !== 'local_agent').length : 0;
+  if (behind > 0) extra.push(LIVE_STATUS.copy.alsoRunning(behind));
   const base = { extra, quietMs, since: null as number | null, stoppable: true };
 
   if ((working || i.status === 'needs_you') && i.connection === 'closed') {
@@ -106,7 +112,10 @@ export function liveStatus(i: LiveStatusInput): LiveStatus | null {
     const calls = runningCalls(i.items);
     if (calls.length > 0) {
       const call = [...calls].sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0)).at(-1)!;
-      const detail = toolSummary(call.name, call.input).trim();
+      // ticket 394: a command Claude described reads as that sentence ("Encoding proxies"), not as the shell line.
+      const description = call.name === 'Bash' && typeof (call.input as { description?: unknown } | null)?.description === 'string' ? ((call.input as { description: string }).description).trim() : '';
+      if (description) return { ...base, kind: 'tool', label: LIVE_STATUS.copy.working, step: description, stepShort: description, sentence: true, since: call.startedAt ?? null };
+      const detail = call.name === 'Bash' ? bashHeadline(call.input) : toolSummary(call.name, call.input).trim();
       return { ...base, kind: 'tool', label: LIVE_STATUS.copy.working, step: detail ? `${call.name} ${detail}` : call.name, stepShort: call.name, since: call.startedAt ?? null };
     }
     const agents = liveAgents(i.items);
@@ -132,8 +141,8 @@ export function liveStatus(i: LiveStatusInput): LiveStatus | null {
 
 /** "Working · Bash npm test · 42 s" as one plain string (the screen-reader text leaves the clock out). */
 export function liveStatusText(s: LiveStatus, level: DetailLevelId, now: number, withClock = true): string {
-  const parts: string[] = [s.label];
   const step = level === 'summary' ? s.stepShort ?? s.step : s.step;
+  const parts: string[] = s.sentence && step ? [] : [s.label];
   if (step) parts.push(step);
   if (withClock && s.since !== null) parts.push(formatDuration(Math.max(0, now - s.since)));
   parts.push(...s.extra);
