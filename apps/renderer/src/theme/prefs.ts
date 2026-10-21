@@ -225,21 +225,9 @@ export function mergePrefs(base: Prefs, patch: Partial<Prefs>, fresh: Prefs): Pr
 export const usePrefs = create<Prefs & { update(p: Partial<Prefs>): void }>((set, get) => ({
   ...load(),
   update(p) {
-<<<<<<< HEAD
     const base = sanitizePrefs(get());
     const next = mergePrefs(base, p, readStored() ?? base);
     try { localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(next)); } catch { /* quota or blocked: keep it in memory */ }
-=======
-    const {
-      defaultMode, defaultProfileId, chatWidth, chatWidthByProject, chatWidthByWindow, detailLevel, sessionHeader, profileByProject, defaultAccountByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
-      lastModel, lastMode, lastGeminiMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceChosen, chatSurfaceByProject, lastSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow, chatColumns, stopWithSingleEsc, terminalScrollback, terminalCopyOnSelect, terminalFontStep, linkMode, fileOpen, linkSites, showProjectTabs,
-    } = { ...get(), ...p };
-    const next: Prefs = {
-      defaultMode, defaultProfileId, chatWidth, chatWidthByProject, chatWidthByWindow, detailLevel, sessionHeader, profileByProject, defaultAccountByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
-      lastModel, lastMode, lastGeminiMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceChosen, chatSurfaceByProject, lastSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow, chatColumns, stopWithSingleEsc, terminalScrollback, terminalCopyOnSelect, terminalFontStep, linkMode, fileOpen, linkSites, showProjectTabs,
-    };
-    localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(next));
->>>>>>> origin/main
     set(next);
   },
 }));
