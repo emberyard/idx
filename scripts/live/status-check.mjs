@@ -10,7 +10,7 @@
 //      working (idle: no line; the only tolerated difference is the one sample either side of a change);
 //   2. parallel sub-agents: three chips appear in start order within seconds, each with its own progress line; the line says Waiting for
 //      3 agents, then 2, then 1, and goes when the turn ends;
-//   3. a background task after the turn: the chat is idle, the line says 1 background task is running, and it goes when the task ends;
+//   3. a background task after the turn: the chat is idle, the Background work list (ticket 393) says 1 job is running, and it goes when the task ends;
 //   4. a message queued during a turn is named on the line;
 //   5. a tool silent for 100 s: after 15 s "last output Ns ago", after 90 s "No output for 1m …, still working" with Stop beside it; Stop
 //      stops the turn and the line goes.
@@ -113,14 +113,16 @@ try {
   check('2 the line is gone when the turn ends, and never showed while idle', (await line()) === null && lies(s2).length === 0, lies(s2).slice(0, 2));
   await M.shot(join(OUT, 'parallel-agents.png'));
 
-  // ---------- 3. a background task after the turn ----------
-  const b = await chat();
-  await openChat(b.id);
-  await send(b, '!bg start');
-  const s3 = await watch(b, async (x) => x.status !== 'working' && x.line === null && x.t > 3000, 30000);
-  const bgSamples = s3.filter((x) => x.line?.kind === 'background');
-  check('3 after the turn the chat is idle and the line says a background task is running', bgSamples.length > 2 && ['idle', 'done'].includes(bgSamples.at(-1).status) && /1 background task is running/.test(bgSamples.at(-1).line.text), bgSamples.at(-1));
-  check('3 the line goes when the background task ends', (await line()) === null);
+  // ---------- 3. a background task after the turn (ticket 393: the Background work list says it, the live line no longer repeats it) ----------
+  const strip = () => M.eval(`(() => { const s = document.querySelector('[data-testid=background-work]'); return s ? { header: s.querySelector('[data-bg-header]')?.innerText.replace(/\\s+/g, ' ') ?? '', text: s.innerText.replace(/\\s+/g, ' ') } : null; })()`);
+  const bgw = await chat();
+  await openChat(bgw.id);
+  await send(bgw, '!bg start');
+  const s3 = await watch(bgw, async (x) => x.status !== 'working' && x.extra === null && x.t > 3000, 30000, strip);
+  const bgSamples = s3.filter((x) => x.extra !== null);
+  check('3 after the turn the chat is idle and the Background work list says 1 job is running', bgSamples.length > 2 && ['idle', 'done'].includes(bgSamples.at(-1).status) && /Background work.*1 job running/.test(bgSamples.at(-1).extra.header) && /npm run dev/.test(bgSamples.at(-1).extra.text), bgSamples.at(-1));
+  check('3 the live line does not repeat it', bgSamples.every((x) => x.line === null || x.line.kind !== 'background'), bgSamples.find((x) => x.line?.kind === 'background'));
+  check('3 the list goes when the background task ends', (await strip()) === null && (await line()) === null);
 
   // ---------- 5. silent for 100 s ----------
   const z = await chat();

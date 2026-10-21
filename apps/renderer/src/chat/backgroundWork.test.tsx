@@ -1,0 +1,60 @@
+import { screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { makeMessage, makeSession } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { BackgroundWork } from './BackgroundWork';
+import { backgroundJobs, jobPercent, jobTitle } from './jobs';
+import type { TaskPart } from './timeline';
+
+const task = (o: Partial<TaskPart> = {}): TaskPart => ({
+  type: 'task', taskId: 'a', toolUseId: 'toolu_A', taskType: 'local_bash', description: 'npm run dev', status: 'running', background: true, startedAt: Date.now() - 65_000, ...o,
+});
+const use = (id: string, description?: string) => makeMessage({ id: `m-${id}`, role: 'assistant' as const, ts: 1, parts: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'nohup rclone copy a b &\necho started', ...(description ? { description } : {}) } }] as never });
+const state = (tasks: TaskPart[], extra = [use('toolu_A', 'Upload the raw files')], status: 'idle' | 'working' = 'idle') => ({
+  activeProjectId: 'p1', sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status }) },
+  messages: { s1: [...extra, ...tasks.map((t, i) => makeMessage({ id: `task:${t.taskId}`, role: 'system' as const, parts: [t], ts: i + 2 }))] },
+});
+
+describe('ticket 393: Background work', () => {
+  it('jobTitle: the description on the starting Bash call, else the first line of the task text', () => {
+    const msgs = state([task()]).messages.s1;
+    expect(jobTitle(task(), msgs)).toBe('Upload the raw files');
+    expect(jobTitle(task({ toolUseId: 'nope', description: 'ffmpeg -i a.mov \\\n  b.mp4' }), msgs)).toBe('ffmpeg -i a.mov \\');
+    expect(jobTitle(task({ toolUseId: undefined, description: '' }), [])).toBe('Background job');
+  });
+  it('jobPercent reads a percentage the job reported, and nothing else', () => {
+    expect(jobPercent('Transferred 1.2 GiB / 8.0 GiB, 15%, 31 MiB/s')).toBe(15);
+    expect(jobPercent('frame=120 fps=30')).toBeNull();
+    expect(jobPercent('150% of nothing')).toBeNull();
+    expect(jobPercent(undefined)).toBeNull();
+  });
+  it('lists running shells and monitors, not sub-agents or finished jobs; a waited-on foreground task is the live line\'s, not background work', () => {
+    const msgs = state([task(), task({ taskId: 'b', taskType: 'monitor', description: 'tail log' }), task({ taskId: 'c', taskType: 'local_agent' }), task({ taskId: 'd', status: 'completed' }), task({ taskId: 'e', background: false })]).messages.s1;
+    expect(backgroundJobs(msgs, true).map((t) => t.taskId).sort()).toEqual(['a', 'b']);
+    expect(backgroundJobs(msgs, false).map((t) => t.taskId).sort()).toEqual(['a', 'b', 'e']);
+  });
+  it('shows name, clock, last reported line with a bar, Stop and output; says plainly when a job reported nothing', async () => {
+    const out = makeMessage({ id: 'r', role: 'user' as const, ts: 1, parts: [{ type: 'tool_result', id: 'toolu_B', output: 'Output is being written to: /tmp/b.output', isError: false }] as never });
+    const s = state([task({ summary: 'Transferred 1.2 GiB / 8 GiB, 15%' }), task({ taskId: 'b', toolUseId: 'toolu_B', description: 'Encode 720p proxies' })]);
+    s.messages.s1.push(out);
+    const { user, client } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s });
+    client.handlers['session.stopTask'] = () => undefined;
+    const strip = screen.getByTestId('background-work');
+    expect(within(strip).getByText('Background work')).toBeInTheDocument();
+    expect(strip.querySelector('[data-bg-header]')).toHaveTextContent('2 jobs running');
+    const up = strip.querySelector('[data-bg-job="a"]') as HTMLElement;
+    expect(up).toHaveTextContent('Upload the raw files');
+    expect(up).toHaveTextContent('1m');
+    expect(within(up).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '15');
+    const enc = strip.querySelector('[data-bg-job="b"]') as HTMLElement;
+    expect(enc.querySelector('[data-bg-line]')).toHaveTextContent('No output reported yet');
+    expect(within(enc).queryByRole('progressbar')).toBeNull(); // never a made-up bar
+    expect(within(enc).getByRole('button', { name: /Open output/ })).toBeInTheDocument();
+    await user.click(within(up).getByRole('button', { name: /Stop Upload the raw files/ }));
+    expect(client.calls.find((c) => c.method === 'session.stopTask')?.params).toMatchObject({ sessionId: 's1', taskId: 'a' });
+  });
+  it('is not there when nothing runs', () => {
+    renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([task({ status: 'completed' })]) });
+    expect(screen.queryByTestId('background-work')).toBeNull();
+  });
+});
