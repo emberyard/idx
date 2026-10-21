@@ -15,6 +15,7 @@ import { toolSummary } from './tools';
 import { plural } from '../lib/format';
 import { loadAnswerDraft, type Picked, saveAnswerDraft } from '../store/answerDrafts';
 import { useStoppedChat } from './stoppedAsk';
+import { focusCardIfIdle, focusIsIdle, guardKeyboard, refocusCard, useArmed } from './cardFocus';
 
 /*
  * Permission requests (parity gap 4, ticket 64). Three cards:
@@ -22,6 +23,9 @@ import { useStoppedChat } from './stoppedAsk';
  * - plan approval for ExitPlanMode (the plan as Markdown and the terminal's three choices, no "Always"),
  * - AskUserQuestion (each question's options as choices, single or multi-select, plus "Other").
  * Keys 1/2/3 come from the shortcut table; Esc closes an open reason box.
+ * ticket 384: a card never takes the keyboard from the composer and never focuses an answer button. Keys 1/2/3 answer only
+ * when nothing else has focus (or focus is inside a card), and neither they nor a Space / Enter press on a button count
+ * in the first APPROVALS.armMs after the card appears.
  */
 
 /** Keys come from the shortcut table (Settings ▸ Shortcuts lists the same ones). */
@@ -39,12 +43,15 @@ function useAnswer(permission: Permission): Answer {
 }
 
 /** Window keys while this card is the active one. The handler sees each key; typing in a field is ignored. */
-function useCardKeys(active: boolean, onKey: (e: KeyboardEvent) => boolean, deps: readonly unknown[]) {
+function useCardKeys(active: boolean, id: string, onKey: (e: KeyboardEvent) => boolean, deps: readonly unknown[]) {
   const ref = useRef(onKey);
   ref.current = onKey;
+  const armed = useArmed(id);
   useEffect(() => {
     if (!active) return;
     const h = (e: KeyboardEvent) => {
+      // ticket 384: not for a key that began before the card appeared, and not while focus sits in some other control.
+      if (!armed() || !focusIsIdle()) return;
       // Typing in a field is not an answer; a focused radio / checkbox (after a click on an option) still takes 1/2/3.
       const choice = e.target instanceof HTMLInputElement && (e.target.type === 'radio' || e.target.type === 'checkbox');
       if (e.metaKey || e.ctrlKey || e.altKey || (isEditableTarget(e.target) && !choice)) return;
@@ -173,11 +180,10 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
   const { stopped, resuming } = useStoppedChat(permission.sessionId);
   const allowAlways = permission.allowAlways !== false && !stopped;
 
-  useEffect(() => {
-    // Focus for the 1/2/3 + Enter keys, but no ring until the user actually moves focus with the keyboard.
-    if (active) allowRef.current?.focus({ focusVisible: false });
-  }, [active, permission.id]);
-  useCardKeys(active, (e) => {
+  const armed = useArmed(permission.id);
+  // ticket 384: the card itself takes focus only when nothing else has it (never the composer, never Allow).
+  useEffect(() => { if (active) focusCardIfIdle(allowRef.current); }, [active, permission.id]);
+  useCardKeys(active, permission.id, (e) => {
     const d = KEY[e.key];
     if (!d || (d === 'always' && !allowAlways) || resuming) return false;
     answer(d);
@@ -199,15 +205,15 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
       {note ? <p className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
       <PermissionBody permission={permission} />
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button ref={allowRef} size="sm" disabled={resuming} onClick={() => answer('allow')}>{stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : 'Allow once'} <Kbd keys={KEYS.allow} tone="on-primary" /></Button>
-        {allowAlways ? <Button size="sm" variant="outline" onClick={() => answer('always')}>Always allow <Kbd keys={KEYS.always} /></Button> : null}
-        <Button size="sm" variant="ghost" disabled={resuming} onClick={() => answer('deny')}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} /></Button>
+        <Button ref={allowRef} size="sm" disabled={resuming} onClick={guardKeyboard(armed, () => answer('allow'))}>{stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : 'Allow once'} <Kbd keys={KEYS.allow} tone="on-primary" /></Button>
+        {allowAlways ? <Button size="sm" variant="outline" onClick={guardKeyboard(armed, () => answer('always'))}>Always allow <Kbd keys={KEYS.always} /></Button> : null}
+        <Button size="sm" variant="ghost" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} /></Button>
         {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
       </div>
       {stopped ? <StoppedNote sessionId={permission.sessionId} /> : <AutoAllowNote at={permission.autoAllowAt} />}
       {reason ? (
         <ReasonBox label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : 'Deny'}
-          onSubmit={(t) => answer('deny', { message: denyMessage(t) })} onClose={() => { setReason(false); allowRef.current?.focus({ focusVisible: false }); }} />
+          onSubmit={(t) => answer('deny', { message: denyMessage(t) })} onClose={() => { setReason(false); refocusCard(allowRef.current); }} />
       ) : null}
     </CardShell>
   );
@@ -235,12 +241,13 @@ function PlanCard({ permission, active, enter }: { permission: Permission; activ
   const claudeDefault = useClaudeDefaults((d) => d.defaults?.permissionMode ?? null);
   const choices = planChoices(autoModeAvailable(permission.suggestions, claudeDefault));
 
-  useEffect(() => { if (active) firstRef.current?.focus({ focusVisible: false }); }, [active, permission.id]);
+  const armed = useArmed(permission.id);
+  useEffect(() => { if (active) focusCardIfIdle(firstRef.current); }, [active, permission.id]);
   const choose = (c: PlanChoice) => {
     if (c.mode === null) { setKeep(true); return; }
     answer('allow', { mode: c.mode as PermissionMode });
   };
-  useCardKeys(active, (e) => {
+  useCardKeys(active, permission.id, (e) => {
     const i = (PERMISSION_ANSWER.planKeys as readonly string[]).indexOf(e.key);
     const c = choices[i];
     if (i < 0 || !c) return false;
@@ -256,7 +263,7 @@ function PlanCard({ permission, active, enter }: { permission: Permission; activ
       <div className="mt-3 flex flex-col items-start gap-1.5">
         {choices.map((c, i) => (
           <Button key={c.id} ref={i === 0 ? firstRef : undefined} size="sm" variant={i === 0 ? 'primary' : i === 1 ? 'outline' : 'ghost'}
-            data-choice={c.id} aria-expanded={c.mode === null ? keep : undefined} onClick={() => choose(c)}>
+            data-choice={c.id} aria-expanded={c.mode === null ? keep : undefined} onClick={guardKeyboard(armed, () => choose(c))}>
             {c.mode === null ? `${c.label} (tell Claude what to change)` : c.label}
             <Kbd keys={PERMISSION_ANSWER.planKeys[i] ?? ''} tone={i === 0 ? 'on-primary' : 'default'} />
           </Button>
@@ -266,7 +273,7 @@ function PlanCard({ permission, active, enter }: { permission: Permission; activ
       {keep ? (
         <ReasonBox label="What should Claude change in the plan?" placeholder="e.g. Use a Makefile target instead of a script" submitLabel="Keep planning" allowEmpty
           onSubmit={(t) => answer('deny', { message: t.trim() ? `${PERMISSION_ANSWER.keepPlanning}\n${PERMISSION_ANSWER.keepPlanningFeedbackPrefix}\n${t.trim()}` : PERMISSION_ANSWER.keepPlanning })}
-          onClose={() => { setKeep(false); firstRef.current?.focus({ focusVisible: false }); }} />
+          onClose={() => { setKeep(false); refocusCard(firstRef.current); }} />
       ) : null}
     </CardShell>
   );
@@ -322,8 +329,9 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
   };
   const submit = () => { if (complete && !resuming) answer('allow', { answers: questionAnswers(qs, picks) }); };
 
-  useEffect(() => { if (active) submitRef.current?.focus({ focusVisible: false }); }, [active, permission.id]);
-  useCardKeys(active, (e) => {
+  const armed = useArmed(permission.id);
+  useEffect(() => { if (active) focusCardIfIdle(submitRef.current); }, [active, permission.id]);
+  useCardKeys(active, permission.id, (e) => {
     const q = qs[current];
     if (!q) return false;
     const n = Number(e.key);
@@ -377,7 +385,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
         })}
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button ref={submitRef} size="sm" disabled={!complete || resuming} onClick={submit}>
+        <Button ref={submitRef} size="sm" disabled={!complete || resuming} onClick={guardKeyboard(armed, submit)}>
           {stopped ? (resuming ? STOPPED_ASK.copy.resuming : qs.length > 1 ? STOPPED_ASK.copy.sendAnswers : STOPPED_ASK.copy.sendAnswer) : qs.length > 1 ? 'Submit answers' : 'Submit answer'}
         </Button>
         {!reason ? <Button size="sm" variant="ghost-muted" onClick={() => setReason(true)}>Deny and tell Claude why…</Button> : null}
