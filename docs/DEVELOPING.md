@@ -147,6 +147,7 @@ data, Keychain or screen). Run `pnpm build` first, then any of them, each as `pn
 | `live:accounts` | Settings ▸ Accounts: sign-in inside the row, folders, Share my setup, existing folder, capabilities |
 | `live:gaps` | Claude gaps: plan usage, MCP elicitation, MCP servers, effort / fast mode, background, agent checklist |
 | `live:colour` | project colour: clear accents in both themes, choose / Automatic in the project menu, same colour on tab, Home and ⌘K, remembered after a relaunch |
+| `live:sentfiles` | sent files under the answer text: readable thumbnails with name and size, file cards, calm missing state, Retry tip below the row |
 | `live:links` | open links either way: Browser panel, other browser, sign-in links, remembered sites |
 | `live:termcopy` | terminal Copy…, Select all, flood, Copy session as Markdown |
 | `live:termfind` | terminal find, scroll to bottom, Clear, file-path links, copy on select, right-click menu, text size |

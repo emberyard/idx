@@ -23,26 +23,27 @@ export function AnswerActions({ sessionId, answer, latest }: { sessionId: string
   };
   return (
     <div className="mt-1 flex min-w-0 items-center gap-2">
+      {/* ticket 381: the buttons' tips open BELOW the row: above it they sat on the answer text being read. */}
       {/* ticket 187: the footer is always visible; only the buttons wait for hover or focus (except on the latest answer). */}
       {answer.usage ? <TurnFooter sessionId={sessionId} usage={answer.usage} sameModel={answer.sameModel === true} omitTime={answer.timeShown === true} className="min-w-0 truncate" /> : null}
       <div role="group" aria-label="Answer actions"
         data-latest={latest || undefined}
         className={cn('flex shrink-0 items-center gap-0.5 transition-quick',
           !latest && 'opacity-0 group-hover/answer:opacity-100 focus-within:opacity-100')}>
-        <Tooltip label={copied ? 'Copied' : 'Copy this answer (Markdown)'}>
+        <Tooltip side="bottom" label={copied ? 'Copied' : 'Copy this answer (Markdown)'}>
           <IconButton label="Copy answer" size="sm" variant="ghost-muted" onClick={copy} onBlur={() => setCopied(false)}>
             {copied ? <Check /> : <Copy />}
           </IconButton>
         </Tooltip>
         {answer.promptId ? (
-          <Tooltip label={working ? 'Wait for the current turn' : 'Retry: send this prompt again for a new answer'}>
+          <Tooltip side="bottom" label={working ? 'Wait for the current turn' : 'Retry: ask again for a new answer'}>
             <IconButton label="Retry" size="sm" variant="ghost-muted" disabled={working}
               onClick={() => { if (answer.promptId) void sa.retryPrompt(sessionId, answer.promptId); }}>
               <RefreshCw />
             </IconButton>
           </Tooltip>
         ) : null}
-        <Tooltip label={canFork ? 'Fork: copy this whole chat into a new one' : 'Nothing to fork yet'} {...(canFork ? { keys: keysFor('session.fork') } : {})}>
+        <Tooltip side="bottom" label={canFork ? 'Fork: copy this whole chat into a new one' : 'Nothing to fork yet'} {...(canFork ? { keys: keysFor('session.fork') } : {})}>
           <IconButton label="Fork chat" size="sm" variant="ghost-muted" disabled={!canFork} onClick={() => void sa.forkSession(sessionId)}>
             <GitFork />
           </IconButton>

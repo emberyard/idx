@@ -20,6 +20,7 @@ import { StoppedRow } from './StoppedRow';
 import { StreamingMarkdown } from './StreamingMarkdown';
 import type { TimelineItem } from './timeline';
 import { useMetered } from './usage';
+import { SentCalls } from './SentFiles';
 import { WorkRow } from './WorkRow';
 import { plural } from '../lib/format';
 
@@ -226,11 +227,13 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
         // reshaped in place (which the browser counted as a layout shift of the whole reply).
         <div key="answer" data-answer className="group/answer relative">
           <Markdown text={item.text} />
+          {item.sent ? <SentCalls calls={item.sent} /> : null}
           <AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} />
         </div>
       ) : (
         <div key="text" data-streaming={item.streaming || undefined} className={cn(item.streaming && 'stream-in')}>
           {item.streaming ? <StreamingMarkdown text={item.text} /> : <Markdown text={item.text} />}
+          {item.sent ? <SentCalls calls={item.sent} /> : null}
           {/* Polish A: the answer's action row is held while it streams, so the reply does not grow (and the rows
               around it do not move) at the moment it finishes and the actions appear. Same height as AnswerActions. */}
           {item.streaming ? <div aria-hidden data-testid="answer-actions-slot" className="mt-1 h-control-sm" /> : null}
@@ -250,7 +253,7 @@ export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
   if (a === b) return true;
   if (a.kind === 'text' && b.kind === 'text') {
     return a.id === b.id && a.text === b.text && a.streaming === b.streaming
-      && a.answer?.markdown === b.answer?.markdown && a.answer?.promptId === b.answer?.promptId && a.answer?.usage === b.answer?.usage && a.answer?.sameModel === b.answer?.sameModel;
+      && a.answer?.markdown === b.answer?.markdown && a.answer?.promptId === b.answer?.promptId && a.answer?.usage === b.answer?.usage && a.answer?.sameModel === b.answer?.sameModel && a.sent === b.sent;
   }
   if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.queued === b.queued && a.text === b.text && a.images.join('\n') === b.images.join('\n') && (a.imageNames ?? []).join('\n') === (b.imageNames ?? []).join('\n');
   if (a.kind === 'notice' && b.kind === 'notice') return a.id === b.id && a.part === b.part && a.group === b.group && a.repeat === b.repeat;

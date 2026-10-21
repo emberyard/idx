@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, INTERRUPT } from '#config';
+import { AGENT_ACTIVITY, CHAT_LINKS, INTERRUPT } from '#config';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
 import { classifyUserText } from '@idx/protocol/cli-markup';
 import type { Usage } from './usage';
@@ -17,6 +17,11 @@ export interface ToolCall {
   /** ticket 357: the output so far of a call that has not finished (a `!` command running); `output` stays null until it ends. */
   partial?: string | undefined;
 }
+/** The SendUserFile calls of a work row that finished (a failed or still running call sent nothing yet). */
+export function sentCalls(entries: readonly WorkEntry[]): ToolCall[] {
+  return entries.flatMap((e) => (e.kind === 'tool' && e.call.name === CHAT_LINKS.sendFileTool && e.call.output !== null && !e.call.isError ? [e.call] : []));
+}
+
 export type WorkEntry = { kind: 'tool'; call: ToolCall } | { kind: 'thinking'; text: string } | { kind: 'note'; text: string };
 export type TaskPart = Extract<Part, { type: 'task' }>;
 export type NoticePart = Extract<Part, { type: 'notice' }>;
@@ -26,8 +31,8 @@ export type TimelineItem =
   | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 199: how it was sent, and who holds it until the agent reads it. */ queuedAs?: 'next' | 'now'; heldBy?: 'cli' | 'host'; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[] }
   /** ticket 63: "Updated from terminal": the turns after it were read back from a terminal session. */
   | { kind: 'synced'; id: string; count: number; note?: string | undefined; fork?: boolean | undefined; branchable?: boolean | undefined }
-  | { kind: 'work'; id: string; durationMs: number | null; startedAt: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true }
-  | { kind: 'text'; id: string; text: string; streaming: boolean; answer?: Answer }
+  | { kind: 'work'; id: string; durationMs: number | null; startedAt: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the turn's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true }
+  | { kind: 'text'; id: string; text: string; streaming: boolean; answer?: Answer; /** ticket 380: the files Claude sent this turn (SendUserFile), shown under this text, the last of the turn. */ sent?: ToolCall[] }
   | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean }
   /** ticket 62: a subagent (Agent tool call) with its live task state and its own nested steps. */
   | { kind: 'agent'; id: string; call: ToolCall; task: TaskPart | null; steps: WorkEntry[]; live: boolean }
@@ -137,6 +142,13 @@ function foldTurn(turn: Turn, live: boolean, side: Side): TimelineItem[] {
   });
   const last = items.at(-1);
   if (live && last?.kind === 'text') last.streaming = true;
+  // ticket 380: files Claude sent come under the text that introduces them (the turn's last text); with no text they stay under the work row.
+  const sent = items.flatMap((i) => (i.kind === 'work' ? sentCalls(i.entries) : []));
+  const lastText = items.findLast((i): i is Extract<TimelineItem, { kind: 'text' }> => i.kind === 'text');
+  if (sent.length > 0 && lastText) {
+    lastText.sent = sent;
+    for (const i of items) if (i.kind === 'work') i.sentBelow = true;
+  }
   const prose = items.filter((i): i is Extract<TimelineItem, { kind: 'text' }> => i.kind === 'text');
   const final = prose.at(-1);
   const usage = parts.find((p) => p.part.type === 'usage')?.part;

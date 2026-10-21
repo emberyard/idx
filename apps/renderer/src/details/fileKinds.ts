@@ -26,3 +26,8 @@ export function fileKindOf(path: string): FileKind {
 export const isTextKind = (k: FileKind): boolean => k !== 'image' && k !== 'svg' && k !== 'pdf' && k !== 'video';
 /** Kinds whose Preview differs from their Source tab. */
 export const hasSourceTab = (k: FileKind): boolean => k === 'markdown' || k === 'html' || k === 'svg' || k === 'csv' || k === 'json' || k === 'notebook';
+
+/** ticket 380: what a kind is called to a person (the file view's facts line, a sent-file card). */
+export const FILE_KIND_LABEL: Readonly<Record<FileKind, string>> = {
+  markdown: 'Markdown', html: 'HTML page', image: 'Image', svg: 'SVG image', pdf: 'PDF', video: 'Video', csv: 'Table', json: 'JSON', notebook: 'Notebook', text: 'Text', code: 'Source file',
+};

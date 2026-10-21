@@ -36,6 +36,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Ages in lists switch from days to months and years after 30 days (a year-old chat no longer reads "366d").',
       'A usage-limit reset more than a week away now names its date, so "Mon" on a Monday is no longer ambiguous.',
       'Project colours are brighter and clearly different from each other in both themes, so a tab icon never looks grey or "special" for no reason. Pick one in the project menu (Project colour, or Automatic); it shows on the tab, Home, the sidebar and \u2318K. Hover the icon: it says "Project colour" so it is never mistaken for a status.',
+      'Files Claude sends you are easier to read and open: a picture is a readable thumbnail (up to 320 px wide, a tall one shows its top) with its name, size and pixel size; any other file is a card with its kind and size; a file that is gone says so calmly. They sit under the answer text that introduces them. Click opens the file in Details, \u2318-click opens your editor, right-click gives Reveal in Finder and Copy path.',
     ],
     fixed: [
       'Dragging a folder from Finder into the window now opens it as a project wherever you drop it: the project tabs, the top bar, Home, the chat or any empty space (it used to work only on the sidebar and the Projects list). The window shows one highlight while you drag, says "Opened <name>", a folder dropped on the message box still attaches and offers "Open as project", a file dropped outside the message box says where to drop it, and a missed drop can no longer replace the app with the dropped file. A folder dropped on the Dock icon or opened with Open With also opens as a project.',
@@ -44,6 +45,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'At most three notifications show at once, newest on top; a repeat of the same message replaces it, and the stack always stops above the message box so Send stays clickable in small windows.',
       'Settings made in one window (Trust level, Bypass confirmations, per-project choices) are no longer overwritten by another open window. Windows now pick up each other\'s changes straight away.',
       'Error notifications stay about 15 seconds, are announced to screen readers, and any notification waits while the pointer or keyboard focus is on it.',
+      'The tip over an answer\u2019s Retry, Copy and Fork buttons no longer covers the answer text: it opens below the row.',
     ],
   },
   {
