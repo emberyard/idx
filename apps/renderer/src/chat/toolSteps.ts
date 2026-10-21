@@ -189,6 +189,42 @@ export function bashHeadline(input: unknown): string {
   return `${first}${more ? QUIET_WORK.moreLinesMark : ''}`;
 }
 
+/**
+ * ticket 392: a Bash step's title. The plain-language description Claude wrote when there is one (a person reads "Encode 720p proxies",
+ * not a shell script), else the script's first meaningful line. `command` says the header is NOT the whole command, so the detail
+ * keeps a Command section; a one-line command with no description is its own header and is never printed a second time.
+ */
+export function bashTitle(input: unknown): { title: string; described: boolean; showCommand: boolean } {
+  const description = (str(input, 'description') ?? '').trim();
+  const command = (str(input, 'command') ?? '').trim();
+  if (description) return { title: description, described: true, showCommand: command !== '' };
+  const head = bashHeadline(input);
+  return { title: head, described: false, showCommand: command.includes('\n') || head !== command };
+}
+
+/** ticket 392: started with run_in_background (the result is "started", not a finished run). */
+export const isBackgroundBash = (input: unknown): boolean => obj(input).run_in_background === true;
+
+const clipReason = (s: string): string => (s.length > QUIET_WORK.reasonMaxChars ? `${s.slice(0, QUIET_WORK.reasonMaxChars - 1)}…` : s);
+
+/**
+ * ticket 392: why a failed step failed, in one line. The last line that names an error (error, failed, invalid, not found, denied, no such,
+ * cannot, fatal, traceback…) of the output, else its last non-empty line. Null when there is no output to read.
+ */
+export function failureReason(output: string | null): string | null {
+  const lines = bashOutput(output).split('\n').map((l) => l.trim()).filter((l) => l !== '');
+  if (lines.length === 0) return null;
+  const named = [...lines].reverse().find((l) => /\b(error|failed|failure|invalid|not found|denied|no such|cannot|can't|fatal|traceback|exception|refused|timed out|unable)\b/i.test(l));
+  return clipReason(named ?? lines.at(-1)!);
+}
+
+/** ticket 392: a call that never ran: the tool's own sentence, minus the "<Tool> failed due to the following issue:" lead-in, in one line. */
+export function retryReason(wrapped: string | null): string {
+  const text = toolUseError(wrapped) ?? '';
+  const stripped = text.replace(/^[A-Za-z]*(?:Validation)?Error:\s*/, '').replace(/^[\w ]+ failed due to the following issues?:\s*/i, '');
+  return clipReason(firstLine(stripped).replace(/[.]$/, ''));
+}
+
 /** ticket 222: the text inside the CLI's `<tool_use_error>…</tool_use_error>` wrapper (a call that never ran), else null. */
 export function toolUseError(output: string | null): string | null {
   if (output === null) return null;

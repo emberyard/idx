@@ -3197,6 +3197,16 @@ export const QUIET_WORK = {
   /** The CLI wraps a failed tool call's text in this tag; the call is retried by Claude, so it is not an error of the chat. */
   toolErrorTag: 'tool_use_error',
   toolFailed: 'Tool call failed, retried',
+  /** IDX-392: a call that never ran, in words: what the tool said (cut to `reasonMaxChars`) and that Claude tried again. */
+  toolRetried: (reason: string) => (reason ? `Didn't run: ${reason}. Claude retried.` : 'Didn\'t run. Claude retried.'),
+  /** IDX-392: a failed step's one-line reason under its header is cut to this many characters. */
+  reasonMaxChars: 140,
+  /** IDX-392: the Bash command sits behind this label (with Copy) when the header already says what the step does. */
+  commandLabel: 'Command',
+  copyCommand: 'Copy command',
+  copiedCommand: 'Copied',
+  /** IDX-392: a Bash call started with run_in_background: its result is only "started", not an exit code. */
+  startedInBackground: 'started in background',
   toolFailedDetailLabel: 'What the tool said',
   /** A hook that reported a problem: calm wording, and where the hook lives (it is the user's own, not the app's). */
   hookProblem: 'reported a problem',

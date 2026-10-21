@@ -6,7 +6,7 @@ import { renderWithIdx } from '../test/render';
 import { UsageWarning } from '../accounts/UsageWarning';
 import type { Part } from '../host/rpc';
 import { NoticeRow } from './AgentActivity';
-import { bashHeadline, toolUseError } from './toolSteps';
+import { bashHeadline, bashTitle, failureReason, retryReason, toolUseError } from './toolSteps';
 import { buildTimeline, type ToolCall } from './timeline';
 import { ProjectRootContext, ToolStep } from './ToolStep';
 
@@ -37,10 +37,14 @@ describe('ticket 222: quiet work blocks', () => {
     expect(bashHeadline({ command: 'pnpm test' })).toBe('pnpm test');
     const user = userEvent.setup();
     const { container } = step({ input: { command: script, description: 'Run the build' }, output: 'done' });
-    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent(/^cd \/repo …$/);
+    // IDX-392: the description is the title; without one the first meaningful line is.
+    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent(/^Run the build$/);
+    expect(bashTitle({ command: script })).toMatchObject({ title: 'cd /repo …', described: false, showCommand: true });
+    expect(bashTitle({ command: 'pnpm test' })).toMatchObject({ title: 'pnpm test', described: false, showCommand: false });
     expect(container.textContent).not.toContain('echo step 19');
     await user.click(screen.getByRole('button', { name: /Bash/ }));
-    expect(screen.getByText('Run the build')).toBeInTheDocument();
+    expect(screen.getAllByText('Run the build')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Command' }));
     expect(screen.queryByText(/echo step 19/)).toBeNull(); // clamped
     await user.click(screen.getByRole('button', { name: /^Show \d+ more lines/ }));
     expect(screen.getByText(/echo step 19/)).toBeInTheDocument();
@@ -53,10 +57,10 @@ describe('ticket 222: quiet work blocks', () => {
     const user = userEvent.setup();
     const { container } = step({ name: 'bash', input: { command: 'ls' }, output: raw, isError: true });
     expect(container.querySelector('[data-tool-step]')).toHaveAttribute('data-status', 'retried');
-    expect(container.textContent).toContain('Tool call failed, retried');
+    expect(container.textContent).toContain("Didn't run: No such tool available: bash. Claude retried."); // IDX-392: what and why
     expect(container.textContent).not.toContain('tool_use_error');
     expect(container.querySelector('[data-failed]')).toBeNull();
-    expect(screen.queryByText(/No such tool/)).toBeNull(); // closed by default
+    expect(screen.queryByText('Error: No such tool available: bash')).toBeNull(); // the raw text is closed by default (the header has the short reason)
     await user.click(screen.getByRole('button', { name: /bash/ }));
     expect(screen.getByText('Error: No such tool available: bash')).toBeInTheDocument();
     expect(container.textContent).not.toContain('<tool_use_error>');
@@ -103,5 +107,28 @@ describe('ticket 222: a markdown table is a real, aligned table that scrolls sid
     expect(region.querySelector('table')).not.toBeNull();
     // Not left as tab/pipe separated text.
     expect(container.textContent).not.toContain('| Name |');
+  });
+});
+
+describe('IDX-392: step headers say what happened', () => {
+  it('failureReason: the last line that names an error, else the last line; null without output', () => {
+    expect(failureReason('Exit code 1\ncodec ok\nffprobe: clip_8.mov: Invalid data found when processing input\ncodec ok')).toBe('ffprobe: clip_8.mov: Invalid data found when processing input');
+    expect(failureReason('Exit code 2\nsomething odd\nlast words')).toBe('last words');
+    expect(failureReason(null)).toBeNull();
+    expect(failureReason('Exit code 1')).toBeNull();
+    expect(failureReason(`Exit code 1\nerror: ${'x'.repeat(300)}`)!.length).toBeLessThanOrEqual(140);
+  });
+  it('retryReason: the tool\'s sentence in one line, without the lead-in', () => {
+    expect(retryReason('<tool_use_error>InputValidationError: Read failed due to the following issue:\nAn unexpected parameter `bogus` was provided</tool_use_error>')).toBe('An unexpected parameter `bogus` was provided');
+    expect(retryReason('<tool_use_error>Error: No such tool available: bash</tool_use_error>')).toBe('No such tool available: bash');
+  });
+  it('a Bash call started in the background says so instead of "exit 0"', () => {
+    const { container } = step({ input: { command: 'npm run dev', description: 'Dev server', run_in_background: true }, output: 'Command running in background with ID: x' });
+    expect(container.querySelector('[data-background-start]')).toHaveTextContent('started in background');
+    expect(container.querySelector('[data-exit]')).toBeNull();
+  });
+  it('a failed Bash step shows its one-line reason under the header', () => {
+    const { container } = step({ input: { command: 'ls nope', description: 'List' }, output: 'Exit code 2\nls: nope: No such file or directory', isError: true });
+    expect(container.querySelector('[data-failure-reason]')).toHaveTextContent('ls: nope: No such file or directory');
   });
 });

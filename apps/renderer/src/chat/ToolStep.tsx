@@ -1,5 +1,5 @@
 import { DETAILS, FOLDS, HOOK_BLOCK, PERMISSION_ANSWER, QUIET_WORK, RENDERER } from '#config';
-import { Code, PanelRight } from 'lucide-react';
+import { Check, Code, Copy, PanelRight } from 'lucide-react';
 import { createContext, useContext, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useEditor } from '../lib/editor';
@@ -14,7 +14,7 @@ import { fileUrl } from '../lib/fileUrl';
 import type { ToolCall } from './timeline';
 import { toolIcon } from './tools';
 import {
-  bashExit, bashHeadline, bashOutput, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, mcpName, previewText, readRange, SEARCH_TOOLS,
+  bashExit, bashOutput, bashTitle, failureReason, isBackgroundBash, retryReason, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, mcpName, previewText, readRange, SEARCH_TOOLS,
   collapseRepeats, searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle, toolUseError,
 } from './toolSteps';
 import { plural } from '../lib/format';
@@ -153,6 +153,8 @@ export function editLines(name: string, input: unknown): DiffLine[] | null {
 function StepFact({ call }: { call: ToolCall }) {
   const { name, input, output, isError } = call;
   if (name === 'Bash') {
+    // ticket 392: a background call's result is "started", not a finished run: no exit code, no 0.0s.
+    if (isBackgroundBash(input) && output !== null && !isError) return <span data-background-start className="shrink-0 text-xs text-muted-foreground">{QUIET_WORK.startedInBackground}</span>;
     const code = bashExit(output, isError);
     if (code === null) return null;
     return <span data-exit={code} className={cn('shrink-0 text-xs tabular-nums', code === 0 ? 'text-muted-foreground' : 'text-error-foreground')}>exit {code}</span>;
@@ -193,6 +195,26 @@ export function deniedReason(output: string): string | null {
   return at < 0 ? null : t.slice(at + PERMISSION_ANSWER.denyReasonPrefix.length).trim();
 }
 
+/** ticket 392: a Bash command behind a "Command" fold with Copy; closed until asked for. */
+export function CommandSection({ command }: { command: string }) {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copy = () => { void navigator.clipboard.writeText(command).then(() => setCopied(true), () => setCopied(false)); };
+  return (
+    <div data-command-section className="min-w-0">
+      <div className="flex items-center gap-1">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cn(FOLD_HEADER, 'w-auto gap-1.5 py-0.5 text-muted-foreground hover:text-foreground')}>
+          <FoldChevron open={open} /><span>{QUIET_WORK.commandLabel}</span>
+        </button>
+        <Button size="xs" variant="ghost-muted" aria-label={QUIET_WORK.copyCommand} onClick={copy} onBlur={() => setCopied(false)}>
+          {copied ? <Check /> : <Copy />}{copied ? QUIET_WORK.copiedCommand : null}
+        </Button>
+      </div>
+      {open ? <OutputBlock text={`$ ${command}`} lines={QUIET_WORK.commandPreviewLines} /> : null}
+    </div>
+  );
+}
+
 /** What opens under a step. */
 export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatus }) {
   const { name, input, output, isError } = call;
@@ -218,12 +240,12 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
     ? <p data-denied className="text-xs text-error-foreground">{denied ? `You denied this: ${denied}` : 'You denied this.'}</p>
     : shownOutput !== null && shownOutput.trim() !== '' ? <OutputBlock text={shownOutput} error={err} label={err ? 'Error' : 'Result'} chipFor={call} /> : null;
   if (name === 'Bash') {
-    const description = str(input, 'description');
     const out = bashOutput(output);
+    const title = bashTitle(input);
     return (
       <div className="flex flex-col gap-2">
-        {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
-        <OutputBlock text={`$ ${str(input, 'command') ?? ''}`} lines={QUIET_WORK.commandPreviewLines} />
+        {/* ticket 392: the title is in the header; the command is behind "Command" (never printed twice) and a one-line command that IS the header is not repeated. */}
+        {title.showCommand ? <CommandSection command={str(input, 'command') ?? ''} /> : null}
         {out.trim() !== '' ? <OutputBlock text={out} error={err} label={err ? 'Output · failed' : 'Output'} chipFor={call} /> : output !== null ? <p className="text-xs text-muted-foreground">No output</p> : null}
       </div>
     );
@@ -325,6 +347,10 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const elapsed = stepElapsed(call, status, now);
   const mcp = mcpName(call.name);
   const detailsItem = useMemo(() => refOfCall(call), [call.name, call.input, call.output, call.isError]); // eslint-disable-line react-hooks/exhaustive-deps
+  const bash = call.name === 'Bash' ? bashTitle(call.input) : null;
+  // ticket 392: what was retried and why, in the header (the tool's own words, one line); the full text stays in the detail.
+  const retriedText = unrun ? [call.name === 'Bash' ? bash?.title : toolSummary(call.name, call.input, rel), QUIET_WORK.toolRetried(retryReason(call.output))].filter(Boolean).join(' · ') : '';
+  const reason = status === 'error' && !unrun && !blocked && call.name === 'Bash' ? failureReason(call.output) : null;
   const filePath = FILE_TOOLS.includes(call.name) ? str(call.input, 'file_path') ?? str(call.input, 'notebook_path') : null;
   return (
     <div data-tool-step={call.name} data-status={unrun ? 'retried' : blocked ? 'blocked' : status} className="min-w-0">
@@ -335,8 +361,8 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
           <Icon aria-hidden className={cn('size-icon shrink-0', status === 'error' && !unrun && !blocked ? 'text-error-foreground' : 'text-muted-foreground')} />
           <span className="shrink-0 font-medium">{toolTitle(call.name, call.input)}</span>
           {mcp ? <span className="shrink-0 rounded-sm bg-muted px-1 text-xs text-muted-foreground">MCP</span> : null}
-          <span data-tool-summary className={cn('min-w-0 truncate text-muted-foreground', !unrun && (call.name === 'Bash' || filePath) && 'font-mono text-code-inline')}>
-            {unrun ? QUIET_WORK.toolFailed : call.name === 'Bash' ? bashHeadline(call.input) : toolSummary(call.name, call.input, rel)}
+          <span data-tool-summary className={cn('min-w-0 truncate text-muted-foreground', !unrun && ((call.name === 'Bash' && !bash?.described) || filePath) && 'font-mono text-code-inline')}>
+            {unrun ? retriedText : bash ? bash.title : toolSummary(call.name, call.input, rel)}
           </span>
           <span className="flex-1" />
           <StepFact call={call} />
@@ -350,6 +376,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
         {filePath ? <OpenFile path={filePath} /> : null}
         {detailsItem ? <OpenChip item={detailsItem} /> : null}
       </div>
+      {reason ? <p data-failure-reason className="mb-1 ml-6 truncate text-xs text-error-foreground" title={reason}>{reason}</p> : null}
       <ToolImages call={call} />
       {open ? <div {...fold.panelProps} className="mb-2 ml-6 mt-0.5 min-w-0"><ToolDetail call={call} status={status} /></div> : null}
     </div>
