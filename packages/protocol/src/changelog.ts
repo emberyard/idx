@@ -24,7 +24,6 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
-    // NEXT (not yet released). Date: the day this version ships; the release step sets it.
     version: '0.1.34', date: '2026-10-21',
     headlines: ['Approvals and Quit are safer: a new approval can no longer be answered by a key you typed before it appeared, and Quit warns about chats waiting on you.', 'The sidebar is easier to scan: projects, chats and states each look different, and projects keep the order you drag them into, in the sidebar and the tabs alike.'],
     improved: [
