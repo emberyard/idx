@@ -563,10 +563,13 @@ try {
     check('columns: a pending approval in an unfocused column shows as a badge on its header', cards[1].pending && cards[2].pending && !cards[0].pending && cards[1].cards >= 1, cards);
     await act('focusColumn', 1); await sleep(500);
     const focusedCard = await M.eval(`(() => { const c = document.activeElement?.closest('[data-chat-column]'); return c ? +c.dataset.chatColumn : null })()`);
-    check('columns: the focused column pending card takes keyboard focus, the other column card does not', focusedCard === 1, focusedCard);
+    // IDX-384 (was: the card takes keyboard focus and 1 answers it): a card never steals focus, so focus stays where the user was
+    // (a composer or nothing), never inside any approval card, and a key typed in the composer answers nothing.
+    const inCard = await M.eval(`!!document.activeElement?.closest('section[role=group]')`);
+    check('columns: a pending approval card never takes keyboard focus (IDX-384), in the focused column or the other', inCard === false && focusedCard !== null, { inCard, focusedCard });
     await key('1'); await sleep(500);
     const ans1 = await M.eval('JSON.stringify(window.__ans)').then(JSON.parse);
-    check('columns: pressing 1 (Allow once) answers only the focused column approval, with its own chat id', ans1.length === 1 && ans1[0][0] === cA && ans1[0][1] === 'perm-a', ans1);
+    check('columns: pressing 1 with focus outside a card answers no approval (IDX-384; clicks are checked below)', ans1.length === 0, ans1);
     await M.eval(`window.__ans.length = 0`);
     await M.eval(`(() => { const b = document.querySelector('[data-chat-column="2"] section[role=group] button'); b?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b?.click(); })()`); await sleep(500);
     const ans2 = await M.eval('JSON.stringify(window.__ans)').then(JSON.parse);
@@ -619,8 +622,11 @@ try {
     check('rail: with no room for it the same list is the Needs you sheet in the focused column header', sheet.sheet && !sheet.rail && sheet.cols === 2, sheet);
     const msheet = await menuOf('[data-testid=needs-you-sheet]');
     check('rail: the Needs you sheet anchors to its button', msheet && msheet.inside && msheet.near && msheet.overlapX, msheet);
-    const prevNarrow = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-preview]').length`);
-    check('sidebar: a window under the wide threshold keeps one-line rows', prevNarrow === 0, prevNarrow);
+    // IDX-382 (was: no [data-preview] at all): the model / agent facts (data-detail before) and the wide-only "what it is doing" line now share
+    // ONE meta line, `[data-preview]`. Under the wide threshold only the facts may be there (here the Gemini chats say "Gemini"); a
+    // preview of what the chat is doing (wide only, ticket 217) must not.
+    const prevNarrow = await M.eval(`[...document.querySelectorAll('nav[aria-label=Sidebar] [data-preview]')].filter((e) => e.innerText.trim() !== 'Gemini').map((e) => e.innerText)`);
+    check('sidebar: a window under the wide threshold keeps one-line rows (the meta line carries only model / agent facts)', prevNarrow.length === 0, prevNarrow);
     await M.eval(`window.__idxTest.setState((s) => ({ permissions: { ...s.permissions, ${JSON.stringify(cA)}: [], ${JSON.stringify(cB)}: [] } }))`);
     await setW(1920, 1080);
     // Divider drag: share width between columns 1 and 2, never under the minimum; double click resets.
