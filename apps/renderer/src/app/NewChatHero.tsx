@@ -1,4 +1,4 @@
-import { PRODUCT_NAME } from '#config';
+import { PRODUCT_NAME, START_OVER } from '#config';
 import type { Project } from '../host/rpc';
 import { isQuickChat, isSandbox, projectLabel } from '../store/selectors';
 import { useChatSessionId } from '../store/chatScope';
@@ -16,11 +16,13 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
   const chatId = useChatSessionId();
   const blankClaude = useIdx((s) => (chatId && s.sessions[chatId]?.kind === 'claude' ? chatId : null));
   // ticket 166: a draft with a Claude account can run as the real CLI too (a Gemini draft has no terminal chat).
+  const existing = useIdx((s) => chatId !== null && s.sessions[chatId] !== undefined);
   const draftClaude = useIdx((s) => chatId === null && s.activeProjectId !== null && s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'claude');
   return (
     <div className="mx-auto flex w-full max-w-chat flex-col items-center gap-1 px-gutter pb-5 text-center">
-      <h1 className="max-w-full text-xl font-semibold text-foreground [overflow-wrap:anywhere]">{quick || !project ? 'Start a chat' : `Start a chat in ${projectLabel(project)}`}</h1>
-      {quick ? <p className="text-sm text-muted-foreground">A quick chat, no folder needed. Keep it as a project any time.</p>
+      {/* ticket 375: a chat that exists but has nothing in it is not a draft: say so instead of offering to "start" it. */}
+      <h1 className="max-w-full text-xl font-semibold text-foreground [overflow-wrap:anywhere]">{existing ? START_OVER.copy.emptyChatTitle : quick || !project ? 'Start a chat' : `Start a chat in ${projectLabel(project)}`}</h1>
+      {existing ? <p className="text-sm text-muted-foreground">{START_OVER.copy.emptyChatHint}</p> : quick ? <p className="text-sm text-muted-foreground">A quick chat, no folder needed. Keep it as a project any time.</p>
         : isSandbox(project) ? <p className="text-sm text-muted-foreground">A sandbox: {PRODUCT_NAME} keeps its folder. Keep it as a project to move it somewhere of yours.</p> : null}
       {draftClaude ? (
         <Button size="sm" variant="ghost-muted" onClick={() => void actions.newClaudeTerminal()}>Start in the Claude terminal instead</Button>

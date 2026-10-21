@@ -42,6 +42,7 @@
     "live:fileopen": "node --no-warnings scripts/live/fileopen-check.mjs",
     "live:limits": "node --no-warnings scripts/live/limits-check.mjs",
     "live:stopped": "node --no-warnings scripts/live/stopped-check.mjs",
+    "live:startover": "node --no-warnings scripts/live/start-over-check.mjs",
     "live:gaps": "node --no-warnings scripts/live/gaps-check.mjs",
     "live:titles": "node scripts/live/chat-titles-test.mjs",
     "live:permissions": "node scripts/live/permissions-test.mjs",

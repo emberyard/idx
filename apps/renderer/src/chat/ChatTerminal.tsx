@@ -1,5 +1,5 @@
 import { RENDERER } from '#config';
-import { useIdx } from '../store/context';
+import { useActions, useIdx } from '../store/context';
 import { EMPTY_TERMINALS, type IdxState, type TerminalTab } from '../store/store';
 import { TerminalView } from '../terminal';
 import { usePrefs } from '../theme/prefs';
@@ -18,10 +18,13 @@ export function useChatTerminalTab(projectId: string | null, sessionId: string |
 export function ChatTerminal({ projectId, tab }: { projectId: string; tab: TerminalTab }) {
   const cwd = useIdx((s) => s.projects[projectId]?.path ?? '');
   const autoResume = usePrefs((p) => p.autoResumeClaude);
+  const actions = useActions();
+  const sessionId = tab.launch?.type === 'claude-handoff' ? tab.launch.sessionId : undefined;
   const open = { projectId, cwd, ...RENDERER.terminalInitial, ...(tab.launch ? { launch: tab.launch } : {}), ...(tab.restored ? { restore: true } : {}) };
   return (
     <div data-testid="chat-terminal" data-terminal-id={tab.id} className="relative flex min-h-0 flex-1 flex-col bg-well p-3">
-      <TerminalView key={tab.id} terminalId={tab.id} open={open} visible autoResume={autoResume} />
+      <TerminalView key={tab.id} terminalId={tab.id} open={open} visible autoResume={autoResume}
+        {...(sessionId ? { recovery: { startOver: () => actions.startChatOver(sessionId) } } : {})} />
     </div>
   );
 }

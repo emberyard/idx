@@ -303,6 +303,19 @@ describe('TerminalService persistence (IDX-69)', () => {
     expect(last().written).toHaveLength(1)
   })
 
+  it('ticket 375: a LIVE chat tab can be launched again (Start this chat over), planned afresh each time', async () => {
+    const ids = ['prov-old', 'prov-new']
+    const pause = vi.fn(async () => ({ providerSessionId: ids.shift()!, cwd: '/proj', fresh: true }))
+    const svc = make({ pauseChatForHandoff: pause })
+    await svc.open({ ...params, launch: handoff }, { persist: true })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(last().written).toHaveLength(1)
+    expect(last().written[0]).toContain('--session-id prov-old')
+    await svc.rerun('t1', true)
+    expect(last().written).toHaveLength(2)
+    expect(last().written[1]).toContain('--session-id prov-new')
+  })
+
   it('closing a tab whose shell already exited still deletes its record', async () => {
     const store = newStore()
     const svc = make({ store })

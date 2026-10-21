@@ -63,3 +63,33 @@ describe('TerminalView restored tab (ticket 69)', () => {
     expect(rerunLabel({ savedAt: 1, launch: { type: 'claude' } })).toBe('Run again')
   })
 })
+
+describe('TerminalView start-over note (ticket 375)', () => {
+  const refusal = (tail: string) => {
+    let exit: (t: string) => void = () => {}
+    const rerun = vi.fn().mockResolvedValue(undefined)
+    const reg = { attach: vi.fn().mockResolvedValue({ terminalId: 't1', lease: 1 }), detach: vi.fn(), fitAndSync: vi.fn(), onViewport: () => () => {}, rerun,
+      onOutput: (_id: string, cb: (t: string) => void) => { exit = cb; return () => {} } } as unknown as TerminalRegistry
+    return { reg, rerun, fire: () => exit(tail) }
+  }
+  it('says so once when the CLI refuses the chat, and Start this chat over restarts the terminal', async () => {
+    const { reg, rerun, fire } = refusal('claude --session-id x\r\nError: Session ID 0473749d-1bea-40bc-9b7d-d879e7a540a3 is already in use.\r\n')
+    const startOver = vi.fn().mockResolvedValue(undefined)
+    render(<TerminalRegistryProvider registry={reg}><TerminalView terminalId="t1" open={open} visible recovery={{ startOver }} /></TerminalRegistryProvider>)
+    await screen.findByTestId('terminal-view')
+    expect(screen.queryByTestId('terminal-start-over')).toBeNull()
+    await act(async () => { fire() })
+    expect(screen.getByTestId('terminal-start-over').textContent).toMatch(/saved session is empty/)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Start this chat over' })) })
+    expect(startOver).toHaveBeenCalledTimes(1)
+    expect(rerun).toHaveBeenCalledWith('t1', true)
+    expect(screen.queryByTestId('terminal-start-over')).toBeNull()
+  })
+  it('stays silent for any other exit, and without a recovery (a plain terminal)', async () => {
+    const a = refusal('Error: Session ID 0473749d-1bea-40bc-9b7d-d879e7a540a3 is already in use.')
+    render(<TerminalRegistryProvider registry={a.reg}><TerminalView terminalId="t1" open={open} visible /></TerminalRegistryProvider>)
+    await screen.findByTestId('terminal-view')
+    await act(async () => { a.fire() })
+    expect(screen.queryByTestId('terminal-start-over')).toBeNull()
+  })
+})

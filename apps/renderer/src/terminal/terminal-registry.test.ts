@@ -116,6 +116,22 @@ describe('TerminalRegistry', () => {
     transport.emit('t1', { type: 'data', offset: 5, data: 'f' })
     expect(terms[0]?.written).toEqual(['abc', 'de', 'f'])
   })
+  it('ticket 375: onOutput hands over the end of the output (also what arrived before it subscribed); rerun starts it empty', async () => {
+    await reg.attach(box(), params)
+    transport.emit('t1', { type: 'data', offset: 0, data: 'Error: Session ID x is already in use.\r\n' })
+    const seen: string[] = []
+    const off = reg.onOutput('t1', (t) => seen.push(t))
+    expect(seen).toEqual(['Error: Session ID x is already in use.\r\n'])
+    transport.emit('t1', { type: 'data', offset: 40, data: '$ ' })
+    expect(seen.at(-1)).toBe('Error: Session ID x is already in use.\r\n$ ')
+    off()
+    transport.emit('t1', { type: 'data', offset: 42, data: 'more' })
+    expect(seen).toHaveLength(2)
+    await reg.rerun('t1')
+    const after: string[] = []
+    reg.onOutput('t1', (t) => after.push(t))
+    expect(after).toEqual([])
+  })
   it('forwards keystrokes', async () => {
     await reg.attach(box(), params)
     terms[0]?.type('ls\r')

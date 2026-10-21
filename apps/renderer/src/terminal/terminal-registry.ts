@@ -3,6 +3,7 @@ import type { TerminalOpenParamsInput, TerminalOpenResult } from '@idx/protocol/
 /** ticket 69: a tab restored after a relaunch (old output shown dimmed above a fresh shell) and what it ran before. */
 export type RestoredInfo = NonNullable<TerminalOpenResult['restored']>
 import { bufferText, readLines, selectionText, type BufferLike, type CopiedText, type CopyScope, type ReadOptions } from './copy-text.js'
+import { START_OVER } from '@idx/protocol/config'
 import type { TerminalStreamEvent, TerminalTransport } from './transport.js'
 import type { TerminalCtx } from './file-links.js'
 import type { TerminalAppearance } from './xterm-appearance.js'
@@ -144,6 +145,10 @@ interface Entry {
   search: SearchLike | undefined
   findOpts: { caseSensitive: boolean | undefined; regex: boolean | undefined } | undefined
   findListeners: Set<(r: FindResults | null) => void>
+  /** ticket 375: told, with the end of the output as text, whenever output arrives. */
+  outputListeners: Set<(tail: string) => void>
+  /** The last `START_OVER.tailChars` characters of output (a listener that subscribes late, for example after attach, still sees them). */
+  tail: string
   viewListeners: Set<(v: ViewportState) => void>
   view: ViewportState
   cleanup: Array<() => void>
@@ -244,10 +249,10 @@ export class TerminalRegistry {
   }
 
   /** ticket 69: Run again / Resume for a restored tab. The host plans the launch (a handoff pauses its chat first). */
-  async rerun(id: string): Promise<void> {
+  async rerun(id: string, again = false): Promise<void> {
     const e = this.#entries.get(id)
-    if (e) e.restored = undefined
-    await this.#deps.transport.rerun(id)
+    if (e) { e.restored = undefined; e.tail = '' }
+    await this.#deps.transport.rerun(id, again)
   }
 
   detach(id: string, lease: number): void {
@@ -380,6 +385,23 @@ export class TerminalRegistry {
     return () => { e.findListeners.delete(cb) }
   }
 
+  /**
+   * ticket 375: the end of this terminal's output (raw, last `START_OVER.tailChars` characters), now and after every write.
+   * Output-based on purpose: the CLI's refusal arrives as text in a shell that keeps running. Returns the unsubscribe.
+   */
+  onOutput(id: string, cb: (tail: string) => void): () => void {
+    const e = this.#entries.get(id)
+    if (!e) return () => {}
+    e.outputListeners.add(cb)
+    if (e.tail !== '') cb(e.tail)
+    return () => { e.outputListeners.delete(cb) }
+  }
+
+  #remember(e: Entry, data: string): void {
+    e.tail = (e.tail + data).slice(-START_OVER.tailChars)
+    for (const cb of e.outputListeners) cb(e.tail)
+  }
+
   #emitFind(id: string, r: FindResults | null): void {
     for (const cb of this.#entries.get(id)?.findListeners ?? []) cb(r)
   }
@@ -411,7 +433,7 @@ export class TerminalRegistry {
     const root = document.createElement('div')
     root.style.width = '100%'
     root.style.height = '100%'
-    const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, replayEnd: 0, queued: [], hostSize: null, restored: undefined, search, findOpts: undefined, findListeners: new Set(), viewListeners: new Set(), view: { atBottom: true, newOutput: false }, cleanup: [] }
+    const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, replayEnd: 0, queued: [], hostSize: null, restored: undefined, search, findOpts: undefined, findListeners: new Set(), outputListeners: new Set(), tail: '', viewListeners: new Set(), view: { atBottom: true, newOutput: false }, cleanup: [] }
     if (search) {
       const sub = search.onDidChangeResults((r) => this.#emitFind(id, { index: r.resultIndex, count: r.resultCount }))
       e.cleanup.push(() => sub.dispose())
@@ -489,7 +511,7 @@ export class TerminalRegistry {
     })
     e.cleanup.push(off)
     const res = await this.#deps.transport.open({ ...p, cols: e.term.cols, rows: e.term.rows, ...(e.term.options.scrollback !== undefined ? { scrollbackLines: e.term.options.scrollback } : {}) })
-    if (res.replay) e.term.write(res.replay)
+    if (res.replay) { e.term.write(res.replay); e.tail = res.replay.slice(-START_OVER.tailChars) }
     e.replayEnd = res.replayEnd
     e.restored = res.restored
     e.hostSize = { cols: res.cols, rows: res.rows } // newer than any resized event received before the response
@@ -511,8 +533,10 @@ export class TerminalRegistry {
     if (ev.type === 'data') {
       const end = ev.offset + ev.data.length
       if (end > e.replayEnd) {
-        e.term.write(ev.offset < e.replayEnd ? ev.data.slice(e.replayEnd - ev.offset) : ev.data)
+        const fresh = ev.offset < e.replayEnd ? ev.data.slice(e.replayEnd - ev.offset) : ev.data
+        e.term.write(fresh)
         e.replayEnd = end
+        this.#remember(e, fresh)
       }
     } else if (ev.type === 'exit') {
       e.term.write(`\r\n[process exited with code ${ev.exitCode ?? 'unknown'}]\r\n`)

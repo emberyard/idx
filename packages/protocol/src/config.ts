@@ -4877,3 +4877,26 @@ export const DISPLAY = {
   /** After the last resize event, the pick is re-checked once this long after (a drag's final width). */
   settleMs: 200,
 } as const;
+
+/**
+ * IDX-375: a chat the Claude CLI cannot open (its id is "already in use" because the transcript file holds only start-up
+ * lines, or "No conversation found"). The terminal says so in one calm line with one way out: a fresh provider session id
+ * for the same chat. Earlier history is not carried because the CLI has none.
+ */
+export const START_OVER = {
+  /** Characters at the end of a terminal's output that are checked for the CLI's refusal (it prints one short line). */
+  tailChars: 800,
+  /** The CLI's own words (Claude Code 2.1.283 to 2.1.296). */
+  patterns: { inUse: /Session ID [0-9a-f-]+ is already in use/i, noConversation: /No conversation found with session ID/i } as { readonly inUse: RegExp; readonly noConversation: RegExp },
+  copy: {
+    action: 'Start this chat over',
+    menuHint: 'A new conversation for this chat; the CLI has none to continue',
+    menuNotEmpty: 'Only for a chat the CLI cannot open',
+    inUse: 'The Claude CLI cannot open this chat: its saved session is empty. Starting it over keeps the title and settings but not earlier history, which the CLI does not have.',
+    noConversation: 'The Claude CLI has no saved conversation for this chat. Starting it over keeps the title and settings but not earlier history, which the CLI does not have.',
+    working: 'Starting over…',
+    toast: 'Started this chat over. Earlier history is not carried; the CLI had none.',
+    emptyChatTitle: 'This chat has no messages yet',
+    emptyChatHint: 'Nothing was said in it, so there is nothing to continue. Type below to begin.',
+  },
+} as const;

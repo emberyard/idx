@@ -7,7 +7,7 @@
 // Typed commands (Enter): `ask` = a permission dialog (answer y/n); `spam` = 200 bells + 50 idle-prompt notifications
 // (must never alert); `/clear` = a new conversation id; `exit` = quit; anything else = a prompt with a one-line reply.
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -23,6 +23,23 @@ const resume = flag('--resume');
 let sessionId = resume ?? flag('--session-id') ?? randomUUID();
 const log = (o) => { if (process.env.FAKE_CLAUDE_LOG) appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ t: Date.now(), pid: process.pid, terminalId: process.env.IDX_TERMINAL_ID ?? null, ...o }) + '\n'); };
 log({ event: 'start', args: argv, cwd, sessionId, mode: resume ? 'resume' : 'new', hooks: !!flag('--settings') });
+
+// IDX-375: the real CLI's refusals. FAKE_CLAUDE_REFUSE_FILE: while that file exists the CLI refuses the chat ('inuse' or
+// 'noconv' inside it). FAKE_CLAUDE_REAL_STORE=1: `--session-id` over an existing transcript is "already in use"; a fresh start
+// writes start-up lines at once (mode, hook, system, last-prompt: no conversation); `--resume` needs a user or assistant record.
+const refusal = process.env.FAKE_CLAUDE_REFUSE_FILE && existsSync(process.env.FAKE_CLAUDE_REFUSE_FILE) ? readFileSync(process.env.FAKE_CLAUDE_REFUSE_FILE, 'utf8').trim() : '';
+const inUse = (id) => { process.stdout.write(`Error: Session ID ${id} is already in use.\n`); log({ event: 'refused', why: 'in-use', sessionId: id }); process.exit(1); };
+const noConv = (id) => { process.stdout.write(`No conversation found with session ID: ${id}\n`); log({ event: 'refused', why: 'no-conversation', sessionId: id }); process.exit(1); };
+if (refusal) (refusal === 'noconv' ? noConv : inUse)(resume ?? sessionId);
+if (process.env.FAKE_CLAUDE_REAL_STORE === '1') {
+  const hasConversation = (id) => { try { return readFileSync(transcript(id), 'utf8').split('\n').some((l) => /"type":"(user|assistant)"/.test(l)); } catch { return false; } };
+  if (resume && !hasConversation(resume)) noConv(resume);
+  if (!resume && flag('--session-id')) {
+    if (existsSync(transcript(sessionId))) inUse(sessionId);
+    mkdirSync(projDir, { recursive: true });
+    writeFileSync(transcript(sessionId), ['{"type":"mode","mode":"normal"}', '{"type":"attachment","attachment":{"type":"hook_success"}}', '{"type":"system","subtype":"init"}', '{"type":"last-prompt","lastPrompt":""}'].join('\n') + '\n');
+  }
+}
 
 if (resume && !existsSync(transcript(resume))) {
   process.stdout.write(`No conversation found with session ID: ${resume}\n`);

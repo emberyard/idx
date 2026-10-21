@@ -302,6 +302,8 @@ export const methods = {
   'session.transcript': { params: ById, result: z.object({ available: z.boolean(), messages: z.array(Message) }) },
   /** IDX-77: a terminal branched the chat; keep the chat's branch instead (a new chat forked at the chat's last turn). */
   'session.keepChatBranch': { params: z.object({ id: Id, messageId: Id }), result: Session },
+  /** IDX-375: the CLI has no conversation for this chat; give the same chat a fresh provider session id. */
+  'session.startOver': { params: ById, result: Session },
   /** IDX-199: messages that never reached an agent (crash, quit): handed back once, then forgotten. One chat (`id`) or all. */
   'session.takeReturned': { params: z.object({ id: Id.optional() }), result: z.array(z.object({ sessionId: Id, messages: z.array(ReturnedMessage) })) },
   'session.cancelQueued': { params: z.object({ id: Id, messageId: Id }), result: z.object({ cancelled: z.boolean() }) },
@@ -411,7 +413,7 @@ export const methods = {
   'terminal.resize': { params: z.object({ terminalId: Id, cols: Cols, rows: Rows }), result: Ok },
   'terminal.close': { params: z.object({ terminalId: Id }), result: Ok },
   /** IDX-69: run a restored tab's saved launch again (a chat handoff resumes the chat, pausing its driver first). */
-  'terminal.rerun': { params: z.object({ terminalId: Id }), result: Ok },
+  'terminal.rerun': { params: z.object({ terminalId: Id, again: z.boolean().optional() }), result: Ok },
   /** IDX-321: Clear terminal: the host forgets the tab's replay and saved scrollback too (the program is never touched). */
   'terminal.clear': { params: z.object({ terminalId: Id }), result: Ok },
   /** IDX-53: the command running in the tab's foreground (null at the prompt): ⌘W / × warn before stopping it. */

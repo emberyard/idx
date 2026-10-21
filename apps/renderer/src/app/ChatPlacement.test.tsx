@@ -18,10 +18,11 @@ const state = (kind: 'repo' | 'sandbox', withMessages = false) => ({
 const placement = () => document.querySelector('[data-placement]')?.getAttribute('data-placement');
 
 describe('new-chat placement (IDX-15)', () => {
-  it('an empty session centres the composer under "Start a chat in <project>"', () => {
+  it('an existing chat with nothing in it centres the composer and says so (ticket 375): it is not a draft', () => {
     renderWithIdx(<ChatView />, { state: state('repo') });
     expect(placement()).toBe('center');
-    expect(screen.getByRole('heading', { name: 'Start a chat in site' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'This chat has no messages yet' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Start a chat/ })).toBeNull();
     expect(screen.getByRole('form', { name: 'Composer' })).toBeInTheDocument();
     expect(screen.queryByRole('log', { name: 'Transcript' })).toBeNull();
     // Equal grow above and below the composer: centred, not docked.
@@ -29,7 +30,7 @@ describe('new-chat placement (IDX-15)', () => {
   });
 
   it('a quick chat uses the quick-chat copy, not its generated folder name', () => {
-    renderWithIdx(<ChatView />, { state: state('sandbox') });
+    renderWithIdx(<ChatView />, { state: { ...state('sandbox'), activeSessionByProject: {} } });
     expect(screen.getByRole('heading', { name: 'Start a chat' })).toBeInTheDocument();
     expect(screen.getByText(/no folder needed/i)).toBeInTheDocument();
     expect(screen.queryByText(/site/)).toBeNull();
