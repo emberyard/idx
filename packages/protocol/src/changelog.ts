@@ -25,7 +25,16 @@ export interface ChangelogEntry {
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     version: '0.1.35', date: '2026-10-22',
-    headlines: ['Project colours now tell your projects apart: each project gets a different colour, and none of them looks like an error.'],
+    headlines: ['The sidebar now lists only the projects you have open, in the same order as the tabs. Project colours now tell your projects apart.', 'Closing a project is harder to do by mistake and easy to undo; dragging a tab or row now moves the others out of the way as you drag.'],
+    new: [
+      'Open project\u2026 (the + beside the tabs, \u2318K, or the sidebar) lists your recent projects first. Opening one adds it as a tab and a sidebar entry and brings it to the front.',
+    ],
+    improved: [
+      'The sidebar shows only the projects you have open (the same ones, in the same order, as the project tabs). Closing a project removes it from the sidebar; its chats keep running and nothing is deleted. Other projects open from All projects, \u2318K or Open project\u2026. A project that is closed but still working is listed under Running in closed projects, and a chat that needs you stays in Needs you (a click reopens the project).',
+      'Projects you had in the sidebar but not as tabs stay open this once, with a note, so nothing disappears; close the ones you are not using.',
+      'Closing a project: the close button is at the end of the tab with its own space, away from the icon you drag, and shows on hover or for the tab in front. A project with a working or waiting chat asks once before closing (Keep open is the default); otherwise it closes at once and a notice, kept for 8 seconds, has Undo (the project comes back in its place). Close project in the menus is its own group at the end.',
+      'Dragging to reorder is live: the other tabs, projects, chats, queued messages and browser tabs slide out of the way while you drag, the landing spot shows as a gap, a long list scrolls when you hold near its edge, and the dropped item settles into place. With reduced motion they jump instead of sliding.',
+    ],
     fixed: [
       'Several projects could end up with the same colour (four of five were salmon). A new project now gets the colour least used by your other projects, and keeps it; the colours you picked yourself are never changed.',
       'The red, amber and pink project colours looked like errors or warnings. Project colours now run from olive to pink, none of them in the red or amber range that means danger.',

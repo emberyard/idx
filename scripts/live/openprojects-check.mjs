@@ -1,0 +1,301 @@
+#!/usr/bin/env node
+// Open-projects live check (IDX-415): run before a release that touches the sidebar, the project tabs, closing or drag-to-reorder.
+//
+//   scripts/live/live-lock.sh openprojects pnpm live:openprojects [outDir] [--shots]
+//
+// Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; never the user's data, Keychain or screen). Five projects:
+//   - the sidebar lists exactly the projects open as tabs (same set, same order), never a project that is not open;
+//   - closing a tab (the real x button) removes it from the sidebar at once, shows "Closed <name>" with Undo (8 s), and Undo puts it
+//     back in its place; a project with a working chat asks once first (Keep open is the default) and then closes;
+//   - a chat that needs you in a CLOSED project stays in Needs you and its row reopens the project and focuses the chat; a chat that
+//     works in a closed project is listed under "Running in closed projects";
+//   - drag-reorder is live: while a project row / tab / chat row is dragged the others carry transforms, the dragged one is marked, the
+//     transition is the base motion token (0 under reduced motion), a long list scrolls at its edge, and the drop lands where the gap was;
+//   - pictures 5120x2880 and 1280 wide, both themes, at rest and MID-DRAG (--shots).
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+
+const args = process.argv.slice(2);
+const OUT = args.find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-openprojects-shots');
+const SHOTS = args.includes('--shots');
+const DIR = mkdtempSync(join(tmpdir(), 'idx-openprojects-scratch-'));
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9641 + PORT_OFFSET, inspector: 9642 + PORT_OFFSET };
+const { list, check } = results();
+let run;
+
+const NAMES = ['idx', 'website', 'notes', 'billing-service', 'docs'];
+const sid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+async function seed() {
+  run = await launch(DIR, PORTS);
+  const host = await hostRpc(DIR);
+  const ids = [];
+  for (const n of NAMES) {
+    const path = join(DIR, 'projects', n);
+    mkdirSync(path, { recursive: true });
+    writeFileSync(join(path, 'README.md'), '# hi\n');
+    ids.push((await host.call('project.create', { path })).id);
+  }
+  host.close();
+  await run.close();
+  run = undefined;
+  await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
+  const db = new DatabaseSync(join(DIR, 'data', 'idx.db'));
+  const now = Date.now();
+  const sess = (n, projectId, title, ago) => db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at, pinned, permission_mode, preview)
+    VALUES (?, ?, 'personal', 'claude', ?, 'idle', NULL, ?, ?, ?, 0, NULL, NULL)`).run(sid(n), projectId, title, now - ago, now - ago, now - ago);
+  ids.forEach((id, i) => { for (let k = 0; k < 6; k++) sess(i * 10 + k + 1, id, ['Fix the login redirect', 'Write the release notes', 'Plan the week', 'Draft the email', 'What changed here?', 'Review the diff'][k], (k + 1 + i) * 3_600_000); });
+  db.close();
+  return Object.fromEntries(NAMES.map((n, i) => [n, ids[i]]));
+}
+
+const open = async () => {
+  run = await launch(DIR, PORTS);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
+  const C = await rendererFor(PORTS, first.id);
+  await until('app', () => C.eval(`!!window.__idxTest && document.querySelectorAll('nav[aria-label=Sidebar]').length >= 1`), 30000);
+  await sleep(1200);
+  await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
+  await C.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined);
+  return { first, C };
+};
+const T = (C, expr) => C.eval(`(() => { const s = window.__idxTest; ${expr} })()`);
+const stripIds = (C) => C.eval(`[...document.querySelectorAll('[role=tablist][aria-label=Projects] [role=tab]')].map((t) => t.dataset.stripTab)`);
+const sideIds = (C) => C.eval(`[...document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]')].map((e) => e.getAttribute('data-project-row'))`);
+const frontId = (C) => T(C, `return s.getState().activeProjectId`);
+const winIds = (C) => T(C, `return s.getState().windowProjectIds`);
+const toasts = (C) => C.eval(`[...document.querySelectorAll('[role=status], [role=alert], [data-toast]')].map((e) => e.innerText).join(' | ')`);
+const clickBtn = (C, sel, re) => C.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => new RegExp(${JSON.stringify(re)}, 'i').test((x.getAttribute('aria-label') || x.innerText || '').trim())); e?.click(); return !!e; })()`);
+
+/** Starts a drag on `fromSel` and moves the pointer along `ys` (x fixed) in page time; returns what the other rows carried at the last sample. Leaves the drag OPEN (no drop). */
+const dragOpen = (C, fromSel, itemsSel, axis, pts) => C.eval(`(async () => {
+  const from = document.querySelector(${JSON.stringify(fromSel)}); if (!from) return { error: 'no source' };
+  window.__dt = new DataTransfer();
+  from.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: window.__dt }));
+  const r = from.getBoundingClientRect(); const pts = ${JSON.stringify(pts)};
+  const fire = (x, y) => (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: window.__dt }));
+  const x0 = r.left + r.width / 2, y0 = r.top + r.height / 2;
+  fire(x0, y0);
+  for (const [dx, dy] of pts) { fire(x0 + dx, y0 + dy); await new Promise((res) => setTimeout(res, 60)); }
+  await new Promise((res) => setTimeout(res, 260)); // the slide
+  const items = [...document.querySelectorAll(${JSON.stringify(itemsSel)})];
+  return { n: items.length, moved: items.filter((e) => e.style.transform && e.style.transform !== 'none').length, dragged: items.filter((e) => e.hasAttribute('data-live-dragged')).length, transition: items[0] ? items[0].style.transition : null, last: [x0 + (pts.at(-1)?.[0] ?? 0), y0 + (pts.at(-1)?.[1] ?? 0)] };
+})()`);
+const dragDrop = (C, x, y) => C.eval(`(() => {
+  const el = document.elementFromPoint(${x}, ${y}) ?? document.body;
+  el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientX: ${x}, clientY: ${y}, dataTransfer: window.__dt }));
+  document.querySelector('[data-live-dragged]')?.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: window.__dt }));
+  window.dispatchEvent(new Event('dragend'));
+})()`);
+
+try {
+  const ids = await seed();
+  let { first, C } = await open();
+  await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+  await C.eval(`document.documentElement.dataset.theme = 'dark'`);
+  // Open four of the five; "docs" stays closed (never opened).
+  for (const n of ['idx', 'website', 'notes', 'billing-service']) { await T(C, `return s.actions.openProject(${JSON.stringify(ids[n])})`); await sleep(300); }
+  await T(C, `return s.actions.openProject(${JSON.stringify(ids.idx)})`);
+  await until('tabs', async () => (await stripIds(C)).length === 4, 8000);
+  await T(C, `s.setState({ nav: { ...s.getState().nav, expanded: [] } }); return 1`);
+
+  // 1. the sidebar = the tabs
+  const strip = await stripIds(C);
+  const side = await sideIds(C);
+  check('1 the sidebar lists the open projects except the one in front, in the strip order', JSON.stringify(side) === JSON.stringify(strip.filter((id) => id !== ids.idx)), { strip, side });
+  check('1 a project that is not open (docs) is not in the sidebar, though it has chats', !side.includes(ids.docs) && !strip.includes(ids.docs));
+  check('1 the section is named Open projects, and Open project… / All projects stay at its foot', await C.eval(`!!document.querySelector('section[aria-label="Open projects"]') && !!document.querySelector('[data-open-project]') && !!document.querySelector('[data-all-projects]')`));
+
+  // 2. closing
+  const closeBtn = (id) => `[data-strip-close="${id}"]`;
+  const cb = await C.eval(`(() => { const b = document.querySelector('${closeBtn(ids.website)}'); const t = b?.parentElement?.querySelector('[role=tab]'); const rb = b?.getBoundingClientRect(); const rt = t?.getBoundingClientRect(); const ic = t?.querySelector('svg')?.getBoundingClientRect(); return b ? { w: rb.width, h: rb.height, gap: rb.left - rt.right, fromIcon: rb.left - ic.right } : null; })()`);
+  check('2 the close button has a 24 px hit target and a gap from the tab body, far from the icon', !!cb && cb.w >= 24 && cb.h >= 24 && cb.gap >= 4 && cb.fromIcon >= 24, cb);
+  const posBefore = (await winIds(C)).indexOf(ids.website);
+  await clickBtn(C, closeBtn(ids.website), '.');
+  await C.eval(`document.querySelector('${closeBtn(ids.website)}')?.click()`).catch(() => undefined);
+  check('2 closing a tab removes the project from the sidebar and the strip at once', await until('closed', async () => !(await sideIds(C)).includes(ids.website) && !(await stripIds(C)).includes(ids.website), 5000).catch(() => false));
+  const tt = await until('toast', async () => { const t = await toasts(C); return /Closed .website./.test(t) ? t : null; }, 5000).catch(() => null);
+  check('2 a calm notice says Closed “website” with Undo', !!tt && /Undo/.test(tt), tt);
+  check('2 nothing was deleted: the project\'s chats are still there', (await T(C, `return Object.values(s.getState().sessions).filter((x) => x.projectId === ${JSON.stringify(ids.website)}).length`)) === 6);
+  await clickBtn(C, 'button', '^Undo$');
+  check('2 Undo puts the project back in its place', await until('undo', async () => (await winIds(C)).indexOf(ids.website) === posBefore && (await sideIds(C)).includes(ids.website), 5000).catch(() => false), await winIds(C));
+
+  // 2b. a project with a working chat asks once
+  await T(C, `const st = s.getState(); const x = Object.values(st.sessions).find((q) => q.projectId === ${JSON.stringify(ids.notes)}); s.setState({ sessions: { ...st.sessions, [x.id]: { ...x, status: 'working' } } }); return x.id`);
+  await clickBtn(C, closeBtn(ids.notes), '.');
+  await C.eval(`document.querySelector('${closeBtn(ids.notes)}')?.click()`);
+  const dlg = await until('dialog', () => C.eval(`(() => { const d = document.querySelector('[data-testid=close-project-confirm]'); return d ? { text: d.innerText, focus: document.activeElement?.innerText } : null; })()`), 5000).catch(() => null);
+  check('2b a project with a working chat asks once, lists the chat, and Keep open has focus', !!dlg && /Fix the login|Write the release|Plan the week|Draft the email|What changed|Review the diff/.test(dlg.text) && /Keep open/.test(dlg.focus ?? ''), dlg);
+  check('2b nothing closed while the question is open', (await stripIds(C)).includes(ids.notes));
+  await C.eval(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await sleep(500);
+  check('2b Esc keeps the project open (Cancel is the default)', (await stripIds(C)).includes(ids.notes) && !(await C.eval(`!!document.querySelector('[data-testid=close-project-confirm]')`)));
+  await C.eval(`document.querySelector('${closeBtn(ids.notes)}')?.click()`);
+  await until('dialog 2', () => C.eval(`!!document.querySelector('[data-testid=close-project-confirm]')`), 5000);
+  await clickBtn(C, '[data-testid=close-project-confirm] button', '^Close project$');
+  check('2b confirming closes it, with the same Undo notice', await until('closed 2', async () => !(await stripIds(C)).includes(ids.notes), 5000).catch(() => false) && /Undo/.test(await toasts(C)));
+
+  // 3. Needs you / working from a closed project
+  const waitingChat = (await T(C, `return Object.values(s.getState().sessions).filter((x) => x.projectId === ${JSON.stringify(ids.notes)}).map((x) => x.id)`))[1];
+  await T(C, `s.setState({ attention: [{ sessionId: ${JSON.stringify(waitingChat)}, projectId: ${JSON.stringify(ids.notes)}, kind: 'permission', since: Date.now() - 300000, summary: 'Run the tests?' }] }); return 1`);
+  const workingChat = (await T(C, `return Object.values(s.getState().sessions).filter((x) => x.projectId === ${JSON.stringify(ids['billing-service'])}).map((x) => x.id)`))[0];
+  await clickBtn(C, closeBtn(ids['billing-service']), '.');
+  await C.eval(`document.querySelector('${closeBtn(ids['billing-service'])}')?.click()`);
+  await until('billing closed', async () => !(await stripIds(C)).includes(ids['billing-service']), 5000);
+  await T(C, `const st = s.getState(); const x = st.sessions[${JSON.stringify(workingChat)}]; s.setState({ sessions: { ...st.sessions, [x.id]: { ...x, status: 'working' } } }); return 1`);
+  check('3 a chat that needs you in a closed project is in Needs you', await until('rail', () => C.eval(`/Run the tests/.test(document.querySelector('[data-sidebar-section=needs-you]')?.innerText ?? '')`), 5000).catch(() => false));
+  check('3 a chat working in a closed project is listed under Running in closed projects', await until('running', () => C.eval(`!!document.querySelector('[data-closed-running-row="${ids['billing-service']}"]')`), 5000).catch(() => false));
+  if (SHOTS) {
+    mkdirSync(OUT, { recursive: true });
+    const shoot = async (name, w, h, dpr) => {
+      await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`);
+      await C.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: false });
+      await sleep(900);
+      for (const theme of ['dark', 'light']) {
+        await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+        await C.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
+        await sleep(300);
+        const shot = await C.send('Page.captureScreenshot', { format: 'png' });
+        writeFileSync(join(OUT, `${name}-${w}-${theme}.png`), Buffer.from(shot.data, 'base64'));
+      }
+      await C.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
+      await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+      await C.eval(`document.documentElement.dataset.theme = 'dark'`);
+    };
+    await shoot('rest', 5120, 2880, 1);
+    await shoot('rest', 1280, 800, 2);
+  }
+  await C.eval(`document.querySelector('[data-sidebar-section=needs-you] button')?.click()`);
+  await clickBtn(C, '[data-sidebar-section=needs-you] button', 'Run the tests');
+  check('3 the Needs you row reopens the project and focuses that chat', await until('reopened', async () => (await winIds(C)).includes(ids.notes) && (await frontId(C)) === ids.notes && (await T(C, `return s.getState().activeSessionByProject[${JSON.stringify(ids.notes)}]`)) === waitingChat, 8000).catch(() => false), { win: await winIds(C), front: await frontId(C) });
+  await T(C, `s.setState({ attention: [] }); return 1`);
+  await T(C, `return s.actions.openProject(${JSON.stringify(ids.idx)})`);
+  await until('idx front', async () => (await frontId(C)) === ids.idx, 5000);
+  // restore a tidy set for the drag checks: idx (front), website, notes
+  await T(C, `return s.actions.openProject(${JSON.stringify(ids['billing-service'])})`);
+  await T(C, `return s.actions.openProject(${JSON.stringify(ids.idx)})`);
+  await until('four tabs', async () => (await stripIds(C)).length === 4, 8000);
+
+  // 4. live reorder: sidebar projects (vertical)
+  const rowSel = (id) => `[data-project-row="${id}"] [data-project-open]`;
+  const sideBefore = await sideIds(C);
+  const rowItems = '[data-sidebar-section=other-projects] ul[aria-label="Open projects"] > li';
+  const rect = await C.eval(`(() => { const r = document.querySelector(${JSON.stringify(rowSel(sideBefore[0]))}).getBoundingClientRect(); const l = document.querySelector(${JSON.stringify(rowSel(sideBefore.at(-1)))}).getBoundingClientRect(); return { dy: l.top - r.top + 4 }; })()`);
+  const mid = await dragOpen(C, rowSel(sideBefore[0]), rowItems, 'y', [[0, rect.dy / 3], [0, (rect.dy * 2) / 3], [0, rect.dy]]);
+  check('4 mid-drag the other project rows slide (transforms), the dragged one is marked and the base motion token times the slide', mid.n >= 3 && mid.moved >= 2 && mid.dragged === 1 && /transform var\(--idx-motion-base\)|transform 180ms/.test(mid.transition ?? ''), mid);
+  check('4 mid-drag nothing has been reordered yet in the store (the gap is visual until the drop)', JSON.stringify(await sideIds(C)) === JSON.stringify(sideBefore));
+  if (SHOTS) {
+    for (const [w, h, dpr] of [[5120, 2880, 1], [1280, 800, 2]]) {
+      await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`);
+      await C.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: false });
+      await sleep(500);
+      // the drag is re-run at this size (the layout moved): end the previous one first
+      await dragDrop(C, mid.last[0], mid.last[1]).catch(() => undefined);
+      await sleep(300);
+      const so = await sideIds(C);
+      const r2 = await C.eval(`(() => { const a = document.querySelector(${JSON.stringify(rowSel(so[0]))}).getBoundingClientRect(); const b = document.querySelector(${JSON.stringify(rowSel(so.at(-1)))}).getBoundingClientRect(); return b.top - a.top + 4; })()`);
+      const m = await dragOpen(C, rowSel(so[0]), rowItems, 'y', [[0, r2 / 2], [0, r2]]);
+      for (const theme of ['dark', 'light']) {
+        await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+        await C.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
+        await sleep(250);
+        const shot = await C.send('Page.captureScreenshot', { format: 'png' });
+        writeFileSync(join(OUT, `drag-sidebar-${w}-${theme}.png`), Buffer.from(shot.data, 'base64'));
+      }
+      await dragDrop(C, m.last[0], m.last[1]);
+      await sleep(400);
+      await C.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
+      await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
+      await sleep(400);
+    }
+    await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+    await C.eval(`document.documentElement.dataset.theme = 'dark'`);
+  }
+  // restart a clean drag at 1440 and drop it for the order check
+  await dragDrop(C, mid.last[0], mid.last[1]).catch(() => undefined);
+  await sleep(300);
+  const sb2 = await sideIds(C);
+  const rr = await C.eval(`(() => { const a = document.querySelector(${JSON.stringify(rowSel(sb2[0]))}).getBoundingClientRect(); const b = document.querySelector(${JSON.stringify(rowSel(sb2.at(-1)))}).getBoundingClientRect(); return b.top - a.top + 4; })()`);
+  const m2 = await dragOpen(C, rowSel(sb2[0]), rowItems, 'y', [[0, rr / 2], [0, rr]]);
+  await dragDrop(C, m2.last[0], m2.last[1]);
+  const landed = await until('landed', async () => { const o = await sideIds(C); return o.at(-1) === sb2[0] ? o : null; }, 5000).catch(() => null);
+  check('4 dropping the first project below the last lands it last (where the gap was); the tab strip follows', !!landed && JSON.stringify((await stripIds(C)).filter((id) => id !== ids.idx)) === JSON.stringify(landed), { sb2, landed, strip: await stripIds(C) });
+  check('4 after the drop no row keeps a transform or the dragged mark', await C.eval(`![...document.querySelectorAll('[data-live-reorder], [data-live-dragged]')].length && ![...document.querySelectorAll('li')].some((e) => e.style.transform)`));
+
+  // 4b. the tab strip (horizontal)
+  const tabSel = (id) => `[data-strip-item="${id}"] [role=tab]`;
+  const st0 = await stripIds(C);
+  const tw = await C.eval(`(() => { const a = document.querySelector(${JSON.stringify(tabSel(st0[0]))}).getBoundingClientRect(); const b = document.querySelector(${JSON.stringify(tabSel(st0.at(-1)))}).getBoundingClientRect(); return b.left - a.left + 6; })()`);
+  const tm = await dragOpen(C, tabSel(st0[0]), '[data-strip-item]', 'x', [[tw / 3, 0], [(tw * 2) / 3, 0], [tw, 0]]);
+  check('4b mid-drag the other tabs slide sideways and the dragged tab is marked', tm.n === 4 && tm.moved >= 2 && tm.dragged === 1, tm);
+  if (SHOTS) {
+    for (const [w, h, dpr] of [[5120, 2880, 1], [1280, 800, 2]]) {
+      await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`);
+      await C.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: false });
+      await dragDrop(C, tm.last[0], tm.last[1]).catch(() => undefined);
+      await sleep(500);
+      const s2 = await stripIds(C);
+      const w2 = await C.eval(`(() => { const a = document.querySelector(${JSON.stringify(tabSel(s2[0]))}).getBoundingClientRect(); const b = document.querySelector(${JSON.stringify(tabSel(s2.at(-1)))}).getBoundingClientRect(); return b.left - a.left + 6; })()`);
+      const m = await dragOpen(C, tabSel(s2[0]), '[data-strip-item]', 'x', [[w2 / 2, 0], [w2, 0]]);
+      for (const theme of ['dark', 'light']) {
+        await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+        await C.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
+        await sleep(250);
+        const shot = await C.send('Page.captureScreenshot', { format: 'png' });
+        writeFileSync(join(OUT, `drag-tabs-${w}-${theme}.png`), Buffer.from(shot.data, 'base64'));
+      }
+      await dragDrop(C, m.last[0], m.last[1]);
+      await sleep(400);
+      await C.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
+      await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
+      await sleep(400);
+    }
+    await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+    await C.eval(`document.documentElement.dataset.theme = 'dark'`);
+  } else {
+    await dragDrop(C, tm.last[0], tm.last[1]);
+  }
+  await sleep(500);
+  const st1 = await stripIds(C);
+  check('4b a tab dropped past the last tab lands last, and the sidebar follows', st1.length === 4 && JSON.stringify((await sideIds(C))) === JSON.stringify(st1.filter((id) => id !== ids.idx)), { st0, st1 });
+
+  // 4c. chats in This project (manual order) and reduced motion
+  const chatRows = await C.eval(`[...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.dataset.chatRow)`);
+  if (chatRows.length >= 3) {
+    const cr = (id) => `[data-chat-row="${id}"] > button`;
+    const dy = await C.eval(`(() => { const a = document.querySelector(${JSON.stringify(cr(chatRows[0]))}).getBoundingClientRect(); const b = document.querySelector(${JSON.stringify(cr(chatRows[2]))}).getBoundingClientRect(); return b.top - a.top + 4; })()`);
+    const cm = await dragOpen(C, cr(chatRows[0]), '[data-this-project] [data-reorder-list]', 'y', [[0, dy / 2], [0, dy]]);
+    check('4c mid-drag the other chat rows slide too (sidebar chats, manual order)', cm.moved >= 2 && cm.dragged === 1, cm);
+    await dragDrop(C, cm.last[0], cm.last[1]);
+    const co = await until('chat order', async () => { const o = await C.eval(`[...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.dataset.chatRow)`); return o.indexOf(chatRows[0]) > 1 ? o : null; }, 5000).catch(() => null);
+    check('4c the chat lands where the gap was and the order is kept', !!co, { chatRows, co });
+  } else check('4c This project lists at least three chats', false, chatRows);
+  await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await sleep(200);
+  const sb3 = await sideIds(C);
+  const rm = await dragOpen(C, rowSel(sb3[0]), rowItems, 'y', [[0, 20], [0, 60], [0, 100]]);
+  check('4d under reduced motion rows still move aside but without a slide (0 ms transition)', /transform 0ms/.test(rm.transition ?? ''), rm);
+  await dragDrop(C, rm.last[0], rm.last[1]);
+  await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+
+  // 5. empty state and the Open project… palette
+  for (const id of (await stripIds(C)).filter((x) => x !== ids.idx)) await C.eval(`document.querySelector('[data-strip-close="${id}"]')?.click()`);
+  await until('only front open', async () => (await stripIds(C)).length === 1, 8000).catch(() => null);
+  check('5 with nothing else open the sidebar says so', await C.eval(`/No other project is open/.test(document.querySelector('[data-open-projects-empty]')?.innerText ?? '')`));
+  await clickBtn(C, '[data-open-project]', '.');
+  check('5 Open project… opens the palette on projects (recent first, no commands)', await until('palette', () => C.eval(`(() => { const i = document.querySelector('input[aria-label="Open a project (recent first)"]'); const o = [...document.querySelectorAll('[role=option]')].map((e) => e.innerText); return i && o.length >= 3 && !o.some((t) => /New chat|Toggle/.test(t)) ? o : null; })()`), 6000).catch(() => false));
+  await C.eval(`document.querySelector('[role=option]')?.click()`);
+  check('5 choosing a project adds it as a tab and a sidebar entry at the end and brings it to the front', await until('opened', async () => (await stripIds(C)).length === 2 && (await frontId(C)) !== ids.idx, 8000).catch(() => false), await stripIds(C));
+  if (SHOTS) log(`pictures in ${OUT}`);
+} catch (err) {
+  check('script ran to the end', false, String(err.stack ?? err).slice(0, 700));
+} finally {
+  await run?.close().catch(() => undefined);
+  const failed = list.filter((r) => !r.ok);
+  log(failed.length === 0 ? `ALL ${list.length} CHECKS PASSED` : `${failed.length} of ${list.length} FAILED`);
+  process.exit(failed.length === 0 ? 0 : 1);
+}
