@@ -243,6 +243,7 @@ describe('ticket 341: reorder browser tabs', () => {
     fireEvent(chip('t3'), at(createEvent.drop(chip('t3')), 170, dt));
     expect(pm().browser.moveTab).toHaveBeenLastCalledWith('p1', 't1', { after: 't3' });
     expect(chip('t3')).not.toHaveAttribute('data-drop');
+    fireEvent(chip('t1'), createEvent.dragEnd(chip('t1'))); // ticket 415: the live reorder of the first drag ends (jsdom has no layout to reorder)
     fireEvent(chip('t3'), at(createEvent.dragOver(chip('t3')), 110, dt));
     expect(chip('t3')).toHaveAttribute('data-drop', 'before');
     fireEvent(chip('t3'), at(createEvent.drop(chip('t3')), 110, dt));

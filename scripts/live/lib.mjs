@@ -246,3 +246,13 @@ export function killLeftovers(dir) {
   // Electron's crashpad-handler exits on its own a moment after its app; it is not a leak of ours (IDX-195): killed above, not reported.
   return rows.filter((r) => !/crashpad-handler/.test(r.command));
 }
+
+/**
+ * IDX-415: the sidebar lists only the projects open as tabs. A check that seeded projects straight into the database and then reads
+ * their sidebar rows opens them first (every listed, non-archived project, as tabs in this window). Waits for the projects to load.
+ */
+export async function openAllProjects(c) {
+  await until('projects loaded', () => c.eval(`!!window.__idxTest && Object.keys(window.__idxTest.getState().projects).length > 0`), 30000);
+  await c.eval(`(() => { const s = window.__idxTest; const st = s.getState(); const ids = Object.values(st.projects).filter((p) => !p.archived && !(p.kind === 'sandbox' && p.quick !== false)).map((p) => p.id);
+    s.setState({ windowProjectIds: [...new Set([...st.windowProjectIds, ...ids])] }); })()`);
+}

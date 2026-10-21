@@ -1,4 +1,5 @@
-import { keysFor, RENDERER, SIDEBAR_NAV } from '#config';
+import { keysFor, PROJECT_CLOSE, SIDEBAR_NAV } from '#config';
+import { liveReorder } from '../lib/liveReorder';
 import { moveTab, sharedProjectOrder } from '../sidebar/projectOrder';
 import { ChevronDown, Plus, X } from 'lucide-react';
 import { type DragEvent, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type WheelEvent } from 'react';
@@ -114,7 +115,9 @@ export function ProjectStrip() {
     e.preventDefault();
     // The pointer lands between visible tabs; main wants an index into the window's own project list.
     const rects = ordered.map((pid) => tabs.current[pid]?.getBoundingClientRect() ?? { left: 0, width: 0 });
-    const at = indexFromPointer(e.clientX, rects);
+    // ticket 415: a tab of this window lands exactly where the live reorder opened the gap; a tab from another window uses the pointer.
+    const live = liveReorder.moved() ? liveReorder.result() : null;
+    const at = live ? ('before' in live ? ordered.indexOf(live.before) : ordered.indexOf(live.after) + 1) : indexFromPointer(e.clientX, rects);
     const target = ordered[at];
     // ticket 383: a tab of this window dropped here is a reorder: the same move as the sidebar's, so both keep one order.
     const dragged = e.dataTransfer.getData(PROJECT_MIME);
@@ -179,6 +182,8 @@ export function ProjectStrip() {
               e.dataTransfer.setData(PROJECT_MIME, id);
               e.dataTransfer.effectAllowed = 'move';
               preload().drag.start(id);
+              // ticket 415: the other tabs slide aside while this one is dragged (the browser's drag image is the lifted tab).
+              liveReorder.begin({ items: () => [...(list.current?.querySelectorAll<HTMLElement>('[data-strip-item]') ?? [])], ids: (el) => el.dataset.stripItem ?? '', draggedId: id, axis: 'x' });
             }}
             onDragEnd={() => preload().drag.end()}
             className={cn(
@@ -188,7 +193,7 @@ export function ProjectStrip() {
               id === activeId ? 'pr-1.5 text-foreground' : 'pr-2.5 text-muted-foreground hover:bg-hover hover:text-foreground',
             )}
           >
-            <PlaceIcon project={p} className="size-icon-sm shrink-0 text-muted-foreground group-hover/tab:invisible" />
+            <PlaceIcon project={p} className="size-icon-sm shrink-0 text-muted-foreground" />
             <Truncate text={projectLabel(p)} data-tab-label />
             {b === 'needs_you' ? <StatusGlyph kind="approval" label="Needs you" /> : null}
             {b === 'working' ? <StatusGlyph kind="working" label="Working" /> : null}
@@ -212,7 +217,7 @@ export function ProjectStrip() {
             // Polish A: × replaces the leading icon on hover (no width change); middle-click closes too.
             // ticket 82: no min-w-0 here or on the front tab's span: their automatic minimum is the tab's own minimum
             // (strip-tab-min), so a crowded strip scrolls instead of letting tabs overlap each other and the +.
-            <div role="presentation" className="group/tab relative flex shrink items-center">
+            <div role="presentation" data-strip-item={id} className="group/tab relative flex shrink items-center">
             {id === activeId ? (
             // The tab in front carries a visible menu (ticket 61): Open in new window, Rename, Reveal… (right-click still works).
             <span className="inline-flex shrink items-center rounded-control bg-hover">
@@ -223,10 +228,14 @@ export function ProjectStrip() {
               </IconButton>
             </span>
             ) : tabEl}
-            {/* Pointer only (tabIndex -1): keyboard users close from the tab's menu (context-menu key). */}
-            <button type="button" tabIndex={-1} aria-label={`Close ${projectLabel(p)}`} title="Close tab (chats keep running)"
+            {/* ticket 415: Close sits at the far end, a clear gap (PROJECT_CLOSE.gap) away from the icon (the drag handle) and the tab menu, with a
+                real hit target (PROJECT_CLOSE.hit). It shows on hover, keyboard focus and for the tab in front; the space is always reserved, so
+                nothing shifts. Pointer only (tabIndex -1): keyboard users close from the tab's menu (context-menu key) or with ⌘W. */}
+            <button type="button" tabIndex={-1} aria-label={`Close ${projectLabel(p)}`} title="Close project (chats keep running; Undo in the notice)" data-strip-close={id}
+              style={{ width: PROJECT_CLOSE.hit, height: PROJECT_CLOSE.hit, marginLeft: PROJECT_CLOSE.gap }}
               onClick={(e) => { e.stopPropagation(); actions.closeProject(id); }}
-              className="absolute left-2.5 top-1/2 inline-flex size-icon-sm -translate-y-1/2 items-center justify-center rounded-sm invisible text-muted-foreground transition-quick hover:text-foreground group-hover/tab:visible [&_svg]:size-icon-sm">
+              className={cn('inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground transition-quick hover:bg-hover hover:text-foreground [&_svg]:size-icon-sm',
+                id === activeId ? 'visible' : 'invisible group-hover/tab:visible')}>
               <X aria-hidden />
             </button>
             </div>
@@ -244,7 +253,7 @@ export function ProjectStrip() {
         }} />
       {/* ticket 230: this + opens a PROJECT as a tab; chats are made with New chat (left) or the sidebar's New chat. */}
       <Tooltip label="Open a project as a tab" keys={keysFor('project.quickSwitch')}>
-        <IconButton label="Open a project" size="sm" variant="ghost-muted" className="app-no-drag" onClick={() => actions.setPaletteOpen(true)}>
+        <IconButton label="Open a project" size="sm" variant="ghost-muted" className="app-no-drag" onClick={() => actions.setPaletteOpen(true, 'projects')}>
           <Plus />
         </IconButton>
       </Tooltip>

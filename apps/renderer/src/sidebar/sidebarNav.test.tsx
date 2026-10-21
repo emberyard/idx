@@ -40,8 +40,8 @@ describe('IDX-295 sidebar sections', () => {
     expect(chats).toEqual(['b', 'a']);
     // IDX-382: one "New chat" line (the last row) plus the project's hover "+", both named for the project.
     expect(mine.querySelector('[data-new-chat-in="p1"]')).toHaveAccessibleName('New chat in idx');
-    const other = screen.getByRole('region', { name: 'Other projects' });
-    expect([...other.querySelectorAll('[data-project-row]')].map((e) => e.getAttribute('data-project-row')).sort()).toEqual(['p2']); // notes has had no activity for a week: one All projects… away
+    const other = screen.getByRole('region', { name: 'Open projects' });
+    expect([...other.querySelectorAll('[data-project-row]')].map((e) => e.getAttribute('data-project-row')).sort()).toEqual(['p2']); // notes is not open: it is one All projects… away
     expect(other.querySelector('[data-project-row="p1"]')).toBeNull();
   });
 
@@ -57,19 +57,19 @@ describe('IDX-295 sidebar sections', () => {
   it('with no project in front (Home) there is no This project and the list is called Projects', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, activeProjectId: null } });
     expect(screen.queryByRole('region', { name: 'This project' })).toBeNull();
-    expect(screen.getByRole('region', { name: 'Projects' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Open projects' })).toBeInTheDocument();
   });
 
   it('a project window has This project (its chats) and Needs you, and no Other projects', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, dedicatedProjectId: 'p1', windowProjectIds: ['p1'], attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'question', since: now })] } });
     expect(screen.getByRole('region', { name: 'This project' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Needs you' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Other projects' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Open projects' })).toBeNull();
   });
 
   it('Other projects collapses to its header and opens again', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state });
-    const head = screen.getByRole('button', { name: /Other projects/ });
+    const head = screen.getByRole('button', { name: /Open projects/ });
     expect(head).toHaveAttribute('aria-expanded', 'true');
     await user.click(head);
     expect(head).toHaveAttribute('aria-expanded', 'false');
@@ -80,7 +80,7 @@ describe('IDX-295 sidebar sections', () => {
 describe('IDX-249 sidebar folds', () => {
   it('the Other projects fold is remembered in the window nav (saved with the layout) and restored', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state });
-    await user.click(screen.getByRole('button', { name: /Other projects/ }));
+    await user.click(screen.getByRole('button', { name: /Open projects/ }));
     expect(store.getState().nav.otherOpen).toBe(false);
     expect(navFromSaved(JSON.parse(JSON.stringify(store.getState().nav))).otherOpen).toBe(false);
     expect(navFromSaved({ expanded: [] }).otherOpen).toBe(true);

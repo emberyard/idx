@@ -262,3 +262,7 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   background-image: conic-gradient(var(--idx-muted) 25%, transparent 0 50%, var(--idx-muted) 0 75%, transparent 0);
   background-size: var(--idx-size-checker) var(--idx-size-checker);
 }
+
+/* ticket 415 live reorder (lib/liveReorder.ts): the row being dragged shows its landing slot as a quiet outlined placeholder; the rest slide aside. */
+[data-live-dragged] { opacity: 0.5; border-radius: var(--idx-radius-md); outline: var(--idx-size-focus-ring) dashed var(--idx-ring); outline-offset: calc(var(--idx-size-focus-ring) * -1); position: relative; z-index: 1; }
+[data-live-reorder] { will-change: transform; }

@@ -81,11 +81,14 @@ describe('ticket 108/110: a quick chat is a project: ⌘T and Fork just work', (
 
 describe('ticket 66: navigation state persists per window', () => {
   it('nav round-trips through the window layout, and junk falls back to the default', () => {
-    const nav = { expanded: ['p1', 'p2'], quickOpen: true, quickAll: true, homeSort: 'name' as const, homeFilter: 'web', otherOpen: false, order: { projects: ['p2'], chats: { p1: ['a', 'b'] } }, projectSort: 'manual' as const };
+    const nav = { expanded: ['p1', 'p2'], quickOpen: true, quickAll: true, homeSort: 'name' as const, homeFilter: 'web', otherOpen: false, order: { projects: ['p2'], chats: { p1: ['a', 'b'] } }, projectSort: 'manual' as const, sidebarOpenOnly: true };
     const wire = layoutToWire({ sidebarOpen: true, rightPanel: { open: false, tab: 'files' }, nav });
     expect(layoutFromWire(wire).nav).toEqual(nav);
-    expect(navFromSaved({ expanded: [1, 'x'], homeSort: 'weird', quickOpen: 'yes' })).toEqual({ ...DEFAULT_NAV, expanded: ['x'] });
+    expect(navFromSaved({ expanded: [1, 'x'], homeSort: 'weird', quickOpen: 'yes' })).toEqual({ ...DEFAULT_NAV, expanded: ['x'], sidebarOpenOnly: false });
     expect(navFromSaved(null)).toEqual(DEFAULT_NAV);
+    // ticket 415: a layout saved before the flag is a legacy window: its sidebar-only projects stay open once (sidebar/openOnlyMigration.ts).
+    expect(navFromSaved({ expanded: [] }).sidebarOpenOnly).toBe(false);
+    expect(DEFAULT_NAV.sidebarOpenOnly).toBe(true);
   });
 
   it('every nav change is persisted, and opening a project leaves the expanded list alone (it is This project)', async () => {
@@ -97,7 +100,7 @@ describe('ticket 66: navigation state persists per window', () => {
     actions.setNav({ quickOpen: true, homeSort: 'name', homeFilter: 'id' });
     actions.toggleExpanded('p2');
     expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({
-      layout: expect.objectContaining({ nav: { expanded: ['p2'], quickOpen: true, quickAll: false, homeSort: 'name', homeFilter: 'id', otherOpen: true, order: { projects: [], chats: {} }, projectSort: null } }),
+      layout: expect.objectContaining({ nav: { expanded: ['p2'], quickOpen: true, quickAll: false, homeSort: 'name', homeFilter: 'id', otherOpen: true, order: { projects: [], chats: {} }, projectSort: null, sidebarOpenOnly: true } }),
     }));
     await actions.openProject('p1');
     expect(store.getState().nav.expanded).toEqual(['p2']);
@@ -107,7 +110,7 @@ describe('ticket 66: navigation state persists per window', () => {
   });
 
   it('hydrate restores the saved nav (relaunch)', async () => {
-    const nav = { expanded: ['p1'], quickOpen: true, quickAll: false, homeSort: 'name', homeFilter: 'site', otherOpen: false, order: { projects: ['p1'], chats: {} }, projectSort: 'manual' };
+    const nav = { expanded: ['p1'], quickOpen: true, quickAll: false, homeSort: 'name', homeFilter: 'site', otherOpen: false, order: { projects: ['p1'], chats: {} }, projectSort: 'manual', sidebarOpenOnly: true };
     const client = createFakeHost({
       'project.list': () => [makeProject({ id: 'p1', kind: 'repo' })],
       'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: [], activeProjectId: null, layout: { nav, emptyHome: true } } as never],

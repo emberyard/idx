@@ -116,12 +116,12 @@ describe('ticket 76 project browser (500 projects)', () => {
 });
 
 describe('ticket 76 sidebar windows', () => {
-  it('main window: Pinned, capped Active and "All projects…" (Home\'s full list, no modal) with 500 projects', async () => {
+  it('main window: only the open projects (pinned first) and "All projects…" (Home\'s full list, no modal) with 500 projects (ticket 415)', async () => {
     const s = seed(500, 60);
     s.projects.p400 = { ...s.projects.p400!, pinned: true, pinRank: 1 };
-    const { user, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...s, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
+    const { user, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...s, activeProjectId: 'p1', windowProjectIds: ['p1', 'p400', ...Array.from({ length: 20 }, (_, i) => `p${i + 2}`)] } });
     expect(within(screen.getByRole('list', { name: 'Pinned projects' })).getAllByRole('listitem').map((li) => li.getAttribute('data-project-row'))).toEqual(['p400']);
-    expect(within(screen.getByRole('list', { name: 'Active projects' })).getAllByRole('listitem')).toHaveLength(LISTS.sidebarActiveProjects - 1); // the project in front is "This project"
+    expect(within(screen.getByRole('list', { name: 'Open projects' })).getAllByRole('listitem')).toHaveLength(20); // the project in front is "This project"; the other 479 are one All projects… away
     await user.click(screen.getByRole('button', { name: /All projects…/ }));
     expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'chat', paletteOpen: false });
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -133,7 +133,7 @@ describe('ticket 76 sidebar windows', () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...s, windowProjectIds: ['p2'], activeProjectId: 'p2', dedicatedProjectId: 'p2' } });
     const nav = screen.getByRole('navigation', { name: 'Sidebar' });
     expect(nav).toHaveAttribute('data-window-role', 'project');
-    expect(screen.queryByRole('list', { name: 'Active projects' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Open projects' })).toBeNull();
     expect(screen.queryByRole('button', { name: /All projects…/ })).toBeNull();
     expect(screen.queryByText('project-001')).toBeNull(); // other projects are not listed
     expect(screen.getByRole('button', { name: /Quick chats/ })).toHaveAttribute('aria-expanded', 'false');
@@ -146,7 +146,7 @@ describe('ticket 76 sidebar windows', () => {
   });
   it('a project menu pins to the top and reorders pinned projects', async () => {
     const s = seed(3, 3);
-    const { user, client, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...s } });
+    const { user, client, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...s, windowProjectIds: ['p1', 'p2', 'p3'] } });
     const row = screen.getByRole('button', { name: /^project-001/ });
     row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
     await user.click(await screen.findByRole('menuitem', { name: 'Pin to top' }));

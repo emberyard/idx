@@ -24,7 +24,7 @@ function setup() {
 describe('close tab vs archive (Polish A)', () => {
   it('closing a tab only leaves this strip: nothing archived, the chat is not stopped, the neighbour comes forward', () => {
     const { store, host, actions } = setup();
-    actions.closeProject('p2');
+    actions.closeProjectNow('p2');
     const s = store.getState();
     expect(s.windowProjectIds).toEqual(['p1', 'p3']);
     expect(s.projects.p2?.archived).toBe(false);
@@ -39,7 +39,7 @@ describe('close tab vs archive (Polish A)', () => {
 
   it('⌘⇧T puts the tab back in its slot with its chat in front', async () => {
     const { store, actions } = setup();
-    actions.closeProject('p2');
+    actions.closeProjectNow('p2');
     await actions.reopenClosed();
     const s = store.getState();
     expect(s.windowProjectIds).toEqual(['p1', 'p2', 'p3']);
@@ -50,8 +50,8 @@ describe('close tab vs archive (Polish A)', () => {
 
   it('reopens in LIFO order, skips a project archived since, and falls back to the last closed window', async () => {
     const { store, actions } = setup();
-    actions.closeProject('p1');
-    actions.closeProject('p3');
+    actions.closeProjectNow('p1');
+    actions.closeProjectNow('p3');
     store.setState((s) => ({ projects: { ...s.projects, p3: { ...s.projects.p3!, archived: true } } }));
     await actions.reopenClosed();
     expect(store.getState().windowProjectIds).toEqual(['p1', 'p2']);
@@ -62,7 +62,7 @@ describe('close tab vs archive (Polish A)', () => {
   it('ticket 108: a closed sandbox project tab comes back with ⌘⇧T like any project', async () => {
     const { store, actions } = setup();
     store.setState((s) => ({ projects: { ...s.projects, c1: makeProject({ id: 'c1', kind: 'sandbox', quick: false }) }, windowProjectIds: [...s.windowProjectIds, 'c1'] }));
-    actions.closeProject('c1');
+    actions.closeProjectNow('c1');
     expect(store.getState().windowProjectIds).not.toContain('c1');
     await actions.reopenClosed();
     expect(store.getState().windowProjectIds).toContain('c1');
@@ -89,7 +89,7 @@ describe('close tab vs archive (Polish A)', () => {
 describe('a window with every tab closed', () => {
   it('stays open on Home and is saved as such (it restores after ⌘Q)', () => {
     const { store, actions } = setup();
-    for (const p of ['p1', 'p2', 'p3']) actions.closeProject(p);
+    for (const p of ['p1', 'p2', 'p3']) actions.closeProjectNow(p);
     expect(store.getState().activeProjectId).toBeNull();
     expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({ projectIds: [], layout: expect.objectContaining({ emptyHome: true }) }));
   });

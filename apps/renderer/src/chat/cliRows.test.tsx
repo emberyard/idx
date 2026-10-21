@@ -122,7 +122,7 @@ describe('ticket 143: every sidebar sandbox row has its name; the add-row sits u
   };
   it('migrated sandboxes (blank or generated names) read "Untitled sandbox"; each add-row names its sandbox', () => {
     const { container } = renderWithIdx(<Sidebar />, { state: {
-      recentLoad: { status: 'ready', error: null }, projects, sessions, activeProjectId: null, windowProjectIds: [], nav: { ...DEFAULT_NAV, expanded: ['a', 'b', 'c'] },
+      recentLoad: { status: 'ready', error: null }, projects, sessions, activeProjectId: null, windowProjectIds: ['a', 'b', 'c'], nav: { ...DEFAULT_NAV, expanded: ['a', 'b', 'c'] },
     } });
     const rows = [...container.querySelectorAll('[data-project-row]')];
     expect(rows).toHaveLength(3);
@@ -137,7 +137,7 @@ describe('ticket 143: every sidebar sandbox row has its name; the add-row sits u
   });
   it('one row menu at a time: opening a second closes the first', () => {
     const { container } = renderWithIdx(<Sidebar />, { state: {
-      recentLoad: { status: 'ready', error: null }, projects, sessions, activeProjectId: null, windowProjectIds: [],
+      recentLoad: { status: 'ready', error: null }, projects, sessions, activeProjectId: null, windowProjectIds: ['a', 'b', 'c'],
     } });
     const rows = [...container.querySelectorAll('[data-project-open]')];
     fireEvent.contextMenu(rows[0]!);
@@ -152,7 +152,7 @@ describe('ticket 143: a copy of the sidebar keeps the names (rows are draggable 
   it('no row is draggable at rest; pressing arms it, releasing disarms it; drag still starts', () => {
     const projects = { a: makeProject({ id: 'a', name: 'proejct 1', kind: 'sandbox', quick: false, path: '/s/a' }) };
     const sessions = { s1: makeSession({ id: 's1', projectId: 'a', title: 'can you see this', lastEventAt: Date.now() }) };
-    const { container } = renderWithIdx(<Sidebar />, { state: { recentLoad: { status: 'ready', error: null }, projects, sessions, activeProjectId: null, windowProjectIds: [], nav: { ...DEFAULT_NAV, expanded: ['a'] } } });
+    const { container } = renderWithIdx(<Sidebar />, { state: { recentLoad: { status: 'ready', error: null }, projects, sessions, activeProjectId: null, windowProjectIds: ['a', 'b', 'c'], nav: { ...DEFAULT_NAV, expanded: ['a'] } } });
     expect(container.querySelectorAll('nav [draggable=true]')).toHaveLength(0);
     const row = container.querySelector('[data-project-open]') as HTMLElement;
     fireEvent.mouseDown(row, { button: 0 });

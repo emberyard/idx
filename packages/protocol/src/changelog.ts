@@ -25,13 +25,18 @@ export interface ChangelogEntry {
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     version: '0.1.35', date: '2026-10-22',
-    headlines: ['Project colours now tell your projects apart: each project gets a different colour, and none of them looks like an error.', 'Chats in the terminal now get your attention: a notification, Dock badge and window count when Claude finishes or needs you in a chat you are not looking at.'],
+    headlines: ['The sidebar now lists only the projects you have open, in the same order as the tabs, and closing a project is safer and easy to undo. Dragging to reorder is live.', 'Chats in the terminal now get your attention: a notification, Dock badge and window count when a chat finishes or needs you.'],
     new: [
       'Settings ▸ General ▸ "Notify when a chat finishes or needs me" (on) and "Play a sound with notifications" (off). A notification names the chat, appears only for a chat you are not looking at (another chat or project in front, or IDX in the background), and macOS Do Not Disturb silences it. A chat that needs you also bounces the Dock once; a finished reply only badges.',
       'A finished reply stays marked (a check in the chat list and on the project tab) until you have looked at that chat; the Dock badge and the window title count chats that need you or finished unread, for example "(2) alpha". In a terminal scrolled up, a chip says "Claude is waiting for you" and the edge pulses once when the chat starts waiting.',
+      'Open project\u2026 (the + beside the tabs, \u2318K, or the sidebar) lists your recent projects first. Opening one adds it as a tab and a sidebar entry and brings it to the front.',
     ],
     improved: [
       'Terminal chats react to Claude Code sooner and more reliably: a permission dialog or question counts as soon as Claude Code asks (it used to wait for a later notification), and a prompt you answer by typing goes back to Working at once.',
+      'The sidebar shows only the projects you have open (the same ones, in the same order, as the project tabs). Closing a project removes it from the sidebar; its chats keep running and nothing is deleted. Other projects open from All projects, \u2318K or Open project\u2026. A project that is closed but still working is listed under Running in closed projects, and a chat that needs you stays in Needs you (a click reopens the project).',
+      'Projects you had in the sidebar but not as tabs stay open this once, with a note, so nothing disappears; close the ones you are not using.',
+      'Closing a project: the close button is at the end of the tab with its own space, away from the icon you drag, and shows on hover or for the tab in front. A project with a working or waiting chat asks once before closing (Keep open is the default); otherwise it closes at once and a notice, kept for 8 seconds, has Undo (the project comes back in its place). Close project in the menus is its own group at the end.',
+      'Dragging to reorder is live: the other tabs, projects, chats, queued messages and browser tabs slide out of the way while you drag, the landing spot shows as a gap, a long list scrolls when you hold near its edge, and the dropped item settles into place. With reduced motion they jump instead of sliding.',
     ],
     fixed: [
       'A terminal chat that needed you was never announced while IDX was in front, even when another chat was showing. A finished reply and a prompt right after it no longer swallow each other, and the notification no longer plays a sound unless you turn that on.',

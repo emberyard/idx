@@ -1188,6 +1188,51 @@ export const FOLDER_DROP = {
   openAsProject: 'Open as project',
 } as const;
 
+/**
+ * IDX-415 live reorder (one engine for every drag-to-reorder list: tab strip, sidebar projects and chats, queued messages, browser tabs).
+ * While a row is dragged the others slide out of the way (transform, token duration and curve), the dragged row's slot shows where it
+ * lands, and a long list scrolls when the pointer is near its edge. Under prefers-reduced-motion the rows jump instead of sliding.
+ */
+export const LIVE_REORDER = {
+  /** Pointer this close (px) to the scroller's edge scrolls it. */
+  edgePx: 40,
+  /** Fastest auto-scroll (px per frame), reached at the very edge. */
+  scrollMaxPx: 18,
+  /** Pointer movement (px) along the axis before the rows start to move (a click that wobbles never reflows). */
+  startPx: 4,
+  /** The dropped row's settle pulse: how long (ms), how faint it starts (opacity) and how much larger (scale). */
+  settleMs: 180,
+  settleOpacity: 0.55,
+  settleScale: 1.015,
+} as const;
+
+/**
+ * IDX-415 closing a project must be hard to do by mistake and easy to take back. The close button sits at the end of the tab, a clear
+ * gap away from the icon (the drag handle) and the tab's own menu, and only shows on hover, keyboard focus or for the tab in front.
+ */
+export const PROJECT_CLOSE = {
+  /** Close button hit target (square, px) and the gap (px) between it and the tab body / menu button. */
+  hit: 24,
+  gap: 6,
+  /** The "Closed <name>. Undo" toast stays this long (ms). */
+  undoToastMs: 8000,
+  /** The one-time "open projects only" note stays this long (ms). */
+  migratedToastMs: 12000,
+  copy: {
+    toast: (name: string) => `Closed \u201c${name}\u201d`,
+    toastDetail: 'Its chats keep running. Reopen from All projects.',
+    confirmTitle: (name: string) => `Close \u201c${name}\u201d?`,
+    confirmBody: (n: number) => (n === 1 ? '1 chat here is working or waiting for you. It keeps running after you close the project.' : `${n} chats here are working or waiting for you. They keep running after you close the project.`),
+    confirmKeep: 'Keep open',
+    confirmClose: 'Close project',
+    migrated: 'Sidebar now shows open projects only; close the ones you are not using.',
+    emptyOthers: 'No other project is open. Open one from All projects, \u2318K, or drop a folder here.',
+    openProject: 'Open project\u2026',
+    openProjectHint: 'Recent projects first',
+    closedRunning: 'Running in closed projects',
+  },
+} as const;
+
 export const RENDERER = {
   settleAfterMs: 24 * 60 * 60 * 1000,
   toastDurationMs: 5000,
@@ -1325,9 +1370,9 @@ export const SIDEBAR_NAV = {
   copy: {
     needsYou: NEEDS_YOU.label,
     thisProject: 'This project',
-    otherProjects: 'Other projects',
+    otherProjects: 'Open projects',
     /** The same list when no project is in front (Home): there is no "other". */
-    projects: 'Projects',
+    projects: 'Open projects',
     quickChats: 'Quick chats',
     archived: 'Archived',
     collapseAll: 'Collapse all',
@@ -1335,9 +1380,9 @@ export const SIDEBAR_NAV = {
     listOptions: 'Project list options',
     needsYouRow: (n: number) => NEEDS_YOU.count(n),
     /** IDX-383: what each place is for (tooltips and empty states say it the same way). */
-    otherProjectsHint: 'Your other projects. Drag a project, or use its menu, to change the order; the project tabs at the top follow the same order.',
+    otherProjectsHint: 'The projects you have open, in the same order as the project tabs. Drag a project, or use its menu, to change the order. Closing one removes it here (its chats keep running); open others from All projects, \u2318K or Open project\u2026.',
     tabsHint: 'Project tabs: the projects you have open in this window. Drag to reorder (the sidebar follows); × closes the tab and its chats keep running.',
-    sortRecent: 'Sort: Recent',
+    sortRecent: 'Sort: Opening order',
     sortManual: 'Sort: Manual (your order)',
     showTabs: 'Project tabs',
     showTabsHint: 'Show the projects you have open as tabs at the top of the window. Off: the sidebar alone lists your projects (same order, same actions).',

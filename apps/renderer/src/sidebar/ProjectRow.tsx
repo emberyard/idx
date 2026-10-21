@@ -136,7 +136,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
         </div>
         <RowActions label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-0.5"
           newChat={newChat}
-          onOpenWindow={() => void actions.openProjectWindow(project.id)} entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), ...(reorder ? { move: moveEntries(reorder.visible, project.id, (to) => move(project.id, to)) } : {}), openIn, places: placeTargets(store.getState(), project.id) })} />
+          onOpenWindow={() => void actions.openProjectWindow(project.id)} entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), ...(reorder ? { move: moveEntries(reorder.visible, project.id, (to) => move(project.id, to)) } : {}), openIn, places: placeTargets(store.getState(), project.id), close: () => actions.closeProject(project.id) })} />
       </div>
       {expanded ? (
         <div className={PROJECT_CHATS}>

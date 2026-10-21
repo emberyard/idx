@@ -1,3 +1,4 @@
+import { liveReorder } from '../lib/liveReorder';
 import { BROWSER_THROTTLE, keysFor, LIST_CAPS, OPEN_LINKS } from '#config';
 import { looksLikeSignIn, siteOf } from '../links/classify';
 import { useLinkMenuEntries } from '../links/LinkParts';
@@ -169,7 +170,11 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
         <div role="tablist" aria-label="Browser tabs" className="flex items-center gap-1 overflow-x-auto px-2 pt-2">
           {tabStrip.visible.map((t) => (
             <div key={t.id} draggable data-browser-tab={t.id} data-drop={dropAt?.id === t.id ? dropAt.side : undefined}
-              onDragStart={(e) => { e.dataTransfer.setData(TAB_MIME, JSON.stringify({ projectId, id: t.id })); e.dataTransfer.effectAllowed = 'move'; }}
+              onDragStart={(e) => {
+                e.dataTransfer.setData(TAB_MIME, JSON.stringify({ projectId, id: t.id })); e.dataTransfer.effectAllowed = 'move';
+                // ticket 415: the other tabs slide aside while this one is dragged.
+                liveReorder.begin({ items: () => [...(e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[data-browser-tab]') ?? [])], ids: (el) => el.dataset.browserTab ?? '', draggedId: t.id, axis: 'x' });
+              }}
               onDragOver={(e) => { if (!e.dataTransfer.types.includes(TAB_MIME)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDropAt({ id: t.id, side: sideOf(e) }); }}
               onDragLeave={() => setDropAt((d) => (d?.id === t.id ? null : d))}
               onDragEnd={() => setDropAt(null)}
@@ -180,7 +185,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
                 e.preventDefault();
                 const from = JSON.parse(raw) as { projectId?: string; id?: string };
                 if (from.projectId !== projectId || !from.id || from.id === t.id) return;
-                api.moveTab(projectId, from.id, sideOf(e) === 'before' ? { before: t.id } : { after: t.id });
+                api.moveTab(projectId, from.id, (liveReorder.moved() ? liveReorder.result() : null) ?? (sideOf(e) === 'before' ? { before: t.id } : { after: t.id }));
               }}
               className={cn('flex h-control-xs min-w-0 items-center gap-1 rounded-md pl-2 text-xs', TAB_DROP, t.active ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
               <Favicon tab={t} />

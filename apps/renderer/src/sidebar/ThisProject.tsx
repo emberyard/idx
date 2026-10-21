@@ -72,7 +72,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
               <RowActions label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-0.5"
                 newChat={{ label: `New chat in ${name}`, keys: keysFor('session.new'), run: () => void actions.newChatInProject(projectId) }}
                 onOpenWindow={() => void actions.openProjectWindow(projectId)}
-                entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), openIn, places: placeTargets(store.getState(), projectId) })} />
+                entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), openIn, places: placeTargets(store.getState(), projectId), close: () => actions.closeProject(projectId) })} />
             </div>
           )}
         </>

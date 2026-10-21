@@ -191,10 +191,30 @@ chat" appears once (the last row of This project; other projects have a "+" on h
 `ui/basic.test.tsx` and `pnpm live:sidebar` (section 1b).
 
 Project order (IDX-383): one order per window for the tab strip and the sidebar (`sidebar/projectOrder.ts`): pinned first, then
-Manual (the order you dragged, in either place, or Move up / down / to top) or Recent; the first move switches to Manual; Other
-projects ▸ ⋯ ▸ Sort. Saved with the window layout (`nav.projectSort`, `nav.order.projects`). Settings ▸ General ▸ Project tabs hides
-the strip for sidebar-only use. Tabs = the projects open in this window (the working set; × closes the tab, chats keep running);
-the sidebar = this project's chats first, then the other projects.
+Manual (the order you dragged, in either place, or Move up / down / to top) or Opening order; the first move switches to Manual;
+Open projects ▸ ⋯ ▸ Sort. Saved with the window layout (`nav.projectSort`, `nav.order.projects`). Settings ▸ General ▸ Project tabs
+hides the strip for sidebar-only use (the sidebar then follows the same rules).
+
+Open projects only (IDX-415, v0.1.35): the sidebar lists exactly the projects open in this window (`windowProjectIds`, the tabs), in the
+shared order, minus This project. Closing (tab ×, project menu "Close project", ⌘W) removes it from the sidebar; chats keep running and
+nothing is deleted. Other projects open from All projects (kept at the foot), ⌘K, **Open project…** (palette scope `projects`: projects
+only, recent first; the + beside the tabs is the same) or a dropped folder, and join the end of the list in front. A chat working in a
+closed project shows under "Running in closed projects" (`OtherProjects.tsx` `ClosedRunning`); one that needs you stays in Needs you
+(its row reopens the project via `openChat`). Migration: a window saved before the flag `nav.sidebarOpenOnly` keeps every project its
+sidebar listed open, once, with one quiet note (`sidebar/openOnlyMigration.ts`). Empty: "No other project is open…".
+
+Closing safely (IDX-415, constants `PROJECT_CLOSE`): × at the END of the tab (24 px hit target, 6 px gap, away from the icon that drags and
+from the tab's ⌄ menu), visible on hover or for the tab in front, space always reserved; middle-click only on the tab body; "Close project"
+in menus is its own group at the end (`placeMenu`), plain not danger. A project with a working or waiting chat asks once (`shell/
+closeProjectConfirm.tsx`, Keep open is the default); otherwise it closes at once with "Closed <name>" + Undo for `undoToastMs` (8 s; Undo
+restores position and front state). ⌘⇧T (reopen closed tab) is the keyboard undo. `actions.closeProject` asks, `closeProjectNow` closes.
+
+Live reorder (IDX-415, `lib/liveReorder.ts`, constants `LIVE_REORDER`): ONE engine behind every drag-to-reorder list (tab strip, sidebar
+projects and chats, queued messages, browser tabs). `liveReorder.begin({ items, ids, draggedId, axis })` on dragstart; while dragging
+the other rows get a `transform` (token `--idx-motion-base`, curve `--ease-out`, 0 ms under reduced motion), the dragged row shows its
+landing slot (`[data-live-dragged]` in styles.css), a scroll container scrolls at its edge, and the drop reads `liveReorder.result()`
+(`{before}` / `{after}`). Geometry is the pure `planReorder` (tested). A new reorderable list calls `begin`, nothing else. Locked by
+`lib/liveReorder.test.ts` and `pnpm live:openprojects` (mid-drag transforms, pictures with `--shots`).
 
 ## Attention path of a terminal chat (IDX-416)
 

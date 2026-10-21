@@ -18,7 +18,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CHAT_STOP } from '../../packages/protocol/src/config.ts';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openAllProjects } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const OUT = args[0] && !args[0].startsWith('--') ? args[0] : mkdtempSync(join(tmpdir(), 'idx-stopchat-'));
@@ -74,6 +74,7 @@ try {
   const M = await rendererFor(PORTS, first.id);
   await M.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
+  await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 2`));
   const T = (code) => M.eval(`(() => { const t = window.__idxTest; const s = t.getState(); ${code} })()`);
   const openChat = async (pid, sid) => { await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(pid)}, ${JSON.stringify(sid)})`); await sleep(700); };

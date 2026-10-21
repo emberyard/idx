@@ -4,8 +4,9 @@
 //   node scripts/live/sidebar-check.mjs [outDir] [--shots-only] [--shots] [--before]      (pnpm live:sidebar)
 //
 // Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; never the user's data, Keychain or screen).
-// Seeds a project in front (one pinned chat), three more projects (one pinned), two quick chats, then drives the real UI:
-//   sections in order (This project, Other projects, Quick chats) and Needs you only while something waits (a row opens that chat);
+// Seeds a project in front (one pinned chat), three more projects (one pinned), two quick chats, then drives the real UI (IDX-415: the
+// sidebar lists only OPEN projects, so the check opens them first; close / reopen / Needs you from a closed project: live:openprojects):
+//   sections in order (This project, Open projects, Quick chats) and Needs you only while something waits (a row opens that chat);
 //   Other projects as closed lines (status dot, count, time), collapse / expand and Collapse all / Expand all, remembered after a relaunch;
 //   reorder by the row menu (Move to top), the keyboard (shift-option-command arrows) and a drag, remembered after a relaunch,
 //   nothing archived or deleted; no overflow, clipped text or missing hover text at sidebar widths 200 to 420 and window widths
@@ -125,7 +126,8 @@ const SIDEBAR_AUDIT = `(() => {
 try {
   const ids = await seed();
   let { first, C } = await open();
-  await T(C, `return s.actions.openProject(${JSON.stringify(ids.alpha)})`);
+  // IDX-415: the sidebar lists the projects open as tabs; open the seeded ones (the pinned one first in the list), the project in front last.
+  for (const id of [ids.gamma, ids.beta, ids.delta, ids.eps, ids.alpha]) { await T(C, `return s.actions.openProject(${JSON.stringify(id)})`); await sleep(250); }
   if (BEFORE) await T(C, `s.actions.setNav({ expanded: [${JSON.stringify(ids.alpha)}] }); return 1`);
   else {
     await until('this project', () => C.eval(`!!document.querySelector('[data-this-project]')`), 10000);
@@ -166,10 +168,10 @@ try {
     log(`shots in ${OUT}`);
   } else {
     // 1. sections
-    check('sections in order: This project, Other projects, Quick chats (no Needs you while nothing waits)', JSON.stringify(await sections(C)) === JSON.stringify(['this-project', 'other-projects', 'quick-chats']), await sections(C));
+    check('sections in order: This project, Open projects, Quick chats (no Needs you while nothing waits)', JSON.stringify(await sections(C)) === JSON.stringify(['this-project', 'other-projects', 'quick-chats']), await sections(C));
     check('This project lists the front project\'s chats, the pinned one first', JSON.stringify(await chatsOf(C, `chats:${ids.alpha}:pinned`)) === '["00000000-0000-4000-8000-000000000002"]' && (await chatsOf(C, `chats:${ids.alpha}:recent`))[0] === '00000000-0000-4000-8000-000000000001', await chatsOf(C, `chats:${ids.alpha}:recent`));
     const others = await C.eval(`[...document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]')].map((e) => e.getAttribute('data-project-row'))`);
-    check('Other projects: every project but the one in front, the pinned one first, all closed', others.length >= 3 && others[0] === ids.gamma && !others.includes(ids.alpha) && (await C.eval(`!document.querySelector('[data-project-row][data-expanded]')`)), others);
+    check('Open projects: the open projects but the one in front, the pinned one first, all collapsed', others.length >= 3 && others[0] === ids.gamma && !others.includes(ids.alpha) && (await C.eval(`!document.querySelector('[data-project-row][data-expanded]')`)), others);
     // IDX-382: a closed line is the project's icon (identity) + name + time; a status glyph (labelled, with hover text) only while something happens.
     const line = await C.eval(`(() => { const e = document.querySelector('[data-project-row="${ids.beta}"]'); const g = e.querySelector('[data-glyph]'); return { icon: !!e.querySelector('[data-project-open] svg[data-kind]'), glyph: g ? { label: g.getAttribute('aria-label'), title: g.title } : null, age: e.querySelector('[data-age]')?.title }; })()`);
     check('a closed line has its project icon and a "Last activity" time; a glyph only with a label and hover text', line.icon && /^Last activity/.test(line.age ?? '') && (!line.glyph || (!!line.glyph.label && !!line.glyph.title)), line);
@@ -200,7 +202,7 @@ try {
     // 2. Needs you
     await T(C, `s.setState({ attention: [{ sessionId: '00000000-0000-4000-8000-000000000005', projectId: ${JSON.stringify(ids.beta)}, kind: 'permission', since: Date.now() - 600000, summary: 'Run npm publish?' }] }); return 1`);
     check('Needs you appears first, with the chat waiting in another project', await until('needs you', async () => (await sections(C))[0] === 'needs-you', 5000).catch(() => false) && await C.eval(`/Run npm publish/.test(document.querySelector('[data-sidebar-section=needs-you]').innerText)`));
-    check('the Other projects line counts it', (await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] [aria-label$="need you"], [data-project-row="${ids.beta}"] [aria-label$="needs you"]')?.innerText`)) === '1');
+    check('the Open projects line counts it', (await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] [aria-label$="need you"], [data-project-row="${ids.beta}"] [aria-label$="needs you"]')?.innerText`)) === '1');
     await clickText(C, '[data-sidebar-section=needs-you] button', 'Run npm publish');
     check('a Needs you row opens that chat (its project comes to the front)', await until('open', () => T(C, `return s.getState().activeProjectId === ${JSON.stringify(ids.beta)}`), 8000).catch(() => false));
     await T(C, `s.setState({ attention: [] }); return 1`);
@@ -209,9 +211,9 @@ try {
     await until('alpha again', () => C.eval(`!!document.querySelector('[data-this-project="${ids.alpha}"]')`), 8000);
 
     // 3. collapse / expand, remembered
-    await clickText(C, 'button[aria-expanded]', '^Other projects');
-    check('Other projects collapses to its header', await until('collapsed', () => C.eval(`!document.querySelector('[data-project-row]')`), 4000).catch(() => false));
-    await clickText(C, 'button[aria-expanded]', '^Other projects');
+    await clickText(C, 'button[aria-expanded]', '^Open projects');
+    check('Open projects collapses to its header', await until('collapsed', () => C.eval(`!document.querySelector('[data-project-row]')`), 4000).catch(() => false));
+    await clickText(C, 'button[aria-expanded]', '^Open projects');
     await until('expanded', () => C.eval(`!!document.querySelector('[data-project-row]')`), 4000);
     await clickText(C, 'button', '^Project list options$');
     await until('menu', () => C.eval(`!!document.querySelector('[role=menuitem]')`), 3000);
@@ -289,7 +291,7 @@ try {
     const lastP = sideP0[sideP0.length - 1];
     const dragged = sideP0.length >= 2 && await dragProject(lastP, sideP0[0]);
     const sideP1 = await until('project dragged', async () => { const o = await sideIds(C); return o.indexOf(lastP) < o.indexOf(sideP0[0]) ? o : null; }, 4000).catch(() => null);
-    check('4c dragging a project in Other projects puts it where it was dropped', !!dragged && !!sideP1, { before: sideP0, after: await sideIds(C), strip: await stripIds(C) });
+    check('4c dragging a project in Open projects puts it where it was dropped', !!dragged && !!sideP1, { before: sideP0, after: await sideIds(C), strip: await stripIds(C) });
     const sameOrder = async () => { const st = (await stripIds(C)).filter((id) => id !== ids.alpha); const sd = (await sideIds(C)).filter((id) => st.includes(id)); return JSON.stringify(st) === JSON.stringify(sd) ? st : null; };
     check('4c the tab strip shows the open projects in the same order as the sidebar', !!(await until('same order', sameOrder, 4000).catch(() => null)), { strip: await stripIds(C), side: await sideIds(C) });
     // A tab dragged in the strip moves in the sidebar too.
@@ -352,10 +354,10 @@ try {
     await until('strip back', async () => (await stripIds(C)).length >= 3, 8000).catch(() => null);
     const orderAfter = { strip: await stripIds(C), side: await sideIds(C) };
     check('4c after a relaunch the project order (strip and sidebar) is still there', JSON.stringify(orderAfter) === JSON.stringify(orderBefore), { orderBefore, orderAfter });
-    check('after a relaunch Other projects is still open', await C.eval(`document.querySelector('[data-sidebar-section=other-projects] button[aria-expanded]')?.getAttribute('aria-expanded')`) === 'true');
+    check('after a relaunch Open projects is still open', await C.eval(`document.querySelector('[data-sidebar-section=other-projects] button[aria-expanded]')?.getAttribute('aria-expanded')`) === 'true');
     check('after a relaunch Quick chats is still open', await C.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.getAttribute('aria-expanded')`) === 'true');
     const navBefore = await T(C, `return s.getState().nav.otherOpen`);
-    const clicked = await clickText(C, 'button[aria-expanded]', '^Other projects');
+    const clicked = await clickText(C, 'button[aria-expanded]', '^Open projects');
     await sleep(2500);
     const navAfter = await T(C, `return s.getState().nav.otherOpen`);
     const hostNow = await hostRpc(DIR);
@@ -365,7 +367,7 @@ try {
     await run.close(); run = undefined;
     await until('port free 2', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
     ({ first, C } = await open());
-    check('after a relaunch a collapsed Other projects stays collapsed', await until('collapsed', () => C.eval(`!!document.querySelector('[data-sidebar-section=other-projects]') && !document.querySelector('[data-project-row]') && document.querySelector('[data-sidebar-section=other-projects] button[aria-expanded]')?.getAttribute('aria-expanded') === 'false'`), 15000).catch(() => false));
+    check('after a relaunch a collapsed Open projects stays collapsed', await until('collapsed', () => C.eval(`!!document.querySelector('[data-sidebar-section=other-projects]') && !document.querySelector('[data-project-row]') && document.querySelector('[data-sidebar-section=other-projects] button[aria-expanded]')?.getAttribute('aria-expanded') === 'false'`), 15000).catch(() => false));
 
     // 7. closing a project tab stops its idle chats (ticket 299); the thread stays
     const host = await hostRpc(DIR);

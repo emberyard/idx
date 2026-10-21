@@ -13,7 +13,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects } from './lib.mjs';
 
 const DIR = mkdtempSync(join(tmpdir(), 'idx-archive-scratch-'));
 // IDX_LIVE_PORT_OFFSET: a second live run at the same time (another agent) shifts every debug port.
@@ -52,6 +52,7 @@ try {
   run = await launch(DIR, PORTS);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const C = await rendererFor(PORTS, first.id);
+  await openAllProjects(C);
   await until('sidebar', () => C.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
   const text = (sel) => C.eval(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
   const click = (expr) => C.eval(`(() => { const e = ${expr}; if (e) e.click(); return !!e; })()`);
