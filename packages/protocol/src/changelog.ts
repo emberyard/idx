@@ -36,6 +36,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     ],
     fixed: [
       'A permission or question card that arrives while you type in the message box no longer takes the keyboard: your next Space or Enter stays in the box instead of pressing Allow. Keys 1, 2 and 3 answer only when nothing else has focus, and not in the first moment after a card appears.',
+      'At most three notifications show at once, newest on top; a repeat of the same message replaces it, and the stack always stops above the message box so Send stays clickable in small windows.',
     ],
   },
   {

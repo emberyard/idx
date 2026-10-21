@@ -1154,6 +1154,8 @@ export const PROJECT_ACCENT = { count: 7, hashSeed: 2166136261, hashPrime: 16777
 export const RENDERER = {
   settleAfterMs: 24 * 60 * 60 * 1000,
   toastDurationMs: 5000,
+  /** ticket 387 (audit V1): most toasts shown at once per corner; a new one pushes the oldest (without an action first) out. */
+  toastMax: 3,
   /** IDX-174: the "Archived · Undo · View archived" toast stays this long; a chat's host archive waits it out (Undo). */
   archiveToastMs: 8000,
   tooltipDelayMs: 500,
