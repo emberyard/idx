@@ -24,6 +24,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // NEXT (not yet released). Date: the day this version ships; the release step sets it.
+    version: '0.1.34', date: '2026-10-21',
+    headlines: ['The sidebar is easier to scan: projects, chats and states each look different, and projects keep the order you drag them into, in the sidebar and the tabs alike.'],
+    improved: [
+      'Sidebar: a project row has its icon in its own colour and a bold name; its chats sit under it, lighter, each starting with its state. States differ by shape, not only colour: a spinner while working, a diamond when it needs you, a check when finished, a cross on an error, an empty ring when stopped.',
+      'The permission mode shows once, as a small badge, only where it differs: on a chat that runs in another mode than its project, or on a project that differs from new chats. Red only for Bypass. It no longer repeats "Mode: Bypass" under every chat.',
+      'A chat no longer shows its own title again as its preview, every time in the sidebar is the time since the last activity (hover for the date), every section header looks the same, and "New chat" appears once (other projects have a + on hover).',
+      'One project order for the sidebar and the project tabs: drag a project in either (or use Move up / down / to top) and the other follows; it is kept after a restart. Other projects ▸ ⋯ ▸ Sort: Recent or Manual. A grip appears on hover to show a project can be dragged.',
+      'Settings ▸ General ▸ Project tabs: turn the tabs at the top off to use the sidebar alone.',
+    ],
+  },
+  {
     // Date: the day this version ships; the release step sets it.
     version: '0.1.34', date: '2026-10-21',
     headlines: ['A new approval can no longer be answered by a key you typed before it appeared.'],

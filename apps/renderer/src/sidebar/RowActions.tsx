@@ -1,4 +1,4 @@
-import { Ellipsis, ExternalLink } from 'lucide-react';
+import { Ellipsis, ExternalLink, Plus } from 'lucide-react';
 import type { DragEvent, MouseEvent, Ref } from 'react';
 import { cn } from '../lib/cn';
 import { CHAT_DRAG_MIME } from '../store/columns';
@@ -12,9 +12,11 @@ export const OPEN_NEW_COLUMN = 'Open in new column';
  * ticket 66: a sidebar / home row's hover actions: "Open in new window" (visible on hover and keyboard focus) and the ⋯ menu
  * (also the row's right-click menu). Opacity only (design language §7.0).
  */
-export function RowActions({ label, onOpenWindow, menuOpen, onMenuOpenChange, entries, dotsRef, className }: {
+export function RowActions({ label, onOpenWindow, newChat, menuOpen, onMenuOpenChange, entries, dotsRef, className }: {
   label: string;
   onOpenWindow?: (() => void) | undefined;
+  /** IDX-382: a project row's "+": a new chat in it (on hover and focus, so it is not repeated under every project). */
+  newChat?: { label: string; keys?: string | undefined; run: () => void } | undefined;
   menuOpen: boolean;
   onMenuOpenChange(open: boolean): void;
   entries: () => MenuEntry[];
@@ -24,6 +26,11 @@ export function RowActions({ label, onOpenWindow, menuOpen, onMenuOpenChange, en
   return (
     <div className={cn('absolute right-1 top-1 flex items-center gap-0.5 opacity-0 transition-quick group-hover:opacity-100 focus-within:opacity-100',
       menuOpen && 'opacity-100', className)}>
+      {newChat ? (
+        <Tooltip label={newChat.label} {...(newChat.keys ? { keys: newChat.keys } : {})}>
+          <IconButton label={newChat.label} size="xs" variant="ghost-muted" data-row-new-chat onClick={newChat.run}><Plus /></IconButton>
+        </Tooltip>
+      ) : null}
       {onOpenWindow ? (
         <Tooltip label={OPEN_OWN_WINDOW}>
           <IconButton label={OPEN_OWN_WINDOW} size="xs" variant="ghost-muted" onClick={onOpenWindow}><ExternalLink /></IconButton>

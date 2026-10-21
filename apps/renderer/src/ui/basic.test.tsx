@@ -46,9 +46,18 @@ describe('primitives', () => {
     rerender(<EmptyState icon={Folder} title="Failed" tone="error" />);
     expect(screen.getByRole('alert')).toHaveTextContent('Failed');
   });
-  it('StatusGlyph is labelled', () => {
-    render(<StatusGlyph kind="working" label="Working" />);
-    expect(screen.getByRole('img', { name: 'Working' }).className).toContain('animate-pulse-status');
+  it('StatusGlyph is labelled and tells states apart by shape, not hue alone (IDX-382)', () => {
+    const kinds = ['idle', 'working', 'approval', 'done', 'error'] as const;
+    render(<>{kinds.map((k) => <StatusGlyph key={k} kind={k} label={k} />)}<StatusGlyph kind="idle" label="stopped" hollow /></>);
+    const glyph = (name: string) => screen.getByRole('img', { name });
+    expect(glyph('working').querySelector('.animate-spin')).not.toBeNull();
+    expect(glyph('approval').querySelector('.rotate-45')).not.toBeNull();
+    expect(glyph('done').querySelector('svg')).not.toBeNull();
+    expect(glyph('error').querySelector('svg')).not.toBeNull();
+    expect(glyph('stopped')).toHaveAttribute('data-glyph', 'stopped');
+    // Each state has its own shape signature (the inner element's tag + classes minus colour).
+    const sig = (name: string) => { const e = glyph(name).firstElementChild!; return e.tagName + [...e.classList].filter((c) => !/status-|text-/.test(c)).sort().join(' '); };
+    expect(new Set([...kinds, 'stopped'].map(sig)).size).toBeGreaterThanOrEqual(5);
   });
   it('AsyncBoundary covers loading, error, empty, populated', async () => {
     const retry = vi.fn();

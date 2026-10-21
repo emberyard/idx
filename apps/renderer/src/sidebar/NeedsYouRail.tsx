@@ -2,7 +2,6 @@ import { LIST_CAPS, LISTS, NEEDS_YOU, RENDERER, SIDEBAR_NAV } from '#config';
 import { X } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import type { AttentionItem } from '../host/rpc';
-import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { orderAttention, placeOf } from '../store/selectors';
@@ -11,6 +10,7 @@ import { Badge, type GlyphKind, IconButton, StatusGlyph, Truncate, useEnterMotio
 import { cn } from '../lib/cn';
 import { ListFilter, ShowAllButton, useCappedList } from '../ui/ListControls';
 import { VirtualList } from '../ui/VirtualList';
+import { Age, SectionLabel } from './marks';
 
 /** The rail holds only what waits on you; finished sessions live in the sidebar's Idle / Settled groups. */
 const GLYPH: Record<Exclude<AttentionItem['kind'], 'done'>, { kind: GlyphKind; label: string; fallback: string }> = {
@@ -58,14 +58,14 @@ function RailList({ items }: { items: AttentionItem[] }) {
     return (
       // ticket 58: same geometry as a Chats row (padding, gap, age at the right edge); Dismiss overlays the age on hover.
       <div className="group relative flex h-row-slim items-center rounded-md transition-quick hover:bg-sidebar-row-hover">
-        <button type="button" onClick={() => open(a)} className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md px-2.5 text-left">
+        <button type="button" onClick={() => open(a)} className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pl-2.5 pr-2 text-left">
           <StatusGlyph kind={g.kind} label={g.label} />
           <Truncate text={`${title}${stopped ? ` · ${stopped}` : ''} · ${placeOf(projects[a.projectId])}`} className="flex-1 text-sm text-sidebar-foreground" data-stopped={stopped ? '' : undefined}>
             {title}
             {stopped ? <span className="text-warning-foreground"> · {stopped}</span> : null}
             <span className="text-sidebar-muted-foreground"> · {placeOf(projects[a.projectId])}</span>
           </Truncate>
-          <span className="shrink-0 text-xs tabular-nums text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0">{formatAge(now - a.since)}</span>
+          <span className="shrink-0 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0"><Age at={a.since} now={now} what="Waiting since" /></span>
         </button>
         {/* Hover reveal is opacity-only (design language §8); keyboard focus reveals it too. */}
         <IconButton
@@ -82,8 +82,8 @@ function RailList({ items }: { items: AttentionItem[] }) {
   };
   return (
     <section aria-label={SIDEBAR_NAV.copy.needsYou} data-sidebar-section="needs-you" className={cn('mx-2 mt-2 flex flex-col gap-0.5 border-b border-sidebar-border pb-2', enter)}>
-      <div className="flex h-control-sm items-center gap-2 px-2.5">
-        <h2 className="group-label flex-1 text-sidebar-muted-foreground">{SIDEBAR_NAV.copy.needsYou}</h2>
+      <div className="flex h-control-sm items-center gap-2 pl-2.5 pr-2">
+        <h2 className="flex flex-1 items-center gap-1.5"><SectionLabel label={SIDEBAR_NAV.copy.needsYou} /></h2>
         <Badge tone="warning"><span aria-label={SIDEBAR_NAV.copy.needsYouRow(items.length)}>{items.length}</span></Badge>
       </div>
       {list.filterable && list.expanded ? <ListFilter label={NEEDS_YOU.filterChats} value={list.query} onChange={list.setQuery} className="mx-1" /> : null}

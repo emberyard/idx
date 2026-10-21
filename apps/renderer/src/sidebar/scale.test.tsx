@@ -147,7 +147,7 @@ describe('ticket 76 sidebar windows', () => {
   it('a project menu pins to the top and reorders pinned projects', async () => {
     const s = seed(3, 3);
     const { user, client, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...s } });
-    const row = screen.getByRole('button', { name: /^(Needs you|Working|Idle) ?project-001/ });
+    const row = screen.getByRole('button', { name: /^project-001/ });
     row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
     await user.click(await screen.findByRole('menuitem', { name: 'Pin to top' }));
     expect(client.calls).toContainEqual({ method: 'project.setPinned', params: { projectId: 'p1', pinned: true } });

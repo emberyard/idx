@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { rememberModel } from '../composer/modelPrefs';
 import { makeProfile, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { usePrefs } from '../theme/prefs';
 import { rowDetail as rowParts } from './rowDetail';
 
 const rowDetail = (...a: Parameters<typeof rowParts>) => rowParts(...a).map((p) => p.text);
@@ -52,51 +53,66 @@ describe('rowDetail (IDX-15): only what is not the default', () => {
     expect(rowDetail(makeSession({ model: 'fam-b' }), { ...ctx, models: [] })).toEqual(['fam-b']);
     expect(rowDetail(makeSession(), { ...ctx, models: [] })).toEqual([]);
   });
-  it("the mode shows only when it is not the mode new chats start in; it is named as in the picker (Mode: Plan only)", () => {
-    expect(rowDetail(makeSession({ permissionMode: 'ask' }), ctx)).toEqual([]);
-    expect(rowDetail(makeSession({ permissionMode: 'plan' }), ctx)).toEqual(['Mode: Plan only']);
-    expect(rowDetail(makeSession({ permissionMode: 'accept-edits' }), ctx)).toEqual(['Mode: Accept edits']);
-    expect(rowParts(makeSession({ permissionMode: 'bypass' }), ctx)).toEqual([{ text: 'Mode: Bypass', danger: true, hint: expect.stringContaining('Permission mode: Bypass') }]);
+  it('the mode is never part of the detail line (IDX-382: it is the one mode badge)', () => {
+    expect(rowDetail(makeSession({ permissionMode: 'plan' }), ctx)).toEqual([]);
+    expect(rowDetail(makeSession({ permissionMode: 'bypass' }), ctx)).toEqual([]);
   });
   it("never 'Claude'; 'Gemini' (or 'Shell') when it is not Claude", () => {
     expect(rowDetail(makeSession({ kind: 'claude' }), ctx)).toEqual([]);
     expect(rowDetail(makeSession({ kind: 'gemini' }), ctx)).toEqual(['Gemini']);
     expect(rowDetail(makeSession({ kind: 'shell' }), ctx)).toEqual(['Shell']);
   });
-  it('several non-defaults read model · mode · provider', () => {
-    expect(rowDetail(makeSession({ model: 'fam-b', permissionMode: 'plan', kind: 'gemini' }), ctx)).toEqual(['Fam B 4.6', 'Mode: Plan only', 'Gemini']);
+  it('several non-defaults read model · provider', () => {
+    expect(rowDetail(makeSession({ model: 'fam-b', permissionMode: 'plan', kind: 'gemini' }), ctx)).toEqual(['Fam B 4.6', 'Gemini']);
   });
 });
 
 describe('SessionRow (IDX-15)', () => {
-  it('a dangerous mode word is in the danger colour; the default mode says nothing', () => {
+  it('IDX-382: a chat in another mode than its project shows ONE badge, red for Bypass; the project\'s own mode says nothing', () => {
     const b = row({ permissionMode: 'bypass' });
-    expect(b.querySelector('[data-detail]')).toHaveTextContent('Mode: Bypass');
-    expect(screen.getByText('Mode: Bypass')).toHaveClass('text-error-foreground');
+    const badge = b.querySelector('[data-mode-badge]');
+    expect(badge).toHaveTextContent('Bypass');
+    expect(badge).toHaveAttribute('data-mode-badge', 'danger');
+    expect(badge).toHaveClass('text-error-foreground');
+    expect(badge).toHaveAccessibleName(/Permission mode: Bypass/);
+    expect(b).not.toHaveTextContent('Mode:');
+  });
+  it('IDX-382: a chat in the mode its project starts in has no badge, even Bypass', () => {
+    usePrefs.getState().update({ alwaysBypass: true });
+    const b = row({ permissionMode: 'bypass' });
+    expect(b.querySelector('[data-mode-badge]')).toBeNull();
+    usePrefs.getState().update({ alwaysBypass: false });
+  });
+  it('IDX-382: the status glyph is at the left with its label, the time says what it counts', () => {
+    const b = row({ status: 'working' });
+    const glyph = screen.getByRole('img', { name: 'Working' });
+    expect(b.firstElementChild?.firstElementChild).toBe(glyph);
+    expect(b.querySelector('[data-age]')).toHaveAttribute('title', expect.stringMatching(/^Last activity: /));
   });
   it('a default session is one line: status dot, title, relative time; no second line', () => {
     const b = row({});
     expect(screen.getByRole('img', { name: 'Idle' })).toBeInTheDocument();
     expect(b).toHaveTextContent(/^Row\s*now$/);
-    expect(b.querySelector('[data-detail]')).toBeNull();
+    expect(b.querySelector('[data-preview]')).toBeNull();
     expect(b).not.toHaveTextContent('Claude');
     expect(b).not.toHaveTextContent('ask');
   });
-  it('a non-default session adds a second line', () => {
+  it('a non-default session adds one meta line (the mode is a badge on the title line)', () => {
     const b = row({ model: 'fam-b', permissionMode: 'plan', kind: 'gemini' });
-    expect(b.querySelector('[data-detail]')).toHaveTextContent('Fam B 4.6 · Mode: Plan only · Gemini');
+    expect(b.querySelector('[data-preview]')).toHaveTextContent('Fam B 4.6 · Gemini');
+    expect(b.querySelector('[data-mode-badge]')).toHaveTextContent('Plan only');
   });
   it("reads the project's remembered model from prefs", () => {
     rememberModel('p1', 'fam-b');
     const b = row({ model: 'fam-b' });
-    expect(b.querySelector('[data-detail]')).toBeNull();
+    expect(b.querySelector('[data-preview]')).toBeNull();
   });
   it('re-renders when a new model is picked for the project (no other state change)', () => {
     const b = row({ model: 'fam-b' });
-    expect(b.querySelector('[data-detail]')).toHaveTextContent('Fam B 4.6');
+    expect(b.querySelector('[data-preview]')).toHaveTextContent('Fam B 4.6');
     act(() => rememberModel('p1', 'fam-b'));
-    expect(b.querySelector('[data-detail]')).toBeNull();
+    expect(b.querySelector('[data-preview]')).toBeNull();
     act(() => rememberModel('p1', 'fam-a'));
-    expect(b.querySelector('[data-detail]')).toHaveTextContent('Fam B 4.6');
+    expect(b.querySelector('[data-preview]')).toHaveTextContent('Fam B 4.6');
   });
 });

@@ -3,7 +3,6 @@ import { SquarePen } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
-import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
@@ -23,6 +22,8 @@ import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, reorderDrag, reorderKeys, type RowReorder, useReorderTarget } from './reorder';
 import { useStableOrder } from './stableOrder';
 import { glyphFor } from './status';
+import { Age, SECTION_HEADER, SectionLabel } from './marks';
+import { distinctPreview } from './rowDetail';
 
 /**
  * One quick chat. ticket 113: it is a place like any project: the same ⋯ / right-click menu (placeMenu), "Open in new window"
@@ -40,7 +41,9 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const move = (id: string, to: MoveTo) => { if (reorder) moveInList(actions, reorder.list, reorder.visible, id, to); };
   const target = useReorderTarget(reorder, row.project.id, move);
   // ticket 76: many quick chats are all "hi": a preview or a time tells them apart.
-  const secondary = chatSecondary({ title, session: row.session, lastAt: row.lastAt }, now, duplicate);
+  const raw = chatSecondary({ title, session: row.session, lastAt: row.lastAt }, now, duplicate);
+  // IDX-382 one repeated-preview rule: never the title again.
+  const secondary = raw ? distinctPreview(title, raw) : '';
   const g = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? glyphFor('working') : glyphFor(row.session?.status ?? 'idle');
   // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
   const limitTip = useLimitTip(row.session?.profileId, row.session?.model);
@@ -64,14 +67,14 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
         onDragEnd={(e) => { disarmDrag(e); reorderDrag.end(); preload().drag.end(); }}
         onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
         onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
-        className={cn('flex min-h-row-slim w-full items-center gap-1.5 rounded-md px-2.5 py-1.5 text-left transition-quick',
+        className={cn('flex min-h-control-sm w-full items-center gap-2 rounded-md py-1 pl-2.5 pr-2 text-left transition-quick',
           active ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover')}>
         <StatusGlyph kind={g.kind} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} · ${limitTip}` } : {})} />
         {/* ticket 230: the title may shrink (a long one used to push the time past the sidebar's edge: "2h" read "2l"); the time keeps its width. */}
-        <Truncate text={title} full={row.session?.titleFull} className="min-w-0 shrink text-sm font-medium text-sidebar-foreground" />
+        <Truncate text={title} full={row.session?.titleFull} className="min-w-0 shrink text-sm text-sidebar-foreground" />
         {secondary ? <span data-chat-secondary className="min-w-0 flex-1 truncate text-xs text-sidebar-subtle-foreground">{secondary}</span> : null}
-        <span className="ml-auto flex min-w-13 shrink-0 items-center justify-end gap-1 text-xs tabular-nums text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
-          {formatAge(now - row.lastAt)}
+        <span className="ml-auto flex shrink-0 items-center justify-end gap-1 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+          <Age at={row.lastAt} now={now} />
         </span>
       </button>
       <RowActions label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"
@@ -127,10 +130,9 @@ export function ChatsList() {
   return (
     <section aria-label="Quick chats" className="flex flex-col gap-0.5">
       <Fold memory={{ value: open, set: (v) => actions.setNav({ quickOpen: v }) }} defaultOpen={false} data-sidebar-section="quick-chats"
-        headerClassName="h-control-sm min-h-0 pl-1.5 text-xs font-medium text-sidebar-muted-foreground hover:text-sidebar-foreground" panelClassName="flex flex-col gap-0.5"
+        headerClassName={SECTION_HEADER} panelClassName="flex flex-col gap-px"
         label={<>
-          <span>Quick chats</span>
-          {!open && rows.length > 0 ? <span className="tabular-nums text-sidebar-subtle-foreground">{rows.length}</span> : null}
+          <SectionLabel label="Quick chats" {...(rows.length > 0 ? { count: rows.length } : {})} />
           {waiting > 0 ? <span className="ml-1"><Badge tone="warning">{waiting} waiting</Badge></span> : null}
         </>}
         actions={(
@@ -142,7 +144,7 @@ export function ChatsList() {
           <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">A chat with no project. Type on Home to start one.</p>
         ) : null}
         {shown.length > 0 ? (
-          <ul aria-label="Quick chats" className="flex flex-col gap-0.5">
+          <ul aria-label="Quick chats" className="flex flex-col gap-px">
             {shown.map((row) => (
               <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={quickGroup}
                 onOpen={() => void actions.openChat(row.project.id)} />
@@ -153,7 +155,7 @@ export function ChatsList() {
       </Fold>
       {/* A quick chat waiting on you stays listed while the fold is closed. */}
       {!open && shown.length > 0 ? (
-        <ul aria-label="Quick chats" className="flex flex-col gap-0.5">
+        <ul aria-label="Quick chats" className="flex flex-col gap-px">
           {shown.map((row) => (
             <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={quickGroup}
               onOpen={() => void actions.openChat(row.project.id)} />

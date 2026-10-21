@@ -7,9 +7,11 @@ import { SIDEBAR_NAV } from '#config';
  */
 /** ticket 298: the ids the user moved by hand, per window: the active projects, and each project's chats (see sidebar/manualOrder.ts). */
 export interface ManualOrder { projects: string[]; chats: Record<string, string[]> }
-export interface NavState { expanded: string[]; quickOpen: boolean; quickAll: boolean; homeSort: HomeSort; homeFilter: string; /** ticket 249: the Other projects fold (open unless the user closed it). */ otherOpen: boolean; order: ManualOrder }
+/** IDX-383: how this window orders its projects (tab strip and sidebar alike); null = not chosen (manual once you moved one, else recent). */
+export type ProjectSort = (typeof SIDEBAR_NAV.projectSorts)[number];
+export interface NavState { expanded: string[]; quickOpen: boolean; quickAll: boolean; homeSort: HomeSort; homeFilter: string; /** ticket 249: the Other projects fold (open unless the user closed it). */ otherOpen: boolean; order: ManualOrder; projectSort: ProjectSort | null }
 export type HomeSort = 'recent' | 'name' | 'status';
-export const DEFAULT_NAV: NavState = Object.freeze({ expanded: [], quickOpen: false, quickAll: false, homeSort: 'recent', homeFilter: '', otherOpen: true, order: Object.freeze({ projects: [], chats: {} }) as ManualOrder }) as NavState;
+export const DEFAULT_NAV: NavState = Object.freeze({ expanded: [], quickOpen: false, quickAll: false, homeSort: 'recent', homeFilter: '', otherOpen: true, order: Object.freeze({ projects: [], chats: {} }) as ManualOrder, projectSort: null }) as NavState;
 /** A saved `nav` (loose layout JSON) → a NavState; anything malformed falls back to the default. */
 export function navFromSaved(raw: unknown): NavState {
   if (!raw || typeof raw !== 'object') return DEFAULT_NAV;
@@ -22,6 +24,7 @@ export function navFromSaved(raw: unknown): NavState {
     homeFilter: typeof r.homeFilter === 'string' ? r.homeFilter : '',
     otherOpen: r.otherOpen !== false,
     order: orderFromSaved(r.order),
+    projectSort: (SIDEBAR_NAV.projectSorts as readonly unknown[]).includes(r.projectSort) ? (r.projectSort as ProjectSort) : null,
   };
 }
 
@@ -39,3 +42,7 @@ export function orderFromSaved(raw: unknown): ManualOrder {
   }
   return { projects: ids(r.projects), chats };
 }
+
+/** IDX-383: the order in effect: the one chosen, else manual once a project was moved by hand, else most recent activity. */
+export const effectiveProjectSort = (nav: Pick<NavState, 'projectSort' | 'order'>): ProjectSort =>
+  nav.projectSort ?? (nav.order.projects.length > 0 ? 'manual' : 'recent');

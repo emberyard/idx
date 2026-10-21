@@ -5,14 +5,13 @@ import { useOpenInEntries } from '../lib/editor';
 import { formatShortcut } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { placeMenu, placeNoun, placeTargets } from '../shell/placeMenu';
-import { SandboxBadge } from '../shell/PlaceIcon';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { chatSections, projectChats, projectLabel, selectActiveSessionId } from '../store/selectors';
-import { Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { cn } from '../lib/cn';
 import { RowActions } from './RowActions';
-import { ShowAllChats } from './ProjectRow';
+import { PROJECT_CHATS, ProjectName, ShowAllChats } from './ProjectRow';
+import { SectionLabel } from './marks';
 import { SessionRow } from './SessionRow';
 import type { RowReorder } from './reorder';
 import { useChatOrder } from './useChatOrder';
@@ -43,44 +42,52 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const { pinnedIds, recentIds: order, pinned: pinnedGroup, recent: recentGroup } = useChatOrder(projectId, sections);
   const row = (group: RowReorder) => (id: string) => {
     const x = byId.get(id);
-    return x ? <SessionRow key={x.id} session={x} now={now} active={activeSession === x.id} reorder={group} onSelect={() => void actions.openChat(projectId, x.id)} /> : null;
+    return x ? <SessionRow key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} reorder={group} onSelect={() => void actions.openChat(projectId, x.id)} /> : null;
   };
   if (!project) return null;
   const noun = placeNoun(project);
   const name = projectLabel(project);
+  const newChatTitle = `New chat in this ${noun} (${formatShortcut(keysFor('session.new'))})`;
   return (
-    <section aria-label={SIDEBAR_NAV.copy.thisProject} data-sidebar-section="this-project" data-this-project={projectId} className="flex flex-col gap-0.5">
+    <section aria-label={SIDEBAR_NAV.copy.thisProject} data-sidebar-section="this-project" data-this-project={projectId} className="flex flex-col gap-px">
       {header ? (
-        renaming ? (
-          <div className="flex min-h-row-slim items-center px-1">
-            <InlineEdit value={project.name} label="Rename project" className="w-full" onDone={(next) => {
-              setRenaming(false);
-              if (next) void actions.renameProject(projectId, next);
-              requestAnimationFrame(() => dots.current?.focus());
-            }} />
-          </div>
-        ) : (
-          <div className="group relative" data-menu-open={menuOpen || undefined}>
-            <div className="flex min-h-control items-center gap-1.5 rounded-md px-2.5 transition-quick group-hover:pr-14 group-focus-within:pr-14 group-data-[menu-open]:pr-14">
-              <h2 className="group-label shrink-0 text-sidebar-muted-foreground">{SIDEBAR_NAV.copy.thisProject}</h2>
-              <Truncate text={name} className="min-w-0 flex-1 text-sm font-semibold text-sidebar-foreground" />
-              <SandboxBadge project={project} />
+        <>
+          {/* IDX-382: the section header, the same style as every other section; the project is the row under it. */}
+          <h2 className="flex h-control-sm items-center gap-1.5 pl-1.5"><span aria-hidden className="size-icon shrink-0" /><SectionLabel label={SIDEBAR_NAV.copy.thisProject} /></h2>
+          {renaming ? (
+            <div className="flex min-h-row-slim items-center px-1">
+              <InlineEdit value={project.name} label="Rename project" className="w-full" onDone={(next) => {
+                setRenaming(false);
+                if (next) void actions.renameProject(projectId, next);
+                requestAnimationFrame(() => dots.current?.focus());
+              }} />
             </div>
-            <RowActions label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1"
-              onOpenWindow={() => void actions.openProjectWindow(projectId)}
-              entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), openIn, places: placeTargets(store.getState(), projectId) })} />
-          </div>
-        )
+          ) : (
+            <div className="group relative" data-menu-open={menuOpen || undefined} data-this-project-row>
+              {/* The chevron slot stays empty: this project is always open, and its icon lines up with the projects below. */}
+              <div className="flex min-h-control-sm items-center gap-1.5 rounded-md pl-1 pr-2 transition-quick group-hover:pr-20 group-focus-within:pr-20 group-data-[menu-open]:pr-20">
+                <span aria-hidden className="size-control-xs shrink-0" />
+                <span className="flex min-w-0 flex-1 items-center gap-2"><ProjectName project={project} /></span>
+              </div>
+              <RowActions label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-0.5"
+                newChat={{ label: `New chat in ${name}`, keys: keysFor('session.new'), run: () => void actions.newChatInProject(projectId) }}
+                onOpenWindow={() => void actions.openProjectWindow(projectId)}
+                entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), openIn, places: placeTargets(store.getState(), projectId) })} />
+            </div>
+          )}
+        </>
       ) : null}
-      {pinnedIds.map(row(pinnedGroup))}
-      {chats.length === 0 ? <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">No chats yet.</p> : order.map(row(recentGroup))}
-      {chats.length > pinnedIds.length + order.length ? <ShowAllChats projectId={projectId} total={chats.length} /> : null}
-      <button type="button" data-new-chat-in={projectId} aria-label={`New chat in ${name}`}
-        title={`New chat in this ${noun} (${formatShortcut(keysFor('session.new'))})`}
-        onClick={() => void actions.newChatInProject(projectId)}
-        className={cn('flex h-control-sm items-center gap-1.5 rounded-md px-2.5 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground')}>
-        <Plus aria-hidden className="size-icon-sm" />New chat in this {noun}
-      </button>
+      <div className={PROJECT_CHATS}>
+        {pinnedIds.map(row(pinnedGroup))}
+        {chats.length === 0 ? null : order.map(row(recentGroup))}
+        {chats.length > pinnedIds.length + order.length ? <ShowAllChats projectId={projectId} total={chats.length} nested={header} /> : null}
+        {/* IDX-382: the one "new chat" line in the sidebar: the last row of the project in front (other projects have a "+" on hover). */}
+        <button type="button" data-new-chat-in={projectId} aria-label={`New chat in ${name}`} title={newChatTitle}
+          onClick={() => void actions.newChatInProject(projectId)}
+          className={cn('flex h-control-sm items-center gap-2 rounded-md pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground', header ? 'pl-8.5' : 'pl-2.5')}>
+          <span className="flex size-icon-status shrink-0 items-center justify-center"><Plus aria-hidden className="size-icon-status" /></span>{chats.length === 0 ? 'No chats yet. New chat' : 'New chat'}
+        </button>
+      </div>
     </section>
   );
 }

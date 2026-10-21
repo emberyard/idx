@@ -1,4 +1,4 @@
-import { DEFAULT_PERMISSION_MODE, MODE_ROW_PREFIX, MODELS, type PermissionModeId, permissionModeInfo } from '#config';
+import { MODELS, type PermissionModeId, permissionModeInfo } from '#config';
 import type { Message, ModelInfo, Permission, Session } from '../host/rpc';
 import { modelLabel } from '../composer/models';
 
@@ -9,8 +9,6 @@ export interface RowDetailContext {
   projectModel: string | null;
   /** The session profile's own model, if it sets one. */
   profileModel: string | null;
-  /** The mode a new chat here starts in (the project's pick, else Settings). Only a chat in another mode names it. */
-  defaultMode?: PermissionModeId | undefined;
 }
 
 export interface RowPart {
@@ -26,8 +24,8 @@ const providerName = (kind: Session['kind']): string => (MODELS.providerLabel as
 const DEFAULT_KIND: Session['kind'] = 'claude';
 
 /**
- * The second line of a sidebar row: only what differs from the defaults, in the order
- * model · mode · provider, each in words ("Mode: Auto", "Gemini"; ticket 230). Empty = the row is a single line.
+ * The facts of a sidebar chat row that differ from the defaults, in words, in the order model · provider ("Fam B 4.6", "Gemini";
+ * ticket 230). The permission mode is not one of them: it is the one mode badge (modeBadge, IDX-382). Empty = nothing to say.
  */
 export function rowDetail(session: Session, ctx: RowDetailContext): RowPart[] {
   const out: RowPart[] = [];
@@ -37,15 +35,39 @@ export function rowDetail(session: Session, ctx: RowDetailContext): RowPart[] {
   const effective = session.model ?? ctx.profileModel ?? MODELS.defaultAlias;
   const label = modelLabel(effective, ctx.models);
   if (label !== MODELS.unknownLabel && label !== modelLabel(expected, ctx.models)) out.push({ text: label, danger: false });
-  // The mode only when it is not the mode a new chat starts in (Settings / the project's pick, else Ask first) or it is dangerous; the name is
-  // the one config name, the same as the composer's picker.
-  // ticket 330: a mode that runs tools without asking (Bypass) is always named, even when it is what new chats here start in: an inherited Bypass is never silent.
-  if (session.permissionMode && (session.permissionMode !== (ctx.defaultMode ?? DEFAULT_PERMISSION_MODE) || permissionModeInfo(session.permissionMode).dangerous)) {
-    const mode = permissionModeInfo(session.permissionMode);
-    out.push({ text: `${MODE_ROW_PREFIX} ${mode.label}`, danger: mode.dangerous, hint: `Permission mode: ${mode.label}. ${mode.description}` });
-  }
   if (session.kind !== DEFAULT_KIND) out.push({ text: providerName(session.kind), danger: false, hint: 'Agent for this chat' });
   return out;
+}
+
+/** IDX-382: the one mode badge: its label, whether it is the red one (a mode that runs tools without asking), and its hover text. */
+export interface ModeBadgeInfo { label: string; danger: boolean; hint: string }
+
+/**
+ * IDX-382 mode badge rule: a badge appears only where the mode CHANGES from its parent. A chat shows one only when it runs in a mode
+ * other than the one its project starts new chats in (`inherited`); a project shows one only when it differs from what new chats start
+ * in everywhere; "New chat" shows one only when that differs from the app default. So an inherited Bypass is said once, on the project
+ * (or on New chat), never repeated on every row (ticket 330: never silent).
+ */
+export function modeBadge(mode: PermissionModeId | null | undefined, inherited: PermissionModeId): ModeBadgeInfo | null {
+  if (!mode || mode === inherited) return null;
+  const info = permissionModeInfo(mode);
+  return { label: info.label, danger: info.dangerous, hint: `Permission mode: ${info.label}. ${info.description}` };
+}
+
+/** Lower-case words without punctuation: "What we have..???" and "what we have" are the same words. */
+const words = (t: string): string[] => t.replace(/…$/, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const startsWithWords = (long: readonly string[], short: readonly string[]): boolean => short.length > 0 && short.length <= long.length && short.every((w, i) => long[i] === w);
+
+/**
+ * IDX-382 one repeated-preview rule: a preview line is shown only when it says more than the title. It is dropped when it is the title
+ * again (any case or punctuation), or one is the other cut short at a word (a title made from the first prompt), so no row reads its
+ * own name twice. "Fix" vs "Fixing the login" is not a repeat (whole words only).
+ */
+export function distinctPreview(title: string, preview: string): string {
+  const p = words(preview);
+  if (p.length === 0) return '';
+  const t = words(title);
+  return startsWithWords(p, t) || startsWithWords(t, p) ? '' : preview;
 }
 
 /** Markdown cut down to one plain line: fences, headings, emphasis and links gone, whitespace collapsed. */

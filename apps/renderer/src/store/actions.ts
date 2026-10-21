@@ -915,7 +915,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         const next = moveWithin(visible, cur, id, to);
         if (!next) return {};
         const pruned = pruneManual(next, (x) => (list.kind === 'chats' ? s.sessions[x] !== undefined : s.projects[x] !== undefined));
-        if (list.kind === 'projects') return { nav: { ...s.nav, order: { ...s.nav.order, projects: pruned } } };
+        // IDX-383: moving a project by hand (sidebar or tab strip) means "my order": the window switches to Manual.
+        if (list.kind === 'projects') return { nav: { ...s.nav, projectSort: 'manual', order: { ...s.nav.order, projects: pruned } } };
         const chats = { ...s.nav.order.chats, [bucket]: pruned };
         const keys = Object.keys(chats);
         for (const k of keys.slice(0, Math.max(0, keys.length - SIDEBAR_NAV.manualProjectsMax))) delete chats[k];

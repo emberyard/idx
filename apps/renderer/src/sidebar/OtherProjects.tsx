@@ -1,6 +1,6 @@
 import { useFoldRegion } from '../store/foldRegions';
 import { DAY_MS, keysFor, LISTS, RENDERER, SIDEBAR_NAV } from '#config';
-import { ChevronsDownUp, ChevronsUpDown, Ellipsis, FlaskConical, FolderPlus, LayoutList } from 'lucide-react';
+import { ChevronsDownUp, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical, LayoutList } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { formatShortcut } from '../lib/format';
 import { useNow } from '../lib/useNow';
@@ -11,6 +11,8 @@ import { applyManualOrder } from './manualOrder';
 import { ProjectRow } from './ProjectRow';
 import { reorderKeys } from './reorder';
 import { useStableOrder } from './stableOrder';
+import { SECTION_HEADER, SectionLabel } from './marks';
+import { effectiveProjectSort, type ProjectSort } from '../store/nav';
 
 /**
  * ticket 295 OTHER PROJECTS (PROJECTS when no project is in front): every project but the one in "This project", one closed line each
@@ -35,10 +37,15 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
     day * LISTS.resortIdleMs,
     { days: LISTS.activeDays, cap: LISTS.sidebarActiveProjects, dayMs: DAY_MS },
   ), [projects, sessions, pendingArchive, attention, here, openByWindow, day]);
+  const sort = useIdx((s) => effectiveProjectSort(s.nav));
   const manual = useIdx((s) => s.nav.order.projects);
-  const manualKey = manual.join('\n');
-  // Active projects: the ones you moved first (your list), the rest in the stable recency order. A move shows at once.
-  const activeOrder = useStableOrder(useMemo(() => applyManualOrder(sections.active.map((i) => i.project.id).filter((id) => id !== currentId), manual), [sections.active, currentId, manualKey]), manualKey); // eslint-disable-line react-hooks/exhaustive-deps -- `manualKey` is `manual` by value
+  const manualKey = `${sort}\n${manual.join('\n')}`;
+  // Active projects: Manual = the ones you moved first (your list, the tab strip's order too, IDX-383), the rest in the stable recency
+  // order; Recent = recency only. A move or a sort change shows at once.
+  const activeOrder = useStableOrder(useMemo(() => {
+    const recent = sections.active.map((i) => i.project.id).filter((id) => id !== currentId);
+    return sort === 'manual' ? applyManualOrder(recent, manual) : recent;
+  }, [sections.active, currentId, manualKey]), manualKey); // eslint-disable-line react-hooks/exhaustive-deps -- `manualKey` is `sort` + `manual` by value
   const pinned = sections.pinned.map((i) => i.project).filter((p) => p.id !== currentId);
   const active = activeOrder.flatMap((id) => { const p = projects[id]; return p ? [p] : []; });
   const pinnedIds = pinned.map((p) => p.id);
@@ -61,25 +68,26 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   }
   return (
     <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" className="flex flex-col gap-0.5">
-      <Fold id="other-projects" defaultOpen memory={{ value: open, set: (v) => actions.setNav({ otherOpen: v }) }}
-        label={<><span className="group-label">{label}</span><span className="tabular-nums text-xs text-sidebar-subtle-foreground">{total}</span>{waiting > 0 ? <span className="sr-only">, {SIDEBAR_NAV.copy.needsYouRow(waiting)}</span> : null}</>}
-        headerClassName="h-control-sm min-h-0 pl-1.5 text-sidebar-muted-foreground hover:text-sidebar-foreground" panelClassName="flex flex-col gap-0.5"
-        actions={<HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} />}>
+      <Fold id="other-projects" defaultOpen title={SIDEBAR_NAV.copy.otherProjectsHint} memory={{ value: open, set: (v) => actions.setNav({ otherOpen: v }) }}
+        label={<><SectionLabel label={label} count={total} />{waiting > 0 ? <span className="sr-only">, {SIDEBAR_NAV.copy.needsYouRow(waiting)}</span> : null}</>}
+        headerClassName={SECTION_HEADER} panelClassName="flex flex-col gap-px"
+        actions={<HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} />}>
         {pinned.length > 0 ? (
-          <ul aria-label="Pinned projects" className="flex flex-col gap-0.5">
+          <ul aria-label="Pinned projects" className="flex flex-col gap-px">
             {pinned.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.pinnedProjects, visible: pinnedIds }} />)}
           </ul>
         ) : null}
         {active.length > 0 ? (
-          <ul aria-label="Active projects" className="flex flex-col gap-0.5">
+          <ul aria-label="Active projects" className="flex flex-col gap-px">
             {active.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.activeProjects, visible: active.map((a) => a.id) }} />)}
           </ul>
         ) : pinned.length === 0 && total > 0 ? (
           <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">Nothing active in the last {LISTS.activeDays} days.</p>
         ) : null}
         <button type="button" data-all-projects onClick={() => actions.openBrowser({ kind: 'projects' })}
-          className="flex h-control-sm items-center gap-1.5 rounded-md px-2.5 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground">
-          <LayoutList aria-hidden className="size-icon-sm" />
+          className="flex h-control-sm items-center gap-1.5 rounded-md pl-1 pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground">
+          <span aria-hidden className="size-control-xs shrink-0" />
+          <LayoutList aria-hidden className="size-icon shrink-0" />
           <span className="flex-1 text-left">All projects…</span>
           <span className="tabular-nums text-sidebar-subtle-foreground">{total - shown > 0 ? `${total} · ${total - shown} more` : total}</span>
         </button>
@@ -89,10 +97,14 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
 }
 
 /** ticket 109: a project needs no folder of yours: a sandbox is one the app keeps for you (Keep it later to move it out). */
-function HeaderActions({ ids = [], expandedCount = 0 }: { ids?: string[]; expandedCount?: number }) {
+function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; expandedCount?: number; sort?: ProjectSort }) {
   const actions = useActions();
   const [menuOpen, setMenuOpen] = useState(false);
   const entries = (): MenuEntry[] => [
+    // IDX-383: two choices only; the order is one per window, the tab strip follows it.
+    { kind: 'item', id: 'sort-recent', label: SIDEBAR_NAV.copy.sortRecent, icon: Clock, checked: sort === 'recent', onSelect: () => actions.setNav({ projectSort: 'recent' }) },
+    { kind: 'item', id: 'sort-manual', label: SIDEBAR_NAV.copy.sortManual, icon: GripVertical, checked: sort === 'manual', onSelect: () => actions.setNav({ projectSort: 'manual' }) },
+    { kind: 'separator', id: 'sep-sort' },
     { kind: 'item', id: 'collapse-all', label: SIDEBAR_NAV.copy.collapseAll, icon: ChevronsDownUp, disabled: expandedCount === 0, onSelect: () => actions.setNav({ expanded: [] }) },
     { kind: 'item', id: 'expand-all', label: SIDEBAR_NAV.copy.expandAll, icon: ChevronsUpDown, disabled: ids.length === 0 || expandedCount === ids.length, onSelect: () => actions.setNav({ expanded: ids }) },
     { kind: 'separator', id: 'sep-all' },
@@ -116,8 +128,9 @@ function HeaderActions({ ids = [], expandedCount = 0 }: { ids?: string[]; expand
 
 function Header({ label, count }: { label: string; count: number }) {
   return (
-    <div className="flex h-control-sm items-center gap-1.5 pl-2.5 pr-1">
-      <h2 className="group-label flex-1 text-sidebar-muted-foreground">{label}{count > 0 ? ` ${count}` : ''}</h2>
+    <div className="flex h-control-sm items-center gap-1.5 pl-1.5 pr-1">
+      <span aria-hidden className="size-icon shrink-0" />
+      <h2 className="flex flex-1 items-center gap-1.5"><SectionLabel label={label} {...(count > 0 ? { count } : {})} /></h2>
       <HeaderActions />
     </div>
   );
