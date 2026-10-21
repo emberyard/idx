@@ -26,7 +26,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     // Date: the day this version ships; the release step sets it.
     version: '0.1.34', date: '2026-10-21',
-    headlines: ['A new approval can no longer be answered by a key you typed before it appeared.', 'The sidebar is easier to scan: projects, chats and states each look different, and projects keep the order you drag them into, in the sidebar and the tabs alike.', 'Quit and Restart to Update now warn about chats that are waiting on you, and never quit just because the check was slow.'],
+    headlines: ['Approvals and Quit are safer: a new approval can no longer be answered by a key you typed before it appeared, and Quit warns about chats waiting on you.', 'The sidebar is easier to scan: projects, chats and states each look different, and projects keep the order you drag them into, in the sidebar and the tabs alike.'],
     improved: [
       'Sidebar: a project row has its icon in its own colour and a bold name; its chats sit under it, lighter, each starting with its state. States differ by shape, not only colour: a spinner while working, a diamond when it needs you, a check when finished, a cross on an error, an empty ring when stopped.',
       'The permission mode shows once, as a small badge, only where it differs: on a chat that runs in another mode than its project, or on a project that differs from new chats. Red only for Bypass. It no longer repeats "Mode: Bypass" under every chat.',
