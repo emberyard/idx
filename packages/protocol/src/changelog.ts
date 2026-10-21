@@ -24,6 +24,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // NEXT (not yet released). Date: the day this version ships; the release step sets it.
+    version: '0.1.34', date: '2026-10-21',
+    headlines: ['Trust and Bypass settings no longer revert when you change something in another window.'],
+    fixed: [
+      'Settings made in one window (Trust level, Bypass confirmations, per-project choices) are no longer overwritten by another open window. Windows now pick up each other\'s changes straight away.',
+    ],
+  },
+  {
     // Date: the day this version ships; the release step sets it.
     version: '0.1.33', date: '2026-10-21',
     headlines: ['A chat the Claude CLI could not open ("Session ID is already in use") no longer dead-ends: it opens, or you can start it over in one click.'],
