@@ -11,6 +11,7 @@ import { join } from 'node:path';
 
 const args = process.argv.slice(2);
 const argAfter = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : undefined; };
+if (args.includes('--version') || args.includes('-v')) { console.log('2.1.0 (Claude Code)'); process.exit(0); }
 const settings = argAfter('--settings');
 const sid = argAfter('--session-id') ?? argAfter('--resume') ?? '00000000-0000-4000-8000-000000000416';
 const tid = process.env.IDX_TERMINAL_ID ?? 'unknown';

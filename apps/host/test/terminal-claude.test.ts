@@ -8,7 +8,7 @@ import { ProfileService } from '../src/profiles/profile-service.js';
 import { ProjectService } from '../src/projects/project-service.js';
 import { FakeDriver } from '../src/sessions/fake-driver.js';
 import { SessionService } from '../src/sessions/session-service.js';
-import { ClaudeHookServer, HookSignals, hookSettings, parseHookBody, type ClaudeHookEvent, type HookSignal } from '../src/terminal/claude-hooks.js';
+import { ClaudeHookServer, HookSignals, hookSettings, isTyping, parseHookBody, type ClaudeHookEvent, type HookSignal } from '../src/terminal/claude-hooks.js';
 import { planLaunch } from '../src/terminal/launch-plan.js';
 import { writeChunked } from '../src/terminal/terminal-service.js';
 import { makeTestEnv, unlockedSecrets, type TestEnv } from './helpers.js';
@@ -85,12 +85,62 @@ describe('IDX-116 de-spam: HookSignals', () => {
     expect(out).toEqual([]);
     ev('Notification', { notificationType: 'elicitation_dialog' });
     vi.advanceTimersByTime(1500);
-    s.input('t1');
-    s.input('t1');
+    s.input('t1', 'y');
+    s.input('t1', 'y');
     ev('Stop');
     ev('Stop');
-    s.input('t1');
-    expect(out.map(([, x]) => x.kind)).toEqual(['question', 'seen', 'done', 'seen']);
+    s.input('t1', 'a');
+    expect(out.map(([, x]) => x.kind)).toEqual(['question', 'working', 'done', 'seen']);
+  });
+
+  it('IDX-416 PermissionRequest and Elicitation alone make the chat need you; the Notification that follows adds nothing', () => {
+    const { out, ev } = run();
+    ev('UserPromptSubmit');
+    ev('PreToolUse');
+    ev('PermissionRequest');
+    ev('PreToolUse'); // a parallel tool starting must not cancel the open dialog
+    ev('Notification', { notificationType: 'permission_prompt' });
+    vi.advanceTimersByTime(1500);
+    ev('Notification', { notificationType: 'permission_prompt' }); // late repeat
+    vi.advanceTimersByTime(5000);
+    expect(out.map(([, x]) => x.kind)).toEqual(['working', 'permission']);
+    ev('PostToolUse');
+    ev('Elicitation');
+    vi.advanceTimersByTime(1500);
+    expect(out.map(([, x]) => x.kind)).toEqual(['working', 'permission', 'working', 'question']);
+  });
+
+  it('IDX-416 a terminal reply (focus report, cursor/device reply, mouse) is not typing; real typing is', () => {
+    expect(['\x1b[I', '\x1b[O', '\x1b[12;40R', '\x1b[?62;4c', '\x1b[<0;10;5M', '\x1b]11;rgb:0000/0000/0000\x07', '\x1b[I\x1b[O'].map(isTyping)).toEqual([false, false, false, false, false, false, false]);
+    expect(['a', '\r', '\x1b', '\x03', '\x1b[A', 'ls\r', '\x1b[Ia'].map(isTyping)).toEqual([true, true, true, true, true, true, true]);
+    const { out, s, ev } = run();
+    ev('Stop');
+    s.input('t1', '\x1b[I'); // the window got focus: he has not typed
+    s.input('t1', '\x1b[O');
+    expect(out.map(([, x]) => x.kind)).toEqual(['done']);
+    ev('UserPromptSubmit');
+    ev('PermissionRequest');
+    vi.advanceTimersByTime(1500);
+    s.input('t1', '\x1b[I');
+    expect(out.map(([, x]) => x.kind)).toEqual(['done', 'working', 'permission']);
+  });
+
+  it('IDX-416 answering a prompt means working again; Esc with no hook after it means interrupted (no Stop is ever sent)', () => {
+    const { out, s, ev } = run();
+    ev('UserPromptSubmit');
+    ev('PermissionRequest');
+    vi.advanceTimersByTime(1500);
+    s.input('t1', '\r'); // allowed
+    expect(out.map(([, x]) => x.kind)).toEqual(['working', 'permission', 'working']);
+    s.input('t1', '\x1b'); // Esc while the tool runs
+    ev('PostToolUse'); // the tool finished anyway: not interrupted
+    vi.advanceTimersByTime(10_000);
+    expect(out.map(([, x]) => x.kind)).toEqual(['working', 'permission', 'working']);
+    s.input('t1', '\x03');
+    vi.advanceTimersByTime(2500);
+    expect(out.map(([, x]) => x.kind)).toEqual(['working', 'permission', 'working', 'interrupted']);
+    s.input('t1', 'x'); // quiet now: typing sends nothing more
+    expect(out).toHaveLength(4);
   });
 
   it('SessionStart reports the conversation id with its source; StopFailure is an error', () => {
@@ -155,6 +205,22 @@ describe('IDX-115/116 chats in a terminal tab', () => {
     expect(sessions.get(s.id).providerSessionId).toBe('after-clear');
     sessions.terminalSignal('other-tab', { kind: 'permission' }); // holds no chat: ignored
     expect(attention.list()).toEqual([]);
+  });
+
+  it('IDX-416 an interrupted turn (Esc, no Stop) leaves working or needs-you for idle; a finished chat stays finished', async () => {
+    const { projectId, attention } = setup();
+    const s = await sessions.create({ projectId, kind: 'claude', deferStart: true });
+    await sessions.pauseForHandoff(s.id, 'term-1');
+    sessions.terminalSignal('term-1', { kind: 'working' });
+    sessions.terminalSignal('term-1', { kind: 'interrupted' });
+    expect(sessions.get(s.id).status).toBe('idle');
+    sessions.terminalSignal('term-1', { kind: 'permission' });
+    sessions.terminalSignal('term-1', { kind: 'interrupted' });
+    expect(sessions.get(s.id).status).toBe('idle');
+    expect(attention.list()).toEqual([]);
+    sessions.terminalSignal('term-1', { kind: 'done' });
+    sessions.terminalSignal('term-1', { kind: 'interrupted' });
+    expect(sessions.get(s.id).status).toBe('done');
   });
 });
 

@@ -30,6 +30,7 @@ import { IdxProvider, useActions, useClient, useIdx, useIdxStore } from '../stor
 import { hydrate, loadSessions, refresh } from '../store/hydrate';
 import { adoptWindowState } from '../store/reduce';
 import { projectLabel, windowTitle } from '../store/selectors';
+import { useMarkSeen } from './useMarkSeen';
 import { createLazyRegistry, TerminalCopyKeys, TerminalRegistryProvider } from '../terminal';
 import { modeForProject } from '../store/modes';
 import { FocusReporter } from '../settings/ApprovalSettings';
@@ -132,6 +133,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useObservability();
   useIdleArchiveNotice();
   useAssignProjectAccents();
+  useMarkSeen();
   // the native title names the chat and project, so the Window menu and ⌘` can tell windows apart.
   const title = useIdx((s) => windowTitle(s, productName()));
   useEffect(() => { document.title = title; }, [title]);

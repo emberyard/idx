@@ -865,6 +865,10 @@ export const HostSettings = z.object({
   approvalCautionWhenAway: z.boolean().optional(),
   /** IDX-191: archive chats that never got a message after they sat idle (Settings > General). Absent = off (IDX-192): a one-time start-up pass already archived the old blank chats. */
   tidyEmptyChats: z.boolean().optional(),
+  /** IDX-416: macOS notification + Dock badge/bounce when a chat finishes or needs him while he is not looking at it. Absent = on. */
+  notifyAttention: z.boolean().optional(),
+  /** IDX-416: the notification plays a sound (macOS Do Not Disturb silences it). Absent = off. */
+  notifySound: z.boolean().optional(),
   /** ticket 190: rule ids the user wants to be asked about every time ("Always ask for this kind"). */
   approvalAlwaysAsk: z.array(z.string().max(64)).max(100).optional(),
   /** IDX-209 Automation guard: agents may script other Mac apps (osascript). Absent = off (new installs). */

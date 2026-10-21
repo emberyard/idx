@@ -110,7 +110,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
       settingsPath: () => hookServer.settingsPath,
       tokenFor: (id: string) => hookServer.tokenFor(id),
       forget: (id: string) => { hookServer.revoke(id); signals.forget(id); },
-      input: (id: string) => signals.input(id),
+      input: (id: string, data: string) => signals.input(id, data),
     } } : {}),
     // Real probes only for real PTYs (a test's fake pid must never be looked up on this Mac).
     probe: ctx.probe ?? (store && !ctx.spawn ? createTtyProbe() : undefined),

@@ -11,8 +11,16 @@ export interface NotifierDeps {
   setBadge(text: string): void;
   /** The Dock menu's "waiting on you" rows. */
   setDock(entries: DockEntry[]): void;
-  notify(copy: { title: string; body: string }, onClick: () => void, actions: NotifyAction[]): void;
-  appFocused(): boolean;
+  notify(copy: { title: string; body: string }, onClick: () => void, actions: NotifyAction[], opts?: { silent: boolean }): void;
+  /**
+   * IDX-416: the chat in front of the focused window (null when no window of IDX is focused). A notification is for a chat he is
+   * NOT looking at: another chat or project in front, or the window unfocused (then this is null).
+   */
+  viewing(): { projectId: string; sessionId: string | null } | null;
+  /** IDX-416: Settings ▸ General (host settings): notify at all, and with the notification sound. */
+  prefs(): Promise<{ enabled: boolean; sound: boolean }>;
+  /** IDX-416: one Dock bounce (something needs you and he is not looking). */
+  bounce(): void;
   projectName(projectId: string): string | undefined;
   focusSession(projectId: string, sessionId: string): void;
   /** Titles of live sessions by id (for Dock rows); empty on failure. */
@@ -87,12 +95,22 @@ export class AttentionNotifier {
     this.d.setDock(dockEntries(items, (id) => this.d.projectName(id), (id) => titles[id], this.d.appName));
     const fresh = this.last === null ? [] : newAttention(this.last, items); // never spam pre-existing items at launch
     this.last = items;
-    if (this.d.appFocused()) return;
-    for (const item of fresh) {
-      const take = this.limiter.take(item.sessionId, this.now());
-      if (take === 'show') await this.show(item);
+    const prefs = await this.d.prefs().catch(() => ({ enabled: true, sound: false }));
+    if (!prefs.enabled) return;
+    // IDX-416: never for the chat he is looking at (the focused window's front chat); everything else is news.
+    const unseen = fresh.filter((i) => !this.looking(i.sessionId));
+    let bounced = false;
+    for (const item of unseen) {
+      // One cooldown per chat AND kind: a finished reply must never swallow the permission prompt that follows it.
+      const take = this.limiter.take(`${item.sessionId}|${item.kind === 'done' ? 'done' : 'ask'}`, this.now());
+      if (take === 'show') await this.show(item, prefs.sound);
       else if (take === 'held') this.scheduleSummary();
+      if (take !== 'cooldown' && item.kind !== 'done' && !bounced) { bounced = true; this.d.bounce(); }
     }
+  }
+
+  private looking(sessionId: string): boolean {
+    return this.d.viewing()?.sessionId === sessionId;
   }
 
   /** Held-back notifications become one "N more need you" when the burst window ends (if any still wait). */
@@ -104,14 +122,14 @@ export class AttentionNotifier {
       const n = this.limiter.held;
       this.limiter.held = 0;
       const waiting = (this.last ?? []).filter((i) => i.kind !== 'done');
-      if (n === 0 || waiting.length === 0 || this.d.appFocused()) return;
+      if (n === 0 || waiting.length === 0 || this.looking(waiting[0]!.sessionId)) return;
       const first = waiting[0]!;
-      this.d.notify({ title: this.d.appName ?? PRODUCT_NAME, body: `${n === 1 ? '1 more chat needs' : `${n} more chats need`} you` }, () => this.d.focusSession(first.projectId, first.sessionId), []);
+      this.d.notify({ title: this.d.appName ?? PRODUCT_NAME, body: `${n === 1 ? '1 more chat needs' : `${n} more chats need`} you` }, () => this.d.focusSession(first.projectId, first.sessionId), [], { silent: true });
     };
     (this.d.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms)))(run, Math.max(ATTENTION.notifySummaryMinDelayMs, this.limiter.waitMs(this.now())));
   }
 
-  private async show(item: AttentionItem): Promise<void> {
+  private async show(item: AttentionItem, sound: boolean): Promise<void> {
     const open = (): void => this.d.focusSession(item.projectId, item.sessionId);
     const pending = item.kind === 'permission'
       ? await this.d.pendingPermission(item.sessionId).catch((err: unknown) => { this.d.log('warn', `pending permission lookup failed: ${String(err)}`); return null; })
@@ -120,6 +138,7 @@ export class AttentionNotifier {
       ? [{ label: NOTIFY_ACTION.allowOnce, run: async () => { if (!(await this.d.allowOnce(item.sessionId, pending.id).catch(() => false))) open(); } }]
       : [];
     actions.push({ label: NOTIFY_ACTION.open, run: open });
-    this.d.notify(notificationCopy(item, this.d.projectName(item.projectId), pending ? permissionLine(pending) : undefined, this.d.appName), open, actions);
+    const chatTitle = (await this.d.sessionTitles().catch(() => ({} as Record<string, string>)))[item.sessionId];
+    this.d.notify(notificationCopy(item, this.d.projectName(item.projectId), pending ? permissionLine(pending) : undefined, this.d.appName, chatTitle), open, actions, { silent: !sound });
   }
 }

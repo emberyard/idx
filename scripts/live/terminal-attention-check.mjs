@@ -74,10 +74,13 @@ try {
   const beta = await mk('beta');
   await run.main.eval(`__idxWindows.adopt(${JSON.stringify(win)}, ${JSON.stringify(beta.id)})`);
   await run.main.eval(`__idxWindows.adopt(${JSON.stringify(win)}, ${JSON.stringify(alpha.id)})`);
-  await until('alpha in sidebar', async () => (await newChatIn(alpha.id)) || (await clickButton(M, '^Expand alpha$')), 10000);
+  await until('alpha in sidebar', async () => (await clickButton(M, '^Expand alpha$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${alpha.id}"]')`), 10000);
   await sleep(500);
+  await until('new chat', () => newChatIn(alpha.id), 8000);
   await until('draft', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]')`), 8000);
+  log('screen:', await M.eval(`document.body.innerText.slice(0, 700).replace(/\\s+/g, ' ')`));
   check('start A in the Claude terminal', await clickButton(M, '^Start in the Claude terminal instead$'));
+  await sleep(4000); log('after click:', await M.eval(`document.body.innerText.slice(0, 500).replace(/\\s+/g, ' ')`), JSON.stringify(await claudeChats()).slice(0,300));
   await until('terminal A', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 15000);
   await sleep(500);
   await newChatIn(alpha.id);
@@ -89,6 +92,7 @@ try {
   await until('fakes started', () => { try { return readFileSync(join(CTL, `${tA}.log`), 'utf8').includes('post SessionStart') && readFileSync(join(CTL, `${tB}.log`), 'utf8').includes('post SessionStart'); } catch { return false; } }, 20000);
   log('A', A.id.slice(0, 8), 'B', B.id.slice(0, 8), 'alpha', alpha.id.slice(0, 8));
   await run.main.eval(`__idxWindows.focusAs(${JSON.stringify(win)})`); // the window is focused (faked)
+  await M.send('Emulation.setFocusEmulationEnabled', { enabled: true }); // and its page thinks so too (document.hasFocus)
   await open(B.id); // B in front
   const n0 = (await notes()).length;
   const d0 = await dock();
@@ -112,7 +116,7 @@ try {
   check('1 finished: exactly one notification, for the chat not in front', nn.length - n0 === 1, nn.slice(n0));
   const dk = await dock();
   check('1 finished: dock badge shows 1', dk.badge.slice(d0.badge.length).includes('1'), dk.badge);
-  check('1 finished: dock bounced once', dk.bounce.length - d0.bounce.length === 1, dk.bounce);
+  check('1 finished: a finished reply badges but does not bounce the Dock', dk.bounce.length === d0.bounce.length, dk.bounce);
   check('1 finished: window title carries the count', /\(1\)|•|1 /.test(s.title) && s.title !== 'IDX', s.title);
   await open(A.id);
   await sleep(1500);
@@ -127,6 +131,7 @@ try {
   fire(tA, { hook_event_name: 'PreToolUse', tool_name: 'Bash' });
   await sleep(300);
   fire(tA, { hook_event_name: 'PermissionRequest', tool_name: 'Bash' });
+  if (process.env.TERMATTN_LEGACY) fire(tA, { hook_event_name: 'Notification', notification_type: 'permission_prompt' }); // baseline runs on code that ignores PermissionRequest
   await sleep(300);
   check('2 prompt: not needs_you before the settle', (await status(A)) === 'working', await status(A));
   await until('A needs_you', async () => (await status(A)) === 'needs_you', 8000);
@@ -137,7 +142,8 @@ try {
   check('2 prompt: Needs you rail lists it', s.rail === 1, s);
   check('2 prompt: project tab shows Needs you', s.tab.includes('approval'), s);
   nn = await notes();
-  check('2 prompt: one notification', nn.length - n1 === 1, nn.slice(n1));
+  check('2 prompt: one notification (not swallowed by the earlier Finished one)', nn.length - n1 === 1, nn.slice(n1));
+  check('2 prompt: one Dock bounce', (await dock()).bounce.length - d0.bounce.length === 1, (await dock()).bounce);
   fire(tA, { hook_event_name: 'Notification', notification_type: 'permission_prompt' });
   await sleep(SETTLE + 800);
   check('2 prompt: the repeat Notification does not notify again', (await notes()).length - n1 === 1, (await notes()).slice(n1));
@@ -174,25 +180,71 @@ try {
   await sleep(1200);
 
   // 5. the chat in front of a focused window: no notification; then unfocused: notified
+  await open(B.id);
+  await sleep(800);
   const n5 = (await notes()).length;
   const b5 = (await dock()).bounce.length;
-  fire(tA, { hook_event_name: 'UserPromptSubmit' });
-  await until('A working 5', async () => (await status(A)) === 'working', 8000);
-  fire(tA, { hook_event_name: 'Stop' });
-  await until('A done 5', async () => (await status(A)) === 'done', 8000);
-  await sleep(1500);
-  s = await S(A);
-  check('5 looking at A: no notification', (await notes()).length === n5, (await notes()).slice(n5));
-  check('5 looking at A: no bounce', (await dock()).bounce.length === b5);
-  check('5 looking at A: no unread left behind', !s.row.includes('done'), s);
+  fire(tB, { hook_event_name: 'UserPromptSubmit' });
+  await until('B working 5', async () => (await status(B)) === 'working', 8000);
+  fire(tB, { hook_event_name: 'Stop' });
+  await until('B done 5', async () => (await status(B)) === 'done', 8000);
+  await sleep(1800);
+  s = await S(B);
+  check('5 looking at B: no notification', (await notes()).length === n5, (await notes()).slice(n5));
+  check('5 looking at B: no bounce', (await dock()).bounce.length === b5);
+  check('5 looking at B: no unread left behind', !s.row.includes('done'), s);
   await run.main.eval(`__idxWindows.focusAs(null)`); // the window loses focus
-  fire(tA, { hook_event_name: 'UserPromptSubmit' });
-  await until('A working 5b', async () => (await status(A)) === 'working', 8000);
-  fire(tA, { hook_event_name: 'Stop' });
-  await until('A done 5b', async () => (await status(A)) === 'done', 8000);
+  fire(tB, { hook_event_name: 'UserPromptSubmit' });
+  await until('B working 5b', async () => (await status(B)) === 'working', 8000);
+  fire(tB, { hook_event_name: 'Stop' });
+  await until('B done 5b', async () => (await status(B)) === 'done', 8000);
   await sleep(1500);
   check('5 window unfocused: notified even for the chat in front', (await notes()).length - n5 === 1, (await notes()).slice(n5));
   await run.main.eval(`__idxWindows.focusAs(${JSON.stringify(win)})`);
+
+  // 7. keystroke rules (through the host, as the terminal view writes them)
+  await open(A.id);
+  const write = (tid, data) => host.call('terminal.write', { terminalId: tid, data });
+  fire(tA, { hook_event_name: 'UserPromptSubmit' });
+  await until('A working 7', async () => (await status(A)) === 'working', 8000);
+  fire(tA, { hook_event_name: 'PermissionRequest', tool_name: 'Bash' });
+  await until('A needs_you 7', async () => (await status(A)) === 'needs_you', 8000);
+  await write(tA, '\x1b[O'); await write(tA, '\x1b[I'); await write(tA, '\x1b[12;40R'); // focus reports and a cursor reply: not typing
+  await sleep(800);
+  check('7 a focus report / terminal reply does not answer the prompt', (await status(A)) === 'needs_you', await status(A));
+  await write(tA, 'y');
+  await until('A working after answer', async () => (await status(A)) === 'working', 5000).catch(() => null);
+  check('7 typing the answer: the chat is Working again (not Idle) while the tool runs', (await status(A)) === 'working', await status(A));
+  await write(tA, '\x1b'); // Esc: Claude Code interrupts and sends no Stop
+  await until('A idle after Esc', async () => (await status(A)) === 'idle', 8000).catch(() => null);
+  check('7 Esc with no hook after it: the turn is over (Idle), not Working forever', (await status(A)) === 'idle', await status(A));
+
+  // 8. in the terminal in front: a chip when scrolled up, an edge flash when it starts waiting
+  for (let i = 0; i < 160; i++) fire(tA, 'print line ' + i);
+  await sleep(1200);
+  const box = await M.eval(`(() => { const r = document.querySelector('[data-testid=chat-terminal]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  await M.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: box.x, y: box.y, deltaX: 0, deltaY: -3000 });
+  await sleep(600);
+  fire(tA, { hook_event_name: 'UserPromptSubmit' });
+  await until('A working 8', async () => (await status(A)) === 'working', 8000);
+  fire(tA, { hook_event_name: 'PermissionRequest', tool_name: 'Bash' });
+  await until('A needs_you 8', async () => (await status(A)) === 'needs_you', 8000);
+  await sleep(300);
+  const flash = await M.eval(`document.querySelector('[data-testid=chat-terminal]')?.getAttribute('data-attn-flash')`);
+  check('8 the terminal edge flashes when its chat starts waiting', flash === 'waiting', flash);
+  s = await S(A);
+  check('8 scrolled up: the "Claude is waiting for you" chip shows', s.chip === true, s);
+  mkdirSync(join(OUT, 'shots'), { recursive: true });
+  const shot = async (name) => { const r = await M.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(OUT, 'shots', name), Buffer.from(r.data, 'base64')); };
+  await shot('waiting-scrolled-up.png');
+  await M.eval(`document.querySelector('[data-testid=terminal-waiting-chip]')?.click()`);
+  await sleep(600);
+  s = await S(A);
+  check('8 the chip jumps to the latest output and goes', s.chip === false, s);
+  fire(tA, { hook_event_name: 'PostToolUse' });
+  await until('A working 8b', async () => (await status(A)) === 'working', 8000);
+  fire(tA, { hook_event_name: 'Stop' });
+  await sleep(1500);
 
   // 6. the setting off
   await host.call('settings.set', { notifyAttention: false }).catch((e) => log('settings.set', String(e).slice(0, 120)));

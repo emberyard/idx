@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, SHELL_MODE, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, MODE_MEMORY, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo, SIDEBAR_NAV } from '#config';
+import { AGENT_ACTIVITY, ATTENTION, SHELL_MODE, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, MODE_MEMORY, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo, SIDEBAR_NAV } from '#config';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { resetShortcutHints } from '../keys/hints';
 import { BypassConfirm } from '../composer/BypassConfirm';
@@ -90,6 +90,33 @@ function ShellModeRow() {
           });
         }} />
     </Row>
+  );
+}
+
+/**
+ * IDX-416: "Notify when a chat finishes or needs me" (on by default) and its optional sound (off by default). The notification is
+ * only for a chat he is not looking at; macOS Do Not Disturb silences it and its sound. The badge and the Needs you list always show.
+ */
+function NotifyRows() {
+  const client = useClient();
+  const C = ATTENTION.copy;
+  const settings = useAsync(() => client.call('settings.get', {}), []);
+  const on = settings.data?.notifyAttention ?? true;
+  const sound = settings.data?.notifySound ?? false;
+  const save = (patch: { notifyAttention?: boolean; notifySound?: boolean }) => {
+    void client.call('settings.set', patch).then(settings.retry, (err: unknown) => {
+      toast({ title: "Setting wasn't saved", description: err instanceof Error ? err.message : String(err), tone: 'error' });
+    });
+  };
+  return (
+    <>
+      <Row label={C.settingLabel} description={C.settingHelp}>
+        <Check aria-label={C.settingLabel} checked={on} disabled={settings.status !== 'ready'} onChange={(e) => save({ notifyAttention: e.target.checked })} />
+      </Row>
+      <Row label={C.soundLabel} description={C.soundHelp}>
+        <Check aria-label={C.soundLabel} checked={sound} disabled={settings.status !== 'ready' || !on} onChange={(e) => save({ notifySound: e.target.checked })} />
+      </Row>
+    </>
   );
 }
 
@@ -271,6 +298,7 @@ function General() {
       <AgentProgressLines />
       <ShellModeRow />
       <SandboxCleanup />
+      <NotifyRows />
       <TidyEmptyChats />
     </Card>
   );

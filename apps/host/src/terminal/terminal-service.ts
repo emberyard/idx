@@ -72,7 +72,7 @@ export interface TerminalHooks {
   /** The tab ended: its token stops working, its state is dropped. */
   forget(terminalId: string): void
   /** The user typed in the tab. */
-  input(terminalId: string): void
+  input(terminalId: string, data: string): void
 }
 
 export interface TtyProbe {
@@ -221,7 +221,7 @@ export class TerminalService {
     if (!e) return
     writeChunked(e.pty, data)
     for (const l of e.inputL) l(data)
-    this.#deps.hooks?.input(id)
+    this.#deps.hooks?.input(id, data)
   }
 
   /** IDX-116: Claude Code in this tab started (or `/clear`ed into) a conversation: a restored tab resumes that one. */

@@ -12,7 +12,9 @@ function setup(lists: AttentionItem[][], pending: { id: string; tool: string; in
     setDock: vi.fn(),
     sessionTitles: vi.fn(async () => ({ s1: 'Fix login' })),
     notify: vi.fn((copy, _onClick, actions) => { shown.push({ copy, actions }); }),
-    appFocused: () => false,
+    viewing: () => null,
+    prefs: async () => ({ enabled: true, sound: false }),
+    bounce: () => {},
     projectName: () => 'idx',
     focusSession: vi.fn(),
     pendingPermission: vi.fn(async () => pending),
@@ -27,7 +29,7 @@ describe('notification actions (IDX-30)', () => {
     const { n, deps, shown } = setup([[], [a('s1')]]);
     await n.refresh();
     await n.refresh();
-    expect(shown[0]?.copy).toEqual({ title: 'idx', body: 'Needs your permission: Bash: pnpm test' });
+    expect(shown[0]?.copy).toEqual({ title: 'idx', body: 'Fix login: Needs your permission: Bash: pnpm test' });
     expect(shown[0]?.actions.map((x) => x.label)).toEqual(['Allow once', 'Open']);
     await shown[0]?.actions[0]?.run();
     expect(deps.allowOnce).toHaveBeenCalledWith('s1', 'perm1');
@@ -48,7 +50,7 @@ describe('notification actions (IDX-30)', () => {
     await n.refresh();
     await n.refresh();
     expect(shown.map((s) => s.actions.map((x) => x.label))).toEqual([['Open'], ['Open']]);
-    expect(shown[0]?.copy.body).toBe('Needs your permission to continue');
+    expect(shown[0]?.copy.body).toBe('Fix login: Needs your permission to continue');
   });
   it('every refresh updates the Dock menu with what waits on you (even while focused)', async () => {
     const { n, deps } = setup([[a('s1')]]);
