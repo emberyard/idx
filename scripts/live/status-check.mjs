@@ -17,7 +17,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-status-'));
 mkdirSync(OUT, { recursive: true });
@@ -45,14 +45,14 @@ try {
   const path = join(DIR, 'projects', 'p');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
+  await openProject(M, project.id);
   const chat = () => host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
   const send = (s, text, delivery) => host.call('session.send', { id: s.id, input: { text, ...(delivery ? { delivery } : {}) } });
   const hostStatus = async (s) => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === s.id)?.status;
   const openChat = async (id) => {
     if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
     await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
-    await M.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
-    await sleep(900);
+    await until('chat open', async () => { await M.eval(`document.querySelector('[data-chat-row="${id}"] button')?.click()`); await sleep(900); return M.eval(`!!document.querySelector('textarea[aria-label=Message]')`); }, 15000, 100);
   };
   const line = () => M.eval(`(() => { const l = document.querySelector('[data-testid=live-status]'); return l ? { text: l.querySelector('[data-live-text]')?.textContent ?? '', all: l.innerText, quiet: l.getAttribute('data-quiet'), kind: l.getAttribute('data-kind'), stop: !!([...l.querySelectorAll('button')].find((b) => /Stop/.test(b.innerText))), spoken: l.querySelector('[role=status]')?.textContent ?? '' } : null; })()`);
   const chips = () => M.eval(`[...document.querySelectorAll('[data-subagent]')].map((c) => ({ text: c.innerText.replace(/\\s+/g, ' '), live: c.querySelector('[data-testid=subagent-live]')?.textContent ?? null }))`);

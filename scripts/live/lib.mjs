@@ -256,3 +256,9 @@ export async function openAllProjects(c) {
   await c.eval(`(() => { const s = window.__idxTest; const st = s.getState(); const ids = Object.values(st.projects).filter((p) => !p.archived && !(p.kind === 'sandbox' && p.quick !== false)).map((p) => p.id);
     s.setState({ windowProjectIds: [...new Set([...st.windowProjectIds, ...ids])] }); })()`);
 }
+
+/** IDX-417: a project made straight through the host RPC is not a tab; open it (once the window has loaded it) so the sidebar lists it. */
+export async function openProject(c, id) {
+  await until(`project ${id} loaded`, () => c.eval(`!!window.__idxTest && !!window.__idxTest.getState().projects[${JSON.stringify(id)}]`), 30000);
+  await c.eval(`(() => { const s = window.__idxTest; const st = s.getState(); s.setState({ windowProjectIds: [...new Set([...st.windowProjectIds, ${JSON.stringify(id)}])] }); })()`);
+}

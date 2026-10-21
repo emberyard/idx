@@ -32,7 +32,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AUDIT, CATS } from './layout-audit.mjs';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, step, stallWatch, until } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, step, stallWatch, until, openAllProjects } from './lib.mjs';
 import { CHAT_WIDTH, LAYOUT, MIN_TARGET_PX, MIN_TEXT_PX } from '../../packages/protocol/src/config.ts';
 import { size as TOKEN_SIZE } from '../../packages/tokens/src/tokens.ts';
 
@@ -272,6 +272,7 @@ try {
   host = await hostRpc(DIR);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
+  await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 3`));
   await M.eval(`window.__idxTest.actions.setNav({ quickOpen: true })`).catch(() => undefined); // IDX-230: the Quick chats rows are on screen
   await M.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined); // a hidden window is never "focused": without this :focus-visible never applies

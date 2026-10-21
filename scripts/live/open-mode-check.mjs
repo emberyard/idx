@@ -16,7 +16,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-openmode-'));
 mkdirSync(OUT, { recursive: true });
@@ -72,7 +72,7 @@ const closeMenu = async () => { await M.eval(`document.dispatchEvent(new Keyboar
 
 try {
   await open();
-  const mk = async (name) => { const path = join(DIR, 'projects', name); mkdirSync(path, { recursive: true }); return host.call('project.create', { path }); };
+  const mk = async (name) => { const path = join(DIR, 'projects', name); mkdirSync(path, { recursive: true }); const p = await host.call('project.create', { path }); await openProject(M, p.id); return p; };
   const alpha = await mk('alpha');
   const beta = await mk('beta');
   await until('alpha in sidebar', async () => (await clickButton(M, '^Expand alpha$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${alpha.id}"]')`), 10000);
@@ -84,7 +84,7 @@ try {
   check('no history: no session yet (a draft)', (await claudeChats()).length === 0);
 
   // 2. start one in the terminal
-  check('"Start in the Claude terminal instead" is offered on the draft', await clickButton(M, '^Start in the Claude terminal instead$'));
+  check('"Start in the Claude terminal instead" is offered on the draft', await until('terminal offer', () => clickButton(M, '^Start in the Claude terminal instead$'), 8000).catch(() => false));
   await until('terminal chat', async () => (await surface()) === 'terminal', 15000);
   const p2 = await prefs();
   check('the project remembers Terminal', p2.lastSurfaceByProject?.[alpha.id] === 'terminal', p2.lastSurfaceByProject);

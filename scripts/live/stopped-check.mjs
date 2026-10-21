@@ -8,7 +8,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-stopped-'));
 mkdirSync(OUT, { recursive: true });
@@ -62,6 +62,7 @@ const status = async (id) => { for (const projectId of PROJECTS) { const f = (aw
 try {
   await boot();
   const proj = await host.call('project.create', { path: (mkdirSync(join(DIR, 'projects', 'p'), { recursive: true }), join(DIR, 'projects', 'p')) });
+  await openProject(M, proj.id);
   const quick = await host.call('project.createSandbox', {});
   const mk = (projectId) => host.call('session.create', { projectId, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
   PROJECTS = [proj.id, quick.id];
