@@ -5,7 +5,7 @@ import { formatAge } from '../lib/format';
 import type { ModeBadgeInfo } from './rowDetail';
 
 /**
- * IDX-382 sidebar visual language: one channel per meaning (Confluence IDX "Sidebar nav" > "Sidebar visual language"; docs/DEVELOPING.md).
+ * ticket 382 sidebar visual language: one channel per meaning (Confluence "Sidebar nav" > "Sidebar visual language"; docs/DEVELOPING.md).
  * These are the shared marks every sidebar row uses, so the same meaning always looks the same.
  */
 

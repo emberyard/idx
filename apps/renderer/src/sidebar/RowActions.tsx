@@ -15,7 +15,7 @@ export const OPEN_NEW_COLUMN = 'Open in new column';
 export function RowActions({ label, onOpenWindow, newChat, menuOpen, onMenuOpenChange, entries, dotsRef, className }: {
   label: string;
   onOpenWindow?: (() => void) | undefined;
-  /** IDX-382: a project row's "+": a new chat in it (on hover and focus, so it is not repeated under every project). */
+  /** ticket 382: a project row's "+": a new chat in it (on hover and focus, so it is not repeated under every project). */
   newChat?: { label: string; keys?: string | undefined; run: () => void } | undefined;
   menuOpen: boolean;
   onMenuOpenChange(open: boolean): void;

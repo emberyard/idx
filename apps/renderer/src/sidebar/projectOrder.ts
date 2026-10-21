@@ -5,7 +5,7 @@ import { byPinRank } from '../store/selectors';
 import { applyManualOrder } from './manualOrder';
 
 /**
- * IDX-383 one project order per window, shared by the tab strip and the sidebar.
+ * ticket 383 one project order per window, shared by the tab strip and the sidebar.
  *   Pinned projects first (their rank, shared by every window), then
  *   Manual: the projects you moved, in your order, then the rest in the place's own order (recency in the sidebar, opening order in the strip);
  *   Recent: the place's own order (most recent activity in the sidebar; the strip keeps the order tabs were opened or dragged in).
@@ -18,7 +18,7 @@ export function sharedProjectOrder(ids: readonly string[], projects: Record<stri
 }
 
 /**
- * IDX-383: a tab dropped in its own window's strip at `at` (an insertion index into `shown`, the strip as shown): the same move the
+ * ticket 383: a tab dropped in its own window's strip at `at` (an insertion index into `shown`, the strip as shown): the same move the
  * sidebar makes, so both places agree. A pinned tab moves among the pinned ones (their shared rank); any other among the rest.
  */
 export function moveTab(actions: Pick<Actions, 'moveManual' | 'movePinnedProjectTo'>, shown: readonly string[], projects: Record<string, Project>, id: string, at: number): void {

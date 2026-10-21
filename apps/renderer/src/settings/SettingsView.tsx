@@ -241,7 +241,7 @@ function General() {
         <Tabs label="Chat columns" value={prefs.chatColumns ? 'on' : 'off'} onValueChange={(v) => prefs.update({ chatColumns: v === 'on' })}
           items={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
       </Row>
-      {/* IDX-383: the one layout choice: tabs at the top, or the sidebar alone. */}
+      {/* ticket 383: the one layout choice: tabs at the top, or the sidebar alone. */}
       <Row label={SIDEBAR_NAV.copy.showTabs} description={SIDEBAR_NAV.copy.showTabsHint}>
         <Tabs label={SIDEBAR_NAV.copy.showTabs} value={prefs.showProjectTabs ? 'on' : 'off'} onValueChange={(v) => prefs.update({ showProjectTabs: v === 'on' })}
           items={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />

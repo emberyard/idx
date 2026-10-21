@@ -42,7 +42,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const target = useReorderTarget(reorder, row.project.id, move);
   // ticket 76: many quick chats are all "hi": a preview or a time tells them apart.
   const raw = chatSecondary({ title, session: row.session, lastAt: row.lastAt }, now, duplicate);
-  // IDX-382 one repeated-preview rule: never the title again.
+  // ticket 382 one repeated-preview rule: never the title again.
   const secondary = raw ? distinctPreview(title, raw) : '';
   const g = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? glyphFor('working') : glyphFor(row.session?.status ?? 'idle');
   // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.

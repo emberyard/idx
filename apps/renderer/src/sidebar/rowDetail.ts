@@ -25,7 +25,7 @@ const DEFAULT_KIND: Session['kind'] = 'claude';
 
 /**
  * The facts of a sidebar chat row that differ from the defaults, in words, in the order model · provider ("Fam B 4.6", "Gemini";
- * ticket 230). The permission mode is not one of them: it is the one mode badge (modeBadge, IDX-382). Empty = nothing to say.
+ * ticket 230). The permission mode is not one of them: it is the one mode badge (modeBadge, ticket 382). Empty = nothing to say.
  */
 export function rowDetail(session: Session, ctx: RowDetailContext): RowPart[] {
   const out: RowPart[] = [];
@@ -39,11 +39,11 @@ export function rowDetail(session: Session, ctx: RowDetailContext): RowPart[] {
   return out;
 }
 
-/** IDX-382: the one mode badge: its label, whether it is the red one (a mode that runs tools without asking), and its hover text. */
+/** ticket 382: the one mode badge: its label, whether it is the red one (a mode that runs tools without asking), and its hover text. */
 export interface ModeBadgeInfo { label: string; danger: boolean; hint: string }
 
 /**
- * IDX-382 mode badge rule: a badge appears only where the mode CHANGES from its parent. A chat shows one only when it runs in a mode
+ * ticket 382 mode badge rule: a badge appears only where the mode CHANGES from its parent. A chat shows one only when it runs in a mode
  * other than the one its project starts new chats in (`inherited`); a project shows one only when it differs from what new chats start
  * in everywhere; "New chat" shows one only when that differs from the app default. So an inherited Bypass is said once, on the project
  * (or on New chat), never repeated on every row (ticket 330: never silent).
@@ -59,7 +59,7 @@ const words = (t: string): string[] => t.replace(/…$/, '').toLowerCase().split
 const startsWithWords = (long: readonly string[], short: readonly string[]): boolean => short.length > 0 && short.length <= long.length && short.every((w, i) => long[i] === w);
 
 /**
- * IDX-382 one repeated-preview rule: a preview line is shown only when it says more than the title. It is dropped when it is the title
+ * ticket 382 one repeated-preview rule: a preview line is shown only when it says more than the title. It is dropped when it is the title
  * again (any case or punctuation), or one is the other cut short at a word (a title made from the first prompt), so no row reads its
  * own name twice. "Fix" vs "Fixing the login" is not a repeat (whole words only).
  */

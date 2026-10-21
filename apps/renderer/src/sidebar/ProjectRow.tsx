@@ -27,9 +27,9 @@ import { DROP_LINE, moveInList, reorderDrag, type RowReorder, useReorderTarget }
 import { useChatOrder } from './useChatOrder';
 
 /**
- * IDX-382 the project line (level 2 of the sidebar: section > project > chat), the same in This project and Other projects: the
+ * ticket 382 the project line (level 2 of the sidebar: section > project > chat), the same in This project and Other projects: the
  * project's icon in its own accent (the only place the accent shows), the name in semibold, the mode badge only when the project
- * starts chats in a mode other than New chat does. `grip` (IDX-383): a movable row shows a grip in place of its icon while hovered.
+ * starts chats in a mode other than New chat does. `grip` (ticket 383): a movable row shows a grip in place of its icon while hovered.
  */
 export function ProjectName({ project, grip = false }: { project: Project; grip?: boolean }) {
   const mode = usePrefs(() => modeBadge(modeForProject(project.id), modeForProject(null)));
@@ -47,14 +47,14 @@ export function ProjectName({ project, grip = false }: { project: Project; grip?
   );
 }
 
-/** IDX-382 the chats under a project (each chat row indents itself so its glyph sits under the project's icon). */
+/** ticket 382 the chats under a project (each chat row indents itself so its glyph sits under the project's icon). */
 export const PROJECT_CHATS = 'flex flex-col gap-px pb-1';
 
 /**
  * ticket 66: one project in the sidebar. The row opens the project (its newest chat); the chevron expands it in place to
  * its chats, newest first. Waiting chats are counted on the row (collapsed or not).
  * Hover: "+" (new chat in it), "Open in own window" and ⋯. Dragging the row out of the window opens the project in a new window (main tracks
- * the drop like a strip tab's tear-off); dragging it onto another row of its group reorders (IDX-383, the tab strip follows).
+ * the drop like a strip tab's tear-off); dragging it onto another row of its group reorders (ticket 383, the tab strip follows).
  */
 /** `reorder` (ticket 298): the group this project sits in and the group as shown (Pinned, or the active ones). */
 export function ProjectRow({ project, now, reorder }: { project: Project; now: number; reorder?: RowReorder }) {
@@ -87,7 +87,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
     if (e.altKey) { void actions.bringProjectHere(project.id); return; }
     void actions.openChat(project.id);
   };
-  // IDX-382: the project's state at the right, by shape: a spinner while a chat works, a diamond + count while chats wait on you; idle says nothing.
+  // ticket 382: the project's state at the right, by shape: a spinner while a chat works, a diamond + count while chats wait on you; idle says nothing.
   const dot = summary.status === 'waiting' ? glyphFor('needs_you') : summary.status === 'working' ? glyphFor('working') : null;
   if (renaming) {
     return (

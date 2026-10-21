@@ -40,7 +40,7 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   const sort = useIdx((s) => effectiveProjectSort(s.nav));
   const manual = useIdx((s) => s.nav.order.projects);
   const manualKey = `${sort}\n${manual.join('\n')}`;
-  // Active projects: Manual = the ones you moved first (your list, the tab strip's order too, IDX-383), the rest in the stable recency
+  // Active projects: Manual = the ones you moved first (your list, the tab strip's order too, ticket 383), the rest in the stable recency
   // order; Recent = recency only. A move or a sort change shows at once.
   const activeOrder = useStableOrder(useMemo(() => {
     const recent = sections.active.map((i) => i.project.id).filter((id) => id !== currentId);
@@ -101,7 +101,7 @@ function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; 
   const actions = useActions();
   const [menuOpen, setMenuOpen] = useState(false);
   const entries = (): MenuEntry[] => [
-    // IDX-383: two choices only; the order is one per window, the tab strip follows it.
+    // ticket 383: two choices only; the order is one per window, the tab strip follows it.
     { kind: 'item', id: 'sort-recent', label: SIDEBAR_NAV.copy.sortRecent, icon: Clock, checked: sort === 'recent', onSelect: () => actions.setNav({ projectSort: 'recent' }) },
     { kind: 'item', id: 'sort-manual', label: SIDEBAR_NAV.copy.sortManual, icon: GripVertical, checked: sort === 'manual', onSelect: () => actions.setNav({ projectSort: 'manual' }) },
     { kind: 'separator', id: 'sep-sort' },

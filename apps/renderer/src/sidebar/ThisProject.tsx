@@ -52,7 +52,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
     <section aria-label={SIDEBAR_NAV.copy.thisProject} data-sidebar-section="this-project" data-this-project={projectId} className="flex flex-col gap-px">
       {header ? (
         <>
-          {/* IDX-382: the section header, the same style as every other section; the project is the row under it. */}
+          {/* ticket 382: the section header, the same style as every other section; the project is the row under it. */}
           <h2 className="flex h-control-sm items-center gap-1.5 pl-1.5"><span aria-hidden className="size-icon shrink-0" /><SectionLabel label={SIDEBAR_NAV.copy.thisProject} /></h2>
           {renaming ? (
             <div className="flex min-h-row-slim items-center px-1">
@@ -81,7 +81,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         {pinnedIds.map(row(pinnedGroup))}
         {chats.length === 0 ? null : order.map(row(recentGroup))}
         {chats.length > pinnedIds.length + order.length ? <ShowAllChats projectId={projectId} total={chats.length} nested={header} /> : null}
-        {/* IDX-382: the one "new chat" line in the sidebar: the last row of the project in front (other projects have a "+" on hover). */}
+        {/* ticket 382: the one "new chat" line in the sidebar: the last row of the project in front (other projects have a "+" on hover). */}
         <button type="button" data-new-chat-in={projectId} aria-label={`New chat in ${name}`} title={newChatTitle}
           onClick={() => void actions.newChatInProject(projectId)}
           className={cn('flex h-control-sm items-center gap-2 rounded-md pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground', header ? 'pl-8.5' : 'pl-2.5')}>

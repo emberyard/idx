@@ -3,7 +3,7 @@ import { Check, X } from 'lucide-react';
 export type GlyphKind = 'working' | 'approval' | 'input' | 'plan' | 'done' | 'error' | 'idle';
 
 /**
- * IDX-382 visual language: status is told by SHAPE (and motion), colour only backs it up, so two glyphs never differ by hue alone.
+ * ticket 382 visual language: status is told by SHAPE (and motion), colour only backs it up, so two glyphs never differ by hue alone.
  *   idle      small filled dot (neutral)          done   check mark
  *   working   spinning open ring (static arc when motion is reduced)
  *   approval / input / plan   filled diamond: something waits for you

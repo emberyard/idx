@@ -91,7 +91,7 @@ export interface Prefs {
   fileOpen: FileOpenMode;
   /** ticket 294: the sites the user chose a side for ("Always open <site> in…"), by host. Listed and removable in Settings ▸ General. */
   linkSites: Record<string, OpenLinkWay>;
-  /** IDX-383: Settings ▸ General ▸ Project tabs: the open projects as tabs at the top (on), or the sidebar alone (off). */
+  /** ticket 383: Settings ▸ General ▸ Project tabs: the open projects as tabs at the top (on), or the sidebar alone (off). */
   showProjectTabs: boolean;
 }
 export const DEFAULT_PREFS: Prefs = {

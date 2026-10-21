@@ -20,7 +20,7 @@ export function ProjectStrip() {
   const projects = useIdx((s) => s.projects);
   const activeId = useIdx((s) => s.activeProjectId);
   const windowId = useIdx((s) => s.windowId);
-  // IDX-383: the strip and the sidebar show one order (pinned first, then the window's manual order or the opening order).
+  // ticket 383: the strip and the sidebar show one order (pinned first, then the window's manual order or the opening order).
   const sort = useIdx((s) => s.nav.projectSort);
   const manual = useIdx((s) => s.nav.order.projects);
   const ordered = useMemo(() => sharedProjectOrder(stripProjectIds(ids, projects), projects, { projectSort: sort, order: { projects: manual, chats: {} } }), [ids, projects, sort, manual]);
@@ -116,7 +116,7 @@ export function ProjectStrip() {
     const rects = ordered.map((pid) => tabs.current[pid]?.getBoundingClientRect() ?? { left: 0, width: 0 });
     const at = indexFromPointer(e.clientX, rects);
     const target = ordered[at];
-    // IDX-383: a tab of this window dropped here is a reorder: the same move as the sidebar's, so both keep one order.
+    // ticket 383: a tab of this window dropped here is a reorder: the same move as the sidebar's, so both keep one order.
     const dragged = e.dataTransfer.getData(PROJECT_MIME);
     if (dragged && ordered.includes(dragged)) moveTab(actions, ordered, projects, dragged, at);
     preload().drag.drop(target === undefined ? ids.length : ids.indexOf(target));

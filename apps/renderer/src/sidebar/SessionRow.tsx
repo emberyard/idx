@@ -69,7 +69,7 @@ function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, r
 }
 
 /**
- * A chat row (IDX-382 level 3 of the sidebar: section > project > chat): status glyph at the left, the title in normal weight, the mode
+ * A chat row (ticket 382 level 3 of the sidebar: section > project > chat): status glyph at the left, the title in normal weight, the mode
  * badge only when it differs from the project's, the time since the last activity; one meta line (model / agent when not the default,
  * then what it is doing or said last) only when it says more than the title.
  * `reorder` (ticket 298): the group this row sits in and the group as shown; without it the row is not movable (Home, search results).
@@ -80,7 +80,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const models = useIdx((s) => s.models);
   const profileModel = useIdx((s) => s.profiles.find((p) => p.id === session.profileId)?.model ?? null);
   const projectModel = usePreferredModel(session.projectId);
-  // IDX-382: the mode a new chat in this project starts in; the row names its own mode only when it differs.
+  // ticket 382: the mode a new chat in this project starts in; the row names its own mode only when it differs.
   const inheritedMode = usePrefs(() => modeForProject(session.projectId, agentOf(session.kind)));
   const actions = useActions();
   const poppedViewId = useIdx((s) => poppedSession(s, session.projectId, session.id)?.id ?? null);
@@ -125,7 +125,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   }
   const popOut = () => (poppedViewId ? void preload().views.focus(poppedViewId) : void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId: session.id } }));
   const title = sessionLabel(session);
-  // IDX-382 one repeated-preview rule: the meta line never repeats the title.
+  // ticket 382 one repeated-preview rule: the meta line never repeats the title.
   const said = preview ? distinctPreview(title, preview) : '';
   const meta = [...detail.map((d) => d.text), said].filter(Boolean);
   return (
