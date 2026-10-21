@@ -36,7 +36,7 @@ const ENV = { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_H
 const SETTLE = 1500; // CLAUDE_HOOKS.promptSettleMs
 
 let run; let host; let M; let win;
-const fire = (tid, body) => appendFileSync(join(CTL, `${tid}.cmd`), `${JSON.stringify(body)}\n`);
+const fire = (tid, body) => appendFileSync(join(CTL, `${tid}.cmd`), typeof body === 'string' ? `${body}\n` : `${JSON.stringify(body)}\n`);
 const hostSession = async (id) => (await host.call('session.list', { includeArchived: true })).find((s) => s.id === id);
 const attention = () => host.call('attention.list', {});
 const notes = () => run.main.eval('JSON.stringify(globalThis.__idxNotifications ?? [])').then(JSON.parse);
@@ -140,6 +140,7 @@ try {
   check('2 prompt: PermissionRequest alone makes the chat need you (permission)', (await attention()).some((a) => a.sessionId === A.id && a.kind === 'permission'), await attention());
   check('2 prompt: row shows the diamond', s.row.includes('approval'), s);
   check('2 prompt: Needs you rail lists it', s.rail === 1, s);
+  check('2 prompt: the rail does not call a terminal chat Stopped', !(await M.eval(`document.querySelector('[data-sidebar-section=needs-you]')?.innerText ?? ''`)).includes('Stopped'));
   check('2 prompt: project tab shows Needs you', s.tab.includes('approval'), s);
   nn = await notes();
   check('2 prompt: one notification (not swallowed by the earlier Finished one)', nn.length - n1 === 1, nn.slice(n1));
@@ -246,6 +247,37 @@ try {
   fire(tA, { hook_event_name: 'Stop' });
   await sleep(1500);
 
+  // 9. screenshots (IDX_LIVE_SHOTS=1): A waiting + scrolled up in front, B finished unread; 5120x2880 and 1280x800, light and dark
+  if (process.env.IDX_LIVE_SHOTS === '1') {
+    fire(tB, { hook_event_name: 'UserPromptSubmit' });
+    await until('B working 9', async () => (await status(B)) === 'working', 8000);
+    fire(tB, { hook_event_name: 'Stop' });
+    await until('B done 9', async () => (await status(B)) === 'done', 8000);
+    await open(A.id);
+    fire(tA, { hook_event_name: 'UserPromptSubmit' });
+    await until('A working 9', async () => (await status(A)) === 'working', 8000);
+    for (let i = 0; i < 80; i++) fire(tA, 'print line ' + i);
+    await sleep(800);
+    const box9 = await M.eval(`(() => { const r = document.querySelector('[data-testid=chat-terminal]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    await M.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: box9.x, y: box9.y, deltaX: 0, deltaY: -3000 });
+    fire(tA, { hook_event_name: 'PermissionRequest', tool_name: 'Bash' });
+    await until('A needs_you 9', async () => (await status(A)) === 'needs_you', 8000);
+    await sleep(2500); // let the edge flash end: the shots show the calm resting state
+    mkdirSync(join(OUT, 'shots'), { recursive: true });
+    for (const [w, h] of [[5120, 2880], [1280, 800]]) {
+      for (const scheme of ['light', 'dark']) {
+        await M.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+        await M.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+        await sleep(1200);
+        const r = await M.send('Page.captureScreenshot', { format: 'png' });
+        writeFileSync(join(OUT, 'shots', `attention-${w}-${scheme}.png`), Buffer.from(r.data, 'base64'));
+      }
+    }
+    await M.send('Emulation.clearDeviceMetricsOverride');
+    await M.send('Emulation.setEmulatedMedia', { features: [] });
+    log('screenshots in', join(OUT, 'shots'));
+  }
+
   // 6. the setting off
   await host.call('settings.set', { notifyAttention: false }).catch((e) => log('settings.set', String(e).slice(0, 120)));
   await open(B.id);
@@ -260,6 +292,12 @@ try {
   check('6 setting off: no notification', (await notes()).length === n6, (await notes()).slice(n6));
   check('6 setting off: the rail still shows it', s.rail >= 1, s);
 
+  if (process.env.IDX_LIVE_SHOTS === '1') {
+    await clickButton(M, '^Settings$');
+    await sleep(1500);
+    const sr = await M.send('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(join(OUT, 'shots', 'settings-notify.png'), Buffer.from(sr.data, 'base64'));
+  }
   writeFileSync(join(OUT, 'results.json'), JSON.stringify(list, null, 2));
 } finally {
   try { host?.close(); } catch { /* gone */ }

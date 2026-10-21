@@ -207,6 +207,15 @@ describe('IDX-115/116 chats in a terminal tab', () => {
     expect(attention.list()).toEqual([]);
   });
 
+  it('IDX-416 output-derived activity is for hook-less CLIs only: a Claude chat ignores it (its hooks are exact)', async () => {
+    const { projectId } = setup();
+    const s = await sessions.create({ projectId, kind: 'claude', deferStart: true });
+    await sessions.pauseForHandoff(s.id, 'term-1');
+    sessions.terminalActivity('term-1', 'working');
+    sessions.terminalActivity('term-1', 'done');
+    expect(sessions.get(s.id).status).toBe('idle');
+  });
+
   it('IDX-416 an interrupted turn (Esc, no Stop) leaves working or needs-you for idle; a finished chat stays finished', async () => {
     const { projectId, attention } = setup();
     const s = await sessions.create({ projectId, kind: 'claude', deferStart: true });

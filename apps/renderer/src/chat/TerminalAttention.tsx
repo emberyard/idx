@@ -8,7 +8,7 @@ import { useTerminalRegistry } from '../terminal/TerminalRegistryContext.js'
 
 export type ChatAttention = 'waiting' | 'done' | null
 
-/** IDX-416: what the chat in this terminal asks of him: Claude is waiting (needs you), or it finished and he has not looked yet. */
+/** ticket 416: what the chat in this terminal asks of him: Claude is waiting (needs you), or it finished and he has not looked yet. */
 export function useChatAttention(sessionId: string | undefined): ChatAttention {
   return useIdx((s) => {
     if (!sessionId) return null
@@ -17,7 +17,7 @@ export function useChatAttention(sessionId: string | undefined): ChatAttention {
   })
 }
 
-/** IDX-416: the pane edge pulses once (`ATTENTION.flashMs`) when the chat starts waiting or finishes while this terminal is in front. */
+/** ticket 416: the pane edge pulses once (`ATTENTION.flashMs`) when the chat starts waiting or finishes while this terminal is in front. */
 export function useAttentionFlash(kind: ChatAttention): ChatAttention {
   const [flash, setFlash] = useState<ChatAttention>(null)
   useEffect(() => {
@@ -30,7 +30,7 @@ export function useAttentionFlash(kind: ChatAttention): ChatAttention {
 }
 
 /**
- * IDX-416: "Claude is waiting for you" (or "Claude finished") as a chip in the terminal's top corner, shown only while the terminal is
+ * ticket 416: "Claude is waiting for you" (or "Claude finished") as a chip in the terminal's top corner, shown only while the terminal is
  * scrolled up, where the prompt cannot be seen. At the bottom the prompt itself is in sight and the chip would only repeat it.
  * Status is told by shape (the same diamond / check as the sidebar); one click jumps to the latest output and focuses the terminal.
  */

@@ -1252,6 +1252,22 @@ export class SessionService {
     }
   }
 
+  /**
+   * IDX-416: a hook-less CLI (Gemini CLI, Antigravity agy) in the terminal tab that holds a chat: its state is derived from the tab's
+   * output (OutputIdle). Claude chats are ignored here (their hooks are exact). Never throws.
+   */
+  terminalActivity(terminalId: string, kind: 'working' | 'done' | 'seen'): void {
+    try {
+      const s = this.store.findByHandoffTerminal(terminalId);
+      if (!s || s.archived || s.kind !== 'gemini') return;
+      if (kind === 'working') { if (s.status !== 'working') this.setStatus(s.id, 'working'); return; }
+      if (kind === 'done') { if (s.status !== 'done') this.setStatus(s.id, 'done'); return; }
+      if (s.status === 'done') this.setStatus(s.id, 'idle');
+    } catch (err) {
+      this.deps.log(`terminal activity ${kind} for ${terminalId} failed`, err);
+    }
+  }
+
   /** IDX-77: a terminal tab closed or its CLI exited: the chat it held (if any) comes back. Never throws. */
   terminalEnded(terminalId: string): void {
     const s = this.store.findByHandoffTerminal(terminalId);

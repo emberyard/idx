@@ -34,9 +34,8 @@ export function notificationCopy(item: AttentionItem, projectName?: string, deta
   // IDX-416: two terminal chats of one project must be told apart: the chat's title leads the line.
   const t = chatTitle?.trim();
   const named = t && t !== DEFAULT_SESSION_TITLE && !LEGACY_DEFAULT_SESSION_TITLES.includes(t) ? t : undefined;
-  return { title: projectName ?? appName, body: named ? `${named.length > TITLE_MAX ? `${named.slice(0, TITLE_MAX - 1)}…` : named}: ${body}` : body };
+  return { title: projectName ?? appName, body: named ? `${named.length > ATTENTION.titleMax ? `${named.slice(0, ATTENTION.titleMax - 1)}…` : named}: ${body}` : body };
 }
-const TITLE_MAX = 48;
 
 const LINE_MAX = ATTENTION.permissionLineMax;
 /** "Bash: pnpm test" / "Edit: /p/a.ts" / "WebFetch", at most LINE_MAX characters. */

@@ -63,6 +63,8 @@ export interface TerminalServiceDeps {
   probe?: TtyProbe | undefined
   /** IDX-116: Claude Code hooks for the `claude` a tab runs (absent = no hooks, e.g. tests). */
   hooks?: TerminalHooks | undefined
+  /** IDX-416: output / typing of a tab, for CLIs without hooks (state derived from the terminal's own activity). */
+  activity?: { input(terminalId: string, data: string): void; output(terminalId: string, length: number): void; forget(terminalId: string): void } | undefined
 }
 
 /** IDX-116: the hook server as the terminal service sees it. */
@@ -222,6 +224,7 @@ export class TerminalService {
     writeChunked(e.pty, data)
     for (const l of e.inputL) l(data)
     this.#deps.hooks?.input(id, data)
+    this.#deps.activity?.input(id, data)
   }
 
   /** IDX-116: Claude Code in this tab started (or `/clear`ed into) a conversation: a restored tab resumes that one. */
@@ -331,7 +334,7 @@ export class TerminalService {
     if (missing && !prior) {
       this.#push(e, `\r\n\x1b[31mDirectory not found:\x1b[0m ${plan.cwd}\r\nOpened in your home folder instead.\r\n\r\n`)
     }
-    pty.onData((d) => this.#push(e, d))
+    pty.onData((d) => { this.#push(e, d); this.#deps.activity?.output(e.id, d.length) })
     pty.onExit((x) => this.#onExit(e, pty, x))
     if (plan.launchLine !== undefined) {
       const line = withAccountEnv(plan.launchLine, unset, Object.fromEntries(Object.entries(env).filter(([k]) => ACCOUNTS.nonSecretEnv.includes(k))))
@@ -435,6 +438,7 @@ export class TerminalService {
 
   #ended(id: string): void {
     this.#deps.hooks?.forget(id)
+    this.#deps.activity?.forget(id)
     try { this.#deps.onEnded?.(id) } catch { /* a listener never breaks the terminal */ }
   }
 

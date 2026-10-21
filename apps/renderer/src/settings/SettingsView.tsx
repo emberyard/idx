@@ -94,7 +94,7 @@ function ShellModeRow() {
 }
 
 /**
- * IDX-416: "Notify when a chat finishes or needs me" (on by default) and its optional sound (off by default). The notification is
+ * ticket 416: "Notify when a chat finishes or needs me" (on by default) and its optional sound (off by default). The notification is
  * only for a chat he is not looking at; macOS Do Not Disturb silences it and its sound. The badge and the Needs you list always show.
  */
 function NotifyRows() {

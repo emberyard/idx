@@ -2,7 +2,7 @@ import type { Session } from '../host/rpc';
 import type { GlyphKind } from '../ui';
 
 /**
- * `unread` (IDX-416): a finished turn shows the check only until the chat has been in front of a focused window (the host's `done`
+ * `unread` (ticket 416): a finished turn shows the check only until the chat has been in front of a focused window (the host's `done`
  * attention item); after that the row is calm (idle). Callers that cannot tell pass nothing and keep the check.
  */
 export function glyphFor(status: Session['status'], unread = true): { kind: GlyphKind; label: string } {

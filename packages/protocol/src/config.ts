@@ -1719,6 +1719,12 @@ export const CLAUDE_HOOKS = {
   interruptSettleMs: 2_500,
 } as const;
 
+/**
+ * IDX-416: terminal chats of CLIs without hooks IDX can inject (Gemini CLI, Antigravity `agy`) get their working / finished state from
+ * the terminal's own output: Enter followed by `startBytes` of output within `startWindowMs` starts a turn, `idleMs` of silence ends it.
+ */
+export const TERMINAL_ACTIVITY = { idleMs: 4_000, startBytes: 400, startWindowMs: 1_500 } as const;
+
 export const CLAUDE_SESSION_POLL = {
   sessionsSubdir: '.claude/sessions',
   initialDelayMs: 3000,
@@ -1969,6 +1975,8 @@ export const ATTENTION = {
    * only when he is NOT looking at that chat (window unfocused, or another chat/project in front).
    */
   seenAfterMs: 700,
+  /** A notification line leads with the chat's title, cut to this many characters. */
+  titleMax: 48,
   /** In the terminal in front: the pane edge pulses this long when the chat starts waiting on you or finishes. */
   flashMs: 1_400,
   /** Dock bounce kind for something that needs you (a finished reply only badges; it never bounces). */

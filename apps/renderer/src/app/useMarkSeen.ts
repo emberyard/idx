@@ -4,7 +4,7 @@ import { useActions, useIdx } from '../store/context'
 import { isUnread, selectActiveSessionId } from '../store/selectors'
 
 /**
- * IDX-416: a finished reply is unread until the chat has been in front of a focused window for `seenAfterMs`, then it is seen: the
+ * ticket 416: a finished reply is unread until the chat has been in front of a focused window for `seenAfterMs`, then it is seen: the
  * host's `done` attention item goes (the sidebar check, the tab check, the Dock badge and the window title all follow it). A reply
  * that arrives while he is looking at the chat is therefore marked seen at once; one that arrives in another chat waits for him.
  */

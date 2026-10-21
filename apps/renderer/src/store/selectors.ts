@@ -41,14 +41,14 @@ export const projectSessions = (sessions: Record<string, Session>, projectId: st
 export function isProjectBusy(s: IdxState, projectId: string): 'needs_you' | 'working' | 'done' | null {
   if (s.attention.some((a) => a.projectId === projectId && URGENT.has(a.kind))) return 'needs_you';
   if (Object.values(s.sessions).some((x) => x.projectId === projectId && x.status === 'working')) return 'working';
-  // IDX-416: a finished reply nobody has looked at yet (the host's `done` attention item).
+  // ticket 416: a finished reply nobody has looked at yet (the host's `done` attention item).
   return s.attention.some((a) => a.projectId === projectId && a.kind === 'done') ? 'done' : null;
 }
 
-/** IDX-416: a chat whose last reply has not been looked at (the host keeps a `done` attention item until it has). */
+/** ticket 416: a chat whose last reply has not been looked at (the host keeps a `done` attention item until it has). */
 export const isUnread = (s: Pick<IdxState, 'attention'>, sessionId: string): boolean => s.attention.some((a) => a.sessionId === sessionId && a.kind === 'done');
 
-/** IDX-416: chats that need you or finished unread, one count per chat; `projectIds` limits it to a window's projects. */
+/** ticket 416: chats that need you or finished unread, one count per chat; `projectIds` limits it to a window's projects. */
 export function attentionCount(s: Pick<IdxState, 'attention'>, projectIds?: readonly string[]): number {
   return new Set(s.attention.filter((a) => !projectIds || projectIds.includes(a.projectId)).map((a) => a.sessionId)).size;
 }
@@ -171,7 +171,7 @@ export function homeProjects(projects: Record<string, Project>, limit: number): 
  * titles and numbers duplicates.
  */
 export function windowTitle(s: Pick<IdxState, 'activeProjectId' | 'activeSessionByProject' | 'projects' | 'sessions'> & { windowProjectIds?: readonly string[]; attention?: IdxState['attention'] }, productName: string): string {
-  // IDX-416: "(2) alpha": chats of this window waiting on you or finished unread, visible in the Dock's window list and Mission Control.
+  // ticket 416: "(2) alpha": chats of this window waiting on you or finished unread, visible in the Dock's window list and Mission Control.
   const waiting = s.attention ? attentionCount({ attention: s.attention }, s.windowProjectIds) : 0;
   const base = waiting > 0 ? `(${waiting}) ${windowTitleOf(s, productName)}` : windowTitleOf(s, productName);
   // ticket 165: a window of several projects reads "A + 2 more" (the active one first, the rest are tabs).
