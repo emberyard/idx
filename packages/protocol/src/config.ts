@@ -1460,6 +1460,20 @@ export const PASTE_CHIP = {
  * flight, a wait on you, a background task) and says what, with a clock that ticks. It is derived from the chat's own state, never
  * from a timer that runs by itself, so it cannot say "working" for a chat that is idle (`liveStatus` in the renderer).
  */
+/** IDX-393: the Background work list above the message box: shells, monitors and workflows the agent started and left running. */
+export const BACKGROUND_WORK = {
+  title: 'Background work',
+  /** Rows shown before "and N more" (the header chip's tray lists them all). */
+  maxRows: 4,
+  titleMaxChars: 90,
+  untitled: 'Background job',
+  noOutputYet: 'No output reported yet',
+  stop: 'Stop',
+  openOutput: 'Open output',
+  count: (n: number): string => (n === 1 ? '1 job running' : `${n} jobs running`),
+  more: (n: number): string => `and ${n} more in the Running list`,
+} as const;
+
 export const LIVE_STATUS = {
   /** From this long without any signal from the agent the line says when the last one was ("last output 24 s ago"). */
   signalAfterMs: 15_000,

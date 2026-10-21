@@ -23,13 +23,14 @@ function Line({ sessionId, input }: { sessionId: string; input: LiveStatusInput 
   const level = useDetailLevelInForce();
   const sa = useSessionActions();
   const s: LiveStatus | null = liveStatus({ ...input, now, lastSignalAt: lastSignal(sessionId) });
-  if (!s) return null;
+  // ticket 393: jobs left running are the Background work list's to show (names, clocks, progress); the line would only repeat it.
+  if (!s || s.kind === 'background') return null;
   const quiet = quietLevel(s);
   const text = liveStatusText(s, level, now);
   const spoken = liveStatusText(s, level, now, false);
   return (
     <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className="flex min-h-control-sm min-w-0 items-center gap-2 text-xs text-muted-foreground">
-      <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'background' || s.kind === 'reconnecting' ? 'idle' : 'working'} label={s.label} title={s.label} />
+      <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'reconnecting' ? 'idle' : 'working'} label={s.label} title={s.label} />
       <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums text-foreground/90" title={text}>{text}</span>
       {quiet === 'age' && s.quietMs !== null ? <span aria-hidden data-live-age className="shrink-0 tabular-nums">{`· ${LIVE_STATUS.copy.lastOutput(formatDuration(s.quietMs))}`}</span> : null}
       {quiet === 'quiet' && s.quietMs !== null ? <span aria-hidden data-live-quiet className="shrink-0 tabular-nums text-foreground">{`· ${LIVE_STATUS.copy.quiet(formatDuration(s.quietMs))}`}</span> : null}
@@ -51,6 +52,7 @@ export function LiveStatusLine({ sessionId, items }: { sessionId: string; items:
   const now = Date.now();
   const input = useMemo<LiveStatusInput>(() => ({ status, connection, items, messages, activity, pending, sending, lastSignalAt: lastSignal(sessionId), now }), [status, connection, items, messages, activity, pending, sending, sessionId, now]);
   // Present or not is decided here, from the chat's state; the ticking child only keeps the clock.
-  if (!liveStatus(input)) return null;
+  const s = liveStatus(input);
+  if (!s || s.kind === 'background') return null;
   return <Line sessionId={sessionId} input={input} />;
 }
