@@ -372,7 +372,11 @@ export class WindowManager {
     return undefined;
   }
 
+  /** IDX-416 live checks only (the IDX_TEST_WINDOWS_HOOK): pretend this window is focused (null = none is), so "never notify while he is looking" is testable on hidden windows. */
+  testFocus: string | null | undefined;
+
   focused(): string | undefined {
+    if (this.testFocus !== undefined) return this.testFocus ?? undefined;
     for (const [id, h] of this.handles) if (h.isFocused()) return id;
     return undefined;
   }

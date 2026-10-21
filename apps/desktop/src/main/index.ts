@@ -235,6 +235,8 @@ async function main(): Promise<void> {
   if (FLAVOR === 'dev' && process.env[C.ENV_TEST_WINDOWS_HOOK] === '1') {
     (globalThis as { __idxWindows?: unknown }).__idxWindows = {
       list: () => windows.describe(),
+      // IDX-416: pretend a window is focused (null = none, undefined = the real focus).
+      focusAs: (id: string | null | undefined) => { windows.testFocus = id; },
       // Ticket 165 placement checks: the one open rule, moves, the lock, and each window's projects.
       place: (projectId: string, from: string, mode: 'default' | 'newWindow' | 'bringHere') => windows.openPlace(projectId, from, { mode }),
       move: (projectId: string, to: string, unlock = false) => windows.moveProject(projectId, to, unlock ? { unlock: true } : {}),

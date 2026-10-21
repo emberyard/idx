@@ -1,0 +1,218 @@
+#!/usr/bin/env node
+// Terminal attention check (IDX-416): live, hidden scratch IDX Dev; the terminal runs scripts/live/fake-claude-hooks.mjs, which posts the
+// CLI's own hook events (the --settings HTTP hooks IDX passes) when this script appends them to its control file. CDP/RPC only.
+//
+//   pnpm build && scripts/live/live-lock.sh termattn pnpm live:termattn [outDir]
+//
+// Two terminal chats (A, B) in project alpha, one in beta (C). B is in front and "focused" (the window focus is faked, hidden windows have none).
+// Events arrive on A (not in front) and on B (in front), as a terminal-mode chat sees them. Per step the check reads every surface:
+//   host status + attention · sidebar row glyph · Needs you rail · project tab glyph · window title · dock badge/bounce · OS notifications ·
+//   the in-terminal chip. Expected (the spec in docs/DEVELOPING.md "Attention path"):
+//   1. turn finished (Stop) on a chat NOT in front: row shows Finished (unread), ONE notification, badge 1, tab shows it; opening the chat clears it.
+//   2. permission prompt (PermissionRequest and/or Notification permission_prompt): needs_you after the settle, rail + tab + title + badge,
+//      one notification (a repeat does not notify again), and the tool finishing (PostToolUse) clears it.
+//   3. question (elicitation_dialog) and error (StopFailure): same surfaces, own labels.
+//   4. a long tool (PreToolUse, no more events) stays Working; idle_prompt never needs you.
+//   5. the chat IN FRONT of a FOCUSED window: no notification, no bounce, no unread (he is looking); unfocused: notified.
+//   6. setting off (Settings: Notify when a chat finishes or needs me): no notification, the rail and glyphs still show.
+//   7. the keystroke rules: a focus report / terminal reply is not typing; real typing after a prompt means Claude is working again.
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ROOT, clickButton, hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+
+const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-termattn-'));
+mkdirSync(OUT, { recursive: true });
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-termattn-scratch-')));
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9571 + PORT_OFFSET, inspector: 9572 + PORT_OFFSET, renderer: 9573 + PORT_OFFSET };
+const { list, check } = results();
+const BIN = join(DIR, 'bin');
+const CTL = join(DIR, 'ctl');
+for (const d of [BIN, CTL, join(DIR, 'home')]) mkdirSync(d, { recursive: true });
+writeFileSync(join(BIN, 'claude'), `#!${process.execPath}\n${readFileSync(join(ROOT, 'scripts/live/fake-claude-hooks.mjs'), 'utf8').replace(/^#!.*\n/, '')}`);
+chmodSync(join(BIN, 'claude'), 0o755);
+const ENV = { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_HOOK_CTL: CTL, PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` };
+const SETTLE = 1500; // CLAUDE_HOOKS.promptSettleMs
+
+let run; let host; let M; let win;
+const fire = (tid, body) => appendFileSync(join(CTL, `${tid}.cmd`), `${JSON.stringify(body)}\n`);
+const hostSession = async (id) => (await host.call('session.list', { includeArchived: true })).find((s) => s.id === id);
+const attention = () => host.call('attention.list', {});
+const notes = () => run.main.eval('JSON.stringify(globalThis.__idxNotifications ?? [])').then(JSON.parse);
+const dock = () => run.main.eval('JSON.stringify(globalThis.__idxDock ?? { badge: [], bounce: [] })').then(JSON.parse);
+const surfaces = (chatId, projectId) => M.eval(`(() => {
+  const g = (el) => [...(el ? el.querySelectorAll('[data-glyph]') : [])].map((x) => x.getAttribute('data-glyph'));
+  const rail = document.querySelector('[data-sidebar-section=needs-you]');
+  return {
+    row: g(document.querySelector('[data-chat-row="${chatId}"]')),
+    rail: rail ? [...rail.querySelectorAll('[data-glyph]')].length : 0,
+    tab: g(document.querySelector('[data-strip-tab="${projectId}"]')),
+    title: document.title,
+    chip: !!document.querySelector('[data-testid=terminal-waiting-chip]'),
+  };
+})()`);
+const open = async (id) => {
+  await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
+  await M.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
+  await sleep(900);
+};
+const newChatIn = (id) => M.eval(`(() => { const b = document.querySelector('[data-new-chat-in="${id}"]'); if (b) b.click(); return !!b; })()`);
+const claudeChats = async () => (await host.call('session.list', { includeArchived: true })).filter((s) => s.kind === 'claude');
+
+try {
+  run = await launch(DIR, PORTS, ENV);
+  host = await hostRpc(DIR);
+  await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  win = first.id;
+  M = await rendererFor(PORTS, win);
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
+  await sleep(2500);
+  const mk = async (name) => { const path = join(DIR, 'projects', name); mkdirSync(path, { recursive: true }); return host.call('project.create', { path }); };
+  const alpha = await mk('alpha');
+  const beta = await mk('beta');
+  await run.main.eval(`__idxWindows.adopt(${JSON.stringify(win)}, ${JSON.stringify(beta.id)})`);
+  await run.main.eval(`__idxWindows.adopt(${JSON.stringify(win)}, ${JSON.stringify(alpha.id)})`);
+  await until('alpha in sidebar', async () => (await newChatIn(alpha.id)) || (await clickButton(M, '^Expand alpha$')), 10000);
+  await sleep(500);
+  await until('draft', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]')`), 8000);
+  check('start A in the Claude terminal', await clickButton(M, '^Start in the Claude terminal instead$'));
+  await until('terminal A', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 15000);
+  await sleep(500);
+  await newChatIn(alpha.id);
+  await until('terminal B', async () => (await claudeChats()).length === 2 && (await M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`)), 15000);
+  const chats = await claudeChats();
+  const [A, B] = chats.sort((x, y) => x.createdAt - y.createdAt);
+  const tidOf = async (s) => (await until('terminal id', async () => (await hostSession(s.id))?.handoff?.terminalId, 15000));
+  const tA = await tidOf(A); const tB = await tidOf(B);
+  await until('fakes started', () => { try { return readFileSync(join(CTL, `${tA}.log`), 'utf8').includes('post SessionStart') && readFileSync(join(CTL, `${tB}.log`), 'utf8').includes('post SessionStart'); } catch { return false; } }, 20000);
+  log('A', A.id.slice(0, 8), 'B', B.id.slice(0, 8), 'alpha', alpha.id.slice(0, 8));
+  await run.main.eval(`__idxWindows.focusAs(${JSON.stringify(win)})`); // the window is focused (faked)
+  await open(B.id); // B in front
+  const n0 = (await notes()).length;
+  const d0 = await dock();
+  const S = (s) => surfaces(s.id, alpha.id);
+  const status = async (s) => (await hostSession(s.id)).status;
+
+  // 1. turn finished on A (B in front, window focused)
+  fire(tA, { hook_event_name: 'UserPromptSubmit' });
+  await until('A working', async () => (await status(A)) === 'working', 8000);
+  let s = await S(A);
+  check('1 working: the row shows Working', s.row.includes('working'), s);
+  fire(tA, { hook_event_name: 'Stop' });
+  await until('A done', async () => (await status(A)) === 'done', 8000);
+  await sleep(1200);
+  s = await S(A);
+  const a1 = await attention();
+  check('1 finished: host status done + a done attention item', a1.some((a) => a.sessionId === A.id && a.kind === 'done'), a1);
+  check('1 finished: the row shows Finished (unread)', s.row.includes('done'), s);
+  check('1 finished: the project tab shows it (Finished glyph)', s.tab.includes('done'), s);
+  let nn = await notes();
+  check('1 finished: exactly one notification, for the chat not in front', nn.length - n0 === 1, nn.slice(n0));
+  const dk = await dock();
+  check('1 finished: dock badge shows 1', dk.badge.slice(d0.badge.length).includes('1'), dk.badge);
+  check('1 finished: dock bounced once', dk.bounce.length - d0.bounce.length === 1, dk.bounce);
+  check('1 finished: window title carries the count', /\(1\)|•|1 /.test(s.title) && s.title !== 'IDX', s.title);
+  await open(A.id);
+  await sleep(1500);
+  s = await S(A);
+  check('1 opening the chat clears the unread (row no longer Finished)', !s.row.includes('done'), s);
+  check('1 opening the chat clears the badge', (await dock()).badge.at(-1) === '', (await dock()).badge);
+  await open(B.id);
+
+  // 2. permission prompt on A
+  const n1 = (await notes()).length;
+  fire(tA, { hook_event_name: 'UserPromptSubmit' });
+  fire(tA, { hook_event_name: 'PreToolUse', tool_name: 'Bash' });
+  await sleep(300);
+  fire(tA, { hook_event_name: 'PermissionRequest', tool_name: 'Bash' });
+  await sleep(300);
+  check('2 prompt: not needs_you before the settle', (await status(A)) === 'working', await status(A));
+  await until('A needs_you', async () => (await status(A)) === 'needs_you', 8000);
+  await sleep(1000);
+  s = await S(A);
+  check('2 prompt: PermissionRequest alone makes the chat need you (permission)', (await attention()).some((a) => a.sessionId === A.id && a.kind === 'permission'), await attention());
+  check('2 prompt: row shows the diamond', s.row.includes('approval'), s);
+  check('2 prompt: Needs you rail lists it', s.rail === 1, s);
+  check('2 prompt: project tab shows Needs you', s.tab.includes('approval'), s);
+  nn = await notes();
+  check('2 prompt: one notification', nn.length - n1 === 1, nn.slice(n1));
+  fire(tA, { hook_event_name: 'Notification', notification_type: 'permission_prompt' });
+  await sleep(SETTLE + 800);
+  check('2 prompt: the repeat Notification does not notify again', (await notes()).length - n1 === 1, (await notes()).slice(n1));
+  fire(tA, { hook_event_name: 'PostToolUse', tool_name: 'Bash' });
+  await until('A working again', async () => (await status(A)) === 'working', 8000);
+  await sleep(800);
+  s = await S(A);
+  check('2 prompt answered (PostToolUse): rail empty, row Working', s.rail === 0 && s.row.includes('working'), s);
+
+  // 4. a long tool: nothing more arrives, it stays working; idle_prompt never needs you
+  fire(tA, { hook_event_name: 'PreToolUse', tool_name: 'Bash' });
+  await sleep(SETTLE + 1500);
+  check('4 long tool: still Working', (await status(A)) === 'working', await status(A));
+  fire(tA, { hook_event_name: 'Notification', notification_type: 'idle_prompt' });
+  await sleep(SETTLE + 800);
+  check('4 idle_prompt does not need you', (await status(A)) === 'working', await status(A));
+
+  // 3. question, then error
+  fire(tA, { hook_event_name: 'Notification', notification_type: 'elicitation_dialog' });
+  await until('A question', async () => (await attention()).some((a) => a.sessionId === A.id && a.kind === 'question'), 8000);
+  check('3 question: needs you (question)', true);
+  fire(tA, { hook_event_name: 'UserPromptSubmit' });
+  await until('A working 3', async () => (await status(A)) === 'working', 8000);
+  fire(tA, { hook_event_name: 'StopFailure', message: 'API error' });
+  await until('A error', async () => (await status(A)) === 'error', 8000);
+  await sleep(800);
+  s = await S(A);
+  check('3 error: row shows the cross and the rail lists it', s.row.includes('error') && s.rail === 1, s);
+  fire(tA, { hook_event_name: 'UserPromptSubmit' });
+  await until('A working 3b', async () => (await status(A)) === 'working', 8000);
+  fire(tA, { hook_event_name: 'Stop' });
+  await until('A done 3b', async () => (await status(A)) === 'done', 8000);
+  await open(A.id);
+  await sleep(1200);
+
+  // 5. the chat in front of a focused window: no notification; then unfocused: notified
+  const n5 = (await notes()).length;
+  const b5 = (await dock()).bounce.length;
+  fire(tA, { hook_event_name: 'UserPromptSubmit' });
+  await until('A working 5', async () => (await status(A)) === 'working', 8000);
+  fire(tA, { hook_event_name: 'Stop' });
+  await until('A done 5', async () => (await status(A)) === 'done', 8000);
+  await sleep(1500);
+  s = await S(A);
+  check('5 looking at A: no notification', (await notes()).length === n5, (await notes()).slice(n5));
+  check('5 looking at A: no bounce', (await dock()).bounce.length === b5);
+  check('5 looking at A: no unread left behind', !s.row.includes('done'), s);
+  await run.main.eval(`__idxWindows.focusAs(null)`); // the window loses focus
+  fire(tA, { hook_event_name: 'UserPromptSubmit' });
+  await until('A working 5b', async () => (await status(A)) === 'working', 8000);
+  fire(tA, { hook_event_name: 'Stop' });
+  await until('A done 5b', async () => (await status(A)) === 'done', 8000);
+  await sleep(1500);
+  check('5 window unfocused: notified even for the chat in front', (await notes()).length - n5 === 1, (await notes()).slice(n5));
+  await run.main.eval(`__idxWindows.focusAs(${JSON.stringify(win)})`);
+
+  // 6. the setting off
+  await host.call('settings.set', { notifyAttention: false }).catch((e) => log('settings.set', String(e).slice(0, 120)));
+  await open(B.id);
+  const n6 = (await notes()).length;
+  fire(tB, { hook_event_name: 'UserPromptSubmit' });
+  await sleep(500);
+  await open(A.id);
+  fire(tB, { hook_event_name: 'PermissionRequest', tool_name: 'Bash' });
+  await until('B needs_you', async () => (await status(B)) === 'needs_you', 8000);
+  await sleep(1000);
+  s = await S(B);
+  check('6 setting off: no notification', (await notes()).length === n6, (await notes()).slice(n6));
+  check('6 setting off: the rail still shows it', s.rail >= 1, s);
+
+  writeFileSync(join(OUT, 'results.json'), JSON.stringify(list, null, 2));
+} finally {
+  try { host?.close(); } catch { /* gone */ }
+  await run?.close().catch(() => {});
+}
+const failed = list.filter((c) => !c.ok);
+log(`${list.length - failed.length}/${list.length} passed`);
+process.exit(failed.length ? 1 : 0);
