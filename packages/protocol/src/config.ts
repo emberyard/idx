@@ -1151,7 +1151,18 @@ export const UPDATE_UI = {
 } as const;
 
 /** IDX-182: how many per-project accent colours exist (tokens `project-1`…, `PROJECT_ACCENT_HUES`); a project's slot comes from its id. */
-export const PROJECT_ACCENT = { count: 7, hashSeed: 2166136261, hashPrime: 16777619 } as const;
+export const PROJECT_ACCENT = {
+  count: 7, hashSeed: 2166136261, hashPrime: 16777619,
+  /** IDX-379: the slot names, in token order (hues 28, 62, 105, 150, 192, 232, 352); a person picks one in the project menu. */
+  names: ['Red', 'Amber', 'Lime', 'Green', 'Teal', 'Blue', 'Pink'],
+  copy: {
+    label: 'Project colour',
+    automatic: 'Automatic',
+    menuHint: 'Marks this project everywhere. Not a status.',
+    /** The hover text of a place icon: says what the colour is, so it is never read as a status. */
+    iconTitle: (name: string, chosen: boolean) => `Project colour: ${name}${chosen ? '' : ' (automatic)'}. Marks this project; not a status.`,
+  },
+} as const;
 
 /**
  * IDX-390: one drop model for the whole window. A Finder folder dropped anywhere outside the message box (and outside a

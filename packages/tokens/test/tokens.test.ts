@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { contrast, oklchToSrgb, parseColor, srgbToOklch, toHex } from '../src/color.ts';
-import { resolveToken } from '../src/contrast.ts';
-import { ansi, ANSI_NAMES, COLOR_ROLES, colors, ease, FOCUS_HUE, motion, NO_PURPLE, radius, size, text, windowBackground } from '../src/tokens.ts';
+import { paint, resolveToken } from '../src/contrast.ts';
+import { ansi, ANSI_NAMES, COLOR_ROLES, colors, ease, FOCUS_HUE, motion, NO_PURPLE, PROJECT_ACCENT_HUES, radius, size, text, windowBackground } from '../src/tokens.ts';
 
 describe('colour conversion', () => {
   it('reproduces the reference primary hex (validates the math)', () => {
@@ -139,4 +139,25 @@ describe('motion (IDX-61: calm and quick, never bouncy)', () => {
       expect(pts[1]! >= 0 && pts[1]! <= 1 && pts[3]! >= 0 && pts[3]! <= 1, name).toBe(true);
     }
   });
+});
+
+describe('project accents (IDX-379: clearly colours, not grey)', () => {
+  const lch = (v: string) => srgbToOklch(parseColor(v));
+  for (const t of ['light', 'dark'] as const) {
+    it(`${t}: every slot has real chroma after gamut mapping, 3:1 on the window and the sidebar, and its own hue`, () => {
+      const hues: number[] = [];
+      for (let i = 1; i <= PROJECT_ACCENT_HUES.length; i++) {
+        const role = `project-${i}` as (typeof COLOR_ROLES)[number];
+        const c = lch(colors[t][role]);
+        // teal (hue 192) cannot go above ~.1 inside sRGB at light L .55: still a clear colour, the rest are .12-.16
+        expect(c.c, `${t} ${role} chroma`).toBeGreaterThanOrEqual(0.095);
+        for (const bg of [paint(t, ['background']), paint(t, ['sidebar', 'grain'])]) {
+          expect(contrast(paint(t, [role]), bg), `${t} ${role} contrast`).toBeGreaterThanOrEqual(3);
+        }
+        hues.push(c.h);
+      }
+      const sorted = [...hues].sort((a, b) => a - b);
+      for (let i = 1; i < sorted.length; i++) expect(sorted[i]! - sorted[i - 1]!, `${t} hue gap`).toBeGreaterThanOrEqual(20);
+    });
+  }
 });

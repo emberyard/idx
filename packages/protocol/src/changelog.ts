@@ -24,7 +24,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
-    // Date: the day this version ships; the release step sets it.
+    // NEXT (not yet released). Date: the day this version ships; the release step sets it.
     version: '0.1.34', date: '2026-10-21',
     headlines: ['Approvals and Quit are safer: a new approval can no longer be answered by a key you typed before it appeared, and Quit warns about chats waiting on you.', 'The sidebar is easier to scan: projects, chats and states each look different, and projects keep the order you drag them into, in the sidebar and the tabs alike.'],
     improved: [
@@ -35,6 +35,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Settings ▸ General ▸ Project tabs: turn the tabs at the top off to use the sidebar alone.',
       'Ages in lists switch from days to months and years after 30 days (a year-old chat no longer reads "366d").',
       'A usage-limit reset more than a week away now names its date, so "Mon" on a Monday is no longer ambiguous.',
+      'Project colours are brighter and clearly different from each other in both themes, so a tab icon never looks grey or "special" for no reason. Pick one in the project menu (Project colour, or Automatic); it shows on the tab, Home, the sidebar and \u2318K. Hover the icon: it says "Project colour" so it is never mistaken for a status.',
     ],
     fixed: [
       'Dragging a folder from Finder into the window now opens it as a project wherever you drop it: the project tabs, the top bar, Home, the chat or any empty space (it used to work only on the sidebar and the Projects list). The window shows one highlight while you drag, says "Opened <name>", a folder dropped on the message box still attaches and offers "Open as project", a file dropped outside the message box says where to drop it, and a missed drop can no longer replace the app with the dropped file. A folder dropped on the Dock icon or opened with Open With also opens as a project.',
