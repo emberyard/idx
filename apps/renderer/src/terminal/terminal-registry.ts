@@ -431,7 +431,7 @@ export class TerminalRegistry {
   #create(id: string): Entry {
     const { term, fit, search } = this.#deps.createTerminal(() => this.#ctx.get(id))
     const root = document.createElement('div')
-    root.setAttribute(FOLDER_DROP.ownerAttr, 'terminal') // IDX-390: a drop here types the path; the window leaves it alone
+    root.setAttribute(FOLDER_DROP.ownerAttr, 'terminal') // ticket 390: a drop here types the path; the window leaves it alone
     root.style.width = '100%'
     root.style.height = '100%'
     const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, replayEnd: 0, queued: [], hostSize: null, restored: undefined, search, findOpts: undefined, findListeners: new Set(), outputListeners: new Set(), tail: '', viewListeners: new Set(), view: { atBottom: true, newOutput: false }, cleanup: [] }

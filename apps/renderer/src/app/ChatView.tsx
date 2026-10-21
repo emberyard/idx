@@ -127,7 +127,7 @@ export function ChatView() {
   // Drop zone: files dropped anywhere on the chat column attach to the composer (the composer's own slab handles
   // drops on itself). Depth counter, because dragenter/leave fire for every child crossed.
   const [dragDepth, setDragDepth] = useState(0);
-  // IDX-390: while the window shows its one "drop a folder" highlight, this zone's own steps aside.
+  // ticket 390: while the window shows its one "drop a folder" highlight, this zone's own steps aside.
   const windowFolderish = useWindowDrag((s) => s.folderish);
   const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files');
   const onDrop = (e: DragEvent) => {

@@ -7,7 +7,7 @@ import { useActions } from '../store/context';
 import { toast } from '../ui/Toast';
 
 /**
- * IDX-390: ONE drop model for the whole window (it used to exist only on the sidebar and Home's Projects, so a folder dropped
+ * ticket 390: ONE drop model for the whole window (it used to exist only on the sidebar and Home's Projects, so a folder dropped
  * on the tab strip, top bar, chat or empty space did nothing, or was attached as a file).
  *  - A Finder folder dropped anywhere outside the message box and a terminal opens as a project (and activates it).
  *  - A file dropped there gets a calm hint; the chat column keeps attaching files, the message box attaches anything.
@@ -71,7 +71,7 @@ export function WindowDrop() {
   if (!over) return null;
   return (
     <div data-testid="window-drop-zone" role="status" aria-live="polite"
-      className="pointer-events-none fixed inset-1.5 z-[70] flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-ring bg-background/75 text-foreground backdrop-blur-[1px]">
+      className="pointer-events-none fixed inset-1.5 z-50 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-ring bg-background/75 text-foreground">
       <FolderInput aria-hidden className="size-8 text-ring" />
       <p className="text-base font-medium">{FOLDER_DROP.overlay}</p>
       <p className="text-sm text-muted-foreground">{FOLDER_DROP.overlayHint}</p>

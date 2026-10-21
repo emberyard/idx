@@ -88,7 +88,7 @@ try {
     ['sidebar', () => blank('nav[aria-label=Sidebar]')],
     ['tabs', async () => (await centre('[role=tablist][aria-label=Projects]')) ? blank('[role=tablist][aria-label=Projects]') : null],
     ['topbar', () => blank('header[role=banner]')],
-    ['empty', async () => { const c = await centre('[data-testid=app-root]'); return c ? { x: c.x, y: c.y } : null; }],
+    ['empty', async () => { const c = await centre('[data-placement]'); return c ? { x: c.r[0] + c.r[2] - 14, y: c.y } : null; }], // the bare strip right of the reading column
     ['transcript', async () => { const c = await centre('[data-placement]'); return c ? { x: c.x, y: Math.round(c.r[1] + 80) } : null; }],
   ];
   for (const [name, find] of surfaces) {
@@ -141,13 +141,14 @@ try {
     check('composer: the folder attaches as context', await M.eval(`!!document.querySelector('ul[aria-label=Attachments] li')`), t.slice(0, 200));
     check('composer: the toast offers "Open as project"', t.includes('Open as project'));
     check('composer: the folder was NOT opened as a project by the drop itself', !(await projects()).includes(dirs.composer));
-    await clickButton(M, '^Open as project$');
-    await settle();
-    check('composer: "Open as project" opens it', (await projects()).includes(dirs.composer));
+    const clicked = await clickButton(M, '^Open as project$');
+    await until('composer folder is a project', async () => (await projects()).includes(dirs.composer), 5000).catch(() => {});
+    check('composer: "Open as project" opens it', (await projects()).includes(dirs.composer), { clicked, tail: (await projects()).slice(-3) });
   } else check('composer: found', false);
 
   // ---- 4. one highlight ----
-  const pts = [['chat area', await centre('[data-placement]')], ['top bar', topPt], ['sidebar', await blank('nav[aria-label=Sidebar]')]];
+  const chatCol = await centre('[data-placement]');
+  const pts = [['chat area', chatCol ? { x: chatCol.r[0] + chatCol.r[2] - 14, y: chatCol.y } : null], ['top bar', topPt], ['sidebar', await blank('nav[aria-label=Sidebar]')]];
   for (const [name, p] of pts) {
     if (!p) { check(`highlight over ${name}`, false, 'no point'); continue; }
     await drag('dragEnter', p, [dirs.dock]); await drag('dragOver', p, [dirs.dock]);

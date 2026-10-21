@@ -72,7 +72,7 @@ describe('IDX-390: files outside the message box', () => {
   it('a file on the tab strip, top bar or Home gets the calm hint and nothing is created', () => {
     const { client } = setup();
     for (const place of ['tabstrip', 'topbar', 'home']) fireEvent.drop(screen.getByTestId(place), { dataTransfer: fakeDrop([{ name: 'a.png', type: 'image/png' }]) });
-    expect(titles()).toEqual(['Drop onto the message box to attach', 'Drop onto the message box to attach', 'Drop onto the message box to attach']);
+    expect(titles()).toEqual(['Drop onto the message box to attach']); // the toast stack collapses repeats
     expect(created(client)).toEqual([]);
   });
   it('the chat column keeps attaching plain files itself: no hint from the window', () => {

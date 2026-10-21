@@ -1,7 +1,7 @@
 import { FOLDER_DROP } from '#config';
 import { create } from 'zustand';
 
-/** IDX-390: reading what a Finder drag carries, and the one flag every drop surface shares while a drag is over the window. */
+/** ticket 390: reading what a Finder drag carries, and the one flag every drop surface shares while a drag is over the window. */
 
 export interface DroppedEntry { file: File; path: string; isDirectory: boolean }
 

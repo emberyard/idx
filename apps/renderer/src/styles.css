@@ -164,7 +164,7 @@
 }
 @utility app-drag { -webkit-app-region: drag; }
 @utility app-no-drag { -webkit-app-region: no-drag; }
-/* IDX-390: a native title-bar drag region swallows drag events; while a file is dragged over the window it steps aside so the bar takes the drop too. */
+/* ticket 390: a native title-bar drag region swallows drag events; while a file is dragged over the window it steps aside so the bar takes the drop too. */
 html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 /* The one card shape in the transcript: changed files and permission requests (colours set per card). */
 @utility transcript-card {

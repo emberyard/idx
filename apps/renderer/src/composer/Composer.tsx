@@ -677,7 +677,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
         onDrop={(e) => {
           if (!e.dataTransfer.types.includes('Files')) return;
           e.preventDefault(); e.stopPropagation(); setDragging(false);
-          // IDX-390: a folder dropped here still attaches as context, and the toast offers it as a project too.
+          // ticket 390: a folder dropped here still attaches as context, and the toast offers it as a project too.
           const folders = foldersOf(readDrop(e.dataTransfer, (f) => preload().pathForFile(f)));
           if (folders.length > 0) {
             const name = folders[0]!.split('/').filter(Boolean).pop() ?? folders[0]!;
