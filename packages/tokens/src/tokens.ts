@@ -79,8 +79,11 @@ const onWellLight = {
  * fill). Hue 270–320 is skipped on purpose (no purple). IDX-379: chroma was .095–.1, which read as grey at 14px, so one hue
  * looked "special" and the rest looked unset; now every slot is clearly a colour (chroma ≥ .095 after gamut mapping, most .12–.16, 3:1 on
  * the window and the sidebar, tested).
+ * IDX-414: red is only for danger, so no slot sits in the red/orange/amber band of the error and warning tokens (the old Red 28, Amber 62
+ * and Pink 352 read as an error or a warning): the seven hues run olive to pink, and a test keeps every slot at least 0.10 OKLab away from
+ * error, warning and the approval status in both themes.
  */
-export const PROJECT_ACCENT_HUES = [28, 62, 105, 150, 192, 232, 352] as const;
+export const PROJECT_ACCENT_HUES = [108, 134, 162, 198, 226, 262, 336] as const;
 const projectAccents = (l: number, c: number) => Object.fromEntries(PROJECT_ACCENT_HUES.map((h, i) => [`project-${i + 1}`, oklch(l, c, h)])) as Record<`project-${1 | 2 | 3 | 4 | 5 | 6 | 7}`, string>;
 
 export const colors: Record<ThemeName, Record<ColorRole, string>> = {

@@ -159,5 +159,18 @@ describe('project accents (IDX-379: clearly colours, not grey)', () => {
       const sorted = [...hues].sort((a, b) => a - b);
       for (let i = 1; i < sorted.length; i++) expect(sorted[i]! - sorted[i - 1]!, `${t} hue gap`).toBeGreaterThanOrEqual(20);
     });
+    it(`${t}: no slot sits in the red or amber band: every slot is clearly apart from error, warning and the approval status (IDX-414)`, () => {
+      const lab = (v: string) => { const c = lch(v); const h = (c.h * Math.PI) / 180; return [c.l, c.c * Math.cos(h), c.c * Math.sin(h)] as const; };
+      const dist = (a: string, b: string) => { const x = lab(a), y = lab(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
+      for (let i = 1; i <= PROJECT_ACCENT_HUES.length; i++) {
+        const slot = colors[t][`project-${i}` as (typeof COLOR_ROLES)[number]];
+        // red is only for danger: the slot hue stays out of 330..60 around the error (22) and warning (62) hues except the pink at 336, which is checked by distance
+        const h = lch(slot).h;
+        expect(h >= 90 && h <= 270 || h >= 330 && h < 345, `${t} project-${i} hue ${h.toFixed(0)}`).toBe(true);
+        for (const role of ['error', 'error-foreground', 'warning', 'warning-foreground', 'status-approval'] as const) {
+          expect(dist(slot, colors[t][role]), `${t} project-${i} vs ${role}`).toBeGreaterThanOrEqual(0.1);
+        }
+      }
+    });
   }
 });
