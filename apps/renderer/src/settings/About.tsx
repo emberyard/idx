@@ -1,7 +1,7 @@
-import { ABOUT, FOLDS } from '#config';
+import { ABOUT, FOLDS, UPDATE_UI } from '#config';
 import { productName } from '../lib/productName';
-import { ArrowLeft, ExternalLink, PackageOpen } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { ArrowLeft, ExternalLink, PackageOpen, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { preload } from '../host/preload';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient } from '../store/context';
@@ -10,7 +10,7 @@ import { AsyncBoundary, Badge, Button, EmptyState, FOLD_HEADER, FoldAllTextButto
 import { Card, Row } from './parts';
 import { useUpdateStatus } from '../shell/UpdatePill';
 import { UpdateControls } from '../shell/UpdateControls';
-import { describeUpdate } from '../shell/updateText';
+import { checkFailure, describeUpdate } from '../shell/updateText';
 import { WhatsNewList } from '../shell/WhatsNew';
 
 /** Set by the renderer build from `git rev-parse --short HEAD` (vite.config.ts); empty in a tree without git. */
@@ -64,6 +64,12 @@ export function About() {
   // the real status first (e.g. an update already downloaded), then live changes.
   const status = useUpdateStatus();
   const open = (url: string) => void preload().openExternal(url);
+  // ticket 395: a failed update check is a quiet note here (dismissible until the next failure), never in the sidebar.
+  const failure = checkFailure(status);
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const note = failure !== undefined && dismissed !== failure.key;
+  const failed = failure !== undefined;
+  useEffect(() => { if (!failed) setDismissed(null); }, [failed]);
   return (
     <div className="flex flex-col gap-4">
       <Card>
@@ -74,9 +80,10 @@ export function About() {
           </div>
         </Row>
         <Row label="Host"><span className="text-sm tabular-nums">{host.data?.version ?? '…'}</span></Row>
-        <Row label="Updates" description={describeUpdate(status).text}>
-          <UpdateControls status={status} withCheck />
+        <Row label="Updates" description={failure ? undefined : describeUpdate(status).text}>
+          {note ? null : <UpdateControls status={status} withCheck />}
         </Row>
+        {note ? <UpdateCheckNote failure={failure!} onDismiss={() => setDismissed(failure!.key)} /> : null}
       </Card>
       <WhatsNewList version={preload().appVersion} />
       <Card>
@@ -173,6 +180,17 @@ export function Notices() {
           <ul aria-label="Third-party packages">{shown.map((n) => <NoticeRow key={`${n.name}@${n.version}`} n={n} memory={group.memoryFor(`${n.name}@${n.version}`)} />)}</ul>
         </Card>
       </AsyncBoundary>
+    </div>
+  );
+}
+
+/** ticket 395: muted, one line, with the last try, Retry and a small dismiss. Not an error colour: a network blip is not an error. */
+function UpdateCheckNote({ failure, onDismiss }: { failure: NonNullable<ReturnType<typeof checkFailure>>; onDismiss: () => void }) {
+  return (
+    <div data-testid="update-check-note" role="status" className="flex items-center gap-2 border-t border-border px-4 py-2 text-xs text-muted-foreground">
+      <p className="min-w-0 flex-1">{failure.text}{failure.at ? ` ${failure.at}` : ''}</p>
+      <Button size="sm" variant="outline" onClick={() => void preload().update.check()}>{UPDATE_UI.retry}</Button>
+      <IconButton label={UPDATE_UI.dismissNote} size="xs" shape="round" variant="ghost-muted" onClick={onDismiss}><X /></IconButton>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { UPDATE_UI } from '#config';
 import type { UpdateStatus } from '../host/preload';
 
-export type UpdateTone = 'quiet' | 'busy' | 'ready' | 'error';
+export type UpdateTone = 'quiet' | 'busy' | 'ready';
 
 const clock = (ms: number | undefined): string | undefined =>
   ms === undefined ? undefined : new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -15,10 +15,30 @@ export function describeUpdate(s: UpdateStatus): { tone: UpdateTone; text: strin
     case 'none': return { tone: 'quiet', text: UPDATE_UI.upToDate(s.version, clock(s.checkedAt)) };
     case 'available': return { tone: 'busy', text: UPDATE_UI.available(s.version, s.replaces) };
     case 'downloading': return { tone: 'busy', text: UPDATE_UI.downloading(s.version, s.percent, s.replaces) };
-    case 'error': return { tone: 'error', text: UPDATE_UI.failed(s.version, s.message) };
+    // ticket 395: a failed download is quiet (Retry); a failed CHECK has no sentence here: it is `checkFailure`, a note in About only.
+    case 'error': return s.version === undefined ? { tone: 'quiet', text: UPDATE_UI.neverChecked } : { tone: 'quiet', text: UPDATE_UI.downloadFailed(s.version, s.message) };
     case 'ready':
       if (s.checking) return { tone: 'busy', text: UPDATE_UI.readyChecking(s.version) };
-      if (s.error !== undefined) return { tone: 'error', text: UPDATE_UI.readyCheckFailed(s.version, s.error) };
       return s.skipped ? { tone: 'quiet', text: UPDATE_UI.readySkipped(s.version) } : { tone: 'ready', text: UPDATE_UI.ready(s.version) };
   }
+}
+
+/**
+ * ticket 395: a failed CHECK (no version being downloaded, or a downloaded update whose newer-version check failed) is not an
+ * update state to nag about: main retries in the background. Settings ▸ About shows it as a quiet, dismissible note.
+ * `key` changes with every new failure, so a dismissed note comes back only for the next one.
+ */
+export function checkFailure(s: UpdateStatus): { text: string; at: string | undefined; key: string } | undefined {
+  const failed = (s.state === 'error' && s.version === undefined) || (s.state === 'ready' && s.error !== undefined);
+  if (!failed) return undefined;
+  const failedAt = s.state === 'error' || s.state === 'ready' ? s.failedAt : undefined;
+  const at = clock(failedAt);
+  return { text: UPDATE_UI.checkFailedNote, at: at === undefined ? undefined : UPDATE_UI.checkFailedAt(at), key: String(failedAt ?? 'failed') };
+}
+
+/** True when the sidebar footer has something to say: a download in progress or failed, an update found, or a ready one. A failed check is never shown there. */
+export function footerShows(s: UpdateStatus): boolean {
+  if (s.state === 'available' || s.state === 'downloading') return true;
+  if (s.state === 'error') return s.version !== undefined;
+  return s.state === 'ready' && !s.skipped && !s.checking;
 }

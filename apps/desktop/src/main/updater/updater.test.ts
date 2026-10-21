@@ -22,7 +22,7 @@ function setup(isDev = false) {
     prepareForQuit: vi.fn(async () => { order.push('prepare'); }),
     log: vi.fn((_level: 'info' | 'warn' | 'error', _msg: string) => {}),
     notify: vi.fn((_n: UpdateNotice) => {}),
-    checkDelayMs: 5000, periodicMs: 4 * 3600_000, installDelayMs: 3000, retryBackoffMs: [2000, 8000, 20000],
+    checkDelayMs: 5000, periodicMs: 4 * 3600_000, installDelayMs: 3000, retryBackoffMs: [2000, 8000, 20000], checkRetryMs: [300_000, 900_000, 3_600_000],
   };
   u.quitAndInstall.mockImplementation(() => { order.push('quitAndInstall'); });
   return { c: new UpdaterController(deps), u, statuses, deps, order };
@@ -105,7 +105,48 @@ describe('UpdaterController', () => {
     expect(deps.resetNetwork).toHaveBeenCalledTimes(3);
     expect(u.checkForUpdates).toHaveBeenCalledTimes(4);
     u.emit('error', new Error('net::ERR_FAILED'));
-    expect(statuses.at(-1)).toEqual({ phase: 'error', message: "Couldn't reach the update server. Check your internet connection." });
+    expect(statuses.at(-1)).toEqual({ phase: 'error', message: "Couldn't reach the update server. Check your internet connection.", failedAt: 1000 });
+  });
+
+  it('IDX-395: a failed check is retried in the background after 5 min, then 15, then every 60, and stops on success', async () => {
+    const { c, u, deps } = setup();
+    c.start();
+    await vi.advanceTimersByTimeAsync(5000);
+    const calls = (): number => u.checkForUpdates.mock.calls.length;
+    const fail = (): void => { u.emit('error', new Error('Code signature did not pass validation')); };
+    fail();
+    const base = calls();
+    await vi.advanceTimersByTimeAsync(300_000 - 1);
+    expect(calls()).toBe(base);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(calls()).toBe(base + 1);
+    fail();
+    await vi.advanceTimersByTimeAsync(900_000);
+    expect(calls()).toBe(base + 2);
+    fail();
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(calls()).toBe(base + 3);
+    fail();
+    await vi.advanceTimersByTimeAsync(3_600_000); // capped: stays at 60 min
+    expect(calls()).toBe(base + 4);
+    u.emit('update-not-available', {}); // success: nothing pending, backoff starts over
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(calls()).toBe(base + 4);
+    fail();
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(calls()).toBe(base + 5);
+    expect(deps.notify).not.toHaveBeenCalled(); // background retries never open a dialog
+  });
+
+  it('IDX-395: a failed download is not retried by the check backoff', async () => {
+    const { c, u } = setup();
+    c.start();
+    await vi.advanceTimersByTimeAsync(5000);
+    u.emit('update-available', { version: '0.2.0' });
+    const n = u.checkForUpdates.mock.calls.length;
+    u.emit('error', new Error('Code signature did not pass validation'));
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(u.checkForUpdates.mock.calls.length).toBe(n);
   });
 
   it('surfaces non-network errors immediately', () => {
@@ -113,7 +154,7 @@ describe('UpdaterController', () => {
     c.start();
     u.emit('error', new Error('Code signature did not pass validation'));
     expect(deps.resetNetwork).not.toHaveBeenCalled();
-    expect(statuses.at(-1)).toEqual({ phase: 'error', message: 'Code signature did not pass validation' });
+    expect(statuses.at(-1)).toEqual({ phase: 'error', message: 'Code signature did not pass validation', failedAt: 1000 });
   });
 
   it('classifies network errors', () => {
@@ -371,7 +412,7 @@ describe('newest release replaces a downloaded one (IDX-226)', () => {
     u.emit('download-progress', { percent: 7 });
     expect(c.getStatus()).toEqual({ phase: 'downloading', version: '0.2.0', percent: 7 });
     u.emit('error', new Error('HTTP 503: Service Unavailable\n    at stack line'));
-    expect(c.getStatus()).toEqual({ phase: 'error', message: 'HTTP 503: Service Unavailable', version: '0.2.0' });
+    expect(c.getStatus()).toEqual({ phase: 'error', message: 'HTTP 503: Service Unavailable', version: '0.2.0', failedAt: 1000 });
     u.checkForUpdates.mockClear();
     c.check({ manual: true, quiet: true }); // Retry
     expect(u.checkForUpdates).toHaveBeenCalledOnce();
@@ -391,7 +432,7 @@ describe('newest release replaces a downloaded one (IDX-226)', () => {
     u.emit('update-downloaded', { version: '0.1.23' });
     c.check({ manual: true, quiet: true });
     u.emit('error', new Error('Code signature did not pass validation'));
-    expect(c.getStatus()).toEqual({ phase: 'ready', version: '0.1.23', checkedAt: 1000, error: 'Code signature did not pass validation' });
+    expect(c.getStatus()).toEqual({ phase: 'ready', version: '0.1.23', checkedAt: 1000, error: 'Code signature did not pass validation', failedAt: 1000 });
   });
 
   it('Skip this version stores it, goes quiet, and offers only an even newer one', () => {

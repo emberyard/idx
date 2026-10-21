@@ -178,10 +178,19 @@ describe('Settings', () => {
     expect(screen.getByText(/You're up to date \(version 0\.1\.22\), checked/)).toBeInTheDocument();
     act(() => push({ state: 'downloading', version: '0.1.24', percent: 41 }));
     expect(screen.getByText('Downloading 0.1.24 · 41%')).toBeInTheDocument();
-    act(() => push({ state: 'error', message: 'Offline' }));
-    expect(screen.getByText("Couldn't check for updates: Offline")).toBeInTheDocument();
+    // IDX-395: a failed check is a quiet, dismissible note (muted, not red) with Retry
+    act(() => push({ state: 'error', message: 'Offline', failedAt: 1 }));
+    const note = screen.getByTestId('update-check-note');
+    expect(note).toHaveTextContent("Couldn't check for updates just now. Retrying in the background.");
+    expect(note.className).not.toMatch(/destructive|error/);
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     expect(pm().update.check).toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByTestId('update-check-note')).toBeNull();
+    act(() => push({ state: 'error', message: 'Offline', failedAt: 1 })); // same failure: stays hidden
+    expect(screen.queryByTestId('update-check-note')).toBeNull();
+    act(() => push({ state: 'error', message: 'Offline', failedAt: 2 })); // the next failure: back
+    expect(screen.getByTestId('update-check-note')).toBeInTheDocument();
     act(() => push({ state: 'ready', version: '0.1.23' }));
     vi.mocked(pm().update.check).mockClear();
     await user.click(screen.getByRole('button', { name: 'Check for updates' }));

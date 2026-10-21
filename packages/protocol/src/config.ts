@@ -1146,8 +1146,12 @@ export const UPDATE_UI = {
   ready: (v: string) => `Version ${v} is ready.`,
   readySkipped: (v: string) => `Version ${v} is downloaded; you skipped it. A newer one will be offered.`,
   readyChecking: (v: string) => `Version ${v} is ready. Checking for a newer one…`,
-  readyCheckFailed: (v: string, reason: string) => `Version ${v} is ready. Couldn't check for a newer one: ${reason}`,
-  failed: (v: string | undefined, reason: string) => `Couldn't ${v ? `download ${v}` : 'check for updates'}: ${reason}`,
+  /** IDX-395: a failed download of a known version (the only failure the sidebar footer shows, quietly, with Retry). */
+  downloadFailed: (v: string, reason: string) => `Couldn't download ${v}: ${reason}`,
+  /** IDX-395: a failed CHECK is a quiet note in Settings ▸ About only (never the sidebar footer, never red). */
+  checkFailedNote: "Couldn't check for updates just now. Retrying in the background.",
+  checkFailedAt: (at: string) => `Last tried ${at}.`,
+  dismissNote: 'Dismiss',
 } as const;
 
 /** IDX-182: how many per-project accent colours exist (tokens `project-1`…, `PROJECT_ACCENT_HUES`); a project's slot comes from its id. */
