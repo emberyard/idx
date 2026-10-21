@@ -1,4 +1,4 @@
-import { TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_WIDTH, CHAT_WIDTH_IDS, type ChatWidthId, DEFAULT_TRUST_LEVEL, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, RENDERER } from '#config';
+import { TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_WIDTH, CHAT_WIDTH_IDS, type ChatWidthId, DEFAULT_TRUST_LEVEL, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER } from '#config';
 import { create } from 'zustand';
 import type { PermissionMode } from '../host/rpc';
 
@@ -25,6 +25,8 @@ export interface Prefs {
   profileByProject: Record<string, string>;
   /** ticket 288: the account the person pinned as the default for new chats in a project (wins over the last one used there). */
   defaultAccountByProject: Record<string, string>;
+  /** ticket 379: the colour slot (1..PROJECT_ACCENT.count) a person chose for a project; absent = Automatic (from its id). */
+  accentByProject: Record<string, number>;
   /** Last permission mode chosen, per project id. */
   modeByProject: Record<string, PermissionMode>;
   /** Projects where the user already confirmed Bypass once (confirm once per project). */
@@ -93,7 +95,7 @@ export interface Prefs {
   linkSites: Record<string, OpenLinkWay>;
 }
 export const DEFAULT_PREFS: Prefs = {
-  defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, profileByProject: {}, defaultAccountByProject: {}, modeByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
+  defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastProfileId: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
   displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {},
@@ -145,6 +147,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     sessionHeader: r.sessionHeader !== false,
     profileByProject: isRecord(r.profileByProject) ? (r.profileByProject as Record<string, string>) : {},
     defaultAccountByProject: isRecord(r.defaultAccountByProject) ? (r.defaultAccountByProject as Record<string, string>) : {},
+    accentByProject: isRecord(r.accentByProject) ? Object.fromEntries(Object.entries(r.accentByProject).filter((e): e is [string, number] => Number.isInteger(e[1]) && (e[1] as number) >= 1 && (e[1] as number) <= PROJECT_ACCENT.count)) : {},
     modeByProject: Object.fromEntries(modes),
     bypassConfirmed: Object.fromEntries(confirmed.map((k) => [k, true as const])),
     alwaysBypass: r.alwaysBypass === true,
@@ -195,11 +198,11 @@ export const usePrefs = create<Prefs & { update(p: Partial<Prefs>): void }>((set
   ...load(),
   update(p) {
     const {
-      defaultMode, defaultProfileId, chatWidth, chatWidthByProject, chatWidthByWindow, detailLevel, sessionHeader, profileByProject, defaultAccountByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
+      defaultMode, defaultProfileId, chatWidth, chatWidthByProject, chatWidthByWindow, detailLevel, sessionHeader, profileByProject, defaultAccountByProject, accentByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
       lastModel, lastMode, lastGeminiMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceChosen, chatSurfaceByProject, lastSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow, chatColumns, stopWithSingleEsc, terminalScrollback, terminalCopyOnSelect, terminalFontStep, linkMode, fileOpen, linkSites,
     } = { ...get(), ...p };
     const next: Prefs = {
-      defaultMode, defaultProfileId, chatWidth, chatWidthByProject, chatWidthByWindow, detailLevel, sessionHeader, profileByProject, defaultAccountByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
+      defaultMode, defaultProfileId, chatWidth, chatWidthByProject, chatWidthByWindow, detailLevel, sessionHeader, profileByProject, defaultAccountByProject, accentByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
       lastModel, lastMode, lastGeminiMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceChosen, chatSurfaceByProject, lastSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow, chatColumns, stopWithSingleEsc, terminalScrollback, terminalCopyOnSelect, terminalFontStep, linkMode, fileOpen, linkSites,
     };
     localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(next));

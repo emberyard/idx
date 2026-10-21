@@ -24,6 +24,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // NEXT (not yet released). Date: the day this version ships; the release step sets it.
+    version: '0.1.34', date: '2026-10-21',
+    headlines: ['Every project now has a clear colour you can choose: right-click its tab, Project colour.'],
+    improved: [
+      'Project colours are brighter and clearly different from each other in both themes, so a tab icon never looks grey or "special" for no reason. Pick one in the project menu (Project colour, or Automatic); it shows on the tab, Home, the sidebar and \u2318K. Hover the icon: it says "Project colour" so it is never mistaken for a status.',
+    ],
+  },
+  {
     // Date: the day this version ships; the release step sets it.
     version: '0.1.33', date: '2026-10-21',
     headlines: ['A chat the Claude CLI could not open ("Session ID is already in use") no longer dead-ends: it opens, or you can start it over in one click.'],

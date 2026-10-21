@@ -2,7 +2,8 @@ import { FlaskConical, Folder, MessageSquare } from 'lucide-react';
 import type { Project } from '../host/rpc';
 import { isQuickChat, isSandbox, SANDBOX_LABEL } from '../store/selectors';
 import { Badge } from '../ui';
-import { projectAccent } from '../lib/projectAccent';
+import { PROJECT_ACCENT } from '#config';
+import { useProjectAccent } from '../lib/projectAccent';
 
 /**
  * ticket 108/113: one glyph per kind of place, the same on every surface (strip tab, sidebar row, Home, browsers, ⌘K):
@@ -10,9 +11,13 @@ import { projectAccent } from '../lib/projectAccent';
  */
 export function PlaceIcon({ project, className }: { project: Pick<Project, 'kind' | 'quick'> & { id?: string } | undefined; className?: string }) {
   const Icon = isQuickChat(project) ? MessageSquare : isSandbox(project) ? FlaskConical : Folder;
-  return <Icon aria-hidden data-kind={isQuickChat(project) ? 'quick' : project?.kind} className={className}
-    // ticket 182: each project keeps one calm accent (from its id) everywhere its icon shows, so you know where you are.
-    style={project?.id ? { color: projectAccent(project.id) } : undefined} />;
+  const accent = useProjectAccent(project?.id);
+  const icon = <Icon aria-hidden data-kind={isQuickChat(project) ? 'quick' : project?.kind} data-project-colour={accent?.slot} className={className}
+    // ticket 182 / ticket 379: each project has one colour (its own pick, else from its id) wherever its icon shows.
+    style={accent ? { color: accent.color } : undefined} />;
+  // The hover text says what the colour is, so it is never read as a status (statuses are the dots). A `contents` span keeps the
+  // icon's own layout and the row's text untouched (an svg <title> would add words to every tab's text).
+  return accent ? <span className="contents" title={PROJECT_ACCENT.copy.iconTitle(accent.name, accent.chosen)}>{icon}</span> : icon;
 }
 
 /** ticket 108: the "Sandbox" label a sandbox project carries in lists (a quick chat lives in its own section instead). */

@@ -1,4 +1,4 @@
-import { TRUST, TRUST_LEVELS, keysFor } from '#config';
+import { PROJECT_ACCENT, TRUST, TRUST_LEVELS, keysFor } from '#config';
 import { Archive, ArchiveRestore, ArrowRightToLine, AppWindow, ExternalLink, FolderInput, Import, Lock, Pencil, Pin, PinOff, Plus, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
@@ -9,6 +9,9 @@ import { useTrustDialog } from '../settings/TrustSettings';
 import type { IdxState } from '../store/store';
 import { windowLabel } from './windowLabel';
 import type { MenuEntry } from '../ui';
+import { effectiveSlot, setProjectAccent } from '../lib/projectAccent';
+import { usePrefs } from '../theme/prefs';
+import { swatchIcon } from './swatch';
 
 /** ticket 113: what a place is called in its menus ("New chat in this sandbox"). A quick chat is a sandbox too. */
 export const placeNoun = (p: Pick<Project, 'kind'> | undefined): 'project' | 'sandbox' => (isSandbox(p) ? 'sandbox' : 'project');
@@ -63,6 +66,7 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
       : { kind: 'item', id: 'pin', label: 'Pin to top', icon: Pin, ...(isSandbox(p) && p.quick !== false ? { description: 'Lists it under Projects' } : {}), onSelect: () => void actions.pinProject(p.id, true) },
     ...(o.move ?? []),
     { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, onSelect: o.rename },
+    colourEntry(p),
     { kind: 'item', id: 'terminal', label: 'Open terminal here', icon: SquareTerminal, onSelect: () => void actions.openTerminalIn(p.id) },
     { kind: 'item', id: 'trust', label: `${TRUST.projectMenuLabel}…`, description: trustWord(p.id), icon: ShieldCheck, onSelect: () => useTrustDialog.getState().open(p.id) },
     { kind: 'item', id: 'import-terminal', label: 'Import from terminal…', icon: Import, onSelect: () => actions.openImport(p.id) },
@@ -78,4 +82,20 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
     { kind: 'item', id: 'archived-chats', label: `Archived chats in this ${noun}${actions.archivedCount(p.id) > 0 ? ` (${actions.archivedCount(p.id)})` : ''}`, icon: ArchiveRestore,
       onSelect: () => actions.openArchive({ query: projectLabel(p) }) },
   ];
+}
+
+/** ticket 379: "Project colour" with Automatic and the seven colours (a submenu, on every surface that shows the place menu). */
+function colourEntry(p: Project): MenuEntry {
+  const chosen = usePrefs.getState().accentByProject[p.id];
+  const current = effectiveSlot(p.id, chosen);
+  const names = PROJECT_ACCENT.names;
+  return {
+    kind: 'item', id: 'colour', label: `${PROJECT_ACCENT.copy.label}…`, description: `${names[current - 1]}${chosen === undefined ? ` · ${PROJECT_ACCENT.copy.automatic}` : ''}`,
+    icon: swatchIcon(current), onSelect: () => undefined,
+    submenu: [
+      { kind: 'label', id: 'colour-hint', label: PROJECT_ACCENT.copy.menuHint },
+      { kind: 'item', id: 'colour-auto', label: PROJECT_ACCENT.copy.automatic, description: 'From the project name', checked: chosen === undefined, onSelect: () => setProjectAccent(p.id, null) },
+      ...names.map((name, i): MenuEntry => ({ kind: 'item', id: `colour-${i + 1}`, label: name, icon: swatchIcon(i + 1), checked: chosen === i + 1, onSelect: () => setProjectAccent(p.id, i + 1) })),
+    ],
+  };
 }

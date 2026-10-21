@@ -75,8 +75,10 @@ const onWellLight = {
 } as const;
 
 /**
- * Per-project accents (IDX-182): seven calm hues that tell projects apart at a glance (a dot, never a fill). Hue 270–320
- * is skipped on purpose (no purple); chroma stays low so they sit next to the ink palette without shouting.
+ * Per-project accents (IDX-182, raised in IDX-379): seven hues that tell projects apart at a glance on a small icon (never a
+ * fill). Hue 270–320 is skipped on purpose (no purple). IDX-379: chroma was .095–.1, which read as grey at 14px, so one hue
+ * looked "special" and the rest looked unset; now every slot is clearly a colour (chroma ≥ .095 after gamut mapping, most .12–.16, 3:1 on
+ * the window and the sidebar, tested).
  */
 export const PROJECT_ACCENT_HUES = [28, 62, 105, 150, 192, 232, 352] as const;
 const projectAccents = (l: number, c: number) => Object.fromEntries(PROJECT_ACCENT_HUES.map((h, i) => [`project-${i + 1}`, oklch(l, c, h)])) as Record<`project-${1 | 2 | 3 | 4 | 5 | 6 | 7}`, string>;
@@ -110,7 +112,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     well: n(0.99, 0.004),
     ...onWellLight,
     backdrop: n(0.3, 0.02, 0.16),
-    ...projectAccents(0.62, 0.1),
+    ...projectAccents(0.55, 0.16),
   },
   dark: {
     /* Warm charcoal, stepped: well < sidebar < background < card < popover < message. */
@@ -140,7 +142,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     ...onWellDark,
     /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
     backdrop: n(0.13, 0.005, 0.55),
-    ...projectAccents(0.76, 0.095),
+    ...projectAccents(0.78, 0.15),
   },
 };
 
