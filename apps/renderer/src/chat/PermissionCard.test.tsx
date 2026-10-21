@@ -1,9 +1,15 @@
-import { fireEvent, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { useState } from 'react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makePermission, makeSession } from '../test/fixtures';
+import { APPROVALS } from '#config';
 import { renderWithIdx } from '../test/render';
 import { autoModeAvailable, PermissionCard } from './PermissionCard';
 import { useClaudeDefaults } from '../store/claudeDefaults';
+
+/** ticket 384: a card ignores keys for APPROVALS.armMs after it appears; tests that press keys let that time pass first. */
+const arm = () => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(Date.now() + APPROVALS.armMs + 1); };
+afterEach(() => { vi.useRealTimers(); });
 
 const perm = makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'rm -rf dist' } });
 const decisions = (calls: { method: string; params: unknown }[]) =>
@@ -21,6 +27,7 @@ it('answers with keys 2 and 3 but not while typing', () => {
   const { client } = renderWithIdx(<><input aria-label="other" /><PermissionCard permission={perm} active /></>);
   fireEvent.keyDown(screen.getByRole('textbox', { name: 'other' }), { key: '3' });
   expect(decisions(client.calls)).toEqual([]);
+  arm();
   fireEvent.keyDown(window, { key: '2' });
   fireEvent.keyDown(window, { key: '3' });
   expect(decisions(client.calls)).toEqual(['always', 'deny']);
@@ -103,11 +110,13 @@ describe('plan approval (ExitPlanMode)', () => {
     expect(answers(client.calls)).toEqual([{ sessionId: 's1', permissionId: 'plan1', decision: 'allow', mode: 'accept-edits' }]);
     unmount();
     const r2 = renderWithIdx(<PermissionCard permission={plan} active />);
+    arm();
     fireEvent.keyDown(window, { key: '2' });
     expect(answers(r2.client.calls)).toEqual([{ sessionId: 's1', permissionId: 'plan1', decision: 'allow', mode: 'ask' }]);
   });
   it('"Keep planning" (key 3) opens a box; the feedback goes back as a deny message and Claude stays in plan mode', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={plan} active />);
+    arm();
     fireEvent.keyDown(window, { key: '3' });
     const box = screen.getByRole('textbox', { name: /What should Claude change/ });
     expect(answers(client.calls)).toEqual([]);
@@ -134,6 +143,7 @@ describe('plan approval (ExitPlanMode)', () => {
     const names = within(screen.getByRole('group', { name: 'Plan approval' })).getAllByRole('button').map((b) => b.textContent);
     expect(names[0]).toMatch(/^Approve and switch to Auto/);
     expect(names[1]).toMatch(/^Approve and switch to Accept edits/);
+    arm();
     fireEvent.keyDown(window, { key: '1' });
     expect(answers(client.calls)).toEqual([{ sessionId: 's1', permissionId: 'plan1', decision: 'allow', mode: 'auto' }]);
     useClaudeDefaults.setState({ defaults: null });
@@ -143,6 +153,7 @@ describe('plan approval (ExitPlanMode)', () => {
     renderWithIdx(<PermissionCard permission={plan} active />);
     const card = screen.getByRole('group', { name: 'Plan approval' });
     expect(within(card).getAllByRole('button').filter((b) => b.hasAttribute('data-choice')).map((b) => b.textContent?.slice(-1))).toEqual(['1', '2', '3', '4']);
+    arm();
     fireEvent.keyDown(window, { key: '4' });
     expect(screen.getByRole('textbox', { name: /What should Claude change/ })).toBeInTheDocument();
     useClaudeDefaults.setState({ defaults: null });
@@ -179,6 +190,7 @@ describe('AskUserQuestion', () => {
   });
   it('"Other" sends the typed text, not the word Other; number keys pick options', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={q} active />);
+    arm();
     fireEvent.keyDown(window, { key: '1' }); // question 1 → Summary, moves to question 2
     expect(screen.getByRole('radio', { name: /Summary/ })).toBeChecked();
     await user.type(screen.getByRole('textbox', { name: /Other answer for: Which sections\?/ }), 'Appendix');
@@ -227,6 +239,7 @@ describe('question card follow-ups (verifier)', () => {
     const { user } = renderWithIdx(<PermissionCard permission={q} active />);
     await user.click(screen.getByRole('radio', { name: /Summary/ }));
     expect(screen.getByRole('radio', { name: /Summary/ })).toHaveFocus();
+    arm();
     fireEvent.keyDown(screen.getByRole('radio', { name: /Summary/ }), { key: '2' });
     expect(screen.getByRole('checkbox', { name: /Outro/ })).toBeChecked(); // question 1 answered, so keys moved to question 2
   });
@@ -238,4 +251,57 @@ it('ticket 190: a quiet countdown only when the judge will allow it; none for a 
   unmount();
   renderWithIdx(<PermissionCard permission={perm} active />);
   expect(screen.queryByRole('timer')).toBeNull();
+});
+
+// ticket 384 (audit S1): a card that arrives while you type must not take the keyboard from the composer, and nothing typed
+// before it appeared can press Allow.
+describe('a new approval card never steals the keyboard (ticket 384)', () => {
+  it('leaves focus in the composer; Space and Enter typed there answer nothing', async () => {
+    let show: (v: boolean) => void = () => {};
+    const Harness = () => { const [on, set] = useState(false); show = set; return <><textarea aria-label="composer" />{on ? <PermissionCard permission={perm} active /> : null}</>; };
+    const { user, client } = renderWithIdx(<Harness />);
+    const composer = screen.getByRole('textbox', { name: 'composer' });
+    composer.focus();
+    act(() => show(true));
+    expect(screen.getByRole('group', { name: 'Permission request' })).toBeInTheDocument();
+    expect(composer).toHaveFocus();
+    await user.keyboard(' {Enter} 1 3');
+    expect(decisions(client.calls)).toEqual([]);
+    expect(composer).toHaveFocus();
+  });
+
+  it('never puts focus on an answer button when nothing else has focus', () => {
+    renderWithIdx(<PermissionCard permission={perm} active />);
+    const focused = document.activeElement;
+    expect(focused === document.body || focused?.getAttribute('data-permission-card') !== null).toBe(true);
+    expect(focused?.tagName).not.toBe('BUTTON');
+  });
+
+  it('ignores keys 1/2/3 and a keyboard press on Allow for a moment after the card appears', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { user, client } = renderWithIdx(<PermissionCard permission={perm} active />);
+      fireEvent.keyDown(window, { key: '1' });
+      screen.getByRole('button', { name: /Allow once/ }).focus();
+      await user.keyboard('{Enter}');
+      expect(decisions(client.calls)).toEqual([]);
+      vi.setSystemTime(Date.now() + APPROVALS.armMs + 1);
+      fireEvent.keyDown(window, { key: '3' });
+      expect(decisions(client.calls)).toEqual(['deny']);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('keys 1/2/3 do nothing while focus sits in another control; they work once you Tab into the card', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { user, client } = renderWithIdx(<><button>elsewhere</button><PermissionCard permission={perm} active /></>);
+      vi.setSystemTime(Date.now() + APPROVALS.armMs + 1);
+      screen.getByRole('button', { name: 'elsewhere' }).focus();
+      fireEvent.keyDown(screen.getByRole('button', { name: 'elsewhere' }), { key: '1' });
+      expect(decisions(client.calls)).toEqual([]);
+      await user.tab();
+      await user.keyboard('3');
+      expect(decisions(client.calls)).toEqual(['deny']);
+    } finally { vi.useRealTimers(); }
+  });
 });
