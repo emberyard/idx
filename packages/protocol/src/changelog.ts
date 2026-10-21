@@ -41,6 +41,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Quitting or restarting to update used to ignore a chat paused on an approval or a question, and gave up checking after a second and a half and quit anyway. It now lists every chat that is working or waiting for you, Cancel is the default, and if IDX cannot check it asks instead of quitting. An update never restarts the app by itself.',
       'At most three notifications show at once, newest on top; a repeat of the same message replaces it, and the stack always stops above the message box so Send stays clickable in small windows.',
       'Settings made in one window (Trust level, Bypass confirmations, per-project choices) are no longer overwritten by another open window. Windows now pick up each other\'s changes straight away.',
+      'Error notifications stay about 15 seconds, are announced to screen readers, and any notification waits while the pointer or keyboard focus is on it.',
     ],
   },
   {
