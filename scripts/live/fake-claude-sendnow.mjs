@@ -106,6 +106,26 @@ function startTurn(m) {
     setTimeout(() => { send({ type: 'system', subtype: 'task_notification', task_id: bg.task, tool_use_id: bg.id, status: 'completed', summary: 'npm run dev finished', uuid: randomUUID(), session_id: sessionId }); log({ event: 'bg-done' }); }, Number(process.env.FAKE_BG_MS ?? 8000));
     assistant([{ type: 'text', text: 'It runs in the background.' }]);
     end('done', 'It runs in the background.');
+  } else if (prompt.startsWith('!rahul')) {
+    // IDX-391: the shape of Rahul's v0.1.33 chat 'I have few videos in here...': a thinking note, a long multi-command Bash with a
+    // description that fails (exit 1, 28 lines), a call that never ran (tool_use_error), two background jobs (an upload and an ffmpeg
+    // encode, only the upload reports progress), then a foreground encode that runs $FAKE_RAHUL_MS (default 40000).
+    t.phase = 'tool';
+    const script = ['set -e', 'cd ~/Movies/shoot', 'ls -la', 'for f in *.mov *.mp4; do', '  echo "== $f"', '  ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,duration -of default=nw=1 "$f"', 'done', 'du -sh . && df -h . | tail -1'].join('\n');
+    const failOut = ['Exit code 1', ...Array.from({ length: 27 }, (_, i) => (i % 9 === 8 ? `ffprobe: clip_${i}.mov: Invalid data found when processing input` : `codec_name=h264 width=3840 height=2160 clip_${i}.mov`))].join('\n');
+    const id1 = `toolu_${randomUUID()}`; const id2 = `toolu_${randomUUID()}`; const id3 = `toolu_${randomUUID()}`; const id4 = `toolu_${randomUUID()}`; const id5 = `toolu_${randomUUID()}`;
+    assistant([{ type: 'thinking', thinking: 'The user has a few videos. I should list them, probe the specs, then upload and make proxies in parallel.', signature: 'x' }, { type: 'text', text: 'Let me look at what you have first.' }, { type: 'tool_use', id: id1, name: 'Bash', input: { command: script, description: 'List videos and probe their specs' } }]);
+    const step = (ms, fn) => setTimeout(() => { if (turn === t) fn(); }, ms);
+    step(1200, () => { toolResult(id1, failOut, true); assistant([{ type: 'tool_use', id: id2, name: 'Read', input: { file_path: '/nope', bogus: 1 } }]); });
+    step(2200, () => { toolResult(id2, '<tool_use_error>InputValidationError: Read failed due to the following issue: An unexpected parameter `bogus` was provided</tool_use_error>', true);
+      assistant([{ type: 'text', text: 'Both jobs can run at once: upload to the bucket and encode proxies.' }, { type: 'tool_use', id: id3, name: 'Bash', input: { command: 'nohup rclone copy ~/Movies/shoot remote:raw --progress > /tmp/upload.log 2>&1 &\necho started', description: 'Upload the raw files to the bucket', run_in_background: true } }, { type: 'tool_use', id: id4, name: 'Bash', input: { command: 'mkdir -p proxies && for f in *.mov; do ffmpeg -y -i "$f" -vf scale=1280:-2 -c:v libx264 -crf 28 "proxies/${f%.mov}.mp4"; done', description: 'Encode 720p proxies', run_in_background: true } }]);
+      for (const [id, task, desc] of [[id3, 'bg-up', 'Upload the raw files to the bucket'], [id4, 'bg-enc', 'Encode 720p proxies']]) {
+        send({ type: 'system', subtype: 'task_started', task_id: task, tool_use_id: id, description: desc, task_type: 'local_bash', is_backgrounded: true, uuid: randomUUID(), session_id: sessionId });
+        toolResult(id, `Command running in background with ID: ${task}. Output is being written to: /tmp/${task}.output`);
+      } });
+    step(4200, () => send({ type: 'system', subtype: 'task_progress', task_id: 'bg-up', tool_use_id: id3, description: 'Upload the raw files to the bucket', summary: 'Transferred 1.2 GiB / 8.0 GiB, 15%, 31 MiB/s, ETA 3m40s', usage: { total_tokens: 0, tool_uses: 0, duration_ms: 2000 }, uuid: randomUUID(), session_id: sessionId }));
+    step(5000, () => { assistant([{ type: 'text', text: 'Both jobs are running. Upload is about 15% of the first file; I will wait on the encode.' }, { type: 'tool_use', id: id5, name: 'Bash', input: { command: 'while pgrep -x ffmpeg >/dev/null; do sleep 2; done; ls -la proxies', description: 'Wait for the proxy encode to finish' } }]); t.toolId = id5; });
+    t.timer = setTimeout(() => { toolResult(id5, 'proxies/clip_0.mp4\nproxies/clip_1.mp4'); send({ type: 'system', subtype: 'task_notification', task_id: 'bg-enc', tool_use_id: id4, status: 'completed', summary: 'Encode 720p proxies finished', uuid: randomUUID(), session_id: sessionId }); assistant([{ type: 'text', text: 'Proxies are ready. The upload is still running.' }]); end('done', 'Proxies are ready.'); }, Number(process.env.FAKE_RAHUL_MS ?? 40000));
   } else if (prompt.startsWith('!stream')) {
     t.phase = 'stream';
     t.timer = setTimeout(() => { assistant([{ type: 'text', text: 'a long written reply' }]); end('done', 'a long written reply'); }, STREAM_MS);
