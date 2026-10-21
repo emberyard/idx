@@ -195,6 +195,8 @@ export const UNITS = {
   million: 1_000_000,
 } as const;
 export const DAY_MS = UNITS.hoursPerDay * UNITS.minutesPerHour * UNITS.minuteMs;
+/** ticket 389 (audit N10, K8): list ages switch from days to months at this many days (and to years at a 365-day year); a reset time shows its date past this many days ahead. */
+export const AGE_LABELS = { monthDays: 30, yearDays: 365, resetDateAfterDays: 6 } as const;
 /** Highest TCP port; a host lockfile naming a port above it is corrupt. */
 export const MAX_TCP_PORT = 65_535;
 /** The host lockfile (it carries the WebSocket token) is readable by the user only. */

@@ -1,4 +1,4 @@
-import { RENDERER, UNITS } from '#config';
+import { AGE_LABELS, RENDERER, UNITS } from '#config';
 
 export function formatDuration(ms: number): string {
   const { secondMs, secondsPerMinute: perMin, minutesPerHour: perHour } = UNITS;
@@ -36,7 +36,10 @@ export function formatAge(ms: number): string {
   if (m < perHour) return `${m}m`;
   const h = Math.floor(m / perHour);
   if (h < perDay) return `${h}h`;
-  return `${Math.floor(h / perDay)}d`;
+  const d = Math.floor(h / perDay);
+  if (d < AGE_LABELS.monthDays) return `${d}d`;
+  if (d < AGE_LABELS.yearDays) return `${Math.floor(d / AGE_LABELS.monthDays)}mo`;
+  return `${Math.floor(d / AGE_LABELS.yearDays)}y`;
 }
 
 const GLYPH: Record<string, string> = { mod: '⌘', shift: '⇧', alt: '⌥', ctrl: '⌃', enter: '↵', up: '↑', down: '↓', left: '←', right: '→', esc: 'Esc', tab: '⇥', plus: '+', backspace: '⌫' };

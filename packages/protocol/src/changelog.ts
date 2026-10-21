@@ -33,6 +33,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A chat no longer shows its own title again as its preview, every time in the sidebar is the time since the last activity (hover for the date), every section header looks the same, and "New chat" appears once (other projects have a + on hover).',
       'One project order for the sidebar and the project tabs: drag a project in either (or use Move up / down / to top) and the other follows; it is kept after a restart. Other projects ▸ ⋯ ▸ Sort: Recent or Manual. A grip appears on hover to show a project can be dragged.',
       'Settings ▸ General ▸ Project tabs: turn the tabs at the top off to use the sidebar alone.',
+      'Ages in lists switch from days to months and years after 30 days (a year-old chat no longer reads "366d").',
+      'A usage-limit reset more than a week away now names its date, so "Mon" on a Monday is no longer ambiguous.',
     ],
     fixed: [
       'A permission or question card that arrives while you type in the message box no longer takes the keyboard: your next Space or Enter stays in the box instead of pressing Allow. Keys 1, 2 and 3 answer only when nothing else has focus, and not in the first moment after a card appears.',
