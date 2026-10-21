@@ -1,9 +1,10 @@
-import { CHAT_SYNC, CLAUDE_CLI, COMPOSER, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, DRAFT_EDIT, SHELL_MODE, geminiPermissionModes, permissionModeInfo, shortcutInfo } from '#config';
+import { CHAT_SYNC, CLAUDE_CLI, COMPOSER, FOLDER_DROP, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, DRAFT_EDIT, SHELL_MODE, geminiPermissionModes, permissionModeInfo, shortcutInfo } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { PlanUsageChip } from '../accounts/PlanUsageChip';
 import { useChatLimit } from '../accounts/limit';
 import { UsageWarning } from '../accounts/UsageWarning';
 import { formatShortcut } from '../lib/format';
+import { foldersOf, readDrop } from '../lib/dropModel';
 import { ArrowUp, Paperclip, Play, Square, SquareTerminal, Zap } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -667,6 +668,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       <form
         aria-label="Composer"
         data-mode={shell ? 'shell' : undefined}
+        {...{ [FOLDER_DROP.ownerAttr]: 'composer' }}
         onSubmit={onSubmit}
         // Enter/leave stop here so the chat column's zone steps aside while the pointer is over the slab.
         onDragEnter={(e) => { if (e.dataTransfer.types.includes('Files')) e.stopPropagation(); }}
@@ -675,6 +677,13 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
         onDrop={(e) => {
           if (!e.dataTransfer.types.includes('Files')) return;
           e.preventDefault(); e.stopPropagation(); setDragging(false);
+          // ticket 390: a folder dropped here still attaches as context, and the toast offers it as a project too.
+          const folders = foldersOf(readDrop(e.dataTransfer, (f) => preload().pathForFile(f)));
+          if (folders.length > 0) {
+            const name = folders[0]!.split('/').filter(Boolean).pop() ?? folders[0]!;
+            toast({ title: FOLDER_DROP.composerOffer(folders.length > 1 ? `${folders.length} folders` : name), description: FOLDER_DROP.composerOfferDetail, tone: 'neutral',
+              action: { label: FOLDER_DROP.openAsProject, onClick: () => { void actions.addFolders(folders); } }, durationMs: FOLDER_DROP.hintMs * 2 });
+          }
           void att.addFiles(Array.from(e.dataTransfer.files), 'drop');
         }}
         className={cn(

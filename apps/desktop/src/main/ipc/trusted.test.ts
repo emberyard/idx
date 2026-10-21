@@ -16,4 +16,12 @@ describe('isTrustedRendererUrl', () => {
     expect(isTrustedRendererUrl('file:///tmp/evil.html', e)).toBe(false);
     expect(isTrustedRendererUrl('', e)).toBe(false);
   });
+  it('IDX-390: a file or folder dropped on a missed target loads as file:// and is never trusted (will-navigate blocks it)', () => {
+    const packaged = { kind: 'file', path: '/App/Resources/renderer/index.html' } as const;
+    const dev = { kind: 'url', url: 'http://localhost:5173' } as const;
+    for (const dropped of ['file:///Users/r/Desktop/shot.png', 'file:///Users/r/code/site/', 'file:///Users/r/My%20Docs/a%20b.pdf']) {
+      expect(isTrustedRendererUrl(dropped, packaged), dropped).toBe(false);
+      expect(isTrustedRendererUrl(dropped, dev), dropped).toBe(false);
+    }
+  });
 });

@@ -196,6 +196,11 @@ export const MAC_BUNDLE_INFO = {
     NSNetworkVolumesUsageDescription: 'IDX and your agents need to read a network drive when a project or file lives on it.',
     NSLocalNetworkUsageDescription: 'IDX and your agents need to reach other devices on your network, such as a dev server on another computer.',
   },
+  /**
+   * IDX-390: without a document type the Dock icon refuses a folder dragged onto it. Alternate rank: IDX is offered in
+   * "Open With" for a folder but never becomes the default handler (Finder keeps opening folders itself).
+   */
+  documentTypes: [{ CFBundleTypeName: 'Folder', CFBundleTypeRole: 'Viewer', LSHandlerRank: 'Alternate', LSItemContentTypes: ['public.folder'] }],
   /** IDX-209: hardened-runtime entitlements the signed app must carry (build/entitlements.mac.plist; tested in packaging.test.ts). */
   entitlements: [
     'com.apple.security.cs.allow-jit',

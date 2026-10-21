@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { COMPOSER } from '#config';
 import { makeSession } from '../test/fixtures';
+import { fakeDrop } from '../test/fakeDrop';
 import { renderWithIdx } from '../test/render';
 import { ToastViewport } from '../ui';
 import { fromPrepared, kindFor, pathsFromFiles } from './attachments';
@@ -59,6 +60,16 @@ describe('attachments', () => {
     expect(screen.getByRole('img', { name: 'shot.png' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Remove notes.md' }));
     expect(screen.queryByText('notes.md')).toBeNull();
+  });
+  it('IDX-390: a folder dropped on the message box still attaches as context, and the toast offers Open as project', async () => {
+    vi.mocked(pm().pathForFile).mockImplementation((f: File) => `/Users/r/${f.name}`);
+    vi.mocked(pm().prepareAttachments).mockResolvedValueOnce([{ path: '/Users/r/site', ok: true, kind: 'dir', sendPath: '/Users/r/site', size: 0 }]);
+    const { client, user } = renderWithIdx(<><Composer /><ToastViewport /></>, { state });
+    fireEvent.drop(screen.getByRole('form', { name: 'Composer' }), { dataTransfer: fakeDrop([{ name: 'site', dir: true }]) });
+    await waitFor(() => expect(pm().prepareAttachments).toHaveBeenCalledWith(['/Users/r/site']));
+    expect(await screen.findByText('Attached site')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Open as project' }));
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'project.create' && (c.params as { path: string }).path === '/Users/r/site')).toBe(true));
   });
   it('drag over the slab shows the drop zone', () => {
     renderWithIdx(<Composer />, { state });

@@ -1,4 +1,4 @@
-import { RENDERER } from '#config';
+import { FOLDER_DROP, RENDERER } from '#config';
 import { runFoldAllInRegion } from '../store/foldRegions';
 import { JumpToLatest, useFollowLatest } from '../chat/JumpToLatest';
 import { jumpPrompt } from '../chat/promptJump';
@@ -14,6 +14,7 @@ import { cycleChatWidth } from '../lib/readingWidth';
 import { cycleChatDetailLevel, setAllFolds } from '../chat/detailLevel';
 import { buildTimeline } from '../chat/timeline';
 import { copyText } from '../lib/clipboard';
+import { useWindowDrag } from '../lib/dropModel';
 import { useSessionActions } from '../store/sessionActions';
 import { Transcript } from '../chat/Transcript';
 import { Composer } from '../composer/Composer';
@@ -126,6 +127,8 @@ export function ChatView() {
   // Drop zone: files dropped anywhere on the chat column attach to the composer (the composer's own slab handles
   // drops on itself). Depth counter, because dragenter/leave fire for every child crossed.
   const [dragDepth, setDragDepth] = useState(0);
+  // ticket 390: while the window shows its one "drop a folder" highlight, this zone's own steps aside.
+  const windowFolderish = useWindowDrag((s) => s.folderish);
   const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files');
   const onDrop = (e: DragEvent) => {
     if (!hasFiles(e)) return;
@@ -157,14 +160,14 @@ export function ChatView() {
   }
   return (
     // `@container`: the reading width (`max-w-chat-fluid`) is a share of this column, not of the window.
-    <div ref={chatRoot} data-placement={centred ? 'center' : 'dock'} data-home={home || undefined} className="@container relative flex min-h-0 flex-1 flex-col"
+    <div ref={chatRoot} data-placement={centred ? 'center' : 'dock'} data-home={home || undefined} className="@container relative flex min-h-0 flex-1 flex-col" {...{ [FOLDER_DROP.ownerAttr]: 'chat' }}
       onDragEnter={(e) => { if (hasFiles(e)) setDragDepth((d) => d + 1); }}
       onDragLeave={(e) => { if (hasFiles(e)) setDragDepth((d) => Math.max(0, d - 1)); }}
       onDragOver={(e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
       onDrop={onDrop}
       // The composer slab handles its own drops (and stops them); capture still clears this zone.
       onDropCapture={() => setDragDepth(0)} onDragEndCapture={() => setDragDepth(0)}>
-      {dragDepth > 0 ? (
+      {dragDepth > 0 && !windowFolderish ? (
         <div data-testid="chat-drop-zone" aria-hidden className="pointer-events-none absolute inset-2 z-40 flex items-center justify-center rounded-3xl border-2 border-dashed border-ring/60 bg-background/70 text-sm font-medium text-foreground">
           Drop files or images to attach
         </div>
