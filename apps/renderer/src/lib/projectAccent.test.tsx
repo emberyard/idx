@@ -118,7 +118,7 @@ describe('least-used assignment (IDX-414)', () => {
 
 describe('useAssignProjectAccents (IDX-414)', () => {
   beforeEach(() => { localStorage.clear(); usePrefs.setState({ accentByProject: {}, accentAssigned: {}, accentSpread: false }); });
-  const project = (id: string, extra: Partial<Project> = {}): Project => ({ id, name: id, path: `/${id}`, kind: 'folder', createdAt: 1, lastOpenedAt: 1, pinned: false, archived: false, ...extra });
+  const project = (id: string, extra: Partial<Project> = {}): Project => ({ id, name: id, path: `/${id}`, kind: 'repo', createdAt: 1, lastOpenedAt: 1, pinned: false, archived: false, ...extra });
   const mount = (projects: Project[]) => {
     const store = createIdxStore('w1', { boot: { status: 'ready' } as never, projects: Object.fromEntries(projects.map((p) => [p.id, p])) });
     const wrapper = ({ children }: { children: React.ReactNode }) => <IdxProvider store={store} client={createFakeHost()}>{children}</IdxProvider>;

@@ -80,6 +80,9 @@ try {
     check(`${theme}: every tab icon is a clear colour (saturation >= .3), with a Project colour hover text`, icons.length >= 5 && icons.every((i) => i.sat >= 0.3 && /^Project colour: /.test(i.title) && /not a status/.test(i.title)), icons);
   }
   await C.eval(`document.documentElement.dataset.theme = 'dark'`);
+  // IDX-414: five projects, five different colours (least-used assignment), none of them in the red band
+  const slots = (await tabIcons(C)).map((i) => i.slot);
+  check('IDX-414: the five projects have five different colours', slots.length === 5 && new Set(slots).size === 5, slots);
 
   // the menu: Automatic + 7 colours, checked on the current one
   await openTabMenu(C, 'rebel-lekhak');

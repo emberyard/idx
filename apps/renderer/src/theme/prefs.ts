@@ -27,9 +27,9 @@ export interface Prefs {
   defaultAccountByProject: Record<string, string>;
   /** ticket 379: the colour slot (1..PROJECT_ACCENT.count) a person chose for a project; absent = Automatic (from its id). */
   accentByProject: Record<string, number>;
-  /** IDX-414: the slot each project without a pick was given (least-used at the time, then kept for good). See `planAccents`. */
+  /** ticket 414: the slot each project without a pick was given (least-used at the time, then kept for good). See `planAccents`. */
   accentAssigned: Record<string, number>;
-  /** IDX-414: the one-time re-spread of the old, colliding colours has run. */
+  /** ticket 414: the one-time re-spread of the old, colliding colours has run. */
   accentSpread: boolean;
   /** Last permission mode chosen, per project id. */
   modeByProject: Record<string, PermissionMode>;

@@ -17,14 +17,14 @@ export const accentSlot = (projectId: string): number => (hash(projectId) % PROJ
 const validSlot = (n: number | undefined): n is number => n !== undefined && Number.isInteger(n) && n >= 1 && n <= PROJECT_ACCENT.count;
 
 /**
- * ticket 379 / IDX-414: the slot a project shows: the one the person chose, else the one assigned to it (see `planAccents`), else, only
+ * ticket 379 / ticket 414: the slot a project shows: the one the person chose, else the one assigned to it (see `planAccents`), else, only
  * until the assignment has run, the one from its id.
  */
 export const effectiveSlot = (projectId: string, chosen: number | undefined, assigned?: number): number =>
   (validSlot(chosen) ? chosen : validSlot(assigned) ? assigned : accentSlot(projectId));
 
 /**
- * IDX-414: give every listed (not archived, not quick) project without a colour of its own the LEAST-USED slot, so colours tell projects
+ * ticket 414: give every listed (not archived, not quick) project without a colour of its own the LEAST-USED slot, so colours tell projects
  * apart (a hash of the id alone put 4 of 5 projects on one slot). Pure; returns the new `accentAssigned` map.
  *  - A person's pick (`chosen`) is never touched; it counts as a use of its slot.
  *  - An assigned slot never changes once given (it is persisted), so a colour does not move under the person when projects come and go.
@@ -56,7 +56,7 @@ export function planAccents(listedIds: readonly string[], chosen: Readonly<Recor
   return out;
 }
 
-/** IDX-414: keeps `accentAssigned` current: runs when the set of listed projects, a pick or the saved assignment changes. Mount once per window. */
+/** ticket 414: keeps `accentAssigned` current: runs when the set of listed projects, a pick or the saved assignment changes. Mount once per window. */
 export function useAssignProjectAccents(): void {
   const projects = useIdx((s) => s.projects);
   const ready = useIdx((s) => s.boot.status === 'ready');
