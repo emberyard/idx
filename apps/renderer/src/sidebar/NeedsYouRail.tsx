@@ -82,7 +82,9 @@ function RailList({ items }: { items: AttentionItem[] }) {
   };
   return (
     <section aria-label={SIDEBAR_NAV.copy.needsYou} data-sidebar-section="needs-you" className={cn('mx-2 mt-2 flex flex-col gap-0.5 border-b border-sidebar-border pb-2', enter)}>
-      <div className="flex h-control-sm items-center gap-2 pl-2.5 pr-2">
+      {/* ticket 382: the header lines up with every other section's (chevron slot, then the label). */}
+      <div className="flex h-control-sm items-center gap-1.5 pl-1.5 pr-2">
+        <span aria-hidden className="size-icon shrink-0" />
         <h2 className="flex flex-1 items-center gap-1.5"><SectionLabel label={SIDEBAR_NAV.copy.needsYou} /></h2>
         <Badge tone="warning"><span aria-label={SIDEBAR_NAV.copy.needsYouRow(items.length)}>{items.length}</span></Badge>
       </div>

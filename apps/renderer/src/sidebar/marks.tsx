@@ -45,4 +45,4 @@ export function SectionLabel({ label, count }: { label: string; count?: ReactNod
 }
 
 /** The header row geometry shared by every section (folds pass the same classes to Fold's header). */
-export const SECTION_HEADER = 'h-control-sm min-h-0 pl-1.5 text-sidebar-muted-foreground hover:text-sidebar-foreground';
+export const SECTION_HEADER = 'h-control-sm min-h-0 overflow-hidden pl-1.5 text-sidebar-muted-foreground hover:text-sidebar-foreground';
