@@ -1,4 +1,4 @@
-import { CLAUDE_CLI, FOLDER_DROP, GEMINI_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, SIDEBAR_NAV, START_OVER, STOPPED_ASK } from '#config';
+import { CLAUDE_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, SIDEBAR_NAV, START_OVER, STOPPED_ASK } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import type { ChatOptions, EffortId, Permission, Project, RewindMode, RewindResult, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
@@ -7,6 +7,7 @@ import { claudeNotFoundDetail, cliNotFound } from '../host/client';
 import { plural } from '../lib/format';
 import { uid } from '../lib/uid';
 import { toast } from '../ui/Toast';
+import { useCloseConfirm } from '../shell/closeProjectConfirm';
 import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
 import { clearAnswerDraft } from './answerDrafts';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
@@ -91,6 +92,8 @@ export interface Actions {
    * running on the host and it stays in Home's recents and ⌘K. ⌘⇧T brings it back in the same slot.
    */
   closeProject(projectId: string): void;
+  /** IDX-415: the close itself, after the question a project with working or waiting chats asks once. Toast with Undo (position and active state come back). */
+  closeProjectNow(projectId: string): void;
   /** ⌘⇧T: the last closed tab or popped-out view in this window; with none left, the last closed window. */
   reopenClosed(): Promise<void>;
   /** Trimmed; blank or unchanged titles send nothing. Shown at once, restored if the host refuses. */
@@ -1116,18 +1119,51 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     closeProject(projectId) {
       const s = get();
       if (!s.windowProjectIds.includes(projectId) && s.activeProjectId !== projectId) return;
+      // IDX-415: a project with a working chat or one waiting for you asks once (Cancel is the default); anything else closes at once.
+      const busy = Object.values(s.sessions).filter((x) => x.projectId === projectId && !x.archived
+        && (x.status === 'working' || s.attention.some((a) => a.sessionId === x.id && a.kind !== 'done'))).map((x) => sessionLabel(x));
+      if (busy.length > 0) { useCloseConfirm.getState().ask(projectId, busy); return; }
+      api.closeProjectNow(projectId);
+    },
+    closeProjectNow(projectId) {
+      const s = get();
+      if (!s.windowProjectIds.includes(projectId) && s.activeProjectId !== projectId) return;
       const order = stripOrder(s);
       const at = order.indexOf(projectId);
       const neighbour = order[at + 1] ?? order[at - 1] ?? null;
       const wasActive = s.activeProjectId === projectId;
+      const index = Math.max(0, s.windowProjectIds.indexOf(projectId));
+      const sessionId = s.activeSessionByProject[projectId] ?? null;
       // ticket 299: the tab's idle chats stop quietly, like ⌘W on a chat (a busy chat keeps running; the threads stay).
       void client.call('project.releaseIdle', { projectIds: [projectId] }).catch(() => undefined);
-      pushClosed({ kind: 'tab', projectId, index: Math.max(0, s.windowProjectIds.indexOf(projectId)), sessionId: s.activeSessionByProject[projectId] ?? null });
+      const entry: ClosedEntry = { kind: 'tab', projectId, index, sessionId };
+      pushClosed(entry);
       set((st) => ({ windowProjectIds: st.windowProjectIds.filter((id) => id !== projectId) }));
       if (wasActive) {
         if (neighbour && neighbour !== projectId) void openProject(neighbour);
         else goHome();
       }
+      const p = get().projects[projectId];
+      // IDX-415: no dialog, but a calm notice with Undo (same place in the order, in front again if it was in front).
+      toast({
+        title: PROJECT_CLOSE.copy.toast(p ? projectLabel(p) : 'project'),
+        description: PROJECT_CLOSE.copy.toastDetail,
+        durationMs: PROJECT_CLOSE.undoToastMs,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            if (get().windowProjectIds.includes(projectId)) return;
+            set((st) => ({ closedTabs: st.closedTabs.filter((c) => c !== entry) }));
+            set((st) => {
+              const ids = st.windowProjectIds.filter((id) => id !== projectId);
+              ids.splice(Math.min(index, ids.length), 0, projectId);
+              return { windowProjectIds: ids };
+            });
+            if (!wasActive) return;
+            void openProject(projectId).then(() => { if (sessionId && get().sessions[sessionId] && !get().sessions[sessionId]?.archived) selectSession(projectId, sessionId); });
+          },
+        },
+      });
     },
     async closeFocused(pane) {
       const step = nextClose(get(), pane);

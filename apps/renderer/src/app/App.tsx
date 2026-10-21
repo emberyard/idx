@@ -8,6 +8,7 @@ import type { HostClient } from '../host/rpc';
 import { CommandPalette } from '../palette/CommandPalette';
 import { ShortcutsGuide } from '../keys/ShortcutsGuide';
 import { StopChatDialogs } from '../chat/stopChat';
+import { CloseProjectDialog } from '../shell/closeProjectConfirm';
 import { ArchivePage } from '../archive/ArchivePage';
 import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
 import { ChatsPage } from '../browse/Browser';
@@ -206,6 +207,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <ReportIssueDialog />
       <ShortcutsGuide />
       <StopChatDialogs />
+      <CloseProjectDialog />
       <YantraPickerHost />
       <ProjectTrustDialog />
       <PermissionsWatcher />

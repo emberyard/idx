@@ -6,6 +6,7 @@ import { useActions, useIdx } from '../store/context';
 import { Button, IconButton, Tooltip } from '../ui';
 import { useRewind } from '../rewind/rewindStore';
 import { DROP_LINE } from '../sidebar/reorder';
+import { liveReorder } from '../lib/liveReorder';
 import { movedQueue, queueFromKey, queueKey, type QueueMove } from './queueOrder';
 import { useNow } from '../lib/useNow';
 import { NoticeRow } from './AgentActivity';
@@ -93,7 +94,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   };
   const side = (e: React.DragEvent): 'above' | 'below' => { const r = e.currentTarget.getBoundingClientRect(); return e.clientY < r.top + r.height / 2 ? 'above' : 'below'; };
   return (
-    <div data-queued data-queue-pos={at >= 0 ? at : undefined} data-drop={drop ?? undefined} className={cn('relative flex flex-col items-end gap-1', DROP_LINE, enter && 'animate-message-in')}
+    <div data-queued data-queued-id={item.id} data-queued-session={sessionId} data-queue-pos={at >= 0 ? at : undefined} data-drop={drop ?? undefined} className={cn('relative flex flex-col items-end gap-1', DROP_LINE, enter && 'animate-message-in')}
       {...(reorder ? {
         onDragOver: (e: React.DragEvent) => { if (!e.dataTransfer.types.includes(QUEUE_MIME)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDrop(side(e)); },
         onDragLeave: () => setDrop(null),
@@ -104,7 +105,8 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
           e.preventDefault();
           const from = JSON.parse(raw) as { sessionId?: string; id?: string };
           if (from.sessionId !== sessionId || !from.id) return;
-          move(side(e) === 'above' ? { before: item.id } : { after: item.id }, from.id);
+          // IDX-415: lands where the gap was (the live reorder's result); the row under the pointer is the fallback.
+          move((liveReorder.moved() ? liveReorder.result() : null) ?? (side(e) === 'above' ? { before: item.id } : { after: item.id }), from.id);
         },
       } : {})}>
       <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-2xl border border-dashed border-border px-3.5 py-2.5 text-prose text-muted-foreground">
@@ -117,7 +119,10 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
             <Tooltip label={SENDING.queue.handle}>
               <button type="button" data-queue-handle draggable aria-label={SENDING.queue.handleLabel(at + 1, total)} disabled={busy}
                 onKeyDown={onHandleKey}
-                onDragStart={(e) => { e.dataTransfer.setData(QUEUE_MIME, JSON.stringify({ sessionId, id: item.id })); e.dataTransfer.effectAllowed = 'move'; }}
+                onDragStart={(e) => { e.dataTransfer.setData(QUEUE_MIME, JSON.stringify({ sessionId, id: item.id })); e.dataTransfer.effectAllowed = 'move';
+                  // IDX-415: the other queued messages slide aside while this one is dragged.
+                  liveReorder.begin({ items: () => [...document.querySelectorAll<HTMLElement>('[data-queued]')].filter((q) => q.dataset.queuedSession === sessionId), ids: (q) => q.dataset.queuedId ?? '', draggedId: item.id, axis: 'y' });
+                }}
                 onDragEnd={() => setDrop(null)}
                 className="flex size-control-xs cursor-grab items-center justify-center rounded-md text-muted-foreground transition-quick hover:bg-hover hover:text-foreground active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70 disabled:opacity-50">
                 <GripVertical aria-hidden className="size-icon-sm" />

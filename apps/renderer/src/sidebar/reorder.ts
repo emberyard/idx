@@ -1,4 +1,5 @@
-import { type DragEvent, useCallback, useState } from 'react';
+import { type DragEvent, useCallback } from 'react';
+import { liveReorder } from '../lib/liveReorder';
 import type { Actions } from '../store/actions';
 import type { MoveTo } from './manualOrder';
 
@@ -39,41 +40,47 @@ export function reorderTargetNow(fallbackId: string | null): { list: string; id:
   return { list, id, visible };
 }
 
-/** The drag in flight (one at a time, this window only). A drag out of the window keeps its tear-off behaviour. */
+/** The element that moves for a sidebar row: a project line moves with the chats opened under it (its `li`), any other row on its own. */
+const itemOf = (el: HTMLElement): HTMLElement => (el.parentElement?.tagName === 'LI' && el.parentElement.firstElementChild === el ? el.parentElement : el);
+const idOf = (el: HTMLElement): string => (el.dataset.reorderId ? el.dataset.reorderId : el.querySelector<HTMLElement>('[data-reorder-id]')?.dataset.reorderId ?? '');
+
+/** The drag in flight (one at a time, this window only). A drag out of the window keeps its tear-off behaviour. The live reorder (IDX-415) slides the other rows aside. */
 let dragging: { list: string; id: string } | null = null;
 export const reorderDrag = {
-  start(list: string, id: string) { dragging = { list, id }; },
+  start(list: string, id: string) {
+    dragging = { list, id };
+    liveReorder.begin({
+      items: () => [...document.querySelectorAll<HTMLElement>('[data-reorder-list]')].filter((e) => e.dataset.reorderList === list).map(itemOf),
+      ids: idOf, draggedId: id, axis: 'y',
+    });
+  },
   end() { dragging = null; },
 };
 
 /** The group a row belongs to, for the row and its drop target. */
 export interface RowReorder { list: string; visible: readonly string[] }
 
-/** Drop-target handlers for one row: an insertion line above or below it while a row of the same group is over it. */
+/**
+ * Drop-target handlers for one row. IDX-415: the rows already slid apart while dragging (lib/liveReorder.ts), so the drop lands exactly
+ * where the gap was; the old insertion line is only the fallback when the live reorder could not start (a one-row list).
+ */
 export function useReorderTarget(r: RowReorder | undefined, id: string, move: (movedId: string, to: MoveTo) => void) {
-  const [edge, setEdge] = useState<'above' | 'below' | null>(null);
   const over = useCallback((e: DragEvent<HTMLElement>) => {
-    if (!r || !dragging || dragging.list !== r.list || dragging.id === id) return;
+    if (!r || !dragging || dragging.list !== r.list) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
-    const box = e.currentTarget.getBoundingClientRect();
-    setEdge(e.clientY < box.top + box.height / 2 ? 'above' : 'below');
-  }, [r, id]);
+  }, [r]);
   const drop = useCallback((e: DragEvent<HTMLElement>) => {
-    if (!r || !dragging || dragging.list !== r.list || dragging.id === id) return;
+    if (!r || !dragging || dragging.list !== r.list) return;
     e.preventDefault();
-    const box = e.currentTarget.getBoundingClientRect();
-    const above = e.clientY < box.top + box.height / 2;
     const moved = dragging.id;
+    const to = liveReorder.result();
     dragging = null;
-    setEdge(null);
-    move(moved, above ? { before: id } : { after: id });
-  }, [r, id, move]);
+    if (to && liveReorder.moved()) move(moved, to);
+  }, [r, move]);
   return {
-    'data-drop': edge ?? undefined,
     ...(r ? { 'data-reorder-list': r.list, 'data-reorder-id': id } : {}),
     onDragOver: over,
-    onDragLeave: () => setEdge(null),
     onDrop: drop,
   };
 }
