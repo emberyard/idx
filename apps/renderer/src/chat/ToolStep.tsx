@@ -153,7 +153,7 @@ export function editLines(name: string, input: unknown): DiffLine[] | null {
 function StepFact({ call }: { call: ToolCall }) {
   const { name, input, output, isError } = call;
   if (name === 'Bash') {
-    // IDX-392: a background call's result is "started", not a finished run: no exit code, no 0.0s.
+    // ticket 392: a background call's result is "started", not a finished run: no exit code, no 0.0s.
     if (isBackgroundBash(input) && output !== null && !isError) return <span data-background-start className="shrink-0 text-xs text-muted-foreground">{QUIET_WORK.startedInBackground}</span>;
     const code = bashExit(output, isError);
     if (code === null) return null;
@@ -195,7 +195,7 @@ export function deniedReason(output: string): string | null {
   return at < 0 ? null : t.slice(at + PERMISSION_ANSWER.denyReasonPrefix.length).trim();
 }
 
-/** IDX-392: a Bash command behind a "Command" fold with Copy; closed until asked for. */
+/** ticket 392: a Bash command behind a "Command" fold with Copy; closed until asked for. */
 export function CommandSection({ command }: { command: string }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -244,7 +244,7 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
     const title = bashTitle(input);
     return (
       <div className="flex flex-col gap-2">
-        {/* IDX-392: the title is in the header; the command is behind "Command" (never printed twice) and a one-line command that IS the header is not repeated. */}
+        {/* ticket 392: the title is in the header; the command is behind "Command" (never printed twice) and a one-line command that IS the header is not repeated. */}
         {title.showCommand ? <CommandSection command={str(input, 'command') ?? ''} /> : null}
         {out.trim() !== '' ? <OutputBlock text={out} error={err} label={err ? 'Output · failed' : 'Output'} chipFor={call} /> : output !== null ? <p className="text-xs text-muted-foreground">No output</p> : null}
       </div>
@@ -348,7 +348,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const mcp = mcpName(call.name);
   const detailsItem = useMemo(() => refOfCall(call), [call.name, call.input, call.output, call.isError]); // eslint-disable-line react-hooks/exhaustive-deps
   const bash = call.name === 'Bash' ? bashTitle(call.input) : null;
-  // IDX-392: what was retried and why, in the header (the tool's own words, one line); the full text stays in the detail.
+  // ticket 392: what was retried and why, in the header (the tool's own words, one line); the full text stays in the detail.
   const retriedText = unrun ? [call.name === 'Bash' ? bash?.title : toolSummary(call.name, call.input, rel), QUIET_WORK.toolRetried(retryReason(call.output))].filter(Boolean).join(' · ') : '';
   const reason = status === 'error' && !unrun && !blocked && call.name === 'Bash' ? failureReason(call.output) : null;
   const filePath = FILE_TOOLS.includes(call.name) ? str(call.input, 'file_path') ?? str(call.input, 'notebook_path') : null;

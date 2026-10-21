@@ -190,7 +190,7 @@ export function bashHeadline(input: unknown): string {
 }
 
 /**
- * IDX-392: a Bash step's title. The plain-language description Claude wrote when there is one (a person reads "Encode 720p proxies",
+ * ticket 392: a Bash step's title. The plain-language description Claude wrote when there is one (a person reads "Encode 720p proxies",
  * not a shell script), else the script's first meaningful line. `command` says the header is NOT the whole command, so the detail
  * keeps a Command section; a one-line command with no description is its own header and is never printed a second time.
  */
@@ -202,13 +202,13 @@ export function bashTitle(input: unknown): { title: string; described: boolean; 
   return { title: head, described: false, showCommand: command.includes('\n') || head !== command };
 }
 
-/** IDX-392: started with run_in_background (the result is "started", not a finished run). */
+/** ticket 392: started with run_in_background (the result is "started", not a finished run). */
 export const isBackgroundBash = (input: unknown): boolean => obj(input).run_in_background === true;
 
 const clipReason = (s: string): string => (s.length > QUIET_WORK.reasonMaxChars ? `${s.slice(0, QUIET_WORK.reasonMaxChars - 1)}…` : s);
 
 /**
- * IDX-392: why a failed step failed, in one line. The last line that names an error (error, failed, invalid, not found, denied, no such,
+ * ticket 392: why a failed step failed, in one line. The last line that names an error (error, failed, invalid, not found, denied, no such,
  * cannot, fatal, traceback…) of the output, else its last non-empty line. Null when there is no output to read.
  */
 export function failureReason(output: string | null): string | null {
@@ -218,7 +218,7 @@ export function failureReason(output: string | null): string | null {
   return clipReason(named ?? lines.at(-1)!);
 }
 
-/** IDX-392: a call that never ran: the tool's own sentence, minus the "<Tool> failed due to the following issue:" lead-in, in one line. */
+/** ticket 392: a call that never ran: the tool's own sentence, minus the "<Tool> failed due to the following issue:" lead-in, in one line. */
 export function retryReason(wrapped: string | null): string {
   const text = toolUseError(wrapped) ?? '';
   const stripped = text.replace(/^[A-Za-z]*(?:Validation)?Error:\s*/, '').replace(/^[\w ]+ failed due to the following issues?:\s*/i, '');
