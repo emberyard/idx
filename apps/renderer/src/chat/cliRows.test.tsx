@@ -129,10 +129,9 @@ describe('ticket 143: every sidebar sandbox row has its name; the add-row sits u
     for (const li of rows) {
       const label = li.querySelector('[data-project-open]')?.textContent ?? '';
       expect(label).toMatch(/proejct 1|Untitled sandbox/);
-      // The add-row is inside this project's own group, after its header.
-      const add = li.querySelector('[data-new-chat-in]')!;
-      expect(add.getAttribute('data-new-chat-in')).toBe(li.getAttribute('data-project-row'));
-      expect(li.firstElementChild!.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // IDX-382: the new-chat action is the project row's own "+" (on hover), inside this project's group, named for it.
+      const add = li.querySelector('[data-row-new-chat]')!;
+      expect(add).toHaveAccessibleName(`New chat in ${label.includes('proejct') ? 'proejct 1' : 'Untitled sandbox'}`);
     }
     expect(screen.getAllByRole('button', { name: 'New chat in Untitled sandbox' })).toHaveLength(2);
   });

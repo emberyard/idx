@@ -32,3 +32,36 @@ it('a bottom tip sits just above the composer slot, right-aligned with it; witho
   act(() => { toast({ title: 'Another tip', placement: 'bottom' }); });
   expect(document.querySelector<HTMLElement>('[data-toast-region="bottom"]')!.style.bottom).toBe('');
 });
+
+// IDX-387 (audit V1): no unbounded stack, no repeats, never over the composer.
+it('shows at most RENDERER.toastMax toasts, newest first, and drops the oldest one without an action first', () => {
+  act(() => { useToasts.setState({ items: [] }); });
+  render(<ToastViewport />);
+  act(() => {
+    toast({ title: 'A', action: { label: 'Undo', onClick: () => {} } });
+    toast({ title: 'B' });
+    toast({ title: 'C' });
+    toast({ title: 'D' });
+    toast({ title: 'E' });
+  });
+  const titles = useToasts.getState().items.map((i) => i.title);
+  expect(titles).toEqual(['A', 'D', 'E']);
+  expect(screen.getAllByRole('status').map((n) => n.textContent)).toEqual([expect.stringContaining('E'), expect.stringContaining('D'), expect.stringContaining('A')]);
+});
+it('a repeat of a showing toast replaces it instead of stacking', () => {
+  act(() => { useToasts.setState({ items: [] }); });
+  act(() => { toast({ title: "Couldn't archive" }); toast({ title: "Couldn't archive" }); toast({ title: "Couldn't archive" }); });
+  expect(useToasts.getState().items).toHaveLength(1);
+});
+it('the top stack ends above the composer slot', () => {
+  act(() => { useToasts.setState({ items: [] }); });
+  const slot = document.createElement('div');
+  slot.dataset.testid = 'composer-slot';
+  slot.getBoundingClientRect = () => ({ top: 400, bottom: 520, left: 0, right: 0, width: 0, height: 120, x: 0, y: 0, toJSON: () => ({}) });
+  document.body.appendChild(slot);
+  render(<ToastViewport />);
+  act(() => { toast({ title: 'One' }); });
+  const region = document.querySelector<HTMLElement>('[data-toast-region="top"]')!;
+  expect(region.style.maxHeight).toBe('392px'); // jsdom stack top is 0: slot top 400 - 8
+  slot.remove();
+});

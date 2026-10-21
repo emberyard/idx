@@ -38,7 +38,7 @@ describe('Sidebar (ticket 66): project-first', () => {
 
   it('a project with chats waiting on you shows a count badge, collapsed', () => {
     renderWithIdx(<Sidebar />, { state: base });
-    const row = screen.getByRole('button', { name: /^(Needs you|Working|Idle) ?website/ });
+    const row = screen.getByRole('button', { name: /^website/ });
     expect(within(row).getAllByLabelText('1 needs you')).toHaveLength(1); // the count badge (no second marker)
   });
 
@@ -65,7 +65,7 @@ describe('Sidebar (ticket 66): project-first', () => {
 
   it('every project and chat row has a visible Open in new window action', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state: { ...base, nav: { ...DEFAULT_NAV, expanded: ['p1'], quickOpen: true } } });
-    const projectRow = screen.getByRole('button', { name: /^(Needs you|Working|Idle) ?website/ }).closest('[data-menu-open], .group')!;
+    const projectRow = screen.getByRole('button', { name: /^website/ }).closest('[data-menu-open], .group')!;
     await user.click(within(projectRow as HTMLElement).getByRole('button', { name: 'Open in new window' }));
     expect(pm().openPlace).toHaveBeenCalledWith('p2', { newWindow: true });
     const chat = screen.getByRole('button', { name: /Fix login/ }).parentElement!;
@@ -80,7 +80,7 @@ describe('Sidebar (ticket 66): project-first', () => {
   it('a project open in another window comes forward there instead of moving (the one open rule in main)', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state: base });
     vi.mocked(pm().moveProject).mockClear();
-    const projectRow = screen.getByRole('button', { name: /^(Needs you|Working|Idle) ?idx/ }).closest('.group')!;
+    const projectRow = screen.getByRole('button', { name: /^idx/ }).closest('.group')!;
     await user.click(within(projectRow as HTMLElement).getByRole('button', { name: 'Open in new window' }));
     await waitFor(() => expect(pm().openPlace).toHaveBeenCalledWith('p1', { newWindow: true }));
     expect(pm().moveProject).not.toHaveBeenCalled();
@@ -88,7 +88,7 @@ describe('Sidebar (ticket 66): project-first', () => {
 
   it('dragging a project row out starts main\'s tear-off (a new window on drop outside)', () => {
     renderWithIdx(<Sidebar />, { state: base });
-    const row = screen.getByRole('button', { name: /^(Needs you|Working|Idle) ?website/ });
+    const row = screen.getByRole('button', { name: /^website/ });
     const dataTransfer = { setData: vi.fn(), effectAllowed: '' };
     fireEvent.dragStart(row, { dataTransfer });
     expect(pm().drag.start).toHaveBeenCalledWith('p2');
