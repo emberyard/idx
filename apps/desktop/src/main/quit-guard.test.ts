@@ -14,7 +14,7 @@ describe('mayQuit (IDX-41)', () => {
     expect(await mayQuit({ working: async () => ['Fix login', 'Ship DMG'], ask })).toBe(false);
     expect(ask).toHaveBeenCalledOnce();
     const [message, detail] = ask.mock.calls[0] as unknown as [string, string];
-    expect(message).toBe('2 chats are still working.');
+    expect(message).toBe('2 chats are working or waiting for you.');
     expect(detail).toContain('• Fix login');
     expect(detail).toContain('• Ship DMG');
     ask.mockResolvedValue(true);
@@ -27,11 +27,26 @@ describe('mayQuit (IDX-41)', () => {
     expect((ask.mock.calls[0] as unknown as [string, string])[1]).toContain('and 2 more');
   });
 
-  it('a failing or silent host never blocks quitting', async () => {
+  it('a failing or silent host is never read as "nothing running": the user is asked "could not check" (ticket 385)', async () => {
     const ask = vi.fn(async () => false);
-    expect(await mayQuit({ working: async () => { throw new Error('closed'); }, ask })).toBe(true);
+    expect(await mayQuit({ working: async () => { throw new Error('closed'); }, ask })).toBe(false);
+    expect(await mayQuit({ working: () => new Promise(() => {}), ask, timeoutMs: 10 })).toBe(false);
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect((ask.mock.calls[1] as unknown as [string, string])[0]).toMatch(/could not check/i);
+    ask.mockResolvedValue(true);
     expect(await mayQuit({ working: () => new Promise(() => {}), ask, timeoutMs: 10 })).toBe(true);
+  });
+
+  it('a host that is not running at all quits without asking', async () => {
+    const ask = vi.fn(async () => false);
+    expect(await mayQuit({ working: async () => { throw new Error('host not connected'); }, hostDown: () => true, ask })).toBe(true);
     expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('a slow but answering host still gets its say within the timeout', async () => {
+    const ask = vi.fn(async () => false);
+    expect(await mayQuit({ working: () => new Promise((r) => { setTimeout(() => r(['Approve rm (waiting for you)']), 20); }), ask, timeoutMs: 500 })).toBe(false);
+    expect((ask.mock.calls[0] as unknown as [string, string])[1]).toContain('• Approve rm (waiting for you)');
   });
 });
 
@@ -40,7 +55,7 @@ describe('mayQuit before "Restart to Update" (IDX-48)', () => {
     const ask = vi.fn(async () => true);
     await mayQuit({ working: async () => ['Fix login'], ask, detail: UPDATE_RESTART_GUARD.detail });
     const [message, detail] = ask.mock.calls[0] as unknown as [string, string];
-    expect(message).toBe('A chat is still working.');
+    expect(message).toBe('A chat is working or waiting for you.');
     expect(detail).toContain('• Fix login');
     expect(detail).toContain(UPDATE_RESTART_GUARD.detail);
     expect(detail).not.toContain('Quitting');

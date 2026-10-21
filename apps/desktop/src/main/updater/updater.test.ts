@@ -452,6 +452,19 @@ describe('newest release replaces a downloaded one (IDX-226)', () => {
     expect(c.getStatus()).toMatchObject({ phase: 'ready', version: '0.1.24' });
   });
 
+  it('a downloaded update never restarts the app by itself (ticket 385)', async () => {
+    const s = setup();
+    const confirmRestart = vi.fn(async () => true);
+    const c = new UpdaterController({ ...s.deps, confirmRestart });
+    c.check();
+    s.u.emit('update-downloaded', { version: '0.1.24' });
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+    expect(s.u.quitAndInstall).not.toHaveBeenCalled();
+    expect(s.u.autoInstallOnAppQuit).toBe(false);
+    expect(confirmRestart).not.toHaveBeenCalled();
+    expect(c.getStatus()).toMatchObject({ phase: 'ready' });
+  });
+
   it('plain reasons: network trouble in words, other errors cut to their first line', () => {
     expect(plainReason('net::ERR_INTERNET_DISCONNECTED')).toMatch(/internet connection/);
     expect(plainReason('x'.repeat(300))).toHaveLength(160);

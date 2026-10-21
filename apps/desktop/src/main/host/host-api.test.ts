@@ -89,13 +89,15 @@ describe('HostConnection', () => {
     const titled = new HostConnection(() => fakeClient({ 'session.list': [{ id: 's1', title: 'Fix login' }, { id: 7 }] }), 1000);
     titled.connect(EP);
     expect(await titled.sessionTitles()).toEqual({ s1: 'Fix login' });
-    // IDX-41 quit guard: only chats mid-turn, untitled ones named like the app names them.
+    // quit guard: chats mid-turn or waiting on you (ticket 385), untitled ones named like the app names them.
     const busy = new HostConnection(() => fakeClient({ 'session.list': [
       { id: 's1', title: 'Fix login', status: 'working' }, { id: 's2', title: 'Idle one', status: 'idle' },
       { id: 's3', title: '', status: 'working' }, { id: 's4', title: 'Old', status: 'working', archived: true },
+      { id: 's5', title: 'Approve rm', status: 'needs_you' }, { id: 's6', title: 'Old ask', status: 'needs_you', archived: true },
     ] }), 1000);
     busy.connect(EP);
-    expect(await busy.workingSessionTitles()).toEqual(['Fix login', 'New chat']);
+    expect(await busy.activeChatLabels()).toEqual(['Fix login (working)', 'New chat (working)', 'Approve rm (waiting for you)']);
+    expect(busy.hostDown).toBe(false);
     const none = new HostConnection(() => fakeClient({ 'session.messages': { messages: [], pendingPermissions: [] } }), 1000);
     none.connect(EP);
     expect(await none.pendingPermission('s1')).toBeNull();

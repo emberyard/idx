@@ -492,7 +492,8 @@ async function main(): Promise<void> {
 
   // IDX-41/48: one running-chats guard for ⌘Q and for "Restart to Update" (both stop the host mid-turn).
   const confirmStopChats = (confirmButton: string, detail?: string): Promise<boolean> => mayQuit({
-    working: () => host.workingSessionTitles(),
+    working: () => host.activeChatLabels(),
+    hostDown: () => host.hostDown,
     ...(detail === undefined ? {} : { detail }),
     ask: async (message, text) => {
       const { response } = await dialog.showMessageBox({ type: 'warning', message, detail: text, buttons: [confirmButton, C.QUIT_GUARD.cancelButton], defaultId: 1, cancelId: 1 });
@@ -543,7 +544,7 @@ async function main(): Promise<void> {
     isDev: FLAVOR === 'dev',
     currentVersion: app.getVersion(),
     skipStore: { get: () => readSkippedVersion(updatePrefsFile), set: (v) => writeSkippedVersion(updatePrefsFile, v) },
-    chatsWorking: async () => (await host.workingSessionTitles()).length > 0,
+    chatsWorking: async () => (await host.activeChatLabels()).length > 0,
     emit: (s) => { windows.broadcast(IPC.updateStatus, s); if (menuInstalled) rebuildMenu(); },
     resetNetwork,
     confirmRestart: () => confirmStopChats(C.UPDATE_RESTART_GUARD.confirmButton, C.UPDATE_RESTART_GUARD.detail),

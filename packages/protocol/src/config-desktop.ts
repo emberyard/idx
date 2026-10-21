@@ -262,11 +262,15 @@ export const HELP_MENU = {
 
 /** IDX-41: ⌘Q while chats are mid-turn asks first (quitting stops the host, which ends those turns). */
 export const QUIT_GUARD = {
-  /** How long quit waits for the host to say which chats are working; no answer = quit without asking. */
-  checkTimeoutMs: 1_500,
+  /** How long quit waits for the host to list the chats. No answer is never "quit": the user is asked (ticket 385). */
+  checkTimeoutMs: 5_000,
+  stateWorking: 'working',
+  stateWaiting: 'waiting for you',
+  unknownMessage: 'IDX could not check whether chats are running.',
+  unknownDetail: 'A chat may be working or waiting for you. Quitting stops it mid-turn.',
   /** Titles listed in the dialog; the rest are counted. */
   maxListed: 5,
-  message: (n: number) => (n === 1 ? 'A chat is still working.' : `${n} chats are still working.`),
+  message: (n: number) => (n === 1 ? 'A chat is working or waiting for you.' : `${n} chats are working or waiting for you.`),
   detail: 'Quitting stops them mid-turn. You can pick them up again after reopening.',
   quitButton: 'Quit Anyway',
   cancelButton: 'Cancel',

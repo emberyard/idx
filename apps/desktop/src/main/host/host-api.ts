@@ -1,4 +1,5 @@
 import { DEFAULT_SESSION_TITLE } from '@idx/protocol/config';
+import { QUIT_GUARD } from '@idx/protocol/config-desktop';
 import { SecretsStatus, type EventName, type MethodName } from '@idx/protocol/schemas';
 import type { SecretsHost } from '../secrets/secret-key';
 import type { SavedWindow, ViewKind, ViewRecord, ViewSpec } from '../windows/types';
@@ -45,8 +46,9 @@ export interface HostApi {
   yantraFound(): Promise<boolean>;
   /** Live sessions' titles by id, every project (Dock rows). */
   sessionTitles(): Promise<Record<string, string>>;
-  /** IDX-41: titles of chats mid-turn (status working), for the quit guard. */
-  workingSessionTitles(): Promise<string[]>;
+  /** Ticket 385: labels of chats working or waiting on the user, for the quit guard. */
+  activeChatLabels(): Promise<string[]>;
+  readonly hostDown: boolean;
   /** The session's oldest unresolved permission (notification Allow once), or null. */
   pendingPermission(sessionId: string): Promise<PendingPermission | null>;
   /** Answers exactly that permission with "allow"; false when the host refuses. */
@@ -243,10 +245,18 @@ export class HostConnection implements HostApi {
     const rows = listFrom(await this.call('session.list', {}), 'sessions');
     return Object.fromEntries(rows.flatMap((r) => (isObj(r) && typeof r['id'] === 'string' && typeof r['title'] === 'string' ? [[r['id'], r['title']]] : [])));
   }
-  async workingSessionTitles(): Promise<string[]> {
+  /** ticket 385: every chat a quit or restart would cut off, one label each: mid-turn ("working") or paused on you ("needs_you"). */
+  async activeChatLabels(): Promise<string[]> {
     const rows = listFrom(await this.call('session.list', {}), 'sessions');
-    return rows.flatMap((r) => (isObj(r) && r['status'] === 'working' && r['archived'] !== true ? [typeof r['title'] === 'string' && r['title'] ? r['title'] : DEFAULT_SESSION_TITLE] : []));
+    return rows.flatMap((r) => {
+      if (!isObj(r) || r['archived'] === true) return [];
+      const state = r['status'] === 'working' ? QUIT_GUARD.stateWorking : r['status'] === 'needs_you' ? QUIT_GUARD.stateWaiting : null;
+      if (state === null) return [];
+      return [`${typeof r['title'] === 'string' && r['title'] ? r['title'] : DEFAULT_SESSION_TITLE} (${state})`];
+    });
   }
+  /** True when there is no host connection: nothing is then running that a quit could cut off. */
+  get hostDown(): boolean { return this.client === null; }
   async pendingPermission(sessionId: string): Promise<PendingPermission | null> {
     const r = await this.call('session.messages', { id: sessionId, limit: 1 });
     const first = isObj(r) && Array.isArray(r['pendingPermissions']) ? (r['pendingPermissions'] as unknown[])[0] : undefined;

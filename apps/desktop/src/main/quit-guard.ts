@@ -2,18 +2,26 @@ import { QUIT_GUARD } from '@idx/protocol/config-desktop';
 
 /**
  * IDX-41: decides whether ⌘Q may go ahead. Quitting stops the host, which ends every running turn, so when chats are
- * working the user is asked first (like Terminal with running processes). A host that does not answer in time, or
- * fails, never blocks quitting.
+ * working or waiting on the user they are asked first (like Terminal with running processes), Cancel being the default.
+ * Ticket 385: a host that does not answer in time, or fails, is never read as "nothing is running": the user is asked
+ * "could not check" instead. Only a host that is not running at all (`hostDown`) quits without asking.
  */
 export async function mayQuit(d: {
+  /** One label per chat that is working or waiting on the user. */
   working(): Promise<string[]>;
+  /** The host connection is down: nothing runs, so nothing is asked. */
+  hostDown?: () => boolean;
   ask(message: string, detail: string): Promise<boolean>;
   timeoutMs?: number;
   /** IDX-48: the same guard before "Restart to Update" explains a restart instead of a quit. */
   detail?: string;
 }): Promise<boolean> {
-  const timeout = new Promise<string[]>((resolve) => { setTimeout(() => resolve([]), d.timeoutMs ?? QUIT_GUARD.checkTimeoutMs); });
-  const titles = await Promise.race([d.working().catch(() => [] as string[]), timeout]);
+  if (d.hostDown?.()) return true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), d.timeoutMs ?? QUIT_GUARD.checkTimeoutMs); });
+  const titles = await Promise.race([d.working().catch(() => null), timeout]);
+  clearTimeout(timer);
+  if (titles === null) return d.ask(QUIT_GUARD.unknownMessage, [QUIT_GUARD.unknownDetail, '', d.detail ?? QUIT_GUARD.detail].join('\n'));
   if (titles.length === 0) return true;
   const listed = titles.slice(0, QUIT_GUARD.maxListed).map((t) => `• ${t}`);
   const more = titles.length - listed.length;
