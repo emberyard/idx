@@ -25,7 +25,7 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
       {existing ? <p className="text-sm text-muted-foreground">{START_OVER.copy.emptyChatHint}</p> : quick ? <p className="text-sm text-muted-foreground">A quick chat, no folder needed. Keep it as a project any time.</p>
         : isSandbox(project) ? <p className="text-sm text-muted-foreground">A sandbox: {PRODUCT_NAME} keeps its folder. Keep it as a project to move it somewhere of yours.</p> : null}
       {draftClaude ? (
-        <Button size="sm" variant="ghost-muted" onClick={() => void actions.newClaudeTerminal()}>Start in the Claude terminal instead</Button>
+        <Button size="sm" variant="ghost-muted" onClick={() => void actions.startClaudeTerminal()}>Start in the Claude terminal instead</Button>
       ) : blankClaude ? (
         <Button size="sm" variant="ghost-muted" onClick={() => void actions.openChatTerminal(blankClaude)}>Open in the Claude terminal instead</Button>
       ) : null}

@@ -44,14 +44,14 @@ export function reorderTargetNow(fallbackId: string | null): { list: string; id:
 const itemOf = (el: HTMLElement): HTMLElement => (el.parentElement?.tagName === 'LI' && el.parentElement.firstElementChild === el ? el.parentElement : el);
 const idOf = (el: HTMLElement): string => (el.dataset.reorderId ? el.dataset.reorderId : el.querySelector<HTMLElement>('[data-reorder-id]')?.dataset.reorderId ?? '');
 
-/** The drag in flight (one at a time, this window only). A drag out of the window keeps its tear-off behaviour. The live reorder (ticket 415) slides the other rows aside. */
+/** The drag in flight (one at a time, this window only). A drag out of the window keeps its tear-off behaviour. The live reorder (ticket 415, calm `line` look since ticket 421) lifts the dragged row and draws one insertion line; no row slides. */
 let dragging: { list: string; id: string } | null = null;
 export const reorderDrag = {
   start(list: string, id: string) {
     dragging = { list, id };
     liveReorder.begin({
       items: () => [...document.querySelectorAll<HTMLElement>('[data-reorder-list]')].filter((e) => e.dataset.reorderList === list).map(itemOf),
-      ids: idOf, draggedId: id, axis: 'y',
+      ids: idOf, draggedId: id, axis: 'y', look: 'line',
     });
   },
   end() { dragging = null; },
@@ -61,8 +61,8 @@ export const reorderDrag = {
 export interface RowReorder { list: string; visible: readonly string[] }
 
 /**
- * Drop-target handlers for one row. ticket 415: the rows already slid apart while dragging (lib/liveReorder.ts), so the drop lands exactly
- * where the gap was; the old insertion line is only the fallback when the live reorder could not start (a one-row list).
+ * Drop-target handlers for one row. ticket 415 / ticket 421: the insertion line drawn while dragging (lib/liveReorder.ts) is where the drop
+ * lands; the row under the pointer decides only when the live reorder could not start (a one-row list).
  */
 export function useReorderTarget(r: RowReorder | undefined, id: string, move: (movedId: string, to: MoveTo) => void) {
   const over = useCallback((e: DragEvent<HTMLElement>) => {

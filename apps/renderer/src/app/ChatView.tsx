@@ -33,6 +33,7 @@ import { useRewind } from '../rewind/rewindStore';
 import { FindBar } from '../chat/FindBar';
 import { ErrorBoundary } from './ErrorBoundary';
 import { NewChatHero } from './NewChatHero';
+import { TerminalDraftStart, useIsTerminalDraft } from './TerminalDraftStart';
 import { preload } from '../host/preload';
 import { pathsFromFiles } from '../composer/attachments';
 import { useEmptyChat } from './useEmptyChat';
@@ -124,6 +125,7 @@ export function ChatView() {
   // ticket 275: an Antigravity chat is the real agy in a terminal (no transcript, no composer); its draft has a Start button instead.
   const agyChat = useIsAntigravityChat(sessionId);
   const agyDraft = useIsAntigravityDraft(sessionId);
+  const termDraft = useIsTerminalDraft(sessionId) && !home;
   // Drop zone: files dropped anywhere on the chat column attach to the composer (the composer's own slab handles
   // drops on itself). Depth counter, because dragenter/leave fire for every child crossed.
   const [dragDepth, setDragDepth] = useState(0);
@@ -187,7 +189,7 @@ export function ChatView() {
       {!centred && sessionId ? <RewindPanel sessionId={sessionId} boundary={chatRoot} /> : null}
       {!centred && sessionId ? <LimitBanner sessionId={sessionId} /> : null}
       <div ref={composerSlot} data-testid="composer-slot">
-        {agyDraft ? <AntigravityStart /> : <Composer {...(home ? { onLeave: (dir: 'first' | 'last') => recents.current?.focusEdge(dir) ?? false } : {})} />}
+        {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer {...(home ? { onLeave: (dir: 'first' | 'last') => recents.current?.focusEdge(dir) ?? false } : {})} />}
       </div>
       <div ref={below} data-testid="chat-below" aria-hidden={home ? undefined : true}
         className={cn('min-h-0 basis-0', centred ? 'grow' : 'grow-0', home && 'overflow-y-auto')}>

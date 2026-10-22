@@ -52,6 +52,7 @@
     "live:sendnow": "node --no-warnings scripts/live/sendnow-check.mjs",
     "live:links": "node --no-warnings scripts/live/links-check.mjs",
     "live:folds": "node --no-warnings scripts/live/folds-check.mjs",
+    "live:newchat": "node --no-warnings scripts/live/new-chat-draft-check.mjs",
     "live:openmode": "node --no-warnings scripts/live/open-mode-check.mjs",
     "live:folderdrop": "node --no-warnings scripts/live/folder-drop-check.mjs",
     "live:whatsnew": "node --no-warnings scripts/live/whatsnew-check.mjs",

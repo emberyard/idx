@@ -28,10 +28,14 @@ describe('IDX-293: Same as last time (actions)', () => {
     const store = createIdxStore('w1', base);
     const actions = createActions(client, store);
     expect(surfaceForProject('p1')).toBe('chat'); // no history
-    await actions.newClaudeTerminal(); // opening a chat in a terminal is "last"
+    await actions.startClaudeTerminal(); // starting a chat in a terminal is "last" (ticket 423: opening one only drafts it)
     expect(usePrefs.getState().lastSurfaceByProject).toEqual({ p1: 'terminal' });
     store.setState({ activeSessionByProject: {} });
+    const made = client.calls.filter((c) => c.method === 'session.create').length;
     await actions.newSession();
+    expect(client.calls.filter((c) => c.method === 'session.create')).toHaveLength(made); // ticket 423: a terminal draft, nothing created
+    expect(store.getState().draft.surface).toBe('terminal');
+    await actions.startClaudeTerminal();
     expect(client.calls.filter((c) => c.method === 'session.create').at(-1)?.params).toMatchObject({ deferStart: true });
     await actions.returnToChat('n1');
     expect(usePrefs.getState().lastSurfaceByProject).toEqual({ p1: 'chat' });
@@ -71,6 +75,8 @@ describe('ticket 115: Claude chats as a terminal', () => {
     const store = createIdxStore('w1', base);
     const actions = createActions(client, store);
     await actions.newSession();
+    expect(client.calls.filter((c) => c.method === 'session.create')).toHaveLength(0); // ticket 423: ⌘T is a draft
+    await actions.startClaudeTerminal();
     expect(client.calls.find((c) => c.method === 'session.create')?.params).toMatchObject({ projectId: 'p1', kind: 'claude', deferStart: true });
     const tab = chatTerminalTab(store.getState(), 'p1', 'n1');
     expect(tab).toMatchObject({ inChat: true, launch: { type: 'claude-handoff', sessionId: 'n1' } });
@@ -81,7 +87,7 @@ describe('ticket 115: Claude chats as a terminal', () => {
     const client = createFakeHost({ 'session.create': (p) => makeSession({ id: `n${client.calls.length}`, projectId: p.projectId, kind: p.kind }) });
     const store = createIdxStore('w1', base);
     const actions = createActions(client, store);
-    await actions.newClaudeTerminal();
+    await actions.startClaudeTerminal();
     expect(client.calls.filter((c) => c.method === 'session.create').at(-1)?.params).toMatchObject({ deferStart: true });
     store.setState({ activeSessionByProject: {} });
     await actions.newSession({ as: 'chat' });
@@ -123,9 +129,9 @@ describe('ticket 115: ⌥⌘T twice', () => {
     const client = createFakeHost({ 'session.create': (p) => makeSession({ id: `n${++n}`, projectId: p.projectId, kind: p.kind }) });
     const store = createIdxStore('w1', base);
     const actions = createActions(client, store);
-    const a = await actions.newClaudeTerminal();
+    const a = await actions.startClaudeTerminal();
     store.setState((s) => ({ messagesLoad: { ...s.messagesLoad, n1: { status: 'ready', error: null } } }));
-    const b = await actions.newClaudeTerminal();
+    const b = await actions.startClaudeTerminal();
     expect([a?.id, b?.id]).toEqual(['n1', 'n2']);
     expect(chatTerminalTab(store.getState(), 'p1', 'n2')).toBeDefined();
     actions.dispose();

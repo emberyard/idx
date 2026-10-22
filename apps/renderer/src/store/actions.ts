@@ -50,7 +50,12 @@ export interface Actions {
   /** `as`: ticket 115: open it in the chat view or as `claude` in the chat column's terminal (default: the project's choice). */
   newSession(opts?: { as?: ChatSurface }): Promise<Session | null>;
   /** ticket 115: ⌥⌘T: a new Claude chat in this project, running the real `claude` CLI in a terminal. */
+  /** ticket 423: opens the blank Claude terminal draft (nothing is created). */
   newClaudeTerminal(): Promise<Session | null>;
+  /** ticket 423: Start on that draft (or an explicit "Start in the Claude terminal" click): creates the session and its terminal. */
+  startClaudeTerminal(): Promise<Session | null>;
+  /** ticket 423: turn a blank terminal draft into the chat composer (still nothing created). */
+  switchDraftToChat(): void;
   /** ticket 275: opens Antigravity (agy) in a terminal chat for the draft's Antigravity account. Nothing is typed for the user. */
   startAntigravity(): Promise<Session | null>;
   /** ticket 275: ⌘K / New Antigravity chat: a draft on the last-used (else the built-in) Antigravity account, ready for Open Antigravity. */
@@ -339,16 +344,16 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    * ticket 166: what a new chat's chips start at: the account last used in this project (else Settings), that agent's model
    * last used here, the mode last used here. Nothing comes from another chat: this is memory per project, not the chat in front.
    */
-  const draftDefaults = (s: ReturnType<typeof get>, projectId: string | null): Pick<Draft, 'profileId' | 'model' | 'mode' | 'chatOptions'> => {
+  const draftDefaults = (s: ReturnType<typeof get>, projectId: string | null): Pick<Draft, 'profileId' | 'model' | 'mode' | 'chatOptions' | 'surface'> => {
     const profileId = profileForProject(s.profiles, projectId) ?? s.draft.profileId;
-    return { profileId, chatOptions: chatOptionsForProject(projectId), model: preferredModel(projectId, s.profiles.find((p) => p.id === profileId)?.provider), mode: modeForProject(projectId, agentOf(s.profiles.find((p) => p.id === profileId)?.provider)) };
+    return { surface: undefined, profileId, chatOptions: chatOptionsForProject(projectId), model: preferredModel(projectId, s.profiles.find((p) => p.id === profileId)?.provider), mode: modeForProject(projectId, agentOf(s.profiles.find((p) => p.id === profileId)?.provider)) };
   };
 
   /** Projects whose blank composer was opened on purpose (New chat): its first send starts a new chat, never continues a quick chat's only one. */
   const openedDrafts = new Set<string>();
 
   const selectSession = (projectId: string, sessionId: string | null) => {
-    if (sessionId) openedDrafts.delete(projectId);
+    if (sessionId) { openedDrafts.delete(projectId); if (get().draft.surface) set((s) => ({ draft: { ...s.draft, surface: undefined } })); } // ticket 423: leaving a blank terminal draft drops it
     // ticket 7: a chat popped out into another window is shown there (focused), never opened here as a second copy.
     const popped = poppedSession(get(), projectId, sessionId);
     if (popped) { void preload().views.focus(popped.id); return; }
@@ -414,7 +419,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   /** A pick on the blank composer applies to the session it creates; the one after starts from the resolved mode again. */
-  const resetDraftMode = (projectId: string) => set((s) => ({ draft: { ...s.draft, mode: modeForProject(projectId, agentOf(s.profiles.find((p) => p.id === s.draft.profileId)?.provider)) } }));
+  const resetDraftMode = (projectId: string) => set((s) => ({ draft: { ...s.draft, surface: undefined, mode: modeForProject(projectId, agentOf(s.profiles.find((p) => p.id === s.draft.profileId)?.provider)) } }));
 
   /**
    * ticket 115: the chat's terminal in the chat column. A tab that already holds it (this window's panel, or one restored after a
@@ -440,8 +445,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
 
   /**
    * ticket 166: A new chat is a draft until the first send. This only opens the blank composer (no host session, no CLI, no row);
-   * `createSession` runs when the first message is sent. A project that opens Claude in a terminal still starts that
-   * terminal at once (the CLI is the chat; nothing to type first).
+   * `createSession` runs when the first message is sent. ticket 423: a project that opens Claude in a terminal is a draft
+   * too: the blank view is the terminal's Start card, and the session, its provider session id and the PTY are created by
+   * `startClaudeTerminal` (Start / Enter), never by opening the view.
    */
   const newSession = async (opts: { as?: ChatSurface } = {}): Promise<Session | null> => {
     const s = get();
@@ -449,18 +455,24 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (!s.activeProjectId) { goHome(); return null; }
     const kind = s.profiles.find((p) => p.id === s.draft.profileId)?.provider ?? 'claude';
     const inTerminal = kind === 'claude' && (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal';
-    if (inTerminal) return createSession({ as: 'terminal' });
     const pid = s.activeProjectId;
+    const surface = inTerminal ? ('terminal' as const) : undefined;
     openedDrafts.add(pid);
-    if (s.activeSessionByProject[pid] == null && s.view === 'chat') { set((st) => ({ composerFocus: st.composerFocus + 1 })); return null; } // already a draft
+    if (s.activeSessionByProject[pid] == null && s.view === 'chat' && s.draft.surface === surface) { set((st) => ({ composerFocus: st.composerFocus + 1 })); return null; } // already this draft
     set((st) => ({
       activeSessionByProject: { ...st.activeSessionByProject, [pid]: null }, view: 'chat', composerFocus: st.composerFocus + 1,
-      draft: { ...st.draft, ...draftDefaults(st, pid) },
+      draft: { ...st.draft, ...draftDefaults(st, pid), surface },
     }));
     return null;
   };
 
-  /** The first send of a draft (or a terminal chat): the session with exactly the chips' values. */
+  /** ticket 423: Start on a Claude terminal draft: the one place a terminal chat's session and process are created. */
+  const startClaudeTerminal = async (): Promise<Session | null> => {
+    if (!get().activeProjectId) { goHome(); return null; }
+    return createSession({ as: 'terminal' });
+  };
+
+  /** The first send of a draft (or Start on a terminal draft): the session with exactly the chips' values. */
   const createSession = async (opts: { as?: ChatSurface } = {}): Promise<Session | null> => {
     const s = get();
     if (!s.activeProjectId || !s.draft.profileId) return null;
@@ -944,6 +956,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     selectSession,
     newSession,
     newClaudeTerminal: () => newSession({ as: 'terminal' }),
+    startClaudeTerminal,
+    switchDraftToChat: () => { set((st) => ({ draft: { ...st.draft, surface: undefined }, composerFocus: st.composerFocus + 1 })); },
     startAntigravity,
     newAntigravityChat: async () => {
       const list = get().profiles.filter((p) => isAntigravity(p));
