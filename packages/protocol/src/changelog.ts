@@ -30,6 +30,9 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Sidebar drag (projects and chats): no row slides any more. The dragged row is lifted a little and one thin line marks the drop place; the order changes the moment you let go. Queued messages and browser tabs keep their slide.',
       'Project tabs: the other tabs glide aside quickly while you drag, nothing moves when you pick a tab up, a drop settles without a snap, and Esc (or letting go outside the strip) glides the tab back. Dragging a tab out of the window still opens it in a new window.',
     ],
+    fixed: [
+      'A new Claude chat that opens in the terminal no longer starts anything until you press Start (or Enter): opening it creates no chat in the list and no Claude process, like a new chat in the chat view. Leave it and nothing is left behind.',
+    ],
   },
   {
     version: '0.1.35', date: '2026-10-22',
