@@ -104,8 +104,7 @@ async function chatPhase() {
   const before = await windowState();
   log('before the crash:', JSON.stringify(before), 'A', A.id.slice(0, 8), 'W', W.id.slice(0, 8), 'Q', Q.id.slice(0, 8));
   check('setup: two projects are open as tabs, a project and a chat are in front', before.projectIds.length === 2 && before.activeProjectId === P2.id && before.activeSessionByProject[P2.id] === Q.id, before);
-  await home(); // W and A are not on screen: eager resume would end W's question
-  await sleep(300);
+  await sleep(300); // W and A are not the chat in front of their project: nothing resumes them at launch
   const startsBefore = clog().filter((e) => e.event === 'start').length;
 
   // ---- 1. crash ----
@@ -113,6 +112,7 @@ async function chatPhase() {
   await boot();
   await sleep(2500);
   const after = await windowState();
+  log('restore detail', JSON.stringify({ before, after }));
   check('1 restore: the same projects reopen as tabs, in the same order, with the same project in front', JSON.stringify(after.projectIds) === JSON.stringify(before.projectIds) && after.activeProjectId === before.activeProjectId, { before, after });
   check('1 restore: the chat in front of each project is remembered', after.activeSessionByProject[P2.id] === Q.id, after.activeSessionByProject);
   const a1 = await sess(A.id); const w1 = await sess(W.id); const q1 = await sess(Q.id);
@@ -145,7 +145,7 @@ async function chatPhase() {
   await sleep(1500);
   check('1 Continue: the restart note was sent exactly once', (await noteTurns(A.id)).length === 1);
   const resumed = (await startsOf(A.id)).slice(startsA0);
-  check('1 Continue: it resumed the SAME session (a --resume start of its own id), no new chat', resumed.length >= 1 && resumed.every((e) => (e.args ?? []).includes('--resume')), resumed);
+  check('1 Continue: it resumed the SAME session (a --resume start of its own id), no new chat', resumed.length >= 1 && resumed.every((e) => (e.args ?? []).some((a) => /^--resume\b/.test(a))), resumed);
   check('1 Continue: the mark is cleared and the row has no buttons', (await sess(A.id)).restartInterrupt === undefined && (await M.eval(`!document.querySelector('[data-notice=restarted] [data-action=continue-restart]')`)), null);
   const again = await host.call('session.continueAfterRestart', { id: A.id });
   await sleep(800);
@@ -157,12 +157,12 @@ async function chatPhase() {
   // ---- 2. quit mid-turn through the real guard ----
   await host.call('session.send', { id: A.id, input: { text: '!long:600000' } });
   await until('A working again', async () => (await sess(A.id))?.status === 'working', 20000);
-  await home(); await sleep(400);
   await run.main.eval(`(() => { const { dialog } = process.mainModule.require('electron'); globalThis.__idxQuitAsked = []; dialog.showMessageBox = async (...a) => { const o = a.find((x) => x && typeof x === 'object' && !x.webContents) ?? {}; globalThis.__idxQuitAsked.push({ message: o.message, detail: o.detail, buttons: o.buttons }); return { response: 0, checkboxChecked: false }; }; })()`);
   const app = run.app;
   await run.main.send('Runtime.evaluate', { expression: '__idxWindows.quit()' }).catch(() => undefined);
   const asked = await until('quit guard asked', () => run.main.eval('JSON.stringify(globalThis.__idxQuitAsked ?? [])').then(JSON.parse).then((x) => (x.length > 0 ? x : null)), 15000).catch(() => null);
   for (let i = 0; i < 60 && app.exitCode === null && app.signalCode === null; i++) await sleep(500);
+  if (!asked) log('quit debug: dialogs', JSON.stringify(await run.main.eval('JSON.stringify(globalThis.__idxNativeDialogs ?? [])').catch(() => 'n/a')).slice(0, 600), 'main.log tail:', (() => { try { return readFileSync(join(DIR, 'data', 'logs', 'main.log'), 'utf8').split('\n').slice(-12).join(' | ').slice(0, 1500); } catch { return 'no main.log'; } })());
   check('2 quit: the guard listed the working chat and says it will be marked Interrupted by restart and can be continued', !!asked && /working or waiting/.test(asked[0].message ?? '') && /Interrupted by restart/.test(asked[0].detail ?? '') && /Continue/.test(asked[0].detail ?? ''), asked);
   check('2 quit: the app quit once confirmed', app.exitCode !== null || app.signalCode !== null, { exit: app.exitCode, signal: app.signalCode });
   host.close(); run.dropAfterCrash(); run = null;
@@ -184,7 +184,6 @@ async function chatPhase() {
   const W2 = await mk(P1.id);
   await host.call('session.send', { id: W2.id, input: { text: '!ask' } });
   await until('W2 waiting', async () => (await sess(W2.id))?.status === 'needs_you', 20000);
-  await home(); await sleep(300);
   await crash();
   await boot();
   await until('auto-continued A', async () => (await noteTurns(A.id)).length >= 3, 40000).catch(() => null);
@@ -245,7 +244,7 @@ async function terminalPhase() {
   await openProject(M, alpha.id);
   await until('chat row A', () => M.eval(`!!document.querySelector('[data-chat-row="${A.id}"] button')`), 15000).catch(async () => { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(600); });
   await openChat(A.id);
-  await until('banner on A', () => M.eval(`!!document.querySelector('[data-testid=restarted-banner]')`), 20000);
+  await until('banner on A', () => M.eval(`!!document.querySelector('[data-testid=restarted-banner]')`), 20000).catch(async (e) => { log('banner debug:', await M.eval(`document.body.innerText.slice(0, 600).replace(/\\s+/g, ' ')`), JSON.stringify(await sess(A.id)).slice(0, 500), 'terminal in chat:', await M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`)); await shot('restart-debug-no-banner'); throw e; });
   await until('A CLI resumed in its tab', () => (tlog(tA).match(/post SessionStart/g) ?? []).length > startsA, 25000);
   await sleep(2500);
   const banner = await q('[data-testid=restarted-banner]');

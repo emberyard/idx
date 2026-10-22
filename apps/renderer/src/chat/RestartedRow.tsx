@@ -12,12 +12,13 @@ const isQuietMessage = (m: Message) => m.parts.length > 0 && m.parts.every((p) =
 /**
  * ticket 422: a turn cut off by a restart: one quiet row ("Interrupted by restart"), the same calm shape as "Stopped by you". Everything the
  * turn did stays above it. While the chat still carries the host's mark and nothing came after the row, one click sends the restart note
- * (Continue). A chat that was waiting on an approval or an answer shows the row without Continue: that request is asked again above.
+ * (Continue). While a request of the chat is still open the row has no Continue: that request is asked again on its own card.
  */
 export function RestartedRow({ sessionId, messageId, detail }: { sessionId: string; messageId: string; detail?: string | undefined }) {
   const sa = useSessionActions();
   const [busy, setBusy] = useState(false);
   const mark = useIdx((s) => s.sessions[sessionId]?.restartInterrupt);
+  const open = useIdx((s) => (s.permissions[sessionId] ?? []).some((p) => p.resolvedAs === undefined));
   const latest = useIdx((s) => {
     if (s.sessions[sessionId]?.status === 'working') return false;
     const ms = s.messages[sessionId] ?? [];
@@ -28,7 +29,8 @@ export function RestartedRow({ sessionId, messageId, detail }: { sessionId: stri
     }
     return false;
   });
-  const canContinue = latest && mark?.was === 'working';
+  // A request still open is answered on its own card; once it is closed (the resume ended it) there is nothing to answer and Continue carries on.
+  const canContinue = latest && !open;
   const run = (go: () => Promise<unknown>) => { setBusy(true); void go().finally(() => setBusy(false)); };
   return (
     <div data-notice="restarted" className="flex min-h-control-xs flex-wrap items-center gap-x-2 text-xs text-muted-foreground">

@@ -25,10 +25,15 @@ describe('ticket 422: "Interrupted by restart"', () => {
     await user.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.dismissRestart', params: { sessionId: 's1' } });
   });
-  it('a chat that was waiting for you has no Continue: the request is asked again, nothing is answered for you', () => {
-    renderWithIdx(<Transcript sessionId="s1" />, { state: base('waiting') });
+  it('while its request is still open the row has no Continue: the request is asked again, nothing is answered for you', () => {
+    const open = { id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'rm -rf x' }, ts: 3 };
+    renderWithIdx(<Transcript sessionId="s1" />, { state: { ...base('waiting'), permissions: { s1: [open] } } });
     expect(screen.getByText('Interrupted by restart')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+  });
+  it('once the resume has closed the request there is nothing to answer: Continue is offered', () => {
+    renderWithIdx(<Transcript sessionId="s1" />, { state: base('waiting') });
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
   });
   it('no buttons once the mark is gone or anything came after the row', () => {
     const later = makeMessage({ id: 'u9', sessionId: 's1', role: 'user', ts: 9, parts: [textPart('next thing')] });

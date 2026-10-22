@@ -109,7 +109,11 @@ export class RestartService {
   async continue(sessionId: string, opts: { auto?: boolean } = {}): Promise<{ sent: boolean; typed?: 'now' | 'later' | 'no' }> {
     const before = this.p.store.getSession(sessionId);
     if (!before) return { sent: false };
-    if (!before.handoff && before.restartInterrupt?.was === 'waiting') throw conflict('This chat is waiting for your answer: answer the request above first');
+    // A chat view whose request is still open (the stopped card) is answered there; once the resume has closed it (a chat that was in front
+    // at launch), nothing is left to answer and Continue sends the note: the model asks for the tool again, which is asked again, never granted.
+    if (!before.handoff && before.restartInterrupt?.was === 'waiting' && this.p.store.pendingPermissions(sessionId).length > 0) {
+      throw conflict('This chat is waiting for your answer: answer the request above first');
+    }
     const mark = this.p.store.takeRestartInterrupt(sessionId);
     if (!mark) return { sent: false };
     const fresh = this.p.store.getSession(sessionId);

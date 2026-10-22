@@ -80,6 +80,19 @@ describe('IDX-422 marking', () => {
     expect(env.sessions.get(s.id).restartInterrupt).toMatchObject({ was: 'waiting' }); // refused, mark kept
   });
 
+  it('a waiting chat whose request the resume already closed has nothing left to answer: Continue sends the note', async () => {
+    make({ permissionPrefix: '!ask', autoReply: true });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    env.lastDriver().requestPermission({ id: 'p2', tool: 'Bash' });
+    env.sessions.snapshotRunState();
+    await env.sessions.stopAll();
+    await env.sessions.resume(s.id); // a chat in front at launch is resumed: its stale request expires as deny
+    expect(env.sessions.messages(s.id).pendingPermissions).toEqual([]);
+    expect(env.sessions.get(s.id).restartInterrupt).toMatchObject({ was: 'waiting' });
+    expect((await env.sessions.continueAfterRestart(s.id)).sent).toBe(true);
+    expect(notes()).toHaveLength(1);
+  });
+
   it('snapshotRunState is idempotent and reports how many chats it marked', async () => {
     make();
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
