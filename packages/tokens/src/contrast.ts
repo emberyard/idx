@@ -109,6 +109,21 @@ export const PAIRS: readonly Pair[] = [
   S('sidebar row hover vs sidebar', ['sidebar', 'grain', 'sidebar-row-hover'], ['sidebar', 'grain'], { min: 1.06 }),
   S('sidebar row selected vs sidebar', ['sidebar', 'grain', 'sidebar-row-active'], ['sidebar', 'grain']),
   S('sidebar row selected vs hover', ['sidebar', 'grain', 'sidebar-row-active'], ['sidebar', 'grain', 'sidebar-row-hover'], { min: 1.04 }),
+  // IDX-424 layers without hue: the one folder colour reads as an icon (3:1) on every row state; the chat guide is a visible hairline;
+  // the selected row and the tab in front are clearly raised; a project name (strong) on the selected row.
+  T('folder icon on sidebar', 'project-icon', ['sidebar', 'grain'], 'ui'),
+  T('folder icon on selected row', 'project-icon', ['sidebar', 'grain', 'sidebar-row-active'], 'ui'),
+  T('folder icon on hovered row', 'project-icon', ['sidebar', 'grain', 'sidebar-row-hover'], 'ui'),
+  T('folder icon on window (tabs)', 'project-icon', ['background'], 'ui'),
+  T('folder icon on the tab in front', 'project-icon', ['background', 'tab-active'], 'ui'),
+  S('chat guide hairline vs sidebar', ['sidebar', 'grain', 'sidebar-guide'], ['sidebar', 'grain'], { min: 1.2 }),
+  S('sidebar row hover vs sidebar (IDX-424: visible)', ['sidebar', 'grain', 'sidebar-row-hover'], ['sidebar', 'grain'], { min: 1.08 }),
+  S('sidebar row selected vs sidebar (IDX-424: raised)', ['sidebar', 'grain', 'sidebar-row-active'], ['sidebar', 'grain'], { min: 1.15 }),
+  S('tab in front vs window', ['background', 'tab-active'], ['background'], { min: 1.08 }),
+  S('tab in front vs hovered tab', ['background', 'tab-active'], ['background', 'hover'], { min: 1.03 }),
+  T('tab in front text', 'foreground-strong', ['background', 'tab-active']),
+  T('project name on selected row', 'foreground-strong', ['sidebar', 'grain', 'sidebar-row-active']),
+  T('project name on sidebar', 'foreground-strong', ['sidebar', 'grain']),
   // Status dots (non-text: 3:1 against the sidebar and the selected row)
   ...(['status-working', 'status-approval', 'status-input', 'status-done', 'status-error'] as const).flatMap((s) => [
     T(`${s} dot on sidebar`, s, ['sidebar', 'grain'], 'ui'),

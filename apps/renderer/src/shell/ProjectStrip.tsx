@@ -190,7 +190,8 @@ export function ProjectStrip() {
               // Tabs ellipsize down to `strip-tab-min`, then the strip scrolls; never a mid-word cut.
               'inline-flex h-control-sm min-w-(--tab-min) max-w-sidebar shrink items-center gap-1.5 rounded-control pl-2.5 text-sm font-medium transition-quick',
               // The tab in front ends where its ⌄ begins (no overlap, so its focus ring stays whole).
-              id === activeId ? 'pr-1.5 text-foreground' : 'pr-2.5 text-muted-foreground hover:bg-hover hover:text-foreground',
+              // ticket 424: the surface (hover, and the raised tab in front) belongs to the whole tab item, × included, so the strip reads as even pills.
+              id === activeId ? 'pr-1.5 text-foreground-strong' : 'pr-2.5 text-muted-foreground hover:text-foreground',
             )}
           >
             <PlaceIcon project={p} className="size-icon-sm shrink-0 text-muted-foreground" />
@@ -217,10 +218,10 @@ export function ProjectStrip() {
             // Polish A: × replaces the leading icon on hover (no width change); middle-click closes too.
             // ticket 82: no min-w-0 here or on the front tab's span: their automatic minimum is the tab's own minimum
             // (strip-tab-min), so a crowded strip scrolls instead of letting tabs overlap each other and the +.
-            <div role="presentation" data-strip-item={id} className="group/tab relative flex shrink items-center">
+            <div role="presentation" data-strip-item={id} className={cn('group/tab relative flex shrink items-center rounded-control transition-quick', id === activeId ? 'bg-tab-active shadow-xs ring-1 ring-border' : 'hover:bg-hover')}>
             {id === activeId ? (
             // The tab in front carries a visible menu (ticket 61): Open in new window, Rename, Reveal… (right-click still works).
-            <span className="inline-flex shrink items-center rounded-control bg-hover">
+            <span className="inline-flex shrink items-center rounded-control">
               {tabEl}
               <IconButton label={`${projectLabel(p)}: project actions`} size="xs" variant="ghost-muted" aria-haspopup="menu" aria-expanded={menuFor === id}
                 className="mr-0.5 shrink-0" onClick={(e) => void openMenu(id, e.currentTarget.parentElement ?? e.currentTarget)}>

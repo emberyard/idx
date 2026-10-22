@@ -144,12 +144,13 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         className={cn(
           'flex min-h-control-sm w-full flex-col justify-center gap-px rounded-md py-1 pr-2 text-left transition-quick',
           nested ? 'pl-8.5' : 'pl-2.5',
-          active ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover',
+          // ticket 424: selected = the raised surface (the same language as the tab in front), quiet but unmistakable.
+          active ? 'bg-sidebar-row-active shadow-xs' : 'hover:bg-sidebar-row-hover',
         )}
       >
         <span className="flex min-w-0 items-center gap-2">
           <StatusGlyph kind={g.kind} label={stopped ? `${g.label}, ${CHAT_STOP.copy.stoppedLabel}` : g.label} hollow={stopped} {...(stopped || limitTip ? { title: [stopped ? CHAT_STOP.copy.stoppedTitle : STATUS_HINTS[g.kind], limitTip].filter(Boolean).join(' · ') } : {})} />
-          <Truncate text={title} full={session.titleFull} className={cn('text-sm', slim ? 'text-sidebar-muted-foreground' : 'text-sidebar-foreground')} />
+          <Truncate text={title} full={session.titleFull} className={cn('text-sm', slim ? 'text-sidebar-muted-foreground' : active ? 'text-foreground-strong' : 'text-sidebar-foreground')} />
           {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
           {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
