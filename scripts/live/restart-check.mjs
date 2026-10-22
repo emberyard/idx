@@ -73,7 +73,6 @@ const install = (script) => {
   writeFileSync(join(BIN, 'claude'), `#!${process.execPath}\n${readFileSync(join(ROOT, 'scripts/live', script), 'utf8').replace(/^#!.*\n/, '')}`);
   chmodSync(join(BIN, 'claude'), 0o755);
 };
-const home = () => M.eval(`[...document.querySelectorAll('button')].find((b) => /^Home/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`);
 const openChat = async (id) => {
   if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
   await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
@@ -160,17 +159,28 @@ async function chatPhase() {
   await run.main.eval(`(() => { const { dialog } = process.mainModule.require('electron'); globalThis.__idxQuitAsked = []; dialog.showMessageBox = async (...a) => { const o = a.find((x) => x && typeof x === 'object' && !x.webContents) ?? {}; globalThis.__idxQuitAsked.push({ message: o.message, detail: o.detail, buttons: o.buttons }); return { response: 0, checkboxChecked: false }; }; })()`);
   const app = run.app;
   await run.main.send('Runtime.evaluate', { expression: '__idxWindows.quit()' }).catch(() => undefined);
-  const asked = await until('quit guard asked', () => run.main.eval('JSON.stringify(globalThis.__idxQuitAsked ?? [])').then(JSON.parse).then((x) => (x.length > 0 ? x : null)), 15000).catch(() => null);
+  let asked = null;
+  // The app quits only once nobody is attached to its inspector ("Waiting for the debugger to disconnect"): read what the guard asked while
+  // the main process still answers, then let go of it.
+  for (let i = 0; i < 100; i++) {
+    const got = await run.main.eval('JSON.stringify(globalThis.__idxQuitAsked ?? [])').then(JSON.parse).catch(() => 'gone');
+    if (got === 'gone') break;
+    if (got.length > 0) asked = got;
+    await sleep(200);
+  }
+  run.main.close();
   for (let i = 0; i < 60 && app.exitCode === null && app.signalCode === null; i++) await sleep(500);
-  if (!asked) log('quit debug: dialogs', JSON.stringify(await run.main.eval('JSON.stringify(globalThis.__idxNativeDialogs ?? [])').catch(() => 'n/a')).slice(0, 600), 'main.log tail:', (() => { try { return readFileSync(join(DIR, 'data', 'logs', 'main.log'), 'utf8').split('\n').slice(-12).join(' | ').slice(0, 1500); } catch { return 'no main.log'; } })());
+  if (!asked || (app.exitCode === null && app.signalCode === null)) log('quit debug: asked', JSON.stringify(asked), 'exit', app.exitCode, app.signalCode, 'app output tail:', run.output().slice(-1200).replace(/\n/g, ' | '));
   check('2 quit: the guard listed the working chat and says it will be marked Interrupted by restart and can be continued', !!asked && /working or waiting/.test(asked[0].message ?? '') && /Interrupted by restart/.test(asked[0].detail ?? '') && /Continue/.test(asked[0].detail ?? ''), asked);
   check('2 quit: the app quit once confirmed', app.exitCode !== null || app.signalCode !== null, { exit: app.exitCode, signal: app.signalCode });
   host.close(); run.dropAfterCrash(); run = null;
   killLeftovers(DIR);
+  const relaunchedAt = Date.now();
   await boot();
   await sleep(2500);
   const a2 = await sess(A.id);
   check('2 relaunch after a quit: the chat is marked again (snapshot written before the host stopped it)', a2.restartInterrupt?.was === 'working' && a2.status === 'idle', a2);
+  check('2 the mark was written AT QUIT (before the host stopped its chats), not guessed at the next launch', a2.restartInterrupt !== undefined && a2.restartInterrupt.at < relaunchedAt, { at: a2.restartInterrupt?.at, relaunchedAt });
   check('2 relaunch after a quit: nothing was sent by itself', (await noteTurns(A.id)).length === 1, (await noteTurns(A.id)).length);
   const c2 = await host.call('session.continueAfterRestart', { id: A.id });
   await until('second note', async () => (await noteTurns(A.id)).length >= 2, 30000);
@@ -221,6 +231,8 @@ async function terminalPhase() {
   await until('terminal A', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 15000);
   await sleep(500);
   await newChat();
+  // ticket 423: a new chat in terminal mode is a Start card until Start is pressed (nothing is created on open).
+  await until('terminal draft Start', () => M.eval(`(() => { const b = document.querySelector('[data-testid=terminal-draft-start]'); if (b) b.click(); return !!b; })()`), 8000).catch(() => undefined);
   await until('terminal B', async () => (await claudeChats()).length === 2 && (await M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`)), 15000);
   const [A, B] = (await claudeChats()).sort((x, y) => x.createdAt - y.createdAt);
   const tid = async (s) => until('terminal id', async () => (await sess(s.id))?.handoff?.terminalId, 15000);
