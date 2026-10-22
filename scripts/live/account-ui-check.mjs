@@ -14,7 +14,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-acctui-'));
 mkdirSync(OUT, { recursive: true });
@@ -52,6 +52,7 @@ try {
   const path = join(DIR, 'projects', 'p');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
+  await openProject(M, project.id);
   const accA = await host.call('account.create', { kind: 'claude-subscription', label: 'Switch A', config: {} });
   const accB = await host.call('account.create', { kind: 'claude-subscription', label: 'Switch B', config: {} });
   await host.call('account.create', { kind: 'gemini-api-key', label: 'Gem Key', config: { apiKey: 'AIza-NOT-REAL-FIXTURE' } });
@@ -72,6 +73,7 @@ try {
   // The window learns of accounts made behind its back at its next load (the wizard refreshes the list itself).
   await M.eval('location.reload()');
   await until('window ready again', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`), 20000);
+  await openProject(M, project.id); // IDX-419: the reload drops the tab opened above
   await sleep(2500);
   await openChat(chat.id);
   const btn = `button[data-picker="profile"]`;

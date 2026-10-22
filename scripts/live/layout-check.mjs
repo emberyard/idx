@@ -24,7 +24,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AUDIT, CATS } from './layout-audit.mjs';
-import { hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-layout-'));
 mkdirSync(OUT, { recursive: true });
@@ -100,6 +100,7 @@ try {
   host = await hostRpc(DIR);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
+  await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 3`));
   // ticket 218: the first-run "Set up permissions" dialog sat over every screen of this run (audits skip dialogs, so the screens behind it were never judged); skip it.
   await sleep(1500);
@@ -124,7 +125,7 @@ try {
     await sleep(900);
     // IDX-273: the transcript renders a moment after the click, longer under load (another run, a build): wait for it, not a fixed 900 ms.
     if (id === 'chat-fuzz') await until('hostile chat transcript', () => M.eval(`/Averyvery/.test(document.querySelector('[role=log]')?.innerText ?? '')`), 10000).catch(() => undefined);
-    if (id === 'chat-fuzz') check('seed: the hostile chat is on screen', await M.eval(`/Averyvery/.test(document.querySelector('[role=log]')?.innerText ?? '')`) || undefined, await M.eval(`({ rows: [...document.querySelectorAll('[data-chat-row]')].map((e) => e.dataset.chatRow), log: (document.querySelector('[role=log]')?.innerText ?? '').slice(0, 300).replace(/\\s+/g, ' '), text: document.body.innerText.slice(0, 200).replace(/\\s+/g, ' ') })`));
+    if (id === 'chat-fuzz') check('seed: the hostile chat is on screen', await M.eval(`/Averyvery/.test(document.querySelector('[role=log]')?.innerText ?? '')`) || undefined, await M.eval(`({ rows: [...document.querySelectorAll('[data-chat-row]')].map((e) => e.dataset.chatRow), log: (document.querySelector('[role=log]')?.innerText ?? '').slice(0, 300).replace(/\\s+/g, ' '), text: document.body.innerText.slice(0, 200).replace(/\\s+/g, ' '), dbg: (() => { const st = window.__idxTest.getState(); const row = document.querySelector('[data-chat-row="chat-fuzz"]'); return { active: st.activeSessionByProject, proj: st.activeProjectId, view: st.view, wp: st.windowProjectIds, buttons: [...(row?.querySelectorAll('button') ?? [])].map((b) => (b.getAttribute('aria-label') || b.innerText).slice(0, 40)) }; })() })`));
   };
   const sweep = async (screen, sizes = SIZES) => {
     for (const s of sizes) { await setSize(first.id, s); record(screen, `${s[0]}x${s[1]}`, await audit(M)); }

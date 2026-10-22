@@ -17,7 +17,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-sendnow-'));
 mkdirSync(OUT, { recursive: true });
@@ -73,6 +73,7 @@ try {
   const path = join(DIR, 'projects', 'p');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
+  await openProject(M, project.id);
   const profiles = await host.call('profile.list', {});
   const geminiAcct = profiles.find((p) => p.provider === 'gemini' && !String(p.kind ?? '').startsWith('antigravity'));
 

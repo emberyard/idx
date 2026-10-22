@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, step, until } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, sleep, step, until, openAllProjects } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-fileopen-'));
 mkdirSync(OUT, { recursive: true });
@@ -103,6 +103,7 @@ try {
   run = await launch(DIR, PORTS, {});
   first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
+  await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-chat-row]').length >= 1 || document.querySelectorAll('[data-project-row]').length >= 1`));
   // The editor is the macOS default app: its open is stubbed and recorded (nothing real launches).
   await M.eval(`localStorage.setItem('idx.prefs', JSON.stringify({ editor: 'default' })); location.reload()`);

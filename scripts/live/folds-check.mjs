@@ -16,7 +16,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-folds-'));
 mkdirSync(OUT, { recursive: true });
@@ -57,6 +57,7 @@ try {
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
   await sleep(2500);
   const proj = await host.call('project.create', { path: project });
+  await openProject(M, proj.id);
   const theme = (t) => M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`);
   const click = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('button, [role=tab]')].find((x) => new RegExp(${JSON.stringify(re)}).test((x.getAttribute('aria-label') || x.innerText || '').trim().split('\\n')[0])); if (b) b.click(); return !!b; })()`);
   const key = (k, code, vk, mods = 0) => M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers: mods }).then(() => M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers: mods }));

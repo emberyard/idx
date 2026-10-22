@@ -24,7 +24,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, ROOT, sleep, until } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, ROOT, sleep, until, openAllProjects } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-transcript-'));
 mkdirSync(OUT, { recursive: true });
@@ -145,6 +145,7 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`);
   const M = await rendererFor(PORTS, first.id);
+  await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 3`));
   const theme = (t) => M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`);
 
@@ -154,7 +155,7 @@ try {
   const side = await M.eval(`(() => {
     const rows = [...document.querySelectorAll('[data-project-row]')].map((li) => ({
       name: li.querySelector('[data-project-open]')?.innerText.split('\\n')[0].trim() ?? '',
-      addInOwnGroup: li.querySelector('[data-new-chat-in]')?.getAttribute('data-new-chat-in') === li.getAttribute('data-project-row'),
+      addInOwnGroup: li.querySelector('[data-new-chat-in]')?.getAttribute('data-new-chat-in') === li.getAttribute('data-project-row') || !!li.querySelector('[data-row-new-chat]'), // IDX-419: a project with chats has the + in its row (data-row-new-chat)
     }));
     const nav = document.querySelector('nav[aria-label=Sidebar]');
     const r = document.createRange(); r.selectNodeContents(nav);
@@ -251,7 +252,8 @@ try {
   await sleep(600);
   const FOLDS_PROBE = `(() => {
     const log = document.querySelector('[role=log]');
-    const heads = [...log.querySelectorAll('button[aria-expanded]')];
+    // IDX-419: the "Command" fold inside a Bash step is closed until asked for (ticket 392) and not remembered: not part of the fold set.
+    const heads = [...log.querySelectorAll('button[aria-expanded]')].filter((b) => (b.innerText || '').trim() !== 'Command');
     return {
       heads: heads.map((b) => ({ name: (b.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 60), open: b.getAttribute('aria-expanded') === 'true', chevronFirst: b.firstElementChild?.hasAttribute('data-fold-chevron') ?? false, label: b.getAttribute('aria-label'), h: Math.round(b.getBoundingClientRect().height) })),
       work: (log.querySelector('[data-work-label]')?.innerText ?? '').replace(/\\s+/g, ' ').trim(),
@@ -275,7 +277,7 @@ try {
   await M.eval(`document.querySelector('[role=log] [data-work-label]').closest('button').click()`);
   await sleep(500);
   const opened = await M.eval(FOLDS_PROBE);
-  check('8 folds: opening the block shows the failed step open and its error text', opened.failedText && opened.heads.some((h) => h.open && /pnpm test/.test(h.name)), opened.heads);
+  check('8 folds: opening the block shows the failed step open and its error text', opened.failedText && opened.heads.some((h) => h.open && /pnpm test|Run the tests/.test(h.name)), opened.heads);
   check('8 folds: every header is one button, chevron first, no Collapse/Expand aria-label, tall enough', opened.heads.every((h) => h.chevronFirst && !/Collapse|Expand/.test(h.label ?? '') && h.h >= 22), opened.heads);
   // open every remaining header (thinking, passing steps, the subagent), then remember the set
   for (let i = 0; i < 6; i++) await M.eval(`(() => { const b = [...document.querySelectorAll('[role=log] button[aria-expanded=false]')].find((b) => !b.disabled && b.firstElementChild?.hasAttribute('data-fold-chevron')); b?.click(); })()`), await sleep(150);

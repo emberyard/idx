@@ -15,7 +15,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, sleep, until, openProject } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-shortcuts-'));
 mkdirSync(OUT, { recursive: true });
@@ -47,6 +47,7 @@ try {
   mkdirSync(path, { recursive: true });
   const proj = await host.call('project.create', { path });
   await host.call('project.open', { id: proj.id });
+  await openProject(c, proj.id);
   const s1 = await host.call('session.create', { projectId: proj.id, kind: 'claude', profileId: 'personal' });
   await host.call('session.rename', { id: s1.id, title: 'Shortcut check' }).catch(() => null);
   await sleep(1500);
