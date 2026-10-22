@@ -84,6 +84,8 @@ try {
   await until('terminal A', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 15000);
   await sleep(500);
   await newChatIn(alpha.id);
+  // IDX-423: the project now remembers Terminal, so New chat opens the Start card; Start creates the session.
+  await until('Start card', () => M.eval(`(() => { const b = document.querySelector('[data-testid=terminal-draft-start]'); if (b) b.click(); return !!b; })()`), 8000);
   await until('terminal B', async () => (await claudeChats()).length === 2 && (await M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`)), 15000);
   const chats = await claudeChats();
   const [A, B] = chats.sort((x, y) => x.createdAt - y.createdAt);

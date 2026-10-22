@@ -11,7 +11,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-working-'));
 const LABEL = process.argv[3] ?? 'audit';
@@ -42,6 +42,7 @@ try {
   const path = join(DIR, 'projects', 'videos');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
+  await openProject(M, project.id); // IDX-415: the sidebar lists open projects only
   const chat = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
   const hostStatus = async () => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === chat.id)?.status;
   if (!(await M.eval(`!!document.querySelector('[data-chat-row="${chat.id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
@@ -118,4 +119,4 @@ try {
 writeFileSync(join(OUT, `${LABEL}.json`), JSON.stringify({ facts, checks: list }, null, 2));
 const passed = list.filter((r) => r.ok).length;
 log(`${passed}/${list.length} passed — results in ${OUT}`);
-process.exit(0);
+process.exit(process.exitCode || (passed === list.length && list.length > 0 ? 0 : 1)); // the exit code used to be 0 even when a check failed
