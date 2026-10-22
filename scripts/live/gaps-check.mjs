@@ -24,7 +24,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-gaps-scratch-')));
 const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
@@ -49,6 +49,7 @@ try {
   const path = join(DIR, 'projects', 'p');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
+  await openProject(M, project.id);
   const chat = (profileId = 'personal') => host.call('session.create', { projectId: project.id, kind: 'claude', profileId, permissionMode: 'ask' });
   const send = (s, text) => host.call('session.send', { id: s.id, input: { text } });
   const status = async (s) => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === s.id)?.status;

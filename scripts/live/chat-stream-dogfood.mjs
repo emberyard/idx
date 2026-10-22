@@ -6,7 +6,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, ROOT, sleep, until } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, ROOT, sleep, until, openAllProjects } from './lib.mjs';
 import { press, pressNamed, seedMessy, typeText } from './dogfood-lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-stream-'));
@@ -40,6 +40,7 @@ try {
   const size = async (w, h) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900); };
   await size(1440, 960);
   const M = await rendererFor(PORTS, first.id);
+  await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
   await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
   await sleep(500);

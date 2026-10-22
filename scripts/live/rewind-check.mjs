@@ -14,7 +14,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, sleep, until, openProject } from './lib.mjs';
 
 const DIR = mkdtempSync(join(tmpdir(), 'idx-rewind-scratch-'));
 const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
@@ -41,6 +41,7 @@ try {
 
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const C = await rendererFor(PORTS, first.id);
+  await openProject(C, alpha.id);
   await until('sidebar', () => C.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
   await C.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
   await until('chat row', () => C.eval(`!!document.querySelector('[data-chat-row="${s.id}"] button')`), 8000);

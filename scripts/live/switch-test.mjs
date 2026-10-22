@@ -18,7 +18,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { STATE, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { STATE, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-switch-'));
 mkdirSync(OUT, { recursive: true });
@@ -63,11 +63,14 @@ try {
   await ready(M);
   check('startup: first window interactive', true, { ms: Date.now() - run.t0 });
   const host = await hostRpc(DIR);
-  const mkProject = async (name) => {
+  // IDX-419: the sidebar lists open projects only (IDX-415), so a project made over RPC is opened as a tab in this window unless `open` is false.
+  const mkProject = async (name, open = true) => {
     const { mkdirSync } = await import('node:fs');
     const path = join(DIR, 'projects', name);
     mkdirSync(path, { recursive: true });
-    return host.call('project.create', { path });
+    const created = await host.call('project.create', { path });
+    if (open) await openProject(M, created.id);
+    return created;
   };
   const p1 = await mkProject('alpha');
   const s1 = await host.call('session.create', { projectId: p1.id, kind: 'claude', profileId: 'personal' });
@@ -75,7 +78,7 @@ try {
   const p2 = await mkProject('beta');
   const s2 = await host.call('session.create', { projectId: p2.id, kind: 'claude', profileId: 'personal' });
   await host.call('session.send', { id: s2.id, input: { text: 'Beta chat two', attachments: [] } });
-  const p3 = await mkProject('gamma'); // never opened in the main window: it gets its own project window below
+  const p3 = await mkProject('gamma', false); // never opened in the main window: it gets its own project window below
   const s3 = await host.call('session.create', { projectId: p3.id, kind: 'claude', profileId: 'personal' });
   await host.call('session.send', { id: s3.id, input: { text: 'Gamma chat four', attachments: [] } });
   const q = await host.call('session.quickStart', { firstPrompt: 'Quick chat three', permissionMode: 'ask' });
@@ -94,7 +97,7 @@ try {
   }
   const openQuick = async () => {
     const row = `document.querySelector('[data-quick-chat="${q.session.projectId}"] button')`;
-    if (!(await M.eval(`!!${row}`))) { await clickButton(M, '^Quick chats'); await sleep(300); }
+    if (!(await M.eval(`!!${row}`))) { await M.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.click()`); /* IDX-419: the label is small capitals now, so innerText reads QUICK CHATS */ await sleep(300); }
     return M.eval(`(() => { const b = ${row}; if (b) b.click(); return !!b; })()`);
   };
   await openQuick();

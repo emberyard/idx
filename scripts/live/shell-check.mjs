@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, rendererFor, results, sleep, until, openProject } from './lib.mjs';
 import { press, pressNamed, typeText } from './dogfood-lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-shell-'));
@@ -65,6 +65,7 @@ try {
   mkdirSync(projPath, { recursive: true });
   writeFileSync(join(projPath, 'marker.txt'), 'marker\n');
   const project = await host.call('project.create', { path: projPath });
+  await openProject(M, project.id);
   const chat = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
 
   const openChat = async (id) => {
