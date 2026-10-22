@@ -142,7 +142,7 @@ data, Keychain or screen). Run `pnpm build` first, then any of them, each as `pn
 | `live:shortcuts` | shortcuts guide and adaptive hints |
 | `live:approvals` | smart approvals: risk judge, timeout default, away auto-allow, log |
 | `live:trust` | Careful / Balanced / Full access and pre-trust |
-| `live:openprojects` | IDX-415 the sidebar lists only open projects (tab order), Open project..., Close with Undo and the working-chat question, live drag animation |
+| `live:openprojects` | IDX-415 the sidebar lists only open projects (tab order), Open project..., Close with Undo and the working-chat question, calm sidebar drag (line), tab glide, cancel and no-flicker drop |
 | `live:termattn` | IDX-416 terminal attention: fake hook CLI + every surface (sidebar, rail, tab, title, Dock, notifications, chip), IDX_LIVE_SHOTS=1 for screenshots |
 | `live:transcript` | transcript shapes (migrated sandboxes, screenshots, /compact, hooks) |
 | `live:dock` | the Dock menu and window titles |
@@ -210,12 +210,19 @@ in menus is its own group at the end (`placeMenu`), plain not danger. A project 
 closeProjectConfirm.tsx`, Keep open is the default); otherwise it closes at once with "Closed <name>" + Undo for `undoToastMs` (8 s; Undo
 restores position and front state). ⌘⇧T (reopen closed tab) is the keyboard undo. `actions.closeProject` asks, `closeProjectNow` closes.
 
-Live reorder (IDX-415, `lib/liveReorder.ts`, constants `LIVE_REORDER`): ONE engine behind every drag-to-reorder list (tab strip, sidebar
-projects and chats, queued messages, browser tabs). `liveReorder.begin({ items, ids, draggedId, axis })` on dragstart; while dragging
-the other rows get a `transform` (token `--idx-motion-base`, curve `--ease-out`, 0 ms under reduced motion), the dragged row shows its
-landing slot (`[data-live-dragged]` in styles.css), a scroll container scrolls at its edge, and the drop reads `liveReorder.result()`
-(`{before}` / `{after}`). Geometry is the pure `planReorder` (tested). A new reorderable list calls `begin`, nothing else. Locked by
-`lib/liveReorder.test.ts` and `pnpm live:openprojects` (mid-drag transforms, pictures with `--shots`).
+Live reorder (IDX-415, IDX-421, `lib/liveReorder.ts`, constants `LIVE_REORDER`): ONE engine behind every drag-to-reorder list.
+`liveReorder.begin({ items, ids, draggedId, axis, look?, glide? })` on dragstart, the drop reads `liveReorder.result()` (`{before}` /
+`{after}`). Two looks. **`line` (every sidebar list, via `reorderDrag.start`)**: calm. No neighbour ever gets a transform or transition;
+the dragged row is lifted (`LIVE_REORDER.liftOpacity` + the composer shadow token) and one fixed `[data-live-line]` bar (2 px, `--idx-ring`)
+marks the landing place; it hides when the pointer is off the rows or the drop would change nothing. **`glide` (default: queued messages,
+browser tabs, project tab strip)**: the others slide with a transform (token `--idx-motion-base`; the strip passes `glide: 'fast'` =
+`--idx-motion-fast`, 120 ms, `--ease-standard`), the dragged item shows a dashed slot. Both: rects measured ONCE at pick-up, nothing is
+written to the page until the pointer has moved `startPx`, writes only when a shift changes, no React state per move; a pointer off the list
+across its axis (`crossSlackPx`) returns everything to rest; a long list scrolls at its edge; after a drop the transforms / lift are held
+until the new order has rendered (at most `commitWaitMs`) so there is no snap-then-reorder frame; a cancelled drag (Esc, drop outside)
+glides back. Reduced motion: 0 ms, no pulse. The OS drag image stays the ghost that follows the pointer, so cross-window drag and tear-off
+(`DragCoordinator`) are untouched. Geometry is the pure `planReorder`. Locked by `lib/liveReorder.test.ts` and `pnpm live:openprojects`
+(checks 4, 4b to 4e: no neighbour motion in the sidebar, one line, no pick-up shift, fast-token glide, cancel, no flicker frame).
 
 ## Attention path of a terminal chat (IDX-416)
 

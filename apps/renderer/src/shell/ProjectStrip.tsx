@@ -182,8 +182,8 @@ export function ProjectStrip() {
               e.dataTransfer.setData(PROJECT_MIME, id);
               e.dataTransfer.effectAllowed = 'move';
               preload().drag.start(id);
-              // ticket 415: the other tabs slide aside while this one is dragged (the browser's drag image is the lifted tab).
-              liveReorder.begin({ items: () => [...(list.current?.querySelectorAll<HTMLElement>('[data-strip-item]') ?? [])], ids: (el) => el.dataset.stripItem ?? '', draggedId: id, axis: 'x' });
+              // ticket 415 / ticket 421: the other tabs glide aside (fast token) while this one is dragged (the browser's drag image is the lifted tab).
+              liveReorder.begin({ items: () => [...(list.current?.querySelectorAll<HTMLElement>('[data-strip-item]') ?? [])], ids: (el) => el.dataset.stripItem ?? '', draggedId: id, axis: 'x', glide: 'fast' });
             }}
             onDragEnd={() => preload().drag.end()}
             className={cn(
