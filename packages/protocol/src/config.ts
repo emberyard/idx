@@ -1190,8 +1190,10 @@ export const FOLDER_DROP = {
 
 /**
  * IDX-415 live reorder (one engine for every drag-to-reorder list: tab strip, sidebar projects and chats, queued messages, browser tabs).
- * While a row is dragged the others slide out of the way (transform, token duration and curve), the dragged row's slot shows where it
- * lands, and a long list scrolls when the pointer is near its edge. Under prefers-reduced-motion the rows jump instead of sliding.
+ * Two looks (IDX-421, Rahul 22 Oct): `glide` (queued messages, browser tabs, the project tab strip) lets the other items slide out of the
+ * way (transform, token duration and curve) while the dragged item's slot shows where it lands; `line` (every sidebar list) is calm:
+ * nothing but the dragged row moves, it is lifted (opacity + shadow), and one thin insertion line shows where it will land. A long list
+ * scrolls when the pointer is near its edge. Under prefers-reduced-motion the glide jumps and nothing animates.
  */
 export const LIVE_REORDER = {
   /** Pointer this close (px) to the scroller's edge scrolls it. */
@@ -1204,6 +1206,16 @@ export const LIVE_REORDER = {
   settleMs: 180,
   settleOpacity: 0.55,
   settleScale: 1.015,
+  /** Glide duration tokens (CSS custom properties from @idx/tokens `motion`): `base` for lists, `fast` (120 ms) for the project tab strip. */
+  glideToken: { base: '--idx-motion-base', fast: '--idx-motion-fast' },
+  /** The pointer may stray this far (px) across the list's axis before the drop no longer lands in it: the rows return to rest and the line hides. */
+  crossSlackPx: 24,
+  /** After a drop the transforms / lift are kept until the new order has rendered, at most this long (ms), so the list never snaps back and forward. */
+  commitWaitMs: 300,
+  /** A cancelled drag keeps its marks this much longer (ms) than the glide back to rest, so the glide is never cut. */
+  returnSlackMs: 20,
+  /** Sidebar lift of the dragged row: opacity (the shadow is the `composer` shadow token). */
+  liftOpacity: 0.7,
 } as const;
 
 /**
