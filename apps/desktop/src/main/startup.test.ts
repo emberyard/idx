@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { QUIT_GUARD } from '@idx/protocol/config-desktop';
 import { IPC } from '../shared/ipc';
 import { createShutdown, startApp, type StartupDeps } from './startup';
 
@@ -105,6 +106,30 @@ describe('createShutdown', () => {
     await Promise.all([s.run(), s.run()]);
     expect(order).toEqual(['hint', 'quitting', 'flush', 'stop', 'close']);
     expect(s.done).toBe(true);
+  });
+
+  it('IDX-422: the run-state snapshot is written after the layout flush and before the host stops; a failing or hanging snapshot never blocks the quit', async () => {
+    const order: string[] = [];
+    const mk = (snapshotRunState: () => Promise<number>) => createShutdown({
+      saveHint: () => { order.push('hint'); },
+      windows: { setQuitting: () => { order.push('quitting'); } },
+      persister: { flush: async () => { order.push('flush'); } },
+      supervisor: { stop: async () => { order.push('stop'); } },
+      host: { close: () => { order.push('close'); }, snapshotRunState },
+      log: (m) => { order.push(`log:${m.slice(0, 22)}`); },
+    });
+    await mk(async () => { order.push('snapshot'); return 2; }).run();
+    expect(order).toEqual(['hint', 'quitting', 'flush', 'snapshot', 'stop', 'close']);
+    order.length = 0;
+    await mk(async () => { throw new Error('host gone'); }).run();
+    expect(order).toEqual(['hint', 'quitting', 'flush', 'log:run-state snapshot fai', 'stop', 'close']);
+    order.length = 0;
+    vi.useFakeTimers();
+    const hung = mk(() => new Promise<number>(() => {})).run();
+    await vi.advanceTimersByTimeAsync(QUIT_GUARD.snapshotTimeoutMs + 10);
+    await hung;
+    vi.useRealTimers();
+    expect(order).toEqual(['hint', 'quitting', 'flush', 'stop', 'close']);
   });
 });
 

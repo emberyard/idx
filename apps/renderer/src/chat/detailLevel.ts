@@ -61,7 +61,7 @@ export function foldIdsOf(items: readonly TimelineItem[]): string[] {
     else if (item.kind === 'notice') {
       const group = item.group && item.group.length > 1 ? item.group : null;
       if (group) { ids.push(item.id); group.forEach((p, i) => { if (noticeDetail(p)) ids.push(`${item.id}:${i}`); }); }
-      else if (item.part.kind !== 'rewind' && item.part.kind !== 'stopped' && noticeDetail(item.part)) ids.push(item.id);
+      else if (item.part.kind !== 'rewind' && item.part.kind !== 'stopped' && item.part.kind !== 'restarted' && noticeDetail(item.part)) ids.push(item.id);
     }
   }
   return ids;

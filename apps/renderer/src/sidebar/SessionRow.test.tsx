@@ -116,3 +116,16 @@ describe('SessionRow (IDX-15)', () => {
     expect(b.querySelector('[data-preview]')).toHaveTextContent('Fam B 4.6');
   });
 });
+
+describe('ticket 422: a chat cut off by a restart', () => {
+  it('shows the quiet outline glyph (one shape for "not running") with a tooltip that says why', () => {
+    row({ restartInterrupt: { at: 1, was: 'working' } });
+    const glyph = screen.getByRole('img', { name: /interrupted by restart/ });
+    expect(glyph).toHaveAttribute('data-glyph', 'stopped');
+    expect(glyph).toHaveAttribute('title', expect.stringContaining('Interrupted by restart'));
+  });
+  it('a chat that was not interrupted keeps its normal glyph', () => {
+    row({});
+    expect(screen.queryByRole('img', { name: /interrupted by restart/ })).toBeNull();
+  });
+});

@@ -517,7 +517,7 @@ async function main(): Promise<void> {
   const hintFile = join(userData, C.WINDOW_HINT_FILE);
   const saveHint = (): void => { const h = windows.hint(); if (h) writeWindowHint(hintFile, h); };
   let windowsReady = false;
-  const shutdown = createShutdown({ windows, persister, supervisor, host, saveHint });
+  const shutdown = createShutdown({ windows, persister, supervisor, host, saveHint, log: (m) => createLogger('shutdown')('warn', m) });
   // IDX-41: "Check for Updates…" answers like a Mac app; a downloaded update asks for a restart (it used to show
   // only inside Settings ▸ About, so a ready update went unnoticed).
   const N = C.UPDATE_NOTICE;

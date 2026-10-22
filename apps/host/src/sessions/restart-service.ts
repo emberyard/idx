@@ -85,7 +85,7 @@ export class RestartService {
       const busy = s.status === 'working' || s.status === 'needs_you';
       const recent = now - s.lastEventAt <= RESTART_RESUME.transcriptWindowMs;
       if (!busy && !(opts.fromTranscript && recent && s.status !== 'error' && s.kind !== 'shell' && !s.handoff)) continue; // a terminal chat's rows are the CLI's own: status only
-      const tail = !busy && opts.fromTranscript ? transcriptTail(this.p.store.listMessages(s.id, { limit: 60 })) : 'complete';
+      const tail = !busy && opts.fromTranscript ? transcriptTail(this.p.store.listMessages(s.id, { limit: RESTART_RESUME.transcriptTailRows })) : 'complete';
       const kind = classifyInterrupted({ session: s, pendingPermissions: s.status === 'needs_you' ? this.p.store.pendingPermissions(s.id).length : 0, tail, now });
       if (kind && this.mark(s, kind)) marked++;
     }

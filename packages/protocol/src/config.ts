@@ -3411,6 +3411,8 @@ export const RESTART_RESUME = {
   note: 'IDX restarted while you were working. Check the transcript and the working tree, then continue what you were doing.',
   /** A chat whose status was idle/done is also marked when its transcript ends in a user message or a tool call with no result, if it was active this recently. */
   transcriptWindowMs: 6 * 60 * 60 * 1000,
+  /** How many of the latest stored rows decide where a transcript stands. */
+  transcriptTailRows: 60,
   /** Terminal chats: after the CLI is back (hook SessionStart, or output quiet for Gemini) wait this long, then type the note. */
   terminalTypeDelayMs: 600,
   /** Hook-less terminal CLIs (Gemini CLI): the note is typed once the tab's output has been quiet this long, at most `terminalReadyCapMs` after the resume. */
@@ -3423,6 +3425,9 @@ export const RESTART_RESUME = {
   setting: {
     label: 'Auto-continue interrupted work after restart',
     description: 'Off: interrupted chats are marked and you press Continue. On: chats that were working when IDX closed carry on by themselves after a restart. Chats waiting for your approval or answer are never continued for you. A chat in Bypass mode only auto-continues when its project is set to On.',
+    perProject: 'Per project',
+    perProjectHelp: 'Override the setting for one project. Follow Settings uses the switch above.',
+    maxProjects: 20,
     projectLabel: 'Auto-continue after restart',
     follow: 'Follow Settings',
     on: 'On',

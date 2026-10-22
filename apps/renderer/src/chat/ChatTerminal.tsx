@@ -1,5 +1,9 @@
 import type { CSSProperties } from 'react';
-import { ATTENTION, RENDERER } from '#config';
+import { ATTENTION, RENDERER, RESTART_RESUME } from '#config';
+import { RotateCcw } from 'lucide-react';
+import { useState } from 'react';
+import { useSessionActions } from '../store/sessionActions';
+import { Button } from '../ui';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_TERMINALS, type IdxState, type TerminalTab } from '../store/store';
 import { TerminalView } from '../terminal';
@@ -16,6 +20,29 @@ export function useChatTerminalTab(projectId: string | null, sessionId: string |
   return useIdx((s) => chatTerminalTab(s, projectId, sessionId));
 }
 
+/**
+ * ticket 422: a terminal chat cut off by a restart: one quiet line above its terminal. Continue resumes the CLI in this tab (when it came back
+ * as a plain shell) and types the restart note once; Antigravity is only resumed (the app never types into it). Dismiss drops the mark.
+ */
+function RestartedBanner({ sessionId, agy }: { sessionId: string; agy: boolean }) {
+  const sa = useSessionActions();
+  const [busy, setBusy] = useState(false);
+  const mark = useIdx((s) => s.sessions[sessionId]?.restartInterrupt);
+  if (!mark) return null;
+  const run = (go: () => Promise<unknown>) => { setBusy(true); void go().finally(() => setBusy(false)); };
+  return (
+    <div data-notice="restarted" data-testid="restarted-banner" className="mb-2 flex min-h-control-xs flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+      <RotateCcw aria-hidden className="size-icon-sm shrink-0" />
+      <span>{RESTART_RESUME.copy.terminalBanner}</span>
+      <span className="hidden sm:inline">· {agy ? RESTART_RESUME.copy.terminalAgy : RESTART_RESUME.copy.rowDetail}</span>
+      <span className="flex items-center gap-1">
+        <Button size="xs" variant="ghost-muted" disabled={busy} data-action="continue-restart" onClick={() => run(() => sa.continueAfterRestart(sessionId))}>{agy ? RESTART_RESUME.copy.terminalAgyLabel : RESTART_RESUME.copy.terminalContinue}</Button>
+        <Button size="xs" variant="ghost-muted" disabled={busy} data-action="dismiss-restart" onClick={() => run(() => sa.dismissRestart(sessionId))}>{RESTART_RESUME.copy.dismiss}</Button>
+      </span>
+    </div>
+  );
+}
+
 /** ticket 115: the real `claude` CLI, full size in the chat column (same PTY, scrollback and restore as any terminal tab). */
 export function ChatTerminal({ projectId, tab }: { projectId: string; tab: TerminalTab }) {
   const cwd = useIdx((s) => s.projects[projectId]?.path ?? '');
@@ -23,11 +50,13 @@ export function ChatTerminal({ projectId, tab }: { projectId: string; tab: Termi
   const actions = useActions();
   const sessionId = tab.launch?.type === 'claude-handoff' ? tab.launch.sessionId : undefined;
   const attention = useChatAttention(sessionId);
+  const agy = useIdx((s) => (sessionId ? s.sessions[sessionId]?.providerSessionId?.startsWith('agy:') === true : false));
   const flash = useAttentionFlash(attention);
   const open = { projectId, cwd, ...RENDERER.terminalInitial, ...(tab.launch ? { launch: tab.launch } : {}), ...(tab.restored ? { restore: true } : {}) };
   return (
     <div data-testid="chat-terminal" data-terminal-id={tab.id} data-attention={attention ?? undefined} data-attn-flash={flash ?? undefined}
       style={{ '--attn-flash-ms': `${ATTENTION.flashMs}ms` } as CSSProperties} className="attn-flash relative flex min-h-0 flex-1 flex-col bg-well p-3">
+      {sessionId ? <RestartedBanner sessionId={sessionId} agy={agy} /> : null}
       {attention ? <WaitingChip terminalId={tab.id} kind={attention} /> : null}
       <TerminalView key={tab.id} terminalId={tab.id} open={open} visible autoResume={autoResume}
         {...(sessionId ? { recovery: { startOver: () => actions.startChatOver(sessionId) } } : {})} />

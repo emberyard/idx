@@ -1,0 +1,46 @@
+import { RESTART_RESUME } from '#config';
+import { RotateCcw } from 'lucide-react';
+import { useState } from 'react';
+import { useIdx } from '../store/context';
+import { useSessionActions } from '../store/sessionActions';
+import { Button } from '../ui';
+import type { Message } from '../host/rpc';
+
+/** Messages that carry state, not conversation: they do not count as "something came after the restart". */
+const isQuietMessage = (m: Message) => m.parts.length > 0 && m.parts.every((p) => ['context', 'task', 'worked', 'usage', 'files_changed'].includes(p.type));
+
+/**
+ * ticket 422: a turn cut off by a restart: one quiet row ("Interrupted by restart"), the same calm shape as "Stopped by you". Everything the
+ * turn did stays above it. While the chat still carries the host's mark and nothing came after the row, one click sends the restart note
+ * (Continue). A chat that was waiting on an approval or an answer shows the row without Continue: that request is asked again above.
+ */
+export function RestartedRow({ sessionId, messageId, detail }: { sessionId: string; messageId: string; detail?: string | undefined }) {
+  const sa = useSessionActions();
+  const [busy, setBusy] = useState(false);
+  const mark = useIdx((s) => s.sessions[sessionId]?.restartInterrupt);
+  const latest = useIdx((s) => {
+    if (s.sessions[sessionId]?.status === 'working') return false;
+    const ms = s.messages[sessionId] ?? [];
+    for (let i = ms.length - 1; i >= 0; i--) {
+      const m = ms[i]!;
+      if (isQuietMessage(m)) continue;
+      return m.id === messageId;
+    }
+    return false;
+  });
+  const canContinue = latest && mark?.was === 'working';
+  const run = (go: () => Promise<unknown>) => { setBusy(true); void go().finally(() => setBusy(false)); };
+  return (
+    <div data-notice="restarted" className="flex min-h-control-xs flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+      <RotateCcw aria-hidden className="size-icon-sm shrink-0" />
+      <span>{RESTART_RESUME.copy.row}</span>
+      <span className="hidden sm:inline">· {detail ?? RESTART_RESUME.copy.rowDetail}</span>
+      {latest && mark ? (
+        <span className="flex items-center gap-1">
+          {canContinue ? <Button size="xs" variant="ghost-muted" disabled={busy} data-action="continue-restart" onClick={() => run(() => sa.continueAfterRestart(sessionId))}>{RESTART_RESUME.copy.continue}</Button> : null}
+          <Button size="xs" variant="ghost-muted" disabled={busy} data-action="dismiss-restart" onClick={() => run(() => sa.dismissRestart(sessionId))}>{RESTART_RESUME.copy.dismiss}</Button>
+        </span>
+      ) : null}
+    </div>
+  );
+}

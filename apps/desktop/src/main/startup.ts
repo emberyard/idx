@@ -1,3 +1,4 @@
+import { QUIT_GUARD } from '@idx/protocol/config-desktop';
 import { IPC } from '../shared/ipc';
 import type { AttentionNotifier } from './attention/notifier';
 import { toHostInfo } from './host/endpoint';
@@ -79,7 +80,8 @@ export interface ShutdownDeps {
   windows: Pick<WindowManager, 'setQuitting'>;
   persister: Pick<WindowPersister, 'flush'>;
   supervisor: Pick<HostSupervisor, 'stop'>;
-  host: Pick<HostApi, 'close'>;
+  host: Pick<HostApi, 'close'> & Partial<Pick<HostApi, 'snapshotRunState'>>;
+  log?: (msg: string) => void;
 }
 
 export function createShutdown(d: ShutdownDeps): { run(): Promise<void>; readonly done: boolean } {
@@ -91,6 +93,8 @@ export function createShutdown(d: ShutdownDeps): { run(): Promise<void>; readonl
         d.saveHint();
         d.windows.setQuitting();
         await d.persister.flush();
+        // IDX-422: the run-state snapshot is written BEFORE the host stops its chats; a slow or failing host never blocks the quit.
+        await withTimeout(Promise.resolve().then(() => d.host.snapshotRunState?.()).catch((err: unknown) => { d.log?.(`run-state snapshot failed: ${String(err)}`); }), QUIT_GUARD.snapshotTimeoutMs);
         await d.supervisor.stop();
         d.host.close();
         done = true;

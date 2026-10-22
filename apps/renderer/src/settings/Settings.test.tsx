@@ -3,7 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { UpdateStatus } from '../host/preload';
 import { createFakeHost } from '../test/fakeHost';
-import { makeProfile } from '../test/fixtures';
+import { makeProfile, makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
 import { SettingsNav } from './SettingsNav';
@@ -110,6 +110,20 @@ describe('Settings', () => {
     await user.click(box);
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ tidyEmptyChats: true });
     await waitFor(() => expect(box).toBeChecked());
+  });
+  it('auto-continue after restart (ticket 422): off by default, per-project Follow / On / Off', async () => {
+    let stored: Record<string, unknown> = { sandboxCleanupDays: 0 };
+    const client = createFakeHost({ 'settings.get': () => stored, 'settings.set': (p: Record<string, unknown>) => { stored = { ...stored, ...p }; return stored; } } as never);
+    const { user } = renderWithIdx(ui, { client, state: { view: 'settings', projects: { p1: makeProject({ id: 'p1', name: 'Alpha' }) } } });
+    const box = await screen.findByRole('checkbox', { name: 'Auto-continue interrupted work after restart' });
+    await waitFor(() => expect(box).toBeEnabled());
+    expect(box).not.toBeChecked();
+    expect(screen.getByText(/never continued for you/)).toBeInTheDocument();
+    await user.click(box);
+    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ autoContinueInterrupted: true });
+    const row = await screen.findByTestId('auto-continue-projects');
+    await user.click(within(row).getByRole('tab', { name: 'On' }));
+    expect(client.calls.filter((c) => c.method === 'settings.set').at(-1)?.params).toEqual({ autoContinueByProject: { p1: true } });
   });
   it('sub-agent progress lines (IDX-342): on by default, says the cost in plain words, can be turned off', async () => {
     let on: boolean | undefined;

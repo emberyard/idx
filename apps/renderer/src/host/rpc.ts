@@ -149,6 +149,9 @@ export interface RpcMap {
   'session.stopShell': { params: { sessionId: string; messageId: string }; result: void };
   /** ticket 77: end a terminal handoff (closes that tab, reads its turns back, restarts the chat's CLI). */
   'session.returnToChat': { params: { sessionId: string }; result: Session };
+  /** ticket 422: Continue on a chat marked "Interrupted by restart": the restart note is sent once (typed into a terminal chat's CLI). */
+  'session.continueAfterRestart': { params: { sessionId: string }; result: { sent: boolean; typed?: 'now' | 'later' | 'no' } };
+  'session.dismissRestart': { params: { sessionId: string }; result: void };
   /** ticket 304: the chat's turns read straight from the CLI's own saved transcript now (read-only); for "Copy session as Markdown". */
   'session.transcript': { params: { sessionId: string }; result: { available: boolean; messages: Message[] } };
   /** ticket 77: a terminal branched the chat; continue the chat's own branch in a new chat. */

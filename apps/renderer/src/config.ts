@@ -34,3 +34,4 @@ export { HOOK_BLOCK } from '@idx/protocol/config';
 export { LIMIT_REACHED, STOPPED_ASK, START_OVER } from '@idx/protocol/config';
 export { SHELL_MODE, DRAFT_EDIT, DRAFT_STASH } from '@idx/protocol/config';
 export { TASKS_CHIP } from '@idx/protocol/config';
+export { RESTART_RESUME } from '@idx/protocol/config';
