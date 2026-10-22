@@ -1,0 +1,153 @@
+#!/usr/bin/env node
+// New-chat draft check (ticket 423): live, hidden, scratch. Run after `pnpm build`:
+//
+//   scripts/live/live-lock.sh newchat pnpm live:newchat [outDir]
+//
+// A hidden scratch IDX Dev with a fake claude (scripts/live/fake-claude-sdk.mjs); never the user's data, Keychain, CLIs or screen.
+// "A new chat is a draft until the user starts it": opening one creates no session row, no provider session id, no process.
+//   1. Chat surface: New chat (sidebar plus, then ⌘T) creates no session (host list), no sidebar row, no fake-CLI start.
+//   2. Abandon it (open another project and come back, or open another chat): still none.
+//   3. Send the first message: exactly ONE session, with its message.
+//   4. Terminal surface (Start in the Claude terminal, then New chat): the blank view is the Start card; no session, no row, no
+//      process; ⌥⌘T (New Claude chat in a terminal) is the same card; abandon: none; Start: exactly one session (handoff chat).
+//   5. Relaunch with a draft open: no session row appears from restoring.
+// Exit 0 only when every check passes. Results (JSON) go to outDir.
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject } from './lib.mjs';
+
+const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-newchat-'));
+mkdirSync(OUT, { recursive: true });
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-newchat-scratch-')));
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9561 + PORT_OFFSET, inspector: 9562 + PORT_OFFSET, renderer: 9563 + PORT_OFFSET };
+const { list, check } = results();
+
+const BIN = join(DIR, 'bin');
+mkdirSync(BIN, { recursive: true });
+mkdirSync(join(DIR, 'home'), { recursive: true });
+const body = readFileSync(join(ROOT, 'scripts/live/fake-claude-sdk.mjs'), 'utf8').replace(/^#!.*\n/, '');
+writeFileSync(join(BIN, 'claude'), `#!${process.execPath}\n${body}`);
+chmodSync(join(BIN, 'claude'), 0o755);
+const CLAUDE_LOG = join(DIR, 'fake-claude.jsonl');
+writeFileSync(CLAUDE_LOG, '');
+const ENV = { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_CLAUDE_LOG: CLAUDE_LOG, FAKE_CLI_MB: '20' };
+const starts = () => readFileSync(CLAUDE_LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.event === 'start' && !(e.args ?? []).includes('--version')).length;
+
+let run; let host; let M;
+const open = async () => {
+  run = await launch(DIR, PORTS, ENV);
+  host = await hostRpc(DIR);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  M = await rendererFor(PORTS, first.id);
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
+  await sleep(3000);
+};
+const quit = async () => { try { host?.close(); } catch { /* gone */ } M?.close(); await run.close().catch(() => {}); await sleep(1500); };
+const sessions = async () => (await host.call('session.list', { includeArchived: true })).filter((s) => s.kind === 'claude');
+const rowCount = () => M.eval(`document.querySelectorAll('[data-chat-row]').length`);
+const has = (sel) => M.eval(`!!document.querySelector(${JSON.stringify(sel)})`);
+const view = async () => ((await has('[data-testid=terminal-draft]')) ? 'terminal-draft' : (await has('[data-testid=chat-terminal]')) ? 'terminal' : (await has('textarea[aria-label=Message]')) ? 'composer' : 'none');
+const plus = (id) => M.eval(`(() => { const b = document.querySelector('[data-new-chat-in="${id}"]'); if (b) b.click(); return !!b; })()`);
+const NAMES = {};
+/** The project's New chat plus; expands its sidebar section first when it is folded. */
+const newChatIn = async (id) => {
+  if (await plus(id)) return true;
+  await clickButton(M, `^Expand ${NAMES[id]}$`);
+  if (await until('plus', () => plus(id), 3000).catch(() => false)) return true;
+  await key('t', 'KeyT', 84, META); // the sidebar plus is not shown for every layout; ⌘T is the same action
+  return true;
+};
+const key = async (k, code, vk, modifiers) => {
+  await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers });
+  await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers });
+};
+const META = 4; const ALT = 1;
+/** Nothing exists anywhere: host sessions, sidebar rows, fake-CLI starts. */
+const nothing = async (label, base) => {
+  await sleep(1200);
+  const s = await sessions();
+  check(`${label}: no session in the host`, s.length === base.sessions, s.length);
+  check(`${label}: no row in the sidebar`, (await rowCount()) === base.rows, await rowCount());
+  check(`${label}: no CLI started`, starts() === base.starts, starts());
+};
+
+try {
+  await open();
+  const mk = async (name) => { const path = join(DIR, 'projects', name); mkdirSync(path, { recursive: true }); const p = await host.call('project.create', { path }); await openProject(M, p.id); return p; };
+  const alpha = await mk('alpha');
+  const beta = await mk('beta');
+  NAMES[alpha.id] = 'alpha'; NAMES[beta.id] = 'beta';
+  await until('alpha in sidebar', async () => (await clickButton(M, '^Expand alpha$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${alpha.id}"]')`), 15000);
+  const base = { sessions: (await sessions()).length, rows: await rowCount(), starts: starts() };
+
+  // 1-2. chat surface
+  check('plus: New chat shows the composer', (await newChatIn(alpha.id)) && (await until('composer', async () => (await view()) === 'composer', 8000).catch(() => false)) === true);
+  await nothing('plus (chat)', base);
+  await key('t', 'KeyT', 84, META);
+  await nothing('⌘T (chat)', base);
+  check('abandon: open another project', (await newChatIn(beta.id)) && (await until('beta composer', async () => (await view()) === 'composer', 8000).catch(() => false)) === true);
+  await nothing('abandoned chat draft', base);
+
+  // 3. first message creates exactly one
+  await newChatIn(alpha.id);
+  await until('composer again', async () => (await view()) === 'composer', 8000);
+  await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
+  await M.send('Input.insertText', { text: 'hello draft' });
+  await sleep(200);
+  await M.eval(`document.querySelector('button[aria-label=Send]').click()`);
+  await until('reply', () => M.eval(`!!document.querySelector('[data-testid=answer-usage]') || /Fake/.test(document.body.innerText)`), 20000);
+  const afterSend = await sessions();
+  check('first message: exactly one session', afterSend.length === base.sessions + 1, afterSend.length);
+  check('first message: exactly one row', (await rowCount()) === base.rows + 1, await rowCount());
+  const b1 = { sessions: afterSend.length, rows: await rowCount(), starts: starts() };
+
+  // 4. terminal surface
+  await newChatIn(alpha.id);
+  await until('Start in the terminal offered', () => clickButton(M, '^Start in the Claude terminal instead$'), 10000);
+  await until('terminal chat', async () => (await view()) === 'terminal', 15000);
+  check('explicit "Start in the Claude terminal" creates one session', (await sessions()).length === b1.sessions + 1, (await sessions()).length);
+  await sleep(500); // the terminal's own CLI start lands a moment after the view
+  // The fake CLI is not a real TUI and a chat it holds may fall back to the chat view; the setting is what the next New chat follows.
+  await M.eval(`window.__idxTest.prefs.getState().update({ chatSurface: 'terminal', chatSurfaceChosen: true })`);
+  const b2 = { sessions: (await sessions()).length, rows: await rowCount(), starts: starts() };
+  check('New chat (plus) in a Terminal project shows the Start card', (await newChatIn(alpha.id)) && (await until('terminal draft', async () => (await view()) === 'terminal-draft', 8000).catch(() => false)) === true);
+  await nothing('plus (terminal)', b2);
+  check('the Start card has no message box', !(await has('textarea[aria-label=Message]')));
+  await key('t', 'KeyT', 84, META);
+  check('⌘T keeps the Start card', (await view()) === 'terminal-draft');
+  await nothing('⌘T (terminal)', b2);
+  await key('t', 'KeyT', 84, META | ALT);
+  check('⌥⌘T shows the Start card', (await view()) === 'terminal-draft');
+  await nothing('⌥⌘T (terminal)', b2);
+  check('abandon: open another project', (await newChatIn(beta.id)) && (await until('beta view', async () => (await view()) !== 'terminal-draft', 8000).catch(() => false)) === true);
+  await nothing('abandoned terminal draft', b2);
+  await newChatIn(alpha.id);
+  await until('terminal draft again', async () => (await view()) === 'terminal-draft', 8000);
+  check('Start: the card is replaced by the terminal', await M.eval(`(() => { const b = document.querySelector('[data-testid=terminal-draft-start]'); if (b) b.click(); return !!b; })()`) && (await until('terminal', async () => (await view()) === 'terminal', 15000).catch(() => false)) === true);
+  check('Start: exactly one session', (await sessions()).length === b2.sessions + 1, (await sessions()).length);
+
+
+  // 5. restore with a draft open creates nothing
+  const clicked = await newChatIn(alpha.id);
+  await until('draft before quit', async () => (await view()) === 'terminal-draft', 8000).catch(async (e) => { log('DEBUG', clicked, await view(), await M.eval(`JSON.stringify(window.__idxTest.getState().draft) + ' ' + window.__idxTest.prefs.getState().chatSurface`)); throw e; });
+  const b3 = { sessions: (await sessions()).length };
+  await quit();
+  await open();
+  await sleep(2500);
+  check('relaunch with a draft open: no session row appears', (await sessions()).length === b3.sessions, (await sessions()).length);
+  await M.shot(join(OUT, 'new-chat-draft-final.png'));
+} catch (err) {
+  check('run completed', false, String(err?.stack ?? err));
+} finally {
+  try { host?.close(); } catch { /* gone */ }
+  if (run) await run.close().catch(() => {});
+  await sleep(1500);
+  const left = killLeftovers(DIR);
+  check('quit: no process left behind', left.length === 0, left.map((r) => r.command.slice(0, 120)));
+  writeFileSync(join(OUT, 'new-chat-draft-results.json'), JSON.stringify({ list }, null, 2));
+  const failed = list.filter((r) => !r.ok);
+  log(failed.length === 0 ? `ALL ${list.length} CHECKS PASSED` : `${failed.length} FAILED of ${list.length}`);
+  process.exit(failed.length === 0 ? 0 : 1);
+}

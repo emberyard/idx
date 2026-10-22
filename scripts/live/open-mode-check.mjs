@@ -91,7 +91,9 @@ try {
   const first = await claudeChats();
   check('one chat exists, shown as a terminal', first.length === 1);
   await sleep(500);
-  check('New chat in the same project is now a terminal (a second chat)', (await newChatIn(alpha.id)) && (await until('second terminal', async () => (await claudeChats()).length === 2 && (await surface()) === 'terminal', 15000).catch(() => false)) === true, await claudeChats().then((c) => c.length));
+  // ticket 423: a New chat that opens as a terminal is a draft (the Start card, no session) until Start.
+  check('New chat in the same project is now a terminal draft (Start card, nothing created)', (await newChatIn(alpha.id)) && (await until('terminal draft', () => has('[data-testid=terminal-draft]'), 8000).catch(() => false)) === true && (await claudeChats()).length === 1);
+  check('Start makes it a terminal (a second chat)', (await clickButton(M, '^Start$')) && (await until('second terminal', async () => (await claudeChats()).length === 2 && (await surface()) === 'terminal', 15000).catch(() => false)) === true, await claudeChats().then((c) => c.length));
   const second = (await claudeChats()).find((s) => s.id !== first[0].id);
   check('the first chat was not touched (still its own chat)', (await claudeChats()).some((s) => s.id === first[0].id));
 
@@ -138,7 +140,7 @@ try {
     check(`after a restart chat ${c.id.slice(0, 6)} (${want}) comes back as a ${want}`, ok, { clicked, now: await surface() });
   }
   const n4 = (await claudeChats()).length;
-  check('after a restart a fresh chat in alpha opens as a terminal', (await newChatIn(alpha.id)) && (await until('terminal after restart', async () => (await claudeChats()).length === n4 + 1 && (await surface()) === 'terminal', 15000).catch(() => false)) === true);
+  check('after a restart a fresh chat in alpha opens as a terminal (Start card, then Start)', (await newChatIn(alpha.id)) && (await until('terminal draft after restart', () => has('[data-testid=terminal-draft]'), 8000).catch(() => false)) === true && (await claudeChats()).length === n4 && (await clickButton(M, '^Start$')) && (await until('terminal after restart', async () => (await claudeChats()).length === n4 + 1 && (await surface()) === 'terminal', 15000).catch(() => false)) === true);
 
   // 5. another project keeps its own memory
   await until('beta in sidebar', async () => (await clickButton(M, '^Expand beta$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${beta.id}"]')`), 10000);

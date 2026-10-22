@@ -108,7 +108,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
         <EmptyState icon={SquareTerminal} title="No terminal yet" description="Opens in the project folder."
           action={<div className="flex items-center gap-2">
             <Button size="sm" onClick={() => void actions.openTerminal()}>New terminal</Button>
-            <Button size="sm" variant="outline" onClick={() => void actions.newClaudeTerminal()}>New Claude terminal</Button>
+            <Button size="sm" variant="outline" onClick={() => void actions.startClaudeTerminal()}>New Claude terminal</Button>
           </div>} />
         {confirmDialog}
       </>
@@ -127,7 +127,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
         <IconButton label="New terminal tab" size="xs" variant="ghost-muted" onClick={() => void actions.openTerminal()}><Plus /></IconButton>
         {/* ticket 115: one click: a Claude chat running the real CLI, in the chat column (⌥⌘T). */}
         <Tooltip label="New Claude chat in a terminal" keys={keysFor('claude.terminal')}>
-          <IconButton label="New Claude chat in a terminal" size="xs" variant="ghost-muted" onClick={() => void actions.newClaudeTerminal()}><Bot /></IconButton>
+          <IconButton label="New Claude chat in a terminal" size="xs" variant="ghost-muted" onClick={() => void actions.startClaudeTerminal()}><Bot /></IconButton>
         </Tooltip>
         <div className="flex-1" />
         {currentTab && !popped[currentTab.id] ? (
