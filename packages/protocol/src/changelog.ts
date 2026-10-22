@@ -34,6 +34,9 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'The chat or project you are on, and the project tab in front, are a raised surface that is easy to spot in both themes; hovering a tab highlights the whole tab, close button included, and New chat is set apart from the tabs.',
       'Small colour fixes: hover in the dark sidebar is visible, status shapes in the light theme are a little stronger, and some grey text is easier to read.',
     ],
+    fixed: [
+      'A new Claude chat that opens in the terminal no longer starts anything until you press Start (or Enter): opening it creates no chat in the list and no Claude process, like a new chat in the chat view. Leave it and nothing is left behind.',
+    ],
   },
   {
     version: '0.1.35', date: '2026-10-22',

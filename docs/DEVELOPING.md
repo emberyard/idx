@@ -133,6 +133,7 @@ data, Keychain or screen). Run `pnpm build` first, then any of them, each as `pn
 | `live:agy` | Antigravity: a fake agy in two accounts gets two homes, no flags, nothing typed or written outside its folder, Check stays local, Resume only on request |
 | `live:menus` | every menu, tooltip and list stays inside the window, next to its trigger |
 | `live:layout` | hostile content and size matrix: no overflow, clipping, overlap |
+| `live:newchat` | ticket 423: a new chat (chat or Claude terminal) creates no session, row or process until the first send / Start; abandon and relaunch leave nothing |
 | `live:draft` | a new chat is a draft until the first send; the chips' model reaches the CLI |
 | `live:lifecycle` | chat CLIs start on send, stop when idle, no orphans, memory budget |
 | `live:terminals` | 120 terminals across 3 windows: hooks, paste, flood, relaunch, SIGKILL relaunch |

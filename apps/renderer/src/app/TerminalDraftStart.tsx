@@ -1,0 +1,43 @@
+import { TERMINAL_DRAFT } from '#config';
+import { TerminalSquare } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ModelPicker, ModePicker, ProfilePicker } from '../composer/Pickers';
+import { useActions, useIdx } from '../store/context';
+import { Button } from '../ui';
+
+/** ticket 423: the draft is a blank Claude terminal view (a Claude account, no session yet) rather than the chat composer. */
+export function useIsTerminalDraft(sessionId: string | null): boolean {
+  return useIdx((s) => sessionId === null && s.activeProjectId !== null && s.draft.surface === 'terminal'
+    && s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'claude');
+}
+
+/**
+ * ticket 423: where the composer would be on a new Claude chat that opens as the real CLI. Opening this view creates nothing
+ * (no session row, no provider session id, no terminal process); Start (or Enter) is the first act that does. Leaving it
+ * for another chat or project drops it silently.
+ */
+export function TerminalDraftStart() {
+  const actions = useActions();
+  const focus = useIdx((s) => s.composerFocus);
+  const [busy, setBusy] = useState(false);
+  const startRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { startRef.current?.focus(); }, [focus]);
+  const start = () => {
+    if (busy) return;
+    setBusy(true);
+    void actions.startClaudeTerminal().finally(() => setBusy(false));
+  };
+  return (
+    <div data-testid="terminal-draft" className="mx-auto flex w-full max-w-chat flex-col items-center gap-2 px-gutter pb-4 text-center">
+      <p className="flex items-center gap-2 text-sm font-medium text-foreground"><TerminalSquare aria-hidden className="size-icon" />{TERMINAL_DRAFT.copy.title}</p>
+      <p className="text-xs text-muted-foreground">{TERMINAL_DRAFT.copy.hint}</p>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <ProfilePicker />
+        <ModelPicker />
+        <ModePicker />
+        <Button ref={startRef} size="sm" data-testid="terminal-draft-start" disabled={busy} onClick={start}>{busy ? TERMINAL_DRAFT.copy.starting : TERMINAL_DRAFT.copy.start}</Button>
+      </div>
+      <Button size="xs" variant="ghost-muted" onClick={() => actions.switchDraftToChat()}>{TERMINAL_DRAFT.copy.useChat}</Button>
+    </div>
+  );
+}

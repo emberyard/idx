@@ -5084,6 +5084,21 @@ export const DISPLAY = {
 } as const;
 
 /**
+ * IDX-423: a new Claude chat that opens as the real CLI is a draft until the user starts it, exactly like a chat-view
+ * draft is until the first send. The blank view holds the account / model / mode chips and a Start button; the host session
+ * (row, provider session id, terminal process) is created only then.
+ */
+export const TERMINAL_DRAFT = {
+  copy: {
+    title: 'Start Claude in the terminal',
+    hint: 'Nothing is created until you start. Press Enter or Start.',
+    start: 'Start',
+    starting: 'Starting…',
+    useChat: 'Write in the chat instead',
+  },
+} as const;
+
+/**
  * IDX-375: a chat the Claude CLI cannot open (its id is "already in use" because the transcript file holds only start-up
  * lines, or "No conversation found"). The terminal says so in one calm line with one way out: a fresh provider session id
  * for the same chat. Earlier history is not carried because the CLI has none.
