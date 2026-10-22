@@ -46,6 +46,7 @@ import { procContext, type ChildKind } from '@idx/protocol/proc';
 import { pickStops, type ChatLifecycleSettings, type LiveChatState } from './chat-lifecycle.js';
 import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from './session-store.js';
 import { ShellRuns, shellContextText } from './shell-runs.js';
+import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import { OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
 
@@ -124,7 +125,14 @@ function withoutOwnTurn<R extends { type: string; content?: unknown }>(records: 
 }
 
 /** IDX-77: the terminal tabs a handoff runs in (wired once the terminal service exists). */
-export interface HandoffTerminals { close(terminalId: string): void; has(terminalId: string): boolean }
+export interface HandoffTerminals {
+  close(terminalId: string): void; has(terminalId: string): boolean;
+  /** IDX-422: Continue after a restart types into the tab (all absent in tests that only hand off). */
+  restoredPending?(terminalId: string): boolean;
+  rerun?(terminalId: string): Promise<void>;
+  write?(terminalId: string, data: string): void;
+  listen?(terminalId: string, cb: () => void): () => void;
+}
 
 const NO_CLAUDE_DEFAULTS: ClaudeDefaults = { permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true };
 
@@ -307,6 +315,8 @@ export class SessionService {
 
   /** IDX-357: the `!` commands of the message box. */
   private readonly shellRuns: ShellRuns;
+  /** IDX-422: the interrupted-by-restart mark: set at quit / launch, Continue, auto-continue. */
+  readonly restart: RestartService;
 
   constructor(private readonly deps: SessionServiceDeps) {
     this.store = new SessionStore(deps.db);
@@ -322,6 +332,23 @@ export class SessionService {
         const profileId = this.get(sessionId).profileId;
         return { env: await deps.profiles.resolveEnv(profileId), unset: (await deps.profiles.resolveLaunch(profileId)).unset };
       },
+    });
+    this.restart = new RestartService({
+      store: this.store,
+      now: () => deps.now(),
+      log: deps.log,
+      settings: () => deps.settings?.get() ?? {},
+      emitSession: (session) => { this.emit(session.id, { type: 'session', session }); },
+      emitMessage: (sessionId, message) => { this.emit(sessionId, { type: 'message', message }); },
+      send: (sessionId, text) => this.send(sessionId, { text }),
+      terminals: () => {
+        const t = this.terminals;
+        if (!t?.write || !t.rerun || !t.listen) return undefined;
+        return { has: (id) => t.has(id), restoredPending: (id) => t.restoredPending?.(id) ?? false, rerun: (id) => t.rerun!(id), write: (id, d) => t.write!(id, d), listen: (id, cb) => t.listen!(id, cb) };
+      },
+      isAntigravity: (s) => this.isAntigravity(s),
+      meteredQuiet: (s) => this.meteredQuiet(s),
+      isGeminiTerminal: (s) => s.kind === 'gemini' && s.handoff !== undefined && !this.isAntigravity(s),
     });
     this.modelCache = new ModelCache(join(deps.paths.root, MODELS.cacheFile), deps.now);
     this.commandCache = new CommandCache(join(deps.paths.root, COMPOSER.commandCacheFile));
@@ -556,6 +583,7 @@ export class SessionService {
       const shellContext = this.takeShellContext(id, driver);
       const sent = await driver.send({ ...toSendInput(input), ...(shellContext ? { context: shellContext.text } : {}) });
       shellContext?.commit();
+      this.restart.clear(id); // IDX-422: a new message ends the interruption mark
       this.deps.metrics?.count(`prompts.${session.kind}`);
       if (first) this.titleFromFirstPrompt(id, input.text, input.images);
       return sent;
@@ -1182,6 +1210,23 @@ export class SessionService {
     return target.fresh && cur.kind === 'claude' ? { ...withMode, ...(cur.model ? { model: cur.model } : {}), ...(cur.chatOptions?.effort ? { effort: cur.chatOptions.effort } : {}) } : withMode;
   }
 
+  /** IDX-422: Continue on a chat marked "Interrupted by restart" (the note is sent once; see RestartService). */
+  continueAfterRestart(id: string): Promise<{ sent: boolean; typed?: 'now' | 'later' | 'no' }> {
+    this.get(id);
+    return this.restart.continue(id);
+  }
+
+  /** IDX-422: drop the mark without sending anything. */
+  dismissRestart(id: string): void {
+    this.get(id);
+    this.restart.dismiss(id);
+  }
+
+  /** IDX-422: the run-state snapshot, taken before a quit / restart-to-update. Returns how many chats were marked. */
+  snapshotRunState(): number {
+    return this.restart.snapshot({ fromTranscript: false });
+  }
+
   /** IDX-77: Return to chat closes the terminal that holds a chat; wired by the host once terminals exist. */
   setHandoffTerminals(t: HandoffTerminals): void {
     this.terminals = t;
@@ -1230,6 +1275,8 @@ export class SessionService {
       if (!s || s.archived) return;
       switch (signal.kind) {
         case 'session':
+          // IDX-422: the CLI in this tab is up: a pending Continue types its note now.
+          this.restart.terminalReady(s.id, terminalId);
           // `/clear` (or a fork) in the terminal starts another conversation: the chat follows it, so a later Resume
           // or Return to chat opens what the terminal shows now, never the stale id (Yantra's resume bug).
           if (s.kind === 'claude' && signal.providerSessionId !== s.providerSessionId && (signal.source === 'clear' || signal.source === 'fork')) {
@@ -1272,6 +1319,7 @@ export class SessionService {
   terminalEnded(terminalId: string): void {
     const s = this.store.findByHandoffTerminal(terminalId);
     if (!s) return;
+    this.restart.terminalEnded(s.id, terminalId);
     void this.returnToChat(s.id, { terminalClosed: true }).catch((err: unknown) => this.deps.log(`return to chat for ${s.id} failed`, err));
   }
 
@@ -1549,6 +1597,8 @@ export class SessionService {
    * running it, so it would pulse "Working…" forever. Settles those to idle (host start). Returns their ids.
    */
   settleOrphans(): string[] {
+    // IDX-422: BEFORE the settling below forgets what was running: the chats a restart / crash / host restart cut off are marked.
+    try { this.restart.snapshot({ fromTranscript: true }); } catch (err) { this.deps.log('run-state snapshot at launch failed', err); }
     const ids = this.store.listSessions({ includeArchived: true })
       .filter((s) => s.status === 'working' && !this.live.has(s.id)).map((s) => s.id).sort();
     for (const id of ids) this.setStatus(id, 'idle');
@@ -1614,6 +1664,8 @@ export class SessionService {
   }
 
   async stopAll(): Promise<void> {
+    // IDX-422: before anything stops (a stop settles statuses), remember which chats were working or waiting.
+    try { this.restart.snapshot({ fromTranscript: false }); } catch (err) { this.deps.log('run-state snapshot failed', err); }
     this.stopLifecycle();
     for (const id of [...this.followTimers.keys()]) this.stopFollow(id);
     await this.shellRuns.stopSession(); // IDX-357
@@ -2628,7 +2680,9 @@ export class SessionService {
       });
     }
     this.deps.attention.sync(session, this.store.pendingPermissions(id).length > 0, detail.attention);
-    return session;
+    // IDX-422: a turn running again (here or in the terminal) ends the interruption mark.
+    if (status === 'working' && before.status !== 'working') this.restart.clear(id);
+    return this.store.getSession(id) ?? session;
   }
 
   private emit(sessionId: string, event: SessionEvent): void {

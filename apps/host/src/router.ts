@@ -221,6 +221,9 @@ export function registerCoreHandlers(
     return ok;
   });
   server.handle('session.returnToChat', (p) => s.sessions.returnToChat(p.id));
+  server.handle('session.continueAfterRestart', (p) => s.sessions.continueAfterRestart(p.id));
+  server.handle('session.dismissRestart', (p) => { s.sessions.dismissRestart(p.id); return ok; });
+  server.handle('runstate.snapshot', () => ({ marked: s.sessions.snapshotRunState() }));
   server.handle('session.transcript', (p) => s.sessions.transcriptMessages(p.id));
   server.handle('session.keepChatBranch', (p) => s.sessions.keepChatBranch(p.id, p.messageId));
   server.handle('session.startOver', (p) => s.sessions.startOver(p.id));

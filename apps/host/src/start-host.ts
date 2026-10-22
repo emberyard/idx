@@ -284,7 +284,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   }, options.subsystemE));
   terminalCount = () => subsystemE.terminals.count;
   // IDX-77: Return to chat closes the terminal tab that holds the chat.
-  sessions.setHandoffTerminals({ close: (id) => subsystemE.terminals.close(id), has: (id) => subsystemE.terminals.has(id) });
+  sessions.setHandoffTerminals({
+    close: (id) => subsystemE.terminals.close(id), has: (id) => subsystemE.terminals.has(id),
+    // IDX-422: Continue after a restart resumes a restored tab and types the note.
+    restoredPending: (id) => subsystemE.terminals.restoredPending(id), rerun: (id) => subsystemE.terminals.rerun(id),
+    write: (id, d) => subsystemE.terminals.write(id, d), listen: (id, cb) => subsystemE.terminals.listen(id, cb),
+  });
   for (const [kind, factory] of Object.entries(subsystemE.drivers) as Array<[keyof DriverRegistry, DriverRegistry[keyof DriverRegistry]]>) {
     if (factory && drivers[kind] === undefined) drivers[kind] = factory; // an explicitly passed driver wins
   }
@@ -323,6 +328,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const eagerResume: Promise<void> = options.eagerResume === 0
     ? reaped.then(() => undefined)
     : reaped.then(() => sessions.resumeRecent(eagerCount, undefined, onScreen)).then(() => undefined, (err: unknown) => { log('eager resume failed', err); });
+
+  // IDX-422: chats of the projects that reopen and were WORKING when IDX closed carry on, only when the setting (or the project) is on.
+  const reopenedProjects = new Set(windows.list().flatMap((w) => w.projectIds));
+  void eagerResume.then(() => sessions.restart.autoContinue(reopenedProjects)).then(
+    (ids) => { if (ids.length > 0) log(`auto-continued ${ids.length} chat(s) interrupted by the restart`); },
+    (err: unknown) => { log('auto-continue after restart failed', err); });
 
   let closed = false;
   return {

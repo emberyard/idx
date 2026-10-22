@@ -343,6 +343,12 @@ export const Session = z.object({
    * chat; Return to chat (or closing that terminal tab) clears it. Survives a relaunch.
    */
   handoff: z.object({ terminalId: z.string().min(1).optional(), since: Timestamp }).optional(),
+  /**
+   * IDX-422: the chat was working or waiting when IDX restarted (update, quit, crash, host restart): "Interrupted by restart" with
+   * a Continue action. `was`: 'working' = a turn was running; 'waiting' = it waited on an approval or an answer (asked again, never
+   * answered for the user). Cleared by Continue, Dismiss, or any new message in the chat.
+   */
+  restartInterrupt: z.object({ at: Timestamp, was: z.enum(['working', 'waiting']) }).optional(),
 });
 export type Session = z.infer<typeof Session>;
 
@@ -503,7 +509,7 @@ export type ShellPart = z.infer<typeof ShellPart>;
  * IDX-62: a quiet system row: a background task finished, the conversation was compacted, a hook spoke or blocked,
  * a usage limit, or an informational line from Claude Code.
  */
-export const NoticeKind = z.enum(['task_done', 'compact', 'hook', 'limit', 'info', 'stopped', 'rewind']);
+export const NoticeKind = z.enum(['task_done', 'compact', 'hook', 'limit', 'info', 'stopped', 'rewind', 'restarted']);
 export type NoticeKind = z.infer<typeof NoticeKind>;
 export const NoticePart = z.object({
   type: z.literal('notice'),
@@ -879,6 +885,10 @@ export const HostSettings = z.object({
   shellMode: z.boolean().optional(),
   /** IDX-357: the first-use explanation was accepted. */
   shellModeExplained: z.boolean().optional(),
+  /** IDX-422: after a restart, chats that were working carry on by themselves. Absent = off. */
+  autoContinueInterrupted: z.boolean().optional(),
+  /** IDX-422: per-project override of the above (true = on, false = off); a project not listed follows the setting. */
+  autoContinueByProject: z.record(z.string().max(64), z.boolean()).optional(),
 });
 export type HostSettings = z.infer<typeof HostSettings>;
 

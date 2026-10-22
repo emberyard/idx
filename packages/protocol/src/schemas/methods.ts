@@ -292,6 +292,16 @@ export const methods = {
   'session.stopShell': { params: z.object({ id: Id, messageId: Id }), result: Ok },
   'session.interrupt': { params: ById.extend({ redirect: z.boolean().optional() }), result: Ok },
   /** IDX-63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = already delivered. */
+  /**
+   * IDX-422: Continue on a chat marked "Interrupted by restart". Clears the mark first (so the note can only be sent once), then
+   * sends RESTART_RESUME.note: as a message in a chat view, typed into the CLI in a terminal chat (`typed: 'later'` = the tab is
+   * restored and resumes first; `typed: 'no'` = Antigravity, which IDX never types into). `sent: false` = nothing was marked.
+   */
+  'session.continueAfterRestart': { params: ById, result: z.object({ sent: z.boolean(), typed: z.enum(['now', 'later', 'no']).optional() }) },
+  /** IDX-422: drop the "Interrupted by restart" mark without sending anything. */
+  'session.dismissRestart': { params: ById, result: Ok },
+  /** IDX-422: write the run-state snapshot now (called before quit / restart-to-update): marks every working or waiting chat. Returns how many. */
+  'runstate.snapshot': { params: Empty, result: z.object({ marked: z.number().int().nonnegative() }) },
   /** IDX-77: end a terminal handoff: close that terminal tab, read back its turns, restart the chat's CLI. */
   'session.returnToChat': { params: ById, result: Session },
   /**

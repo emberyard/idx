@@ -296,5 +296,8 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE sessions ADD COLUMN chat_options TEXT;
   `,
+  // v22 (IDX-422): a chat that was working or waiting when IDX restarted is marked (JSON {at, was: 'working' | 'waiting'}; NULL = not interrupted).
+  `
+  ALTER TABLE sessions ADD COLUMN restart_interrupt TEXT;
+  `,
 ];
-
