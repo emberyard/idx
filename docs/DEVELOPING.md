@@ -127,6 +127,8 @@ Release-time checks that drive a hidden scratch `IDX Dev` (fresh data dir and HO
 data, Keychain or screen). Run `pnpm build` first, then any of them, each as `pnpm live:<name> [outDir]`. The root
 `package.json` lists them; `CLAUDE.md` says which release-time changes need which.
 
+Harness hygiene: a project made over the host RPC (or seeded in the db) is not a tab, so the sidebar does not list it: open it with `openProject(c, id)` / `openAllProjects(c)` from `scripts/live/lib.mjs`. Live runs use fixed debug ports (9481/9482 and a per-harness offset): a scratch `IDX Dev` left running by an earlier run makes the next one fail with `timeout waiting for windows hook`, so check `lsof -nP -iTCP:9481 -sTCP:LISTEN` and kill the leftover by its exact scratch path (never with a broad `pkill` pattern, which can hit your real IDX). Read the `N/N passed` line of a run, not only its exit code.
+
 | Command | What it checks |
 |---|---|
 | `live:switch` | startup, chat switching, pop-out, the ⌘W chain, sandboxes, window placement (grouping, lock, Move to Window, Bring Here) |
