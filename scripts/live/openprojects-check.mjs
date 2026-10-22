@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Open-projects live check (IDX-415): run before a release that touches the sidebar, the project tabs, closing or drag-to-reorder.
+// Open-projects live check (IDX-415, IDX-421): run before a release that touches the sidebar, the project tabs, closing or drag-to-reorder.
 //
 //   scripts/live/live-lock.sh openprojects pnpm live:openprojects [outDir] [--shots]
 //
@@ -9,8 +9,11 @@
 //     back in its place; a project with a working chat asks once first (Keep open is the default) and then closes;
 //   - a chat that needs you in a CLOSED project stays in Needs you and its row reopens the project and focuses the chat; a chat that
 //     works in a closed project is listed under "Running in closed projects";
-//   - drag-reorder is live: while a project row / tab / chat row is dragged the others carry transforms, the dragged one is marked, the
-//     transition is the base motion token (0 under reduced motion), a long list scrolls at its edge, and the drop lands where the gap was;
+//   - drag-reorder is live. SIDEBAR (project rows, chat rows; ticket 421): calm. No neighbour gets a transform or transition, the dragged
+//     row is lifted (opacity), ONE insertion line shows the landing place, nothing jumps at pick-up, a cancelled drag leaves nothing, and
+//     the drop lands where the line was with no frame showing the old order. TAB STRIP: neighbours glide with the fast motion token (0 ms
+//     under reduced motion), no layout shift at pick-up, a cancelled drag glides back, a drop is held until the new order renders (no
+//     snap-then-reorder frame), and the drop lands where the gap was;
 //   - pictures 5120x2880 and 1280 wide, both themes, at rest and MID-DRAG (--shots).
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -74,17 +77,41 @@ const clickBtn = (C, sel, re) => C.eval(`(() => { const e = [...document.querySe
 /** Starts a drag on `fromSel` and moves the pointer along `ys` (x fixed) in page time; returns what the other rows carried at the last sample. Leaves the drag OPEN (no drop). */
 const dragOpen = (C, fromSel, itemsSel, axis, pts) => C.eval(`(async () => {
   const from = document.querySelector(${JSON.stringify(fromSel)}); if (!from) return { error: 'no source' };
+  const rects = () => [...document.querySelectorAll(${JSON.stringify(itemsSel)})].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; });
+  const before = rects();
   window.__dt = new DataTransfer();
   from.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: window.__dt }));
   const r = from.getBoundingClientRect(); const pts = ${JSON.stringify(pts)};
   const fire = (x, y) => (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: window.__dt }));
   const x0 = r.left + r.width / 2, y0 = r.top + r.height / 2;
   fire(x0, y0);
+  await new Promise((res) => setTimeout(res, 50));
+  const pick = rects(); // nothing may have moved or resized at pick-up
+  const pickShift = Math.max(0, ...before.flatMap((b, i) => b.map((v, k) => Math.abs(v - (pick[i]?.[k] ?? 1e9)))));
   for (const [dx, dy] of pts) { fire(x0 + dx, y0 + dy); await new Promise((res) => setTimeout(res, 60)); }
   await new Promise((res) => setTimeout(res, 260)); // the slide
   const items = [...document.querySelectorAll(${JSON.stringify(itemsSel)})];
-  return { n: items.length, moved: items.filter((e) => e.style.transform && e.style.transform !== 'none').length, dragged: items.filter((e) => e.hasAttribute('data-live-dragged')).length, transition: items[0] ? items[0].style.transition : null, last: [x0 + (pts.at(-1)?.[0] ?? 0), y0 + (pts.at(-1)?.[1] ?? 0)] };
+  const lines = [...document.querySelectorAll('[data-live-line]')].filter((e) => e.style.display !== 'none');
+  const lr = lines[0]?.getBoundingClientRect();
+  const lastR = items.at(-1)?.getBoundingClientRect();
+  const dragged = items.find((e) => e.hasAttribute('data-live-dragged'));
+  return { n: items.length, moved: items.filter((e) => e.style.transform && e.style.transform !== 'none').length, transitioned: items.filter((e) => e.style.transition && e.style.transition !== 'none').length, dragged: items.filter((e) => e.hasAttribute('data-live-dragged')).length, transition: items[0] ? items[0].style.transition : null, lines: lines.length, lineBelowLast: lr && lastR ? Math.abs(lr.top + lr.height / 2 - lastR.bottom) : null, lift: dragged ? dragged.style.opacity : null, pickShift, last: [x0 + (pts.at(-1)?.[0] ?? 0), y0 + (pts.at(-1)?.[1] ?? 0)] };
 })()`);
+/** Samples every frame while a drop settles: a frame with NO transform/lift left but the OLD order still showing is the snap-then-reorder flicker. */
+const watchFlicker = (C, itemsSel, idOf, before) => C.eval(`(() => {
+  window.__flick = { frames: 0, bad: 0, done: false };
+  const t0 = performance.now(); const before = ${JSON.stringify(before)};
+  const tick = () => {
+    const items = [...document.querySelectorAll(${JSON.stringify(itemsSel)})];
+    const order = items.map((e) => (${idOf})(e)).join(',');
+    const holding = items.some((e) => (e.style.transform && e.style.transform !== 'none') || e.hasAttribute('data-live-dragged'));
+    window.__flick.frames++;
+    if (!holding && order === before.join(',') && performance.now() - t0 < 900) window.__flick.bad++;
+    if (performance.now() - t0 < 900) requestAnimationFrame(tick); else window.__flick.done = true;
+  };
+  requestAnimationFrame(tick); return true;
+})()`);
+const flicker = async (C) => { await until('flicker sampler', () => C.eval(`window.__flick?.done`), 4000).catch(() => undefined); return C.eval(`window.__flick`); };
 const dragDrop = (C, x, y) => C.eval(`(() => {
   const el = document.elementFromPoint(${x}, ${y}) ?? document.body;
   el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientX: ${x}, clientY: ${y}, dataTransfer: window.__dt }));
@@ -186,7 +213,7 @@ try {
   const rowItems = '[data-sidebar-section=other-projects] ul[aria-label="Open projects"] > li';
   const rect = await C.eval(`(() => { const r = document.querySelector(${JSON.stringify(rowSel(sideBefore[0]))}).getBoundingClientRect(); const l = document.querySelector(${JSON.stringify(rowSel(sideBefore.at(-1)))}).getBoundingClientRect(); return { dy: l.top - r.top + 4 }; })()`);
   const mid = await dragOpen(C, rowSel(sideBefore[0]), rowItems, 'y', [[0, rect.dy / 3], [0, (rect.dy * 2) / 3], [0, rect.dy]]);
-  check('4 mid-drag the other project rows slide (transforms), the dragged one is marked and the base motion token times the slide', mid.n >= 3 && mid.moved >= 2 && mid.dragged === 1 && /transform var\(--idx-motion-base\)|transform 180ms/.test(mid.transition ?? ''), mid);
+  check('4 mid-drag (sidebar projects, ticket 421) NO row slides: no neighbour transform or transition, the dragged row is lifted, exactly one insertion line shows at the landing place, nothing moved at pick-up', mid.n >= 3 && mid.moved === 0 && mid.transitioned === 0 && mid.dragged === 1 && mid.lines === 1 && mid.lift !== '' && mid.lineBelowLast !== null && mid.lineBelowLast < 6 && mid.pickShift < 0.5, mid);
   check('4 mid-drag nothing has been reordered yet in the store (the gap is visual until the drop)', JSON.stringify(await sideIds(C)) === JSON.stringify(sideBefore));
   if (SHOTS) {
     for (const [w, h, dpr] of [[5120, 2880, 1], [1280, 800, 2]]) {
@@ -221,17 +248,27 @@ try {
   const sb2 = await sideIds(C);
   const rr = await C.eval(`(() => { const a = document.querySelector(${JSON.stringify(rowSel(sb2[0]))}).getBoundingClientRect(); const b = document.querySelector(${JSON.stringify(rowSel(sb2.at(-1)))}).getBoundingClientRect(); return b.top - a.top + 4; })()`);
   const m2 = await dragOpen(C, rowSel(sb2[0]), rowItems, 'y', [[0, rr / 2], [0, rr]]);
+  await watchFlicker(C, rowItems, `(li) => li.querySelector('[data-project-row]')?.dataset.projectRow ?? ''`, sb2);
   await dragDrop(C, m2.last[0], m2.last[1]);
   const landed = await until('landed', async () => { const o = await sideIds(C); return o.at(-1) === sb2[0] ? o : null; }, 5000).catch(() => null);
   check('4 dropping the first project below the last lands it last (where the gap was); the tab strip follows', !!landed && JSON.stringify((await stripIds(C)).filter((id) => id !== ids.idx)) === JSON.stringify(landed), { sb2, landed, strip: await stripIds(C) });
-  check('4 after the drop no row keeps a transform or the dragged mark', await C.eval(`![...document.querySelectorAll('[data-live-reorder], [data-live-dragged]')].length && ![...document.querySelectorAll('li')].some((e) => e.style.transform)`));
+  const fl = await flicker(C);
+  check('4 after the drop no row keeps a transform, the lift or the line', await until('settled', () => C.eval(`![...document.querySelectorAll('[data-live-reorder], [data-live-dragged], [data-live-line]')].length && ![...document.querySelectorAll('li')].some((e) => e.style.transform)`), 3000).catch(() => false));
+  check('4 the drop shows no frame with the OLD order and the drag marks already gone (no snap-then-reorder)', fl && fl.frames > 5 && fl.bad === 0, fl);
+  // a cancelled sidebar drag (Esc / dropped outside) leaves nothing behind
+  const sbc = await sideIds(C);
+  const rc = await C.eval(`(() => { const a = document.querySelector(${JSON.stringify(rowSel(sbc[0]))}).getBoundingClientRect(); const b = document.querySelector(${JSON.stringify(rowSel(sbc.at(-1)))}).getBoundingClientRect(); return b.top - a.top + 4; })()`);
+  await dragOpen(C, rowSel(sbc[0]), rowItems, 'y', [[0, rc / 2], [0, rc]]);
+  await C.eval(`window.dispatchEvent(new Event('dragend'))`);
+  await sleep(450);
+  check('4 a cancelled sidebar drag changes nothing: same order, no line, no lift', JSON.stringify(await sideIds(C)) === JSON.stringify(sbc) && await C.eval(`![...document.querySelectorAll('[data-live-reorder], [data-live-dragged], [data-live-line]')].length`));
 
   // 4b. the tab strip (horizontal)
   const tabSel = (id) => `[data-strip-item="${id}"] [role=tab]`;
   const st0 = await stripIds(C);
   const tw = await C.eval(`(() => { const a = document.querySelector(${JSON.stringify(tabSel(st0[0]))}).getBoundingClientRect(); const b = document.querySelector(${JSON.stringify(tabSel(st0.at(-1)))}).getBoundingClientRect(); return b.left - a.left + 6; })()`);
   const tm = await dragOpen(C, tabSel(st0[0]), '[data-strip-item]', 'x', [[tw / 3, 0], [(tw * 2) / 3, 0], [tw, 0]]);
-  check('4b mid-drag the other tabs slide sideways and the dragged tab is marked', tm.n === 4 && tm.moved >= 2 && tm.dragged === 1, tm);
+  check('4b mid-drag the other tabs glide sideways on the FAST motion token, the dragged tab is marked, and no tab moved or resized at pick-up', tm.n === 4 && tm.moved >= 2 && tm.dragged === 1 && /transform var\(--idx-motion-fast\)|transform 120ms/.test(tm.transition ?? '') && tm.pickShift < 0.5, tm);
   if (SHOTS) {
     for (const [w, h, dpr] of [[5120, 2880, 1], [1280, 800, 2]]) {
       await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`);
@@ -257,7 +294,16 @@ try {
     await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
     await C.eval(`document.documentElement.dataset.theme = 'dark'`);
   } else {
-    await dragDrop(C, tm.last[0], tm.last[1]);
+    // Esc / a drop outside the strip first: the tabs glide home and the order is unchanged
+    await C.eval(`window.dispatchEvent(new Event('dragend'))`);
+    const midGlide = await C.eval(`[...document.querySelectorAll('[data-strip-item]')].some((e) => e.hasAttribute('data-live-reorder'))`);
+    await sleep(450);
+    check('4e a cancelled tab drag glides the tabs back (marks stay for the glide), then nothing is left and the order is unchanged', midGlide && JSON.stringify(await stripIds(C)) === JSON.stringify(st0) && await C.eval(`![...document.querySelectorAll('[data-live-reorder], [data-live-dragged]')].length && ![...document.querySelectorAll('[data-strip-item]')].some((e) => e.style.transform)`), { midGlide });
+    const tm2 = await dragOpen(C, tabSel(st0[0]), '[data-strip-item]', 'x', [[tw / 3, 0], [(tw * 2) / 3, 0], [tw, 0]]);
+    await watchFlicker(C, '[data-strip-item]', `(e) => e.dataset.stripItem`, st0);
+    await dragDrop(C, tm2.last[0], tm2.last[1]);
+    const fl2 = await flicker(C);
+    check('4b the tab drop shows no frame with the OLD order and the drag marks already gone (no snap-then-reorder)', fl2 && fl2.frames > 5 && fl2.bad === 0, fl2);
   }
   await sleep(500);
   const st1 = await stripIds(C);
@@ -269,7 +315,7 @@ try {
     const cr = (id) => `[data-chat-row="${id}"] > button`;
     const dy = await C.eval(`(() => { const a = document.querySelector(${JSON.stringify(cr(chatRows[0]))}).getBoundingClientRect(); const b = document.querySelector(${JSON.stringify(cr(chatRows[2]))}).getBoundingClientRect(); return b.top - a.top + 4; })()`);
     const cm = await dragOpen(C, cr(chatRows[0]), '[data-this-project] [data-reorder-list]', 'y', [[0, dy / 2], [0, dy]]);
-    check('4c mid-drag the other chat rows slide too (sidebar chats, manual order)', cm.moved >= 2 && cm.dragged === 1, cm);
+    check('4c mid-drag the chat rows are calm too (no slide, lifted row, one line; sidebar chats, manual order)', cm.moved === 0 && cm.transitioned === 0 && cm.dragged === 1 && cm.lines === 1, cm);
     await dragDrop(C, cm.last[0], cm.last[1]);
     const co = await until('chat order', async () => { const o = await C.eval(`[...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.dataset.chatRow)`); return o.indexOf(chatRows[0]) > 1 ? o : null; }, 5000).catch(() => null);
     check('4c the chat lands where the gap was and the order is kept', !!co, { chatRows, co });
@@ -278,8 +324,14 @@ try {
   await sleep(200);
   const sb3 = await sideIds(C);
   const rm = await dragOpen(C, rowSel(sb3[0]), rowItems, 'y', [[0, 20], [0, 60], [0, 100]]);
-  check('4d under reduced motion rows still move aside but without a slide (0 ms transition)', /transform 0ms/.test(rm.transition ?? ''), rm);
+  check('4d under reduced motion the sidebar drag is the same calm line (nothing animates)', rm.moved === 0 && rm.transitioned === 0, rm);
   await dragDrop(C, rm.last[0], rm.last[1]);
+  await sleep(500);
+  const st4 = await stripIds(C);
+  const tw4 = await C.eval(`(() => { const a = document.querySelector(${JSON.stringify(tabSel(st4[0]))}).getBoundingClientRect(); const b = document.querySelector(${JSON.stringify(tabSel(st4.at(-1)))}).getBoundingClientRect(); return b.left - a.left + 6; })()`);
+  const rt = await dragOpen(C, tabSel(st4[0]), '[data-strip-item]', 'x', [[tw4 / 2, 0], [tw4, 0]]);
+  check('4d under reduced motion the tabs still move aside but without a glide (0 ms transition)', /transform 0ms/.test(rt.transition ?? ''), rt);
+  await dragDrop(C, rt.last[0], rt.last[1]);
   await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
 
   // 5. empty state and the Open project… palette
