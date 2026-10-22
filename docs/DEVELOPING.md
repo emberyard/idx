@@ -142,6 +142,7 @@ data, Keychain or screen). Run `pnpm build` first, then any of them, each as `pn
 | `live:shortcuts` | shortcuts guide and adaptive hints |
 | `live:approvals` | smart approvals: risk judge, timeout default, away auto-allow, log |
 | `live:trust` | Careful / Balanced / Full access and pre-trust |
+| `live:openprojects` | IDX-415 the sidebar lists only open projects (tab order), Open project..., Close with Undo and the working-chat question, live drag animation |
 | `live:termattn` | IDX-416 terminal attention: fake hook CLI + every surface (sidebar, rail, tab, title, Dock, notifications, chip), IDX_LIVE_SHOTS=1 for screenshots |
 | `live:transcript` | transcript shapes (migrated sandboxes, screenshots, /compact, hooks) |
 | `live:dock` | the Dock menu and window titles |
