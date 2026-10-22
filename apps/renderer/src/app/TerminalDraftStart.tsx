@@ -5,14 +5,14 @@ import { ModelPicker, ModePicker, ProfilePicker } from '../composer/Pickers';
 import { useActions, useIdx } from '../store/context';
 import { Button } from '../ui';
 
-/** IDX-423: the draft is a blank Claude terminal view (a Claude account, no session yet) rather than the chat composer. */
+/** ticket 423: the draft is a blank Claude terminal view (a Claude account, no session yet) rather than the chat composer. */
 export function useIsTerminalDraft(sessionId: string | null): boolean {
   return useIdx((s) => sessionId === null && s.activeProjectId !== null && s.draft.surface === 'terminal'
     && s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'claude');
 }
 
 /**
- * IDX-423: where the composer would be on a new Claude chat that opens as the real CLI. Opening this view creates nothing
+ * ticket 423: where the composer would be on a new Claude chat that opens as the real CLI. Opening this view creates nothing
  * (no session row, no provider session id, no terminal process); Start (or Enter) is the first act that does. Leaving it
  * for another chat or project drops it silently.
  */

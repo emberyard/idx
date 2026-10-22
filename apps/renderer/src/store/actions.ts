@@ -50,11 +50,11 @@ export interface Actions {
   /** `as`: ticket 115: open it in the chat view or as `claude` in the chat column's terminal (default: the project's choice). */
   newSession(opts?: { as?: ChatSurface }): Promise<Session | null>;
   /** ticket 115: ⌥⌘T: a new Claude chat in this project, running the real `claude` CLI in a terminal. */
-  /** IDX-423: opens the blank Claude terminal draft (nothing is created). */
+  /** ticket 423: opens the blank Claude terminal draft (nothing is created). */
   newClaudeTerminal(): Promise<Session | null>;
-  /** IDX-423: Start on that draft (or an explicit "Start in the Claude terminal" click): creates the session and its terminal. */
+  /** ticket 423: Start on that draft (or an explicit "Start in the Claude terminal" click): creates the session and its terminal. */
   startClaudeTerminal(): Promise<Session | null>;
-  /** IDX-423: turn a blank terminal draft into the chat composer (still nothing created). */
+  /** ticket 423: turn a blank terminal draft into the chat composer (still nothing created). */
   switchDraftToChat(): void;
   /** ticket 275: opens Antigravity (agy) in a terminal chat for the draft's Antigravity account. Nothing is typed for the user. */
   startAntigravity(): Promise<Session | null>;
@@ -353,7 +353,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const openedDrafts = new Set<string>();
 
   const selectSession = (projectId: string, sessionId: string | null) => {
-    if (sessionId) { openedDrafts.delete(projectId); if (get().draft.surface) set((s) => ({ draft: { ...s.draft, surface: undefined } })); } // IDX-423: leaving a blank terminal draft drops it
+    if (sessionId) { openedDrafts.delete(projectId); if (get().draft.surface) set((s) => ({ draft: { ...s.draft, surface: undefined } })); } // ticket 423: leaving a blank terminal draft drops it
     // ticket 7: a chat popped out into another window is shown there (focused), never opened here as a second copy.
     const popped = poppedSession(get(), projectId, sessionId);
     if (popped) { void preload().views.focus(popped.id); return; }
@@ -445,7 +445,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
 
   /**
    * ticket 166: A new chat is a draft until the first send. This only opens the blank composer (no host session, no CLI, no row);
-   * `createSession` runs when the first message is sent. IDX-423: a project that opens Claude in a terminal is a draft
+   * `createSession` runs when the first message is sent. ticket 423: a project that opens Claude in a terminal is a draft
    * too: the blank view is the terminal's Start card, and the session, its provider session id and the PTY are created by
    * `startClaudeTerminal` (Start / Enter), never by opening the view.
    */
@@ -466,7 +466,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     return null;
   };
 
-  /** IDX-423: Start on a Claude terminal draft: the one place a terminal chat's session and process are created. */
+  /** ticket 423: Start on a Claude terminal draft: the one place a terminal chat's session and process are created. */
   const startClaudeTerminal = async (): Promise<Session | null> => {
     if (!get().activeProjectId) { goHome(); return null; }
     return createSession({ as: 'terminal' });

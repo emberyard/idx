@@ -39,7 +39,7 @@ export interface Draft {
   chatOptions?: ChatOptions | undefined;
   /** ticket 68: a metered account the user just confirmed with no project open yet (Home); sent with the quick chat. */
   consentFor?: string | null;
-  /** IDX-423: 'terminal' = the blank view is the Claude terminal's Start card (no session until Start); anything else is the chat composer. */
+  /** ticket 423: 'terminal' = the blank view is the Claude terminal's Start card (no session until Start); anything else is the chat composer. */
   surface?: 'terminal' | undefined;
 }
 /**
