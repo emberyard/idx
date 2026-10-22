@@ -42,7 +42,7 @@ export function ProjectName({ project, grip = false }: { project: Project; grip?
         <PlaceIcon project={project} className={cn('size-icon', grip && 'group-hover:invisible')} />
         {grip ? <GripVertical aria-hidden data-grip className="invisible absolute size-icon text-sidebar-muted-foreground group-hover:visible" /> : null}
       </span>
-      <Truncate text={projectLabel(project)} className="min-w-0 text-sm font-semibold text-sidebar-foreground" />
+      <Truncate text={projectLabel(project)} className="min-w-0 text-sm font-semibold text-foreground-strong" />
       <SandboxBadge project={project} />
       {project.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status shrink-0 text-sidebar-subtle-foreground"><title>Pinned: stays in the order you set</title></Pin> : null}
       {mode ? <ModeBadge info={mode} /> : null}
@@ -52,6 +52,11 @@ export function ProjectName({ project, grip = false }: { project: Project; grip?
 
 /** ticket 382 the chats under a project (each chat row indents itself so its glyph sits under the project's icon). */
 export const PROJECT_CHATS = 'flex flex-col gap-px pb-1';
+/**
+ * ticket 424: chats nested under a project hang from a hairline guide that drops from the project's chevron column (no hue): the eye sees
+ * "these chats belong to that project" at a glance, the same way a file tree does.
+ */
+export const PROJECT_CHATS_NESTED = `${PROJECT_CHATS} relative before:pointer-events-none before:absolute before:inset-y-0.5 before:left-4 before:w-px before:bg-sidebar-guide`;
 
 /**
  * ticket 66: one project in the sidebar. The row opens the project (its newest chat); the chevron expands it in place to
@@ -107,7 +112,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   return (
     <li className={cn('flex flex-col', expanded && 'mb-1')} data-project-row={project.id} data-expanded={expanded || undefined}>
       <div className={cn('group relative', DROP_LINE)} data-menu-open={menuOpen || undefined} {...target}>
-        <div className={cn('flex min-h-control-sm items-center gap-1.5 rounded-md pl-1 transition-quick', active && !activeSession ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover')}>
+        <div className={cn('flex min-h-control-sm items-center gap-1.5 rounded-md pl-1 transition-quick', active && !activeSession ? 'bg-sidebar-row-active shadow-xs' : 'hover:bg-sidebar-row-hover')}>
           <button type="button" aria-expanded={expanded} aria-label={expanded ? `Collapse ${projectLabel(project)}` : `Expand ${projectLabel(project)}`} title={expanded ? 'Hide its chats' : 'Show its chats (→)'}
             onClick={() => actions.toggleExpanded(project.id)}
             className="flex size-control-xs shrink-0 items-center justify-center rounded-sm text-sidebar-subtle-foreground transition-quick hover:text-sidebar-foreground">
@@ -139,7 +144,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
           onOpenWindow={() => void actions.openProjectWindow(project.id)} entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), ...(reorder ? { move: moveEntries(reorder.visible, project.id, (to) => move(project.id, to)) } : {}), openIn, places: placeTargets(store.getState(), project.id), close: () => actions.closeProject(project.id) })} />
       </div>
       {expanded ? (
-        <div className={PROJECT_CHATS}>
+        <div className={PROJECT_CHATS_NESTED}>
           {shown.map(({ x, group }) => (
             <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} reorder={group}
               onSelect={() => void actions.openChat(project.id, x.id)} />

@@ -26,7 +26,7 @@ function NavItem({ icon, label, keys, current, onClick }: { icon: ReactNode; lab
   return (
     <button type="button" aria-current={current || undefined} onClick={() => { onClick(); hintShortcut(keys, label); }}
       className={cn('group flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-medium text-sidebar-foreground transition-quick',
-        current ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover')}>
+        current ? 'bg-sidebar-row-active shadow-xs' : 'hover:bg-sidebar-row-hover')}>
       {icon}
       <span className="flex-1">{label}</span>
       <span className="hidden text-xs text-sidebar-muted-foreground group-hover:inline group-focus-visible:inline">{formatShortcut(keys)}</span>
@@ -70,7 +70,8 @@ export function Sidebar() {
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
           className="edge-fade-y min-h-0 flex-1 overflow-y-auto px-2 py-2">
           <div>
-            <div className="flex flex-col gap-3">
+            {/* ticket 424: sections are told apart by a hairline and the same rhythm, never by colour. */}
+            <div className="flex flex-col gap-2 [&>*+*]:border-t [&>*+*]:border-sidebar-border [&>*+*]:pt-2">
               {current ? <ThisProject projectId={current} header={!focused} /> : null}
               {focused ? null : <OtherProjects currentId={current} />}
             </div>

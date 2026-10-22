@@ -38,7 +38,7 @@ export function ModeBadge({ info }: { info: ModeBadgeInfo }) {
 export function SectionLabel({ label, count }: { label: string; count?: ReactNode }) {
   return (
     <>
-      <span className="group-label shrink-0 whitespace-nowrap text-sidebar-muted-foreground">{label}</span>
+      <span className="group-label shrink-0 whitespace-nowrap text-sidebar-subtle-foreground">{label}</span>
       {count !== undefined && count !== null ? <span data-section-count className="text-xs tabular-nums text-sidebar-subtle-foreground">{count}</span> : null}
     </>
   );

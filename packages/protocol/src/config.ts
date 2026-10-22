@@ -1154,17 +1154,22 @@ export const UPDATE_UI = {
   dismissNote: 'Dismiss',
 } as const;
 
-/** IDX-182: how many per-project accent colours exist (tokens `project-1`…, `PROJECT_ACCENT_HUES`); a project's slot comes from its id. */
+/**
+ * IDX-182 / IDX-379 / IDX-424: optional per-project colours (tokens `project-1`…, `PROJECT_ACCENT_HUES`). IDX-424: a project has NO
+ * colour of its own unless the person picks one in its menu; every folder icon is otherwise the one calm `project-icon` token.
+ */
 export const PROJECT_ACCENT = {
-  count: 7, hashSeed: 2166136261, hashPrime: 16777619,
+  count: 7,
   /** IDX-379: the slot names, in token order (hues 108, 134, 162, 198, 226, 262, 336; none in the red or amber band, IDX-414); a person picks one in the project menu. */
   names: ['Olive', 'Green', 'Mint', 'Teal', 'Blue', 'Cobalt', 'Pink'],
   copy: {
     label: 'Project colour',
-    automatic: 'Automatic',
-    menuHint: 'Marks this project everywhere. Not a status.',
-    /** The hover text of a place icon: says what the colour is, so it is never read as a status. */
-    iconTitle: (name: string, chosen: boolean) => `Project colour: ${name}${chosen ? '' : ' (automatic)'}. Marks this project; not a status.`,
+    /** IDX-424: the default is no colour (the same calm folder colour as every project), not an automatic hue. */
+    none: 'Default',
+    noneHint: 'Same calm colour as every project',
+    menuHint: 'Optional. Marks this project everywhere. Not a status.',
+    /** The hover text of a coloured place icon: says what the colour is, so it is never read as a status. */
+    iconTitle: (name: string) => `Project colour: ${name}. You chose it; marks this project, not a status.`,
   },
 } as const;
 

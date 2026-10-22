@@ -12,12 +12,12 @@ import { useProjectAccent } from '../lib/projectAccent';
 export function PlaceIcon({ project, className }: { project: Pick<Project, 'kind' | 'quick'> & { id?: string } | undefined; className?: string }) {
   const Icon = isQuickChat(project) ? MessageSquare : isSandbox(project) ? FlaskConical : Folder;
   const accent = useProjectAccent(project?.id);
-  const icon = <Icon aria-hidden data-kind={isQuickChat(project) ? 'quick' : project?.kind} data-project-colour={accent?.slot} className={className}
-    // ticket 182 / ticket 379: each project has one colour (its own pick, else from its id) wherever its icon shows.
+  // ticket 424: one calm folder colour for every project (token `project-icon`); a colour only when the person picked one for this project.
+  const icon = <Icon aria-hidden data-kind={isQuickChat(project) ? 'quick' : project?.kind} data-project-icon={accent ? '' : undefined} data-project-colour={accent?.slot ?? undefined} className={className}
     style={accent ? { color: accent.color } : undefined} />;
-  // The hover text says what the colour is, so it is never read as a status (statuses are the dots). A `contents` span keeps the
+  // A chosen colour says what it is on hover, so it is never read as a status (statuses are shapes). A `contents` span keeps the
   // icon's own layout and the row's text untouched (an svg <title> would add words to every tab's text).
-  return accent ? <span className="contents" title={PROJECT_ACCENT.copy.iconTitle(accent.name, accent.chosen)}>{icon}</span> : icon;
+  return accent?.chosen && accent.name ? <span className="contents" title={PROJECT_ACCENT.copy.iconTitle(accent.name)}>{icon}</span> : icon;
 }
 
 /** ticket 108: the "Sandbox" label a sandbox project carries in lists (a quick chat lives in its own section instead). */

@@ -28,7 +28,8 @@ export const COLOR_ROLES = [
   'error', 'error-foreground', 'error-surface', 'error-contrast', 'success', 'success-foreground', 'success-surface',
   'warning', 'warning-foreground', 'warning-surface', 'warning-border', 'info', 'info-foreground', 'info-surface',
   'sidebar', 'sidebar-foreground', 'sidebar-muted-foreground', 'sidebar-subtle-foreground', 'sidebar-border',
-  'sidebar-row-hover', 'sidebar-row-active', 'sidebar-row-selected',
+  'sidebar-row-hover', 'sidebar-row-active', 'sidebar-row-selected', 'sidebar-guide',
+  'tab-active', 'project-icon',
   'scrollbar-thumb', 'scrollbar-thumb-hover',
   'status-working', 'status-approval', 'status-input', 'status-plan', 'status-done', 'status-error', 'status-idle',
   'well', 'well-foreground', 'well-muted', 'well-border', 'well-raised',
@@ -75,7 +76,12 @@ const onWellLight = {
 } as const;
 
 /**
- * Per-project accents (IDX-182, raised in IDX-379): seven hues that tell projects apart at a glance on a small icon (never a
+ * IDX-424 (Rahul: "I did not ask for different shades of folders"): a project's folder icon is ONE calm shared colour
+ * (`project-icon`, a warm neutral a step quieter than the row text). The seven slots below are only ever painted when the
+ * person picks one in the project menu ("Project colour"); nothing assigns them automatically any more. Chroma is lowered
+ * (light .13; dark keeps .15: lower, the olive slot drifts within 0.1 OKLab of the warning amber) so a chosen colour marks the project without shouting.
+ *
+ * History: per-project accents (IDX-182, raised in IDX-379): seven hues that tell projects apart at a glance on a small icon (never a
  * fill). Hue 270–320 is skipped on purpose (no purple). IDX-379: chroma was .095–.1, which read as grey at 14px, so one hue
  * looked "special" and the rest looked unset; now every slot is clearly a colour (chroma ≥ .095 after gamut mapping, most .12–.16, 3:1 on
  * the window and the sidebar, tested).
@@ -104,18 +110,21 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     warning: oklch(0.72, 0.15, 62), 'warning-foreground': oklch(0.48, 0.12, 55), 'warning-surface': tint('warning', 10),
     'warning-border': tint('warning', 55),
     info: oklch(0.58, 0.14, 240), 'info-foreground': oklch(0.48, 0.14, 245), 'info-surface': tint('info', 8),
-    sidebar: n(0.946, 0.01), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.5, 0.012),
+    sidebar: n(0.946, 0.01), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.48, 0.012),
     'sidebar-border': n(0.87, 0.012), 'sidebar-row-hover': n(0.3, 0.02, 0.06), 'sidebar-row-active': n(1, 0),
     'sidebar-row-selected': n(0.985, 0.004),
+    /* IDX-424 layer cues without hue: the hairline that ties a project's chats to it, the raised tab in front, the one folder colour. */
+    'sidebar-guide': n(0.3, 0.02, 0.13), 'tab-active': n(1, 0), 'project-icon': n(0.5, 0.02),
     'scrollbar-thumb': n(0.82, 0.01), 'scrollbar-thumb-hover': n(0.7, 0.01),
-    'status-working': oklch(0.58, 0.12, 215), 'status-approval': oklch(0.63, 0.16, 58),
-    'status-input': oklch(0.63, 0.16, 58), 'status-plan': oklch(0.56, 0.09, 180),
-    'status-done': oklch(0.6, 0.11, 152), 'status-error': oklch(0.57, 0.19, 18), 'status-idle': n(0.66, 0.01),
+    /* IDX-424: a step deeper than before (3.1-3.4:1 on the sidebar was the floor); now every shape clears ~3.6:1. */
+    'status-working': oklch(0.55, 0.11, 215), 'status-approval': oklch(0.6, 0.15, 58),
+    'status-input': oklch(0.6, 0.15, 58), 'status-plan': oklch(0.56, 0.09, 180),
+    'status-done': oklch(0.56, 0.11, 152), 'status-error': oklch(0.57, 0.19, 18), 'status-idle': n(0.66, 0.01),
     /* Near-white well, a hair lighter than the ivory page (claude.ai: #fcfcfb); its hairline carries the edge. */
     well: n(0.99, 0.004),
     ...onWellLight,
     backdrop: n(0.3, 0.02, 0.16),
-    ...projectAccents(0.55, 0.16),
+    ...projectAccents(0.55, 0.13),
   },
   dark: {
     /* Warm charcoal, stepped: well < sidebar < background < card < popover < message. */
@@ -124,7 +133,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     /* Warm off-white, like the icon's chat bubble; charcoal text; hover dims a step. */
     primary: n(0.92, 0.01), 'primary-foreground': n(0.2, 0.0075),
     'primary-hover': n(0.85, 0.01),
-    secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.78, 0.011), 'subtle-foreground': n(0.73, 0.011),
+    secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.8, 0.011), 'subtle-foreground': n(0.73, 0.011),
     hover: n(0.95, 0.01, 0.07), message: n(0.33, 0.0065),
     border: n(0.95, 0.01, 0.11), input: n(0.95, 0.01, 0.16),
     ring: oklch(0.72, 0.07, FOCUS_HUE), selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
@@ -136,7 +145,9 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     info: oklch(0.68, 0.11, 235), 'info-foreground': oklch(0.8, 0.09, 235), 'info-surface': tint('info', 12),
     sidebar: n(0.19), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.74, 0.011), 'sidebar-subtle-foreground': n(0.68, 0.011),
     'sidebar-border': n(0.95, 0.01, 0.09),
-    'sidebar-row-hover': n(0.232), 'sidebar-row-active': n(0.275), 'sidebar-row-selected': n(0.25),
+    /* IDX-424: hover was 1.06:1 (hard to see); selected a step higher so it reads as "raised", like the tab in front. */
+    'sidebar-row-hover': n(0.24), 'sidebar-row-active': n(0.295), 'sidebar-row-selected': n(0.25),
+    'sidebar-guide': n(0.95, 0.01, 0.12), 'tab-active': n(0.315), 'project-icon': n(0.72, 0.02),
     'scrollbar-thumb': n(1, 0, 0.12), 'scrollbar-thumb-hover': n(1, 0, 0.2),
     'status-working': oklch(0.78, 0.11, 205), 'status-approval': oklch(0.8, 0.14, 68),
     'status-input': oklch(0.8, 0.14, 68), 'status-plan': oklch(0.78, 0.08, 175),

@@ -141,6 +141,21 @@ describe('motion (IDX-61: calm and quick, never bouncy)', () => {
   });
 });
 
+describe('one calm folder colour and quiet layer cues (IDX-424)', () => {
+  const lch = (v: string) => srgbToOklch(parseColor(v));
+  for (const t of ['light', 'dark'] as const) {
+    it(`${t}: the shared folder colour is a warm neutral (no hue that pops), the guide and the tab in front are neutral too`, () => {
+      for (const role of ['project-icon', 'sidebar-guide', 'tab-active'] as const) expect(lch(colors[t][role]).c, `${t} ${role}`).toBeLessThanOrEqual(0.03);
+    });
+    it(`${t}: the folder icon is quieter than a project name but still a clear icon (3:1)`, () => {
+      const side = paint(t, ['sidebar', 'grain']);
+      const icon = contrast(paint(t, ['project-icon']), side);
+      expect(icon).toBeGreaterThanOrEqual(3);
+      expect(icon).toBeLessThan(contrast(paint(t, ['foreground-strong']), side));
+    });
+  }
+});
+
 describe('project accents (IDX-379: clearly colours, not grey)', () => {
   const lch = (v: string) => srgbToOklch(parseColor(v));
   for (const t of ['light', 'dark'] as const) {

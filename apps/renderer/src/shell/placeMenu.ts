@@ -9,7 +9,7 @@ import { useTrustDialog } from '../settings/TrustSettings';
 import type { IdxState } from '../store/store';
 import { windowLabel } from './windowLabel';
 import type { MenuEntry } from '../ui';
-import { effectiveSlot, setProjectAccent } from '../lib/projectAccent';
+import { chosenSlot, setProjectAccent } from '../lib/projectAccent';
 import { usePrefs } from '../theme/prefs';
 import { swatchIcon } from './swatch';
 
@@ -85,18 +85,17 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
   ];
 }
 
-/** ticket 379: "Project colour" with Automatic and the seven colours (a submenu, on every surface that shows the place menu). */
+/** ticket 379 / ticket 424: "Project colour" with Default (no colour, the calm shared folder colour) and the seven optional colours. */
 function colourEntry(p: Project): MenuEntry {
-  const chosen = usePrefs.getState().accentByProject[p.id];
-  const current = effectiveSlot(p.id, chosen, usePrefs.getState().accentAssigned[p.id]);
+  const current = chosenSlot(usePrefs.getState().accentByProject[p.id]);
   const names = PROJECT_ACCENT.names;
   return {
-    kind: 'item', id: 'colour', label: `${PROJECT_ACCENT.copy.label}…`, description: `${names[current - 1]}${chosen === undefined ? ` · ${PROJECT_ACCENT.copy.automatic}` : ''}`,
-    icon: swatchIcon(current), onSelect: () => undefined,
+    kind: 'item', id: 'colour', label: `${PROJECT_ACCENT.copy.label}…`, description: current === null ? PROJECT_ACCENT.copy.none : names[current - 1] ?? PROJECT_ACCENT.copy.none,
+    ...(current === null ? {} : { icon: swatchIcon(current) }), onSelect: () => undefined,
     submenu: [
       { kind: 'label', id: 'colour-hint', label: PROJECT_ACCENT.copy.menuHint },
-      { kind: 'item', id: 'colour-auto', label: PROJECT_ACCENT.copy.automatic, description: 'Picked for you, kept', checked: chosen === undefined, onSelect: () => setProjectAccent(p.id, null) },
-      ...names.map((name, i): MenuEntry => ({ kind: 'item', id: `colour-${i + 1}`, label: name, icon: swatchIcon(i + 1), checked: chosen === i + 1, onSelect: () => setProjectAccent(p.id, i + 1) })),
+      { kind: 'item', id: 'colour-auto', label: PROJECT_ACCENT.copy.none, description: PROJECT_ACCENT.copy.noneHint, checked: current === null, onSelect: () => setProjectAccent(p.id, null) },
+      ...names.map((name, i): MenuEntry => ({ kind: 'item', id: `colour-${i + 1}`, label: name, icon: swatchIcon(i + 1), checked: current === i + 1, onSelect: () => setProjectAccent(p.id, i + 1) })),
     ],
   };
 }
