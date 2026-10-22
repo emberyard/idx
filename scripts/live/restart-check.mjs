@@ -99,7 +99,7 @@ async function chatPhase() {
   await host.call('session.send', { id: W.id, input: { text: '!ask' } });
   await until('A working, W waiting', async () => (await sess(A.id))?.status === 'working' && (await sess(W.id))?.status === 'needs_you', 30000);
   await openChat(Q.id); // P2 in front, Q in front
-  await sleep(600);
+  await until('P2 and Q are in front in the saved layout', async () => { const w = await windowState(); return w.activeProjectId === P2.id && w.activeSessionByProject[P2.id] === Q.id; }, 10000).catch(() => undefined);
   const before = await windowState();
   log('before the crash:', JSON.stringify(before), 'A', A.id.slice(0, 8), 'W', W.id.slice(0, 8), 'Q', Q.id.slice(0, 8));
   check('setup: two projects are open as tabs, a project and a chat are in front', before.projectIds.length === 2 && before.activeProjectId === P2.id && before.activeSessionByProject[P2.id] === Q.id, before);
@@ -156,18 +156,12 @@ async function chatPhase() {
   // ---- 2. quit mid-turn through the real guard ----
   await host.call('session.send', { id: A.id, input: { text: '!long:600000' } });
   await until('A working again', async () => (await sess(A.id))?.status === 'working', 20000);
-  await run.main.eval(`(() => { const { dialog } = process.mainModule.require('electron'); globalThis.__idxQuitAsked = []; dialog.showMessageBox = async (...a) => { const o = a.find((x) => x && typeof x === 'object' && !x.webContents) ?? {}; globalThis.__idxQuitAsked.push({ message: o.message, detail: o.detail, buttons: o.buttons }); return { response: 0, checkboxChecked: false }; }; })()`);
+  await run.main.eval(`(() => { const { dialog } = process.mainModule.require('electron'); const fs = process.mainModule.require('fs'); dialog.showMessageBox = async (...a) => { const o = a.find((x) => x && typeof x === 'object' && !x.webContents) ?? {}; fs.writeFileSync(${JSON.stringify(join(DIR, 'quit-asked.json'))}, JSON.stringify([{ message: o.message, detail: o.detail, buttons: o.buttons }])); return { response: 0, checkboxChecked: false }; }; })()`);
   const app = run.app;
   await run.main.send('Runtime.evaluate', { expression: '__idxWindows.quit()' }).catch(() => undefined);
-  let asked = null;
-  // The app quits only once nobody is attached to its inspector ("Waiting for the debugger to disconnect"): read what the guard asked while
-  // the main process still answers, then let go of it.
-  for (let i = 0; i < 100; i++) {
-    const got = await run.main.eval('JSON.stringify(globalThis.__idxQuitAsked ?? [])').then(JSON.parse).catch(() => 'gone');
-    if (got === 'gone') break;
-    if (got.length > 0) asked = got;
-    await sleep(200);
-  }
+  // The main process closes its inspector within a second of quit(): the guard's question is written to a file by the stub, not read back.
+  for (let i = 0; i < 100; i++) { if (existsSync(join(DIR, 'quit-asked.json'))) break; await sleep(100); }
+  const asked = existsSync(join(DIR, 'quit-asked.json')) ? JSON.parse(readFileSync(join(DIR, 'quit-asked.json'), 'utf8')) : null;
   run.main.close();
   for (let i = 0; i < 60 && app.exitCode === null && app.signalCode === null; i++) await sleep(500);
   if (!asked || (app.exitCode === null && app.signalCode === null)) log('quit debug: asked', JSON.stringify(asked), 'exit', app.exitCode, app.signalCode, 'app output tail:', run.output().slice(-1200).replace(/\n/g, ' | '));
@@ -248,6 +242,8 @@ async function terminalPhase() {
   const startsA = (tlog(tA).match(/post SessionStart/g) ?? []).length;
   await sleep(1200);
   await crash();
+  // the fake CLI replays its control file from the top when it starts: an old UserPromptSubmit would make the resumed chat work again
+  for (const t of [tA, tB]) writeFileSync(join(CTL, `${t}.cmd`), '');
   await boot();
   await sleep(2500);
   const aa = await sess(A.id); const bb = await sess(B.id);
@@ -260,7 +256,7 @@ async function terminalPhase() {
   await until('A CLI resumed in its tab', () => (tlog(tA).match(/post SessionStart/g) ?? []).length > startsA, 25000);
   await sleep(2500);
   const banner = await q('[data-testid=restarted-banner]');
-  check('4 terminal chat: the banner says Interrupted by restart with a Continue action', /Interrupted by restart/.test(banner ?? '') && /Continue/.test(banner ?? ''), banner);
+  check('4 terminal chat: the banner says Interrupted by restart with a Continue action', /Interrupted by restart/.test(banner ?? '') && /continue/i.test(banner ?? ''), banner);
   check('4 terminal chat: nothing is typed into the CLI before Continue', typed(tA).every((s) => !s.includes('IDX restarted')), typed(tA));
   await shot('restart-5-terminal-banner');
   await M.eval(`document.querySelector('[data-testid=restarted-banner] [data-action=continue-restart]').click()`);
