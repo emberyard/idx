@@ -25,7 +25,7 @@ export interface ChangelogEntry {
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     version: '0.1.36', date: '2026-10-22',
-    headlines: ['Dragging in the sidebar is calm again: the rows stay put, the row you hold is lifted and a thin line shows where it will land.', 'Reordering the project tabs is smoother: the others glide aside, nothing jumps when you pick up or drop, and Esc glides the tab back.'],
+    headlines: ['Dragging is calm: sidebar rows stay put while a thin line shows where the one you hold will land, and project tabs glide aside smoothly.', 'Calmer sidebar and tabs: every project folder is one quiet colour again, and sections, projects and chats are easier to tell apart.'],
     new: [
       'After a restart (an update, quitting, a crash) every project reopens as it was, and a chat that was cut off mid-way is marked "Interrupted by restart" with one Continue button. Continue tells it IDX restarted and to check the transcript and the working tree before carrying on; it is sent once. In a terminal chat the note is typed into the CLI after it resumes (Antigravity is only resumed, never typed into).',
       'Settings \u25b8 General \u25b8 "Auto-continue interrupted work after restart" (off), with an On / Off choice per project: chats that were working carry on by themselves. A chat waiting for your approval or answer is never continued for you, and a Bypass or Auto chat only when its project is set to On.',
@@ -33,6 +33,10 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     improved: [
       'Sidebar drag (projects and chats): no row slides any more. The dragged row is lifted a little and one thin line marks the drop place; the order changes the moment you let go. Queued messages and browser tabs keep their slide.',
       'Project tabs: the other tabs glide aside quickly while you drag, nothing moves when you pick a tab up, a drop settles without a snap, and Esc (or letting go outside the strip) glides the tab back. Dragging a tab out of the window still opens it in a new window.',
+      'Project folders no longer get a different colour each. Every folder icon is one calm colour; if you want a project to stand out, pick a colour for it in its menu (Project colour…), and Default puts it back. Colours you picked before are kept.',
+      'The sidebar has clearer layers without extra colour: section headers are small capitals, project names are bold, chats hang from a thin line under their project, and sections are divided by a hairline.',
+      'The chat or project you are on, and the project tab in front, are a raised surface that is easy to spot in both themes; hovering a tab highlights the whole tab, close button included, and New chat is set apart from the tabs.',
+      'Small colour fixes: hover in the dark sidebar is visible, status shapes in the light theme are a little stronger, and some grey text is easier to read.',
     ],
     fixed: [
       'A new Claude chat that opens in the terminal no longer starts anything until you press Start (or Enter): opening it creates no chat in the list and no Claude process, like a new chat in the chat view. Leave it and nothing is left behind.',

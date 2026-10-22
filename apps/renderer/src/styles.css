@@ -154,12 +154,13 @@
   font-weight: 600;
   color: var(--idx-foreground-strong);
 }
-/* ticket 211: a group label in the sidebar (Projects, Active, Pinned): small caps-weight meta, never the same weight as a row. */
+/* ticket 211 / ticket 424: a group label in the sidebar (layer 1 of section > project > chat): small, uppercase, widely tracked and in the
+   subtle colour, so a section header can never be mistaken for a project (semibold, strong) or a chat (normal weight) row. */
 @utility group-label {
   font-size: var(--idx-text-xs);
   line-height: var(--idx-leading-xs);
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 @utility app-drag { -webkit-app-region: drag; }

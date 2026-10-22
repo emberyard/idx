@@ -10,7 +10,7 @@ import { chatSections, projectChats, projectLabel, selectActiveSessionId } from 
 import { InlineEdit } from '../ui/InlineEdit';
 import { cn } from '../lib/cn';
 import { RowActions } from './RowActions';
-import { PROJECT_CHATS, ProjectName, ShowAllChats } from './ProjectRow';
+import { PROJECT_CHATS, PROJECT_CHATS_NESTED, ProjectName, ShowAllChats } from './ProjectRow';
 import { SectionLabel } from './marks';
 import { SessionRow } from './SessionRow';
 import type { RowReorder } from './reorder';
@@ -77,7 +77,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
           )}
         </>
       ) : null}
-      <div className={PROJECT_CHATS}>
+      <div className={header ? PROJECT_CHATS_NESTED : PROJECT_CHATS}>
         {pinnedIds.map(row(pinnedGroup))}
         {chats.length === 0 ? null : order.map(row(recentGroup))}
         {chats.length > pinnedIds.length + order.length ? <ShowAllChats projectId={projectId} total={chats.length} nested={header} /> : null}

@@ -164,7 +164,7 @@ try {
       s.setState({ sessions: { ...st.sessions, ...set('00000000-0000-4000-8000-000000000001', 'working'), ...set('00000000-0000-4000-8000-000000000003', 'done'), ...set('00000000-0000-4000-8000-000000000008', 'error') } });
       s.actions.setNav({ otherOpen: true, quickOpen: true, expanded: [${JSON.stringify(ids.beta)}, ${JSON.stringify(ids.delta)}] }); return 1`);
     await sleep(800);
-    for (const [w, h, dpr] of [[2560, 1440, 2], [5120, 2880, 1], [1280, 800, 2]]) await shoot(`${BEFORE ? 'before' : 'after'}-${w}`, w, h, dpr);
+    for (const [w, h, dpr] of [[2560, 1440, 2], [3840, 2160, 1], [5120, 2880, 1], [1440, 900, 2], [1280, 800, 2]]) await shoot(`${BEFORE ? 'before' : 'after'}-${w}`, w, h, dpr);
     log(`shots in ${OUT}`);
   } else {
     // 1. sections
