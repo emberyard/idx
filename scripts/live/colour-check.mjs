@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// Project colour live check (ticket 379): run before a release that touches project icons, the project menu or the accent tokens, after `pnpm build`.
+// Project colour live check (ticket 379, reworked in IDX-424): run before a release that touches project icons, the project menu or the accent tokens, after `pnpm build`.
 //
 //   node scripts/live/colour-check.mjs [outDir]      (pnpm live:colour; run it as scripts/live/live-lock.sh colour pnpm live:colour)
 //
 // Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; never the user's data or screen). Five projects open as tabs:
-//   every strip / sidebar icon is a clear colour (not grey) with a "Project colour" hover text; the project menu offers Automatic + 7 colours,
-//   choosing one changes the tab, the sidebar row and the command palette at once, survives a relaunch, Automatic resets it;
+//   IDX-424: every strip / sidebar folder icon is the SAME calm colour (one token, low saturation, no hover text: nothing auto-assigned);
+//   the project menu offers Default + 7 optional colours, choosing one changes the tab, the sidebar row and the command palette at once,
+//   survives a relaunch, Default puts the shared colour back;
 //   pictures (CDP only) of the strip + sidebar and the menu in both themes at 5120x2880, 2560x1440 and 1280x800 go to outDir.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -54,7 +55,7 @@ const ICONS = `(() => {
   const cv = document.createElement('canvas'); cv.width = cv.height = 1; const g = cv.getContext('2d', { willReadFrequently: true });
   const rgb = (css) => { g.clearRect(0, 0, 1, 1); g.fillStyle = '#000'; g.fillStyle = css; g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3); };
   const sat = ([r, g2, b]) => { const mx = Math.max(r, g2, b), mn = Math.min(r, g2, b); return mx === 0 ? 0 : (mx - mn) / mx; };
-  const read = (root) => [...root.querySelectorAll('svg[data-project-colour]')].map((e) => { const c = rgb(getComputedStyle(e).color); return { slot: Number(e.dataset.projectColour), rgb: c, sat: +sat(c).toFixed(2), title: e.closest('[title]')?.getAttribute('title') ?? '' }; });
+  const read = (root) => [...root.querySelectorAll('svg[data-project-icon]')].map((e) => { const c = rgb(getComputedStyle(e).color); return { slot: e.dataset.projectColour ? Number(e.dataset.projectColour) : null, rgb: c, sat: +sat(c).toFixed(2), title: e.closest('[title]:not([role=tab])')?.getAttribute('title') ?? '' }; });
   return { read };
 })()`;
 const tabIcons = (C) => C.eval(`(() => { const I = ${ICONS}; return I.read(document.querySelector('[role=tablist][aria-label=Projects]')); })()`);
@@ -77,12 +78,12 @@ try {
     await C.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
     await sleep(300);
     const icons = await tabIcons(C);
-    check(`${theme}: every tab icon is a clear colour (saturation >= .3), with a Project colour hover text`, icons.length >= 5 && icons.every((i) => i.sat >= 0.3 && /^Project colour: /.test(i.title) && /not a status/.test(i.title)), icons);
+    check(`${theme}: IDX-424 every tab icon is the same calm colour (one value, saturation < .2), no slot, no Project colour hover text`,
+      icons.length >= 5 && new Set(icons.map((i) => i.rgb.join(','))).size === 1 && icons.every((i) => i.sat < 0.2 && i.slot === null && !/^Project colour/.test(i.title)), icons);
   }
   await C.eval(`document.documentElement.dataset.theme = 'dark'`);
-  // IDX-414: five projects, five different colours (least-used assignment), none of them in the red band
-  const slots = (await tabIcons(C)).map((i) => i.slot);
-  check('IDX-414: the five projects have five different colours', slots.length === 5 && new Set(slots).size === 5, slots);
+  const prefs0 = await C.eval(`JSON.parse(localStorage.getItem('idx.prefs') || '{}')`);
+  check('IDX-424: nothing assigns colours (no accentAssigned written, no picks)', !prefs0.accentAssigned && Object.keys(prefs0.accentByProject ?? {}).length === 0, { accentAssigned: prefs0.accentAssigned, accentByProject: prefs0.accentByProject });
 
   // the menu: Automatic + 7 colours, checked on the current one
   await openTabMenu(C, 'rebel-lekhak');
@@ -90,13 +91,17 @@ try {
   await clickItem(C, '^Project colour…');
   await sleep(300);
   const sub = await menuTexts(C);
-  check('its submenu lists Automatic and the seven colours, Automatic checked', sub.some((t) => /^Automatic/.test(t)) && ['Olive', 'Green', 'Mint', 'Teal', 'Blue', 'Cobalt', 'Pink'].every((n) => sub.some((t) => t === n || t.startsWith(`${n} `))) && (await C.eval(`document.querySelector('[role=menuitemcheckbox][aria-checked=true]')?.innerText.trim().startsWith('Automatic')`)), sub);
+  check('its submenu lists Default and the seven optional colours, Default checked', sub.some((t) => /^Default/.test(t)) && ['Olive', 'Green', 'Mint', 'Teal', 'Blue', 'Cobalt', 'Pink'].every((n) => sub.some((t) => t === n || t.startsWith(`${n} `))) && (await C.eval(`document.querySelector('[role=menuitemcheckbox][aria-checked=true]')?.innerText.trim().startsWith('Default')`)), sub);
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, 'menu-dark.png'), Buffer.from((await C.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
   await clickItem(C, '^Blue$');
   await sleep(500);
   const idRebel = ids[0];
   check('choosing Blue changes the tab icon at once', (await tabSlot(C, 'rebel-lekhak')) === '5', await tabSlot(C, 'rebel-lekhak'));
+  const chosenTitle = await C.eval(`document.querySelector('[role=tablist][aria-label=Projects] svg[data-project-colour="5"]')?.closest('span[title]')?.getAttribute('title') ?? ''`);
+  check('...with a hover text that says it is the chosen project colour, not a status', /^Project colour: Blue\./.test(chosenTitle) && /not a status/.test(chosenTitle), chosenTitle);
+  const others = (await tabIcons(C)).filter((i) => i.slot === null);
+  check('...and the other projects keep the one calm colour', others.length === 4 && new Set(others.map((i) => i.rgb.join(','))).size === 1, others);
   await C.eval(`window.__idxTest.actions.openProject(${JSON.stringify(idRebel)})`);
   await sleep(500);
   const sideIcon = await rowSlot(C, idRebel);
@@ -134,10 +139,10 @@ try {
   await openTabMenu(C, 'rebel-lekhak');
   await clickItem(C, '^Project colour…');
   await sleep(300);
-  await clickItem(C, '^Automatic');
+  await clickItem(C, '^Default');
   await sleep(500);
   const prefs = await C.eval(`JSON.parse(localStorage.getItem('idx.prefs') || '{}').accentByProject ?? {}`);
-  check('Automatic clears the choice (back to the id-based colour)', prefs[idRebel] === undefined, prefs);
+  check('Default clears the choice (back to the shared calm colour)', prefs[idRebel] === undefined && (await tabSlot(C, 'rebel-lekhak')) === null, prefs);
 
   // pictures: strip + sidebar, both themes, three sizes
   for (const [w, h, dpr] of [[5120, 2880, 1], [2560, 1440, 2], [1280, 800, 2]]) {

@@ -181,11 +181,16 @@ apart by hue alone and nothing repeats on every row. Design page: Confluence IDX
 | Meaning | Channel | Rule |
 |---|---|---|
 | Status | SHAPE (+ motion), `StatusGlyph` | idle small dot · working spinning open ring · needs you / question / plan filled diamond · finished check · error cross · stopped empty ring. Colour backs the shape up; every glyph has an `aria-label` and hover text, at the row's left. |
-| Project identity | the project's accent, on its icon only (`PlaceIcon`) | never on a status, a dot or a row background. |
+| Project identity | the NAME (+ the optional colour the person picked) | IDX-424: every folder icon is ONE calm shared colour (token `project-icon`, a warm neutral); nothing assigns hues automatically (the IDX-414 least-used spreading and the IDX-182 id hash are retired). Project menu ▸ Project colour… offers Default + 7 optional colours; a pick shows on its icon only (`PlaceIcon`, hover text "Project colour: X … not a status"), never on a status, a dot or a row background. |
 | Mode / danger | one small badge (`sidebar/marks.tsx` `ModeBadge`) | only where the mode changes from its parent: a chat in another mode than its project, a project in another mode than New chat (`rowDetail.modeBadge`). Red only for a mode that runs tools without asking (Bypass). |
 | Recency | `Age` | always time since the last activity (Needs you: since the request), one short form, the full date on hover. |
-| Hierarchy | weight + indent | section header (`group-label`, one style, `SectionLabel`) > project row (icon + semibold name, chevron slot) > chat row (indented so its glyph sits under the project icon, normal weight, one meta line). |
-| Selection / focus | row background (`sidebar-row-active`) / the focus ring | never colour on the text. |
+| Hierarchy (layers) | type + weight + indent + hairlines, never hue | IDX-424: section header (`group-label`: 12 px uppercase, tracked .05em, `sidebar-subtle-foreground`; sections divided by a `sidebar-border` hairline and one rhythm) > project row (icon in `project-icon` + semibold name in `foreground-strong`, chevron slot) > chat row (normal weight, `sidebar-foreground`, indented so its glyph sits under the project icon, hanging from a `sidebar-guide` hairline that drops from the chevron column: `PROJECT_CHATS_NESTED`). |
+| Selection / hover / focus | raised surface / quiet fill / focus ring | IDX-424: one language in the sidebar AND the header: selected = raised surface (`sidebar-row-active` + `shadow-xs` in the sidebar; `tab-active` + `shadow-xs` + hairline ring for the tab in front) with `foreground-strong` text; hover = `sidebar-row-hover` / `hover` over the whole item (a tab's × included); focus = the ring. Never colour on the text. A hairline (`data-strip-divider`) separates New chat (an action) from the project tabs. |
+
+Palette (IDX-424, measured in `packages/tokens/src/contrast.ts`, both themes): sidebar hover was 1.06:1 in dark (now 1.09), selected
+rows are clearly raised (dark 1.29, light 1.18), light status shapes deepened from 3.1-3.4:1 to 3.5-3.9:1 on the sidebar, dark muted text
+and light subtle text a step firmer. New roles: `project-icon`, `sidebar-guide`, `tab-active`. The seven optional project colours keep their
+hues (no purple, none in the red/amber band); light chroma lowered to .13.
 
 Text rules: a meta line never repeats the title (`rowDetail.distinctPreview`, whole words, any case or punctuation); "New
 chat" appears once (the last row of This project; other projects have a "+" on hover). Locked by `sidebar/*.test.ts(x)`,

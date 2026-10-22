@@ -99,8 +99,9 @@ export function ProjectStrip() {
   const activeTab = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const el = activeId ? tabs.current[activeId] : null;
-    activeTab.current = el ?? null;
-    el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    // ticket 424: scroll the whole tab item (its ⌄ and × included) into view, so the raised tab in front is never cut at the strip's edge.
+    activeTab.current = el?.closest<HTMLElement>('[data-strip-item]') ?? el ?? null;
+    activeTab.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [activeId, ordered.length]);
   // A plain mouse wheel scrolls the strip sideways (trackpads already send horizontal deltas).
   const onWheel = (e: WheelEvent<HTMLDivElement>) => {

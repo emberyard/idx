@@ -105,7 +105,8 @@ it('overflow: tabs ellipsize (no shrink-0), the strip scrolls with a hidden scro
     const tab = screen.getByRole('tab', { name: /idx/ });
     expect(tab).not.toHaveClass('shrink-0');
     expect(tab).toHaveClass('min-w-(--tab-min)');
-    expect(seen).toContain(tab);
+    // ticket 424: the whole tab item (its ⌄ and × too) is scrolled into view.
+    expect(seen).toContain(tab.closest('[data-strip-item]'));
     // Fake an overflowing strip scrolled to the middle.
     Object.defineProperty(strip, 'scrollWidth', { configurable: true, value: 600 });
     Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 200 });
@@ -278,7 +279,7 @@ describe('ticket 90: "N more" menu for tabs out of view', () => {
       expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['proj-d', 'proj-e']);
       await user.click(within(menu).getByRole('menuitem', { name: 'proj-e' }));
       expect(client.calls).toContainEqual(expect.objectContaining({ method: 'project.open', params: expect.objectContaining({ projectId: 'e' }) }));
-      expect(seen).toContain(screen.getByRole('tab', { name: /proj-e/ }));
+      expect(seen).toContain(screen.getByRole('tab', { name: /proj-e/ }).closest('[data-strip-item]'));
       // Scrolled to the end: now the first two are out of view (a partly clipped one counts).
       strip.scrollLeft = 220;
       layout(strip);

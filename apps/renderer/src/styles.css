@@ -160,7 +160,7 @@
   font-size: var(--idx-text-xs);
   line-height: var(--idx-leading-xs);
   font-weight: 600;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 @utility app-drag { -webkit-app-region: drag; }
