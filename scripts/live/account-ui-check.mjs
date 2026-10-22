@@ -73,6 +73,7 @@ try {
   // The window learns of accounts made behind its back at its next load (the wizard refreshes the list itself).
   await M.eval('location.reload()');
   await until('window ready again', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`), 20000);
+  await openProject(M, project.id); // IDX-419: the reload drops the tab opened above
   await sleep(2500);
   await openChat(chat.id);
   const btn = `button[data-picker="profile"]`;

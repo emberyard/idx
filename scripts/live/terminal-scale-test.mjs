@@ -115,7 +115,7 @@ try {
     expected[w.id] = { project: w.project, claude: [], shells: [] };
     for (let k = 0; k < CLAUDES; k++) {
       const before = Date.now();
-      const sid = await act(w.c, 'a.newClaudeTerminal().then((x) => x?.id ?? null)');
+      const sid = await act(w.c, 'a.newClaudeTerminal().then(() => a.startClaudeTerminal()).then((x) => x?.id ?? null)' /* IDX-423: the first call opens the Start card; the second is Start */);
       if (!sid) throw new Error(`newClaudeTerminal returned nothing in ${w.project.name}`);
       const tid = await until('chat terminal tab', () => st(w.c, `(s.terminals[${JSON.stringify(pid)}] ?? []).find((t) => t.inChat && t.launch?.sessionId === ${JSON.stringify(sid)})?.id ?? null`));
       const start = await until(`fake claude for ${tid}`, () => startsSince(before).find((e) => e.terminalId === tid), 20000);

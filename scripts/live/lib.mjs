@@ -151,11 +151,11 @@ export async function launch(dir, ports, extraEnv = {}) {
     return { dialogs, visible: r.visible, allDialogs: r.dialogs };
   };
   const close = async () => {
-    // Teardown never needs the quit-while-working confirm: stop every working chat first, then check nothing leaked.
+    // Teardown never needs the quit-while-working confirm: stop every working chat (and, IDX-419, every chat waiting on an answer, which the quit guard also lists) first, then check nothing leaked.
     try {
       const host = await hostRpc(dir);
       const all = await host.call('session.list', {}).catch(() => []);
-      for (const sess of Array.isArray(all) ? all : []) if (sess?.status === 'working') await host.call('session.interrupt', { id: sess.id }).catch(() => null);
+      for (const sess of Array.isArray(all) ? all : []) if (sess?.status === 'working' || sess?.status === 'needs_you') await host.call('session.interrupt', { id: sess.id }).catch(() => null);
       host.close();
     } catch { /* host not up */ }
     const leaked = await screenGuard(extraEnv.IDX_LIVE_ALLOW_DIALOGS ? extraEnv.IDX_LIVE_ALLOW_DIALOGS.split('|') : [app.__allowDialogs ?? ''].filter(Boolean));

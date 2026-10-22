@@ -310,7 +310,7 @@ try {
       { s1: s1.id, popId, popOpen: (await windowIds(run.main)).has(popId), views: vsW.map((v) => ({ ...v.ref, w: v.windowId })), log: run.output().split('\n').filter((l) => /dock|view/i.test(l)).slice(-6) });
 
     // IDX-104: New chat for a project open in another window starts it THERE, composer focused.
-    const p4 = await mkProject('delta');
+    const p4 = await mkProject('delta', false);
     const s4 = await host.call('session.create', { projectId: p4.id, kind: 'claude', profileId: 'personal' });
     await host.call('session.send', { id: s4.id, input: { text: 'Delta chat five', attachments: [] } });
     before = await windowIds(run.main);
@@ -416,6 +416,7 @@ try {
     check('quick chat: starts as a quick chat', qc.project.quick === true, { inQuick });
     await host.call('session.create', { projectId: qc.project.id, kind: 'claude', profileId: 'personal' });
     const qp = (await projectsNow()).find((p) => p.id === qc.project.id);
+    await openProject(M, qc.project.id); // IDX-419: a project is listed once it is open as a tab
     await sleep(800);
     const listed = await M.eval(`!!document.querySelector('[data-project-row=${JSON.stringify(qc.project.id)}]') && !document.querySelector('[data-quick-chat=${JSON.stringify(qc.project.id)}]')`);
     check('quick chat: a second chat makes it a Sandbox under Projects (sidebar moves it)', qp?.kind === 'sandbox' && qp.quick === false && listed, { qp, listed });
@@ -430,7 +431,7 @@ try {
     const wins = async () => Object.fromEntries((await W('__idxWindows.placement()')).map((w) => [w.id, w]));
     const holders = async (pid) => Object.values(await wins()).filter((w) => w.projectIds.includes(pid)).map((w) => w.id);
     const tabNames = (c) => c.eval(`[...document.querySelectorAll('[role=tablist][aria-label="Projects"] [role=tab]')].map((t) => t.innerText.trim())`);
-    const [pa, pb, pc, pd] = [await mkProject('place-a'), await mkProject('place-b'), await mkProject('place-c'), await mkProject('place-d')];
+    const [pa, pb, pc, pd] = [await mkProject('place-a', false), await mkProject('place-b', false), await mkProject('place-c', false), await mkProject('place-d', false)];
     // 1. group two projects in one window: open nowhere + not locked = a tab here; the window title becomes "A + 1 more".
     await W(`__idxWindows.adopt(${JSON.stringify(first.id)}, ${JSON.stringify(pa.id)})`);
     const r1 = await place(pb.id, first.id, 'default');
@@ -505,7 +506,7 @@ try {
 
   // ---------- many project tabs (the 15-tab blank window found during the v0.1.13 checks) ----------
   for (let i = 1; i <= 16; i++) {
-    const p = await mkProject(`tab-${String(i).padStart(2, '0')}-with-a-long-project-name`);
+    const p = await mkProject(`tab-${String(i).padStart(2, '0')}-with-a-long-project-name`, false);
     await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /^Search/.test(x.getAttribute('aria-label') || '')); b?.click(); })()`);
     await sleep(300);
     await M.send('Input.insertText', { text: p.path.split('/').at(-1) });
