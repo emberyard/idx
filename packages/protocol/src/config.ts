@@ -3418,6 +3418,56 @@ export const INTERRUPT = {
 } as const;
 
 /**
+ * IDX-422: work cut off by a restart (an update restart, quit, crash or host restart). The host keeps what each chat was doing
+ * (its status is written on every transition) and, when a chat was working or waiting at that moment, marks it "Interrupted by
+ * restart" with one Continue action. Continue sends `note` once. The setting auto-continues the chats that were WORKING; chats
+ * that were waiting on an approval or an answer are never continued by the app (the request is asked again, never answered).
+ */
+export const RESTART_RESUME = {
+  /** The note Continue sends (chat view: a user message; terminal: typed into the CLI). One short paragraph. */
+  note: 'IDX restarted while you were working. Check the transcript and the working tree, then continue what you were doing.',
+  /** A chat whose status was idle/done is also marked when its transcript ends in a user message or a tool call with no result, if it was active this recently. */
+  transcriptWindowMs: 6 * 60 * 60 * 1000,
+  /** How many of the latest stored rows decide where a transcript stands. */
+  transcriptTailRows: 60,
+  /** Terminal chats: after the CLI is back (hook SessionStart, or output quiet for Gemini) wait this long, then type the note. */
+  terminalTypeDelayMs: 600,
+  /** Hook-less terminal CLIs (Gemini CLI): the note is typed once the tab's output has been quiet this long, at most `terminalReadyCapMs` after the resume. */
+  terminalQuietMs: 2_500,
+  terminalReadyCapMs: 25_000,
+  /** Auto-continue waits this long after launch so windows and chats settle first, and sends at most this many at once. */
+  autoContinueDelayMs: 3_000,
+  autoContinueSpacingMs: 1_500,
+  /** The Settings ▸ General row and the per-project choice. */
+  setting: {
+    label: 'Auto-continue interrupted work after restart',
+    description: 'Off: interrupted chats are marked and you press Continue. On: chats that were working when IDX closed carry on by themselves after a restart. Chats waiting for your approval or answer are never continued for you. A chat in Bypass mode only auto-continues when its project is set to On.',
+    perProject: 'Per project',
+    perProjectHelp: 'Override the setting for one project. Follow Settings uses the switch above.',
+    maxProjects: 20,
+    projectLabel: 'Auto-continue after restart',
+    follow: 'Follow Settings',
+    on: 'On',
+    off: 'Off',
+  },
+  copy: {
+    row: 'Interrupted by restart',
+    rowDetail: 'IDX restarted while this was running. Everything done so far is kept above.',
+    rowWaiting: 'Interrupted by restart · the request below is asked again; nothing was answered for you',
+    continue: 'Continue',
+    dismiss: 'Dismiss',
+    glyphTitle: 'Interrupted by restart: open the chat and press Continue',
+    glyphLabel: 'interrupted by restart',
+    terminalBanner: 'Interrupted by restart',
+    terminalContinue: 'Resume and continue',
+    terminalAgy: 'Antigravity opens in its terminal only: IDX resumes the conversation and does not type for you. Say "continue" yourself.',
+    terminalAgyLabel: 'Resume',
+    sent: 'Sent the restart note',
+    failed: "Couldn't continue",
+  },
+} as const;
+
+/**
  * IDX-227: Rewind. Go back to an earlier prompt: restore files, the conversation (a new chat forked there; the old chat
  * stays), or both. Claude only (its checkpoints); Gemini's chat view has none (see `geminiUnavailable`).
  * Keys: ↵ on a prompt row's "Rewind to here" or the /rewind command; Esc Esc (idle, empty message box) opens the panel;

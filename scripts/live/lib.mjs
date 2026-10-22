@@ -239,8 +239,10 @@ export function killLeftovers(dir) {
     .split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean)
     .map((m) => ({ pid: Number(m[1]), pgid: Number(m[2]), command: m[3] }))
     .filter((r) => r.pid !== process.pid && (r.command.includes(dir) || (r.command.includes('spawn-helper') && r.command.includes(ROOT))));
+  // IDX-422: never signal the harness's own process group (a run started from a background shell shares it with the app it launched).
+  const ownPgid = Number(execFileSync('ps', ['-o', 'pgid=', '-p', String(process.pid)], { encoding: 'utf8' }).trim());
   for (const r of rows) {
-    try { if (r.pgid !== process.pid && r.pgid > 1) process.kill(-r.pgid, 'SIGKILL'); } catch { /* gone */ }
+    try { if (r.pgid !== process.pid && r.pgid !== ownPgid && r.pgid > 1) process.kill(-r.pgid, 'SIGKILL'); } catch { /* gone */ }
     try { process.kill(r.pid, 'SIGKILL'); } catch { /* gone */ }
   }
   // Electron's crashpad-handler exits on its own a moment after its app; it is not a leak of ours (IDX-195): killed above, not reported.

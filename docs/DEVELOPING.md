@@ -145,6 +145,7 @@ data, Keychain or screen). Run `pnpm build` first, then any of them, each as `pn
 | `live:trust` | Careful / Balanced / Full access and pre-trust |
 | `live:openprojects` | IDX-415 the sidebar lists only open projects (tab order), Open project..., Close with Undo and the working-chat question, calm sidebar drag (line), tab glide, cancel and no-flicker drop |
 | `live:termattn` | IDX-416 terminal attention: fake hook CLI + every surface (sidebar, rail, tab, title, Dock, notifications, chip), IDX_LIVE_SHOTS=1 for screenshots |
+| `live:restart` | IDX-422 restart and resume: crash and quit mid-turn (chat view and terminal chats, fake CLIs), reopen of projects/tabs, "Interrupted by restart" mark, Continue sends the note exactly once, auto-continue rules |
 | `live:transcript` | transcript shapes (migrated sandboxes, screenshots, /compact, hooks) |
 | `live:dock` | the Dock menu and window titles |
 | `live:accounts` | Settings ▸ Accounts: sign-in inside the row, folders, Share my setup, existing folder, capabilities |
@@ -251,6 +252,33 @@ Stop for an interrupt). Gemini CLI / agy have no injectable hooks: `OutputIdle` 
 
 Locked by `terminal-claude.test.ts`, `output-idle.test.ts`, `notifier*.test.ts`, `chat/terminalAttention.test.tsx` and `pnpm live:termattn`
 (`scripts/live/fake-claude-hooks.mjs` posts the CLI's own hook events when the check appends them to its control file).
+
+## Restart and resume (IDX-422)
+
+What a restart (update restart, quit, crash, host restart) keeps and what happens to work that was cut off.
+
+| What | Where it lives | After a restart |
+|---|---|---|
+| Open projects, tab order, front project, the chat in front of each project, chat columns, terminal tabs | `windows` table (`project_ids`, `active_project_id`, `layout`), written 400 ms after a change and flushed on quit | reopens as it was (a crash loses at most the last 400 ms of layout) |
+| Terminal tabs | `layout.terminals` + the terminal store (scrollback, saved launch) | a plain shell with the old output dimmed; a Claude terminal chat resumes its own conversation (`--resume <id>`) the first time its tab is shown (Settings ▸ General); the rest offer Run again |
+| Chat status | `sessions.status`, written on every transition (SQLite is the crash-safe snapshot) | read once at launch BEFORE it is settled |
+| Interrupted mark | `sessions.restart_interrupt` `{at, was: working | waiting}` | set by `RestartService.snapshot` (before the host stops its chats at quit, via RPC `runstate.snapshot` from the shutdown, and again at launch in `settleOrphans`) |
+| Pending approvals / questions | `permissions` rows | asked again on the stopped card (IDX-371), never auto-approved; a chat in front at launch is resumed and its stale request ends as deny |
+| Queued messages | `outbox` | handed back to the message box with a reason (IDX-199) |
+| Composer drafts, scroll | per-chat localStorage (Polish A) | restored |
+
+Marking (`sessions/restart-resume.ts`, pure): status `working` = working; `needs_you` with an open request = waiting; at launch also a recent chat (6 h) whose
+transcript ends in a tool call with no result or a prompt with no reply (not for terminal chats: their rows are the CLI's own). Shown as the quiet
+"Interrupted by restart" row (chat view, `chat/RestartedRow.tsx`), a banner above the terminal (`chat/ChatTerminal.tsx`) and the hollow status shape on the
+sidebar row (the same "not running" shape as a stopped chat, its tooltip says why). One Continue: `session.continueAfterRestart` takes the mark first (so the note
+goes at most once; a failed send puts it back), then sends `RESTART_RESUME.note` as a message (chat view) or types it into the CLI (terminal chat: after the
+tab resumes and Claude's SessionStart hook arrives; Gemini CLI once its output is quiet; Antigravity is only resumed, never typed into). Any new message or turn in
+the chat, or Dismiss, ends the mark.
+
+Setting `autoContinueInterrupted` (off) + `autoContinueByProject` (per project, beats the setting): only chats that were WORKING, only projects that reopened, never a metered
+account, never a waiting chat, a Bypass/Auto chat only when its project is explicitly On. Terminal chats continue when their tab starts the CLI.
+
+Locked by `restart-resume.test.ts`, `session-restart.test.ts`, `startup.test.ts` (snapshot before stop), `chat/RestartedRow.test.tsx` and `pnpm live:restart`.
 
 ## Live tests against real services
 

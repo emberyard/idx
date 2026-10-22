@@ -13,7 +13,7 @@ interface SessionRow {
   provider_session_id: string | null; model: string | null; permission_mode: PermissionMode | null; last_error: string | null;
   created_at: number; updated_at: number; last_event_at: number; pinned: number; archived: number;
   archived_at?: number | null; archived_reason?: ArchiveReason | null;
-  chat_options?: string | null; title_source?: string | null; title_full?: string | null; phone_access?: number | null; transcript_mark?: string | null; preview?: string | null; handoff?: string | null;
+  chat_options?: string | null; title_source?: string | null; title_full?: string | null; phone_access?: number | null; transcript_mark?: string | null; preview?: string | null; handoff?: string | null; restart_interrupt?: string | null;
 }
 const parseChatOptions = (raw: string | null | undefined): ChatOptions | undefined => {
   if (!raw) return undefined;
@@ -33,6 +33,15 @@ const parseHandoff = (raw: string | null | undefined): StoredHandoff | undefined
   try {
     const h = JSON.parse(raw) as Partial<StoredHandoff>;
     return typeof h.since === 'number' ? { since: h.since, ...(typeof h.terminalId === 'string' && h.terminalId ? { terminalId: h.terminalId } : {}) } : undefined;
+  } catch {
+    return undefined;
+  }
+};
+const parseRestartInterrupt = (raw: string | null | undefined): Session['restartInterrupt'] => {
+  if (!raw) return undefined;
+  try {
+    const r = JSON.parse(raw) as { at?: unknown; was?: unknown };
+    return typeof r.at === 'number' && (r.was === 'working' || r.was === 'waiting') ? { at: r.at, was: r.was } : undefined;
   } catch {
     return undefined;
   }
@@ -93,6 +102,7 @@ function toSession(r: SessionRow): Session {
     ...(parseChatOptions(r.chat_options) ? { chatOptions: parseChatOptions(r.chat_options)! } : {}),
     ...(r.preview ? { preview: r.preview } : {}),
     ...(parseHandoff(r.handoff) ? { handoff: parseHandoff(r.handoff)! } : {}),
+    ...(parseRestartInterrupt(r.restart_interrupt) ? { restartInterrupt: parseRestartInterrupt(r.restart_interrupt)! } : {}),
   };
 }
 
@@ -184,6 +194,21 @@ export class SessionStore {
     const s = this.getSession(id);
     if (!s) throw new Error(`Unknown session ${id}`);
     return s;
+  }
+
+  /** IDX-422: mark (or clear) "Interrupted by restart". Returns true when the stored mark changed. */
+  setRestartInterrupt(id: string, mark: Session['restartInterrupt']): boolean {
+    return this.db.prepare('UPDATE sessions SET restart_interrupt = ? WHERE id = ? AND COALESCE(restart_interrupt, \'\') != ?')
+      .run(mark === undefined ? null : JSON.stringify(mark), id, mark === undefined ? '' : JSON.stringify(mark)).changes > 0;
+  }
+
+  /** IDX-422: clear the mark, true only for the call that really cleared it (Continue relies on that to send exactly once). */
+  takeRestartInterrupt(id: string): Session['restartInterrupt'] {
+    const row = this.db.prepare('SELECT restart_interrupt FROM sessions WHERE id = ?').get(id) as { restart_interrupt: string | null } | undefined;
+    const mark = parseRestartInterrupt(row?.restart_interrupt);
+    if (!mark) return undefined;
+    const r = this.db.prepare('UPDATE sessions SET restart_interrupt = NULL WHERE id = ? AND restart_interrupt IS NOT NULL').run(id);
+    return r.changes > 0 ? mark : undefined;
   }
 
   /** IDX-77: set (or clear) the terminal handoff lock. */

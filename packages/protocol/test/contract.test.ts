@@ -19,6 +19,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'session.unarchive', 'project.unarchive', 'archive.takeNotice', 'project.saveAsProject', 'project.delete', 'project.setPinned', 'project.reorderPinned', 'profile.setEnv', 'session.search', 'prompt.history', 'session.revert', 'mcp.status', 'mcp.reconnect', 'mcp.toggle', 'session.setChatOptions', 'session.moveToBackground', 'session.chatOptionsInfo',
   'secrets.status', 'secrets.provide', 'secrets.reset', 'claude.check', 'gemini.check', 'shellEnv.status', 'shellEnv.refresh',
   'view.list', 'view.open', 'view.move', 'view.close', 'view.locate',
+  'session.continueAfterRestart', 'session.dismissRestart', 'runstate.snapshot', // IDX-422
   'session.stopTask', 'session.runShell', 'session.stopShell', 'draft.editCreate', 'draft.editRead', 'draft.editDiscard', 'terminal.rerun', 'terminal.foreground', 'terminal.clear',
   // IDX-114 (temporary): Pick projects from Yantra.
   'yantra.detect', 'yantra.projects', 'yantra.add',

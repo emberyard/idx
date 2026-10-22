@@ -1,4 +1,4 @@
-import { INTERRUPT } from '#config';
+import { INTERRUPT, RESTART_RESUME } from '#config';
 import { useMemo } from 'react';
 import { queuedMessages } from '../composer/stopState';
 import type { AttachmentRef, HostClient, Message, Session } from '../host/rpc';
@@ -52,6 +52,9 @@ export interface SessionActions {
   stopTurn(sessionId: string, queued?: 'send' | 'keep-in-box'): Promise<void>;
   /** ticket 221: after a stop, carry on in the same session with a plain "Continue". */
   continueTurn(sessionId: string): Promise<boolean>;
+  /** ticket 422: Continue on a chat "Interrupted by restart": the host sends the restart note once. */
+  continueAfterRestart(sessionId: string): Promise<boolean>;
+  dismissRestart(sessionId: string): Promise<void>;
 }
 
 type Delegates = Pick<Actions, 'renameSession' | 'forkSession' | 'archiveSession' | 'setPinned' | 'withdrawQueued'>;
@@ -102,6 +105,15 @@ export function createSessionActions(client: HostClient, store: IdxStore, action
       await client.call('session.interrupt', { sessionId }).catch((e: unknown) => {
         toast({ title: "Couldn't stop", description: e instanceof Error ? e.message : String(e), tone: 'error' });
       });
+    },
+    async continueAfterRestart(sessionId) {
+      return client.call('session.continueAfterRestart', { sessionId }).then((r) => r?.sent === true, (e: unknown) => {
+        toast({ title: RESTART_RESUME.copy.failed, description: e instanceof Error ? e.message : String(e), tone: 'error' });
+        return false;
+      });
+    },
+    async dismissRestart(sessionId) {
+      await client.call('session.dismissRestart', { sessionId }).catch(() => undefined);
     },
     async continueTurn(sessionId) {
       if (get().sessions[sessionId]?.status === 'working') return false;

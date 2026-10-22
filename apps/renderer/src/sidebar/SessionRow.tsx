@@ -1,4 +1,4 @@
-import { CHAT_STOP, keysFor, LAYOUT, LISTS, STATUS_HINTS, type ShortcutId } from '#config';
+import { CHAT_STOP, keysFor, LAYOUT, LISTS, RESTART_RESUME, STATUS_HINTS, type ShortcutId } from '#config';
 import { useLimitTip } from '../accounts/limit';
 import { useStopChat } from '../chat/stopChat';
 import { resumeCommand } from '../lib/resumeCommand';
@@ -100,6 +100,8 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
   const limitTip = useLimitTip(session.profileId, session.model);
   const stopped = !live && session.providerSessionId !== undefined && session.kind !== 'shell' && !session.handoff && (g.kind === 'idle' || g.kind === 'done');
+  // ticket 422: cut off by a restart: the same quiet outline as a stopped chat (one shape for "not running"), its tooltip says why.
+  const interrupted = session.restartInterrupt !== undefined && (g.kind === 'idle' || g.kind === 'done');
   // ticket 217: a wide window (the sidebar is wider too) gives each chat a second line: what it is doing, or how it ended.
   const wide = useMediaQuery(`(min-width: ${LAYOUT.wide.minWidth}px)`);
   const preview = useIdx((s) => (wide && !slim ? previewLine(session, s.messages[session.id], s.permissions[session.id], LISTS.previewChars) : ''));
@@ -149,7 +151,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         )}
       >
         <span className="flex min-w-0 items-center gap-2">
-          <StatusGlyph kind={g.kind} label={stopped ? `${g.label}, ${CHAT_STOP.copy.stoppedLabel}` : g.label} hollow={stopped} {...(stopped || limitTip ? { title: [stopped ? CHAT_STOP.copy.stoppedTitle : STATUS_HINTS[g.kind], limitTip].filter(Boolean).join(' · ') } : {})} />
+          <StatusGlyph kind={g.kind} label={interrupted ? `${g.label}, ${RESTART_RESUME.copy.glyphLabel}` : stopped ? `${g.label}, ${CHAT_STOP.copy.stoppedLabel}` : g.label} hollow={stopped || interrupted} {...(interrupted || stopped || limitTip ? { title: [interrupted ? RESTART_RESUME.copy.glyphTitle : stopped ? CHAT_STOP.copy.stoppedTitle : STATUS_HINTS[g.kind], limitTip].filter(Boolean).join(' · ') } : {})} />
           <Truncate text={title} full={session.titleFull} className={cn('text-sm', slim ? 'text-sidebar-muted-foreground' : active ? 'text-foreground-strong' : 'text-sidebar-foreground')} />
           {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}

@@ -52,6 +52,8 @@ export interface HostApi {
   sessionTitles(): Promise<Record<string, string>>;
   /** Ticket 385: labels of chats working or waiting on the user, for the quit guard. */
   activeChatLabels(): Promise<string[]>;
+  /** IDX-422: ask the host to write the run-state snapshot (marks every working or waiting chat) just before quit / restart. */
+  snapshotRunState(): Promise<number>;
   readonly hostDown: boolean;
   /** The session's oldest unresolved permission (notification Allow once), or null. */
   pendingPermission(sessionId: string): Promise<PendingPermission | null>;
@@ -266,6 +268,10 @@ export class HostConnection implements HostApi {
       if (state === null) return [];
       return [`${typeof r['title'] === 'string' && r['title'] ? r['title'] : DEFAULT_SESSION_TITLE} (${state})`];
     });
+  }
+  async snapshotRunState(): Promise<number> {
+    const r = await this.call('runstate.snapshot', {});
+    return isObj(r) && typeof r['marked'] === 'number' ? r['marked'] : 0;
   }
   /** True when there is no host connection: nothing is then running that a quit could cut off. */
   get hostDown(): boolean { return this.client === null; }

@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, ATTENTION, SHELL_MODE, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, MODE_MEMORY, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo, SIDEBAR_NAV } from '#config';
+import { AGENT_ACTIVITY, ATTENTION, RESTART_RESUME, SHELL_MODE, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, MODE_MEMORY, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo, SIDEBAR_NAV } from '#config';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { resetShortcutHints } from '../keys/hints';
 import { BypassConfirm } from '../composer/BypassConfirm';
@@ -17,7 +17,7 @@ import { AllowRules, TrustLevelRow } from './TrustSettings';
 import { Accounts } from './Accounts';
 import { FileOpenSettings, LinkSettings } from './LinkSettings';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
 import { preload, type UpdateStatus } from '../host/preload';
@@ -116,6 +116,50 @@ function NotifyRows() {
       <Row label={C.soundLabel} description={C.soundHelp}>
         <Check aria-label={C.soundLabel} checked={sound} disabled={settings.status !== 'ready' || !on} onChange={(e) => save({ notifySound: e.target.checked })} />
       </Row>
+    </>
+  );
+}
+
+/**
+ * ticket 422: "Auto-continue interrupted work after restart" (off by default) and a per-project override (Follow / On / Off). Only chats that
+ * were WORKING are continued; a chat waiting for an approval or an answer never is; Bypass/Auto chats need their project set to On.
+ */
+function AutoContinueRows() {
+  const client = useClient();
+  const C = RESTART_RESUME.setting;
+  const settings = useAsync(() => client.call('settings.get', {}), []);
+  const all = useIdx((s) => s.projects);
+  const projects = useMemo(() => Object.values(all).filter((p) => !p.archived).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt).slice(0, C.maxProjects), [all, C.maxProjects]);
+  const on = settings.data?.autoContinueInterrupted ?? false;
+  const by = settings.data?.autoContinueByProject ?? {};
+  const save = (patch: { autoContinueInterrupted?: boolean; autoContinueByProject?: Record<string, boolean> }) => {
+    void client.call('settings.set', patch).then(settings.retry, (err: unknown) => {
+      toast({ title: "Setting wasn't saved", description: err instanceof Error ? err.message : String(err), tone: 'error' });
+    });
+  };
+  const choose = (projectId: string, v: string) => {
+    const next = { ...by };
+    if (v === 'follow') delete next[projectId]; else next[projectId] = v === 'on';
+    save({ autoContinueByProject: next });
+  };
+  return (
+    <>
+      <Row label={C.label} description={C.description}>
+        <Check aria-label={C.label} checked={on} disabled={settings.status !== 'ready'} onChange={(e) => save({ autoContinueInterrupted: e.target.checked })} />
+      </Row>
+      {projects.length > 0 ? (
+        <Row label={C.perProject} description={C.perProjectHelp}>
+          <div data-testid="auto-continue-projects" className="flex flex-col gap-2">
+            {projects.map((p) => (
+              <div key={p.id} className="flex items-center justify-between gap-3">
+                <span className="min-w-0 truncate text-sm">{p.name}</span>
+                <Tabs label={`${C.projectLabel}: ${p.name}`} value={by[p.id] === undefined ? 'follow' : by[p.id] ? 'on' : 'off'} onValueChange={(v) => choose(p.id, v)}
+                  items={[{ value: 'follow', label: C.follow }, { value: 'on', label: C.on }, { value: 'off', label: C.off }]} />
+              </div>
+            ))}
+          </div>
+        </Row>
+      ) : null}
     </>
   );
 }
@@ -299,6 +343,7 @@ function General() {
       <ShellModeRow />
       <SandboxCleanup />
       <NotifyRows />
+      <AutoContinueRows />
       <TidyEmptyChats />
     </Card>
   );

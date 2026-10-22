@@ -36,7 +36,7 @@ export function taskElapsed(task: TaskPart, now: number): number {
 }
 
 const noticeIcon: Record<NoticePart['kind'], LucideIcon> = {
-  task_done: CircleCheck, compact: Minimize2, hook: Webhook, limit: Gauge, info: Info, stopped: CircleStop, rewind: Rewind,
+  task_done: CircleCheck, compact: Minimize2, hook: Webhook, limit: Gauge, info: Info, stopped: CircleStop, rewind: Rewind, restarted: CircleStop,
 };
 
 /** "79k tokens freed" / "was 91k tokens" for a compaction; "resets 15:45" for a limit. */

@@ -26,6 +26,10 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     version: '0.1.36', date: '2026-10-22',
     headlines: ['Dragging is calm: sidebar rows stay put while a thin line shows where the one you hold will land, and project tabs glide aside smoothly.', 'Calmer sidebar and tabs: every project folder is one quiet colour again, and sections, projects and chats are easier to tell apart.'],
+    new: [
+      'After a restart (an update, quitting, a crash) every project reopens as it was, and a chat that was cut off mid-way is marked "Interrupted by restart" with one Continue button. Continue tells it IDX restarted and to check the transcript and the working tree before carrying on; it is sent once. In a terminal chat the note is typed into the CLI after it resumes (Antigravity is only resumed, never typed into).',
+      'Settings \u25b8 General \u25b8 "Auto-continue interrupted work after restart" (off), with an On / Off choice per project: chats that were working carry on by themselves. A chat waiting for your approval or answer is never continued for you, and a Bypass or Auto chat only when its project is set to On.',
+    ],
     improved: [
       'Sidebar drag (projects and chats): no row slides any more. The dragged row is lifted a little and one thin line marks the drop place; the order changes the moment you let go. Queued messages and browser tabs keep their slide.',
       'Project tabs: the other tabs glide aside quickly while you drag, nothing moves when you pick a tab up, a drop settles without a snap, and Esc (or letting go outside the strip) glides the tab back. Dragging a tab out of the window still opens it in a new window.',

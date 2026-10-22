@@ -140,6 +140,18 @@ export class TerminalService {
 
   has(id: string): boolean { return this.#terms.has(id) }
 
+  /** IDX-422: the tab came back from a relaunch as a plain shell and has not run its saved command yet (Resume would). */
+  restoredPending(id: string): boolean { return this.#terms.get(id)?.restored?.launch !== undefined }
+
+  /** IDX-422: any output of the tab (a chunk); returns the unsubscribe. Used to tell when a hook-less CLI went quiet. */
+  listen(id: string, cb: () => void): () => void {
+    const e = this.#terms.get(id)
+    if (!e) return () => {}
+    const l = (): void => cb()
+    e.dataL.add(l)
+    return () => { e.dataL.delete(l) }
+  }
+
   async open(p: TerminalOpenParams, o: OpenHandleOptions = {}): Promise<TerminalOpenResult> {
     await loginEnvReady() // IDX-96: a shell opened during startup still gets the merged login env
     if (p.terminalId !== undefined) {
