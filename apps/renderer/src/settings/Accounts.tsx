@@ -30,6 +30,7 @@ type Field = { key: keyof AccountConfig; label: string; placeholder?: string; se
 const FIELDS: Record<AccountKindId, Field[]> = {
   'claude-default': [],
   'gemini-default': [],
+  'grok-default': [],
   'antigravity-default': [],
   // ticket 275: only reminders (nothing here changes how agy runs); its own folder is made by the host.
   'antigravity-google': [{ key: 'googleEmail', label: 'Google account (a reminder)', placeholder: 'you@example.com', hint: 'Typed by you, never checked. Shown in the account list so two logins are easy to tell apart.' }],
@@ -316,7 +317,7 @@ function AddAccount({ onAdded, existing }: { onAdded(p: Profile): void; existing
               options={[{ value: 'new', label: 'New sign-in, its own folder', hint: 'Recommended' }, { value: 'existing', label: ACCOUNTS.validate.copy.heading }]}
               onValueChange={(v) => { setSource(v); setValues((cur) => { const { configDir: _c, geminiHome: _g, ...rest } = cur; return rest; }); setFolderOk(false); }} />
           ) : null}
-          {useExisting ? <ExistingFolder provider={info.provider} value={values[folderKey] ?? ''} onChange={(p) => setValues((cur) => ({ ...cur, [folderKey]: p }))} onValid={setFolderOk} /> : null}
+          {useExisting ? <ExistingFolder provider={info.provider === 'grok' ? 'claude' : info.provider} value={values[folderKey] ?? ''} onChange={(p) => setValues((cur) => ({ ...cur, [folderKey]: p }))} onValid={setFolderOk} /> : null}
           <ConfigFields kind={kind} values={values} onChange={(k, v) => setValues((cur) => ({ ...cur, [k]: v }))} />
           {canExist && source === 'new' ? (
             <label className="flex cursor-pointer items-start gap-2 text-xs">

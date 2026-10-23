@@ -6,7 +6,7 @@ import { useClient } from '../store/context';
 import { Button, Segmented, toast } from '../ui';
 import { Card, Row } from './parts';
 
-const AGENT: Record<RunningProcess['kind'], string> = { claude: 'Claude Code', gemini: 'Gemini CLI', agy: 'Antigravity', probe: 'Model list check', pty: 'Terminal', other: 'Process' };
+const AGENT: Record<RunningProcess['kind'], string> = { claude: 'Claude Code', gemini: 'Gemini CLI', grok: 'Grok', agy: 'Antigravity', probe: 'Model list check', pty: 'Terminal', other: 'Process' };
 const AUTO = String(CHAT_PROCESSES.idleStopAutomatic);
 const gbWords = (n: number): string => (n >= UNITS.kb ** 3 ? `${Math.round(n / UNITS.kb ** 3)} GB` : formatBytes(n));
 const minutesLabel = (m: number): string => (m === 0 ? 'Never' : m < UNITS.minutesPerHour ? `${m} min` : `${m / UNITS.minutesPerHour} h`);

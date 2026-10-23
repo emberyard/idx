@@ -1,0 +1,62 @@
+# Grok Build adapter (IDX-458)
+
+Sources: docs.x.ai/build, the open-source `xai-org/grok-build` (synced 29 Sep 2026), and three tiny real sessions of `grok` 1.0.67 on 23 Oct 2026 (empty directories, telemetry env off, run by the coordinator with Rahul's approval): say hi (default env), say hi (lean env), and a tool turn plus a cancelled turn (lean env). The scrubbed lean captures are `packages/adapter-grok/src/fixtures/grok-1.0.67-acp.jsonl` and `grok-1.0.67-tool-acp.jsonl`; unit tests and `pnpm live:grok` replay them. Tags: **R** seen in the real capture, **S** read in docs/source only, **U** unverified.
+
+## Decision: long-lived `grok agent --no-leader stdio` (ACP), not `grok -p` per turn
+
+`-p ... streaming-json` is read-only; approvals exist only over ACP (S). `--no-leader` before `stdio` works (R). Same shape as the Gemini ACP driver.
+
+## Protocol facts
+
+| Topic | Fact | Tag |
+|---|---|---|
+| Handshake | `initialize` then `session/new` / `session/load`. **No `authenticate` call for a saved login** (session/new authenticates itself: setup phase `auth`). IDX calls it only for `xai.api_key` | R |
+| initialize result | `agentCapabilities`: `loadSession`, `promptCapabilities{image,audio,embeddedContext}`, `sessionCapabilities{list,resume,close}`; `authMethods` `cached_token` (+ `grok.com`); `_meta.defaultAuthMethodId`, `_meta.modelState` | R |
+| Models | In `initialize._meta.modelState` and `session/new` `models.availableModels` (+ `configOptions`). Per model `_meta`: `totalContextTokens` (256000), `reasoningEfforts`, `contextWindows`. Default `grok-4.7` | R |
+| Streaming | `session/update`: `agent_thought_chunk`, `agent_message_chunk`, `session_info_update` (title), `available_commands_update`, `tool_call`, `tool_call_update`. All `_x.ai/*` notifications (setup phases, mcp/*, hook_run_started/hook_execution, queue/changed, session_notification, prompt_complete, models/settings/announcements/sessions) are ignored | R |
+| Tool call | `tool_call{toolCallId, title: "run_terminal_command", rawInput{command,description}, _meta["x.ai/tool"]{name, kind:"execute", label, read_only}}`; then `tool_call_update{kind, title: "Execute `cmd`", rawInput.variant:"Bash"}`; then `in_progress` updates with streaming `content`; then `completed` with `content` text and `rawOutput{output_for_prompt, exit_code, ...}`. IDX shows it as a Bash step; result text = `content` | R |
+| Permission | A safe command (`echo hi`) is resolved by Grok itself (`pending_interaction` then `interaction_resolved`, **no request_permission**). A riskier one (a shell loop) sends `session/request_permission{toolCall{...}, options}` with options `always-allow` (allow_always), `allow-once` (allow_once), `reject-once`, `reject-always`. IDX answers `{outcome:{outcome:"selected", optionId:"allow-once"}}` (seen accepted) and keeps "always" itself | R |
+| Cancel | `session/cancel` notification: result `stopReason:"cancelled"` 4 ms later, plus `prompt_complete{cancellationCategory:"MidTurnAbort"}`. Seen mid tool call | R |
+| Usage | Prompt result `_meta`: top-level `inputTokens`/`outputTokens`/`modelId` are the **last model call**; `_meta.usage` is the **turn aggregate** (`inputTokens`, `cachedReadTokens`, `costUsdTicks`, `modelCalls`). `inputTokens` includes cache reads (total = in + out). 10^10 ticks per USD | R |
+| Context meter | IDX uses the LAST call (`_meta.inputTokens`, e.g. 26,585) over the model's `totalContextTokens`. The aggregate (52,955 for a two-call tool turn) counts the prompt twice and would show a false 21%; it is used only for the usage line and cost | R, decision |
+| Speed | session/new 0.4 s; first token about 4 s after the prompt (plugin hooks 1 s, reasoning); tool turn 7.7 s | R |
+| Exit | SIGTERM ends it (143) | R |
+| Not seen | Signed-out `initialize`; `session/set_model`; `_x.ai/yolo_mode_changed` mid-turn (IDX sends it with the `_` prefix); `session/set_mode plan`; session id vs `~/.grok/sessions`; `startupHints.nonInteractive` effect | U |
+
+## Cost finding: Grok inherits your Claude Code setup (measured)
+
+| Run (`say hi`, 1.0.67) | Input tokens | Cost |
+|---|---|---|
+| Default | 39,384 | $0.076 |
+| IDX lean env (below) | 26,358 | $0.050 |
+
+Lean env = `GROK_CLAUDE_MCPS_ENABLED`, `GROK_CURSOR_MCPS_ENABLED`, `GROK_CLAUDE_SKILLS_ENABLED`, `GROK_CURSOR_SKILLS_ENABLED`, `GROK_CLAUDE_HOOKS_ENABLED`, `GROK_CURSOR_HOOKS_ENABLED`, all `0` (set by IDX by default; Settings "Use my Claude Code setup in Grok chats" turns them back on). About a third less. The rest is Grok's own base prompt and **Claude Code plugins, which these switches do not reach**: in lean mode Grok still loaded plugin MCP servers, plugin skills (the command list still holds them) and plugin hooks, which add about 0.5 to 1 s per turn. No env switch for plugins was found (`[plugins] disabled` in `~/.grok/config.toml` or `grok plugin uninstall` do it; IDX will not edit the user's Grok config). Rules files (CLAUDE.md, AGENTS.md) stay on.
+
+## Permission modes
+
+| IDX mode | Grok | How |
+|---|---|---|
+| Ask | ask | nothing |
+| Accept edits | ask + IDX answers edit requests | driver |
+| Plan | plan | `session/set_mode plan` |
+| Auto | auto | `session/new _meta.autoMode`; live `_x.ai/yolo_mode_changed` |
+| Bypass | always-approve | `session/new _meta.yoloMode`; live notification |
+| Don't ask | none | not offered |
+
+## Privacy (repo upload of July)
+
+The July whole-repo upload (0.2.93) was stopped by a **server** flag; the code still shipped. No client switch for it exists in the source. IDX sets `GROK_TELEMETRY_ENABLED`, `GROK_TELEMETRY_TRACE_UPLOAD`, `GROK_TELEMETRY_MIXPANEL_ENABLED`, `GROK_EXTERNAL_OTEL` to `0` on every process (R: the capture ran with them and exited cleanly; that they stop traffic is U, no network was watched). Treat a Grok chat as possibly sending context to xAI.
+
+## What IDX does with it
+
+| Area | Behaviour |
+|---|---|
+| Account | One built-in "Grok (your setup)", no env, no folder, not metered. No sign-in button. |
+| Binary | Setting, `IDX_GROK_PATH`, login-shell PATH, `~/.grok/bin`, common dirs. Missing: install command shown as text + Copy; never run. |
+| Chat | Chat view only: no terminal handoff, rewind, fork or mid-turn input. A message sent mid-turn is held and sent when the turn ends. Resume is lazy. |
+| Models | From the running CLI; the Auto row goes back to the model Grok started on. |
+| Files | Grok edits files itself; the files-changed card comes from the diffs it reports. |
+
+## Still unverified
+
+Live mode switch (`_x.ai/yolo_mode_changed`, `session/set_mode plan`); `session/set_model`; the signed-out `initialize` shape; session id vs `~/.grok/sessions` (names only); `startupHints.nonInteractive`; that the telemetry opt-outs stop network traffic (the runs set them and exited cleanly; no network was watched); file-edit tool shapes (only shell and read tools were seen).

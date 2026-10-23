@@ -197,7 +197,7 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
   const name = permission.displayName ?? (mcp ? toolTitle(permission.tool) : permission.tool);
   // ticket 218: a Gemini chat's card names Gemini, and a title that is only the command (Gemini sends the command as its title)
   // is not repeated above the same command in the body.
-  const agent = useIdx((s) => (s.sessions[permission.sessionId]?.kind === 'gemini' ? 'Gemini' : 'Claude'));
+  const agent = useIdx((s) => { const k = s.sessions[permission.sessionId]?.kind; return k === 'gemini' ? 'Gemini' : k === 'grok' ? 'Grok' : 'Claude'; });
   const title = permission.title && permission.title.trim() !== toolSummary(permission.tool, permission.input).trim() ? permission.title : `Allow ${name}?`;
   return (
     <CardShell label="Permission request" tone="warning" enter={enter} sessionId={permission.sessionId} icon={<ShieldAlert aria-hidden className="size-icon" />}

@@ -32,6 +32,7 @@
   "dependencies": {
     "@idx/adapter-claude": "workspace:*",
     "@idx/adapter-gemini": "workspace:*",
+    "@idx/adapter-grok": "workspace:*",
     "@idx/protocol": "workspace:*",
     "@idx/salvage-pty": "workspace:*",
     "better-sqlite3": "13.0.3",

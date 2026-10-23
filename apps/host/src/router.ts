@@ -4,6 +4,7 @@ import type { RpcServer } from '@idx/protocol/rpc/server';
 import type { AttentionService } from './attention/attention-service.js';
 import type { ClaudeCliService } from './claude/cli-service.js';
 import type { GeminiCliService } from './gemini/gemini-cli-service.js';
+import type { GrokCliService } from './grok/grok-cli-service.js';
 import type { ShellEnvService } from './env/shell-env.js';
 import { loginEnvReady } from './env/login-shell.js';
 import type { ProfileService } from './profiles/profile-service.js';
@@ -31,6 +32,7 @@ export interface HostServices {
   secrets: SecretStore;
   claudeCli: ClaudeCliService;
   geminiCli: GeminiCliService;
+  grokCli: GrokCliService;
   /** IDX-67 (optional so older test wiring keeps compiling; startHost always passes it). */
   metrics?: MetricsService | undefined;
   /** The login-shell env merged into the host's (absent in tests that do not manage it). */
@@ -290,6 +292,7 @@ export function registerCoreHandlers(
     const next = s.settings.set(p);
     if (p.claudePath !== undefined) s.claudeCli.invalidate(); // IDX-47: a new path applies to the next launch
     if (p.geminiPath !== undefined) s.geminiCli.invalidate();
+    if (p.grokPath !== undefined) s.grokCli.invalidate();
     return next;
   });
   server.handle('claude.check', (p) => s.claudeCli.check({ ignoreSetting: p.ignoreSetting }));
@@ -299,6 +302,11 @@ export function registerCoreHandlers(
     const id = p.profileId ?? ACCOUNTS.defaultIds.gemini;
     const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};
     return s.geminiCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
+  });
+  server.handle('grok.check', async (p) => {
+    // IDX-458: the built-in Grok account; only the presence of a saved login or XAI_API_KEY is looked at, never its content.
+    const profileEnv = await s.profiles.resolveEnv(ACCOUNTS.defaultIds.grok).catch(() => ({}));
+    return s.grokCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
   });
   server.handle('claude.defaults', () => s.sessions.claudeDefaults());
   server.handle('shellEnv.status', async () => {
@@ -311,6 +319,7 @@ export function registerCoreHandlers(
     // A new PATH can change which claude / gemini is found: the next lookup starts fresh.
     s.claudeCli.invalidate();
     s.geminiCli.invalidate();
+    s.grokCli.invalidate();
     return status;
   });
 }

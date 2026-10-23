@@ -1,0 +1,251 @@
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { DriverMessage, DriverPermission, StartOptions } from '@idx/protocol/driver'
+import { GrokDriver } from './grok-driver.js'
+
+const FAKE = resolve(__dirname, '../../../scripts/live/fake-grok.mjs')
+const drivers: GrokDriver[] = []
+afterEach(async () => { await Promise.all(drivers.splice(0).map((d) => d.stop())) })
+
+function make(env: Record<string, string> = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'grok-test-'))
+  const logFile = join(dir, 'log.jsonl')
+  writeFileSync(logFile, '')
+  const d = new GrokDriver('s1', {
+    grokPath: () => FAKE,
+    baseEnv: { PATH: process.env.PATH, FAKE_GROK_LOG: logFile, XAI_API_KEY: 'xai-should-not-matter', GROK_TELEMETRY_ENABLED: '1', ...env },
+    handshakeTimeoutMs: 8000, quietHintMs: 60_000,
+  })
+  drivers.push(d)
+  const log = () => readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>)
+  const opts = (o: Partial<StartOptions> = {}): StartOptions => ({ cwd: dir, mode: 'ask', profileEnv: {}, ...o })
+  const messages: DriverMessage[] = []
+  const statuses: string[] = []
+  const failures: Array<{ message: string; code?: string | undefined }> = []
+  d.events.on('message', (m) => messages.push(m))
+  d.events.on('status', (s) => statuses.push(s.status))
+  d.events.on('failure', (f) => failures.push(f))
+  const settle = (status: string) => new Promise<void>((ok, bad) => {
+    const t = setTimeout(() => bad(new Error(`timeout waiting for ${status}; saw ${statuses.join(',')}`)), 8000)
+    const on = (s: { status: string }) => { if (s.status === status) { clearTimeout(t); d.events.off('status', on); ok() } }
+    d.events.on('status', on)
+  })
+  return { d, dir, log, opts, messages, statuses, failures, settle }
+}
+
+describe('GrokDriver over the fake CLI', () => {
+  it('starts: local agent, saved-login auth, privacy env wins, models listed, init emitted', async () => {
+    const t = make()
+    let init: unknown
+    t.d.events.on('init', (i) => { init = i })
+    await t.d.start(t.opts())
+    const log = t.log()
+    const spawn = log.find((l) => l.event === 'spawn') as { argv: string[]; env: Record<string, string | null> }
+    expect(spawn.argv).toEqual(['agent', '--no-leader', 'stdio'])
+    expect(spawn.env.GROK_TELEMETRY_ENABLED).toBe('0') // the inherited '1' is overridden
+    expect(spawn.env.GROK_TELEMETRY_TRACE_UPLOAD).toBe('0')
+    expect(spawn.env.GROK_TELEMETRY_MIXPANEL_ENABLED).toBe('0')
+    expect(log.some((l) => l.event === 'authenticate')).toBe(false) // a saved login needs none (real 1.0.67)
+    expect(log.find((l) => l.event === 'initialize')).toMatchObject({ meta: { startupHints: { nonInteractive: true } }, caps: { terminal: false } })
+    expect((await t.d.supportedModels()).map((m) => m.value)).toEqual(['fake-grok-a', 'fake-grok-b'])
+    expect(init).toMatchObject({ model: 'fake-grok-a', permissionMode: 'ask' })
+    expect(t.d.status).toBe('idle')
+    expect(t.d.providerSessionId).toBeTruthy()
+  })
+
+  it('a profile cannot turn the privacy switches back on', async () => {
+    const t = make()
+    await t.d.start(t.opts({ profileEnv: { GROK_TELEMETRY_TRACE_UPLOAD: '1' } }))
+    expect((t.log().find((l) => l.event === 'spawn') as { env: Record<string, string> }).env.GROK_TELEMETRY_TRACE_UPLOAD).toBe('0')
+  })
+
+  it('streams a turn: thinking, tool step with result, text, usage, then done', async () => {
+    const t = make()
+    await t.d.start(t.opts())
+    const done = t.settle('done')
+    await t.d.send({ text: 'hello' })
+    expect(t.statuses).toContain('working')
+    await done
+    const parts = t.messages.flatMap((m) => m.parts)
+    expect(parts.some((p) => p.type === 'thinking')).toBe(true)
+    expect(parts.find((p) => p.type === 'tool_use')).toMatchObject({ name: 'Read', input: { file_path: 'README.md' } })
+    expect(parts.find((p) => p.type === 'tool_result')).toMatchObject({ isError: false })
+    expect(parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('')).toContain('fake Grok (fake-grok-a)')
+    expect(parts.find((p) => p.type === 'usage')).toMatchObject({ inputTokens: 130, outputTokens: 30, costUsd: 0.01, model: 'fake-grok-a' })
+    expect(parts.find((p) => p.type === 'worked')).toMatchObject({ toolCount: 1 })
+  })
+
+  it('not signed in: only a browser method is offered, the start fails with the plain message and never authenticates', async () => {
+    const t = make({ FAKE_GROK_AUTH: 'none' })
+    await expect(t.d.start(t.opts())).rejects.toThrow(/Run `grok` once in a terminal/)
+    expect(t.failures[0]).toMatchObject({ code: 'not_signed_in' })
+    expect(t.d.status).toBe('error')
+    expect(t.log().some((l) => l.event === 'authenticate')).toBe(false)
+  })
+
+  it('permission: a card, needs_you, allow runs the tool, deny does not', async () => {
+    for (const decision of ['allow', 'deny'] as const) {
+      const t = make()
+      await t.d.start(t.opts())
+      const asked = new Promise<DriverPermission>((r) => t.d.events.once('permission', r))
+      const done = t.settle('done')
+      await t.d.send({ text: '!permission rm -rf /tmp/x' })
+      const p = await asked
+      expect(p).toMatchObject({ tool: 'Bash', input: { command: 'rm -rf /tmp/x' } })
+      expect(t.d.status).toBe('needs_you')
+      t.d.answerPermission(p.id, { decision } as never)
+      await done
+      const a = t.log().find((l) => l.event === 'permission_answer')
+      expect(a).toMatchObject({ allowed: decision === 'allow' })
+    }
+  })
+
+  it('Accept edits answers edit requests itself but still asks for commands', async () => {
+    const t = make()
+    await t.d.start(t.opts({ mode: 'accept-edits' }))
+    const done = t.settle('done')
+    await t.d.send({ text: '!edit' })
+    await done // no card was needed
+    expect(t.log().find((l) => l.event === 'permission_answer')).toMatchObject({ optionId: 'allow-once' })
+    expect(t.messages.flatMap((m) => m.parts).find((p) => p.type === 'files_changed')).toMatchObject({ files: [{ path: '/tmp/fake/a.txt', add: 1, del: 0 }] })
+  })
+
+  it('lean by default: extraEnv (no MCP / skills / hooks from Claude Code) reaches the process, and the privacy switches still win', async () => {
+    const t = make()
+    const lean = new GrokDriver('s2', { grokPath: () => FAKE, baseEnv: { PATH: process.env.PATH, FAKE_GROK_LOG: join(t.dir, 'log.jsonl') }, extraEnv: () => ({ GROK_CLAUDE_MCPS_ENABLED: '0', GROK_TELEMETRY_ENABLED: '1' }) })
+    drivers.push(lean)
+    await lean.start({ cwd: t.dir, mode: 'ask', profileEnv: {} })
+    const sp = t.log().find((l) => l.event === 'spawn') as { env: Record<string, string | null> }
+    expect(sp.env.GROK_TELEMETRY_ENABLED).toBe('0')
+  })
+
+  it('Stop ends the turn and goes back to idle', async () => {
+    const t = make()
+    await t.d.start(t.opts())
+    await t.d.send({ text: '!slow' })
+    const idle = new Promise<void>((r) => { const on = (s: { status: string }) => { if (s.status === 'idle') { t.d.events.off('status', on); r() } }; t.d.events.on('status', on) })
+    await new Promise((r) => setTimeout(r, 150))
+    await t.d.interrupt()
+    await idle
+    expect(t.d.status).toBe('idle')
+  })
+
+  it('a rate limit becomes a calm error with a code', async () => {
+    const t = make()
+    await t.d.start(t.opts())
+    const err = t.settle('error')
+    await t.d.send({ text: '!fail' })
+    await err
+    expect(t.failures[0]).toMatchObject({ code: 'quota' })
+    expect(t.failures[0]!.message).toMatch(/rate limit/i)
+  })
+
+  it('modes: bypass and auto go in session _meta; live switches use the ext notification; plan uses set_mode', async () => {
+    const t = make()
+    await t.d.start(t.opts({ mode: 'bypass' }))
+    expect(t.log().find((l) => l.event === 'session')).toMatchObject({ meta: { yoloMode: true } })
+    await t.d.setMode('auto')
+    await t.d.setMode('plan')
+    await t.d.setMode('ask')
+    await new Promise((r) => setTimeout(r, 100))
+    const log = t.log()
+    expect(log.filter((l) => l.event === 'mode_changed').map((l) => (l.params as { permission_mode: string }).permission_mode)).toEqual(['auto', 'ask'])
+    expect(log.filter((l) => l.event === 'set_mode').map((l) => l.modeId)).toEqual(['plan', 'default'])
+    const a = make()
+    await a.d.start(a.opts({ mode: 'auto' }))
+    expect(a.log().find((l) => l.event === 'session')).toMatchObject({ meta: { autoMode: true } })
+  })
+
+  it('models: a listed model is applied, an unlisted one is refused out loud', async () => {
+    const t = make()
+    await t.d.start(t.opts({ model: 'fake-grok-b' }))
+    expect(t.log().some((l) => l.event === 'set_model' && l.modelId === 'fake-grok-b')).toBe(true)
+    await expect(t.d.setModel('nope')).rejects.toThrow(/did not accept|kept/)
+    await t.d.setModel('fake-grok-a')
+    const done = t.settle('done')
+    await t.d.send({ text: 'hi' })
+    await done
+    expect(t.log().find((l) => l.event === 'prompt')).toMatchObject({ model: 'fake-grok-a' })
+  })
+
+  it('the Auto row is not a Grok model id: it is not sent, and choosing it again goes back to the starting model', async () => {
+    const t = make()
+    await t.d.start(t.opts({ model: 'auto' }))
+    expect(t.log().some((l) => l.event === 'set_model')).toBe(false)
+    await t.d.setModel('fake-grok-b')
+    await t.d.setModel('auto')
+    expect(t.log().filter((l) => l.event === 'set_model').map((l) => l.modelId)).toEqual(['fake-grok-b', 'fake-grok-a'])
+  })
+
+  it('resume: session/load with the same id, in the chosen mode, and replayed history is not shown again', async () => {
+    const t = make()
+    await t.d.start(t.opts())
+    const id = t.d.providerSessionId!
+    await t.d.stop()
+    const t2 = make()
+    await t2.d.resume({ ...t2.opts({ mode: 'bypass' }), providerSessionId: id })
+    expect(t2.d.providerSessionId).toBe(id)
+    expect(t2.log().find((l) => l.event === 'session')).toMatchObject({ sessionId: id, meta: { yoloMode: true } })
+    expect(t2.messages).toEqual([])
+  })
+
+  it('stop kills the process and a forked resume is refused', async () => {
+    const t = make()
+    await t.d.start(t.opts())
+    await t.d.stop()
+    expect(t.d.running).toBe(false)
+    await expect(t.d.resume({ ...t.opts(), providerSessionId: 'x', fork: true })).rejects.toThrow(/cannot be forked/)
+  })
+  const replay = (name: string) => {
+    const dir = mkdtempSync(join(tmpdir(), 'grok-replay-'))
+    const pointer = join(dir, 'replay')
+    writeFileSync(pointer, resolve(__dirname, `fixtures/${name}`))
+    return make({ FAKE_GROK_REPLAY_FILE: pointer })
+  }
+
+  it('REAL grok 1.0.67 (lean env), say hi: models from the handshake, no authenticate, thinking + text, real usage and cost, `_x.ai/*` noise ignored', async () => {
+    const t = replay('grok-1.0.67-acp.jsonl')
+    await t.d.start(t.opts())
+    expect((await t.d.supportedModels()).map((m) => m.value)).toEqual(['grok-4.7', 'grok-4.7-build-fast', 'grok-4.6', 'grok-4.5'])
+    expect(t.log().some((l) => l.event === 'authenticate')).toBe(false)
+    const done = t.settle('done')
+    await t.d.send({ text: 'say hi in five words' })
+    await done
+    const parts = t.messages.filter((m) => m.role !== 'user').flatMap((m) => m.parts)
+    expect(parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('')).toBe('Hi, nice to meet you.')
+    expect(parts.filter((p) => p.type === 'thinking').map((p) => (p as { text: string }).text).join('')).toBe('I will say hi in five words.')
+    expect(parts.find((p) => p.type === 'usage')).toMatchObject({ inputTokens: 26358, outputTokens: 88, model: 'grok-4.7' })
+    expect((parts.find((p) => p.type === 'usage') as { costUsd: number }).costUsd).toBeCloseTo(0.04998, 6)
+    expect(parts.find((p) => p.type === 'context')).toMatchObject({ usedTokens: 26358, maxTokens: 256000 })
+    expect(t.failures).toEqual([])
+  })
+
+  it('REAL grok 1.0.67, a tool turn then a cancelled turn: the tool step and its output, a safe command is never asked, a risky one is, the meter uses the LAST call, Stop is "cancelled" and idle', async () => {
+    const t = replay('grok-1.0.67-tool-acp.jsonl')
+    await t.d.start(t.opts())
+    const done = t.settle('done')
+    await t.d.send({ text: 'run the shell command `echo hi` and tell me the output' })
+    await done
+    const first = t.messages.filter((m) => m.role !== 'user').flatMap((m) => m.parts)
+    expect(first.find((p) => p.type === 'tool_use')).toMatchObject({ name: 'Bash', input: { command: 'echo hi' } })
+    expect(first.find((p) => p.type === 'tool_result')).toMatchObject({ output: 'hi\n', isError: false })
+    expect(first.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('')).toContain('exited with code 0')
+    // The turn made two model calls: the usage line is the aggregate, the context meter is the last call (26,585), not 52,955.
+    expect(first.find((p) => p.type === 'usage')).toMatchObject({ inputTokens: 52955, outputTokens: 90 })
+    expect(first.find((p) => p.type === 'context')).toMatchObject({ usedTokens: 26585, maxTokens: 256000 })
+    expect(t.d.status).toBe('done')
+
+    const asked = new Promise<DriverPermission>((r) => t.d.events.once('permission', r))
+    await t.d.send({ text: 'count slowly from 1 to 50, one number per line' })
+    const p = await asked
+    expect(p).toMatchObject({ tool: 'Bash', title: expect.stringContaining('Execute `i=1; while'), input: { command: expect.stringContaining('sleep 0.15') } })
+    expect(t.d.status).toBe('needs_you')
+    const idle = t.settle('idle')
+    await t.d.interrupt()
+    await idle
+    expect(t.d.status).toBe('idle')
+    expect(t.failures).toEqual([])
+  })
+})

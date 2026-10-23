@@ -3,7 +3,7 @@ import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, S
 import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
 import {
   RunningProcesses, ReleaseResult,
-  Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck,
+  Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
   Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
@@ -31,7 +31,7 @@ export const RewindPlan = z.object({
   /** The prompt's text (goes back into the message box after a conversation rewind). */
   prompt: z.string(),
   promptAt: Timestamp,
-  provider: z.enum(['claude', 'gemini']),
+  provider: z.enum(['claude', 'gemini', 'grok']),
   /** Files: what a restore would change (a dry run). `reason` is plain words, present when unavailable. */
   code: z.object({
     available: z.boolean(), reason: z.string().optional(),
@@ -489,6 +489,8 @@ export const methods = {
   'claude.check': { params: z.object({ ignoreSetting: z.boolean().optional() }), result: ClaudeCheck },
   /** IDX-38: Gemini pre-flight; `profileId` picks whose env (GEMINI_API_KEY) counts, default the first Gemini profile. */
   'gemini.check': { params: z.object({ ignoreSetting: z.boolean().optional(), profileId: z.string().optional() }), result: GeminiCheck },
+  /** IDX-458: Grok Build pre-flight (installed, version, sign-in as far as it can be known without opening a token). */
+  'grok.check': { params: z.object({ ignoreSetting: z.boolean().optional() }), result: GrokCheck },
   /** The host's login-shell environment (PATH etc. every child gets); null before the first resolve. */
   'shellEnv.status': { params: Empty, result: ShellEnvStatus.nullable() },
   /** Re-runs the login shell, re-merges its env and forgets the cached claude/gemini lookups (Settings ▸ Refresh). */

@@ -14,8 +14,12 @@ export const isGeminiNotFound = (e: unknown): boolean =>
   typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.GeminiNotFound;
 
 /** Which CLI a "not found" failure is about, if it is one. */
-export const cliNotFound = (e: unknown): 'claude' | 'gemini' | null =>
-  isClaudeNotFound(e) ? 'claude' : isGeminiNotFound(e) ? 'gemini' : null;
+/** ticket 458: the host found no usable `grok` CLI. `data` is a GrokCheck. */
+export const isGrokNotFound = (e: unknown): boolean =>
+  typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.GrokNotFound;
+
+export const cliNotFound = (e: unknown): 'claude' | 'gemini' | 'grok' | null =>
+  isClaudeNotFound(e) ? 'claude' : isGeminiNotFound(e) ? 'gemini' : isGrokNotFound(e) ? 'grok' : null;
 
 /** The specific reason behind a ClaudeNotFound / GeminiNotFound (a skipped Settings path, a binary that is not Claude Code), if any. */
 export function claudeNotFoundDetail(e: unknown): string | undefined {

@@ -10,7 +10,7 @@ import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, 
 import { historyImageSaver } from './history-images.js';
 import { decideTerminalLaunch, transcriptFileState } from './transcript-file.js';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -21,6 +21,7 @@ import type {
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
 import type { GeminiCliService } from '../gemini/gemini-cli-service.js';
+import type { GrokCliService } from '../grok/grok-cli-service.js';
 import type { ApprovalService } from '../approvals/approval-service.js';
 import { claudeNotFoundError, isClaudeNotFound, type ClaudeCliService } from '../claude/cli-service.js';
 import type { HostDeps } from '../context.js';
@@ -58,6 +59,8 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-46: when set, every Claude launch first checks a `claude` CLI exists (absent in tests with fake drivers). */
   readonly claudeCli?: Pick<ClaudeCliService, 'ensure'> | undefined;
   /** IDX-38: when set, every Gemini session first checks a way to run it exists (gemini, or agy in the terminal). */
+  /** IDX-458: when set, every Grok launch first checks a `grok` CLI exists. */
+  readonly grokCli?: Pick<GrokCliService, 'ensure'> | undefined;
   readonly geminiCli?: (Pick<GeminiCliService, 'ensure'> & Partial<Pick<GeminiCliService, 'path' | 'agyPath'>>) | undefined;
   /** Asks the CLI for its model list without a session (cold-start picker). Absent in tests that don't need it. */
   readonly modelProbe?: (() => Promise<ModelOption[]>) | undefined;
@@ -210,8 +213,9 @@ const SDK_MISSING_BINARY = /native binary not found|pathToClaudeCodeExecutable|s
 /** Eager resume: Claude chats, and Gemini chats over ACP (an `agy:` chat is terminal-only, never spawned unasked). */
 const eagerResumable = (s: Session): boolean => !!s.providerSessionId && (s.kind === 'claude' || (s.kind === 'gemini' && s.providerSessionId.startsWith('gemini:')));
 const isGeminiNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.GeminiNotFound;
+const isGrokNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.GrokNotFound;
 const launchError = (verb: string, err: unknown): string => (isClaudeNotFound(err) ? CLAUDE_CLI.notFoundMessage
-  : isGeminiNotFound(err) ? GEMINI_CLI.notFoundMessage : `${verb} failed: ${errorMessage(err)}`);
+  : isGeminiNotFound(err) ? GEMINI_CLI.notFoundMessage : isGrokNotFound(err) ? GROK_CLI.notFoundMessage : `${verb} failed: ${errorMessage(err)}`);
 
 /** Protocol `UserInput` → contract `SendInput`. */
 const toSendInput = (input: UserInput): SendInput => ({
@@ -572,7 +576,7 @@ export class SessionService {
     const delivery = input.delivery ?? 'queue';
     const busy = this.get(id).status === 'working' || this.get(id).status === 'needs_you';
     if (driver.midTurnInput !== true && delivery !== 'redirect' && (busy || this.store.outboxQueued(id, 'host').length > 0)) {
-      if (delivery === 'now') throw conflict(SENDING.geminiNowRefused);
+      if (delivery === 'now') throw conflict(session.kind === 'grok' ? SENDING.grokNowRefused : SENDING.geminiNowRefused);
       return this.holdMessage(id, input);
     }
     const redirecting = delivery === 'redirect' && driver.midTurnInput !== true && busy;
@@ -1012,7 +1016,7 @@ export class SessionService {
    */
   async models(id: string | undefined, profileId?: string | undefined): Promise<ModelInfo[]> {
     // IDX-38: a Gemini draft (no chat yet) has no model list until its CLI runs; never offer Claude's aliases.
-    if (!id && profileId && this.deps.profiles.get(profileId).provider === 'gemini') return [];
+    if (!id && profileId && this.deps.profiles.get(profileId).provider !== 'claude') return [];
     if (id) {
       const session = this.get(id);
       const driver = this.usableDriver(id);
@@ -1114,7 +1118,7 @@ export class SessionService {
     const session = this.get(id);
     if (session.handoff) throw conflict(CHAT_SYNC.lockedMessage); // IDX-77: before anything changes
     const target = this.deps.profiles.get(profileId);
-    if (session.kind === 'shell' || target.provider !== session.kind) throw conflict(`${target.label} is not a ${session.kind === 'gemini' ? 'Gemini' : 'Claude'} account`);
+    if (session.kind === 'shell' || target.provider !== session.kind) throw conflict(`${target.label} is not a ${session.kind === 'gemini' ? 'Gemini' : session.kind === 'grok' ? 'Grok' : 'Claude'} account`);
     // IDX-275: an Antigravity conversation lives in its account's own folder, and IDX never moves or rotates it.
     const agentOf = (p: { kind?: AccountKindId | undefined; provider: string }): string => (p.kind ? ACCOUNT_KIND_INFO[p.kind].agent : p.provider);
     if (session.profileId !== profileId && (agentOf(this.deps.profiles.get(session.profileId)) === 'antigravity' || agentOf(target) === 'antigravity')) {
@@ -1156,7 +1160,7 @@ export class SessionService {
       // Host start with no Claude Code: the session never ran, so it is not an error to flag on every row (IDX-46).
       if (opts.quietIfCliMissing && isClaudeNotFound(err)) return session.status === 'working' ? this.setStatus(id, 'idle') : this.get(id);
       // IDX-38: eager resume of a Gemini chat that cannot start (no CLI, not signed in) stays quiet too; a send says why.
-      if (opts.quietIfCliMissing && (isGeminiNotFound(err) || session.kind === 'gemini')) {
+      if (opts.quietIfCliMissing && (isGeminiNotFound(err) || isGrokNotFound(err) || session.kind === 'gemini' || session.kind === 'grok')) {
         this.deps.log(`eager resume of gemini chat ${id} skipped: ${errorMessage(err)}`);
         return this.setStatus(id, session.status === 'working' || session.status === 'error' ? 'idle' : session.status);
       }
@@ -1442,8 +1446,8 @@ export class SessionService {
     const base = { messageId, prompt, promptAt: message.ts, retentionDays: REWIND.retentionDays };
     const none = { filesChanged: [] as string[], insertions: 0, deletions: 0 };
     if (session.kind !== 'claude') {
-      const reason = session.kind === 'gemini' ? REWIND.copy.geminiUnavailable : 'Rewind needs a Claude or Gemini chat';
-      return { ...base, provider: 'gemini', code: { available: false, reason, ...none }, conversation: { available: false, reason }, terminalFallback: session.kind === 'gemini', };
+      const reason = session.kind === 'gemini' ? REWIND.copy.geminiUnavailable : session.kind === 'grok' ? REWIND.copy.grokUnavailable : 'Rewind needs a Claude, Gemini or Grok chat';
+      return { ...base, provider: session.kind === 'grok' ? 'grok' : 'gemini', code: { available: false, reason, ...none }, conversation: { available: false, reason }, terminalFallback: session.kind === 'gemini', };
     }
     const conversation = session.providerSessionId ? { available: true } : { available: false, reason: REWIND.copy.noConversation };
     const code = await this.rewindCodePlan(session, message);
@@ -1887,6 +1891,7 @@ export class SessionService {
 
   private async ensureCli(kind: SessionKind): Promise<string | undefined> {
     if (kind === 'gemini') { await this.deps.geminiCli?.ensure(); return undefined; }
+    if (kind === 'grok') { await this.deps.grokCli?.ensure(); return undefined; }
     return kind === 'claude' && this.deps.claudeCli ? this.deps.claudeCli.ensure() : undefined;
   }
 
@@ -1916,7 +1921,8 @@ export class SessionService {
   /** IDX-38: a chat follows its profile's provider (a Gemini profile never runs Claude). */
   private kindFor(kind: SessionKind, profileId: string | undefined): SessionKind {
     if (kind !== 'claude') return kind;
-    return this.deps.profiles.get(profileId ?? DEFAULT_PROFILE_ID).provider === 'gemini' ? 'gemini' : kind;
+    const provider = this.deps.profiles.get(profileId ?? DEFAULT_PROFILE_ID).provider;
+    return provider === 'gemini' ? 'gemini' : provider === 'grok' ? 'grok' : kind;
   }
 
   private factoryFor(kind: SessionKind): DriverFactory {
@@ -1975,7 +1981,7 @@ export class SessionService {
       // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
       // IDX-157: make room first, so the cap holds even while this one starts.
       if (!existing) await this.enforceCap(session.id);
-      const ctx = { sessionId: session.id, kind: (session.kind === 'gemini' ? 'gemini' : 'claude') as ChildKind };
+      const ctx = { sessionId: session.id, kind: (session.kind === 'gemini' ? 'gemini' : session.kind === 'grok' ? 'grok' : 'claude') as ChildKind };
       if (from.kind === 'resume') await procContext.run(ctx, () => entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) }));
       else await procContext.run(ctx, () => entry.driver.start(opts));
       this.touch(session.id);
@@ -2112,7 +2118,7 @@ export class SessionService {
       if (p.type !== 'usage') return p;
       const model = p.model ?? chatModel;
       // ticket 166: the request stays beside the real model (the chip's value, an agent-picks alias included).
-      const requestedModel = p.requestedModel ?? session.model ?? (session.kind === 'gemini' ? MODELS.autoAlias : MODELS.defaultAlias);
+      const requestedModel = p.requestedModel ?? session.model ?? (session.kind === 'gemini' ? MODELS.autoAlias : session.kind === 'grok' ? undefined : MODELS.defaultAlias);
       // ticket 202: the turn records the effort / fast mode / output style the chat had (Claude), only when one was chosen.
       const co = session.kind === 'claude' ? session.chatOptions : undefined;
       return { ...p, profileId: p.profileId ?? session.profileId, ...(model === undefined ? {} : { model }), ...(requestedModel === undefined ? {} : { requestedModel }),

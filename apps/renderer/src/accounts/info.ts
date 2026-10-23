@@ -10,7 +10,7 @@ const NR = I.notReported;
 
 export interface InfoRow { id: keyof typeof I.rows; label: string; value: string; /** A value the user can reveal (a masked sign-in identity). */ secret?: { full: string } }
 
-const agentOf = (p: Pick<Profile, 'kind' | 'provider'>): 'claude' | 'gemini' | 'antigravity' => {
+const agentOf = (p: Pick<Profile, 'kind' | 'provider'>): 'claude' | 'gemini' | 'antigravity' | 'grok' => {
   const k = ACCOUNT_KIND_INFO[accountKind(p)];
   return k.agent === 'antigravity' ? 'antigravity' : k.provider;
 };

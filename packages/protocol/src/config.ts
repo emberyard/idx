@@ -407,7 +407,7 @@ export const CLAUDE_PARITY = {
 export const SENDING = {
   names: { send: 'Send', sendNow: 'Send now', redirect: 'Redirect' },
   /** The composer hint while a turn runs, by agent. */
-  hint: { claude: '↵ send · ⌃↵ send now · ⌘↵ redirect', gemini: '↵ queue · ⌘↵ redirect' },
+  hint: { claude: '↵ send · ⌃↵ send now · ⌘↵ redirect', gemini: '↵ queue · ⌘↵ redirect', grok: '↵ queue · ⌘↵ redirect' },
   /** One plain line per behaviour (tooltips, the Shortcuts guide). */
   explain: {
     send: 'Claude reads it at its next step. Nothing is stopped.',
@@ -415,6 +415,8 @@ export const SENDING = {
     redirect: 'Stops the turn, including a running tool, and sends this.',
     geminiQueue: 'Gemini takes it when this turn ends.',
     geminiNoNow: "Gemini can't take a message while it works. Enter holds it until the turn ends; ⌘↵ stops the turn and sends.",
+    grokQueue: 'Grok takes it when this turn ends.',
+    grokNoNow: "Grok can't take a message while it works. Enter holds it until the turn ends; ⌘↵ stops the turn and sends.",
   },
   /** What a message that has not reached the agent says about itself. */
   state: {
@@ -461,6 +463,7 @@ export const SENDING = {
   /** The message box while an approval or a question waits: typing is allowed, it is held for after the answer. */
   waitingPlaceholder: 'Answer the request above, or type a message for the agent to read after',
   /** Gemini refuses Send now: the host answers with this. */
+  grokNowRefused: "Grok can't take a message while it works. Use Redirect (⌘↵) to stop the turn and send, or Enter to send it when the turn ends.",
   geminiNowRefused: "Gemini can't take a message while it works. Use Redirect (⌘↵) to stop the turn and send, or Enter to send it when the turn ends.",
 } as const;
 
@@ -977,9 +980,10 @@ export const MODELS = {
   autoHint: {
     claude: (now: string | null) => (now ? `Claude Code picks (now ${now})` : 'Claude Code picks the model'),
     gemini: () => 'Gemini CLI picks Pro or Flash per message',
+    grok: () => 'Grok uses its own default model',
   },
   /** Section label above the list: the provider of the chat's agent. */
-  providerLabel: { claude: 'Claude', gemini: 'Gemini' },
+  providerLabel: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok' },
   /**
    * IDX-155: the quiet transcript line when the user switches a chat's model or account after it has turns
    * (a `notice` kind `info`). Never on chat start.
@@ -1034,6 +1038,7 @@ export const MODELS = {
       { id: 'gemini-4-argon', name: 'Gemini 4 Argon', note: 'Flagship reasoning model' },
     ] as readonly EarlyModel[],
     claude: [] as readonly EarlyModel[],
+    grok: [] as readonly EarlyModel[],
   },
   /**
    * IDX-97: a model id typed into the Gemini model menu (one the CLI does not list yet), saved on the account
@@ -2398,6 +2403,83 @@ export const GEMINI_ERRORS = {
 } as const;
 export type GeminiErrorCode = keyof typeof GEMINI_ERRORS;
 
+
+/**
+ * IDX-458: Grok Build (xAI's `grok` CLI) driven over the Agent Client Protocol (`grok agent --no-leader stdio`).
+ * Source: docs.x.ai/build + github.com/xai-org/grok-build (read 23 Oct 2026); see docs/adapters/grok.md for what is
+ * verified and what is not. A model id is never written here: the model list comes from the running CLI.
+ */
+export const GROK_CLI = {
+  binaryName: 'grok',
+  candidateDirs: ['~/.grok/bin', '~/.local/bin', '/opt/homebrew/bin', '/usr/local/bin', '~/.bun/bin'] as readonly string[],
+  envPath: 'IDX_GROK_PATH',
+  versionArgs: ['--version'] as readonly string[],
+  versionTimeoutMs: 8000,
+  /** Agent options go before the mode name; `--no-leader` = a local agent, never a shared leader process. */
+  acpArgs: ['agent', '--no-leader', 'stdio'] as readonly string[],
+  acpProtocolVersion: 1,
+  handshakeTimeoutMs: 30_000,
+  /** session/load replays history after its response; updates are dropped until this quiet period passes. */
+  replayQuietMs: 3000,
+  quietHintMs: 20_000,
+  quietHint: 'Still waiting on Grok. Stop ends the turn.',
+  killGraceMs: 2000,
+  stopWaitExtraMs: 1000,
+  installUrl: 'https://x.ai/cli/install.sh',
+  installCommand: 'curl -fsSL https://x.ai/cli/install.sh | bash',
+  notFoundMessage: 'Grok not found. Install it from a terminal (curl -fsSL https://x.ai/cli/install.sh | bash) or set its path in Settings',
+  pathMaxLength: 4096,
+  signInCommand: 'grok',
+  apiKeyEnv: 'XAI_API_KEY',
+  /** Where the CLI keeps its state (override: GROK_HOME). Only the presence of `auth.json` is checked; it is never opened. */
+  homeDir: '.grok',
+  homeEnv: 'GROK_HOME',
+  authFile: 'auth.json',
+  /**
+   * Env set on every Grok process: product analytics, session-trace upload and Mixpanel off. These are the documented
+   * client switches (docs/user-guide/05-configuration.md). A server-side flag (not a client switch) stopped the July 2026
+   * whole-repo uploads, so IDX cannot prove from the client that nothing leaves the Mac: the setup card says so.
+   */
+  privacyEnv: { GROK_TELEMETRY_ENABLED: '0', GROK_TELEMETRY_TRACE_UPLOAD: '0', GROK_TELEMETRY_MIXPANEL_ENABLED: '0', GROK_EXTERNAL_OTEL: '0', GROK_DISABLE_AUTOUPDATER: '1' } as Readonly<Record<string, string>>,
+  privacyNote: `${PRODUCT_NAME} turns Grok's telemetry and trace upload off for its chats. Grok is xAI's own product: its privacy settings (/privacy in a terminal) still apply, and a server-side setting can override a local one.`,
+  /**
+   * Env set on every Grok process unless the user turned "Use my Claude Code setup" on. Grok scans `~/.claude.json` (MCP servers),
+   * `~/.claude/skills` and Claude hooks by default (docs: 05-configuration, Harness compatibility; env names from xai-grok-config).
+   * Measured on 1.0.67: a "say hi" turn took 39,384 input tokens with them on and 26,358 with them off. The rest is Grok's own prompt and
+   * the tools of Claude Code PLUGINS, which these switches do not reach (their MCP servers, skills and hooks still loaded).
+   * Rules files (CLAUDE.md / AGENTS.md) are NOT switched off: reading them is the point.
+   */
+  leanEnv: { GROK_CLAUDE_MCPS_ENABLED: '0', GROK_CURSOR_MCPS_ENABLED: '0', GROK_CLAUDE_SKILLS_ENABLED: '0', GROK_CURSOR_SKILLS_ENABLED: '0', GROK_CLAUDE_HOOKS_ENABLED: '0', GROK_CURSOR_HOOKS_ENABLED: '0' } as Readonly<Record<string, string>>,
+  claudeSetupLabel: 'Use my Claude Code setup in Grok chats',
+  claudeSetupHint: 'Off (recommended): Grok does not load your Claude Code settings-file MCP servers, skills and hooks. A short greeting cost about a third fewer input tokens (26,000 instead of 39,000; Grok 1.0.67, measured). Claude Code plugins you installed still load their own tools and hooks, and Grok adds about 26,000 tokens of its own prompt. Rules files (CLAUDE.md, AGENTS.md) are always read.',
+  /** Permission-mode ids, and the ext notification that switches Ask / Auto / Always-approve in a live session. */
+  planModeId: 'plan',
+  /** Extension notification (the agent sends its own as `_x.ai/...` on the wire; the client form is unverified, see docs/adapters/grok.md). */
+  modeChangedMethod: '_x.ai/yolo_mode_changed',
+  /** ACP auth method ids (xai-grok-shell auth_method.rs). */
+  authMethods: { apiKey: 'xai.api_key', cached: 'cached_token', browser: ['grok.com', 'oidc'] as readonly string[] },
+  /** Grok's prompt result reports cost in ticks (1 USD = 10^10 ticks; docs: headless json format). */
+  costTicksPerUsd: 10_000_000_000,
+  /** The IDX modes a Grok chat offers (Auto and Bypass are Grok's own; Accept edits is answered by IDX; Don't ask has no Grok mode). */
+  modes: ['ask', 'accept-edits', 'plan', 'auto', 'bypass'] as readonly PermissionModeId[],
+  resumeFlag: '--resume',
+} as const;
+
+/** IDX-458: calm Grok failure copy keyed by the cause IDX recognised (driver `failure.code`). */
+export const GROK_ERRORS = {
+  not_signed_in: `Grok isn't signed in. Run \`grok\` once in a terminal and sign in, then send again. ${PRODUCT_NAME} never signs in for you.`,
+  quota: 'Grok\'s usage limit or rate limit was reached. Wait a bit and send again.',
+  network: 'Couldn\'t reach Grok. Check your connection and send again.',
+  exited: 'Grok stopped unexpectedly.',
+  timeout: 'Grok did not answer in time.',
+} as const;
+export type GrokErrorCode = keyof typeof GROK_ERRORS;
+
+/** IDX-458: the IDX permission modes a Grok chat offers. */
+export function grokPermissionModes(): PermissionModeId[] {
+  return PERMISSION_MODE_IDS.filter((id) => GROK_CLI.modes.includes(id));
+}
+
 /** Home pre-flight labels for each detected sign-in state. */
 export const GEMINI_AUTH_LABELS = {
   'api-key': 'API key',
@@ -3606,6 +3688,7 @@ export const REWIND = {
     gonePrompt: 'This prompt is no longer in the saved conversation.',
     noFiles: 'No files needed restoring.',
     geminiUnavailable: 'Gemini checkpoints are not available in chat view; open in terminal and use /restore.',
+    grokUnavailable: 'Grok keeps no checkpoints IDX can rewind to yet.',
     continueInTerminal: 'Continue in terminal',
     notice: (prompt: string) => `Rewound to “${prompt}”`,
     noticeDetail: (time: string, files: number | null) => (files === null ? time : `${time} · ${files === 1 ? '1 file' : `${files} files`} restored`),
@@ -3700,12 +3783,14 @@ export const ACCOUNT_KINDS = [
   'gemini-default', 'gemini-api-key', 'gemini-google', 'gemini-vertex',
   // IDX-275: Antigravity CLI (`agy`), hosted only as a terminal the user types into (ANTIGRAVITY above has the terms evidence).
   'antigravity-default', 'antigravity-google',
+  // IDX-458: Grok Build, the user's own `grok` sign-in (one built-in account; IDX never signs in for it).
+  'grok-default',
 ] as const;
 export type AccountKindId = (typeof ACCOUNT_KINDS)[number];
 
 export interface AccountKindInfo {
   /** What the account is stored as (profiles.provider). Antigravity accounts are stored as `gemini` (Google family). */
-  readonly provider: 'claude' | 'gemini';
+  readonly provider: 'claude' | 'gemini' | 'grok';
   /** IDX-275: the agent the user picks (pickers, Settings groups). Same as `provider` except Antigravity. */
   readonly agent: AgentChoice;
   readonly label: string;
@@ -3718,8 +3803,8 @@ export interface AccountKindInfo {
   readonly addable: boolean;
 }
 
-export type AgentChoice = 'claude' | 'gemini' | 'antigravity';
-export const AGENT_CHOICE_LABEL: Record<AgentChoice, string> = { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity (Google)' };
+export type AgentChoice = 'claude' | 'gemini' | 'antigravity' | 'grok';
+export const AGENT_CHOICE_LABEL: Record<AgentChoice, string> = { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity (Google)', grok: 'Grok' };
 
 export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'claude-default': { provider: 'claude', agent: 'claude', label: 'Claude (your setup)', description: 'Whatever plain `claude` uses on this Mac.', metered: false, signIn: true, addable: false },
@@ -3736,6 +3821,7 @@ export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'gemini-vertex': { provider: 'gemini', agent: 'gemini', label: 'Gemini via Google Cloud (Vertex)', description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
   'antigravity-default': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity (your setup)', description: 'Whatever plain `agy` uses on this Mac. Opens in a terminal; you type to it.', metered: false, signIn: true, addable: false },
   'antigravity-google': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity Google sign-in', description: 'A personal or Workspace Google account, kept in its own folder so several can be signed in side by side. Opens in a terminal; you type to it.', metered: false, signIn: true, addable: true },
+  'grok-default': { provider: 'grok', agent: 'grok', label: 'Grok (your setup)', description: 'Whatever plain `grok` uses on this Mac. Run `grok` once in a terminal to sign in.', metered: false, signIn: false, addable: false },
 };
 
 // ---- IDX-278 What each account kind can do: the ONE table the UI reads (no `kind === …` checks for features elsewhere) ----
@@ -3843,6 +3929,8 @@ export const ACCOUNT_CAPABILITIES = {
   // Antigravity opens in a terminal and shows its models there; no usage is reported to IDX (Google pages, design section 5.2).
   'antigravity-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'flat', modelsSource: 'none' },
   'antigravity-google': { capabilities: claudeOnly, usageStyle: 'none', billing: 'flat', modelsSource: 'none' },
+  // IDX-458: Grok reports tokens per turn (cost only for API-key traffic); the model list comes from the running CLI over ACP.
+  'grok-default': { capabilities: claudeOnly, usageStyle: 'tokens-cost', billing: 'varies', modelsSource: 'acp' },
 } as const satisfies Record<AccountKindId, AccountCapabilities>;
 
 /** The one-line note a capability carries on screen: the reason when it is greyed, "Not confirmed…" when unknown. */
@@ -3974,7 +4062,7 @@ export function googleRoute(kind: AccountKindId, config: { codeAssistLicence?: s
 
 export const ACCOUNTS = {
   /** Built-in default accounts (ids kept from the old profiles: `personal`, `gemini`). */
-  defaultIds: { claude: 'personal', gemini: 'gemini' } as const,
+  defaultIds: { claude: 'personal', gemini: 'gemini', grok: 'grok' } as const,
   /** IDX-275: the built-in "Antigravity (your setup)" account (stored as a `gemini`-provider row; made on host start). */
   antigravityDefaultId: 'antigravity',
   /** Where IDX keeps per-account CLI folders, under the IDX data root. */
@@ -4200,7 +4288,7 @@ export const ACCOUNTS = {
     configured: 'Configured',
     incomplete: 'Needs details',
     unknown: 'Not checked',
-    newAccountName: (provider: 'claude' | 'gemini', n: number) => `${provider === 'gemini' ? 'Gemini' : 'Claude'} account ${n}`,
+    newAccountName: (provider: 'claude' | 'gemini' | 'grok', n: number) => `${provider === 'gemini' ? 'Gemini' : provider === 'grok' ? 'Grok' : 'Claude'} account ${n}`,
     accountRemoved: 'This account was removed. Close this tab, or add the account again in Settings ▸ Accounts.',
     folderDotDot: "Use the folder's full path, without '..' in it.",
     nameRequired: 'Give the account a name.',
@@ -4315,12 +4403,13 @@ export const ACCOUNTS = {
       claude: 'Each account is yours and is used by hand. Nothing switches accounts for you when a limit is reached.',
       gemini: 'Each account is yours and is used by hand. Nothing switches accounts for you when a limit is reached.',
       antigravity: 'Terminal only for personal plans. No automation, no switching on limits.',
-    } as Record<'claude' | 'gemini' | 'antigravity', string>,
-    agentLabel: { claude: 'Claude Code', gemini: 'Gemini CLI', antigravity: 'Antigravity' } as Record<'claude' | 'gemini' | 'antigravity', string>,
+      grok: 'Your own `grok` sign-in, used by hand. Nothing switches accounts for you.',
+    } as Record<'claude' | 'gemini' | 'antigravity' | 'grok', string>,
+    agentLabel: { claude: 'Claude Code', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok' } as Record<'claude' | 'gemini' | 'antigravity' | 'grok', string>,
     signInMethod: {
       'claude-default': 'Your own setup', 'claude-subscription': 'Subscription login', 'claude-api-key': 'API key', 'claude-bedrock': 'Amazon Bedrock',
       'claude-vertex': 'Google Vertex', 'claude-custom': 'Custom address', 'gemini-default': 'Your own setup', 'gemini-api-key': 'API key',
-      'gemini-google': 'Google account', 'gemini-vertex': 'Google Vertex', 'antigravity-default': 'Your own setup', 'antigravity-google': 'Google account',
+      'gemini-google': 'Google account', 'gemini-vertex': 'Google Vertex', 'antigravity-default': 'Your own setup', 'antigravity-google': 'Google account', 'grok-default': 'Your own setup',
     } as Record<AccountKindId, string>,
     rows: {
       agent: 'Agent', label: 'Name', signIn: 'Sign-in', plan: 'Plan', identity: 'Account', status: 'Status', billing: 'Billing', usage: 'Usage',

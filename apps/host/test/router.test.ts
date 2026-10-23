@@ -7,6 +7,7 @@ import type { RpcServer } from '@idx/protocol/rpc/server';
 import { registerCoreHandlers } from '../src/router.js';
 import { ClaudeCliService } from '../src/claude/cli-service.js';
 import { GeminiCliService } from '../src/gemini/gemini-cli-service.js';
+import { GrokCliService } from '../src/grok/grok-cli-service.js';
 import { SettingsService } from '../src/settings/settings-service.js';
 import { WindowService } from '../src/windows/window-service.js';
 import { ViewService } from '../src/views/view-service.js';
@@ -23,7 +24,7 @@ function wire(claudeCli: ClaudeCliService = new ClaudeCliService({ setting: () =
   env = makeSessionEnv();
   const handlers = new Map<string, AnyHandler>();
   const server = { handle: (m: string, h: AnyHandler) => { handlers.set(m, h); } } as unknown as Pick<RpcServer, 'handle'>;
-  registerCoreHandlers(server, { ...env, secrets: env.secrets, windows: new WindowService(env.deps), views: new ViewService(env.deps), settings: new SettingsService(env.deps), claudeCli, geminiCli: new GeminiCliService({ setting: () => undefined }), shellEnv }, { version: '0.0.0-test', now: env.deps.now });
+  registerCoreHandlers(server, { ...env, secrets: env.secrets, windows: new WindowService(env.deps), views: new ViewService(env.deps), settings: new SettingsService(env.deps), claudeCli, geminiCli: new GeminiCliService({ setting: () => undefined }), grokCli: new GrokCliService({ setting: () => undefined }), shellEnv }, { version: '0.0.0-test', now: env.deps.now });
   const call = async (m: string, p: unknown) => handlers.get(m)!(methods[m as keyof typeof methods].params.parse(p), { clientId: 1 });
   return { handlers, call };
 }

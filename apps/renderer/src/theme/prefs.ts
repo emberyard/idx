@@ -46,6 +46,8 @@ export interface Prefs {
   lastMode: PermissionMode | null;
   /** ticket 330: the mode last used by a Gemini chat in any project (Gemini has its own mode list; Claude's is `lastMode`). */
   lastGeminiMode: PermissionMode | null;
+  /** ticket 458: the mode last used in a Grok chat (Grok's mode list differs from Claude's and Gemini's). */
+  lastGrokMode: PermissionMode | null;
   lastProfileId: string | null;
   /** "Open in…" editor (Settings ▸ General). null = OPEN_IN.defaultEditor (Cursor) if installed, else the first in OPEN_IN order. */
   editor: EditorChoice | null;
@@ -98,7 +100,7 @@ export interface Prefs {
 }
 export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
-  lastModel: null, lastMode: null, lastGeminiMode: null, lastProfileId: null, editor: null, geminiSignIn: {},
+  lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastProfileId: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
   displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true,
 };
@@ -157,6 +159,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     lastModel: typeof r.lastModel === 'string' && r.lastModel.length > 0 ? r.lastModel : null,
     lastMode: isMode(r.lastMode) ? r.lastMode : null,
     lastGeminiMode: isMode(r.lastGeminiMode) ? r.lastGeminiMode : null,
+    lastGrokMode: isMode(r.lastGrokMode) ? r.lastGrokMode : null,
     lastProfileId: typeof r.lastProfileId === 'string' && r.lastProfileId.length > 0 ? r.lastProfileId : null,
     editor: isEditor(r.editor) ? r.editor : null,
     geminiSignIn: isRecord(r.geminiSignIn)

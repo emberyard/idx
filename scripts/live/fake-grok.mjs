@@ -1,0 +1,148 @@
+#!/usr/bin/env node
+// IDX-458: a FAKE `grok` for tests and live checks. It never touches the network or ~/.grok. It speaks the ACP subset
+// `grok agent --no-leader stdio` speaks (docs/adapters/grok.md), in the shapes of a REAL grok 1.0.67 capture (initialize with
+// _meta.modelState, no authenticate needed for a saved login, session/new with models + configOptions, `_x.ai/*` noise,
+// prompt result _meta.usage with cost ticks). The permission-request and cancel parts are still from the ACP spec and the source.
+// FAKE_GROK_REPLAY_FILE=<file holding a path>: replays the scrubbed real capture (src/fixtures/grok-1.0.67-acp.jsonl) instead.
+//
+// Prompts: `!permission <cmd>` asks for approval then answers with the outcome · `!edit` a diff tool call · `!slow` holds until
+// session/cancel · `!fail` a rate-limit error · anything else: thought, a read tool call, text, usage.
+// Env: FAKE_GROK_AUTH=none or FAKE_GROK_AUTH_FILE=<file holding "none"> (only the browser method: "not signed in") · FAKE_GROK_LOG=<file> (JSON lines of what happened).
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { createInterface } from 'node:readline';
+
+const argv = process.argv.slice(2);
+if (argv.includes('--version')) { process.stdout.write('grok 0.2.99 (fake)\n'); process.exit(0); }
+const log = (o) => { if (process.env.FAKE_GROK_LOG) appendFileSync(process.env.FAKE_GROK_LOG, JSON.stringify({ t: Date.now(), pid: process.pid, ...o }) + '\n'); };
+if (argv.join(' ') !== 'agent --no-leader stdio') { process.stderr.write(`fake grok: unexpected args ${argv.join(' ')}\n`); process.exit(2); }
+log({ event: 'spawn', argv, env: Object.fromEntries(['GROK_TELEMETRY_ENABLED', 'GROK_TELEMETRY_TRACE_UPLOAD', 'GROK_TELEMETRY_MIXPANEL_ENABLED', 'GROK_EXTERNAL_OTEL', 'GROK_DISABLE_AUTOUPDATER', 'GROK_CLAUDE_MCPS_ENABLED', 'GROK_CURSOR_MCPS_ENABLED', 'GROK_CLAUDE_SKILLS_ENABLED', 'GROK_CLAUDE_HOOKS_ENABLED', 'XAI_API_KEY'].map((k) => [k, process.env[k] === undefined ? null : k === 'XAI_API_KEY' ? '(set)' : process.env[k]])) });
+
+const send = (o) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n');
+const MODELS = [{ modelId: 'fake-grok-a', name: 'Fake Grok A', _meta: { totalContextTokens: 256000, supportsReasoningEffort: true } }, { modelId: 'fake-grok-b', name: 'Fake Grok B', _meta: { totalContextTokens: 256000, supportsReasoningEffort: true } }];
+const sessions = new Map(); // id -> { model, mode }
+const held = new Map();
+const asked = new Map();
+let askId = 9000;
+const update = (sessionId, u) => send({ method: 'session/update', params: { sessionId, update: u } });
+const ask = (sessionId, toolCall) => new Promise((resolve) => {
+  const id = ++askId;
+  asked.set(id, resolve);
+  send({ id, method: 'session/request_permission', params: { sessionId, toolCall, options: [
+    { optionId: 'always-allow', name: "Yes, and don't ask again for bash commands", kind: 'allow_always' }, { optionId: 'allow-once', name: 'Yes, proceed', kind: 'allow_once' }, { optionId: 'reject-once', name: 'No, and tell Grok what to do differently', kind: 'reject_once' }, { optionId: 'reject-always', name: "No, and don't ask again for this command", kind: 'reject_always' }] } });
+});
+const setup = (sessionId, meta) => {
+  const s = sessions.get(sessionId) ?? { model: 'fake-grok-a', mode: 'default' };
+  sessions.set(sessionId, s);
+  log({ event: 'session', sessionId, meta });
+  return { sessionId, modes: { availableModes: [{ id: 'default', name: 'Default' }, { id: 'plan', name: 'Plan' }], currentModeId: s.mode }, models: { availableModels: MODELS, currentModelId: s.model }, configOptions: [{ id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: s.model, options: MODELS.map((x) => ({ value: x.modelId, name: x.name })) }] };
+};
+
+// Replay of a scrubbed real capture: each recorded client request (or notification) is answered with the recorded lines that followed
+// it, in order; a method recorded twice is answered twice. Client responses (permission answers) are not replayed.
+const replayFile = process.env.FAKE_GROK_REPLAY_FILE && existsSync(process.env.FAKE_GROK_REPLAY_FILE) ? readFileSync(process.env.FAKE_GROK_REPLAY_FILE, 'utf8').trim() : '';
+let replay = null;
+if (replayFile) {
+  const lines = readFileSync(replayFile, 'utf8').split('\n').filter(Boolean).slice(1).map((l) => JSON.parse(l));
+  replay = new Map();
+  let block = null;
+  for (const e of lines) {
+    if (e.dir === 'out') {
+      if (e.msg.method === undefined) { block = null; continue; } // a client response: what follows belongs to the block before it
+      block = []; replay.set(e.msg.method, [...(replay.get(e.msg.method) ?? []), block]);
+    } else if (block) block.push(e.msg);
+  }
+}
+let lastPromptId = null;
+createInterface({ input: process.stdin }).on('line', async (line) => {
+  let m;
+  try { m = JSON.parse(line); } catch { return; }
+  if (m.id !== undefined && !m.method) { asked.get(m.id)?.(m.result); asked.delete(m.id); return; }
+  if (replay?.get(m.method)?.length) {
+    log({ event: 'replay', method: m.method });
+    for (const r of replay.get(m.method).shift()) send(r.id !== undefined && r.method === undefined ? { ...r, id: m.id ?? lastPromptId } : r);
+    if (m.id !== undefined && m.method === 'session/prompt') lastPromptId = m.id;
+    return;
+  }
+  if (m.method === 'session/cancel') { held.get(m.params?.sessionId)?.('cancelled'); return; }
+  if (m.method === '_x.ai/yolo_mode_changed') { log({ event: 'mode_changed', params: m.params }); return; }
+  if (m.id === undefined || !m.method) return;
+  const p = m.params ?? {};
+  switch (m.method) {
+    case 'initialize': {
+      log({ event: 'initialize', meta: p._meta, caps: p.clientCapabilities });
+      // A live run flips sign-in while the app runs: FAKE_GROK_AUTH_FILE holds "none" while signed out.
+      const file = process.env.FAKE_GROK_AUTH_FILE;
+      const none = process.env.FAKE_GROK_AUTH === 'none' || (!!file && existsSync(file) && readFileSync(file, 'utf8').trim() === 'none');
+      send({ id: m.id, result: { protocolVersion: 1,
+        agentCapabilities: { loadSession: true, promptCapabilities: { image: true, audio: false, embeddedContext: true }, mcpCapabilities: { http: true, sse: true }, sessionCapabilities: { list: {}, resume: {}, close: {} }, auth: {} },
+        authMethods: none ? [{ id: 'grok.com', name: 'Grok', description: 'Sign in with Grok' }] : [{ id: 'cached_token', name: 'cached_token', description: 'Cached token from ~/.grok/auth.json' }, { id: 'grok.com', name: 'Grok', description: 'Sign in with Grok' }],
+        _meta: { agentVersion: '0.2.99', grokShell: true, ...(none ? {} : { defaultAuthMethodId: 'cached_token' }), modelState: { currentModelId: 'fake-grok-a', availableModels: MODELS } } } });
+      break;
+    }
+    case 'authenticate': log({ event: 'authenticate', methodId: p.methodId }); send({ id: m.id, result: {} }); break;
+    case 'session/new': {
+      const id = randomUUID();
+      for (const phase of ['auth', 'resolve_workspace', 'mcp_merge', 'agent_build']) send({ method: '_x.ai/session/setup', params: { method: 'session/new', phase, sessionId: phase === 'auth' ? null : id } });
+      send({ method: '_x.ai/mcp/init_progress', params: { total: 0, connected: 0, sessionId: id } });
+      send({ id: m.id, result: setup(id, p._meta) });
+      update(id, { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'review', description: 'Review changes.', input: null }] });
+      break;
+    }
+    case 'session/load': send({ id: m.id, result: setup(p.sessionId, p._meta) }); update(p.sessionId, { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'review', description: 'Review changes.' }] }); break;
+    case 'session/set_mode': { const s = sessions.get(p.sessionId); if (s) s.mode = p.modeId; log({ event: 'set_mode', modeId: p.modeId }); send({ id: m.id, result: {} }); break; }
+    case 'session/set_model': {
+      if (!MODELS.some((x) => x.modelId === p.modelId)) { send({ id: m.id, error: { code: -32602, message: `unknown model ${p.modelId}` } }); break; }
+      const s = sessions.get(p.sessionId); if (s) s.model = p.modelId; log({ event: 'set_model', modelId: p.modelId }); send({ id: m.id, result: {} }); break;
+    }
+    case 'session/prompt': {
+      const sid = p.sessionId;
+      const text = (p.prompt ?? []).map((b) => b?.text ?? '').join('');
+      log({ event: 'prompt', text: text.slice(0, 80), model: sessions.get(sid)?.model });
+      const done = (stopReason, usage = true) => {
+        send({ method: '_x.ai/session/prompt_complete', params: { sessionId: sid, promptId: 'p1', stopReason, agentResult: null } });
+        send({ id: m.id, result: { stopReason, _meta: { sessionId: sid, modelId: sessions.get(sid)?.model, ...(usage ? { inputTokens: 130, outputTokens: 30 } : {}), ...(stopReason === 'cancelled' ? { cancellationCategory: 'MidTurnAbort' } : {}), ...(usage ? { usage: { inputTokens: 130, outputTokens: 30, totalTokens: 160, cachedReadTokens: 10, cacheCreationTokens: 0, reasoningTokens: 5, modelCalls: 1, costUsdTicks: 100000000 } } : {}) } } });
+      };
+      if (text.startsWith('!slow')) {
+        update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'working…' } });
+        held.set(sid, (r) => { held.delete(sid); done(r, false); });
+        break;
+      }
+      if (text.startsWith('!fail')) { send({ id: m.id, error: { code: -32603, message: 'Internal error: 429 rate limit exceeded' } }); break; }
+      if (text.startsWith('!permission')) {
+        const cmd = text.slice('!permission'.length).trim() || 'echo hi';
+        const tool = { 'x.ai/tool': { version: 1, name: 'run_terminal_command', kind: 'execute', namespace: 'grok_build', label: 'Run Command', read_only: false } };
+        update(sid, { sessionUpdate: 'tool_call', toolCallId: 'call_p', title: 'run_terminal_command', rawInput: { command: cmd, description: 'x' }, _meta: tool });
+        send({ method: '_x.ai/session_notification', params: { sessionId: sid, update: { sessionUpdate: 'pending_interaction', tool_call_id: 'call_p', kind: 'permission' } } });
+        const r = await ask(sid, { toolCallId: 'call_p', kind: 'execute', title: `Execute \`${cmd}\``, rawInput: { variant: 'Bash', command: cmd, description: 'x', is_background: false }, _meta: tool });
+        send({ method: '_x.ai/session_notification', params: { sessionId: sid, update: { sessionUpdate: 'interaction_resolved', tool_call_id: 'call_p' } } });
+        const allowed = r?.outcome?.outcome === 'selected' && !String(r.outcome.optionId).startsWith('reject');
+        log({ event: 'permission_answer', allowed, optionId: r?.outcome?.optionId ?? null });
+        update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_p', status: allowed ? 'completed' : 'failed', content: [{ type: 'content', content: { type: 'text', text: allowed ? 'hi' : 'rejected' } }] });
+        update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: allowed ? 'Ran it.' : 'Not allowed.' } });
+        done('end_turn');
+        break;
+      }
+      if (text.startsWith('!edit')) {
+        const call = { toolCallId: 'call_e', title: 'Edit', kind: 'edit', status: 'pending', rawInput: { path: '/tmp/fake/a.txt' }, _meta: { 'x.ai/tool': { version: 1, name: 'search_replace', kind: 'edit', namespace: 'grok_build', label: 'Edit', read_only: false } }, content: [{ type: 'diff', path: '/tmp/fake/a.txt', oldText: 'one\n', newText: 'one\ntwo\n' }] };
+        update(sid, { sessionUpdate: 'tool_call', ...call });
+        const r = await ask(sid, call);
+        log({ event: 'permission_answer', optionId: r?.outcome?.optionId ?? null });
+        update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_e', status: 'completed', content: call.content });
+        update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Edited.' } });
+        done('end_turn');
+        break;
+      }
+      update(sid, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Thinking about it. ' } });
+      update(sid, { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'read_file', rawInput: { path: 'README.md' }, _meta: { 'x.ai/tool': { version: 1, name: 'read_file', kind: 'read', namespace: 'grok_build', label: 'Read File', read_only: true } } });
+      update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_1', kind: 'read', title: 'Read README.md', locations: [] });
+      update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_1', status: 'completed', content: [], rawOutput: { lines: 42 } });
+      update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Hello from ' } });
+      update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `fake Grok (${sessions.get(sid)?.model}).` } });
+      done('end_turn');
+      break;
+    }
+    default: send({ id: m.id, error: { code: -32601, message: `unknown method ${m.method}` } });
+  }
+});
+process.stdin.on('end', () => process.exit(0));

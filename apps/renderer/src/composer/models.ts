@@ -47,7 +47,7 @@ export function chipModel(s: { sessions: Record<string, { model?: string | null 
   // ticket 217: a chat column passes its own chat (null = its draft); without one the focused chat is read, as before.
   const id = chatId !== undefined ? chatId : s.activeProjectId ? s.activeSessionByProject[s.activeProjectId] ?? null : null;
   const session = id ? s.sessions[id] : undefined;
-  if (session) return session.model ?? (session.kind === 'gemini' ? MODELS.autoAlias : MODELS.defaultAlias);
+  if (session) return session.model ?? (session.kind === 'gemini' || session.kind === 'grok' ? MODELS.autoAlias : MODELS.defaultAlias);
   return s.draft.model ?? MODELS.defaultAlias;
 }
 
@@ -114,9 +114,9 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
   const def = models.find(isDefaultModel);
   const now = provider === 'claude' ? defaultName(models) : null;
   const auto: ModelRow = {
-    value: def?.value ?? (provider === 'gemini' ? MODELS.autoAlias : MODELS.defaultAlias), // an agent's own alias, never the other CLI's
+    value: def?.value ?? (provider !== 'claude' ? MODELS.autoAlias : MODELS.defaultAlias), // an agent's own alias, never the other CLI's
     label: MODELS.autoLabel,
-    description: provider === 'claude' ? MODELS.autoHint.claude(now) : MODELS.autoHint.gemini(),
+    description: provider === 'claude' ? MODELS.autoHint.claude(now) : provider === 'grok' ? MODELS.autoHint.grok() : MODELS.autoHint.gemini(),
   };
   const rest = models.filter((m) => m !== def);
   const rows = provider === 'gemini' ? geminiRows(rest) : orderModels(rest).map((m): ModelRow => {
@@ -206,8 +206,8 @@ export function turnModelText(usage: { model?: string | undefined; requestedMode
 
 export function useTurnModelLabel(usage: { model?: string | undefined; requestedModel?: string | undefined; profileId?: string | undefined } | undefined): string | undefined {
   const models = useIdxOr((s) => s.models, NO_MODELS);
-  const gemini = useIdxOr((s) => s.profiles.find((p) => p.id === usage?.profileId)?.provider === 'gemini', false);
-  return turnModelText(usage, models, gemini ? 'gemini' : 'claude');
+  const provider = useIdxOr((s) => s.profiles.find((p) => p.id === usage?.profileId)?.provider, undefined);
+  return turnModelText(usage, models, provider === 'gemini' || provider === 'grok' ? provider : 'claude');
 }
 
 /**
@@ -222,12 +222,14 @@ export const savedCustomModels = (account: Pick<Profile, 'provider' | 'config'> 
   account?.provider === 'gemini' ? parseModelIds(account.config?.models, ACCOUNTS.custom.modelsMax) : [];
 
 /** ticket 98: the chat's account (live session's, else the draft's) and whether its agent is Gemini. */
-export function useChatAgent(): { accountId: string | null; gemini: boolean } {
+export function useChatAgent(): { accountId: string | null; gemini: boolean; grok: boolean; agent: 'claude' | 'gemini' | 'grok' } {
   const id = useChatSessionId();
   const accountId = useIdx((s) => (id ? s.sessions[id]?.profileId : null) ?? s.draft.profileId ?? null);
   // Gemini parity: the list belongs to the chat's CLI. A Gemini chat/draft must not keep showing Claude's models.
   const gemini = useIdx((s) => (id ? s.sessions[id]?.kind === 'gemini' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'gemini'));
-  return { accountId, gemini };
+  // ticket 458: Grok is its own agent with its own model list and mode list.
+  const grok = useIdx((s) => (id ? s.sessions[id]?.kind === 'grok' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'grok'));
+  return { accountId, gemini, grok, agent: grok ? 'grok' : gemini ? 'gemini' : 'claude' };
 }
 
 export function useChatModels(): {
@@ -240,7 +242,8 @@ export function useChatModels(): {
   const sessionId = useChatSessionId();
   const models = useIdx((s) => s.models);
   const draftProfileId = useIdx((s) => s.draft.profileId);
-  const { accountId, gemini } = useChatAgent();
+  const { accountId, gemini: isGemini, grok, agent } = useChatAgent();
+  const gemini = isGemini || grok; // not Claude: the list comes from that CLI only, never Claude's cache
   const load = useAsync(async () => {
     // ticket 98: switching agent or account never shows the previous one's list, even for a moment.
     const prev = store.getState().modelsAccount;
@@ -264,5 +267,5 @@ export function useChatModels(): {
   }, [sessionId, draftProfileId, accountId, gemini]);
   const account = useIdx((s) => (accountId ? s.profiles.find((p) => p.id === accountId) : undefined));
   const custom = useMemo(() => savedCustomModels(account), [account]);
-  return { models, provider: gemini ? 'gemini' : 'claude', status: load.status === 'error' ? 'error' : load.status === 'ready' ? 'ready' : 'loading', account, custom };
+  return { models, provider: agent, status: load.status === 'error' ? 'error' : load.status === 'ready' ? 'ready' : 'loading', account, custom };
 }
