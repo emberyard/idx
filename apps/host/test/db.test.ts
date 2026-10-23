@@ -31,7 +31,7 @@ describe('database', () => {
     db.prepare("INSERT INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES ('p', 'p', '/p', 'repo', 1, 1)").run();
     db.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at, preview, restart_interrupt) VALUES ('s', 'p', 'w', 'gemini', 'T', 'idle', 1, 2, 3, 'hello', '{\"at\":1}')").run();
     db.prepare("INSERT INTO outbox (id, session_id, text, delivery, held_by, state, created_at) VALUES ('o', 's', 'x', 'send', 'host', 'queued', 1)").run();
-    expect(migrate(db)).toBe(23);
+    expect(migrate(db)).toBe(migrations.length);
     expect(db.prepare("SELECT label, provider, kind, note FROM profiles WHERE id = 'w'").get()).toEqual({ label: 'Work', provider: 'claude', kind: 'claude-subscription', note: 'keep me' });
     expect(db.prepare("SELECT kind, title, preview, restart_interrupt FROM sessions WHERE id = 's'").get()).toEqual({ kind: 'gemini', title: 'T', preview: 'hello', restart_interrupt: '{"at":1}' });
     expect(db.prepare("SELECT count(*) AS n FROM outbox").get()).toEqual({ n: 1 }); // the child row survived the rebuild

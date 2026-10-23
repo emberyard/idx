@@ -117,7 +117,7 @@ describe('rpc contract', () => {
     expect(methods['cursor.check'].result.parse(ok)).toEqual(ok);
     expect(methods['cursor.check'].result.safeParse({ ...ok, signedIn: 'maybe' }).success).toBe(false);
     const { RpcErrorCode } = await import('../src/rpc/wire.js');
-    expect(RpcErrorCode.CursorNotFound).toBe(-32022);
+    expect(RpcErrorCode.CursorNotFound).toBe(-32023);
     expect(methods['settings.set'].params.safeParse({ cursorPath: 'x'.repeat(5000) }).success).toBe(false);
   });
 
