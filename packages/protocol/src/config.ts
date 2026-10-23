@@ -2014,6 +2014,21 @@ export const FILES = {
   readMaxBytes: 2 * 1024 * 1024,
   treeMaxEntries: 5000,
   watchDebounceMs: 100,
+  /**
+   * IDX-512: never watch the whole tree. The host watches the project root level plus the folders the Files panel has open, one
+   * non-recursive watcher each, at most this many per project (the root level counts as one). Past it, or on the first EMFILE
+   * (a GUI app inherits launchd's soft limit of 256 handles, shared with terminals and CLIs), the project falls back to
+   * refresh-on-open and on window focus.
+   */
+  watchDirBudget: 200,
+  /** One watcher warning per project per this long; the next one says how many were held back (was 687 lines in a day). */
+  watchLogMinIntervalMs: 60_000,
+  /** A burst of more paths than this in one debounce window is reported as 'changed' without a stat per path. */
+  watchBatchStatMax: 500,
+  /** A listing (one folder, or the Filter's deep scan) stops and says so after this long, whatever is left. */
+  listTimeBudgetMs: 5000,
+  /** A listing lstat's this many entries of one folder at once. */
+  statChunk: 64,
   binarySniffBytes: 8192,
   editorAppName: 'Cursor',
   defaultIgnores: ['.git', 'node_modules', 'dist', 'out', 'build', '.next', '.turbo', 'coverage', '.cache', '.DS_Store'],
@@ -2055,6 +2070,22 @@ export function editorLabel(choice: EditorChoice): string {
 
 /** Files panel (audit Next): the filter box lists the whole project once (host caps at FILES.treeMaxEntries). */
 export const FILES_PANEL = {
+  /** IDX-512: rows drawn per folder at first; the rest sit behind "Show more" (a folder can hold thousands). */
+  rowChunk: 300,
+  /** A folder still loading after this long shows what it is doing. */
+  slowLoadAfterMs: 1500,
+  /** Re-list at most this often when the window gains focus while the project is in fallback. */
+  focusRefreshMinMs: 2000,
+  /** Debounce before the open folders are sent to the host after a fold changes. */
+  watchDirsDebounceMs: 150,
+  copy: {
+    /** Shown once, calmly, when the host cannot watch every folder (too many open folders, or the OS ran out of file handles). */
+    largeProject: 'Large project: folders refresh when you open them',
+    slowLoad: 'Still reading this folder. Large folders can take a few seconds.',
+    capped: (shown: number, why: 'entries' | 'time') =>
+      why === 'time' ? `Stopped after ${shown.toLocaleString('en-US')} items (the folder is very large). Use Filter to find a file.` : `Showing the first ${shown.toLocaleString('en-US')} items. Use Filter to find a file.`,
+    showMore: (n: number) => `Show ${n.toLocaleString('en-US')} more`,
+  },
   /** `files.tree` depth for the filter's one-shot listing (the host's max). */
   filterDepth: 8,
   /** Matches shown; the rest are a narrower query away. */
