@@ -191,7 +191,7 @@ export class MainObservability {
       part('Logs', 'logs'),
       part('Diagnostics', E.dir),
       part('Crash reports', OBSERVABILITY.crashes.dir),
-      part('Quick chats', 'sandboxes'),
+      part('Chats with no project', 'sandboxes'),
       part('Screenshots', 'screenshots'),
     ];
     const totalBytes = folderBytes(root);

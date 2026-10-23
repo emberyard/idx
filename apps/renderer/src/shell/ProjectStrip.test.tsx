@@ -183,12 +183,12 @@ it('tab menu: Reveal in Finder, Open in editor and Open terminal here act on tha
 it('ticket 108: Keep as project… and Discard are offered for sandboxes only; a folder project has Archive', async () => {
   const { user } = renderWithIdx(<ProjectStrip />, { state: mixed });
   await menuFor(/^idx/);
-  expect(screen.queryByRole('menuitem', { name: /Keep as project/ })).toBeNull();
+  expect(screen.queryByRole('menuitem', { name: /Move to a project/ })).toBeNull();
   expect(screen.getByRole('menuitem', { name: /^Archive project/ })).toBeInTheDocument();
   await user.keyboard('{Escape}');
   await menuFor(/chat-one/);
   expect(screen.getByRole('menuitem', { name: /^Discard sandbox/ })).toBeInTheDocument();
-  await user.click(screen.getByRole('menuitem', { name: /^Keep as project/ }));
+  await user.click(screen.getByRole('menuitem', { name: /^Move to a project/ }));
   expect(pm().pickFolder).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'keep' }));
 });
 

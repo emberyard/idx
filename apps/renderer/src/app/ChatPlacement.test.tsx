@@ -32,7 +32,7 @@ describe('new-chat placement (IDX-15)', () => {
   it('a quick chat uses the quick-chat copy, not its generated folder name', () => {
     renderWithIdx(<ChatView />, { state: { ...state('sandbox'), activeSessionByProject: {} } });
     expect(screen.getByRole('heading', { name: 'Start a chat' })).toBeInTheDocument();
-    expect(screen.getByText(/no folder needed/i)).toBeInTheDocument();
+    expect(screen.getByText(/no project needed/i)).toBeInTheDocument();
     expect(screen.queryByText(/site/)).toBeNull();
   });
 

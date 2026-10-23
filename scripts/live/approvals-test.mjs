@@ -53,7 +53,7 @@ try {
   // 1. Full access
   const full = await chat('bypass', '!bash');
   await until('full access replies', () => replied(full), 20000);
-  check('Full access: nothing asked, nothing judged', (await pending(full)) === 0 && (await approvals()).entries.length === 0 && !events().some((e) => e.event === 'asked'));
+  check('Bypass: nothing asked, nothing judged', (await pending(full)) === 0 && (await approvals()).entries.length === 0 && !events().some((e) => e.event === 'asked'));
 
   // 2. nobody looking: SAFE answered at once
   const away = await chat('ask', '!bash');

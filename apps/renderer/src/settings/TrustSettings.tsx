@@ -16,7 +16,7 @@ export const trustLine = (level: TrustLevelId | null): string => {
   return `${l.summary} Claude runs in ${l.claude}; Gemini in ${l.gemini}.`;
 };
 
-/** The one confirm before Full access (the first time, per Settings and per project). */
+/** The one confirm before Bypass (the first time, per Settings and per project). */
 export function FullAccessConfirm({ open, onCancel, onConfirm, scope }: { open: boolean; onCancel(): void; onConfirm(): void; scope: string }) {
   const cancel = useRef<HTMLButtonElement>(null);
   return (
@@ -29,7 +29,7 @@ export function FullAccessConfirm({ open, onCancel, onConfirm, scope }: { open: 
   );
 }
 
-/** Careful | Balanced | Full access (plus Custom when the current mode is none of them). */
+/** Careful | Balanced | Bypass (plus Custom when the current mode is none of them). */
 function LevelTabs({ label, value, onChange }: { label: string; value: TrustLevelId | null; onChange(l: TrustLevelId): void }) {
   const items = [...TRUST_LEVEL_IDS.map((id) => ({ value: id as TrustLevelId | 'custom', label: TRUST_LEVELS[id].label })), ...(value === null ? [{ value: 'custom' as const, label: 'Custom' }] : [])];
   return <Tabs label={label} value={value ?? 'custom'} onValueChange={(v) => { if (v !== 'custom') onChange(v); }} items={items} />;

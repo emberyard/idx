@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useActions, useClient, useIdx } from '../store/context';
-import { RENDERER } from '#config';
+import { GLOSSARY, RENDERER } from '#config';
 import { toast } from '../ui';
 
 /**
@@ -18,7 +18,7 @@ export function useIdleArchiveNotice(): void {
       if (empty > 0) {
         toast({
           title: empty === 1 ? '1 empty chat archived' : `${empty} empty chats archived`,
-          description: 'Chats that never got a message. Hidden, not deleted: restore them from Archived.',
+          description: `Chats that never got a message. Hidden, not deleted: restore them from ${GLOSSARY.archive}.`,
           durationMs: RENDERER.archiveToastMs,
           action: { label: 'View', onClick: () => actions.openArchive() },
         });
@@ -27,7 +27,7 @@ export function useIdleArchiveNotice(): void {
       if (n <= 0) return;
       toast({
         title: n === 1 ? '1 idle sandbox archived' : `${n} idle sandboxes archived`,
-        description: 'Hidden, not deleted. Restore them any time from Archived.',
+        description: `Hidden, not deleted. Restore them any time from ${GLOSSARY.archive}.`,
         durationMs: RENDERER.archiveToastMs,
         action: { label: 'View', onClick: () => actions.openArchive() },
       });

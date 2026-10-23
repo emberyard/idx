@@ -83,7 +83,7 @@ it('Reveal in Finder, Keep this sandbox as a project and New window', async () =
   await user.keyboard('{Enter}');
   expect(pm().revealInFinder).toHaveBeenCalledWith('/tmp/sb');
   act(() => store.setState({ paletteOpen: true }));
-  await search(user, 'keep this sandbox');
+  await search(user, 'move this sandbox');
   await user.keyboard('{Enter}');
   // ticket 108: straight to the folder dialog (it starts in ~/code).
   expect(pm().pickFolder).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'keep' }));
@@ -96,7 +96,7 @@ it('Reveal in Finder, Keep this sandbox as a project and New window', async () =
 it('Keep / Discard are not offered for a regular project; New sandbox always is', async () => {
   const { user } = renderWithIdx(<CommandPalette />, { state: { ...state, projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) } } });
   await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'sandbox');
-  expect(screen.queryByText('Keep this sandbox as a project…')).toBeNull();
+  expect(screen.queryByText('Move this sandbox to a project…')).toBeNull();
   expect(screen.queryByText(/Discard this sandbox/)).toBeNull();
   expect(screen.getByText('New sandbox')).toBeInTheDocument();
 });
@@ -175,8 +175,8 @@ it('ticket 182 quick switcher (⌘P): projects and chats only, pinned first, ope
   expect(screen.queryByRole('group', { name: 'Commands' })).toBeNull();
   const opts = screen.getAllByRole('option');
   expect(opts[0]).toHaveTextContent('notes');
-  expect(opts[0]).toHaveTextContent('Open in another window');
-  expect(screen.getByRole('option', { name: /idx/ })).toHaveTextContent('Open here');
+  expect(opts[0]).toHaveTextContent('Another window');
+  expect(screen.getByRole('option', { name: /idx/ })).toHaveTextContent('This window');
 });
 
 it('ticket 415 Open project…: projects only, most recently used first; Enter opens it as a tab in this window', async () => {

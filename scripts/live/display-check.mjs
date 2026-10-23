@@ -334,7 +334,7 @@ try {
     ['project-menu', async () => { await M.eval(`(() => { const r = document.querySelector('[data-project-open]'); const b = r?.getBoundingClientRect(); r?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: b.left + 40, clientY: b.top + 10 })); })()`); await sleep(400); }],
     ['palette', async () => { await key('k', 'metaKey: true,'); await sleep(500); }],
     ['shortcuts-guide', async () => { await key('/', 'metaKey: true,'); await sleep(600); }],
-    ['archive', async () => { await clickNav('^Archived'); await sleep(200); }],
+    ['archive', async () => { await clickNav('^Archive'); await sleep(200); }],
     ...PAGES.map((p) => [`settings-${p.toLowerCase()}`, settingsPage(p)]),
   ];
   const setDisplay = async (name) => {

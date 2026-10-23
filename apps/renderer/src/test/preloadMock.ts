@@ -38,7 +38,7 @@ export function createPreloadMock(): IdxPreload {
     dataPlan: vi.fn(async (): Promise<DataPlan> => ({
       productName: 'IDX',
       paths: [
-        { path: '/Users/r/Library/Application Support/IDX', label: 'Data folder: chats, quick chat files, settings, logs, browser data', exists: true },
+        { path: '/Users/r/Library/Application Support/IDX', label: 'Data folder: chats, files of chats with no project, settings, logs, browser data', exists: true },
         { path: '/Users/r/Library/Preferences/dev.emberyard.idx.plist', label: 'Preferences', exists: true },
         { path: '/Users/r/Library/Caches/@idxdesktop-updater', label: 'Downloaded updates', exists: false },
       ],

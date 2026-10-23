@@ -34,7 +34,7 @@ describe('Sidebar (ticket 66): project-first', () => {
     const list = screen.getByRole('list', { name: 'Open projects' });
     expect(within(list).getAllByRole('listitem').map((li) => li.getAttribute('data-project-row'))).toEqual(['p1', 'p2']);
     for (const old of ['Idle', 'Settled', 'Working', 'Needs you', 'Chats in this quick chat']) expect(screen.queryByText(old, { exact: true })).toBeNull();
-    const quick = screen.getByRole('button', { name: /Quick chats/ });
+    const quick = screen.getByRole('button', { name: /^Chats/ });
     expect(quick).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('button', { name: /Quick one/ })).toBeNull();
   });
@@ -113,9 +113,9 @@ describe('Sidebar (ticket 66): Quick chats', () => {
 
   it('ticket 76/112: opens to the newest few (capped), then "All N chats" opens the quick chats page; open/closed persists', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...many() } });
-    await user.click(screen.getByRole('button', { name: /Quick chats/ }));
+    await user.click(screen.getByRole('button', { name: /^Chats/ }));
     expect(store.getState().nav.quickOpen).toBe(true);
-    const rows = () => within(screen.getByRole('list', { name: 'Quick chats' })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'));
+    const rows = () => within(screen.getByRole('list', { name: 'Chats' })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'));
     expect(rows()).toEqual(['c0', 'c1', 'c2', 'c3', 'c4', 'c5'].slice(0, LISTS.sidebarQuickChats));
     await user.click(screen.getByRole('button', { name: 'All 6 chats' }));
     expect(store.getState()).toMatchObject({ view: 'projects', projectsTab: 'noProject' }); // ticket 456: the Chats with no project tab
@@ -126,8 +126,8 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     st.sessions.s5 = { ...st.sessions.s5!, status: 'needs_you' };
     // ticket 371: "waiting" is what the Needs you rail lists (an attention item), so the two counts cannot disagree.
     renderWithIdx(<Sidebar />, { state: { ...ready, ...st, attention: [{ sessionId: 's5', projectId: 'c5', kind: 'question', since: now }] } });
-    expect(screen.getByRole('button', { name: /Quick chats/ })).toHaveTextContent('1 waiting');
-    expect(within(screen.getByRole('list', { name: 'Quick chats' })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'))).toEqual(['c5']);
+    expect(screen.getByRole('button', { name: /^Chats/ })).toHaveTextContent('1 waiting');
+    expect(within(screen.getByRole('list', { name: 'Chats' })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'))).toEqual(['c5']);
   });
 
   it('untitled chats read "New chat", never "New session"', () => {
@@ -147,7 +147,7 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     const labels = (await screen.findAllByRole('menuitem')).map((m) => m.textContent ?? '');
     expect(labels.some((t) => t.startsWith('New chat in this sandbox'))).toBe(true);
     expect(labels.some((t) => t.startsWith('Discard sandbox'))).toBe(true);
-    await user.click(screen.getByRole('menuitem', { name: /^Keep as project/ }));
+    await user.click(screen.getByRole('menuitem', { name: /^Move to a project/ }));
     expect(pm().pickFolder).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'keep' }));
     fireEvent.contextMenu(row);
     await user.click(await screen.findByRole('menuitem', { name: /^Pin to top/ }));

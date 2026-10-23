@@ -72,7 +72,7 @@ describe('ticket 110: quick chat vs sandbox project', () => {
   it('labels: an untitled quick chat is "New chat", an untitled sandbox "Untitled sandbox"; places say "Quick chat" or the name', () => {
     expect(projectLabel(makeProject({ kind: 'sandbox', name: 'chat-abc234' }))).toBe('New chat');
     expect(projectLabel(makeProject({ kind: 'sandbox', quick: false, name: 'chat-abc234' }))).toBe(UNTITLED_SANDBOX);
-    expect(placeOf(makeProject({ kind: 'sandbox', name: 'x' }))).toBe('Quick chat');
+    expect(placeOf(makeProject({ kind: 'sandbox', name: 'x' }))).toBe('Chat');
     expect(placeOf(makeProject({ kind: 'sandbox', quick: false, name: 'Spike' }))).toBe('Spike');
   });
   it('sidebarChats lists quick chats only; a sandbox project lives under Projects', () => {

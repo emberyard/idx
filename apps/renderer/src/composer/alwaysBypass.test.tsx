@@ -88,15 +88,15 @@ describe('Always use Bypass (IDX-26)', () => {
     const group = screen.getByRole('tablist', { name: 'Trust level' });
     expect(within(group).getByRole('tab', { name: 'Careful' })).toHaveAttribute('aria-selected', 'true');
 
-    await user.click(within(group).getByRole('tab', { name: 'Full access' }));
-    const sheet = screen.getByRole('dialog', { name: /Turn on Full access\?/ });
+    await user.click(within(group).getByRole('tab', { name: 'Bypass' }));
+    const sheet = screen.getByRole('dialog', { name: /Turn on Bypass\?/ });
     expect(sheet).toHaveTextContent('without asking');
     expect(sheet).toHaveTextContent('folders you trust');
     expect(within(sheet).getByRole('button', { name: 'Cancel' })).toHaveFocus();
     await user.click(within(sheet).getByRole('button', { name: 'Cancel' }));
     expect(usePrefs.getState().alwaysBypass).toBe(false);
 
-    await user.click(within(group).getByRole('tab', { name: 'Full access' }));
+    await user.click(within(group).getByRole('tab', { name: 'Bypass' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Turn on' }));
     expect(usePrefs.getState()).toMatchObject({ alwaysBypass: true, alwaysBypassIntroduced: true });
     expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}')).toMatchObject({ alwaysBypass: true });
@@ -105,7 +105,7 @@ describe('Always use Bypass (IDX-26)', () => {
 
     await user.click(within(group).getByRole('tab', { name: 'Balanced' }));
     expect(usePrefs.getState()).toMatchObject({ alwaysBypass: false, defaultMode: 'accept-edits' });
-    await user.click(within(group).getByRole('tab', { name: 'Full access' }));
+    await user.click(within(group).getByRole('tab', { name: 'Bypass' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(usePrefs.getState().alwaysBypass).toBe(true);
   });

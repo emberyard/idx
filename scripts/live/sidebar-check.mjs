@@ -168,7 +168,7 @@ try {
     log(`shots in ${OUT}`);
   } else {
     // 1. sections
-    check('sections in order: This project, Open projects, Quick chats (no Needs you while nothing waits)', JSON.stringify(await sections(C)) === JSON.stringify(['this-project', 'other-projects', 'quick-chats']), await sections(C));
+    check('sections in order: This project, Open projects, Chats (no Needs you while nothing waits)', JSON.stringify(await sections(C)) === JSON.stringify(['this-project', 'other-projects', 'quick-chats']), await sections(C));
     check('This project lists the front project\'s chats, the pinned one first', JSON.stringify(await chatsOf(C, `chats:${ids.alpha}:pinned`)) === '["00000000-0000-4000-8000-000000000002"]' && (await chatsOf(C, `chats:${ids.alpha}:recent`))[0] === '00000000-0000-4000-8000-000000000001', await chatsOf(C, `chats:${ids.alpha}:recent`));
     const others = await C.eval(`[...document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]')].map((e) => e.getAttribute('data-project-row'))`);
     check('Open projects: the open projects but the one in front, the pinned one first, all collapsed', others.length >= 3 && others[0] === ids.gamma && !others.includes(ids.alpha) && (await C.eval(`!document.querySelector('[data-project-row][data-expanded]')`)), others);
@@ -223,7 +223,7 @@ try {
     await until('menu2', () => C.eval(`!!document.querySelector('[role=menuitem]')`), 3000);
     await clickText(C, '[role=menuitem]', '^Collapse all');
     check('Collapse all closes them', await until('all shut', () => C.eval(`!document.querySelector('[data-project-row][data-expanded]')`), 4000).catch(() => false));
-    await clickText(C, 'button[aria-expanded]', '^Quick chats'); // Other projects stays open; Quick chats opens
+    await clickText(C, 'button[aria-expanded]', '^Chats'); // Other projects stays open; Quick chats opens
     await sleep(900);
 
     // 4. reorder: menu, keyboard, drag
@@ -355,7 +355,7 @@ try {
     const orderAfter = { strip: await stripIds(C), side: await sideIds(C) };
     check('4c after a relaunch the project order (strip and sidebar) is still there', JSON.stringify(orderAfter) === JSON.stringify(orderBefore), { orderBefore, orderAfter });
     check('after a relaunch Open projects is still open', await C.eval(`document.querySelector('[data-sidebar-section=other-projects] button[aria-expanded]')?.getAttribute('aria-expanded')`) === 'true');
-    check('after a relaunch Quick chats is still open', await C.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.getAttribute('aria-expanded')`) === 'true');
+    check('after a relaunch Chats is still open', await C.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.getAttribute('aria-expanded')`) === 'true');
     const navBefore = await T(C, `return s.getState().nav.otherOpen`);
     const clicked = await clickText(C, 'button[aria-expanded]', '^Open projects');
     await sleep(2500);

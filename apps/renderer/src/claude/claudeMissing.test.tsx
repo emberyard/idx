@@ -6,7 +6,7 @@ import type { ClaudeCheck } from '../host/rpc';
 import { makeProject, makeSession } from '../test/fixtures';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
-import { HOME_TITLE } from '../home/HomeHero';
+import { NEW_CHAT_TITLE } from '../home/HomeHero';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
 const { ChatView } = await import('../app/ChatView');
@@ -33,7 +33,7 @@ describe('IDX-46: a missing Claude Code never loses the prompt', () => {
     expect(screen.getByRole('img', { name: 'paste-1.png' })).toBeInTheDocument();
     expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
     expect(store.getState().activeProjectId).toBeNull();
-    expect(screen.getByRole('heading', { name: HOME_TITLE })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: NEW_CHAT_TITLE })).toBeInTheDocument();
     // Home's pre-flight re-checks and shows the one notice (no toast, no second notice in the composer).
     const notice = await screen.findByRole('alert');
     expect(notice).toHaveTextContent(CLAUDE_CLI.notFoundMessage);
