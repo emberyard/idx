@@ -97,7 +97,7 @@ describe('Grok in the store and pickers', () => {
     const box = await screen.findByRole('checkbox', { name: GROK_CLI.claudeSetupLabel });
     await waitFor(() => expect(box).not.toBeDisabled());
     expect(box).not.toBeChecked();
-    expect(screen.getByText(/39,000 input tokens/)).toBeInTheDocument();
+    expect(screen.getByText(/26,000 instead of 39,000/)).toBeInTheDocument();
     await user.click(box);
     await waitFor(() => expect(saved).toEqual({ grokUseClaudeSetup: true }));
   });

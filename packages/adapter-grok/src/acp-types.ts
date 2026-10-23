@@ -44,7 +44,8 @@ export interface AcpToolCall {
   locations?: Array<{ path: string; line?: number | null }>
   rawInput?: unknown
   rawOutput?: unknown
-  _meta?: { toolName?: string } & Record<string, unknown>
+  /** 1.0.67: `_meta['x.ai/tool']` = { name: 'run_terminal_command', kind: 'execute', label: 'Run Command', read_only, namespace }. */
+  _meta?: { toolName?: string; 'x.ai/tool'?: { name?: string; kind?: string; label?: string; read_only?: boolean } } & Record<string, unknown>
 }
 
 export type AcpSessionUpdate =

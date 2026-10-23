@@ -108,7 +108,7 @@ describe('GrokDriver over the fake CLI', () => {
     const done = t.settle('done')
     await t.d.send({ text: '!edit' })
     await done // no card was needed
-    expect(t.log().find((l) => l.event === 'permission_answer')).toMatchObject({ optionId: 'allow' })
+    expect(t.log().find((l) => l.event === 'permission_answer')).toMatchObject({ optionId: 'allow-once' })
     expect(t.messages.flatMap((m) => m.parts).find((p) => p.type === 'files_changed')).toMatchObject({ files: [{ path: '/tmp/fake/a.txt', add: 1, del: 0 }] })
   })
 
@@ -198,11 +198,15 @@ describe('GrokDriver over the fake CLI', () => {
     expect(t.d.running).toBe(false)
     await expect(t.d.resume({ ...t.opts(), providerSessionId: 'x', fork: true })).rejects.toThrow(/cannot be forked/)
   })
-  it('replays the REAL grok 1.0.67 capture: models from the handshake, no authenticate, thinking + text, usage and cost from the prompt result, `_x.ai/*` noise ignored', async () => {
+  const replay = (name: string) => {
     const dir = mkdtempSync(join(tmpdir(), 'grok-replay-'))
     const pointer = join(dir, 'replay')
-    writeFileSync(pointer, resolve(__dirname, 'fixtures/grok-1.0.67-acp.jsonl'))
-    const t = make({ FAKE_GROK_REPLAY_FILE: pointer })
+    writeFileSync(pointer, resolve(__dirname, `fixtures/${name}`))
+    return make({ FAKE_GROK_REPLAY_FILE: pointer })
+  }
+
+  it('REAL grok 1.0.67 (lean env), say hi: models from the handshake, no authenticate, thinking + text, real usage and cost, `_x.ai/*` noise ignored', async () => {
+    const t = replay('grok-1.0.67-acp.jsonl')
     await t.d.start(t.opts())
     expect((await t.d.supportedModels()).map((m) => m.value)).toEqual(['grok-4.7', 'grok-4.7-build-fast', 'grok-4.6', 'grok-4.5'])
     expect(t.log().some((l) => l.event === 'authenticate')).toBe(false)
@@ -210,10 +214,38 @@ describe('GrokDriver over the fake CLI', () => {
     await t.d.send({ text: 'say hi in five words' })
     await done
     const parts = t.messages.filter((m) => m.role !== 'user').flatMap((m) => m.parts)
-    expect(parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('')).toBe('Hi, glad to meet you.')
-    expect(parts.filter((p) => p.type === 'thinking').map((p) => (p as { text: string }).text).join('')).toBe('Preparing a five-word greeting.')
-    expect(parts.find((p) => p.type === 'usage')).toMatchObject({ inputTokens: 39384, outputTokens: 129, model: 'grok-4.7' })
-    expect((parts.find((p) => p.type === 'usage') as { costUsd: number }).costUsd).toBeCloseTo(0.076278, 6)
+    expect(parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('')).toBe('Hi, nice to meet you.')
+    expect(parts.filter((p) => p.type === 'thinking').map((p) => (p as { text: string }).text).join('')).toBe('I will say hi in five words.')
+    expect(parts.find((p) => p.type === 'usage')).toMatchObject({ inputTokens: 26358, outputTokens: 88, model: 'grok-4.7' })
+    expect((parts.find((p) => p.type === 'usage') as { costUsd: number }).costUsd).toBeCloseTo(0.04998, 6)
+    expect(parts.find((p) => p.type === 'context')).toMatchObject({ usedTokens: 26358, maxTokens: 256000 })
+    expect(t.failures).toEqual([])
+  })
+
+  it('REAL grok 1.0.67, a tool turn then a cancelled turn: the tool step and its output, a safe command is never asked, a risky one is, the meter uses the LAST call, Stop is "cancelled" and idle', async () => {
+    const t = replay('grok-1.0.67-tool-acp.jsonl')
+    await t.d.start(t.opts())
+    const done = t.settle('done')
+    await t.d.send({ text: 'run the shell command `echo hi` and tell me the output' })
+    await done
+    const first = t.messages.filter((m) => m.role !== 'user').flatMap((m) => m.parts)
+    expect(first.find((p) => p.type === 'tool_use')).toMatchObject({ name: 'Bash', input: { command: 'echo hi' } })
+    expect(first.find((p) => p.type === 'tool_result')).toMatchObject({ output: 'hi\n', isError: false })
+    expect(first.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('')).toContain('exited with code 0')
+    // The turn made two model calls: the usage line is the aggregate, the context meter is the last call (26,585), not 52,955.
+    expect(first.find((p) => p.type === 'usage')).toMatchObject({ inputTokens: 52955, outputTokens: 90 })
+    expect(first.find((p) => p.type === 'context')).toMatchObject({ usedTokens: 26585, maxTokens: 256000 })
+    expect(t.d.status).toBe('done')
+
+    const asked = new Promise<DriverPermission>((r) => t.d.events.once('permission', r))
+    await t.d.send({ text: 'count slowly from 1 to 50, one number per line' })
+    const p = await asked
+    expect(p).toMatchObject({ tool: 'Bash', title: expect.stringContaining('Execute `i=1; while'), input: { command: expect.stringContaining('sleep 0.15') } })
+    expect(t.d.status).toBe('needs_you')
+    const idle = t.settle('idle')
+    await t.d.interrupt()
+    await idle
+    expect(t.d.status).toBe('idle')
     expect(t.failures).toEqual([])
   })
 })

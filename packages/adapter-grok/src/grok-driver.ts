@@ -489,6 +489,13 @@ export class GrokDriver implements SessionDriver {
       const model = result?._meta?.modelId ?? this.#currentModel ?? this.#model
       parts.push({ type: 'usage', inputTokens: tokens.input, outputTokens: tokens.output, durationMs, costUsd: cost, totalCostUsd: (this.#totalCost += cost), totalTokens: this.#totalTokens, ...(model ? { model } : {}) })
     }
+    // Context meter: the LAST model call's prompt size (`_meta.inputTokens`), not the turn's aggregate `_meta.usage.inputTokens`
+    // (a turn with a tool is two calls: the aggregate counts the whole prompt twice, 52,955 vs 26,585 in the 1.0.67 capture).
+    const lastCall = result?._meta?.inputTokens
+    const windowMax = this.#models.find((m) => m.modelId === (result?._meta?.modelId ?? this.#currentModel))?._meta?.totalContextTokens
+    if (typeof lastCall === 'number' && Number.isFinite(lastCall) && typeof windowMax === 'number' && windowMax > 0) {
+      parts.push({ type: 'context', usedTokens: lastCall, maxTokens: windowMax, percentage: (lastCall / windowMax) * 100 })
+    }
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return
     if (err !== undefined) {

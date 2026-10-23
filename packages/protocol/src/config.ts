@@ -2445,12 +2445,13 @@ export const GROK_CLI = {
   /**
    * Env set on every Grok process unless the user turned "Use my Claude Code setup" on. Grok scans `~/.claude.json` (MCP servers),
    * `~/.claude/skills` and Claude hooks by default (docs: 05-configuration, Harness compatibility; env names from xai-grok-config).
-   * One real "say hi" turn on 1.0.67 cost 39,384 input tokens with them on, so a Grok chat is lean unless asked.
+   * Measured on 1.0.67: a "say hi" turn took 39,384 input tokens with them on and 26,358 with them off. The rest is Grok's own prompt and
+   * the tools of Claude Code PLUGINS, which these switches do not reach (their MCP servers, skills and hooks still loaded).
    * Rules files (CLAUDE.md / AGENTS.md) are NOT switched off: reading them is the point.
    */
   leanEnv: { GROK_CLAUDE_MCPS_ENABLED: '0', GROK_CURSOR_MCPS_ENABLED: '0', GROK_CLAUDE_SKILLS_ENABLED: '0', GROK_CURSOR_SKILLS_ENABLED: '0', GROK_CLAUDE_HOOKS_ENABLED: '0', GROK_CURSOR_HOOKS_ENABLED: '0' } as Readonly<Record<string, string>>,
   claudeSetupLabel: 'Use my Claude Code setup in Grok chats',
-  claudeSetupHint: 'Off (recommended): Grok does not load your Claude Code MCP servers, skills and hooks, which keeps each chat cheap. A one-word greeting cost about 39,000 input tokens with them on (Grok 1.0.67, measured). Rules files (CLAUDE.md, AGENTS.md) are always read.',
+  claudeSetupHint: 'Off (recommended): Grok does not load your Claude Code settings-file MCP servers, skills and hooks. A short greeting cost about a third fewer input tokens (26,000 instead of 39,000; Grok 1.0.67, measured). Claude Code plugins you installed still load their own tools and hooks, and Grok adds about 26,000 tokens of its own prompt. Rules files (CLAUDE.md, AGENTS.md) are always read.',
   /** Permission-mode ids, and the ext notification that switches Ask / Auto / Always-approve in a live session. */
   planModeId: 'plan',
   /** Extension notification (the agent sends its own as `_x.ai/...` on the wire; the client form is unverified, see docs/adapters/grok.md). */

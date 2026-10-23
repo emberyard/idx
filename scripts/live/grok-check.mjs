@@ -183,10 +183,10 @@ try {
   await pick(M, 'profile', '^Grok');
   await sendText(M, 'say hi in five words');
   const s3 = await until('third grok session', async () => (await host.call('session.list', {})).filter((x) => x.kind === 'grok').find((x) => x.id !== s.id && x.id !== s2.id), 20000);
-  await until('replayed reply shown', async () => (await bodyText(M)).includes('Hi, glad to meet you.'), 20000);
+  await until('replayed reply shown', async () => (await bodyText(M)).includes('Hi, nice to meet you.'), 20000);
   await until('replayed chat done', async () => (await host.call('session.list', {})).find((x) => x.id === s3.id)?.status === 'done', 10000);
   const real = (await host.call('session.messages', { id: s3.id })).messages.flatMap((m) => m.parts);
-  check('real capture: text, thinking, and the real usage (39,384 in / 129 out, grok-4.7)', real.some((p) => p.type === 'thinking') && real.some((p) => p.type === 'usage' && p.inputTokens === 39384 && p.outputTokens === 129 && p.model === 'grok-4.7'), real.map((p) => p.type));
+  check('real capture: text, thinking, and the real usage (26,358 in / 88 out, grok-4.7)', real.some((p) => p.type === 'thinking') && real.some((p) => p.type === 'usage' && p.inputTokens === 26358 && p.outputTokens === 88 && p.model === 'grok-4.7'), real.map((p) => p.type));
   check('real capture: the model menu holds the four recorded models', (await menuRows(M, 'model')).filter((r) => /^Grok 4/.test(r)).length === 4, await menuRows(M, 'model'));
   rmSync(REPLAY, { force: true });
 

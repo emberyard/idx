@@ -7,7 +7,7 @@ import type { AcpPermissionOption, AcpPermissionOutcome, AcpToolCall, AcpToolCal
  * chat UI already has icons and one-line summaries for (Claude's tool names).
  */
 const BY_TOOL: Record<string, string> = {
-  read_file: 'Read', list_dir: 'LS', grep: 'Grep', run_terminal_cmd: 'Bash', search_replace: 'Edit', write_file: 'Write', edit_file: 'Edit',
+  read_file: 'Read', list_dir: 'LS', grep: 'Grep', run_terminal_command: 'Bash', run_terminal_cmd: 'Bash', search_replace: 'Edit', write_file: 'Write', edit_file: 'Edit',
   delete_file: 'Edit', web_search: 'WebSearch', web_fetch: 'WebFetch', todo_write: 'TodoWrite', glob: 'Glob', glob_file_search: 'Glob',
 }
 const BY_KIND: Record<string, string> = { read: 'Read', edit: 'Edit', delete: 'Edit', move: 'Edit', search: 'Grep', execute: 'Bash', fetch: 'WebFetch' }
@@ -16,9 +16,9 @@ const diffOf = (c: AcpToolCallContent[] | undefined) => c?.find((x): x is Extrac
 const asString = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined)
 const raw = (t: AcpToolCall): Record<string, unknown> => (t.rawInput && typeof t.rawInput === 'object' ? (t.rawInput as Record<string, unknown>) : {})
 
-/** The tool's own id: ACP `_meta.toolName`, else the id Grok put in rawInput, else undefined. */
+/** The tool's own id: 1.0.67 `_meta['x.ai/tool'].name`, else `_meta.toolName`, else the id Grok put in rawInput, else undefined. */
 export function grokToolName(t: AcpToolCall): string | undefined {
-  return asString(t._meta?.toolName) ?? asString(raw(t).toolName)
+  return asString(t._meta?.['x.ai/tool']?.name) ?? asString(t._meta?.toolName) ?? asString(raw(t).toolName)
 }
 
 /** `{ name, input }` for a tool_use part. */

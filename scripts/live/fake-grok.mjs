@@ -29,7 +29,7 @@ const ask = (sessionId, toolCall) => new Promise((resolve) => {
   const id = ++askId;
   asked.set(id, resolve);
   send({ id, method: 'session/request_permission', params: { sessionId, toolCall, options: [
-    { optionId: 'allow_always', name: 'Always allow', kind: 'allow_always' }, { optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'reject', name: 'Reject', kind: 'reject_once' }] } });
+    { optionId: 'always-allow', name: "Yes, and don't ask again for bash commands", kind: 'allow_always' }, { optionId: 'allow-once', name: 'Yes, proceed', kind: 'allow_once' }, { optionId: 'reject-once', name: 'No, and tell Grok what to do differently', kind: 'reject_once' }, { optionId: 'reject-always', name: "No, and don't ask again for this command", kind: 'reject_always' }] } });
 });
 const setup = (sessionId, meta) => {
   const s = sessions.get(sessionId) ?? { model: 'fake-grok-a', mode: 'default' };
@@ -38,30 +38,36 @@ const setup = (sessionId, meta) => {
   return { sessionId, modes: { availableModes: [{ id: 'default', name: 'Default' }, { id: 'plan', name: 'Plan' }], currentModeId: s.mode }, models: { availableModels: MODELS, currentModelId: s.model }, configOptions: [{ id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: s.model, options: MODELS.map((x) => ({ value: x.modelId, name: x.name })) }] };
 };
 
-// Replay of the scrubbed real capture: each recorded request is answered with the recorded lines that followed it.
+// Replay of a scrubbed real capture: each recorded client request (or notification) is answered with the recorded lines that followed
+// it, in order; a method recorded twice is answered twice. Client responses (permission answers) are not replayed.
 const replayFile = process.env.FAKE_GROK_REPLAY_FILE && existsSync(process.env.FAKE_GROK_REPLAY_FILE) ? readFileSync(process.env.FAKE_GROK_REPLAY_FILE, 'utf8').trim() : '';
 let replay = null;
 if (replayFile) {
   const lines = readFileSync(replayFile, 'utf8').split('\n').filter(Boolean).slice(1).map((l) => JSON.parse(l));
   replay = new Map();
-  let key = null;
+  let block = null;
   for (const e of lines) {
-    if (e.dir === 'out') { key = e.msg.method; replay.set(key, []); } else if (key) replay.get(key).push(e.msg);
+    if (e.dir === 'out') {
+      if (e.msg.method === undefined) { block = null; continue; } // a client response: what follows belongs to the block before it
+      block = []; replay.set(e.msg.method, [...(replay.get(e.msg.method) ?? []), block]);
+    } else if (block) block.push(e.msg);
   }
 }
+let lastPromptId = null;
 createInterface({ input: process.stdin }).on('line', async (line) => {
   let m;
   try { m = JSON.parse(line); } catch { return; }
   if (m.id !== undefined && !m.method) { asked.get(m.id)?.(m.result); asked.delete(m.id); return; }
+  if (replay?.get(m.method)?.length) {
+    log({ event: 'replay', method: m.method });
+    for (const r of replay.get(m.method).shift()) send(r.id !== undefined && r.method === undefined ? { ...r, id: m.id ?? lastPromptId } : r);
+    if (m.id !== undefined && m.method === 'session/prompt') lastPromptId = m.id;
+    return;
+  }
   if (m.method === 'session/cancel') { held.get(m.params?.sessionId)?.('cancelled'); return; }
   if (m.method === '_x.ai/yolo_mode_changed') { log({ event: 'mode_changed', params: m.params }); return; }
   if (m.id === undefined || !m.method) return;
   const p = m.params ?? {};
-  if (replay?.has(m.method)) {
-    log({ event: 'replay', method: m.method });
-    for (const r of replay.get(m.method)) send(r.id !== undefined && r.method === undefined ? { ...r, id: m.id } : r);
-    return;
-  }
   switch (m.method) {
     case 'initialize': {
       log({ event: 'initialize', meta: p._meta, caps: p.clientCapabilities });
@@ -95,7 +101,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       log({ event: 'prompt', text: text.slice(0, 80), model: sessions.get(sid)?.model });
       const done = (stopReason, usage = true) => {
         send({ method: '_x.ai/session/prompt_complete', params: { sessionId: sid, promptId: 'p1', stopReason, agentResult: null } });
-        send({ id: m.id, result: { stopReason, _meta: { sessionId: sid, modelId: sessions.get(sid)?.model, ...(usage ? { usage: { inputTokens: 130, outputTokens: 30, totalTokens: 160, cachedReadTokens: 10, cacheCreationTokens: 0, reasoningTokens: 5, modelCalls: 1, costUsdTicks: 100000000 } } : {}) } } });
+        send({ id: m.id, result: { stopReason, _meta: { sessionId: sid, modelId: sessions.get(sid)?.model, ...(usage ? { inputTokens: 130, outputTokens: 30 } : {}), ...(stopReason === 'cancelled' ? { cancellationCategory: 'MidTurnAbort' } : {}), ...(usage ? { usage: { inputTokens: 130, outputTokens: 30, totalTokens: 160, cachedReadTokens: 10, cacheCreationTokens: 0, reasoningTokens: 5, modelCalls: 1, costUsdTicks: 100000000 } } : {}) } } });
       };
       if (text.startsWith('!slow')) {
         update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'working…' } });
@@ -105,9 +111,12 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       if (text.startsWith('!fail')) { send({ id: m.id, error: { code: -32603, message: 'Internal error: 429 rate limit exceeded' } }); break; }
       if (text.startsWith('!permission')) {
         const cmd = text.slice('!permission'.length).trim() || 'echo hi';
-        update(sid, { sessionUpdate: 'tool_call', toolCallId: 'call_p', title: 'Run command', kind: 'execute', status: 'pending', rawInput: { command: cmd }, _meta: { toolName: 'run_terminal_cmd' } });
-        const r = await ask(sid, { toolCallId: 'call_p', title: 'Run command', kind: 'execute', status: 'pending', rawInput: { command: cmd }, _meta: { toolName: 'run_terminal_cmd' } });
-        const allowed = r?.outcome?.outcome === 'selected' && r.outcome.optionId !== 'reject';
+        const tool = { 'x.ai/tool': { version: 1, name: 'run_terminal_command', kind: 'execute', namespace: 'grok_build', label: 'Run Command', read_only: false } };
+        update(sid, { sessionUpdate: 'tool_call', toolCallId: 'call_p', title: 'run_terminal_command', rawInput: { command: cmd, description: 'x' }, _meta: tool });
+        send({ method: '_x.ai/session_notification', params: { sessionId: sid, update: { sessionUpdate: 'pending_interaction', tool_call_id: 'call_p', kind: 'permission' } } });
+        const r = await ask(sid, { toolCallId: 'call_p', kind: 'execute', title: `Execute \`${cmd}\``, rawInput: { variant: 'Bash', command: cmd, description: 'x', is_background: false }, _meta: tool });
+        send({ method: '_x.ai/session_notification', params: { sessionId: sid, update: { sessionUpdate: 'interaction_resolved', tool_call_id: 'call_p' } } });
+        const allowed = r?.outcome?.outcome === 'selected' && !String(r.outcome.optionId).startsWith('reject');
         log({ event: 'permission_answer', allowed, optionId: r?.outcome?.optionId ?? null });
         update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_p', status: allowed ? 'completed' : 'failed', content: [{ type: 'content', content: { type: 'text', text: allowed ? 'hi' : 'rejected' } }] });
         update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: allowed ? 'Ran it.' : 'Not allowed.' } });
@@ -115,7 +124,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
         break;
       }
       if (text.startsWith('!edit')) {
-        const call = { toolCallId: 'call_e', title: 'Edit', kind: 'edit', status: 'pending', rawInput: { path: '/tmp/fake/a.txt' }, _meta: { toolName: 'search_replace' }, content: [{ type: 'diff', path: '/tmp/fake/a.txt', oldText: 'one\n', newText: 'one\ntwo\n' }] };
+        const call = { toolCallId: 'call_e', title: 'Edit', kind: 'edit', status: 'pending', rawInput: { path: '/tmp/fake/a.txt' }, _meta: { 'x.ai/tool': { version: 1, name: 'search_replace', kind: 'edit', namespace: 'grok_build', label: 'Edit', read_only: false } }, content: [{ type: 'diff', path: '/tmp/fake/a.txt', oldText: 'one\n', newText: 'one\ntwo\n' }] };
         update(sid, { sessionUpdate: 'tool_call', ...call });
         const r = await ask(sid, call);
         log({ event: 'permission_answer', optionId: r?.outcome?.optionId ?? null });
@@ -125,7 +134,8 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
         break;
       }
       update(sid, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Thinking about it. ' } });
-      update(sid, { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'Read', kind: 'read', status: 'in_progress', rawInput: { path: 'README.md' }, _meta: { toolName: 'read_file' }, content: [], locations: [] });
+      update(sid, { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'read_file', rawInput: { path: 'README.md' }, _meta: { 'x.ai/tool': { version: 1, name: 'read_file', kind: 'read', namespace: 'grok_build', label: 'Read File', read_only: true } } });
+      update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_1', kind: 'read', title: 'Read README.md', locations: [] });
       update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_1', status: 'completed', content: [], rawOutput: { lines: 42 } });
       update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Hello from ' } });
       update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `fake Grok (${sessions.get(sid)?.model}).` } });
