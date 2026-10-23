@@ -1,4 +1,4 @@
-import { SENDING } from '#config';
+import { SENDING, sendingCopyFor } from '#config';
 import { act, createEvent, fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
@@ -27,7 +27,7 @@ describe('ticket 340: reorder the queued messages', () => {
   it('one queued message has no reorder controls and keeps its calm state line', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, q('q1', 'one', 2)]) });
     expect(document.querySelector('[data-queue-reorder]')).toBeNull();
-    expect(screen.getByText(SENDING.state.sent)).toBeInTheDocument();
+    expect(screen.getByText(sendingCopyFor('claude').state.sent)).toBeInTheDocument();
   });
 
   it('several: each says its place in line; the ends cannot move past the ends; Edit and Cancel are where they were', () => {

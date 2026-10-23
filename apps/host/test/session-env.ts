@@ -29,6 +29,8 @@ export function makeSessionEnv(opts: {
   accountSignals?: SessionServiceDeps['accountSignals'];
   /** ticket 166: also register a (fake) gemini driver. */
   gemini?: boolean;
+  /** IDX-505: also register a (fake) grok driver that queues a mid-turn message itself. */
+  grok?: boolean;
   /** IDX-459: also register this Cursor driver (the real CursorAcpDriver over the fake cursor-agent). */
   cursor?: DriverRegistry['cursor'];
   /** IDX-157 */
@@ -52,6 +54,11 @@ export function makeSessionEnv(opts: {
     ...(opts.cursor ? { cursor: opts.cursor } : {}),
     ...(opts.gemini ? { gemini: (sessionId: string) => {
       const d = new FakeDriver(sessionId, { kind: 'gemini', autoReply: false, now: env.deps.now, ...(opts.holdPrefix ? { holdPrefix: opts.holdPrefix } : {}) });
+      made.push(d);
+      return d;
+    } } : {}),
+    ...(opts.grok ? { grok: (sessionId: string) => {
+      const d = new FakeDriver(sessionId, { kind: 'grok', autoReply: false, now: env.deps.now, queuesMidTurn: true, ...(opts.holdPrefix ? { holdPrefix: opts.holdPrefix } : {}) });
       made.push(d);
       return d;
     } } : {}),

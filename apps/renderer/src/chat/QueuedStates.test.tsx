@@ -1,4 +1,4 @@
-import { SENDING } from '#config';
+import { SENDING, sendingCopyFor } from '#config';
 import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { makeMessage, makePermission, makeSession, textPart } from '../test/fixtures';
@@ -9,7 +9,7 @@ vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async
 const { Transcript } = await import('./Transcript');
 
 const ready = { status: 'ready' as const, error: null };
-const state = (messages: ReturnType<typeof makeMessage>[], extra = {}, kind: 'claude' | 'gemini' = 'claude') => ({
+const state = (messages: ReturnType<typeof makeMessage>[], extra = {}, kind: 'claude' | 'gemini' | 'grok' = 'claude') => ({
   activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
   sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working', kind }) },
   messages: { s1: messages }, messagesLoad: { s1: ready }, ...extra,
@@ -21,11 +21,11 @@ const stateLine = () => document.querySelector('[data-queued-state]')?.textConte
 describe('ticket 199: a queued message says where it is', () => {
   it('sent into the running turn: Claude will see it at its next step', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ queuedAs: 'next', heldBy: 'cli' })]) });
-    expect(stateLine()).toBe(SENDING.state.sent);
+    expect(stateLine()).toBe(sendingCopyFor('claude').state.sent);
   });
   it('Send now: sending now, Claude takes it next', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ queuedAs: 'now', heldBy: 'cli' })]) });
-    expect(stateLine()).toBe(SENDING.state.sentNow);
+    expect(stateLine()).toBe(sendingCopyFor('claude').state.sentNow);
   });
   it('behind an approval or a question: waiting for the answer, then Claude sees it', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ queuedAs: 'next', heldBy: 'cli' })], { permissions: { s1: [makePermission({ sessionId: 's1' })] } }) });
@@ -33,8 +33,14 @@ describe('ticket 199: a queued message says where it is', () => {
   });
   it('held by the app (Gemini cannot take one mid-turn): says so, no fake "sent"', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ heldBy: 'host' })], {}, 'gemini') });
-    expect(stateLine()).toBe(SENDING.state.held);
-    expect(screen.queryByText(SENDING.state.sent)).toBeNull();
+    expect(stateLine()).toBe(sendingCopyFor('gemini').state.held);
+    expect(screen.queryByText(sendingCopyFor('claude').state.sent)).toBeNull();
+  });
+  it('IDX-505 Grok: its own queue holds it; the line says Queued in Grok with the place in line, never Gemini, and no Edit or Cancel is offered', () => {
+    renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ queuedAs: 'next', heldBy: 'cli', queuePosition: 2 })], {}, 'grok') });
+    expect(stateLine()).toBe('Queued in Grok \u00b7 2 ahead');
+    expect(document.body.textContent).not.toMatch(/Gemini|Claude/);
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
   });
   it('every state keeps Edit and Cancel (the X): a message waiting behind a card can be taken back', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ heldBy: 'cli' })], { permissions: { s1: [makePermission({ sessionId: 's1' })] } }) });
@@ -44,17 +50,17 @@ describe('ticket 199: a queued message says where it is', () => {
   });
   it('once the CLI replays it (same id, no queued flag) the bubble becomes a normal prompt that says "Seen" once', () => {
     const { store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ queuedAs: 'next', heldBy: 'cli' })]) });
-    expect(screen.queryByText(SENDING.state.seen)).toBeNull();
+    expect(screen.queryByText(sendingCopyFor('claude').state.seen)).toBeNull();
     act(() => {
       const s = store.getState();
       store.setState(applySessionEvents(s, [{ sessionId: 's1', type: 'message', message: { ...queued(), queued: undefined, ts: 9 } }]));
     });
     expect(document.querySelector('[data-queued]')).toBeNull();
     expect(screen.getAllByText('also run the tests')).toHaveLength(1);
-    expect(screen.getAllByText(SENDING.state.seen)).toHaveLength(1);
+    expect(screen.getAllByText(sendingCopyFor('claude').state.seen)).toHaveLength(1);
   });
   it('a prompt that was never queued has no "Seen" line', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt]) });
-    expect(screen.queryByText(SENDING.state.seen)).toBeNull();
+    expect(screen.queryByText(sendingCopyFor('claude').state.seen)).toBeNull();
   });
 });

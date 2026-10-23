@@ -1,9 +1,9 @@
-import { DETAILS, FILE_OPEN } from '#config';
+import { CHANGED_FILES, DETAILS, FILE_OPEN } from '#config';
 import { FileDiff, PanelRight } from 'lucide-react';
 import { OpenChip } from '../details/OpenChip';
 import { useActions, useIdx } from '../store/context';
 import { Button } from '../ui';
-import { projectRelative } from './paths';
+import { isInsideProject, projectRelative } from './paths';
 import type { ChangedFile } from './timeline';
 import { plural } from '../lib/format';
 
@@ -43,6 +43,7 @@ export function FilesChangedCard({ sessionId, messageId, files, diffAvailable }:
           const body = (
             <>
               <span className="min-w-0 flex-1 truncate text-left" title={rel}>{rel}</span>
+              {root && !isInsideProject(root, f.path) ? <span data-outside className="shrink-0 rounded-sm bg-muted px-1 font-sans text-2xs text-muted-foreground">{CHANGED_FILES.outside}</span> : null}
               <Counts add={f.add} del={f.del} />
             </>
           );

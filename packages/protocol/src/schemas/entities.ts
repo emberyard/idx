@@ -411,6 +411,13 @@ export const UsagePart = z.object({
   totalCostUsd: z.number().nonnegative(),
   totalTokens: z.number().int().nonnegative(),
   /**
+   * IDX-505: a many-step turn makes several model calls and `inputTokens` adds every call's prompt together, so it can be many times the
+   * context window. `calls` = how many calls the turn made (absent = one or unknown); `lastInputTokens` = the prompt size of its LAST call,
+   * the figure the context meter shows. The footer leads with it and calls the sum "processed" (`TURN_USAGE`).
+   */
+  calls: z.number().int().positive().optional(),
+  lastInputTokens: z.number().int().nonnegative().optional(),
+  /**
    * IDX-155: the model that answered this turn, as its CLI reported it (Claude: the main thread's assistant
    * `message.model`; Gemini: the model the driver ran), else the chat's model when the turn ended. Absent on older turns.
    */
@@ -561,6 +568,8 @@ export const Message = z.object({
   queuedAs: z.enum(['next', 'now']).optional(),
   /** IDX-199: who holds a queued message: the agent's CLI (default) or IDX itself (an agent that cannot take a message mid-turn: Gemini). */
   heldBy: z.enum(['cli', 'host']).optional(),
+  /** IDX-505: with `queued` in an agent that has its own queue (Grok): queued messages ahead of this one (0 = runs next). */
+  queuePosition: z.number().int().min(0).optional(),
   /** IDX-62: set on a subagent's own steps: the Agent tool call they run under. */
   parentToolUseId: z.string().min(1).optional(),
 });

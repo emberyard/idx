@@ -1,4 +1,4 @@
-import { CHAT_SYNC, RENDERER, REWIND, SENDING } from '#config';
+import { CHAT_SYNC, RENDERER, REWIND, SENDING, sendingCopyFor } from '#config';
 import { ArrowDown, ArrowUp, GripVertical, Rewind } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -62,10 +62,13 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   // ticket 199: say plainly where the message is. The app holds it (the agent cannot read one mid-turn), the agent holds it behind a
   // card that still waits for the user's answer, or it was sent into the running turn / as Send now.
   const waitingCard = useIdx((s) => (s.permissions[sessionId]?.length ?? 0) > 0);
-  const state = item.heldBy === 'host' ? SENDING.state.held
+  const kind = useIdx((s) => s.sessions[sessionId]?.kind);
+  const words = sendingCopyFor(kind);
+  const state = item.heldBy === 'host' ? words.state.held
     : waitingCard ? SENDING.state.waitingCard
-    : item.queuedAs === 'now' ? SENDING.state.sentNow
-    : SENDING.state.sent;
+    : words.mode === 'native-queue' ? words.state.queued(item.queuePosition)
+    : item.queuedAs === 'now' ? words.state.sentNow
+    : words.state.sent;
   const withdraw = (edit: boolean) => {
     setBusy(true);
     void actions.withdrawQueued(sessionId, item.id, edit).finally(() => setBusy(false));
@@ -75,7 +78,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   const queue = useMemo(() => queueFromKey(key), [key]);
   const at = queue.findIndex((q) => q.id === item.id);
   const total = queue.length;
-  const reorder = total > 1 && at >= 0;
+  const reorder = words.withdrawable && total > 1 && at >= 0;
   const earlier = reorder ? movedQueue(queue, item.id, 'earlier') : null;
   const later = reorder ? movedQueue(queue, item.id, 'later') : null;
   const move = (to: QueueMove, dragged = item.id) => {
@@ -134,8 +137,12 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
           </span>
         ) : null}
         <span data-queued-state className="min-w-0 px-1">{reorder ? `${SENDING.queue.position(at + 1, total)} · ${state}` : state}</span>
-        <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(true)}>Edit</Button>
-        <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(false)}>Cancel</Button>
+        {words.withdrawable || item.heldBy === 'host' ? (
+          <>
+            <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(true)}>Edit</Button>
+            <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(false)}>Cancel</Button>
+          </>
+        ) : null}
       </div>
     </div>
   );
@@ -195,6 +202,7 @@ function RewindButton({ sessionId, promptId }: { sessionId: string; promptId: st
  */
 function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId: string; enter: boolean }) {
   const seen = useIdx((s) => s.seenMidTurn[item.id] === true);
+  const kind = useIdx((s) => s.sessions[sessionId]?.kind);
   // ticket 326: the 70% cap is on the column (a percentage of the full row, which is definite). It used to sit on the bubble inside
   // a shrink-to-fit column, so it resolved against the column the bubble itself sized and a short message got 70% of its own
   // width ("wtf man ?" on three lines). The Rewind button is absolutely placed beside the bubble: it takes no room from it.
@@ -206,7 +214,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
           <BubbleAttachments paths={item.images} names={item.imageNames} />
           <SentText text={item.text} />
         </div>
-        {seen ? <span data-seen className="px-1 text-xs text-muted-foreground">{SENDING.state.seen}</span> : null}
+        {seen ? <span data-seen className="px-1 text-xs text-muted-foreground">{sendingCopyFor(kind).state.seen}</span> : null}
       </div>
     </div>
   );

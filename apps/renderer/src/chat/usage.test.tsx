@@ -92,3 +92,16 @@ describe('usage on text-only turns (no Worked row)', () => {
     expect(withWork?.kind === 'text' ? withWork.answer?.usage : 'x').toMatchObject({ inputTokens: 7000 });
   });
 });
+
+describe('IDX-505: one footer rule for every CLI', () => {
+  const u = (o: Partial<Extract<Part, { type: 'usage' }>>) => usage(o) as Extract<Part, { type: 'usage' }>;
+  it('a one-call turn (or unknown) still says "in"', () => {
+    expect(usageLine(u({ inputTokens: 7000 }))).toBe('7k in · 300 out · 43s');
+    expect(usageLine(u({ inputTokens: 7000, calls: 1, lastInputTokens: 7000 }))).toBe('7k in · 300 out · 43s');
+  });
+  it('a many-step turn leads with the last call (what the meter shows) and calls the sum "processed"', () => {
+    expect(usageLine(u({ inputTokens: 362_400, calls: 36, lastInputTokens: 112_000 }))).toBe('112k in context · 362.4k processed · 300 out · 43s');
+    // a CLI that reports no last call still never calls the sum "in"
+    expect(usageLine(u({ inputTokens: 362_400, calls: 36 }))).toBe('362.4k processed · 300 out · 43s');
+  });
+});

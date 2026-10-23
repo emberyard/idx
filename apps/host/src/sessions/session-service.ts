@@ -12,7 +12,7 @@ import { cursorChatIds, grokSessionExists, waitForNewCursorChat } from '../termi
 import { isRouterModel, pickIncludedModel } from '@idx/adapter-cursor';
 import { decideTerminalLaunch, transcriptFileState } from './transcript-file.js';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, type SendingKind } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -564,7 +564,10 @@ export class SessionService {
     this.get(id);
     const page = this.store.listMessages(id, { beforeTs: opts.beforeTs, beforeId: opts.beforeId, limit: opts.limit ?? MESSAGE_PAGE_SIZE });
     // IDX-199: what is still waiting for the agent shows after a reload too (it is not a stored message yet).
-    const waiting = opts.beforeTs === undefined && opts.beforeId === undefined ? this.store.outboxQueued(id).map((e) => this.queuedMessage(e)) : [];
+    // IDX-505: a CLI with its own queue (Grok) keeps the line in order: a reload shows each message's place in it (0 = runs next).
+    const own = isSendingKind(this.get(id).kind) && SEND_MODE[this.get(id).kind as SendingKind] === 'native-queue';
+    const waiting = opts.beforeTs === undefined && opts.beforeId === undefined
+      ? this.store.outboxQueued(id).map((e, i) => (own && e.heldBy === 'cli' ? { ...this.queuedMessage(e), queuePosition: i } : this.queuedMessage(e))) : [];
     return { messages: [...page, ...waiting], pendingPermissions: this.store.pendingPermissions(id) };
   }
 
@@ -598,10 +601,11 @@ export class SessionService {
     // held by IDX, in order, and sent when its turn ends. Never pushed in (that would stop the turn), never shown as "sent now".
     const delivery = input.delivery ?? 'queue';
     const busy = this.get(id).status === 'working' || this.get(id).status === 'needs_you';
-    if (driver.midTurnInput !== true && delivery !== 'redirect' && (busy || this.store.outboxQueued(id, 'host').length > 0)) {
-      if (delivery === 'now') throw conflict(session.kind === 'grok' ? SENDING.grokNowRefused : SENDING.geminiNowRefused);
-      return this.holdMessage(id, input);
-    }
+    // IDX-505: Grok queues a second prompt itself (and does not abort the running one), so it gets the message at once; it cannot steer, so Send now is refused.
+    const queuesItself = driver.queuesMidTurn === true;
+    const waiting = busy || this.store.outboxQueued(id, 'host').length > 0;
+    if (driver.midTurnInput !== true && delivery === 'now' && waiting && isSendingKind(session.kind)) throw conflict(sendingCopy(session.kind).nowRefused);
+    if (driver.midTurnInput !== true && !queuesItself && delivery !== 'redirect' && waiting) return this.holdMessage(id, input);
     const redirecting = delivery === 'redirect' && driver.midTurnInput !== true && busy;
     if (redirecting) this.holdDispatch.add(id);
     try {
@@ -2191,9 +2195,10 @@ export class SessionService {
       // IDX-199: written down the moment it is accepted, removed the moment the agent has read it.
       const text = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
       const images = m.parts.flatMap((p) => (p.type === 'image' ? [p.path] : []));
-      this.store.outboxAdd({ id: m.id, sessionId, text, images, delivery: m.queuedAs === 'now' ? 'now' : 'queue', heldBy: 'cli', state: 'queued', createdAt: m.ts });
+      this.store.outboxAdd({ id: m.id, sessionId, text, images, delivery: m.queuedAs === 'now' ? 'now' : 'queue', heldBy: 'cli', state: 'queued', createdAt: this.store.outboxGet(m.id)?.createdAt ?? m.ts });
       message.queuedAs = m.queuedAs ?? 'next';
       message.heldBy = 'cli';
+      if (m.queuePosition !== undefined) message.queuePosition = m.queuePosition;
     } else if (!m.partial && m.role === 'user') {
       this.store.outboxRemove(m.id);
     }

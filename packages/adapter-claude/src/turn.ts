@@ -31,6 +31,16 @@ export class TurnTracker {
   #lastTotalCost = 0;
   /** IDX-155: the model of the turn's last main-thread assistant message. */
   #model: string | undefined;
+  /** IDX-505: the prompt size of the turn's last main-thread model call (input + cache reads + cache writes). */
+  #lastInput: number | undefined;
+
+  /** IDX-505: a main-thread assistant message's own `usage`: the newest one is the last call's prompt. */
+  noteCall(usage: unknown): void {
+    const u = usage as Partial<Record<string, unknown>> | undefined;
+    if (!u || typeof u !== 'object') return;
+    const total = n(u['input_tokens']) + n(u['cache_read_input_tokens']) + n(u['cache_creation_input_tokens']);
+    if (total > 0) this.#lastInput = total;
+  }
 
   /** IDX-155: a main-thread assistant message's `message.model` (synthetic error replies are not a model). */
   noteModel(model: unknown): void {
@@ -90,6 +100,8 @@ export class TurnTracker {
       costUsd,
       totalCostUsd: total,
       totalTokens: modelIn + modelOut,
+      ...(typeof result.num_turns === 'number' && result.num_turns > 1 ? { calls: Math.floor(result.num_turns) } : {}),
+      ...(this.#lastInput !== undefined ? { lastInputTokens: this.#lastInput } : {}),
       ...(model === undefined ? {} : { model }),
     };
   }
@@ -110,6 +122,7 @@ export class TurnTracker {
     this.#toolCount = 0;
     this.#assistantError = undefined;
     this.#model = undefined;
+    this.#lastInput = undefined;
     const summary: DriverMessage | undefined = parts.length > 0
       ? { id: ctx.summaryId, sessionId: ctx.sessionId, role: 'system', parts, ts: ctx.now }
       : undefined;
