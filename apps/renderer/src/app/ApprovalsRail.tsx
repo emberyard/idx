@@ -12,6 +12,7 @@ import { useActions, useIdx } from '../store/context';
 import { projectSessions, sessionLabel } from '../store/selectors';
 import { Badge, Button, DropdownMenu, type MenuEntry, StatusGlyph, Truncate } from '../ui';
 import { cn } from '../lib/cn';
+import { CliMark } from '../ui/CliMark';
 
 /** A request the rail can answer in place: a plain tool permission. Questions and plans need their chat's full card. */
 const answerable = (p: Permission): boolean => p.elicitation === undefined && p.isQuestion !== true && p.tool !== 'AskUserQuestion' && p.tool !== 'ExitPlanMode';
@@ -93,7 +94,10 @@ function WorkingRow({ session }: { session: Session }) {
       className="flex min-h-row-slim min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <StatusGlyph kind="working" label="Working" />
       <span className="flex min-w-0 flex-1 flex-col">
-        <Truncate text={sessionLabel(session)} className="text-sm font-medium text-foreground" />
+        <span className="flex min-w-0 items-center gap-2">
+          <Truncate text={sessionLabel(session)} className="min-w-0 flex-1 text-sm font-medium text-foreground" />
+          <CliMark session={session} className="border-border text-subtle-foreground" />
+        </span>
         <span className="truncate text-xs text-muted-foreground">{detail}</span>
       </span>
     </button>
@@ -109,6 +113,7 @@ function WaitingChat({ entry, now }: { entry: RailEntry; now: number }) {
         className="flex min-w-0 items-center gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <StatusGlyph kind="approval" label={NEEDS_YOU.label} />
         <Truncate text={sessionLabel(session)} className="min-w-0 flex-1 text-sm font-medium text-warning-foreground" />
+        <CliMark session={session} className="border-warning-border text-warning-foreground" />
         <span className="shrink-0 text-xs tabular-nums text-warning-foreground">{formatAge(now - (permissions[0]?.ts ?? now))}</span>
       </button>
       {permissions.map((p) => <RailRequest key={p.id} permission={p} />)}

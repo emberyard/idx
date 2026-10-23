@@ -15,6 +15,7 @@ import { browseProjects, type BrowserSort, homeRecents, isListedProject, isQuick
 import type { ProjectsTab } from '../store/store';
 import { Button, IconButton, SkeletonList, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle } from '../ui';
 import { YantraHomeButton } from '../yantra-import/YantraPicker';
+import { CliMark } from '../ui/CliMark';
 
 /** One set of column classes shared by the header and every row, so they line up. */
 const COL = {
@@ -144,7 +145,10 @@ function RecentChats() {
                 className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <span className="flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind={g.kind} label={g.label} /></span>
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <Truncate text={quick ? (p ? projectLabel(p) : sessionLabel(x)) : sessionLabel(x)} className="text-sm text-foreground" />
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Truncate text={quick ? (p ? projectLabel(p) : sessionLabel(x)) : sessionLabel(x)} className="min-w-0 flex-1 text-sm text-foreground" />
+                    <CliMark session={x} className="border-border text-subtle-foreground" />
+                  </span>
                   <span className="min-w-0 truncate text-xs text-muted-foreground">{quick || !p ? 'No project' : projectLabel(p)}</span>
                 </span>
                 <span className="shrink-0 text-xs tabular-nums text-subtle-foreground">{formatAge(now - x.lastEventAt)}</span>

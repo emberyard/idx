@@ -10,6 +10,7 @@ import { Badge, type GlyphKind, IconButton, StatusGlyph, Truncate, useEnterMotio
 import { cn } from '../lib/cn';
 import { ListFilter, ShowAllButton, useCappedList } from '../ui/ListControls';
 import { VirtualList } from '../ui/VirtualList';
+import { CliMark } from '../ui/CliMark';
 import { Age, SectionLabel } from './marks';
 
 /** The rail holds only what waits on you; finished sessions live in the sidebar's Idle / Settled groups. */
@@ -65,6 +66,7 @@ function RailList({ items }: { items: AttentionItem[] }) {
             {stopped ? <span className="text-warning-foreground"> · {stopped}</span> : null}
             <span className="text-sidebar-muted-foreground"> · {placeOf(projects[a.projectId])}</span>
           </Truncate>
+          <CliMark session={sessions[a.sessionId]} className="border-sidebar-border text-sidebar-subtle-foreground" />
           <span className="shrink-0 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0"><Age at={a.since} now={now} what="Waiting since" /></span>
         </button>
         {/* Hover reveal is opacity-only (design language §8); keyboard focus reveals it too. */}

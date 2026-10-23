@@ -57,13 +57,13 @@ describe('rowDetail (IDX-15): only what is not the default', () => {
     expect(rowDetail(makeSession({ permissionMode: 'plan' }), ctx)).toEqual([]);
     expect(rowDetail(makeSession({ permissionMode: 'bypass' }), ctx)).toEqual([]);
   });
-  it("never 'Claude'; 'Gemini' (or 'Shell') when it is not Claude", () => {
+  it("never names the CLI in words (IDX-474: the CliMark does); only a plain 'Shell' keeps its word", () => {
     expect(rowDetail(makeSession({ kind: 'claude' }), ctx)).toEqual([]);
-    expect(rowDetail(makeSession({ kind: 'gemini' }), ctx)).toEqual(['Gemini']);
+    expect(rowDetail(makeSession({ kind: 'gemini' }), ctx)).toEqual([]);
     expect(rowDetail(makeSession({ kind: 'shell' }), ctx)).toEqual(['Shell']);
   });
-  it('several non-defaults read model · provider', () => {
-    expect(rowDetail(makeSession({ model: 'fam-b', permissionMode: 'plan', kind: 'gemini' }), ctx)).toEqual(['Fam B 4.6', 'Gemini']);
+  it('a non-default model and a non-default CLI: the line holds the model; the CLI is the mark', () => {
+    expect(rowDetail(makeSession({ model: 'fam-b', permissionMode: 'plan', kind: 'gemini' }), ctx)).toEqual(['Fam B 4.6']);
   });
 });
 
@@ -99,7 +99,7 @@ describe('SessionRow (IDX-15)', () => {
   });
   it('a non-default session adds one meta line (the mode is a badge on the title line)', () => {
     const b = row({ model: 'fam-b', permissionMode: 'plan', kind: 'gemini' });
-    expect(b.querySelector('[data-preview]')).toHaveTextContent('Fam B 4.6 · Gemini');
+    expect(b.querySelector('[data-preview]')).toHaveTextContent('Fam B 4.6');
     expect(b.querySelector('[data-mode-badge]')).toHaveTextContent('Plan only');
   });
   it("reads the project's remembered model from prefs", () => {
