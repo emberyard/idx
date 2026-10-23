@@ -1104,16 +1104,31 @@ export const MODELS = {
  *   and runs after the turn; the running turn is NOT aborted. It does not steer, so Send now is refused.
  * - `host-hold` (Gemini ACP 0.64: a second prompt aborts the running one; Cursor: not proven otherwise): IDX holds it and sends it when the turn ends.
  */
+/**
+ * IDX-505: the one footer rule for every CLI. A turn that made ONE model call shows "12k in · 300 out". A many-step turn adds every call's
+ * prompt together (362k "in" beside a header meter of 44% of 256k read as a contradiction), so the context-relevant figure (the LAST call's
+ * prompt, the one the meter uses) comes first and the sum is called what it is: "processed".
+ */
+export const TURN_USAGE = {
+  inLabel: 'in',
+  context: 'in context',
+  processed: 'processed',
+  explain: 'In context: the size of the last request, the figure the context meter uses. Processed: every request of this multi-step turn added up (each one re-sends the conversation).',
+} as const;
+
 export const SEND_MODE = { claude: 'steer', gemini: 'host-hold', grok: 'native-queue', cursor: 'host-hold' } as const satisfies Record<keyof typeof MODELS.providerLabel, 'steer' | 'native-queue' | 'host-hold'>;
 export type SendingKind = keyof typeof SEND_MODE;
 /** The copy for any chat kind; a kind with no chat sending of its own (a terminal) reads like Claude. */
 export const sendingCopyFor = (kind: string | undefined): SendingCopy => sendingCopy(kind !== undefined && isSendingKind(kind) ? kind : 'claude');
+export const SEND_KINDS = Object.keys(SEND_MODE) as SendingKind[];
 export const isSendingKind = (k: string): k is SendingKind => Object.hasOwn(SEND_MODE, k);
 export interface SendingCopy {
   name: string;
   mode: (typeof SEND_MODE)[SendingKind];
   /** The composer hint while a turn runs. */
   hint: string;
+  /** One clause: what this CLI does with a message sent while a turn runs (the Shortcuts guide lists one per CLI). */
+  summary: string;
   /** Label of the Enter button while a turn runs. */
   sendLabel: string;
   /** Tooltip body of the Enter button. */
@@ -1133,6 +1148,7 @@ export const sendingCopy = (kind: SendingKind): SendingCopy => {
   return {
     name,
     mode,
+    summary: mode === 'steer' ? `${name} reads it at its next step` : mode === 'native-queue' ? `${name} queues it` : `${name} holds it until the turn ends`,
     hint: mode === 'steer' ? '↵ send · ⌃↵ send now · ⌘↵ redirect' : '↵ queue · ⌘↵ redirect',
     sendLabel: mode === 'steer' ? SENDING.names.send : 'Queue',
     sendExplain: mode === 'steer' ? `${name} reads it at its next step. Nothing is stopped.`
@@ -2092,6 +2108,9 @@ export const CHAT_LINKS = {
  *   second click       -> never closes it (closing is the panel's own X / W)
  *   missing file       -> a calm line in Details with Locate (reveals the folder) and Copy path; never an error toast
  */
+/** Ticket 505: the changed-files card and the "Worked for" row count the same files; one outside the project is labelled so. */
+export const CHANGED_FILES = { outside: 'outside the project' } as const;
+
 export const FILE_OPEN = {
   modes: ['idx', 'editor'] as const,
   default: 'idx',
@@ -3002,9 +3021,9 @@ export const SHORTCUTS = [
   { id: 'view.zoomOut', keys: ['mod+-'], label: 'Display size: smaller', scope: 'app', menu: 'view', menuLabel: 'Zoom Out', command: 'display-smaller' },
   { id: 'view.fullscreen', keys: ['ctrl+mod+f'], label: 'Full screen', scope: 'app', menu: 'view' },
   // Composer (the message box). Handled by Composer/logic.ts; listed here so Settings shows them.
-  { id: 'composer.send', keys: ['enter'], label: 'Send (while a turn runs, Claude reads it at its next step)', scope: 'composer' },
+  { id: 'composer.send', keys: ['enter'], label: `Send (while a turn runs: ${SEND_KINDS.map((k) => sendingCopy(k).summary).join('; ')})`, scope: 'composer' },
   // IDX-199: the claude CLI's own "send now" key (Ctrl+Enter). Cuts the reply being written; a running tool finishes first; a pending approval is dismissed, never approved.
-  { id: 'composer.sendNow', keys: ['ctrl+enter'], label: 'Send now (cuts the reply being written; a running tool finishes first)', scope: 'composer' },
+  { id: 'composer.sendNow', keys: ['ctrl+enter'], label: `Send now (${SEND_KINDS.filter((k) => sendingCopy(k).noNow === undefined).map((k) => sendingCopy(k).name).join(', ')} only: cuts the reply being written; a running tool finishes first)`, scope: 'composer' },
   { id: 'composer.redirect', keys: ['mod+enter'], label: 'Redirect: stop the turn, even a running tool, and send', scope: 'composer' },
   { id: 'composer.newline', keys: ['shift+enter'], label: 'New line', scope: 'composer' },
   { id: 'composer.history', keys: ['up', 'down'], label: 'Previous / next prompt', scope: 'composer' },

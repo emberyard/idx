@@ -53,6 +53,17 @@ describe('turn', () => {
     // A result without usage numbers (crash/startup error) adds nothing.
     expect(t.finish(result(), ctx).summary).toBeUndefined();
   });
+  it('IDX-505: a many-step turn carries its call count and the LAST call\'s prompt (what the context meter reads); a one-step turn carries neither calls', () => {
+    const t = new TurnTracker();
+    const usage = { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 300_000, cache_creation_input_tokens: 2000 } as never;
+    t.noteCall({ input_tokens: 5, cache_read_input_tokens: 20_000, cache_creation_input_tokens: 100 });
+    t.noteCall({ input_tokens: 8, cache_read_input_tokens: 111_000, cache_creation_input_tokens: 900 });
+    expect(t.finish(result({ usage, num_turns: 36 } as never), ctx).summary?.parts[0]).toMatchObject({ type: 'usage', inputTokens: 302_010, calls: 36, lastInputTokens: 111_908 });
+    // reset per turn; one step: no `calls`
+    const one = t.finish(result({ usage, num_turns: 1 } as never), ctx).summary?.parts[0];
+    expect(one).not.toHaveProperty('calls');
+    expect(one).not.toHaveProperty('lastInputTokens');
+  });
   it('IDX-155: the usage part names the model that answered the turn (main thread), else the busiest in modelUsage', () => {
     const usage = { input_tokens: 10, output_tokens: 5 } as never;
     const mu = (out: Record<string, number>) => Object.fromEntries(Object.entries(out).map(([id, o]) => [id, { inputTokens: 1, outputTokens: o, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, webSearchRequests: 0, costUSD: 0, contextWindow: 1, maxOutputTokens: 1 }]));

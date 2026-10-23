@@ -112,12 +112,12 @@ export function permissionOutcome(options: AcpPermissionOption[], answer: Permis
  * `response_completed`) reports uncached input beside `cache_read_input_tokens`, which is added. Cost is `costUsdTicks`
  * (1 USD = 10^10 ticks); absent means unreported, never free.
  */
-export function usageOf(u: AcpUsage | undefined): { input: number; output: number; costUsd?: number } | undefined {
+export function usageOf(u: AcpUsage | undefined): { input: number; output: number; costUsd?: number; calls?: number } | undefined {
   if (!u) return undefined
   const input = u.inputTokens !== undefined ? u.inputTokens : (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0)
   const output = u.outputTokens ?? u.output_tokens ?? 0
   if (!(input > 0 || output > 0)) return undefined
-  return { input, output, ...(typeof u.costUsdTicks === 'number' ? { costUsd: u.costUsdTicks / GROK_CLI.costTicksPerUsd } : {}) }
+  return { input, output, ...(typeof u.costUsdTicks === 'number' ? { costUsd: u.costUsdTicks / GROK_CLI.costTicksPerUsd } : {}), ...(typeof u.modelCalls === 'number' && u.modelCalls >= 1 ? { calls: Math.floor(u.modelCalls) } : {}) }
 }
 
 export function classifyGrokError(message: string, code?: number): GrokErrorCode | undefined {

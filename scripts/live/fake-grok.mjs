@@ -90,6 +90,71 @@ if (replayFile) {
     } else if (block) block.push(e.msg);
   }
 }
+// IDX-505: Grok's own prompt queue per session (real capture 24 Oct 2026: a second session/prompt mid-turn is queued, the first ends end_turn).
+const pstates = new Map();
+const promptState = (sid) => { if (!pstates.has(sid)) pstates.set(sid, { running: null, runningText: '', queue: [] }); return pstates.get(sid); };
+const entry = (it, i) => ({ id: it.id, version: 0, kind: 'prompt', text: it.text, position: i ?? 0 });
+async function handlePrompt(m, promptId) {
+    const p = m.params ?? {};
+  const sid = p.sessionId;
+    const text = (p.prompt ?? []).map((b) => b?.text ?? '').join('');
+    log({ event: 'prompt', text: text.slice(0, 80), model: sessions.get(sid)?.model, effort: NO_EFFORT ? null : sessions.get(sid)?.effort });
+    const calls = text.startsWith('!steps') ? 9 : 1;
+  const last = 130;
+  const done = (stopReason, usage = true) => {
+    // IDX-505, shapes from the real 24 Oct 2026 capture: when a turn ends Grok lists the next queued prompt, then makes it the running one,
+    // then answers the finished request; the next prompt's updates follow. A cancelled turn does not clear the queue either.
+    const st = promptState(sid);
+    const next = st.queue.shift();
+    if (next) send({ method: '_x.ai/queue/changed', params: { sessionId: sid, entries: [next, ...st.queue].map(entry) } });
+    send({ method: '_x.ai/session_notification', params: { sessionId: sid, update: { sessionUpdate: 'turn_completed', prompt_id: promptId, stop_reason: stopReason } } });
+    st.running = next ? next.id : null;
+    st.runningText = next ? next.text : '';
+    send(next ? { method: '_x.ai/queue/changed', params: { sessionId: sid, entries: st.queue.map(entry), runningPromptId: next.id, runningText: next.text, runningKind: 'prompt' } } : { method: '_x.ai/queue/changed', params: { sessionId: sid, entries: [] } });
+    send({ method: '_x.ai/session/prompt_complete', params: { sessionId: sid, promptId, stopReason, agentResult: null } });
+    send({ id: m.id, result: { stopReason, _meta: { sessionId: sid, modelId: sessions.get(sid)?.model, ...(usage ? { inputTokens: last, outputTokens: 30 } : {}), ...(stopReason === 'cancelled' ? { cancellationCategory: 'MidTurnAbort' } : {}), ...(usage ? { usage: { inputTokens: calls * last, outputTokens: 30 * calls, totalTokens: calls * (last + 30), cachedReadTokens: 10, cacheCreationTokens: 0, reasoningTokens: 5, modelCalls: calls, costUsdTicks: 100000000 * calls } } : {}) } } });
+    if (next) setTimeout(() => void handlePrompt(next.m, next.id), 20);
+  };
+    // `!steps`: a many-call turn like a long tool run: the turn aggregate (`usage.inputTokens`) is far larger than the last call's prompt (`_meta.inputTokens`).
+  if (text.startsWith('!slow')) {
+      update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'working…' } });
+      held.set(sid, (r) => { held.delete(sid); done(r, false); });
+      return;
+    }
+    if (text.startsWith('!fail')) { send({ id: m.id, error: { code: -32603, message: 'Internal error: 429 rate limit exceeded' } }); return; }
+    if (text.startsWith('!permission')) {
+      const cmd = text.slice('!permission'.length).trim() || 'echo hi';
+      const tool = { 'x.ai/tool': { version: 1, name: 'run_terminal_command', kind: 'execute', namespace: 'grok_build', label: 'Run Command', read_only: false } };
+      update(sid, { sessionUpdate: 'tool_call', toolCallId: 'call_p', title: 'run_terminal_command', rawInput: { command: cmd, description: 'x' }, _meta: tool });
+      send({ method: '_x.ai/session_notification', params: { sessionId: sid, update: { sessionUpdate: 'pending_interaction', tool_call_id: 'call_p', kind: 'permission' } } });
+      const r = await ask(sid, { toolCallId: 'call_p', kind: 'execute', title: `Execute \`${cmd}\``, rawInput: { variant: 'Bash', command: cmd, description: 'x', is_background: false }, _meta: tool });
+      send({ method: '_x.ai/session_notification', params: { sessionId: sid, update: { sessionUpdate: 'interaction_resolved', tool_call_id: 'call_p' } } });
+      const allowed = r?.outcome?.outcome === 'selected' && !String(r.outcome.optionId).startsWith('reject');
+      log({ event: 'permission_answer', allowed, optionId: r?.outcome?.optionId ?? null });
+      update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_p', status: allowed ? 'completed' : 'failed', content: [{ type: 'content', content: { type: 'text', text: allowed ? 'hi' : 'rejected' } }] });
+      update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: allowed ? 'Ran it.' : 'Not allowed.' } });
+      done('end_turn');
+      return;
+    }
+    if (text.startsWith('!edit')) {
+      const call = { toolCallId: 'call_e', title: 'Edit', kind: 'edit', status: 'pending', rawInput: { path: '/tmp/fake/a.txt' }, _meta: { 'x.ai/tool': { version: 1, name: 'search_replace', kind: 'edit', namespace: 'grok_build', label: 'Edit', read_only: false } }, content: [{ type: 'diff', path: '/tmp/fake/a.txt', oldText: 'one\n', newText: 'one\ntwo\n' }] };
+      update(sid, { sessionUpdate: 'tool_call', ...call });
+      const r = await ask(sid, call);
+      log({ event: 'permission_answer', optionId: r?.outcome?.optionId ?? null });
+      update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_e', status: 'completed', content: call.content });
+      update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Edited.' } });
+      done('end_turn');
+      return;
+    }
+    update(sid, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Thinking about it. ' } });
+    update(sid, { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'read_file', rawInput: { path: 'README.md' }, _meta: { 'x.ai/tool': { version: 1, name: 'read_file', kind: 'read', namespace: 'grok_build', label: 'Read File', read_only: true } } });
+    update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_1', kind: 'read', title: 'Read README.md', locations: [] });
+    update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_1', status: 'completed', content: [], rawOutput: { lines: 42 } });
+    update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Hello from ' } });
+    update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `fake Grok (${sessions.get(sid)?.model}).` } });
+    done('end_turn');
+    return;
+}
 let lastPromptId = null;
 createInterface({ input: process.stdin }).on('line', async (line) => {
   let m;
@@ -155,50 +220,16 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       break;
     }
     case 'session/prompt': {
+      // IDX-505: Grok QUEUES a second prompt sent mid-turn and runs it after the first (it does not abort it): `_x.ai/queue/changed` lists it.
       const sid = p.sessionId;
       const text = (p.prompt ?? []).map((b) => b?.text ?? '').join('');
-      log({ event: 'prompt', text: text.slice(0, 80), model: sessions.get(sid)?.model, effort: NO_EFFORT ? null : sessions.get(sid)?.effort });
-      const done = (stopReason, usage = true) => {
-        send({ method: '_x.ai/session/prompt_complete', params: { sessionId: sid, promptId: 'p1', stopReason, agentResult: null } });
-        send({ id: m.id, result: { stopReason, _meta: { sessionId: sid, modelId: sessions.get(sid)?.model, ...(usage ? { inputTokens: 130, outputTokens: 30 } : {}), ...(stopReason === 'cancelled' ? { cancellationCategory: 'MidTurnAbort' } : {}), ...(usage ? { usage: { inputTokens: 130, outputTokens: 30, totalTokens: 160, cachedReadTokens: 10, cacheCreationTokens: 0, reasoningTokens: 5, modelCalls: 1, costUsdTicks: 100000000 } } : {}) } } });
-      };
-      if (text.startsWith('!slow')) {
-        update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'working…' } });
-        held.set(sid, (r) => { held.delete(sid); done(r, false); });
-        break;
-      }
-      if (text.startsWith('!fail')) { send({ id: m.id, error: { code: -32603, message: 'Internal error: 429 rate limit exceeded' } }); break; }
-      if (text.startsWith('!permission')) {
-        const cmd = text.slice('!permission'.length).trim() || 'echo hi';
-        const tool = { 'x.ai/tool': { version: 1, name: 'run_terminal_command', kind: 'execute', namespace: 'grok_build', label: 'Run Command', read_only: false } };
-        update(sid, { sessionUpdate: 'tool_call', toolCallId: 'call_p', title: 'run_terminal_command', rawInput: { command: cmd, description: 'x' }, _meta: tool });
-        send({ method: '_x.ai/session_notification', params: { sessionId: sid, update: { sessionUpdate: 'pending_interaction', tool_call_id: 'call_p', kind: 'permission' } } });
-        const r = await ask(sid, { toolCallId: 'call_p', kind: 'execute', title: `Execute \`${cmd}\``, rawInput: { variant: 'Bash', command: cmd, description: 'x', is_background: false }, _meta: tool });
-        send({ method: '_x.ai/session_notification', params: { sessionId: sid, update: { sessionUpdate: 'interaction_resolved', tool_call_id: 'call_p' } } });
-        const allowed = r?.outcome?.outcome === 'selected' && !String(r.outcome.optionId).startsWith('reject');
-        log({ event: 'permission_answer', allowed, optionId: r?.outcome?.optionId ?? null });
-        update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_p', status: allowed ? 'completed' : 'failed', content: [{ type: 'content', content: { type: 'text', text: allowed ? 'hi' : 'rejected' } }] });
-        update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: allowed ? 'Ran it.' : 'Not allowed.' } });
-        done('end_turn');
-        break;
-      }
-      if (text.startsWith('!edit')) {
-        const call = { toolCallId: 'call_e', title: 'Edit', kind: 'edit', status: 'pending', rawInput: { path: '/tmp/fake/a.txt' }, _meta: { 'x.ai/tool': { version: 1, name: 'search_replace', kind: 'edit', namespace: 'grok_build', label: 'Edit', read_only: false } }, content: [{ type: 'diff', path: '/tmp/fake/a.txt', oldText: 'one\n', newText: 'one\ntwo\n' }] };
-        update(sid, { sessionUpdate: 'tool_call', ...call });
-        const r = await ask(sid, call);
-        log({ event: 'permission_answer', optionId: r?.outcome?.optionId ?? null });
-        update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_e', status: 'completed', content: call.content });
-        update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Edited.' } });
-        done('end_turn');
-        break;
-      }
-      update(sid, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Thinking about it. ' } });
-      update(sid, { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'read_file', rawInput: { path: 'README.md' }, _meta: { 'x.ai/tool': { version: 1, name: 'read_file', kind: 'read', namespace: 'grok_build', label: 'Read File', read_only: true } } });
-      update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_1', kind: 'read', title: 'Read README.md', locations: [] });
-      update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_1', status: 'completed', content: [], rawOutput: { lines: 42 } });
-      update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Hello from ' } });
-      update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `fake Grok (${sessions.get(sid)?.model}).` } });
-      done('end_turn');
+      const st = promptState(sid);
+      const item = { id: randomUUID(), m, text };
+      if (st.running) { st.queue.push(item); log({ event: 'queued', text: text.slice(0, 80), ahead: st.queue.length - 1 }); send({ method: '_x.ai/queue/changed', params: { sessionId: sid, entries: st.queue.map(entry), runningPromptId: st.running, runningText: st.runningText, runningKind: 'prompt' } }); break; }
+      st.running = item.id; st.runningText = text;
+      send({ method: '_x.ai/queue/changed', params: { sessionId: sid, entries: [entry(item, 0)] } });
+      send({ method: '_x.ai/queue/changed', params: { sessionId: sid, entries: [], runningPromptId: item.id, runningText: text, runningKind: 'prompt' } });
+      void handlePrompt(m, item.id);
       break;
     }
     default: send({ id: m.id, error: { code: -32601, message: `unknown method ${m.method}` } });

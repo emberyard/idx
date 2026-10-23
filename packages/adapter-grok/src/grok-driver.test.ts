@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DriverMessage, DriverPermission, StartOptions } from '@idx/protocol/driver'
 import { GrokDriver } from './grok-driver.js'
 
@@ -119,6 +119,63 @@ describe('GrokDriver over the fake CLI', () => {
     await lean.start({ cwd: t.dir, mode: 'ask', profileEnv: {} })
     const sp = t.log().find((l) => l.event === 'spawn') as { env: Record<string, string | null> }
     expect(sp.env.GROK_TELEMETRY_ENABLED).toBe('0')
+  })
+
+  it('IDX-505 native queue: a message sent mid-turn goes straight to Grok, shows its place in Grok\'s line, and is delivered when its turn starts (the running turn is not aborted)', async () => {
+    const t = make()
+    await t.d.start(t.opts())
+    await t.d.send({ text: '!slow first' })
+    const second = await t.d.send({ text: 'second' })
+    const third = await t.d.send({ text: 'third' })
+    expect(t.d.queuesMidTurn).toBe(true)
+    // both prompts reached the CLI at once, and the CLI queued them (it logs a prompt when it starts running it)
+    await vi.waitFor(() => expect(t.log().filter((l) => l.event === 'queued').map((l) => l.ahead)).toEqual([0, 1]))
+    const queuedNow = () => t.messages.filter((m) => m.queued === true)
+    expect(queuedNow().filter((m) => m.id === second.messageId).at(-1)).toMatchObject({ queued: true, queuedAs: 'next', queuePosition: 0 })
+    expect(queuedNow().filter((m) => m.id === third.messageId).at(-1)).toMatchObject({ queued: true, queuePosition: 1 })
+    expect(t.statuses.filter((x) => x !== 'working')).toEqual(['idle']) // only the start: nothing ended, nothing aborted
+    // Stop cancels the running turn only; Grok goes on with its queue: the chat stays Working and `second` is delivered
+    await t.d.interrupt()
+    await vi.waitFor(() => expect(t.messages.some((m) => m.id === second.messageId && m.queued !== true)).toBe(true))
+    expect(t.statuses.filter((x) => x === 'idle')).toHaveLength(1)
+    // once `second` ran, `third` moved up to the front of Grok's line
+    await vi.waitFor(() => expect(t.messages.some((m) => m.id === third.messageId && m.queued === true && m.queuePosition === 0)).toBe(true))
+    await vi.waitFor(() => expect(t.d.status).toBe('done'))
+    expect(t.messages.some((m) => m.id === third.messageId && m.queued !== true)).toBe(true)
+    expect(t.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!slow first', 'second', 'third'])
+    // one usage line per turn that finished (the cancelled one reports none)
+    expect(t.messages.flatMap((m) => m.parts).filter((p) => p.type === 'usage').length).toBe(2)
+    expect(t.failures).toEqual([])
+  })
+
+  it('IDX-505 footer: a many-step turn carries the call count and the LAST call\'s prompt next to the summed input', async () => {
+    const t = make()
+    await t.d.start(t.opts())
+    const done = t.settle('done')
+    await t.d.send({ text: '!steps do the long job' })
+    await done
+    expect(t.messages.flatMap((m) => m.parts).find((p) => p.type === 'usage')).toMatchObject({ calls: 9, inputTokens: 9 * 130, lastInputTokens: 130 })
+  })
+
+  it('IDX-505 Redirect: cancels the running turn, then sends the message (it queues behind nothing)', async () => {
+    const t = make()
+    await t.d.start(t.opts())
+    await t.d.send({ text: '!slow first' })
+    const done = t.settle('done')
+    const r = await t.d.send({ text: 'go this way', redirect: true })
+    await done
+    expect(t.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!slow first', 'go this way'])
+    expect(t.messages.find((m) => m.id === r.messageId)?.queued).toBeUndefined()
+    expect(t.messages.some((m) => m.queued === true)).toBe(false)
+  })
+
+  it('IDX-505: the CLI going away drops what it queued and reports once (the host hands the messages back)', async () => {
+    const t = make()
+    await t.d.start(t.opts())
+    await t.d.send({ text: '!slow first' })
+    await t.d.send({ text: 'second' })
+    await t.d.stop()
+    expect(t.d.running).toBe(false)
   })
 
   it('Stop ends the turn and goes back to idle', async () => {

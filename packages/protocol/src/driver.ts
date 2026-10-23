@@ -29,6 +29,7 @@ export type Part =
   | { type: 'worked'; durationMs: number; toolCount: number }
   /** IDX-30: tokens, time and cost of the turn (see schemas UsagePart). */
   | { type: 'usage'; inputTokens: number; outputTokens: number; durationMs: number; costUsd: number; totalCostUsd: number; totalTokens: number;
+      /** IDX-505: model calls in the turn, and the prompt size of the last one (see schemas UsagePart). */ calls?: number; lastInputTokens?: number;
       /** IDX-155: the model that answered (as the CLI reported it); the host stamps `profileId` and fills a missing model. */
       model?: string; /** ticket 166: the chat's chip value when the turn started. */ requestedModel?: string; profileId?: string; /** ticket 202 */ effort?: EffortId; fastMode?: boolean; outputStyle?: string }
   /** `diff` is set by the host once it holds before/after snapshots for this turn. */

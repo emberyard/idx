@@ -163,7 +163,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const grokChat = kind === 'grok';
   const cursorChat = kind === 'cursor';
   const geminiChat = kind === 'gemini' || grokChat || cursorChat;
-  // IDX-505: every per-CLI sentence from one table keyed by the chat's CLI (the name is never typed into a sentence).
+  // ticket 505: every per-CLI sentence from one table keyed by the chat's CLI (the name is never typed into a sentence).
   const words = sendingCopyFor(kind);
   const hint = words.hint;
   /** ticket 199: set while a message typed during a waiting card asks what to do (the text stays in the box). */

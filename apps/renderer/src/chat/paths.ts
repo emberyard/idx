@@ -10,3 +10,8 @@ export function projectRelative(root: string, path: string): string {
   const abs = unprivate(path);
   return abs.startsWith(base) ? abs.slice(base.length) : path;
 }
+
+/** Ticket 505: is this absolute path inside the project folder? (A relative path is the project's own.) */
+export function isInsideProject(root: string, path: string): boolean {
+  return projectRelative(root, path) !== path || !path.startsWith('/');
+}

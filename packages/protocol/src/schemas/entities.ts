@@ -411,6 +411,13 @@ export const UsagePart = z.object({
   totalCostUsd: z.number().nonnegative(),
   totalTokens: z.number().int().nonnegative(),
   /**
+   * IDX-505: a many-step turn makes several model calls and `inputTokens` adds every call's prompt together, so it can be many times the
+   * context window. `calls` = how many calls the turn made (absent = one or unknown); `lastInputTokens` = the prompt size of its LAST call,
+   * the figure the context meter shows. The footer leads with it and calls the sum "processed" (`TURN_USAGE`).
+   */
+  calls: z.number().int().positive().optional(),
+  lastInputTokens: z.number().int().nonnegative().optional(),
+  /**
    * IDX-155: the model that answered this turn, as its CLI reported it (Claude: the main thread's assistant
    * `message.model`; Gemini: the model the driver ran), else the chat's model when the turn ended. Absent on older turns.
    */
