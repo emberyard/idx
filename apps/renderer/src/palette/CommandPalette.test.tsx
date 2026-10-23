@@ -179,9 +179,9 @@ it('ticket 182 quick switcher (⌘P): projects and chats only, pinned first, ope
   expect(screen.getByRole('option', { name: /idx/ })).toHaveTextContent('This window');
 });
 
-it('ticket 415 Open project…: projects only, most recently used first; Enter opens it as a tab in this window', async () => {
+it('ticket 415 Go to project…: projects only, most recently used first; Enter opens it as a tab in this window', async () => {
   const { user, store } = renderWithIdx(<CommandPalette />, { state: { ...state, projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', quick: false, lastOpenedAt: 2 }), p2: makeProject({ id: 'p2', name: 'blog', kind: 'repo', quick: false, lastOpenedAt: 1 }) }, paletteScope: 'projects' as const, windowProjectIds: ['p1'] } });
-  expect(screen.getByRole('textbox', { name: 'Open a project (recent first)' })).toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Go to a project (recent first)' })).toBeInTheDocument();
   expect(screen.queryByRole('option', { name: /Write launch post/ })).toBeNull();
   expect(screen.queryByRole('option', { name: /New chat/ })).toBeNull();
   expect(screen.getAllByRole('option').map((o) => o.textContent)[0]).toMatch(/blog/); // the project in front is not offered first
@@ -189,8 +189,8 @@ it('ticket 415 Open project…: projects only, most recently used first; Enter o
   expect(store.getState().windowProjectIds).toContain('p2');
   expect(store.getState().activeProjectId).toBe('p2');
 });
-it('ticket 415: the ⌘K command list has Open project…', async () => {
+it('ticket 415: the ⌘K command list has Go to project…', async () => {
   const { user } = renderWithIdx(<CommandPalette />, { state });
-  await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'open project');
-  expect(screen.getAllByRole('option')[0]).toHaveTextContent('Open project…');
+  await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'go to project');
+  expect(screen.getAllByRole('option')[0]).toHaveTextContent('Go to project…');
 });

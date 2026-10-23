@@ -1,8 +1,7 @@
-import { DAY_MS, keysFor, LISTS, RENDERER, SIDEBAR_NAV } from '#config';
+import { DAY_MS, LISTS, RENDERER, SIDEBAR_NAV } from '#config';
 import { Plus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useOpenInEntries } from '../lib/editor';
-import { formatShortcut } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { placeMenu, placeNoun, placeTargets } from '../shell/placeMenu';
 import { useActions, useIdx, useIdxStore } from '../store/context';
@@ -47,7 +46,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   if (!project) return null;
   const noun = placeNoun(project);
   const name = projectLabel(project);
-  const newChatTitle = `New chat in this ${noun} (${formatShortcut(keysFor('session.new'))})`;
+  const newChatTitle = SIDEBAR_NAV.copy.newChatIn(noun);
   return (
     <section aria-label={SIDEBAR_NAV.copy.thisProject} data-sidebar-section="this-project" data-this-project={projectId} className="flex flex-col gap-px">
       {header ? (
@@ -70,7 +69,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
                 <span className="flex min-w-0 flex-1 items-center gap-2"><ProjectName project={project} /></span>
               </div>
               <RowActions label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-0.5"
-                newChat={{ label: `New chat in ${name}`, keys: keysFor('session.new'), run: () => void actions.newChatInProject(projectId) }}
+                newChat={{ label: SIDEBAR_NAV.copy.newChatNamed(name), run: () => void actions.newChatInProject(projectId) }}
                 onOpenWindow={() => void actions.openProjectWindow(projectId)}
                 entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), openIn, places: placeTargets(store.getState(), projectId), close: () => actions.closeProject(projectId) })} />
             </div>
@@ -82,10 +81,10 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         {chats.length === 0 ? null : order.map(row(recentGroup))}
         {chats.length > pinnedIds.length + order.length ? <ShowAllChats projectId={projectId} total={chats.length} nested={header} /> : null}
         {/* ticket 382: the one "new chat" line in the sidebar: the last row of the project in front (other projects have a "+" on hover). */}
-        <button type="button" data-new-chat-in={projectId} aria-label={`New chat in ${name}`} title={newChatTitle}
+        <button type="button" data-new-chat-in={projectId} aria-label={SIDEBAR_NAV.copy.newChatNamed(name)} title={newChatTitle}
           onClick={() => void actions.newChatInProject(projectId)}
           className={cn('flex h-control-sm items-center gap-2 rounded-md pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground', header ? 'pl-8.5' : 'pl-2.5')}>
-          <span className="flex size-icon-status shrink-0 items-center justify-center"><Plus aria-hidden className="size-icon-status" /></span>{chats.length === 0 ? 'No chats yet. New chat' : 'New chat'}
+          <span className="flex size-icon-status shrink-0 items-center justify-center"><Plus aria-hidden className="size-icon-status" /></span>{chats.length === 0 ? SIDEBAR_NAV.copy.noChatsNewChat : SIDEBAR_NAV.copy.newChatRow}
         </button>
       </div>
     </section>

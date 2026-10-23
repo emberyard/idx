@@ -84,7 +84,7 @@ describe('ticket 415: the sidebar lists open projects only', () => {
     expect(pm().openPlace).toHaveBeenCalledWith('p3', expect.anything());
   });
 
-  it('with nothing else open it says so; Projects (top row) is the one way to the full list (ticket 456: no Open project… / All projects… rows or menu copies)', async () => {
+  it('with nothing else open it says so; Projects (top row) is the one way to the full list (ticket 456: no Go to project… / All projects… rows or menu copies)', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...state, windowProjectIds: ['p1'] } });
     expect(document.querySelector('[data-open-projects-empty]')).toHaveTextContent(PROJECT_CLOSE.copy.emptyOthers);
     expect(document.querySelector('[data-open-project]')).toBeNull();

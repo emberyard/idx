@@ -192,7 +192,7 @@ export interface IdxState {
   /** ticket 174: a search the Archive page opens with (the project menu's "Archived chats in this project"). */
   archiveQuery: string;
 }
-/** ticket 415: `projects` = Open project…: only projects, recent first (a typed query ranks them). */
+/** ticket 415: `projects` = Go to project…: only projects, recent first (a typed query ranks them). */
 export type PaletteScope = 'all' | 'recent' | 'switch' | 'projects';
 export type BrowserSpec = { kind: 'projects' } | { kind: 'chats'; projectId: string | null };
 export type IdxStore = StoreApi<IdxState>;

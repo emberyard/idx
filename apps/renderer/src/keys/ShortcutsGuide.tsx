@@ -1,4 +1,4 @@
-import { CHAT_STOP, FOLDS, PRODUCT_NAME, SHORTCUT_GUIDE, SHORTCUT_GUIDE_GROUPS, SHORTCUT_LEARNING, MAC_SYSTEM_SHORTCUTS, SHORTCUTS, type ShortcutGuideGroup, type ShortcutId, shortcutCollisions, shortcutsInGuideGroup } from '#config';
+import { ACTION_COPY, CHAT_STOP, FOLDS, PRODUCT_NAME, SHORTCUT_GUIDE, SHORTCUT_GUIDE_GROUPS, SHORTCUT_LEARNING, MAC_SYSTEM_SHORTCUTS, SHORTCUTS, type ShortcutGuideGroup, type ShortcutId, shortcutCollisions, shortcutsInGuideGroup } from '#config';
 import { useMemo, useState } from 'react';
 import { formatShortcut } from '../lib/format';
 import { Check } from 'lucide-react';
@@ -131,7 +131,7 @@ export function ShortcutsGuide() {
             <ul className="mx-4 rounded-xl border border-border bg-card">{rows.map((s) => <RowView key={s.id} s={s} notes={notes} onNotes={setNotes} />)}</ul>
           </section>
         ))}
-        {sections.length === 0 ? <p className="px-4 text-sm text-muted-foreground">No shortcut matches “{query}”.</p> : null}
+        {sections.length === 0 ? <p className="px-4 text-sm text-muted-foreground">{ACTION_COPY.noMatch('shortcuts', query)}</p> : null}
         {query.trim() === '' && kind !== 'standard' ? (
           <div className="flex items-center gap-2 px-4">
             <p data-testid="guide-stop-line" className="min-w-0 flex-1 text-xs text-muted-foreground">{CHAT_STOP.copy.guideLine}</p>

@@ -1,5 +1,6 @@
-import { keysFor, LAYOUT } from '#config';
+import { GLOSSARY, keysFor, LAYOUT, SIDEBAR_NAV } from '#config';
 import { cn } from '../lib/cn';
+import { formatShortcut } from '../lib/format';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { MessageSquarePlus, PanelLeft, PanelRight, Search } from 'lucide-react';
 import { type ReactNode, useRef } from 'react';
@@ -32,8 +33,8 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {/* ticket 456: the sidebar row is the one New chat control; this one shows only while the sidebar is hidden. In a project's own window it says which project. */}
       {sidebarShown ? null : (
         <>
-          <Tooltip label={ownName ? `New chat in ${ownName}` : 'New chat, no project needed'} keys={keysFor('chat.new')}>
-            <Button size="sm" variant="ghost" aria-label={ownName ? `New chat in ${ownName}` : 'New chat'} data-topbar-new-chat className="app-no-drag shrink-0 text-muted-foreground hover:text-foreground" onClick={() => void actions.newChat()}>
+          <Tooltip label={ownName ? SIDEBAR_NAV.copy.newChatNamed(ownName) : GLOSSARY.newChat + ', no project needed'} keys={keysFor('chat.new')}>
+            <Button size="sm" variant="ghost" aria-label={ownName ? SIDEBAR_NAV.copy.newChatNamed(ownName) : GLOSSARY.newChat} data-topbar-new-chat className="app-no-drag shrink-0 text-muted-foreground hover:text-foreground" onClick={() => void actions.newChat()}>
               <MessageSquarePlus aria-hidden />{compact ? null : 'New chat'}
             </Button>
           </Tooltip>
@@ -48,7 +49,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {/* The sidebar footer carries the update state; with the sidebar hidden this pill keeps a ready update visible. */}
       {sidebarShown ? null : <UpdatePill compact={compact} />}
       <button type="button" aria-label="Search projects, chats and commands" onClick={() => actions.setPaletteOpen(true)}
-        title={compact ? 'Search (⌘K)' : undefined}
+        title={compact ? `Search (${formatShortcut(keysFor('palette'))})` : undefined}
         className="app-no-drag inline-flex h-control-sm shrink-0 items-center gap-2 rounded-control border border-border px-2.5 text-sm text-muted-foreground transition-quick hover:bg-hover">
         <Search aria-hidden className="size-icon-sm" />
         {compact ? null : <><span>Search</span><Kbd keys={keysFor('palette')} /></>}

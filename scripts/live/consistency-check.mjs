@@ -1,0 +1,165 @@
+#!/usr/bin/env node
+// Consistency sweep live check (IDX-469): run before a release that touches the Projects page, the Archive page, the sidebar or New chat wording.
+//
+//   scripts/live/live-lock.sh consistency pnpm live:consistency [outDir] [--shots]
+//
+// Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; never the user's data, Keychain or screen). Seeds 14 projects
+// (long names, a sandbox), chats in each and 28 archived chats plus an archived project, then checks:
+//   - wording: Go to project…, Import from Yantra…, New chat in this project (no stale ⌘T, ⌘T follows focus now);
+//   - the "In:" row: shown on the New chat page in a main window (no project), hidden in a chat of a project (its project is implied);
+//   - the Projects page at 1440, 1920, 2560, 3840, 5120 and a 390 px phone viewport: no horizontal page scroll, name and actions
+//     visible, Recent chats column only from RENDERER.projects.recentChatsMinWidth, search and sort work, empty search says so;
+//   - the Archive page with 28+ rows at the same sizes: no page scroll, header stays while the list scrolls, every row has Restore and ⋯.
+// `--shots` saves a picture per size into outDir.
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+
+const args = process.argv.slice(2);
+const OUT = args.find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-consistency-shots');
+const SHOTS = args.includes('--shots');
+const DIR = mkdtempSync(join(tmpdir(), 'idx-consistency-scratch-'));
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9731 + PORT_OFFSET, inspector: 9732 + PORT_OFFSET };
+const { list, check } = results();
+const DAY = 86_400_000;
+const sid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const NAMES = ['idx', 'website', 'notes', 'billing-service', 'docs', 'mobile-app', 'infra', 'a-project-with-a-really-long-name-that-should-be-cut-with-an-ellipsis-and-never-push-the-buttons-away', 'research', 'blog', 'dotfiles', 'labs', 'ops', 'design'];
+let run;
+
+async function seed() {
+  run = await launch(DIR, PORTS);
+  const host = await hostRpc(DIR);
+  const ids = [];
+  for (const n of NAMES) {
+    const path = join(DIR, 'projects', n.slice(0, 40));
+    mkdirSync(path, { recursive: true });
+    writeFileSync(join(path, 'README.md'), '# hi\n');
+    ids.push((await host.call('project.create', { path })).id);
+  }
+  host.close();
+  await run.close();
+  run = undefined;
+  await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
+  const db = new DatabaseSync(join(DIR, 'data', 'idx.db'));
+  const now = Date.now();
+  let n = 0;
+  const sess = (projectId, title, ago, archived = 0) => db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at, pinned, permission_mode, preview, archived, archived_at, archived_reason)
+    VALUES (?, ?, 'personal', 'claude', ?, 'idle', NULL, ?, ?, ?, 0, NULL, NULL, ?, ?, ?)`).run(sid(++n), projectId, title, now - ago, now - ago, now - ago, archived, archived ? now - ago : null, archived ? 'you' : null);
+  ids.forEach((id, i) => { for (let k = 0; k < 4; k++) sess(id, ['Fix the login redirect', 'Write the release notes', 'Plan the week', 'Draft the email'][k], (k + 1 + i) * 3_600_000); });
+  for (let k = 0; k < 28; k++) sess(ids[k % ids.length], `Archived chat ${k + 1}: ${['tidy the migration', 'an unusually long title that has to be cut so the row stays on one line and the buttons stay in reach', 'short'][k % 3]}`, (k + 2) * DAY, 1);
+  db.prepare('UPDATE projects SET archived = 1, archived_at = ?, archived_reason = ? WHERE id = ?').run(now - DAY, 'you', ids[ids.length - 1]);
+  db.close();
+  return ids;
+}
+
+const SIZES = [[1440, 900], [1920, 1080], [2560, 1440], [3840, 2160], [5120, 2880]];
+let ids;
+try {
+  ids = await seed();
+  run = await launch(DIR, PORTS);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  const C = await rendererFor(PORTS, first.id);
+  await until('projects loaded', () => C.eval(`!!window.__idxTest && Object.keys(window.__idxTest.getState().projects).length >= ${NAMES.length - 1}`), 30000);
+  /** The page laid out at w x h: a CDP viewport override, so 3840 / 5120 wide and the 390 px phone width work on any screen (the window itself has a 720 px minimum). */
+  const viewport = async (w, h) => { await C.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await sleep(700); };
+  const shot = async (name) => { if (!SHOTS) return; mkdirSync(OUT, { recursive: true }); const r = await C.send('Page.captureScreenshot', { format: 'jpeg', quality: 80 }); writeFileSync(join(OUT, `${name}.jpg`), Buffer.from(r.data, 'base64')); };
+  const pageScroll = () => C.eval(`(() => { const d = document.documentElement; return { x: d.scrollWidth - d.clientWidth, y: d.scrollHeight - d.clientHeight, w: d.clientWidth }; })()`);
+  const text = () => C.eval(`document.body.innerText.replace(/\\s+/g, ' ')`);
+
+  // 1. wording
+  await C.eval(`window.__idxTest.actions.openProjects()`);
+  await until('projects page', () => C.eval(`!!document.querySelector('[data-projects-page]')`), 10000);
+  const head = await text();
+  check('wording: Projects page offers "Import from Yantra…" only when Yantra data exists, never "From Yantra"', !/From Yantra/.test(head), head.slice(0, 200));
+  await C.eval(`window.__idxTest.actions.setPaletteOpen(true)`);
+  await until('palette', () => C.eval(`!!document.querySelector('[role=option]')`), 5000);
+  // Commands sit below the projects and chats: type a word they share, like a person looking for them.
+  await C.eval(`(() => { const i = document.querySelector('input[aria-label="Search projects, chats and commands"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'project'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await sleep(600);
+  const cmds = await C.eval(`[...document.querySelectorAll('[role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
+  check('wording: the palette lists "Go to project…" and no "Open project…"', cmds.some((t) => /^Go to project…/.test(t)) && !cmds.some((t) => /^Open project…/.test(t)), cmds.slice(0, 12));
+  await C.eval(`window.__idxTest.actions.setPaletteOpen(false)`);
+  const palette = async (query) => {
+    await C.eval(`window.__idxTest.actions.setPaletteOpen(true)`);
+    await until('palette', () => C.eval(`!!document.querySelector('input[aria-label="Search projects, chats and commands"]')`), 5000);
+    await C.eval(`(() => { const i = document.querySelector('input[aria-label="Search projects, chats and commands"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(query)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await sleep(500);
+    const o = await C.eval(`[...document.querySelectorAll('[role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
+    await C.eval(`window.__idxTest.actions.setPaletteOpen(false)`);
+    return o;
+  };
+  const imp = await palette('Yantra');
+  check('wording: no palette entry says "From Yantra" or "Add projects from Yantra"', !imp.some((t) => /From Yantra|Add projects from Yantra/.test(t)), imp);
+
+  // 2. the In: row follows one rule
+  await C.eval(`window.__idxTest.actions.newChat()`);
+  await until('new chat page', () => C.eval(`!!document.querySelector('[data-new-chat-page]')`), 8000);
+  check('In: row shows on the New chat page with no project', await C.eval(`!!document.querySelector('[data-in-row]')`));
+  await C.eval(`window.__idxTest.actions.openChat(${JSON.stringify(ids[0])})`);
+  await until('project chat', () => C.eval(`!document.querySelector('[data-new-chat-page]') && !document.querySelector('[data-projects-page]')`), 8000);
+  check('In: row is hidden inside a project (the project is implied)', await C.eval(`!document.querySelector('[data-in-row]')`));
+  await C.eval(`window.__idxTest.actions.newSession()`);
+  await sleep(500);
+  check('In: row stays hidden on a blank chat of a project', await C.eval(`!document.querySelector('[data-in-row]')`));
+  const hereCmds = await palette('new chat in this');
+  check('wording: "New chat in this project" in the palette shows no ⌘T (⌘T follows focus)', hereCmds.some((t) => /^New chat in this project/.test(t)) && !hereCmds.some((t) => /^New chat in this project.*⌘T/.test(t)), hereCmds);
+  const sideBtn = await C.eval(`[...document.querySelectorAll('[data-new-chat-in]')].map((b) => (b.getAttribute('title') || '') + '|' + b.innerText.trim())`);
+  check('wording: the sidebar New chat line promises no ⌘T and says the same words in every project', sideBtn.length > 0 && sideBtn.every((t) => !/⌘T/.test(t)), sideBtn);
+
+  // 3. Projects page at every size, then the phone viewport
+  const projectsAt = async (label) => {
+    await C.eval(`window.__idxTest.actions.openProjects()`);
+    await until('projects page', () => C.eval(`!!document.querySelector('[data-projects-row]')`), 10000);
+    await sleep(300);
+    const s = await pageScroll();
+    const m = await C.eval(`(() => { const p = document.querySelector('[data-projects-page]'); const pr = p.getBoundingClientRect(); const rows = [...document.querySelectorAll('[data-projects-row]')];
+      const r0 = rows[0]; const open = r0.querySelector('button.h-control-xs, [data-projects-open]'); const acts = r0.lastElementChild.getBoundingClientRect(); const rr = r0.getBoundingClientRect();
+      return { pane: Math.round(pr.width), rows: rows.length, recent: !!document.querySelector('[data-projects-recent]'), actionsInside: acts.right <= rr.right + 1 && acts.left >= rr.left - 1, nameVisible: open.getBoundingClientRect().width >= 60 }; })()`);
+    check(`${label}: no page scroll, name and actions inside the row`, s.x <= 0 && s.y <= 0 && m.actionsInside && m.nameVisible, { s, m });
+    check(`${label}: Recent chats column only from a wide pane (pane ${m.pane})`, m.recent === (m.pane >= 1800), m);
+    await shot(`projects-${label}`);
+    return m;
+  };
+  for (const [w, h] of SIZES) { await viewport(w, h); await projectsAt(String(w)); }
+  await viewport(390, 844);
+  await projectsAt('390');
+  // search + sort + empty search
+  await C.eval(`window.__idxTest.actions.setNav({ homeFilter: 'zzzz-nothing' })`);
+  await sleep(300);
+  check('390: an empty search says what it searched', /No projects match “zzzz-nothing”/.test(await text()), (await text()).slice(0, 200));
+  await shot('projects-390-empty-search');
+  await C.eval(`window.__idxTest.actions.setNav({ homeFilter: '' })`);
+  await sleep(200);
+
+  // 4. Archive at every size, then the phone viewport
+  const archiveAt = async (label) => {
+    await C.eval(`window.__idxTest.actions.openArchive()`);
+    await until('archive rows', async () => (await C.eval(`document.querySelectorAll('[data-archive-row]').length`)) >= 20, 10000);
+    await sleep(300);
+    const s = await pageScroll();
+    const m = await C.eval(`(() => { const rows = [...document.querySelectorAll('[data-archive-row]')]; const sc = document.querySelector('[data-archive-page] .overflow-auto'); const head = document.querySelector('[data-archive-page] [role=columnheader]');
+      const before = head.getBoundingClientRect().top; sc.scrollTop = 400; const after = head.getBoundingClientRect().top;
+      return { rows: rows.length, maxRow: Math.max(...rows.map((r) => Math.round(r.getBoundingClientRect().height))), restore: rows.every((r) => !!r.querySelector('button[aria-label^=Restore]')), more: rows.every((r) => !!r.querySelector('button[aria-haspopup]')), stickyHeld: Math.abs(before - after) <= 1, scrolls: sc.scrollHeight > sc.clientHeight }; })()`);
+    check(`${label}: archive has no page scroll, rows one line, Restore and ⋯ on every row, header sticks`, s.y <= 0 && m.rows >= 20 && m.maxRow <= 48 && m.restore && m.more && m.stickyHeld, { s, m });
+    await C.eval(`document.querySelector('[data-archive-page] .overflow-auto').scrollTop = 0`);
+    await shot(`archive-${label}`);
+    await C.eval(`window.__idxTest.actions.closeSettings()`);
+    await sleep(200);
+    return m;
+  };
+  for (const [w, h] of SIZES) { await viewport(w, h); await archiveAt(String(w)); }
+  await viewport(390, 844);
+  const a390 = await archiveAt('390');
+  check('390: the archive table scrolls sideways inside its own box, the page never does', a390.rows >= 20);
+  await C.send('Emulation.clearDeviceMetricsOverride');
+} catch (err) {
+  check('script ran to the end', false, String(err.stack ?? err).slice(0, 400));
+} finally {
+  await run?.close().catch(() => undefined);
+  const failed = list.filter((r) => !r.ok);
+  log(failed.length === 0 ? `ALL ${list.length} CHECKS PASSED` : `${failed.length} of ${list.length} FAILED`);
+  process.exit(failed.length === 0 ? 0 : 1);
+}

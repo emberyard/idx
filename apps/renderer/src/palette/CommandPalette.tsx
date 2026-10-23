@@ -1,4 +1,4 @@
-import { GLOSSARY, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, REWIND } from '#config';
+import { ACTION_COPY, GLOSSARY, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, REWIND, SIDEBAR_NAV } from '#config';
 import { openLastTheOtherWay } from '../links/openLink';
 import { useClosingHelp, useStopChat } from '../chat/stopChat';
 import { useRewind } from '../rewind/rewindStore';
@@ -116,14 +116,14 @@ export function CommandPalette() {
       sc('chat.new', 'New chat', () => void actions.newChat()),
       sc('projects.go', 'Projects', () => actions.openProjects()),
       // ticket 99: only with a project in front (on the New chat page it would have nothing to add a chat to).
-      ...(active ? [sc('session.new', `New chat in this ${noun}`, () => void actions.newSession())] : []),
-      sc('sandbox.new', 'New sandbox', () => void actions.newSandbox()),
+      ...(active ? [cmd('session.new', SIDEBAR_NAV.copy.newChatIn(noun), () => void actions.newSession())] : []),
+      sc('sandbox.new', ACTION_COPY.newSandbox, () => void actions.newSandbox()),
       // ticket 275: Antigravity (Google) opens in a terminal you type into; the app automates nothing.
       cmd('antigravity.new', 'New Antigravity (Google) chat in a terminal', () => void actions.newAntigravityChat()),
       ...(active ? [sc('claude.terminal', 'New Claude chat in a terminal', () => void actions.newClaudeTerminal())] : []),
       sc('window.new', 'New window', () => void preload().newWindow()),
       cmd('project.openRecent', PROJECT_CLOSE.copy.openProject, () => actions.setPaletteOpen(true, 'projects')),
-      sc('project.open', 'Add folder as project…', () => void actions.addFolder()),
+      sc('project.open', `${ACTION_COPY.addFolderAsProject}\u2026`, () => void actions.addFolder()),
       sc('attention.next', NEEDS_YOU.jumpToNext, () => actions.jumpToNextAttention()),
       sc('sidebar.toggle', 'Toggle sidebar', () => actions.toggleSidebar()),
       sc('panel.toggle', 'Toggle right panel', () => actions.togglePanel()),
@@ -137,7 +137,7 @@ export function CommandPalette() {
       ...(turnRunning ? [sc('turn.stop', 'Stop the running turn', () => void actions.interrupt())] : []),
       ...(active ? [cmd('reveal-project', `Reveal this ${noun} in Finder`, () => void preload().revealInFinder(active.path))] : []),
       // ticket 66 / ticket 113: the place in front, alone in its own window (folder, sandbox or quick chat alike).
-      ...(active ? [cmd('project-window', `Open this ${noun} in its own window`, () => void actions.openProjectWindow(active.id))] : []),
+      ...(active ? [cmd('project-window', `Open this ${noun} in a new window`, () => void actions.openProjectWindow(active.id))] : []),
       ...(active && isSandbox(active) ? [
         cmd('keep-sandbox', 'Move this sandbox to a project…', () => void actions.keepProject(active.id)),
         cmd('discard-sandbox', 'Discard this sandbox (to the Archive)', () => void actions.discardProject(active.id)),
@@ -171,7 +171,7 @@ export function CommandPalette() {
       ...(terminalRegistry ? [cmd('terminal-redraw', TERMINAL.recovery.copy.label, () => { terminalRegistry.redrawVisible(); })] : []),
       // ticket 7: pop-out / dock back, from ⌘K too.
       ...(sessionPopped ? [sc('view.dockBack', 'Dock back the chat', () => void actions.dockBack())]
-        : activeSession ? [sc('view.popOut', 'Open this chat in its own window', () => void actions.popOutChat())] : []),
+        : activeSession ? [sc('view.popOut', 'Open this chat in a new window', () => void actions.popOutChat())] : []),
       ...(active ? [cmd('pop-out-diff', 'Pop out the diff to a new window', () => void actions.popOut({ kind: 'diff', projectId: active.id, ref: activeSession ? { sessionId: activeSession } : {} }))] : []),
       sc('settings.open', 'Open settings', () => actions.openSettings()),
       // ticket 167: every key-only action has a click path: the guide, reopen-closed and find-in-transcript were menu/key only.
@@ -205,7 +205,7 @@ export function CommandPalette() {
       cmd('theme-light', 'Appearance: light', () => setTheme('light')),
       cmd('theme-system', 'Appearance: match system', () => setTheme('system')),
     ];
-    // ticket 415 Open project…: projects only (no quick chats), most recently used first; opening one adds it as a tab and a sidebar entry.
+    // ticket 415 Go to project…: projects only (no quick chats), most recently used first; opening one adds it as a tab and a sidebar entry.
     if (scope === 'projects') return projectItems.filter((i) => !isQuickChat(projects[i.id.slice('project:'.length)]));
     if (scope === 'switch') {
       // ticket 182: the quick switcher: pinned projects first, then recent; every open project says where it is open.
@@ -221,7 +221,7 @@ export function CommandPalette() {
     return recentOnly ? [...projectItems, ...sessionItems] : [...projectItems, ...sessionItems, ...commands];
     // `open`: the active project/session are read from the store each time the palette opens.
   }, [open, recentOnly, scope, openByWindow, myWindow, projects, sessions, store, actions, setTheme, yantra, archiveCount, stopChat, closingHelp]);
-  const prompt = scope === 'projects' ? 'Open a project (recent first)' : scope === 'switch' ? 'Switch to a project or chat' : recentOnly ? 'Open a recent project or chat' : 'Search projects, chats and commands';
+  const prompt = scope === 'projects' ? 'Go to a project (recent first)' : scope === 'switch' ? 'Switch to a project or chat' : recentOnly ? 'Open a recent project or chat' : 'Search projects, chats and commands';
 
   // Full-text search over message text (audit Later): asked of the host after a pause, listed under the ranked items.
   const client = useClient();
@@ -307,7 +307,7 @@ export function CommandPalette() {
       <footer ref={footer} className="flex h-control shrink-0 items-center gap-3 overflow-hidden whitespace-nowrap border-t border-border px-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
         <span className="flex items-center gap-1"><Kbd keys="enter" /> Open</span>
-        {showHint(LAYOUT.paletteFooter.newWindow) ? <span title="Open in new window" className="flex items-center gap-1"><Kbd keys={keysFor('palette.openNewWindow')} /> New window</span> : null}
+        {showHint(LAYOUT.paletteFooter.newWindow) ? <span title={ACTION_COPY.openNewWindow} className="flex items-center gap-1"><Kbd keys={keysFor('palette.openNewWindow')} /> New window</span> : null}
         {showHint(LAYOUT.paletteFooter.bringHere) ? <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.bringHere')} /> Bring here</span> : null}
         {columnsOk ? <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.openInColumn')} /> New column</span> : null}
         <span className="flex items-center gap-1"><Kbd keys="esc" /> Close</span>

@@ -535,9 +535,10 @@ export const YANTRA_IMPORT = {
   /** Most paths `yantra.add` takes in one call. */
   maxAdd: 1000,
   copy: {
-    menu: 'From Yantra…',
-    command: 'Add projects from Yantra…',
-    title: 'Add projects from Yantra',
+    /** IDX-469: one name for the action in the button, the palette and Settings (the glossary holds it too). */
+    menu: 'Import from Yantra…',
+    command: 'Import from Yantra…',
+    title: 'Import from Yantra',
     promise: 'Links your folders; nothing is copied or changed.',
     search: 'Search Yantra projects',
     missing: 'folder missing',
@@ -799,6 +800,9 @@ export const GLOSSARY = {
   /** The tag on a chat that lives in no project. */
   noProject: 'No project',
   moveToProject: 'Move to a project\u2026',
+  /** IDX-469: the palette command that jumps to a project (it opens it as a tab); "Open" is for chats and windows. */
+  goToProject: 'Go to project\u2026',
+  importFromYantra: YANTRA_IMPORT.copy.menu,
   projects: 'Projects',
   archive: 'Archive',
   /** The sidebar row, palette command and toast link: one name, the count is a badge. */
@@ -814,8 +818,29 @@ export const GLOSSARY = {
   /** Old user-visible terms (regexes). The glossary test fails when one appears in renderer / desktop / protocol copy. */
   banned: [
     /quick chat/i, /All projects/, /projects home/i, /show archived/i, /view archived/i, /\bArchived \(/, /archived chats in this/i,
-    /(?:from|under|in) Archived\b/, /full access/i, /open here/i, /ask something quick/i, /keep (?:it )?as (?:a )?project/i, /['"`]Idle['"`]/, /\bIdle: ready/,
+    /(?:from|under|in) Archived\b/, /Open project(?:…|\\u2026)/, /['"`]From Yantra/, /Add projects from Yantra/, /full access/i, /open here/i, /ask something quick/i, /keep (?:it )?as (?:a )?project/i, /['"`]Idle['"`]/, /\bIdle: ready/,
   ] as readonly RegExp[],
+} as const;
+
+/**
+ * IDX-469: the same action, the same words, in every menu, tooltip and palette entry. A project or chat that opens in another window
+ * is "Open in new window"; "Pop out" is for detaching a panel or the chat in front (headers, panel buttons).
+ */
+export const ACTION_COPY = {
+  /** Leaving a page (Settings, Archive, the browsers) for the chat view: one label everywhere. */
+  backToChats: 'Back to chats',
+  openNewWindow: 'Open in new window',
+  popOut: 'Pop out to new window',
+  /** A project that is pinned goes to the top of the sidebar and the tabs (pinned first), so it says so; chats just pin. */
+  pin: 'Pin',
+  pinProject: 'Pin to top',
+  unpin: 'Unpin',
+  addFolder: 'Add folder',
+  addFolderAsProject: 'Add folder as project',
+  newSandbox: 'New sandbox',
+  /** IDX-469: the one line a search with no hit shows, in every list: plural noun, the query in curly quotes, a full stop. */
+  noMatch: (nounPlural: string, query: string) => `No ${nounPlural} match \u201c${query.trim()}\u201d.`,
+  newSandboxHint: (product: string) => `New sandbox: a project in a folder ${product} keeps for you`,
 } as const;
 
 // ---- Status dots (IDX-230) ----
@@ -1290,8 +1315,7 @@ export const PROJECT_CLOSE = {
     confirmClose: 'Close project',
     migrated: 'Sidebar now shows open projects only; close the ones you are not using.',
     emptyOthers: 'No other project is open. Open one from Projects, \u2318P, or drop a folder here.',
-    openProject: 'Open project\u2026',
-    openProjectHint: 'Recent projects first',
+    openProject: GLOSSARY.goToProject,
     closedRunning: 'Running in closed projects',
   },
 } as const;
@@ -1458,14 +1482,22 @@ export const SIDEBAR_NAV = {
     otherProjects: 'Open projects',
     /** The same list when no project is in front (Home): there is no "other". */
     projects: 'Open projects',
-    quickChats: GLOSSARY.chats,
     archived: GLOSSARY.archive,
     collapseAll: 'Collapse all',
     expandAll: 'Expand all',
     listOptions: 'Project list options',
+    /**
+     * IDX-469: ⌘T follows focus (a terminal, a Browser tab or a chat, IDX-461), so a control that always makes a CHAT says so and
+     * shows no key. The key lives where it is true: File ▸ New Chat or Tab, the shortcuts guide.
+     */
+    newChatIn: (noun: string) => `New chat in this ${noun}`,
+    newChatNamed: (name: string) => `New chat in ${name}`,
+    /** The line under a project's chats; the same words in every project row. */
+    newChatRow: 'New chat',
+    noChatsNewChat: 'No chats yet. New chat',
     needsYouRow: (n: number) => NEEDS_YOU.count(n),
     /** IDX-383: what each place is for (tooltips and empty states say it the same way). */
-    otherProjectsHint: 'The projects you have open, in the same order as the project tabs. Drag a project, or use its menu, to change the order. Closing one removes it here (its chats keep running); open others from Projects, \u2318K or Open project\u2026.',
+    otherProjectsHint: 'The projects you have open, in the same order as the project tabs. Drag a project, or use its menu, to change the order. Closing one removes it here (its chats keep running); open others from Projects, \u2318K or Go to project\u2026.',
     tabsHint: 'Project tabs: the projects you have open in this window. Drag to reorder (the sidebar follows); × closes the tab and its chats keep running.',
     sortRecent: 'Sort: Opening order',
     sortManual: 'Sort: Manual (your order)',
@@ -1478,8 +1510,6 @@ export const SIDEBAR_NAV = {
    * switches to `manual`. Pinned projects stay first in both places.
    */
   projectSorts: ['recent', 'manual'] as const,
-  /** Waiting chats listed before "Show all N" (the section never grows the sidebar past this). */
-  needsYouRows: 5,
   /** IDX-298 manual order: most ids remembered per list (projects, or one project's chats). */
   manualMax: 200,
   /** ...and most projects whose chat order is remembered. */

@@ -1,4 +1,4 @@
-import { LIST_CAPS } from '#config';
+import { ACTION_COPY, LIST_CAPS } from '#config';
 import { Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -74,5 +74,5 @@ export function ShowAllButton({ list, noun, className }: { list: Pick<CappedList
 export function NoMatches({ list, noun, className }: { list: Pick<CappedList<unknown>, 'query' | 'matching'>; noun: string; className?: string }) {
   const q = list.query.trim();
   if (!q || list.matching > 0) return null;
-  return <p role="status" className={cn('px-4 py-3 text-sm text-muted-foreground', className)}>No {noun} match “{q}”.</p>;
+  return <p role="status" className={cn('px-4 py-3 text-sm text-muted-foreground', className)}>{ACTION_COPY.noMatch(noun, q)}</p>;
 }

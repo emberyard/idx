@@ -1,4 +1,4 @@
-import { GLOSSARY, PROJECT_ACCENT, TRUST, TRUST_LEVELS, keysFor } from '#config';
+import { ACTION_COPY, GLOSSARY, PROJECT_ACCENT, TRUST, TRUST_LEVELS, SIDEBAR_NAV, keysFor } from '#config';
 import { Archive, ArchiveRestore, ArrowRightToLine, AppWindow, ExternalLink, FolderInput, Import, Lock, Pencil, Pin, PinOff, Plus, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
@@ -55,15 +55,15 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
   const noun = placeNoun(p);
   const sandbox = isSandbox(p);
   return [
-    { kind: 'item', id: 'new-chat', label: `New chat in this ${noun}`, icon: Plus, keys: keysFor('session.new'), onSelect: () => void actions.newChatInProject(p.id) },
-    { kind: 'item', id: 'new-window', label: 'Open in new window', icon: ExternalLink, keys: keysFor('palette.openNewWindow'), onSelect: () => void actions.openProjectWindow(p.id) },
+    { kind: 'item', id: 'new-chat', label: SIDEBAR_NAV.copy.newChatIn(noun), icon: Plus, onSelect: () => void actions.newChatInProject(p.id) },
+    { kind: 'item', id: 'new-window', label: ACTION_COPY.openNewWindow, icon: ExternalLink, keys: keysFor('palette.openNewWindow'), onSelect: () => void actions.openProjectWindow(p.id) },
     ...(o.places?.elsewhere ? [{ kind: 'item' as const, id: 'bring-here', label: 'Bring here', description: 'Moves it into this window', icon: ArrowRightToLine, keys: keysFor('palette.bringHere'), onSelect: () => void actions.bringProjectHere(p.id) }] : []),
     ...(o.places?.windows ?? []).map((w): MenuEntry => ({ kind: 'item', id: `move-${w.id}`, label: `Move to ${w.label}`, icon: w.locked ? Lock : AppWindow, ...(w.locked ? { description: 'Locked: asks to unlock' } : {}),
       onSelect: () => void preload().moveProject(p.id, { kind: 'window', windowId: w.id, index: Number.MAX_SAFE_INTEGER }) })),
     { kind: 'separator', id: 'sep-pin' },
     p.pinned
-      ? { kind: 'item', id: 'unpin', label: 'Unpin', icon: PinOff, onSelect: () => void actions.pinProject(p.id, false) }
-      : { kind: 'item', id: 'pin', label: 'Pin to top', icon: Pin, ...(isSandbox(p) && p.quick !== false ? { description: 'Lists it under Projects' } : {}), onSelect: () => void actions.pinProject(p.id, true) },
+      ? { kind: 'item', id: 'unpin', label: ACTION_COPY.unpin, icon: PinOff, onSelect: () => void actions.pinProject(p.id, false) }
+      : { kind: 'item', id: 'pin', label: ACTION_COPY.pinProject, icon: Pin, ...(isSandbox(p) && p.quick !== false ? { description: 'Lists it under Projects' } : {}), onSelect: () => void actions.pinProject(p.id, true) },
     ...(o.move ?? []),
     { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, onSelect: o.rename },
     colourEntry(p),

@@ -1,3 +1,4 @@
+import { ACTION_COPY } from '#config';
 import { Ellipsis, ExternalLink, Plus } from 'lucide-react';
 import type { DragEvent, MouseEvent, Ref } from 'react';
 import { cn } from '../lib/cn';
@@ -5,7 +6,7 @@ import { CHAT_DRAG_MIME } from '../store/columns';
 import { reorderDrag } from './reorder';
 import { DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
 
-export const OPEN_OWN_WINDOW = 'Open in new window';
+export const OPEN_OWN_WINDOW = ACTION_COPY.openNewWindow;
 export const OPEN_NEW_COLUMN = 'Open in new column';
 
 /**

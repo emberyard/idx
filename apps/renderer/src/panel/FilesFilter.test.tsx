@@ -51,7 +51,7 @@ describe('Files panel: filter box (audit Next)', () => {
     const { user } = renderWithIdx(<FilesView projectId="p1" />, { client: host(true), state });
     await user.type(await screen.findByRole('searchbox', { name: 'Filter files' }), 'zzz');
     expect(await screen.findByRole('note')).toHaveTextContent(FILES_PANEL.filterCappedNotice);
-    expect(screen.getByText('No files match “zzz”')).toBeInTheDocument();
+    expect(screen.getByText('No files match “zzz”.')).toBeInTheDocument();
   });
   it('folders at the depth limit also count as capped', async () => {
     const deepDir = { name: 'x', path: Array.from({ length: FILES_PANEL.filterDepth }, (_, i) => `d${i}`).join('/'), kind: 'dir' as const };
@@ -63,7 +63,7 @@ describe('Files panel: filter box (audit Next)', () => {
   it('no match says so', async () => {
     const { user } = renderWithIdx(<FilesView projectId="p1" />, { client: host(), state });
     await user.type(await screen.findByRole('searchbox', { name: 'Filter files' }), 'zzz');
-    expect(await screen.findByText('No files match “zzz”')).toBeInTheDocument();
+    expect(await screen.findByText('No files match “zzz”.')).toBeInTheDocument();
   });
 });
 

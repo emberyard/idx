@@ -223,14 +223,13 @@ export const size = {
   /** Transcript find bar (⌘F): the query field and the "n of m" counter. */
   'find-input': '200px', 'find-count': '72px',
   /** IDX-76 project / chat browser: dialog width and the list's height (the list virtualises inside it). */
-  browser: '720px', 'browser-list': '60vh', 'home-list': '480px',
+  browser: '720px',
   /**
    * IDX-455 (IDX-454 Lane A) register pages (Archive, Projects): they fill the pane, chat keeps its reading width. `page-gutter` is the pane
    * padding (a container-query width: the page puts `@container` on its wrapper), `page-wide` the content's cap (the pane minus gutters),
-   * `page-side` the side column (Recent chats) that shows from pane width `page-side-at`, `col-name-max` caps a Name column so extra
-   * width goes to the Project / Where columns.
+   * `page-side` the side column (Recent chats); it shows from pane width `RENDERER.projects.recentChatsMinWidth`.
    */
-  'page-gutter': 'clamp(20px, 2.2cqw, 48px)', 'page-wide': '100%', 'page-side': '480px', 'page-side-at': '1800px', 'col-name-max': '720px',
+  'page-gutter': 'clamp(20px, 2.2cqw, 48px)', 'page-wide': '100%', 'page-side': '480px',
   palette: '560px', dialog: '480px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', toast: '320px', 'tooltip-max': '280px',
   /** IDX-62: the Running tray (background tasks and subagents of a chat). */
   tray: '380px', 'tray-list-max': '360px',
@@ -238,17 +237,15 @@ export const size = {
   'empty-tile': '36px', 'palette-top': '64px',
   /** Settings ▸ Third-party notices (IDX-33): an expanded licence text scrolls past this height. */
   'licence-text-max': '320px',
-  /** IDX-331: the What's new list in Settings > About scrolls inside this height. */
-  'whats-new-max': '420px',
   /** Settings ▸ General ▸ Claude Code (IDX-47): the path field + Detect, and its status line, cap at this width. */
   'settings-field': '420px',
   /** Project strip: a tab ellipsizes down to this before the strip scrolls; hidden overflow fades out over this width. */
   'strip-tab-min': '96px', 'strip-fade': '24px',
   /**
-   * IDX-189 top bar room: the active project's name chip may shrink to `switcher-min` and the tab strip never below
+   * IDX-189 top bar room: the tab strip never goes below
    * `strip-min` ("N more" and "+" plus a sliver of the front tab), so a 200-character name can no longer push the strip's buttons out of the bar.
    */
-  'switcher-min': '80px', 'strip-min': '120px',
+  'strip-min': '120px',
   /** Settings rows: a label column keeps this much width; a control that does not fit beside it wraps under it. */
   'row-label-min': '176px',
   /**

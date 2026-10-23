@@ -1,5 +1,5 @@
 import { Activity, Archive, ArrowLeft, HardDrive, Info, Keyboard, Palette, Plug, ShieldCheck, SlidersHorizontal, UserRound } from 'lucide-react';
-import { DATA_REMOVAL, TRUST } from '#config';
+import { ACTION_COPY, DATA_REMOVAL, TRUST } from '#config';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
@@ -32,7 +32,7 @@ export function SettingsNav() {
       ))}
       <div className="flex-1" />
       <button type="button" onClick={() => actions.closeSettings()} className="flex h-control items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-row-hover">
-        <ArrowLeft aria-hidden className="size-icon" />Back to chats
+        <ArrowLeft aria-hidden className="size-icon" />{ACTION_COPY.backToChats}
       </button>
     </nav>
   );
