@@ -98,6 +98,26 @@ describe('ticket 202: fast mode and output style in the chat menu', () => {
     expect(within(row).getByText(CHAT_OPTIONS.fastReasons.not_first_party!)).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: /Output style/ })).toHaveAttribute('aria-disabled', 'true');
   });
+  it('ticket 497: the switch says how fast mode is billed, by kind of account', async () => {
+    const sub = makeProfile({ id: 'sub', label: 'Max', kind: 'claude-subscription' });
+    await open(host(), base({ profiles: [sub], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'sub', model: MODELS.defaultAlias }) } }));
+    const row = await screen.findByRole('menuitemcheckbox', { name: /Fast mode/ });
+    expect(within(row).getByText(CHAT_OPTIONS.fastHelpSubscription)).toBeInTheDocument();
+    expect(CHAT_OPTIONS.fastHelpSubscription).toMatch(/extra usage.*not from your plan limits/);
+  });
+  it('ticket 497: an API-key account is told it bills with the rest of its API usage; a plain Claude account hears both', async () => {
+    const key = makeProfile({ id: 'k', label: 'Key', kind: 'claude-api-key', metered: true });
+    await open(host(), base({ profiles: [key], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'k', model: MODELS.defaultAlias }) } }));
+    expect(within(await screen.findByRole('menuitemcheckbox', { name: /Fast mode/ })).getByText(CHAT_OPTIONS.fastHelpApiKey)).toBeInTheDocument();
+  });
+  it('ticket 497: the CLI reason that extra usage is off shows on a subscription account', async () => {
+    const sub = makeProfile({ id: 'sub', label: 'Max', kind: 'claude-subscription' });
+    const client = host({ 'session.chatOptionsInfo': () => ({ availableOutputStyles: ['default'], fastModeState: 'off', fastModeDisabledReason: 'extra_usage_disabled' }) });
+    await open(client, base({ profiles: [sub], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'sub', model: MODELS.defaultAlias }) } }));
+    const row = await screen.findByRole('menuitemcheckbox', { name: /Fast mode/ });
+    await waitFor(() => expect(row).toHaveAttribute('aria-disabled', 'true'));
+    expect(within(row).getByText(CHAT_OPTIONS.fastReasons.extra_usage_disabled!)).toBeInTheDocument();
+  });
   it('a model without fast mode keeps the row, dimmed with the reason (ticket 473)', async () => {
     await open(host(), base({ sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: 'plain-model' }) } }));
     const row = await screen.findByRole('menuitemcheckbox', { name: /Fast mode/ });
