@@ -20,6 +20,7 @@ pnpm workspace (`apps/*`, `packages/*`, `packages/salvage/*`).
 | `packages/protocol` | zod schemas, RPC methods/events, RPC client/server, and all config constants (`config.ts`). |
 | `packages/adapter-claude` | Claude Code driver via the Agent SDK, using the installed `claude` CLI. |
 | `packages/adapter-gemini` | Gemini CLI over ACP in the chat view, with the terminal as fallback; the Antigravity `agy` stream-json driver (chat view for business accounts only). Verified Gemini CLI range: `GEMINI_CLI.verified` (0.63 to 0.64; 0.65 preview is reported as newer). |
+| `packages/adapter-grok` | Grok Build over ACP (`grok agent --no-leader stdio`), lean env by default (IDX-458). Design, evidence and open questions: `docs/adapters/grok.md`. |
 | `packages/adapter-cursor`, `packages/acp` | Cursor CLI over `cursor-agent acp` in the chat view (IDX-459); `@idx/acp` is the shared newline-delimited JSON-RPC client and ACP types (Gemini and Grok can move onto it). Design, evidence and the plan caveat (Grok and Composer included, other models billed): `docs/adapters/cursor.md`. |
 | `packages/tokens` | Design tokens (OKLCH tokens for both themes, with contrast tests). |
 | `packages/salvage/pty` | PTY manager ported from Yantra (terminals, subsystem E). |
@@ -31,6 +32,7 @@ pnpm workspace (`apps/*`, `packages/*`, `packages/salvage/*`).
 - pnpm 12. The exact version is in the root `package.json` `packageManager` field (`corepack enable` picks it up). A fresh clone needs pnpm 12.11.2 (`corepack pnpm@12.11.2 install`); pnpm 10 fails with BROKEN_LOCKFILE.
 - Claude Code CLI (verified against 2.1.283 to 2.1.296; Agent SDK 0.3.299), already logged in (`claude` once in a terminal). IDX finds it from Settings ▸ Claude Code path, `$IDX_CLAUDE_PATH`, your login-shell PATH, then the usual install folders (`~/.local/bin/claude` for the native installer).
 - Antigravity (`agy`) is a first-class agent, hosted only as a terminal you type into (account kinds `antigravity-default` / `antigravity-google`, one isolated HOME per account, local-only Check, no `-p` or stream-json, no prompt injection, no account switching; Google's FAQ forbids wrapping it on consumer plans). Decisions and limits: Confluence IDX "Antigravity support (decisions and limits)"; hidden check: `pnpm live:agy`.
+- Optional: `grok` (Grok Build) and `cursor-agent` (Cursor CLI), each signed in by you; IDX only reads their status. Index of all five CLIs and what each supports: `docs/adapters/README.md`.
 - Optional: `gemini` CLI (API-key or company plans; Google ended free personal use in the CLI on 18 Jun 2026) or `agy` (Antigravity; chat view only for business accounts, personal logins stay in the terminal). Agents and tests never run a real sign-in; they use the fake CLIs in `scripts/live`.
 
 ```sh
@@ -101,7 +103,9 @@ Secrets on the repo, by name: `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `CSC_LI
 Updater rule (from Yantra): `autoInstallOnAppQuit = false`, and install only via `quitAndInstall(true, true)`.
 
 Per PR: run only the live checks that match what changed (`CLAUDE.md` lists which), one live run at a time (`scripts/live/live-lock.sh`, the shared queue).
-Before a release: the full suite once, on a build of the release commit.
+Before a release: the full suite once, on a build of the release commit. There is no single "run everything" script: loop over the `live:*` entries of the root `package.json`, each behind the lock, for example
+`for n in $(node -p "Object.keys(require('./package.json').scripts).filter(k=>k.startsWith('live:')).join(' ')"); do scripts/live/live-lock.sh $n pnpm $n; done`
+(skip the two measurement ones, `live:termmem` and `live:termperf`; read each `N/N passed` line, not only the exit code).
 
 After it publishes, verify the installed app **read-only**: `scripts/post-install-check.sh` (version, Gatekeeper,
 notarization, stapling, which executable runs, LaunchServices registrations; it never launches or signals the app).
@@ -135,6 +139,17 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:switch` | startup, chat switching, pop-out, the ⌘W chain, sandboxes, window placement (grouping, lock, Move to Window, Bring Here) |
 | `live:agy` | Antigravity: a fake agy in two accounts gets two homes, no flags, nothing typed or written outside its folder, Check stays local, Resume only on request |
 | `live:cursor` | Cursor: a fake cursor-agent (formats captured from the real 2026.01.23) through the real host: account, pre-flight, model policy, Ask/Always/Bypass, Stop, resume, signed out, billed-only, no login ever |
+| `live:grok` | Grok (IDX-458): a fake grok over ACP through the real host: account, pre-flight, lean env and telemetry off, modes, models, usage and context, Stop, resume, signed out. Known flake: IDX-464 |
+| `live:termstart` | IDX-476 New chat in terminal for Grok and Cursor on fake TUIs: Start card (Gemini says chat view only), one deferred session, launch lines, folder-trust screen reads Needs you, Return to chat, reopen |
+| `live:switchcarry` | IDX-471 CLI switch on a blank chat across fake Claude, Gemini, Grok and Cursor: text kept, mode and model kept or stepped to the safer one with the note, per-CLI memory, "New chats start with" and the project pin |
+| `live:newbyfocus` | IDX-461 ⌘T follows focus: terminal panel or drawer, Browser tab, else chat |
+| `live:termrecovery` | IDX-462 stale terminal repairs itself (lost WebGL context, focus, tab switch) and the Redraw terminal button, on a replayed real Grok session |
+| `live:status` | the status line never lies: slow tool named in words, parallel sub-agents, a background shell, a silent tool |
+| `live:limits` | plan-limit truth: the strip, hint, chip and Diagnostics agree; "limit reached" only on a standing genuine rejection |
+| `live:stopped` | a question or approval on a stopped chat: Resume and send answer / allow / deny, Needs you wording, nothing resumes by itself |
+| `live:fileopen` | one file-opening model: click opens in Details, ⌘-click the editor, line jump, missing file note |
+| `live:chatkeys` | Claude Code key habits in the message box: Up recall, Shift+Tab, Esc Esc, Ctrl+R, Ctrl+S, Ctrl+G, Option+P |
+| `live:shell` | `!` shell mode in the message box |
 | `live:menus` | every menu, tooltip and list stays inside the window, next to its trigger |
 | `live:layout` | hostile content and size matrix: no overflow, clipping, overlap |
 | `live:newchat` | ticket 423: a new chat (chat or Claude terminal) creates no session, row or process until the first send / Start; abandon and relaunch leave nothing |
@@ -146,8 +161,8 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:archive` | archive, toast, Archive page, restore in place |
 | `live:shortcuts` | shortcuts guide and adaptive hints |
 | `live:approvals` | smart approvals: risk judge, timeout default, away auto-allow, log |
-| `live:trust` | Careful / Balanced / Full access and pre-trust |
-| `live:openprojects` | IDX-415 the sidebar lists only open projects (tab order), Open project..., Close with Undo and the working-chat question, calm sidebar drag (line), tab glide, cancel and no-flicker drop |
+| `live:trust` | Careful / Balanced / Bypass and pre-trust |
+| `live:openprojects` | IDX-415 the sidebar lists only open projects (tab order), Go to project…, Close with Undo and the working-chat question, calm sidebar drag (line), tab glide, cancel and no-flicker drop |
 | `live:consistency` | IDX-469 one wording per action (Go to project…, Import from Yantra…, no ⌘T on New chat in this project), the New chat "In:" row rule, Projects page at 1440 to 5120 wide and 390, Archive with 28+ rows (no page scroll, Restore always in reach, sticky header); `--shots` saves pictures |
 | `live:termattn` | IDX-416 terminal attention: fake hook CLI + every surface (sidebar, rail, tab, title, Dock, notifications, chip), IDX_LIVE_SHOTS=1 for screenshots |
 | `live:restart` | IDX-422 restart and resume: crash and quit mid-turn (chat view and terminal chats, fake CLIs), reopen of projects/tabs, "Interrupted by restart" mark, Continue sends the note exactly once, auto-continue rules |
@@ -155,7 +170,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:dock` | the Dock menu and window titles |
 | `live:accounts` | Settings ▸ Accounts: sign-in inside the row, folders, Share my setup, existing folder, capabilities |
 | `live:gaps` | Claude gaps: plan usage, MCP elicitation, MCP servers, effort / fast mode, background, agent checklist |
-| `live:colour` | project colour: clear accents in both themes, choose / Automatic in the project menu, same colour on tab, Home and ⌘K, remembered after a relaunch |
+| `live:colour` | project colour: clear accents in both themes, choose / Automatic in the project menu, same colour on tab, the Projects page and ⌘K, remembered after a relaunch |
 | `live:sentfiles` | sent files under the answer text: readable thumbnails with name and size, file cards, calm missing state, Retry tip below the row |
 | `live:folderdrop` | a Finder folder dropped anywhere in the window opens as a project; message-box drop still attaches; missed drop never replaces the app |
 | `live:chatworking` | chat working-state audit: human step titles, Command button, failure reasons, background-work strip, status line in words, Running / Finished chip |
@@ -182,7 +197,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 
 ## Visual language: one channel per meaning (IDX-382)
 
-Every list surface (sidebar first, then Home, ⌘K, the tab strip) uses each visual channel for ONE meaning, so nothing is told
+Every list surface (sidebar first, then the Projects page, ⌘K, the tab strip) uses each visual channel for ONE meaning, so nothing is told
 apart by hue alone and nothing repeats on every row. Design page: Confluence IDX "Sidebar nav" ▸ "Sidebar visual language".
 
 | Meaning | Channel | Rule |
@@ -210,7 +225,7 @@ hides the strip for sidebar-only use (the sidebar then follows the same rules).
 
 Open projects only (IDX-415, v0.1.35): the sidebar lists exactly the projects open in this window (`windowProjectIds`, the tabs), in the
 shared order, minus This project. Closing (tab ×, project menu "Close project", ⌘W) removes it from the sidebar; chats keep running and
-nothing is deleted. Other projects open from All projects (kept at the foot), ⌘K, **Go to project…** (palette scope `projects`: projects
+nothing is deleted. Other projects open from Projects (⌘0, the top row), ⌘K, **Go to project…** (palette scope `projects`: projects
 only, recent first; the + beside the tabs is the same) or a dropped folder, and join the end of the list in front. A chat working in a
 closed project shows under "Running in closed projects" (`OtherProjects.tsx` `ClosedRunning`); one that needs you stays in Needs you
 (its row reopens the project via `openChat`). Migration: a window saved before the flag `nav.sidebarOpenOnly` keeps every project its

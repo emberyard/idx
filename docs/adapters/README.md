@@ -1,0 +1,44 @@
+# Adapters: one table for five CLIs
+
+IDX drives five agent CLIs. This page is the index and the CLI by feature table. Facts come from `packages/protocol/src/config.ts` (`CLI_FEATURES`, `PERMISSION_MODES`, `GEMINI_CLI`, `GROK_CLI`, `CURSOR_CLI`, `TERMINAL_START`), the adapter notes below and the changelog. Tags: V = read in code or the adapter notes, U = unverified. Last checked against `main` after v0.1.39 plus the two v0.1.40 changes already merged (IDX-473, IDX-476).
+
+| CLI | Driver | Design note |
+|---|---|---|
+| Claude Code | `packages/adapter-claude`: Agent SDK on your installed `claude` | none here; `docs/DEVELOPING.md` |
+| Gemini CLI | `packages/adapter-gemini`: ACP, terminal as fallback | none here; `docs/DEVELOPING.md`, `GEMINI_CLI` in config |
+| Antigravity (`agy`) | `packages/adapter-gemini`: terminal host only on consumer plans | none here; `docs/DEVELOPING.md` (Google's FAQ forbids wrapping it) |
+| Grok Build | `packages/adapter-grok`: `grok agent --no-leader stdio` over ACP | [grok.md](grok.md) |
+| Cursor | `packages/adapter-cursor`: `cursor-agent acp` over ACP (`packages/acp`) | [cursor.md](cursor.md) |
+
+## CLI by feature (as shipped)
+
+| Feature | Claude | Gemini | Antigravity | Grok | Cursor |
+|---|---|---|---|---|---|
+| Picked with | CLI chip, first in the toolbar (CLI, Model, Effort, Mode); fixed after the first send | same | same | same | same |
+| Auto label | model name until resolved, then the model | Auto | none (terminal) | Auto | Auto; "Auto · included" while an included model is listed |
+| Model list | the CLI's own | the CLI's list plus custom | in the terminal | from the running CLI; Auto only until it lists them | grouped Included in your plan / Billed per token; billed model asks once per project |
+| Effort | per model | dimmed with reason | dimmed with reason | dimmed with reason (levels exist, not settable mid-chat yet) | dimmed with reason |
+| Modes | 6 (Ask first, Accept edits, Auto, Don't ask, Plan only, Bypass) | 4 (no Auto, no Don't ask) | none | 5 (no Don't ask) | Ask first, Accept edits, Plan, Bypass; Auto and Don't ask act as Ask |
+| Plan | live | live | none | `session/set_mode plan` (live switch U) | launch flag only; cannot change on a running chat |
+| Bypass | native | yolo | none | `_meta.yoloMode` | IDX answers every request; `--force` never passed in a chat |
+| Modes done by IDX | none | none | none | Accept edits | Ask, Accept edits, Bypass |
+| Mode and model on CLI switch | kept if the new CLI supports it, else the safer one, with a one-line note; one memory per CLI | same | same | same | same |
+| Resume | yes | yes | in the terminal | `session/load` | `--resume <chat id>` |
+| Chat \| Terminal switch | yes | yes (print-mode resume not run) | always a terminal | yes (print-mode resume run live) | yes (print-mode resume run live) |
+| New chat in terminal (⌥⌘T) | yes, with hooks | chat view only, said on the Start card | always | v0.1.40: real TUI, status from terminal output | v0.1.40: real TUI, status from terminal output |
+| Message mid-turn | Send now / Redirect | Send now refused; queued, sent when the turn ends | none | held, sent when the turn ends | held, sent when the turn ends |
+| Context meter | yes | "Not reported by Gemini" | none | yes | "Not reported by Cursor" |
+| Usage and cost | plan meter | none | none | tokens and cost | none reported |
+| Fork / rewind | yes | dimmed with reason | none | dimmed with reason | dimmed with reason |
+| MCP and skills | yours | yours | yours | lean by default; Settings turns your Claude Code setup on | Cursor's own |
+| Missing / signed-out notice | inline | inline | card | inline | inline |
+| Mark on chat lists | a small mark on every row, except for the CLI of your default account (`ui/CliMark.tsx`) | same | same | same | same |
+
+Notes on cells: the "Chat | Terminal" and ⌥⌘T cells come from `docs/adapters/grok.md`, `cursor.md` and the changelog; Fork is from `CLI_FEATURES.claudeOnly`, the mark from `ui/CliMark.tsx`. Not checked this pass: whether the Cursor mode menu lists Auto and Don't ask (U), Gemini print-mode resume (U), the post-reply idle screens of the Grok and Cursor terminals (U, see each note).
+
+## Rules every adapter follows
+
+- Never sign in for the user, never run a real CLI in tests: fakes live in `scripts/live/fake-*.mjs`.
+- Nothing is written into the CLI's own config folders (`~/.grok`, `~/.cursor`) by IDX.
+- Status of a terminal chat without hooks comes from the terminal's output and says so on hover.
+- Live checks per CLI: `live:agy`, `live:grok`, `live:cursor`, `live:termstart`, `live:switchcarry`, `live:terminals`; the full list is in `docs/DEVELOPING.md`.
