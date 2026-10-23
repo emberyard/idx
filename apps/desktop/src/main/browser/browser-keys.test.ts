@@ -19,6 +19,9 @@ describe('browserKeyAction (IDX-65)', () => {
     // IDX-53: ⌘W in the page closes that tab (never the page's own handler, never the window).
     expect(browserKeyAction(k('w', { meta: true }))).toBe('close');
     expect(browserKeyAction(k('w', { meta: true, shift: true }))).toBeNull();
+    // IDX-461: ⌘T in the page is a new Browser tab; ⌥⌘T (Claude terminal) stays with the app.
+    expect(browserKeyAction(k('t', { meta: true }))).toBe('newTab');
+    expect(browserKeyAction(k('†', { meta: true, alt: true }, 'KeyT'))).toBeNull();
   });
   it('leaves everything else (and key-ups) to the page', () => {
     expect(browserKeyAction(k('f'))).toBeNull();

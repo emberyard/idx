@@ -440,6 +440,7 @@ export class BrowserManager {
       case 'devtools': this.command(t.id, { type: 'devtools', mode: t.devtools ? null : 'bottom' }); return;
       case 'back': this.back(t.id); return;
       case 'forward': this.forward(t.id); return;
+      case 'newTab': this.openTab(t.projectId); return;
       default: this.d.onKey?.(t.projectId, t.id, action);
     }
   }

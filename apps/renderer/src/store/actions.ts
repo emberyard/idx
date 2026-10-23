@@ -18,6 +18,7 @@ import { isAntigravity, profileForProject, rememberProfile, sortProfiles } from 
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose } from './closeFocused';
+import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { byPinRank, closesOnArchive, focusedProjectId, isListedProject, isQuickChat, isSandbox, nextAttention, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
@@ -49,6 +50,8 @@ export interface Actions {
   revealMessage(hit: { projectId: string; sessionId: string; messageId: string; ts: number }): Promise<void>;
   /** `as`: ticket 115: open it in the chat view or as `claude` in the chat column's terminal (default: the project's choice). */
   newSession(opts?: { as?: ChatSurface }): Promise<Session | null>;
+  /** IDX-461 ⌘T: a new item of the kind that has focus (terminal tab, Browser tab), else a new chat (`newSession`). See store/newByFocus.ts. */
+  newInFocus(pane: FocusPane): Promise<void>;
   /** ticket 115: ⌥⌘T: a new Claude chat in this project, running the real `claude` CLI in a terminal. */
   /** ticket 423: opens the blank Claude terminal draft (nothing is created). */
   newClaudeTerminal(): Promise<Session | null>;
@@ -965,6 +968,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     selectSession,
     newSession,
+    async newInFocus(pane) {
+      const s = get();
+      const target = newTarget(s, pane);
+      const pid = s.activeProjectId;
+      if (target === 'terminal') await api.openTerminal();
+      else if (target === 'browser' && pid) { preload().browser.newTab(pid); set({ rightPanel: { open: true, tab: 'browser' } }); }
+      else await newSession();
+    },
     newClaudeTerminal: () => newSession({ as: 'terminal' }),
     startClaudeTerminal,
     switchDraftToChat: () => { set((st) => ({ draft: { ...st.draft, surface: undefined }, composerFocus: st.composerFocus + 1 })); },
