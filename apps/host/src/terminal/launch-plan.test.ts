@@ -90,6 +90,36 @@ describe('planLaunch', () => {
       expect((await handoff(mode, `agy:${G}`, 'gemini')).launchLine).toBe(`exec command 'agy' '--conversation' '${G}'${flags}`)
     })
   })
+  describe('IDX-468: grok and cursor chats resume in their own CLI', () => {
+    const ID = '01a16831-a12e-75d2-b470-ee475a2804a6'
+    const go = async (t: Record<string, unknown>) => {
+      const order: string[] = []
+      const p = await planLaunch({ ...base, launch: { type: 'claude-handoff', sessionId: 's1' } },
+        { pauseChatForHandoff: async () => { order.push('paused'); return { providerSessionId: ID, cwd: '/real', ...t } as never } })
+      expect(order).toEqual(['paused']) // the chat's process is stopped before the line is built (one writer)
+      return p
+    }
+    it.each([
+      ['ask', ''], ['accept-edits', " '--permission-mode' 'acceptEdits'"], ['plan', " '--permission-mode' 'plan'"],
+      ['auto', " '--permission-mode' 'auto'"], ['dont-ask', ''], ['bypass', " '--permission-mode' 'bypassPermissions'"],
+    ] as const)('grok %s', async (mode, flags) => {
+      expect((await go({ kind: 'grok', permissionMode: mode, cliPath: '/g/grok' })).launchLine).toBe(`exec command '/g/grok' '--resume' '${ID}'${flags}`)
+    })
+    it('grok carries the chat process\'s env (telemetry off, lean) in front, via env(1)', async () => {
+      const p = await go({ kind: 'grok', cliPath: '/g/grok', env: { GROK_TELEMETRY_ENABLED: '0', GROK_CLAUDE_MCPS_ENABLED: '0' } })
+      expect(p.launchLine).toBe(`exec command '/usr/bin/env' 'GROK_TELEMETRY_ENABLED=0' 'GROK_CLAUDE_MCPS_ENABLED=0' '/g/grok' '--resume' '${ID}'`)
+      expect(p).toMatchObject({ cwd: '/real', captureClaude: false })
+    })
+    it.each([
+      ['ask', ''], ['accept-edits', ''], ['plan', " '--mode' 'plan'"], ['auto', ''], ['dont-ask', ''], ['bypass', ''],
+    ] as const)('cursor %s (never --force: the terminal asks, like Ask)', async (mode, flags) => {
+      expect((await go({ kind: 'cursor', permissionMode: mode, cliPath: '/c/cursor-agent' })).launchLine).toBe(`exec command '/c/cursor-agent' '--resume' '${ID}'${flags}`)
+    })
+    it('no resolved binary: the plain command name', async () => {
+      expect((await go({ kind: 'grok' })).launchLine).toBe(`exec command 'grok' '--resume' '${ID}'`)
+      expect((await go({ kind: 'cursor' })).launchLine).toBe(`exec command 'cursor-agent' '--resume' '${ID}'`)
+    })
+  })
   it('command: exec line', async () => {
     const p = await planLaunch({ ...base, launch: { type: 'command', file: 'gemini', args: ['--resume', 'u'] } }, noHandoff)
     expect(p.launchLine).toBe("exec command 'gemini' '--resume' 'u'")

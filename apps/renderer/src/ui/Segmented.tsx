@@ -1,7 +1,8 @@
 import { type KeyboardEvent, useRef } from 'react';
 import { cn } from '../lib/cn';
 
-export interface SegmentedOption<V extends string> { value: V; label: string; hint?: string }
+/** `disabled`: cannot be picked right now; `hint` then says why (tooltip). */
+export interface SegmentedOption<V extends string> { value: V; label: string; hint?: string; disabled?: boolean }
 export interface SegmentedProps<V extends string> {
   label: string;
   options: readonly SegmentedOption<V>[];
@@ -25,7 +26,7 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
     e.preventDefault();
     const i = options.findIndex((o) => o.value === value);
     const next = options[(i + d + options.length) % options.length];
-    if (!next) return;
+    if (!next || next.disabled) return;
     onValueChange(next.value);
     refs.current[next.value]?.focus();
   };
@@ -37,10 +38,10 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
         const on = o.value === value;
         return (
           <button key={o.value} ref={(el) => { refs.current[o.value] = el; }} type="button" role="radio" aria-checked={on}
-            tabIndex={o.value === tabStop ? 0 : -1} title={o.hint} onClick={() => onValueChange(o.value)}
+            tabIndex={o.value === tabStop ? 0 : -1} title={o.hint} aria-disabled={o.disabled || undefined} onClick={() => { if (!o.disabled) onValueChange(o.value); }}
             className={cn('rounded-sm px-2 whitespace-nowrap transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70',
               size === 'xs' ? 'h-control-xs text-xs' : 'h-control-sm text-sm',
-              on ? 'bg-popover font-medium text-foreground shadow-xs' : 'text-muted-foreground hover:bg-hover hover:text-foreground')}>
+              on ? 'bg-popover font-medium text-foreground shadow-xs' : o.disabled ? 'cursor-not-allowed text-muted-foreground opacity-(--idx-effect-disabled-opacity)' : 'text-muted-foreground hover:bg-hover hover:text-foreground')}>
             {o.label}
           </button>
         );

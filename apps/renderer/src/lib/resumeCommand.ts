@@ -1,4 +1,4 @@
-import { GEMINI_CLI, RENDERER } from '#config';
+import { CHAT_TERMINAL, CURSOR_CLI, GEMINI_CLI, GROK_CLI, RENDERER } from '#config';
 import type { Session } from '../host/rpc';
 
 /**
@@ -13,6 +13,9 @@ export function resumeCommand(session: Pick<Session, 'kind' | 'providerSessionId
   const id = session.providerSessionId;
   if (!id) return null;
   if (session.kind === 'claude') return `${RENDERER.resumeCommand} ${id}`;
+  // ticket 468: the provider id is the CLI's own session / chat id.
+  if (session.kind === 'grok') return `${CHAT_TERMINAL.cli.grok} ${GROK_CLI.resumeFlag} ${id}`;
+  if (session.kind === 'cursor') return `${CHAT_TERMINAL.cli.cursor} ${CURSOR_CLI.resumeFlag} ${id}`;
   if (session.kind !== 'gemini') return null;
   for (const r of [GEMINI_RESUME, AGY_RESUME]) {
     if (id.startsWith(r.prefix)) return `${r.command} ${id.slice(r.prefix.length)}`;
@@ -20,5 +23,5 @@ export function resumeCommand(session: Pick<Session, 'kind' | 'providerSessionId
   return null;
 }
 
-/** Sessions the host can hand to their CLI in a terminal (`claude-handoff` also runs `gemini --resume` for Gemini). */
-export const canHandOff = (session: Pick<Session, 'kind'>): boolean => session.kind === 'claude' || session.kind === 'gemini';
+/** Sessions the host can hand to their CLI in a terminal (`claude-handoff` also runs `gemini` / `grok` / `cursor-agent` with `--resume`). */
+export const canHandOff = (session: Pick<Session, 'kind'>): boolean => session.kind === 'claude' || session.kind === 'gemini' || session.kind === 'grok' || session.kind === 'cursor';

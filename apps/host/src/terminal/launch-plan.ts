@@ -1,5 +1,5 @@
 import { AGY_MODE, GEMINI_MODE } from '@idx/adapter-gemini'
-import { CLAUDE_TERMINAL_MODE } from '@idx/protocol/config'
+import { CLAUDE_TERMINAL_MODE, CURSOR_CLI, GROK_CLI } from '@idx/protocol/config'
 import { buildClaudeLaunchCommand, buildExecLine, shellQuote } from '@idx/salvage-pty'
 import type { TerminalOpenParams } from '@idx/protocol'
 import type { HandoffTarget } from '../sessions/session-service.js'
@@ -57,6 +57,17 @@ export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps, termin
     case 'claude-handoff': {
       // One-writer rule (spec §6): the chat driver is paused before the terminal resumes the session.
       const t = await deps.pauseChatForHandoff(launch.sessionId, terminalId)
+      // IDX-468: Grok and Cursor chats resume in their own CLI (`grok --resume <id>`, `cursor-agent --resume <chat id>`) on the same session.
+      if (t.kind === 'grok' || t.kind === 'cursor') {
+        const grok = t.kind === 'grok'
+        const modeArgs = t.permissionMode ? [...(grok ? GROK_CLI.terminalModes[t.permissionMode] : CURSOR_CLI.modes[t.permissionMode].args ?? [])] : []
+        const args = [grok ? GROK_CLI.resumeFlag : CURSOR_CLI.resumeFlag, t.providerSessionId, ...modeArgs]
+        const bin = t.cliPath ?? (grok ? GROK_CLI.binaryName : CURSOR_CLI.binaryNames[0]!)
+        // The same switches the chat's own process runs with (telemetry off, lean by default) go in front, like an account's env.
+        const env = Object.entries(t.env ?? {}).map(([k, v]) => `${k}=${v}`)
+        const line = env.length > 0 ? buildExecLine('/usr/bin/env', [...env, bin, ...args]) : buildExecLine(bin, args)
+        return { cwd: t.cwd, profileId: t.profileId ?? p.profileId, launchLine: line, captureClaude: false }
+      }
       if (t.kind === 'gemini') {
         // `gemini:<uuid>` → gemini --resume; an Antigravity chat (`agy:<uuid>`) → agy --conversation.
         const m = /^(gemini|agy):(.+)$/.exec(t.providerSessionId)

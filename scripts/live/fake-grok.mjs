@@ -9,12 +9,32 @@
 // session/cancel · `!fail` a rate-limit error · anything else: thought, a read tool call, text, usage.
 // Env: FAKE_GROK_AUTH=none or FAKE_GROK_AUTH_FILE=<file holding "none"> (only the browser method: "not signed in") · FAKE_GROK_LOG=<file> (JSON lines of what happened).
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
 
 const argv = process.argv.slice(2);
 if (argv.includes('--version')) { process.stdout.write('grok 0.2.99 (fake)\n'); process.exit(0); }
 const log = (o) => { if (process.env.FAKE_GROK_LOG) appendFileSync(process.env.FAKE_GROK_LOG, JSON.stringify({ t: Date.now(), pid: process.pid, ...o }) + '\n'); };
+// IDX-468: TERMINAL MODE: `grok --resume <id> [--permission-mode m]` is what a chat's Terminal switch runs (the real TUI, here a stand-in).
+// It records its argv scrubbed (the session id becomes <id>, plus a short hash to compare with the id the ACP process issued) and the
+// privacy / lean env it was given, prints a banner, answers typed lines, and exits on "bye" or SIGTERM (Return to chat closes the tab).
+if (argv[0] !== 'agent') {
+  const ri = argv.findIndex((a) => a === '--resume' || a === '-r');
+  const rid = ri >= 0 ? argv[ri + 1] : null;
+  const sha = (x) => createHash('sha1').update(String(x)).digest('hex').slice(0, 10);
+  log({ event: 'terminal', argv: argv.map((a) => (a === rid ? '<id>' : a)), resumeIdSha: rid ? sha(rid) : null, cwd: process.cwd().replace(/^.*\/(?=[^/]+$)/, '<cwd>/'), env: Object.fromEntries(['GROK_TELEMETRY_ENABLED', 'GROK_TELEMETRY_TRACE_UPLOAD', 'GROK_TELEMETRY_MIXPANEL_ENABLED', 'GROK_EXTERNAL_OTEL', 'GROK_CLAUDE_MCPS_ENABLED', 'GROK_CLAUDE_SKILLS_ENABLED', 'GROK_CLAUDE_HOOKS_ENABLED'].map((k) => [k, process.env[k] ?? null])) });
+  process.on('SIGTERM', () => { log({ event: 'terminal_exit', how: 'SIGTERM' }); process.exit(143); });
+  process.on('SIGHUP', () => { log({ event: 'terminal_exit', how: 'SIGHUP' }); process.exit(129); });
+  process.stdout.write(`FAKE-GROK-TUI resumed=${rid ? 'yes' : 'no'} args=[${argv.map((a) => (a === rid ? '<id>' : a)).join(' ')}]\n> `);
+  createInterface({ input: process.stdin }).on('line', (l) => {
+    log({ event: 'terminal_typed', text: l });
+    if (l.trim() === 'bye') { log({ event: 'terminal_exit', how: 'bye' }); process.exit(0); }
+    // A streamed answer, then quiet: what OutputIdle reads as one working → done turn.
+    // ~900 bytes inside the start window: OutputIdle reads 400 bytes after Enter as a turn starting, and 4 s of silence as it ending.
+    let n = 0; const t = setInterval(() => { process.stdout.write(`FAKE-GROK-TUI answer part ${++n} ${'.'.repeat(50)}\n`); if (n >= 16) { clearInterval(t); process.stdout.write('> '); } }, 60);
+  });
+  await new Promise(() => undefined); // stays up until typed "bye" or a signal; the ACP part below never runs in terminal mode
+}
 if (argv.join(' ') !== 'agent --no-leader stdio') { process.stderr.write(`fake grok: unexpected args ${argv.join(' ')}\n`); process.exit(2); }
 log({ event: 'spawn', argv, env: Object.fromEntries(['GROK_TELEMETRY_ENABLED', 'GROK_TELEMETRY_TRACE_UPLOAD', 'GROK_TELEMETRY_MIXPANEL_ENABLED', 'GROK_EXTERNAL_OTEL', 'GROK_DISABLE_AUTOUPDATER', 'GROK_CLAUDE_MCPS_ENABLED', 'GROK_CURSOR_MCPS_ENABLED', 'GROK_CLAUDE_SKILLS_ENABLED', 'GROK_CLAUDE_HOOKS_ENABLED', 'XAI_API_KEY'].map((k) => [k, process.env[k] === undefined ? null : k === 'XAI_API_KEY' ? '(set)' : process.env[k]])) });
 
