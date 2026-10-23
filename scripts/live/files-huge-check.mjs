@@ -1,5 +1,5 @@
 // Huge-project check (IDX-512). Host only (no Electron window, nothing on screen): a REAL host process started under
-// `ulimit -n 256` (what a GUI app inherits from launchd) on a synthetic 55k-folder fixture in the OS temp dir, driven over its
+// `ulimit -n 256` (or --ulimit=N) (what a GUI app inherits from launchd) on a synthetic 55k-folder fixture in the OS temp dir, driven over its
 // WebSocket like the Files panel does. NEVER touches a real project. Run:
 //   pnpm build && scripts/live/live-lock.sh hugefiles pnpm live:hugefiles [--baseline /abs/path/to/old/apps/host/dist/main.js] [--folders=55000]
 // Proves: the first tree arrives fast, the host answers pings the whole time, the watcher holds a handful of handles (not
@@ -17,6 +17,7 @@ const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.spli
 const baselineIdx = process.argv.indexOf('--baseline');
 const baseline = baselineIdx > 0 ? process.argv[baselineIdx + 1] : null;
 const folders = Number(arg('folders') ?? 55_000);
+const ulimit = Number(arg('ulimit') ?? 256); // a smaller limit shows how the host behaves with fewer handles to spare
 const hostMain = baseline ?? join(ROOT, 'apps/host/dist/main.js');
 if (!existsSync(hostMain)) { console.error(`build the host first (pnpm build): ${hostMain} is missing`); process.exit(2); }
 
@@ -43,7 +44,7 @@ try {
   fixture = createFixture({ dirs: folders });
   log(`fixture ${fixture.root}: ${fixture.folders} folders in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 
-  child = spawn('/bin/sh', ['-c', 'ulimit -n 256; exec "$0" "$@"', process.execPath, hostMain], {
+  child = spawn('/bin/sh', ['-c', `ulimit -n ${ulimit}; exec "$0" "$@"`, process.execPath, hostMain], {
     env: { HOME: join(run, 'home'), PATH: '/usr/bin:/bin:/usr/sbin:/sbin', IDX_DATA_DIR: dataDir, IDX_FAKE_DRIVER: '1', IDX_INSECURE_SECRETS: '1', IDX_BUILD_FLAVOR: 'dev' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -91,12 +92,29 @@ try {
   log(`opened ${open.length} folders; flat folder listed ${flat.entries.length} entries (truncated=${flat.truncated}, limit=${flat.limit ?? '-'})`);
   const fdsOpen = fds();
 
-  // A change inside an open folder must be reported (new host).
+  // A change inside an open folder must be reported (new host). macOS can deliver events late for a folder tree created seconds ago
+  // (fseventsd is still chewing through the fixture's 75k creations), so poll up to 45 s and report the delay.
+  let changeMs = null;
   if (!baseline) {
-    for (let i = 0; i < 20 && !events.some((e) => e.method === 'files.changed' && e.params.changes.some((c) => c.path.startsWith('top000/mid000/'))); i++) {
-      writeFileSync(join(root, 'top000', 'mid000', `new${i}.txt`), 'x'); await sleep(300);
+    const tChange = Date.now();
+    for (let i = 0; i < 45 && changeMs === null; i++) {
+      writeFileSync(join(root, 'top000', 'mid000', `new${i}.txt`), 'x'); await sleep(1000);
+      if (events.some((e) => e.method === 'files.changed' && e.params.changes.some((c) => c.path.startsWith('top000/mid000/')))) changeMs = Date.now() - tChange;
     }
+    log(changeMs === null ? 'no change event within 45 s' : `change event after ${changeMs} ms`);
   }
+  // Open far more folders than the budget (a user pressing Expand all on a huge tree): the host must not exceed its handles, must say
+  // 'fallback' once, and must keep listing.
+  const many = [];
+  for (let t = 0; many.length < 250; t++) for (let m = 0; m < 100 && many.length < 250; m++) many.push(`top${String(t).padStart(3, '0')}/mid${String(m).padStart(3, '0')}`);
+  let manyState = null;
+  const evBefore = events.length;
+  if (!baseline) manyState = await call('files.watchDirs', { root, owner: 'check', dirs: many });
+  await sleep(500);
+  const fallbackEvents = events.slice(evBefore).filter((e) => e.method === 'files.changed' && e.params.fallback);
+  const fdsMany = fds();
+  const afterMany = await call('files.tree', { root, dir: 'top005' }, 60_000).catch((e) => ({ entries: [], error: e.message }));
+  if (!baseline) log(`250 folders open: ${JSON.stringify(manyState)}; handles ${fdsMany}; fallback events ${fallbackEvents.length}; listing still works: ${afterMany.entries.length > 0}`);
   if (process.env.IDX_HUGE_DEBUG) log('host log tail: ' + (existsSync(join(dataDir, 'logs/host.jsonl')) ? readFileSync(join(dataDir, 'logs/host.jsonl'), 'utf8').split('\n').filter((l) => /error|warn/.test(l) && !/gemini|budget/.test(l)).slice(-5).join('\n') : 'no log'));
   log(`events seen: ${events.map((e) => e.method + ':' + JSON.stringify(e.params).slice(0, 120)).join(' ; ') || 'none'}`);
   await sleep(3000); // let any watcher noise show up
@@ -105,7 +123,7 @@ try {
   const emfile = lines.filter((l) => /EMFILE|file handles/.test(l)).length;
   const alive = child.exitCode === null && child.signalCode === null;
 
-  const result = { mode: baseline ? 'baseline' : 'fixed', folders: fixture.folders, ulimit: 256, firstTreeMs: treeMs, treeError: tree.error ?? null, watchCallMs: w.ms, watchTimedOut: w.timedOut ?? false, maxPingGapMs: maxGap, fdsAfterOpen, fdsWithFoldersOpen: fdsOpen, listErrors: listErrors.length, watcherLogLines: lines.length, emfileLines: emfile, hostAlive: alive, watchState: state };
+  const result = { mode: baseline ? 'baseline' : 'fixed', folders: fixture.folders, ulimit, firstTreeMs: treeMs, treeError: tree.error ?? null, watchCallMs: w.ms, watchTimedOut: w.timedOut ?? false, maxPingGapMs: maxGap, fdsAfterOpen, fdsWithFoldersOpen: fdsOpen, listErrors: listErrors.length, watcherLogLines: lines.length, emfileLines: emfile, hostAlive: alive, manyState, fdsMany, changeEventMs: changeMs, watchState: state };
   console.log(`RESULT ${JSON.stringify(result)}`);
   if (!baseline) {
     check(alive, 'host still running');
@@ -116,7 +134,11 @@ try {
     check(state?.fallback === null && state.watched === 4, `watchDirs: ${JSON.stringify(state)} (root + 3 open folders)`);
     check(lists.every((l) => l.entries.length > 0) && listErrors.length === 0, 'opened folders list');
     check(flat.entries.length > 0 && (flat.truncated ? flat.entries.length <= 5000 : true), 'the 20,000-file folder lists within its cap');
-    check(events.some((e) => e.method === 'files.changed' && e.params.changes.some((c) => c.path.startsWith('top000/mid000/'))), 'a change inside an open folder is reported');
+    check(fdsMany < ulimit, `250 folders asked: host holds ${fdsMany} handles, under the limit of ${ulimit}`);
+    check(['budget', 'emfile'].includes(manyState?.fallback), `250 folders asked: fallback "${manyState?.fallback}" (budget ${manyState?.budget}, watching ${manyState?.watched})`);
+    check(fallbackEvents.length === 1, `fallback announced exactly once (${fallbackEvents.length} event(s))`);
+    check(afterMany.entries.length > 0, 'listing still works in fallback');
+    check(changeMs !== null, `a change inside an open folder is reported (after ${changeMs} ms)`);
   }
 } catch (e) {
   console.error('FAIL', e.message); failed++;

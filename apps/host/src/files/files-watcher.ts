@@ -11,7 +11,7 @@ interface Slot {
   ig: Ignore | null
   /** Folders each view (owner) has open; the union is what gets watched, shallowest first, up to the budget. */
   owners: Map<string, Set<string>>
-  /** One non-recursive fs.watch per folder ('' = the project root). One file handle each. */
+  /** One non-recursive fs.watch per folder ('' = the project root). */
   dirs: Map<string, FSWatcher>
   fallback: Fallback
   pending: Map<string, 'rename' | 'change'>
@@ -54,9 +54,10 @@ export interface FilesWatcherOptions {
 /**
  * IDX-512. Refcounted watcher per project root, debounced into files.changed events.
  *
- * It never watches the whole tree (a 100k-folder project needs 100k file handles; a GUI app starts with 256). It watches the
- * project root level plus the folders the Files panel has open (`setDirs`), one non-recursive fs.watch each, under a hard
- * budget (FILES.watchDirBudget). Over the budget, or on the first EMFILE, it switches that project to the fallback: no live
+ * It never watches the whole tree. The old chokidar watcher on the whole root held one kqueue handle per FILE (measured: 263 handles
+ * in a host limited to 256, 55k-folder fixture) and took over a minute to start; a GUI app inherits launchd's 256. It watches the
+ * project root level plus the folders the Files panel has open (`setDirs`), one non-recursive fs.watch each (a directory watch costs
+ * no handle on macOS, measured 200 watchers = 0 extra; it costs OS-side work, hence the budget), under a hard budget (FILES.watchDirBudget). Over the budget, or on the first EMFILE, it switches that project to the fallback: no live
  * watching beyond what is already open, and the panel refreshes a folder when it is opened and when the window gets focus.
  * Callers must always load a folder with files.tree after watching; the watcher alone is never the initial state.
  */

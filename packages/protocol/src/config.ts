@@ -1954,8 +1954,9 @@ export const FILES = {
   watchDebounceMs: 100,
   /**
    * IDX-512: never watch the whole tree. The host watches the project root level plus the folders the Files panel has open, one
-   * file handle each, at most this many watchers per project (the root level counts as one) (a GUI app inherits launchd's soft limit of 256 handles, shared
-   * with terminals, CLIs and sockets). Past it, or on the first EMFILE, the project falls back to refresh-on-open.
+   * non-recursive watcher each, at most this many per project (the root level counts as one). Past it, or on the first EMFILE
+   * (a GUI app inherits launchd's soft limit of 256 handles, shared with terminals and CLIs), the project falls back to
+   * refresh-on-open and on window focus.
    */
   watchDirBudget: 200,
   /** One watcher warning per project per this long; the next one says how many were held back (was 687 lines in a day). */
