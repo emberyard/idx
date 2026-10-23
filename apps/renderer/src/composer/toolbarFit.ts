@@ -59,6 +59,31 @@ export function shrinkWeights(pickers: readonly PickerBox[], group: number, gap:
   return pickers.map((p) => (rank(p) <= active ? STEEP[rank(p)] ?? 1 : 0));
 }
 
+/**
+ * IDX-484: the label minimum every chip may keep so that the chips' minimums (chrome plus min(label, `min`)) and the gaps still
+ * fit `available`. It is `min` while that fits; in a pane too narrow for that (a splitter dragged to its end) the labels give way
+ * together, down to icon-only, so the picker group never pokes out of its container. A chip is never hidden: its title still names it.
+ */
+export function fittedLabelMin(pickers: readonly Pick<PickerBox, 'chip' | 'label' | 'natural'>[], available: number, gap: number, min: number): number {
+  if (available <= 0) return min;
+  const gaps = gap * Math.max(0, pickers.length - 1);
+  const total = (m: number) => pickers.reduce((sum, p) => sum + (p.chip - p.label) + Math.min(p.natural, m), 0) + gaps;
+  let m = min;
+  while (m > 0 && total(m) > available) m--;
+  return m;
+}
+
+/**
+ * IDX-484: the width the picker group really gets. Never read it off the live group: while the pins are cleared for measuring, the
+ * group's own min-content (every label at full length) is its minimum, so it wraps below the actions and reports a whole row
+ * (IDX-484: the Mode chip then kept shrink 0 in a narrow pane and poked 15 px out). The group shares its row with the other
+ * toolbar items only when its pinned minimums fit beside them; otherwise it has the row alone.
+ */
+export function groupRoom(content: number, minSum: number, aside: readonly number[], gap: number): number {
+  const beside = aside.reduce((sum, w) => sum + w + gap, 0);
+  return minSum + beside <= content ? content - beside : content;
+}
+
 const px = (v: string): number => Number.parseFloat(v) || 0;
 const width = (el: Element | null): number => el?.getBoundingClientRect().width ?? 0;
 
@@ -77,30 +102,30 @@ export function measureToolbar(el: HTMLElement): ToolbarBox {
   // went icon-only) would otherwise report that min as chrome and keep it forever.
   el.querySelectorAll<HTMLElement>('[data-picker]').forEach((c) => c.style.removeProperty('--picker-min'));
   el.querySelector<HTMLElement>('[data-pickers]')?.style.removeProperty('--pickers-min');
-  const pickers = Array.from(el.querySelectorAll<HTMLElement>('[data-picker]')).map((chip): PickerBox => {
+  const gap = px(cs.columnGap);
+  const raw = Array.from(el.querySelectorAll<HTMLElement>('[data-picker]')).map((chip) => {
     const label = chip.querySelector<HTMLElement>('[data-picker-label]');
-    const box: PickerBox = {
-      role: chip.dataset.picker as PickerRole,
-      chip: width(chip),
-      label: width(label),
-      natural: label?.scrollWidth ?? 0,
-      min,
-    };
-    if (box.chip > 0) chip.style.setProperty('--picker-min', `${Math.ceil(box.chip - box.label + Math.min(box.natural, min))}px`);
-    return box;
+    return { chip, role: chip.dataset.picker as PickerRole, chipW: width(chip), label: width(label), natural: label?.scrollWidth ?? 0 };
+  });
+  const content = el.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight);
+  const fitted = fittedLabelMin(raw.map((r) => ({ chip: r.chipW, label: r.label, natural: r.natural })), content, gap, min);
+  const pickers = raw.map((r): PickerBox => {
+    if (r.chipW > 0) r.chip.style.setProperty('--picker-min', `${Math.ceil(r.chipW - r.label + Math.min(r.natural, fitted))}px`);
+    return { role: r.role, chip: r.chipW, label: r.label, natural: r.natural, min: fitted };
   });
   // The picker group never squeezes below its chips' minimums: past that the actions wrap to a second line.
-  const gap = px(cs.columnGap);
   const group = el.querySelector<HTMLElement>('[data-pickers]');
+  const aside = Array.from(el.children).filter((c) => c !== group && getComputedStyle(c).position !== 'absolute').map(width);
   if (group) {
     const chips = Array.from(el.querySelectorAll<HTMLElement>('[data-picker]'));
-    const weights = shrinkWeights(pickers, group.getBoundingClientRect().width, gap);
+    const minSum = chips.reduce((sum, c) => sum + px(c.style.getPropertyValue('--picker-min')), 0) + gap * Math.max(0, chips.length - 1);
+    const weights = shrinkWeights(pickers, groupRoom(content, minSum, aside, gap), gap);
     chips.forEach((c, i) => c.style.setProperty('flex-shrink', String(weights[i] ?? 0), 'important'));
   }
   const mins = Array.from(el.querySelectorAll<HTMLElement>('[data-picker]')).map((c) => px(c.style.getPropertyValue('--picker-min')));
   if (group && mins.every((m) => m > 0)) group.style.setProperty('--pickers-min', `${Math.ceil(mins.reduce((a, b) => a + b, 0) + gap * Math.max(0, mins.length - 1))}px`);
   return {
-    content: el.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight),
+    content,
     gap,
     pickers,
     actions: width(el.querySelector('[data-actions]')),
