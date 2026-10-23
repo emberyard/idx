@@ -52,3 +52,17 @@ Grok has three real modes (Ask, Auto, Always-approve) plus Plan.
 ## Unknowns (first real run answers them)
 
 U1 `--no-leader` accepted before `stdio`. U2 `initialize._meta.startupHints.nonInteractive` honoured. U3 `_meta.usage` key casing. U4 whether env opt-outs beat remote settings. U5 `session/cancel` latency. U6 `x.ai/yolo_mode_changed` takes effect mid-turn. U7 session ids from `session/new` equal the `~/.grok/sessions` ids used by `--resume`.
+
+## What IDX does with it
+
+| Area | Behaviour |
+|---|---|
+| Account | One built-in "Grok (your setup)" (`grok-default`), no env, no folder, not metered. No sign-in button: the notice says run `grok` once in a terminal. |
+| Binary | Setting, `IDX_GROK_PATH`, login-shell PATH, `~/.grok/bin`, common dirs. Missing: the install command is shown as text with a Copy button; it is never run. |
+| Chat | Chat view only (no terminal handoff, rewind, fork or mid-turn input yet). A message sent while a turn runs is held and sent when it ends, like Gemini. Resume is lazy (first send), never at app start. |
+| Models | From the running CLI; the Auto row means "Grok's own pick" and goes back to the model Grok started on. Nothing is hardcoded. |
+| Files | Grok reads and writes files itself (no fs callbacks into IDX); the files-changed card comes from the diffs it reports, with no pre-write snapshot. |
+
+## Privacy decision (checked 23 Oct 2026, source only, no real run)
+
+Local switches exist for telemetry, trace upload and mixpanel (set to `0` for every process). No client flag for the July codebase upload exists in the source; the stop was a server flag. Default of `[features] telemetry` is **U**. Treat any Grok chat as possibly sending context to xAI, as the product does by design.

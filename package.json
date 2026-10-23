@@ -28,6 +28,7 @@
     "live:stopchat": "node --no-warnings scripts/live/stop-chat-check.mjs",
     "live:dock": "node scripts/live/dock-menu-test.mjs",
     "live:agy": "node --no-warnings scripts/live/agy-check.mjs",
+    "live:grok": "node --no-warnings scripts/live/grok-check.mjs",
     "live:shortcuts": "node scripts/live/shortcuts-guide-test.mjs",
     "live:trust": "node scripts/live/trust-test.mjs",
     "live:approvals": "node scripts/live/approvals-test.mjs",

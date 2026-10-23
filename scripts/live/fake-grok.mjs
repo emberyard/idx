@@ -6,8 +6,8 @@
 //
 // Prompts: `!permission <cmd>` asks for approval then answers with the outcome · `!edit` a diff tool call · `!slow` holds until
 // session/cancel · `!fail` a rate-limit error · anything else: thought, a read tool call, text, usage.
-// Env: FAKE_GROK_AUTH=none (only the browser method: "not signed in") · FAKE_GROK_LOG=<file> (JSON lines of what happened).
-import { appendFileSync } from 'node:fs';
+// Env: FAKE_GROK_AUTH=none or FAKE_GROK_AUTH_FILE=<file holding "none"> (only the browser method: "not signed in") · FAKE_GROK_LOG=<file> (JSON lines of what happened).
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
 
@@ -48,7 +48,9 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
   switch (m.method) {
     case 'initialize': {
       log({ event: 'initialize', meta: p._meta, caps: p.clientCapabilities });
-      const none = process.env.FAKE_GROK_AUTH === 'none';
+      // A live run flips sign-in while the app runs: FAKE_GROK_AUTH_FILE holds "none" while signed out.
+      const file = process.env.FAKE_GROK_AUTH_FILE;
+      const none = process.env.FAKE_GROK_AUTH === 'none' || (!!file && existsSync(file) && readFileSync(file, 'utf8').trim() === 'none');
       send({ id: m.id, result: { protocolVersion: 1, authMethods: none ? [{ id: 'grok.com', name: 'Sign in with grok.com' }] : [{ id: 'cached_token', name: 'Saved login' }],
         agentInfo: { name: 'grok', title: 'Grok', version: '0.2.99' }, agentCapabilities: { loadSession: true, promptCapabilities: { image: true } }, _meta: none ? {} : { defaultAuthMethodId: 'cached_token' } } });
       break;
