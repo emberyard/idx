@@ -264,6 +264,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
     ...(options.claudeSessions ? { claudeSessions: options.claudeSessions } : {}),
     metrics,
+    accountModels: async (profileId) => (await accounts.models(profileId)).models.map((m) => ({ id: m.value, name: m.displayName })),
     accountSignals: {
       usage: (profileId, info) => { const u = accounts.recordUsage(profileId, info); if (u) deps.broadcast('account.usage', u); },
       answered: (profileId, at) => { const u = accounts.recordAnswered(profileId, at); if (u) deps.broadcast('account.usage', u); },

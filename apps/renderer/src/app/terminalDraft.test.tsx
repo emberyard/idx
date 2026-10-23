@@ -29,7 +29,7 @@ describe('ticket 423: a new Claude terminal chat is a draft until Start', () => 
     const actions = createActions(client, store);
     await actions.newSession(); // ⌘T / palette "New chat in this project"
     await actions.newChatInProject('p1'); // sidebar plus
-    await actions.newClaudeTerminal(); // ⌥⌘T / palette "New Claude chat in a terminal"
+    await actions.newTerminalChat(); // ⌥⌘T / palette "New chat in terminal"
     expect(created(client)).toBe(0);
     expect(store.getState().draft.surface).toBe('terminal');
     expect(store.getState().activeSessionByProject.p1).toBeNull();

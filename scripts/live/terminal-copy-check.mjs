@@ -168,7 +168,7 @@ try {
 
   // 5. Copy session as Markdown, from the CLI's own transcript (fake claude in the chat column as a terminal)
   await W.eval(`window.__idxTest.setState({ rightPanel: { open: false, tab: 'files' } })`);
-  await act(W, `a.newClaudeTerminal().then(() => a.startClaudeTerminal())`); // IDX-423: the first call opens the Start card; the second is Start
+  await act(W, `a.newTerminalChat().then(() => a.startClaudeTerminal())`); // IDX-423: the first call opens the Start card; the second is Start
   const chatTerm = await until('chat terminal', () => W.eval(`document.querySelector('[data-testid=chat-terminal]')?.getAttribute('data-terminal-id') ?? null`), 30000);
   await screenHas(chatTerm, '>');
   const say = async (t, reply) => { await host.call('terminal.write', { terminalId: chatTerm, data: `${t}\r` }); await screenHas(chatTerm, reply); };

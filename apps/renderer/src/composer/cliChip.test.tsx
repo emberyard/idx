@@ -1,4 +1,4 @@
-import { ACCOUNT_CAPABILITIES, AGENT_CHOICE_LABEL, BILLED_MODEL_CONFIRM, CLI_CHIP, CURSOR_CLI, TERMINAL_START_CLIS } from '#config';
+import { GEMINI_TERMINAL_START, ACCOUNT_CAPABILITIES, AGENT_CHOICE_LABEL, BILLED_MODEL_CONFIRM, CLI_CHIP, CURSOR_CLI, TERMINAL_START_CLIS } from '#config';
 import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AntigravityStart } from '../antigravity/AntigravityChat';
@@ -106,21 +106,25 @@ describe('ticket 472: the CLI is fixed once the chat has started', () => {
   });
 });
 
-describe('ticket 472: the Start card only offers CLIs that can start a terminal chat', () => {
-  it('Claude and Antigravity are pickable; the rest say "Chat view only" and cannot be picked', async () => {
+describe('ticket 472 / ticket 476: the Start card only offers CLIs that can start a terminal chat', () => {
+  it('Claude, Antigravity, Grok and Cursor are pickable; Gemini says why it is chat view only and cannot be picked', async () => {
     const { user, store } = renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });
-    expect(TERMINAL_START_CLIS).toEqual({ claude: true, antigravity: true, gemini: false, grok: false, cursor: false });
+    expect(TERMINAL_START_CLIS).toEqual({ claude: true, antigravity: true, gemini: false, grok: true, cursor: true });
     await user.click(screen.getByRole('button', { name: /^CLI: / }));
     const menu = screen.getByRole('menu', { name: CLI_CHIP.menuLabel });
-    for (const name of ['Gemini', 'Grok', 'Cursor']) {
-      const row = within(menu).getByRole('menuitemcheckbox', { name: new RegExp(`^${name}`) });
-      expect(row).toHaveAttribute('aria-disabled', 'true');
-      expect(row).toHaveTextContent(CLI_CHIP.chatViewOnlyTag);
-      expect(row).toHaveTextContent(CLI_CHIP.chatViewOnly(name));
-    }
-    expect(within(menu).getByRole('menuitemcheckbox', { name: /^Antigravity/ })).not.toHaveAttribute('aria-disabled');
+    const row = within(menu).getByRole('menuitemcheckbox', { name: /^Gemini/ });
+    expect(row).toHaveAttribute('aria-disabled', 'true');
+    expect(row).toHaveTextContent(CLI_CHIP.chatViewOnlyTag);
+    expect(row).toHaveTextContent(GEMINI_TERMINAL_START.reason);
+    for (const name of ['Antigravity', 'Grok', 'Cursor']) expect(within(menu).getByRole('menuitemcheckbox', { name: new RegExp(`^${name}`) })).not.toHaveAttribute('aria-disabled');
     await user.click(within(menu).getByRole('menuitemcheckbox', { name: /^Grok/ }));
-    expect(store.getState().draft.profileId).toBe('personal'); // nothing happened: the card did not turn into a chat
+    expect(store.getState().draft.profileId).toBe('grok');
+    expect(store.getState().draft.surface).toBe('terminal'); // still the terminal Start card
+    expect(screen.getByTestId('terminal-draft')).toHaveTextContent('Runs the Grok CLI in a terminal');
+  });
+  it('the card says in one line that Gemini is chat view only', () => {
+    renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });
+    expect(screen.getByTestId('terminal-draft-gemini')).toHaveTextContent(GEMINI_TERMINAL_START.card);
   });
 });
 

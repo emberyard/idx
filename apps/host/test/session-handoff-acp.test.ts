@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CHAT_SYNC, CHAT_TERMINAL, GROK_CLI } from '@idx/protocol/config';
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import { AttentionService } from '../src/attention/attention-service.js';
@@ -38,10 +38,12 @@ function setup(settings: Record<string, unknown> = {}): { made: FakeDriver[]; cl
 }
 
 describe.each([['grok', 'grok'], ['cursor', 'cursor']] as const)('IDX-468: %s chat → terminal and back', (kind, profileId) => {
-  it('needs its first reply (a provider session id) before it can be handed off', async () => {
+  it('a chat nobody has said anything in is a terminal-first chat (ticket 476): it opens fresh, not as a resume', async () => {
     const { projectId } = setup();
     env.deps.db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at) VALUES ('c1', ?, ?, ?, 'C', 'idle', 1, 1, 1)`).run(projectId, profileId, kind);
-    await expect(sessions.pauseForHandoff('c1')).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
+    // Cursor needs an included model to start on, and has none listed here: it says so instead of starting a billed one.
+    if (kind === 'cursor') await expect(sessions.pauseForHandoff('c1')).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
+    else expect(await sessions.pauseForHandoff('c1')).toMatchObject({ kind: 'grok', fresh: true });
   });
 
   it('stops the chat process first (one writer), then returns the CLI target with its own binary and the chat id', async () => {
@@ -124,5 +126,65 @@ describe('IDX-468: Grok terminal env', () => {
     const s = await sessions.create({ projectId, kind: 'cursor', profileId: 'cursor' });
     await sessions.send(s.id, { text: 'hi' });
     expect((await sessions.pauseForHandoff(s.id)).env).toBeUndefined();
+  });
+});
+
+describe('ticket 476: a fresh Grok / Cursor terminal chat', () => {
+  const fs = require('node:fs') as typeof import('node:fs');
+  const path = require('node:path') as typeof import('node:path');
+  const os = require('node:os') as typeof import('node:os');
+  const { createHash } = require('node:crypto') as typeof import('node:crypto');
+  let home: string;
+  const saved = { grok: process.env.GROK_HOME, cursor: process.env.CURSOR_CONFIG_DIR };
+  afterEach(() => { process.env.GROK_HOME = saved.grok; process.env.CURSOR_CONFIG_DIR = saved.cursor; if (saved.grok === undefined) delete process.env.GROK_HOME; if (saved.cursor === undefined) delete process.env.CURSOR_CONFIG_DIR; });
+  const mkHome = () => { home = fs.mkdtempSync(path.join(os.tmpdir(), 'idx-476-')); process.env.GROK_HOME = path.join(home, 'grok'); process.env.CURSOR_CONFIG_DIR = path.join(home, 'cursor'); };
+  const GUID = '0a1b2c3d-0000-4000-8000-00000000000a';
+
+  it('Grok: IDX picks the id, the target is fresh, and once Grok has stored it the next open resumes it', async () => {
+    mkHome();
+    const { projectId } = setup();
+    const s = await sessions.create({ projectId, kind: 'grok', profileId: 'grok', permissionMode: 'plan', deferStart: true });
+    expect(s.providerSessionId).toBeUndefined();
+    const t = await sessions.pauseForHandoff(s.id, 'term-1');
+    expect(t).toMatchObject({ kind: 'grok', fresh: true, cliPath: PATHS.grok, permissionMode: 'plan', env: expect.objectContaining({ GROK_TELEMETRY_ENABLED: '0', GROK_CLAUDE_MCPS_ENABLED: '0' }) });
+    expect(t.providerSessionId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(sessions.get(s.id).providerSessionId).toBe(t.providerSessionId);
+    // The CLI stored it: reopening (after a restart) resumes that conversation.
+    fs.mkdirSync(path.join(home, 'grok', 'sessions', '-enc-cwd-', t.providerSessionId), { recursive: true });
+    await sessions.returnToChat(s.id);
+    const again = await sessions.pauseForHandoff(s.id, 'term-2');
+    expect(again).toMatchObject({ providerSessionId: t.providerSessionId });
+    expect(again.fresh).toBeUndefined();
+  });
+
+  it('Grok: a terminal that never stored its conversation leaves no id the chat could not load', async () => {
+    mkHome();
+    const { projectId } = setup();
+    const s = await sessions.create({ projectId, kind: 'grok', profileId: 'grok', deferStart: true });
+    await sessions.pauseForHandoff(s.id, 'term-1');
+    await sessions.returnToChat(s.id);
+    expect(sessions.get(s.id).providerSessionId).toBeUndefined();
+  });
+
+  it('Cursor: starts on an included model of the account, then learns the new chat id from the folder NAMES', async () => {
+    mkHome();
+    const { projectId } = setup();
+    (sessions as unknown as { deps: Record<string, unknown> }).deps.accountModels = async () => [{ id: 'gpt-x-high', name: 'GPT X' }, { id: 'composer-2.5', name: 'Composer 2.5' }];
+    const s = await sessions.create({ projectId, kind: 'cursor', profileId: 'cursor', deferStart: true });
+    const t = await sessions.pauseForHandoff(s.id, 'term-1');
+    expect(t).toMatchObject({ kind: 'cursor', fresh: true, providerSessionId: '', cursorModel: 'composer-2.5' });
+    const dir = path.join(home, 'cursor', 'chats', createHash('md5').update(env.root).digest('hex'), GUID);
+    fs.mkdirSync(dir, { recursive: true });
+    await vi.waitFor(() => expect(sessions.get(s.id).providerSessionId).toBe(GUID), { timeout: 5000 });
+  });
+
+  it('Cursor: never starts a billed model on its own (a billed-only account is refused; the chat\'s own pick is kept)', async () => {
+    mkHome();
+    const { projectId } = setup();
+    (sessions as unknown as { deps: Record<string, unknown> }).deps.accountModels = async () => [{ id: 'gpt-x-high', name: 'GPT X' }, { id: 'default', name: 'Auto' }];
+    const a = await sessions.create({ projectId, kind: 'cursor', profileId: 'cursor', deferStart: true });
+    await expect(sessions.pauseForHandoff(a.id, 'term-1')).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
+    const b = await sessions.create({ projectId, kind: 'cursor', profileId: 'cursor', deferStart: true, model: 'composer-9' });
+    expect((await sessions.pauseForHandoff(b.id, 'term-2')).cursorModel).toBe('composer-9');
   });
 });

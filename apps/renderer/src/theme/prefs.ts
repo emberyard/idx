@@ -57,6 +57,8 @@ export interface Prefs {
   /** ticket 471 (D4): a project's own pick (absent = follow Settings). */
   newChatCliByProject: Record<string, AgentChoice>;
   lastProfileId: string | null;
+  /** ticket 476: the account last started as a terminal chat (⌥⌘T), so the Start card opens on that CLI. */
+  lastTerminalProfileId: string | null;
   /** "Open in…" editor (Settings ▸ General). null = OPEN_IN.defaultEditor (Cursor) if installed, else the first in OPEN_IN order. */
   editor: EditorChoice | null;
   /** Gemini profiles whose user picked the Antigravity login over an API key (Settings ▸ Profiles). */
@@ -108,7 +110,7 @@ export interface Prefs {
 }
 export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
-  lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, lastProfileId: null, editor: null, geminiSignIn: {},
+  lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, lastProfileId: null, lastTerminalProfileId: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
   displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true,
 };
@@ -174,6 +176,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     newChatCli: isStartCli(r.newChatCli) ? r.newChatCli : NEW_CHAT_CLI.default,
     newChatCliByProject: isRecord(r.newChatCliByProject) ? Object.fromEntries(Object.entries(r.newChatCliByProject).filter((e): e is [string, AgentChoice] => isStartCli(e[1]) && e[1] !== 'last')) : {},
     lastProfileId: typeof r.lastProfileId === 'string' && r.lastProfileId.length > 0 ? r.lastProfileId : null,
+    lastTerminalProfileId: typeof r.lastTerminalProfileId === 'string' && r.lastTerminalProfileId.length > 0 ? r.lastTerminalProfileId : null,
     editor: isEditor(r.editor) ? r.editor : null,
     geminiSignIn: isRecord(r.geminiSignIn)
       ? Object.fromEntries(Object.entries(r.geminiSignIn).filter((e): e is [string, GeminiSignIn] => e[1] === 'api-key' || e[1] === 'agy' || e[1] === 'agy-business'))

@@ -1,7 +1,7 @@
 import { TERMINAL_ACTIVITY } from '@idx/protocol/config'
 import { isTyping } from './claude-hooks.js'
 
-export type ActivityKind = 'working' | 'done' | 'seen'
+export type ActivityKind = 'working' | 'done' | 'seen' | 'needs'
 
 type Phase = 'quiet' | 'submitted' | 'working' | 'done'
 
@@ -19,6 +19,8 @@ export class OutputIdle {
   readonly #bytes = new Map<string, { n: number; since: number }>()
   readonly #timers = new Map<string, ReturnType<typeof setTimeout>>()
   readonly #now: () => number
+  /** ticket 476: the end of each tab's output, to tell an approval prompt from a finished answer when it goes quiet. */
+  readonly #tail = new Map<string, string>()
 
   constructor(emit: (terminalId: string, kind: ActivityKind) => void, idleMs: number = TERMINAL_ACTIVITY.idleMs, now: () => number = Date.now) {
     this.#emit = emit
@@ -29,13 +31,15 @@ export class OutputIdle {
   /** What the terminal wrote to the PTY (its own replies are not typing). Enter submits a turn. */
   input(id: string, data: string): void {
     if (!isTyping(data)) return
+    this.#tail.delete(id) // an answered screen is not a pending one
     const p = this.#phase.get(id) ?? 'quiet'
     if (p === 'done') { this.#phase.set(id, 'quiet'); this.#emit(id, 'seen') }
-    if (/[\r\n]/.test(data)) { this.#phase.set(id, 'submitted'); this.#bytes.set(id, { n: 0, since: this.#now() }); this.#cancel(id) }
+    if (/[\r\n]/.test(data)) { this.#phase.set(id, 'submitted'); this.#bytes.set(id, { n: 0, since: this.#now() }); this.#tail.delete(id); this.#cancel(id) }
   }
 
   /** `len` characters of output arrived. */
-  output(id: string, len: number): void {
+  output(id: string, len: number, text?: string): void {
+    if (text !== undefined) this.#tail.set(id, `${this.#tail.get(id) ?? ''}${text}`.slice(-TERMINAL_ACTIVITY.approvalTailChars * 4))
     const p = this.#phase.get(id)
     if (p === 'submitted') {
       const b = this.#bytes.get(id) ?? { n: 0, since: this.#now() }
@@ -45,7 +49,20 @@ export class OutputIdle {
       if (b.n < TERMINAL_ACTIVITY.startBytes) return
       this.#phase.set(id, 'working')
       this.#emit(id, 'working')
-    } else if (p !== 'working') return
+    } else if (p !== 'working') {
+      // ticket 476: a startup screen (the CLI's "trust this folder?") arrives before any turn: if the tab goes quiet on an approval-looking screen it needs you.
+      if (text !== undefined && this.#looksLikeApproval(id)) {
+        this.#phase.set(id, 'quiet')
+        this.#cancel(id)
+        this.#timers.set(id, setTimeout(() => {
+          this.#timers.delete(id)
+          if (!this.#looksLikeApproval(id)) return
+          this.#phase.set(id, 'done')
+          this.#emit(id, 'needs')
+        }, this.#idleMs))
+      }
+      return
+    }
     this.#arm(id)
   }
 
@@ -53,6 +70,7 @@ export class OutputIdle {
     this.#cancel(id)
     this.#phase.delete(id)
     this.#bytes.delete(id)
+    this.#tail.delete(id)
   }
 
   #arm(id: string): void {
@@ -60,8 +78,14 @@ export class OutputIdle {
     this.#timers.set(id, setTimeout(() => {
       this.#timers.delete(id)
       this.#phase.set(id, 'done')
-      this.#emit(id, 'done')
+      this.#emit(id, this.#looksLikeApproval(id) ? 'needs' : 'done')
     }, this.#idleMs))
+  }
+
+  #looksLikeApproval(id: string): boolean {
+    // eslint-disable-next-line no-control-regex
+    const plain = (this.#tail.get(id) ?? '').replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07/g, '').slice(-TERMINAL_ACTIVITY.approvalTailChars)
+    return TERMINAL_ACTIVITY.approvalPatterns.some((p) => new RegExp(p, 'i').test(plain))
   }
 
   #cancel(id: string): void {

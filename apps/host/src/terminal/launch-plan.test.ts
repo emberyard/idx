@@ -120,6 +120,35 @@ describe('planLaunch', () => {
       expect((await go({ kind: 'cursor' })).launchLine).toBe(`exec command 'cursor-agent' '--resume' '${ID}'`)
     })
   })
+  describe('ticket 476: a FRESH grok / cursor terminal chat', () => {
+    const ID = '01a16831-a12e-75d2-b470-ee475a2804a6'
+    const fresh = async (t: Record<string, unknown>) => (await planLaunch({ ...base, launch: { type: 'claude-handoff', sessionId: 's1' } },
+      { pauseChatForHandoff: async () => ({ providerSessionId: ID, cwd: '/real', fresh: true, ...t }) as never })).launchLine
+    const LEAN = { GROK_TELEMETRY_ENABLED: '0', GROK_TELEMETRY_TRACE_UPLOAD: '0', GROK_TELEMETRY_MIXPANEL_ENABLED: '0', GROK_EXTERNAL_OTEL: '0', GROK_CLAUDE_MCPS_ENABLED: '0', GROK_CURSOR_MCPS_ENABLED: '0', GROK_CLAUDE_SKILLS_ENABLED: '0', GROK_CURSOR_SKILLS_ENABLED: '0', GROK_CLAUDE_HOOKS_ENABLED: '0', GROK_CURSOR_HOOKS_ENABLED: '0' }
+    it.each([
+      ['ask', ''], ['accept-edits', " '--permission-mode' 'acceptEdits'"], ['plan', " '--permission-mode' 'plan'"],
+      ['auto', " '--permission-mode' 'auto'"], ['dont-ask', ''], ['bypass', " '--permission-mode' 'bypassPermissions'"],
+    ] as const)('grok %s: --session-id <id>, the mode as --permission-mode, never --always-approve', async (mode, flags) => {
+      const line = await fresh({ kind: 'grok', permissionMode: mode, cliPath: '/g/grok' })
+      expect(line).toBe(`exec command '/g/grok' '--session-id' '${ID}'${flags}`)
+      expect(line).not.toMatch(/always-approve|yolo|--resume/)
+    })
+    it('grok runs with the lean + telemetry-off env (env(1) in front, nothing written to ~/.grok)', async () => {
+      const line = await fresh({ kind: 'grok', cliPath: '/g/grok', env: LEAN })
+      expect(line).toBe(`exec command '/usr/bin/env' ${Object.entries(LEAN).map(([k, v]) => `'${k}=${v}'`).join(' ')} '/g/grok' '--session-id' '${ID}'`)
+    })
+    it.each([
+      ['ask', ''], ['accept-edits', ''], ['plan', " '--mode' 'plan'"], ['auto', ''], ['dont-ask', ''], ['bypass', " '--force'"],
+    ] as const)('cursor %s: --model <included>, no id, --force only for Bypass', async (mode, flags) => {
+      const line = await fresh({ kind: 'cursor', providerSessionId: '', permissionMode: mode, cliPath: '/c/cursor-agent', cursorModel: 'composer-2.5' })
+      expect(line).toBe(`exec command '/c/cursor-agent' '--model' 'composer-2.5'${flags}`)
+      if (mode !== 'bypass') expect(line).not.toMatch(/--force|--yolo/)
+    })
+    it('cursor reopened (id learned) resumes on the same included model and the same flags', async () => {
+      const line = await fresh({ kind: 'cursor', fresh: undefined, permissionMode: 'plan', cursorModel: 'composer-2.5' })
+      expect(line).toBe(`exec command 'cursor-agent' '--resume' '${ID}' '--model' 'composer-2.5' '--mode' 'plan'`)
+    })
+  })
   it('command: exec line', async () => {
     const p = await planLaunch({ ...base, launch: { type: 'command', file: 'gemini', args: ['--resume', 'u'] } }, noHandoff)
     expect(p.launchLine).toBe("exec command 'gemini' '--resume' 'u'")

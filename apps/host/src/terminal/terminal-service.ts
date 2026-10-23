@@ -64,7 +64,7 @@ export interface TerminalServiceDeps {
   /** IDX-116: Claude Code hooks for the `claude` a tab runs (absent = no hooks, e.g. tests). */
   hooks?: TerminalHooks | undefined
   /** IDX-416: output / typing of a tab, for CLIs without hooks (state derived from the terminal's own activity). */
-  activity?: { input(terminalId: string, data: string): void; output(terminalId: string, length: number): void; forget(terminalId: string): void } | undefined
+  activity?: { input(terminalId: string, data: string): void; output(terminalId: string, length: number, text?: string): void; forget(terminalId: string): void } | undefined
 }
 
 /** IDX-116: the hook server as the terminal service sees it. */
@@ -346,7 +346,7 @@ export class TerminalService {
     if (missing && !prior) {
       this.#push(e, `\r\n\x1b[31mDirectory not found:\x1b[0m ${plan.cwd}\r\nOpened in your home folder instead.\r\n\r\n`)
     }
-    pty.onData((d) => { this.#push(e, d); this.#deps.activity?.output(e.id, d.length) })
+    pty.onData((d) => { this.#push(e, d); this.#deps.activity?.output(e.id, d.length, d) })
     pty.onExit((x) => this.#onExit(e, pty, x))
     if (plan.launchLine !== undefined) {
       const line = withAccountEnv(plan.launchLine, unset, Object.fromEntries(Object.entries(env).filter(([k]) => ACCOUNTS.nonSecretEnv.includes(k))))
