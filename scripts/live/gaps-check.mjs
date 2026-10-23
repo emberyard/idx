@@ -217,6 +217,8 @@ try {
   await until('chat menu 2', () => M.eval(`!!document.querySelector('[role=menuitemcheckbox], [role=menuitem]')`), 4000);
   await sleep(500);
   check('202: the chat menu has Fast mode and Output style', await M.eval(`[...document.querySelectorAll('[role=menuitemcheckbox]')].some((e) => /Fast mode/.test(e.innerText)) && [...document.querySelectorAll('[role=menuitem]')].some((e) => /Output style/.test(e.innerText))`));
+  const fastRow = await M.eval(`[...document.querySelectorAll('[role=menuitemcheckbox]')].find((e) => /Fast mode/.test(e.innerText))?.innerText ?? ''`);
+  check('497: the Fast mode row says how it is billed (extra usage, not plan limits)', /extra usage/.test(fastRow) && /not from (your )?plan limits/.test(fastRow), fastRow);
   await M.eval(`[...document.querySelectorAll('[role=menuitemcheckbox]')].find((e) => /Fast mode/.test(e.innerText)).click()`);
   check('202: Fast mode on is sent to the CLI', !!(await until('fast', () => clog().find((e) => e.event === 'apply_flag_settings' && e.settings?.fastMode === true), 8000).catch(() => null)));
   await send(c, 'hello with options');
