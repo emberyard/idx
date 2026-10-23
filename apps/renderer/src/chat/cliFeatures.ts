@@ -21,7 +21,8 @@ const isClaudeOnly = (c: FeatureControl): c is (typeof CLI_FEATURES.claudeOnly)[
 /** CLI-level support (the model- and chat-level limits of a Claude chat are added by the callers). */
 export function featureState(cli: ChatCli, control: FeatureControl): FeatureState {
   const name = CLI_FEATURES.names[cli];
-  if (control === 'effort') return cli === 'claude' ? { supported: true } : { supported: false, reason: CLI_FEATURES.effort[cli] ?? '' };
+  // ticket 499: Grok takes an effort level over ACP (session/set_config_option); the per-model levels are checked by the caller.
+  if (control === 'effort') return cli === 'claude' || cli === 'grok' ? { supported: true } : { supported: false, reason: CLI_FEATURES.effort[cli] ?? '' };
   if (control === 'context') return (CLI_FEATURES.contextFrom as readonly string[]).includes(cli) ? { supported: true } : { supported: false, reason: CLI_FEATURES.contextNotReportedHelp(name) };
   if (isClaudeOnly(control) && cli !== 'claude') return { supported: false, reason: CLI_FEATURES.claudeOnlyReason[control](name) };
   return { supported: true };

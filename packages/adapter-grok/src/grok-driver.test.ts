@@ -179,6 +179,86 @@ describe('GrokDriver over the fake CLI', () => {
     expect(t.log().filter((l) => l.event === 'set_model').map((l) => l.modelId)).toEqual(['fake-grok-b', 'fake-grok-a'])
   })
 
+  describe('ticket 499: reasoning effort and the fast model over session/set_config_option', () => {
+    it('lists the effort levels each model advertises, and marks the model Grok started on', async () => {
+      const t = make()
+      await t.d.start(t.opts())
+      const models = await t.d.supportedModels()
+      expect(models.map((m) => [m.value, m.supportsEffort, m.effortLevels, m.cliDefault])).toEqual([
+        ['fake-grok-a', true, ['xhigh', 'high', 'medium', 'low'], true],
+        ['fake-grok-b', true, ['high', 'medium', 'low'], undefined],
+      ])
+    })
+
+    it('a chat that chose an effort starts with it: one set_config_option, the documented value shape, and the turn runs and is stamped with it', async () => {
+      const t = make()
+      await t.d.start(t.opts({ chatOptions: { effort: 'low' } }))
+      expect(t.log().filter((l) => l.event === 'set_config_option')).toEqual([expect.objectContaining({ configId: 'reasoning_effort', value: 'low', shape: 'object' })])
+      const done = t.settle('done')
+      await t.d.send({ text: 'hi' })
+      await done
+      expect(t.log().find((l) => l.event === 'prompt')).toMatchObject({ effort: 'low' })
+      const usage = t.messages.flatMap((m) => m.parts).find((p) => p.type === 'usage')
+      expect(usage).toMatchObject({ effort: 'low', model: 'fake-grok-a' })
+    })
+
+    it("with nothing chosen the turn is stamped with Grok's own level (read from configOptions), and nothing is sent", async () => {
+      const t = make()
+      await t.d.start(t.opts())
+      expect(t.log().some((l) => l.event === 'set_config_option')).toBe(false)
+      const done = t.settle('done')
+      await t.d.send({ text: 'hi' })
+      await done
+      expect(t.messages.flatMap((m) => m.parts).find((p) => p.type === 'usage')).toMatchObject({ effort: 'high' })
+    })
+
+    it('changes the level in a running chat; null goes back to the level the model lists as its default', async () => {
+      const t = make()
+      await t.d.start(t.opts())
+      await t.d.setChatOptions({ effort: 'xhigh' })
+      await t.d.setChatOptions({ effort: null })
+      expect(t.log().filter((l) => l.event === 'effort').map((l) => l.value)).toEqual(['xhigh', 'high'])
+    })
+
+    it('a level the current model does not list is refused out loud and never sent', async () => {
+      const t = make()
+      await t.d.start(t.opts({ model: 'fake-grok-b' }))
+      await expect(t.d.setChatOptions({ effort: 'xhigh' })).rejects.toThrow(/kept/)
+      expect(t.log().some((l) => l.event === 'set_config_option' && l.configId === 'reasoning_effort')).toBe(false)
+    })
+
+    it('the fast model is switched through the typed model option, and the chat\'s effort goes back on if the new model lists it', async () => {
+      const t = make()
+      await t.d.start(t.opts({ chatOptions: { effort: 'medium' } }))
+      await t.d.setModel('fake-grok-b')
+      const calls = t.log().filter((l) => l.event === 'set_config_option').map((l) => [l.configId, l.value])
+      expect(calls).toEqual([['reasoning_effort', 'medium'], ['model', 'fake-grok-b']])
+      expect(t.log().some((l) => l.event === 'set_model' && l.via === 'method')).toBe(false)
+      const done = t.settle('done')
+      await t.d.send({ text: 'hi' })
+      await done
+      expect(t.log().find((l) => l.event === 'prompt')).toMatchObject({ model: 'fake-grok-b', effort: 'medium' })
+    })
+
+    it('a model that takes no effort: nothing is offered, nothing is sent, the turn carries no effort', async () => {
+      const t = make({ FAKE_GROK_NO_EFFORT: '1' })
+      await t.d.start(t.opts({ chatOptions: { effort: 'high' } }))
+      expect((await t.d.supportedModels()).every((m) => m.supportsEffort === false && m.effortLevels === undefined)).toBe(true)
+      expect(t.log().some((l) => l.event === 'set_config_option')).toBe(false)
+      const done = t.settle('done')
+      await t.d.send({ text: 'hi' })
+      await done
+      expect(t.messages.flatMap((m) => m.parts).find((p) => p.type === 'usage')).not.toHaveProperty('effort')
+    })
+
+    it('a Grok that lists no configOptions still switches models by session/set_model', async () => {
+      const t = make({ FAKE_GROK_NO_CONFIG: '1' })
+      await t.d.start(t.opts({ model: 'fake-grok-b' }))
+      expect(t.log().some((l) => l.event === 'set_model' && l.via === 'method')).toBe(true)
+      expect(t.log().some((l) => l.event === 'set_config_option')).toBe(false)
+    })
+  })
+
   it('resume: session/load with the same id, in the chosen mode, and replayed history is not shown again', async () => {
     const t = make()
     await t.d.start(t.opts())

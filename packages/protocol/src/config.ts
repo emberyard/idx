@@ -2517,6 +2517,15 @@ export const GROK_CLI = {
   modes: ['ask', 'accept-edits', 'plan', 'auto', 'bypass'] as readonly PermissionModeId[],
   resumeFlag: '--resume',
   /**
+   * Ticket 499 (session/new configOptions, real capture of grok 1.0.67 + docs 15-agent-mode "Session config options"): the typed
+   * options a session advertises (`model`, `reasoning_effort` with category `thought_level`), changed live with
+   * `session/set_config_option {sessionId, configId, value: {value}}`; the answer is the complete updated list.
+   */
+  setConfigMethod: 'session/set_config_option',
+  configIds: { model: 'model', effort: 'reasoning_effort' },
+  /** Terminal flags (`grok --help`, 1.0.67): `-m, --model <MODEL>` and `--reasoning-effort <EFFORT>` (alias `--effort`). */
+  terminalFlags: { model: '-m', effort: '--reasoning-effort' },
+  /**
    * IDX-468: the chat's mode as `grok --permission-mode` values when the chat continues in a terminal (`grok --help`, 1.0.67:
    * default, acceptEdits, auto, dontAsk, bypassPermissions, plan). Ask = Grok's own default, so no flag.
    */
@@ -3456,7 +3465,7 @@ export const CLI_FEATURES = {
   /** Why a CLI has no effort control. Claude's own reasons (model without levels, list not loaded) are below. */
   effort: {
     gemini: 'Gemini has no thinking-effort setting.',
-    grok: 'Grok has effort levels, but they cannot be changed in a running chat yet.',
+    grok: 'Grok did not list effort levels for this model.',
     cursor: 'Cursor has no separate effort setting.',
     antigravity: 'Antigravity runs in its own terminal; set the effort there.',
   } as Readonly<Record<string, string>>,
@@ -3465,6 +3474,8 @@ export const CLI_FEATURES = {
   unavailable: 'Not available',
   effortNoLevels: 'This model has no effort levels.',
   effortLoading: 'Waiting for the model list.',
+  /** Ticket 499: Grok lists its models, and each model's effort levels, only once its CLI has run (the app never starts it just to ask). */
+  effortGrokNotListed: 'Grok lists its effort levels once it has run in this app. Send a first message and they appear.',
   /** Context meter text where a CLI reports nothing, and where a reporting CLI has not answered yet. */
   contextNotReported: (cli: string): string => `Not reported by ${cli}`,
   contextNotReportedHelp: (cli: string): string => `${cli} does not tell the app how full its context is.`,
@@ -3473,7 +3484,7 @@ export const CLI_FEATURES = {
   /** Claude-only controls on another CLI: one line each, the CLI's name in front. */
   claudeOnlyReason: {
     fork: (cli: string): string => `Fork works in Claude chats only; ${cli} chats cannot be forked.`,
-    fastMode: (cli: string): string => `Fast mode is a Claude feature; ${cli} has none.`,
+    fastMode: (cli: string): string => (cli === 'Grok' ? 'Grok has no fast-mode switch. When it offers a faster tier, it is a model of its own in the model list.' : `Fast mode is a Claude feature; ${cli} has none.`),
     outputStyle: (cli: string): string => `Output styles are a Claude feature; ${cli} has none.`,
     mcp: (cli: string): string => `The MCP server list is a Claude Code feature; ${cli} chats do not have it.`,
     phone: (cli: string): string => `Phone access is a Claude Code feature; ${cli} has none.`,
@@ -5781,6 +5792,25 @@ export const CLI_SWITCH = {
 
 /** IDX-471 (D4): Settings ▸ General ▸ "New chats start with", and the same choice pinned per project. */
 export type StartCliId = 'last' | AgentChoice;
+/**
+ * Ticket 499: the model and effort a new Grok chat starts with. Settings sets the default; a project can pin its own from its menu (the
+ * same two layers as "New chats start with"). A pin beats the project's last pick, which beats the Settings default. The choices are
+ * the model list Grok reported on its last run (it lists them only once it has run; the app never starts it just to ask).
+ */
+export const GROK_START = {
+  modelLabel: 'Grok model for new chats',
+  effortLabel: 'Grok effort for new chats',
+  hint: 'What a new Grok chat starts on. Grok lists its models and effort levels once it has run in this app. A project can pin its own from its menu.',
+  cliDefault: "Grok's own default",
+  followSettings: 'Follow Settings',
+  projectHint: 'Overrides Settings for new Grok chats in this project only.',
+  menuLabel: 'New Grok chats use…',
+  modelSub: 'Model',
+  effortSub: 'Effort',
+  notListed: 'Grok has not listed its models yet. Send a first Grok message and they appear here.',
+  settingsWord: 'Settings',
+} as const;
+
 export const NEW_CHAT_CLI = {
   ids: ['last', 'claude', 'gemini', 'antigravity', 'grok', 'cursor'] as readonly StartCliId[],
   default: 'last' as StartCliId,

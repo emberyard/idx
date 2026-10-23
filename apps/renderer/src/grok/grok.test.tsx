@@ -12,7 +12,10 @@ import { createActions } from '../store/actions';
 import { agentOf, modeForProject, modeKey, rememberMode } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
 import { buildModelMenu, chipModel } from '../composer/models';
-import { GrokClaudeSetupRow, grokStatusLine } from '../settings/GrokCliPath';
+import { GrokClaudeSetupRow, GrokStartRows, grokStatusLine } from '../settings/GrokCliPath';
+import { placeMenu } from '../shell/placeMenu';
+import { rememberGrokModels } from '../store/grokStart';
+import { GROK_START } from '#config';
 import { GrokSetupNotice } from './GrokSetupNotice';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
@@ -100,5 +103,54 @@ describe('Grok in the store and pickers', () => {
     expect(screen.getByText(/26,000 instead of 39,000/)).toBeInTheDocument();
     await user.click(box);
     await waitFor(() => expect(saved).toEqual({ grokUseClaudeSetup: true }));
+  });
+});
+
+describe('ticket 499: Grok start defaults (Settings) and the project pin', () => {
+  const LIST = [
+    { value: 'g-a', displayName: 'Grok A', supportsEffort: true, effortLevels: ['xhigh', 'high', 'low'] },
+    { value: 'g-b', displayName: 'Grok B Fast', supportsEffort: true, effortLevels: ['high', 'low'] },
+  ];
+  it('Settings offers the models Grok last listed and the levels of the picked one; the choice is a pref', async () => {
+    usePrefs.getState().update({ grokStart: { model: null, effort: null }, grokStartByProject: {} });
+    const client = createFakeHost({ 'account.models': () => ({ models: LIST, source: 'acp' }) } as never);
+    const { user } = renderWithIdx(<GrokStartRows />, { client, state: withGrok });
+    await user.click(await screen.findByRole('button', { name: `${GROK_START.modelLabel}: ${GROK_START.cliDefault}` }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /Grok B Fast/ }));
+    expect(usePrefs.getState().grokStart.model).toBe('g-b');
+    await user.click(screen.getByRole('button', { name: `${GROK_START.effortLabel}: ${GROK_START.cliDefault}` }));
+    expect(screen.queryByRole('menuitemcheckbox', { name: /Extra high/ })).toBeNull(); // g-b lists no xhigh
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /^Low/ }));
+    expect(usePrefs.getState().grokStart).toEqual({ model: 'g-b', effort: 'low' });
+  });
+
+  it('Settings before Grok has run says so instead of offering a made-up list', async () => {
+    const client = createFakeHost({ 'account.models': () => ({ models: [], source: 'none' }) } as never);
+    renderWithIdx(<GrokStartRows />, { client, state: withGrok });
+    expect((await screen.findAllByText(GROK_START.notListed)).length).toBeGreaterThan(0);
+  });
+
+  it('project menu: pin a model and an effort for this project, or follow Settings', () => {
+    usePrefs.getState().update({ grokStart: { model: null, effort: null }, grokStartByProject: {} });
+    rememberGrokModels(LIST as never);
+    const p = makeProject({ id: 'p1', kind: 'repo' });
+    const store = createIdxStore('w1', { projects: { p1: p } });
+    const entry = placeMenu(p, createActions(createFakeHost({}), store), { rename: () => undefined, openIn: () => [] }).find((e) => e.id === 'grok-start') as { label: string; submenu: Array<{ id: string; checked?: boolean; onSelect?: () => void }> };
+    expect(entry.label).toBe(GROK_START.menuLabel);
+    entry.submenu.find((e) => e.id === 'grok-start-model-g-a')?.onSelect?.();
+    entry.submenu.find((e) => e.id === 'grok-start-effort-xhigh')?.onSelect?.();
+    expect(usePrefs.getState().grokStartByProject).toEqual({ p1: { model: 'g-a', effort: 'xhigh' } });
+    entry.submenu.find((e) => e.id === 'grok-start-model-follow')?.onSelect?.();
+    entry.submenu.find((e) => e.id === 'grok-start-effort-follow')?.onSelect?.();
+    expect(usePrefs.getState().grokStartByProject).toEqual({});
+  });
+
+  it('a new Grok draft starts on the pin: model and effort come from the project', () => {
+    usePrefs.getState().update({ newChatCli: 'grok', grokStart: { model: 'g-a', effort: 'low' }, grokStartByProject: { p1: { model: 'g-b', effort: 'high' } } });
+    const client = createFakeHost({});
+    const store = createIdxStore('w1', { ...withGrok, activeProjectId: 'p1', windowProjectIds: ['p1'], dedicatedProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } });
+    const actions = createActions(client, store);
+    void actions.newChat();
+    expect(store.getState().draft).toMatchObject({ profileId: 'grok', model: 'g-b', chatOptions: { effort: 'high' } });
   });
 });

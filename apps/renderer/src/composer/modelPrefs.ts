@@ -47,6 +47,8 @@ const subscribe = (cb: () => void) => {
  * else `null` (the CLI default).
  */
 export function preferredModel(projectId: string | null, provider?: string): string | null {
+  // ticket 499: Grok starts on the project's pin, else the project's last pick, else the Settings default (null = Grok's own default).
+  if (provider === 'grok') return (projectId ? usePrefs.getState().grokStartByProject[projectId]?.model : undefined) ?? modelForProject(projectId, provider) ?? usePrefs.getState().grokStart.model;
   if (provider !== undefined && OWN_MEMORY.has(provider)) return modelForProject(projectId, provider);
   const last = usePrefs.getState().lastModel;
   return modelForProject(projectId) ?? (last !== null && looksGrok(last) ? null : last);

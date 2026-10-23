@@ -259,6 +259,13 @@ function modelName(model: string | undefined, list: readonly ModelInfo[]): strin
   return name ?? geminiModelName(model)?.label ?? hit?.displayName ?? model;
 }
 
+/** Ticket 499: the options a new chat of this CLI keeps: Claude's three, Grok's effort only; none for the others. */
+const chatOptionsFor = (kind: string, o: ChatOptions | undefined): ChatOptions | undefined => {
+  if (!o) return undefined;
+  const kept: ChatOptions = kind === 'claude' ? o : kind === 'grok' && o.effort !== undefined ? { effort: o.effort } : {};
+  return Object.keys(kept).length > 0 ? kept : undefined;
+};
+
 /** Only Claude drivers expose the SDK's command/model catalogues. */
 const isClaude = (d: SessionDriver): d is ClaudeSessionDriver =>
   d.kind === 'claude' && typeof (d as Partial<ClaudeSessionDriver>).supportedModels === 'function';
@@ -411,7 +418,7 @@ export class SessionService {
       ...(input.model === undefined ? {} : { model: input.model }),
       // IDX-63: like a terminal `claude`, a new chat starts in the user's `permissions.defaultMode`.
       permissionMode: input.permissionMode ?? (input.kind === 'claude' ? this.claudeDefaults().permissionMode : null) ?? 'ask',
-      ...(input.kind === 'claude' && input.chatOptions && Object.keys(input.chatOptions).length > 0 ? { chatOptions: input.chatOptions } : {}),
+      ...(chatOptionsFor(input.kind, input.chatOptions) ? { chatOptions: chatOptionsFor(input.kind, input.chatOptions)! } : {}),
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
@@ -940,13 +947,15 @@ export class SessionService {
    */
   async setChatOptions(id: string, o: { effort?: EffortId | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<Session> {
     const session = this.get(id);
-    if (session.kind !== 'claude') throw conflict('Only Claude chats have these options');
+    // Ticket 499: Grok chats have the effort option only (fast mode and output style are Claude's).
+    if (session.kind !== 'claude' && session.kind !== 'grok') throw conflict('Only Claude and Grok chats have these options');
+    if (session.kind === 'grok' && (o.fastMode !== undefined || o.outputStyle !== undefined)) throw conflict('Grok chats have an effort option only');
     const next: ChatOptions = { ...(session.chatOptions ?? {}) };
     if (o.effort !== undefined) { if (o.effort === null) delete next.effort; else next.effort = o.effort; }
     if (o.fastMode !== undefined) { if (o.fastMode === null || o.fastMode === false) delete next.fastMode; else next.fastMode = true; }
     if (o.outputStyle !== undefined) { if (o.outputStyle === null) delete next.outputStyle; else next.outputStyle = o.outputStyle; }
     const driver = this.usableDriver(id);
-    if (driver && isClaude(driver)) await driver.setChatOptions(o);
+    if (driver && (isClaude(driver) || (session.kind === 'grok' && driver.setChatOptions))) await driver.setChatOptions!(o);
     return this.update(id, { chatOptions: Object.keys(next).length > 0 ? next : undefined });
   }
 
@@ -1097,6 +1106,14 @@ export class SessionService {
 
   /** Fire-and-forget after a successful launch: remember the CLI's list for the next cold start. */
   private captureModels(driver: SessionDriver, projectId: string, profileId?: string): void {
+    // Ticket 499: a Grok chat's model list (with each model's effort levels) is kept on its account, so a new Grok chat can offer them before it runs.
+    if (driver.kind === 'grok' && hasCatalog(driver) && profileId !== undefined) {
+      driver.supportedModels().then(
+        (list) => { if (list.length > 0) this.deps.accountSignals?.models(profileId, list.map(toModelInfo), 'acp'); },
+        (err: unknown) => this.deps.log('grok model list capture failed', err),
+      );
+      return;
+    }
     if (!isClaude(driver)) return;
     driver.supportedModels().then(
       (list) => {
@@ -1478,7 +1495,9 @@ export class SessionService {
       // with --resume once Grok has stored it; a launch that never got as far as storing it starts the same id again.
       const providerSessionId = latest.providerSessionId ?? randomUUID();
       if (!latest.providerSessionId) this.update(id, { providerSessionId });
-      return { ...base, providerSessionId, ...(grokSessionExists(providerSessionId) ? {} : { fresh: true }) };
+      // Ticket 499: a fresh Grok TUI starts on the model and effort the chat was set up with (`-m`, `--reasoning-effort`); a reopened one keeps Grok's own stored settings.
+      const fresh = !grokSessionExists(providerSessionId);
+      return { ...base, providerSessionId, ...(fresh ? { fresh: true, ...(latest.model && !isAgentDefault(latest.model) ? { model: latest.model } : {}), ...(latest.chatOptions?.effort ? { effort: latest.chatOptions.effort } : {}) } : {}) };
     }
     if (latest.providerSessionId) return { ...base, providerSessionId: latest.providerSessionId, cursorModel: await this.freshCursorModel(latest) };
     // Cursor: it picks the chat id itself. Start on an included model, then read the new id from the chats folder's names.
@@ -2051,7 +2070,7 @@ export class SessionService {
       cwd: project.path,
       mode: session.permissionMode ?? 'ask',
       ...(session.model === undefined ? {} : { model: session.model }),
-      ...(session.kind === 'claude' && session.chatOptions ? { chatOptions: session.chatOptions } : {}),
+      ...((session.kind === 'claude' || session.kind === 'grok') && session.chatOptions ? { chatOptions: session.chatOptions } : {}),
       profileEnv: {},
     };
     // IDX-63: thinking summaries like the terminal (`showThinkingSummaries`; summaries unless turned off).
@@ -2206,6 +2225,7 @@ export class SessionService {
       // ticket 166: the request stays beside the real model (the chip's value, an agent-picks alias included).
       const requestedModel = p.requestedModel ?? session.model ?? (session.kind === 'gemini' ? MODELS.autoAlias : session.kind === 'grok' ? undefined : MODELS.defaultAlias);
       // ticket 202: the turn records the effort / fast mode / output style the chat had (Claude), only when one was chosen.
+      // Ticket 499: a Grok turn already carries the effort its driver read back from Grok (own default included), so only Claude is filled in here.
       const co = session.kind === 'claude' ? session.chatOptions : undefined;
       return { ...p, profileId: p.profileId ?? session.profileId, ...(model === undefined ? {} : { model }), ...(requestedModel === undefined ? {} : { requestedModel }),
         ...(co?.effort === undefined || p.effort !== undefined ? {} : { effort: co.effort }),

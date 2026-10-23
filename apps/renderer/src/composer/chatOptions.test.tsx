@@ -8,6 +8,10 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
+import { chatOptionsForProject } from './chatOptionsPrefs';
+import { preferredModel, rememberModel } from './modelPrefs';
+import { usePrefs } from '../theme/prefs';
+import { setProjectGrokPin, grokEffortChoices } from '../store/grokStart';
 
 const MODELS_LIST = [
   { value: MODELS.defaultAlias, displayName: 'Default', description: 'Recommended', isDefault: true, supportsEffort: true, effortLevels: ['low', 'medium', 'high', 'max'], supportsFastMode: true },
@@ -115,5 +119,91 @@ describe('ticket 202: the per-turn record', () => {
     expect(usageLine(u({ effort: 'high', fastMode: true, outputStyle: 'Explanatory' }), { modelLabel: 'Opus' })).toBe('Opus · High effort · Fast · Explanatory style · 1k in · 50 out · 2s');
     expect(usageLine(u({}), { modelLabel: 'Opus' })).toBe('Opus · 1k in · 50 out · 2s');
     expect(usageLine(u({ effort: 'xhigh' }), {})).toBe('Extra high effort · 1k in · 50 out · 2s');
+  });
+});
+
+describe('ticket 499: Grok effort chip (levels come from what Grok advertised)', () => {
+  const GROK_LIST = [
+    { value: 'g-a', displayName: 'Grok A', description: '', supportsEffort: true, effortLevels: ['xhigh', 'high', 'medium', 'low'], cliDefault: true },
+    { value: 'g-b-fast', displayName: 'Grok B Fast', description: 'Fast variant.', supportsEffort: true, effortLevels: ['high', 'medium', 'low'] },
+    { value: 'g-plain', displayName: 'Grok Plain', description: '', supportsEffort: false },
+  ];
+  const grokState = (model: string | null, over: Record<string, unknown> = {}) => base({
+    sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'grok', profileId: 'grok', ...(model ? { model } : {}) }) },
+    profiles: [makeProfile({ id: 'grok', label: 'Grok', provider: 'grok', kind: 'grok-default' })], ...over,
+  });
+  const grokHost = (list: unknown[] = GROK_LIST, extra: Record<string, unknown> = {}) => host({ 'account.models': () => ({ models: list, source: 'acp' }), 'session.models': () => list, ...extra });
+
+  it('Auto runs the model Grok started on: its levels are offered (Extra high included), Default is checked', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: grokHost(), state: grokState(null) });
+    await user.click(await screen.findByRole('button', { name: 'Thinking effort: Default' }));
+    expect(screen.getAllByRole('menuitemcheckbox').map((r) => (r.textContent ?? '').split(/[A-Z][a-z]+ [a-z]/)[0])).toHaveLength(5);
+    expect(screen.getByRole('menuitemcheckbox', { name: /Extra high/ })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitemcheckbox', { name: /^Max/ })).toBeNull();
+  });
+
+  it('a model that lists fewer levels offers fewer (the fast model has no Extra high)', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: grokHost(), state: grokState('g-b-fast') });
+    await user.click(await screen.findByRole('button', { name: 'Thinking effort: Default' }));
+    expect(screen.queryByRole('menuitemcheckbox', { name: /Extra high/ })).toBeNull();
+    expect(screen.getByRole('menuitemcheckbox', { name: /^High/ })).toBeInTheDocument();
+  });
+
+  it('choosing a level tells the host and is remembered for Grok only (Claude\'s memory is untouched)', async () => {
+    const client = grokHost(GROK_LIST, { 'session.setChatOptions': (p: { sessionId: string; effort?: string }) => makeSession({ id: p.sessionId, projectId: 'p1', kind: 'grok', profileId: 'grok', chatOptions: { effort: p.effort as never } }) });
+    const { user, store } = renderWithIdx(<Composer />, { client, state: grokState(null) });
+    await user.click(await screen.findByRole('button', { name: 'Thinking effort: Default' }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /Extra high/ }));
+    await waitFor(() => expect(calls(client, 'session.setChatOptions')).toEqual([{ sessionId: 's1', effort: 'xhigh' }]));
+    await waitFor(() => expect(store.getState().sessions.s1?.chatOptions).toEqual({ effort: 'xhigh' }));
+    expect(JSON.parse(localStorage.getItem(CHAT_OPTIONS.prefsStorageKey) ?? '{}')).toEqual({ 'p1#grok': { effort: 'xhigh' } });
+    expect(chatOptionsForProject('p1')).toBeUndefined();
+    expect(chatOptionsForProject('p1', 'grok')).toEqual({ effort: 'xhigh' });
+  });
+
+  it('dimmed with the reason: a model that lists no levels, and a Grok that has not listed its models yet', async () => {
+    const a = renderWithIdx(<Composer />, { client: grokHost(), state: grokState('g-plain') });
+    const chip = await screen.findByRole('button', { name: /Thinking effort: Not available/ });
+    expect(chip).toHaveAccessibleDescription(CLI_FEATURES.effortNoLevels);
+    a.unmount();
+    renderWithIdx(<Composer />, { client: grokHost([]), state: grokState(null) });
+    const empty = await screen.findByRole('button', { name: /Thinking effort: Not available/ });
+    await waitFor(() => expect(empty).toHaveAccessibleDescription(CLI_FEATURES.effortGrokNotListed));
+  });
+
+  it('a remembered level the model does not list reads as Default', async () => {
+    renderWithIdx(<Composer />, { client: grokHost(), state: grokState('g-b-fast', { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'grok', profileId: 'grok', model: 'g-b-fast', chatOptions: { effort: 'xhigh' } }) } }) });
+    expect(await screen.findByRole('button', { name: 'Thinking effort: Default' })).toBeInTheDocument();
+  });
+
+  it('a Grok turn shows the effort it ran with', () => {
+    expect(usageLine({ type: 'usage', inputTokens: 1000, outputTokens: 50, durationMs: 2000, costUsd: 0, totalCostUsd: 0, totalTokens: 1, effort: 'xhigh' } as never, { modelLabel: 'Grok A' })).toBe('Grok A · Extra high effort · 1k in · 50 out · 2s');
+  });
+});
+
+describe('ticket 499: what a new Grok chat starts on (pin > last pick > Settings)', () => {
+  afterEach(() => usePrefs.getState().update({ grokStart: { model: null, effort: null }, grokStartByProject: {} }));
+  it('Settings is the default; the project\'s last pick beats it; a pin beats both; clearing the pin falls back', () => {
+    expect(preferredModel('p1', 'grok')).toBeNull();
+    expect(chatOptionsForProject('p1', 'grok')).toBeUndefined();
+    usePrefs.getState().update({ grokStart: { model: 'g-a', effort: 'low' } });
+    expect(preferredModel('p1', 'grok')).toBe('g-a');
+    expect(chatOptionsForProject('p1', 'grok')).toEqual({ effort: 'low' });
+    rememberModel('p1', 'g-b-fast', 'grok');
+    expect(preferredModel('p1', 'grok')).toBe('g-b-fast');
+    setProjectGrokPin('p1', { model: 'g-plain', effort: 'high' });
+    expect(preferredModel('p1', 'grok')).toBe('g-plain');
+    expect(preferredModel('p2', 'grok')).toBe('g-a'); // another project follows Settings
+    expect(chatOptionsForProject('p1', 'grok')).toEqual({ effort: 'high' });
+    setProjectGrokPin('p1', { model: null, effort: null });
+    expect(usePrefs.getState().grokStartByProject).toEqual({});
+    expect(preferredModel('p1', 'grok')).toBe('g-b-fast');
+    expect(preferredModel('p1', 'claude')).not.toBe('g-b-fast'); // other CLIs are untouched
+  });
+  it('offers the levels of the picked model, or every level any listed model advertises', () => {
+    const list = [{ value: 'a', displayName: 'A', supportsEffort: true, effortLevels: ['xhigh', 'low'] }, { value: 'b', displayName: 'B', supportsEffort: true, effortLevels: ['medium'] }, { value: 'c', displayName: 'C', supportsEffort: false, effortLevels: ['max'] }] as never;
+    expect(grokEffortChoices(list, 'a').map((l) => l.id)).toEqual(['low', 'xhigh']);
+    expect(grokEffortChoices(list, null).map((l) => l.id)).toEqual(['low', 'medium', 'xhigh']);
+    expect(grokEffortChoices([], null)).toEqual([]);
   });
 });

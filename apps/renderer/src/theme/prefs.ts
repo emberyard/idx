@@ -1,6 +1,6 @@
 import { TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_WIDTH, CHAT_WIDTH_IDS, type ChatWidthId, DEFAULT_TRUST_LEVEL, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, NEW_CHAT_CLI, type StartCliId, type AgentChoice } from '#config';
 import { create } from 'zustand';
-import type { PermissionMode } from '../host/rpc';
+import type { EffortId, PermissionMode } from '../host/rpc';
 
 /** ticket 231: Auto / Narrow / Medium / Wide / Full (older builds stored normal | wide | full: see `CHAT_WIDTH.legacy`). */
 export type ChatWidth = ChatWidthId;
@@ -56,6 +56,10 @@ export interface Prefs {
   newChatCli: StartCliId;
   /** ticket 471 (D4): a project's own pick (absent = follow Settings). */
   newChatCliByProject: Record<string, AgentChoice>;
+  /** ticket 499: Settings ▸ General ▸ the model and effort a new Grok chat starts with (null = Grok's own default). */
+  grokStart: GrokStart;
+  /** ticket 499: a project's own pin (absent = follow Settings, then the project's last pick). */
+  grokStartByProject: Record<string, GrokPin>;
   lastProfileId: string | null;
   /** ticket 476: the account last started as a terminal chat (⌥⌘T), so the Start card opens on that CLI. */
   lastTerminalProfileId: string | null;
@@ -108,9 +112,20 @@ export interface Prefs {
   /** ticket 383: Settings ▸ General ▸ Project tabs: the open projects as tabs at the top (on), or the sidebar alone (off). */
   showProjectTabs: boolean;
 }
+/** ticket 499: a Grok model id and effort level to start new chats on. */
+export interface GrokStart { model: string | null; effort: EffortId | null }
+export type GrokPin = { model?: string; effort?: EffortId };
+const isEffortId = (v: unknown): v is EffortId => typeof v === 'string' && ['low', 'medium', 'high', 'xhigh', 'max'].includes(v);
+function parseGrokPin(v: unknown): GrokPin | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const o = v as Record<string, unknown>;
+  const pin: GrokPin = { ...(typeof o.model === 'string' && o.model.length > 0 ? { model: o.model } : {}), ...(isEffortId(o.effort) ? { effort: o.effort } : {}) };
+  return Object.keys(pin).length > 0 ? pin : null;
+}
+const parseGrokStart = (v: unknown): GrokStart => { const p = parseGrokPin(v); return { model: p?.model ?? null, effort: p?.effort ?? null }; };
 export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
-  lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, lastProfileId: null, lastTerminalProfileId: null, editor: null, geminiSignIn: {},
+  lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokStartByProject: {}, lastProfileId: null, lastTerminalProfileId: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
   displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true,
 };
@@ -175,6 +190,8 @@ export function sanitizePrefs(raw: unknown): Prefs {
     lastCursorMode: isMode(r.lastCursorMode) ? r.lastCursorMode : null,
     newChatCli: isStartCli(r.newChatCli) ? r.newChatCli : NEW_CHAT_CLI.default,
     newChatCliByProject: isRecord(r.newChatCliByProject) ? Object.fromEntries(Object.entries(r.newChatCliByProject).filter((e): e is [string, AgentChoice] => isStartCli(e[1]) && e[1] !== 'last')) : {},
+    grokStart: parseGrokStart(r.grokStart),
+    grokStartByProject: isRecord(r.grokStartByProject) ? Object.fromEntries(Object.entries(r.grokStartByProject).map(([k, v]) => [k, parseGrokPin(v)]).filter((e): e is [string, GrokPin] => e[1] !== null)) : {},
     lastProfileId: typeof r.lastProfileId === 'string' && r.lastProfileId.length > 0 ? r.lastProfileId : null,
     lastTerminalProfileId: typeof r.lastTerminalProfileId === 'string' && r.lastTerminalProfileId.length > 0 ? r.lastTerminalProfileId : null,
     editor: isEditor(r.editor) ? r.editor : null,

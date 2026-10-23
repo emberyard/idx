@@ -1,10 +1,11 @@
-import { ACTION_COPY, AGENT_CHOICE_LABEL, GLOSSARY, NEW_CHAT_CLI, PROJECT_ACCENT, TRUST, TRUST_LEVELS, SIDEBAR_NAV, keysFor } from '#config';
+import { ACTION_COPY, AGENT_CHOICE_LABEL, GLOSSARY, GROK_START, NEW_CHAT_CLI, PROJECT_ACCENT, TRUST, TRUST_LEVELS, SIDEBAR_NAV, keysFor } from '#config';
 import { Archive, ArchiveRestore, ArrowRightToLine, AppWindow, ExternalLink, FolderInput, Import, Lock, Pencil, Pin, PinOff, Plus, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
 import type { Actions } from '../store/actions';
 import { projectTrust } from '../store/modes';
 import { setProjectStartCli } from '../store/profiles';
+import { grokEffortChoices, knownGrokModels, setProjectGrokPin } from '../store/grokStart';
 import { isSandbox, projectLabel } from '../store/selectors';
 import { useTrustDialog } from '../settings/TrustSettings';
 import type { IdxState } from '../store/store';
@@ -69,6 +70,7 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
     { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, onSelect: o.rename },
     colourEntry(p),
     startCliEntry(p),
+    grokStartEntry(p),
     { kind: 'item', id: 'terminal', label: 'Open terminal here', icon: SquareTerminal, onSelect: () => void actions.openTerminalIn(p.id) },
     { kind: 'item', id: 'trust', label: `${TRUST.projectMenuLabel}…`, description: trustWord(p.id), icon: ShieldCheck, onSelect: () => useTrustDialog.getState().open(p.id) },
     { kind: 'item', id: 'import-terminal', label: 'Import from terminal…', icon: Import, onSelect: () => actions.openImport(p.id) },
@@ -98,6 +100,33 @@ function startCliEntry(p: Project): MenuEntry {
       { kind: 'label', id: 'start-cli-hint', label: NEW_CHAT_CLI.projectHint },
       { kind: 'item', id: 'start-cli-follow', label: NEW_CHAT_CLI.followSettings, description: settings, checked: own === undefined, onSelect: () => setProjectStartCli(p.id, null) },
       ...(Object.keys(AGENT_CHOICE_LABEL) as Array<keyof typeof AGENT_CHOICE_LABEL>).map((cli): MenuEntry => ({ kind: 'item', id: `start-cli-${cli}`, label: AGENT_CHOICE_LABEL[cli], checked: own === cli, onSelect: () => setProjectStartCli(p.id, cli) })),
+    ],
+  };
+}
+
+/**
+ * ticket 499: "New Grok chats use…": pin a model and an effort for this project, or follow Settings. The lists are the models Grok last
+ * reported in this window; before it has run there is nothing to pick, and the row says so.
+ */
+function grokStartEntry(p: Project): MenuEntry {
+  const prefs = usePrefs.getState();
+  const pin = prefs.grokStartByProject[p.id];
+  const models = knownGrokModels();
+  const settings = prefs.grokStart;
+  const nameOf = (id: string | null | undefined) => (id ? models.find((m) => m.value === id)?.displayName ?? id : GROK_START.cliDefault);
+  const levels = grokEffortChoices(models, pin?.model ?? settings.model);
+  const description = pin ? [nameOf(pin.model), pin.effort ?? ''].filter(Boolean).join(' · ') : `${GROK_START.settingsWord}`;
+  return {
+    kind: 'item', id: 'grok-start', label: GROK_START.menuLabel, description, onSelect: () => undefined,
+    submenu: models.length === 0 ? [{ kind: 'label', id: 'grok-start-none', label: GROK_START.notListed }] : [
+      { kind: 'label', id: 'grok-start-hint', label: GROK_START.projectHint },
+      { kind: 'label', id: 'grok-start-model-head', label: GROK_START.modelSub },
+      { kind: 'item', id: 'grok-start-model-follow', label: GROK_START.followSettings, description: nameOf(settings.model), checked: pin?.model === undefined, onSelect: () => setProjectGrokPin(p.id, { model: null }) },
+      ...models.map((m): MenuEntry => ({ kind: 'item', id: `grok-start-model-${m.value}`, label: m.displayName, checked: pin?.model === m.value, onSelect: () => setProjectGrokPin(p.id, { model: m.value }) })),
+      { kind: 'separator', id: 'grok-start-sep' },
+      { kind: 'label', id: 'grok-start-effort-head', label: GROK_START.effortSub },
+      { kind: 'item', id: 'grok-start-effort-follow', label: GROK_START.followSettings, description: settings.effort ?? GROK_START.cliDefault, checked: pin?.effort === undefined, onSelect: () => setProjectGrokPin(p.id, { effort: null }) },
+      ...levels.map((l): MenuEntry => ({ kind: 'item', id: `grok-start-effort-${l.id}`, label: l.label, checked: pin?.effort === l.id, onSelect: () => setProjectGrokPin(p.id, { effort: l.id }) })),
     ],
   };
 }
