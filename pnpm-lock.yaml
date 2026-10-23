@@ -221,6 +221,9 @@ importers:
       '@idx/adapter-gemini':
         specifier: workspace:*
         version: link:../../packages/adapter-gemini
+      '@idx/adapter-grok':
+        specifier: workspace:*
+        version: link:../../packages/adapter-grok
       '@idx/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol

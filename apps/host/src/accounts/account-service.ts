@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { detectGeminiAuth } from '@idx/adapter-gemini';
 import { revealPath } from '../files/reveal.js';
 import { folderExists, folderInUse } from './account-folders.js';
-import { applyGeminiSettings, applyMcp, applyShare, inspectGeminiSettings, inspectShare, pluginSeed, relink as relinkItem, type ShareMode, type ShareRow } from './share-setup.js';
+import { applyGeminiSettings, applyMcp, applyShare, inspectGeminiSettings, inspectShare, pluginSeed, relink as relinkItem, type ShareMode, type ShareProvider, type ShareRow } from './share-setup.js';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, CLAUDE_CLI, DATA_PERMISSIONS, GEMINI_CLI, UNITS, type AccountKindId } from '@idx/protocol/config';
 import type { ModelOption } from '@idx/protocol/driver';
 import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountFolderState, AccountStatus, AccountUsage, ModelInfo } from '@idx/protocol/schemas';
@@ -129,7 +129,7 @@ export class AccountService {
     }
     // Share my setup (ticket 279): links to the user's own config, by reference. Only for a folder the app made.
     if (a.sharing && ACCOUNTS.share.kinds.includes(a.kind)) {
-      await applyShare({ provider: ACCOUNT_KIND_INFO[a.kind].provider, folder: a.folder, sourceRoot: userDir, mode: a.sharing.mode, selected: a.sharing.selected })
+      await applyShare({ provider: ACCOUNT_KIND_INFO[a.kind].provider as ShareProvider, folder: a.folder, sourceRoot: userDir, mode: a.sharing.mode, selected: a.sharing.selected })
         .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not apply Share my setup`, e));
       if (ACCOUNT_KIND_INFO[a.kind].provider === 'claude') {
         await applyMcp({ folder: a.folder, claudeJson: ownClaude && ownClaude.trim() !== '' ? join(ownClaude, ACCOUNTS.share.mcp.sourceFile) : join(home, ACCOUNTS.share.mcp.sourceFile), mode: a.sharing.mode, selected: a.sharing.selected })
@@ -299,6 +299,8 @@ export class AccountService {
       return { ...base, state: 'configured', detail: meteredDetail(kind, launch.env), details: this.remember(id, details) };
     }
     if (info.agent === 'antigravity') return { ...base, ...(await this.antigravityStatus(id, kind)) };
+    // IDX-458: IDX never starts Grok to ask; Settings ▸ Grok runs the version and saved-login check (grok.check).
+    if (info.agent === 'grok') return { ...base, state: 'unknown', detail: 'Run `grok` once in a terminal to sign in' };
     const st = info.provider === 'claude' ? await this.claudeStatus(launch, patient) : await this.geminiStatus(launch, kind);
     return { ...base, ...st, ...(st.details ? { details: this.remember(id, st.details) } : {}) };
   }
@@ -482,6 +484,7 @@ export class AccountService {
       if (ids && !ids.includes(p.id)) continue;
       const kind = this.d.profiles.kind(p.id);
       if (ACCOUNT_KIND_INFO[kind].agent === 'antigravity') continue; // never started in the background: agy talks to Google
+      if (ACCOUNT_KIND_INFO[kind].agent === 'grok') continue; // IDX-458: never started in the background: the model list arrives with a chat
       if (kind === 'claude-default' || kind === 'claude-custom' || kind === 'claude-bedrock' || kind === 'claude-vertex') continue;
       const cached = this.d.meta?.get(p.id).models;
       if (cached && cached.v === ACCOUNTS.usage.modelsSchema && this.d.now() - cached.at < ACCOUNTS.usage.modelsTtlMs) continue;
@@ -497,6 +500,7 @@ export class AccountService {
   async models(id: string): Promise<AccountModels> {
     const kind = this.d.profiles.kind(id);
     if (ACCOUNT_KIND_INFO[kind].agent === 'antigravity') return { models: [], source: 'none', detail: 'Antigravity shows its models inside the terminal' };
+    if (ACCOUNT_KIND_INFO[kind].agent === 'grok') return { models: [], source: 'none', detail: 'Grok lists its models when a chat starts' };
     const p = this.d.profiles.get(id);
     const c = p.config ?? {};
     const configured = (ids: string[]): ModelInfo[] => ids.map((v) => ({ value: v, displayName: v, description: 'Saved on this account' }));

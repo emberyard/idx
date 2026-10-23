@@ -144,6 +144,7 @@ export function buildAccountEnv(i: AccountEnvInput): LaunchEnv {
   switch (i.kind) {
     case 'claude-default':
     case 'gemini-default':
+    case 'grok-default': // IDX-458: plain `grok` with the host env; nothing added, nothing removed
       break;
     case 'antigravity-default':
       // IDX-275: zero setup, plain `agy` with the host env. Only the routing marker is added (never a credential).

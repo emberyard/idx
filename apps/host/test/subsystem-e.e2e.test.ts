@@ -72,7 +72,7 @@ describe('subsystem E through the real host', () => {
     expect(tree.entries.map((e) => e.path)).toContain('a.txt');
     expect(await c.call('files.read', { root: dataDir, path: 'a.txt' })).toMatchObject({ kind: 'text', content: 'hi' });
     expect(await c.call('files.reveal', { path: join(dataDir, 'a.txt'), app: 'finder' })).toEqual({ ok: true });
-    expect((await c.call('profile.list', {})).map((p) => p.id).sort()).toEqual(['antigravity', 'gemini', 'personal']);
+    expect((await c.call('profile.list', {})).map((p) => p.id).sort()).toEqual(['antigravity', 'gemini', 'grok', 'personal']);
   });
 
   it('registers the Gemini driver: a gemini session never fails with "no driver registered"', async () => {

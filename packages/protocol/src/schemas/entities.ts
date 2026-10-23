@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, CHAT_PROCESSES, APPROVALS } from '../config.js';
+import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CHAT_PROCESSES, APPROVALS } from '../config.js';
 
 export const Id = z.string().min(1);
 /**
@@ -861,6 +861,8 @@ export const HostSettings = z.object({
   claudePath: z.string().max(CLAUDE_CLI.pathMaxLength).optional(),
   /** IDX-38: an explicit `gemini` path (Settings). Empty or absent = find it automatically. */
   geminiPath: z.string().max(GEMINI_CLI.pathMaxLength).optional(),
+  /** IDX-458: an explicit `grok` path (Settings). Empty or absent = find it automatically. */
+  grokPath: z.string().max(GROK_CLI.pathMaxLength).optional(),
   /** IDX-63: phone access for new chats; absent = follow-claude. */
   phoneAccessDefault: z.enum(PHONE_ACCESS.defaults).optional(),
   /** IDX-157: a chat's CLI stops after this many idle minutes (0 = never); -1 or absent = Automatic (IDX-164: follows free memory). */

@@ -2365,6 +2365,7 @@ export const GROK_CLI = {
   installUrl: 'https://x.ai/cli/install.sh',
   installCommand: 'curl -fsSL https://x.ai/cli/install.sh | bash',
   notFoundMessage: 'Grok not found. Install it from a terminal (curl -fsSL https://x.ai/cli/install.sh | bash) or set its path in Settings',
+  pathMaxLength: 4096,
   signInCommand: 'grok',
   apiKeyEnv: 'XAI_API_KEY',
   /** Where the CLI keeps its state (override: GROK_HOME). Only the presence of `auth.json` is checked; it is never opened. */
@@ -3608,6 +3609,7 @@ export const REWIND = {
     gonePrompt: 'This prompt is no longer in the saved conversation.',
     noFiles: 'No files needed restoring.',
     geminiUnavailable: 'Gemini checkpoints are not available in chat view; open in terminal and use /restore.',
+    grokUnavailable: 'Grok keeps no checkpoints IDX can rewind to yet.',
     continueInTerminal: 'Continue in terminal',
     notice: (prompt: string) => `Rewound to “${prompt}”`,
     noticeDetail: (time: string, files: number | null) => (files === null ? time : `${time} · ${files === 1 ? '1 file' : `${files} files`} restored`),

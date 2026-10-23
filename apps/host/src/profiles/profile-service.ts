@@ -75,6 +75,7 @@ export interface ProfileServiceOptions {
 export class ProfileService {
   constructor(private readonly deps: HostDeps, private readonly secrets: SecretStore, private readonly opts: ProfileServiceOptions = {}) {
     this.ensureAntigravityDefault();
+    this.ensureGrokDefault();
     this.recordFolders();
   }
 
@@ -85,6 +86,15 @@ export class ProfileService {
   private ensureAntigravityDefault(): void {
     this.deps.db.prepare('INSERT OR IGNORE INTO profiles (id, label, provider, env, kind, config) VALUES (?, ?, ?, ?, ?, ?)')
       .run(ACCOUNTS.antigravityDefaultId, 'Antigravity', 'gemini', '{}', 'antigravity-default', '{}');
+  }
+
+  /**
+   * IDX-458: the built-in "Grok (your setup)" account: plain `grok` with the host env, whatever sign-in the user already has.
+   * Made here (idempotent, no migration); it changes no env, holds no secret and has no folder.
+   */
+  private ensureGrokDefault(): void {
+    this.deps.db.prepare('INSERT OR IGNORE INTO profiles (id, label, provider, env, kind, config) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(ACCOUNTS.defaultIds.grok, 'Grok', 'grok', '{}', 'grok-default', '{}');
   }
 
   /** Every account with every secret masked. Raw values never leave the host. */

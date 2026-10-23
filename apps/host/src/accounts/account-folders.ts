@@ -30,7 +30,8 @@ export function relation(a: string, b: string): Place {
  * Whether a CLI may be using the folder now: one of its lock markers exists and was touched recently. The Gemini CLI has no
  * known marker, so it is never reported (unknown is not "free", but no marker means we cannot say).
  */
-export async function folderInUse(provider: 'claude' | 'gemini', folder: string, now: number = Date.now()): Promise<boolean> {
+export async function folderInUse(provider: 'claude' | 'gemini' | 'grok', folder: string, now: number = Date.now()): Promise<boolean> {
+  if (provider === 'grok') return false; // IDX-458: Grok has no IDX-made folders and no known marker
   for (const name of ACCOUNTS.folder.inUseMarkers[provider]) {
     const st = await stat(join(folder, name)).catch(() => undefined);
     if (st && now - st.mtimeMs <= ACCOUNTS.folder.inUseMaxAgeMs) return true;

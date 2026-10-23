@@ -23,6 +23,27 @@ describe('database', () => {
     db.close();
   });
 
+  it('v23 (IDX-458) widens provider and kind to grok, keeps every row and column, and still refuses other values', () => {
+    const db = new Database(':memory:');
+    db.pragma('foreign_keys = ON');
+    for (let v = 0; v < 22; v++) { db.exec(migrations[v]!); db.pragma(`user_version = ${v + 1}`); }
+    db.prepare("INSERT INTO profiles (id, label, provider, env, kind, note) VALUES ('w', 'Work', 'claude', '{}', 'claude-subscription', 'keep me')").run();
+    db.prepare("INSERT INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES ('p', 'p', '/p', 'repo', 1, 1)").run();
+    db.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at, preview, restart_interrupt) VALUES ('s', 'p', 'w', 'gemini', 'T', 'idle', 1, 2, 3, 'hello', '{\"at\":1}')").run();
+    db.prepare("INSERT INTO outbox (id, session_id, text, delivery, held_by, state, created_at) VALUES ('o', 's', 'x', 'send', 'host', 'queued', 1)").run();
+    expect(migrate(db)).toBe(23);
+    expect(db.prepare("SELECT label, provider, kind, note FROM profiles WHERE id = 'w'").get()).toEqual({ label: 'Work', provider: 'claude', kind: 'claude-subscription', note: 'keep me' });
+    expect(db.prepare("SELECT kind, title, preview, restart_interrupt FROM sessions WHERE id = 's'").get()).toEqual({ kind: 'gemini', title: 'T', preview: 'hello', restart_interrupt: '{"at":1}' });
+    expect(db.prepare("SELECT count(*) AS n FROM outbox").get()).toEqual({ n: 1 }); // the child row survived the rebuild
+    db.prepare("INSERT INTO profiles (id, label, provider, env, kind) VALUES ('g', 'Grok', 'grok', '{}', 'grok-default')").run();
+    db.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at) VALUES ('s2', 'p', 'g', 'grok', 'G', 'idle', 1, 1, 1)").run();
+    expect(() => db.prepare("INSERT INTO profiles (id, label, provider, env) VALUES ('x', 'X', 'nope', '{}')").run()).toThrow();
+    expect(() => db.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at) VALUES ('s3', 'p', 'g', 'nope', 'N', 'idle', 1, 1, 1)").run()).toThrow();
+    expect(db.pragma('foreign_key_check')).toEqual([]);
+    expect((db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'sessions'").all() as Array<{ name: string }>).map((r) => r.name)).toEqual(expect.arrayContaining(['sessions_project', 'sessions_recent']));
+    db.close();
+  });
+
   it('creates idx.db and its WAL/SHM files owner-only (0600)', () => {
     const dir = mkdtempSync(join(tmpdir(), 'idx-db-mode-'));
     try {
@@ -71,7 +92,7 @@ describe('database', () => {
     const cols = (t: string): string[] => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
     // IDX-62 (v7), IDX-63 (v8), IDX-68 accounts (v9), IDX-65 browser views (v10), IDX-76 preview (v11), IDX-77 handoff (v12)
     // IDX-110 quick (v13), IDX-174 archive reason (v14) and IDX-180 title source (v15) land, in that order.
-    expect(migrations.length).toBe(22); // ticket 202 adds v21 (chat_options); IDX-422 adds v22 (restart_interrupt)
+    expect(migrations.length).toBe(23); // ticket 202 adds v21 (chat_options); IDX-422 adds v22 (restart_interrupt); IDX-458 adds v23 (grok kind)
     expect(cols('sessions')).toContain('restart_interrupt'); // IDX-422 (v22)
     expect(cols('profiles')).toContain('note'); // ticket 282 (v20)
     expect(cols('profiles')).toEqual(expect.arrayContaining(['sharing_mode', 'sharing_items'])); // ticket 279 (v19)
