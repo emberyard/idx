@@ -82,7 +82,6 @@ function themeMapping(): string[] {
     ...Object.keys(size)
       .filter((k) => k !== 'spacing')
       .map((k) => decl(`spacing-${k}`, `var(--idx-size-${k})`)),
-    decl('container-page-side-at', 'var(--idx-size-page-side-at)'),
     decl('container-chat', 'var(--idx-size-chat)'),
     decl('container-chat-wide', 'var(--idx-size-chat-wide)'),
     decl('container-chat-fluid', 'clamp(var(--idx-size-chat), var(--idx-size-chat-share), var(--idx-size-chat-max))'),
