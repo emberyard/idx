@@ -169,7 +169,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:transcript` | transcript shapes (migrated sandboxes, screenshots, /compact, hooks) |
 | `live:dock` | the Dock menu and window titles |
 | `live:accounts` | Settings ▸ Accounts: sign-in inside the row, folders, Share my setup, existing folder, capabilities |
-| `live:gaps` | Claude gaps: plan usage, MCP elicitation, MCP servers, effort / fast mode, background, agent checklist |
+| `live:gaps` | Claude gaps: plan usage, MCP elicitation, MCP servers, effort / fast mode, Chat settings popover (IDX-504), background, agent checklist |
 | `live:colour` | project colour: clear accents in both themes, choose / Automatic in the project menu, same colour on tab, the Projects page and ⌘K, remembered after a relaunch |
 | `live:sentfiles` | sent files under the answer text: readable thumbnails with name and size, file cards, calm missing state, Retry tip below the row |
 | `live:folderdrop` | a Finder folder dropped anywhere in the window opens as a project; message-box drop still attaches; missed drop never replaces the app |

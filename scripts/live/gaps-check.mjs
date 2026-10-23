@@ -232,6 +232,25 @@ try {
   check('202: a chat created with an effort starts the CLI with --effort low', clog().some((e) => e.event === 'start' && Array.isArray(e.args) && (e.args.includes('--effort=low') || e.args[e.args.indexOf('--effort') + 1] === 'low')), clog().filter((e) => e.event === 'start').map((e) => (e.args ?? []).filter((a) => /effort|settings|model/i.test(a))).slice(-2));
   });
 
+  await section('504', async () => {
+  // ticket 504: the Chat settings chip lists every setting of the chat and changes it in place (nothing only in the ... menu).
+  const c = await chat();
+  await openChat(c.id);
+  await send(c, 'settings check'); await calm(c);
+  const chipThere = await until('settings chip', () => M.eval(`!!document.querySelector('[data-testid=chat-settings-chip]')`), 8000).catch(() => false);
+  check('504: the composer toolbar has the one Chat settings chip', chipThere);
+  await M.eval(`document.querySelector('[data-testid=chat-settings-chip]').click()`);
+  await until('settings popover', () => M.eval(`!!document.querySelector('[data-testid=chat-settings-popover]')`), 4000);
+  const ids = await M.eval(`[...document.querySelectorAll('[data-testid=chat-settings-popover] [data-testid^=chat-setting-]')].map((e) => e.dataset.testid.replace('chat-setting-', ''))`);
+  check('504: it lists CLI, account, model, effort, mode, fast mode, output style and context', JSON.stringify(ids) === JSON.stringify(['cli', 'account', 'model', 'effort', 'mode', 'fast', 'style', 'context']), ids);
+  check('504: the CLI is marked fixed in a started chat', await M.eval(`/Fixed for this chat/.test(document.querySelector('[data-testid=chat-setting-cli]')?.innerText ?? '')`));
+  await M.eval(`document.querySelector('[data-testid=chat-setting-effort] button').click()`);
+  await M.eval(`[...document.querySelectorAll('[data-testid=chat-setting-effort] [role=radio]')].find((e) => /^Medium/.test(e.innerText.trim()))?.click()`);
+  check('504: Medium effort chosen in the popover reaches the CLI', !!(await until('apply medium', () => clog().find((e) => e.event === 'apply_flag_settings' && e.settings?.effortLevel === 'medium'), 8000).catch(() => null)));
+  check('504: the effort chip and the popover row agree', await until('row says Medium', () => M.eval(`document.querySelector('[data-picker=effort]')?.getAttribute('aria-label') === 'Thinking effort: Medium' && /Medium/.test(document.querySelector('[data-testid=chat-setting-effort]')?.innerText ?? '')`), 6000).catch(() => false));
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  });
+
   await section('200', async () => {
   const t1 = await chat();
   await openChat(t1.id);

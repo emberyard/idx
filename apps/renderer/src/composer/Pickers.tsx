@@ -106,7 +106,9 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
       trigger={(p) => {
         const name = label === MODELS.unknownLabel ? label : `Model: ${label}`;
         // ticket 470: the chip says "Auto"; the hover title says what Auto means right now.
-        const title = isAutoChoice(current, menu) && menu.auto.description ? `${name}. ${menu.auto.description}` : name;
+        // ticket 504: an explicit model also carries the CLI's own words about it (Grok: "Fast variant. 2x the price."), quoted from its list.
+        const said = isAutoChoice(current, menu) ? menu.auto.description : models.find((m) => m.value === current)?.description?.trim();
+        const title = said ? `${name}. ${said}` : name;
         return (
           <Button {...p} aria-label={name} title={title} variant="ghost" data-picker="model" className={chipFor('model')}>
             <Cpu />{compact ? null : <ChipLabel>{label}</ChipLabel>}<ChevronDown />
@@ -152,6 +154,13 @@ function modelRowEntries(menu: ReturnType<typeof buildModelMenu>, current: strin
 
 export const FROM_CLAUDE_SETTINGS = 'from Claude Code settings';
 
+/** ticket 98: a Gemini chat offers only the modes its CLI really has (from its own availableModes when known); ticket 504: the Chat settings popover lists the same modes. */
+export function useAllowedModes(): readonly string[] {
+  const { gemini, grok, cursor } = useChatAgent();
+  const agentModes = useIdx((s) => s.agentModes);
+  return useMemo(() => (grok ? grokPermissionModes() : gemini || cursor ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id)), [gemini, grok, cursor, agentModes]);
+}
+
 /** Order, labels and one-line descriptions come from config (sourced from the SDK's PermissionMode docs). */
 export function ModePicker() {
   const actions = useActions();
@@ -163,7 +172,7 @@ export function ModePicker() {
   const claudeMode = useClaudeDefaults((d) => d.defaults?.permissionMode ?? null);
   const alwaysBypass = usePrefs((p) => p.alwaysBypass);
   const rememberChoice = usePrefs((p) => p.rememberModeChoice);
-  const { gemini, grok, cursor, agent: chatAgent } = useChatAgent();
+  const { agent: chatAgent } = useChatAgent();
   const agent = chatAgent; // ticket 471: every CLI has its own mode memory (Cursor no longer shares Gemini's)
   const rememberOn = usePrefs((p) => p.rememberModeChoice);
   // ticket 330: where a blank composer's mode came from (read when the mode or the memory changes).
@@ -171,9 +180,7 @@ export function ModePicker() {
   void rememberOn;
   const fromSettings = !hasChat && !alwaysBypass && source === 'claude-settings' ? claudeMode : null;
   const [confirming, setConfirming] = useState(false);
-  // ticket 98: a Gemini chat offers only the modes its CLI really has (from its own availableModes when known).
-  const agentModes = useIdx((s) => s.agentModes);
-  const allowed = useMemo(() => (grok ? grokPermissionModes() : gemini || cursor ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id)), [gemini, grok, cursor, agentModes]);
+  const allowed = useAllowedModes();
   const store = useIdxStore();
   useEffect(() => {
     if (!hasChat && !allowed.includes(mode)) store.setState((s) => ({ draft: { ...s.draft, mode: DEFAULT_PERMISSION_MODE } }));

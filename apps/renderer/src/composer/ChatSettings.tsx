@@ -1,0 +1,246 @@
+import { AGENT_ACTIVITY, AGENT_CHOICE_LABEL, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, GLOSSARY, ACCOUNTS, PERMISSION_MODES, permissionModeInfo, permissionModeDescription } from '#config';
+import { Brain, Check, ChevronDown, Cpu, Gauge, Palette, ShieldCheck, ShieldOff, SlidersHorizontal, UserRound, Zap, type LucideIcon } from 'lucide-react';
+import { type ReactNode, useCallback, useRef, useState } from 'react';
+import { AccountIcon } from '../accounts/parts';
+import { useAccountMeta, planOf } from '../accounts/meta';
+import { Popover } from '../chat/ChatStatus';
+import { chatCli, featureState } from '../chat/cliFeatures';
+import { latestContext } from '../chat/timeline';
+import { cn } from '../lib/cn';
+import { formatTokens } from '../lib/format';
+import { bypassConfirmed } from '../store/modes';
+import { useChatSessionId } from '../store/chatScope';
+import { useActions, useIdx } from '../store/context';
+import { isMetered, kindInfo } from '../store/profiles';
+import { EMPTY_MESSAGES } from '../store/store';
+import type { Profile } from '../host/rpc';
+import { Button } from '../ui';
+import { type ChatOptionControls, effortControl, effortLabel, useChatOptionControls, useChatOptionsState } from './ChatOptionsPickers';
+import { chipModel, isAutoChoice, buildModelMenu, modelChipLabel, useChatAgent, useChatModels } from './models';
+import { useAllowedModes } from './Pickers';
+
+/**
+ * ticket 504: the ONE "Chat settings" chip. Every setting of the chat (CLI, account and plan, model, effort, permission mode, fast mode,
+ * output style, context window) is listed with its current value, or dimmed with the reason (ticket 473), and is changed in place, so
+ * nothing is reachable only through the chat's ... menu. The chips that matter most stay in the toolbar; this is the whole list and
+ * the only place the rest fit at a narrow width.
+ */
+interface Option { id: string; label: string; description?: string | undefined; checked: boolean; onSelect: () => void }
+interface Row {
+  id: string;
+  label: string;
+  value: string;
+  note?: string | undefined;
+  /** Why the setting cannot be used here (ticket 473 rule: dimmed with the reason, never removed). */
+  dimmed?: string | undefined;
+  options?: Option[] | undefined;
+  /** The toolbar chip that owns the change (CLI, model, and a mode that asks first). */
+  chip?: 'profile' | 'model' | 'mode' | undefined;
+  /** The same glyph the setting has in the toolbar and the chat menu; `cli` is the CLI's own mark. */
+  icon: LucideIcon | 'cli';
+  /** Colour of the value: a risky mode (Bypass), a paid fast mode, a nearly full context. Never the only signal (the words say it too). */
+  tone?: 'warning' | 'error' | undefined;
+  /** Context fill, 0 to 100. */
+  meter?: number | undefined;
+}
+
+/** Every row of the popover, from the same state the toolbar chips and the chat menu read. */
+export function useChatSettingsRows(): { rows: Row[]; started: boolean; account: Profile | undefined } | null {
+  const actions = useActions();
+  const chatId = useChatSessionId();
+  const started = chatId !== null;
+  const live = useIdx((s) => (chatId ? s.live[chatId] === true : false));
+  const state = useChatOptionsState();
+  const controls: ChatOptionControls = useChatOptionControls(live);
+  const { models, provider } = useChatModels();
+  const { agent } = useChatAgent();
+  const current = useIdx((s) => chipModel(s, chatId));
+  const mode = useIdx((s) => (chatId ? s.sessions[chatId]?.permissionMode : null) ?? s.draft.mode);
+  const projectId = useIdx((s) => s.activeProjectId);
+  const allowed = useAllowedModes();
+  const profiles = useIdx((s) => s.profiles);
+  const profileId = useIdx((s) => (chatId ? s.sessions[chatId]?.profileId : null) ?? s.draft.profileId);
+  const details = useAccountMeta((s) => s.details);
+  const messages = useIdx((s) => (chatId ? s.messages[chatId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
+  const { cli, model, options, loaded } = state;
+  if (cli === null) return null;
+
+  const account = profiles.find((p) => p.id === profileId);
+  const cliName = AGENT_CHOICE_LABEL[account ? kindInfo(account).agent : chatCli(agent, false) ?? 'claude'];
+  const own = cli === 'antigravity' ? CHAT_SETTINGS.ownTerminal(CLI_FEATURES.names.antigravity) : undefined;
+  const dim = (id: string, label: string, reason: string, icon: LucideIcon): Row => ({ id, label, icon, value: CLI_FEATURES.unavailable, dimmed: reason });
+  const R = CHAT_SETTINGS.rows;
+  const rows: Row[] = [];
+
+  rows.push({ id: 'cli', label: R.cli, icon: 'cli', value: cliName, note: started ? CHAT_SETTINGS.fixed : undefined, ...(started ? {} : { chip: 'profile' as const }) });
+  const plan = account ? planOf(details[account.id]) : undefined;
+  rows.push({
+    id: 'account', label: R.account, icon: UserRound, value: account ? [account.label, plan].filter(Boolean).join(' · ') : 'No account',
+    note: account ? [plan ? undefined : CHAT_SETTINGS.planUnknown, isMetered(account) ? ACCOUNTS.copy.meteredBadge : undefined].filter(Boolean).join(' · ') || undefined : undefined,
+  });
+
+  if (own) rows.push(dim('model', R.model, own, Cpu));
+  else {
+    const menu = buildModelMenu(models, provider);
+    const auto = isAutoChoice(current, menu);
+    // The CLI's own words about the model (Grok: "Fast variant. 2x the price."), quoted from its model list, never written here.
+    const said = model?.description?.trim();
+    rows.push({ id: 'model', label: R.model, icon: Cpu, value: modelChipLabel(current, menu, models), note: said ? said : auto ? menu.auto.description : undefined, chip: 'model' });
+  }
+
+  if (own) rows.push(dim('effort', R.effort, own, Brain));
+  else {
+    const control = effortControl(cli, model, loaded);
+    if (control.kind === 'dimmed') rows.push(dim('effort', R.effort, control.reason, Brain));
+    else if (control.kind === 'menu') {
+      const shown = control.levels.some((l) => l.id === options.effort) ? options.effort : undefined;
+      rows.push({
+        id: 'effort', label: R.effort, icon: Brain, value: effortLabel(shown), note: started ? CHAT_SETTINGS.nextReply : undefined,
+        options: [
+          { id: 'default', label: CHAT_OPTIONS.effortDefault, description: CHAT_OPTIONS.effortDefaultHelp, checked: shown === undefined, onSelect: () => void actions.setChatOptions({ effort: null }) },
+          ...control.levels.map((l): Option => ({ id: l.id, label: l.label, description: l.help, checked: shown === l.id, onSelect: () => void actions.setChatOptions({ effort: l.id }) })),
+        ],
+      });
+    }
+  }
+
+  if (own) rows.push(dim('mode', R.mode, own, ShieldCheck));
+  else {
+    const info = permissionModeInfo(mode);
+    rows.push({
+      id: 'mode', label: R.mode, icon: info.dangerous ? ShieldOff : ShieldCheck, tone: info.dangerous ? 'error' : undefined, value: GLOSSARY.chip.mode(info.label, mode),
+      options: PERMISSION_MODES.filter((m) => allowed.includes(m.id) || m.id === mode).map((m): Option => ({
+        id: m.id, label: m.label, description: permissionModeDescription(m.id, agent), checked: m.id === mode,
+        // Bypass asks once per project: the toolbar chip owns that question.
+        onSelect: () => { if (m.dangerous && m.id !== mode && !bypassConfirmed(projectId)) openChip('mode'); else void actions.setMode(m.id); },
+      })),
+    });
+  }
+
+  const fastSupport = featureState(cli, 'fastMode');
+  if (own) rows.push(dim('fast', R.fast, own, Zap));
+  else if (!fastSupport.supported) rows.push(dim('fast', R.fast, fastSupport.reason, Zap));
+  else if (controls.fast.blocked !== undefined && !controls.fast.on) rows.push(dim('fast', R.fast, controls.fast.blocked, Zap));
+  else {
+    rows.push({
+      id: 'fast', label: R.fast, icon: Zap, tone: controls.fast.on ? 'warning' : undefined, value: controls.fast.on ? CHAT_SETTINGS.on : CHAT_SETTINGS.off, note: controls.fast.description,
+      options: [false, true].map((on): Option => ({ id: on ? 'on' : 'off', label: on ? CHAT_SETTINGS.on : CHAT_SETTINGS.off, checked: controls.fast.on === on, onSelect: () => { if (controls.fast.on !== on) controls.fast.toggle(); } })),
+    });
+  }
+
+  const styleSupport = featureState(cli, 'outputStyle');
+  if (own) rows.push(dim('style', R.style, own, Palette));
+  else if (!styleSupport.supported) rows.push(dim('style', R.style, styleSupport.reason, Palette));
+  else if (!controls.style.styled) rows.push(dim('style', R.style, controls.style.description, Palette));
+  else {
+    rows.push({
+      id: 'style', label: R.style, icon: Palette, value: CHAT_OPTIONS.styleLabel(controls.style.now), note: started ? CHAT_SETTINGS.nextReply : undefined,
+      options: controls.style.styles.map((s): Option => ({ id: s, label: CHAT_OPTIONS.styleLabel(s), checked: s === controls.style.now, onSelect: () => controls.style.set(s) })),
+    });
+  }
+
+  const ctx = latestContext(messages);
+  const ctxSupport = featureState(cli, 'context');
+  if (!ctxSupport.supported) rows.push(dim('context', R.context, ctxSupport.reason, Gauge));
+  else if (!ctx || ctx.maxTokens === 0) rows.push(dim('context', R.context, CLI_FEATURES.contextWaiting, Gauge));
+  else {
+    const pct = Math.round(ctx.percentage);
+    rows.push({
+      id: 'context', label: R.context, icon: Gauge, value: CHAT_SETTINGS.contextValue(pct, formatTokens(ctx.usedTokens), formatTokens(ctx.maxTokens)), meter: Math.min(100, Math.max(0, ctx.percentage)),
+      tone: pct >= AGENT_ACTIVITY.contextAlertPercent ? 'error' : pct >= AGENT_ACTIVITY.contextWarnPercent ? 'warning' : undefined,
+    });
+  }
+
+  return { rows, started, account };
+}
+
+/** Opens the toolbar chip that owns a change (CLI, model, and a mode that asks first), after the popover has closed. */
+function openChip(role: 'profile' | 'model' | 'mode'): void {
+  requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-picker="${role}"]`)?.click());
+}
+
+const TONE = { warning: 'text-warning-foreground', error: 'text-error-foreground' } as const;
+
+/** The setting's glyph in a quiet tile, the same one its toolbar chip and menu entry use; a risky or paid state tints it. */
+function RowIcon({ row, account }: { row: Row; account: Pick<Profile, 'kind' | 'provider'> | undefined }) {
+  const Icon = row.icon === 'cli' ? null : row.icon;
+  return (
+    <span aria-hidden className={cn('mt-px flex size-6 shrink-0 items-center justify-center rounded-md bg-hover text-muted-foreground [&_svg]:size-icon-sm', row.tone && `${TONE[row.tone]} ${row.tone === 'error' ? 'bg-error-surface' : 'bg-warning-surface'}`)}>
+      {Icon ? <Icon /> : account ? <AccountIcon account={account} /> : <UserRound />}
+    </span>
+  );
+}
+
+function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; account: Pick<Profile, 'kind' | 'provider'> | undefined; open: boolean; onToggle: () => void; onClose: () => void }) {
+  const body: ReactNode = (
+    <>
+      <RowIcon row={row} account={account} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-xs text-muted-foreground">{row.label}</span>
+        <span className={cn('flex min-w-0 items-center gap-1 text-sm text-foreground/90', row.tone && TONE[row.tone])}><span className={cn('truncate', row.tone && 'font-medium')} title={row.value}>{row.value}</span>{row.options || row.chip ? <ChevronDown aria-hidden className={cn('size-icon-sm shrink-0 text-muted-foreground transition-quick', open && 'rotate-180')} /> : null}</span>
+        {row.meter !== undefined ? (
+          <span aria-hidden className="mt-1 h-1 overflow-hidden rounded-full bg-hover">
+            <span className={cn('block h-full rounded-full bg-status-working', row.tone === 'warning' && 'bg-status-approval', row.tone === 'error' && 'bg-status-error')} style={{ width: `${row.meter}%` }} />
+          </span>
+        ) : null}
+        {row.dimmed ?? row.note ? <span data-setting-note className="text-xs text-muted-foreground wrap-anywhere">{row.dimmed ?? row.note}</span> : null}
+      </span>
+    </>
+  );
+  const look = 'flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left';
+  return (
+    <li data-testid={`chat-setting-${row.id}`} data-dimmed={row.dimmed !== undefined ? '' : undefined} data-tone={row.tone} className={cn(row.dimmed !== undefined && 'opacity-(--idx-effect-disabled-opacity)')}>
+      {row.options || row.chip ? (
+        <button type="button" aria-expanded={row.options ? open : undefined} aria-label={`${row.label}: ${row.value}`} className={cn(look, 'transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}
+          onClick={() => { if (row.options) onToggle(); else if (row.chip) { onClose(); openChip(row.chip); } }}>{body}</button>
+      ) : (
+        <div role="group" aria-label={`${row.label}: ${row.value}${row.dimmed ? `. ${row.dimmed}` : ''}`} className={look}>{body}</div>
+      )}
+      {open && row.options ? (
+        <ul role="radiogroup" aria-label={row.label} className="mb-1 ml-11 flex flex-col">
+          {row.options.map((o) => (
+            <li key={o.id}>
+              <button type="button" role="radio" aria-checked={o.checked} onClick={() => { o.onSelect(); }}
+                className="flex w-full items-start gap-2 rounded-md px-2 py-1 text-left transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <Check aria-hidden className={cn('mt-0.5 size-icon-sm shrink-0 text-status-working', !o.checked && 'invisible')} />
+                <span className="flex min-w-0 flex-col"><span className="text-sm text-foreground/90">{o.label}</span>{o.description ? <span className="text-xs text-muted-foreground wrap-anywhere">{o.description}</span> : null}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </li>
+  );
+}
+
+/** `toolbar` is the composer chip (measured by toolbarFit.ts); otherwise a quiet header chip (a chat with no composer, e.g. Antigravity). */
+export function ChatSettingsChip({ compact = false, toolbar = true }: { compact?: boolean; toolbar?: boolean }) {
+  const view = useChatSettingsRows();
+  const [open, setOpen] = useState(false);
+  const [row, setRow] = useState<string | null>(null);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => { setOpen(false); setRow(null); }, []);
+  if (!view) return null;
+  const summary = view.rows.filter((r) => r.dimmed === undefined).map((r) => `${r.label}: ${r.value}`).join(' · ');
+  const name = `${CHAT_SETTINGS.title}`;
+  const title = `${CHAT_SETTINGS.title}. ${summary}`;
+  return (
+    <>
+      <Button ref={anchor} type="button" variant="ghost" aria-label={name} title={title} aria-haspopup="dialog" aria-expanded={open} data-testid="chat-settings-chip"
+        {...(toolbar ? { 'data-picker': 'settings' } : {})}
+        onClick={() => (open ? close() : setOpen(true))}
+        className={toolbar ? 'h-control-sm shrink-1000000000! gap-1 px-2 text-muted-foreground min-w-(--picker-min)' : 'h-control-xs gap-1 px-1.5 text-xs text-muted-foreground'}>
+        <SlidersHorizontal className={view.rows.some((r) => r.tone === 'error') ? 'text-error-foreground' : view.rows.some((r) => r.tone === 'warning') ? 'text-warning-foreground' : undefined} />{compact ? null : <span data-picker-label className="truncate">{CHAT_SETTINGS.chip}</span>}
+      </Button>
+      <Popover anchor={anchor} open={open} onClose={close} label={CHAT_SETTINGS.title}>
+        <div data-testid="chat-settings-popover" className="flex flex-col gap-1 p-1">
+          <p className="px-2 pt-1 text-xs font-medium text-subtle-foreground">{CHAT_SETTINGS.title}</p>
+          <ul className="flex flex-col">
+            {view.rows.map((r) => <SettingRow key={r.id} row={r} account={view.account} open={row === r.id} onToggle={() => setRow(row === r.id ? null : r.id)} onClose={close} />)}
+          </ul>
+          <p data-testid="chat-settings-foot" className="px-2 pb-1 text-xs text-muted-foreground">{view.started ? CHAT_SETTINGS.footStarted : CHAT_SETTINGS.footDraft}</p>
+        </div>
+      </Popover>
+    </>
+  );
+}

@@ -1461,8 +1461,9 @@ export const RENDERER = {
   fuzzy: { prefixBonus: 10, wordStartBonus: 8, consecutiveBonus: 5, gapPenalty: 0.1 },
   /** ⌘K ranks recent items up by at most this many points, one point less per day of age. */
   paletteRecencyMaxBoost: 5,
-  /** Composer toolbar: flex-shrink weights that make the chips give way one at a time (profile, model, mode). */
+  /** Composer toolbar: flex-shrink weights that make the chips give way one at a time (profile, model, mode); ticket 504: the Chat settings chip's word gives way before all of them. */
   toolbarShrinkSteps: [1_000_000, 1_000, 1],
+  toolbarSettingsShrink: 1_000_000_000,
   /**
    * IDX-66 project-first navigation. `quickChatsVisible`: the sidebar's Quick chats section shows this many (plus any
    * waiting on you) until "Show all". `homeQuickChats`: quick chats listed on the projects home before "Show all".
@@ -3568,6 +3569,31 @@ export const CLI_FEATURES = {
   fastNoModel: 'This model has no fast mode.',
   styleOneOnly: 'Your Claude Code setup offers one output style.',
   needsRunning: 'Available once the chat is running.',
+} as const;
+
+/**
+ * ticket 504: the one "Chat settings" chip in the composer toolbar. Its popover lists every setting of the chat with its CURRENT
+ * value (or the reason it is dimmed, ticket 473) and changes it in place, so nothing is reachable only through the chat's ... menu.
+ * Model descriptions are quoted from the CLI's own model list (Grok: "Fast variant. 2x the price."); the app writes no prices.
+ */
+export const CHAT_SETTINGS = {
+  title: 'Chat settings',
+  /** The chip's visible word (a compact toolbar shows the icon only). */
+  chip: 'Settings',
+  rows: { cli: 'CLI', account: 'Account', model: 'Model', effort: 'Thinking effort', mode: 'Permission mode', fast: 'Fast mode', style: 'Output style', context: 'Context window' },
+  on: 'On',
+  off: 'Off',
+  /** Row notes. */
+  fixed: 'Fixed for this chat.',
+  nextReply: 'Applies from the next reply.',
+  pickInToolbar: 'Choose in the toolbar',
+  planUnknown: 'Plan not reported yet',
+  /** One calm line at the foot: what can still change. */
+  footDraft: 'The CLI is fixed once you send the first message. Everything else can change later.',
+  footStarted: 'The CLI is fixed for this chat; start a new chat to use another. Effort, fast mode and output style apply from the next reply.',
+  ownTerminal: (cli: string): string => `${cli} runs in its own terminal; set this there.`,
+  contextValue: (pct: number, used: string, max: string): string => `${pct}% full (${used} of ${max} tokens)`,
+  modelAuto: 'The CLI picks',
 } as const;
 
 /**

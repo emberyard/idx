@@ -14,7 +14,8 @@ IDX drives five agent CLIs. This page is the index and the CLI by feature table.
 
 | Feature | Claude | Gemini | Antigravity | Grok | Cursor |
 |---|---|---|---|---|---|
-| Picked with | CLI chip, first in the toolbar (CLI, Model, Effort, Mode); fixed after the first send | same | same | same | same |
+| Picked with | CLI chip, first in the toolbar (CLI, Model, Effort, Mode, Chat settings); fixed after the first send | same | same | same | same |
+| Chat settings chip (ticket 504) | lists CLI, account and plan, model, effort, mode, fast mode, output style, context; changes the first five and fast mode / style in place | same list; fast mode and output style dimmed with the reason | same list in the chat header (no composer); everything the terminal owns says so | same list; fast mode and output style dimmed; the model row quotes the CLI's own description (Fast variant: "Fast variant. 2x the price.") | same list; fast mode and output style dimmed |
 | Auto label | model name until resolved, then the model | Auto | none (terminal) | Auto | Auto; "Auto · included" while an included model is listed |
 | Model list | the CLI's own | the CLI's list plus custom | in the terminal | from the running CLI; Auto only until it lists them | grouped Included in your plan / Billed per token; billed model asks once per project |
 | Effort | per model | dimmed with reason | dimmed with reason | dimmed with reason (levels exist, not settable mid-chat yet) | dimmed with reason |

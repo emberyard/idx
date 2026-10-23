@@ -97,36 +97,56 @@ export function useChatOptionsInfo(sessionId: string | null, live: boolean): { s
 /** Reasons that do not stop fast mode being turned on (the chat opts in by turning it on, or the check is still running). */
 const NOT_BLOCKING = new Set(['sdk_opt_in_required', 'pending']);
 
+/** What the chat's fast mode and output style are right now, and why either cannot be changed (shared by the chat menu and the Chat settings popover). */
+export interface ChatOptionControls {
+  sessionId: string | null;
+  cli: ChatCli | null;
+  fast: { on: boolean; blocked: string | undefined; description: string; toggle: () => void };
+  style: { styled: boolean; now: string; styles: string[]; description: string; set: (style: string) => void };
+}
+
+export function useChatOptionControls(live: boolean): ChatOptionControls {
+  const actions = useActions();
+  const { sessionId, claude, cli, model, options, loaded } = useChatOptionsState();
+  const info = useChatOptionsInfo(sessionId, live);
+  const accountId = useIdx((s) => (sessionId ? s.sessions[sessionId]?.profileId : s.draft.profileId) ?? undefined);
+  // ticket 278: the capability table says whether this kind of account has fast mode at all; a "no" is shown greyed with its reason.
+  const fastCell = useAccountCapabilities(accountId).view('fastMode');
+  const on = options.fastMode === true;
+  const blocked = !claude ? undefined
+    : !fastCell.enabled ? fastCell.note
+    : model?.supportsFastMode !== true ? (loaded ? CLI_FEATURES.fastNoModel : CLI_FEATURES.effortLoading)
+    : info.fast.reason && !NOT_BLOCKING.has(info.fast.reason) ? CHAT_OPTIONS.fastReasons[info.fast.reason] ?? CHAT_OPTIONS.fastUnavailable : undefined;
+  const now = options.outputStyle ?? info.style ?? CHAT_OPTIONS.styleDefault;
+  const styled = info.styles.length > 1;
+  return {
+    sessionId, cli,
+    // ticket 497: the line under the switch says how fast mode is billed on this account (cell.billing; docs https://code.claude.com/docs/en/fast-mode).
+    fast: { on, blocked, description: blocked ?? (info.fast.state === 'cooldown' ? CHAT_OPTIONS.fastCooldown : fastCell.cell.billing ?? CHAT_OPTIONS.fastHelpUnknown), toggle: () => void actions.setChatOptions({ fastMode: !on }) },
+    style: {
+      styled, now, styles: info.styles,
+      description: styled ? CHAT_OPTIONS.styleLabel(now) : live ? CLI_FEATURES.styleOneOnly : CLI_FEATURES.needsRunning,
+      set: (style) => void actions.setChatOptions({ outputStyle: style === CHAT_OPTIONS.styleDefault ? null : style }),
+    },
+  };
+}
+
 /**
  * Chat-menu entries: Fast mode (a switch) and Output style (a list). Ticket 473 (D2): both are always listed; a CLI or model
  * without them shows the same rows dimmed with the reason, and the rows keep their place on a CLI switch.
  */
 export function useChatOptionEntries(live: boolean): MenuEntry[] {
-  const actions = useActions();
-  const { sessionId, claude, cli, model, options, loaded } = useChatOptionsState();
-  const info = useChatOptionsInfo(sessionId, live);
-  const accountId = useIdx((s) => (sessionId ? s.sessions[sessionId]?.profileId : undefined));
-  // ticket 278: the capability table says whether this kind of account has fast mode at all; a "no" is shown greyed with its reason.
-  const fastCell = useAccountCapabilities(accountId).view('fastMode');
+  const { sessionId, cli, fast, style } = useChatOptionControls(live);
   if (!sessionId || cli === null) return [];
-  const out: MenuEntry[] = [];
-  const on = options.fastMode === true;
-  const reason = !claude ? undefined
-    : !fastCell.enabled ? fastCell.note
-    : model?.supportsFastMode !== true ? (loaded ? CLI_FEATURES.fastNoModel : CLI_FEATURES.effortLoading)
-    : info.fast.reason && !NOT_BLOCKING.has(info.fast.reason) ? CHAT_OPTIONS.fastReasons[info.fast.reason] ?? CHAT_OPTIONS.fastUnavailable : undefined;
-  // ticket 497: the line under the switch says how fast mode is billed on this account (cell.billing; docs https://code.claude.com/docs/en/fast-mode).
-  out.push(standardEntry(cli, 'fastMode', {
-    kind: 'item', id: 'fast', label: CHAT_OPTIONS.fastTitle, icon: Zap, checked: on, disabled: reason !== undefined && !on,
-    description: reason ?? (info.fast.state === 'cooldown' ? CHAT_OPTIONS.fastCooldown : fastCell.cell.billing ?? CHAT_OPTIONS.fastHelpUnknown),
-    onSelect: () => void actions.setChatOptions({ fastMode: !on }),
-  }));
-  const now = options.outputStyle ?? info.style ?? CHAT_OPTIONS.styleDefault;
-  const styled = info.styles.length > 1;
-  out.push(standardEntry(cli, 'outputStyle', {
-    kind: 'item', id: 'output-style', label: CHAT_OPTIONS.styleTitle, icon: Palette, disabled: !styled,
-    description: styled ? CHAT_OPTIONS.styleLabel(now) : live ? CLI_FEATURES.styleOneOnly : CLI_FEATURES.needsRunning, onSelect: () => undefined,
-    ...(styled ? { submenu: info.styles.map((s): MenuEntry => ({ kind: 'item', id: `style:${s}`, label: CHAT_OPTIONS.styleLabel(s), checked: s === now, onSelect: () => void actions.setChatOptions({ outputStyle: s === CHAT_OPTIONS.styleDefault ? null : s }) })) } : {}),
-  }));
-  return out;
+  return [
+    standardEntry(cli, 'fastMode', {
+      kind: 'item', id: 'fast', label: CHAT_OPTIONS.fastTitle, icon: Zap, checked: fast.on, disabled: fast.blocked !== undefined && !fast.on,
+      description: fast.description, onSelect: fast.toggle,
+    }),
+    standardEntry(cli, 'outputStyle', {
+      kind: 'item', id: 'output-style', label: CHAT_OPTIONS.styleTitle, icon: Palette, disabled: !style.styled,
+      description: style.description, onSelect: () => undefined,
+      ...(style.styled ? { submenu: style.styles.map((s): MenuEntry => ({ kind: 'item', id: `style:${s}`, label: CHAT_OPTIONS.styleLabel(s), checked: s === style.now, onSelect: () => style.set(s) })) } : {}),
+    }),
+  ];
 }

@@ -50,7 +50,7 @@ Chats and their windows come back after a restart or a crash.
 
 ### Pick the CLI first, then the rest
 
-New chat is the message box plus an **In:** row (the project, or none). The toolbar reads **CLI, Model, Effort, Mode**:
+New chat is the message box plus an **In:** row (the project, or none). The toolbar reads **CLI, Model, Effort, Mode, Settings** (the Settings chip lists every setting of the chat with its value and changes it in place, including fast mode, output style, account and plan, and context):
 the CLI decides what the rest can offer, and it is fixed once you send. Switching CLI on a blank chat keeps your text,
 keeps the model and mode the new CLI supports, otherwise picks the safer one and says what it changed. Each CLI remembers
 its own model and mode; Settings has "New chats start with", and a project can pin its CLI. A control a CLI cannot offer
