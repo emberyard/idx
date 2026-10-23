@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // IDX-458: a FAKE `grok` for tests and live checks. It never touches the network or ~/.grok. It speaks the ACP subset
-// `grok agent --no-leader stdio` speaks (docs/adapters/grok.md): initialize (authMethods + _meta.defaultAuthMethodId),
-// authenticate, session/new|load|prompt|cancel|set_mode|set_model, session/request_permission, session/update, and it
-// records the ext notification x.ai/yolo_mode_changed. Shapes come from the docs and xai-grok-shell source, NOT from a live run.
+// `grok agent --no-leader stdio` speaks (docs/adapters/grok.md), in the shapes of a REAL grok 1.0.67 capture (initialize with
+// _meta.modelState, no authenticate needed for a saved login, session/new with models + configOptions, `_x.ai/*` noise,
+// prompt result _meta.usage with cost ticks). The permission-request and cancel parts are still from the ACP spec and the source.
+// FAKE_GROK_REPLAY_FILE=<file holding a path>: replays the scrubbed real capture (src/fixtures/grok-1.0.67-acp.jsonl) instead.
 //
 // Prompts: `!permission <cmd>` asks for approval then answers with the outcome · `!edit` a diff tool call · `!slow` holds until
 // session/cancel · `!fail` a rate-limit error · anything else: thought, a read tool call, text, usage.
@@ -15,10 +16,10 @@ const argv = process.argv.slice(2);
 if (argv.includes('--version')) { process.stdout.write('grok 0.2.99 (fake)\n'); process.exit(0); }
 const log = (o) => { if (process.env.FAKE_GROK_LOG) appendFileSync(process.env.FAKE_GROK_LOG, JSON.stringify({ t: Date.now(), pid: process.pid, ...o }) + '\n'); };
 if (argv.join(' ') !== 'agent --no-leader stdio') { process.stderr.write(`fake grok: unexpected args ${argv.join(' ')}\n`); process.exit(2); }
-log({ event: 'spawn', argv, env: Object.fromEntries(['GROK_TELEMETRY_ENABLED', 'GROK_TELEMETRY_TRACE_UPLOAD', 'GROK_TELEMETRY_MIXPANEL_ENABLED', 'GROK_EXTERNAL_OTEL', 'GROK_DISABLE_AUTOUPDATER', 'XAI_API_KEY'].map((k) => [k, process.env[k] === undefined ? null : k === 'XAI_API_KEY' ? '(set)' : process.env[k]])) });
+log({ event: 'spawn', argv, env: Object.fromEntries(['GROK_TELEMETRY_ENABLED', 'GROK_TELEMETRY_TRACE_UPLOAD', 'GROK_TELEMETRY_MIXPANEL_ENABLED', 'GROK_EXTERNAL_OTEL', 'GROK_DISABLE_AUTOUPDATER', 'GROK_CLAUDE_MCPS_ENABLED', 'GROK_CURSOR_MCPS_ENABLED', 'GROK_CLAUDE_SKILLS_ENABLED', 'GROK_CLAUDE_HOOKS_ENABLED', 'XAI_API_KEY'].map((k) => [k, process.env[k] === undefined ? null : k === 'XAI_API_KEY' ? '(set)' : process.env[k]])) });
 
 const send = (o) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n');
-const MODELS = [{ modelId: 'fake-grok-a', name: 'Fake Grok A' }, { modelId: 'fake-grok-b', name: 'Fake Grok B' }];
+const MODELS = [{ modelId: 'fake-grok-a', name: 'Fake Grok A', _meta: { totalContextTokens: 256000, supportsReasoningEffort: true } }, { modelId: 'fake-grok-b', name: 'Fake Grok B', _meta: { totalContextTokens: 256000, supportsReasoningEffort: true } }];
 const sessions = new Map(); // id -> { model, mode }
 const held = new Map();
 const asked = new Map();
@@ -34,29 +35,54 @@ const setup = (sessionId, meta) => {
   const s = sessions.get(sessionId) ?? { model: 'fake-grok-a', mode: 'default' };
   sessions.set(sessionId, s);
   log({ event: 'session', sessionId, meta });
-  return { sessionId, modes: { availableModes: [{ id: 'default', name: 'Default' }, { id: 'plan', name: 'Plan' }], currentModeId: s.mode }, models: { availableModels: MODELS, currentModelId: s.model } };
+  return { sessionId, modes: { availableModes: [{ id: 'default', name: 'Default' }, { id: 'plan', name: 'Plan' }], currentModeId: s.mode }, models: { availableModels: MODELS, currentModelId: s.model }, configOptions: [{ id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: s.model, options: MODELS.map((x) => ({ value: x.modelId, name: x.name })) }] };
 };
 
+// Replay of the scrubbed real capture: each recorded request is answered with the recorded lines that followed it.
+const replayFile = process.env.FAKE_GROK_REPLAY_FILE && existsSync(process.env.FAKE_GROK_REPLAY_FILE) ? readFileSync(process.env.FAKE_GROK_REPLAY_FILE, 'utf8').trim() : '';
+let replay = null;
+if (replayFile) {
+  const lines = readFileSync(replayFile, 'utf8').split('\n').filter(Boolean).slice(1).map((l) => JSON.parse(l));
+  replay = new Map();
+  let key = null;
+  for (const e of lines) {
+    if (e.dir === 'out') { key = e.msg.method; replay.set(key, []); } else if (key) replay.get(key).push(e.msg);
+  }
+}
 createInterface({ input: process.stdin }).on('line', async (line) => {
   let m;
   try { m = JSON.parse(line); } catch { return; }
   if (m.id !== undefined && !m.method) { asked.get(m.id)?.(m.result); asked.delete(m.id); return; }
   if (m.method === 'session/cancel') { held.get(m.params?.sessionId)?.('cancelled'); return; }
-  if (m.method === 'x.ai/yolo_mode_changed') { log({ event: 'mode_changed', params: m.params }); return; }
+  if (m.method === '_x.ai/yolo_mode_changed') { log({ event: 'mode_changed', params: m.params }); return; }
   if (m.id === undefined || !m.method) return;
   const p = m.params ?? {};
+  if (replay?.has(m.method)) {
+    log({ event: 'replay', method: m.method });
+    for (const r of replay.get(m.method)) send(r.id !== undefined && r.method === undefined ? { ...r, id: m.id } : r);
+    return;
+  }
   switch (m.method) {
     case 'initialize': {
       log({ event: 'initialize', meta: p._meta, caps: p.clientCapabilities });
       // A live run flips sign-in while the app runs: FAKE_GROK_AUTH_FILE holds "none" while signed out.
       const file = process.env.FAKE_GROK_AUTH_FILE;
       const none = process.env.FAKE_GROK_AUTH === 'none' || (!!file && existsSync(file) && readFileSync(file, 'utf8').trim() === 'none');
-      send({ id: m.id, result: { protocolVersion: 1, authMethods: none ? [{ id: 'grok.com', name: 'Sign in with grok.com' }] : [{ id: 'cached_token', name: 'Saved login' }],
-        agentInfo: { name: 'grok', title: 'Grok', version: '0.2.99' }, agentCapabilities: { loadSession: true, promptCapabilities: { image: true } }, _meta: none ? {} : { defaultAuthMethodId: 'cached_token' } } });
+      send({ id: m.id, result: { protocolVersion: 1,
+        agentCapabilities: { loadSession: true, promptCapabilities: { image: true, audio: false, embeddedContext: true }, mcpCapabilities: { http: true, sse: true }, sessionCapabilities: { list: {}, resume: {}, close: {} }, auth: {} },
+        authMethods: none ? [{ id: 'grok.com', name: 'Grok', description: 'Sign in with Grok' }] : [{ id: 'cached_token', name: 'cached_token', description: 'Cached token from ~/.grok/auth.json' }, { id: 'grok.com', name: 'Grok', description: 'Sign in with Grok' }],
+        _meta: { agentVersion: '0.2.99', grokShell: true, ...(none ? {} : { defaultAuthMethodId: 'cached_token' }), modelState: { currentModelId: 'fake-grok-a', availableModels: MODELS } } } });
       break;
     }
     case 'authenticate': log({ event: 'authenticate', methodId: p.methodId }); send({ id: m.id, result: {} }); break;
-    case 'session/new': { const id = randomUUID(); send({ id: m.id, result: setup(id, p._meta) }); update(id, { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'review', description: 'Review changes.' }] }); break; }
+    case 'session/new': {
+      const id = randomUUID();
+      for (const phase of ['auth', 'resolve_workspace', 'mcp_merge', 'agent_build']) send({ method: '_x.ai/session/setup', params: { method: 'session/new', phase, sessionId: phase === 'auth' ? null : id } });
+      send({ method: '_x.ai/mcp/init_progress', params: { total: 0, connected: 0, sessionId: id } });
+      send({ id: m.id, result: setup(id, p._meta) });
+      update(id, { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'review', description: 'Review changes.', input: null }] });
+      break;
+    }
     case 'session/load': send({ id: m.id, result: setup(p.sessionId, p._meta) }); update(p.sessionId, { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'review', description: 'Review changes.' }] }); break;
     case 'session/set_mode': { const s = sessions.get(p.sessionId); if (s) s.mode = p.modeId; log({ event: 'set_mode', modeId: p.modeId }); send({ id: m.id, result: {} }); break; }
     case 'session/set_model': {
@@ -67,7 +93,10 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       const sid = p.sessionId;
       const text = (p.prompt ?? []).map((b) => b?.text ?? '').join('');
       log({ event: 'prompt', text: text.slice(0, 80), model: sessions.get(sid)?.model });
-      const done = (stopReason, usage = true) => send({ id: m.id, result: { stopReason, _meta: usage ? { usage: { inputTokens: 120, outputTokens: 30, cacheReadInputTokens: 10 } } : {} } });
+      const done = (stopReason, usage = true) => {
+        send({ method: '_x.ai/session/prompt_complete', params: { sessionId: sid, promptId: 'p1', stopReason, agentResult: null } });
+        send({ id: m.id, result: { stopReason, _meta: { sessionId: sid, modelId: sessions.get(sid)?.model, ...(usage ? { usage: { inputTokens: 130, outputTokens: 30, totalTokens: 160, cachedReadTokens: 10, cacheCreationTokens: 0, reasoningTokens: 5, modelCalls: 1, costUsdTicks: 100000000 } } : {}) } } });
+      };
       if (text.startsWith('!slow')) {
         update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'working…' } });
         held.set(sid, (r) => { held.delete(sid); done(r, false); });

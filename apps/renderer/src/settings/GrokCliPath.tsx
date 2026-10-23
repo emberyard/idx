@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { GrokCheck } from '../host/rpc';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Button, Input, toast } from '../ui';
+import { Button, Check, Input, toast } from '../ui';
 import { Row } from './parts';
 
 const SOURCE: Record<NonNullable<GrokCheck['source']>, string> = {
@@ -69,6 +69,23 @@ export function GrokCliPath() {
           {check.status === 'loading' && !c ? 'Checking…' : c ? grokStatusLine(c) : check.error ?? ''}
         </p>
       </div>
+    </Row>
+  );
+}
+
+/** Ticket 458: whether Grok chats also load the user's Claude Code MCP servers, skills and hooks. Off by default (lean). */
+export function GrokClaudeSetupRow() {
+  const client = useClient();
+  const settings = useAsync(() => client.call('settings.get', {}), []);
+  const on = settings.data?.grokUseClaudeSetup === true;
+  return (
+    <Row label={GROK_CLI.claudeSetupLabel} description={GROK_CLI.claudeSetupHint}>
+      <Check aria-label={GROK_CLI.claudeSetupLabel} checked={on} disabled={settings.status !== 'ready'}
+        onChange={(e) => {
+          void client.call('settings.set', { grokUseClaudeSetup: e.target.checked }).then(settings.retry, (err: unknown) => {
+            toast({ title: "Setting wasn't saved", description: errorMessage(err), tone: 'error' });
+          });
+        }} />
     </Row>
   );
 }

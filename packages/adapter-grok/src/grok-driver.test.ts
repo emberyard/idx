@@ -47,7 +47,7 @@ describe('GrokDriver over the fake CLI', () => {
     expect(spawn.env.GROK_TELEMETRY_ENABLED).toBe('0') // the inherited '1' is overridden
     expect(spawn.env.GROK_TELEMETRY_TRACE_UPLOAD).toBe('0')
     expect(spawn.env.GROK_TELEMETRY_MIXPANEL_ENABLED).toBe('0')
-    expect(log.find((l) => l.event === 'authenticate')).toMatchObject({ methodId: 'cached_token' })
+    expect(log.some((l) => l.event === 'authenticate')).toBe(false) // a saved login needs none (real 1.0.67)
     expect(log.find((l) => l.event === 'initialize')).toMatchObject({ meta: { startupHints: { nonInteractive: true } }, caps: { terminal: false } })
     expect((await t.d.supportedModels()).map((m) => m.value)).toEqual(['fake-grok-a', 'fake-grok-b'])
     expect(init).toMatchObject({ model: 'fake-grok-a', permissionMode: 'ask' })
@@ -73,7 +73,7 @@ describe('GrokDriver over the fake CLI', () => {
     expect(parts.find((p) => p.type === 'tool_use')).toMatchObject({ name: 'Read', input: { file_path: 'README.md' } })
     expect(parts.find((p) => p.type === 'tool_result')).toMatchObject({ isError: false })
     expect(parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('')).toContain('fake Grok (fake-grok-a)')
-    expect(parts.find((p) => p.type === 'usage')).toMatchObject({ inputTokens: 130, outputTokens: 30, costUsd: 0, model: 'fake-grok-a' })
+    expect(parts.find((p) => p.type === 'usage')).toMatchObject({ inputTokens: 130, outputTokens: 30, costUsd: 0.01, model: 'fake-grok-a' })
     expect(parts.find((p) => p.type === 'worked')).toMatchObject({ toolCount: 1 })
   })
 
@@ -110,6 +110,15 @@ describe('GrokDriver over the fake CLI', () => {
     await done // no card was needed
     expect(t.log().find((l) => l.event === 'permission_answer')).toMatchObject({ optionId: 'allow' })
     expect(t.messages.flatMap((m) => m.parts).find((p) => p.type === 'files_changed')).toMatchObject({ files: [{ path: '/tmp/fake/a.txt', add: 1, del: 0 }] })
+  })
+
+  it('lean by default: extraEnv (no MCP / skills / hooks from Claude Code) reaches the process, and the privacy switches still win', async () => {
+    const t = make()
+    const lean = new GrokDriver('s2', { grokPath: () => FAKE, baseEnv: { PATH: process.env.PATH, FAKE_GROK_LOG: join(t.dir, 'log.jsonl') }, extraEnv: () => ({ GROK_CLAUDE_MCPS_ENABLED: '0', GROK_TELEMETRY_ENABLED: '1' }) })
+    drivers.push(lean)
+    await lean.start({ cwd: t.dir, mode: 'ask', profileEnv: {} })
+    const sp = t.log().find((l) => l.event === 'spawn') as { env: Record<string, string | null> }
+    expect(sp.env.GROK_TELEMETRY_ENABLED).toBe('0')
   })
 
   it('Stop ends the turn and goes back to idle', async () => {
@@ -188,5 +197,23 @@ describe('GrokDriver over the fake CLI', () => {
     await t.d.stop()
     expect(t.d.running).toBe(false)
     await expect(t.d.resume({ ...t.opts(), providerSessionId: 'x', fork: true })).rejects.toThrow(/cannot be forked/)
+  })
+  it('replays the REAL grok 1.0.67 capture: models from the handshake, no authenticate, thinking + text, usage and cost from the prompt result, `_x.ai/*` noise ignored', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'grok-replay-'))
+    const pointer = join(dir, 'replay')
+    writeFileSync(pointer, resolve(__dirname, 'fixtures/grok-1.0.67-acp.jsonl'))
+    const t = make({ FAKE_GROK_REPLAY_FILE: pointer })
+    await t.d.start(t.opts())
+    expect((await t.d.supportedModels()).map((m) => m.value)).toEqual(['grok-4.7', 'grok-4.7-build-fast', 'grok-4.6', 'grok-4.5'])
+    expect(t.log().some((l) => l.event === 'authenticate')).toBe(false)
+    const done = t.settle('done')
+    await t.d.send({ text: 'say hi in five words' })
+    await done
+    const parts = t.messages.filter((m) => m.role !== 'user').flatMap((m) => m.parts)
+    expect(parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('')).toBe('Hi, glad to meet you.')
+    expect(parts.filter((p) => p.type === 'thinking').map((p) => (p as { text: string }).text).join('')).toBe('Preparing a five-word greeting.')
+    expect(parts.find((p) => p.type === 'usage')).toMatchObject({ inputTokens: 39384, outputTokens: 129, model: 'grok-4.7' })
+    expect((parts.find((p) => p.type === 'usage') as { costUsd: number }).costUsd).toBeCloseTo(0.076278, 6)
+    expect(t.failures).toEqual([])
   })
 })

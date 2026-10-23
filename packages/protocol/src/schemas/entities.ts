@@ -863,6 +863,8 @@ export const HostSettings = z.object({
   geminiPath: z.string().max(GEMINI_CLI.pathMaxLength).optional(),
   /** IDX-458: an explicit `grok` path (Settings). Empty or absent = find it automatically. */
   grokPath: z.string().max(GROK_CLI.pathMaxLength).optional(),
+  /** ticket 458: Grok chats also load the user's Claude Code MCP servers, skills and hooks. Absent / false = lean (the default). */
+  grokUseClaudeSetup: z.boolean().optional(),
   /** IDX-63: phone access for new chats; absent = follow-claude. */
   phoneAccessDefault: z.enum(PHONE_ACCESS.defaults).optional(),
   /** IDX-157: a chat's CLI stops after this many idle minutes (0 = never); -1 or absent = Automatic (IDX-164: follows free memory). */

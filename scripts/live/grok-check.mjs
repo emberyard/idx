@@ -36,11 +36,12 @@ writeFileSync(join(BIN, 'grok'), `#!${process.execPath}\n${body}`);
 chmodSync(join(BIN, 'grok'), 0o755);
 const LOG = join(DIR, 'fake-grok.jsonl');
 const AUTH = join(DIR, 'auth-state');
+const REPLAY = join(DIR, 'replay-pointer'); // created only for section 7b
 writeFileSync(LOG, '');
 writeFileSync(AUTH, 'ok');
 const events = () => readFileSync(LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 const ENV = {
-  IDX_FAKE_DRIVER: '0', IDX_GROK_PATH: join(BIN, 'grok'), GROK_HOME, FAKE_GROK_LOG: LOG, FAKE_GROK_AUTH_FILE: AUTH,
+  IDX_FAKE_DRIVER: '0', IDX_GROK_PATH: join(BIN, 'grok'), GROK_HOME, FAKE_GROK_LOG: LOG, FAKE_GROK_AUTH_FILE: AUTH, FAKE_GROK_REPLAY_FILE: REPLAY,
   IDX_EMPTY_CHAT_IDLE_MS: '60000',
 };
 const grokProcs = () => execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
@@ -107,7 +108,8 @@ try {
   const sp = events().find((e) => e.event === 'spawn');
   check('fake started as `agent --no-leader stdio`', JSON.stringify(sp?.argv) === JSON.stringify(['agent', '--no-leader', 'stdio']), sp?.argv);
   check('telemetry, trace upload and mixpanel were set to 0 for the process', sp?.env.GROK_TELEMETRY_ENABLED === '0' && sp.env.GROK_TELEMETRY_TRACE_UPLOAD === '0' && sp.env.GROK_TELEMETRY_MIXPANEL_ENABLED === '0', sp?.env);
-  check('authenticate used the saved-login method', events().find((e) => e.event === 'authenticate')?.methodId === 'cached_token');
+  check('a saved login needs no authenticate call (as in the real 1.0.67 capture)', !events().some((e) => e.event === 'authenticate'));
+  check('lean by default: Claude Code MCP servers, skills and hooks switched off for the process', sp?.env.GROK_CLAUDE_MCPS_ENABLED === '0' && sp.env.GROK_CURSOR_MCPS_ENABLED === '0' && sp.env.GROK_CLAUDE_SKILLS_ENABLED === '0' && sp.env.GROK_CLAUDE_HOOKS_ENABLED === '0', sp?.env);
   const models1 = await menuRows(M, 'model');
   check('after the chat started the model menu lists the CLI\'s models', models1.some((m) => /Fake Grok A/.test(m)) && models1.some((m) => /Fake Grok B/.test(m)), models1);
   const msgs = await host.call('session.messages', { id: s.id });
@@ -172,6 +174,21 @@ try {
   renameSync(join(BIN, 'grok.off'), join(BIN, 'grok'));
   const back = await host.call('grok.check', {});
   check('putting it back is picked up by the next check', back.found === true, back);
+
+  // ---------- 7b. the real capture, replayed ----------
+  // The scrubbed grok 1.0.67 capture (packages/adapter-grok/src/fixtures): the fake answers with the recorded lines, noise included.
+  writeFileSync(REPLAY, join(ROOT, 'packages/adapter-grok/src/fixtures/grok-1.0.67-acp.jsonl'));
+  await M.eval(`document.querySelector('[data-new-chat-in="${project.id}"]').click()`);
+  await until('draft 3', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]')`));
+  await pick(M, 'profile', '^Grok');
+  await sendText(M, 'say hi in five words');
+  const s3 = await until('third grok session', async () => (await host.call('session.list', {})).filter((x) => x.kind === 'grok').find((x) => x.id !== s.id && x.id !== s2.id), 20000);
+  await until('replayed reply shown', async () => (await bodyText(M)).includes('Hi, glad to meet you.'), 20000);
+  await until('replayed chat done', async () => (await host.call('session.list', {})).find((x) => x.id === s3.id)?.status === 'done', 10000);
+  const real = (await host.call('session.messages', { id: s3.id })).messages.flatMap((m) => m.parts);
+  check('real capture: text, thinking, and the real usage (39,384 in / 129 out, grok-4.7)', real.some((p) => p.type === 'thinking') && real.some((p) => p.type === 'usage' && p.inputTokens === 39384 && p.outputTokens === 129 && p.model === 'grok-4.7'), real.map((p) => p.type));
+  check('real capture: the model menu holds the four recorded models', (await menuRows(M, 'model')).filter((r) => /^Grok 4/.test(r)).length === 4, await menuRows(M, 'model'));
+  rmSync(REPLAY, { force: true });
 
   // ---------- 8. quit ----------
   await run.close();

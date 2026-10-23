@@ -40,7 +40,7 @@ import { ViewService } from './views/view-service.js';
 import { HOST_VERSION } from './version.js';
 import { MetricsService } from './metrics/metrics-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
-import { ANTIGRAVITY, APPROVALS, CHAT_PROCESSES, OBSERVABILITY, UNITS } from '@idx/protocol/config';
+import { ANTIGRAVITY, APPROVALS, CHAT_PROCESSES, GROK_CLI, OBSERVABILITY, UNITS } from '@idx/protocol/config';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
 import { GeminiCliService } from './gemini/gemini-cli-service.js';
@@ -297,7 +297,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     write: (id, d) => subsystemE.terminals.write(id, d), listen: (id, cb) => subsystemE.terminals.listen(id, cb),
   });
   // IDX-458: Grok chats over ACP, wherever a real CLI runs (the fake-driver host has no Grok).
-  if (options.claudePreflight && drivers.grok === undefined) drivers.grok = (sessionId) => new GrokDriver(sessionId, { grokPath: () => grokCli.path(), baseEnv: { ...process.env }, clientVersion: HOST_VERSION });
+  if (options.claudePreflight && drivers.grok === undefined) drivers.grok = (sessionId) => new GrokDriver(sessionId, { grokPath: () => grokCli.path(), baseEnv: { ...process.env }, clientVersion: HOST_VERSION, extraEnv: () => (settings.get().grokUseClaudeSetup === true ? {} : { ...GROK_CLI.leanEnv }) });
   for (const [kind, factory] of Object.entries(subsystemE.drivers) as Array<[keyof DriverRegistry, DriverRegistry[keyof DriverRegistry]]>) {
     if (factory && drivers[kind] === undefined) drivers[kind] = factory; // an explicitly passed driver wins
   }

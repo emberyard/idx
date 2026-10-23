@@ -2442,11 +2442,23 @@ export const GROK_CLI = {
    */
   privacyEnv: { GROK_TELEMETRY_ENABLED: '0', GROK_TELEMETRY_TRACE_UPLOAD: '0', GROK_TELEMETRY_MIXPANEL_ENABLED: '0', GROK_EXTERNAL_OTEL: '0', GROK_DISABLE_AUTOUPDATER: '1' } as Readonly<Record<string, string>>,
   privacyNote: `${PRODUCT_NAME} turns Grok's telemetry and trace upload off for its chats. Grok is xAI's own product: its privacy settings (/privacy in a terminal) still apply, and a server-side setting can override a local one.`,
+  /**
+   * Env set on every Grok process unless the user turned "Use my Claude Code setup" on. Grok scans `~/.claude.json` (MCP servers),
+   * `~/.claude/skills` and Claude hooks by default (docs: 05-configuration, Harness compatibility; env names from xai-grok-config).
+   * One real "say hi" turn on 1.0.67 cost 39,384 input tokens with them on, so a Grok chat is lean unless asked.
+   * Rules files (CLAUDE.md / AGENTS.md) are NOT switched off: reading them is the point.
+   */
+  leanEnv: { GROK_CLAUDE_MCPS_ENABLED: '0', GROK_CURSOR_MCPS_ENABLED: '0', GROK_CLAUDE_SKILLS_ENABLED: '0', GROK_CURSOR_SKILLS_ENABLED: '0', GROK_CLAUDE_HOOKS_ENABLED: '0', GROK_CURSOR_HOOKS_ENABLED: '0' } as Readonly<Record<string, string>>,
+  claudeSetupLabel: 'Use my Claude Code setup in Grok chats',
+  claudeSetupHint: 'Off (recommended): Grok does not load your Claude Code MCP servers, skills and hooks, which keeps each chat cheap. A one-word greeting cost about 39,000 input tokens with them on (Grok 1.0.67, measured). Rules files (CLAUDE.md, AGENTS.md) are always read.',
   /** Permission-mode ids, and the ext notification that switches Ask / Auto / Always-approve in a live session. */
   planModeId: 'plan',
-  modeChangedMethod: 'x.ai/yolo_mode_changed',
+  /** Extension notification (the agent sends its own as `_x.ai/...` on the wire; the client form is unverified, see docs/adapters/grok.md). */
+  modeChangedMethod: '_x.ai/yolo_mode_changed',
   /** ACP auth method ids (xai-grok-shell auth_method.rs). */
   authMethods: { apiKey: 'xai.api_key', cached: 'cached_token', browser: ['grok.com', 'oidc'] as readonly string[] },
+  /** Grok's prompt result reports cost in ticks (1 USD = 10^10 ticks; docs: headless json format). */
+  costTicksPerUsd: 10_000_000_000,
   /** The IDX modes a Grok chat offers (Auto and Bypass are Grok's own; Accept edits is answered by IDX; Don't ask has no Grok mode). */
   modes: ['ask', 'accept-edits', 'plan', 'auto', 'bypass'] as readonly PermissionModeId[],
   resumeFlag: '--resume',

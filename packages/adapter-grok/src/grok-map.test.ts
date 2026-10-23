@@ -39,8 +39,10 @@ describe('results and counts', () => {
     expect(toolOutput(c.content)).toBe('a.txt: +1 −0')
     expect(toolOutput(undefined, 'raw text')).toBe('raw text')
   })
-  it('usage adds cache reads to the input and accepts both casings; 0/0 is no usage', () => {
-    expect(usageOf({ inputTokens: 100, outputTokens: 5, cacheReadInputTokens: 20 })).toEqual({ input: 120, output: 5 })
+  it('usage: camelCase inputTokens is the whole prompt (cache reads are a subset), snake_case adds them; cost comes from ticks; 0/0 is none', () => {
+    // The real 1.0.67 numbers: total = input + output, so cachedReadTokens is already inside inputTokens.
+    expect(usageOf({ inputTokens: 39384, outputTokens: 129, totalTokens: 39513, cachedReadTokens: 2176, costUsdTicks: 762780000 })).toEqual({ input: 39384, output: 129, costUsd: 0.076278 })
+    expect(usageOf({ input_tokens: 100, output_tokens: 5, cache_read_input_tokens: 20 })).toEqual({ input: 120, output: 5 })
     expect(usageOf({ input_tokens: 7, output_tokens: 1 })).toEqual({ input: 7, output: 1 })
     expect(usageOf({ inputTokens: 0, outputTokens: 0 })).toBeUndefined()
     expect(usageOf(undefined)).toBeUndefined()

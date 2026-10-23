@@ -106,12 +106,18 @@ export function permissionOutcome(options: AcpPermissionOption[], answer: Permis
   return chosen ? { outcome: 'selected', optionId: chosen.optionId } : { outcome: 'cancelled' }
 }
 
-/** Token counts from a prompt result (`_meta.usage`, camelCase or snake_case; cache reads are part of the input). */
-export function usageOf(u: AcpUsage | undefined): { input: number; output: number } | undefined {
+/**
+ * Token counts and cost from a prompt result's `_meta.usage`. Real 1.0.67 (camelCase): `inputTokens` is the whole prompt and
+ * `cachedReadTokens` a subset of it (total = input + output), so cache reads are NOT added. The snake_case form (headless json /
+ * `response_completed`) reports uncached input beside `cache_read_input_tokens`, which is added. Cost is `costUsdTicks`
+ * (1 USD = 10^10 ticks); absent means unreported, never free.
+ */
+export function usageOf(u: AcpUsage | undefined): { input: number; output: number; costUsd?: number } | undefined {
   if (!u) return undefined
-  const input = (u.inputTokens ?? u.input_tokens ?? 0) + (u.cacheReadInputTokens ?? u.cache_read_input_tokens ?? 0)
+  const input = u.inputTokens !== undefined ? u.inputTokens : (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0)
   const output = u.outputTokens ?? u.output_tokens ?? 0
-  return input > 0 || output > 0 ? { input, output } : undefined
+  if (!(input > 0 || output > 0)) return undefined
+  return { input, output, ...(typeof u.costUsdTicks === 'number' ? { costUsd: u.costUsdTicks / GROK_CLI.costTicksPerUsd } : {}) }
 }
 
 export function classifyGrokError(message: string, code?: number): GrokErrorCode | undefined {

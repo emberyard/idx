@@ -9,16 +9,17 @@ export interface AcpInitializeResult {
   authMethods?: AcpAuthMethod[]
   agentInfo?: { name: string; title?: string; version?: string } | null
   agentCapabilities?: { loadSession?: boolean; promptCapabilities?: { image?: boolean; audio?: boolean; embeddedContext?: boolean } }
-  _meta?: { defaultAuthMethodId?: string; models?: AcpModelState } & Record<string, unknown>
+  /** 1.0.67: the model list is here too (`modelState`) as well as in `session/new`. */
+  _meta?: { defaultAuthMethodId?: string; modelState?: AcpModelState; agentVersion?: string } & Record<string, unknown>
 }
 export interface AcpSessionMode { id: string; name?: string; description?: string | null }
-export interface AcpModelInfo { modelId: string; name?: string; description?: string | null }
+export interface AcpModelInfo { modelId: string; name?: string; description?: string | null; _meta?: { totalContextTokens?: number; supportsReasoningEffort?: boolean; reasoningEfforts?: Array<{ id: string; label?: string; default?: boolean }> } & Record<string, unknown> }
 export interface AcpModelState { availableModels: AcpModelInfo[]; currentModelId?: string }
 export interface AcpSessionSetup {
   sessionId?: string
   modes?: { availableModes: AcpSessionMode[]; currentModeId: string } | null
   models?: AcpModelState | null
-  _meta?: { models?: AcpModelState } & Record<string, unknown>
+  _meta?: Record<string, unknown>
 }
 
 export type AcpContentBlock =
@@ -60,11 +61,12 @@ export interface AcpRequestPermission { sessionId: string; options: AcpPermissio
 export type AcpPermissionOutcome = { outcome: 'cancelled' } | { outcome: 'selected'; optionId: string }
 
 export type AcpStopReason = 'end_turn' | 'max_tokens' | 'max_turn_requests' | 'refusal' | 'cancelled'
+/** 1.0.67 prompt result `_meta.usage`: `inputTokens` is the full prompt (cache reads are a subset of it); cost is in ticks (1 USD = 10^10). */
 export interface AcpUsage {
-  inputTokens?: number; outputTokens?: number; input_tokens?: number; output_tokens?: number
-  cacheReadInputTokens?: number; cache_read_input_tokens?: number
+  inputTokens?: number; outputTokens?: number; totalTokens?: number; cachedReadTokens?: number; reasoningTokens?: number; costUsdTicks?: number
+  input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number
 }
 export interface AcpPromptResult {
   stopReason: AcpStopReason
-  _meta?: { usage?: AcpUsage; model?: string; costUsd?: number } & Record<string, unknown>
+  _meta?: { usage?: AcpUsage; modelId?: string; inputTokens?: number; outputTokens?: number; cachedReadTokens?: number } & Record<string, unknown>
 }

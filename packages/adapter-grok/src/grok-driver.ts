@@ -19,6 +19,8 @@ export interface GrokDeps {
   grokPath: () => string | Promise<string>
   spawn?: AcpSpawn | undefined
   baseEnv?: Record<string, string | undefined> | undefined
+  /** Env added under the profile env, before the privacy switches (host: lean MCP / skills / hooks unless the user opted in). */
+  extraEnv?: (() => Record<string, string>) | undefined
   clientVersion?: string | undefined
   newId?: (() => string) | undefined
   now?: (() => number) | undefined
@@ -86,6 +88,7 @@ export class GrokDriver implements SessionDriver {
   #replayTimer: ReturnType<typeof setTimeout> | undefined
   #stopping = false
   #totalTokens = 0
+  #totalCost = 0
   #alwaysAllowed = new Set<string>()
 
   constructor(sessionId: string, deps: GrokDeps) {
@@ -241,7 +244,7 @@ export class GrokDriver implements SessionDriver {
     const base: Record<string, string | undefined> = { ...(this.#d.baseEnv ?? {}) }
     for (const k of opts.envUnset ?? []) delete base[k]
     // The privacy switches win over everything inherited (a profile cannot turn them back on).
-    for (const [k, v] of Object.entries({ ...base, ...opts.profileEnv, ...GROK_CLI.privacyEnv })) if (typeof v === 'string') env[k] = v
+    for (const [k, v] of Object.entries({ ...base, ...opts.profileEnv, ...(this.#d.extraEnv?.() ?? {}), ...GROK_CLI.privacyEnv })) if (typeof v === 'string') env[k] = v
     env.PATH = [dirname(file), env.PATH].filter((x) => x !== undefined && x !== '').join(':')
     const proc = (this.#d.spawn ?? realAcpSpawn)(file, [...GROK_CLI.acpArgs], { cwd: opts.cwd, env })
     this.#cwd = opts.cwd
@@ -262,7 +265,8 @@ export class GrokDriver implements SessionDriver {
     this.#version = init.agentInfo?.version ?? ''
     const choice = pickAuthMethod(init.authMethods ?? [], init._meta?.defaultAuthMethodId)
     if ('needsLogin' in choice) throw new NotSignedInError()
-    await conn.request('authenticate', { methodId: choice.id, _meta: { headless: true } }, ms)
+    // 1.0.67: a saved login needs no `authenticate` call (session/new authenticates by itself: setup phase "auth"); only an API key does.
+    if (choice.id === GROK_CLI.authMethods.apiKey) await conn.request('authenticate', { methodId: choice.id, _meta: { headless: true } }, ms)
     const meta = this.#sessionMeta()
     let setup: AcpSessionSetup
     if (loadId !== undefined) {
@@ -276,7 +280,7 @@ export class GrokDriver implements SessionDriver {
       if (typeof setup.sessionId !== 'string') throw new Error('grok agent returned no session id')
       this.#acpSessionId = setup.sessionId
     }
-    const state = setup.models ?? setup._meta?.models ?? init._meta?.models
+    const state = setup.models ?? init._meta?.modelState
     this.#models = state?.availableModels ?? []
     this.#currentModel = state?.currentModelId
     this.#defaultModel = loadId === undefined || this.#defaultModel === undefined ? state?.currentModelId : this.#defaultModel
@@ -481,9 +485,9 @@ export class GrokDriver implements SessionDriver {
     const tokens = usageOf(result?._meta?.usage)
     if (tokens) {
       this.#totalTokens += tokens.input + tokens.output
-      const cost = typeof result?._meta?.costUsd === 'number' ? result._meta.costUsd : 0 // 0 = not reported (never "free")
-      const model = result?._meta?.model ?? this.#currentModel ?? this.#model
-      parts.push({ type: 'usage', inputTokens: tokens.input, outputTokens: tokens.output, durationMs, costUsd: cost, totalCostUsd: cost, totalTokens: this.#totalTokens, ...(model ? { model } : {}) })
+      const cost = tokens.costUsd ?? 0 // 0 = not reported (never "free")
+      const model = result?._meta?.modelId ?? this.#currentModel ?? this.#model
+      parts.push({ type: 'usage', inputTokens: tokens.input, outputTokens: tokens.output, durationMs, costUsd: cost, totalCostUsd: (this.#totalCost += cost), totalTokens: this.#totalTokens, ...(model ? { model } : {}) })
     }
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return

@@ -12,7 +12,7 @@ import { createActions } from '../store/actions';
 import { agentOf, modeForProject, modeKey, rememberMode } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
 import { buildModelMenu, chipModel } from '../composer/models';
-import { grokStatusLine } from '../settings/GrokCliPath';
+import { GrokClaudeSetupRow, grokStatusLine } from '../settings/GrokCliPath';
 import { GrokSetupNotice } from './GrokSetupNotice';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
@@ -88,5 +88,17 @@ describe('Grok in the store and pickers', () => {
     expect(grokStatusLine(found)).toBe('Grok 0.2.99 at /Users/me/.grok/bin/grok (from a standard install location) · a saved Grok login was found');
     expect(grokStatusLine(missing)).toContain(GROK_CLI.installCommand);
     expect(GROK_ERRORS.not_signed_in).toContain('grok');
+  });
+
+  it('Settings: "Use my Claude Code setup in Grok chats" is off by default and saves when switched on', async () => {
+    let saved: Record<string, unknown> | null = null;
+    const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0 }), 'settings.set': (p) => { saved = p as Record<string, unknown>; return { sandboxCleanupDays: 0, grokUseClaudeSetup: true }; } });
+    const { user } = renderWithIdx(<GrokClaudeSetupRow />, { client, state: withGrok });
+    const box = await screen.findByRole('checkbox', { name: GROK_CLI.claudeSetupLabel });
+    await waitFor(() => expect(box).not.toBeDisabled());
+    expect(box).not.toBeChecked();
+    expect(screen.getByText(/39,000 input tokens/)).toBeInTheDocument();
+    await user.click(box);
+    await waitFor(() => expect(saved).toEqual({ grokUseClaudeSetup: true }));
   });
 });
