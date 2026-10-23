@@ -187,7 +187,7 @@ export class GrokDriver implements SessionDriver {
     try {
       if (this.#modelViaConfig) {
         // Ticket 499: the typed `model` config option (docs 15-agent-mode); it also keeps the advertised effort list in step.
-        if (!(await this.#setConfig(GROK_CLI.configIds.model, model))) throw new Error('no answer to session/set_config_option')
+        if (!(await this.#setConfig(GROK_CLI.configIds.model, model))) throw new Error(`Grok reports ${this.#currentModel ?? 'another model'} after session/set_config_option`)
         this.#currentModel = model
       } else {
         await this.#conn!.request('session/set_model', { sessionId: this.#acpSessionId, modelId: model }, this.#handshakeMs())
@@ -201,10 +201,18 @@ export class GrokDriver implements SessionDriver {
     }
   }
 
-  /** `session/set_config_option`; the answer is the complete updated list, which becomes the new state. */
+  /**
+   * `session/set_config_option`. IDX-503: the value is a PLAIN STRING (verified 24 Oct 2026, grok 1.0.67; the docs' `{value}` object is rejected
+   * with -32602). The answer is the complete updated list, which becomes the new state; a rejection throws (the caller reports it). Returns false
+   * when Grok answered but its own `currentValue` for that option is not what was asked (Grok is the source of truth).
+   */
   async #setConfig(configId: string, value: string): Promise<boolean> {
-    const r = await this.#conn!.request<AcpSetConfigResult | null>(GROK_CLI.setConfigMethod, { sessionId: this.#acpSessionId, configId, value: { value } }, this.#handshakeMs())
-    if (r && Array.isArray(r.configOptions)) this.#readConfig(r.configOptions)
+    const r = await this.#conn!.request<AcpSetConfigResult | null>(GROK_CLI.setConfigMethod, { sessionId: this.#acpSessionId, configId, value }, this.#handshakeMs())
+    if (r && Array.isArray(r.configOptions)) {
+      this.#readConfig(r.configOptions)
+      const o = r.configOptions.find((x) => x.id === configId)
+      if (o && typeof o.currentValue === 'string' && o.currentValue !== value) return false
+    }
     return true
   }
 
@@ -250,7 +258,7 @@ export class GrokDriver implements SessionDriver {
 
   /**
    * Ticket 499: the chat's reasoning effort. Only `effort` applies to Grok (fast mode / output style are Claude's). Sent as
-   * `session/set_config_option {configId: "reasoning_effort", value: {value}}`; `null` goes back to the level the model lists as its default.
+   * `session/set_config_option {configId: "reasoning_effort", value: "<level>"}` (plain string, IDX-503); `null` goes back to the level the model lists as its default.
    */
   async setChatOptions(o: { effort?: EffortId | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<void> {
     if (o.effort === undefined) return
@@ -455,7 +463,7 @@ export class GrokDriver implements SessionDriver {
     const u = params.update as AcpSessionUpdate | undefined
     if (!u || params.sessionId !== this.#acpSessionId) return
     if (u.sessionUpdate === 'config_option_update') {
-      // Ticket 499: mirrors every change to every client; shape read defensively (standard ACP carries the whole `configOptions` list).
+      // Ticket 499 / IDX-503: verified shape (grok 1.0.67): the whole `configOptions` list; Grok's currentValue is the source of truth for model and effort.
       this.#readConfig((u as { configOptions?: AcpConfigOption[] }).configOptions)
       return
     }

@@ -8,9 +8,9 @@
 // Prompts: `!permission <cmd>` asks for approval then answers with the outcome · `!edit` a diff tool call · `!slow` holds until
 // session/cancel · `!fail` a rate-limit error · anything else: thought, a read tool call, text, usage.
 // Ticket 499 (shapes from the real capture, grok 1.0.67): models carry `_meta.reasoningEfforts`, session/new returns `configOptions`
-// (`model` and `reasoning_effort`, category thought_level), and `session/set_config_option {sessionId, configId, value: {value}}` answers the
+// (`model` and `reasoning_effort`, category thought_level), and `session/set_config_option {sessionId, configId, value: "<id>"}` (PLAIN STRING; IDX-503, capture 24 Oct 2026: the docs' nested `{value}` is REJECTED with -32602 "Invalid params ... untagged enum SessionConfigOptionValue") answers the
 // complete updated list and mirrors it as a `config_option_update`. A model without supportsReasoningEffort drops an effort (no change).
-// FAKE_GROK_NO_EFFORT=1: no model takes an effort, no reasoning_effort option · FAKE_GROK_NO_CONFIG=1: no configOptions at all (set_model only).
+// FAKE_GROK_NO_EFFORT=1: no model takes an effort, no reasoning_effort option · FAKE_GROK_NO_CONFIG=1: no configOptions at all (set_model only) · FAKE_GROK_REJECT_CONFIG=1: every set_config_option is refused (-32602).
 // Env: FAKE_GROK_AUTH=none or FAKE_GROK_AUTH_FILE=<file holding "none"> (only the browser method: "not signed in") · FAKE_GROK_LOG=<file> (JSON lines of what happened).
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -45,6 +45,7 @@ log({ event: 'spawn', argv, env: Object.fromEntries(['GROK_TELEMETRY_ENABLED', '
 const send = (o) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n');
 const NO_EFFORT = process.env.FAKE_GROK_NO_EFFORT === '1';
 const NO_CONFIG = process.env.FAKE_GROK_NO_CONFIG === '1';
+const REJECT_CONFIG = process.env.FAKE_GROK_REJECT_CONFIG === '1';
 const level = (id, label, def = false) => ({ id, value: id, label, description: `${label} (fake)`, default: def });
 const EFFORTS_A = [level('xhigh', 'Extra High'), level('high', 'High', true), level('medium', 'Medium'), level('low', 'Low')];
 const EFFORTS_B = [level('high', 'High', true), level('medium', 'Medium'), level('low', 'Low')]; // no xhigh, like the real grok-4.5
@@ -133,9 +134,11 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     }
     case 'session/set_config_option': {
       const s = sessions.get(p.sessionId);
-      const v = p.value?.value;
+      const v = p.value;
       log({ event: 'set_config_option', configId: p.configId, value: v, shape: typeof p.value });
-      if (!s || NO_CONFIG || typeof v !== 'string') { send({ id: m.id, error: { code: -32602, message: 'invalid config option' } }); break; }
+      // Like the real grok 1.0.67: only a plain string is a SessionConfigOptionValue; the nested {value} object is refused.
+      if (typeof v !== 'string') { send({ id: m.id, error: { code: -32602, message: 'Invalid params', data: 'data did not match any variant of untagged enum SessionConfigOptionValue at line 1 column 106' } }); break; }
+      if (!s || NO_CONFIG || REJECT_CONFIG) { send({ id: m.id, error: { code: -32602, message: 'invalid config option' } }); break; }
       if (p.configId === 'model') {
         if (!MODELS.some((x) => x.modelId === v)) { send({ id: m.id, error: { code: -32602, message: `unknown model ${v}` } }); break; }
         s.model = v;

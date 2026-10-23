@@ -133,7 +133,7 @@ try {
   check('499: its menu lists exactly the levels the model advertised (Extra high, High, Medium, Low)', ['Default', 'Extra high', 'High', 'Medium', 'Low'].every((l) => levels.includes(l)) && levels.length === 5, levels);
   check('499: choosing Medium works', await pick(M, 'effort', '^Medium'));
   const cfg = await until('set_config_option effort', () => events().find((e) => e.event === 'set_config_option' && e.configId === 'reasoning_effort'), 10000);
-  check('499: the host sent session/set_config_option {configId: reasoning_effort, value: {value: medium}}', cfg.value === 'medium' && cfg.shape === 'object', cfg);
+  check('499: the host sent session/set_config_option {configId: reasoning_effort, value: "medium"} as a plain string (IDX-503)', cfg.value === 'medium' && cfg.shape === 'string', cfg);
   check('499: the chat keeps the effort', (await host.call('session.list', {})).find((x) => x.id === s.id)?.chatOptions?.effort === 'medium');
   check('499: the chip reads Medium', (await chip(M, 'effort')) === 'Thinking effort: Medium', await chip(M, 'effort'));
   const promptsBefore = events().filter((e) => e.event === 'prompt').length;
@@ -146,11 +146,13 @@ try {
   check('499: the footer says "Medium effort"', await until('footer', async () => /Medium effort/.test(await bodyText(M)), 8000).then(() => true, () => false));
   check('499: the fast model is a model of its own in the list (Fake Grok B Fast)', await pick(M, 'model', 'Fake Grok B'));
   const modelCfg = await until('set_config_option model', () => events().find((e) => e.event === 'set_config_option' && e.configId === 'model' && e.value === 'fake-grok-b'), 10000);
-  check('499: the model switch went through the typed model option, not session/set_model', modelCfg.shape === 'object' && !events().some((e) => e.event === 'set_model' && e.via === 'method'), modelCfg);
+  check('499: the model switch went through the typed model option, not session/set_model', modelCfg.shape === 'string' && !events().some((e) => e.event === 'set_model' && e.via === 'method'), modelCfg);
   const levelsB = await menuRows(M, 'effort');
   check('499: the fast model lists no Extra high, and the Medium choice is kept', !levelsB.includes('Extra high') && levelsB.includes('High') && (await chip(M, 'effort')) === 'Thinking effort: Medium', { levelsB, chip: await chip(M, 'effort') });
   check('499: Auto goes back to the model Grok started on', await pick(M, 'model', '^Auto'));
   await until('model A again', () => events().filter((e) => e.event === 'set_model' && e.via === 'config').at(-1)?.modelId === 'fake-grok-a', 10000);
+
+  check('IDX-503: no set_config_option ever carried the nested {value} object', events().filter((e) => e.event === 'set_config_option').every((e) => e.shape === 'string'), events().filter((e) => e.event === 'set_config_option').map((e) => e.shape));
 
   // ---------- 4. approvals, stop ----------
   await host.call('session.send', { id: s.id, input: { text: '!permission rm -rf /tmp/scratch' } });
