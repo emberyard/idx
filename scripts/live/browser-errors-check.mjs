@@ -1,0 +1,188 @@
+#!/usr/bin/env node
+// Browser panel failed / blank / refused loads and typed paths (ticket 524): run before a release that touches the Browser panel.
+//
+//   pnpm build && scripts/live/live-lock.sh browsererrors pnpm live:browsererrors [outDir]
+//
+// Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only). A localhost fixture server stands in for a web page;
+// `shell.openExternal`, `openPath` and `showItemInFolder` are stubbed in the main process and RECORDED, so nothing opens on the real
+// screen. Drives the real panel:
+//   a typed absolute path (spaces, #) loads the file, never https://users/...; a missing file, a fake bad host (.invalid), a closed
+//   port, an empty page and a javascript: address each show the in-panel explanation (plain words, address kept, tag, no white native
+//   page); Try again recovers once the server is up; Open in default browser only for web pages; Show the folder reveals the nearest
+//   existing folder. Pictures of the error state in Light and Dark at 1440x900 go to outDir.
+// Every wait is bounded (15 s); the whole run is capped by the stall watch. Exit 0 only when every check passes.
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { createServer as createHttp } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { hostRpc, launch, log, rendererFor, results, sleep, stallWatch, step, until, openAllProjects } from './lib.mjs';
+import { DatabaseSync } from 'node:sqlite';
+
+const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-browsererrors-'));
+mkdirSync(OUT, { recursive: true });
+const DIR = mkdtempSync(join(tmpdir(), 'idx-browsererrors-scratch-'));
+const FILES = mkdtempSync(join(tmpdir(), 'idx-browsererrors-files-'));
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9571 + PORT_OFFSET, inspector: 9572 + PORT_OFFSET };
+const WAIT = 15000; // the hard cap on any one wait
+const { list, check } = results();
+
+const html = (body) => `<!doctype html><title>Fixture</title>${body}`;
+const fixture = createHttp((req, res) => {
+  res.setHeader('content-type', 'text/html');
+  res.end(req.url?.startsWith('/blank') ? html('') : html('<h1>Fixture page</h1><p>Hello from the fixture.</p>'));
+});
+await new Promise((r) => fixture.listen(0, '127.0.0.1', r));
+const FIX = `http://127.0.0.1:${fixture.address().port}`;
+// A port nothing listens on (bound, read, released), then brought up later for "Try again".
+const closedPort = await new Promise((resolve) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
+let late = null;
+
+let run;
+const stop = stallWatch(60000, async () => { if (run) await run.close(); });
+try {
+  step('seed');
+  run = await launch(DIR, PORTS);
+  let host = await hostRpc(DIR);
+  const proj = await host.call('project.createSandbox', { asProject: true, name: 'browsererrors' });
+  host.close();
+  await run.close();
+  run = undefined;
+  await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, WAIT);
+
+  const db = new DatabaseSync(join(DIR, 'data', 'idx.db'));
+  const now = Date.now();
+  db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at, transcript_mark)
+    VALUES ('chat-be', ?, 'personal', 'claude', 'errors chat', 'idle', NULL, ?, ?, ?, NULL)`).run(proj.id, now - 60_000, now - 60_000, now - 1000);
+  db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('u-1', 'chat-be', 'user', JSON.stringify([{ type: 'text', text: 'open it' }]), now - 50_000);
+  db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('a-1', 'chat-be', 'assistant', JSON.stringify([{ type: 'text', text: `See [the page](${FIX}/page).` }]), now - 49_000);
+  db.close();
+
+  step('launch');
+  run = await launch(DIR, PORTS);
+  host = await hostRpc(DIR);
+  // Nothing in this run opens a browser or Finder on the real screen.
+  await run.main.eval(`(() => { const { shell } = process.mainModule.require('electron'); globalThis.__ext = []; globalThis.__rev = [];
+    shell.openExternal = async (u) => { globalThis.__ext.push(u); }; shell.openPath = async (p) => { globalThis.__rev.push(['openPath', p]); return ''; }; shell.showItemInFolder = (p) => { globalThis.__rev.push(['show', p]); }; return true; })()`);
+  const ext = () => run.main.eval('globalThis.__ext');
+  const rev = () => run.main.eval('globalThis.__rev');
+
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0], WAIT);
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
+  const M = await rendererFor(PORTS, first.id);
+  await openAllProjects(M);
+  await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`), WAIT);
+  await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
+  await sleep(500);
+  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /errors chat/i.test(b.innerText))?.click()`);
+  await until('chat open', () => M.eval(`document.querySelectorAll('[data-web-link]').length >= 1`), WAIT);
+  await M.eval(`document.querySelector('[data-web-link]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
+  const address = () => M.eval(`document.querySelector('[aria-label=Address]')?.value ?? null`);
+  await until('panel opens the page', async () => (await address())?.startsWith(FIX), WAIT);
+
+  const tabs = () => run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).tabs`);
+  const tabId = (await tabs())[0].id;
+  const nav = (u) => M.eval(`window.idx.browser.navigateTab(${JSON.stringify(tabId)}, ${JSON.stringify(u)})`);
+  const errOf = async () => (await tabs())[0].error;
+  const attached = () => run.main.eval(`__idxWindows.browserAttached(${JSON.stringify(first.id)})`);
+  const pageUrls = () => run.main.eval(`__idxWindows.browserPages().map((p) => p.url)`);
+  const panel = () => M.eval(`(() => { const e = document.querySelector('[data-testid=browser-error]'); return e ? { kind: e.dataset.errorKind, text: e.innerText, buttons: [...e.querySelectorAll('button')].map((b) => b.innerText.trim()), url: document.querySelector('[data-testid=browser-error-url]')?.innerText ?? null } : null; })()`);
+  const tag = () => M.eval(`document.querySelector('[data-address-tag]')?.innerText ?? null`);
+  const button = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('[data-testid=browser-error] button')].find((b) => ${re}.test(b.innerText)); if (b) b.click(); return !!b; })()`);
+  const shot = async (name) => {
+    for (const theme of ['light', 'dark']) {
+      await M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
+      await sleep(400);
+      await M.shot(join(OUT, `${name}-${theme}.png`));
+    }
+  };
+
+  step('control');
+  await sleep(2200); // past the empty-page check
+  check('0 control: a good page shows no explanation, is tagged local, and its native view is attached', (await panel()) === null && (await tag()) === 'local' && (await attached()).length === 1, { err: await errOf(), tag: await tag() });
+
+  step('typed path');
+  const GOOD_DIR = join(FILES, 'My Reports');
+  mkdirSync(GOOD_DIR);
+  const GOOD = join(GOOD_DIR, 'q#1 page.html');
+  writeFileSync(GOOD, html('<h1>Local report</h1><p>Text on the page.</p>'));
+  await nav(GOOD);
+  const goodUrl = `file://${GOOD.split('/').map(encodeURIComponent).join('/')}`;
+  await until('typed path loads', async () => (await pageUrls()).includes(goodUrl), WAIT);
+  await sleep(1800);
+  check('1 a typed absolute path (spaces, #) loads that file, never https://users/...', (await pageUrls()).includes(goodUrl) && (await errOf()) === null && (await address()) === goodUrl, { urls: await pageUrls(), addr: await address() });
+  check('1 the bar tags it "file"', (await tag()) === 'file', await tag());
+
+  step('missing file');
+  const MISSING = join(GOOD_DIR, 'gone page.html');
+  await nav(MISSING);
+  await until('missing file explained', async () => (await panel())?.kind === 'notFound', WAIT);
+  let p = await panel();
+  check('2 a missing file: plain words naming the file', /isn't here/.test(p.text) && p.text.includes('“gone page.html”'), p.text.slice(0, 160));
+  check('2 a missing file: Try again, Copy URL and Show the folder, no Open in default browser', JSON.stringify(p.buttons) === JSON.stringify(['Try again', 'Copy URL', 'Show the folder']), p.buttons);
+  check('2 a missing file: the bar and the panel show the real file:// address, tagged file', (await address()).startsWith('file:///') && (await address()).endsWith('gone%20page.html') && p.url === (await address()) && (await tag()) === 'file', { addr: await address(), url: p.url });
+  check('2 a missing file: no white native page is left over the explanation', (await attached()).length === 0, await attached());
+  await shot('error-missing-file');
+  await button(/Show the folder/);
+  await until('reveal recorded', async () => (await rev()).length === 1, WAIT);
+  check('2 Show the folder opens the nearest folder that exists', JSON.stringify((await rev())[0]) === JSON.stringify(['openPath', GOOD_DIR]), await rev());
+
+  step('bad host');
+  await nav('http://no-such-host-524.invalid/path');
+  await until('dns explained', async () => !!(await panel()) && ['dns', 'offline'].includes((await panel()).kind), WAIT);
+  p = await panel();
+  check('3 a fake bad host: the reason in plain words (cannot find it, or cannot reach the network)', /find this site|reach the network/.test(p.text) && /ERR_(NAME_NOT_RESOLVED|INTERNET_DISCONNECTED|NAME_RESOLUTION_FAILED)/.test(p.text), p.text.slice(0, 200));
+  check('3 a bad host: Try again, Open in default browser, Copy URL', JSON.stringify(p.buttons) === JSON.stringify(['Try again', 'Open in default browser', 'Copy URL']), p.buttons);
+  check('3 a bad host: the bar shows the real URL, tagged not secure (http)', (await address()) === 'http://no-such-host-524.invalid/path' && (await tag()) === 'not secure', { addr: await address(), tag: await tag() });
+  await shot('error-bad-host');
+  await button(/Open in default browser/);
+  await until('open recorded', async () => (await ext()).length === 1, WAIT);
+  check('3 Open in default browser hands the failed web address to the default browser', (await ext())[0] === 'http://no-such-host-524.invalid/path', await ext());
+
+  step('refused then retry');
+  await nav(`http://127.0.0.1:${closedPort}/app`);
+  await until('refused explained', async () => (await panel())?.kind === 'refused', WAIT);
+  p = await panel();
+  check('4 a closed port: "refused", names the host, the tag says local', /refused the connection/.test(p.text) && p.text.includes(`127.0.0.1:${closedPort}`) && (await tag()) === 'local', { text: p.text.slice(0, 160), tag: await tag() });
+  late = createHttp((req, res) => { res.setHeader('content-type', 'text/html'); res.end(html('<h1>Now up</h1><p>The server started.</p>')); });
+  await new Promise((r, j) => { late.once('error', j); late.listen(closedPort, '127.0.0.1', r); });
+  await button(/Try again/);
+  await until('retry recovers', async () => (await panel()) === null && (await pageUrls()).includes(`http://127.0.0.1:${closedPort}/app`), WAIT);
+  check('4 Try again loads the page once the server is up, the explanation goes and the native page is back', (await errOf()) === null && (await attached()).length === 1, { err: await errOf(), attached: await attached() });
+
+  step('blank');
+  await nav(`${FIX}/blank`);
+  await until('blank explained', async () => (await panel())?.kind === 'blank', WAIT);
+  p = await panel();
+  check('5 an empty page after load: "loaded but shows nothing", with Try again, Open in default browser, Copy URL', /loaded but shows nothing/.test(p.text) && JSON.stringify(p.buttons) === JSON.stringify(['Try again', 'Open in default browser', 'Copy URL']), { text: p.text.slice(0, 120), buttons: p.buttons });
+  check('5 an empty page: not a white native page', (await attached()).length === 0, await attached());
+  await shot('error-blank');
+  await nav(`${FIX}/page`);
+  await until('good again', async () => (await panel()) === null, WAIT);
+
+  step('blocked');
+  await nav('javascript:alert(1)');
+  await until('blocked explained', async () => (await panel())?.kind === 'blocked', WAIT);
+  p = await panel();
+  check('6 a javascript: address is explained as blocked, nothing to retry, Copy URL only', /blocked/.test(p.text) && JSON.stringify(p.buttons) === JSON.stringify(['Copy URL']), { text: p.text.slice(0, 120), buttons: p.buttons });
+  check('6 nothing ran: no page is on screen', (await attached()).length === 0 && !(await pageUrls()).some((u) => u.startsWith('javascript:')), { attached: await attached(), urls: await pageUrls() });
+  await nav('smb://server/share');
+  await until('unsupported explained', async () => (await panel())?.kind === 'unsupported', WAIT);
+  check('6 an unsupported scheme (smb://) is explained too', /not supported/.test((await panel()).text), (await panel()).text.slice(0, 120));
+  await nav(`${FIX}/page`);
+  await until('good after blocked', async () => (await panel()) === null && (await attached()).length === 1, WAIT);
+  check('6 a good address after an error brings the page back', true);
+} catch (err) {
+  check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
+  if (run) log('app output tail:', run.output().slice(-1500));
+} finally {
+  stop();
+  if (run) await run.close();
+  fixture.close();
+  late?.close();
+}
+writeFileSync(join(OUT, 'browser-errors-check.json'), JSON.stringify(list, null, 2));
+const passed = list.filter((r) => r.ok).length;
+log(`${passed}/${list.length} passed — results in ${OUT}`);
+process.exit(passed === list.length && list.length > 0 ? 0 : 1);

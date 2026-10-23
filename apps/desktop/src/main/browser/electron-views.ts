@@ -1,10 +1,11 @@
 import { BrowserWindow, WebContentsView, session, type WebContents } from 'electron';
 import { ENV_HIDE_WINDOWS, VIEW_WINDOW } from '@idx/protocol/config-desktop';
-import { BROWSER, BROWSER_THROTTLE } from '@idx/protocol/config';
+import { BROWSER, BROWSER_LOAD, BROWSER_THROTTLE } from '@idx/protocol/config';
 import type { DeviceMode, DevToolsMode, ThrottleId } from '../../shared/bridge';
 import type { Rect } from '../windows/bounds';
 import type { ViewCallbacks, ViewHandle, ViewHost } from './browser-manager';
 import { browserKeyAction } from './browser-keys';
+import { BLANK_PAGE_SCRIPT } from './load-error';
 import { isPageNavigationAllowed, isPageOpenableUrl } from './url';
 
 interface Native { page: WebContentsView; devtools: WebContentsView | null; devtoolsWindow: BrowserWindow | null }
@@ -66,7 +67,28 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
   wc.on('page-title-updated', () => cb.onChange());
   wc.on('did-start-loading', () => cb.onChange());
   wc.on('did-stop-loading', () => cb.onChange());
-  wc.on('did-fail-load', () => cb.onChange());
+  wc.on('did-fail-load', (_e, code, description, url, isMainFrame) => {
+    if (isMainFrame) cb.onLoadFailed(code, description, url);
+    cb.onChange();
+  });
+  // Ticket 524: a new main-frame navigation clears the last failure; a page that finishes loading with nothing on it is reported.
+  wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument && !/^chrome-error:/i.test(e.url)) cb.onLoadStart(); });
+  let blankTimer: ReturnType<typeof setTimeout> | null = null;
+  const stopBlankCheck = (): void => { if (blankTimer) { clearTimeout(blankTimer); blankTimer = null; } };
+  wc.on('did-start-loading', stopBlankCheck);
+  wc.on('did-finish-load', () => {
+    stopBlankCheck();
+    const url = wc.getURL();
+    if (!/^(https?|file):/i.test(url)) return;
+    blankTimer = setTimeout(() => {
+      blankTimer = null;
+      if (wc.isDestroyed() || wc.isLoading() || wc.getURL() !== url) return;
+      void wc.executeJavaScriptInIsolatedWorld(BROWSER_LOAD.blankWorldId, [{ code: BLANK_PAGE_SCRIPT }])
+        .then((blank: unknown) => { if (blank === true && !wc.isDestroyed() && wc.getURL() === url) cb.onBlank(url); })
+        .catch(() => { /* a page we cannot inspect is not judged */ });
+    }, BROWSER_LOAD.blankCheckDelayMs);
+  });
+  wc.once('destroyed', stopBlankCheck);
   // Zoom is per tab, not per origin (Chrome's default is per origin; a testing browser wants it to stay put).
   wc.on('did-finish-load', () => { if (wc.getZoomFactor() !== zoom) wc.setZoomFactor(zoom); });
   wc.on('console-message', (e) => {
