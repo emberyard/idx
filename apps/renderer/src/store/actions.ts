@@ -1,6 +1,6 @@
 import { GLOSSARY, CLAUDE_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, SIDEBAR_NAV, START_OVER, STOPPED_ASK } from '#config';
 import { markChatSwitch } from '../obs/obs';
-import type { ChatOptions, EffortId, Permission, Project, RewindMode, RewindResult, Session } from '../host/rpc';
+import type { ChatOptions, EffortId, Permission, Profile, Project, RewindMode, RewindResult, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
 import { claudeNotFoundDetail, cliNotFound } from '../host/client';
@@ -12,9 +12,10 @@ import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
 import { clearAnswerDraft } from './answerDrafts';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
 import { agentOf, modeForProject, pickMode, rememberMode } from './modes';
+import { carryOnSwitch } from './cliSwitch';
 import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs } from '../theme/prefs';
 import { chatTerminalTab } from '../chat/ChatTerminal';
-import { isAntigravity, profileForProject, rememberProfile, sortProfiles } from './profiles';
+import { agentChoiceOf, isAntigravity, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose } from './closeFocused';
@@ -350,9 +351,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    * ticket 166: what a new chat's chips start at: the account last used in this project (else Settings), that agent's model
    * last used here, the mode last used here. Nothing comes from another chat: this is memory per project, not the chat in front.
    */
-  const draftDefaults = (s: ReturnType<typeof get>, projectId: string | null): Pick<Draft, 'profileId' | 'model' | 'mode' | 'chatOptions' | 'surface'> => {
+  const draftDefaults = (s: ReturnType<typeof get>, projectId: string | null): Pick<Draft, 'profileId' | 'model' | 'mode' | 'chatOptions' | 'surface' | 'modelAgent' | 'switchNote'> => {
     const profileId = profileForProject(s.profiles, projectId) ?? s.draft.profileId;
-    return { surface: undefined, profileId, chatOptions: chatOptionsForProject(projectId), model: preferredModel(projectId, s.profiles.find((p) => p.id === profileId)?.provider), mode: modeForProject(projectId, agentOf(s.profiles.find((p) => p.id === profileId)?.provider)) };
+    const profile = s.profiles.find((p) => p.id === profileId);
+    return { surface: undefined, profileId, chatOptions: chatOptionsForProject(projectId), model: preferredModel(projectId, profile?.provider), mode: modeForProject(projectId, agentOf(profile?.provider)), modelAgent: undefined, switchNote: undefined };
   };
 
   /** Projects whose blank composer was opened on purpose (New chat): its first send starts a new chat, never continues a quick chat's only one. */
@@ -425,7 +427,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   /** A pick on the blank composer applies to the session it creates; the one after starts from the resolved mode again. */
-  const resetDraftMode = (projectId: string) => set((s) => ({ draft: { ...s.draft, surface: undefined, mode: modeForProject(projectId, agentOf(s.profiles.find((p) => p.id === s.draft.profileId)?.provider)) } }));
+  const resetDraftMode = (projectId: string) => set((s) => ({ draft: { ...s.draft, surface: undefined, switchNote: undefined, mode: modeForProject(projectId, agentOf(s.profiles.find((p) => p.id === s.draft.profileId)?.provider)) } }));
 
   /**
    * ticket 115: the chat's terminal in the chat column. A tab that already holds it (this window's panel, or one restored after a
@@ -503,8 +505,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       openedDrafts.delete(session.projectId);
       set((st) => ({ sessions: { ...st.sessions, [session.id]: session }, messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } } }));
       rememberProfile(session.projectId, session.profileId);
-      if (session.permissionMode) rememberMode(session.projectId, session.permissionMode, agentOf(session.kind));
-      if (session.model) rememberModel(session.projectId, session.model, session.kind);
+      // ticket 471: an Antigravity chat always starts in ask with no model: that is not a Gemini pick, so Gemini's memory is left alone.
+      if (session.permissionMode && !agy) rememberMode(session.projectId, session.permissionMode, agentOf(session.kind));
+      if (session.model && !agy) rememberModel(session.projectId, session.model, session.kind);
       resetDraftMode(session.projectId);
       // ticket 293: a Claude chat opened in either surface is the project's "last" (Gemini has no Chat | Terminal, so it never changes it).
       if (kind === 'claude') rememberSurface(session.projectId, inTerminal ? 'terminal' : 'chat');
@@ -1647,7 +1650,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const sessionId = selectActiveSessionId(st);
       const projectId = st.activeProjectId;
       const profileId = (sessionId ? st.sessions[sessionId]?.profileId : null) ?? st.draft.profileId;
-      const remember = () => { set((s) => ({ draft: { ...s.draft, model } })); rememberModel(projectId, model, st.profiles.find((p) => p.id === profileId)?.provider); };
+      const remember = () => { set((s) => ({ draft: { ...s.draft, model, switchNote: undefined } })); rememberModel(projectId, model, st.profiles.find((p) => p.id === profileId)?.provider); };
       if (!sessionId) { remember(); return; }
       // ticket 166: a started chat's pick counts once the CLI took it (a refusal leaves the chat's model, with a toast saying so).
       const ok = await client.call('session.setModel', { sessionId, model }).then(() => true, (e: unknown) => { fail("Couldn't switch model")(e); return false; });
@@ -1679,16 +1682,28 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     async setMode(mode) {
       // Always use Bypass: switching a running session is for that session only; the next new one still starts in Bypass.
       const sessionOnly = usePrefs.getState().alwaysBypass && selectActiveSessionId(get()) !== null;
-      if (!sessionOnly) set((s) => ({ draft: { ...s.draft, mode } }));
+      if (!sessionOnly) set((s) => ({ draft: { ...s.draft, mode, switchNote: undefined } }));
       const projectId = get().activeProjectId;
       pickMode(projectId, mode, agentOf(get().sessions[selectActiveSessionId(get()) ?? '']?.kind ?? get().profiles.find((p) => p.id === get().draft.profileId)?.provider));
       await withSession((sessionId) => client.call('session.setMode', { sessionId, mode }).catch(fail("Couldn't switch mode")))();
     },
     setDraftProfile: (profileId) => {
-      // Gemini parity: a model alias belongs to one CLI; switching to another provider drops it (no `--model opus` for gemini).
-      const provider = (id: string | null) => get().profiles.find((p) => p.id === id)?.provider;
-      set((s) => ({ draft: { ...s.draft, profileId, ...(s.draft.consentFor && s.draft.consentFor !== profileId ? { consentFor: null } : {}), ...(provider(s.draft.profileId) !== provider(profileId) ? { model: null, mode: modeForProject(get().activeProjectId, agentOf(provider(profileId))) } : {}) } }));
-      const projectId = get().activeProjectId;
+      const st = get();
+      const prev = st.profiles.find((p) => p.id === st.draft.profileId);
+      const next = st.profiles.find((p) => p.id === profileId);
+      const projectId = st.activeProjectId;
+      const consent = st.draft.consentFor && st.draft.consentFor !== profileId ? { consentFor: null } : {};
+      if (prev && next) {
+        // ticket 471 (D3): keep the mode (and effort) the new CLI has; else step to the nearest safer one, with a note. A model id belongs to one CLI.
+        const from = isAntigravity(prev) ? st.draft.modelAgent ?? 'gemini' : agentChoiceOf(prev); // an Antigravity draft holds the model and mode of the CLI it was switched from
+        const to = agentChoiceOf(next);
+        const kept = carryOnSwitch({ from, to, mode: st.draft.mode, model: st.draft.model, targetModel: preferredModel(projectId, next.provider) });
+        set((s) => ({ draft: { ...s.draft, profileId, ...consent, mode: kept.mode, model: kept.model, modelAgent: to === 'antigravity' ? from : to, switchNote: kept.note ?? undefined } }));
+      } else {
+        // No account to compare with: a model alias belongs to one CLI (no `--model opus` for gemini), so another provider starts clean.
+        const provider = (p: Profile | undefined) => p?.provider;
+        set((s) => ({ draft: { ...s.draft, profileId, ...consent, switchNote: undefined, ...(provider(prev) !== provider(next) ? { model: null, mode: modeForProject(projectId, agentOf(provider(next))) } : {}) } }));
+      }
       rememberProfile(projectId, profileId);
     },
     async refreshProfiles() {

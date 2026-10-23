@@ -9,6 +9,8 @@ export {
 } from '@idx/protocol/config';
 export type { PermissionModeId, ModeAgent } from '@idx/protocol/config';
 export { CURSOR_CLI } from '@idx/protocol/config';
+export { CLI_SWITCH, NEW_CHAT_CLI } from '@idx/protocol/config';
+export type { StartCliId } from '@idx/protocol/config';
 export type { TrustLevelId, PermissionDef, PermissionGroup, PermissionStatus } from '@idx/protocol/config';
 export { ELICITATION, CHAT_OPTIONS, CHECKLIST, ATTENTION } from '@idx/protocol/config';
 export { CHANGELOG, CHANGELOG_SECTIONS, changelogEntry, changelogUpTo } from '@idx/protocol/changelog';

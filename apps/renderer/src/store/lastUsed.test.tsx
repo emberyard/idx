@@ -64,7 +64,7 @@ describe('new-session preselection: project last → global last → default', (
     await actions.send({ text: 'hi', attachments: [], mode: 'send' });
     expect(usePrefs.getState()).toMatchObject({ lastModel: 'fam-b', lastMode: 'plan', lastProfileId: 'work' });
     await actions.openProject('p9'); // never used: falls back to the global last
-    expect(store.getState().draft).toEqual({ model: 'fam-b', mode: 'plan', profileId: 'work' });
+    expect(store.getState().draft).toMatchObject({ model: 'fam-b', mode: 'plan', profileId: 'work' });
     actions.dispose();
   });
   it('stored prefs: the global-last fields survive a reload and junk is dropped', () => {

@@ -1,4 +1,4 @@
-import { ACCOUNT_KIND_INFO, DEFAULT_PROFILE_ID, type AccountKindInfo } from '#config';
+import { ACCOUNT_KIND_INFO, DEFAULT_PROFILE_ID, type AccountKindInfo, type AgentChoice } from '#config';
 import type { Profile } from '../host/rpc';
 import { usePrefs } from '../theme/prefs';
 
@@ -20,16 +20,38 @@ export function sortProfiles(list: readonly Profile[]): Profile[] {
   return [...list].sort((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label));
 }
 
+/** ticket 471 (D4): the CLI a profile runs (Antigravity is its own CLI, though its provider is Gemini). */
+export const agentChoiceOf = (p: Pick<Profile, 'kind' | 'provider'>): AgentChoice => kindInfo(p).agent;
+
+/** ticket 471 (D4): the CLI new chats in a project start on: its own pin, else Settings; `null` = follow the last one used. */
+export function startCliFor(projectId: string | null): AgentChoice | null {
+  const prefs = usePrefs.getState();
+  const own = projectId ? prefs.newChatCliByProject[projectId] : undefined;
+  if (own) return own;
+  return prefs.newChatCli === 'last' ? null : prefs.newChatCli;
+}
+
+/** ticket 471: the account to open a CLI on: the last one used there (this project, then anywhere), the Settings default if it is one, else its first. Never a metered one. */
+function accountOfCli(profiles: readonly Profile[], projectId: string | null, cli: AgentChoice): string | undefined {
+  const mine = new Set(profiles.filter((p) => !isMetered(p) && agentChoiceOf(p) === cli).map((p) => p.id));
+  const prefs = usePrefs.getState();
+  const used = (id: string | undefined | null) => (id !== undefined && id !== null && mine.has(id) ? id : undefined);
+  return used(projectId ? prefs.profileByProject[projectId] : undefined) ?? used(prefs.lastProfileId) ?? used(prefs.defaultProfileId) ?? [...mine][0];
+}
+
 /**
- * Account for a new chat in a project: the one pinned as its default, else the last one used there, else the last one used anywhere, else the
- * Settings default, else `personal`, else the first Claude account, else the first account. Only ids that still exist,
- * and never a metered account (ticket 68: those are picked by hand, every time).
+ * Account for a new chat in a project: the one pinned as its default; else the CLI chosen in Settings or pinned for the project (ticket 471, "New
+ * chats start with"), on the account last used with it; else the last one used there, else the last one used anywhere, else the Settings default,
+ * else `personal`, else the first Claude account, else the first account. Only ids that still exist,
+ * and never a metered account (ticket 68: those are picked by hand, every time). A chosen CLI with no usable account falls through.
  */
 export function profileForProject(profiles: readonly Profile[], projectId: string | null): string | null {
   const ids = new Set(profiles.filter((p) => !isMetered(p)).map((p) => p.id));
   const prefs = usePrefs.getState();
+  const cli = startCliFor(projectId);
   const candidates = [
     projectId ? prefs.defaultAccountByProject[projectId] : undefined, // ticket 288: the pinned default wins over the last one used
+    cli ? accountOfCli(profiles, projectId, cli) : undefined,
     projectId ? prefs.profileByProject[projectId] : undefined,
     prefs.lastProfileId ?? undefined,
     prefs.defaultProfileId ?? undefined,
@@ -38,6 +60,13 @@ export function profileForProject(profiles: readonly Profile[], projectId: strin
     profiles.find((p) => !isMetered(p))?.id,
   ];
   return candidates.find((id): id is string => id !== undefined && ids.has(id)) ?? null;
+}
+
+/** ticket 471 (D4): pin (or, with null, clear) the CLI new chats in a project start on. */
+export function setProjectStartCli(projectId: string, cli: AgentChoice | null): void {
+  const prefs = usePrefs.getState();
+  const { [projectId]: _old, ...rest } = prefs.newChatCliByProject;
+  prefs.update({ newChatCliByProject: cli === null ? rest : { ...rest, [projectId]: cli } });
 }
 
 export function rememberProfile(projectId: string | null, profileId: string): void {

@@ -1,9 +1,10 @@
-import { ACTION_COPY, GLOSSARY, PROJECT_ACCENT, TRUST, TRUST_LEVELS, SIDEBAR_NAV, keysFor } from '#config';
+import { ACTION_COPY, AGENT_CHOICE_LABEL, GLOSSARY, NEW_CHAT_CLI, PROJECT_ACCENT, TRUST, TRUST_LEVELS, SIDEBAR_NAV, keysFor } from '#config';
 import { Archive, ArchiveRestore, ArrowRightToLine, AppWindow, ExternalLink, FolderInput, Import, Lock, Pencil, Pin, PinOff, Plus, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
 import type { Actions } from '../store/actions';
 import { projectTrust } from '../store/modes';
+import { setProjectStartCli } from '../store/profiles';
 import { isSandbox, projectLabel } from '../store/selectors';
 import { useTrustDialog } from '../settings/TrustSettings';
 import type { IdxState } from '../store/store';
@@ -67,6 +68,7 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
     ...(o.move ?? []),
     { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, onSelect: o.rename },
     colourEntry(p),
+    startCliEntry(p),
     { kind: 'item', id: 'terminal', label: 'Open terminal here', icon: SquareTerminal, onSelect: () => void actions.openTerminalIn(p.id) },
     { kind: 'item', id: 'trust', label: `${TRUST.projectMenuLabel}…`, description: trustWord(p.id), icon: ShieldCheck, onSelect: () => useTrustDialog.getState().open(p.id) },
     { kind: 'item', id: 'import-terminal', label: 'Import from terminal…', icon: Import, onSelect: () => actions.openImport(p.id) },
@@ -83,6 +85,21 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
     // ticket 415: Close is its own group at the end (never first, never next to Rename / Move), plain styling: it is undone by the notice's Undo.
     ...(o.close ? [{ kind: 'separator' as const, id: 'sep-close' }, { kind: 'item' as const, id: 'close', label: 'Close project', description: 'Leaves the sidebar and tabs; chats keep running', icon: X, onSelect: o.close }] : []),
   ];
+}
+
+/** ticket 471 (D4): "New chats start with…" for this project: Follow Settings, or one CLI. */
+function startCliEntry(p: Project): MenuEntry {
+  const prefs = usePrefs.getState();
+  const own = prefs.newChatCliByProject[p.id];
+  const settings = prefs.newChatCli === NEW_CHAT_CLI.default ? NEW_CHAT_CLI.lastLabel : AGENT_CHOICE_LABEL[prefs.newChatCli as keyof typeof AGENT_CHOICE_LABEL];
+  return {
+    kind: 'item', id: 'start-cli', label: NEW_CHAT_CLI.menuLabel, description: own ? AGENT_CHOICE_LABEL[own] : `${settings} · ${NEW_CHAT_CLI.settingsWord}`, onSelect: () => undefined,
+    submenu: [
+      { kind: 'label', id: 'start-cli-hint', label: NEW_CHAT_CLI.projectHint },
+      { kind: 'item', id: 'start-cli-follow', label: NEW_CHAT_CLI.followSettings, description: settings, checked: own === undefined, onSelect: () => setProjectStartCli(p.id, null) },
+      ...(Object.keys(AGENT_CHOICE_LABEL) as Array<keyof typeof AGENT_CHOICE_LABEL>).map((cli): MenuEntry => ({ kind: 'item', id: `start-cli-${cli}`, label: AGENT_CHOICE_LABEL[cli], checked: own === cli, onSelect: () => setProjectStartCli(p.id, cli) })),
+    ],
+  };
 }
 
 /** ticket 379 / ticket 424: "Project colour" with Default (no colour, the calm shared folder colour) and the seven optional colours. */

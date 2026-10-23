@@ -1,7 +1,7 @@
 import type { Activity, ChatOptions, Message, ModelInfo, Permission, Profile, Project, Session, View as PoppedView } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, PhoneState, TerminalLaunch } from '../host/rpc';
-import { LAYOUT } from '#config';
+import { LAYOUT, type AgentChoice } from '#config';
 import { errorMessage } from '../lib/useAsync';
 import { DEFAULT_SIZES, type LayoutSizes } from '../shell/layout';
 import { DEFAULT_NAV, type NavState } from './nav';
@@ -43,6 +43,10 @@ export interface Draft {
   consentFor?: string | null;
   /** ticket 423: 'terminal' = the blank view is the Claude terminal's Start card (no session until Start); anything else is the chat composer. */
   surface?: 'terminal' | undefined;
+  /** ticket 471: the CLI the draft's model and mode belong to once a switch has happened (an Antigravity draft passes them through untouched); unset = the draft account's CLI. */
+  modelAgent?: AgentChoice | undefined;
+  /** ticket 471: the one line under the pickers after a CLI switch changed the mode or model; cleared by the next pick. */
+  switchNote?: string | undefined;
 }
 /**
  * Polish A: something closed in this window that ⌘⇧T brings back. A tab remembers its slot, whether it was a

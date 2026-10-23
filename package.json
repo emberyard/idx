@@ -57,6 +57,7 @@
     "live:links": "node --no-warnings scripts/live/links-check.mjs",
     "live:folds": "node --no-warnings scripts/live/folds-check.mjs",
     "live:newbyfocus": "node --no-warnings scripts/live/new-by-focus-check.mjs",
+    "live:switchcarry": "node --no-warnings scripts/live/switch-carry-check.mjs",
     "live:newchat": "node --no-warnings scripts/live/new-chat-draft-check.mjs",
     "live:openmode": "node --no-warnings scripts/live/open-mode-check.mjs",
     "live:folderdrop": "node --no-warnings scripts/live/folder-drop-check.mjs",

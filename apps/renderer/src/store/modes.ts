@@ -27,16 +27,21 @@ export function setProjectTrust(projectId: string, level: TrustLevelId | null): 
   const prefs = usePrefs.getState();
   const trustByProject = { ...prefs.trustByProject };
   const modeByProject = { ...prefs.modeByProject };
-  if (level === null) delete trustByProject[projectId]; else { trustByProject[projectId] = level; delete modeByProject[projectId]; delete modeByProject[modeKey(projectId, 'gemini')]; delete modeByProject[modeKey(projectId, 'grok')]; }
+  if (level === null) delete trustByProject[projectId]; else { trustByProject[projectId] = level; delete modeByProject[projectId]; delete modeByProject[modeKey(projectId, 'gemini')]; delete modeByProject[modeKey(projectId, 'grok')]; delete modeByProject[modeKey(projectId, 'cursor')]; }
   prefs.update({ trustByProject, modeByProject, ...(level === 'full' ? { bypassConfirmed: { ...prefs.bypassConfirmed, [projectId]: true as const } } : {}) });
 }
 
-/** ticket 330: a mode is remembered per agent: Claude and Gemini have different mode lists, so one never overwrites the other. */
-export type ModeAgent = 'claude' | 'gemini' | 'grok';
-/** Cursor chats share Gemini's mode bucket (both offer the same modes: Ask, Accept edits, Plan, Bypass). */
-export const agentOf = (provider: string | null | undefined): ModeAgent => (provider === 'gemini' ? 'gemini' : provider === 'grok' ? 'grok' : provider === 'cursor' ? 'gemini' : 'claude');
-/** The `modeByProject` key: the project id for Claude, `<id>#gemini` for Gemini (same scheme as the per-project model). */
-export const modeKey = (projectId: string, agent: ModeAgent): string => (agent === 'gemini' ? `${projectId}#gemini` : agent === 'grok' ? `${projectId}#grok` : projectId);
+/** ticket 330 / ticket 471: a mode is remembered per CLI: each has its own list of modes, so one never overwrites another's. */
+export type ModeAgent = 'claude' | 'gemini' | 'grok' | 'cursor';
+/**
+ * ticket 471: Cursor has its own bucket (it used to share Gemini's, so a Cursor pick became the next Gemini chat's mode). Nothing is copied
+ * across: Gemini keeps what it had, Cursor starts from the Settings default until a mode is picked there.
+ */
+export const agentOf = (provider: string | null | undefined): ModeAgent => (provider === 'gemini' ? 'gemini' : provider === 'grok' ? 'grok' : provider === 'cursor' ? 'cursor' : 'claude');
+/** The `modeByProject` key: the project id for Claude, `<id>#<cli>` for the others (same scheme as the per-project model). */
+export const modeKey = (projectId: string, agent: ModeAgent): string => (agent === 'claude' ? projectId : `${projectId}#${agent}`);
+/** The prefs field holding the mode last used by a CLI in any project. */
+const LAST_MODE_KEY = { claude: 'lastMode', gemini: 'lastGeminiMode', grok: 'lastGrokMode', cursor: 'lastCursorMode' } as const;
 
 /** ticket 330: where a new chat's mode came from (the composer says so, so an inherited Bypass is never a surprise). */
 export type ModeSource = 'trust' | 'always-bypass' | 'project' | 'claude-settings' | 'last' | 'default';
@@ -59,7 +64,7 @@ export function resolveMode(projectId: string | null, agent: ModeAgent = 'claude
     const mine = projectId ? prefs.modeByProject[modeKey(projectId, agent)] : undefined;
     if (mine) return { mode: mine, source: 'project' };
     if (fromClaude) return { mode: fromClaude, source: 'claude-settings' };
-    const last = agent === 'gemini' ? prefs.lastGeminiMode : agent === 'grok' ? prefs.lastGrokMode : prefs.lastMode;
+    const last = prefs[LAST_MODE_KEY[agent]];
     if (last && !(permissionModeInfo(last).dangerous && !bypassConfirmed(projectId))) return { mode: last, source: 'last' };
     return { mode: prefs.defaultMode, source: 'default' };
   }
@@ -78,7 +83,7 @@ export function rememberMode(projectId: string | null, mode: PermissionMode, age
   const prefs = usePrefs.getState();
   if (prefs.alwaysBypass) return;
   if (!prefs.rememberModeChoice) return; // ticket 169: "Remember for this project" is off
-  const lastKey = agent === 'gemini' ? 'lastGeminiMode' : agent === 'grok' ? 'lastGrokMode' : 'lastMode';
+  const lastKey = LAST_MODE_KEY[agent];
   if ((!projectId || prefs.modeByProject[modeKey(projectId, agent)] === mode) && prefs[lastKey] === mode) return;
   prefs.update({ ...(projectId ? { modeByProject: { ...prefs.modeByProject, [modeKey(projectId, agent)]: mode } } : {}), [lastKey]: mode });
 }

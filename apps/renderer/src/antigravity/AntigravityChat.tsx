@@ -1,4 +1,4 @@
-import { ANTIGRAVITY, GEMINI, RENDERER } from '#config';
+import { ANTIGRAVITY, CLI_SWITCH, GEMINI, RENDERER } from '#config';
 import { Orbit } from 'lucide-react';
 import { useState } from 'react';
 import { preload } from '../host/preload';
@@ -7,6 +7,18 @@ import { isAntigravity } from '../store/profiles';
 import { TerminalView } from '../terminal';
 import { Button, toast } from '../ui';
 import { ProfilePicker } from '../composer/Pickers';
+import { decodeBox } from '../composer/shellMode';
+import { draftMemory } from '../store/restoreMemory';
+
+/** ticket 471: what the person typed in the blank chat before choosing Antigravity (kept, not sent). Null when there is nothing. */
+function useKeptDraft(): { text: string; attachments: number } | null {
+  const key = useIdx((s) => s.activeProjectId ?? '');
+  const parked = useIdx((s) => s.composerDrafts[key]);
+  const saved = draftMemory.get(key);
+  const text = decodeBox(parked ?? saved?.text ?? '').text.trim();
+  const attachments = saved?.attachments.length ?? 0;
+  return text === '' && attachments === 0 ? null : { text, attachments };
+}
 
 /** ticket 275: the chat is an Antigravity chat (its account is an Antigravity one). */
 export function useIsAntigravityChat(sessionId: string | null): boolean {
@@ -75,6 +87,7 @@ export function AntigravityChat({ projectId, sessionId }: { projectId: string; s
 export function AntigravityStart() {
   const actions = useActions();
   const [busy, setBusy] = useState(false);
+  const kept = useKeptDraft();
   const start = () => {
     setBusy(true);
     void actions.startAntigravity().finally(() => setBusy(false));
@@ -83,6 +96,13 @@ export function AntigravityStart() {
     <div data-testid="antigravity-start" className="mx-auto flex w-full max-w-chat flex-col items-center gap-2 px-gutter pb-4 text-center">
       <p className="flex items-center gap-2 text-sm font-medium text-foreground" title={ANTIGRAVITY.copy.boundary}><Orbit aria-hidden className="size-icon" />{ANTIGRAVITY.copy.agentLabel}</p>
       <p className="text-xs text-muted-foreground">{ANTIGRAVITY.copy.explain}</p>
+      {kept ? (
+        <div data-testid="antigravity-kept-draft" className="flex w-full max-w-md flex-col gap-0.5 rounded-xl border border-border bg-muted px-3 py-2 text-left text-xs">
+          <span className="font-medium text-foreground">{CLI_SWITCH.antigravityDraft.heading}{kept.attachments > 0 ? ` · ${CLI_SWITCH.antigravityDraft.attachments(kept.attachments)}` : ''}</span>
+          {kept.text ? <span className="line-clamp-2 break-words text-muted-foreground">{kept.text.slice(0, CLI_SWITCH.antigravityDraft.previewChars)}</span> : null}
+          <span className="text-2xs text-muted-foreground">{CLI_SWITCH.antigravityDraft.hint}</span>
+        </div>
+      ) : null}
       <div className="flex items-center gap-2">
         <ProfilePicker />
         <Button size="sm" disabled={busy} onClick={start}>Open Antigravity</Button>
