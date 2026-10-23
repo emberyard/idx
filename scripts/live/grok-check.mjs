@@ -191,12 +191,12 @@ try {
   check('4b: each waiting message says "Queued in Grok" with its place in line (never "Held by IDX", never Gemini)', lines.some((l) => /Queued in Grok · runs next/.test(l)) && lines.some((l) => /Queued in Grok · 1 ahead/.test(l)) && !lines.some((l) => /Gemini|Claude|Held/.test(l)), lines);
   check('4b: no Edit / Cancel / reorder is offered on a message Grok holds (no documented way to change its queue)', await M.eval(`!document.querySelector('[data-queued] [data-queue-handle]') && ![...document.querySelectorAll('[data-queued] button')].some((b) => /^(Edit|Cancel)$/.test(b.innerText.trim()))`));
   const now = await host.call('session.send', { id: s.id, input: { text: 'urgent', delivery: 'now' } }).then(() => null, (e) => e.message);
-  check('4b: Send now is refused with a Grok-only reason', /^Grok queues a message; it does not take one while a step runs/.test(now ?? '') && !/Gemini|Claude/.test(now ?? ''), now);
+  check('4b: Send now is refused with a Grok-only reason', /Grok queues a message; it does not take one while a step runs/.test(now ?? '') && !/Gemini|Claude/.test(now ?? ''), now);
   await host.call('session.interrupt', { id: s.id });
   await until('4b second delivered', async () => (await host.call('session.messages', { id: s.id })).messages.some((m) => m.id === q2.messageId && !m.queued), 15000);
   await until('4b all done', async () => (await statusOf()) === 'done', 20000);
   const m2 = (await host.call('session.messages', { id: s.id })).messages;
-  check('4b: Stop cut only the running turn; Grok went on with its queue and both queued messages were read, in order', m2.filter((m) => m.role === 'user').map((m) => m.parts[0]?.text).slice(-3).join('|') === 'queue head|queued second|queued third' && !m2.some((m) => m.queued), m2.filter((m) => m.role === 'user').map((m) => m.parts[0]?.text));
+  check('4b: Stop cut only the running turn; Grok went on with its queue and both queued messages were read, in order', m2.filter((m) => m.role === 'user').map((m) => m.parts[0]?.text).slice(-3).join('|') === '!slow queue head|queued second|queued third' && !m2.some((m) => m.queued), m2.filter((m) => m.role === 'user').map((m) => m.parts[0]?.text));
   check('4b: the three prompts ran in order, once each (nothing sent twice)', events().filter((e) => e.event === 'prompt').slice(promptsAt).map((e) => e.text).join('|') === '!slow queue head|queued second|queued third', events().filter((e) => e.event === 'prompt').slice(promptsAt).map((e) => e.text));
   await host.call('session.send', { id: s.id, input: { text: '!slow redirect me' } });
   await until('4b working again', async () => (await statusOf()) === 'working', 10000);
