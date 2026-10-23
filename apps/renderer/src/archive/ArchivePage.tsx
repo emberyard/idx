@@ -15,7 +15,7 @@ import { type ArchiveEntry, type ArchiveSort, type ArchiveSortKey, DEFAULT_ARCHI
 import { useArchive, useArchiveOps } from './useArchive';
 
 /** One grid for the whole table (rows are subgrids), so every row's columns line up and the Name column sizes to its longest name up to `col-name-max`; the Project column takes the rest. */
-const TABLE_COLUMNS = 'auto minmax(6rem,fit-content(var(--idx-size-col-name-max))) auto minmax(8rem,1fr) auto auto auto';
+const TABLE_COLUMNS = 'auto fit-content(var(--idx-size-col-name-max)) auto minmax(8rem,1fr) auto auto auto';
 const rowClass = 'col-span-full grid min-h-row-slim grid-cols-subgrid items-center gap-x-4 border-b border-border px-4 py-1 last:border-b-0';
 const COLUMNS: readonly ArchiveSortKey[] = ['name', 'kind', 'project', 'archived', 'by'];
 const dateOf = (e: ArchiveEntry) => new Date(e.archivedAt ?? e.lastAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });

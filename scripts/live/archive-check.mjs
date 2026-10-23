@@ -89,6 +89,18 @@ try {
   check('page lists the chat as archived by you', !!archived && /archived by you/.test(archived) && /First|alpha/.test(archived), archived);
   check('sidebar count is 2', await until('count', () => C.eval(`!!${byText('button[data-archived-entry]', '^Archived \\(2\\)')}`), 8000).catch(() => false));
 
+  // 3b. IDX-455 layout: one-line rows that fill the pane at 5K / 1440 (IDX_ARCHIVE_SHOTS=<dir> also saves a screenshot per size)
+  for (const [w, h] of [[1440, 900], [3840, 2160], [5120, 2880]]) {
+    await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`);
+    await sleep(900);
+    const m = await C.eval(`(() => { const t = document.querySelector('[role=table]'); const p = document.querySelector('[data-archive-page]'); if (!t || !p) return null;
+      const rows = [...document.querySelectorAll('[data-archive-row]')]; const pr = p.parentElement.getBoundingClientRect(); const tr = t.getBoundingClientRect();
+      return { pane: Math.round(pr.width), table: Math.round(tr.width), maxRow: Math.max(...rows.map((r) => Math.round(r.getBoundingClientRect().height))), hasRestore: rows.every((r) => !!r.querySelector('button[aria-label^=Restore]')), hasMore: rows.every((r) => !!r.querySelector('button[aria-label^="More for"]')) }; })()`);
+    check(`${w}: rows are one line and every row has Restore and ⋯`, !!m && m.maxRow <= 48 && m.hasRestore && m.hasMore, m);
+    check(`${w}: the table fills the pane (>= 90%)`, !!m && m.table >= m.pane * 0.9, m);
+    if (process.env.IDX_ARCHIVE_SHOTS) { mkdirSync(process.env.IDX_ARCHIVE_SHOTS, { recursive: true }); { const r = await C.send('Page.captureScreenshot', { format: 'jpeg', quality: 85 }); writeFileSync(join(process.env.IDX_ARCHIVE_SHOTS, `archive-${w}.jpg`), Buffer.from(r.data, 'base64')); } }
+  }
+
   // 4. Restore -> back where it was
   await click(byText('button', '^Restore Second chat$'));
   await until('row gone from page', async () => !(await text('[data-archive-row]')).some((t) => /Second chat/.test(t)), 8000);
