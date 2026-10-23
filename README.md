@@ -2,7 +2,7 @@
 
 # IDX
 
-**A Mac cockpit for people who run Claude Code and Gemini CLI all day.**
+**A Mac cockpit for people who run agent CLIs all day: Claude Code, Gemini CLI, Grok, Cursor and Antigravity.**
 One window per project, chat and terminal side by side, every sub-agent one click from full size, and you always choose the account.
 
 [![CI](https://github.com/emberyard/idx/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emberyard/idx/actions/workflows/ci.yml)
@@ -20,7 +20,7 @@ One window per project, chat and terminal side by side, every sub-agent one clic
 ## What it is
 
 IDX is a native-feeling desktop app that sits on top of the agent CLIs you already pay for and already trust. It does not
-replace them and it does not hold your keys: it starts your own `claude` and `gemini` with your own accounts, shows
+replace them and it does not hold your keys: it starts your own `claude`, `gemini`, `grok` and `cursor-agent` (and hosts `agy` as a terminal) with your own accounts, shows
 the work as a calm chat, and keeps a real terminal one click away for the moments you want the raw TUI.
 
 The point is the shape of a working day with many agents: five projects open, a dozen chats running, two of them
@@ -28,7 +28,7 @@ waiting on you. IDX keeps each project in its own window, tells you which chat n
 nothing you started is lost.
 
 **Who it is for:** developers and technical operators who already live in Claude Code (and increasingly Gemini CLI),
-run several sessions in parallel across several projects, and want one place that shows what every agent is doing
+run several sessions in parallel across several projects (Claude first, and increasingly Gemini, Grok and Cursor), and want one place that shows what every agent is doing
 without giving up the CLI.
 
 **Who it is not for (yet):** anyone looking for a hosted service, a team product or a Windows or Linux app. It is a
@@ -38,21 +38,34 @@ single-user Mac app, in private beta.
 
 ### One window per project, and a sidebar that says who needs you
 
-Each project gets its own window (or a tab in one). The sidebar splits "this project" from "other projects", puts
-chats that are waiting on you first, and `⌘K` jumps to any project or chat. Chats and their windows come back after a
-restart or a crash.
+Each project gets its own window (or a tab in one). The sidebar shows "this project" and the projects you have open, puts
+chats that are waiting on you first, and `⌘K` jumps to any project or chat. **Projects** (`⌘0`) is the launch page: a
+full-width table of every project with search, sort and a Recent chats column, plus a tab for chats that have no project.
+Chats and their windows come back after a restart or a crash.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://emberyard.github.io/idx-site/img/switcher-light-1485.webp">
   <img src="https://emberyard.github.io/idx-site/img/switcher-dark-1485.webp" alt="The ⌘K switcher listing projects and chats" width="560">
 </picture>
 
+### Pick the CLI first, then the rest
+
+New chat is the message box plus an **In:** row (the project, or none). The toolbar reads **CLI, Model, Effort, Mode**:
+the CLI decides what the rest can offer, and it is fixed once you send. Switching CLI on a blank chat keeps your text,
+keeps the model and mode the new CLI supports, otherwise picks the safer one and says what it changed. Each CLI remembers
+its own model and mode; Settings has "New chats start with", and a project can pin its CLI. A control a CLI cannot offer
+is dimmed with the reason on hover, not removed. Cursor models are grouped Included or Billed per token, and a billed
+model asks once per project. Small CLI marks on chat lists show which CLI each chat uses, and a missing or signed-out CLI
+gets a notice that says what to run (IDX never signs in for you).
+
 ### Chat and terminal in one place
 
-Chat is the default view; the same session is one click away as a real terminal tab (`Chat | Terminal`), and the
-Terminal panel gives you plain shells next to it. Terminals have find in the whole scrollback, a copy menu, copy
+Chat is the default view; the same session is one click away as a real terminal tab (`Chat | Terminal`, for Claude,
+Gemini, Grok and Cursor chats), and the Terminal panel gives you plain shells next to it. `⌥⌘T` starts a new chat
+directly in the CLI's terminal; it works for Claude, and for Grok and Cursor from v0.1.40. `⌘T` makes the kind of tab that has focus: a terminal, a Browser tab, else a chat. A terminal that
+goes stale repairs itself, and **Redraw terminal** does it on demand. Terminals have find in the whole scrollback, a copy menu, copy
 session as Markdown, clickable `file:line` paths that open in the Files panel, scroll to bottom, Clear, copy on select
-and their own text size keys. Claude terminals, Gemini and Antigravity all get them.
+and their own text size keys. Claude, Gemini, Grok, Cursor and Antigravity terminals all get them.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://emberyard.github.io/idx-site/img/terminal-light-1562.webp">
@@ -115,8 +128,11 @@ Keyboard people: `⌘/` opens the shortcuts guide, which also lists the list and
 
 ## Honest scope
 
-- **Claude Code** is the main driver, through the Agent SDK and your installed `claude`. **Gemini CLI** runs over its
-  agent protocol (ACP) in the chat view, with the terminal as the fallback. Both need your own CLI and login.
+- **Claude Code** is the main driver, through the Agent SDK and your installed `claude`. **Gemini CLI**, **Grok Build**
+  (`grok agent --no-leader stdio`) and **Cursor** (`cursor-agent acp`) run over the agent client protocol (ACP) in the
+  chat view, with the terminal as the fallback. Each needs your own CLI and login. Grok chats start lean (your Claude
+  Code setup is off until you turn it on in Settings) and show cost and context; Cursor reports neither. Adapter notes
+  and a CLI by feature table: [docs/adapters](docs/adapters/README.md).
 - **Antigravity (`agy`) is terminal-only.** Google's FAQ does not support wrapping it in other apps or rotating its
   accounts on consumer plans, so IDX hosts it as a terminal you type into: no scripted prompts, no account switching.
 - **Accounts are chosen manually.** No automatic rotation, ever. Moving a chat to another account asks first and says
@@ -130,7 +146,7 @@ Keyboard people: `⌘/` opens the shortcuts guide, which also lists the list and
 
 Download the signed and notarized DMG from the
 [latest release](https://github.com/emberyard/idx-releases/releases/latest), open it and drag IDX to Applications.
-You need Claude Code installed and logged in (`claude` once in a terminal); Gemini CLI is optional.
+You need Claude Code installed and logged in (`claude` once in a terminal); Gemini CLI, Grok, Cursor and Antigravity are optional.
 
 Updates are automatic in the background. When one is ready, a pill appears in the title bar with the headlines of that
 version; nothing restarts until you press **Restart**. Your chats, windows and terminals come back after it.
@@ -146,6 +162,7 @@ pnpm monorepo, TypeScript throughout.
 - `packages/protocol`: zod schemas, RPC methods and events, and every config constant.
 - `packages/adapter-claude`: the Claude Code driver (Agent SDK on your installed CLI).
 - `packages/adapter-gemini`: Gemini CLI over ACP, plus the Antigravity terminal host.
+- `packages/adapter-grok`: Grok Build over ACP (`grok agent --no-leader stdio`). Design: `docs/adapters/grok.md`.
 - `packages/adapter-cursor`: Cursor CLI over ACP (`cursor-agent acp`). `packages/acp`: the shared ACP client. Design: `docs/adapters/cursor.md`.
 - `packages/tokens`: OKLCH design tokens for light and dark, with contrast tests.
 - `packages/salvage/pty`: the terminal manager.
@@ -153,7 +170,7 @@ pnpm monorepo, TypeScript throughout.
 
 ## Quality: live checks
 
-Unit and renderer tests gate every PR in CI (`pnpm typecheck && pnpm test && pnpm build`). On top of that, more than thirty
+Unit and renderer tests gate every PR in CI (`pnpm typecheck && pnpm test && pnpm build`). On top of that, close to sixty
 live harnesses drive a hidden scratch copy of the real app (fresh data, fake CLIs, over CDP; never your data or screen)
 and check what unit tests cannot: layout at 720 to 3840 px wide, menus staying inside windows, 120 terminals across
 windows, restore after a crash, sending while an agent runs. Run one with `pnpm build && pnpm live:<name>`; the list and
