@@ -12,7 +12,7 @@ const base = {
   rightPanel: { open: false, tab: 'files' as const }, drawer: { open: false, height: 200 },
 };
 
-describe('IDX-461 newTarget: ⌘T makes the kind of item that has focus', () => {
+describe('ticket 461 newTarget: ⌘T makes the kind of item that has focus', () => {
   it('terminal panel or drawer: a terminal; Browser panel: a Browser tab', () => {
     expect(newTarget({ ...base, rightPanel: { open: true, tab: 'terminal' } }, 'panel')).toBe('terminal');
     expect(newTarget({ ...base, rightPanel: { open: true, tab: 'browser' } }, 'panel')).toBe('browser');
@@ -44,7 +44,7 @@ function Harness() {
   );
 }
 
-describe('IDX-461 ⌘T through the real key path (focus decides)', () => {
+describe('ticket 461 ⌘T through the real key path (focus decides)', () => {
   const claude = makeProfile();
   const setup = (rightPanel: { open: boolean; tab: 'files' | 'browser' | 'terminal' | 'diff' }, drawerOpen = false) => {
     const client = createFakeHost({});

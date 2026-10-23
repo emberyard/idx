@@ -50,7 +50,7 @@ export interface Actions {
   revealMessage(hit: { projectId: string; sessionId: string; messageId: string; ts: number }): Promise<void>;
   /** `as`: ticket 115: open it in the chat view or as `claude` in the chat column's terminal (default: the project's choice). */
   newSession(opts?: { as?: ChatSurface }): Promise<Session | null>;
-  /** IDX-461 ⌘T: a new item of the kind that has focus (terminal tab, Browser tab), else a new chat (`newSession`). See store/newByFocus.ts. */
+  /** ticket 461 ⌘T: a new item of the kind that has focus (terminal tab, Browser tab), else a new chat (`newSession`). See store/newByFocus.ts. */
   newInFocus(pane: FocusPane): Promise<void>;
   /** ticket 115: ⌥⌘T: a new Claude chat in this project, running the real `claude` CLI in a terminal. */
   /** ticket 423: opens the blank Claude terminal draft (nothing is created). */

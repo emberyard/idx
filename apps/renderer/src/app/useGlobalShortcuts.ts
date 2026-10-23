@@ -117,7 +117,7 @@ export function useGlobalShortcuts() {
     'attention.next': () => actions.jumpToNextAttention(),
     'chat.new': () => void actions.newChat(),
     'projects.go': () => actions.openProjects(),
-    // IDX-461: a new item of the kind in focus (terminal, Browser tab), else a chat. The menu command and the key take this one path.
+    // ticket 461: a new item of the kind in focus (terminal, Browser tab), else a chat. The menu command and the key take this one path.
     'session.new': () => void actions.newInFocus(focusedPaneNow()),
     // ticket 109: an empty sandbox project, opened like any project.
     'sandbox.new': () => void actions.newSandbox(),
