@@ -4,13 +4,13 @@ import { readFile, stat } from 'node:fs/promises'
 import { dirname, extname, isAbsolute } from 'node:path'
 import { GROK_CLI, GROK_ERRORS, MODELS } from '@idx/protocol/config'
 import type {
-  CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
+  CommandInfo, DriverEvents, EffortId, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
   PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
 } from '@idx/protocol/driver'
 import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from './acp-connection.js'
 import type {
-  AcpContentBlock, AcpInitializeResult, AcpModelInfo, AcpPermissionOutcome, AcpPromptResult, AcpRequestPermission,
-  AcpSessionSetup, AcpSessionUpdate, AcpToolCall,
+  AcpConfigOption, AcpContentBlock, AcpInitializeResult, AcpModelInfo, AcpPermissionOutcome, AcpPromptResult, AcpRequestPermission,
+  AcpSessionSetup, AcpSessionUpdate, AcpSetConfigResult, AcpToolCall,
 } from './acp-types.js'
 import { aggregateChanges, fileChanges, grokFailureText, grokToolName, permissionOutcome, pickAuthMethod, planAsTodos, presentTool, toolOutput, usageOf } from './grok-map.js'
 
@@ -36,6 +36,9 @@ const defaultReadImage = async (path: string) => ({ data: (await readFile(path))
 const defaultIsFile = async (path: string) => { try { return (await stat(path)).isFile() } catch { return false } }
 /** The picker's "Auto" / "default" rows: not Grok model ids. */
 const isAlias = (m: string): boolean => m === MODELS.autoAlias || m === MODELS.defaultAlias
+/** Ticket 499: Grok's effort ids that IDX has a name for (`xhigh`, `high`, `medium`, `low` in the capture); any other id is not offered. */
+const EFFORT_IDS: readonly string[] = ['low', 'medium', 'high', 'xhigh', 'max']
+const asEffort = (v: string | undefined): EffortId | undefined => (v !== undefined && EFFORT_IDS.includes(v) ? (v as EffortId) : undefined)
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 interface Turn {
@@ -90,6 +93,11 @@ export class GrokDriver implements SessionDriver {
   #totalTokens = 0
   #totalCost = 0
   #alwaysAllowed = new Set<string>()
+  /** Ticket 499: the effort the chat chose (undefined = Grok's own default) and the one Grok reports (`reasoning_effort` currentValue). */
+  #wantedEffort: string | undefined
+  #currentEffort: string | undefined
+  /** The session advertised a `model` config option, so a model switch uses `session/set_config_option` (docs) rather than `session/set_model`. */
+  #modelViaConfig = false
 
   constructor(sessionId: string, deps: GrokDeps) {
     this.sessionId = sessionId
@@ -177,13 +185,61 @@ export class GrokDriver implements SessionDriver {
       return false
     }
     try {
-      await this.#conn!.request('session/set_model', { sessionId: this.#acpSessionId, modelId: model }, this.#handshakeMs())
-      this.#currentModel = model
+      if (this.#modelViaConfig) {
+        // Ticket 499: the typed `model` config option (docs 15-agent-mode); it also keeps the advertised effort list in step.
+        if (!(await this.#setConfig(GROK_CLI.configIds.model, model))) throw new Error('no answer to session/set_config_option')
+        this.#currentModel = model
+      } else {
+        await this.#conn!.request('session/set_model', { sessionId: this.#acpSessionId, modelId: model }, this.#handshakeMs())
+        this.#currentModel = model
+      }
+      await this.#reapplyEffort()
       return true
     } catch (e) {
       this.events.emit('status', { status: this.#status, detail: `Grok kept its current model: ${errMsg(e)}` })
       return false
     }
+  }
+
+  /** `session/set_config_option`; the answer is the complete updated list, which becomes the new state. */
+  async #setConfig(configId: string, value: string): Promise<boolean> {
+    const r = await this.#conn!.request<AcpSetConfigResult | null>(GROK_CLI.setConfigMethod, { sessionId: this.#acpSessionId, configId, value: { value } }, this.#handshakeMs())
+    if (r && Array.isArray(r.configOptions)) this.#readConfig(r.configOptions)
+    return true
+  }
+
+  /** The `model` / `reasoning_effort` options Grok reports (session/new|load, set_config_option, config_option_update). */
+  #readConfig(list: AcpConfigOption[] | undefined): void {
+    if (!Array.isArray(list)) return
+    for (const o of list) {
+      if (o.id === GROK_CLI.configIds.effort && typeof o.currentValue === 'string') this.#currentEffort = o.currentValue
+      if (o.id === GROK_CLI.configIds.model) {
+        this.#modelViaConfig = true
+        if (typeof o.currentValue === 'string') this.#currentModel = o.currentValue
+      }
+    }
+  }
+
+  #modelInfo(): AcpModelInfo | undefined { return this.#models.find((m) => m.modelId === this.#currentModel) }
+
+  /** Sets the effort when the model lists that level; otherwise says why not (Grok would drop it with a warning). */
+  async #applyEffort(level: string): Promise<boolean> {
+    const info = this.#modelInfo()?._meta
+    if (info?.supportsReasoningEffort === false || (info?.reasoningEfforts && !info.reasoningEfforts.some((e) => e.id === level))) {
+      this.events.emit('status', { status: this.#status, detail: `Grok's ${this.#currentModel ?? 'current model'} has no "${level}" effort; kept ${this.#currentEffort ?? 'its default'}.` })
+      return false
+    }
+    try {
+      return await this.#setConfig(GROK_CLI.configIds.effort, level)
+    } catch (e) {
+      this.events.emit('status', { status: this.#status, detail: `Grok kept its current effort: ${errMsg(e)}` })
+      return false
+    }
+  }
+
+  /** After a model switch or a (re)start: the chat's own effort goes back on, if the new model lists it. */
+  async #reapplyEffort(): Promise<void> {
+    if (this.#wantedEffort !== undefined && this.#wantedEffort !== this.#currentEffort) await this.#applyEffort(this.#wantedEffort)
   }
 
   async setMode(mode: IdxPermissionMode): Promise<void> {
@@ -192,8 +248,29 @@ export class GrokDriver implements SessionDriver {
     if (this.running) await this.#applyMode(before)
   }
 
+  /**
+   * Ticket 499: the chat's reasoning effort. Only `effort` applies to Grok (fast mode / output style are Claude's). Sent as
+   * `session/set_config_option {configId: "reasoning_effort", value: {value}}`; `null` goes back to the level the model lists as its default.
+   */
+  async setChatOptions(o: { effort?: EffortId | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<void> {
+    if (o.effort === undefined) return
+    this.#wantedEffort = o.effort ?? undefined
+    if (!this.running) return
+    const level = o.effort ?? this.#modelInfo()?._meta?.reasoningEfforts?.find((e) => e.default === true)?.id
+    if (level === undefined || level === this.#currentEffort) return
+    if (!(await this.#applyEffort(level))) {
+      this.#wantedEffort = undefined
+      throw new Error(`Grok kept ${this.#currentEffort ?? 'its current'} effort; it did not accept "${level}".`)
+    }
+  }
+
   async supportedModels(): Promise<ModelOption[]> {
-    return this.#models.map((m) => ({ value: m.modelId, displayName: m.name ?? m.modelId, description: m.description ?? '', supportsAutoMode: false }))
+    return this.#models.map((m) => {
+      const levels = (m._meta?.reasoningEfforts ?? []).map((e) => asEffort(e.id)).filter((e): e is EffortId => e !== undefined)
+      // Only what Grok advertised: a model that does not say it takes an effort is not offered one (dimmed with the reason in the UI).
+      const effort = m._meta?.supportsReasoningEffort === undefined ? {} : { supportsEffort: m._meta.supportsReasoningEffort && levels.length > 0, ...(levels.length > 0 ? { effortLevels: levels } : {}) }
+      return { value: m.modelId, displayName: m.name ?? m.modelId, description: m.description ?? '', supportsAutoMode: false, ...effort, ...(m.modelId === this.#defaultModel ? { cliDefault: true } : {}) }
+    })
   }
   async supportedModes(): Promise<string[]> { return [...GROK_CLI.modes] }
   async supportedCommands(): Promise<CommandInfo[]> { return this.#commands }
@@ -218,6 +295,7 @@ export class GrokDriver implements SessionDriver {
 
   async #launch(opts: StartOptions, loadId: string | undefined): Promise<void> {
     this.#mode = opts.mode
+    this.#wantedEffort = opts.chatOptions?.effort
     if (opts.model !== undefined) this.#model = isAlias(opts.model) ? undefined : opts.model
     if (this.running && (loadId === undefined || loadId === this.#acpSessionId)) { this.#setStatus('idle'); return }
     if (this.#conn) await this.stop()
@@ -283,13 +361,14 @@ export class GrokDriver implements SessionDriver {
     const state = setup.models ?? init._meta?.modelState
     this.#models = state?.availableModels ?? []
     this.#currentModel = state?.currentModelId
+    this.#readConfig(setup.configOptions)
     this.#defaultModel = loadId === undefined || this.#defaultModel === undefined ? state?.currentModelId : this.#defaultModel
     this.#providerSessionId = this.#acpSessionId
     this.events.emit('providerSession', { providerSessionId: this.#providerSessionId })
     if (this.#mode === 'plan') await this.#setPlan(true)
     if (model !== undefined && this.#currentModel !== model) {
       if (!(await this.#applyModel(model))) this.#model = undefined
-    }
+    } else await this.#reapplyEffort()
     this.events.emit('init', {
       providerSessionId: this.#providerSessionId, model: this.#currentModel ?? model ?? '', permissionMode: this.#mode,
       claudeCodeVersion: this.#version, slashCommands: this.#commands.map((c) => c.name), terminalSlashCommands: [], capabilities: [],
@@ -375,6 +454,11 @@ export class GrokDriver implements SessionDriver {
     if (method !== 'session/update') return // x.ai/* notifications are not used
     const u = params.update as AcpSessionUpdate | undefined
     if (!u || params.sessionId !== this.#acpSessionId) return
+    if (u.sessionUpdate === 'config_option_update') {
+      // Ticket 499: mirrors every change to every client; shape read defensively (standard ACP carries the whole `configOptions` list).
+      this.#readConfig((u as { configOptions?: AcpConfigOption[] }).configOptions)
+      return
+    }
     if (u.sessionUpdate === 'available_commands_update') {
       const list = (u as Extract<AcpSessionUpdate, { sessionUpdate: 'available_commands_update' }>).availableCommands
       this.#commands = list.map((c) => ({ name: c.name, description: c.description ?? '', argumentHint: c.input?.hint ?? '', terminalOnly: false }))
@@ -487,7 +571,9 @@ export class GrokDriver implements SessionDriver {
       this.#totalTokens += tokens.input + tokens.output
       const cost = tokens.costUsd ?? 0 // 0 = not reported (never "free")
       const model = result?._meta?.modelId ?? this.#currentModel ?? this.#model
-      parts.push({ type: 'usage', inputTokens: tokens.input, outputTokens: tokens.output, durationMs, costUsd: cost, totalCostUsd: (this.#totalCost += cost), totalTokens: this.#totalTokens, ...(model ? { model } : {}) })
+      // Ticket 499: the effort the turn ran with, as Grok reported it (its own default included), only when the model takes one.
+      const effort = this.#modelInfo()?._meta?.supportsReasoningEffort === false ? undefined : asEffort(this.#currentEffort)
+      parts.push({ type: 'usage', ...(effort ? { effort } : {}), inputTokens: tokens.input, outputTokens: tokens.output, durationMs, costUsd: cost, totalCostUsd: (this.#totalCost += cost), totalTokens: this.#totalTokens, ...(model ? { model } : {}) })
     }
     // Context meter: the LAST model call's prompt size (`_meta.inputTokens`), not the turn's aggregate `_meta.usage.inputTokens`
     // (a turn with a tool is two calls: the aggregate counts the whole prompt twice, 52,955 vs 26,585 in the 1.0.67 capture).

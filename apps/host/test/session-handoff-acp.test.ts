@@ -188,3 +188,27 @@ describe('ticket 476: a fresh Grok / Cursor terminal chat', () => {
     expect((await sessions.pauseForHandoff(b.id, 'term-2')).cursorModel).toBe('composer-9');
   });
 });
+
+describe('ticket 499: Grok effort and model on the chat and in the terminal', () => {
+  it('a new Grok chat keeps only the effort, starts the CLI with it, and a change reaches the running driver', async () => {
+    const { made, projectId } = setup();
+    const s = await sessions.create({ projectId, kind: 'grok', profileId: 'grok', chatOptions: { effort: 'low', fastMode: true, outputStyle: 'Learning' } });
+    expect(s.chatOptions).toEqual({ effort: 'low' });
+    expect((made[0]!.calls.find((c) => c.method === 'start')?.args[0] as { chatOptions?: unknown }).chatOptions).toEqual({ effort: 'low' });
+    const b = await sessions.setChatOptions(s.id, { effort: 'xhigh' });
+    expect(b.chatOptions).toEqual({ effort: 'xhigh' });
+    expect(made[0]!.calls.filter((c) => c.method === 'setChatOptions').map((c) => c.args[0])).toEqual([{ effort: 'xhigh' }]);
+    await expect(sessions.setChatOptions(s.id, { fastMode: true })).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
+    expect((await sessions.setChatOptions(s.id, { effort: null })).chatOptions).toBeUndefined();
+  });
+
+  it('a fresh Grok terminal chat starts on the chat\'s model and effort; Auto adds no model flag', async () => {
+    const { projectId } = setup();
+    const a = await sessions.create({ projectId, kind: 'grok', profileId: 'grok', deferStart: true, model: 'grok-x', chatOptions: { effort: 'medium' } });
+    expect(await sessions.pauseForHandoff(a.id, 'term-1')).toMatchObject({ kind: 'grok', fresh: true, model: 'grok-x', effort: 'medium' });
+    const b = await sessions.create({ projectId, kind: 'grok', profileId: 'grok', deferStart: true, model: 'auto' });
+    const t = await sessions.pauseForHandoff(b.id, 'term-2');
+    expect(t).not.toHaveProperty('model');
+    expect(t).not.toHaveProperty('effort');
+  });
+});

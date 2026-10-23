@@ -7,6 +7,10 @@
 //
 // Prompts: `!permission <cmd>` asks for approval then answers with the outcome · `!edit` a diff tool call · `!slow` holds until
 // session/cancel · `!fail` a rate-limit error · anything else: thought, a read tool call, text, usage.
+// Ticket 499 (shapes from the real capture, grok 1.0.67): models carry `_meta.reasoningEfforts`, session/new returns `configOptions`
+// (`model` and `reasoning_effort`, category thought_level), and `session/set_config_option {sessionId, configId, value: {value}}` answers the
+// complete updated list and mirrors it as a `config_option_update`. A model without supportsReasoningEffort drops an effort (no change).
+// FAKE_GROK_NO_EFFORT=1: no model takes an effort, no reasoning_effort option · FAKE_GROK_NO_CONFIG=1: no configOptions at all (set_model only).
 // Env: FAKE_GROK_AUTH=none or FAKE_GROK_AUTH_FILE=<file holding "none"> (only the browser method: "not signed in") · FAKE_GROK_LOG=<file> (JSON lines of what happened).
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -39,7 +43,19 @@ if (argv.join(' ') !== 'agent --no-leader stdio') { process.stderr.write(`fake g
 log({ event: 'spawn', argv, env: Object.fromEntries(['GROK_TELEMETRY_ENABLED', 'GROK_TELEMETRY_TRACE_UPLOAD', 'GROK_TELEMETRY_MIXPANEL_ENABLED', 'GROK_EXTERNAL_OTEL', 'GROK_DISABLE_AUTOUPDATER', 'GROK_CLAUDE_MCPS_ENABLED', 'GROK_CURSOR_MCPS_ENABLED', 'GROK_CLAUDE_SKILLS_ENABLED', 'GROK_CLAUDE_HOOKS_ENABLED', 'XAI_API_KEY'].map((k) => [k, process.env[k] === undefined ? null : k === 'XAI_API_KEY' ? '(set)' : process.env[k]])) });
 
 const send = (o) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n');
-const MODELS = [{ modelId: 'fake-grok-a', name: 'Fake Grok A', _meta: { totalContextTokens: 256000, supportsReasoningEffort: true } }, { modelId: 'fake-grok-b', name: 'Fake Grok B', _meta: { totalContextTokens: 256000, supportsReasoningEffort: true } }];
+const NO_EFFORT = process.env.FAKE_GROK_NO_EFFORT === '1';
+const NO_CONFIG = process.env.FAKE_GROK_NO_CONFIG === '1';
+const level = (id, label, def = false) => ({ id, value: id, label, description: `${label} (fake)`, default: def });
+const EFFORTS_A = [level('xhigh', 'Extra High'), level('high', 'High', true), level('medium', 'Medium'), level('low', 'Low')];
+const EFFORTS_B = [level('high', 'High', true), level('medium', 'Medium'), level('low', 'Low')]; // no xhigh, like the real grok-4.5
+const meta = (efforts) => (NO_EFFORT ? { totalContextTokens: 256000, supportsReasoningEffort: false, contextWindows: [256000, 500000] } : { totalContextTokens: 256000, supportsReasoningEffort: true, reasoningEffort: 'high', reasoningEfforts: efforts, contextWindows: [256000, 500000] });
+// B stands for a fast tier: its own model row, as the real "Grok 4.7 Fast" is (nothing here says what it costs or which pool it uses).
+const MODELS = [{ modelId: 'fake-grok-a', name: 'Fake Grok A', _meta: meta(EFFORTS_A) }, { modelId: 'fake-grok-b', name: 'Fake Grok B Fast', description: 'Fast variant (fake).', _meta: meta(EFFORTS_B) }];
+const effortsOf = (modelId) => (MODELS.find((x) => x.modelId === modelId)?._meta.reasoningEfforts ?? []);
+const configOptions = (s) => (NO_CONFIG ? undefined : [
+  { id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: s.model, options: MODELS.map((x) => ({ value: x.modelId, name: x.name })) },
+  ...(NO_EFFORT ? [] : [{ id: 'reasoning_effort', name: 'Reasoning Effort', category: 'thought_level', type: 'select', currentValue: s.effort, options: effortsOf(s.model).map((e) => ({ value: e.id, name: e.label, description: e.description })) }]),
+]);
 const sessions = new Map(); // id -> { model, mode }
 const held = new Map();
 const asked = new Map();
@@ -52,10 +68,10 @@ const ask = (sessionId, toolCall) => new Promise((resolve) => {
     { optionId: 'always-allow', name: "Yes, and don't ask again for bash commands", kind: 'allow_always' }, { optionId: 'allow-once', name: 'Yes, proceed', kind: 'allow_once' }, { optionId: 'reject-once', name: 'No, and tell Grok what to do differently', kind: 'reject_once' }, { optionId: 'reject-always', name: "No, and don't ask again for this command", kind: 'reject_always' }] } });
 });
 const setup = (sessionId, meta) => {
-  const s = sessions.get(sessionId) ?? { model: 'fake-grok-a', mode: 'default' };
+  const s = sessions.get(sessionId) ?? { model: 'fake-grok-a', mode: 'default', effort: 'high' };
   sessions.set(sessionId, s);
   log({ event: 'session', sessionId, meta });
-  return { sessionId, modes: { availableModes: [{ id: 'default', name: 'Default' }, { id: 'plan', name: 'Plan' }], currentModeId: s.mode }, models: { availableModels: MODELS, currentModelId: s.model }, configOptions: [{ id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: s.model, options: MODELS.map((x) => ({ value: x.modelId, name: x.name })) }] };
+  return { sessionId, modes: { availableModes: [{ id: 'default', name: 'Default' }, { id: 'plan', name: 'Plan' }], currentModeId: s.mode }, models: { availableModels: MODELS, currentModelId: s.model }, ...(NO_CONFIG ? {} : { configOptions: configOptions(s) }) };
 };
 
 // Replay of a scrubbed real capture: each recorded client request (or notification) is answered with the recorded lines that followed
@@ -113,12 +129,32 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     case 'session/set_mode': { const s = sessions.get(p.sessionId); if (s) s.mode = p.modeId; log({ event: 'set_mode', modeId: p.modeId }); send({ id: m.id, result: {} }); break; }
     case 'session/set_model': {
       if (!MODELS.some((x) => x.modelId === p.modelId)) { send({ id: m.id, error: { code: -32602, message: `unknown model ${p.modelId}` } }); break; }
-      const s = sessions.get(p.sessionId); if (s) s.model = p.modelId; log({ event: 'set_model', modelId: p.modelId }); send({ id: m.id, result: {} }); break;
+      const s = sessions.get(p.sessionId); if (s) s.model = p.modelId; log({ event: 'set_model', modelId: p.modelId, via: 'method' }); send({ id: m.id, result: {} }); break;
+    }
+    case 'session/set_config_option': {
+      const s = sessions.get(p.sessionId);
+      const v = p.value?.value;
+      log({ event: 'set_config_option', configId: p.configId, value: v, shape: typeof p.value });
+      if (!s || NO_CONFIG || typeof v !== 'string') { send({ id: m.id, error: { code: -32602, message: 'invalid config option' } }); break; }
+      if (p.configId === 'model') {
+        if (!MODELS.some((x) => x.modelId === v)) { send({ id: m.id, error: { code: -32602, message: `unknown model ${v}` } }); break; }
+        s.model = v;
+        log({ event: 'set_model', modelId: v, via: 'config' });
+        // the model's own default effort unless the session's level is one it lists
+        if (!effortsOf(v).some((e) => e.id === s.effort)) s.effort = effortsOf(v).find((e) => e.default)?.id ?? s.effort;
+      } else if (p.configId === 'reasoning_effort') {
+        // Dropped with a warning when the model does not advertise supportsReasoningEffort or the level (the real answer still lists the options).
+        if (effortsOf(s.model).some((e) => e.id === v)) s.effort = v; else log({ event: 'effort_dropped', value: v, model: s.model });
+        if (effortsOf(s.model).some((e) => e.id === v)) log({ event: 'effort', value: s.effort, model: s.model });
+      } else { send({ id: m.id, error: { code: -32602, message: `unknown config option ${p.configId}` } }); break; }
+      send({ id: m.id, result: { configOptions: configOptions(s) } });
+      update(p.sessionId, { sessionUpdate: 'config_option_update', configOptions: configOptions(s) });
+      break;
     }
     case 'session/prompt': {
       const sid = p.sessionId;
       const text = (p.prompt ?? []).map((b) => b?.text ?? '').join('');
-      log({ event: 'prompt', text: text.slice(0, 80), model: sessions.get(sid)?.model });
+      log({ event: 'prompt', text: text.slice(0, 80), model: sessions.get(sid)?.model, effort: NO_EFFORT ? null : sessions.get(sid)?.effort });
       const done = (stopReason, usage = true) => {
         send({ method: '_x.ai/session/prompt_complete', params: { sessionId: sid, promptId: 'p1', stopReason, agentResult: null } });
         send({ id: m.id, result: { stopReason, _meta: { sessionId: sid, modelId: sessions.get(sid)?.model, ...(usage ? { inputTokens: 130, outputTokens: 30 } : {}), ...(stopReason === 'cancelled' ? { cancellationCategory: 'MidTurnAbort' } : {}), ...(usage ? { usage: { inputTokens: 130, outputTokens: 30, totalTokens: 160, cachedReadTokens: 10, cacheCreationTokens: 0, reasoningTokens: 5, modelCalls: 1, costUsdTicks: 100000000 } } : {}) } } });

@@ -1,10 +1,15 @@
-import { GROK_CLI } from '#config';
+import { GROK_CLI, GROK_START } from '#config';
 import { productName } from '../lib/productName';
 import { useState } from 'react';
 import type { GrokCheck } from '../host/rpc';
 import { errorMessage, useAsync } from '../lib/useAsync';
-import { useClient } from '../store/context';
-import { Button, Check, Input, toast } from '../ui';
+import { useClient, useIdx } from '../store/context';
+import { agentChoiceOf } from '../store/profiles';
+import { grokEffortChoices, rememberGrokModels } from '../store/grokStart';
+import { effortLabel } from '../composer/ChatOptionsPickers';
+import { usePrefs } from '../theme/prefs';
+import { ChevronDown } from 'lucide-react';
+import { Button, Check, DropdownMenu, Input, toast } from '../ui';
 import { Row } from './parts';
 
 const SOURCE: Record<NonNullable<GrokCheck['source']>, string> = {
@@ -87,5 +92,48 @@ export function GrokClaudeSetupRow() {
           });
         }} />
     </Row>
+  );
+}
+
+/**
+ * ticket 499: Settings ▸ General ▸ the model and effort a new Grok chat starts on. The lists are what Grok reported on its last run in this
+ * app (it lists them only once it has run; nothing is started to ask). A project can pin its own from the project menu.
+ */
+export function GrokStartRows() {
+  const client = useClient();
+  const prefs = usePrefs();
+  const grokId = useIdx((s) => s.profiles.find((p) => agentChoiceOf(p) === 'grok')?.id);
+  const models = useAsync(async () => {
+    if (!grokId) return [];
+    const r = await client.call('account.models', { id: grokId }).catch(() => null);
+    const list = r?.models ?? [];
+    rememberGrokModels(list);
+    return list;
+  }, [grokId]);
+  const list = models.data ?? [];
+  const model = prefs.grokStart.model;
+  const modelName = model === null ? GROK_START.cliDefault : list.find((m) => m.value === model)?.displayName ?? model;
+  const levels = grokEffortChoices(list, model);
+  const effort = prefs.grokStart.effort;
+  const set = (change: Partial<typeof prefs.grokStart>) => prefs.update({ grokStart: { ...prefs.grokStart, ...change } });
+  return (
+    <>
+      <Row label={GROK_START.modelLabel} description={list.length === 0 ? GROK_START.notListed : GROK_START.hint}>
+        <DropdownMenu label={GROK_START.modelLabel} align="end"
+          entries={[
+            { kind: 'item', id: 'default', label: GROK_START.cliDefault, checked: model === null, onSelect: () => set({ model: null }) },
+            ...list.map((m) => ({ kind: 'item' as const, id: m.value, label: m.displayName, ...(m.description ? { description: m.description } : {}), checked: m.value === model, onSelect: () => set({ model: m.value }) })),
+          ]}
+          trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`${GROK_START.modelLabel}: ${modelName}`}>{modelName}<ChevronDown /></Button>} />
+      </Row>
+      <Row label={GROK_START.effortLabel} description={levels.length === 0 ? GROK_START.notListed : undefined}>
+        <DropdownMenu label={GROK_START.effortLabel} align="end"
+          entries={[
+            { kind: 'item', id: 'default', label: GROK_START.cliDefault, checked: effort === null, onSelect: () => set({ effort: null }) },
+            ...levels.map((l) => ({ kind: 'item' as const, id: l.id, label: l.label, description: l.help, checked: l.id === effort, onSelect: () => set({ effort: l.id }) })),
+          ]}
+          trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`${GROK_START.effortLabel}: ${effort === null ? GROK_START.cliDefault : effortLabel(effort)}`}>{effort === null ? GROK_START.cliDefault : effortLabel(effort)}<ChevronDown /></Button>} />
+      </Row>
+    </>
   );
 }

@@ -27,7 +27,8 @@ export function useChatOptionsState(): { sessionId: string | null; claude: boole
   const current = useIdx((s) => chipModel(s, sessionId));
   const agy = useIdx((s) => isAntigravity(s.profiles.find((p) => p.id === ((sessionId ? s.sessions[sessionId]?.profileId : null) ?? s.draft.profileId))));
   const options = useIdx((s) => (sessionId ? s.sessions[sessionId]?.chatOptions : s.draft.chatOptions) ?? NO_OPTIONS);
-  const model = models.find((m) => m.value === current) ?? (current === MODELS.defaultAlias || current === MODELS.autoAlias ? models.find(isDefaultModel) : undefined);
+  // ticket 499: Grok's Auto runs the model the CLI started on (marked `cliDefault`); it is not a default row of its own.
+  const model = models.find((m) => m.value === current) ?? (current === MODELS.defaultAlias || current === MODELS.autoAlias ? models.find(isDefaultModel) ?? models.find((m) => m.cliDefault === true) : undefined);
   return { sessionId, claude: agent === 'claude' && !agy, cli: chatCli(agent, agy), model, options, loaded: status !== 'loading' };
 }
 
@@ -35,13 +36,14 @@ export const effortLabel = (id: EffortId | undefined): string => (id === undefin
 
 /**
  * The effort control's state for a CLI (ticket 473): a menu where the model has levels, otherwise the same chip dimmed with why.
- * Grok reports `reasoningEfforts`, but the driver has no way to set one in a running chat yet (docs/adapters/grok.md), so it is dimmed.
+ * Ticket 499: Grok's levels are the ones it advertised for the model (`reasoningEfforts`) and are set over ACP; until its model list is known (it
+ * lists them once it has run) the chip is dimmed with that reason, and so is a model that advertises none.
  */
 export function effortControl(cli: ChatCli | null, model: ModelInfo | undefined, loaded: boolean): { kind: 'menu'; levels: typeof CHAT_OPTIONS.effortLevels } | { kind: 'dimmed'; reason: string } | { kind: 'none' } {
   if (cli === null) return { kind: 'none' };
   const s = featureState(cli, 'effort');
   if (!s.supported) return { kind: 'dimmed', reason: s.reason };
-  if (model === undefined) return { kind: 'dimmed', reason: loaded ? CLI_FEATURES.effortNoLevels : CLI_FEATURES.effortLoading };
+  if (model === undefined) return { kind: 'dimmed', reason: !loaded ? CLI_FEATURES.effortLoading : cli === 'grok' ? CLI_FEATURES.effortGrokNotListed : CLI_FEATURES.effortNoLevels };
   const levels = model.supportsEffort === true ? CHAT_OPTIONS.effortLevels.filter((l) => model.effortLevels === undefined || model.effortLevels.includes(l.id)) : [];
   return levels.length === 0 ? { kind: 'dimmed', reason: CLI_FEATURES.effortNoLevels } : { kind: 'menu', levels };
 }
@@ -59,17 +61,19 @@ export function EffortPicker({ compact = false, className }: { compact?: boolean
       </DimmedChip>
     );
   }
+  // ticket 499: a remembered level this model does not list (Grok models differ) reads as the default, which is what the CLI runs.
+  const shown = control.levels.some((l) => l.id === options.effort) ? options.effort : undefined;
   const entries: MenuEntry[] = [
     { kind: 'label', id: 'head', label: CHAT_OPTIONS.effortTitle },
-    { kind: 'item', id: 'default', label: CHAT_OPTIONS.effortDefault, description: CHAT_OPTIONS.effortDefaultHelp, checked: options.effort === undefined, onSelect: () => void actions.setChatOptions({ effort: null }) },
-    ...control.levels.map((l): MenuEntry => ({ kind: 'item', id: l.id, label: l.label, description: l.help, checked: options.effort === l.id, onSelect: () => void actions.setChatOptions({ effort: l.id }) })),
+    { kind: 'item', id: 'default', label: CHAT_OPTIONS.effortDefault, description: CHAT_OPTIONS.effortDefaultHelp, checked: shown === undefined, onSelect: () => void actions.setChatOptions({ effort: null }) },
+    ...control.levels.map((l): MenuEntry => ({ kind: 'item', id: l.id, label: l.label, description: l.help, checked: shown === l.id, onSelect: () => void actions.setChatOptions({ effort: l.id }) })),
   ];
-  const name = `${CHAT_OPTIONS.effortTitle}: ${effortLabel(options.effort)}`;
+  const name = `${CHAT_OPTIONS.effortTitle}: ${effortLabel(shown)}`;
   return (
     <DropdownMenu label={CHAT_OPTIONS.effortTitle} side="top" entries={entries}
       trigger={(p) => (
         <Button {...p} aria-label={name} title={name} variant="ghost" data-picker="effort" className={`h-control-sm shrink-1000000! gap-1 px-2 text-muted-foreground min-w-(--picker-min) ${className ?? ''}`}>
-          <Brain />{compact ? null : <span data-picker-label className="truncate">{options.effort === undefined ? CHAT_OPTIONS.effortChipDefault : effortLabel(options.effort)}</span>}<ChevronDown />
+          <Brain />{compact ? null : <span data-picker-label className="truncate">{shown === undefined ? CHAT_OPTIONS.effortChipDefault : effortLabel(shown)}</span>}<ChevronDown />
         </Button>
       )} />
   );

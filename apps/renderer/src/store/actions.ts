@@ -355,7 +355,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const draftDefaults = (s: ReturnType<typeof get>, projectId: string | null): Pick<Draft, 'profileId' | 'model' | 'mode' | 'chatOptions' | 'surface' | 'modelAgent' | 'switchNote'> => {
     const profileId = profileForProject(s.profiles, projectId) ?? s.draft.profileId;
     const profile = s.profiles.find((p) => p.id === profileId);
-    return { surface: undefined, profileId, chatOptions: chatOptionsForProject(projectId), model: preferredModel(projectId, profile?.provider), mode: modeForProject(projectId, agentOf(profile?.provider)), modelAgent: undefined, switchNote: undefined };
+    return { surface: undefined, profileId, chatOptions: chatOptionsForProject(projectId, profile?.provider), model: preferredModel(projectId, profile?.provider), mode: modeForProject(projectId, agentOf(profile?.provider)), modelAgent: undefined, switchNote: undefined };
+  };
+
+  /** ticket 499: the options a new chat of this CLI is created with: Claude's three, Grok's effort only, none for the rest. */
+  const sendableOptions = (o: ChatOptions | undefined, provider: string | undefined): { chatOptions?: ChatOptions } => {
+    const kept: ChatOptions | undefined = provider === 'claude' ? o : provider === 'grok' && o?.effort !== undefined ? { effort: o.effort } : undefined;
+    return kept && Object.keys(kept).length > 0 ? { chatOptions: kept } : {};
   };
 
   /** Projects whose blank composer was opened on purpose (New chat): its first send starts a new chat, never continues a quick chat's only one. */
@@ -516,7 +522,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         kind,
         permissionMode: agy ? 'ask' : s.draft.mode,
         ...(s.draft.model && !agy ? { model: s.draft.model } : {}),
-        ...(kind === 'claude' && !agy && s.draft.chatOptions && Object.keys(s.draft.chatOptions).length > 0 ? { chatOptions: s.draft.chatOptions } : {}),
+        ...((kind === 'claude' && !agy) || kind === 'grok' ? sendableOptions(s.draft.chatOptions, kind) : {}),
         // ticket 115: no SDK process: the terminal's `claude --session-id` starts the conversation.
         ...(inTerminal ? { deferStart: true } : {}),
       });
@@ -588,7 +594,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         ...(draft.profileId ? { profileId: draft.profileId } : {}),
         ...(draft.profileId && draft.consentFor === draft.profileId ? { meteredConsent: true } : {}),
         ...(draft.model ? { model: draft.model } : {}),
-        ...(draft.chatOptions && Object.keys(draft.chatOptions).length > 0 && draft.profileId && get().profiles.find((p) => p.id === draft.profileId)?.provider === 'claude' ? { chatOptions: draft.chatOptions } : {}),
+        ...sendableOptions(draft.chatOptions, get().profiles.find((p) => p.id === draft.profileId)?.provider),
       });
       set((st) => ({
         projects: { ...st.projects, [project.id]: project },
@@ -1689,16 +1695,17 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         if (change.outputStyle !== undefined) { if (change.outputStyle === null) delete next.outputStyle; else next.outputStyle = change.outputStyle; }
         return next;
       };
+      const provider = sessionId ? st.sessions[sessionId]?.kind : st.profiles.find((p) => p.id === st.draft.profileId)?.provider;
       if (!sessionId) {
         const next = merged(st.draft.chatOptions);
         set((s) => ({ draft: { ...s.draft, chatOptions: Object.keys(next).length > 0 ? next : undefined } }));
-        rememberChatOptions(projectId, next);
+        rememberChatOptions(projectId, next, provider);
         return;
       }
       const session = await client.call('session.setChatOptions', { sessionId, ...change }).catch((e: unknown) => { fail("Couldn't change that setting")(e); return null; });
       if (!session) return;
       set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
-      rememberChatOptions(projectId, session.chatOptions ?? {});
+      rememberChatOptions(projectId, session.chatOptions ?? {}, provider);
     },
     async setMode(mode) {
       // Always use Bypass: switching a running session is for that session only; the next new one still starts in Bypass.
@@ -1719,7 +1726,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         const from = isAntigravity(prev) ? st.draft.modelAgent ?? 'gemini' : agentChoiceOf(prev); // an Antigravity draft holds the model and mode of the CLI it was switched from
         const to = agentChoiceOf(next);
         const kept = carryOnSwitch({ from, to, mode: st.draft.mode, model: st.draft.model, targetModel: preferredModel(projectId, next.provider) });
-        set((s) => ({ draft: { ...s.draft, profileId, ...consent, mode: kept.mode, model: kept.model, modelAgent: to === 'antigravity' ? from : to, switchNote: kept.note ?? undefined } }));
+        // ticket 499: Grok has its own effort memory (its levels are not Claude's), so a switch into or out of Grok loads the target's.
+        const options = (prev.provider === 'grok') !== (next.provider === 'grok') ? { chatOptions: chatOptionsForProject(projectId, next.provider) } : {};
+        set((s) => ({ draft: { ...s.draft, profileId, ...consent, ...options, mode: kept.mode, model: kept.model, modelAgent: to === 'antigravity' ? from : to, switchNote: kept.note ?? undefined } }));
       } else {
         // No account to compare with: a model alias belongs to one CLI (no `--model opus` for gemini), so another provider starts clean.
         const provider = (p: Profile | undefined) => p?.provider;

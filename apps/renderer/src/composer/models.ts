@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx, useIdxOr, useIdxStore } from '../store/context';
 import { useChatSessionId } from '../store/chatScope';
+import { rememberGrokModels } from '../store/grokStart';
 
 /**
  * Model catalogue shaping. Everything derives from the list the CLI reports at runtime
@@ -312,6 +313,7 @@ export function useChatModels(): {
     // A late answer for an account the composer has since left is dropped.
     if (store.getState().modelsAccount !== accountId) return list;
     if (list.length > 0 || gemini) store.setState({ models: list, agentModes: modes });
+    if (grok) rememberGrokModels(list); // ticket 499: Settings and the project menu offer the models Grok last listed
     return list;
   }, [sessionId, draftProfileId, accountId, gemini]);
   const account = useIdx((s) => (accountId ? s.profiles.find((p) => p.id === accountId) : undefined));

@@ -42,15 +42,15 @@ export function accountLoginLine(l: { file: string; args: readonly string[]; ass
 
 /**
  * ticket 476: the arguments of a Grok or Cursor terminal chat. Resuming a stored conversation: `--resume <id>` (IDX-468) with the chat's
- * mode. A fresh one: Grok `--session-id <id>` (IDX picked the id); Cursor `--model <included model>` and no id (Cursor picks it; the host
+ * mode. A fresh one: Grok `--session-id <id>` plus `-m <model>` and `--reasoning-effort <level>` when the chat chose them (ticket 499; `grok --help` 1.0.67) (IDX picked the id); Cursor `--model <included model>` and no id (Cursor picks it; the host
  * reads it from the chats folder's names afterwards). Cursor's fresh modes come from TERMINAL_START (Plan, and Bypass only when chosen);
  * nothing here ever adds --always-approve or --force on its own.
  */
-export function grokOrCursorArgs(t: Pick<HandoffTarget, 'kind' | 'providerSessionId' | 'fresh' | 'permissionMode' | 'cursorModel'>): string[] {
+export function grokOrCursorArgs(t: Pick<HandoffTarget, 'kind' | 'providerSessionId' | 'fresh' | 'permissionMode' | 'cursorModel' | 'model' | 'effort'>): string[] {
   const grok = t.kind === 'grok'
   const mode = t.permissionMode
   if (t.fresh) {
-    if (grok) return [TERMINAL_START.grokSessionFlag, t.providerSessionId, ...(mode ? GROK_CLI.terminalModes[mode] : [])]
+    if (grok) return [TERMINAL_START.grokSessionFlag, t.providerSessionId, ...(t.model ? [GROK_CLI.terminalFlags.model, t.model] : []), ...(t.effort ? [GROK_CLI.terminalFlags.effort, t.effort] : []), ...(mode ? GROK_CLI.terminalModes[mode] : [])]
     return [...(t.cursorModel ? [TERMINAL_START.cursorModelFlag, t.cursorModel] : []), ...(mode ? TERMINAL_START.cursorModes[mode] : [])]
   }
   // A Cursor chat that started in the terminal keeps starting on its included model and in its own flags (Plan; Bypass only if chosen).

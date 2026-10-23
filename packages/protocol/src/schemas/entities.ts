@@ -818,6 +818,8 @@ export const ModelInfo = z.object({
   supportsEffort: z.boolean().optional(),
   effortLevels: z.array(EffortId).optional(),
   supportsFastMode: z.boolean().optional(),
+  /** Ticket 499 (Grok): the model the CLI started on (what Auto runs); an ordinary row in the menu. */
+  cliDefault: z.boolean().optional(),
   displayName: z.string(),
   description: z.string().optional(),
   /** Canonical model id the alias resolves to, as reported by the CLI (never typed by IDX). */

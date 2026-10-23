@@ -7,7 +7,7 @@ import { About, Notices } from './About';
 import { ArchiveSettings } from './Archive';
 import { ClaudeCodePath } from './ClaudeCodePath';
 import { GeminiCliPath } from './GeminiCliPath';
-import { GrokCliPath, GrokClaudeSetupRow } from './GrokCliPath';
+import { GrokCliPath, GrokClaudeSetupRow, GrokStartRows } from './GrokCliPath';
 import { Connections } from './Connections';
 import { DataPrivacy } from './DataPrivacy';
 import { Diagnostics } from './Diagnostics';
@@ -353,6 +353,7 @@ function General() {
       <GeminiCliPath />
       <GrokCliPath />
       <GrokClaudeSetupRow />
+      <GrokStartRows />
       <PhoneAccessDefaultRow />
       <DefaultEditor />
       <FileOpenSettings />

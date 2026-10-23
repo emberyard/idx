@@ -133,6 +133,12 @@ describe('planLaunch', () => {
       expect(line).toBe(`exec command '/g/grok' '--session-id' '${ID}'${flags}`)
       expect(line).not.toMatch(/always-approve|yolo|--resume/)
     })
+    it('ticket 499: grok passes the chosen model and effort (-m, --reasoning-effort) before the mode; none chosen adds nothing', async () => {
+      expect(await fresh({ kind: 'grok', cliPath: '/g/grok', model: 'm-1', effort: 'xhigh', permissionMode: 'plan' }))
+        .toBe(`exec command '/g/grok' '--session-id' '${ID}' '-m' 'm-1' '--reasoning-effort' 'xhigh' '--permission-mode' 'plan'`)
+      expect(await fresh({ kind: 'grok', cliPath: '/g/grok', effort: 'low' })).toBe(`exec command '/g/grok' '--session-id' '${ID}' '--reasoning-effort' 'low'`)
+      expect(await fresh({ kind: 'grok', cliPath: '/g/grok', fresh: undefined, model: 'm-1', effort: 'low' })).toBe(`exec command '/g/grok' '--resume' '${ID}'`)
+    })
     it('grok runs with the lean + telemetry-off env (env(1) in front, nothing written to ~/.grok)', async () => {
       const line = await fresh({ kind: 'grok', cliPath: '/g/grok', env: LEAN })
       expect(line).toBe(`exec command '/usr/bin/env' ${Object.entries(LEAN).map(([k, v]) => `'${k}=${v}'`).join(' ')} '/g/grok' '--session-id' '${ID}'`)

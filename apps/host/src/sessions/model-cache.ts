@@ -19,6 +19,7 @@ export function toModelInfo(m: ModelOption): ModelInfo {
     ...(m.supportsEffort === undefined ? {} : { supportsEffort: m.supportsEffort }),
     ...(m.effortLevels === undefined ? {} : { effortLevels: m.effortLevels }),
     ...(m.supportsFastMode === undefined ? {} : { supportsFastMode: m.supportsFastMode }),
+    ...(m.cliDefault === true ? { cliDefault: true } : {}),
   };
 }
 

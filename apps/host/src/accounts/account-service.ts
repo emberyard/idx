@@ -523,7 +523,11 @@ export class AccountService {
   async models(id: string): Promise<AccountModels> {
     const kind = this.d.profiles.kind(id);
     if (ACCOUNT_KIND_INFO[kind].agent === 'antigravity') return { models: [], source: 'none', detail: 'Antigravity shows its models inside the terminal' };
-    if (ACCOUNT_KIND_INFO[kind].agent === 'grok') return { models: [], source: 'none', detail: 'Grok lists its models when a chat starts' };
+    if (ACCOUNT_KIND_INFO[kind].agent === 'grok') {
+      // Ticket 499: the list a running Grok chat reported (recordModels, with each model's effort levels); never a background `grok` just to list models.
+      const cached = this.d.meta?.get(id).models;
+      return cached ? { models: cached.list, source: 'acp', ...(cached.modes ? { modes: cached.modes } : {}) } : { models: [], source: 'none', detail: 'Grok lists its models when a chat starts' };
+    }
     if (ACCOUNT_KIND_INFO[kind].agent === 'cursor') {
       // IDX-459: the list a running Cursor chat reported (recordModels); never a background `cursor-agent` just to list models.
       const cached = this.d.meta?.get(id).models;
@@ -823,6 +827,7 @@ const toInfo = (m: ModelOption): ModelInfo => ({
   ...(m.supportsEffort === undefined ? {} : { supportsEffort: m.supportsEffort }),
   ...(m.effortLevels === undefined ? {} : { effortLevels: m.effortLevels }),
   ...(m.supportsFastMode === undefined ? {} : { supportsFastMode: m.supportsFastMode }),
+  ...(m.cliDefault === true ? { cliDefault: true } : {}),
 });
 
 /** Model ids from a /v1/models (`data[].id`), Ollama /api/tags (`models[].name`) or similar answer. */

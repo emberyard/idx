@@ -183,6 +183,8 @@ export interface ModelOption {
   supportsEffort?: boolean | undefined;
   effortLevels?: EffortId[] | undefined;
   supportsFastMode?: boolean | undefined;
+  /** Ticket 499 (Grok): the model the CLI started on, i.e. what the Auto row runs. Not a default row: it stays an ordinary model in the list. */
+  cliDefault?: boolean | undefined;
   displayName: string;
   description: string;
   supportsAutoMode: boolean;
@@ -300,6 +302,8 @@ export interface SessionDriver {
   answerPermission(permissionId: string, answer: PermissionAnswer): void;
   setModel(model: string | undefined): Promise<void>;
   setMode(mode: IdxPermissionMode): Promise<void>;
+  /** Ticket 499 (Grok): change the reasoning effort of the running CLI (ACP session/set_config_option); other CLIs have no such driver call. `null` goes back to the CLI default. */
+  setChatOptions?(o: { effort?: EffortId | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<void>;
   stop(): Promise<void>;
 }
 
