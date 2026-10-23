@@ -43,7 +43,8 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
   // ticket 149: a turn whose only work was thinking "Thought", not "Worked · 1 step".
   const thoughtOnly = item.entries.length > 0 && item.entries.every((e) => e.kind === 'thinking');
   const modelLabel = useTurnModelLabel(item.usage);
-  const { steps, failed, fixed, files } = workCounts(item.entries, item.live);
+  const { steps, failed, fixed, files: counted } = workCounts(item.entries, item.live);
+  const files = item.fileCount ?? counted;
   // ticket 246: the closed row says what is inside: "Worked for 1m 34s · 5 steps · 1 failed · 2 files".
   const head = item.live
     ? `Working for ${formatDuration(now - item.startedAt)}`

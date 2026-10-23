@@ -5,7 +5,7 @@
 // recorded by stealth.cjs: nothing real opens). One seeded chat has: files Claude SENT (an HTML page, a picture, a Markdown file, a file that
 // is not there, a file outside the project), a Write step, and a sentence naming `src/a.ts:12:5`. Every gesture is a real pointer / key event.
 // The model it pins (FILE_OPEN in config.ts):
-//   click / Enter -> the file opens in Details (ONE panel, no pop-up window, no second Preview button), at the line, focus stays put on a click
+//   click / Enter -> a project file opens in Details (HTML pages and text files outside the project open in the Browser panel, ticket 510) (ONE panel, no pop-up window, no second Preview button), at the line, focus stays put on a click
 //   second click  -> never closes it            ⌘-click -> the editor (recorded), nothing opens in Details
 //   right-click   -> Open in IDX, Open in <editor>, Reveal in Finder, Copy path (+ Copy path:line with a line)
 //   missing file  -> a calm note with Locate and Copy path, no toast        HTML and pictures fill the panel (fit), Follow stays off
@@ -149,9 +149,7 @@ try {
   step('html');
   await click('[data-sent-file$="page.html"]');
   p = await probe();
-  check('3 the HTML chip opens the page preview in Details (no Browser tab, no dialog)', p.panel.tab === 'details' && p.kind === 'html' && p.dialogs === 0, p);
-  check('3 the HTML preview fills the panel height (not a ~420 px box)', !!p.frame && !!p.scroller && p.frame.h >= p.scroller.h * 0.6, { frame: p.frame, scroller: p.scroller });
-  check('3 Follow is off and there is no "Paused" banner', p.follow === 'false' && p.banner === null, { follow: p.follow, banner: p.banner });
+  check('3 the HTML chip opens the page in the Browser panel (scripts can run there), not in Details, and no dialog (ticket 510)', p.panel.open && p.panel.tab === 'browser' && p.kind === null && p.dialogs === 0, p);
   await shot('after-html-click');
 
   // 4. keyboard
@@ -163,7 +161,7 @@ try {
   await M.eval(`document.querySelector('[data-sent-file$="page.html"]').focus()`);
   await key(' ', 'Space', 32, ' ');
   p = await probe();
-  check('4 Space on a focused chip opens it too', p.item === 'page.html', p);
+  check('4 Space on a focused chip opens it too (the HTML page in the Browser panel)', p.panel.tab === 'browser', p);
 
   // 5. command-click -> editor only
   step('editor');
@@ -172,7 +170,7 @@ try {
   await click('[data-sent-file$="README.md"]', { modifiers: MODS.meta });
   const after = await editorCalls();
   p = await probe();
-  check('5 ⌘-click opens the editor (recorded) and leaves Details showing what it showed', after.length === before + 1 && after.at(-1).endsWith('notes/README.md') && p.item === 'page.html', { after: after.slice(-2), item: p.item });
+  check('5 ⌘-click opens the editor (recorded) and leaves the panel on the Browser tab', after.length === before + 1 && after.at(-1).endsWith('notes/README.md') && p.panel.tab === 'browser', { after: after.slice(-2), tab: p.panel.tab });
 
   // 6. right-click menu
   step('menu');
@@ -210,11 +208,11 @@ try {
   step('outside');
   await click('[data-sent-file$="elsewhere.md"]');
   p = await probe();
-  check('9 a file outside the project says so calmly in Details (editor and Reveal stay one click away)', p.panel.tab === 'details' && /outside the project/.test(await M.eval(`document.querySelector('[data-testid=file-view]')?.innerText ?? ''`)), p.body);
+  check('9 a text file outside the project opens in the Browser panel, not in a Details dead end (ticket 510)', p.panel.tab === 'browser' && p.kind === null, p);
 
   // 10. history is not a surprise: Follow never turned on by itself
   const follow = await probe();
-  check('10 Follow stayed off through all of this, and no "Paused" banner ever appeared', follow.follow === 'false' && follow.banner === null, follow);
+  check('10 Follow stayed off through all of this, and no "Paused" banner ever appeared', follow.follow !== 'true' && follow.banner === null, follow);
 
   const guard = await run.screenGuard();
   check('screen guard: nothing reached the real screen', guard.dialogs.length === 0 && guard.visible.length === 0, guard);

@@ -147,7 +147,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:status` | the status line never lies: slow tool named in words, parallel sub-agents, a background shell, a silent tool |
 | `live:limits` | plan-limit truth: the strip, hint, chip and Diagnostics agree; "limit reached" only on a standing genuine rejection |
 | `live:stopped` | a question or approval on a stopped chat: Resume and send answer / allow / deny, Needs you wording, nothing resumes by itself |
-| `live:fileopen` | one file-opening model: click opens in Details, ⌘-click the editor, line jump, missing file note |
+| `live:fileopen` | one file-opening model: click opens a project file in Details (HTML and files outside the project in the Browser panel), ⌘-click the editor, line jump, missing file note |
 | `live:chatkeys` | Claude Code key habits in the message box: Up recall, Shift+Tab, Esc Esc, Ctrl+R, Ctrl+S, Ctrl+G, Option+P |
 | `live:shell` | `!` shell mode in the message box |
 | `live:menus` | every menu, tooltip and list stays inside the window, next to its trigger |

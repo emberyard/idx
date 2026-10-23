@@ -1,4 +1,4 @@
-import { CHAT_OPTIONS } from '#config';
+import { CHAT_OPTIONS, TURN_USAGE } from '#config';
 import type { Message, Part } from '../host/rpc';
 import { formatDuration, formatTokens, formatUsd } from '../lib/format';
 import { useIdx } from '../store/context';
@@ -22,8 +22,17 @@ export function optionsText(u: Pick<Usage, 'effort' | 'fastMode' | 'outputStyle'
   return [level ? CHAT_OPTIONS.turnEffort(level) : '', u.fastMode ? CHAT_OPTIONS.turnFast : '', u.outputStyle ? CHAT_OPTIONS.turnStyle(CHAT_OPTIONS.styleLabel(u.outputStyle)) : ''].filter(Boolean).join(' · ');
 }
 
+/** ticket 505, one rule for every CLI (`TURN_USAGE`): a one-call turn says "12k in"; a many-call turn leads with the last call's prompt, then the sum as "processed". */
+export function inputText(u: Pick<Usage, 'inputTokens' | 'calls' | 'lastInputTokens'>): string {
+  if ((u.calls ?? 1) <= 1) return `${formatTokens(u.inputTokens)} ${TURN_USAGE.inLabel}`;
+  const sum = `${formatTokens(u.inputTokens)} ${TURN_USAGE.processed}`;
+  return u.lastInputTokens === undefined ? sum : `${formatTokens(u.lastInputTokens)} ${TURN_USAGE.context} · ${sum}`;
+}
+/** True when the footer's input figure is the multi-step kind (its tooltip then explains the two numbers). */
+export const isMultiCall = (u: Pick<Usage, 'calls'>): boolean => (u.calls ?? 1) > 1;
+
 export function usageLine(u: Usage, opts: { metered?: boolean | undefined; modelLabel?: string | undefined; omitTime?: boolean | undefined } = {}): string {
-  const base = `${formatTokens(u.inputTokens)} in · ${formatTokens(u.outputTokens)} out${opts.omitTime ? '' : ` · ${formatDuration(u.durationMs)}`}`;
+  const base = `${inputText(u)} · ${formatTokens(u.outputTokens)} out${opts.omitTime ? '' : ` · ${formatDuration(u.durationMs)}`}`;
   const line = opts.metered === true && hasCost(u) ? `${base} · ≈ ${formatUsd(u.costUsd)}` : base;
   const head = [opts.modelLabel, optionsText(u)].filter(Boolean).join(' · ');
   return head ? `${head} · ${line}` : line;

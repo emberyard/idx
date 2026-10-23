@@ -69,7 +69,7 @@ export type AcpPermissionOutcome = { outcome: 'cancelled' } | { outcome: 'select
 export type AcpStopReason = 'end_turn' | 'max_tokens' | 'max_turn_requests' | 'refusal' | 'cancelled'
 /** 1.0.67 prompt result `_meta.usage`: `inputTokens` is the full prompt (cache reads are a subset of it); cost is in ticks (1 USD = 10^10). */
 export interface AcpUsage {
-  inputTokens?: number; outputTokens?: number; totalTokens?: number; cachedReadTokens?: number; reasoningTokens?: number; costUsdTicks?: number
+  inputTokens?: number; outputTokens?: number; totalTokens?: number; cachedReadTokens?: number; reasoningTokens?: number; costUsdTicks?: number; modelCalls?: number
   input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number
 }
 export interface AcpPromptResult {

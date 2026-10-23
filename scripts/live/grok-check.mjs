@@ -8,6 +8,7 @@
 //      creates ONE Grok session, the fake was started as `agent --no-leader stdio` with telemetry / trace upload / mixpanel set to 0;
 //   3. the reply streams into the chat, the chat is done, the model list now holds the CLI's models, the usage line is stamped;
 //   4. an approval: a card (needs you), Allow runs the tool, Deny does not; a stopped turn goes back to idle (Stop);
+//   4b. (IDX-505) a message sent while Grok works is queued by Grok itself ("Queued in Grok · n ahead"), Send now is refused with a Grok-only reason, Stop keeps its queue running, Redirect cancels then sends;
 //   5. Stop chat then another message resumes the SAME conversation (session/load with the same id);
 //   6. signed out: the chat stops with the plain "run grok once in a terminal" notice, no login is ever started (no authenticate call);
 //   7. missing binary: the install command is shown as text (copy button), nothing is run; fixing it and retrying works;
@@ -174,6 +175,34 @@ try {
   await host.call('session.interrupt', { id: s.id });
   await until('stopped → idle', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'idle', 10000);
   check('Stop ends the turn and the chat is idle again', true);
+
+  // ---------- 4b. IDX-505: Grok queues a message itself (fake behaves like the real 24 Oct 2026 capture) ----------
+  const statusOf = async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status;
+  const promptsAt = events().filter((e) => e.event === 'prompt').length;
+  await host.call('session.send', { id: s.id, input: { text: '!slow queue head' } });
+  await until('4b working', async () => (await statusOf()) === 'working', 10000);
+  check('4b: while Grok works the hint reads "↵ queue · ⌘↵ redirect" and never names Gemini', await until('hint', async () => (await bodyText(M)).includes('↵ queue · ⌘↵ redirect'), 8000).then(async () => !/Gemini/.test(await bodyText(M)), () => false));
+  const q2 = await host.call('session.send', { id: s.id, input: { text: 'queued second' } });
+  const q3 = await host.call('session.send', { id: s.id, input: { text: 'queued third' } });
+  await until('grok queued both', () => events().filter((e) => e.event === 'queued').length >= 2, 8000);
+  const qlog = events().filter((e) => e.event === 'queued').slice(-2);
+  check('4b: Enter sent both messages to Grok at once (it queued them: 0 and 1 ahead), IDX held nothing', qlog[0]?.ahead === 0 && qlog[1]?.ahead === 1 && (await host.call('session.messages', { id: s.id })).messages.filter((m) => m.queued).every((m) => m.heldBy === 'cli'), qlog);
+  const lines = await until('queued state lines', async () => { const t = await M.eval(`[...document.querySelectorAll('[data-queued-state]')].map((e) => e.textContent)`); return t.length === 2 ? t : null; }, 8000);
+  check('4b: each waiting message says "Queued in Grok" with its place in line (never "Held by IDX", never Gemini)', lines.some((l) => /Queued in Grok · runs next/.test(l)) && lines.some((l) => /Queued in Grok · 1 ahead/.test(l)) && !lines.some((l) => /Gemini|Claude|Held/.test(l)), lines);
+  check('4b: no Edit / Cancel / reorder is offered on a message Grok holds (no documented way to change its queue)', await M.eval(`!document.querySelector('[data-queued] [data-queue-handle]') && ![...document.querySelectorAll('[data-queued] button')].some((b) => /^(Edit|Cancel)$/.test(b.innerText.trim()))`));
+  const now = await host.call('session.send', { id: s.id, input: { text: 'urgent', delivery: 'now' } }).then(() => null, (e) => e.message);
+  check('4b: Send now is refused with a Grok-only reason', /Grok queues a message; it does not take one while a step runs/.test(now ?? '') && !/Gemini|Claude/.test(now ?? ''), now);
+  await host.call('session.interrupt', { id: s.id });
+  await until('4b second delivered', async () => (await host.call('session.messages', { id: s.id })).messages.some((m) => m.id === q2.messageId && !m.queued), 15000);
+  await until('4b all done', async () => (await statusOf()) === 'done', 20000);
+  const m2 = (await host.call('session.messages', { id: s.id })).messages;
+  check('4b: Stop cut only the running turn; Grok went on with its queue and both queued messages were read, in order', m2.filter((m) => m.role === 'user').map((m) => m.parts[0]?.text).slice(-3).join('|') === '!slow queue head|queued second|queued third' && !m2.some((m) => m.queued), m2.filter((m) => m.role === 'user').map((m) => m.parts[0]?.text));
+  check('4b: the three prompts ran in order, once each (nothing sent twice)', events().filter((e) => e.event === 'prompt').slice(promptsAt).map((e) => e.text).join('|') === '!slow queue head|queued second|queued third', events().filter((e) => e.event === 'prompt').slice(promptsAt).map((e) => e.text));
+  await host.call('session.send', { id: s.id, input: { text: '!slow redirect me' } });
+  await until('4b working again', async () => (await statusOf()) === 'working', 10000);
+  await host.call('session.send', { id: s.id, input: { text: 'new direction', delivery: 'redirect' } });
+  await until('4b redirect done', async () => (await statusOf()) === 'done', 20000);
+  check('4b: Redirect cancelled the running turn, then sent the message (it ran next, nothing was left queued)', events().filter((e) => e.event === 'prompt').at(-1)?.text === 'new direction' && !(await host.call('session.messages', { id: s.id })).messages.some((m) => m.queued));
 
   // ---------- 5. stop chat, resume ----------
   const sessionIdBefore = events().find((e) => e.event === 'session')?.sessionId;

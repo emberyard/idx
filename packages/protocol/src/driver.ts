@@ -29,6 +29,7 @@ export type Part =
   | { type: 'worked'; durationMs: number; toolCount: number }
   /** IDX-30: tokens, time and cost of the turn (see schemas UsagePart). */
   | { type: 'usage'; inputTokens: number; outputTokens: number; durationMs: number; costUsd: number; totalCostUsd: number; totalTokens: number;
+      /** IDX-505: model calls in the turn, and the prompt size of the last one (see schemas UsagePart). */ calls?: number; lastInputTokens?: number;
       /** IDX-155: the model that answered (as the CLI reported it); the host stamps `profileId` and fills a missing model. */
       model?: string; /** ticket 166: the chat's chip value when the turn started. */ requestedModel?: string; profileId?: string; /** ticket 202 */ effort?: EffortId; fastMode?: boolean; outputStyle?: string }
   /** `diff` is set by the host once it holds before/after snapshots for this turn. */
@@ -98,6 +99,8 @@ export interface DriverMessage {
   queued?: boolean | undefined;
   /** IDX-199: with `queued`: 'now' was sent as Send now (default 'next'). */
   queuedAs?: 'next' | 'now' | undefined;
+  /** IDX-505: with `queued`, for an agent with its own queue (Grok): how many queued messages are ahead of this one (0 = runs next). Re-emitted whenever the agent reports a change. */
+  queuePosition?: number | undefined;
   /** IDX-62: a subagent's own step; the Agent tool call it runs under. */
   parentToolUseId?: string | undefined;
 }
@@ -293,6 +296,11 @@ export interface SessionDriver {
    * (Gemini ACP 0.64: a second `session/prompt` aborts the running one), so IDX holds the message until the turn ends.
    */
   readonly midTurnInput?: boolean | undefined;
+  /**
+   * IDX-505: the agent queues a second prompt sent mid-turn itself and runs it after the turn, without aborting the running one
+   * (Grok `session/prompt`, real capture 24 Oct 2026). The host sends at once instead of holding; it cannot steer, so Send now is refused.
+   */
+  readonly queuesMidTurn?: boolean | undefined;
   /** IDX-357: takes `SendInput.context` (Claude, Gemini over ACP). */
   readonly acceptsContext?: boolean | undefined;
   start(opts: StartOptions): Promise<void>;
