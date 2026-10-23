@@ -111,6 +111,9 @@ describe('scales', () => {
     expect(radius.control).toBe('8px');
     expect(size.topbar).toBe('52px');
     expect(size.sidebar).toBe('256px');
+    expect(size['page-gutter']).toBe('clamp(20px, 2.2cqw, 48px)');
+    expect(size['page-wide']).toBe('100%');
+    expect([size['page-side'], size['page-side-at'], size['col-name-max']]).toEqual(['480px', '1800px', '720px']);
     expect(radius['3xl']).toBe('22px');
     expect(radius['2xl']).toBe('18px');
   });

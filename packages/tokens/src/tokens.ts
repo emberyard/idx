@@ -224,6 +224,13 @@ export const size = {
   'find-input': '200px', 'find-count': '72px',
   /** IDX-76 project / chat browser: dialog width and the list's height (the list virtualises inside it). */
   browser: '720px', 'browser-list': '60vh', 'home-list': '480px',
+  /**
+   * IDX-455 (IDX-454 Lane A) register pages (Archive, Projects): they fill the pane, chat keeps its reading width. `page-gutter` is the pane
+   * padding (a container-query width: the page puts `@container` on its wrapper), `page-wide` the content's cap (the pane minus gutters),
+   * `page-side` the side column (Recent chats) that shows from pane width `page-side-at`, `col-name-max` caps a Name column so extra
+   * width goes to the Project / Where columns.
+   */
+  'page-gutter': 'clamp(20px, 2.2cqw, 48px)', 'page-wide': '100%', 'page-side': '480px', 'page-side-at': '1800px', 'col-name-max': '720px',
   palette: '560px', dialog: '480px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', toast: '320px', 'tooltip-max': '280px',
   /** IDX-62: the Running tray (background tasks and subagents of a chat). */
   tray: '380px', 'tray-list-max': '360px',

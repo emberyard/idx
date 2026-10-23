@@ -67,3 +67,35 @@ export const matchesArchive = (e: ArchiveEntry, query: string): boolean => {
   const q = query.trim().toLowerCase();
   return !q || `${e.title} ${e.where}`.toLowerCase().includes(q);
 };
+
+/** ticket 455: the Archive table's sortable columns. */
+export type ArchiveSortKey = 'name' | 'kind' | 'project' | 'archived' | 'by';
+export interface ArchiveSort { key: ArchiveSortKey; dir: 'asc' | 'desc' }
+export const DEFAULT_ARCHIVE_SORT: ArchiveSort = { key: 'archived', dir: 'desc' };
+
+/** The text each column sorts (and shows) by. */
+export const archiveCell = (e: ArchiveEntry, key: ArchiveSortKey, idleDays?: number): string | number => {
+  switch (key) {
+    case 'name': return e.title;
+    case 'kind': return e.group;
+    case 'project': return e.where;
+    case 'by': return reasonText(e, idleDays);
+    case 'archived': return e.archivedAt ?? e.lastAt;
+  }
+};
+
+export function sortArchive(entries: readonly ArchiveEntry[], sort: ArchiveSort, idleDays?: number): ArchiveEntry[] {
+  const sign = sort.dir === 'asc' ? 1 : -1;
+  return [...entries].sort((a, b) => {
+    const x = archiveCell(a, sort.key, idleDays);
+    const y = archiveCell(b, sort.key, idleDays);
+    const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { sensitivity: 'base', numeric: true });
+    return c !== 0 ? c * sign : a.key.localeCompare(b.key);
+  });
+}
+
+/** Delete… (after its confirm) is for projects and sandboxes; every other row says why not. */
+export function deleteBlocker(e: Pick<ArchiveEntry, 'kind' | 'group'>): 'chat' | 'quickChat' | null {
+  if (e.kind === 'session') return 'chat';
+  return e.group === 'Chats' ? 'quickChat' : null;
+}
