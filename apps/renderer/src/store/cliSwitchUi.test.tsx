@@ -52,7 +52,7 @@ describe('IDX-471: "New chats start with" in Settings and in the project menu', 
     const entry = placeMenu(p, createActions(createFakeHost({}), store), { rename: () => undefined, openIn: () => [] }).find((e) => e.id === 'start-cli');
     expect(entry).toMatchObject({ label: NEW_CHAT_CLI.menuLabel, description: `${NEW_CHAT_CLI.lastLabel} · ${NEW_CHAT_CLI.settingsWord}` });
     const sub = (entry as { submenu: Array<{ id: string; label?: string; checked?: boolean; onSelect?: () => void }> }).submenu;
-    expect(sub.filter((e) => e.id.startsWith('start-cli-') && e.id !== 'start-cli-hint').map((e) => e.label)).toEqual(['Follow Settings', 'Claude', 'Gemini CLI', 'Antigravity (Google)', 'Grok', 'Cursor']);
+    expect(sub.filter((e) => e.id.startsWith('start-cli-') && e.id !== 'start-cli-hint').map((e) => e.label)).toEqual(['Follow Settings', 'Claude', 'Gemini', 'Antigravity', 'Grok', 'Cursor']);
     expect(sub.find((e) => e.id === 'start-cli-follow')?.checked).toBe(true);
     sub.find((e) => e.id === 'start-cli-cursor')?.onSelect?.();
     expect(usePrefs.getState().newChatCliByProject).toEqual({ p1: 'cursor' });
