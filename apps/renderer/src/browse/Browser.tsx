@@ -1,4 +1,4 @@
-import { DAY_MS, GLOSSARY, keysFor, LISTS, NEEDS_YOU, RENDERER } from '#config';
+import { ACTION_COPY, DAY_MS, GLOSSARY, keysFor, LISTS, NEEDS_YOU, PROJECTS_PAGE, RENDERER } from '#config';
 import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, Pencil, Pin, PinOff, Search } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { Project, Session } from '../host/rpc';
@@ -18,7 +18,7 @@ import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
 import { chatSecondary, previewOf } from './chatLabel';
 
 /** ticket 76: every menu and list offers this explicitly. */
-export const OPEN_NEW_WINDOW = 'Open in new window';
+export const OPEN_NEW_WINDOW = ACTION_COPY.openNewWindow;
 
 type StatusFilter = 'all' | 'waiting' | 'working';
 const STATUS_FILTERS: ReadonlyArray<{ id: StatusFilter; label: string }> = [{ id: 'all', label: 'All' }, { id: 'waiting', label: NEEDS_YOU.label }, { id: 'working', label: 'Working' }];
@@ -43,7 +43,7 @@ export function ListHeader({ label, query, setQuery, sort, setSort, onKeyDown, e
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-      <label className="relative flex min-w-0 flex-1 items-center">
+      <label className="relative flex min-w-48 flex-1 basis-48 items-center">
         <Search aria-hidden className="pointer-events-none absolute left-2 size-icon-sm text-subtle-foreground" />
         <input type="search" aria-label={`Search ${label}`} placeholder={`Search ${label}`} value={query} autoFocus={autoFocus}
           onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} data-browser-search
@@ -106,8 +106,8 @@ function ProjectBrowserRow({ i, now, active, where, onOpen, onHover }: {
         <Tooltip label={OPEN_NEW_WINDOW} keys={keysFor('palette.openNewWindow')}>
           <IconButton label={`${OPEN_NEW_WINDOW}: ${name}`} size="xs" variant="ghost-muted" onClick={() => onOpen('newWindow')}><ExternalLink /></IconButton>
         </Tooltip>
-        <Tooltip label={i.project.pinned ? 'Unpin' : 'Pin to sidebar'}>
-          <IconButton label={`${i.project.pinned ? 'Unpin' : 'Pin'}: ${name}`} size="xs" variant="ghost-muted"
+        <Tooltip label={i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pinProject}>
+          <IconButton label={`${i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}: ${name}`} size="xs" variant="ghost-muted"
             onClick={() => void actions.pinProject(i.project.id, !i.project.pinned)}>{i.project.pinned ? <PinOff /> : <Pin />}</IconButton>
         </Tooltip>
       </div>
@@ -155,7 +155,7 @@ export function ProjectBrowserList({ onDone, autoFocus = false, className, persi
         onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery(''); return; } keys.onKeyDown(e); }}
         autoFocus={autoFocus} count={list.length} />
       {list.length === 0 ? (
-        <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{infos.length === 0 ? 'No projects yet. Add a folder to start one.' : `No project matches “${query.trim()}”.`}</p>
+        <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{infos.length === 0 ? PROJECTS_PAGE.empty : ACTION_COPY.noMatch('projects', query)}</p>
       ) : (
         <VirtualList handle={handle} items={list} rowPx={LISTS.rowPx.project} role="listbox" label="Projects" className="px-1 pb-1"
           getKey={(i) => i.project.id}
@@ -223,8 +223,8 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings }: {
         <Tooltip label={OPEN_NEW_WINDOW} keys={keysFor('palette.openNewWindow')}>
           <IconButton label={`${OPEN_NEW_WINDOW}: ${c.title}`} size="xs" variant="ghost-muted" disabled={c.archived || !c.session} onClick={() => onOpen('newWindow')}><ExternalLink /></IconButton>
         </Tooltip>
-        <Tooltip label={c.pinned ? 'Unpin' : 'Pin'}>
-          <IconButton label={`${c.pinned ? 'Unpin' : 'Pin'}: ${c.title}`} size="xs" variant="ghost-muted" disabled={c.archived} onClick={pin}>{c.pinned ? <PinOff /> : <Pin />}</IconButton>
+        <Tooltip label={c.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}>
+          <IconButton label={`${c.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}: ${c.title}`} size="xs" variant="ghost-muted" disabled={c.archived} onClick={pin}>{c.pinned ? <PinOff /> : <Pin />}</IconButton>
         </Tooltip>
         <Tooltip label="Rename">
           <IconButton label={`Rename: ${c.title}`} size="xs" variant="ghost-muted" disabled={c.archived} onClick={() => setRenaming(true)}><Pencil /></IconButton>
@@ -335,7 +335,7 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
         </>)} />
       {list.length === 0 ? (
         <p role="status" className="px-4 py-6 text-sm text-muted-foreground">
-          {archived && archivedRows === null ? 'Loading…' : query.trim() ? `No ${label.replace(/s$/, '')} matches “${query.trim()}”.` : archived ? `No archived ${label}.` : `No ${label} yet.`}
+          {archived && archivedRows === null ? 'Loading…' : query.trim() ? ACTION_COPY.noMatch(label, query) : archived ? `No archived ${label}.` : projectId === null ? PROJECTS_PAGE.noChatsEmpty : `No ${label} yet.`}
         </p>
       ) : (
         <VirtualList handle={handle} items={list} rowPx={LISTS.rowPx.chat} role="listbox" label={GLOSSARY.chats} className="min-h-0 flex-1 px-1 pb-1"
@@ -368,8 +368,8 @@ export function ChatsPage() {
       onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); back(); } }}
       className="mx-auto flex h-full w-full max-w-browser min-h-0 flex-col gap-2 px-gutter pt-3 pb-3">
       <header className="flex items-center gap-2">
-        <Tooltip label="Back to the chat" keys={keysFor('close.focused')}>
-          <IconButton label="Back to the chat" size="sm" variant="ghost-muted" onClick={back}><ArrowLeft /></IconButton>
+        <Tooltip label={ACTION_COPY.backToChats} keys={keysFor('close.focused')}>
+          <IconButton label={ACTION_COPY.backToChats} size="sm" variant="ghost-muted" onClick={back}><ArrowLeft /></IconButton>
         </Tooltip>
         <h1 className="flex min-w-0 items-center gap-2 text-base font-semibold text-foreground">
           {project ? <PlaceIcon project={project} className="size-icon shrink-0 text-muted-foreground" /> : null}
