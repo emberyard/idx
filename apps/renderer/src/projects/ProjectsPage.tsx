@@ -73,7 +73,7 @@ function TableHeader() {
       <span role="columnheader" className={COL.chats}>{PROJECTS_PAGE.columns.chats}</span>
       <span role="columnheader" className={COL.activity}>{PROJECTS_PAGE.columns.activity}</span>
       <span role="columnheader" className={COL.window}>{PROJECTS_PAGE.columns.window}</span>
-      <span role="columnheader" className={cn(COL.actions, 'sr-only')}>{PROJECTS_PAGE.columns.actions}</span>
+      <span role="columnheader" aria-label={PROJECTS_PAGE.columns.actions} className={COL.actions} />
     </div>
   );
 }

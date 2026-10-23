@@ -82,7 +82,7 @@ try {
   await sleep(800);
   await M.eval(`(() => { const b = [...document.querySelectorAll('nav[aria-label=Sidebar] button')].find((x) => /^alpha$/.test(x.innerText.trim())); if (b) b.click(); })()`);
   await sleep(800);
-  await until('composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]')`));
+  await until('first screen', () => M.eval(`!!document.querySelector('[data-projects-page], textarea[aria-label=Message]')`));
 
   // ---- 1. a folder on each surface ----
   const surfaces = [

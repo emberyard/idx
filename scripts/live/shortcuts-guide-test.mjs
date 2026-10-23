@@ -116,7 +116,7 @@ try {
   await c.shot(join(OUT, 'project-menu.png'));
   await key(c, 'Escape', 'Escape', 27);
   const navs = await c.eval(`[...document.querySelectorAll('button')].map((b) => b.textContent).filter((t) => /⌘/.test(t))`);
-  check('sidebar Home and New chat show ⌘0 and ⌘N', navs.includes('Home⌘0') && navs.includes('New chat⌘N'), navs);
+  check('sidebar Projects and New chat show ⌘0 and ⌘N', navs.some((t) => /^Projects\d*⌘0$/.test(t)) && navs.includes('New chat⌘N'), navs);
 
   // 5. adaptive hints (IDX-183). A page-side recorder keeps every tip that ever appeared (they auto-dismiss).
   await c.eval(`localStorage.removeItem('idx.shortcuts.learning'); window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll('[data-toast-region="bottom"] [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
