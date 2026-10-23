@@ -4,8 +4,7 @@ import { mockMatchMedia } from '../test/media';
 import { createFakeHost } from '../test/fakeHost';
 import { makeAttention, makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { createIdxStore } from '../store/store';
-import { PRODUCT_NAME } from '#config';
-import { HOME_TITLE } from '../home/HomeHero';
+import { PRODUCT_NAME, PROJECTS_PAGE } from '#config';
 import { getPreloadMock as pm } from '../test/preloadMock';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
@@ -35,8 +34,8 @@ describe('App', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(`Can't reach the ${PRODUCT_NAME} host`);
     fail = false;
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    // No projects: the window opens on Home (IDX-25), not an empty state.
-    expect(await screen.findByRole('heading', { name: HOME_TITLE })).toBeInTheDocument();
+    // No projects: the window launches into Projects (IDX-456; was Home), not an empty state.
+    expect(await screen.findByRole('heading', { name: PROJECTS_PAGE.title })).toBeInTheDocument();
   });
   it('global shortcuts: ⌘K, ⌘2, ⌘⇧U, ⌘,', async () => {
     mockMatchMedia(() => true);

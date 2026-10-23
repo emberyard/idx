@@ -116,7 +116,7 @@ export function useGlobalShortcuts() {
     'shortcuts.guide': () => openShortcutsGuide(focusGroupNow(store.getState())),
     'attention.next': () => actions.jumpToNextAttention(),
     'chat.new': () => void actions.newChat(),
-    'home.go': () => actions.goHome(),
+    'projects.go': () => actions.openProjects(),
     'session.new': () => void actions.newSession(),
     // ticket 109: an empty sandbox project, opened like any project.
     'sandbox.new': () => void actions.newSandbox(),

@@ -22,7 +22,7 @@ import { cn } from '../lib/cn';
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { HomeHero } from '../home/HomeHero';
-import { ProjectsHome, type ProjectsHomeHandle } from '../home/ProjectsHome';
+import { InRow } from '../newchat/InRow';
 import { poppedSession } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { PoppedOutStub } from '../views/PoppedOutStub';
@@ -109,9 +109,8 @@ export function ChatView() {
   useEffect(() => { setFindOpen(false); }, [sessionId]);
   // ticket 227: the Rewind panel belongs to the chat it was opened on; leaving the chat closes it.
   useEffect(() => () => { if (useRewind.getState().sessionId === sessionId) useRewind.getState().close(); }, [sessionId]);
-  // Home: no project in front of this window. The cursor waits in the composer, as in a fresh chat.
+  // ticket 456 New chat page: no project in front of this window. The composer alone, with an "In:" row; the cursor waits in the composer.
   const home = !projectId;
-  const recents = useRef<ProjectsHomeHandle>(null);
   useEffect(() => { if (home) actions.focusComposer(); }, [home, actions]);
   const centred = home || empty;
   // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow.
@@ -140,7 +139,7 @@ export function ChatView() {
       if (paths.length > 0 || skipped > 0) actions.attachToComposer(paths, skipped);
     });
   };
-  // One tree for Home, an empty chat and a chat, so the Composer keeps its draft, attachments and focus when
+  // One tree for the New chat page, an empty chat and a chat, so the Composer keeps its draft, attachments and focus when
   // it docks (Home → the new sandbox's transcript too): centred, the space below it grows as much as the
   // space above; a chat docks it. On Home the space below holds the recents.
   if (popped) return <div className="flex min-h-0 flex-1 flex-col"><PoppedOutStub view={popped} /></div>;
@@ -162,7 +161,7 @@ export function ChatView() {
   }
   return (
     // `@container`: the reading width (`max-w-chat-fluid`) is a share of this column, not of the window.
-    <div ref={chatRoot} data-placement={centred ? 'center' : 'dock'} data-home={home || undefined} className="@container relative flex min-h-0 flex-1 flex-col" {...{ [FOLDER_DROP.ownerAttr]: 'chat' }}
+    <div ref={chatRoot} data-placement={centred ? 'center' : 'dock'} data-new-chat-page={home || undefined} className="@container relative flex min-h-0 flex-1 flex-col" {...{ [FOLDER_DROP.ownerAttr]: 'chat' }}
       onDragEnter={(e) => { if (hasFiles(e)) setDragDepth((d) => d + 1); }}
       onDragLeave={(e) => { if (hasFiles(e)) setDragDepth((d) => Math.max(0, d - 1)); }}
       onDragOver={(e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
@@ -176,7 +175,6 @@ export function ChatView() {
       ) : null}
       {/* A popped-out chat shows this row in its title bar (ViewWindow), not twice. */}
       {(centred && !multi) || inViewWindow ? null : <SessionHeader />}
-      {/* ticket 66: on the projects home the quick-chat composer sits near the top; the projects list fills the space below. */}
       <div className={cn('relative flex min-h-0 flex-col', home ? 'flex-initial' : 'flex-1 basis-0')}>
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
         <div ref={scroller} data-transcript-scroller onScroll={topFade.onScroll}
@@ -189,12 +187,11 @@ export function ChatView() {
       {!centred && sessionId ? <RewindPanel sessionId={sessionId} boundary={chatRoot} /> : null}
       {!centred && sessionId ? <LimitBanner sessionId={sessionId} /> : null}
       <div ref={composerSlot} data-testid="composer-slot">
-        {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer {...(home ? { onLeave: (dir: 'first' | 'last') => recents.current?.focusEdge(dir) ?? false } : {})} />}
+        {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
+      {home ? <InRow /> : null}
       <div ref={below} data-testid="chat-below" aria-hidden={home ? undefined : true}
-        className={cn('min-h-0 basis-0', centred ? 'grow' : 'grow-0', home && 'overflow-y-auto')}>
-        {home ? <ProjectsHome ref={recents} /> : null}
-      </div>
+        className={cn('min-h-0 basis-0', centred ? 'grow' : 'grow-0')} />
     </div>
   );
 }

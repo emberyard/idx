@@ -1,0 +1,206 @@
+import { keysFor, PRODUCT_NAME, PROJECTS_PAGE, RENDERER } from '#config';
+import { ExternalLink, FlaskConical, FolderPlus, Pin, PinOff } from 'lucide-react';
+import { type ReactNode, useEffect, useMemo, useRef } from 'react';
+import { ChatBrowserList, ListHeader, OPEN_NEW_WINDOW, shortPath, statusText } from '../browse/Browser';
+import { cn } from '../lib/cn';
+import { formatAge } from '../lib/format';
+import { useElementWidth } from '../lib/useElementWidth';
+import { useNow } from '../lib/useNow';
+import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
+import { glyphFor } from '../sidebar/status';
+import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
+import { loadAllSessions } from '../store/hydrate';
+import { browseProjects, type BrowserSort, homeRecents, isListedProject, isQuickChat, projectInfos, type ProjectInfo, projectLabel, sessionLabel, sidebarChats } from '../store/selectors';
+import type { ProjectsTab } from '../store/store';
+import { Button, IconButton, SkeletonList, StatusGlyph, Tooltip, Truncate, VirtualList } from '../ui';
+import { YantraHomeButton } from '../yantra-import/YantraPicker';
+
+/** One set of column classes shared by the header and every row, so they line up. */
+const COL = {
+  status: 'flex size-icon shrink-0 items-center justify-center',
+  name: 'flex min-w-0 flex-[2] items-center gap-1.5',
+  path: 'hidden min-w-0 flex-[3] @2xl:block',
+  chats: 'hidden w-16 shrink-0 text-right tabular-nums @lg:block',
+  activity: 'hidden w-24 shrink-0 text-right tabular-nums @xl:block',
+  window: 'hidden w-36 shrink-0 @3xl:block',
+  actions: 'flex w-44 shrink-0 items-center justify-end gap-1',
+} as const;
+
+function WindowCell({ where }: { where: 'here' | 'elsewhere' | null }) {
+  return <span className="text-xs text-muted-foreground">{where === 'elsewhere' ? PROJECTS_PAGE.window.elsewhere : where === 'here' ? PROJECTS_PAGE.window.here : PROJECTS_PAGE.window.closed}</span>;
+}
+
+function Row({ i, now, where }: { i: ProjectInfo; now: number; where: 'here' | 'elsewhere' | null }) {
+  const actions = useActions();
+  const name = projectLabel(i.project);
+  const glyph = i.status === 'waiting' ? { kind: 'approval' as const, label: statusText(i) } : i.status === 'working' ? glyphFor('working') : null;
+  return (
+    <div role="row" data-projects-row={i.project.id} className="group flex h-full items-center gap-3 rounded-md px-3 text-sm transition-quick hover:bg-hover">
+      <span className={COL.status}>
+        {glyph ? <StatusGlyph kind={glyph.kind} label={glyph.label} /> : <PlaceIcon project={i.project} className="size-icon text-muted-foreground" />}
+      </span>
+      <button type="button" data-projects-open={i.project.id} onClick={(e) => void (e.metaKey ? actions.openProjectWindow(i.project.id) : e.altKey ? actions.bringProjectHere(i.project.id) : actions.openChat(i.project.id))}
+        className={cn(COL.name, 'h-full rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring')}>
+        <Truncate text={name} className="font-medium text-foreground" />
+        <SandboxBadge project={i.project} />
+        {i.project.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-subtle-foreground" /> : null}
+      </button>
+      <span title={i.project.path} className={cn(COL.path, 'truncate text-xs text-muted-foreground')}>{shortPath(i.project.path)}</span>
+      <span className={cn(COL.chats, 'text-xs text-muted-foreground')}>{i.chats}</span>
+      <span className={cn(COL.activity, 'text-xs text-subtle-foreground')}>{formatAge(now - i.lastAt)}</span>
+      <span className={COL.window}><WindowCell where={where} /></span>
+      <div className={COL.actions}>
+        <Button size="xs" variant="outline" onClick={() => void actions.openChat(i.project.id)}>{where === 'elsewhere' ? 'Focus' : 'Open'}</Button>
+        <Tooltip label={OPEN_NEW_WINDOW} keys={keysFor('palette.openNewWindow')}>
+          <IconButton label={`${OPEN_NEW_WINDOW}: ${name}`} size="xs" variant="ghost-muted" onClick={() => void actions.openProjectWindow(i.project.id)}><ExternalLink /></IconButton>
+        </Tooltip>
+        <Tooltip label={i.project.pinned ? 'Unpin' : 'Pin to sidebar'}>
+          <IconButton label={`${i.project.pinned ? 'Unpin' : 'Pin'}: ${name}`} size="xs" variant="ghost-muted" onClick={() => void actions.pinProject(i.project.id, !i.project.pinned)}>
+            {i.project.pinned ? <PinOff /> : <Pin />}
+          </IconButton>
+        </Tooltip>
+      </div>
+    </div>
+  );
+}
+
+function TableHeader() {
+  return (
+    <div role="row" className="flex items-center gap-3 border-b border-border px-4 pb-1.5 pt-1 text-xs font-medium text-subtle-foreground">
+      <span aria-hidden className={COL.status} />
+      <span role="columnheader" className={COL.name}>{PROJECTS_PAGE.columns.name}</span>
+      <span role="columnheader" className={COL.path}>{PROJECTS_PAGE.columns.path}</span>
+      <span role="columnheader" className={COL.chats}>{PROJECTS_PAGE.columns.chats}</span>
+      <span role="columnheader" className={COL.activity}>{PROJECTS_PAGE.columns.activity}</span>
+      <span role="columnheader" className={COL.window}>{PROJECTS_PAGE.columns.window}</span>
+      <span role="columnheader" aria-label={PROJECTS_PAGE.columns.actions} className={COL.actions} />
+    </div>
+  );
+}
+
+function ProjectsTable() {
+  const actions = useActions();
+  const now = useNow(RENDERER.ageTickMs);
+  const projects = useIdx((s) => s.projects);
+  const sessions = useIdx((s) => s.sessions);
+  const pendingArchive = useIdx((s) => s.pendingArchive);
+  const attention = useIdx((s) => s.attention);
+  const here = useIdx((s) => s.windowProjectIds);
+  const myId = useIdx((s) => s.windowId);
+  const openByWindow = useIdx((s) => s.openByWindow);
+  const load = useIdx((s) => s.recentLoad);
+  const query = useIdx((s) => s.nav.homeFilter);
+  const sort: BrowserSort = useIdx((s) => s.nav.homeSort);
+  const infos = useMemo(() => projectInfos({ projects, sessions, pendingArchive, attention }), [projects, sessions, pendingArchive, attention]);
+  const list = useMemo(() => browseProjects(infos, query, sort), [infos, query, sort]);
+  const elsewhere = useMemo(() => new Set(Object.entries(openByWindow).filter(([w]) => w !== myId).flatMap(([, ids]) => ids)), [openByWindow, myId]);
+  const firstLoad = load.status !== 'ready' && load.status !== 'error' && Object.keys(sessions).length === 0;
+  return (
+    <div className="@container flex min-h-0 flex-1 flex-col" data-project-browser data-projects-table>
+      <ListHeader label={PROJECTS_PAGE.searchLabel} query={query} setQuery={(q) => actions.setNav({ homeFilter: q })} sort={sort} setSort={(v) => actions.setNav({ homeSort: v })}
+        onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); actions.setNav({ homeFilter: '' }); } }} count={list.length} />
+      {firstLoad ? <SkeletonList rows={3} rowClassName="h-session-card" label="Loading projects" /> : list.length === 0 ? (
+        <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{infos.length === 0 ? PROJECTS_PAGE.empty : `No project matches “${query.trim()}”.`}</p>
+      ) : (
+        <div role="table" aria-label="Projects" className="flex min-h-0 flex-1 flex-col">
+          <TableHeader />
+          <VirtualList items={list} rowPx={RENDERER.projects.tableRowPx} role="list" label="Projects" className="min-h-0 flex-1 px-1 pb-1" getKey={(i) => i.project.id}
+            renderRow={(i) => <Row i={i} now={now} where={here.includes(i.project.id) ? 'here' : elsewhere.has(i.project.id) ? 'elsewhere' : null} />} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Newest chats across every project, from a wide pane: it fills the space with something useful instead of padding. */
+function RecentChats() {
+  const actions = useActions();
+  const now = useNow(RENDERER.ageTickMs);
+  const projects = useIdx((s) => s.projects);
+  const sessions = useIdx((s) => s.sessions);
+  const pendingArchive = useIdx((s) => s.pendingArchive);
+  const recents = useMemo(() => homeRecents({ sessions, projects, pendingArchive }, RENDERER.projects.recentChats), [sessions, projects, pendingArchive]);
+  return (
+    <aside aria-label={PROJECTS_PAGE.recentTitle} data-projects-recent className="flex w-page-side shrink-0 flex-col gap-1 overflow-y-auto rounded-xl border border-border bg-card p-2">
+      <h2 className="px-2 pb-1 pt-1 text-sm font-medium text-foreground">{PROJECTS_PAGE.recentTitle}</h2>
+      {recents.length === 0 ? <p className="px-2 py-2 text-xs text-muted-foreground">{PROJECTS_PAGE.recentEmpty}</p> : null}
+      <ul className="flex flex-col gap-px">
+        {recents.map((x) => {
+          const p = projects[x.projectId];
+          const g = glyphFor(x.status);
+          const quick = isQuickChat(p);
+          return (
+            <li key={x.id}>
+              <button type="button" data-projects-recent-chat={x.id} onClick={() => void (quick ? actions.openChat(x.projectId) : actions.openChat(x.projectId, x.id))}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <span className="flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind={g.kind} label={g.label} /></span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <Truncate text={quick ? (p ? projectLabel(p) : sessionLabel(x)) : sessionLabel(x)} className="text-sm text-foreground" />
+                  <span className="min-w-0 truncate text-xs text-muted-foreground">{quick || !p ? 'No project' : projectLabel(p)}</span>
+                </span>
+                <span className="shrink-0 text-xs tabular-nums text-subtle-foreground">{formatAge(now - x.lastEventAt)}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </aside>
+  );
+}
+
+function Tab({ id, current, count, children }: { id: ProjectsTab; current: ProjectsTab; count: number; children: ReactNode }) {
+  const store = useIdxStore();
+  const on = id === current;
+  return (
+    <button type="button" role="tab" aria-selected={on} data-projects-tab={id} onClick={() => store.setState({ projectsTab: id })}
+      className={cn('flex h-control-sm items-center gap-1.5 rounded-md px-2.5 text-sm transition-quick', on ? 'bg-hover font-medium text-foreground' : 'text-muted-foreground hover:text-foreground')}>
+      {children}<span className="tabular-nums text-subtle-foreground">{count}</span>
+    </button>
+  );
+}
+
+/**
+ * ticket 456 Projects (the launch page, ⌘0): every project in one full-width table (status shape, name, path, chats, last
+ * activity, the window it is in, Open / Open in new window / Pin) with search and sort, and a second tab for the chats with
+ * no project. From a wide pane a Recent chats column sits beside it. It replaces Home and "All projects…".
+ */
+export function ProjectsPage() {
+  const actions = useActions();
+  const client = useClient();
+  const store = useIdxStore();
+  const tab = useIdx((s) => s.projectsTab);
+  const projects = useIdx((s) => s.projects);
+  const sessions = useIdx((s) => s.sessions);
+  const pendingArchive = useIdx((s) => s.pendingArchive);
+  const total = useMemo(() => Object.values(projects).filter(isListedProject).length, [projects]);
+  const noProject = useMemo(() => sidebarChats({ projects, sessions, pendingArchive }).length, [projects, sessions, pendingArchive]);
+  const root = useRef<HTMLElement>(null);
+  const width = useElementWidth(root);
+  const wide = width !== null && width >= RENDERER.projects.recentChatsMinWidth;
+  // Chats of projects that are not open in this window are not in the store yet.
+  useEffect(() => { void loadAllSessions(client, store); }, [client, store]);
+  return (
+    <section ref={root} aria-label="Projects" data-projects-page className="@container flex h-full min-h-0 w-full flex-col gap-3 px-page-gutter pb-3 pt-3">
+      <header className="flex flex-wrap items-center gap-2">
+        <h1 className="mr-auto text-base font-semibold text-foreground">{PROJECTS_PAGE.title}</h1>
+        <Tooltip label={`New sandbox: a project in a folder ${PRODUCT_NAME} keeps for you`} keys={keysFor('sandbox.new')}>
+          <Button size="xs" variant="ghost" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />New sandbox</Button>
+        </Tooltip>
+        <Tooltip label="Add folder as project" keys={keysFor('project.open')}>
+          <Button size="xs" variant="outline" onClick={() => void actions.addFolder()}><FolderPlus aria-hidden />Add folder</Button>
+        </Tooltip>
+        <YantraHomeButton />
+      </header>
+      <div role="tablist" aria-label="Projects page" className="flex items-center gap-1">
+        <Tab id="projects" current={tab} count={total}>{PROJECTS_PAGE.tabs.projects}</Tab>
+        <Tab id="noProject" current={tab} count={noProject}>{PROJECTS_PAGE.tabs.noProject}</Tab>
+      </div>
+      <div className="flex min-h-0 flex-1 gap-4">
+        <div role="tabpanel" className="flex min-h-0 min-w-0 flex-1 flex-col rounded-xl border border-border bg-card">
+          {tab === 'projects' ? <ProjectsTable /> : <ChatBrowserList key="none" projectId={null} onDone={() => undefined} />}
+        </div>
+        {wide ? <RecentChats /> : null}
+      </div>
+    </section>
+  );
+}

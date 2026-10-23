@@ -135,7 +135,7 @@ try {
   const side = await sideIds(C);
   check('1 the sidebar lists the open projects except the one in front, in the strip order', JSON.stringify(side) === JSON.stringify(strip.filter((id) => id !== ids.idx)), { strip, side });
   check('1 a project that is not open (docs) is not in the sidebar, though it has chats', !side.includes(ids.docs) && !strip.includes(ids.docs));
-  check('1 the section is named Open projects, and Open project… / All projects stay at its foot', await C.eval(`!!document.querySelector('section[aria-label="Open projects"]') && !!document.querySelector('[data-open-project]') && !!document.querySelector('[data-all-projects]')`));
+  check('1 the section is named Open projects, and has no Open project… / All projects rows or menu copies (ticket 456: Projects row, ⌘P)', await C.eval(`!!document.querySelector('section[aria-label="Open projects"]') && !document.querySelector('[data-open-project]') && !document.querySelector('[data-all-projects]') && [...document.querySelectorAll('button')].some((b) => /^Projects/.test(b.innerText.trim()))`));
 
   // 2. closing
   const closeBtn = (id) => `[data-strip-close="${id}"]`;
@@ -339,8 +339,8 @@ try {
   for (const id of (await stripIds(C)).filter((x) => x !== ids.idx)) await C.eval(`document.querySelector('[data-strip-close="${id}"]')?.click()`);
   await until('only front open', async () => (await stripIds(C)).length === 1, 8000).catch(() => null);
   check('5 with nothing else open the sidebar says so', await C.eval(`/No other project is open/.test(document.querySelector('[data-open-projects-empty]')?.innerText ?? '')`));
-  await clickBtn(C, '[data-open-project]', '.');
-  check('5 Open project… opens the palette on projects (recent first, no commands)', await until('palette', () => C.eval(`(() => { const i = document.querySelector('input[aria-label="Open a project (recent first)"]'); const o = [...document.querySelectorAll('[role=option]')].map((e) => e.innerText); return i && o.length >= 3 && !o.some((t) => /New chat|Toggle/.test(t)) ? o : null; })()`), 6000).catch(() => false));
+  await C.eval(`window.__idxTest.actions.setPaletteOpen(true, 'projects')`); // ⌘P
+  check('5 Open project (⌘P) opens the palette on projects (recent first, no commands)', await until('palette', () => C.eval(`(() => { const i = document.querySelector('input[aria-label="Open a project (recent first)"]'); const o = [...document.querySelectorAll('[role=option]')].map((e) => e.innerText); return i && o.length >= 3 && !o.some((t) => /New chat|Toggle/.test(t)) ? o : null; })()`), 6000).catch(() => false));
   await C.eval(`[...document.querySelectorAll('[role=option]')].find((e) => /^docs/.test(e.innerText))?.click()`);
   check('5 choosing docs (never opened) adds it as a tab and a sidebar entry at the end and brings it to the front', await until('opened', async () => (await stripIds(C)).length === 2 && (await frontId(C)) === ids.docs, 8000).catch(() => false), await stripIds(C));
   if (SHOTS) log(`pictures in ${OUT}`);

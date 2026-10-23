@@ -17,7 +17,7 @@ import type { IdxState } from './store';
  *     (session.release, ticket 157); the chat stays in the list and the next message resumes it;
  *  6. the drawer, then the right panel, when open;
  *  7. the project tab (its idle chats' processes stop now, a busy chat's keeps running until idle; ticket 299); in a project's own window, when nothing else is left, the window;
- *  8. a main window at Home: nothing (it never closes and never quits the app).
+ *  8. a main window on Projects (or New chat with no project): nothing (it never closes and never quits the app).
  */
 export type FocusPane = 'panel' | 'drawer' | 'main';
 
@@ -38,6 +38,8 @@ type ChainState = Pick<IdxState, 'windowKind' | 'view' | 'rightPanel' | 'drawer'
 export function nextClose(s: ChainState, pane: FocusPane): CloseStep {
   if (s.windowKind === 'view') return { do: 'window' };
   // Settings and the All chats page (ticket 112) are full pages: ⌘W goes back to the chat.
+  // ticket 456: the Projects page is where a main window rests: ⌘W does nothing there (it never closes and never quits the app).
+  if (s.view === 'projects') return { do: 'none' };
   if (s.view !== 'chat') return { do: 'settings' };
   const p = s.activeProjectId;
   if (pane === 'panel' && s.rightPanel.open) {

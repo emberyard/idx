@@ -31,13 +31,13 @@ export function shortPath(path: string): string {
   return parts.length <= 2 ? path : `…/${parts.slice(-2).join('/')}`;
 }
 
-function statusText(i: Pick<ProjectInfo, 'status' | 'waiting'>): string {
+export function statusText(i: Pick<ProjectInfo, 'status' | 'waiting'>): string {
   if (i.status === 'waiting') return i.waiting === 1 ? NEEDS_YOU.label : NEEDS_YOU.count(i.waiting);
   return i.status === 'working' ? 'Working' : 'Idle';
 }
 
 /** Search box + sort radios shared by both browsers. ↑/↓/↵/⌘↵ are handled by the caller's onKeyDown. */
-function ListHeader({ label, query, setQuery, sort, setSort, onKeyDown, extra, autoFocus, count }: {
+export function ListHeader({ label, query, setQuery, sort, setSort, onKeyDown, extra, autoFocus, count }: {
   label: string; query: string; setQuery(q: string): void; sort: BrowserSort; setSort(s: BrowserSort): void;
   onKeyDown(e: KeyboardEvent<HTMLInputElement>): void; extra?: ReactNode; autoFocus?: boolean; count: number;
 }) {

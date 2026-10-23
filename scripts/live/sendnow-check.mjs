@@ -69,7 +69,7 @@ try {
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
   let first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   let M = await rendererFor(PORTS, first.id);
-  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
   const path = join(DIR, 'projects', 'p');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
@@ -252,7 +252,7 @@ try {
   await until('host ready again', () => host.call('host.ping', {}).then(() => true), 20000);
   first = await until('first window again', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
-  await until('window ready again', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
+  await until('window ready again', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
   await sleep(1500); // boot ends: the window asks the host for what never arrived and saves it with the chat's draft
   await openChat(i.id);
   check('the app was killed with a message unread: after the relaunch it is in that chat\'s message box (nothing silently dropped)', queuedAtCrash === 1 && await until('draft after relaunch', async () => (await draftText()) === 'survive the crash', 8000).then(() => true, () => false), { box: await draftText(), saved: await M.eval(`JSON.stringify(Object.fromEntries(Object.keys(localStorage).filter((k) => /draft/i.test(k)).map((k) => [k.slice(-6), localStorage.getItem(k).slice(0, 60)])))`), queuedAtCrash });

@@ -10,6 +10,7 @@ import { applyWindowChanged } from '../store/reduce';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { createIdxStore } from '../store/store';
 import { HOME_TITLE } from './HomeHero';
+import { PROJECTS_PAGE } from '#config';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
 const { App } = await import('../app/App');
@@ -55,14 +56,14 @@ describe('restore (IDX-25)', () => {
   it('App: nothing to restore → the projects home, the project-first sidebar and an empty strip', async () => {
     mockMatchMedia(() => true);
     render(<App client={host([])} store={createIdxStore('w1')} />);
-    expect(await screen.findByRole('heading', { name: HOME_TITLE })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: PROJECTS_PAGE.title })).toBeInTheDocument();
     expect(screen.queryByText('No projects yet')).toBeNull();
-    expect(screen.getByRole('navigation', { name: 'Sidebar' })).toHaveAttribute('data-home');
-    expect(screen.queryAllByRole('tab')).toHaveLength(0);
-    // ticket 66: Home lists every project with its chat count; the sidebar lists it too.
-    expect(await screen.findByRole('listbox', { name: 'Projects' })).toBeInTheDocument(); // ticket 76: Home's project browser
-    expect(await screen.findByRole('button', { name: /All projects…/ })).toBeInTheDocument(); // older projects: one click away
-    expect(await screen.findByText('1 chat', { exact: false })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Sidebar' })).toHaveAttribute('data-projects');
+    expect(screen.queryAllByRole('tab', { name: /idx/ })).toHaveLength(0);
+    // ticket 456: Projects lists every project with its chat count in one table.
+    expect(await screen.findByRole('table', { name: 'Projects' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Open in new window: idx' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /All projects…/ })).toBeNull();
   });
   it('App: a window with projects shows its project, not Home', async () => {
     mockMatchMedia(() => true);
@@ -89,8 +90,8 @@ describe('Home holds through the host round trip (IDX-25)', () => {
     await waitFor(() => expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({ activeProjectId: null, projectIds: ['p1', 'p2'] })));
     await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
     expect(store.getState().activeProjectId).toBeNull();
-    expect(screen.getByRole('heading', { name: HOME_TITLE })).toBeInTheDocument();
-    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.getByRole('heading', { name: PROJECTS_PAGE.title })).toBeInTheDocument();
+    expect(screen.getAllByRole('tab', { name: /idx|site/ })).toHaveLength(2);
     vi.mocked(pm().persistWindow).mockReset();
   });
 });
@@ -154,7 +155,7 @@ describe('⌘W and closing tabs (IDX-25)', () => {
     expect(store.getState().windowProjectIds).toEqual(['p1', 'p2']);
     expect(store.getState().activeProjectId).toBe('p1');
   });
-  it('App: ⌘W twice on the only tab lands on Home with the composer focused', async () => {
+  it('App: ⌘W twice on the only tab lands on Projects (ticket 456)', async () => {
     mockMatchMedia(() => true);
     const store = createIdxStore('w1');
     render(<App client={host(win(['p1'], 'p1'))} store={store} />);
@@ -163,7 +164,7 @@ describe('⌘W and closing tabs (IDX-25)', () => {
     act(() => { fireEvent.keyDown(window, { key: 'w', metaKey: true }); });
     expect(screen.queryByRole('heading', { name: HOME_TITLE })).toBeNull();
     act(() => { fireEvent.keyDown(window, { key: 'w', metaKey: true }); });
-    expect(screen.getByRole('heading', { name: HOME_TITLE })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus());
+    expect(screen.getByRole('heading', { name: PROJECTS_PAGE.title })).toBeInTheDocument();
+    expect(store.getState().view).toBe('projects');
   });
 });

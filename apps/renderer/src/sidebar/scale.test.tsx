@@ -116,14 +116,14 @@ describe('ticket 76 project browser (500 projects)', () => {
 });
 
 describe('ticket 76 sidebar windows', () => {
-  it('main window: only the open projects (pinned first) and "All projects…" (Home\'s full list, no modal) with 500 projects (ticket 415)', async () => {
+  it('main window: only the open projects (pinned first) and Projects (the full list page, no modal) with 500 projects (ticket 415, 456)', async () => {
     const s = seed(500, 60);
     s.projects.p400 = { ...s.projects.p400!, pinned: true, pinRank: 1 };
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...s, activeProjectId: 'p1', windowProjectIds: ['p1', 'p400', ...Array.from({ length: 20 }, (_, i) => `p${i + 2}`)] } });
     expect(within(screen.getByRole('list', { name: 'Pinned projects' })).getAllByRole('listitem').map((li) => li.getAttribute('data-project-row'))).toEqual(['p400']);
-    expect(within(screen.getByRole('list', { name: 'Open projects' })).getAllByRole('listitem')).toHaveLength(20); // the project in front is "This project"; the other 479 are one All projects… away
-    await user.click(screen.getByRole('button', { name: /All projects…/ }));
-    expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'chat', paletteOpen: false });
+    expect(within(screen.getByRole('list', { name: 'Open projects' })).getAllByRole('listitem')).toHaveLength(20); // the project in front is "This project"; the other 479 are one Projects page away
+    await user.click(screen.getByRole('button', { name: /^Projects/ }));
+    expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'projects', paletteOpen: false });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
   it('a project window shows only its project: switcher (opens the browser), its chats, show-all, quick chats collapsed', async () => {
@@ -134,7 +134,7 @@ describe('ticket 76 sidebar windows', () => {
     const nav = screen.getByRole('navigation', { name: 'Sidebar' });
     expect(nav).toHaveAttribute('data-window-role', 'project');
     expect(screen.queryByRole('list', { name: 'Open projects' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /All projects…/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Projects/ })).toBeNull();
     expect(screen.queryByText('project-001')).toBeNull(); // other projects are not listed
     expect(screen.getByRole('button', { name: /Quick chats/ })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('button', { name: /New chat in this project/ })).toBeInTheDocument();

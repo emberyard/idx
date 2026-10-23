@@ -18,7 +18,9 @@ export const READY: Load = { status: 'ready', error: null };
 export const failed = (e: unknown): Load => ({ status: 'error', error: errorMessage(e) });
 
 /** ticket 112: 'chats' = the in-window All chats page of a project (or of quick chats); non-modal, ⌘W / Esc go back. */
-export type View = 'chat' | 'settings' | 'chats' | 'archive';
+/** ticket 456: 'projects' is the Projects page (the launch page); 'chat' with no project is the New chat page. */
+export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'projects';
+export type ProjectsTab = 'projects' | 'noProject';
 export { DEFAULT_NAV, navFromSaved, type HomeSort, type ManualOrder, type NavState } from './nav';
 
 export type SettingsSection = 'general' | 'permissions' | 'appearance' | 'profiles' | 'connections' | 'shortcuts' | 'archive' | 'data' | 'diagnostics' | 'about' | 'notices';
@@ -117,6 +119,8 @@ export interface IdxState {
   resizing: boolean;
   diffTarget: DiffTarget | null;
   view: View;
+  /** ticket 456: which tab of the Projects page is showing (not persisted). */
+  projectsTab: ProjectsTab;
   settingsSection: SettingsSection;
   paletteOpen: boolean;
   /** Bumped to ask the composer to take focus (e.g. after "New chat"). */
@@ -232,6 +236,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     resizing: false,
     diffTarget: null,
     view: 'chat',
+    projectsTab: 'projects',
     settingsSection: 'general',
     paletteOpen: false,
     composerFocus: 0,

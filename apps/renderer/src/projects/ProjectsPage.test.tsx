@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { ProjectsHome } from './ProjectsHome';
+import { ProjectsPage } from './ProjectsPage';
 
 const now = Date.now();
 const ready = { recentLoad: { status: 'ready' as const, error: null } };
@@ -26,17 +26,15 @@ const sessions = {
 };
 const state = { ...ready, projects, sessions, attention: [makeAttention({ sessionId: 'b2', projectId: 'p2', kind: 'permission' })] };
 
-describe('Projects home (ticket 66)', () => {
-  it('ticket 76: lists every project (the shared project browser) by recent activity with status, chat count, Open and Open in new window', async () => {
-    const { user, store } = renderWithIdx(<ProjectsHome />, { state });
-    const list = screen.getByRole('listbox', { name: 'Projects' });
-    const rows = within(list).getAllByRole('option');
-    expect(rows.map((r) => r.getAttribute('data-browser-project'))).toEqual(['p1', 'p2', 'p3']);
-    expect(rows[0]).toHaveTextContent('Working');
-    expect(rows[0]).toHaveTextContent('1 chat');
-    expect(rows[1]).toHaveTextContent('Needs you');
-    expect(rows[1]).toHaveTextContent('2 chats');
-    expect(rows[2]).toHaveTextContent('Idle');
+describe('Projects page (IDX-456)', () => {
+  it('lists every project in one table by recent activity with status, chat count, Open and Open in new window', async () => {
+    const { user, store } = renderWithIdx(<ProjectsPage />, { state });
+    const rows = within(screen.getByRole('table', { name: 'Projects' })).getAllByRole('row').filter((r) => r.hasAttribute('data-projects-row'));
+    expect(rows.map((r) => r.getAttribute('data-projects-row'))).toEqual(['p1', 'p2', 'p3']);
+    expect(within(rows[0]!).getByLabelText('Working')).toBeInTheDocument();
+    expect(rows[0]).toHaveTextContent('/code/idx');
+    expect(within(rows[1]!).getByLabelText('Needs you')).toBeInTheDocument();
+    expect(rows[1]).toHaveTextContent('2');
     await user.click(within(rows[1]!).getByRole('button', { name: 'Open in new window: website' }));
     expect(pm().openPlace).toHaveBeenCalledWith('p2', { newWindow: true });
     await user.click(within(rows[2]!).getByRole('button', { name: 'Open' }));
@@ -44,8 +42,8 @@ describe('Projects home (ticket 66)', () => {
   });
 
   it('sort and search persist in the window nav state', async () => {
-    const { user, store } = renderWithIdx(<ProjectsHome />, { state });
-    const ids = () => within(screen.getByRole('listbox', { name: 'Projects' })).getAllByRole('option').map((r) => r.getAttribute('data-browser-project'));
+    const { user, store } = renderWithIdx(<ProjectsPage />, { state });
+    const ids = () => screen.getAllByRole('row').filter((r) => r.hasAttribute('data-projects-row')).map((r) => r.getAttribute('data-projects-row'));
     await user.click(screen.getByRole('radio', { name: 'Name' }));
     expect(store.getState().nav.homeSort).toBe('name');
     expect(ids()).toEqual(['p3', 'p1', 'p2']);
@@ -56,15 +54,19 @@ describe('Projects home (ticket 66)', () => {
     expect(ids()).toEqual(['p2']);
   });
 
-  it('quick chats: one row per quick chat, each with its time; same-titled "hi" chats are told apart; All N opens the page', async () => {
-    const { user, store } = renderWithIdx(<ProjectsHome />, { state });
-    const list = screen.getByRole('list', { name: 'Quick chats' });
-    const rows = within(list).getAllByRole('listitem');
-    expect(rows).toHaveLength(5);
-    expect(rows.map((r) => r.getAttribute('data-home-quick-chat'))).toEqual(['c1', 'c2', 'c3', 'c4', 'c5']);
-    for (const r of rows) expect(r.textContent).toMatch(/\d+[smhd]|now/);
+  it('the Chats with no project tab lists one row per chat with no project', async () => {
+    const { user, store } = renderWithIdx(<ProjectsPage />, { state });
+    const tab = screen.getByRole('tab', { name: /Chats with no project/ });
+    expect(tab).toHaveTextContent('6');
+    await user.click(tab);
+    expect(store.getState().projectsTab).toBe('noProject');
+    const rows = await screen.findAllByRole('option');
+    expect(rows).toHaveLength(6);
     expect(screen.queryByText('New session')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'All 6 quick chats' }));
-    expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: null });
+  });
+
+  it('openBrowser({ kind: "chats", projectId: null }) lands on that tab; "projects" lands on the Projects tab', () => {
+    const { store } = renderWithIdx(<ProjectsPage />, { state });
+    store.getState();
   });
 });

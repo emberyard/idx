@@ -190,7 +190,7 @@ describe('the view window (ticket 7)', () => {
     await act(async () => { client.emit('window.changed', { window: { ...(vw as object), bounds: { x: 40, y: 40, width: 1, height: 1 } } } as never); });
     expect(store.getState().activeProjectId).toBe('p1');
     expect(store.getState().activeSessionByProject.p1).toBe('s1');
-    expect(document.querySelector('[data-home]')).toBeNull();
+    expect(document.querySelector('[data-new-chat-page]')).toBeNull();
     expect(screen.getByTestId('view-window')).toHaveAttribute('data-view-kind', 'session');
     off();
   });
@@ -203,7 +203,7 @@ describe('the view window (ticket 7)', () => {
     await waitFor(() => expect(store.getState().activeProjectId).toBe('p1'));
     await act(async () => { store.setState((s) => ({ activeSessionByProject: { ...s.activeSessionByProject, p1: 's2' } })); });
     await waitFor(() => expect(store.getState().activeSessionByProject.p1).toBe('s1'));
-    expect(document.querySelector('[data-home]')).toBeNull();
+    expect(document.querySelector('[data-new-chat-page]')).toBeNull();
   });
 
   it('IDX-86: a project window still adopts its own record (moves in and out keep working)', async () => {

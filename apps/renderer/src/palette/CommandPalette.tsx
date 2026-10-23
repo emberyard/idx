@@ -114,8 +114,8 @@ export function CommandPalette() {
     const noun = active ? placeNoun(active) : 'project';
     const commands = [
       sc('chat.new', 'New chat', () => void actions.newChat()),
-      sc('home.go', 'Projects home', () => actions.goHome()),
-      // ticket 99: only with a project in front (on Home it would have nothing to add a chat to).
+      sc('projects.go', 'Projects', () => actions.openProjects()),
+      // ticket 99: only with a project in front (on the New chat page it would have nothing to add a chat to).
       ...(active ? [sc('session.new', `New chat in this ${noun}`, () => void actions.newSession())] : []),
       sc('sandbox.new', 'New sandbox', () => void actions.newSandbox()),
       // ticket 275: Antigravity (Google) opens in a terminal you type into; the app automates nothing.
@@ -145,7 +145,6 @@ export function CommandPalette() {
       ...(active ? [cmd('import-terminal', 'Import chats from terminal…', () => actions.openImport(active.id))] : []),
       // ticket 76: every project, searchable and sortable (also from the sidebar, Home and a project window's switcher).
       cmd('show-archived', archiveCount > 0 ? `Show archived (${archiveCount})` : 'Show archived', () => actions.openArchive()),
-      cmd('all-projects', 'All projects…', () => actions.openBrowser({ kind: 'projects' })),
       // ticket 114 (temporary): only when Yantra data is on this Mac.
       ...(yantra ? [cmd('yantra-pick', YANTRA_IMPORT.copy.command, openYantraPicker)] : []),
       cmd('all-quick-chats', 'All quick chats…', () => actions.openBrowser({ kind: 'chats', projectId: null })),

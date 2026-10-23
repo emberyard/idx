@@ -4,6 +4,7 @@ import { useNarrowerThan } from '../lib/useElementWidth';
 import { MessageSquarePlus, PanelLeft, PanelRight, Search } from 'lucide-react';
 import { type ReactNode, useRef } from 'react';
 import { useActions, useIdx } from '../store/context';
+import { focusedProjectId, projectLabel } from '../store/selectors';
 import { Button, IconButton, Kbd, Tooltip } from '../ui';
 import { useShell } from './AppShell';
 import { UpdatePill } from './UpdatePill';
@@ -14,6 +15,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   const actions = useActions();
   const { wide, overlayOpen, setOverlayOpen } = useShell();
   const sidebarShown = useIdx((s) => wide && s.sidebarOpen);
+  const ownName = useIdx((s) => { const id = focusedProjectId(s); return id ? projectLabel(s.projects[id]) : null; });
   const bar = useRef<HTMLElement>(null);
   // A very narrow bar keeps every control: the two labelled buttons drop their labels first.
   const compact = useNarrowerThan(bar, LAYOUT.topBarCompactMaxWidth);
@@ -27,14 +29,18 @@ export function TopBar({ strip }: { strip: ReactNode }) {
           <PanelLeft />
         </IconButton>
       </Tooltip>
-      {/* The first-class path: a project-less chat (a sandbox made on the fly). */}
-      <Tooltip label="New chat, no project needed" keys={keysFor('chat.new')}>
-        <Button size="sm" variant="ghost" aria-label="New chat" className="app-no-drag shrink-0 text-muted-foreground hover:text-foreground" onClick={() => void actions.newChat()}>
-          <MessageSquarePlus aria-hidden />{compact ? null : 'New chat'}
-        </Button>
-      </Tooltip>
-      {/* ticket 424: an action is not a tab: a hairline keeps New chat apart from the project tabs that follow it. */}
-      {strip ? <div aria-hidden data-strip-divider className="h-4 w-px shrink-0 bg-border" /> : null}
+      {/* ticket 456: the sidebar row is the one New chat control; this one shows only while the sidebar is hidden. In a project's own window it says which project. */}
+      {sidebarShown ? null : (
+        <>
+          <Tooltip label={ownName ? `New chat in ${ownName}` : 'New chat, no project needed'} keys={keysFor('chat.new')}>
+            <Button size="sm" variant="ghost" aria-label={ownName ? `New chat in ${ownName}` : 'New chat'} data-topbar-new-chat className="app-no-drag shrink-0 text-muted-foreground hover:text-foreground" onClick={() => void actions.newChat()}>
+              <MessageSquarePlus aria-hidden />{compact ? null : 'New chat'}
+            </Button>
+          </Tooltip>
+          {/* ticket 424: an action is not a tab: a hairline keeps New chat apart from the project tabs that follow it. */}
+          {strip ? <div aria-hidden data-strip-divider className="h-4 w-px shrink-0 bg-border" /> : null}
+        </>
+      )}
       <div className="min-w-strip-min flex-1">{strip}</div>
       {/* Update pill: in a very narrow bar only its buttons show (the label stays as its accessible name). */}
       <WindowMenuButton />

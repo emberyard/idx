@@ -25,9 +25,12 @@ const sessions = {
 const base = { ...ready, projects, sessions, activeProjectId: null, windowProjectIds: ['p1', 'p2'] as string[] };
 
 describe('Sidebar (ticket 66): project-first', () => {
-  it('Home first, then every project (not quick chats), then a collapsed Quick chats section; no status groups', () => {
+  it('New chat and Projects first (no Home), then every project (not quick chats), then a collapsed Quick chats section; no status groups', () => {
     renderWithIdx(<Sidebar />, { state: base });
-    expect(screen.getByRole('button', { name: /Home/ })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getAllByRole('button', { name: /^New chat/ })[0]).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('button', { name: /^Projects/ })).not.toHaveAttribute('aria-current');
+    expect(screen.queryByRole('button', { name: /Home/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New quick chat' })).toBeNull();
     const list = screen.getByRole('list', { name: 'Open projects' });
     expect(within(list).getAllByRole('listitem').map((li) => li.getAttribute('data-project-row'))).toEqual(['p1', 'p2']);
     for (const old of ['Idle', 'Settled', 'Working', 'Needs you', 'Chats in this quick chat']) expect(screen.queryByText(old, { exact: true })).toBeNull();
@@ -115,7 +118,7 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     const rows = () => within(screen.getByRole('list', { name: 'Quick chats' })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'));
     expect(rows()).toEqual(['c0', 'c1', 'c2', 'c3', 'c4', 'c5'].slice(0, LISTS.sidebarQuickChats));
     await user.click(screen.getByRole('button', { name: 'All 6 chats' }));
-    expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: null });
+    expect(store.getState()).toMatchObject({ view: 'projects', projectsTab: 'noProject' }); // ticket 456: the Chats with no project tab
   });
 
   it('collapsed, a quick chat waiting on you is still listed and counted', () => {

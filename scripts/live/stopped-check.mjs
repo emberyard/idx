@@ -32,7 +32,7 @@ const boot = async () => {
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
-  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
 };
 const q = (sel) => M.eval(`document.querySelector(${JSON.stringify(sel)})?.innerText.replace(/\\s+/g, ' ') ?? null`);
 const shot = async (name) => {
@@ -77,7 +77,7 @@ try {
   await shot('stopped-1-live-question');
 
   // Leave the chat first: a chat on screen at launch is resumed eagerly (and that ends its question); one that is not stays as it was.
-  await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Home/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`);
+  await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Projects/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`);
   await sleep(800);
   // ---- the app dies with the question still pending (an update that force-quits, a crash): nothing cleans up, the CLI process is gone ----
   const hostPid = await run.main.eval('__idxWindows.hostPid()');
@@ -113,7 +113,7 @@ try {
   await shot('stopped-2-question-stopped-with-choice');
 
   // ---- relaunch again: the unsent choice survives ----
-  await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Home/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`);
+  await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Projects/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`);
   await sleep(800);
   host.close(); await run.close(); run = null;
   await boot();

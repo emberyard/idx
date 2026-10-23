@@ -150,10 +150,10 @@ export interface Actions {
   attachToComposer(paths: string[], skipped?: number): void;
   /** A dev server printed this URL in one of the project's terminals; a new URL un-dismisses. */
   /**
-   * Home (⌘⇧H): no project in front. The strip keeps its tabs; the draft takes the last-used model, mode
-   * and profile (no project to remember them for); the composer takes focus.
+   * ticket 456 Projects (⌘0, ⌘⇧H, the launch page): the full-width table of every project and the chats with no project. Nothing is
+   * in front, the strip keeps its tabs. A project's own window has no such page: it opens the project switcher.
    */
-  goHome(): void;
+  openProjects(): void;
   /** ticket 66: merge into this window's navigation state (persisted with the layout). */
   setNav(patch: Partial<NavState>): void;
   /** ticket 66: expand or collapse a project in the sidebar. */
@@ -452,7 +452,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const newSession = async (opts: { as?: ChatSurface } = {}): Promise<Session | null> => {
     const s = get();
     // ticket 99: ⌘T on Home has no project to add a chat to: it is New chat (the composer, ready to type), never nothing.
-    if (!s.activeProjectId) { goHome(); return null; }
+    if (!s.activeProjectId) { openNewChat(); return null; }
     const kind = s.profiles.find((p) => p.id === s.draft.profileId)?.provider ?? 'claude';
     const inTerminal = kind === 'claude' && (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal';
     const pid = s.activeProjectId;
@@ -468,7 +468,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
 
   /** ticket 423: Start on a Claude terminal draft: the one place a terminal chat's session and process are created. */
   const startClaudeTerminal = async (): Promise<Session | null> => {
-    if (!get().activeProjectId) { goHome(); return null; }
+    if (!get().activeProjectId) { openNewChat(); return null; }
     return createSession({ as: 'terminal' });
   };
 
@@ -544,7 +544,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   const newChat = async (firstPrompt?: string): Promise<Session | null> => {
-    if (!firstPrompt?.trim()) { goHome(); return null; }
+    if (!firstPrompt?.trim()) { openNewChat(); return null; }
     return startChat(firstPrompt);
   };
 
@@ -768,9 +768,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     }
   };
 
-  // ticket 76: a project's own window stays on its project: Home (⌘⇧H, ⌘N with no prompt, ⌘W on a blank chat) is that
-  // project's blank new chat there, never the all-projects Home.
-  const goHome = () => set((s) => {
+  // ticket 76: a project's own window stays on its project: New chat (⌘N with no prompt) is that project's blank chat there.
+  // ticket 456: in a main window it is the composer alone (no project in front; the "In:" row picks where the chat goes).
+  const openNewChat = () => set((s) => {
     const own = focusedProjectId(s);
     if (own) {
       return {
@@ -787,6 +787,16 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     draft: { ...draftDefaults(s, null) },
     };
   });
+
+  /** ticket 456: the Projects page in a main window (nothing in front; the tabs stay); a project's own window opens its switcher. */
+  const openProjects = (tab: 'projects' | 'noProject' = 'projects') => {
+    if (focusedProjectId(get())) { set({ paletteOpen: true, paletteScope: 'recent' }); return; }
+    set((s) => ({
+      activeProjectId: null,
+      windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, null),
+      view: 'projects', projectsTab: tab, paletteOpen: false,
+    }));
+  };
 
   /**
    * ticket 217: take `chat` out of the project's columns (the slot at `at`, else the one showing `chat`) and focus its
@@ -895,10 +905,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     openBrowser(spec) {
       if (!spec) { if (get().view === 'chats') set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 })); return; }
+      // ticket 456: the chats with no project are a tab of the Projects page (a project's own window has no such page: the old list).
+      if (spec.kind === 'chats' && spec.projectId === null && !focusedProjectId(get())) { openProjects('noProject'); return; }
       if (spec.kind === 'chats') { set({ view: 'chats', chatsFor: spec.projectId, paletteOpen: false }); return; }
-      if (focusedProjectId(get())) { set({ paletteOpen: true, paletteScope: 'recent' }); return; }
-      set({ paletteOpen: false });
-      goHome();
+      openProjects();
     },
     async openTerminalIn(projectId) {
       if (!(await placeHere(projectId))) return;
@@ -1099,7 +1109,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }));
       if (wasActive) {
         if (neighbour) void openProject(neighbour);
-        else goHome();
+        else openProjects();
       }
       try {
         const p = await client.call('project.archive', { projectId });
@@ -1155,7 +1165,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       set((st) => ({ windowProjectIds: st.windowProjectIds.filter((id) => id !== projectId) }));
       if (wasActive) {
         if (neighbour && neighbour !== projectId) void openProject(neighbour);
-        else goHome();
+        else openProjects();
       }
       const p = get().projects[projectId];
       // ticket 415: no dialog, but a calm notice with Undo (same place in the order, in front again if it was in front).
@@ -1491,7 +1501,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     mentionInComposer: (text) => set((s) => ({
       view: 'chat', composerFocus: s.composerFocus + 1, composerInsert: { text, nonce: (s.composerInsert?.nonce ?? 0) + 1 },
     })),
-    goHome,
+    openProjects: () => openProjects(),
     async send({ text, attachments, mode }) {
       // A New chat is opening: the session in front is about to change, so nothing is sent to it (the composer keeps the text).
       if (get().startingChat) return { sent: false, cliMissing: false };

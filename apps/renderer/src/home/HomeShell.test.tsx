@@ -18,7 +18,7 @@ describe('the shell on Home (IDX-25)', () => {
   it('the sidebar collapses to the Needs-you rail: urgent items from every project, no session list, no project header', () => {
     renderWithIdx(<Sidebar />, { state: { activeProjectId: null, windowProjectIds: ['p1', 'p2'], projects, sessions, attention } });
     const nav = screen.getByRole('navigation', { name: 'Sidebar' });
-    expect(nav).toHaveAttribute('data-home');
+    expect(nav).toHaveAttribute('data-new-chat');
     expect(within(nav).getByRole('region', { name: 'Needs you' })).toHaveTextContent('Allow Bash?');
     expect(within(nav).queryByRole('button', { name: 'New chat in this project' })).toBeNull();
     expect(within(nav).queryByText('Fix login')).toBeNull();

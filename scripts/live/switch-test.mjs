@@ -28,7 +28,7 @@ const PORTS = { cdp: PORT0, inspector: PORT0 + 1 };
 const { list, check } = results();
 const chatShown = (st, title) => !!st && st.view && st.viewKind === 'session' && !st.home && !st.quickHome && st.composer && st.text.includes(title);
 const LAUNCH_MS = Number(process.env.IDX_LIVE_LAUNCH_MS ?? 60000); // IDX-273: a cold window under load (other live runs, builds) can take well over the 20 s default
-const ready = (c) => until('window ready', () => c.eval(`!!window.idx && (!!document.querySelector('[data-placement], [data-home], [data-testid=view-window]') || /open in its own window/i.test(document.body.innerText)) && !document.querySelector('[aria-label^="Starting"]')`), LAUNCH_MS)
+const ready = (c) => until('window ready', () => c.eval(`!!window.idx && (!!document.querySelector('[data-placement], [data-projects-page], [data-new-chat-page], [data-testid=view-window]') || /open in its own window/i.test(document.body.innerText)) && !document.querySelector('[aria-label^="Starting"]')`), LAUNCH_MS)
   .catch(async (err) => { throw new Error(`${err.message}; window shows ${JSON.stringify(await c.eval(STATE).catch(() => null))}; html ${await c.eval('document.body.innerHTML.slice(0, 400)').catch(() => '')}`); });
 
 /** Watches a window for `ms` while `during` runs (moves/resizes): every sample must show the chat. */

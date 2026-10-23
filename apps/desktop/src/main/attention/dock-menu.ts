@@ -82,7 +82,7 @@ export function buildDockMenu(input: DockMenuInput): DockRow[] {
     { kind: 'heading', label: C.waiting(waiting.length) },
     ...waiting.slice(0, DOCK_MENU.waitingMax).map((e): DockRow => ({ kind: 'item', label: waitingLabel(e.label), action: { type: 'session', projectId: e.projectId, sessionId: e.sessionId } })),
     // Home lists every chat with its status; ⌘⇧U then walks them.
-    ...(waiting.length > DOCK_MENU.waitingMax ? [{ kind: 'item', label: C.allWaiting, action: { type: 'command', command: 'go-home' } } as DockRow] : []),
+    ...(waiting.length > DOCK_MENU.waitingMax ? [{ kind: 'item', label: C.allWaiting, action: { type: 'command', command: 'go-projects' } } as DockRow] : []),
   ]);
   const { pinned, recent } = dockPlaces(input.projects);
   const place = (p: ProjectSummary): DockRow => ({ kind: 'item', label: projectRowLabel(p), action: { type: 'project', projectId: p.id } });

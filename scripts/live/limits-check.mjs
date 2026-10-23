@@ -33,7 +33,7 @@ try {
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   let M = await rendererFor(PORTS, first.id);
-  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
   const path = join(DIR, 'projects', 'p');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
@@ -137,7 +137,7 @@ try {
     writeFileSync(join(SHOTS, `${name}.png`), Buffer.from(r.data, 'base64'));
     await M.send('Emulation.clearDeviceMetricsOverride');
   };
-  const goHome = async () => { await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Home/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`); await sleep(800); };
+  const goHome = async () => { await M.eval(`[...document.querySelectorAll('button')].find((b) => /^New chat/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`); await sleep(800); };
   const metaFile = join(DIR, 'data', 'accounts', 'account-meta.json');
   const reboot = async (seed) => {
     await goHome();
@@ -149,7 +149,7 @@ try {
     await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
     const w = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
     M = await rendererFor(PORTS, w.id);
-    await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
+    await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
     await sleep(1500);
   };
   const homeChip = async () => { await goHome(); return chip(); };

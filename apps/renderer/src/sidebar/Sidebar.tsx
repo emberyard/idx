@@ -2,14 +2,14 @@ import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { hintShortcut } from '../keys/hints';
 import { keysFor, SHORTCUT_LEARNING } from '#config';
-import { Archive, ChevronDown, House, Keyboard, Settings, SquarePen } from 'lucide-react';
+import { Archive, ChevronDown, Keyboard, LayoutList, Settings, SquarePen } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { useArchive } from '../archive/useArchive';
 import { cn } from '../lib/cn';
 import { formatShortcut } from '../lib/format';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
-import { focusedProjectId, projectLabel, thisProjectId } from '../store/selectors';
+import { focusedProjectId, isListedProject, projectLabel, thisProjectId } from '../store/selectors';
 import { Button, IconButton, Tooltip, Truncate } from '../ui';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { placeNoun } from '../shell/placeMenu';
@@ -22,29 +22,31 @@ import { WindowsTip } from './WindowsTip';
 import { useOpenOnlyMigration } from './openOnlyMigration';
 import { UpdateFooter } from '../shell/UpdateFooter';
 
-function NavItem({ icon, label, keys, current, onClick }: { icon: ReactNode; label: string; keys: string; current: boolean; onClick: () => void }) {
+function NavItem({ icon, label, keys, current, onClick, count }: { icon: ReactNode; label: string; keys: string; current: boolean; onClick: () => void; count?: number }) {
   return (
     <button type="button" aria-current={current || undefined} onClick={() => { onClick(); hintShortcut(keys, label); }}
       className={cn('group flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-medium text-sidebar-foreground transition-quick',
         current ? 'bg-sidebar-row-active shadow-xs' : 'hover:bg-sidebar-row-hover')}>
       {icon}
-      <span className="flex-1">{label}</span>
+      <span className="flex-1">{label}{count !== undefined ? <span className="ml-1.5 font-normal tabular-nums text-sidebar-subtle-foreground">{count}</span> : null}</span>
       <span className="hidden text-xs text-sidebar-muted-foreground group-hover:inline group-focus-visible:inline">{formatShortcut(keys)}</span>
     </button>
   );
 }
 
 /**
- * ticket 295 sidebar (design: Confluence: How it works > Sidebar navigation). Top to bottom: Home and New chat, NEEDS YOU
+ * ticket 295 sidebar (design: Confluence: How it works > Sidebar navigation). Top to bottom: New chat and Projects (ticket 456; Home is gone), NEEDS YOU
  * (only when a chat in any project waits), THIS PROJECT (the one in front: pinned and recent chats, New chat), OTHER PROJECTS
  * (one closed line each, a fold; "Projects" when none is in front), QUICK CHATS (a fold), then Archived, Settings and Shortcuts.
- * A project's own window (ticket 76) swaps Home / New chat for a switcher (the project's name opens the project browser) and
+ * A project's own window (ticket 76) swaps New chat / Projects for a switcher (the project's name opens the project browser) and
  * has no Other projects: one project, one window. Rows never move under the pointer (stableOrder.ts).
  */
 export function Sidebar() {
   const focused = useIdx(focusedProjectId);
   const current = useIdx(thisProjectId);
-  const onHome = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
+  const onProjects = useIdx((s) => s.view === 'projects');
+  const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
+  const projectCount = useIdx((s) => Object.values(s.projects).filter(isListedProject).length);
   const actions = useActions();
   const client = useClient();
   const store = useIdxStore();
@@ -57,16 +59,16 @@ export function Sidebar() {
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
   return (
     <SidebarHold.Provider value={hold}>
-      <nav ref={ref} aria-label="Sidebar" data-home={onHome || undefined} data-window-role={focused ? 'project' : 'main'}
+      <nav ref={ref} aria-label="Sidebar" data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'}
         className={cn('surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground')}>
         {focused ? <ProjectSwitcher projectId={focused} /> : (
           <div className="flex flex-col gap-0.5 px-2 pt-2">
-            <NavItem icon={<House aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Home" keys={keysFor('home.go')} current={onHome} onClick={() => actions.goHome()} />
-            <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={keysFor('chat.new')} current={false} onClick={() => void actions.newChat()} />
+            <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={keysFor('chat.new')} current={onNewChat} onClick={() => void actions.newChat()} />
+            <NavItem icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Projects" count={projectCount} keys={keysFor('projects.go')} current={onProjects} onClick={() => actions.openProjects()} />
           </div>
         )}
         <NeedsYouRail />
-        {/* ticket 82: rows scrolled under Home / New chat fade out instead of showing half a row under a hard edge. */}
+        {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
           className="edge-fade-y min-h-0 flex-1 overflow-y-auto px-2 py-2">
           <div>
