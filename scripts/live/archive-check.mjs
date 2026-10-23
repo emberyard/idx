@@ -63,7 +63,7 @@ try {
   // 1. startup sweep: a one-time notice, never silent
   const notice = await until('idle notice', async () => (await toasts()).find((t) => /idle sandbox archived/.test(t)), 15000).catch(() => null);
   check('startup: "1 idle sandbox archived" notice with View', !!notice && /View/.test(notice), notice ?? (await C.eval('document.body.innerText.slice(0, 600)')));
-  check('startup: sidebar shows Archived (1)', await until('count', () => C.eval(`!!${byText('button[data-archived-entry]', '^Archived \\(1\\)')}`), 10000).catch(() => false));
+  check('startup: sidebar shows Archive (1)', await until('count', () => C.eval(`!!${byText('button[data-archived-entry]', '^Archive \\(1\\)')}`), 10000).catch(() => false));
   check('notice View opens the Archive page', (await click(byText('button', '^View$'))) && !!(await until('page', () => C.eval(`!!document.querySelector('[data-archive-page]')`), 5000).catch(() => false)));
   const row = await until('archive row', async () => (await text('[data-archive-row]'))[0], 8000).catch(() => '');
   check('page: sandbox row says auto-archived: idle 14 days', /Old experiment/.test(row) && /auto-archived: idle 14 days/.test(row), row);
@@ -79,15 +79,15 @@ try {
   await until('row menu', () => C.eval(`!!${byText('[role=menuitem]', '^Archive')}`), 4000);
   await click(byText('[role=menuitem]', '^Archive'));
   const toast = await until('archive toast', async () => (await toasts()).find((t) => /Archived “Second chat”/.test(t)), 5000).catch(() => null);
-  check('toast: Archived “Second chat” with Undo and View archived', !!toast && /Undo/.test(toast) && /View archived/.test(toast), toast);
+  check('toast: Archived “Second chat” with Undo and Archive', !!toast && /Undo/.test(toast) && /Archive/.test(toast), toast);
   check('row is hidden at once', !(await chatOrder()).includes('chat-b'));
 
   // 3. View archived -> the page lists it, with the reason
-  await click(byText('button', '^View archived$'));
+  await click(byText('button', '^Archive$'));
   await until('page', () => C.eval(`!!document.querySelector('[data-archive-page]')`), 5000);
   const archived = await until('chat row', async () => (await text('[data-archive-row]')).find((t) => /Second chat/.test(t)), 8000).catch(() => null);
   check('page lists the chat as archived by you', !!archived && /archived by you/.test(archived) && /First|alpha/.test(archived), archived);
-  check('sidebar count is 2', await until('count', () => C.eval(`!!${byText('button[data-archived-entry]', '^Archived \\(2\\)')}`), 8000).catch(() => false));
+  check('sidebar count is 2', await until('count', () => C.eval(`!!${byText('button[data-archived-entry]', '^Archive \\(2\\)')}`), 8000).catch(() => false));
 
   // 3b. IDX-455 layout: one-line rows that fill the pane at 5K / 1440 (IDX_ARCHIVE_SHOTS=<dir> also saves a screenshot per size)
   for (const [w, h] of [[1440, 900], [3840, 2160], [5120, 2880]]) {
@@ -109,7 +109,7 @@ try {
   await C.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
   const after = await until('restored row', async () => { const o = (await chatOrder()).filter((id) => id.startsWith('chat-') && id !== 'chat-old'); return o.length === 3 ? o : null; }, 8000).catch(() => null);
   check('restored chat is back at its old place', JSON.stringify(after) === JSON.stringify(before), { before, after });
-  check('sidebar count back to 1', await until('count', () => C.eval(`!!${byText('button[data-archived-entry]', '^Archived \\(1\\)')}`), 8000).catch(() => false));
+  check('sidebar count back to 1', await until('count', () => C.eval(`!!${byText('button[data-archived-entry]', '^Archive \\(1\\)')}`), 8000).catch(() => false));
 } catch (err) {
   check('script ran to the end', false, String(err.stack ?? err).slice(0, 400));
 } finally {

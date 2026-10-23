@@ -412,7 +412,7 @@ try {
     const qc = await host.call('session.quickStart', { firstPrompt: 'Quick to sandbox', permissionMode: 'ask' });
     await host.call('session.send', { id: qc.session.id, input: { text: 'Quick to sandbox', attachments: [] } });
     await sleep(800);
-    const inQuick = await M.eval(`!!document.querySelector('[data-quick-chat=${JSON.stringify(qc.project.id)}]') || /Quick to sandbox/.test(document.querySelector('section[aria-label="Quick chats"]')?.innerText ?? '')`);
+    const inQuick = await M.eval(`!!document.querySelector('[data-quick-chat=${JSON.stringify(qc.project.id)}]') || /Quick to sandbox/.test(document.querySelector('section[aria-label="Chats"]')?.innerText ?? '')`);
     check('quick chat: starts as a quick chat', qc.project.quick === true, { inQuick });
     await host.call('session.create', { projectId: qc.project.id, kind: 'claude', profileId: 'personal' });
     const qp = (await projectsNow()).find((p) => p.id === qc.project.id);

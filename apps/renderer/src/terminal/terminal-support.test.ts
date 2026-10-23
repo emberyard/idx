@@ -33,24 +33,25 @@ const host = () => ({ loaded: [] as unknown[], refreshed: 0, rows: 24, loadAddon
 
 describe('createRendererLoader', () => {
   it('uses WebGL under the context budget, DOM above it', () => {
-    const load = createRendererLoader({ maxWebgl: 1, make: () => new FakeWebgl() })
+    const load = createRendererLoader({ maxAutoRebuilds: 2, autoRebuildWindowMs: 60000, maxWebgl: 1, make: () => new FakeWebgl() })
     expect(load(host()).mode).toBe('webgl')
     expect(load(host()).mode).toBe('dom')
   })
   it('falls back to DOM when WebGL throws', () => {
-    const load = createRendererLoader({ maxWebgl: 8, make: () => { throw new Error('no webgl2') } })
+    const load = createRendererLoader({ maxAutoRebuilds: 2, autoRebuildWindowMs: 60000, maxWebgl: 8, make: () => { throw new Error('no webgl2') } })
     expect(load(host()).mode).toBe('dom')
   })
-  it('context loss disposes the addon (xterm reverts to DOM), frees the slot and repaints', () => {
+  it('context loss disposes the addon (xterm reverts to DOM), then builds a new one and repaints (IDX-462)', () => {
     const gl = new FakeWebgl(); const h = host()
     let made = 0
-    const load = createRendererLoader({ maxWebgl: 1, make: () => (made++ === 0 ? gl : new FakeWebgl()) })
-    load(h); gl.lost?.()
+    const load = createRendererLoader({ maxAutoRebuilds: 2, autoRebuildWindowMs: 60000, maxWebgl: 1, make: () => (made++ === 0 ? gl : new FakeWebgl()) })
+    const r = load(h); gl.lost?.()
     expect(gl.disposed).toBe(true); expect(h.refreshed).toBe(1)
-    expect(load(host()).mode).toBe('webgl')
+    expect(r.mode).toBe('webgl'); expect(r.rebuilds).toBe(1); expect(made).toBe(2)
+    expect(load(host()).mode).toBe('dom') // the one slot is the rebuilt addon's
   })
   it('release frees the slot', () => {
-    const load = createRendererLoader({ maxWebgl: 1, make: () => new FakeWebgl() })
+    const load = createRendererLoader({ maxAutoRebuilds: 2, autoRebuildWindowMs: 60000, maxWebgl: 1, make: () => new FakeWebgl() })
     load(host()).release()
     expect(load(host()).mode).toBe('webgl')
   })

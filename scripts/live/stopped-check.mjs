@@ -108,7 +108,7 @@ try {
   const railCount = await M.eval(`document.querySelector('[data-sidebar-section=needs-you] h2 + *')?.innerText ?? null`);
   if (!(await M.eval(`!!document.querySelector('[data-sidebar-section=quick-chats] [data-quick-chat]')`))) await M.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.click()`);
   const qHead = await q('[data-sidebar-section=quick-chats] button[aria-expanded]');
-  check('371: the Needs you count (2) and Quick chats "1 waiting" agree: one source', railCount === '2' && /1 waiting/.test(qHead ?? ''), { railCount, qHead });
+  check('371: the Needs you count (2) and Chats "1 waiting" agree: one source', railCount === '2' && /1 waiting/.test(qHead ?? ''), { railCount, qHead });
   check('371: nothing resumed by itself (no new CLI start since the kill)', clog().filter((e) => e.event === 'start').length === starts0, clog().filter((e) => e.event === 'start').length - starts0);
   await shot('stopped-2-question-stopped-with-choice');
 

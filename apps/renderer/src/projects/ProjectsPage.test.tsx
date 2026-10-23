@@ -41,6 +41,22 @@ describe('Projects page (IDX-456)', () => {
     await waitFor(() => expect(store.getState().activeProjectId).toBe('p3'));
   });
 
+  it('Up / Down move the highlighted row (wrapping) and Enter opens it', async () => {
+    const { user, store } = renderWithIdx(<ProjectsPage />, { state });
+    const search = screen.getByRole('searchbox', { name: 'Search projects' });
+    const active = () => screen.getAllByRole('row').filter((r) => r.hasAttribute('data-active')).map((r) => r.getAttribute('data-projects-row'));
+    expect(active()).toEqual(['p1']);
+    search.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(active()).toEqual(['p2']);
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(active()).toEqual(['p1']); // wraps
+    await user.keyboard('{ArrowUp}');
+    expect(active()).toEqual(['p3']);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(store.getState().activeProjectId).toBe('p3'));
+  });
+
   it('sort and search persist in the window nav state', async () => {
     const { user, store } = renderWithIdx(<ProjectsPage />, { state });
     const ids = () => screen.getAllByRole('row').filter((r) => r.hasAttribute('data-projects-row')).map((r) => r.getAttribute('data-projects-row'));

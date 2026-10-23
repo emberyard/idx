@@ -331,7 +331,7 @@ export const DATA_REMOVAL = {
     section: 'Data & privacy',
     button: (name: string) => `Remove all ${name} data…`,
     title: (name: string) => `Remove all ${name} data?`,
-    body: (name: string) => `${name} quits, then deletes everything below. Chats, quick chat files, settings, saved keys and logs cannot be recovered. The app itself stays in Applications.`,
+    body: (name: string) => `${name} quits, then deletes everything below. Chats, files of chats with no project, settings, saved keys and logs cannot be recovered. The app itself stays in Applications.`,
     /** The confirm button stays disabled until the product name is typed. */
     typeToConfirm: (name: string) => `Type ${name} to confirm`,
     confirm: 'Quit and remove',

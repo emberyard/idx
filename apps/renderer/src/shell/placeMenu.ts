@@ -1,4 +1,4 @@
-import { PROJECT_ACCENT, TRUST, TRUST_LEVELS, keysFor } from '#config';
+import { GLOSSARY, PROJECT_ACCENT, TRUST, TRUST_LEVELS, keysFor } from '#config';
 import { Archive, ArchiveRestore, ArrowRightToLine, AppWindow, ExternalLink, FolderInput, Import, Lock, Pencil, Pin, PinOff, Plus, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
@@ -70,7 +70,7 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
     { kind: 'item', id: 'terminal', label: 'Open terminal here', icon: SquareTerminal, onSelect: () => void actions.openTerminalIn(p.id) },
     { kind: 'item', id: 'trust', label: `${TRUST.projectMenuLabel}…`, description: trustWord(p.id), icon: ShieldCheck, onSelect: () => useTrustDialog.getState().open(p.id) },
     { kind: 'item', id: 'import-terminal', label: 'Import from terminal…', icon: Import, onSelect: () => actions.openImport(p.id) },
-    ...(sandbox ? [{ kind: 'item' as const, id: 'keep', label: 'Keep as project…', description: 'Move its folder where you choose; chats come along', icon: FolderInput, onSelect: () => void actions.keepProject(p.id) }] : []),
+    ...(sandbox ? [{ kind: 'item' as const, id: 'keep', label: GLOSSARY.moveToProject, description: 'Move its folder where you choose; chats come along', icon: FolderInput, onSelect: () => void actions.keepProject(p.id) }] : []),
     { kind: 'separator', id: 'sep-open-in' },
     ...o.openIn(p.path),
     { kind: 'separator', id: 'sep-archive' },
@@ -78,7 +78,7 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
       ? { kind: 'item', id: 'discard', label: 'Discard sandbox', description: 'Moves it to the Archive', icon: Trash2, onSelect: () => void actions.discardProject(p.id) }
       : { kind: 'item', id: 'archive', label: 'Archive project', description: 'Hide everywhere; the folder is kept', icon: Archive, onSelect: () => void actions.archiveProject(p.id) },
     // ticket 174: archived chats are hidden, never deleted: the project's own menu says how many and where.
-    { kind: 'item', id: 'archived-chats', label: `Archived chats in this ${noun}${actions.archivedCount(p.id) > 0 ? ` (${actions.archivedCount(p.id)})` : ''}`, icon: ArchiveRestore,
+    { kind: 'item', id: 'archived-chats', label: `${GLOSSARY.archive} of this ${noun}${actions.archivedCount(p.id) > 0 ? ` (${actions.archivedCount(p.id)})` : ''}`, icon: ArchiveRestore,
       onSelect: () => actions.openArchive({ query: projectLabel(p) }) },
     // ticket 415: Close is its own group at the end (never first, never next to Rename / Move), plain styling: it is undone by the notice's Undo.
     ...(o.close ? [{ kind: 'separator' as const, id: 'sep-close' }, { kind: 'item' as const, id: 'close', label: 'Close project', description: 'Leaves the sidebar and tabs; chats keep running', icon: X, onSelect: o.close }] : []),

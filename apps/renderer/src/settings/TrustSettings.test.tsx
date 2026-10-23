@@ -43,8 +43,8 @@ describe('Project Trust dialog', () => {
     act(() => useTrustDialog.getState().open('p1'));
     await user.click(await screen.findByRole('tab', { name: 'Careful' }));
     expect(usePrefs.getState().trustByProject).toEqual({ p1: 'careful' });
-    await user.click(screen.getByRole('tab', { name: 'Full access' }));
-    await user.click(within(screen.getByRole('dialog', { name: /Turn on Full access/ })).getByRole('button', { name: 'Turn on' }));
+    await user.click(screen.getByRole('tab', { name: 'Bypass' }));
+    await user.click(within(screen.getByRole('dialog', { name: /Turn on Bypass/ })).getByRole('button', { name: 'Turn on' }));
     expect(usePrefs.getState().trustByProject).toEqual({ p1: 'full' });
     await user.click(screen.getByRole('button', { name: 'Follow Settings' }));
     expect(usePrefs.getState().trustByProject).toEqual({});

@@ -5,7 +5,7 @@ import { shortcutForMenuCommand } from '../keys/shortcuts';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
-import { HOME_TITLE } from './HomeHero';
+import { NEW_CHAT_TITLE } from './HomeHero';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
 const { ChatView } = await import('../app/ChatView');
@@ -18,8 +18,8 @@ function Shortcuts() { useGlobalShortcuts(); return null; }
 describe('Home (IDX-25)', () => {
   it('renders when no project is active: the line, the centred composer (focused), the start-a-chat placeholder', async () => {
     renderWithIdx(<ChatView />);
-    expect(screen.getByRole('heading', { name: HOME_TITLE })).toBeInTheDocument();
-    expect(HOME_TITLE).not.toMatch(/IDX/);
+    expect(screen.getByRole('heading', { name: NEW_CHAT_TITLE })).toBeInTheDocument();
+    expect(NEW_CHAT_TITLE).not.toMatch(/IDX/);
     expect(placement()).toBe('center');
     expect(document.querySelector('[data-new-chat-page]')).not.toBeNull();
     expect(screen.queryByText('No projects yet')).toBeNull();
@@ -64,7 +64,7 @@ describe('Home (IDX-25)', () => {
     await waitFor(() => expect(client.calls.some((c) => c.method === 'session.quickStart')).toBe(true));
     expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
     expect(store.getState().activeProjectId).toBeNull();
-    expect(screen.getByRole('heading', { name: HOME_TITLE })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: NEW_CHAT_TITLE })).toBeInTheDocument();
   });
 
   it('⌘⇧H comes from the shortcut table (native Go menu + ⌘K) and ⌘N is the New chat page: tabs kept, none active, last-used draft', async () => {
@@ -81,12 +81,12 @@ describe('Home (IDX-25)', () => {
       profiles: [makeProfile({ id: 'personal' }), makeProfile({ id: 'work', label: 'Work' })],
       draft: { model: 'opus', mode: 'ask', profileId: 'personal' },
     } });
-    expect(screen.queryByRole('heading', { name: HOME_TITLE })).toBeNull();
+    expect(screen.queryByRole('heading', { name: NEW_CHAT_TITLE })).toBeNull();
     // ticket 456: ⌘N is the New chat page: no project in front, tabs kept, the last-used draft, the composer focused.
     act(() => { fireEvent.keyDown(window, { key: 'n', metaKey: true }); });
     expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'chat', windowProjectIds: ['p1'] });
     expect(store.getState().draft).toEqual({ model: 'sonnet', mode: 'plan', profileId: 'work' });
-    expect(screen.getByRole('heading', { name: HOME_TITLE })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: NEW_CHAT_TITLE })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus());
   });
   it('ticket 456: ⌘⇧H and ⌘0 are the Projects page: tabs kept, none active', () => {

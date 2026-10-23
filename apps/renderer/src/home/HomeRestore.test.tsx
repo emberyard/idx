@@ -9,7 +9,7 @@ import { hydrate } from '../store/hydrate';
 import { applyWindowChanged } from '../store/reduce';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { createIdxStore } from '../store/store';
-import { HOME_TITLE } from './HomeHero';
+import { NEW_CHAT_TITLE } from './HomeHero';
 import { PROJECTS_PAGE } from '#config';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
@@ -69,7 +69,7 @@ describe('restore (IDX-25)', () => {
     mockMatchMedia(() => true);
     render(<App client={host(win(['p1'], 'p1'))} store={createIdxStore('w1')} />);
     expect(await screen.findByRole('tab', { name: /idx/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByRole('heading', { name: HOME_TITLE })).toBeNull();
+    expect(screen.queryByRole('heading', { name: NEW_CHAT_TITLE })).toBeNull();
   });
 });
 
@@ -162,7 +162,7 @@ describe('⌘W and closing tabs (IDX-25)', () => {
     await screen.findByRole('tab', { name: /idx/ });
     act(() => { store.setState((s) => ({ activeSessionByProject: { ...s.activeSessionByProject, p1: 's1' } })); });
     act(() => { fireEvent.keyDown(window, { key: 'w', metaKey: true }); });
-    expect(screen.queryByRole('heading', { name: HOME_TITLE })).toBeNull();
+    expect(screen.queryByRole('heading', { name: NEW_CHAT_TITLE })).toBeNull();
     act(() => { fireEvent.keyDown(window, { key: 'w', metaKey: true }); });
     expect(screen.getByRole('heading', { name: PROJECTS_PAGE.title })).toBeInTheDocument();
     expect(store.getState().view).toBe('projects');

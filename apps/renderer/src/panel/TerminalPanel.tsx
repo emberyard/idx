@@ -5,7 +5,7 @@ import { useShallow } from 'zustand/react/shallow';
 import type { IdxState } from '../store/store';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
-import { GEMINI_CLI, keysFor, LIST_CAPS, RENDERER } from '#config';
+import { GEMINI_CLI, keysFor, LIST_CAPS, RENDERER, TERMINAL } from '#config';
 import { splitTabs, TabOverflowMenu } from '../ui/TabOverflow';
 import { cn } from '../lib/cn';
 import { basename } from '../lib/fileUrl';
@@ -131,8 +131,8 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
         </Tooltip>
         <div className="flex-1" />
         {currentTab && !popped[currentTab.id] ? (
-          <Tooltip label="Redraw terminal (if the screen looks scattered)">
-            <IconButton label="Redraw terminal" size="xs" variant="ghost-muted" onClick={() => registry.redraw(currentTab.id)}><RefreshCw /></IconButton>
+          <Tooltip label={TERMINAL.recovery.copy.hint}>
+            <IconButton label={TERMINAL.recovery.copy.label} size="xs" variant="ghost-muted" onClick={() => registry.redraw(currentTab.id)}><RefreshCw /></IconButton>
           </Tooltip>
         ) : null}
         {currentTab && !popped[currentTab.id] ? (

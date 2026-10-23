@@ -1,4 +1,4 @@
-import { DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX, URGENT_ATTENTION_KINDS, WINDOW_TITLE } from '#config';
+import { DEFAULT_SESSION_TITLE, GLOSSARY, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX, URGENT_ATTENTION_KINDS, WINDOW_TITLE } from '#config';
 import type { Project, Session, View } from '../host/rpc';
 import type { AttentionItem } from '../host/rpc';
 import type { IdxState } from './store';
@@ -129,7 +129,7 @@ export function isListedSession(x: Session, projects: Record<string, Project>, p
 }
 
 /** How a quick chat is named wherever a place is shown (its folder name is generated). */
-export const SANDBOX_PLACE = 'Quick chat';
+export const SANDBOX_PLACE = GLOSSARY.chat;
 /** ticket 108: the label a sandbox project carries in every list (its folder is the app's). */
 export const SANDBOX_LABEL = 'Sandbox';
 /** A quick chat still carrying its generated `chat-<id>` name (no prompt has titled it yet). */

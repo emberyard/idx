@@ -17,7 +17,7 @@ const SPEC_METHODS = [
 const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'account.status', 'account.consent', 'account.usage', 'account.details', 'account.lastStatus', 'account.diagnose', 'account.info', 'account.setNote', 'account.validateFolder', 'account.sharing', 'account.setSharing', 'account.relinkShare', 'account.revealFolder', 'account.folderState', 'account.retiredFolders', 'account.revealRetired', 'account.deleteFolder', 'account.dismissFolder', 'account.models', 'account.checkEndpoint', 'session.setAccount', 'session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
   'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'session.setPinned',
   'session.unarchive', 'project.unarchive', 'archive.takeNotice', 'project.saveAsProject', 'project.delete', 'project.setPinned', 'project.reorderPinned', 'profile.setEnv', 'session.search', 'prompt.history', 'session.revert', 'mcp.status', 'mcp.reconnect', 'mcp.toggle', 'session.setChatOptions', 'session.moveToBackground', 'session.chatOptionsInfo',
-  'secrets.status', 'secrets.provide', 'secrets.reset', 'claude.check', 'gemini.check', 'shellEnv.status', 'shellEnv.refresh',
+  'secrets.status', 'secrets.provide', 'secrets.reset', 'claude.check', 'gemini.check', 'grok.check', 'shellEnv.status', 'shellEnv.refresh',
   'view.list', 'view.open', 'view.move', 'view.close', 'view.locate',
   'session.continueAfterRestart', 'session.dismissRestart', 'runstate.snapshot', // IDX-422
   'session.stopTask', 'session.runShell', 'session.stopShell', 'draft.editCreate', 'draft.editRead', 'draft.editDiscard', 'terminal.rerun', 'terminal.foreground', 'terminal.clear',
@@ -87,6 +87,18 @@ describe('rpc contract', () => {
     expect(methods['settings.get'].result.parse({ sandboxCleanupDays: 14 })).toEqual({ sandboxCleanupDays: 14 });
     expect(methods['settings.set'].params.parse({ claudePath: '/opt/homebrew/bin/claude' })).toEqual({ claudePath: '/opt/homebrew/bin/claude' });
     expect(methods['settings.set'].params.safeParse({ claudePath: 'x'.repeat(5000) }).success).toBe(false);
+  });
+
+  it('validates grok.check (IDX-458), the GrokNotFound code, the grokPath setting and the grok kinds', async () => {
+    expect(methods['grok.check'].params.parse({ ignoreSetting: true })).toEqual({ ignoreSetting: true });
+    const ok = { found: true, path: '/h/.grok/bin/grok', source: 'common', version: '0.2.99', auth: 'login', tried: [] };
+    expect(methods['grok.check'].result.parse(ok)).toEqual(ok);
+    expect(methods['grok.check'].result.safeParse({ ...ok, auth: 'oauth' }).success).toBe(false);
+    const { RpcErrorCode } = await import('../src/rpc/wire.js');
+    expect(RpcErrorCode.GrokNotFound).toBe(-32022);
+    expect(methods['settings.set'].params.safeParse({ grokPath: 'x'.repeat(5000) }).success).toBe(false);
+    const { SessionKind, Provider } = await import('../src/schemas/entities.js');
+    expect(SessionKind.safeParse('grok').success && Provider.safeParse('grok').success).toBe(true);
   });
 
   it('validates gemini.check (IDX-38), the GeminiNotFound code and the geminiPath setting', async () => {

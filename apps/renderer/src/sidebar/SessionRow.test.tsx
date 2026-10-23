@@ -91,7 +91,7 @@ describe('SessionRow (IDX-15)', () => {
   });
   it('a default session is one line: status dot, title, relative time; no second line', () => {
     const b = row({});
-    expect(screen.getByRole('img', { name: 'Idle' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Nothing running' })).toBeInTheDocument();
     expect(b).toHaveTextContent(/^Row\s*now$/);
     expect(b.querySelector('[data-preview]')).toBeNull();
     expect(b).not.toHaveTextContent('Claude');

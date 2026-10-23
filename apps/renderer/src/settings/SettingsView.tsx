@@ -233,7 +233,7 @@ function DefaultEditor() {
 function ModeMemory() {
   const prefs = usePrefs();
   return (
-    <Row label={MODE_MEMORY.label} description={prefs.alwaysBypass ? 'Not used while Full access is on.' : prefs.rememberModeChoice ? MODE_MEMORY.hint : MODE_MEMORY.hintOff}>
+    <Row label={MODE_MEMORY.label} description={prefs.alwaysBypass ? 'Not used while Bypass is on.' : prefs.rememberModeChoice ? MODE_MEMORY.hint : MODE_MEMORY.hintOff}>
       <Check aria-label={MODE_MEMORY.label} checked={prefs.rememberModeChoice} disabled={prefs.alwaysBypass} onChange={(e) => prefs.update({ rememberModeChoice: e.target.checked })} />
     </Row>
   );
@@ -246,7 +246,7 @@ function DefaultMode() {
   const current = permissionModeInfo(prefs.defaultMode);
   return (
     <Row label="Default permission mode"
-      description={prefs.alwaysBypass ? 'Not used while Full access is on.' : 'Advanced. Exact mode for new chats in projects without a level of their own; the Trust level above sets it for you.'}>
+      description={prefs.alwaysBypass ? 'Not used while Bypass is on.' : 'Advanced. Exact mode for new chats in projects without a level of their own; the Trust level above sets it for you.'}>
       <DropdownMenu label="Default permission mode" align="end"
         entries={PERMISSION_MODES.map((m) => ({
           kind: 'item', id: m.id, label: m.label, description: m.description, checked: m.id === prefs.defaultMode, destructive: m.dangerous,

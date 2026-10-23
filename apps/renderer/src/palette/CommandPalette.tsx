@@ -1,4 +1,4 @@
-import { CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, REWIND } from '#config';
+import { GLOSSARY, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, REWIND } from '#config';
 import { openLastTheOtherWay } from '../links/openLink';
 import { useClosingHelp, useStopChat } from '../chat/stopChat';
 import { useRewind } from '../rewind/rewindStore';
@@ -6,7 +6,7 @@ import { cycleChatWidth, setChatWidth, currentChatWidth } from '../lib/readingWi
 import { cycleChatDetailLevel, setAllFolds, setChatDetailLevel } from '../chat/detailLevel';
 import { buildTimeline } from '../chat/timeline';
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
-import { keysFor, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT } from '#config';
+import { keysFor, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT } from '#config';
 import type { SessionSearchHit, TerminalChat } from '../host/rpc';
 import { relativeAge } from '../lib/format';
 import { useElementWidth } from '../lib/useElementWidth';
@@ -139,15 +139,15 @@ export function CommandPalette() {
       // ticket 66 / ticket 113: the place in front, alone in its own window (folder, sandbox or quick chat alike).
       ...(active ? [cmd('project-window', `Open this ${noun} in its own window`, () => void actions.openProjectWindow(active.id))] : []),
       ...(active && isSandbox(active) ? [
-        cmd('keep-sandbox', 'Keep this sandbox as a project…', () => void actions.keepProject(active.id)),
+        cmd('keep-sandbox', 'Move this sandbox to a project…', () => void actions.keepProject(active.id)),
         cmd('discard-sandbox', 'Discard this sandbox (to the Archive)', () => void actions.discardProject(active.id)),
       ] : []),
       ...(active ? [cmd('import-terminal', 'Import chats from terminal…', () => actions.openImport(active.id))] : []),
       // ticket 76: every project, searchable and sortable (also from the sidebar, Home and a project window's switcher).
-      cmd('show-archived', archiveCount > 0 ? `Show archived (${archiveCount})` : 'Show archived', () => actions.openArchive()),
+      cmd('show-archived', archiveCount > 0 ? GLOSSARY.archiveCount(archiveCount) : GLOSSARY.archive, () => actions.openArchive()),
       // ticket 114 (temporary): only when Yantra data is on this Mac.
       ...(yantra ? [cmd('yantra-pick', YANTRA_IMPORT.copy.command, openYantraPicker)] : []),
-      cmd('all-quick-chats', 'All quick chats…', () => actions.openBrowser({ kind: 'chats', projectId: null })),
+      cmd('all-quick-chats', 'All chats with no project…', () => actions.openBrowser({ kind: 'chats', projectId: null })),
       ...(active ? [cmd('all-chats', `All chats in ${projectLabel(active)}…`, () => actions.openBrowser({ kind: 'chats', projectId: active.id }))] : []),
       // ticket 294: the link last opened, the other way (built-in browser <-> your browser).
       cmd('open-link-other', OPEN_LINKS.copy.paletteOther, () => { if (!openLastTheOtherWay()) toast({ title: OPEN_LINKS.copy.paletteNone }); }),
@@ -168,7 +168,7 @@ export function CommandPalette() {
         cmd('terminal-save', 'Save terminal output as file…', () => void saveTerminalOutput(terminalRegistry, null)),
         cmd('terminal-copy-screen', 'Copy terminal output: visible screen', () => void copyTerminalOutput(terminalRegistry, null, { kind: 'screen' })),
       ] : []),
-      ...(terminalRegistry ? [cmd('terminal-redraw', 'Redraw terminal', () => { terminalRegistry.redrawVisible(); })] : []),
+      ...(terminalRegistry ? [cmd('terminal-redraw', TERMINAL.recovery.copy.label, () => { terminalRegistry.redrawVisible(); })] : []),
       // ticket 7: pop-out / dock back, from ⌘K too.
       ...(sessionPopped ? [sc('view.dockBack', 'Dock back the chat', () => void actions.dockBack())]
         : activeSession ? [sc('view.popOut', 'Open this chat in its own window', () => void actions.popOutChat())] : []),
@@ -211,7 +211,7 @@ export function CommandPalette() {
       // ticket 182: the quick switcher: pinned projects first, then recent; every open project says where it is open.
       const where = (projectId: string): string | undefined => {
         const w = Object.entries(openByWindow).find(([, ids]) => ids.includes(projectId))?.[0];
-        return w === undefined ? undefined : w === myWindow ? 'Open here' : 'Open in another window';
+        return w === undefined ? undefined : w === myWindow ? GLOSSARY.window.here : GLOSSARY.window.elsewhere;
       };
       return [
         ...projectItems.map((i) => { const p = projects[i.id.slice('project:'.length)]; const tag = where(p?.id ?? ''); return { ...i, ...(p?.pinned ? { pinned: true } : {}), ...(tag ? { tag } : {}) }; }),
@@ -262,7 +262,7 @@ export function CommandPalette() {
     }));
   }, [terminalChats, projects, actions]);
   const archivedItems = useMemo(() => (query.trim() ? (archive?.entries ?? []).filter((e) => matchesArchive(e, query)).map((e: ArchiveEntry): PaletteItem => ({
-    id: `archived:${e.key}`, group: 'Archived', label: e.title, tag: 'Archived',
+    id: `archived:${e.key}`, group: 'Archive', label: e.title, tag: GLOSSARY.archive,
     hint: `${e.where} · ${reasonText(e, archive?.idleDays)} · Enter restores`, recency: e.archivedAt ?? e.lastAt, running: false,
     run: () => void archiveOps.restore([e], { open: true }),
   })) : []), [archive, query, archiveOps]);

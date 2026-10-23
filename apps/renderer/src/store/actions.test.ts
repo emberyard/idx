@@ -534,7 +534,7 @@ describe('session quick actions', () => {
       const t = useToasts.getState().items.at(-1);
       expect(t?.durationMs).toBe(RENDERER.archiveToastMs);
       expect(t?.action?.label).toBe('Undo');
-      expect(t?.secondaryAction?.label).toBe('View archived');
+      expect(t?.secondaryAction?.label).toBe('Archive');
       t?.secondaryAction?.onClick();
       await vi.advanceTimersByTimeAsync(0);
       expect(store.getState().view).toBe('archive');

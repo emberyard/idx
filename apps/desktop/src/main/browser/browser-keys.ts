@@ -6,7 +6,7 @@ export interface KeyInput { type: string; key: string; code?: string; meta: bool
 /** Browser keys main handles while the page has focus, plus the IDX-7 pop-out / dock-back keys and IDX-53 ⌘W. */
 export type BrowserKeyAction =
   | 'find' | 'zoomIn' | 'zoomOut' | 'zoomReset' | 'reload' | 'hardReload' | 'devtools' | 'device' | 'address' | 'back' | 'forward'
-  | 'popOut' | 'dockBack' | 'close';
+  | 'popOut' | 'dockBack' | 'close' | 'newTab';
 
 const ACTIONS: ReadonlyArray<[ShortcutId, BrowserKeyAction]> = [
   ['browser.find', 'find'], ['browser.zoomIn', 'zoomIn'], ['browser.zoomOut', 'zoomOut'], ['browser.zoomReset', 'zoomReset'],
@@ -15,6 +15,8 @@ const ACTIONS: ReadonlyArray<[ShortcutId, BrowserKeyAction]> = [
   ['view.popOut', 'popOut'], ['view.dockBack', 'dockBack'],
   // IDX-53: ⌘W in the page closes that tab (main tells the panel; a popped-out tab's window closes).
   ['close.focused', 'close'],
+  // IDX-461: ⌘T in the page opens a new Browser tab (main does it; the page never sees the key).
+  ['session.new', 'newTab'],
 ];
 
 const KEY_NAME: Record<string, string[]> = { plus: ['+', '='], '-': ['-', '_'], '=': ['=', '+'] };
