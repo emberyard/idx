@@ -3413,12 +3413,20 @@ export const CHAT_OPTIONS = {
   effortDefaultHelp: "The model's own default for this account.",
   effortTitle: 'Thinking effort',
   fastTitle: 'Fast mode',
-  fastHelp: 'Faster replies from the same model, at a higher price per token.',
+  /**
+   * Billing words at the switch. ticket 497, https://code.claude.com/docs/en/fast-mode (read 24 Oct 2026): on Pro, Max, Team and
+   * Enterprise fast mode is billed from usage credits (extra usage), not from the plan's included limits, and needs usage credits
+   * turned on; on a Console API key it is billed per token with the rest of the API usage. No prices are quoted here: they are
+   * "research preview" figures the page says may change.
+   */
+  fastHelpSubscription: 'Faster replies, at a higher price per token. Billed as extra usage (usage credits), not from your plan limits.',
+  fastHelpApiKey: 'Faster replies, at a higher price per token. Billed with the rest of your API usage.',
+  fastHelpUnknown: 'Faster replies, at a higher price per token. On a Claude plan it is billed as extra usage, not from plan limits.',
   /** `fast_mode_disabled_reason` → one plain line. Unknown reasons use `fastUnavailable`. */
   fastReasons: {
     free: 'Fast mode is not part of a free plan.',
     preference: 'Fast mode is switched off in your Claude settings.',
-    extra_usage_disabled: 'Fast mode needs extra usage, which is off for this account.',
+    extra_usage_disabled: 'Fast mode is billed as extra usage (usage credits), which is off for this account. Turn it on in your Claude usage settings.',
     network_error: "Fast mode couldn't be checked (no connection).",
     not_first_party: 'Fast mode works only with Anthropic itself, not through Bedrock, Vertex or a gateway.',
     disabled_by_env: 'Fast mode is switched off by an environment setting.',
@@ -4167,6 +4175,8 @@ export interface CapabilityCell {
   readonly reason?: string;
   /** A qualifier on a yes (for example "usage credits only"). */
   readonly note?: string;
+  /** ticket 497: how this capability is billed on this kind of account, one plain line shown at its switch (fast mode). */
+  readonly billing?: string;
   /** Source ids from Confluence IDX "Account folders and shared setup (design)" section 12 (S1..S16 Claude Code docs, G1..G7 Google). */
   readonly src: string;
 }
@@ -4186,7 +4196,7 @@ export const CAPABILITY_LABELS: Readonly<Record<CapabilityId, { label: string; h
   routines: { label: 'Routines', hint: 'Scheduled cloud runs (/schedule)' },
   webSearch: { label: 'Web search', hint: "The agent's own web search tool" },
 };
-const cell = (state: CapabilityState, src: string, extra: { reason?: string; note?: string } = {}): CapabilityCell => ({ state, src, ...extra });
+const cell = (state: CapabilityState, src: string, extra: { reason?: string; note?: string; billing?: string } = {}): CapabilityCell => ({ state, src, ...extra });
 const NEEDS_LOGIN = 'Needs a subscription login: this account does not use one';
 const NEEDS_LOGIN_KEY = 'Needs a subscription login: this account uses an API key';
 const NEEDS_LOGIN_CLOUD = 'Needs a subscription login: this account bills through your cloud';
@@ -4206,7 +4216,7 @@ export const ACCOUNT_CAPABILITIES = {
     capabilities: {
       phoneAccess: cell('needs-check', 'S2', { reason: 'Depends on how your own setup signs in' }),
       connectors: cell('needs-check', 'S9', { reason: 'Depends on how your own setup signs in' }),
-      fastMode: cell('needs-check', 'S3', { reason: 'Depends on how your own setup signs in' }),
+      fastMode: cell('needs-check', 'S3', { reason: 'Depends on how your own setup signs in', billing: CHAT_OPTIONS.fastHelpUnknown }),
       routines: cell('needs-check', 'S10', { reason: 'Depends on how your own setup signs in' }),
       webSearch: cell('needs-check', 'S6', { reason: 'Depends on how your own setup signs in' }),
     },
@@ -4214,7 +4224,7 @@ export const ACCOUNT_CAPABILITIES = {
   },
   'claude-subscription': {
     capabilities: {
-      phoneAccess: cell('yes', 'S2'), connectors: cell('yes', 'S9'), fastMode: cell('yes', 'S3', { note: 'through usage credits only' }),
+      phoneAccess: cell('yes', 'S2'), connectors: cell('yes', 'S9'), fastMode: cell('yes', 'S3', { note: 'through usage credits only', billing: CHAT_OPTIONS.fastHelpSubscription }),
       routines: cell('yes', 'S10'), webSearch: cell('yes', 'S6'),
     },
     usageStyle: 'plan-windows', billing: 'flat', modelsSource: 'cli',
@@ -4222,7 +4232,7 @@ export const ACCOUNT_CAPABILITIES = {
   'claude-api-key': {
     capabilities: {
       phoneAccess: cell('no', 'S2', { reason: NEEDS_LOGIN_KEY }), connectors: cell('no', 'S9', { reason: NEEDS_LOGIN_KEY }),
-      fastMode: cell('yes', 'S3', { note: 'when your Console account has it' }), routines: cell('no', 'S10', { reason: NEEDS_LOGIN_KEY }), webSearch: cell('yes', 'S6'),
+      fastMode: cell('yes', 'S3', { note: 'when your Console account has it', billing: CHAT_OPTIONS.fastHelpApiKey }), routines: cell('no', 'S10', { reason: NEEDS_LOGIN_KEY }), webSearch: cell('yes', 'S6'),
     },
     usageStyle: 'tokens-cost', billing: 'per-token', modelsSource: 'cli',
   },

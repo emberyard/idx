@@ -111,9 +111,10 @@ export function useChatOptionEntries(live: boolean): MenuEntry[] {
     : !fastCell.enabled ? fastCell.note
     : model?.supportsFastMode !== true ? (loaded ? CLI_FEATURES.fastNoModel : CLI_FEATURES.effortLoading)
     : info.fast.reason && !NOT_BLOCKING.has(info.fast.reason) ? CHAT_OPTIONS.fastReasons[info.fast.reason] ?? CHAT_OPTIONS.fastUnavailable : undefined;
+  // ticket 497: the line under the switch says how fast mode is billed on this account (cell.billing; docs https://code.claude.com/docs/en/fast-mode).
   out.push(standardEntry(cli, 'fastMode', {
     kind: 'item', id: 'fast', label: CHAT_OPTIONS.fastTitle, icon: Zap, checked: on, disabled: reason !== undefined && !on,
-    description: reason ?? (info.fast.state === 'cooldown' ? CHAT_OPTIONS.fastCooldown : CHAT_OPTIONS.fastHelp),
+    description: reason ?? (info.fast.state === 'cooldown' ? CHAT_OPTIONS.fastCooldown : fastCell.cell.billing ?? CHAT_OPTIONS.fastHelpUnknown),
     onSelect: () => void actions.setChatOptions({ fastMode: !on }),
   }));
   const now = options.outputStyle ?? info.style ?? CHAT_OPTIONS.styleDefault;
