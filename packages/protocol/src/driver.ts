@@ -98,6 +98,8 @@ export interface DriverMessage {
   queued?: boolean | undefined;
   /** IDX-199: with `queued`: 'now' was sent as Send now (default 'next'). */
   queuedAs?: 'next' | 'now' | undefined;
+  /** IDX-505: with `queued`, for an agent with its own queue (Grok): how many queued messages are ahead of this one (0 = runs next). Re-emitted whenever the agent reports a change. */
+  queuePosition?: number | undefined;
   /** IDX-62: a subagent's own step; the Agent tool call it runs under. */
   parentToolUseId?: string | undefined;
 }
@@ -293,6 +295,11 @@ export interface SessionDriver {
    * (Gemini ACP 0.64: a second `session/prompt` aborts the running one), so IDX holds the message until the turn ends.
    */
   readonly midTurnInput?: boolean | undefined;
+  /**
+   * IDX-505: the agent queues a second prompt sent mid-turn itself and runs it after the turn, without aborting the running one
+   * (Grok `session/prompt`, real capture 24 Oct 2026). The host sends at once instead of holding; it cannot steer, so Send now is refused.
+   */
+  readonly queuesMidTurn?: boolean | undefined;
   /** IDX-357: takes `SendInput.context` (Claude, Gemini over ACP). */
   readonly acceptsContext?: boolean | undefined;
   start(opts: StartOptions): Promise<void>;

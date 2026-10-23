@@ -1,4 +1,4 @@
-import { CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, DRAFT_EDIT, SHELL_MODE, geminiPermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo } from '#config';
+import { CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, geminiPermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { PlanUsageChip } from '../accounts/PlanUsageChip';
 import { useChatLimit } from '../accounts/limit';
@@ -163,8 +163,9 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const grokChat = kind === 'grok';
   const cursorChat = kind === 'cursor';
   const geminiChat = kind === 'gemini' || grokChat || cursorChat;
-  const agentName = cursorChat ? 'Cursor' : grokChat ? 'Grok' : 'Gemini';
-  const hint = grokChat ? SENDING.hint.grok : geminiChat ? SENDING.hint.gemini : SENDING.hint.claude;
+  // IDX-505: every per-CLI sentence from one table keyed by the chat's CLI (the name is never typed into a sentence).
+  const words = sendingCopyFor(kind);
+  const hint = words.hint;
   /** ticket 199: set while a message typed during a waiting card asks what to do (the text stays in the box). */
   const [choice, setChoice] = useState<'queue' | 'now' | null>(null);
   useEffect(() => { if (!pending) setChoice(null); }, [pending]);
@@ -430,8 +431,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       return;
     }
     // ticket 199: Gemini takes no message while it works. Say so; nothing is faked as sent.
-    if (mode === 'now' && midTurn && geminiChat) {
-      toast({ title: `${SENDING.names.sendNow} isn't available for ${agentName}`, description: grokChat ? SENDING.explain.grokNoNow : SENDING.explain.geminiNoNow.replace('Gemini', agentName), tone: 'warning' });
+    if (mode === 'now' && midTurn && words.noNow !== undefined) {
+      toast({ title: `${SENDING.names.sendNow} isn't available for ${words.name}`, description: words.noNow, tone: 'warning' });
       return;
     }
     // ticket 199: an approval or question is waiting. The agent cannot read the message until it is answered, so ask first
@@ -812,7 +813,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
               <IconButton label="Stop" shape="round" size="sm" variant="destructive" onClick={() => void actions.interrupt()}><Square /></IconButton>
             </Tooltip>
           ) : null}
-          {midTurn && !shell && !geminiChat && (text.trim() || att.items.length > 0) ? (
+          {midTurn && !shell && words.noNow === undefined && (text.trim() || att.items.length > 0) ? (
             <Tooltip label={`${SENDING.names.sendNow} (${formatShortcut(shortcutInfo('composer.sendNow').keys[0] ?? '')}) · ${SENDING.explain.sendNow}`}>
               <IconButton label={SENDING.names.sendNow} shape="round" size="sm" variant="secondary" disabled={blocked || startingChat} onClick={() => void submit('now')}><Zap /></IconButton>
             </Tooltip>
@@ -824,8 +825,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
               </Tooltip>
             ) : null
           ) : !midTurn || text.trim() || att.items.length > 0 ? (
-            <Tooltip label={midTurn ? `${geminiChat ? 'Queue' : SENDING.names.send} (↵) · ${grokChat ? SENDING.explain.grokQueue : geminiChat ? SENDING.explain.geminiQueue : SENDING.explain.send}` : 'Send (↵)'}>
-              <IconButton type="submit" label={midTurn && geminiChat ? 'Queue' : 'Send'} shape="round" size="sm" variant="primary" disabled={blocked || startingChat || (!text.trim() && att.items.length === 0)}>
+            <Tooltip label={midTurn ? `${words.sendLabel} (↵) · ${words.sendExplain}` : 'Send (↵)'}>
+              <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="sm" variant="primary" disabled={blocked || startingChat || (!text.trim() && att.items.length === 0)}>
                 <ArrowUp />
               </IconButton>
             </Tooltip>

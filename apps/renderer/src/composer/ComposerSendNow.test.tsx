@@ -1,4 +1,4 @@
-import { SENDING } from '#config';
+import { SENDING, sendingCopyFor } from '#config';
 import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeMessage, makePermission, makeSession, textPart } from '../test/fixtures';
@@ -6,7 +6,7 @@ import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
 import { keyIntent } from './logic';
 
-type Kind = 'claude' | 'gemini';
+type Kind = 'claude' | 'gemini' | 'grok';
 const state = (status: 'idle' | 'working' | 'needs_you', extra = {}, kind: Kind = 'claude') => ({
   activeProjectId: 'p1',
   activeSessionByProject: { p1: 's1' },
@@ -34,10 +34,10 @@ describe('ticket 199: keys while a turn runs', () => {
   });
   it('the hint names the three behaviours; Gemini names two and says Send now is not offered', () => {
     const { unmount } = renderWithIdx(<Composer />, { state: state('working') });
-    expect(screen.getByText(SENDING.hint.claude)).toBeInTheDocument();
+    expect(screen.getByText(sendingCopyFor('claude').hint)).toBeInTheDocument();
     unmount();
     renderWithIdx(<Composer />, { state: state('working', {}, 'gemini') });
-    expect(screen.getByText(SENDING.hint.gemini)).toBeInTheDocument();
+    expect(screen.getByText(sendingCopyFor('gemini').hint)).toBeInTheDocument();
     expect(screen.queryByText(/send now/)).toBeNull();
   });
 });
@@ -95,6 +95,24 @@ describe('ticket 199: Gemini cannot take a message mid-turn, and says so', () =>
     expect(calls(client.calls)).toHaveLength(1);
     expect(calls(client.calls)[0]).toMatchObject({ method: 'session.send' });
     expect(JSON.stringify(calls(client.calls)[0])).not.toContain('"delivery"');
+  });
+});
+
+describe('IDX-505: Grok queues a message itself, and says Grok', () => {
+  it('Enter sends at once (labelled Queue), the hint and tooltip say Grok, there is no Send now, and the composer never names another CLI', async () => {
+    const { user, client } = renderWithIdx(<Composer />, { state: state('working', {}, 'grok') });
+    expect(screen.getByText(sendingCopyFor('grok').hint)).toBeInTheDocument();
+    await user.type(box(), 'later{Control>}{Enter}{/Control}');
+    expect(calls(client.calls)).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Queue' }));
+    expect(calls(client.calls)).toHaveLength(1);
+    expect(calls(client.calls)[0]).toMatchObject({ method: 'session.send' });
+    expect(JSON.stringify(calls(client.calls)[0])).not.toContain('"delivery"');
+    await user.hover(screen.getByRole('button', { name: 'Queue' }));
+    const tip = await screen.findByRole('tooltip');
+    expect(tip).toHaveTextContent('Grok queues it');
+    expect(tip.textContent).not.toMatch(/Gemini|Claude|Cursor/);
   });
 });
 

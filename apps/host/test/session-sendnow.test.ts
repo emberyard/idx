@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { SENDING } from '@idx/protocol/config';
+import { SENDING, sendingCopy } from '@idx/protocol/config';
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
@@ -135,7 +135,7 @@ describe('IDX-199 Gemini cannot take a message mid-turn: IDX holds it, honestly'
 
   it('Send now is refused with the reason; nothing is held and nothing is faked as sent', async () => {
     const s = await working();
-    await expect(env.sessions.send(s.id, { text: 'now!', delivery: 'now' })).rejects.toMatchObject({ code: RpcErrorCode.Conflict, message: SENDING.geminiNowRefused });
+    await expect(env.sessions.send(s.id, { text: 'now!', delivery: 'now' })).rejects.toMatchObject({ code: RpcErrorCode.Conflict, message: sendingCopy('gemini').nowRefused });
     expect(queuedIn(s.id)).toHaveLength(0);
     expect(sends()).toHaveLength(1);
   });
@@ -293,5 +293,48 @@ describe('IDX-199 terminal handoff', () => {
     for (const delivery of ['queue', 'now', 'redirect'] as const) {
       await expect(env.sessions.send(s.id, { text: 'x', delivery })).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
     }
+  });
+});
+
+describe('IDX-505 Grok queues a message itself: IDX sends it at once and never says Gemini', () => {
+  async function working() {
+    env = makeSessionEnv({ holdPrefix: '!hold', grok: true });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'grok' });
+    await env.sessions.send(s.id, { text: '!hold long job' });
+    expect(env.sessions.get(s.id).status).toBe('working');
+    return s;
+  }
+
+  it('Enter goes straight to the driver (Grok queues it); the bubble is held by the CLI with its place in line, nothing is held by IDX', async () => {
+    const s = await working();
+    const first = await env.sessions.send(s.id, { text: 'and then this' });
+    const second = await env.sessions.send(s.id, { text: 'and this' });
+    expect(sends().map((x) => (x as { text: string }).text)).toEqual(['!hold long job', 'and then this', 'and this']);
+    expect(queuedIn(s.id)).toEqual([
+      expect.objectContaining({ id: first.messageId, heldBy: 'cli', queuePosition: 0 }),
+      expect.objectContaining({ id: second.messageId, heldBy: 'cli', queuePosition: 1 }),
+    ]);
+  });
+
+  it('Send now is refused with a Grok-only reason, nothing is sent', async () => {
+    const s = await working();
+    await expect(env.sessions.send(s.id, { text: 'now!', delivery: 'now' })).rejects.toMatchObject({ code: RpcErrorCode.Conflict, message: sendingCopy('grok').nowRefused });
+    expect(sendingCopy('grok').nowRefused).not.toMatch(/Gemini|Claude|Cursor/);
+    expect(sends()).toHaveLength(1);
+  });
+
+  it('Redirect reaches the driver as a redirect', async () => {
+    const s = await working();
+    await env.sessions.send(s.id, { text: 'go this way', delivery: 'redirect' });
+    expect(sends()[1]).toMatchObject({ text: 'go this way', redirect: true });
+  });
+
+  it('IDX closed while Grok held a message in its queue: it comes back to the message box once, never sent twice', async () => {
+    const s = await working();
+    const { messageId } = await env.sessions.send(s.id, { text: 'queued in grok' });
+    expect(env.sessions.settleOrphans()).toBeDefined();
+    const back = env.sessions.takeReturned(s.id);
+    expect(back).toEqual([{ sessionId: s.id, messages: [expect.objectContaining({ id: messageId, text: 'queued in grok' })] }]);
+    expect(env.sessions.takeReturned(s.id)).toEqual([]);
   });
 });

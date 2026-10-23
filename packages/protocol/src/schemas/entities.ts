@@ -561,6 +561,8 @@ export const Message = z.object({
   queuedAs: z.enum(['next', 'now']).optional(),
   /** IDX-199: who holds a queued message: the agent's CLI (default) or IDX itself (an agent that cannot take a message mid-turn: Gemini). */
   heldBy: z.enum(['cli', 'host']).optional(),
+  /** IDX-505: with `queued` in an agent that has its own queue (Grok): queued messages ahead of this one (0 = runs next). */
+  queuePosition: z.number().int().min(0).optional(),
   /** IDX-62: set on a subagent's own steps: the Agent tool call they run under. */
   parentToolUseId: z.string().min(1).optional(),
 });

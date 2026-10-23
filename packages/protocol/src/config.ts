@@ -406,25 +406,14 @@ export const CLAUDE_PARITY = {
  */
 export const SENDING = {
   names: { send: 'Send', sendNow: 'Send now', redirect: 'Redirect' },
-  /** The composer hint while a turn runs, by agent. */
-  hint: { claude: '↵ send · ⌃↵ send now · ⌘↵ redirect', gemini: '↵ queue · ⌘↵ redirect', grok: '↵ queue · ⌘↵ redirect' },
-  /** One plain line per behaviour (tooltips, the Shortcuts guide). */
+  /** One plain line per behaviour that does not depend on the agent (tooltips, the Shortcuts guide). Per-agent wording: `sendingCopy(kind)`. */
   explain: {
-    send: 'Claude reads it at its next step. Nothing is stopped.',
     sendNow: 'Cuts the reply being written and sends this next. A running tool finishes first.',
     redirect: 'Stops the turn, including a running tool, and sends this.',
-    geminiQueue: 'Gemini takes it when this turn ends.',
-    geminiNoNow: "Gemini can't take a message while it works. Enter holds it until the turn ends; ⌘↵ stops the turn and sends.",
-    grokQueue: 'Grok takes it when this turn ends.',
-    grokNoNow: "Grok can't take a message while it works. Enter holds it until the turn ends; ⌘↵ stops the turn and sends.",
   },
-  /** What a message that has not reached the agent says about itself. */
+  /** The one state line that does not depend on the agent. */
   state: {
-    sent: 'Sent to the running turn · Claude will see it at its next step',
-    sentNow: 'Sending now · Claude takes it next',
     waitingCard: 'Waiting for your answer on the card · the agent reads it right after',
-    held: 'Held until this turn ends · Gemini cannot take a message mid-turn',
-    seen: 'Seen by Claude mid-turn',
   },
   /**
    * ticket 340: managing the line of queued messages. Never reordered by itself: only by the person (buttons, the handle's keys, drag), and
@@ -462,9 +451,6 @@ export const SENDING = {
   },
   /** The message box while an approval or a question waits: typing is allowed, it is held for after the answer. */
   waitingPlaceholder: 'Answer the request above, or type a message for the agent to read after',
-  /** Gemini refuses Send now: the host answers with this. */
-  grokNowRefused: "Grok can't take a message while it works. Use Redirect (⌘↵) to stop the turn and send, or Enter to send it when the turn ends.",
-  geminiNowRefused: "Gemini can't take a message while it works. Use Redirect (⌘↵) to stop the turn and send, or Enter to send it when the turn ends.",
 } as const;
 
 /** IDX-63: terminal chats (Claude Code conversations IDX did not start) offered for import. */
@@ -1108,6 +1094,65 @@ export const MODELS = {
     },
   },
 } as const;
+
+/**
+ * IDX-505: every per-CLI sentence about sending a message while a turn runs, from ONE table keyed by CLI. The CLI's name always comes
+ * from `MODELS.providerLabel`, never typed into a sentence, so a Grok chat cannot say "Gemini" (a unit test fails if any string for one
+ * CLI names another). How each CLI takes a message mid-turn:
+ * - `steer`  (Claude): the CLI folds it into the running turn at the next step; Send now cuts the reply being written.
+ * - `native-queue` (Grok 1.0.67, real capture 24 Oct 2026): a second `session/prompt` is queued by the CLI itself (`_x.ai/queue/changed`)
+ *   and runs after the turn; the running turn is NOT aborted. It does not steer, so Send now is refused.
+ * - `host-hold` (Gemini ACP 0.64: a second prompt aborts the running one; Cursor: not proven otherwise): IDX holds it and sends it when the turn ends.
+ */
+export const SEND_MODE = { claude: 'steer', gemini: 'host-hold', grok: 'native-queue', cursor: 'host-hold' } as const satisfies Record<keyof typeof MODELS.providerLabel, 'steer' | 'native-queue' | 'host-hold'>;
+export type SendingKind = keyof typeof SEND_MODE;
+/** The copy for any chat kind; a kind with no chat sending of its own (a terminal) reads like Claude. */
+export const sendingCopyFor = (kind: string | undefined): SendingCopy => sendingCopy(kind !== undefined && isSendingKind(kind) ? kind : 'claude');
+export const isSendingKind = (k: string): k is SendingKind => Object.hasOwn(SEND_MODE, k);
+export interface SendingCopy {
+  name: string;
+  mode: (typeof SEND_MODE)[SendingKind];
+  /** The composer hint while a turn runs. */
+  hint: string;
+  /** Label of the Enter button while a turn runs. */
+  sendLabel: string;
+  /** Tooltip body of the Enter button. */
+  sendExplain: string;
+  /** Why Send now is not offered; undefined = it is. */
+  noNow: string | undefined;
+  /** The host's answer to a Send now it refuses. */
+  nowRefused: string;
+  /** Can IDX take a queued message back (Edit, Cancel, reorder)? Not while the CLI's own queue holds it and offers no documented way to change it (Grok). */
+  withdrawable: boolean;
+  state: { sent: string; sentNow: string; held: string; seen: string; queued: (ahead: number | undefined) => string };
+}
+export const sendingCopy = (kind: SendingKind): SendingCopy => {
+  const name = MODELS.providerLabel[kind];
+  const mode = SEND_MODE[kind];
+  const redirectHint = 'Use Redirect (⌘↵) to stop the turn and send';
+  return {
+    name,
+    mode,
+    hint: mode === 'steer' ? '↵ send · ⌃↵ send now · ⌘↵ redirect' : '↵ queue · ⌘↵ redirect',
+    sendLabel: mode === 'steer' ? SENDING.names.send : 'Queue',
+    sendExplain: mode === 'steer' ? `${name} reads it at its next step. Nothing is stopped.`
+      : mode === 'native-queue' ? `${name} queues it and runs it when this turn ends. Nothing is stopped.`
+      : `${name} takes it when this turn ends.`,
+    noNow: mode === 'steer' ? undefined
+      : mode === 'native-queue' ? `${name} queues a message; it does not take one while a step runs. ⌘↵ stops the turn and sends.`
+      : `${name} can't take a message while it works. Enter holds it until the turn ends; ⌘↵ stops the turn and sends.`,
+    withdrawable: mode !== 'native-queue',
+    nowRefused: mode === 'native-queue' ? `${name} queues a message; it does not take one while a step runs. ${redirectHint}, or Enter to queue it.`
+      : `${name} can't take a message while it works. ${redirectHint}, or Enter to send it when the turn ends.`,
+    state: {
+      sent: `Sent to the running turn · ${name} will see it at its next step`,
+      sentNow: `Sending now · ${name} takes it next`,
+      held: mode === 'native-queue' ? 'Held until this turn ends' : `Held until this turn ends · ${name} cannot take a message mid-turn`,
+      seen: `Seen by ${name} mid-turn`,
+      queued: (ahead) => (ahead === undefined ? `Queued in ${name}` : ahead <= 0 ? `Queued in ${name} · runs next` : `Queued in ${name} · ${ahead} ahead`),
+    },
+  };
+};
 
 /**
  * IDX-98: the IDX permission modes a Gemini chat offers: those with a real gemini mode (no `detail` fallback), and only
@@ -2509,6 +2554,8 @@ export const GROK_CLI = {
   planModeId: 'plan',
   /** Extension notification (the agent sends its own as `_x.ai/...` on the wire; the client form is unverified, see docs/adapters/grok.md). */
   modeChangedMethod: '_x.ai/yolo_mode_changed',
+  /** IDX-505: Grok's own prompt queue (real capture 24 Oct 2026, 1.0.67): `entries[{id,version,kind,text,position}]`, `runningPromptId`, `runningText`. */
+  queueChangedMethod: '_x.ai/queue/changed',
   /** ACP auth method ids (xai-grok-shell auth_method.rs). */
   authMethods: { apiKey: 'xai.api_key', cached: 'cached_token', browser: ['grok.com', 'oidc'] as readonly string[] },
   /** Grok's prompt result reports cost in ticks (1 USD = 10^10 ticks; docs: headless json format). */

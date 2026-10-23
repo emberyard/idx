@@ -52,6 +52,15 @@ interface Turn {
   interrupted: boolean
   quiet: ReturnType<typeof setTimeout> | undefined
   done: Promise<void>
+  /** IDX-505: the user message this prompt carries (its id and parts), so a prompt Grok queued can be shown as delivered when it starts. */
+  messageId: string
+  parts: Part[]
+  /** IDX-505: sent while another prompt ran; Grok holds it in its own queue until that one ends. */
+  queued: boolean
+  /** IDX-505: when the message was sent (a queued message keeps this time while its place in line changes). */
+  sentTs: number
+  /** IDX-505: the place in Grok's queue last announced (0 = runs next). */
+  position?: number | undefined
 }
 interface PendingPermission { options: AcpRequestPermission['options']; tool: string; resolve(o: AcpPermissionOutcome): void }
 
@@ -71,6 +80,8 @@ export class GrokDriver implements SessionDriver {
   readonly sessionId: string
   readonly events = new EventEmitter<DriverEvents>()
   readonly acceptsContext = true
+  /** IDX-505: Grok queues a second `session/prompt` sent mid-turn itself and runs it after the turn (real capture 24 Oct 2026); the running turn is not aborted. */
+  readonly queuesMidTurn = true
   readonly #d: GrokDeps
   #status: SessionStatus = 'idle'
   #conn: AcpConnection | null = null
@@ -86,6 +97,8 @@ export class GrokDriver implements SessionDriver {
   #commands: CommandInfo[] = []
   #version = ''
   #turn: Turn | null = null
+  /** IDX-505: prompts sent while a turn ran, in the order Grok runs them. */
+  #waiting: Turn[] = []
   #permissions = new Map<string, PendingPermission>()
   #replaying = false
   #replayTimer: ReturnType<typeof setTimeout> | undefined
@@ -121,27 +134,34 @@ export class GrokDriver implements SessionDriver {
 
   async send(input: SendInput): Promise<{ messageId: string }> {
     const conn = this.#require()
-    if (this.#turn) {
-      if (input.redirect === true) await this.interrupt()
-      await this.#turn?.done
+    if (this.#turn && input.redirect === true) {
+      const running = this.#turn
+      await this.interrupt()
+      await running.done
     }
     const now = this.#d.now ?? Date.now
     const messageId = (this.#d.newId ?? randomUUID)()
     const images = input.imagePaths ?? []
-    this.events.emit('message', {
-      id: messageId, sessionId: this.sessionId, role: 'user', ts: now(),
-      parts: [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))],
-    })
+    const parts: Part[] = [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))]
     const prompt = await this.#promptBlocks(input.text, images)
     if (input.context) prompt.unshift({ type: 'text', text: input.context })
     let finish: () => void = () => undefined
+    // IDX-505: a turn is still running (or Grok just started the next queued one): Grok queues this prompt itself and runs it after.
+    const queued = this.#turn !== null
     const turn: Turn = {
       startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], interrupted: false, quiet: undefined,
-      done: new Promise<void>((r) => { finish = r }),
+      done: new Promise<void>((r) => { finish = r }), messageId, parts, queued, sentTs: now(),
     }
-    this.#turn = turn
-    this.#setStatus('working')
-    this.#armQuiet(turn)
+    if (queued) {
+      turn.position = this.#waiting.length
+      this.#waiting.push(turn)
+      this.events.emit('message', { id: messageId, sessionId: this.sessionId, role: 'user', ts: turn.sentTs, parts, queued: true, queuedAs: 'next', queuePosition: turn.position })
+    } else {
+      this.events.emit('message', { id: messageId, sessionId: this.sessionId, role: 'user', ts: now(), parts })
+      this.#turn = turn
+      this.#setStatus('working')
+      this.#armQuiet(turn)
+    }
     conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt }).then(
       (result) => this.#endTurn(turn, result, undefined),
       (err: unknown) => this.#endTurn(turn, undefined, err),
@@ -451,7 +471,8 @@ export class GrokDriver implements SessionDriver {
   }
 
   #onNotification(method: string, params: Record<string, unknown>): void {
-    if (method !== 'session/update') return // x.ai/* notifications are not used
+    if (method === GROK_CLI.queueChangedMethod) { this.#onQueueChanged(params); return }
+    if (method !== 'session/update') return // the other x.ai/* notifications are not used
     const u = params.update as AcpSessionUpdate | undefined
     if (!u || params.sessionId !== this.#acpSessionId) return
     if (u.sessionUpdate === 'config_option_update') {
@@ -556,7 +577,16 @@ export class GrokDriver implements SessionDriver {
 
   #endTurn(turn: Turn, result: AcpPromptResult | undefined, err: unknown): void {
     if (turn.quiet) clearTimeout(turn.quiet)
-    if (this.#turn !== turn) return
+    if (this.#turn !== turn) {
+      // IDX-505: a prompt Grok queued was answered before it ever ran (dropped or cancelled): IDX never saw it start, so it goes back to the message box.
+      const at = this.#waiting.indexOf(turn)
+      if (at >= 0) {
+        this.#waiting.splice(at, 1)
+        this.events.emit('messageRemoved', { id: turn.messageId })
+        this.#publishQueue()
+      }
+      return
+    }
     this.#closeOpen(turn)
     this.#turn = null
     this.#cancelPermissions()
@@ -584,6 +614,11 @@ export class GrokDriver implements SessionDriver {
     }
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return
+    // IDX-505: Grok goes on with its own queue after a finished or cancelled turn (docs/user-guide 03: "the rest of the queue keeps running"): the next
+    // message is delivered now and the chat stays Working. After a failure the host hands every waiting message back, so none is kept here.
+    const failed = err !== undefined || result?.stopReason === 'refusal'
+    if (failed) this.#waiting.length = 0
+    else if (this.#waiting.length > 0) { this.#beginNext(); return }
     if (err !== undefined) {
       if (err instanceof AcpClosedError) return // #onExit reports it
       const { text, cause } = grokFailureText(errMsg(err), err instanceof AcpRequestError ? err.code : undefined)
@@ -598,6 +633,42 @@ export class GrokDriver implements SessionDriver {
       return
     }
     this.#setStatus('done')
+  }
+
+  /** IDX-505: Grok started the next queued prompt: its message is delivered now (the host drops it from the waiting line). */
+  #beginNext(): void {
+    const next = this.#waiting.shift()
+    if (!next) return
+    const now = this.#d.now ?? Date.now
+    next.queued = false
+    next.position = undefined
+    next.startedAt = now()
+    this.#turn = next
+    this.events.emit('message', { id: next.messageId, sessionId: this.sessionId, role: 'user', ts: now(), parts: next.parts })
+    this.#setStatus('working')
+    this.#armQuiet(next)
+    this.#publishQueue()
+  }
+
+  /** IDX-505: `_x.ai/queue/changed` (real capture): `entries[{id, position, text}]` waiting, and `runningPromptId` once one runs. */
+  #onQueueChanged(params: Record<string, unknown>): void {
+    if (params.sessionId !== this.#acpSessionId || this.#replaying) return
+    const entries = Array.isArray(params.entries) ? (params.entries as Array<{ id?: unknown; position?: unknown }>) : []
+    const running = typeof params.runningPromptId === 'string' ? params.runningPromptId : undefined
+    let behind = entries.filter((e) => e.id !== running)
+    // Before Grok marks the new prompt as running it lists it as position 0: only the entries that are really waiting count.
+    if (running === undefined && behind.length > this.#waiting.length) behind = behind.slice(behind.length - this.#waiting.length)
+    this.#publishQueue(behind.map((e) => (typeof e.position === 'number' ? e.position : undefined)))
+  }
+
+  /** IDX-505: tell the windows each waiting message's place in Grok's queue (re-sent only when it changed). */
+  #publishQueue(positions?: Array<number | undefined>): void {
+    this.#waiting.forEach((t, i) => {
+      const at = positions?.[i] ?? i
+      if (t.position === at) return
+      t.position = at
+      this.events.emit('message', { id: t.messageId, sessionId: this.sessionId, role: 'user', ts: t.sentTs, parts: t.parts, queued: true, queuedAs: 'next', queuePosition: at })
+    })
   }
 
   #onExit(conn: AcpConnection, x: { code: number | null; signal: string | null; stderr: string }): void {
@@ -631,6 +702,7 @@ export class GrokDriver implements SessionDriver {
     this.#endReplay()
     this.#conn = null
     this.#turn = null
+    this.#waiting.length = 0
   }
 
   #require(): AcpConnection {

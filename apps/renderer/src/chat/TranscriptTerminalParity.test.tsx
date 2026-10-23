@@ -1,4 +1,4 @@
-import { SENDING } from '#config';
+import { SENDING, sendingCopyFor } from '#config';
 import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
@@ -25,7 +25,7 @@ describe('ticket 63: queued bubbles', () => {
     const last = rows.at(-1) as HTMLElement;
     expect(last).toHaveAttribute('data-queued');
     expect(last).toHaveTextContent('also run the tests');
-    expect(within(last).getByText(SENDING.state.sent)).toBeInTheDocument();
+    expect(within(last).getByText(sendingCopyFor('claude').state.sent)).toBeInTheDocument();
     expect(within(last).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
     expect(within(last).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
   });
@@ -45,7 +45,7 @@ describe('ticket 63: queued bubbles', () => {
     const { store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued]) });
     act(() => store.setState((s) => ({ messages: { s1: [...s.messages.s1!.slice(0, 1), { ...queued, queued: undefined }] } })));
     expect(screen.getAllByText('also run the tests')).toHaveLength(1);
-    expect(screen.queryByText(SENDING.state.sent)).toBeNull();
+    expect(screen.queryByText(sendingCopyFor('claude').state.sent)).toBeNull();
   });
 });
 

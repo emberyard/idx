@@ -20,6 +20,8 @@ export interface FakeDriverOptions {
   checkpoints?: boolean | undefined;
   /** IDX-199: whether the fake agent takes a message while a turn runs (default: a Claude-kind fake does, a Gemini-kind one does not). */
   midTurn?: boolean | undefined;
+  /** IDX-505: the fake agent queues a message sent mid-turn itself (a Grok-like one): it comes back queued with a `queuePosition` and is read after the turn. */
+  queuesMidTurn?: boolean | undefined;
 }
 
 /** `IDX_FAKE_DRIVER=1` dev runs: a small synthetic `/` menu so the composer can be exercised without the CLI. */
@@ -65,6 +67,7 @@ export class FakeDriver implements SessionDriver {
   private held = false;
   private readonly heldQueue: Array<{ id: string; parts: Part[]; now: boolean }> = [];
   readonly midTurnInput: boolean;
+  readonly queuesMidTurn: boolean;
   /** IDX-357: takes `SendInput.context` (a Claude or Gemini ACP driver does). */
   acceptsContext = true;
   private heldToolId = '';
@@ -95,6 +98,7 @@ export class FakeDriver implements SessionDriver {
     this.now = opts.now ?? Date.now;
     this.checkpointsOn = opts.checkpoints === true;
     this.midTurnInput = opts.midTurn ?? this.kind === 'claude';
+    this.queuesMidTurn = opts.queuesMidTurn === true;
   }
 
   get status(): SessionStatus {
@@ -145,7 +149,7 @@ export class FakeDriver implements SessionDriver {
       return { messageId: id };
     }
     // A running turn (held) or an open approval/question: the fake CLI queues the message and reads it after the step.
-    if (this.midTurnInput && (this.held || this.pending.size > 0)) {
+    if ((this.midTurnInput || this.queuesMidTurn) && (this.held || this.pending.size > 0)) {
       if (input.now === true && this.pending.size > 0) {
         // Send now with an approval open: the CLI dismisses the card (never approves it) and runs the message next.
         for (const pid of [...this.pending]) { this.pending.delete(pid); this.finishOnAnswer.delete(pid); this.events.emit('permissionResolved', { id: pid, resolvedAs: 'cancelled' }); }
@@ -156,7 +160,7 @@ export class FakeDriver implements SessionDriver {
         return { messageId: id };
       }
       this.heldQueue.push({ id, parts, now: false });
-      this.events.emit('message', { id, sessionId: this.sessionId, role: 'user', parts, ts: this.now(), queued: true, queuedAs: 'next' });
+      this.events.emit('message', { id, sessionId: this.sessionId, role: 'user', parts, ts: this.now(), queued: true, queuedAs: 'next', ...(this.queuesMidTurn ? { queuePosition: this.heldQueue.length - 1 } : {}) });
       return { messageId: id };
     }
     this.events.emit('message', { id, sessionId: this.sessionId, role: 'user', parts, ts: this.now() });
