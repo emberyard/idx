@@ -29,4 +29,24 @@ describe('OutputIdle: working / done / needs', () => {
   it('only the end of the screen counts: an old prompt scrolled away does not', () => {
     expect(run(`Allow once\n${'x'.repeat(TERMINAL_ACTIVITY.approvalTailChars + 50)}\nAll done.`).seen).toEqual(['working', 'done'])
   })
+  it.each(['Do you trust the contents of this directory?\n  Yes, proceed y / No, quit n', '\u26a0 Workspace Trust Required\n[a] Trust this workspace  [q] Quit'])('a startup trust screen before any turn needs you, and typing answers it: %j', (screen) => {
+    vi.useFakeTimers()
+    const seen: ActivityKind[] = []
+    const idle = new OutputIdle((_id, k) => { seen.push(k) })
+    idle.output('t', screen.length, screen)
+    expect(seen).toEqual([])
+    vi.advanceTimersByTime(TERMINAL_ACTIVITY.idleMs + 10)
+    expect(seen).toEqual(['needs'])
+    idle.input('t', 'y')
+    expect(seen).toEqual(['needs', 'seen'])
+  })
+  it('a trust screen that is answered before it goes quiet never says needs', () => {
+    vi.useFakeTimers()
+    const seen: ActivityKind[] = []
+    const idle = new OutputIdle((_id, k) => { seen.push(k) })
+    idle.output('t', 40, 'Do you trust the contents of this directory?')
+    idle.input('t', 'y')
+    vi.advanceTimersByTime(TERMINAL_ACTIVITY.idleMs + 10)
+    expect(seen).toEqual([])
+  })
 })

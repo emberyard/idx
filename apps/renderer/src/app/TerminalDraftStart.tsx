@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, GEMINI_TERMINAL_START, TERMINAL_DRAFT } from '#config';
+import { AGENT_CHOICE_LABEL, GEMINI_TERMINAL_START, TERMINAL_DRAFT, TERMINAL_START } from '#config';
 import { TerminalSquare } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { CliPicker, ModelPicker, ModePicker } from '../composer/Pickers';
@@ -43,6 +43,7 @@ export function TerminalDraftStart() {
         <ModePicker />
         <Button ref={startRef} size="sm" data-testid="terminal-draft-start" disabled={busy} onClick={start}>{busy ? TERMINAL_DRAFT.copy.starting : TERMINAL_DRAFT.copy.start}</Button>
       </div>
+      <p data-testid="terminal-draft-trust" className="max-w-prose text-xs text-muted-foreground">{TERMINAL_START.copy.trustNote}</p>
       {hasGemini ? <p data-testid="terminal-draft-gemini" className="max-w-prose text-xs text-muted-foreground">{GEMINI_TERMINAL_START.card}</p> : null}
       <Button size="xs" variant="ghost-muted" onClick={() => actions.switchDraftToChat()}>{TERMINAL_DRAFT.copy.useChat}</Button>
     </div>

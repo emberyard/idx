@@ -75,3 +75,13 @@ The fake (`scripts/live/fake-cursor-acp.mjs`) copies the captured bytes: `--vers
 | Read-back | **Not possible without reading `~/.cursor`** (a SQLite blob store IDX does not read and whose format is not documented). One "Updated from terminal" marker says the turns are not shown here. Cursor remembers them | gap |
 | Verified live (print-mode resume) | 23 Oct 2026, cursor-agent 2026.01.23: an ACP session (session/new, `session/set_mode composer-2.5`, one prompt "Remember the word PINEAPPLE") ended `end_turn` with `agent_message_chunk` "OK"; then `cursor-agent --resume <that ACP sessionId> --model composer-2.5 -p "What word did I ask you to remember?"` in the same directory answered PINEAPPLE. So the ACP session id is the resumable chat id. The interactive TUI itself was not opened | L |
 | `--model` and usage | `--model composer-2.5` works on the CLI. The ACP prompt result has no usage field (confirms the 'no usage' row above) | L |
+
+## New chat in terminal (ticket 476)
+
+| Topic | Fact | Tag |
+|---|---|---|
+| Fresh TUI | `cursor-agent --model <included model> [--mode plan] [--force]` in the project folder, no id (no flag picks it). Model: the chat's pick, else `pickIncludedModel` of the account's remembered list, else the start is refused (never a billed model on IDX's own initiative). `--force` only for Bypass | S (cursor.com/docs/cli/reference/parameters) |
+| Chat id | Read from the NAMES under `<config>/chats/<md5 cwd>/` after the start (one new uuid; two = ambiguous = not guessed). That folder did NOT exist after `create-chat` or after the trust screen: it appears only after content, so the id can take a while (give-up 120 s, then the chat reopens as a new conversation, with a note) | L / U |
+| `create-chat` | `cursor-agent create-chat` prints a bare UUID (real capture, 23 Oct 2026). Whether the TUI accepts it as `--resume <that id>` for a brand new chat is UNVERIFIED (print mode stops at the trust screen in an untrusted folder, so it could not be tried). Not used; a candidate to replace the folder-name read | L / U |
+| Trust screen | In an untrusted folder: "Workspace Trust Required ... Do you trust the contents of this directory? ▶ [a] Trust this workspace / [q] Quit". IDX never answers it: the chat reads Needs you until the user types. (ACP `session/new` does not stop at it; `-p` does.) | L |
+| Reopen | `--resume <id> --model <included> [flags]` | tested with the fake |

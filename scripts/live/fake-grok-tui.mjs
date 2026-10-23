@@ -3,10 +3,11 @@
 // login. Like the real one (per its source, xai-org/grok-build, pager cli.rs) it takes `--session-id <uuid>` for a NEW conversation and
 // `--resume <id>` for a stored one, stores a conversation as a folder named by the id under $GROK_HOME/sessions/<encoded cwd>/ (default
 // $HOME/.grok), and `--permission-mode <m>`. What it prints is invented; only its behaviour matters to the harness:
+//   a trust screen first in a folder not yet trusted (real text, captured 23 Oct 2026: "Do you trust the contents of this directory? ... Yes, proceed y / No, quit n"; the answer is remembered per folder in $HOME/.fake-tui-trust) ·
 //   banner + `> ` prompt · a typed line starts a "turn" (a stream of spinner output for FAKE_TUI_WORK_MS, default 1600) then an answer and
 //   the prompt again, then silence (= idle) · a line containing "approve" ends the turn with an approval-looking screen and waits for y/n.
 // Every start appends one JSON line to $FAKE_TUI_LOG: { argv, cwd, env (only the Grok switches), resumedKnown }.
-import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -30,11 +31,16 @@ if (sessionId) {
 const mode = flag('--permission-mode') ?? 'default';
 const WORK_MS = Number(process.env.FAKE_TUI_WORK_MS ?? 1600);
 const out = (s) => process.stdout.write(s);
-out(`FAKE-GROK-TUI ${resumeId ? `resumed ${resumeId}` : `new ${sessionId ?? '(no id)'}`} mode=${mode} cwd=${process.cwd()}\r\n> `);
+const trustFile = join(process.env.HOME ?? '', '.fake-tui-trust-grok');
+const trusted = () => existsSync(trustFile) && readFileSync(trustFile, 'utf8').split('\n').includes(process.cwd());
+const banner = () => out(`FAKE-GROK-TUI ${resumeId ? `resumed ${resumeId}` : `new ${sessionId ?? '(no id)'}`} mode=${mode} cwd=${process.cwd()}\r\n> `);
+let asking = !trusted();
+if (asking) out(`Do you trust the contents of this directory?\r\n  ${process.cwd()}\r\n  Yes, proceed y / No, quit n `); else banner();
 let waiting = false;
 const rl = createInterface({ input: process.stdin });
 rl.on('line', (l) => {
   const line = l.trim();
+  if (asking) { if (/^y/i.test(line)) { asking = false; appendFileSync(trustFile, `${process.cwd()}\n`); out('\r\n'); banner(); } else process.exit(0); return; }
   if (waiting) { waiting = false; out(`\r\nFAKE-GROK-TUI ${/^y/i.test(line) ? 'approved' : 'rejected'}\r\n> `); return; }
   if (line === '/exit' || line === 'bye') process.exit(0);
   const t0 = Date.now();

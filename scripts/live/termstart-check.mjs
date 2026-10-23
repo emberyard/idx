@@ -6,6 +6,7 @@
 //   1. the ⌥⌘T Start card offers Grok and Cursor, Gemini says in one line that it is chat view only;
 //   2. Grok Start (Plan): ONE deferred session, the TUI ran `--session-id <id> --permission-mode plan` in the project folder with telemetry
 //      off and the lean switches (and never --always-approve / --resume); the id is compared by hash;
+//   2b. both TUIs open on the folder-trust screen: Needs you until the user answers (IDX never answers); the Start card says so in one line;
 //   3. status comes from the terminal output: working -> done; an approval-looking screen -> needs you (attention list); typing clears it;
 //   4. reopening the terminal after the TUI stored its conversation runs `--resume <same id>`; a Start that never stored one starts fresh;
 //   5. Cursor Start on an included model: `--model composer-2.5`, no --force, no --resume; the new chat id is learned from the folder NAMES;
@@ -85,6 +86,7 @@ try {
   const rows = await M.eval(`[...document.querySelectorAll('[role^=menuitem]')].map((e) => ({ t: e.innerText.replace(/\\s+/g, ' ').trim(), dis: e.getAttribute('aria-disabled') }))`);
   const row = (n) => rows.find((r) => r.t.startsWith(n));
   check('CLI chip lists Grok and Cursor as pickable, Gemini as "Chat view only" with its reason', row('Grok')?.dis === null && row('Cursor')?.dis === null && row('Gemini')?.dis === 'true' && /Chat view only/.test(row('Gemini').t) && /names its own session/.test(row('Gemini').t), rows);
+  check('the Start card says once that the CLI asks to trust the folder and IDX does not answer', /asks to trust the folder/.test(card) && /does not answer/.test(card), card);
   await shot('start-card-menu.png');
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await sleep(300);
@@ -105,6 +107,12 @@ try {
   await shot('grok-terminal.png');
 
   // ---------- 3. status from the terminal output ----------
+  // The TUI opens on the folder-trust screen (real text): the chat needs you; IDX answers nothing; typing the answer clears it.
+  await statusIs(gsid, 'needs_you');
+  check('Grok trust screen at start = Needs you (permission); IDX did not answer it', (await host.call('attention.list', {})).some((a) => a.sessionId === gsid) && !existsSync(join(HOME, '.fake-tui-trust-grok')), null);
+  await write(gtid, 'y\r');
+  await until('trust answered', () => (readFileSync(join(HOME, '.fake-tui-trust-grok'), 'utf8')).includes(proj), 8000);
+  await statusIs(gsid, 'idle');
   await write(gtid, 'say hello\r');
   await statusIs(gsid, 'working');
   await statusIs(gsid, 'done');
@@ -132,6 +140,10 @@ try {
   const ctid = await tabOf(project.id, csid);
   const c1 = await until('cursor TUI started', () => starts().slice(c0).find((x) => x.model !== undefined), 20000);
   check('Cursor ran on the included model with no id and no --force/--resume', c1.model === 'composer-2.5' && c1.force === false && !c1.argv.includes('--resume') && c1.cwd === proj, c1);
+  await statusIs(csid, 'needs_you');
+  check('Cursor trust screen at start = Needs you', true);
+  await write(ctid, 'a\r');
+  await statusIs(csid, 'idle');
   await until('chat id learned from the folder names', async () => (await sessionOf(csid))?.providerSessionId === CHAT_ID, 20000);
   check('the new Cursor chat id was learned (hash compared)', sha((await sessionOf(csid)).providerSessionId) === sha(CHAT_ID));
   await write(ctid, 'say hello\r');

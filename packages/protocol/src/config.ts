@@ -1932,10 +1932,12 @@ export const TERMINAL_ACTIVITY = {
    * ticket 476: Grok and Cursor terminal chats. When the output goes quiet and its last `approvalTailChars` characters (escape codes
    * removed) look like an approval prompt, the chat needs you instead of being done. The wording is a guess from the CLIs' ACP option
    * names (Grok `allow-once` / `always-allow` / `reject-once`; Cursor asks "Run this command?"); the real TUI screens are UNVERIFIED
-   * until captured, so a miss reads as "done" (the user is called either way).
+   * until captured, so a miss reads as "done" (the user is called either way). The two trust screens are REAL (captured 23 Oct 2026, Grok 1.0.67
+   * and Cursor 2026.01): in a folder they do not trust yet both TUIs open with "Do you trust the contents of this directory?"; the screen
+   * appears before any turn, so output in a quiet tab that looks like an approval also arms the check.
    */
   approvalTailChars: 600,
-  approvalPatterns: ['allow once', 'allow always', 'always allow', 'reject once', 'Do you want to (proceed|run|allow|approve)', '(Run|Allow|Approve) (this|the) (command|tool|edit|change)\\?', '\\[y/n\\]', '\\(y/n\\)'] as readonly string[],
+  approvalPatterns: ['Do you trust the contents', 'Workspace Trust Required', 'allow once', 'allow always', 'always allow', 'reject once', 'Do you want to (proceed|run|allow|approve)', '(Run|Allow|Approve) (this|the) (command|tool|edit|change)\\?', '\\[y/n\\]', '\\(y/n\\)'] as readonly string[],
 } as const;
 
 export const CLAUDE_SESSION_POLL = {
@@ -5709,6 +5711,8 @@ export const TERMINAL_START = {
   copy: {
     /** Said once on a Cursor chat whose id could not be read: the terminal restarts as a new conversation. */
     notResumable: 'IDX could not tell which Cursor conversation this terminal started, so it opens a new one when reopened. Your earlier work is still in Cursor.',
+    /** One line on the Start card: both CLIs ask this on first use in a folder; IDX never answers it. */
+    trustNote: 'The CLI asks to trust the folder the first time you use it in a project. IDX does not answer that for you.',
     noIncludedModel: 'Cursor listed no included model (Grok or Composer) for this account. Pick one in the model menu first; IDX will not start a billed model on its own.',
   },
 } as const;

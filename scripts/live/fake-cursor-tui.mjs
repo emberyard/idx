@@ -4,8 +4,10 @@
 // $CURSOR_CONFIG_DIR/chats/<md5 of cwd>/ (default $HOME/.cursor), creates it a moment after a fresh start (the id is the real one's
 // choice, not the caller's: FAKE_CURSOR_NEXT_ID fixes it for the harness), and `--resume <id>` needs it to exist. Flags it understands:
 // --model <m>, --mode plan, --force, --resume <id>. Behaviour as fake-grok-tui.mjs (turns, idle, approval screen on "approve").
+// A trust screen first in a folder not yet trusted (real text, captured 23 Oct 2026: "Workspace Trust Required ... [a] Trust this workspace / [q] Quit"; remembered
+// per folder in $HOME/.fake-tui-trust-cursor). The chat folder appears only after the trust answer (the real one shows it after content).
 // Every start appends one JSON line to $FAKE_TUI_LOG.
-import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -21,16 +23,23 @@ appendFileSync(process.env.FAKE_TUI_LOG ?? '/dev/null', `${JSON.stringify({ pid:
 if (resumeId && !known().includes(resumeId)) { process.stdout.write(`FAKE-CURSOR-TUI: no chat ${resumeId}\r\n`); process.exit(1); }
 const out = (s) => process.stdout.write(s);
 let chatId = resumeId;
-if (!resumeId) {
-  chatId = process.env.FAKE_CURSOR_NEXT_ID || randomUUID();
-  setTimeout(() => { mkdirSync(join(chats, chatId), { recursive: true }); writeFileSync(join(chats, chatId, 'store.db'), ''); }, Number(process.env.FAKE_CURSOR_ID_DELAY_MS ?? 600));
-}
+const trustFile = join(process.env.HOME ?? '', '.fake-tui-trust-cursor');
+const trusted = () => existsSync(trustFile) && readFileSync(trustFile, 'utf8').split('\n').includes(process.cwd());
 const WORK_MS = Number(process.env.FAKE_TUI_WORK_MS ?? 1600);
-out(`FAKE-CURSOR-TUI ${resumeId ? `resumed ${resumeId}` : 'new chat'} model=${flag('--model') ?? '(default)'} cwd=${process.cwd()}\r\n> `);
+const begin = () => {
+  if (!resumeId) {
+    chatId = process.env.FAKE_CURSOR_NEXT_ID || randomUUID();
+    setTimeout(() => { mkdirSync(join(chats, chatId), { recursive: true }); writeFileSync(join(chats, chatId, 'store.db'), ''); }, Number(process.env.FAKE_CURSOR_ID_DELAY_MS ?? 600));
+  }
+  out(`FAKE-CURSOR-TUI ${resumeId ? `resumed ${resumeId}` : 'new chat'} model=${flag('--model') ?? '(default)'} cwd=${process.cwd()}\r\n> `);
+};
+let asking = !trusted();
+if (asking) out(`\u26a0 Workspace Trust Required\r\n  Do you trust the contents of this directory?\r\n  [a] Trust this workspace  [q] Quit `); else begin();
 let waiting = false;
 const rl = createInterface({ input: process.stdin });
 rl.on('line', (l) => {
   const line = l.trim();
+  if (asking) { if (/^a/i.test(line)) { asking = false; appendFileSync(trustFile, `${process.cwd()}\n`); out('\r\n'); begin(); } else process.exit(0); return; }
   if (waiting) { waiting = false; out(`\r\nFAKE-CURSOR-TUI ${/^y/i.test(line) ? 'approved' : 'rejected'}\r\n> `); return; }
   if (line === '/exit' || line === 'bye') process.exit(0);
   const t0 = Date.now();

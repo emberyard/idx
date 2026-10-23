@@ -31,6 +31,7 @@ export class OutputIdle {
   /** What the terminal wrote to the PTY (its own replies are not typing). Enter submits a turn. */
   input(id: string, data: string): void {
     if (!isTyping(data)) return
+    this.#tail.delete(id) // an answered screen is not a pending one
     const p = this.#phase.get(id) ?? 'quiet'
     if (p === 'done') { this.#phase.set(id, 'quiet'); this.#emit(id, 'seen') }
     if (/[\r\n]/.test(data)) { this.#phase.set(id, 'submitted'); this.#bytes.set(id, { n: 0, since: this.#now() }); this.#tail.delete(id); this.#cancel(id) }
@@ -48,7 +49,20 @@ export class OutputIdle {
       if (b.n < TERMINAL_ACTIVITY.startBytes) return
       this.#phase.set(id, 'working')
       this.#emit(id, 'working')
-    } else if (p !== 'working') return
+    } else if (p !== 'working') {
+      // ticket 476: a startup screen (the CLI's "trust this folder?") arrives before any turn: if the tab goes quiet on an approval-looking screen it needs you.
+      if (text !== undefined && this.#looksLikeApproval(id)) {
+        this.#phase.set(id, 'quiet')
+        this.#cancel(id)
+        this.#timers.set(id, setTimeout(() => {
+          this.#timers.delete(id)
+          if (!this.#looksLikeApproval(id)) return
+          this.#phase.set(id, 'done')
+          this.#emit(id, 'needs')
+        }, this.#idleMs))
+      }
+      return
+    }
     this.#arm(id)
   }
 

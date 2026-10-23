@@ -75,3 +75,14 @@ Live mode switch (`_x.ai/yolo_mode_changed`, `session/set_mode plan`); `session/
 | Env | The same privacy switches and (unless "Use my Claude Code setup") the lean switches as the chat process, on the command line via `env` | - |
 | Status | No hooks: working / done are derived from the terminal's output (OutputIdle) | - |
 | Read-back | **Not done.** The terminal's turns are not read back into the chat (the session store is Grok's own); one "Updated from terminal" marker says so. Grok still remembers them | gap |
+
+## New chat in terminal (ticket 476)
+
+| Topic | Fact | Tag |
+|---|---|---|
+| Fresh TUI | `grok --session-id <uuid> [--permission-mode <m>]` in the project folder; IDX picks the uuid. Flags exist (`-s/--session-id`, `--permission-mode`, `-r/--resume`). The session folder `~/.grok/sessions/<url-encoded cwd>/<exactly that uuid>` was created at start, before any message | L (real pty capture, 23 Oct 2026, 1.0.67) |
+| Reopen | `grok --resume <id>` once the folder exists; a start that never stored one starts the same id again with `--session-id`. Return to chat clears an id Grok never stored | tested with the fake |
+| Mode | the IDX-468 `--permission-mode` map; never `--always-approve`; Bypass is `--permission-mode bypassPermissions` | S |
+| Trust screen | In a folder it does not trust yet the TUI opens with "Do you trust the contents of this directory? ... Yes, proceed y / No, quit n". IDX never answers it: the chat reads Needs you (quiet screen matching `TERMINAL_ACTIVITY.approvalPatterns`) until the user types | L |
+| Idle screen markers seen | footer `Shift+Tab:mode │ Ctrl+x:shortcuts`, input box `❯`, model chip `Grok 4.7 (high) · plan`, `MCP (0/5)` (the lean env did not zero the plugin MCP count), `Ctrl+c:press again to quit`, spinner `Starting session… 0.0s`. Not used yet: the post-reply idle screen is unverified | L / U |
+| Status | No hooks: output idle (OutputIdle) with an approval-looking screen = Needs you; the real post-turn and approval screens are UNVERIFIED | U |
