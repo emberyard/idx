@@ -1,4 +1,3 @@
-import { CircleCheck } from 'lucide-react';
 import { useClient, useIdx } from '../store/context';
 import { useAsync } from '../lib/useAsync';
 import { ClaudeSetupNotice } from './ClaudeSetupNotice';
@@ -23,10 +22,6 @@ export function ClaudePreflight() {
         detail={`Claude Code ${c.version ?? ''} found at ${c.path ?? ''}.`} />
     );
   }
-  return (
-    <p data-testid="claude-preflight" className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-      <CircleCheck aria-hidden className="size-icon-sm text-success-foreground" />
-      <span>Claude Code {c.version}{c.signedIn ? ' · signed in' : ''}</span>
-    </p>
-  );
+  // ticket 475: installed and signed in is not news: nothing is shown when every CLI is fine.
+  return null;
 }

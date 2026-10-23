@@ -2567,6 +2567,16 @@ export const CURSOR_CLI = {
   /** Appended to a failure IDX cannot explain. IDX never updates the CLI itself. */
   updateHint: (version: string | undefined): string => `Cursor CLI ${version ?? '(version unknown)'}. If this keeps failing, update it yourself in a terminal: \`cursor-agent update\`.`,
   notFoundMessage: 'Cursor CLI not found. Install it (cursor.com/docs/cli/installation) or set its path in Settings.',
+  /** IDX-475: shown as text with Copy, never run (cursor.com/docs/cli/installation, read 23 Oct 2026). */
+  installCommand: 'curl https://cursor.com/install -fsS | bash',
+  /** IDX-475: shown, never run. */
+  updateCommand: 'cursor-agent update',
+  /** IDX-475: the oldest build IDX's Cursor adapter was captured against (2026.01.23). Older = "old build" notice. Cursor publishes no minimum (unverified). */
+  minBuild: '2026.01.23',
+  /** IDX-475: the start of signInHint(), so a stopped chat's reason can be recognised without the binary name. */
+  signedOutLead: "Cursor isn't signed in.",
+  /** IDX-475: the part of updateHint() that marks an unexplained failure. */
+  updateMarker: 'update it yourself in a terminal',
   /** Text the CLI sends as a normal reply when the account blocks the turn (agent-session.ts of 2026.01.23). */
   blockedReplies: ['Please sign in to continue', 'Upgrade your plan to continue', 'Add a payment method to continue', 'Check your settings to continue'] as readonly string[],
   pathMaxLength: 4096,
@@ -2625,6 +2635,47 @@ export function permissionModeDescription(id: PermissionModeId, agent: ModeAgent
 }
 
 /** Home pre-flight labels for each detected sign-in state. */
+
+/** IDX-475: is this Cursor build id ("2026.01.23-916f423") older than CURSOR_CLI.minBuild? Unparseable = not judged old. */
+export function cursorBuildIsOld(version: string | undefined): boolean {
+  const m = /^(\d{4})\.(\d{2})\.(\d{2})/.exec(version ?? '');
+  return m !== null && `${m[1]}.${m[2]}.${m[3]}` < CURSOR_CLI.minBuild;
+}
+/** IDX-475: the version out of a stopped chat's updateHint text ("Cursor CLI 2026.01.23-916f423. If this..."). */
+export function cursorVersionFromHint(text: string): string | undefined {
+  return /Cursor CLI (\d{4}\.\d{2}\.\d{2}-[0-9a-f]+)/.exec(text)?.[1];
+}
+
+/**
+ * IDX-475: one readiness model for all five CLIs (New chat page, composer notices, Settings > Accounts).
+ * States: ok, missing (not installed), signed-out, old-build (Cursor only). One calm line each, same pattern, hidden when ok.
+ */
+export const CLI_IDS = ['claude', 'gemini', 'antigravity', 'grok', 'cursor'] as const;
+export type CliId = (typeof CLI_IDS)[number];
+export type CliReadinessState = 'ok' | 'missing' | 'signed-out' | 'old-build';
+export const CLI_READINESS = {
+  names: { claude: 'Claude Code', gemini: 'Gemini CLI', antigravity: 'Antigravity CLI', grok: 'Grok', cursor: 'Cursor CLI' } as Readonly<Record<CliId, string>>,
+  /** Same wording pattern for every CLI. */
+  line: {
+    missing: (name: string): string => `${name} is not installed.`,
+    signedOut: (name: string): string => `${name} is not signed in.`,
+    oldBuild: (name: string, version: string): string => `${name} ${version} is an old build.`,
+  },
+  /** What to do, one place. Nothing here is ever run by IDX. */
+  signInSteps: { grok: 'Run `grok` once in a terminal and sign in there.', cursor: 'Run `cursor-agent login` in a terminal.' } as Readonly<Record<'grok' | 'cursor', string>>,
+  oldBuildStep: 'Update it yourself in a terminal:',
+  installStep: 'Run this in a terminal, then try again:',
+  neverAuto: `${PRODUCT_NAME} never installs, updates or signs in for you.`,
+  copyInstall: 'Copy install command',
+  copyUpdate: 'Copy update command',
+  checkAgain: 'Check again',
+  signedInRetry: 'I signed in, try again',
+  accountDetail: {
+    grokSignedOut: 'Run `grok` once in a terminal to sign in',
+    cursorOldBuild: (version: string): string => `Cursor ${version} is an old build. Update it yourself: \`${CURSOR_CLI.updateCommand}\``,
+  },
+} as const;
+
 export const GEMINI_AUTH_LABELS = {
   'api-key': 'API key',
   'google-login': 'Google sign-in',

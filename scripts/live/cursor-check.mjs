@@ -16,7 +16,7 @@
 //   - an account with only billed models starts but refuses to send
 //   - the window lists the Cursor account and a Cursor chat shows "Account: Cursor" in its composer
 // Exit 0 only when every check passes.
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
@@ -160,6 +160,34 @@ try {
     check('signed out: the chat says to run `cursor-agent login` in a terminal', /cursor-agent login/.test(`${g.lastError ?? ''}`), g.lastError);
   } else check('signed out: the chat says to run `cursor-agent login` in a terminal', /cursor-agent login/.test(so.error ?? ''), so);
   check('no login or authenticate was ever attempted', !events().some((e) => /auth|login/i.test(String(e.event))), {});
+
+  // ---- IDX-475: the New chat page and Settings > Accounts say the same thing: signed out, old build, missing
+  const M2 = await rendererFor(PORTS, winId, 20_000);
+  const homeNotice = async (kind) => {
+    await M2.eval(`window.__idxTest.setState((s) => ({ activeProjectId: null, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
+    return until(`Home cursor notice ${kind}`, () => M2.eval(`document.querySelector('[data-testid=cursor-setup-notice]')?.getAttribute('data-kind') === ${JSON.stringify(kind)}`), 15_000).then(() => true, () => false);
+  };
+  check('New chat page, signed out: one inline notice (run `cursor-agent login`)', await homeNotice('signed-out'));
+  check('Settings account row, signed out: not-signed-in', (await host.call('account.status', { id: 'cursor' })).state === 'not-signed-in');
+  const oldDir = join(BIN, 'old-build');
+  mkdirSync(oldDir, { recursive: true });
+  writeFileSync(join(oldDir, 'cursor-agent'), `#!/bin/sh\nFAKE_CURSOR_VERSION=2025.11.02-abcdef0 exec ${join(BIN, 'cursor-agent')} "$@"\n`);
+  chmodSync(join(oldDir, 'cursor-agent'), 0o755);
+  await host.call('settings.set', { cursorPath: join(oldDir, 'cursor-agent') });
+  check('New chat page, old build: shows the build and the update command as text, never runs it', await homeNotice('old-build') && await M2.eval(`document.querySelector('[data-testid=cursor-command]')?.textContent === 'cursor-agent update'`));
+  const oldSt = await host.call('account.status', { id: 'cursor' });
+  check('Settings account row, old build: names the build and the update command', /2025\.11\.02-abcdef0/.test(oldSt.detail ?? '') && /cursor-agent update/.test(oldSt.detail ?? ''), oldSt);
+  check('old build: no update was run (no event but --version/status)', !events().some((e) => /update/i.test(String(e.event))), {});
+  // Missing: the binary is gone from the env path and the setting is cleared (renamed back below for the next section).
+  await host.call('settings.set', { cursorPath: '' });
+  renameSync(join(BIN, 'cursor-agent'), join(BIN, 'cursor-agent.off'));
+  const gone = await host.call('cursor.check', {});
+  check('missing: cursor.check says not found', gone.found === false, gone);
+  check('New chat page, missing: inline notice with the install command as text', await homeNotice('missing') && await M2.eval(`document.querySelector('[data-testid=cursor-command]')?.textContent === ${JSON.stringify('curl https://cursor.com/install -fsS | bash')}`));
+  check('Settings account row, missing: cli-missing', (await host.call('account.status', { id: 'cursor' })).problem === 'cli-missing');
+  if (process.argv[2]) { mkdirSync(process.argv[2], { recursive: true }); await M2.shot(join(process.argv[2], 'cursor-home-missing.png')).catch(() => undefined); }
+  M2.close();
+  renameSync(join(BIN, 'cursor-agent.off'), join(BIN, 'cursor-agent'));
 
   // ---- only billed models
   const billed = join(BIN, 'billed-only');

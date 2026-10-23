@@ -18,8 +18,12 @@ export const isGeminiNotFound = (e: unknown): boolean =>
 export const isGrokNotFound = (e: unknown): boolean =>
   typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.GrokNotFound;
 
-export const cliNotFound = (e: unknown): 'claude' | 'gemini' | 'grok' | null =>
-  isClaudeNotFound(e) ? 'claude' : isGeminiNotFound(e) ? 'gemini' : isGrokNotFound(e) ? 'grok' : null;
+/** ticket 475: the host found no usable `cursor-agent`. `data` is a CursorCheck. Same inline notice as the other CLIs, never only a toast. */
+export const isCursorNotFound = (e: unknown): boolean =>
+  typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.CursorNotFound;
+
+export const cliNotFound = (e: unknown): 'claude' | 'gemini' | 'grok' | 'cursor' | null =>
+  isClaudeNotFound(e) ? 'claude' : isGeminiNotFound(e) ? 'gemini' : isGrokNotFound(e) ? 'grok' : isCursorNotFound(e) ? 'cursor' : null;
 
 /** The specific reason behind a ClaudeNotFound / GeminiNotFound (a skipped Settings path, a binary that is not Claude Code), if any. */
 export function claudeNotFoundDetail(e: unknown): string | undefined {
