@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { TerminalOpenParamsInput } from '@idx/protocol/schemas'
 import { START_OVER } from '@idx/protocol/config'
 import { startOverReason, type StartOverReason } from './startOverReason.js'
@@ -8,6 +8,8 @@ import { TerminalToolbar } from './TerminalToolbar.js'
 import { TerminalFind } from './TerminalFind.js'
 import { ScrollToBottom } from './ScrollToBottom.js'
 import { TERMINAL_FIND_EVENT } from './find-event.js'
+import { classifyStartFailure } from '@idx/protocol/config-start-failure'
+import { StartFailureView } from '../startfailure/StartFailureView.js'
 
 /**
  * ticket 69: a restored tab never re-runs its old command by itself. A chat handoff (or a `claude` tab whose conversation
@@ -36,12 +38,19 @@ export interface TerminalViewProps {
    * refuses the chat ("already in use", "No conversation found"), one calm line offers it; the terminal then starts again.
    */
   recovery?: { startOver(): Promise<void> } | undefined
+  /** ticket 531: the terminal attached (the CLI started). A chat marks its account as working here. */
+  onReady?: (() => void) | undefined
+  /**
+   * ticket 531: the screen for a start that failed. A chat passes the connected `StartFailure` (Switch, Choose another CLI, Back...);
+   * any other terminal gets the plain one: reason, Retry, Copy details.
+   */
+  renderFailure?: ((f: { message: string; retry: () => void; retrying: boolean }) => ReactNode) | undefined
 }
 
 type ViewState = { kind: 'loading' } | { kind: 'ready' } | { kind: 'error'; message: string }
 
 /** Never calls fit() itself: every geometry change goes through registry.fitAndSync (PTY-resize invariant). */
-export function TerminalView({ terminalId, open, visible, autoResume = false, toolbar = true, recovery }: TerminalViewProps) {
+export function TerminalView({ terminalId, open, visible, autoResume = false, toolbar = true, recovery, onReady, renderFailure }: TerminalViewProps) {
   const registry = useTerminalRegistry()
   const ref = useRef<HTMLDivElement>(null)
   const openRef = useRef(open)
@@ -55,6 +64,8 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
   const [refused, setRefused] = useState<StartOverReason | null>(null)
   const [startingOver, setStartingOver] = useState(false)
   const hasRecovery = recovery !== undefined
+  const onReadyRef = useRef(onReady)
+  onReadyRef.current = onReady
   const recoveryRef = useRef(recovery)
   recoveryRef.current = recovery
   const [find, setFind] = useState<{ open: boolean; seq: number }>({ open: false, seq: 0 })
@@ -82,9 +93,10 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
         if (autoResumeRef.current && rerunLabel(r.restored) === 'Resume') {
           setRestored(undefined)
           setRerunning(true)
-          registry.rerun(terminalId).then(() => setRerunning(false), () => { setRerunning(false); setRestored(r.restored) })
+          registry.rerun(terminalId).then(() => setRerunning(false), (e: unknown) => { setRerunning(false); setRestored(r.restored); setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }) })
         } else setRestored(r.restored)
         setState({ kind: 'ready' })
+        onReadyRef.current?.()
       },
       (err: unknown) => { if (!cancelled) setState({ kind: 'error', message: err instanceof Error ? err.message : String(err) }) },
     )
@@ -143,7 +155,7 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
             className="h-[var(--control-height)] rounded-[var(--control-radius)] px-[var(--control-padding-x)] text-[color:var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-[var(--disabled-opacity)]"
             onClick={() => {
               setRerunning(true)
-              registry.rerun(terminalId).then(() => setRestored(undefined), () => setRerunning(false))
+              registry.rerun(terminalId).then(() => setRestored(undefined), (e: unknown) => { setRerunning(false); setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }) })
             }}
           >
             {rerunLabel(restored)}
@@ -164,15 +176,10 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
         </div>
       )}
       {state.kind === 'error' && (
-        <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-[var(--space-2)] text-[length:var(--text-sm)] text-[color:var(--foreground)]">
-          <p>Terminal failed to start: {state.message}</p>
-          <button
-            type="button"
-            className="h-[var(--control-height)] rounded-[var(--control-radius)] border border-[color:var(--border)] px-[var(--control-padding-x)] text-[length:var(--text-sm)]"
-            onClick={() => setAttempt((a) => a + 1)}
-          >
-            Retry
-          </button>
+        <div className="absolute inset-0 grid place-items-center overflow-auto bg-[var(--background)]">
+          {renderFailure
+            ? renderFailure({ message: state.message, retry: () => setAttempt((a) => a + 1), retrying: false })
+            : <StartFailureView kind={classifyStartFailure(state.message)} message={state.message} retry={{ label: 'Retry', onClick: () => setAttempt((a) => a + 1) }} />}
         </div>
       )}
     </div>

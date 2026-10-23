@@ -5,7 +5,9 @@ import { preload } from '../host/preload';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isAntigravity } from '../store/profiles';
 import { TerminalView } from '../terminal';
-import { Button, toast } from '../ui';
+import { Button } from '../ui';
+import { StartFailure } from '../startfailure/StartFailure';
+import { markWorking } from '../startfailure/failedStarts';
 import { CliPicker } from '../composer/Pickers';
 import { decodeBox } from '../composer/shellMode';
 import { draftMemory } from '../store/restoreMemory';
@@ -51,17 +53,26 @@ export function AntigravityChat({ projectId, sessionId }: { projectId: string; s
   const lastError = useIdx((s) => s.sessions[sessionId]?.lastError);
   const [busy, setBusy] = useState(false);
   const exited = live && (status === 'done' || status === 'error');
+  const [resumeError, setResumeError] = useState<string | null>(null);
   const resume = () => {
     setBusy(true);
-    client.call('session.resume', { sessionId }).catch((e: unknown) => toast({ title: "Antigravity didn't start", description: e instanceof Error ? e.message : String(e), tone: 'error' })).finally(() => setBusy(false));
+    setResumeError(null);
+    client.call('session.resume', { sessionId }).catch((e: unknown) => setResumeError(e instanceof Error ? e.message : String(e))).finally(() => setBusy(false));
   };
+  const profileId = useIdx((s) => s.sessions[sessionId]?.profileId);
+  // ticket 531: a failed start or resume is the shared failure screen (Retry, Choose another CLI, Back, Copy details), never only a toast.
+  const failure = (message: string, retry: () => void, retrying: boolean) => <StartFailure sessionId={sessionId} message={message} surface="terminal" canSwitch={false} onRetry={retry} retrying={retrying} />;
   const showTerminal = live;
   return (
     <div data-testid="antigravity-chat" data-live={live || undefined} className="relative flex min-h-0 flex-1 flex-col bg-well">
       {showTerminal ? (
         <div className="relative flex min-h-0 flex-1 flex-col p-3">
-          <TerminalView key={sessionId} terminalId={`${GEMINI.terminalIdPrefix}${sessionId}`} open={{ projectId, cwd, ...RENDERER.terminalInitial }} visible />
+          <TerminalView key={sessionId} terminalId={`${GEMINI.terminalIdPrefix}${sessionId}`} open={{ projectId, cwd, ...RENDERER.terminalInitial }} visible
+            onReady={() => { if (profileId) markWorking({ sessionId, profileId, surface: 'terminal' }); }}
+            renderFailure={(f) => failure(f.message, f.retry, f.retrying)} />
         </div>
+      ) : resumeError !== null ? (
+        <div className="m-auto flex min-h-0 flex-1 items-center">{failure(resumeError, resume, busy)}</div>
       ) : (
         <div className="m-auto flex max-w-md flex-col items-center gap-2 px-gutter text-center">
           <Orbit aria-hidden className="size-6 text-muted-foreground" />
