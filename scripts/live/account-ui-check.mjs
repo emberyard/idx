@@ -98,7 +98,7 @@ try {
   await until('warning again', () => M.eval(`!!document.querySelector('[data-testid=switch-warning]')`), 5000);
   await dlgBtn('^Continue with it$');
   check('Continue moves the chat to Switch B (by hand)', await until('moved', async () => (await sessOf(chat.id)).profileId === accB.id, 15000).catch(() => false));
-  check('and the button now names Switch B', await until('button renamed', () => M.eval(`/^Account: Switch B/.test(document.querySelector('button[data-picker=profile]')?.getAttribute('aria-label') ?? '')`), 8000).catch(() => false));
+  check('and the button now names Switch B', await until('button renamed', () => M.eval(`/^CLI: Claude · Switch B/.test(document.querySelector('button[data-picker=profile]')?.getAttribute('aria-label') ?? '')`), 8000).catch(() => false));
 
   // ---------- 2. the terminal line carries --mcp-config for a Share-my-setup account ----------
   const termId = 'acctui-term-b';

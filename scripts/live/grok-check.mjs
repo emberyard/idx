@@ -247,7 +247,8 @@ try {
   // The scrubbed grok 1.0.67 capture (packages/adapter-grok/src/fixtures): the fake answers with the recorded lines, noise included.
   writeFileSync(REPLAY, join(ROOT, 'packages/adapter-grok/src/fixtures/grok-1.0.67-acp.jsonl'));
   await M.eval(`document.querySelector('[data-new-chat-in="${project.id}"]').click()`);
-  await until('draft 3', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]')`));
+  // ticket 472: the previous (signed-out) chat's composer is still on screen until the new draft replaces it; its setup notice going away is the sign.
+  await until('draft 3', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !document.querySelector('[data-testid=grok-setup-notice]')`));
   await pick(M, 'profile', '^Grok');
   await sendText(M, 'say hi in five words');
   const s3 = await until('third grok session', async () => (await host.call('session.list', {})).filter((x) => x.kind === 'grok').find((x) => x.id !== s.id && x.id !== s2.id), 20000);

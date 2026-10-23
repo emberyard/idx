@@ -6,7 +6,7 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { isAntigravity } from '../store/profiles';
 import { TerminalView } from '../terminal';
 import { Button, toast } from '../ui';
-import { ProfilePicker } from '../composer/Pickers';
+import { CliPicker } from '../composer/Pickers';
 
 /** ticket 275: the chat is an Antigravity chat (its account is an Antigravity one). */
 export function useIsAntigravityChat(sessionId: string | null): boolean {
@@ -84,7 +84,7 @@ export function AntigravityStart() {
       <p className="flex items-center gap-2 text-sm font-medium text-foreground" title={ANTIGRAVITY.copy.boundary}><Orbit aria-hidden className="size-icon" />{ANTIGRAVITY.copy.agentLabel}</p>
       <p className="text-xs text-muted-foreground">{ANTIGRAVITY.copy.explain}</p>
       <div className="flex items-center gap-2">
-        <ProfilePicker />
+        <CliPicker terminalStart />
         <Button size="sm" disabled={busy} onClick={start}>Open Antigravity</Button>
       </div>
       <p className="max-w-md text-2xs text-muted-foreground">{ANTIGRAVITY.copy.noRotation} <FaqLink /></p>

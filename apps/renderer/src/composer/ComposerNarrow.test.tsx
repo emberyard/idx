@@ -54,9 +54,9 @@ describe('Composer toolbar structure', () => {
     }
     cleanup();
     renderWithIdx(<Composer />, { state: { ...state, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
-    const label = screen.getByRole('button', { name: /^Account:/ }).querySelector('[data-picker-label]');
+    const label = screen.getByRole('button', { name: /^CLI:/ }).querySelector('[data-picker-label]');
     expect(label).toHaveClass('truncate');
-    expect(label).toHaveTextContent('A very long personal profile label');
+    expect(label).toHaveTextContent('Claude');
   });
   it('a running turn shows the hint (jsdom has no layout, so it counts as roomy) plus an invisible, text-free measuring probe', () => {
     renderWithIdx(<Composer />, { state });

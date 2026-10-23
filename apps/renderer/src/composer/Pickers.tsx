@@ -1,7 +1,8 @@
-import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, ANTIGRAVITY, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, geminiPermissionModes, grokPermissionModes, permissionModeInfo, permissionModeDescription } from '#config';
+import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, geminiPermissionModes, grokPermissionModes, permissionModeInfo, permissionModeDescription } from '#config';
 import { ChevronDown, Cpu, Plus, ShieldCheck, ShieldOff, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
+import type { AgentChoice } from '#config';
 import { AccountIcon, MeteredConfirm } from '../accounts/parts';
 import { autoLabel, planOf, useAccountMeta } from '../accounts/meta';
 import { glanceEntries } from '../accounts/info';
@@ -16,6 +17,8 @@ import { usePrefs } from '../theme/prefs';
 import { useChatSessionId } from '../store/chatScope';
 import { Button, DropdownMenu, type MenuEntry } from '../ui';
 import { BypassConfirm } from './BypassConfirm';
+import { BilledModelConfirm } from './BilledModelConfirm';
+import { confirmBilledModel, needsBilledConfirm } from './billedModel';
 import { CustomModelDialog, nextCustomList } from './CustomModelDialog';
 import { useUsedModelEntries } from '../chat/usedModels';
 import { buildModelMenu, chipModel, isAutoChoice, modelChipLabel, useChatAgent, useChatModels } from './models';
@@ -44,7 +47,14 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const current = useIdx((s) => chipModel(s, chatId));
   const { models, provider, status, account, custom } = useChatModels();
   const menu = useMemo(() => buildModelMenu(models, provider, custom), [models, provider, custom]);
-  const pick = (value: string) => { void actions.setModel(value); };
+  const projectId = useIdx((s) => s.activeProjectId);
+  // ticket 472: a Cursor model that bills per token asks once per project; Auto and included models never ask.
+  const [askBilled, setAskBilled] = useState<string | null>(null);
+  const apply = (value: string) => { void actions.setModel(value); };
+  const pick = (value: string) => {
+    if (needsBilledConfirm(menu, value, projectId)) { setAskBilled(value); return; }
+    apply(value);
+  };
   const label = modelChipLabel(current, menu, models);
   const [customOpen, setCustomOpen] = useState(false);
   const store = useIdxStore();
@@ -55,7 +65,9 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   useEffect(() => {
     if (hasSession || status !== 'ready' || models.length === 0 || isAutoChoice(current, menu)) return;
     if (!menu.rows.some((r) => r.value === current)) store.setState((s) => ({ draft: { ...s.draft, model: null } }));
-  }, [hasSession, status, models, current, menu, store]);
+    // ticket 472: a billed model that came back from memory (another project's pick, the last one used) is not used silently: Auto until this project says yes.
+    else if (needsBilledConfirm(menu, current, projectId)) store.setState((s) => ({ draft: { ...s.draft, model: null } }));
+  }, [hasSession, status, models, current, menu, store, projectId]);
   // ticket 97: typing an id the CLI does not list is offered on Gemini accounts only.
   const customAccount = provider === 'gemini' && account?.provider === 'gemini' ? account : undefined;
 
@@ -101,6 +113,8 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
           </Button>
         );
       }} />
+    <BilledModelConfirm model={askBilled === null ? null : menu.rows.find((r) => r.value === askBilled)?.label ?? askBilled} onCancel={() => setAskBilled(null)}
+      onConfirm={() => { const v = askBilled; setAskBilled(null); if (v !== null) { confirmBilledModel(projectId, v); apply(v); } }} />
     {customAccount ? (
       <CustomModelDialog open={customOpen} account={customAccount} saved={custom} listed={models.map((m) => m.value)}
         onClose={() => setCustomOpen(false)}
@@ -198,11 +212,15 @@ export function ModePicker() {
 }
 
 /**
- * ticket 68 account picker (per chat; a new chat defaults per project and never to a metered account). Claude accounts,
- * then Gemini; metered ones are marked and ask once per project before they are used. Fixed once the chat exists
- * ("Continue with another account…" moves a chat on purpose).
+ * ticket 472 CLI chip, first in the toolbar (CLI, Model, Effort, Mode). It is named by the CLI ("Claude", "Grok", "Cursor"...);
+ * the account shows after the name only when that CLI has more than one ("Claude · Work"). Its menu lists each CLI with its accounts
+ * (ticket 68: metered ones are marked and ask once per project before they are used). Picking before the first send is
+ * `setDraftProfile` (what carries over is that action's job). Once the chat exists the CLI is fixed: the chip is informational with
+ * the reason on hover, and its menu only moves the chat to another account of the same CLI (ticket 288, always by hand).
+ * `terminalStart` is the ⌥⌘T Start card: a CLI that cannot start as a terminal chat yet (TERMINAL_START_CLIS) is listed with
+ * "Chat view only" and cannot be picked, so the card never turns into a chat silently.
  */
-export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
+export function CliPicker({ compact = false, terminalStart = false }: { compact?: boolean; terminalStart?: boolean } = {}) {
   const actions = useActions();
   const profiles = useIdx((s) => s.profiles);
   const projectId = useIdx((s) => s.activeProjectId);
@@ -212,10 +230,13 @@ export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
   const profileId = useIdx((s) => (chatId ? s.sessions[chatId]?.profileId : null) ?? s.draft.profileId);
   const [confirming, setConfirming] = useState<Profile | null>(null);
   const current = profiles.find((p) => p.id === profileId);
-  // ticket 78: name plus the plan the CLI reports ("Personal · Max"); the menu rows show the auto label.
+  const cli: AgentChoice = current ? kindInfo(current).agent : 'claude';
+  const cliName = AGENT_CHOICE_LABEL[cli];
+  const sameCli = profiles.filter((p) => kindInfo(p).agent === cli);
   const metaDetails = useAccountMeta((s) => s.details);
   const plan = current ? planOf(metaDetails[current.id]) : undefined;
-  const label = current ? `${current.label}${plan ? ` · ${plan}` : ''}` : 'No account';
+  // The account name rides along only when this CLI has a second account to tell it from.
+  const label = current ? CLI_CHIP.label(cliName, sameCli.length > 1 ? current.label : undefined) : 'No CLI';
   const choose = (p: Profile) => {
     if (isMetered(p) && !consentedIn(p, projectId) && consentFor !== p.id) { setConfirming(p); return; }
     actions.setDraftProfile(p.id);
@@ -224,28 +245,38 @@ export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
   const defaultHere = usePrefs((s) => (projectId ? s.defaultAccountByProject[projectId] : undefined));
   const flow = useSwitchFlow(chatId);
   const canSwitch = locked && switchTargets(profiles, current).length > 0;
+  const detail = (p: Profile): string => `${metaDetails[p.id] ? autoLabel(p, metaDetails[p.id]) : kindInfo(p).label}${isMetered(p) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}`;
   if (locked) {
     // ticket 288: a started chat can move to another account of the same CLI, after a warning. Always by hand.
     entries.push({ kind: 'label', id: 'switch-head', label: CAPABILITY_COPY.switch.heading });
     for (const p of switchTargets(profiles, current)) {
-      entries.push({ kind: 'item', id: p.id, label: p.label, description: `${metaDetails[p.id] ? autoLabel(p, metaDetails[p.id]) : kindInfo(p).label}${isMetered(p) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}`, onSelect: () => flow.ask(p) });
+      entries.push({ kind: 'item', id: p.id, label: p.label, description: detail(p), onSelect: () => flow.ask(p) });
     }
   } else {
     for (const provider of ['claude', 'gemini', 'antigravity', 'grok', 'cursor'] as const) {
       const list = profiles.filter((p) => kindInfo(p).agent === provider);
       if (list.length === 0) continue;
       if (entries.length > 0) entries.push({ kind: 'separator', id: `sep-${provider}` });
-      entries.push({ kind: 'label', id: `head-${provider}`, label: AGENT_CHOICE_LABEL[provider] });
+      const name = AGENT_CHOICE_LABEL[provider];
+      const blocked = terminalStart && !TERMINAL_START_CLIS[provider];
+      // One account: the row is the CLI itself. Several: the CLI is a heading and each account a row under it.
+      if (list.length > 1) entries.push({ kind: 'label', id: `head-${provider}`, label: name });
       for (const p of list) {
+        const rest = [
+          p.label !== name && list.length === 1 ? p.label : null,
+          detail(p),
+          defaultHere === p.id ? 'Default here' : null,
+          provider === 'antigravity' ? ANTIGRAVITY.copy.explain : null,
+        ].filter(Boolean).join(' · ');
         entries.push({
-          kind: 'item', id: p.id, label: p.label, checked: p.id === profileId,
-          description: `${metaDetails[p.id] ? autoLabel(p, metaDetails[p.id]) : kindInfo(p).label}${isMetered(p) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}${defaultHere === p.id ? ' · Default here' : ''}${provider === 'antigravity' ? ` · ${ANTIGRAVITY.copy.explain}` : ''}`,
+          kind: 'item', id: p.id, label: list.length === 1 ? name : p.label, checked: p.id === profileId,
+          ...(blocked ? { disabled: true, tag: CLI_CHIP.chatViewOnlyTag, description: CLI_CHIP.chatViewOnly(name) } : { description: rest }),
           onSelect: () => choose(p),
         });
       }
     }
     // ticket 288: pin the chosen account as this project's default for new chats (never a pay-per-token one).
-    if (projectId && current) {
+    if (projectId && current && !terminalStart) {
       entries.push({ kind: 'separator', id: 'default-sep' });
       const isDefault = defaultHere === current.id;
       entries.push(isMetered(current)
@@ -255,21 +286,22 @@ export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
     }
   }
   const metered = current ? isMetered(current) : false;
-  const agyNote = current && kindInfo(current).agent === 'antigravity' ? ` ${ANTIGRAVITY.copy.explain} ${ANTIGRAVITY.copy.boundary}` : '';
+  const agyNote = cli === 'antigravity' ? ` ${ANTIGRAVITY.copy.explain} ${ANTIGRAVITY.copy.boundary}` : '';
   // ticket 282: the same facts as the strip in Settings: billing, headroom, shared usage.
   const metaUsage = useAccountMeta((s) => s.usage);
   const glance = current ? glanceEntries({ accounts: profiles, details: metaDetails, usage: metaUsage, defaultId: null, now: Date.now(), metered: isMetered }).find((e) => e.id === current.id) : undefined;
   const glanceBits = glance ? [glance.billing !== CAPABILITY_COPY.billing.varies ? glance.billing : undefined, glance.headroom !== ACCOUNTS.info.glance.notReported ? glance.headroom : undefined, glance.sharesWith ? ACCOUNTS.info.glance.sharesWith(glance.sharesWith) : undefined].filter(Boolean) : [];
-  const title = `Account: ${label}${glanceBits.length ? ` · ${glanceBits.join(' · ')}` : ''}${agyNote}${metered ? ` (${ACCOUNTS.copy.meteredBadge.toLowerCase()})` : ''}${locked ? (canSwitch ? ' (this chat stays on this account unless you move it: open the menu to pick another, and you will see what changes first)' : ' (fixed for this chat: it has no other account of the same kind to move to. Add one in Settings, or start a new chat)') : ''}`;
+  const accountBit = current ? `${current.label}${plan ? ` · ${plan}` : ''}${glanceBits.length ? ` · ${glanceBits.join(' · ')}` : ''}` : '';
+  const title = `${cliName}${accountBit ? ` (${accountBit})` : ''}${agyNote}${metered ? ` (${ACCOUNTS.copy.meteredBadge.toLowerCase()})` : ''}${locked ? `. ${CLI_CHIP.fixed(cliName)} ${canSwitch ? CLI_CHIP.fixedMovable : CLI_CHIP.fixedNoAccounts}` : ''}`;
   return (
     <>
-      <DropdownMenu label="Account" side="top" entries={entries}
+      <DropdownMenu label={CLI_CHIP.menuLabel} side="top" entries={entries}
         trigger={(p) => (
           <Button {...p} disabled={locked && !canSwitch} title={title}
-            aria-label={`Account: ${label}`} variant="ghost" data-picker="profile" data-metered={metered || undefined} data-locked={locked || undefined}
+            aria-label={`${CLI_CHIP.ariaPrefix}: ${label}`} variant="ghost" data-picker="profile" data-cli={cli} data-metered={metered || undefined} data-locked={locked || undefined}
             className={cn(chipFor('profile'), metered && 'text-warning-foreground [&_svg]:text-warning-foreground')}>
-            {/* ticket 94: fixed once the chat exists (no chevron, not clickable) but still named: an icon alone says nothing
-                (Gemini's is a generic sparkle). Only a compact slab drops the label, like the model chip. */}
+            {/* ticket 94: fixed once the chat exists (no chevron, not clickable unless the chat can move accounts) but still named.
+                Only a compact slab drops the label, like the model chip. */}
             {current ? <AccountIcon account={current} className={cn(metered && 'text-warning-foreground')} /> : <UserRound />}
             {compact ? null : <ChipLabel>{label}</ChipLabel>}{locked && !canSwitch ? null : <ChevronDown />}
           </Button>
@@ -284,3 +316,6 @@ export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
     </>
   );
 }
+
+/** Kept for the surfaces and tests that still import the old name (ticket 472 renamed the control). */
+export const ProfilePicker = CliPicker;

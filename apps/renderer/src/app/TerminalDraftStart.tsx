@@ -1,7 +1,8 @@
 import { TERMINAL_DRAFT } from '#config';
 import { TerminalSquare } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { ModelPicker, ModePicker, ProfilePicker } from '../composer/Pickers';
+import { CliPicker, ModelPicker, ModePicker } from '../composer/Pickers';
+import { EffortPicker } from '../composer/ChatOptionsPickers';
 import { useActions, useIdx } from '../store/context';
 import { Button } from '../ui';
 
@@ -32,8 +33,10 @@ export function TerminalDraftStart() {
       <p className="flex items-center gap-2 text-sm font-medium text-foreground"><TerminalSquare aria-hidden className="size-icon" />{TERMINAL_DRAFT.copy.title}</p>
       <p className="text-xs text-muted-foreground">{TERMINAL_DRAFT.copy.hint}</p>
       <div className="flex flex-wrap items-center justify-center gap-2">
-        <ProfilePicker />
+        {/* ticket 472: the same order as the composer: CLI, Model, Effort, Mode. A CLI without a terminal chat is listed as chat view only. */}
+        <CliPicker terminalStart />
         <ModelPicker />
+        <EffortPicker />
         <ModePicker />
         <Button ref={startRef} size="sm" data-testid="terminal-draft-start" disabled={busy} onClick={start}>{busy ? TERMINAL_DRAFT.copy.starting : TERMINAL_DRAFT.copy.start}</Button>
       </div>

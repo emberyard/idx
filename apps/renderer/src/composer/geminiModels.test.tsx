@@ -111,9 +111,9 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
       profiles: [makeProfile({ id: 'personal', label: 'Personal' }), gem],
       draft: { model: null, mode: 'ask' as const, profileId: 'personal' },
     } });
-    const chip = await screen.findByRole('button', { name: /^Account: Gemini \(your setup\)/ });
+    const chip = await screen.findByRole('button', { name: /^CLI: Gemini/ });
     expect(chip).toBeDisabled();
-    expect(chip.querySelector('[data-picker-label]')).toHaveTextContent('Gemini (your setup)');
+    expect(chip.querySelector('[data-picker-label]')).toHaveTextContent('Gemini');
   });
 
   it('Claude chats get no custom id item', async () => {
@@ -164,7 +164,7 @@ describe('ticket 98: a new chat shows the chosen agent’s real models and modes
     expect(screen.getByRole('menuitemcheckbox', { name: /^Fam A 5\.5/ })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     // Pick Gemini in the account menu.
-    await user.click(screen.getByRole('button', { name: /^Account: Personal/ }));
+    await user.click(screen.getByRole('button', { name: /^CLI: Claude/ }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /^Gemini/ }));
     // The Claude pick is not a Gemini model: back to Auto; Claude's "auto" mode has no Gemini twin: the draft takes the mode a Gemini chat starts in (nothing remembered: the Settings default).
     await vi.waitFor(() => expect(store.getState().draft).toMatchObject({ model: null, mode: 'accept-edits', profileId: 'gemini' }));
@@ -178,8 +178,8 @@ describe('ticket 98: a new chat shows the chosen agent’s real models and modes
     expect(modeLabels()).not.toContain(permissionModeInfo('auto').label);
     await user.keyboard('{Escape}');
     // And back to Claude: Claude's list and every mode.
-    await user.click(screen.getByRole('button', { name: /^Account: Gemini/ }));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: /^Personal/ }));
+    await user.click(screen.getByRole('button', { name: /^CLI: Gemini/ }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /^Claude/ }));
     await user.click(await screen.findByRole('button', { name: /^Model: / }));
     expect(await screen.findByRole('menuitemcheckbox', { name: /^Fam A 5\.5/ })).toBeInTheDocument();
     expect(screen.queryByRole('menuitemcheckbox', { name: /Gemini 3\.1/ })).toBeNull();

@@ -37,24 +37,24 @@ describe('ticket 166: chip matrix (draft vs started x Claude vs Gemini)', () => 
     for (const phase of ['draft', 'started'] as const) {
       describe(`${phase} ${agent} chat`, () => {
         const modelLabel = agent === 'claude' ? 'Fam B 4.6' : 'Gemini 3.8 Flash';
-        const accountLabel = agent === 'claude' ? 'Personal' : 'Gem';
+        const accountLabel = agent === 'claude' ? 'Claude' : 'Gemini';
         it('shows the real model, mode and account, never blank', async () => {
           render(agent, phase);
           expect(await screen.findByRole('button', { name: `Model: ${modelLabel}` })).toBeEnabled();
           expect(screen.getByRole('button', { name: `Mode: ${permissionModeInfo('plan').label}` })).toBeEnabled();
-          expect(screen.getByRole('button', { name: `Account: ${accountLabel}` })).toBeInTheDocument();
+          expect(screen.getByRole('button', { name: `CLI: ${accountLabel}` })).toBeInTheDocument();
         });
         it('the model and mode chips are editable; the account chip is editable only before the first send, and says why when not', async () => {
           render(agent, phase);
           await screen.findByRole('button', { name: `Model: ${modelLabel}` });
-          const account = screen.getByRole('button', { name: `Account: ${accountLabel}` });
+          const account = screen.getByRole('button', { name: `CLI: ${accountLabel}` });
           if (phase === 'draft') {
             expect(account).toBeEnabled();
             expect(account).not.toHaveAttribute('data-locked');
           } else {
             expect(account).toBeDisabled();
-            expect(account.getAttribute('title')).toContain('fixed for this chat');
-            expect(account.getAttribute('title')).toContain('start a new chat');
+            expect(account.getAttribute('title')).toContain('Fixed for this chat');
+            expect(account.getAttribute('title')).toContain('Start a new chat');
           }
         });
       });
@@ -64,7 +64,7 @@ describe('ticket 166: chip matrix (draft vs started x Claude vs Gemini)', () => 
   it('in a draft, switching agent swaps the model list at once and drops the other agent\'s model', async () => {
     const { user, store } = render('claude', 'draft');
     await screen.findByRole('button', { name: 'Model: Fam B 4.6' });
-    await user.click(screen.getByRole('button', { name: 'Account: Personal' }));
+    await user.click(screen.getByRole('button', { name: 'CLI: Claude' }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: /Gem/ }));
     expect(store.getState().draft.profileId).toBe('gem');
     expect(store.getState().draft.model).toBeNull(); // no Claude alias reaches Gemini

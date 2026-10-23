@@ -182,7 +182,7 @@ try {
   await sleep(800);
   const startedChip = await chip(M, 'model');
   check('draft switched to Gemini shows Gemini\'s model, started chat shows Auto (never "Fake Large" / a raw alias)', /Auto/.test(draftChip ?? '') && startedChip === 'Model: Auto', { draftChip, startedChip, model: s2b.model });
-  check('started chat: account chip is locked with a reason, model and mode chips are editable', !(await chipEnabled(M, 'profile')) && (await chipEnabled(M, 'model')) && (await chipEnabled(M, 'mode')) && /fixed for this chat/.test(await M.eval(`document.querySelector('[data-picker=profile]').title`)));
+  check('started chat: account chip is locked with a reason, model and mode chips are editable', !(await chipEnabled(M, 'profile')) && (await chipEnabled(M, 'model')) && (await chipEnabled(M, 'mode')) && /fixed for this chat/i.test(await M.eval(`document.querySelector('[data-picker=profile]').title`)));
 
   // ---------- 6. Claude with a picked model ----------
   check('New chat (Claude)', await newChatIn(M, alpha.id));

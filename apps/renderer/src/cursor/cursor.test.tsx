@@ -17,11 +17,11 @@ describe('IDX-459: Cursor is a provider in the account picker, next to Claude an
     const { user } = renderWithIdx(<ProfilePicker />, {
       state: { activeProjectId: PROJECT, projects: { [PROJECT]: makeProject({ id: PROJECT }) }, profiles: [personal, gemini, cursor], draft: { model: null, mode: 'ask', profileId: 'cursor' } },
     });
-    const trigger = screen.getByRole('button', { name: 'Account: Cursor' });
+    const trigger = screen.getByRole('button', { name: 'CLI: Cursor' });
     await user.click(trigger);
     const menu = screen.getByRole('menu');
-    for (const head of ['Claude', 'Gemini CLI']) expect(within(menu).getByText(head)).toBeInTheDocument();
-    expect(within(menu).getAllByText('Cursor')).toHaveLength(2); // the group heading and the account row
+    for (const head of ['Claude', 'Gemini']) expect(within(menu).getByText(head)).toBeInTheDocument();
+    expect(within(menu).getAllByText('Cursor')).toHaveLength(1); // ticket 472: one account = the CLI's own row
     const row = within(menu).getByRole('menuitemcheckbox', { name: /^Cursor/ });
     expect(row).toHaveAttribute('aria-checked', 'true');
     expect(row).not.toHaveTextContent(/per token/i);
