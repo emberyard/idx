@@ -134,7 +134,7 @@ export interface RpcMap {
   /** One history page, oldest first; the cursor is the oldest loaded message (`beforeTs` + `beforeId`). */
   'session.messages': { params: { sessionId: string; beforeTs?: number; beforeId?: string; limit?: number }; result: { messages: Message[]; pendingPermissions: Permission[] } };
   'session.create': {
-    params: { projectId: string; profileId: string; kind: 'claude' | 'gemini' | 'grok'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean };
+    params: { projectId: string; profileId: string; kind: 'claude' | 'gemini' | 'grok' | 'cursor'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean };
     result: Session;
   };
   'session.send': {

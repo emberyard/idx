@@ -46,6 +46,8 @@ import { join } from 'node:path';
 import { GeminiCliService } from './gemini/gemini-cli-service.js';
 import { GrokCliService } from './grok/grok-cli-service.js';
 import { GrokDriver } from '@idx/adapter-grok';
+import { CursorCliService } from './cursor/cursor-cli-service.js';
+import { CursorAcpDriver } from '@idx/adapter-cursor';
 import type { ShellEnvService } from './env/shell-env.js';
 import type { ClaudeDefaults } from '@idx/protocol/schemas';
 import { SessionStore } from './sessions/session-store.js';
@@ -78,6 +80,8 @@ export interface StartHostOptions {
   geminiCli?: GeminiCliService | undefined;
   /** IDX-458: injectable Grok CLI finder (tests). */
   grokCli?: GrokCliService | undefined;
+  /** IDX-459: injectable Cursor CLI finder (tests). */
+  cursorCli?: CursorCliService | undefined;
   /** The login-shell env main.ts merged into process.env (Settings ▸ Refresh re-runs it). Absent = not managed. */
   shellEnv?: ShellEnvService | undefined;
   eagerResume?: number | undefined;
@@ -219,10 +223,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
   const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
   const grokCli = options.grokCli ?? new GrokCliService({ setting: () => settings.get().grokPath, log });
+  const cursorCli = options.cursorCli ?? new CursorCliService({ setting: () => settings.get().cursorPath, log });
   const accountProbe = options.accountProbe?.({ claudeCli, paths });
   const answerStore = new SessionStore(db);
   const accounts = new AccountService({
     profiles, now, log, claudePath: () => claudeCli.ensure(), geminiPath: () => geminiCli.path(),
+    cursorCheck: (profileEnv) => cursorCli.check({ profileEnv }),
     agyPath: async () => { if (!(await geminiCli.agyFound())) throw new Error(ANTIGRAVITY.copy.notFound); return geminiCli.agyPath(); },
     ...(options.accountRun ? { run: options.accountRun } : {}),
     meta: new AccountMetaStore(paths.root, log),
@@ -251,7 +257,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   let sessionsRef: SessionService | null = null;
   const sessions = new SessionService({
-    ...deps, drivers, approvals, projects, profiles, attention, settings, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    ...deps, drivers, approvals, projects, profiles, attention, settings, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -271,7 +277,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, secrets, claudeCli, geminiCli, grokCli, metrics, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
@@ -300,6 +306,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   if (options.claudePreflight && drivers.grok === undefined) drivers.grok = (sessionId) => new GrokDriver(sessionId, { grokPath: () => grokCli.path(), baseEnv: { ...process.env }, clientVersion: HOST_VERSION, extraEnv: () => (settings.get().grokUseClaudeSetup === true ? {} : { ...GROK_CLI.leanEnv }) });
   for (const [kind, factory] of Object.entries(subsystemE.drivers) as Array<[keyof DriverRegistry, DriverRegistry[keyof DriverRegistry]]>) {
     if (factory && drivers[kind] === undefined) drivers[kind] = factory; // an explicitly passed driver wins
+  }
+  // IDX-459: Cursor chats over `cursor-agent acp`. Real CLIs only: the fake-driver/test host registers none unless a test passes one.
+  if (options.claudePreflight && drivers.cursor === undefined) {
+    drivers.cursor = (sessionId) => new CursorAcpDriver(sessionId, { cursorPath: () => cursorCli.path(), cursorVersion: () => cursorCli.version(), baseEnv: process.env, clientVersion: HOST_VERSION });
   }
 
   const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, errors };

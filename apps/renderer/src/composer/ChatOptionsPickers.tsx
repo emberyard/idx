@@ -20,13 +20,13 @@ const NO_OPTIONS: ChatOptions = {};
 /** The model the chat is on (an alias like `default` resolves to the CLI's default row), and the chat's current options. */
 export function useChatOptionsState(): { sessionId: string | null; claude: boolean; model: ModelInfo | undefined; options: ChatOptions } {
   const sessionId = useChatSessionId();
-  const { gemini } = useChatAgent();
+  const { agent } = useChatAgent();
   const { models } = useChatModels();
   const current = useIdx((s) => chipModel(s, sessionId));
   const agy = useIdx((s) => isAntigravity(s.profiles.find((p) => p.id === ((sessionId ? s.sessions[sessionId]?.profileId : null) ?? s.draft.profileId))));
   const options = useIdx((s) => (sessionId ? s.sessions[sessionId]?.chatOptions : s.draft.chatOptions) ?? NO_OPTIONS);
   const model = models.find((m) => m.value === current) ?? (current === MODELS.defaultAlias || current === MODELS.autoAlias ? models.find(isDefaultModel) : undefined);
-  return { sessionId, claude: !gemini && !agy, model, options };
+  return { sessionId, claude: agent === 'claude' && !agy, model, options };
 }
 
 export const effortLabel = (id: EffortId | undefined): string => (id === undefined ? CHAT_OPTIONS.effortDefault : CHAT_OPTIONS.effortLevels.find((l) => l.id === id)?.label ?? id);

@@ -57,7 +57,7 @@ const plainOf = (c: StoredConfig): { endpointMode?: string; baseUrl?: string } =
   ...(typeof c.baseUrl === 'string' ? { baseUrl: c.baseUrl } : {}),
 });
 const kindOf = (r: ProfileRow): AccountKindId =>
-  (ACCOUNT_KINDS as readonly string[]).includes(r.kind) ? (r.kind as AccountKindId) : r.provider === 'gemini' ? 'gemini-default' : 'claude-default';
+  (ACCOUNT_KINDS as readonly string[]).includes(r.kind) ? (r.kind as AccountKindId) : r.provider === 'gemini' ? 'gemini-default' : r.provider === 'cursor' ? 'cursor-default' : r.provider === 'grok' ? 'grok-default' : 'claude-default';
 
 export interface ProfileServiceOptions {
   /** IDX-274: the user's home and environment, to know the folders the built-in accounts use (tests pass their own). */
@@ -76,6 +76,7 @@ export class ProfileService {
   constructor(private readonly deps: HostDeps, private readonly secrets: SecretStore, private readonly opts: ProfileServiceOptions = {}) {
     this.ensureAntigravityDefault();
     this.ensureGrokDefault();
+    this.ensureCursorDefault();
     this.recordFolders();
   }
 
@@ -95,6 +96,12 @@ export class ProfileService {
   private ensureGrokDefault(): void {
     this.deps.db.prepare('INSERT OR IGNORE INTO profiles (id, label, provider, env, kind, config) VALUES (?, ?, ?, ?, ?, ?)')
       .run(ACCOUNTS.defaultIds.grok, 'Grok', 'grok', '{}', 'grok-default', '{}');
+  }
+
+  /** IDX-459: the built-in "Cursor (your setup)" account. Made here (idempotent) like Antigravity's; it changes no env and holds no secret. */
+  private ensureCursorDefault(): void {
+    this.deps.db.prepare('INSERT OR IGNORE INTO profiles (id, label, provider, env, kind, config) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(ACCOUNTS.defaultIds.cursor, 'Cursor', 'cursor', '{}', 'cursor-default', '{}');
   }
 
   /** Every account with every secret masked. Raw values never leave the host. */
@@ -528,6 +535,8 @@ export class ProfileService {
    */
   async validateFolder(provider: Provider, typed: string, selfId?: string): Promise<FolderValidation> {
     const V = ACCOUNTS.validate.copy;
+    // IDX-459: a Cursor account has no folder IDX manages; its sign-in is the CLI's own.
+    if (provider === 'cursor') return { path: typed, ok: false, checks: [{ id: 'exists', state: 'block', text: 'Cursor accounts do not use a folder.' }] };
     const home = this.opts.home ?? homedir();
     const env = this.opts.env ?? process.env;
     const path = samePlace(typed.trim(), home);

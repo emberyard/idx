@@ -4,7 +4,7 @@ import { usePrefs } from '../theme/prefs';
 
 /** ticket 68: an account's kind info; a profile from an older host (no kind) is its provider's "your setup". */
 export function kindInfo(p: Pick<Profile, 'kind' | 'provider'>): AccountKindInfo {
-  return ACCOUNT_KIND_INFO[p.kind ?? (p.provider === 'gemini' ? 'gemini-default' : 'claude-default')];
+  return ACCOUNT_KIND_INFO[p.kind ?? (p.provider === 'gemini' ? 'gemini-default' : p.provider === 'cursor' ? 'cursor-default' : 'claude-default')];
 }
 /** ticket 275: an Antigravity account (a terminal-only agent: nothing is typed or read for the user). */
 export const isAntigravity = (p: Pick<Profile, 'kind' | 'provider'> | undefined): boolean => p !== undefined && kindInfo(p).agent === 'antigravity';

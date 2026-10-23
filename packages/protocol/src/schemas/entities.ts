@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CHAT_PROCESSES, APPROVALS } from '../config.js';
+import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_PROCESSES, APPROVALS } from '../config.js';
 
 export const Id = z.string().min(1);
 /**
@@ -39,7 +39,7 @@ export const Project = z.object({
 });
 export type Project = z.infer<typeof Project>;
 
-export const Provider = z.enum(['claude', 'gemini', 'grok']);
+export const Provider = z.enum(['claude', 'gemini', 'grok', 'cursor']);
 export type Provider = z.infer<typeof Provider>;
 /** IDX-68: what kind of sign-in an account is (see ACCOUNT_KIND_INFO). */
 export const AccountKind = z.enum(ACCOUNT_KINDS);
@@ -126,7 +126,7 @@ export type Profile = z.infer<typeof Profile>;
 /** Ticket 282: what the host can add to the info panel; everything else comes from the account row and the CLI's own check. */
 export const AccountInfo = z.object({
   id: Id,
-  agent: z.enum(['claude', 'gemini', 'antigravity', 'grok']),
+  agent: z.enum(['claude', 'gemini', 'antigravity', 'grok', 'cursor']),
   version: z.string().optional(),
   usedBy: z.object({ projects: z.number().int().nonnegative(), chats: z.number().int().nonnegative(), lastUsedAt: Timestamp.optional() }),
   models: z.object({ count: z.number().int().nonnegative(), listedAt: Timestamp }).optional(),
@@ -296,7 +296,7 @@ export const AccountUsage = z.object({
 export type AccountUsage = z.infer<typeof AccountUsage>;
 export const AccountLabel = z.string().trim().min(1).max(ACCOUNTS.labelMax);
 
-export const SessionKind = z.enum(['claude', 'gemini', 'grok', 'shell']);
+export const SessionKind = z.enum(['claude', 'gemini', 'grok', 'cursor', 'shell']);
 export type SessionKind = z.infer<typeof SessionKind>;
 export const SessionStatus = z.enum(['idle', 'working', 'needs_you', 'done', 'error']);
 export type SessionStatus = z.infer<typeof SessionStatus>;
@@ -865,6 +865,8 @@ export const HostSettings = z.object({
   grokPath: z.string().max(GROK_CLI.pathMaxLength).optional(),
   /** ticket 458: Grok chats also load the user's Claude Code MCP servers, skills and hooks. Absent / false = lean (the default). */
   grokUseClaudeSetup: z.boolean().optional(),
+  /** IDX-459: an explicit `cursor-agent` path. Empty or absent = find it automatically. */
+  cursorPath: z.string().max(CURSOR_CLI.pathMaxLength).optional(),
   /** IDX-63: phone access for new chats; absent = follow-claude. */
   phoneAccessDefault: z.enum(PHONE_ACCESS.defaults).optional(),
   /** IDX-157: a chat's CLI stops after this many idle minutes (0 = never); -1 or absent = Automatic (IDX-164: follows free memory). */
@@ -899,7 +901,7 @@ export type HostSettings = z.infer<typeof HostSettings>;
 /** IDX-157: one live process group IDX started (Settings ▸ Diagnostics ▸ Running now). Never content. */
 export const RunningProcess = z.object({
   pid: z.number().int(),
-  kind: z.enum(['claude', 'gemini', 'grok', 'agy', 'probe', 'pty', 'other']),
+  kind: z.enum(['claude', 'gemini', 'grok', 'cursor', 'agy', 'probe', 'pty', 'other']),
   sessionId: z.string().optional(),
   title: z.string().optional(),
   projectName: z.string().optional(),
@@ -1029,3 +1031,21 @@ export const GrokCheck = z.object({
   error: z.string().optional(),
 });
 export type GrokCheck = z.infer<typeof GrokCheck>;
+
+/** IDX-459 pre-flight for Cursor: installed? which binary? signed in? (`cursor-agent status`, never a login, never a token read.) */
+export const CursorCheck = z.object({
+  found: z.boolean(),
+  path: z.string().optional(),
+  /** The binary name found (`cursor-agent` or `agent`), so the hint names the right command. */
+  binary: z.string().optional(),
+  source: ClaudeCliSource.optional(),
+  /** `cursor-agent --version`, a build id such as "2026.01.23-916f423". */
+  version: z.string().optional(),
+  /** CURSOR_API_KEY set in the account's env counts as signed in (key itself never read here). */
+  signedIn: z.boolean().optional(),
+  signInHint: z.string().optional(),
+  ignoredPath: z.string().optional(),
+  tried: z.array(z.string()),
+  error: z.string().optional(),
+});
+export type CursorCheck = z.infer<typeof CursorCheck>;

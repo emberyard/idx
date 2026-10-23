@@ -22,6 +22,7 @@ import type {
 import type { AttentionService } from '../attention/attention-service.js';
 import type { GeminiCliService } from '../gemini/gemini-cli-service.js';
 import type { GrokCliService } from '../grok/grok-cli-service.js';
+import type { CursorCliService } from '../cursor/cursor-cli-service.js';
 import type { ApprovalService } from '../approvals/approval-service.js';
 import { claudeNotFoundError, isClaudeNotFound, type ClaudeCliService } from '../claude/cli-service.js';
 import type { HostDeps } from '../context.js';
@@ -62,6 +63,8 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-458: when set, every Grok launch first checks a `grok` CLI exists. */
   readonly grokCli?: Pick<GrokCliService, 'ensure'> | undefined;
   readonly geminiCli?: (Pick<GeminiCliService, 'ensure'> & Partial<Pick<GeminiCliService, 'path' | 'agyPath'>>) | undefined;
+  /** IDX-459: when set, every Cursor session first checks the Cursor CLI exists. */
+  readonly cursorCli?: Pick<CursorCliService, 'ensure'> | undefined;
   /** Asks the CLI for its model list without a session (cold-start picker). Absent in tests that don't need it. */
   readonly modelProbe?: (() => Promise<ModelOption[]>) | undefined;
   /** IDX-63: the user's Claude settings (~/.claude/settings.json), read at each chat start. Absent = none set. */
@@ -1892,6 +1895,7 @@ export class SessionService {
   private async ensureCli(kind: SessionKind): Promise<string | undefined> {
     if (kind === 'gemini') { await this.deps.geminiCli?.ensure(); return undefined; }
     if (kind === 'grok') { await this.deps.grokCli?.ensure(); return undefined; }
+    if (kind === 'cursor') { await this.deps.cursorCli?.ensure(); return undefined; }
     return kind === 'claude' && this.deps.claudeCli ? this.deps.claudeCli.ensure() : undefined;
   }
 
@@ -1922,7 +1926,7 @@ export class SessionService {
   private kindFor(kind: SessionKind, profileId: string | undefined): SessionKind {
     if (kind !== 'claude') return kind;
     const provider = this.deps.profiles.get(profileId ?? DEFAULT_PROFILE_ID).provider;
-    return provider === 'gemini' ? 'gemini' : provider === 'grok' ? 'grok' : kind;
+    return provider === 'gemini' ? 'gemini' : provider === 'grok' ? 'grok' : provider === 'cursor' ? 'cursor' : kind;
   }
 
   private factoryFor(kind: SessionKind): DriverFactory {
@@ -1981,7 +1985,7 @@ export class SessionService {
       // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
       // IDX-157: make room first, so the cap holds even while this one starts.
       if (!existing) await this.enforceCap(session.id);
-      const ctx = { sessionId: session.id, kind: (session.kind === 'gemini' ? 'gemini' : session.kind === 'grok' ? 'grok' : 'claude') as ChildKind };
+      const ctx = { sessionId: session.id, kind: (session.kind === 'gemini' ? 'gemini' : session.kind === 'grok' ? 'grok' : session.kind === 'cursor' ? 'cursor' : 'claude') as ChildKind };
       if (from.kind === 'resume') await procContext.run(ctx, () => entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) }));
       else await procContext.run(ctx, () => entry.driver.start(opts));
       this.touch(session.id);
@@ -2135,6 +2139,12 @@ export class SessionService {
    */
   private syncGeminiModel(sessionId: string, running: string): void {
     const s = this.store.getSession(sessionId);
+    // IDX-459: a Cursor chat always shows the model it really runs (IDX switched it off Cursor's router before the first prompt).
+    if (s && s.kind === 'cursor' && running !== '' && s.model !== running) {
+      this.deps.log(`session ${sessionId}: cursor runs ${running}`);
+      this.update(sessionId, { model: running });
+      return;
+    }
     if (!s || s.kind !== 'gemini' || running === '' || s.model === undefined || isAgentDefault(s.model) || s.model === running) return;
     this.deps.log(`session ${sessionId}: gemini runs ${running}, not ${s.model}; the chat now shows ${running}`);
     this.update(sessionId, { model: running });

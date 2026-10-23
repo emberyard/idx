@@ -114,7 +114,7 @@ describe('ProfileService accounts', () => {
     await expect(profiles.create('claude-default', 'x')).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
     expect(() => profiles.delete('personal')).toThrow(expect.objectContaining({ code: RpcErrorCode.Conflict }));
     profiles.delete(a.id);
-    expect(profiles.list().map((p) => p.id).sort()).toEqual(['antigravity', 'gemini', 'grok', 'personal']);
+    expect(profiles.list().map((p) => p.id).sort()).toEqual(['antigravity', 'cursor', 'gemini', 'grok', 'personal']);
   });
 
   it('an IDX-made folder is 0700 and shares the user\'s Claude chat history; an existing folder is left alone', async () => {

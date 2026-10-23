@@ -14,7 +14,7 @@ function read(): Record<string, string> {
 }
 
 /** ticket 166: Gemini's pick is kept apart (`<project>#gemini`): a model id belongs to one CLI and never crosses to the other. */
-const keyFor = (projectId: string, provider?: string): string => (provider === 'gemini' ? `${projectId}#gemini` : projectId);
+const keyFor = (projectId: string, provider?: string): string => (provider === 'gemini' || provider === 'cursor' ? `${projectId}#${provider}` : projectId);
 
 export function modelForProject(projectId: string | null, provider?: string): string | null {
   return projectId ? read()[keyFor(projectId, provider)] ?? null : null;
@@ -33,13 +33,13 @@ const subscribe = (cb: () => void) => {
  * else `null` (the CLI default).
  */
 export function preferredModel(projectId: string | null, provider?: string): string | null {
-  if (provider === 'gemini') return modelForProject(projectId, provider);
+  if (provider === 'gemini' || provider === 'cursor') return modelForProject(projectId, provider);
   return modelForProject(projectId) ?? usePrefs.getState().lastModel;
 }
 
 /** Records a pick (or a session started with an explicit model): globally, and for the project when there is one. */
 export function rememberModel(projectId: string | null, model: string, provider?: string): void {
-  if (provider !== 'gemini' && usePrefs.getState().lastModel !== model) usePrefs.getState().update({ lastModel: model });
+  if (provider !== 'gemini' && provider !== 'cursor' && usePrefs.getState().lastModel !== model) usePrefs.getState().update({ lastModel: model });
   if (!projectId) { for (const cb of listeners) cb(); return; }
   try {
     localStorage.setItem(MODELS.prefsStorageKey, JSON.stringify({ ...read(), [keyFor(projectId, provider)]: model }));

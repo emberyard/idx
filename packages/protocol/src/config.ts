@@ -981,9 +981,13 @@ export const MODELS = {
     claude: (now: string | null) => (now ? `Claude Code picks (now ${now})` : 'Claude Code picks the model'),
     gemini: () => 'Gemini CLI picks Pro or Flash per message',
     grok: () => 'Grok uses its own default model',
+    // IDX-459: Cursor has no auto model IDX trusts (its router may choose a per-token model), so the row means "an included one".
+    cursor: () => 'IDX picks Grok or Composer, included in your plan',
   },
+  /** IDX-459: the Cursor menu's first row is not "Auto". */
+  cursorAutoLabel: 'Included model',
   /** Section label above the list: the provider of the chat's agent. */
-  providerLabel: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok' },
+  providerLabel: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor' },
   /**
    * IDX-155: the quiet transcript line when the user switches a chat's model or account after it has turns
    * (a `notice` kind `info`). Never on chat start.
@@ -1039,6 +1043,7 @@ export const MODELS = {
     ] as readonly EarlyModel[],
     claude: [] as readonly EarlyModel[],
     grok: [] as readonly EarlyModel[],
+    cursor: [] as readonly EarlyModel[],
   },
   /**
    * IDX-97: a model id typed into the Gemini model menu (one the CLI does not list yet), saved on the account
@@ -2480,6 +2485,87 @@ export function grokPermissionModes(): PermissionModeId[] {
   return PERMISSION_MODE_IDS.filter((id) => GROK_CLI.modes.includes(id));
 }
 
+/**
+ * IDX-459: Cursor CLI over ACP (`cursor-agent acp`, JSON-RPC 2.0, newline-delimited, stdio). Sources: cursor.com/docs/cli/acp,
+ * /docs/cli/reference/parameters, /docs/cli/headless, cursor.com/docs/models-and-pricing (read 23 Oct 2026), and the shipped
+ * bundle of cursor-agent 2026.01.23-916f423 (read, plus a live `initialize`). Design note: docs/adapters/cursor.md.
+ */
+export const CURSOR_CLI = {
+  /**
+   * Cursor's own installer names the binary `agent` AND `cursor-agent` (docs: `agent`). Grok Build's installer also puts an
+   * `agent` in ~/.local/bin (seen on this Mac: `agent` -> ~/.grok/bin/agent, `--version` = "grok 1.0.67"). So `cursor-agent` is
+   * searched first, and a found `agent` is used only when `--version` does not say Grok.
+   */
+  binaryNames: ['cursor-agent', 'agent'] as readonly string[],
+  /** Searched after the setting, the env override and the login shell. */
+  candidateDirs: ['~/.local/bin', '~/.cursor/bin', '/opt/homebrew/bin', '/usr/local/bin'] as readonly string[],
+  envPath: 'IDX_CURSOR_PATH',
+  versionArgs: ['--version'] as readonly string[],
+  versionTimeoutMs: 8000,
+  /** `cursor-agent --version` prints a build id like `2026.01.23-916f423`. */
+  versionPattern: '^\\s*(\\d{4}\\.\\d{2}\\.\\d{2}-[0-9a-f]+)\\s*$',
+  /** `--version` text that means the binary is not Cursor's (Grok Build's `agent` prints `grok <version>`). */
+  notCursorPattern: '^\\s*grok\\b',
+  /** Root flags go before the subcommand: `cursor-agent [--mode plan] acp`. */
+  acpArgs: ['acp'] as readonly string[],
+  acpProtocolVersion: 1,
+  statusArgs: ['status'] as readonly string[],
+  /** `cursor-agent status` prints this when not signed in (live, 2026.01.23). The signed-in text is not verified. */
+  notSignedInPattern: 'not logged in',
+  handshakeTimeoutMs: 30_000,
+  killGraceMs: 2000,
+  stopWaitExtraMs: 1000,
+  quietHintMs: 30_000,
+  quietHint: 'Still waiting on Cursor. Stop ends the turn.',
+  apiKeyEnv: 'CURSOR_API_KEY',
+  installDocsUrl: 'https://cursor.com/docs/cli/installation',
+  installHint: 'Install the Cursor CLI from cursor.com/docs/cli/installation, or set its path in Settings.',
+  /** Shown instead of running any login. IDX never starts a Cursor sign-in. */
+  signInHint: (bin: string): string => `Cursor isn't signed in. Open a terminal and run \`${bin} login\`, then send again.`,
+  /** Appended to a failure IDX cannot explain. IDX never updates the CLI itself. */
+  updateHint: (version: string | undefined): string => `Cursor CLI ${version ?? '(version unknown)'}. If this keeps failing, update it yourself in a terminal: \`cursor-agent update\`.`,
+  notFoundMessage: 'Cursor CLI not found. Install it (cursor.com/docs/cli/installation) or set its path in Settings.',
+  /** Text the CLI sends as a normal reply when the account blocks the turn (agent-session.ts of 2026.01.23). */
+  blockedReplies: ['Please sign in to continue', 'Upgrade your plan to continue', 'Add a payment method to continue', 'Check your settings to continue'] as readonly string[],
+  pathMaxLength: 4096,
+  /**
+   * Plan caveat (Rahul's Ultra plan): Grok and Composer draw on the included Cursor Models pool; Claude, GPT, Gemini and the
+   * rest inside Cursor bill per token from a prepaid balance (cursor.com/docs/models-and-pricing, 23 Oct 2026). Cursor publishes
+   * no CLI model ids; the ids seen live (cursor-agent 2026.01.23, signed in) are `composer-<v>[-fast]`, `cursor-grok-<v>-<effort>[-fast]`
+   * and `grok-<v>-<effort>[-fast]`. So a model counts as included when its id or name starts with `composer` OR contains `grok`
+   * (case-insensitive), in this order of preference. The router row (`routerModelIds`) is never included: it lets Cursor pick, and
+   * Cursor may pick a billed model.
+   */
+  includedModelPatterns: ['^composer', 'grok'] as readonly string[],
+  /** Cursor's own "let Cursor choose" row (id `default`, shown as `auto`). IDX never runs on it; it means "IDX picks an included model". */
+  routerModelIds: ['default', 'auto'] as readonly string[],
+  /** Among included models the plain one is preferred over its `-fast` twin (fast variants draw more of the pool). */
+  fastSuffix: '-fast',
+  /** Names the UI may show. */
+  copy: {
+    provider: 'Cursor',
+    includedBadge: 'Included in your plan',
+    meteredBadge: 'Billed per token',
+    meteredWarning: 'This model bills per token from your prepaid Cursor balance, not the included Grok / Composer usage.',
+    noIncludedModel: 'Cursor listed no included model (Grok or Composer). Pick one in the model menu; IDX will not start a billed model on its own.',
+    modelUnknown: 'Cursor did not report which model it runs. If it is not Grok or Composer it may bill per token.',
+    modeNeedsNewChat: 'Cursor applies Plan and Ask when a chat starts; the running chat keeps its mode.',
+  },
+  /**
+   * IDX mode -> how Cursor runs it. Cursor ACP has no mode switch in 2026.01.23 (its `modes` are the model list), so Ask, Accept
+   * edits and Bypass are done by IDX answering Cursor's permission requests; Plan is the launch flag `--mode plan` (read-only).
+   * `detail` = no equivalent, the nearest SAFER behaviour is used.
+   */
+  modes: {
+    ask: { approve: 'none' },
+    'accept-edits': { approve: 'edits' },
+    plan: { approve: 'none', args: ['--mode', 'plan'] },
+    auto: { approve: 'none', detail: 'Cursor has no classifier mode; it asks before each change, like Ask.' },
+    'dont-ask': { approve: 'none', detail: 'Cursor has no deny-unless-allowed mode; it asks before each change, like Ask.' },
+    bypass: { approve: 'all' },
+  } as Readonly<Record<PermissionModeId, { readonly approve: 'none' | 'edits' | 'all'; readonly args?: readonly string[]; readonly detail?: string }>>,
+} as const;
+
 /** Home pre-flight labels for each detected sign-in state. */
 export const GEMINI_AUTH_LABELS = {
   'api-key': 'API key',
@@ -3781,6 +3867,8 @@ export const ANTIGRAVITY = {
 export const ACCOUNT_KINDS = [
   'claude-default', 'claude-subscription', 'claude-api-key', 'claude-bedrock', 'claude-vertex', 'claude-custom',
   'gemini-default', 'gemini-api-key', 'gemini-google', 'gemini-vertex',
+  // IDX-459: Cursor CLI (`cursor-agent acp`), included Grok / Composer usage on the user's Cursor plan.
+  'cursor-default',
   // IDX-275: Antigravity CLI (`agy`), hosted only as a terminal the user types into (ANTIGRAVITY above has the terms evidence).
   'antigravity-default', 'antigravity-google',
   // IDX-458: Grok Build, the user's own `grok` sign-in (one built-in account; IDX never signs in for it).
@@ -3790,7 +3878,7 @@ export type AccountKindId = (typeof ACCOUNT_KINDS)[number];
 
 export interface AccountKindInfo {
   /** What the account is stored as (profiles.provider). Antigravity accounts are stored as `gemini` (Google family). */
-  readonly provider: 'claude' | 'gemini' | 'grok';
+  readonly provider: 'claude' | 'gemini' | 'grok' | 'cursor';
   /** IDX-275: the agent the user picks (pickers, Settings groups). Same as `provider` except Antigravity. */
   readonly agent: AgentChoice;
   readonly label: string;
@@ -3803,8 +3891,8 @@ export interface AccountKindInfo {
   readonly addable: boolean;
 }
 
-export type AgentChoice = 'claude' | 'gemini' | 'antigravity' | 'grok';
-export const AGENT_CHOICE_LABEL: Record<AgentChoice, string> = { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity (Google)', grok: 'Grok' };
+export type AgentChoice = 'claude' | 'gemini' | 'antigravity' | 'grok' | 'cursor';
+export const AGENT_CHOICE_LABEL: Record<AgentChoice, string> = { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity (Google)', grok: 'Grok', cursor: 'Cursor' };
 
 export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'claude-default': { provider: 'claude', agent: 'claude', label: 'Claude (your setup)', description: 'Whatever plain `claude` uses on this Mac.', metered: false, signIn: true, addable: false },
@@ -3819,6 +3907,7 @@ export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'gemini-api-key': { provider: 'gemini', agent: 'gemini', label: 'Gemini API key', description: 'A Google AI Studio key. Billed per token beyond the free tier.', metered: true, signIn: false, addable: true },
   'gemini-google': { provider: 'gemini', agent: 'gemini', label: 'Gemini Google sign-in', description: 'A Google work or school account with a Code Assist Standard or Enterprise licence, kept in its own Gemini folder. Free, Google AI Pro and Google AI Ultra accounts use Antigravity instead.', metered: false, signIn: true, addable: true },
   'gemini-vertex': { provider: 'gemini', agent: 'gemini', label: 'Gemini via Google Cloud (Vertex)', description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
+  'cursor-default': { provider: 'cursor', agent: 'cursor', label: 'Cursor (your setup)', description: 'Whatever plain `cursor-agent` is signed in with on this Mac. Grok and Composer are included in your plan; other models bill per token. Sign in with `cursor-agent login` in a terminal.', metered: false, signIn: false, addable: false },
   'antigravity-default': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity (your setup)', description: 'Whatever plain `agy` uses on this Mac. Opens in a terminal; you type to it.', metered: false, signIn: true, addable: false },
   'antigravity-google': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity Google sign-in', description: 'A personal or Workspace Google account, kept in its own folder so several can be signed in side by side. Opens in a terminal; you type to it.', metered: false, signIn: true, addable: true },
   'grok-default': { provider: 'grok', agent: 'grok', label: 'Grok (your setup)', description: 'Whatever plain `grok` uses on this Mac. Run `grok` once in a terminal to sign in.', metered: false, signIn: false, addable: false },
@@ -3927,6 +4016,7 @@ export const ACCOUNT_CAPABILITIES = {
   'gemini-google': { capabilities: claudeOnly, usageStyle: 'none', billing: 'flat', modelsSource: 'acp' },
   'gemini-vertex': { capabilities: claudeOnly, usageStyle: 'none', billing: 'per-token', modelsSource: 'acp' },
   // Antigravity opens in a terminal and shows its models there; no usage is reported to IDX (Google pages, design section 5.2).
+  'cursor-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'flat', modelsSource: 'acp' },
   'antigravity-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'flat', modelsSource: 'none' },
   'antigravity-google': { capabilities: claudeOnly, usageStyle: 'none', billing: 'flat', modelsSource: 'none' },
   // IDX-458: Grok reports tokens per turn (cost only for API-key traffic); the model list comes from the running CLI over ACP.
@@ -4062,7 +4152,7 @@ export function googleRoute(kind: AccountKindId, config: { codeAssistLicence?: s
 
 export const ACCOUNTS = {
   /** Built-in default accounts (ids kept from the old profiles: `personal`, `gemini`). */
-  defaultIds: { claude: 'personal', gemini: 'gemini', grok: 'grok' } as const,
+  defaultIds: { claude: 'personal', gemini: 'gemini', grok: 'grok', cursor: 'cursor' } as const,
   /** IDX-275: the built-in "Antigravity (your setup)" account (stored as a `gemini`-provider row; made on host start). */
   antigravityDefaultId: 'antigravity',
   /** Where IDX keeps per-account CLI folders, under the IDX data root. */
@@ -4288,7 +4378,7 @@ export const ACCOUNTS = {
     configured: 'Configured',
     incomplete: 'Needs details',
     unknown: 'Not checked',
-    newAccountName: (provider: 'claude' | 'gemini' | 'grok', n: number) => `${provider === 'gemini' ? 'Gemini' : provider === 'grok' ? 'Grok' : 'Claude'} account ${n}`,
+    newAccountName: (provider: 'claude' | 'gemini' | 'grok' | 'cursor', n: number) => `${provider === 'gemini' ? 'Gemini' : provider === 'grok' ? 'Grok' : provider === 'cursor' ? 'Cursor' : 'Claude'} account ${n}`,
     accountRemoved: 'This account was removed. Close this tab, or add the account again in Settings ▸ Accounts.',
     folderDotDot: "Use the folder's full path, without '..' in it.",
     nameRequired: 'Give the account a name.',
@@ -4404,11 +4494,12 @@ export const ACCOUNTS = {
       gemini: 'Each account is yours and is used by hand. Nothing switches accounts for you when a limit is reached.',
       antigravity: 'Terminal only for personal plans. No automation, no switching on limits.',
       grok: 'Your own `grok` sign-in, used by hand. Nothing switches accounts for you.',
-    } as Record<'claude' | 'gemini' | 'antigravity' | 'grok', string>,
-    agentLabel: { claude: 'Claude Code', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok' } as Record<'claude' | 'gemini' | 'antigravity' | 'grok', string>,
+          cursor: 'Your own Cursor sign-in, used by hand. IDX never signs in for you and never switches accounts.',
+    } as Record<'claude' | 'gemini' | 'antigravity' | 'grok' | 'cursor', string>,
+    agentLabel: { claude: 'Claude Code', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor' } as Record<'claude' | 'gemini' | 'antigravity' | 'grok' | 'cursor', string>,
     signInMethod: {
       'claude-default': 'Your own setup', 'claude-subscription': 'Subscription login', 'claude-api-key': 'API key', 'claude-bedrock': 'Amazon Bedrock',
-      'claude-vertex': 'Google Vertex', 'claude-custom': 'Custom address', 'gemini-default': 'Your own setup', 'gemini-api-key': 'API key',
+      'claude-vertex': 'Google Vertex', 'claude-custom': 'Custom address', 'gemini-default': 'Your own setup', 'cursor-default': 'Your own setup', 'gemini-api-key': 'API key',
       'gemini-google': 'Google account', 'gemini-vertex': 'Google Vertex', 'antigravity-default': 'Your own setup', 'antigravity-google': 'Google account', 'grok-default': 'Your own setup',
     } as Record<AccountKindId, string>,
     rows: {

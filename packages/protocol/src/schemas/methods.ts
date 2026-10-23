@@ -3,7 +3,7 @@ import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, S
 import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
 import {
   RunningProcesses, ReleaseResult,
-  Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
+  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
   Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
@@ -143,7 +143,7 @@ export const methods = {
   'account.info': { params: ById, result: AccountInfo },
   'account.setNote': { params: z.object({ id: Id, note: z.string().max(200) }), result: Ok },
   /** Ticket 281: the checks for a folder the user already has, before it is used for an account (`selfId`: editing that account). */
-  'account.validateFolder': { params: z.object({ provider: z.enum(['claude', 'gemini']), path: z.string().max(4096), selfId: Id.optional() }), result: FolderValidation },
+  'account.validateFolder': { params: z.object({ provider: z.enum(['claude', 'gemini', 'cursor']), path: z.string().max(4096), selfId: Id.optional() }), result: FolderValidation },
   /** Ticket 279 Share my setup: what the account inherits; pick the mode; put one link back (`replace` keeps a backup of a file in the way). */
   'account.sharing': { params: ById, result: AccountSharing },
   'account.setSharing': { params: z.object({ id: Id, mode: z.enum(['share', 'clean', 'selected']), selected: z.array(z.string()).optional() }), result: AccountSharing },
@@ -488,6 +488,8 @@ export const methods = {
   /** IDX-47 pre-flight. `ignoreSetting` = Settings ▸ Detect (where would IDX find it on its own?). */
   'claude.check': { params: z.object({ ignoreSetting: z.boolean().optional() }), result: ClaudeCheck },
   /** IDX-38: Gemini pre-flight; `profileId` picks whose env (GEMINI_API_KEY) counts, default the first Gemini profile. */
+  /** IDX-459: Cursor pre-flight (found? signed in?). Runs `cursor-agent --version` and `status`; never a login. */
+  'cursor.check': { params: z.object({ ignoreSetting: z.boolean().optional(), profileId: z.string().optional() }), result: CursorCheck },
   'gemini.check': { params: z.object({ ignoreSetting: z.boolean().optional(), profileId: z.string().optional() }), result: GeminiCheck },
   /** IDX-458: Grok Build pre-flight (installed, version, sign-in as far as it can be known without opening a token). */
   'grok.check': { params: z.object({ ignoreSetting: z.boolean().optional() }), result: GrokCheck },

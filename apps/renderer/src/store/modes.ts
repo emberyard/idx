@@ -33,7 +33,8 @@ export function setProjectTrust(projectId: string, level: TrustLevelId | null): 
 
 /** ticket 330: a mode is remembered per agent: Claude and Gemini have different mode lists, so one never overwrites the other. */
 export type ModeAgent = 'claude' | 'gemini' | 'grok';
-export const agentOf = (provider: string | null | undefined): ModeAgent => (provider === 'gemini' ? 'gemini' : provider === 'grok' ? 'grok' : 'claude');
+/** Cursor chats share Gemini's mode bucket (both offer the same modes: Ask, Accept edits, Plan, Bypass). */
+export const agentOf = (provider: string | null | undefined): ModeAgent => (provider === 'gemini' ? 'gemini' : provider === 'grok' ? 'grok' : provider === 'cursor' ? 'gemini' : 'claude');
 /** The `modeByProject` key: the project id for Claude, `<id>#gemini` for Gemini (same scheme as the per-project model). */
 export const modeKey = (projectId: string, agent: ModeAgent): string => (agent === 'gemini' ? `${projectId}#gemini` : agent === 'grok' ? `${projectId}#grok` : projectId);
 
