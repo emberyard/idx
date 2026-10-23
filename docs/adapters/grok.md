@@ -60,12 +60,13 @@ The July whole-repo upload (0.2.93) was stopped by a **server** flag; the code s
 
 ## Still unverified
 
-Live mode switch (`_x.ai/yolo_mode_changed`, `session/set_mode plan`); `session/set_model`; the signed-out `initialize` shape; whether a TUI started with `--resume` on a session the ACP process just released ever finds a stale lock (the fake cannot tell); `startupHints.nonInteractive`; that the telemetry opt-outs stop network traffic (the runs set them and exited cleanly; no network was watched); file-edit tool shapes (only shell and read tools were seen).
+Live mode switch (`_x.ai/yolo_mode_changed`, `session/set_mode plan`); `session/set_model`; the signed-out `initialize` shape; whether the interactive TUI (not print mode) started with `--resume` on a session the ACP process just released finds a stale lock; `startupHints.nonInteractive`; that the telemetry opt-outs stop network traffic (the runs set them and exited cleanly; no network was watched); file-edit tool shapes (only shell and read tools were seen).
 
 ## Chat | Terminal (IDX-468)
 
 | Topic | Fact | Tag |
 |---|---|---|
+| Verified live (print-mode resume) | 23 Oct 2026, 1.0.67: a session created over ACP (`grok agent --no-leader stdio`, id from the ACP response) was resumed with `grok --resume <that id> -p "..."` in the same cwd and Grok quoted the first message of that session. The interactive TUI itself was not opened | L |
 | Resume | `grok --resume <session id>` (`-r [<ID_OR_TITLE>]`, `grok --help` 1.0.67); there is no `resume` subcommand. The id is the ACP session id (above). `-s/--session-id` and `--fork-session` exist; unused | R, S |
 | Switch | Header `Chat \| Terminal`, same place and confirm dialog as Claude. Offered after the first reply (a provider id) and while the chat is quiet; disabled with the reason otherwise | - |
 | One writer | The chat's `grok agent` process is stopped first; the terminal runs `grok --resume <id> [--permission-mode <mode>]`; Return to chat (or closing the tab) closes the terminal. The next send reloads the session (`session/load`) | tested with the fake CLI |
