@@ -121,7 +121,7 @@ function RecentChats() {
   const pendingArchive = useIdx((s) => s.pendingArchive);
   const recents = useMemo(() => homeRecents({ sessions, projects, pendingArchive }, RENDERER.projects.recentChats), [sessions, projects, pendingArchive]);
   return (
-    <aside aria-label={PROJECTS_PAGE.recentTitle} data-projects-recent className="flex w-tray shrink-0 flex-col gap-1 overflow-y-auto rounded-xl border border-border bg-card p-2">
+    <aside aria-label={PROJECTS_PAGE.recentTitle} data-projects-recent className="flex w-page-side shrink-0 flex-col gap-1 overflow-y-auto rounded-xl border border-border bg-card p-2">
       <h2 className="px-2 pb-1 pt-1 text-sm font-medium text-foreground">{PROJECTS_PAGE.recentTitle}</h2>
       {recents.length === 0 ? <p className="px-2 py-2 text-xs text-muted-foreground">{PROJECTS_PAGE.recentEmpty}</p> : null}
       <ul className="flex flex-col gap-px">
@@ -180,7 +180,7 @@ export function ProjectsPage() {
   // Chats of projects that are not open in this window are not in the store yet.
   useEffect(() => { void loadAllSessions(client, store); }, [client, store]);
   return (
-    <section ref={root} aria-label="Projects" data-projects-page className="flex h-full min-h-0 w-full flex-col gap-3 px-gutter pb-3 pt-3">
+    <section ref={root} aria-label="Projects" data-projects-page className="@container flex h-full min-h-0 w-full flex-col gap-3 px-page-gutter pb-3 pt-3">
       <header className="flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-base font-semibold text-foreground">{PROJECTS_PAGE.title}</h1>
         <Tooltip label={`New sandbox: a project in a folder ${PRODUCT_NAME} keeps for you`} keys={keysFor('sandbox.new')}>
