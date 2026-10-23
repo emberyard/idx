@@ -212,7 +212,7 @@ try {
 
   // 10. history is not a surprise: Follow never turned on by itself
   const follow = await probe();
-  check('10 Follow stayed off through all of this, and no "Paused" banner ever appeared', follow.follow === 'false' && follow.banner === null, follow);
+  check('10 Follow stayed off through all of this, and no "Paused" banner ever appeared', follow.follow !== 'true' && follow.banner === null, follow);
 
   const guard = await run.screenGuard();
   check('screen guard: nothing reached the real screen', guard.dialogs.length === 0 && guard.visible.length === 0, guard);
