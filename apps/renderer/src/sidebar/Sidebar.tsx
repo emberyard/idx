@@ -1,7 +1,7 @@
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { hintShortcut } from '../keys/hints';
-import { GLOSSARY, keysFor, SHORTCUT_LEARNING } from '#config';
+import { GLOSSARY, keysFor, SHORTCUT_LEARNING, SIDEBAR_NAV } from '#config';
 import { Archive, ChevronDown, Keyboard, LayoutList, Settings, SquarePen } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -22,14 +22,14 @@ import { WindowsTip } from './WindowsTip';
 import { useOpenOnlyMigration } from './openOnlyMigration';
 import { UpdateFooter } from '../shell/UpdateFooter';
 
-function NavItem({ icon, label, keys, current, onClick, count }: { icon: ReactNode; label: string; keys: string; current: boolean; onClick: () => void; count?: number }) {
+function NavItem({ icon, label, keys, current, onClick, count }: { icon: ReactNode; label: string; keys?: string; current: boolean; onClick: () => void; count?: number }) {
   return (
-    <button type="button" aria-current={current || undefined} onClick={() => { onClick(); hintShortcut(keys, label); }}
+    <button type="button" aria-current={current || undefined} onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
       className={cn('group flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-medium text-sidebar-foreground transition-quick',
         current ? 'bg-sidebar-row-active shadow-xs' : 'hover:bg-sidebar-row-hover')}>
       {icon}
       <span className="flex-1">{label}{count !== undefined ? <span className="ml-1.5 font-normal tabular-nums text-sidebar-subtle-foreground">{count}</span> : null}</span>
-      <span className="hidden text-xs text-sidebar-muted-foreground group-hover:inline group-focus-visible:inline">{formatShortcut(keys)}</span>
+      <span className="hidden text-xs text-sidebar-muted-foreground group-hover:inline group-focus-visible:inline">{keys ? formatShortcut(keys) : null}</span>
     </button>
   );
 }
@@ -137,7 +137,7 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
         <Truncate text={name} className="min-w-0 flex-1" />
         <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-sidebar-muted-foreground" />
       </button>
-      <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={`New chat in this ${placeNoun(project)}`} keys={keysFor('session.new')} current={false}
+      <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={SIDEBAR_NAV.copy.newChatIn(placeNoun(project))} current={false}
         onClick={() => void actions.newChatInProject(projectId)} />
     </div>
   );

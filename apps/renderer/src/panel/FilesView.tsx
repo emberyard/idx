@@ -1,4 +1,4 @@
-import { FILES_PANEL, FOLDS, keysFor, LAYOUT } from '#config';
+import { ACTION_COPY, FILES_PANEL, FOLDS, keysFor, LAYOUT } from '#config';
 import { AtSign, ChevronLeft, Code, Copy, File, FolderOpen, FolderTree, PictureInPicture2, Search } from 'lucide-react';
 import { poppedElsewhere } from '../store/selectors';
 import { PoppedOutStub } from '../views/PoppedOutStub';
@@ -137,7 +137,7 @@ export function FilesView({ projectId }: { projectId: string }) {
         {filtering ? (
           <AsyncBoundary status={all.status} error={all.error} isEmpty={matches.length === 0} onRetry={all.retry} errorTitle="Files didn't load"
             skeleton={<div className="p-2"><SkeletonList rows={4} rowClassName="h-control-xs" label="Searching files" /></div>}
-            empty={<p className="p-3 text-xs text-muted-foreground">No files match “{query.trim()}”</p>}>
+            empty={<p className="p-3 text-xs text-muted-foreground">{ACTION_COPY.noMatch('files', query)}</p>}>
             <ul aria-label="Matching files" className="flex flex-col p-1">
               {matches.map((path) => (
                 <li key={path}>

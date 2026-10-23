@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { GLOSSARY } from '#config';
+import { ACTION_COPY, GLOSSARY, YANTRA_IMPORT } from '#config';
 
 /**
  * IDX-457: one name per idea. The old user-visible terms (GLOSSARY.banned) must not reappear in renderer, desktop or protocol
@@ -40,6 +40,9 @@ describe('glossary (IDX-457)', () => {
   it('names each idea once', () => {
     expect(GLOSSARY).toMatchObject({ chats: 'Chats', projects: 'Projects', archive: 'Archive', bypass: 'Bypass', noProject: 'No project', newChatTitle: 'New chat' });
     expect(GLOSSARY.moveToProject).toBe('Move to a project…');
+    expect([GLOSSARY.goToProject, GLOSSARY.importFromYantra]).toEqual(['Go to project…', 'Import from Yantra…']); // IDX-469
+    expect(YANTRA_IMPORT.copy.command).toBe(YANTRA_IMPORT.copy.menu); // one name for the one action
+    expect(ACTION_COPY.noMatch('projects', '  zz ')).toBe('No projects match “zz”.');
     expect(GLOSSARY.chip.mode('Auto', 'auto')).toBe('Mode: Auto');
     expect(GLOSSARY.chip.mode('Ask first', 'ask')).toBe('Ask first');
   });

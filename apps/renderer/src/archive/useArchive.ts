@@ -83,10 +83,10 @@ export function useArchiveOps() {
     try {
       await client.call('project.delete', { projectId: project.id });
       bump();
-      toast({ title: `Deleted ${projectLabel(project)}`, tone: 'success' });
+      toast({ title: `Deleted “${projectLabel(project)}”`, tone: 'success' });
       return true;
     } catch (e) {
-      toast({ title: `Couldn't delete ${projectLabel(project)}`, description: errorMessage(e), tone: 'error' });
+      toast({ title: `Couldn't delete “${projectLabel(project)}”`, description: errorMessage(e), tone: 'error' });
       return false;
     }
   }, [client, bump]);
