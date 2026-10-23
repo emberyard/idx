@@ -7,7 +7,7 @@ import { detectGeminiAuth } from '@idx/adapter-gemini';
 import { revealPath } from '../files/reveal.js';
 import { folderExists, folderInUse } from './account-folders.js';
 import { applyGeminiSettings, applyMcp, applyShare, inspectGeminiSettings, inspectShare, pluginSeed, relink as relinkItem, type ShareMode, type ShareProvider, type ShareRow } from './share-setup.js';
-import { ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, CLAUDE_CLI, DATA_PERMISSIONS, GEMINI_CLI, UNITS, type AccountKindId } from '@idx/protocol/config';
+import { ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, CLAUDE_CLI, CURSOR_CLI, DATA_PERMISSIONS, GEMINI_CLI, UNITS, type AccountKindId } from '@idx/protocol/config';
 import type { ModelOption } from '@idx/protocol/driver';
 import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountFolderState, AccountStatus, AccountUsage, ModelInfo } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
@@ -63,6 +63,8 @@ export interface AccountServiceDeps {
   profiles: ProfileService;
   claudePath(): Promise<string>;
   geminiPath(): Promise<string>;
+  /** IDX-459: the Cursor pre-flight (`--version` + `status`, never a login) under the account's env. Absent = Cursor status is unknown. */
+  cursorCheck?: ((profileEnv: Record<string, string>) => Promise<{ found: boolean; signedIn?: boolean | undefined; version?: string | undefined; signInHint?: string | undefined; error?: string | undefined }>) | undefined;
   /** IDX-275: the resolved `agy` (throws a plain reason when it is not installed). Absent = Antigravity sign-in is unavailable. */
   agyPath?: (() => Promise<string>) | undefined;
   env?: Readonly<Record<string, string | undefined>> | undefined;
@@ -235,6 +237,7 @@ export class AccountService {
     this.#mustExist(id);
     const kind = this.d.profiles.kind(id);
     const info = ACCOUNT_KIND_INFO[kind];
+    if (info.agent === 'cursor') throw new Error(CURSOR_CLI.signInHint('cursor-agent')); // IDX-459: IDX never starts a Cursor sign-in
     if (!info.signIn) throw new Error(`${info.label} has no sign-in; it uses the details saved in Settings ▸ Accounts`);
     if (info.agent === 'antigravity') {
       if (logout) throw new Error('Sign out inside agy (its own /logout); IDX does not do it for you');
@@ -301,6 +304,14 @@ export class AccountService {
     if (info.agent === 'antigravity') return { ...base, ...(await this.antigravityStatus(id, kind)) };
     // IDX-458: IDX never starts Grok to ask; Settings ▸ Grok runs the version and saved-login check (grok.check).
     if (info.agent === 'grok') return { ...base, state: 'unknown', detail: 'Run `grok` once in a terminal to sign in' };
+    if (info.agent === 'cursor') {
+      // IDX-459: `--version` + `status` only; the sign-in itself is the user's, in a terminal.
+      const c = await this.d.cursorCheck?.(launch.env).catch(() => undefined);
+      if (!c) return { ...base, state: 'unknown', detail: 'Could not check Cursor' };
+      if (!c.found) return { ...base, state: 'incomplete', detail: c.error ?? CURSOR_CLI.notFoundMessage, problem: 'cli-missing' };
+      if (c.signedIn === false) return { ...base, state: 'not-signed-in', detail: c.signInHint ?? CURSOR_CLI.signInHint('cursor-agent') };
+      return { ...base, state: c.signedIn === true ? 'signed-in' : 'unknown', detail: ['Cursor', c.version].filter(Boolean).join(' ') };
+    }
     const st = info.provider === 'claude' ? await this.claudeStatus(launch, patient) : await this.geminiStatus(launch, kind);
     return { ...base, ...st, ...(st.details ? { details: this.remember(id, st.details) } : {}) };
   }
@@ -485,6 +496,7 @@ export class AccountService {
       const kind = this.d.profiles.kind(p.id);
       if (ACCOUNT_KIND_INFO[kind].agent === 'antigravity') continue; // never started in the background: agy talks to Google
       if (ACCOUNT_KIND_INFO[kind].agent === 'grok') continue; // IDX-458: never started in the background: the model list arrives with a chat
+      if (ACCOUNT_KIND_INFO[kind].agent === 'cursor') continue; // IDX-459: its list comes from a running chat; no background process
       if (kind === 'claude-default' || kind === 'claude-custom' || kind === 'claude-bedrock' || kind === 'claude-vertex') continue;
       const cached = this.d.meta?.get(p.id).models;
       if (cached && cached.v === ACCOUNTS.usage.modelsSchema && this.d.now() - cached.at < ACCOUNTS.usage.modelsTtlMs) continue;
@@ -501,6 +513,11 @@ export class AccountService {
     const kind = this.d.profiles.kind(id);
     if (ACCOUNT_KIND_INFO[kind].agent === 'antigravity') return { models: [], source: 'none', detail: 'Antigravity shows its models inside the terminal' };
     if (ACCOUNT_KIND_INFO[kind].agent === 'grok') return { models: [], source: 'none', detail: 'Grok lists its models when a chat starts' };
+    if (ACCOUNT_KIND_INFO[kind].agent === 'cursor') {
+      // IDX-459: the list a running Cursor chat reported (recordModels); never a background `cursor-agent` just to list models.
+      const cached = this.d.meta?.get(id).models;
+      return cached ? { models: cached.list, source: 'acp', ...(cached.modes ? { modes: cached.modes } : {}) } : { models: [], source: 'none', detail: 'Cursor lists its models once a chat is open' };
+    }
     const p = this.d.profiles.get(id);
     const c = p.config ?? {};
     const configured = (ids: string[]): ModelInfo[] => ids.map((v) => ({ value: v, displayName: v, description: 'Saved on this account' }));

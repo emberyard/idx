@@ -146,6 +146,7 @@ pnpm monorepo, TypeScript throughout.
 - `packages/protocol`: zod schemas, RPC methods and events, and every config constant.
 - `packages/adapter-claude`: the Claude Code driver (Agent SDK on your installed CLI).
 - `packages/adapter-gemini`: Gemini CLI over ACP, plus the Antigravity terminal host.
+- `packages/adapter-cursor`: Cursor CLI over ACP (`cursor-agent acp`). `packages/acp`: the shared ACP client. Design: `docs/adapters/cursor.md`.
 - `packages/tokens`: OKLCH design tokens for light and dark, with contrast tests.
 - `packages/salvage/pty`: the terminal manager.
 - Account secrets are sealed with AES-256-GCM, with the key held in the macOS Keychain via Electron `safeStorage`.

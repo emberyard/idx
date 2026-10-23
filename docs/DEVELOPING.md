@@ -20,6 +20,7 @@ pnpm workspace (`apps/*`, `packages/*`, `packages/salvage/*`).
 | `packages/protocol` | zod schemas, RPC methods/events, RPC client/server, and all config constants (`config.ts`). |
 | `packages/adapter-claude` | Claude Code driver via the Agent SDK, using the installed `claude` CLI. |
 | `packages/adapter-gemini` | Gemini CLI over ACP in the chat view, with the terminal as fallback; the Antigravity `agy` stream-json driver (chat view for business accounts only). Verified Gemini CLI range: `GEMINI_CLI.verified` (0.63 to 0.64; 0.65 preview is reported as newer). |
+| `packages/adapter-cursor`, `packages/acp` | Cursor CLI over `cursor-agent acp` in the chat view (IDX-459); `@idx/acp` is the shared newline-delimited JSON-RPC client and ACP types (Gemini and Grok can move onto it). Design, evidence and the plan caveat (Grok and Composer included, other models billed): `docs/adapters/cursor.md`. |
 | `packages/tokens` | Design tokens (OKLCH tokens for both themes, with contrast tests). |
 | `packages/salvage/pty` | PTY manager ported from Yantra (terminals, subsystem E). |
 
@@ -133,6 +134,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 |---|---|
 | `live:switch` | startup, chat switching, pop-out, the ⌘W chain, sandboxes, window placement (grouping, lock, Move to Window, Bring Here) |
 | `live:agy` | Antigravity: a fake agy in two accounts gets two homes, no flags, nothing typed or written outside its folder, Check stays local, Resume only on request |
+| `live:cursor` | Cursor: a fake cursor-agent (formats captured from the real 2026.01.23) through the real host: account, pre-flight, model policy, Ask/Always/Bypass, Stop, resume, signed out, billed-only, no login ever |
 | `live:menus` | every menu, tooltip and list stays inside the window, next to its trigger |
 | `live:layout` | hostile content and size matrix: no overflow, clipping, overlap |
 | `live:newchat` | ticket 423: a new chat (chat or Claude terminal) creates no session, row or process until the first send / Start; abandon and relaunch leave nothing |

@@ -92,7 +92,7 @@ describe('database', () => {
     const cols = (t: string): string[] => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
     // IDX-62 (v7), IDX-63 (v8), IDX-68 accounts (v9), IDX-65 browser views (v10), IDX-76 preview (v11), IDX-77 handoff (v12)
     // IDX-110 quick (v13), IDX-174 archive reason (v14) and IDX-180 title source (v15) land, in that order.
-    expect(migrations.length).toBe(23); // ticket 202 adds v21 (chat_options); IDX-422 adds v22 (restart_interrupt); IDX-458 adds v23 (grok kind)
+    expect(migrations.length).toBe(24); // ticket 202 adds v21 (chat_options); IDX-422 adds v22 (restart_interrupt); IDX-458 adds v23 (grok kind); IDX-459 adds v24 (cursor kind)
     expect(cols('sessions')).toContain('restart_interrupt'); // IDX-422 (v22)
     expect(cols('profiles')).toContain('note'); // ticket 282 (v20)
     expect(cols('profiles')).toEqual(expect.arrayContaining(['sharing_mode', 'sharing_items'])); // ticket 279 (v19)

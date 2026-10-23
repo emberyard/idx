@@ -1,0 +1,183 @@
+#!/usr/bin/env node
+// Cursor adapter live check (IDX-459): run before a release that touches the Cursor driver, accounts or the provider picker.
+//
+//   node scripts/live/cursor-check.mjs      (pnpm live:cursor)
+//
+// Hidden scratch IDX Dev with the REAL host and the REAL CursorAcpDriver, pointed at scripts/live/fake-cursor-acp.mjs (the
+// output formats of the real cursor-agent 2026.01.23, captured live; see the script header). NO real Cursor, sign-in, network,
+// Keychain or user data; the scratch HOME is empty. Drives the host over JSON-RPC, then reads the real window's account picker:
+//   - the built-in "Cursor" account exists; cursor.check finds the fake, reads its version, says signed in (no login ran)
+//   - a Cursor chat never runs Claude; it starts, switches the billed default model to an included one, streams a reply
+//   - Ask: an approval card; allow answers allow-once; Always is remembered by IDX and still answered once
+//   - Bypass answers by itself (no card), and never passes --force
+//   - Stop cancels a running turn; the chat answers again afterwards
+//   - the CLI is stopped and the chat resumes with --resume <same id>: the earlier turn reaches Cursor
+//   - signed out: a plain "run `cursor-agent login`" failure, and no login is ever attempted
+//   - an account with only billed models starts but refuses to send
+//   - the window lists the Cursor account and a Cursor chat shows "Account: Cursor" in its composer
+// Exit 0 only when every check passes.
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ROOT, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
+
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-cursor-scratch-')));
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9551 + PORT_OFFSET, inspector: 9552 + PORT_OFFSET };
+const { list, check } = results();
+const BIN = join(DIR, 'bin');
+mkdirSync(BIN, { recursive: true });
+mkdirSync(join(DIR, 'home'), { recursive: true });
+const install = (name, src) => {
+  const body = readFileSync(join(ROOT, 'scripts/live', src), 'utf8').replace(/^#!.*\n/, '');
+  writeFileSync(join(BIN, name), `#!${process.execPath}\n${body}`);
+  chmodSync(join(BIN, name), 0o755);
+};
+install('cursor-agent', 'fake-cursor-acp.mjs');
+install('claude', 'fake-claude-sdk.mjs'); // the real host wants a claude to exist; no Claude chat is made here
+const LOG = join(DIR, 'fake-cursor.jsonl');
+writeFileSync(LOG, '');
+const events = () => readFileSync(LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+const CTRL = join(DIR, 'cursor-control.json');
+const ENV = {
+  IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), IDX_CURSOR_PATH: join(BIN, 'cursor-agent'),
+  FAKE_CURSOR_LOG: LOG, FAKE_CURSOR_HOME: join(DIR, 'cursor-home'),
+};
+
+let run;
+let host;
+const rpc = async (dir) => {
+  const h = await hostRpc(dir);
+  return { close: h.close, call: (m, p, ms = 30_000) => Promise.race([h.call(m, p), new Promise((_, j) => setTimeout(() => j(new Error(`${m}: no answer in ${ms} ms`)), ms))]) };
+};
+const textOf = async (id) => (await host.call('session.messages', { id })).messages.filter((m) => m.role === 'assistant').flatMap((m) => m.parts).filter((p) => p.type === 'text').map((p) => p.text).join('');
+const getSession = async (id) => (await host.call('session.list', {})).find((x) => x.id === id);
+const status = async (id) => (await getSession(id))?.status;
+const statusIs = (id, s) => until(`${id} ${s}`, async () => (await status(id)) === s, 20_000);
+try {
+  run = await launch(DIR, PORTS, ENV);
+  host = await rpc(DIR);
+  await until('host ready', () => host.call('host.ping', {}).then(() => true), 20_000);
+  const proj = join(DIR, 'projects', 'alpha');
+  mkdirSync(proj, { recursive: true });
+  const project = await host.call('project.create', { path: proj });
+
+  // ---- the account and the pre-flight
+  const profiles = await host.call('profile.list', {});
+  const acct = profiles.find((p) => p.id === 'cursor');
+  check('the built-in Cursor account exists, is not billed per token, and has no folder', acct?.provider === 'cursor' && acct.kind === 'cursor-default' && acct.metered === false, acct);
+  const pre = await host.call('cursor.check', {});
+  check('cursor.check finds cursor-agent via IDX_CURSOR_PATH, reads the version, and says signed in', pre.found === true && pre.version === '2026.01.23-916f423' && pre.signedIn === true && pre.binary === 'cursor-agent', pre);
+
+  // ---- a chat
+  const s = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'cursor', permissionMode: 'ask' });
+  check('a Cursor account starts a Cursor chat, never a Claude one', s.kind === 'cursor', { kind: s.kind });
+  await statusIs(s.id, 'idle');
+  const started = events().find((e) => e.event === 'start');
+  check('started with `acp` only (Ask: no --mode, no --force, no --resume)', started && started.mode === 'agent' && started.force === false && started.resumeId === null && started.argv.at(-1) === 'acp', started);
+  check('the billed default model was replaced by an included one before any prompt', events().some((e) => e.event === 'set_mode' && e.modeId === 'composer-2.5') && !events().some((e) => e.event === 'prompt'), events());
+  const models = await host.call('session.models', { sessionId: s.id });
+  check('the model list marks included and billed models', models.some((m) => m.value === 'composer-2.5' && /Included/.test(m.description)) && models.some((m) => m.value === 'gpt-5.2' && /Billed/.test(m.description)), models);
+
+  await host.call('session.send', { id: s.id, input: { text: 'first question' } });
+  await statusIs(s.id, 'done');
+  check('a reply streams in and the chat ends Done', /Hello from fake Cursor \(composer-2.5/.test(await textOf(s.id)), await textOf(s.id));
+
+  // ---- Ask: approval card
+  await host.call('session.send', { id: s.id, input: { text: '!permission rm -rf build-output' } });
+  await statusIs(s.id, 'needs_you');
+  const pend = (await host.call('session.messages', { id: s.id })).pendingPermissions;
+  check('Ask: one approval card for the shell command', pend.length === 1 && pend[0].tool === 'Bash', pend);
+  await host.call('session.answerPermission', { id: s.id, permissionId: pend[0].id, decision: 'always' });
+  await statusIs(s.id, 'done');
+  await host.call('session.send', { id: s.id, input: { text: '!permission rm -rf build-output' } });
+  await statusIs(s.id, 'done');
+  const answers = events().filter((e) => e.event === 'permission_answer');
+  check('"Always" is kept by IDX (no second card) and Cursor is answered allow-once both times', answers.length === 2 && answers.every((a) => a.outcome?.optionId === 'allow-once'), answers);
+
+  // ---- Stop
+  await host.call('session.send', { id: s.id, input: { text: '!hold' } });
+  await statusIs(s.id, 'working');
+  await host.call('session.interrupt', { id: s.id });
+  await statusIs(s.id, 'idle');
+  await host.call('session.send', { id: s.id, input: { text: 'after stop' } });
+  await statusIs(s.id, 'done');
+  check('Stop cancels the running turn and the chat answers again', /after stop/.test(JSON.stringify((await host.call('session.messages', { id: s.id })).messages)), {});
+
+  // ---- resume
+  const chatId = (await getSession(s.id)).providerSessionId;
+  await host.call('processes.stop', { sessionId: s.id });
+  await until('cursor-agent stopped', async () => (await host.call('processes.list', {})).processes.every((p) => p.sessionId !== s.id), 15_000);
+  await host.call('session.send', { id: s.id, input: { text: 'remember me?' } });
+  await statusIs(s.id, 'done');
+  const restarted = events().filter((e) => e.event === 'start').at(-1);
+  check('resume: the CLI restarts with --resume <the same chat id> and has the earlier turns', restarted.resumeId === chatId && restarted.earlierTurns >= 4 && /resumed after/.test(await textOf(s.id)), restarted);
+
+  // ---- Bypass
+  const b = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'cursor', permissionMode: 'bypass' });
+  await statusIs(b.id, 'idle');
+  const before = events().filter((e) => e.event === 'permission_answer').length;
+  await host.call('session.send', { id: b.id, input: { text: '!permission rm -rf node_modules' } });
+  await statusIs(b.id, 'done');
+  check('Bypass: IDX answers by itself (no card) and --force is never passed', (await host.call('session.messages', { id: b.id })).pendingPermissions.length === 0 && events().filter((e) => e.event === 'permission_answer').length === before + 1 && events().filter((e) => e.event === 'start').every((e) => e.force === false), {});
+
+  // ---- the real window: the account list and a Cursor chat's account button
+  const winId = (await host.call('window.list', {}))[0]?.id;
+  const M = await rendererFor(PORTS, winId, 20_000);
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`), 20_000);
+  await openProject(M, project.id);
+  const inStore = await until('window knows the Cursor account', () => M.eval(`(() => { const p = window.__idxTest.getState().profiles.find((x) => x.id === 'cursor'); return p ? { provider: p.provider, kind: p.kind } : null; })()`), 15_000).catch(() => null);
+  check('the window lists the Cursor account (provider cursor) beside Claude and Gemini', inStore?.provider === 'cursor' && inStore.kind === 'cursor-default', inStore);
+  await sleep(1500);
+  if (!(await M.eval(`!!document.querySelector('[data-chat-row="${s.id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
+  await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${s.id}"] button')`), 10_000);
+  await M.eval(`document.querySelector('[data-chat-row="${s.id}"] button').click()`);
+  const label = await until('account button', () => M.eval(`document.querySelector('button[data-picker="profile"]')?.getAttribute('aria-label') ?? null`), 10_000).catch(() => null);
+  check('the open Cursor chat shows its account as "Cursor" in the composer', label === 'Account: Cursor', label);
+  M.close();
+
+  // ---- signed out
+  writeFileSync(CTRL, '{}');
+  await host.call('settings.set', { cursorPath: join(BIN, 'cursor-agent') });
+  // The host reads FAKE_CURSOR_STATE from its own env; a second copy of the fake that starts signed out stands in for a signed-out machine.
+  const out = join(BIN, 'signed-out');
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, 'cursor-agent'), `#!/bin/sh\nFAKE_CURSOR_STATE=signed_out exec ${join(BIN, 'cursor-agent')} "$@"\n`);
+  chmodSync(join(out, 'cursor-agent'), 0o755);
+  await host.call('settings.set', { cursorPath: join(out, 'cursor-agent') });
+  const pre2 = await host.call('cursor.check', {});
+  check('signed out: cursor.check says so and names the command to run, no login ran', pre2.signedIn === false && /cursor-agent login/.test(pre2.signInHint ?? ''), pre2);
+  const so = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'cursor', permissionMode: 'ask' }).catch((e) => ({ error: String(e.message) }));
+  const soId = so.id;
+  if (soId) {
+    await host.call('session.send', { id: soId, input: { text: 'hi' } }).catch(() => null);
+    await until('signed-out chat shows its error', async () => (await getSession(soId)).status === 'error', 20_000).catch(() => null);
+    const g = await getSession(soId);
+    check('signed out: the chat says to run `cursor-agent login` in a terminal', /cursor-agent login/.test(`${g.lastError ?? ''}`), g.lastError);
+  } else check('signed out: the chat says to run `cursor-agent login` in a terminal', /cursor-agent login/.test(so.error ?? ''), so);
+  check('no login or authenticate was ever attempted', !events().some((e) => /auth|login/i.test(String(e.event))), {});
+
+  // ---- only billed models
+  const billed = join(BIN, 'billed-only');
+  mkdirSync(billed, { recursive: true });
+  writeFileSync(join(billed, 'cursor-agent'), `#!/bin/sh\nFAKE_CURSOR_NO_INCLUDED=1 exec ${join(BIN, 'cursor-agent')} "$@"\n`);
+  chmodSync(join(billed, 'cursor-agent'), 0o755);
+  await host.call('settings.set', { cursorPath: join(billed, 'cursor-agent') });
+  const bs = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'cursor', permissionMode: 'ask' });
+  await statusIs(bs.id, 'idle');
+  const refused = await host.call('session.send', { id: bs.id, input: { text: 'hi' } }).then(() => false, () => true);
+  await sleep(500);
+  check('billed models only: the chat starts but refuses to send, and nothing was prompted', refused && !events().some((e) => e.event === 'prompt' && e.text === 'hi' && e.model === 'gpt-5.2'), events().slice(-3));
+} catch (err) {
+  check('run completed', false, String(err?.stack ?? err));
+} finally {
+  try { host?.close(); } catch { /* gone */ }
+  try { await run?.close(); } catch { /* gone */ }
+  for (let i = 0; i < 20 && killLeftovers.length === 0; i++) await sleep(50);
+  const left = killLeftovers(DIR);
+  if (left.length > 0) check('teardown: nothing of this run outlives it', false, left.map((r) => r.command.slice(0, 120)));
+  rmSync(DIR, { recursive: true, force: true });
+}
+const failed = list.filter((c) => !c.ok);
+log(`${list.length - failed.length}/${list.length} checks passed`);
+process.exit(failed.length === 0 ? 0 : 1);

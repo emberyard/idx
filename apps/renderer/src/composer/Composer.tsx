@@ -123,7 +123,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   // Ticket 351: Shift+Tab cycles the permission mode (what the chip shows).
   const mode = useIdx((s) => (sessionId ? s.sessions[sessionId]?.permissionMode : null) ?? s.draft.mode);
   const agentModes = useIdx((s) => s.agentModes);
-  const { gemini: draftGemini, grok: draftGrok } = useChatAgent();
+  const { gemini: draftGemini, grok: draftGrok, cursor: draftCursor } = useChatAgent();
   const [modeNote, setModeNote] = useState('');
   /** Ticket 352: Ctrl+R history search: the box holds the query; `draft` is what was typed before, restored by Esc. */
   const [search, setSearch] = useState<{ draft: string; active: number } | null>(null);
@@ -157,9 +157,11 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const working = status === 'working';
   // ticket 199: a chat waiting on an approval or a question is mid-turn too: what is typed is held for the agent, never lost.
   const midTurn = working || pending;
-  // ticket 458: Gemini and Grok both take no message while a turn runs: the message is held and sent when the turn ends.
+  // ticket 458: Gemini, Grok and Cursor all take no message while a turn runs: the message is held and sent when the turn ends.
   const grokChat = kind === 'grok';
-  const geminiChat = kind === 'gemini' || grokChat;
+  const cursorChat = kind === 'cursor';
+  const geminiChat = kind === 'gemini' || grokChat || cursorChat;
+  const agentName = cursorChat ? 'Cursor' : grokChat ? 'Grok' : 'Gemini';
   const hint = grokChat ? SENDING.hint.grok : geminiChat ? SENDING.hint.gemini : SENDING.hint.claude;
   /** ticket 199: set while a message typed during a waiting card asks what to do (the text stays in the box). */
   const [choice, setChoice] = useState<'queue' | 'now' | null>(null);
@@ -427,7 +429,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     }
     // ticket 199: Gemini takes no message while it works. Say so; nothing is faked as sent.
     if (mode === 'now' && midTurn && geminiChat) {
-      toast({ title: `${SENDING.names.sendNow} isn't available for ${grokChat ? 'Grok' : 'Gemini'}`, description: grokChat ? SENDING.explain.grokNoNow : SENDING.explain.geminiNoNow, tone: 'warning' });
+      toast({ title: `${SENDING.names.sendNow} isn't available for ${agentName}`, description: grokChat ? SENDING.explain.grokNoNow : SENDING.explain.geminiNoNow.replace('Gemini', agentName), tone: 'warning' });
       return;
     }
     // ticket 199: an approval or question is waiting. The agent cannot read the message until it is answered, so ask first
@@ -540,7 +542,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     }
     // Ticket 351: Shift+Tab cycles the permission mode, like the CLI. With no other mode to go to (Gemini) it keeps its normal job (focus back).
     if (e.key === 'Tab' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.nativeEvent.isComposing) {
-      const allowed = draftGrok || grokChat ? grokPermissionModes() : draftGemini || geminiChat ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id);
+      const allowed = draftGrok || grokChat ? grokPermissionModes() : draftGemini || draftCursor || geminiChat ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id);
       const next = nextMode(mode, allowed);
       if (next) {
         e.preventDefault();

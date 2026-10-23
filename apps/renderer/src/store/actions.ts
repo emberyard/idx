@@ -562,7 +562,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         ...(draft.profileId ? { profileId: draft.profileId } : {}),
         ...(draft.profileId && draft.consentFor === draft.profileId ? { meteredConsent: true } : {}),
         ...(draft.model ? { model: draft.model } : {}),
-        ...(draft.chatOptions && Object.keys(draft.chatOptions).length > 0 && draft.profileId && get().profiles.find((p) => p.id === draft.profileId)?.provider !== 'gemini' ? { chatOptions: draft.chatOptions } : {}),
+        ...(draft.chatOptions && Object.keys(draft.chatOptions).length > 0 && draft.profileId && get().profiles.find((p) => p.id === draft.profileId)?.provider === 'claude' ? { chatOptions: draft.chatOptions } : {}),
       });
       set((st) => ({
         projects: { ...st.projects, [project.id]: project },

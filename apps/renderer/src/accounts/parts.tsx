@@ -1,5 +1,5 @@
 import { ACCOUNTS, UNITS, type AccountKindId } from '#config';
-import { Cloud, KeyRound, Orbit, Server, Sparkles, UserRound, Users, Zap, type LucideIcon } from 'lucide-react';
+import { Cloud, KeyRound, Orbit, Server, Sparkles, SquareTerminal, UserRound, Users, Zap, type LucideIcon } from 'lucide-react';
 import { useRef } from 'react';
 import type { AccountStatus, AccountUsage, Profile } from '../host/rpc';
 import { asOfText, resetText, windowInfo } from './meta';
@@ -18,8 +18,10 @@ const ICONS: Record<AccountKindId, LucideIcon> = {
   'antigravity-default': Orbit, 'antigravity-google': Orbit,
   // ticket 458: Grok, the user's own `grok` sign-in.
   'grok-default': Zap,
+  // Cursor's own mark (a terminal-prompt glyph), never the Gemini sparkle.
+  'cursor-default': SquareTerminal,
 };
-export const accountKind = (p: Pick<Profile, 'kind' | 'provider'>): AccountKindId => p.kind ?? (p.provider === 'gemini' ? 'gemini-default' : 'claude-default');
+export const accountKind = (p: Pick<Profile, 'kind' | 'provider'>): AccountKindId => p.kind ?? (p.provider === 'gemini' ? 'gemini-default' : p.provider === 'cursor' ? 'cursor-default' : 'claude-default');
 export const AccountIcon = ({ account, className }: { account: Pick<Profile, 'kind' | 'provider'>; className?: string }) => {
   const Icon = ICONS[accountKind(account)];
   return <Icon aria-hidden className={cn('size-icon shrink-0 text-muted-foreground', className)} />;

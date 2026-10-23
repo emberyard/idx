@@ -173,7 +173,7 @@ export function ProjectBrowserList({ onDone, autoFocus = false, className, persi
 
 interface ChatItem { id: string; projectId: string; session: Session | undefined; project: Project; title: string; lastAt: number; archived: boolean; pinned: boolean }
 
-const agentOf = (x: Session | undefined): string => (x?.kind === 'gemini' ? 'Gemini' : x?.kind === 'grok' ? 'Grok' : 'Claude');
+const agentOf = (x: Session | undefined): string => (x?.kind === 'gemini' ? 'Gemini' : x?.kind === 'grok' ? 'Grok' : x?.kind === 'cursor' ? 'Cursor' : 'Claude');
 
 function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings }: {
   c: ChatItem; now: number; active: boolean; onOpen(mode: OpenMode): void; onHover(): void; quick: boolean; siblings: ReadonlyMap<string, number>;

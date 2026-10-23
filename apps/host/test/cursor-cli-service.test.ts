@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import { RpcErrorCode } from '@idx/protocol/rpc';
+import { CursorCliService, type CursorRun } from '../src/cursor/cursor-cli-service.js';
+import type { ResolverIo } from '../src/claude/cli-resolver.js';
+
+const STATUS_OUT = ' Starting login process...\n\n\u001b[2K\u001b[1A\u001b[2K\u001b[GChecking authentication status...\n\u001b[2K\u001b[1A\u001b[2K\u001b[G\n Not logged in\n\n'; // captured live, 2026.01.23
+
+/** A machine with these executables (each answering `--version` as listed); the login shell's PATH is `/bin2`. */
+function machine(exes: Record<string, string>, opts: { status?: string; env?: Record<string, string> } = {}) {
+  const io: ResolverIo = {
+    isExecutable: async (p) => p in exes,
+    listDir: async () => [],
+    loginShellPath: async () => ({ path: '/bin2', timedOut: false }),
+  };
+  const runs: string[] = [];
+  const run: CursorRun = async (file, args) => {
+    runs.push(`${file} ${args.join(' ')}`);
+    if (args[0] === '--version') return { code: 0, stdout: exes[file] ?? '', timedOut: false };
+    return { code: 0, stdout: opts.status ?? STATUS_OUT, timedOut: false };
+  };
+  const svc = (setting?: string) => new CursorCliService({ setting: () => setting, env: { SHELL: '/bin/zsh', ...(opts.env ?? {}) }, home: '/h', io, run });
+  return { svc, runs };
+}
+
+describe('CursorCliService (IDX-459)', () => {
+  it('finds cursor-agent and reports version and a signed-out state with the hint, never logging in', async () => {
+    const { svc, runs } = machine({ '/bin2/cursor-agent': '2026.01.23-916f423\n' });
+    const c = await svc().check({ profileEnv: {} });
+    expect(c).toMatchObject({ found: true, path: '/bin2/cursor-agent', binary: 'cursor-agent', version: '2026.01.23-916f423', signedIn: false });
+    expect(c.signInHint).toContain('`cursor-agent login`');
+    expect(runs.some((r) => /login/.test(r.replace('status', '')))).toBe(false);
+    expect(runs).toContain('/bin2/cursor-agent status');
+  });
+
+  it('on this Mac `agent` is Grok Build\'s: it is never used as Cursor', async () => {
+    const { svc } = machine({ '/bin2/agent': 'grok 1.0.67 (2fe064390d07) [stable]\n' });
+    const c = await svc().check({ profileEnv: {} });
+    expect(c.found).toBe(false);
+    expect(c.error).toMatch(/Grok Build/);
+    await expect(svc().path()).rejects.toMatchObject({ code: RpcErrorCode.CursorNotFound });
+  });
+
+  it('cursor-agent wins over a Grok `agent`; a real Cursor `agent` is accepted when it is the only one', async () => {
+    const both = machine({ '/bin2/agent': 'grok 1.0.67 (x)\n', '/bin2/cursor-agent': '2026.01.23-916f423\n' });
+    expect((await both.svc().check({ profileEnv: {} })).path).toBe('/bin2/cursor-agent');
+    const only = machine({ '/bin2/agent': '2026.02.01-abcdef0\n' });
+    expect(await only.svc().check({ profileEnv: {} })).toMatchObject({ found: true, binary: 'agent' });
+  });
+
+  it('a CURSOR_API_KEY in the account counts as signed in without running status', async () => {
+    const { svc, runs } = machine({ '/bin2/cursor-agent': '2026.01.23-916f423\n' });
+    expect(await svc().check({ profileEnv: { CURSOR_API_KEY: 'k' } })).toMatchObject({ signedIn: true });
+    expect(runs.some((r) => r.endsWith(' status'))).toBe(false);
+  });
+
+  it('honours the Settings path', async () => {
+    const { svc } = machine({ '/opt/c/cursor-agent': '2026.01.23-916f423\n', '/bin2/cursor-agent': '2026.01.23-916f423\n' });
+    expect(await svc('/opt/c/cursor-agent').check({ profileEnv: {} })).toMatchObject({ path: '/opt/c/cursor-agent', source: 'setting' });
+  });
+
+  it('not installed: a typed CursorNotFound with the install hint', async () => {
+    const { svc } = machine({});
+    await expect(svc().ensure()).rejects.toMatchObject({ code: RpcErrorCode.CursorNotFound, message: expect.stringContaining('cursor.com/docs/cli/installation') });
+  });
+});

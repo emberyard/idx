@@ -1,0 +1,259 @@
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, describe, expect, it } from 'vitest'
+import { CURSOR_CLI } from '@idx/protocol/config'
+import type { DriverMessage, DriverPermission, IdxPermissionMode, SessionStatus } from '@idx/protocol/driver'
+import { CursorAcpDriver } from './cursor-driver.js'
+
+// The fake speaks the format captured from the real cursor-agent 2026.01.23 (see the header of the script).
+const FAKE = fileURLToPath(new URL('../../../scripts/live/fake-cursor-acp.mjs', import.meta.url))
+const dirs: string[] = []
+const drivers: CursorAcpDriver[] = []
+afterEach(async () => {
+  for (const d of drivers.splice(0)) await d.stop().catch(() => undefined)
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+})
+
+function setup(env: Record<string, string> = {}, id = 's1') {
+  const dir = mkdtempSync(join(tmpdir(), 'idx-cursor-test-'))
+  dirs.push(dir)
+  const logFile = join(dir, 'log.jsonl')
+  writeFileSync(logFile, '')
+  const baseEnv = { ...process.env, FAKE_CURSOR_HOME: join(dir, 'home'), FAKE_CURSOR_LOG: logFile, ...env }
+  const make = (sid = id) => {
+    const d = new CursorAcpDriver(sid, { cursorPath: () => FAKE, baseEnv, quietHintMs: 60_000 })
+    drivers.push(d)
+    const ev = { messages: [] as DriverMessage[], statuses: [] as Array<{ status: SessionStatus; detail?: string | undefined }>, permissions: [] as DriverPermission[], failures: [] as Array<{ message: string; code?: string | undefined }>, inits: [] as Array<{ model: string; providerSessionId: string }>, willChange: [] as string[] }
+    d.events.on('message', (m) => ev.messages.push(m))
+    d.events.on('status', (s) => ev.statuses.push(s))
+    d.events.on('permission', (p) => ev.permissions.push(p))
+    d.events.on('failure', (f) => ev.failures.push(f))
+    d.events.on('init', (i) => ev.inits.push(i))
+    d.events.on('fileWillChange', (f) => ev.willChange.push(f.path))
+    return { d, ev }
+  }
+  const log = () => readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>)
+  return { dir, make, log }
+}
+const start = (d: CursorAcpDriver, mode: IdxPermissionMode = 'ask', model?: string) => d.start({ cwd: tmpdir(), mode, profileEnv: {}, ...(model ? { model } : {}) })
+const until = async (what: string, f: () => boolean, ms = 8000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error(`timed out: ${what}`); await new Promise((r) => setTimeout(r, 15)) } }
+const textOf = (ms: DriverMessage[]) => ms.filter((m) => m.role === 'assistant').flatMap((m) => m.parts).filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('')
+
+describe('fake vs real', () => {
+  it('the fake answers initialize byte-for-byte like the real cursor-agent did (fixture captured live)', () => {
+    const real = readFileSync(new URL('./fixtures/cursor-2026.01.23-signed-out-acp.jsonl', import.meta.url), 'utf8').trim().split('\n')
+    const out = spawnSync(FAKE, ['acp'], { input: '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n', encoding: 'utf8', timeout: 5000 }).stdout.trim().split('\n')
+    expect(out[0]).toBe(real[0])
+  })
+  it('signed out, the fake answers session/new with the real error line', () => {
+    const real = readFileSync(new URL('./fixtures/cursor-2026.01.23-signed-out-acp.jsonl', import.meta.url), 'utf8').trim().split('\n')
+    const out = spawnSync(FAKE, ['acp'], { input: '{"jsonrpc":"2.0","id":2,"method":"session/new","params":{}}\n', encoding: 'utf8', timeout: 5000, env: { ...process.env, FAKE_CURSOR_STATE: 'signed_out' } }).stdout.trim().split('\n')
+    expect(out[0]).toBe(real[1])
+  })
+})
+
+describe('CursorAcpDriver against the fake cursor-agent', () => {
+  it('starts, never leaves a billed model running, streams a reply with a tool step, ends done', async () => {
+    const s = setup() // the fake account starts on `default`, Cursor's router (may pick a billed model)
+    const { d, ev } = s.make()
+    await start(d)
+    expect(ev.inits[0]!.model).toBe('composer-2.5') // switched to the included model, said so
+    expect(ev.statuses.some((x) => /included in your plan/.test(x.detail ?? ''))).toBe(true)
+    expect(s.log().some((l) => l.event === 'set_mode' && l.modeId === 'composer-2.5')).toBe(true)
+    expect(ev.inits[0]!.providerSessionId).toMatch(/^[0-9a-f-]{36}$/)
+    await d.send({ text: 'hello' })
+    await until('done', () => d.status === 'done')
+    expect(textOf(ev.messages)).toContain('Hello from fake Cursor (composer-2.5')
+    const toolUse = ev.messages.flatMap((m) => m.parts).find((p) => p.type === 'tool_use') as { name: string } | undefined
+    expect(toolUse?.name).toBe('Read')
+    expect(ev.messages.some((m) => m.role === 'tool')).toBe(true)
+    expect(ev.messages.some((m) => m.parts.some((p) => p.type === 'worked'))).toBe(true)
+    expect(ev.statuses.map((x) => x.status)).toEqual(expect.arrayContaining(['working', 'done']))
+    const models = await d.supportedModels()
+    expect(models.find((m) => m.value === 'composer-2.5')!.description).toContain(CURSOR_CLI.copy.includedBadge)
+    expect(models.find((m) => m.value === 'gpt-5.2')!.description).toContain(CURSOR_CLI.copy.meteredBadge)
+  })
+
+  it('picking "Included model" (the router value) again lands on an included model, never on the router', async () => {
+    const s = setup()
+    const { d } = s.make()
+    await start(d, 'ask', 'claude-sonnet-5-thinking-high')
+    await d.setModel('default')
+    await d.send({ text: 'hi' })
+    await until('done', () => d.status === 'done')
+    expect(s.log().filter((l) => l.event === 'prompt').at(-1)).toMatchObject({ model: 'composer-2.5' })
+    expect((await d.supportedModels()).some((m) => m.value === 'default')).toBe(false)
+  })
+
+  it('refuses to send when the account lists no included model (never bills silently)', async () => {
+    const s = setup({ FAKE_CURSOR_NO_INCLUDED: '1' })
+    const { d, ev } = s.make()
+    await start(d)
+    expect(ev.statuses.some((x) => (x.detail ?? '').includes(CURSOR_CLI.copy.noIncludedModel))).toBe(true)
+    await expect(d.send({ text: 'hi' })).rejects.toThrow(/no included model/i)
+    expect(s.log().filter((l) => l.event === 'prompt')).toHaveLength(0)
+  })
+
+  it('a model the user picks on purpose is applied, with the billing warning', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d)
+    await d.setModel('claude-sonnet-5-thinking-high')
+    expect(ev.statuses.some((x) => x.detail === CURSOR_CLI.copy.meteredWarning)).toBe(true)
+    await d.send({ text: 'hi' })
+    await until('done', () => d.status === 'done')
+    expect(textOf(ev.messages)).toContain('claude-sonnet-5-thinking-high')
+    await expect(d.setModel('nope')).rejects.toThrow(/did not accept/)
+  })
+
+  it('Ask: a permission card; allow runs the tool; the answer is allow-once', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!permission rm -rf build' })
+    await until('needs_you', () => ev.permissions.length === 1)
+    expect(d.status).toBe('needs_you')
+    expect(ev.permissions[0]).toMatchObject({ tool: 'Bash', allowAlways: true })
+    expect(ev.permissions[0]!.input).toMatchObject({ command: 'rm -rf build' })
+    d.answerPermission(ev.permissions[0]!.id, { decision: 'allow' })
+    await until('done', () => d.status === 'done')
+    expect(s.log().find((l) => l.event === 'permission_answer')).toMatchObject({ outcome: { outcome: 'selected', optionId: 'allow-once' } })
+  })
+
+  it('deny answers reject-once and the turn still ends', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!permission ls' })
+    await until('card', () => ev.permissions.length === 1)
+    d.answerPermission(ev.permissions[0]!.id, { decision: 'deny' })
+    await until('done', () => d.status === 'done')
+    expect(s.log().find((l) => l.event === 'permission_answer')).toMatchObject({ outcome: { optionId: 'reject-once' } })
+  })
+
+  it('"Always" is remembered by IDX for the chat and still answered allow-once', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!permission ls' })
+    await until('card', () => ev.permissions.length === 1)
+    d.answerPermission(ev.permissions[0]!.id, { decision: 'always' })
+    await until('done', () => d.status === 'done')
+    await d.send({ text: '!permission ls' })
+    await until('second done', () => s.log().filter((l) => l.event === 'permission_answer').length === 2)
+    expect(ev.permissions).toHaveLength(1) // no second card
+    expect(s.log().filter((l) => l.event === 'permission_answer').every((l) => (l.outcome as { optionId: string }).optionId === 'allow-once')).toBe(true)
+  })
+
+  it('Bypass answers every request itself (no card, no --force); Accept edits only edits', async () => {
+    const b = setup()
+    const bd = b.make()
+    await start(bd.d, 'bypass')
+    await bd.d.send({ text: '!permission ls' })
+    await until('done', () => bd.d.status === 'done')
+    expect(bd.ev.permissions).toHaveLength(0)
+    expect(b.log().find((l) => l.event === 'start')).toMatchObject({ force: false, mode: 'agent' })
+
+    const e = setup()
+    const ed = e.make()
+    await start(ed.d, 'accept-edits')
+    await ed.d.send({ text: '!edit /tmp/x.txt' })
+    await until('done edit', () => ed.d.status === 'done')
+    expect(ed.ev.permissions).toHaveLength(0)
+    expect(ed.ev.willChange).toContain('/tmp/x.txt') // so the host snapshots the file before Cursor writes it
+    await ed.d.send({ text: '!permission ls' })
+    await until('card', () => ed.ev.permissions.length === 1)
+    ed.d.answerPermission(ed.ev.permissions[0]!.id, { decision: 'deny' })
+    await until('done again', () => ed.d.status === 'done')
+  })
+
+  it('Plan starts the CLI with --mode plan; switching it on a running chat says it applies to a new chat', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d, 'plan')
+    expect(s.log().find((l) => l.event === 'start')).toMatchObject({ mode: 'plan' })
+    await d.setMode('ask')
+    expect(ev.statuses.some((x) => x.detail === CURSOR_CLI.copy.modeNeedsNewChat)).toBe(true)
+  })
+
+  it('Stop cancels the running turn and goes idle', async () => {
+    const s = setup()
+    const { d } = s.make()
+    await start(d)
+    await d.send({ text: '!hold' })
+    await until('working', () => d.status === 'working')
+    await d.interrupt()
+    await until('idle', () => d.status === 'idle')
+  })
+
+  it('resume: --resume <chat id>, the same provider id, the earlier turns reach the CLI', async () => {
+    const s = setup()
+    const a = s.make('a')
+    await start(a.d)
+    await a.d.send({ text: 'first' })
+    await until('done', () => a.d.status === 'done')
+    const chatId = a.d.providerSessionId!
+    await a.d.stop()
+    const b = s.make('b')
+    await b.d.resume({ cwd: tmpdir(), mode: 'ask', profileEnv: {}, providerSessionId: chatId })
+    expect(b.d.providerSessionId).toBe(chatId)
+    expect(s.log().filter((l) => l.event === 'start').at(-1)).toMatchObject({ resumeId: chatId, earlierTurns: 1 })
+    await b.d.send({ text: 'second' })
+    await until('done', () => b.d.status === 'done')
+    expect(textOf(b.ev.messages)).toContain('resumed after 1 earlier turn')
+    await expect(b.d.resume({ cwd: tmpdir(), mode: 'ask', profileEnv: {}, providerSessionId: 'not-a-uuid' })).rejects.toThrow(/Not a Cursor chat id/)
+    await expect(b.d.resume({ cwd: tmpdir(), mode: 'ask', profileEnv: {}, providerSessionId: chatId, fork: true })).rejects.toThrow(/cannot be forked/)
+  })
+
+  it('not signed in: the plain hint naming the binary, status error, no login attempted', async () => {
+    const s = setup({ FAKE_CURSOR_STATE: 'signed_out' })
+    const { d, ev } = s.make()
+    await expect(start(d)).rejects.toThrow(CURSOR_CLI.signInHint('fake-cursor-acp.mjs'))
+    expect(ev.failures[0]).toMatchObject({ code: 'not_signed_in' })
+    expect(d.status).toBe('error')
+    expect(s.log().some((l) => l.event === 'authenticate')).toBe(false)
+  })
+
+  it('a blocked-account reply (sent as plain text) becomes an error with the reason', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!blocked' })
+    await until('error', () => d.status === 'error')
+    expect(ev.failures.at(-1)!.message).toContain('signed in')
+  })
+
+  it('the CLI dying mid-turn is reported once, not hung', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!crash' })
+    await until('error', () => d.status === 'error')
+    expect(ev.failures).toHaveLength(1)
+    expect(ev.failures[0]!.message).toMatch(/stopped unexpectedly \(exit 3\)/)
+  })
+
+  it('an unexplained exit adds the installed version and the manual update command, and never updates anything', async () => {
+    const s = setup()
+    const dr = new CursorAcpDriver('v', { cursorPath: () => FAKE, baseEnv: { ...process.env, FAKE_CURSOR_HOME: join(s.dir, 'home'), FAKE_CURSOR_LOG: join(s.dir, 'log.jsonl') }, cursorVersion: () => '2026.01.23-916f423' })
+    drivers.push(dr)
+    const failures: string[] = []
+    dr.events.on('failure', (f) => failures.push(f.message))
+    await start(dr)
+    await dr.send({ text: '!crash' })
+    await until('failure', () => failures.length === 1)
+    expect(failures[0]).toContain('Cursor CLI 2026.01.23-916f423. If this keeps failing, update it yourself in a terminal: `cursor-agent update`.')
+  })
+
+  it('a missing binary is a clear start failure, no hang', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idx-cursor-test-'))
+    dirs.push(dir)
+    const d = new CursorAcpDriver('x', { cursorPath: () => join(dir, 'no-such-cursor-agent'), baseEnv: process.env, handshakeTimeoutMs: 3000 })
+    drivers.push(d)
+    await expect(start(d)).rejects.toThrow()
+    expect(d.status).toBe('error')
+  })
+})

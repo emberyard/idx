@@ -35,7 +35,7 @@ export async function copySessionMarkdown(d: SessionCopyDeps, scope: SessionCopy
   // A terminal holds the chat: its turns live in the CLI's transcript, which the host reads right now (read-only). Else the stored turns.
   const fresh = session?.handoff ? await client.call('session.transcript', { sessionId }).catch(() => null) : null;
   const messages = fresh?.available ? fresh.messages : await fullHistory(client, store, sessionId);
-  const name = session?.kind === 'gemini' ? 'Gemini' : session?.kind === 'grok' ? 'Grok' : 'Claude';
+  const name = session?.kind === 'gemini' ? 'Gemini' : session?.kind === 'grok' ? 'Grok' : session?.kind === 'cursor' ? 'Cursor' : 'Claude';
   const md = scope.kind === 'lastAnswer'
     ? lastAnswerMarkdown(messages) ?? ''
     : transcriptMarkdown(d.title, messages, name, { tools, ...(scope.kind === 'lastTurns' ? { lastTurns: scope.count } : {}) });

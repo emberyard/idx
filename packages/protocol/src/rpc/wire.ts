@@ -19,6 +19,8 @@ export const RpcErrorCode = {
   GeminiNotFound: -32021,
   /** IDX-458: no usable `grok` CLI; `data` is the `GrokCheck` that failed. The UI shows the install command. */
   GrokNotFound: -32022,
+  /** IDX-459: no usable Cursor CLI (`cursor-agent`); `data` is the `CursorCheck` that failed. */
+  CursorNotFound: -32023,
   Closed: -32011,
 } as const;
 

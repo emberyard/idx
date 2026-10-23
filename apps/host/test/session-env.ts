@@ -29,6 +29,8 @@ export function makeSessionEnv(opts: {
   accountSignals?: SessionServiceDeps['accountSignals'];
   /** ticket 166: also register a (fake) gemini driver. */
   gemini?: boolean;
+  /** IDX-459: also register this Cursor driver (the real CursorAcpDriver over the fake cursor-agent). */
+  cursor?: DriverRegistry['cursor'];
   /** IDX-157 */
   lifecycle?: SessionServiceDeps['lifecycle'];
   /** IDX-234 */
@@ -47,6 +49,7 @@ export function makeSessionEnv(opts: {
       made.push(d);
       return d;
     },
+    ...(opts.cursor ? { cursor: opts.cursor } : {}),
     ...(opts.gemini ? { gemini: (sessionId: string) => {
       const d = new FakeDriver(sessionId, { kind: 'gemini', autoReply: false, now: env.deps.now, ...(opts.holdPrefix ? { holdPrefix: opts.holdPrefix } : {}) });
       made.push(d);

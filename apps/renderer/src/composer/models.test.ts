@@ -197,3 +197,16 @@ describe('ticket 166: the turn footer names the model that really answered', () 
     expect(turnModelText({ requestedModel: 'auto' }, list, 'gemini')).toBeUndefined();
   });
 });
+
+describe('Cursor model menu', () => {
+  it('its first row is the included model, never "Auto" (Cursor\'s router may pick a billed model)', () => {
+    const menu = buildModelMenu([m('composer-x', 'Composer X', { description: 'Included in your plan' }), m('gpt-x', 'GPT X', { description: 'Billed per token' })], 'cursor');
+    expect(menu.provider).toBe('cursor');
+    expect(menu.providerLabel).toBe('Cursor');
+    expect(menu.auto.label).toBe(MODELS.cursorAutoLabel);
+    expect(menu.auto.label).not.toBe(MODELS.autoLabel);
+    expect(menu.auto.description).toBe(MODELS.autoHint.cursor());
+    expect(menu.rows.map((r) => r.value)).toEqual(['composer-x', 'gpt-x']);
+    expect(menu.rows[1]!.description).toBe('Billed per token');
+  });
+});

@@ -17,7 +17,7 @@ const SPEC_METHODS = [
 const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'account.status', 'account.consent', 'account.usage', 'account.details', 'account.lastStatus', 'account.diagnose', 'account.info', 'account.setNote', 'account.validateFolder', 'account.sharing', 'account.setSharing', 'account.relinkShare', 'account.revealFolder', 'account.folderState', 'account.retiredFolders', 'account.revealRetired', 'account.deleteFolder', 'account.dismissFolder', 'account.models', 'account.checkEndpoint', 'session.setAccount', 'session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
   'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'session.setPinned',
   'session.unarchive', 'project.unarchive', 'archive.takeNotice', 'project.saveAsProject', 'project.delete', 'project.setPinned', 'project.reorderPinned', 'profile.setEnv', 'session.search', 'prompt.history', 'session.revert', 'mcp.status', 'mcp.reconnect', 'mcp.toggle', 'session.setChatOptions', 'session.moveToBackground', 'session.chatOptionsInfo',
-  'secrets.status', 'secrets.provide', 'secrets.reset', 'claude.check', 'gemini.check', 'grok.check', 'shellEnv.status', 'shellEnv.refresh',
+  'secrets.status', 'secrets.provide', 'secrets.reset', 'claude.check', 'gemini.check', 'grok.check', 'cursor.check', 'shellEnv.status', 'shellEnv.refresh',
   'view.list', 'view.open', 'view.move', 'view.close', 'view.locate',
   'session.continueAfterRestart', 'session.dismissRestart', 'runstate.snapshot', // IDX-422
   'session.stopTask', 'session.runShell', 'session.stopShell', 'draft.editCreate', 'draft.editRead', 'draft.editDiscard', 'terminal.rerun', 'terminal.foreground', 'terminal.clear',
@@ -109,6 +109,16 @@ describe('rpc contract', () => {
     const { RpcErrorCode } = await import('../src/rpc/wire.js');
     expect(RpcErrorCode.GeminiNotFound).toBe(-32021);
     expect(methods['settings.set'].params.safeParse({ geminiPath: 'x'.repeat(5000) }).success).toBe(false);
+  });
+
+  it('validates cursor.check (IDX-459), the CursorNotFound code and the cursorPath setting', async () => {
+    expect(methods['cursor.check'].params.parse({ profileId: 'cursor' })).toEqual({ profileId: 'cursor' });
+    const ok = { found: true, path: '/h/.local/bin/cursor-agent', binary: 'cursor-agent', version: '2026.01.23-916f423', signedIn: false, signInHint: 'x', tried: [] };
+    expect(methods['cursor.check'].result.parse(ok)).toEqual(ok);
+    expect(methods['cursor.check'].result.safeParse({ ...ok, signedIn: 'maybe' }).success).toBe(false);
+    const { RpcErrorCode } = await import('../src/rpc/wire.js');
+    expect(RpcErrorCode.CursorNotFound).toBe(-32022);
+    expect(methods['settings.set'].params.safeParse({ cursorPath: 'x'.repeat(5000) }).success).toBe(false);
   });
 
   it('validates claude.check (IDX-47) and the ClaudeNotFound error code (IDX-46)', async () => {
