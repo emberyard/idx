@@ -190,10 +190,10 @@ describe('GrokDriver over the fake CLI', () => {
       ])
     })
 
-    it('a chat that chose an effort starts with it: one set_config_option, the documented value shape, and the turn runs and is stamped with it', async () => {
+    it('a chat that chose an effort starts with it: one set_config_option, a plain string value (IDX-503), and the turn runs and is stamped with it', async () => {
       const t = make()
       await t.d.start(t.opts({ chatOptions: { effort: 'low' } }))
-      expect(t.log().filter((l) => l.event === 'set_config_option')).toEqual([expect.objectContaining({ configId: 'reasoning_effort', value: 'low', shape: 'object' })])
+      expect(t.log().filter((l) => l.event === 'set_config_option')).toEqual([expect.objectContaining({ configId: 'reasoning_effort', value: 'low', shape: 'string' })])
       const done = t.settle('done')
       await t.d.send({ text: 'hi' })
       await done
@@ -249,6 +249,23 @@ describe('GrokDriver over the fake CLI', () => {
       await t.d.send({ text: 'hi' })
       await done
       expect(t.messages.flatMap((m) => m.parts).find((p) => p.type === 'usage')).not.toHaveProperty('effort')
+    })
+
+    it('IDX-503: the nested {value} shape is never sent: every set_config_option (effort and model) carries a plain string', async () => {
+      const t = make()
+      await t.d.start(t.opts({ chatOptions: { effort: 'medium' } }))
+      await t.d.setModel('fake-grok-b')
+      await t.d.setChatOptions({ effort: 'low' })
+      const calls = t.log().filter((l) => l.event === 'set_config_option')
+      expect(calls.length).toBeGreaterThanOrEqual(3)
+      expect(calls.every((l) => l.shape === 'string' && typeof l.value === 'string')).toBe(true)
+    })
+
+    it('IDX-503: a Grok that refuses set_config_option is reported, not swallowed (effort and model)', async () => {
+      const t = make({ FAKE_GROK_REJECT_CONFIG: '1' })
+      await t.d.start(t.opts())
+      await expect(t.d.setChatOptions({ effort: 'low' })).rejects.toThrow(/kept/)
+      await expect(t.d.setModel('fake-grok-b')).rejects.toThrow(/did not accept/)
     })
 
     it('a Grok that lists no configOptions still switches models by session/set_model', async () => {

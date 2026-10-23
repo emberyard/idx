@@ -16,7 +16,7 @@ export interface AcpSessionMode { id: string; name?: string; description?: strin
 export interface AcpModelInfo { modelId: string; name?: string; description?: string | null; _meta?: { totalContextTokens?: number; supportsReasoningEffort?: boolean; /** The effort the model is on ("high" in the capture). */ reasoningEffort?: string; reasoningEfforts?: Array<{ id: string; label?: string; default?: boolean }>; /** Advertised only: no config option sets it (capture: [256000, 500000]). */ contextWindows?: number[] } & Record<string, unknown> }
 /** Ticket 499: a typed `configOptions` entry (real capture, grok 1.0.67): `model` (category model) and `reasoning_effort` (category thought_level). */
 export interface AcpConfigOption { id: string; name?: string; category?: string; type?: string; currentValue?: string; options?: Array<{ value: string; name?: string; description?: string }> }
-/** The answer of `session/set_config_option` is the complete, updated list (docs 15-agent-mode). */
+/** The answer of `session/set_config_option` is the complete, updated list. IDX-503: the request `value` is a plain string (the docs' `{value}` object is rejected). */
 export interface AcpSetConfigResult { configOptions?: AcpConfigOption[] }
 export interface AcpModelState { availableModels: AcpModelInfo[]; currentModelId?: string }
 export interface AcpSessionSetup {
