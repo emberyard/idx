@@ -80,6 +80,59 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
     openFile(d, { abs: '/tmp/x.md' });
     expect(d.actions.openUrlInPanel).toHaveBeenCalledTimes(2);
   });
+  describe('ticket 510: HTML and files outside the project open in the Browser panel, with or without a chat', () => {
+    const cases: [string, string, 'details' | 'files' | 'browser'][] = [
+      ['HTML inside the project', `${ROOT}/out/report.html`, 'browser'],
+      ['HTML outside the project', '/Users/r/Library/Caches/rahul-reset/videx/research/coverage.html', 'browser'],
+      ['non-HTML outside the project', '/Users/r/elsewhere/notes.md', 'browser'],
+      ['text outside the project', '/Users/r/elsewhere/log.txt', 'browser'],
+      ['non-HTML inside the project', `${ROOT}/src/a.ts`, 'files'],
+    ];
+    it.each(cases)('with a chat: %s', (_n, abs, where) => {
+      const d = deps();
+      openFile(d, { abs });
+      if (where === 'browser') {
+        expect(d.actions.openUrlInPanel).toHaveBeenCalledTimes(1);
+        expect(d.actions.openUrlInPanel).toHaveBeenCalledWith('p1', `file://${abs}`);
+        expect(d.actions.openPanel).not.toHaveBeenCalled();
+        expect(detailsMemory.get('s1').active).toBeNull();
+      } else {
+        expect(d.actions.openPanel).toHaveBeenCalledWith('details');
+        expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: abs });
+        expect(d.actions.openUrlInPanel).not.toHaveBeenCalled();
+      }
+    });
+    it('a picture outside the project still opens in Details (it previews there from anywhere)', () => {
+      const d = deps();
+      openFile(d, { abs: '/Users/r/shots/a.png' });
+      expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: '/Users/r/shots/a.png' });
+      expect(d.actions.openUrlInPanel).not.toHaveBeenCalled();
+    });
+    it.each(cases)('with no chat: %s', (_n, abs, where) => {
+      const d = deps({ chat: null });
+      openFile(d, { abs });
+      if (where === 'browser') expect(d.actions.openUrlInPanel).toHaveBeenCalledWith('p1', `file://${abs}`);
+      else expect(d.actions.openFileInPanel).toHaveBeenCalledWith('p1', 'src/a.ts', undefined);
+    });
+    it('the right-click "Open in the app" row and ⌘-click keep their ways (app row -> Browser panel for HTML, ⌘-click -> editor)', () => {
+      const d = deps();
+      const abs = '/Users/r/out/coverage.html';
+      const row = fileMenu(d, { abs }).find((e) => e.kind === 'item' && e.id === 'file-open-idx');
+      if (!row || row.kind !== 'item') throw new Error('no app row');
+      row.onSelect();
+      expect(d.actions.openUrlInPanel).toHaveBeenCalledWith('p1', `file://${abs}`);
+      openFile(d, { abs }, { other: true });
+      expect(pm().openInEditor).toHaveBeenCalledWith(abs, expect.anything());
+      expect(d.actions.openUrlInPanel).toHaveBeenCalledTimes(1);
+    });
+    it('Details of an outside file leads with Open in Browser tab, which opens the file there', async () => {
+      const abs = '/Users/r/elsewhere/notes.md';
+      const { user } = renderWithIdx(<ChatLinksProvider projectId="p1" root={ROOT}><FileView path={abs} root={ROOT} timeline={[]} /></ChatLinksProvider>, { state: state(), client: createFakeHost({}) });
+      await screen.findByText(/outside the project/i);
+      await user.click(screen.getByRole('button', { name: /Open in Browser tab/ }));
+      expect(pm().browser.newTab).toHaveBeenCalledWith('p1', `file://${abs}`);
+    });
+  });
   it('the menu is the same everywhere: app, editor, Reveal, Copy path, and Copy path:line only with a line', () => {
     const ids = (e: ReturnType<typeof fileMenu>) => e.filter((x) => x.kind === 'item').map((x) => x.kind === 'item' ? x.label : '');
     expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts` }))).toEqual([FILE_OPEN.copy.openIn, expect.stringMatching(/^Open in /), 'Reveal in Finder', 'Copy path']);

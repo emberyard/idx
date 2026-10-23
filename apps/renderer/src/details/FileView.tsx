@@ -5,7 +5,7 @@ import { CodeBlock } from '../chat/CodeBlock';
 import { useChatLinks } from '../chat/ChatLinks';
 import { locate, useFileLine } from '../files/openFile';
 import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
-import { insideProject } from '../chat/links';
+import { fileHref, insideProject } from '../chat/links';
 import { projectRelative } from '../chat/paths';
 import type { TimelineItem } from '../chat/timeline';
 import { editLines } from '../chat/ToolStep';
@@ -59,12 +59,14 @@ export function FileView({ path, root, timeline }: { path: string; root: string;
   const body = text.data?.kind === 'text' ? text.data.text : null;
   const facts = [FILE_KIND_LABEL[kind], body !== null ? plural(body === '' ? 0 : body.replace(/\n$/, '').split('\n').length, 'line') : null, edits.length > 0 && edits.some((e) => e.name === 'Write') ? C.newFile : null].filter((x): x is string => x !== null);
   const abs = path;
+  // ticket 510: an HTML page or a file outside the project belongs in the Browser panel; here it is a fallback view, so that button leads.
+  const opensInBrowser = kind === 'html' || rel === null;
   const actions = (
     <div className="flex flex-wrap items-center gap-1.5">
       <Button size="xs" variant="ghost-muted" onClick={() => editor.open(abs)}><Code />{FILE_OPEN.copy.openInEditor(editor.label)}</Button>
       <Button size="xs" variant="ghost-muted" onClick={() => void preload().revealInFinder(abs)}><FolderOpen />{FILE_OPEN.copy.reveal}</Button>
       <Button size="xs" variant="ghost-muted" onClick={() => void copyText(abs, 'the path')}><Copy />{FILE_OPEN.copy.copyPath}</Button>
-      {kind === 'html' && links ? <Button size="xs" variant="ghost-muted" onClick={() => links.openFile(abs)}><Globe />{C.openBrowser}</Button> : null}
+      {opensInBrowser && links ? <Button size="xs" variant={kind === 'html' || isTextKind(kind) ? 'primary' : 'ghost-muted'} onClick={() => links.openInPanel(fileHref(abs))}><Globe />{C.openBrowser}</Button> : null}
     </div>
   );
   const head = (

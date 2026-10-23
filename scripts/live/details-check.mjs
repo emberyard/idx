@@ -337,9 +337,13 @@ try {
   await until('json tree', () => M.eval(`!!document.querySelector('[data-testid=json-tree]')`));
   const js = await M.eval(`({ paths: [...document.querySelectorAll('[data-json-path]')].map((e) => e.getAttribute('data-json-path')) })`);
   check('9 JSON is a tree with pasteable paths', js.paths.includes('$.deps.react') && js.paths.includes('$.tags[1]'), js);
-  await previewOf(keys.indexOf('site/page.html'));
-  const html = await M.eval(`(() => { const f = document.querySelector('[data-testid=html-frame]'); return { sandbox: f?.getAttribute('sandbox'), hasSrcdoc: (f?.getAttribute('srcdoc') ?? '').includes('Hello page'), ran: f?.contentDocument?.title ?? null, note: document.querySelector('[data-testid=html-note]')?.innerText }; })()`);
-  check('9 HTML shows in a frame with sandbox="" and no script runs (the page tried to set its title)', html.sandbox === '' && html.hasSrcdoc && !/ran/.test(html.ran ?? '') && /Scripts are off/.test(html.note), html);
+  // ticket 510: an HTML page opens in the Browser panel (scripts can run there); the sandboxed Details frame is covered by files.test.tsx.
+  await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
+  await mouseClick(`[data-detail-chip="diff:f-w${keys.indexOf('site/page.html')}"]`);
+  await until('diff view', () => M.eval(`!!document.querySelector('[data-testid=diff-view]')`));
+  await M.eval(`[...document.querySelectorAll('[data-testid=diff-view] button')].find((b) => /^Open$/.test(b.innerText.trim()))?.click()`);
+  await until('browser panel', () => M.eval(`__idxTest.getState().rightPanel.tab === 'browser'`));
+  check('9 HTML opens in the Browser panel, not the script-less Details frame (ticket 510)', await M.eval(`__idxTest.getState().rightPanel.tab === 'browser' && !document.querySelector('[data-testid=html-frame]')`), null);
   await previewOf(keys.indexOf('lab/run.ipynb'));
   const nb = await M.eval(`document.querySelector('[data-testid=notebook]')?.innerText ?? ''`);
   check('9 a notebook shows its cells and output, read only', /Analysis/.test(nb) && /Read only/.test(nb) && /\b1\b/.test(nb), nb.slice(0, 200));
