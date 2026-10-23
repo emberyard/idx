@@ -112,7 +112,7 @@ try {
   // 4. hints where he clicks: a project's actions menu (unit tests cover the chat ⋯ menu), and a sidebar button
   const opened = await click(c, `document.querySelector('button[aria-label="Project actions"]')`);
   const menuText = opened ? await until('project menu', async () => c.eval(`document.querySelector('[role="menu"]')?.textContent ?? null`), 5000).catch(() => null) : null;
-  check('the project actions menu shows "New chat in this project ⌘T"', !!menuText && menuText.includes('New chat in this project') && menuText.includes('⌘T'), menuText);
+  check('the project actions menu says "New chat in this project" and shows no ⌘T (IDX-469: ⌘T follows focus, so the key is only on File ▸ New Chat or Tab and in the guide)', !!menuText && menuText.includes('New chat in this project') && !menuText.includes('⌘T') && /Open in new window⌘/.test(menuText), menuText);
   await c.shot(join(OUT, 'project-menu.png'));
   await key(c, 'Escape', 'Escape', 27);
   const navs = await c.eval(`[...document.querySelectorAll('button')].map((b) => b.textContent).filter((t) => /⌘/.test(t))`);
