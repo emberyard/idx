@@ -48,7 +48,9 @@ describe('IDX-46: a missing Claude Code never loses the prompt', () => {
     found = true;
     client.handlers['session.quickStart'] = () => ({ project: makeProject({ id: 'c1', kind: 'sandbox' }), session: makeSession({ id: 'sq', projectId: 'c1' }) });
     await user.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Check again' }));
-    expect(await screen.findByTestId('claude-preflight')).toHaveTextContent('Claude Code 2.1.295 · signed in');
+    // IDX-475: fine = hidden.
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(screen.queryByTestId('claude-preflight')).toBeNull();
     await user.type(box(), '{Enter}');
     await waitFor(() => expect(client.calls.find((c) => c.method === 'session.send')?.params).toMatchObject({ sessionId: 'sq', text: 'build a todo app' }));
   });
@@ -99,7 +101,7 @@ describe('IDX-47: Home pre-flight', () => {
     expect(store.getState().activeProjectId).toBe('sb');
   });
 
-  it('signed in shows the version quietly; nothing while checking', async () => {
+  it('signed in shows nothing (IDX-475: hidden when fine); nothing while checking', async () => {
     const { createFakeHost } = await import('../test/fakeHost');
     let release: (c: ClaudeCheck) => void = () => {};
     const client = createFakeHost({ 'claude.check': () => new Promise<ClaudeCheck>((r) => { release = r; }) });
@@ -107,7 +109,9 @@ describe('IDX-47: Home pre-flight', () => {
     expect(screen.queryByTestId('claude-preflight')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     await act(async () => { release({ found: true, path: '/x', source: 'common', version: '2.1.295', signedIn: true, tried: [] }); });
-    expect(await screen.findByTestId('claude-preflight')).toHaveTextContent('Claude Code 2.1.295 · signed in');
+    // IDX-475: fine = hidden.
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(screen.queryByTestId('claude-preflight')).toBeNull();
   });
 });
 

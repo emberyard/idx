@@ -136,7 +136,7 @@ export interface IdxState {
    * ticket 46: Claude Code was not found for the last send / new session in this place (`key` = projectId, '' = Home).
    * Lives in the store so it survives the composer unmounting mid-send; cleared by the next successful send.
    */
-  claudeNotice: { key: string; detail?: string; /** Gemini parity: which CLI was missing (absent = Claude Code). */ cli?: 'claude' | 'gemini' | 'grok' } | null;
+  claudeNotice: { key: string; detail?: string; /** Gemini parity: which CLI was missing (absent = Claude Code). */ cli?: 'claude' | 'gemini' | 'grok' | 'cursor' } | null;
   /**
    * ticket 63: text taken back into a chat's composer (a queued message withdrawn to edit). `key` = the composer's draft key
    * (the chat's id); it is placed before anything already typed. Consumed once.

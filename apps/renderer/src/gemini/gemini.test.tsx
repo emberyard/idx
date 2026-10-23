@@ -34,7 +34,7 @@ describe('Gemini parity: Home pre-flight', () => {
     expect(screen.queryByTestId('gemini-setup-notice')).toBeNull();
   });
 
-  it('nothing while checking; signed in → one quiet line with the version and how it is signed in', async () => {
+  it('nothing while checking; signed in → nothing (IDX-475: hidden when fine)', async () => {
     let release: (c: GeminiCheck) => void = () => {};
     const client = createFakeHost({ 'gemini.check': () => new Promise<GeminiCheck>((r) => { release = r; }) });
     renderWithIdx(<GeminiPreflight />, { client, state: withGemini });
@@ -42,7 +42,9 @@ describe('Gemini parity: Home pre-flight', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(client.calls.find((c) => c.method === 'gemini.check')?.params).toEqual({ profileId: 'gem' });
     await act(async () => { release(base); });
-    expect(await screen.findByTestId('gemini-preflight')).toHaveTextContent('Gemini CLI 0.63.0 · API key');
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'gemini.check')).toBe(true));
+    expect(screen.queryByTestId('gemini-preflight')).toBeNull(); // IDX-475: fine = hidden
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('a host that does not answer → nothing', async () => {
@@ -95,7 +97,8 @@ describe('Gemini parity: Home pre-flight', () => {
     expect(store.getState()).toMatchObject({ view: 'settings', settingsSection: 'general' });
     check = base;
     await user.click(within(notice).getByRole('button', { name: 'Check again' }));
-    expect(await screen.findByTestId('gemini-preflight')).toHaveTextContent('Gemini CLI 0.63.0');
+    await waitFor(() => expect(screen.queryByTestId('gemini-setup-notice')).toBeNull());
+    expect(screen.queryByTestId('gemini-preflight')).toBeNull();
   });
 });
 

@@ -165,6 +165,19 @@ try {
   await until('signed-out notice', () => M.eval(`!!document.querySelector('[data-testid=grok-setup-notice][data-kind=signed-out]')`), 20000);
   const s2now = (await host.call('session.list', {})).find((x) => x.id === s2.id);
   check('signed out: the chat shows the plain notice (run grok once in a terminal)', await M.eval(`!!document.querySelector('[data-testid=grok-setup-notice][data-kind=signed-out]')`), { status: s2now?.status, err: s2now?.lastError });
+  // IDX-475: said once. The inline notice is the message; no toast on top of it.
+  check('signed out: no toast on top of the notice', await M.eval(`document.querySelectorAll('[data-toast-region] [role=status], [data-toast-region] [role=alert]').length === 0`));
+  {
+    const prev = await M.eval(`window.__idxTest.getState().activeProjectId`);
+    renameSync(join(GROK_HOME, 'auth.json'), join(GROK_HOME, 'auth.json.off')); // the host only stats this file: gone = no saved login
+    await M.eval(`window.__idxTest.setState((s) => ({ activeProjectId: null, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
+    check('New chat page, signed out: one inline notice (run `grok` once)', await until('Home grok signed-out', () => M.eval(`document.querySelector('[data-testid=grok-setup-notice]')?.getAttribute('data-kind') === 'signed-out'`), 15000).then(() => true, () => false));
+    if (process.argv[2]) { mkdirSync(process.argv[2], { recursive: true }); await M.shot(join(process.argv[2], 'grok-home-signed-out.png')).catch(() => undefined); }
+    const st = await host.call('account.status', { id: 'grok' });
+    check('Settings account row, signed out: not-signed-in', st.state === 'not-signed-in', st);
+    renameSync(join(GROK_HOME, 'auth.json.off'), join(GROK_HOME, 'auth.json'));
+    await M.eval(`window.__idxTest.setState({ activeProjectId: ${JSON.stringify(prev)} })`);
+  }
   check('signed out: no login was started (no authenticate call)', events().filter((e) => e.event === 'authenticate').length === calls0);
   writeFileSync(AUTH, 'ok');
 
@@ -173,6 +186,14 @@ try {
   renameSync(join(BIN, 'grok'), join(BIN, 'grok.off'));
   const gone = await host.call('grok.check', { ignoreSetting: true });
   check('grok.check: not found, with the install command in the message', gone.found === false && /curl -fsSL https:\/\/x\.ai\/cli\/install\.sh \| bash/.test(gone.error ?? ''), gone);
+  {
+    const prev = await M.eval(`window.__idxTest.getState().activeProjectId`);
+    await M.eval(`window.__idxTest.setState((s) => ({ activeProjectId: null, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
+    check('New chat page, missing: inline notice with the install command as text', await until('Home grok missing', () => M.eval(`document.querySelector('[data-testid=grok-setup-notice][data-kind=missing] [data-testid=grok-install-command]')?.textContent === 'curl -fsSL https://x.ai/cli/install.sh | bash'`), 15000).then(() => true, () => false));
+    const st = await host.call('account.status', { id: 'grok' });
+    check('Settings account row, missing: cli-missing', st.problem === 'cli-missing', st);
+    await M.eval(`window.__idxTest.setState({ activeProjectId: ${JSON.stringify(prev)} })`);
+  }
   const spawnsBefore = events().filter((e) => e.event === 'spawn').length;
   await host.call('session.send', { id: s.id, input: { text: 'is it there?' } }).catch(() => undefined);
   await sleep(1500);
