@@ -24,6 +24,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.38', date: '2026-10-23',
+    headlines: ['Grok and Cursor can now be chosen as the agent for a chat, next to Claude and Gemini.', 'Grok chats start lean by default, and the model menu marks Cursor models as Included or Billed per token.'],
+    new: [
+      'Grok and Cursor are chat agents next to Claude and Gemini: pick one when you start a chat. They need the Grok or Cursor command-line tool installed and signed in; IDX never signs in for you and tells you what to run if one is missing.',
+      'Grok chats show their cost and how full the conversation is.',
+    ],
+    improved: [
+      'Grok chats start lean by default, without your Claude Code setup. A Settings toggle brings your Claude Code setup back.',
+      'The Cursor model menu marks every model as Included in your plan or Billed per token, so a paid model is never picked by surprise.',
+      'Your chats and accounts are moved to the new format automatically the first time you open this version. Nothing is lost.',
+    ],
+  },
+  {
     version: '0.1.37', date: '2026-10-23',
     headlines: ['A new Projects page lists all your projects in one place, and New chat is now just the message box with an "In:" choice.', 'The same words everywhere (Chat, Projects, Archive, Bypass), ⌘T opens the kind of tab you are in, and a garbled terminal now repairs itself.'],
     new: [
