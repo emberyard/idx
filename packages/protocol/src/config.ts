@@ -3952,6 +3952,19 @@ export interface AccountKindInfo {
 export type AgentChoice = 'claude' | 'gemini' | 'antigravity' | 'grok' | 'cursor';
 export const AGENT_CHOICE_LABEL: Record<AgentChoice, string> = { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity (Google)', grok: 'Grok', cursor: 'Cursor' };
 
+/**
+ * IDX-474: the CLI identity mark on chat lists (sidebar rows, Needs you, Projects page Recent chats): the single source for the
+ * five CLIs. A two-letter monochrome mark (no brand colours), the plain name for the tooltip and the accessible label. Shown
+ * only for a CLI other than the user's default, so a list of the default CLI looks as it did before.
+ */
+export const CLI_MARK = {
+  marks: { claude: 'Cl', gemini: 'Ge', antigravity: 'Ag', grok: 'Gk', cursor: 'Cu' } as Record<AgentChoice, string>,
+  names: { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor' } as Record<AgentChoice, string>,
+  copy: { label: (name: string): string => `Runs on ${name}` },
+  /** The CLI assumed as the default when Settings names no default account. */
+  fallbackDefault: 'claude' as AgentChoice,
+} as const;
+
 export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'claude-default': { provider: 'claude', agent: 'claude', label: 'Claude (your setup)', description: 'Whatever plain `claude` uses on this Mac.', metered: false, signIn: true, addable: false },
   'claude-subscription': { provider: 'claude', agent: 'claude', label: 'Claude subscription', description: 'Another Pro / Max / Team login, kept in its own Claude Code config folder.', metered: false, signIn: true, addable: true },
