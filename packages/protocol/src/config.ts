@@ -2719,6 +2719,9 @@ export const CURSOR_CLI = {
   includedModelPatterns: ['^composer', 'grok'] as readonly string[],
   /** Cursor's own "let Cursor choose" row (id `default`, shown as `auto`). IDX never runs on it; it means "IDX picks an included model". */
   routerModelIds: ['default', 'auto'] as readonly string[],
+  /** IDX-515: the `cursor-agent models` list command (2026.10.22 help: "List available models for this account"); read-only, no prompt. */
+  modelsArgs: ['models'] as readonly string[],
+  modelsTimeoutMs: 20_000,
   /** Among included models the plain one is preferred over its `-fast` twin (fast variants draw more of the pool). */
   fastSuffix: '-fast',
   /** Names the UI may show. */
@@ -2728,6 +2731,9 @@ export const CURSOR_CLI = {
     meteredBadge: 'Billed per token',
     meteredWarning: 'This model bills per token from your prepaid Cursor balance, not the included Grok / Composer usage.',
     noIncludedModel: 'Cursor listed no included model (Grok or Composer). Pick one in the model menu; IDX will not start a billed model on its own.',
+    /** IDX-515: marks a billed model in an inline list. */
+    billedMark: 'billed',
+    modeKept: (mode: string): string => `Cursor kept its ${mode} mode; IDX could not switch it.`,
     modelUnknown: 'Cursor did not report which model it runs. If it is not Grok or Composer it may bill per token.',
     modeNeedsNewChat: 'Cursor applies Plan and Ask when a chat starts; the running chat keeps its mode.',
   },
@@ -5858,6 +5864,10 @@ export const TERMINAL_START = {
     /** One line on the Start card: both CLIs ask this on first use in a folder; IDX never answers it. */
     trustNote: 'The CLI asks to trust the folder the first time you use it in a project. IDX does not answer that for you.',
     noIncludedModel: 'Cursor listed no included model (Grok or Composer) for this account. Pick one in the model menu first; IDX will not start a billed model on its own.',
+    /** IDX-515: said when the CLI listed no model at all (never a dead end: the way out is named). */
+    noModelsListed: 'Cursor listed no models for this account. Check that it is signed in (run `cursor-agent models` in a terminal), then try again.',
+    /** IDX-515: the line before the inline list of what Cursor does list. */
+    listedLead: 'Cursor lists:',
   },
 } as const;
 

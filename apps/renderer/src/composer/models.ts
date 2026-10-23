@@ -83,7 +83,7 @@ export function cursorAutoTarget(models: readonly ModelInfo[]): string | undefin
   for (const p of CURSOR_CLI.includedModelPatterns) {
     const re = new RegExp(p, 'i');
     const hits = rows.filter((m) => re.test(m.value) || re.test(m.displayName));
-    const hit = hits.find((m) => !m.value.endsWith(CURSOR_CLI.fastSuffix)) ?? hits[0];
+    const hit = hits.find((m) => !m.value.replace(/\[.*\]$/, '').endsWith(CURSOR_CLI.fastSuffix) && !/[[,]fast=true[\],]/.test(m.value)) ?? hits[0]; // ticket 515: `-fast` suffix (2026.01.23) or `fast=true` option (2026.10.22)
     if (hit) return hit.value;
   }
   return undefined;

@@ -178,6 +178,40 @@ describe('ticket 476: a fresh Grok / Cursor terminal chat', () => {
     await vi.waitFor(() => expect(sessions.get(s.id).providerSessionId).toBe(GUID), { timeout: 5000 });
   });
 
+  it('IDX-515: a Cursor account with no remembered list asks `cursor-agent models`, starts on its included model, and never needs an ACP chat first', async () => {
+    mkHome();
+    const { projectId } = setup();
+    const asked: string[] = [];
+    Object.assign((sessions as unknown as { deps: Record<string, unknown> }).deps, {
+      accountModels: async () => [],
+      cursorModels: async (p: string) => { asked.push(p); return [{ id: 'gpt-5.2', name: 'GPT-5.2' }, { id: 'composer-2.5', name: 'Composer 2.5' }]; },
+    });
+    const s = await sessions.create({ projectId, kind: 'cursor', profileId: 'cursor', deferStart: true });
+    expect(await sessions.pauseForHandoff(s.id, 'term-1')).toMatchObject({ kind: 'cursor', fresh: true, cursorModel: 'composer-2.5' });
+    expect(asked).toEqual(['cursor']);
+  });
+
+  it('IDX-515: the 2026.10.22 option-suffixed ids are classified by name, and the full id reaches --model', async () => {
+    mkHome();
+    const { projectId } = setup();
+    (sessions as unknown as { deps: Record<string, unknown> }).deps.accountModels = async () => [{ id: 'default[]', name: 'Auto' }, { id: 'gpt-5.5[context=272k,reasoning=medium,fast=false]', name: 'gpt-5.5' }, { id: 'composer-2.5[fast=true]', name: 'composer-2.5' }];
+    const s = await sessions.create({ projectId, kind: 'cursor', profileId: 'cursor', deferStart: true });
+    expect(await sessions.pauseForHandoff(s.id, 'term-1')).toMatchObject({ cursorModel: 'composer-2.5[fast=true]' });
+  });
+
+  it('IDX-515: no included model is never a dead end: the message lists what Cursor does list, billed marked; an empty list names the way out', async () => {
+    mkHome();
+    const { projectId } = setup();
+    const deps = (sessions as unknown as { deps: Record<string, unknown> }).deps;
+    deps.accountModels = async () => [{ id: 'gpt-5.2', name: 'GPT-5.2' }, { id: 'claude-sonnet-5-5[context=300k]', name: 'claude-sonnet-5-5' }];
+    const a = await sessions.create({ projectId, kind: 'cursor', profileId: 'cursor', deferStart: true });
+    await expect(sessions.pauseForHandoff(a.id, 'term-1')).rejects.toMatchObject({ code: RpcErrorCode.Conflict, message: expect.stringContaining('gpt-5.2 (billed), claude-sonnet-5-5 (billed)') });
+    deps.accountModels = async () => [];
+    deps.cursorModels = async () => [];
+    const b = await sessions.create({ projectId, kind: 'cursor', profileId: 'cursor', deferStart: true });
+    await expect(sessions.pauseForHandoff(b.id, 'term-2')).rejects.toMatchObject({ code: RpcErrorCode.Conflict, message: expect.stringContaining('cursor-agent models') });
+  });
+
   it('Cursor: never starts a billed model on its own (a billed-only account is refused; the chat\'s own pick is kept)', async () => {
     mkHome();
     const { projectId } = setup();

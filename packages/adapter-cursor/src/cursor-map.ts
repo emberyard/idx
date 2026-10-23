@@ -1,4 +1,5 @@
 import { CURSOR_CLI, type PermissionModeId } from '@idx/protocol/config'
+import { stripAnsi } from './cursor-cli.js'
 import type { FileChange, ModelOption, PermissionAnswer } from '@idx/protocol/driver'
 import type { AcpModelInfo, AcpPermissionOption, AcpPermissionOutcome, AcpSessionMode, AcpToolCall, AcpToolCallContent } from '@idx/acp'
 
@@ -6,71 +7,155 @@ const INCLUDED = CURSOR_CLI.includedModelPatterns.map((p) => new RegExp(p, 'i'))
 /** The session `modes` ids Cursor documents (cursor.com/docs/cli/acp): real modes, not models. */
 const REAL_MODE_IDS = new Set(['agent', 'plan', 'ask'])
 
-/** A model is "included" (draws on the Cursor Models pool, not a per-token balance) when its id or name matches. */
+/** The options Cursor 2026.10.22 puts in a model id: `grok-4.7[context=256k,reasoning_effort=high,fast=true]` (verified by capture). */
+export interface CursorModelOptions { context?: string; effort?: string; fast?: boolean; thinking?: boolean }
+export interface ParsedModelId { /** The model name without its `[..]` option suffix ("grok-4.7"). */ base: string; options: CursorModelOptions }
+
+/**
+ * Splits a Cursor model id into its name and options. Ids from 2026.01.23 and `cursor-agent models` have no suffix
+ * (`composer-2.5`, `cursor-grok-4.5-high-fast`): base = the id, options = {}. The full id is what Cursor takes back, so callers
+ * keep it for the switch call and use this only to classify and to show.
+ */
+export function parseModelId(id: string): ParsedModelId {
+  const m = /^(.*?)\[(.*)\]\s*$/.exec(id)
+  if (!m) return { base: id, options: {} }
+  const options: CursorModelOptions = {}
+  for (const part of (m[2] ?? '').split(',')) {
+    const i = part.indexOf('=')
+    if (i < 0) continue
+    const key = part.slice(0, i).trim()
+    const value = part.slice(i + 1).trim()
+    if (key === 'context') options.context = value
+    else if (key === 'effort' || key === 'reasoning_effort' || key === 'reasoning') options.effort = value
+    else if (key === 'fast') options.fast = value === 'true'
+    else if (key === 'thinking') options.thinking = value === 'true'
+  }
+  return { base: (m[1] ?? id).trim(), options }
+}
+
+/** A short line for the picker: "256k context · high effort · fast · thinking" (empty when the id has no options). */
+export function describeModelOptions(o: CursorModelOptions): string {
+  return [o.context !== undefined && o.context !== '' ? `${o.context} context` : '', o.effort ? `${o.effort} effort` : '', o.fast === true ? 'fast' : '', o.thinking === true ? 'thinking' : ''].filter(Boolean).join(' · ')
+}
+
+/** Fast variants draw more of the pool: the `-fast` id suffix (older builds) or `fast=true` (2026.10.22). */
+export const isFastModel = (id: string): boolean => {
+  const p = parseModelId(id)
+  return p.base.endsWith(CURSOR_CLI.fastSuffix) || p.options.fast === true
+}
+
+/**
+ * A model is "included" (draws on the Cursor Models pool, not a per-token balance) when its NAME matches: composer-* or grok-*.
+ * The name is the id without its `[..]` options, so `composer-2.5[fast=true]` counts and the options never decide.
+ */
 export function isIncludedModel(m: { id: string; name?: string | undefined }): boolean {
   if (isRouterModel(m.id)) return false
-  return INCLUDED.some((r) => r.test(m.id) || (m.name !== undefined && r.test(m.name)))
+  const base = parseModelId(m.id).base
+  return INCLUDED.some((r) => r.test(base) || (m.name !== undefined && r.test(m.name)))
 }
 
 /** The preferred included model of a list (pattern order: Composer, then Grok; within a pattern, the list's own order). */
 export function pickIncludedModel(models: ReadonlyArray<{ id: string; name?: string | undefined }>): string | undefined {
   for (const r of INCLUDED) {
-    const hits = models.filter((m) => !isRouterModel(m.id) && (r.test(m.id) || (m.name !== undefined && r.test(m.name))))
-    const plain = hits.find((m) => !m.id.endsWith(CURSOR_CLI.fastSuffix))
+    const hits = models.filter((m) => !isRouterModel(m.id) && (r.test(parseModelId(m.id).base) || (m.name !== undefined && r.test(m.name))))
+    const plain = hits.find((m) => !isFastModel(m.id))
     const hit = plain ?? hits[0]
     if (hit) return hit.id
   }
   return undefined
 }
 
-/** Cursor's own "you choose" row (`default`, shown as `auto`): not a model IDX will run on. */
-export const isRouterModel = (id: string): boolean => CURSOR_CLI.routerModelIds.includes(id.toLowerCase())
+/** Cursor's own "you choose" row (`default`, shown as `auto`; `default[]` on 2026.10.22): not a model IDX will run on. */
+export const isRouterModel = (id: string): boolean => CURSOR_CLI.routerModelIds.includes(parseModelId(id).base.toLowerCase())
+
+/** `cursor-agent models` text ("id - Name" per line, 2026.10.22) -> models. Header, blank lines and ANSI are dropped; "(current)" / "(default)" are not part of the name. */
+export function parseCursorModelsList(stdout: string): Array<{ id: string; name: string }> {
+  const out: Array<{ id: string; name: string }> = []
+  // eslint-disable-next-line no-misleading-character-class
+  const text = stripAnsi(stdout).replace(/[\u200B-\u200D\uFEFF]/g, '')
+  for (const raw of text.split('\n')) {
+    const m = /^\s*(\S+) - (.+?)\s*$/.exec(raw)
+    if (!m) continue
+    const name = (m[2] ?? '').replace(/\s*\((?:current|default)\)\s*$/i, '').trim()
+    out.push({ id: m[1]!, name })
+  }
+  return out
+}
+
+/** One line for a failure that would otherwise be a dead end: every listed model, billed ones marked (cap `max`). */
+export function listModelsInline(models: ReadonlyArray<{ id: string; name?: string | undefined }>, max = 14): string {
+  const rows = models.filter((m) => !isRouterModel(m.id))
+  const shown = rows.slice(0, max).map((m) => `${parseModelId(m.id).base}${isIncludedModel(m) ? '' : ` (${CURSOR_CLI.copy.billedMark})`}`)
+  return `${shown.join(', ')}${rows.length > max ? `, +${rows.length - max} more` : ''}`
+}
 
 export interface CursorModel { id: string; name: string; description: string }
+export type ModelMethod = 'session/set_config_option' | 'session/set_model' | 'session/set_mode'
 export interface CursorSetup {
   models: CursorModel[]
   currentModel: string | undefined
-  /** How a model is applied: `session/set_model` (ACP `models`) or `session/set_mode` (2026.01.23 puts models in `modes`). */
-  modelMethod: 'session/set_model' | 'session/set_mode' | undefined
+  /**
+   * How a model is applied, in the order to try. 2026.10.22 reports `models` AND a `configOptions` entry with category `model`:
+   * `session/set_config_option` first (the ACP way; Grok Build's capture proves the call, Cursor's own is NOT proven), then
+   * `session/set_model`. 2026.01.23 puts the models in `modes` and `session/set_mode` sets one (proven live).
+   */
+  modelMethods: ModelMethod[]
+  /** The first of `modelMethods` (undefined = Cursor reported no model list, so IDX cannot switch). */
+  modelMethod: ModelMethod | undefined
+  /** The `configOptions` id of the model select (2026.10.22: "model"). */
+  modelConfigId: string | undefined
   /** Real session modes (agent / plan / ask) when Cursor reports them as such. */
   modes: string[]
+  currentMode: string | undefined
 }
 
 interface RawSetup {
   modes?: { availableModes?: AcpSessionMode[]; currentModeId?: string } | null
   models?: { availableModels?: Array<{ modelId: string; name: string; description?: string | null }>; currentModelId?: string } | null
+  configOptions?: Array<{ id: string; category?: string; currentValue?: string; options?: Array<{ value: string; name?: string; description?: string }> }> | null
 }
 
 /**
- * Cursor's `session/new` answer, two shapes. Newer docs: `modes` = agent/plan/ask (and maybe `models`). cursor-agent 2026.01.23
- * (bundle read, live handshake only up to `initialize`): `modes.availableModes` IS the model list (`modeId` = model id) and
- * `session/set_mode` sets the model. A modes list whose ids are not all agent/plan/ask is read as models.
+ * Cursor's `session/new` answer, two shapes. cursor-agent 2026.10.22 (real capture): `modes` = agent / plan / ask, a separate
+ * `models` block whose ids carry options (`composer-2.5[fast=true]`), and `configOptions` (mode + model selects). cursor-agent
+ * 2026.01.23 (live): `modes.availableModes` IS the model list (`modeId` = model id) and `session/set_mode` sets the model. A modes
+ * list whose ids are not all agent/plan/ask is read as models.
  */
 export function classifySetup(raw: RawSetup): CursorSetup {
-  const out: CursorSetup = { models: [], currentModel: undefined, modelMethod: undefined, modes: [] }
+  const out: CursorSetup = { models: [], currentModel: undefined, modelMethods: [], modelMethod: undefined, modelConfigId: undefined, modes: [], currentMode: undefined }
   const m = raw.models
+  const modelOption = (raw.configOptions ?? []).find((o) => o.category === 'model')
   if (m?.availableModels && m.availableModels.length > 0) {
     out.models = m.availableModels.map((x) => ({ id: x.modelId, name: x.name, description: x.description ?? '' }))
     out.currentModel = m.currentModelId
-    out.modelMethod = 'session/set_model'
+    if (modelOption && modelOption.options?.some((o) => o.value === m.currentModelId || out.models.some((x) => x.id === o.value))) {
+      out.modelConfigId = modelOption.id
+      out.modelMethods = ['session/set_config_option', 'session/set_model']
+    } else out.modelMethods = ['session/set_model']
+  } else if (modelOption && (modelOption.options?.length ?? 0) > 0) {
+    out.models = modelOption.options!.map((o) => ({ id: o.value, name: o.name ?? o.value, description: o.description ?? '' }))
+    out.currentModel = modelOption.currentValue
+    out.modelConfigId = modelOption.id
+    out.modelMethods = ['session/set_config_option']
   }
   const list = raw.modes?.availableModes ?? []
   if (list.length > 0) {
     const realModes = list.every((x) => REAL_MODE_IDS.has(x.id.toLowerCase()))
-    if (realModes) out.modes = list.map((x) => x.id)
+    if (realModes) { out.modes = list.map((x) => x.id); out.currentMode = raw.modes?.currentModeId }
     else if (out.models.length === 0) {
       out.models = list.map((x) => ({ id: x.id, name: x.name, description: x.description ?? '' }))
       out.currentModel = raw.modes?.currentModeId
-      out.modelMethod = 'session/set_mode'
+      out.modelMethods = ['session/set_mode']
     }
   }
+  out.modelMethod = out.modelMethods[0]
   return out
 }
 
 export const toModelOptions = (models: readonly CursorModel[]): ModelOption[] => models.filter((m) => !isRouterModel(m.id)).map((m) => ({
   value: m.id,
   displayName: m.name,
-  description: `${m.description ? `${m.description} · ` : ''}${isIncludedModel(m) ? CURSOR_CLI.copy.includedBadge : CURSOR_CLI.copy.meteredBadge}`.trim(),
+  description: [m.description, describeModelOptions(parseModelId(m.id).options), isIncludedModel(m) ? CURSOR_CLI.copy.includedBadge : CURSOR_CLI.copy.meteredBadge].filter(Boolean).join(' · '),
   supportsAutoMode: false,
 }))
 
