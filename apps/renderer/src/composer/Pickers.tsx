@@ -1,4 +1,4 @@
-import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, ANTIGRAVITY, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, geminiPermissionModes, grokPermissionModes, permissionModeInfo } from '#config';
+import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, ANTIGRAVITY, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, geminiPermissionModes, grokPermissionModes, permissionModeInfo, permissionModeDescription } from '#config';
 import { ChevronDown, Cpu, Plus, ShieldCheck, ShieldOff, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
@@ -18,7 +18,7 @@ import { Button, DropdownMenu, type MenuEntry } from '../ui';
 import { BypassConfirm } from './BypassConfirm';
 import { CustomModelDialog, nextCustomList } from './CustomModelDialog';
 import { useUsedModelEntries } from '../chat/usedModels';
-import { buildModelMenu, chipModel, isAutoChoice, modelLabel, useChatAgent, useChatModels } from './models';
+import { buildModelMenu, chipModel, isAutoChoice, modelChipLabel, useChatAgent, useChatModels } from './models';
 
 const chip = 'h-control-sm gap-1 px-2 text-muted-foreground';
 /**
@@ -45,7 +45,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const { models, provider, status, account, custom } = useChatModels();
   const menu = useMemo(() => buildModelMenu(models, provider, custom), [models, provider, custom]);
   const pick = (value: string) => { void actions.setModel(value); };
-  const label = modelLabel(current, models);
+  const label = modelChipLabel(current, menu, models);
   const [customOpen, setCustomOpen] = useState(false);
   const store = useIdxStore();
   const hasSession = chatId !== null;
@@ -66,12 +66,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
       ...(menu.auto.description ? { description: menu.auto.description } : {}),
       onSelect: () => pick(menu.auto.value),
     },
-    ...menu.rows.filter((r) => !r.custom).map((r): MenuEntry => ({
-      kind: 'item', id: r.value, label: r.label, checked: r.value === current,
-      ...(r.description ? { description: r.description } : {}),
-      ...(r.early ? { tag: MODELS.early.tag } : {}),
-      onSelect: () => pick(r.value),
-    })),
+    ...modelRowEntries(menu, current, pick),
   ];
   if (models.length === 0) {
     // ticket 98: only with nothing known at all; a cached list is shown while the host refreshes it.
@@ -98,8 +93,10 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
       onOpenChange={(o) => { if (o && customAccount) void actions.refreshProfile(customAccount.id); }}
       trigger={(p) => {
         const name = label === MODELS.unknownLabel ? label : `Model: ${label}`;
+        // ticket 470: the chip says "Auto"; the hover title says what Auto means right now.
+        const title = isAutoChoice(current, menu) && menu.auto.description ? `${name}. ${menu.auto.description}` : name;
         return (
-          <Button {...p} aria-label={name} title={name} variant="ghost" data-picker="model" className={chipFor('model')}>
+          <Button {...p} aria-label={name} title={title} variant="ghost" data-picker="model" className={chipFor('model')}>
             <Cpu />{compact ? null : <ChipLabel>{label}</ChipLabel>}<ChevronDown />
           </Button>
         );
@@ -115,6 +112,28 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
     ) : null}
     </>
   );
+}
+
+/**
+ * ticket 470: the rows under Auto. Cursor splits into two groups (included in the plan, then billed per token with a tag);
+ * every other CLI stays one flat list. Custom rows are added by the caller.
+ */
+function modelRowEntries(menu: ReturnType<typeof buildModelMenu>, current: string, pick: (value: string) => void): MenuEntry[] {
+  const item = (r: ReturnType<typeof buildModelMenu>['rows'][number], extra: Partial<MenuEntry> = {}): MenuEntry => ({
+    kind: 'item', id: r.value, label: r.label, checked: r.value === current && !isAutoChoice(current, menu),
+    ...(r.description ? { description: r.description } : {}),
+    ...(r.early ? { tag: MODELS.early.tag } : {}),
+    onSelect: () => pick(r.value), ...extra,
+  } as MenuEntry);
+  const rows = menu.rows.filter((r) => !r.custom);
+  if (menu.provider !== 'cursor') return rows.map((r) => item(r));
+  const G = MODELS.cursorGroups;
+  const included = rows.filter((r) => r.billing === 'included');
+  const billed = rows.filter((r) => r.billing !== 'included');
+  return [
+    ...(included.length > 0 ? [{ kind: 'label', id: 'group-included', label: G.included } as MenuEntry, ...included.map((r) => item(r))] : []),
+    ...(billed.length > 0 ? [{ kind: 'label', id: 'group-billed', label: G.billed } as MenuEntry, ...billed.map((r) => item(r, { tag: G.billedTag } as Partial<MenuEntry>))] : []),
+  ];
 }
 
 export const FROM_CLAUDE_SETTINGS = 'from Claude Code settings';
@@ -145,7 +164,7 @@ export function ModePicker() {
   useEffect(() => {
     if (!hasChat && !allowed.includes(mode)) store.setState((s) => ({ draft: { ...s.draft, mode: DEFAULT_PERMISSION_MODE } }));
   }, [hasChat, allowed, mode, store]);
-  const info = permissionModeInfo(mode);
+  const info = { ...permissionModeInfo(mode), description: permissionModeDescription(mode, chatAgent) };
   const memo = source === 'project' || source === 'last' ? ` (${MODE_MEMORY.from[source]})` : '';
   const title = `Permission mode: ${info.label}. ${info.description}${fromSettings === mode ? ` (${FROM_CLAUDE_SETTINGS})` : memo}${info.dangerous && memo ? ` ${MODE_MEMORY.bypassInherited}` : ''}`;
   // Bypass has no keyboard shortcut and asks once per project before it applies.
@@ -158,7 +177,7 @@ export function ModePicker() {
       <DropdownMenu label="Permission mode" side="top"
         entries={[
           ...PERMISSION_MODES.filter((m) => allowed.includes(m.id) || m.id === mode).map((m): MenuEntry => ({
-            kind: 'item', id: m.id, label: m.label, description: m.id === fromSettings ? `${m.description} · ${FROM_CLAUDE_SETTINGS}` : m.description,
+            kind: 'item', id: m.id, label: m.label, description: m.id === fromSettings ? `${permissionModeDescription(m.id, chatAgent)} · ${FROM_CLAUDE_SETTINGS}` : permissionModeDescription(m.id, chatAgent),
             checked: m.id === mode, destructive: m.dangerous, onSelect: () => choose(m.id),
           })),
           // ticket 169: on = a pick also becomes the project's default for new chats; off = this chat only.

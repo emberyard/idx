@@ -1007,10 +1007,14 @@ export const MODELS = {
     gemini: () => 'Gemini CLI picks Pro or Flash per message',
     grok: () => 'Grok uses its own default model',
     // IDX-459: Cursor has no auto model IDX trusts (its router may choose a per-token model), so the row means "an included one".
-    cursor: () => 'IDX picks Grok or Composer, included in your plan',
+    // IDX-470: "Auto · included" is shown only while the list holds an included model for IDX to pick; `now` names it.
+    cursor: (now: string | null) => (now ? `IDX picks an included model (now ${now}), never a billed one` : 'IDX picks an included model, never a billed one'),
   },
-  /** IDX-459: the Cursor menu's first row is not "Auto". */
-  cursorAutoLabel: 'Included model',
+  /** IDX-470: Cursor's Auto row when it really resolves to an included model (else the plain `autoLabel` and a hint to pick one). */
+  cursorAutoLabel: 'Auto · included',
+  cursorNoIncludedHint: 'No included model is listed: pick one below',
+  /** IDX-470: the Cursor menu's two groups (the badge text comes from `CURSOR_CLI.copy`); a billed row carries `billedTag`. */
+  cursorGroups: { included: 'Included in your plan', billed: 'Billed per token', billedTag: 'Billed' },
   /** Section label above the list: the provider of the chat's agent. */
   providerLabel: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor' },
   /**
@@ -2498,6 +2502,14 @@ export const GROK_CLI = {
   /** The IDX modes a Grok chat offers (Auto and Bypass are Grok's own; Accept edits is answered by IDX; Don't ask has no Grok mode). */
   modes: ['ask', 'accept-edits', 'plan', 'auto', 'bypass'] as readonly PermissionModeId[],
   resumeFlag: '--resume',
+  /** IDX-470: mode lines that differ from Claude's (Grok's Auto is Grok's own mode, not Claude's classifier). Facts: docs/adapters/grok.md "Permission modes". */
+  modeCopy: {
+    ask: 'Asks before risky tool calls',
+    'accept-edits': `Done by ${PRODUCT_NAME}: approves Grok's file edit requests; asks for the rest`,
+    plan: 'Grok plans without executing tools',
+    auto: "Grok's own auto mode: Grok decides which calls need you",
+    bypass: `Grok's always-approve: skips all permission checks`,
+  } as Readonly<Partial<Record<PermissionModeId, string>>>,
 } as const;
 
 /** IDX-458: calm Grok failure copy keyed by the cause IDX recognised (driver `failure.code`). */
@@ -2594,7 +2606,23 @@ export const CURSOR_CLI = {
     'dont-ask': { approve: 'none', detail: 'Cursor has no deny-unless-allowed mode; it asks before each change, like Ask.' },
     bypass: { approve: 'all' },
   } as Readonly<Record<PermissionModeId, { readonly approve: 'none' | 'edits' | 'all'; readonly args?: readonly string[]; readonly detail?: string }>>,
+  /** IDX-470: what each mode means for Cursor (Ask, Accept edits and Bypass are done by IDX, not by Cursor). */
+  modeCopy: {
+    ask: 'Asks before each change',
+    'accept-edits': `Done by ${PRODUCT_NAME}: approves Cursor's file edit requests; asks for the rest`,
+    plan: 'Read-only: Cursor plans without editing (set when the chat starts)',
+    bypass: `Done by ${PRODUCT_NAME}: approves every Cursor request`,
+  } as Readonly<Partial<Record<PermissionModeId, string>>>,
 } as const;
+
+/** IDX-470: the chat agents whose mode lines can differ. */
+export type ModeAgent = 'claude' | 'gemini' | 'grok' | 'cursor';
+
+/** IDX-470: one mode's one-line description for one CLI. Claude's wording is the base; Gemini keeps it; Grok and Cursor override what differs. */
+export function permissionModeDescription(id: PermissionModeId, agent: ModeAgent = 'claude'): string {
+  const own = agent === 'grok' ? GROK_CLI.modeCopy[id] : agent === 'cursor' ? CURSOR_CLI.modeCopy[id] : undefined;
+  return own ?? permissionModeInfo(id).description;
+}
 
 /** Home pre-flight labels for each detected sign-in state. */
 export const GEMINI_AUTH_LABELS = {

@@ -37,16 +37,16 @@ describe('composer menus', () => {
   it('model picker works before any session: cached list, Default first, choice remembered per project', async () => {
     const client = host();
     const { user, store } = renderWithIdx(<Composer />, { client, state: state(false) });
-    await user.click(await screen.findByRole('button', { name: 'Model: Fam A 5.5' }));
+    await user.click(await screen.findByRole('button', { name: 'Model: Auto' }));
     expect(client.calls.find((c) => c.method === 'session.models')?.params).toEqual({});
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Fam B 4.6' }));
     expect(store.getState().draft.model).toBe('fam-b-4-6');
     expect(modelForProject('p1')).toBe('fam-b-4-6');
     expect(screen.getByRole('button', { name: 'Model: Fam B 4.6' })).toBeInTheDocument();
   });
-  it('model picker says "Model: default" when no list was ever cached', async () => {
+  it('model picker says "Model: Auto" when no list was ever cached (IDX-470: one name, never "Model: default")', async () => {
     renderWithIdx(<Composer />, { client: createFakeHost(), state: state(false) });
-    expect(await screen.findByRole('button', { name: 'Model: default' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Model: Auto' })).toBeInTheDocument();
   });
   it('@ opens a file listbox; Enter inserts the path', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: state() });
@@ -82,7 +82,7 @@ describe('composer menus', () => {
   it('model and mode pickers call the host; profile picker locks once a session exists', async () => {
     const client = host();
     const { user } = renderWithIdx(<Composer />, { client, state: state() });
-    await user.click(await screen.findByRole('button', { name: 'Model: Fam A 5.5' }));
+    await user.click(await screen.findByRole('button', { name: 'Model: Auto' }));
     // ticket 76: one flat list under the provider label, Auto first and explained; no nested Back level.
     const menu = screen.getByRole('menu', { name: 'Model' });
     expect(menu).toHaveTextContent(/^Claude/);
