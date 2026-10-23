@@ -140,9 +140,11 @@ try {
     }
   };
 
-  // Home
-  await click(M, '^Home$'); await sleep(600);
-  await sweep('home');
+  // Projects (was Home) and New chat
+  await click(M, '^Projects'); await sleep(600);
+  await sweep('projects');
+  await click(M, '^New chat'); await sleep(600);
+  await sweep('new chat');
   // chats
   for (const [id, label] of [['chat-fuzz', 'chat (hostile transcript)'], ['chat-rtl', 'chat (RTL title)'], ['chat-long-0', 'chat (200-char project)']]) {
     await openChat(id);
@@ -176,9 +178,9 @@ try {
   }
   await splitters('panel');
   // project browser and ⌘K
-  await click(M, 'All projects');
+  await M.eval(`window.__idxTest.actions.setPaletteOpen(true, 'projects')`); // ⌘P (ticket 456: no All projects… row any more)
   await sleep(700);
-  await sweep('project browser', SIZES.filter((s) => s[0] <= 1920));
+  await sweep('project switcher', SIZES.filter((s) => s[0] <= 1920));
   await M.eval(`document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }))`);
   await sleep(500);

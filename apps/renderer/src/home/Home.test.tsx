@@ -21,7 +21,7 @@ describe('Home (IDX-25)', () => {
     expect(screen.getByRole('heading', { name: HOME_TITLE })).toBeInTheDocument();
     expect(HOME_TITLE).not.toMatch(/IDX/);
     expect(placement()).toBe('center');
-    expect(document.querySelector('[data-home]')).not.toBeNull();
+    expect(document.querySelector('[data-new-chat-page]')).not.toBeNull();
     expect(screen.queryByText('No projects yet')).toBeNull();
     expect(screen.queryByRole('banner', { name: 'Chat' })).toBeNull();
     const box = screen.getByRole('textbox', { name: 'Message' });

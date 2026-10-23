@@ -45,7 +45,7 @@ try {
   host = await hostRpc(DIR);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   W = await rendererFor(PORTS, first.id);
-  await until('window ready', () => W.eval(`!!window.__idxTest && !!window.__idxTerm && !!document.querySelector('[data-placement], [data-home]') && !document.querySelector('[aria-label^=Starting]')`), 30000);
+  await until('window ready', () => W.eval(`!!window.__idxTest && !!window.__idxTerm && !!document.querySelector('[data-placement], [data-projects-page], [data-new-chat-page]') && !document.querySelector('[aria-label^=Starting]')`), 30000);
   const path = join(DIR, 'projects', 'alpha'); mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
   await act(W, `a.openProject(${JSON.stringify(project.id)})`);

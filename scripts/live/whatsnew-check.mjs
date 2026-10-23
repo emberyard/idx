@@ -31,7 +31,7 @@ const open = async () => {
   run = await launch(DIR, PORTS, ENV);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
-  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
   await sleep(2500);
 };
 const quit = async () => { M?.close(); await run.close().catch(() => {}); await sleep(1500); };

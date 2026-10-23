@@ -161,7 +161,7 @@ export function ChatView() {
   }
   return (
     // `@container`: the reading width (`max-w-chat-fluid`) is a share of this column, not of the window.
-    <div ref={chatRoot} data-placement={centred ? 'center' : 'dock'} data-home={home || undefined} className="@container relative flex min-h-0 flex-1 flex-col" {...{ [FOLDER_DROP.ownerAttr]: 'chat' }}
+    <div ref={chatRoot} data-placement={centred ? 'center' : 'dock'} data-new-chat-page={home || undefined} className="@container relative flex min-h-0 flex-1 flex-col" {...{ [FOLDER_DROP.ownerAttr]: 'chat' }}
       onDragEnter={(e) => { if (hasFiles(e)) setDragDepth((d) => d + 1); }}
       onDragLeave={(e) => { if (hasFiles(e)) setDragDepth((d) => Math.max(0, d - 1)); }}
       onDragOver={(e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}

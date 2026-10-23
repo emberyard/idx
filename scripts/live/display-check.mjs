@@ -321,7 +321,7 @@ try {
   const cardUp = () => M.eval(`(() => { const bs = [...document.querySelectorAll('button')]; return bs.some((b) => /^Allow once/i.test(b.innerText.trim())) && bs.some((b) => /^Deny\\b/i.test(b.innerText.trim())); })()`);
   const panelTab = (re) => async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click('Toggle right panel'); await sleep(400); await click(re); await sleep(900); };
   const SCREENS = [
-    ['home', async () => { await clickNav('^Home$'); }],
+    ['projects', async () => { await clickNav('^Projects'); }],
     ['new-chat', async () => { await click('^New chat$'); await sleep(600); }],
     ['claude-chat', async () => { await openChat('chat-claude'); await M.eval(`(() => { const l = document.querySelector('[role=log]'); const s = [...document.querySelectorAll('*')].find((e) => l && e.contains(l) && e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY)); if (s) s.scrollTop = s.scrollHeight * 0.45; })()`); await sleep(400); }],
     ['claude-approval', async () => { await openChat(live.id); await sleep(500); }, { card: true }],
@@ -882,7 +882,7 @@ try {
       ['chat + panel', async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click('Toggle right panel'); await sleep(250); }],
       // ticket 217: three chats in columns (the row steps down to what fits), panel closed.
       ['chat columns', async () => { await openChat('chat-claude'); await M.eval(`(() => { const t = window.__idxTest; const s = t.getState(); const p = s.activeProjectId; if (s.rightPanel.open) t.actions.togglePanel(); t.setState({ columns: { ...s.columns, [p]: { slots: ['chat-claude', 'chat-gemini', 'chat-m0'], focus: 0 } } }); })()`); await sleep(450); }],
-      ['home', async () => { await click('^Home$'); await sleep(250); }],
+      ['projects', async () => { await click('^Projects'); await sleep(250); }],
       // IDX-273: right-click a row that is on screen. In a 480 px window the sidebar list can have the row below the fold (the failing run's menu was
       // anchored at y~650 in a 480 px window: a click no user can make), so it is scrolled into view first.
       ['project menu', async () => { await openChat('chat-claude'); await M.eval(`document.querySelector('[data-project-open]')?.scrollIntoView({ block: 'nearest' })`); await sleep(150); await M.eval(`(() => { const r = document.querySelector('[data-project-open]'); const b = r?.getBoundingClientRect(); r?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: b.left + 20, clientY: b.top + 8 })); })()`); await menuSettled(); }],

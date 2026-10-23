@@ -54,7 +54,7 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`);
   M = await rendererFor(PORTS, first.id);
-  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
   await sleep(2500);
   const proj = await host.call('project.create', { path: project });
   await openProject(M, proj.id);
@@ -117,7 +117,7 @@ try {
   // remembered per project: a page reload keeps what is open
   const before = await rows();
   await M.eval('location.reload()');
-  await until('reloaded', () => M.eval(`!!document.querySelector('[data-placement], [data-home], [role=tablist][aria-label=Panel]')`), 30000);
+  await until('reloaded', () => M.eval(`!!document.querySelector('[data-placement], [data-projects-page], [data-new-chat-page], [role=tablist][aria-label=Panel]')`), 30000);
   await until('tree after reload', async () => { if (!(await M.eval(`!!document.querySelector('[role=tree]')`))) { if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click('Toggle right panel'); await click('^Files$'); } return M.eval(`!!document.querySelector('[role=tree]')`); }, 30000);
   await sleep(900);
   const after = await rows();
@@ -175,7 +175,7 @@ try {
   check('6 code: Show all opens every line', (await until('all lines', async () => ((await codeLines()) === 80 ? 80 : null), 6000).catch(() => null)) === 80, await codeLines());
   check('6 code: the footer now says Show fewer lines', (await foot())?.text === 'Show fewer lines');
   await M.eval('location.reload()');
-  await until('reloaded 6', () => M.eval(`!!document.querySelector('[data-placement], [data-home], [role=tablist][aria-label=Panel]')`), 30000);
+  await until('reloaded 6', () => M.eval(`!!document.querySelector('[data-placement], [data-projects-page], [data-new-chat-page], [role=tablist][aria-label=Panel]')`), 30000);
   await until('chat after reload', async () => { await M.eval(`document.querySelector('[data-chat-row=${JSON.stringify(chat.id)}] button')?.click()`); return M.eval(`!!document.querySelector('[data-testid=code-block]')`); }, 20000).catch(() => null);
   check('6 code: what you opened stays open after a reload (remembered with the chat)', (await until('still open', async () => ((await codeLines()) === 80 ? 80 : null), 8000).catch(() => null)) === 80, await codeLines());
   await M.shot(join(OUT, 'code-fold.png'));

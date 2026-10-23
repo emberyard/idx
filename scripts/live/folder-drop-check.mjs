@@ -105,10 +105,10 @@ try {
     await M.shot(join(OUT, `drop-${name}.png`));
   }
 
-  // Home (no project in front)
-  await clickButton(M, '^Home$');
+  // Projects page (no project in front; was Home)
+  await clickButton(M, '^Projects');
   await sleep(800);
-  const homePt = await M.eval(`(() => { const s = document.querySelector('section[aria-label=Projects]'); const r = (s ?? document.querySelector('[data-home]'))?.getBoundingClientRect(); return r ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + 10) } : null; })()`);
+  const homePt = await M.eval(`(() => { const s = document.querySelector('[data-projects-page]'); const r = (s ?? document.querySelector('[data-new-chat-page]'))?.getBoundingClientRect(); return r ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + 10) } : null; })()`);
   if (homePt) {
     await dropOn(homePt, [dirs.home]);
     await settle();

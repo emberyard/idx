@@ -24,7 +24,7 @@ try {
   await W.eval(`localStorage.setItem('idx.prefs', JSON.stringify({ terminalScrollback: ${SCROLL} })); location.reload(); true`).catch(() => {});
   await sleep(1500);
   W = await rendererFor(PORTS, first.id);
-  await until('ready2', () => W.eval(`!!window.__idxTest && !!window.__idxTerm && !!document.querySelector('[data-placement], [data-home]')`), 30000);
+  await until('ready2', () => W.eval(`!!window.__idxTest && !!window.__idxTerm && !!document.querySelector('[data-placement], [data-projects-page], [data-new-chat-page]')`), 30000);
   const host = await hostRpc(DIR);
   const path = join(DIR, 'projects', 'alpha'); mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
