@@ -1,7 +1,7 @@
 import { ACTION_COPY, CHAT_STOP, keysFor, LAYOUT, LISTS, RESTART_RESUME, STATUS_HINTS, type ShortcutId } from '#config';
 import { useLimitTip } from '../accounts/limit';
 import { useStopChat } from '../chat/stopChat';
-import { resumeCommand } from '../lib/resumeCommand';
+import { canHandOff, resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
 import { isUnread, poppedSession, sessionLabel } from '../store/selectors';
 import { dragOutProps, OPEN_NEW_COLUMN, RowActions } from './RowActions';
@@ -40,7 +40,7 @@ function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, r
   const claude = session.kind === 'claude';
   const resume = resumeCommand(session);
   // Gemini parity: a Gemini session hands off to `gemini --resume` once it has a provider id; Fork stays Claude-only.
-  const terminal = claude || (session.kind === 'gemini' && session.providerSessionId !== undefined);
+  const terminal = claude || (canHandOff(session) && session.providerSessionId !== undefined); // ticket 468: Gemini, Grok and Cursor once they have a reply
   return [
     // ticket 217: on a wide window, beside the chat in focus (the window's keys follow the new column).
     ...(openColumn ? [{ kind: 'item', id: 'open-column', label: OPEN_NEW_COLUMN, icon: Columns2, onSelect: openColumn } satisfies MenuEntry, { kind: 'separator', id: 'sep-column' } satisfies MenuEntry] : []),

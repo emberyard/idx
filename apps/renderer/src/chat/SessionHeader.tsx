@@ -31,6 +31,7 @@ import { hasCost, latestUsage, useMetered } from './usage';
 import { formatTokens, formatUsd } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
 import { canHandOff, resumeCommand } from '../lib/resumeCommand';
+import { chatTerminalToggle } from './chatTerminalToggle';
 import { useOpenInTerminalConfirm } from './OpenInTerminalConfirm';
 import { preload } from '../host/preload';
 import type { PhoneState } from '../host/rpc';
@@ -107,9 +108,9 @@ function CloseColumn({ column, className }: { column: number; className?: string
  * The model, account and mode live only in the composer (ticket 58, 230: each fact is shown once). The project is the tab
  * above (ticket 230), so the title stands alone; a popped-out chat window has no tab strip and keeps `project / title`.
  */
-type HeaderFields = Pick<Session, 'projectId' | 'title' | 'titleFull' | 'providerSessionId' | 'pinned' | 'kind'> & { handedOff: boolean };
+type HeaderFields = Pick<Session, 'projectId' | 'title' | 'titleFull' | 'providerSessionId' | 'pinned' | 'kind' | 'status'> & { handedOff: boolean };
 function headerFields(s: Session | undefined): HeaderFields | undefined {
-  return s && { projectId: s.projectId, title: s.title, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, handedOff: s.handoff !== undefined };
+  return s && { projectId: s.projectId, title: s.title, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, status: s.status, handedOff: s.handoff !== undefined };
 }
 
 /**
@@ -155,6 +156,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   // ticket 115: Chat ↔ Terminal: the same conversation in the chat view or in the real `claude` CLI (one writer at a time).
   const chatTerm = useChatTerminalTab(session?.projectId ?? null, sessionId);
   const agyChat = useIsAntigravityChat(sessionId);
+  const toggle = session ? chatTerminalToggle(session, { inViewWindow }) : ({ state: 'hidden' } as const);
   const terminals = useOptionalTerminalRegistry();
   const copyTools = useSessionCopyPrefs((s) => s.tools);
   const surfaceDefault = usePrefs((p) => p.chatSurface);
@@ -244,12 +246,12 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       { kind: 'item', id: 'phone-terminal', label: 'Continue on phone via terminal', icon: Smartphone, disabled: !started || !phoneCap.enabled,
         description: !phoneCap.enabled ? (phoneCap.note ?? '') : started ? 'Terminal with Remote Control' : 'After the first reply', onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId, { remoteControl: true })) } satisfies MenuEntry,
     ] : []),
-    // Claude and (Gemini parity) Gemini sessions hand off to their CLI (one writer at a time: confirm first); a resume command is offered when there is one.
+    // Claude, Gemini, Grok and Cursor sessions (ticket 468) hand off to their CLI (one writer at a time: confirm first); a resume command is offered when there is one.
     // ticket 115: a Claude chat can start in a terminal before its first reply (`claude --session-id`); Gemini needs one first.
     // ticket 275: an Antigravity chat already IS its terminal (and the app never wraps agy a second time).
     ...(canHandOff(session) && !agyChat ? [{ kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, disabled: !started && session.kind !== 'claude', ...(started || session.kind === 'claude' ? {} : { description: 'After the first reply' }), onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId)) } satisfies MenuEntry] : []),
     // ticket 115 / ticket 293: how new chats open in this project: the effective rule and where it comes from, then the project's own choice.
-    // Claude only: Gemini has no Chat | Terminal, and a terminal-only CLI (Antigravity) never offers the chat view.
+    // Claude only (the rule is per project and per Claude chat): the header's Chat | Terminal itself is offered by every CLI that can resume (ticket 468); a terminal-only CLI (Antigravity) never offers the chat view.
     ...(session.kind === 'claude' && project ? [
       { kind: 'separator', id: 'sep-surface' } satisfies MenuEntry,
       { kind: 'label', id: 'surface-effective', label: OPEN_MODE.copy.effective(resolvedSurface, resolvedSource) } satisfies MenuEntry,
@@ -311,9 +313,10 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
           {hasCost(usage) ? `≈ ${formatUsd(usage.totalCostUsd)}` : `${formatTokens(usage.totalTokens)} processed`}
         </span>
       ) : null}
-      {session.kind === 'claude' && !inViewWindow ? (
+      {toggle.state !== 'hidden' ? (
+        // ticket 115 / ticket 468: Claude, Gemini, Grok and Cursor chats can run in their own CLI (same conversation); the switch says why when it cannot yet.
         <Segmented<ChatSurface> label="Show this chat as" {...(noDrag ? { className: noDrag } : {})} value={chatTerm ? 'terminal' : 'chat'}
-          options={[{ value: 'chat', label: 'Chat', hint: 'The chat view' }, { value: 'terminal', label: 'Terminal', hint: 'The claude CLI in a terminal (same conversation)' }]}
+          options={[{ value: 'chat', label: 'Chat', hint: 'The chat view' }, { value: 'terminal', label: 'Terminal', hint: toggle.state === 'disabled' && !chatTerm ? toggle.reason : toggle.hint, disabled: toggle.state === 'disabled' && !chatTerm }]}
           onValueChange={(v) => {
             if (v === 'terminal' && !chatTerm) {
               if (started && !session.handedOff) handoff.confirm(() => void actions.openChatTerminal(sessionId));

@@ -14,6 +14,7 @@
 //   8. quit: no fake grok process remains.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
@@ -154,6 +155,46 @@ try {
   const loads = events().filter((e) => e.event === 'session' && e.sessionId === sessionIdBefore);
   check('the next message resumed the SAME conversation (same session id loaded)', loads.length >= 2, { id: sessionIdBefore, loads: loads.length });
 
+  // ---------- 5b. Chat | Terminal (IDX-468): the same conversation in `grok --resume <id>`, one writer at a time ----------
+  const acpProcs = () => grokProcs().filter((l) => / agent /.test(l));
+  const tuiProcs = () => grokProcs().filter((l) => /--resume/.test(l));
+  const radio = (name) => M.eval(`(() => { const r = [...document.querySelectorAll('[role=radio]')].find((e) => e.innerText.trim() === ${JSON.stringify(name)}); return r ? { checked: r.getAttribute('aria-checked'), disabled: r.getAttribute('aria-disabled'), title: r.getAttribute('title') } : null; })()`);
+  const clickRadio = (name) => M.eval(`(() => { const r = [...document.querySelectorAll('[role=radio]')].find((e) => e.innerText.trim() === ${JSON.stringify(name)}); if (r) r.click(); return !!r; })()`);
+  const sha = (x) => createHash('sha1').update(String(x)).digest('hex').slice(0, 10);
+  await until('chat quiet before the switch', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'done', 15000);
+  const tg = await until('the Terminal segment is offered', async () => { const r = await radio('Terminal'); return r && r.disabled === null ? r : null; }, 10000);
+  check('5b: Chat | Terminal is in the header, Terminal offered, naming `grok`', tg.title === 'The grok CLI in a terminal (same conversation)' && (await radio('Chat'))?.checked === 'true', tg);
+  check('5b: before the switch the chat\'s Grok process is running', acpProcs().length === 1, acpProcs());
+  const termBefore = events().filter((e) => e.event === 'terminal').length;
+  await clickRadio('Terminal');
+  await until('one-writer heads-up', () => clickButton(M, '^Open in terminal$'), 8000);
+  const te = await until('terminal started', () => events().filter((e) => e.event === 'terminal').at(-1) && events().filter((e) => e.event === 'terminal').length > termBefore ? events().filter((e) => e.event === 'terminal').at(-1) : null, 20000);
+  check('5b: one writer: the chat\'s Grok process was stopped BEFORE the terminal CLI started', acpProcs().length === 0, acpProcs());
+  const chatMode = (await host.call('session.list', {})).find((x) => x.id === s.id)?.permissionMode;
+  const modeFlags = { ask: [], 'accept-edits': ['--permission-mode', 'acceptEdits'], plan: ['--permission-mode', 'plan'], auto: ['--permission-mode', 'auto'], bypass: ['--permission-mode', 'bypassPermissions'] }[chatMode];
+  check(`5b: the terminal ran \`grok --resume <the chat's session id>\` plus the chat's mode (${chatMode}) as Grok's own flag (id compared by hash)`, JSON.stringify(te.argv) === JSON.stringify(['--resume', '<id>', ...(modeFlags ?? ['?'])]) && te.resumeIdSha === sha(sessionIdBefore), { argv: te.argv, chatMode });
+  check('5b: the terminal got the same privacy and lean switches as the chat process', te.env.GROK_TELEMETRY_ENABLED === '0' && te.env.GROK_TELEMETRY_TRACE_UPLOAD === '0' && te.env.GROK_CLAUDE_MCPS_ENABLED === '0' && te.env.GROK_CLAUDE_HOOKS_ENABLED === '0', te.env);
+  const held = (await host.call('session.list', {})).find((x) => x.id === s.id);
+  check('5b: the chat is locked to that terminal tab', typeof held.handoff?.terminalId === 'string', held.handoff);
+  const refused = await host.call('session.send', { id: s.id, input: { text: 'while in terminal' } }).then(() => null, (e) => e.message);
+  check('5b: the chat refuses writes while the terminal holds it', /continuing in the terminal/i.test(refused ?? ''), refused);
+  check('5b: the header shows Terminal, the real terminal fills the chat column', (await radio('Terminal'))?.checked === 'true' && await until('chat terminal', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 8000).then(() => true, () => false));
+  const tid = held.handoff.terminalId;
+  await host.call('terminal.write', { terminalId: tid, data: 'hello from the terminal\r' });
+  await until('status from the terminal output: working', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'working', 15000);
+  await until('status from the terminal output: done', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'done', 20000);
+  check('5b: no hooks, so working → done came from the terminal\'s output', true);
+  await clickRadio('Chat');
+  await until('terminal CLI closed', () => tuiProcs().length === 0, 15000);
+  check('5b: Chat closed the terminal CLI and the lock is gone', events().some((e) => e.event === 'terminal_exit') && tuiProcs().length === 0 && (await host.call('session.list', {})).find((x) => x.id === s.id)?.handoff === undefined, tuiProcs());
+  const synced = (await host.call('session.messages', { id: s.id })).messages.flatMap((m) => m.parts).filter((p) => p.type === 'synced');
+  check('5b: one honest marker says the terminal\'s turns are not shown here', synced.length === 1 && /Grok keeps its history in its own store/.test(synced[0].note ?? ''), synced);
+  const loadsBefore = events().filter((e) => e.event === 'session' && e.sessionId === sessionIdBefore).length;
+  await host.call('session.send', { id: s.id, input: { text: 'back in the chat' } });
+  await until('chat answers again', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'done', 20000);
+  check('5b: the next message resumed the SAME conversation (same session id loaded) in a new Grok process', events().filter((e) => e.event === 'session' && e.sessionId === sessionIdBefore).length === loadsBefore + 1 && acpProcs().length === 1, { loads: loadsBefore });
+  await host.call('session.release', { id: s.id });
+  await until('process gone again', () => grokProcs().length === 0, 15000);
   // ---------- 6. signed out ----------
   writeFileSync(AUTH, 'none');
   const calls0 = events().filter((e) => e.event === 'authenticate').length;

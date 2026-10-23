@@ -483,6 +483,8 @@ export const CHAT_SYNC = {
   markerPrefix: 'Updated from terminal',
   /** agy keeps conversations encrypted (agy 1.3.3: conversations/<id>.pb, ~8 bits/byte), so only the change is known. */
   agyHiddenNote: "Antigravity keeps its history encrypted, so IDX can't show these turns here. Open in terminal to read them.",
+  /** IDX-468: Grok and Cursor keep their history in their own stores, which IDX does not read back (yet). The CLI itself remembers the turns. */
+  unseenNote: (cli: string): string => `${cli} keeps its history in its own store, so ${PRODUCT_NAME} can't show these turns here. ${cli} still remembers them.`,
   /** The terminal went on from an earlier point than the chat (a /rewind or an older --resume): two branches exist. */
   forkTitle: 'The terminal continued from an earlier point',
   forkDetail: 'The chat above and the terminal turns below are two branches. New messages continue the terminal branch.',
@@ -2502,6 +2504,11 @@ export const GROK_CLI = {
   /** The IDX modes a Grok chat offers (Auto and Bypass are Grok's own; Accept edits is answered by IDX; Don't ask has no Grok mode). */
   modes: ['ask', 'accept-edits', 'plan', 'auto', 'bypass'] as readonly PermissionModeId[],
   resumeFlag: '--resume',
+  /**
+   * IDX-468: the chat's mode as `grok --permission-mode` values when the chat continues in a terminal (`grok --help`, 1.0.67:
+   * default, acceptEdits, auto, dontAsk, bypassPermissions, plan). Ask = Grok's own default, so no flag.
+   */
+  terminalModes: { ask: [], 'accept-edits': ['--permission-mode', 'acceptEdits'], plan: ['--permission-mode', 'plan'], auto: ['--permission-mode', 'auto'], 'dont-ask': [], bypass: ['--permission-mode', 'bypassPermissions'] } as Readonly<Record<PermissionModeId, readonly string[]>>,
   /** IDX-470: mode lines that differ from Claude's (Grok's Auto is Grok's own mode, not Claude's classifier). Facts: docs/adapters/grok.md "Permission modes". */
   modeCopy: {
     ask: 'Asks before risky tool calls',
@@ -2580,6 +2587,8 @@ export const CURSOR_CLI = {
   /** Text the CLI sends as a normal reply when the account blocks the turn (agent-session.ts of 2026.01.23). */
   blockedReplies: ['Please sign in to continue', 'Upgrade your plan to continue', 'Add a payment method to continue', 'Check your settings to continue'] as readonly string[],
   pathMaxLength: 4096,
+  /** IDX-468: `cursor-agent --resume <chat id>` (root flag; `--help` 2026.01.23). The chat id is the first ACP session id: the CLI keeps the chat in `<chats>/<md5 of cwd>/<id>/store.db`. */
+  resumeFlag: '--resume',
   /**
    * Plan caveat (Rahul's Ultra plan): Grok and Composer draw on the included Cursor Models pool; Claude, GPT, Gemini and the
    * rest inside Cursor bill per token from a prepaid balance (cursor.com/docs/models-and-pricing, 23 Oct 2026). Cursor publishes
@@ -5471,6 +5480,23 @@ export const OPEN_MODE = {
         : source === 'last' ? 'same as last time in this project'
         : source === 'fallback' ? 'same as last time (none yet in this project)'
         : 'Settings default'}`,
+  },
+} as const;
+
+/**
+ * IDX-468: the Chat | Terminal toggle for chats that are not Claude's. The same conversation, shown in the chat or in the CLI's
+ * own terminal UI, one writer at a time (the chat's process is stopped before the terminal resumes the session). `cli` = the
+ * command the terminal runs. Gemini: `gemini --resume <uuid>` (docs: cli/session-management). Grok: `grok --resume <id>`
+ * (`grok --help` 1.0.67; the id is the ACP session id, measured). Cursor: `cursor-agent --resume <chat id>` (`--help`; bundle).
+ */
+export const CHAT_TERMINAL = {
+  cli: { claude: 'claude', gemini: 'gemini', grok: 'grok', cursor: 'cursor-agent' } as Readonly<Record<string, string>>,
+  name: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor' } as Readonly<Record<string, string>>,
+  copy: {
+    hint: (cli: string): string => `The ${cli} CLI in a terminal (same conversation)`,
+    notStarted: 'After the first reply',
+    working: 'Wait for the reply to finish',
+    needsYou: 'Answer the approval first',
   },
 } as const;
 

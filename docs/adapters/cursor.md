@@ -42,6 +42,7 @@ Generic ACP code is its own package, `@idx/acp` (connection with an agent label,
 | "Always" on a card | Remembered by IDX for the chat; Cursor is answered `allow-once`. |
 | Stop | `session/cancel`; the turn ends `cancelled` -> idle. |
 | Resume | `--resume <providerSessionId>`; no fork. |
+| Chat \| Terminal (IDX-468) | Header switch as for Claude; the terminal runs `cursor-agent --resume <chat id>` (+ `--mode plan` for Plan; never `--force`, so the terminal asks like Ask). The chat's `acp` process is stopped first. See the section below. |
 | Status dot | idle / working / needs_you (a card is open) / done / error, as for Gemini. |
 | Missing binary | `CursorNotFound` with the install hint (cursor.com/docs/cli/installation). IDX never runs the installer. |
 | Not signed in | "Run `cursor-agent login` in a terminal, then send again." IDX never logs in. |
@@ -63,3 +64,14 @@ The Cursor app runs its own `cursor-agent … worker start` processes with an AP
 ## Real vs fake
 
 The fake (`scripts/live/fake-cursor-acp.mjs`) copies the captured bytes: `--version`, `status` (signed out), the `initialize` result, the signed-out `session/new` error, the signed-in model ids and names, the router default and the `set_mode` behaviour (fixtures in `packages/adapter-cursor/src/fixtures/`, session ids and paths scrubbed). Still **not captured live**: streaming text, tool calls, permission requests, usage, `--resume`, signed-in `status` text. Those follow the shipped source and the docs until Rahul's real chat test.
+
+## Chat | Terminal (IDX-468)
+
+| Topic | Fact | Tag |
+|---|---|---|
+| Resume | `cursor-agent --resume [chatId]` (`--help` 2026.01.23; subcommands `ls`, `resume` = latest, `create-chat`). The ACP session id of a new chat IS the chat id: the bundle creates the session as `randomUUID()` and keeps the chat in `<cursor config>/chats/<md5 of process.cwd()>/<id>/store.db`; with `--resume <id>` the store dir is `<id>` and the ACP session id is a fresh random one (so IDX keeps the FIRST session id as the chat id). The TUI and `acp` both read `resumeChatId` from the same option | S |
+| Same folder | The store path hashes the process folder, so the terminal runs in the project folder, as the ACP process does | S |
+| One writer | The chat's `cursor-agent acp` process is stopped before the terminal starts (SQLite WAL store, two writers would clash); Return to chat closes the terminal; the next send is `--resume <id> acp` again | tested with the fake CLI |
+| Read-back | **Not possible without reading `~/.cursor`** (a SQLite blob store IDX does not read and whose format is not documented). One "Updated from terminal" marker says the turns are not shown here. Cursor remembers them | gap |
+| Verified live (print-mode resume) | 23 Oct 2026, cursor-agent 2026.01.23: an ACP session (session/new, `session/set_mode composer-2.5`, one prompt "Remember the word PINEAPPLE") ended `end_turn` with `agent_message_chunk` "OK"; then `cursor-agent --resume <that ACP sessionId> --model composer-2.5 -p "What word did I ask you to remember?"` in the same directory answered PINEAPPLE. So the ACP session id is the resumable chat id. The interactive TUI itself was not opened | L |
+| `--model` and usage | `--model composer-2.5` works on the CLI. The ACP prompt result has no usage field (confirms the 'no usage' row above) | L |

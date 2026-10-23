@@ -18,7 +18,7 @@
 //          FAKE_CURSOR_LOG=<file> gets one JSON line per start / set_mode / prompt. FAKE_CURSOR_HOME=<dir> holds chat stores.
 // Prompts: "!permission <cmd>" asks to run a shell command; "!edit <abs path>" asks to edit a file; "!hold" waits for session/cancel;
 //          "!blocked" ends with the real "Please sign in to continue" reply; "!crash" exits 3; anything else streams a short reply.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -32,7 +32,30 @@ if (argv.includes('status') || argv.includes('whoami')) {
   process.stdout.write(signedIn ? `${spin} Logged in as fake@example.com\n\n` : `${spin} Not logged in\n\n`);
   process.exit(0);
 }
-if (!argv.includes('acp')) { process.stderr.write('fake cursor-agent: only --version, status and acp are faked\n'); process.exit(2); }
+// IDX-468: TERMINAL MODE: `cursor-agent --resume <chat id> [--mode plan]` is what a chat's Terminal switch runs (the real TUI, here a
+// stand-in). It writes to the SAME chat store the ACP side reads, so a later `--resume ... acp` has the turns typed here. The argv is
+// logged scrubbed (the chat id becomes <id>, plus a short hash to compare with the id the ACP side used); no key or token is read.
+if (!argv.includes('acp') && argv.includes('--resume')) {
+  const rid = argv[argv.indexOf('--resume') + 1];
+  const sha = (x) => createHash('sha1').update(String(x)).digest('hex').slice(0, 10);
+  const HOMEDIR = process.env.FAKE_CURSOR_HOME ?? join(process.env.TMPDIR ?? '/tmp', 'fake-cursor-home');
+  mkdirSync(join(HOMEDIR, 'chats'), { recursive: true });
+  const file = join(HOMEDIR, 'chats', `${rid}.json`);
+  const read = () => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { turns: [] });
+  log({ event: 'terminal', argv: argv.map((a) => (a === rid ? '<id>' : a)), resumeIdSha: sha(rid), earlierTurns: read().turns.length, force: argv.includes('--force'), cwd: process.cwd().replace(/^.*\/(?=[^/]+$)/, '<cwd>/') });
+  process.on('SIGTERM', () => { log({ event: 'terminal_exit', how: 'SIGTERM' }); process.exit(143); });
+  process.on('SIGHUP', () => { log({ event: 'terminal_exit', how: 'SIGHUP' }); process.exit(129); });
+  process.stdout.write(`FAKE-CURSOR-TUI resumed=yes args=[${argv.map((a) => (a === rid ? '<id>' : a)).join(' ')}]\n> `);
+  createInterface({ input: process.stdin }).on('line', (l) => {
+    log({ event: 'terminal_typed', text: l });
+    if (l.trim() === 'bye') { log({ event: 'terminal_exit', how: 'bye' }); process.exit(0); }
+    const st = read(); st.turns.push(`terminal: ${l.slice(0, 30)}`); writeFileSync(file, JSON.stringify(st));
+    // ~900 bytes inside the start window: OutputIdle reads 400 bytes after Enter as a turn starting, and 4 s of silence as it ending.
+    let n = 0; const t = setInterval(() => { process.stdout.write(`FAKE-CURSOR-TUI answer part ${++n} ${'.'.repeat(50)}\n`); if (n >= 16) { clearInterval(t); process.stdout.write('> '); } }, 60);
+  });
+  await new Promise(() => undefined);
+}
+if (!argv.includes('acp')) { process.stderr.write('fake cursor-agent: only --version, status, acp and --resume (terminal) are faked\n'); process.exit(2); }
 
 const flag = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
 const startMode = flag('--mode') ?? (argv.includes('--plan') ? 'plan' : 'agent');

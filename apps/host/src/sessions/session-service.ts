@@ -10,7 +10,7 @@ import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, 
 import { historyImageSaver } from './history-images.js';
 import { decideTerminalLaunch, transcriptFileState } from './transcript-file.js';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -61,10 +61,10 @@ export interface SessionServiceDeps extends HostDeps {
   readonly claudeCli?: Pick<ClaudeCliService, 'ensure'> | undefined;
   /** IDX-38: when set, every Gemini session first checks a way to run it exists (gemini, or agy in the terminal). */
   /** IDX-458: when set, every Grok launch first checks a `grok` CLI exists. */
-  readonly grokCli?: Pick<GrokCliService, 'ensure'> | undefined;
+  readonly grokCli?: (Pick<GrokCliService, 'ensure'> & Partial<Pick<GrokCliService, 'path'>>) | undefined;
   readonly geminiCli?: (Pick<GeminiCliService, 'ensure'> & Partial<Pick<GeminiCliService, 'path' | 'agyPath'>>) | undefined;
   /** IDX-459: when set, every Cursor session first checks the Cursor CLI exists. */
-  readonly cursorCli?: Pick<CursorCliService, 'ensure'> | undefined;
+  readonly cursorCli?: (Pick<CursorCliService, 'ensure'> & Partial<Pick<CursorCliService, 'path'>>) | undefined;
   /** Asks the CLI for its model list without a session (cold-start picker). Absent in tests that don't need it. */
   readonly modelProbe?: (() => Promise<ModelOption[]>) | undefined;
   /** IDX-63: the user's Claude settings (~/.claude/settings.json), read at each chat start. Absent = none set. */
@@ -194,7 +194,9 @@ export type TerminalClaudeSignal =
 export interface HandoffTarget {
   providerSessionId: string; cwd: string; profileId?: string | undefined;
   /** IDX-38: which CLI resumes it in the terminal (absent = claude). */
-  kind?: 'claude' | 'gemini' | undefined;
+  kind?: 'claude' | 'gemini' | 'grok' | 'cursor' | undefined;
+  /** IDX-468: env the terminal CLI runs with, the same switches the chat's own process had (Grok: telemetry off, lean). */
+  env?: Readonly<Record<string, string>> | undefined;
   /** IDX-77: the same CLI binary the chat runs (Settings path first), so both write to the same store. */
   cliPath?: string | undefined;
   /** IDX-115: no transcript exists yet: the terminal starts the conversation with `claude --session-id <id>`. */
@@ -214,6 +216,8 @@ const errorMessage = (err: unknown): string => (err instanceof Error ? err.messa
 /** The SDK's own "no such binary" failures, raised if the CLI vanishes between the check and the spawn. */
 const SDK_MISSING_BINARY = /native binary not found|pathToClaudeCodeExecutable|spawn .*ENOENT|ENOENT.*claude/i;
 /** Eager resume: Claude chats, and Gemini chats over ACP (an `agy:` chat is terminal-only, never spawned unasked). */
+/** IDX-468: CLIs whose terminal reports no hooks: their status is derived from the terminal's output (OutputIdle). */
+const hooklessKind = (kind: Session['kind']): boolean => kind === 'gemini' || kind === 'grok' || kind === 'cursor';
 const eagerResumable = (s: Session): boolean => !!s.providerSessionId && (s.kind === 'claude' || (s.kind === 'gemini' && s.providerSessionId.startsWith('gemini:')));
 const isGeminiNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.GeminiNotFound;
 const isGrokNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.GrokNotFound;
@@ -304,6 +308,8 @@ export class SessionService {
   private readonly syncChain = new Map<string, Promise<unknown>>();
   /** IDX-77: one handoff decision per chat at a time (two quick "Open in terminal" clicks never make two writers). */
   private readonly handoffChain = new Map<string, Promise<unknown>>();
+  /** IDX-468: Grok / Cursor chats whose terminal ran a turn during the current handoff (their store is not read back). */
+  private readonly terminalWorked = new Set<string>();
   /** IDX-77: prompts IDX sent since the chat's last store mark (Gemini: tells IDX's own turn from outside rows). */
   private readonly sentSinceMark = new Map<string, string[]>();
   readonly snapshots: TurnSnapshots;
@@ -356,7 +362,7 @@ export class SessionService {
       },
       isAntigravity: (s) => this.isAntigravity(s),
       meteredQuiet: (s) => this.meteredQuiet(s),
-      isGeminiTerminal: (s) => s.kind === 'gemini' && s.handoff !== undefined && !this.isAntigravity(s),
+      isGeminiTerminal: (s) => hooklessKind(s.kind) && s.handoff !== undefined && !this.isAntigravity(s), // IDX-468: Grok and Cursor terminals have no Claude hooks either
     });
     this.modelCache = new ModelCache(join(deps.paths.root, MODELS.cacheFile), deps.now);
     this.commandCache = new CommandCache(join(deps.paths.root, COMPOSER.commandCacheFile));
@@ -1207,6 +1213,7 @@ export class SessionService {
     if (this.get(id).kind === 'gemini' && this.store.getTranscriptMark(id) === undefined) {
       this.store.setTranscriptMark(id, { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] });
     }
+    if (!this.get(id).handoff) this.terminalWorked.delete(id);
     const prior = this.get(id).handoff;
     this.store.setHandoff(id, { since: prior?.since ?? this.deps.now(), ...(terminalId ? { terminalId } : {}) });
     this.update(id, {});
@@ -1262,6 +1269,10 @@ export class SessionService {
     }
     // After the terminal is closed: whatever it flushed on exit (same handoff marker).
     await this.syncFromStore(id, h ? { markerKey: `handoff-${h.since}` } : {});
+    // IDX-468: Grok / Cursor keep their history in their own store (not read back): one marker says the terminal's turns are not shown.
+    if (h && this.terminalWorked.delete(id) && (session.kind === 'grok' || session.kind === 'cursor')) {
+      this.showSynced(id, [], { count: 0, note: CHAT_SYNC.unseenNote(CHAT_TERMINAL.name[session.kind]!), key: `handoff-${h.since}`, now: this.deps.now() });
+    }
     this.followed.delete(id);
     const after = this.get(id);
     if (after.archived || !h) return after;
@@ -1314,8 +1325,12 @@ export class SessionService {
   terminalActivity(terminalId: string, kind: 'working' | 'done' | 'seen'): void {
     try {
       const s = this.store.findByHandoffTerminal(terminalId);
-      if (!s || s.archived || s.kind !== 'gemini') return;
-      if (kind === 'working') { if (s.status !== 'working') this.setStatus(s.id, 'working'); return; }
+      if (!s || s.archived || !hooklessKind(s.kind)) return;
+      if (kind === 'working') {
+        if (s.kind !== 'gemini') this.terminalWorked.add(s.id); // IDX-468: Grok / Cursor turns made here are not read back: say so on return
+        if (s.status !== 'working') this.setStatus(s.id, 'working');
+        return;
+      }
       if (kind === 'done') { if (s.status !== 'done') this.setStatus(s.id, 'done'); return; }
       if (s.status === 'done') this.setStatus(s.id, 'idle');
     } catch (err) {
@@ -1367,7 +1382,8 @@ export class SessionService {
   private async pauseForHandoffOnce(id: string): Promise<HandoffTarget> {
     const session = this.get(id);
     if (session.kind === 'gemini') return this.stopForGeminiTerminal(id);
-    if (session.kind !== 'claude') throw invalid(`Only Claude and Gemini sessions can be opened in a terminal (this one is ${session.kind})`);
+    if (session.kind === 'grok' || session.kind === 'cursor') return this.stopForAcpTerminal(id, session.kind);
+    if (session.kind !== 'claude') throw invalid(`Only Claude, Gemini, Grok and Cursor sessions can be opened in a terminal (this one is ${session.kind})`);
     const project = this.deps.projects.get(session.projectId);
     const entry = this.live.get(id);
     if (entry && !entry.paused && isClaudeDriver(entry.driver)) {
@@ -1426,6 +1442,23 @@ export class SessionService {
     let cliPath: string | undefined;
     try { cliPath = agy ? await this.deps.geminiCli?.agyPath?.() : await this.deps.geminiCli?.path?.(); } catch { cliPath = undefined; }
     return { providerSessionId: latest.providerSessionId, cwd: this.deps.projects.get(latest.projectId).path, profileId: latest.profileId, kind: 'gemini', ...(cliPath ? { cliPath } : {}) };
+  }
+
+  /**
+   * IDX-468 "Open Grok / Cursor in terminal": the chat's ACP process has no pause, so it stops (one writer) and the terminal runs
+   * `grok --resume <id>` / `cursor-agent --resume <chat id>` on the same stored conversation. The provider id is the ACP session id
+   * (Grok: the dir name under ~/.grok/sessions, measured; Cursor: the chat id = store dir, bundle). A chat nobody has answered yet has
+   * no stored conversation, so it cannot be resumed. Sending from the chat later reloads it (Grok session/load, Cursor --resume).
+   */
+  private async stopForAcpTerminal(id: string, kind: 'grok' | 'cursor'): Promise<HandoffTarget> {
+    if (this.live.has(id)) await this.stop(id);
+    const latest = this.get(id);
+    if (!latest.providerSessionId) throw conflict('Session has no provider session to open in a terminal yet');
+    const svc = kind === 'grok' ? this.deps.grokCli : this.deps.cursorCli;
+    let cliPath: string | undefined;
+    try { cliPath = await svc?.path?.(); } catch { cliPath = undefined; }
+    const env = kind === 'grok' ? { ...GROK_CLI.privacyEnv, ...(this.deps.settings?.get().grokUseClaudeSetup === true ? {} : GROK_CLI.leanEnv) } : undefined;
+    return { providerSessionId: latest.providerSessionId, cwd: this.deps.projects.get(latest.projectId).path, profileId: latest.profileId, kind, ...(cliPath ? { cliPath } : {}), ...(env ? { env } : {}) };
   }
 
   async fork(id: string): Promise<Session> {

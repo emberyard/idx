@@ -31,12 +31,12 @@ const openMenu = async (user: ReturnType<typeof setup>['user']) => {
 describe('IDX-156: Gemini chat header', () => {
   const gem = makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', title: 'hi', providerSessionId: 'gemini:abc', profileId: 'gemini', model: 'gemini-3.1-pro-preview' });
   const profiles = [makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })];
-  it('shows neither the model nor the account (the composer shows both, once; ticket 230), and no Chat/Terminal switch', () => {
+  it('shows neither the model nor the account (the composer shows both, once; ticket 230), and (ticket 468) the Chat | Terminal switch for a Gemini chat', () => {
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: gem }, profiles } });
     const header = screen.getByRole('banner', { name: 'Chat' });
     expect(within(header).queryByTestId('model-chip')).toBeNull();
     expect(within(header).queryByTestId('account-chip')).toBeNull();
-    expect(within(header).queryByRole('radiogroup', { name: 'Show this chat as' })).toBeNull();
+    expect(within(header).getByRole('radiogroup', { name: 'Show this chat as' })).toBeInTheDocument();
   });
 });
 

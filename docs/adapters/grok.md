@@ -21,7 +21,8 @@ Sources: docs.x.ai/build, the open-source `xai-org/grok-build` (synced 29 Sep 20
 | Context meter | IDX uses the LAST call (`_meta.inputTokens`, e.g. 26,585) over the model's `totalContextTokens`. The aggregate (52,955 for a two-call tool turn) counts the prompt twice and would show a false 21%; it is used only for the usage line and cost | R, decision |
 | Speed | session/new 0.4 s; first token about 4 s after the prompt (plugin hooks 1 s, reasoning); tool turn 7.7 s | R |
 | Exit | SIGTERM ends it (143) | R |
-| Not seen | Signed-out `initialize`; `session/set_model`; `_x.ai/yolo_mode_changed` mid-turn (IDX sends it with the `_` prefix); `session/set_mode plan`; session id vs `~/.grok/sessions`; `startupHints.nonInteractive` effect | U |
+| Not seen | Signed-out `initialize`; `session/set_model`; `_x.ai/yolo_mode_changed` mid-turn (IDX sends it with the `_` prefix); `session/set_mode plan`; `startupHints.nonInteractive` effect | U |
+| Session id | The ACP `sessionId` IS the stored session: a directory under `~/.grok/sessions/<encoded cwd>/<id>` (names only listed). Seen: the ids in three real captures equal the directory names. Source: `session/new` takes `_meta.sessionId` or mints a v7 UUID; storage is `sessions_cwd_dir/<id>` | R, S |
 
 ## Cost finding: Grok inherits your Claude Code setup (measured)
 
@@ -53,10 +54,23 @@ The July whole-repo upload (0.2.93) was stopped by a **server** flag; the code s
 |---|---|
 | Account | One built-in "Grok (your setup)", no env, no folder, not metered. No sign-in button. |
 | Binary | Setting, `IDX_GROK_PATH`, login-shell PATH, `~/.grok/bin`, common dirs. Missing: install command shown as text + Copy; never run. |
-| Chat | Chat view only: no terminal handoff, rewind, fork or mid-turn input. A message sent mid-turn is held and sent when the turn ends. Resume is lazy. |
+| Chat | Chat view plus **Chat \| Terminal** (IDX-468, below). No rewind, fork or mid-turn input. A message sent mid-turn is held and sent when the turn ends. Resume is lazy. |
 | Models | From the running CLI; the Auto row goes back to the model Grok started on. |
 | Files | Grok edits files itself; the files-changed card comes from the diffs it reports. |
 
 ## Still unverified
 
-Live mode switch (`_x.ai/yolo_mode_changed`, `session/set_mode plan`); `session/set_model`; the signed-out `initialize` shape; session id vs `~/.grok/sessions` (names only); `startupHints.nonInteractive`; that the telemetry opt-outs stop network traffic (the runs set them and exited cleanly; no network was watched); file-edit tool shapes (only shell and read tools were seen).
+Live mode switch (`_x.ai/yolo_mode_changed`, `session/set_mode plan`); `session/set_model`; the signed-out `initialize` shape; whether the interactive TUI (not print mode) started with `--resume` on a session the ACP process just released finds a stale lock; `startupHints.nonInteractive`; that the telemetry opt-outs stop network traffic (the runs set them and exited cleanly; no network was watched); file-edit tool shapes (only shell and read tools were seen).
+
+## Chat | Terminal (IDX-468)
+
+| Topic | Fact | Tag |
+|---|---|---|
+| Verified live (print-mode resume) | 23 Oct 2026, 1.0.67: a session created over ACP (`grok agent --no-leader stdio`, id from the ACP response) was resumed with `grok --resume <that id> -p "..."` in the same cwd and Grok quoted the first message of that session. The interactive TUI itself was not opened | L |
+| Resume | `grok --resume <session id>` (`-r [<ID_OR_TITLE>]`, `grok --help` 1.0.67); there is no `resume` subcommand. The id is the ACP session id (above). `-s/--session-id` and `--fork-session` exist; unused | R, S |
+| Switch | Header `Chat \| Terminal`, same place and confirm dialog as Claude. Offered after the first reply (a provider id) and while the chat is quiet; disabled with the reason otherwise | - |
+| One writer | The chat's `grok agent` process is stopped first; the terminal runs `grok --resume <id> [--permission-mode <mode>]`; Return to chat (or closing the tab) closes the terminal. The next send reloads the session (`session/load`) | tested with the fake CLI |
+| Mode | ask: none · accept-edits: `acceptEdits` · plan: `plan` · auto: `auto` · bypass: `bypassPermissions` · dont-ask: none | S (`--help` values) |
+| Env | The same privacy switches and (unless "Use my Claude Code setup") the lean switches as the chat process, on the command line via `env` | - |
+| Status | No hooks: working / done are derived from the terminal's output (OutputIdle) | - |
+| Read-back | **Not done.** The terminal's turns are not read back into the chat (the session store is Grok's own); one "Updated from terminal" marker says so. Grok still remembers them | gap |

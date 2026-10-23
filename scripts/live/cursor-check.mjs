@@ -16,10 +16,12 @@
 //   - an account with only billed models starts but refuses to send
 //   - the window lists the Cursor account and a Cursor chat shows "Account: Cursor" in its composer
 // Exit 0 only when every check passes.
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-cursor-scratch-')));
 const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
@@ -134,6 +136,43 @@ try {
   await M.eval(`document.querySelector('[data-chat-row="${s.id}"] button').click()`);
   const label = await until('account button', () => M.eval(`document.querySelector('button[data-picker="profile"]')?.getAttribute('aria-label') ?? null`), 10_000).catch(() => null);
   check('the open Cursor chat shows its account as "Cursor" in the composer', label === 'Account: Cursor', label);
+
+  // ---- Chat | Terminal (IDX-468): the same chat in `cursor-agent --resume <chat id>`, one writer at a time
+  const curProcs = () => execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n').filter((l) => l.includes(`${BIN}/cursor-agent`) && !l.includes('--version') && !l.includes(' ps '));
+  const acpProcs = () => curProcs().filter((l) => l.includes(`--resume ${chatId} acp`)); // this chat's own Cursor process (the Bypass chat has another)
+  const tuiProcs = () => curProcs().filter((l) => /--resume/.test(l) && !/ acp/.test(l));
+  const sha = (x) => createHash('sha1').update(String(x)).digest('hex').slice(0, 10);
+  const radio = (name) => M.eval(`(() => { const r = [...document.querySelectorAll('[role=radio]')].find((e) => e.innerText.trim() === ${JSON.stringify(name)}); return r ? { checked: r.getAttribute('aria-checked'), disabled: r.getAttribute('aria-disabled'), title: r.getAttribute('title') } : null; })()`);
+  const clickRadio = (name) => M.eval(`(() => { const r = [...document.querySelectorAll('[role=radio]')].find((e) => e.innerText.trim() === ${JSON.stringify(name)}); if (r) r.click(); return !!r; })()`);
+  await until('the Cursor chat is in front with its header switch', async () => (await radio('Terminal')) !== null, 15_000);
+  const tg = await radio('Terminal');
+  check('Terminal switch: in the header, offered, naming `cursor-agent`', tg.disabled === null && tg.title === 'The cursor-agent CLI in a terminal (same conversation)' && (await radio('Chat'))?.checked === 'true', tg);
+  await host.call('session.send', { id: s.id, input: { text: 'one more before the terminal' } });
+  await statusIs(s.id, 'done');
+  check('Terminal switch: the chat\'s Cursor process is running before the switch', acpProcs().length === 1, acpProcs());
+  await clickRadio('Terminal');
+  await until('one-writer heads-up', () => clickButton(M, '^Open in terminal$'), 8000);
+  const te = await until('terminal started', () => events().filter((e) => e.event === 'terminal').at(-1), 20_000);
+  check('Terminal switch: one writer: the chat\'s Cursor process was stopped BEFORE the terminal CLI started', acpProcs().length === 0, acpProcs());
+  check('Terminal switch: ran `cursor-agent --resume <the chat id>` (id compared by hash; Ask mode: no --mode, never --force)', JSON.stringify(te.argv) === JSON.stringify(['--resume', '<id>']) && te.resumeIdSha === sha(chatId) && te.force === false && te.earlierTurns >= 6, te);
+  const held = await getSession(s.id);
+  const lockedMsg = await host.call('session.send', { id: s.id, input: { text: 'while in terminal' } }).then(() => null, (e) => e.message);
+  check('Terminal switch: the chat is locked to the tab and refuses writes meanwhile', typeof held.handoff?.terminalId === 'string' && /continuing in the terminal/i.test(lockedMsg ?? ''), { handoff: held.handoff, lockedMsg });
+  check('Terminal switch: the header shows Terminal and the real terminal fills the chat column', (await radio('Terminal'))?.checked === 'true' && await until('chat terminal', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 8000).then(() => true, () => false));
+  await host.call('terminal.write', { terminalId: held.handoff.terminalId, data: 'typed in the terminal\r' });
+  await statusIs(s.id, 'working');
+  await statusIs(s.id, 'done');
+  check('Terminal switch: working → done came from the terminal\'s output (no hooks)', true);
+  await clickRadio('Chat');
+  await until('terminal CLI closed', () => tuiProcs().length === 0, 15_000);
+  check('Terminal switch: Chat closed the terminal CLI and the lock is gone', events().some((e) => e.event === 'terminal_exit') && (await getSession(s.id)).handoff === undefined, tuiProcs());
+  const synced = (await host.call('session.messages', { id: s.id })).messages.flatMap((m) => m.parts).filter((p) => p.type === 'synced');
+  check('Terminal switch: one honest marker says the terminal\'s turns are not shown here', synced.length === 1 && /Cursor keeps its history in its own store/.test(synced[0].note ?? ''), synced);
+  await host.call('session.send', { id: s.id, input: { text: 'back in the chat' } });
+  await statusIs(s.id, 'done');
+  const after = events().filter((e) => e.event === 'start').at(-1);
+  check('Terminal switch: the next message resumed the SAME chat (--resume the same id) and Cursor has the turn typed in the terminal', after.resumeId === chatId && after.earlierTurns > te.earlierTurns && acpProcs().length === 1, after);
+
   const cursorChip = await until('Cursor model chip is Auto', () => M.eval(`(() => { const l = document.querySelector('[data-picker=model]')?.getAttribute('aria-label') ?? null; return l === 'Model: Auto · included' ? l : null; })()`), 10_000).catch(() => M.eval(`document.querySelector('[data-picker=model]')?.getAttribute('aria-label') ?? null`));
   check('IDX-470: the Cursor chat\'s model chip reads "Model: Auto · included"', cursorChip === 'Model: Auto · included', cursorChip);
   const cursorMenu = await M.eval(`(async () => { document.querySelector('[data-picker=model]').click(); await new Promise((r) => setTimeout(r, 400)); const t = document.querySelector('[role=menu]')?.textContent ?? ''; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return t; })()`);

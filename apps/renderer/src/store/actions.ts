@@ -435,7 +435,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const sess = get().sessions[sessionId];
     if (!sess) return;
     const pid = sess.projectId;
-    rememberSurface(pid, 'terminal'); // ticket 293: fresh chats here open this way next time (this chat is already open: nothing else changes)
+    if (sess.kind === 'claude') rememberSurface(pid, 'terminal'); // ticket 293: fresh Claude chats here open this way next time (this chat is already open: nothing else changes)
     const held = sess.handoff?.terminalId;
     set((st) => {
       const tabs = st.terminals[pid] ?? [];

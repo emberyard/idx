@@ -1,0 +1,99 @@
+import { screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CHAT_TERMINAL } from '#config';
+import { createFakeHost } from '../test/fakeHost';
+import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
+import { chatTerminalTab } from './ChatTerminal';
+import { chatTerminalToggle } from './chatTerminalToggle';
+import { canHandOff, resumeCommand } from '../lib/resumeCommand';
+
+vi.mock('../terminal', async (orig) => ({
+  ...(await orig<typeof import('../terminal')>()),
+  TerminalView: ({ terminalId }: { terminalId: string }) => <div data-testid="terminal-view" data-id={terminalId} />,
+}));
+const { ChatView } = await import('../app/ChatView');
+
+const ID = '01a16831-a12e-75d2-b470-ee475a2804a6';
+const none = { inViewWindow: false };
+const subject = (kind: string, o: Record<string, unknown> = {}) => ({ kind: kind as 'claude', providerSessionId: ID, status: 'idle' as const, handedOff: false, ...o });
+afterEach(() => { usePrefs.getState().update({ ...DEFAULT_PREFS }); });
+
+describe('ticket 468: the Chat | Terminal switch per CLI (state)', () => {
+  it.each([['claude'], ['gemini'], ['grok'], ['cursor']])('%s with a first reply and a quiet chat: offered, naming its CLI', (kind) => {
+    expect(chatTerminalToggle(subject(kind), none)).toEqual({ state: 'offered', hint: CHAT_TERMINAL.copy.hint(CHAT_TERMINAL.cli[kind]!) });
+  });
+  it('the hint names each real command', () => {
+    expect(chatTerminalToggle(subject('grok'), none)).toMatchObject({ hint: 'The grok CLI in a terminal (same conversation)' });
+    expect(chatTerminalToggle(subject('cursor'), none)).toMatchObject({ hint: 'The cursor-agent CLI in a terminal (same conversation)' });
+    expect(chatTerminalToggle(subject('gemini'), none)).toMatchObject({ hint: 'The gemini CLI in a terminal (same conversation)' });
+  });
+  it.each([['gemini'], ['grok'], ['cursor']])('%s before its first reply: shown, disabled, with the reason', (kind) => {
+    expect(chatTerminalToggle(subject(kind, { providerSessionId: undefined }), none)).toMatchObject({ state: 'disabled', reason: 'After the first reply' });
+  });
+  it('Claude before its first reply: still offered (it starts in the terminal under an id IDX picks)', () => {
+    expect(chatTerminalToggle(subject('claude', { providerSessionId: undefined }), none).state).toBe('offered');
+  });
+  it.each([['gemini'], ['grok'], ['cursor']])('%s mid-reply or waiting on an approval: disabled (stopping it would cut the turn)', (kind) => {
+    expect(chatTerminalToggle(subject(kind, { status: 'working' }), none)).toMatchObject({ state: 'disabled', reason: 'Wait for the reply to finish' });
+    expect(chatTerminalToggle(subject(kind, { status: 'needs_you' }), none)).toMatchObject({ state: 'disabled', reason: 'Answer the approval first' });
+  });
+  it.each([['gemini'], ['grok'], ['cursor']])('%s while the terminal holds it: always offered, so the way back is never blocked', (kind) => {
+    expect(chatTerminalToggle(subject(kind, { status: 'working', handedOff: true }), none).state).toBe('offered');
+  });
+  it('hidden: Antigravity (only a terminal), Shell, and a popped-out chat window', () => {
+    expect(chatTerminalToggle(subject('gemini', { providerSessionId: 'agy:abc' }), none).state).toBe('hidden');
+    expect(chatTerminalToggle(subject('shell'), none).state).toBe('hidden');
+    expect(chatTerminalToggle(subject('grok'), { inViewWindow: true }).state).toBe('hidden');
+  });
+  it('the resume command and the hand-off menu cover the same CLIs', () => {
+    expect(resumeCommand({ kind: 'grok', providerSessionId: ID })).toBe(`grok --resume ${ID}`);
+    expect(resumeCommand({ kind: 'cursor', providerSessionId: ID })).toBe(`cursor-agent --resume ${ID}`);
+    expect(['claude', 'gemini', 'grok', 'cursor', 'shell'].map((k) => canHandOff({ kind: k as 'claude' }))).toEqual([true, true, true, true, false]);
+  });
+});
+
+describe.each([['grok'], ['cursor'], ['gemini']] as const)('ticket 468: %s header switch (rendered)', (kind) => {
+  const profile = makeProfile({ id: 'pr', provider: kind });
+  const base = { profiles: [profile], draft: { model: null, mode: 'ask' as const, profileId: 'pr' }, activeProjectId: 'p1', windowProjectIds: ['p1'], projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) } };
+  const state = (s: ReturnType<typeof makeSession>) => ({ ...base, sessions: { s1: s }, activeSessionByProject: { p1: 's1' }, messages: { s1: [makeMessage({ id: 'm1', sessionId: 's1', role: 'user', parts: [textPart('hi')] })] }, messagesLoad: { s1: { status: 'ready' as const, error: null } } });
+
+  it('Terminal asks first (the chat waits while the terminal has it), then opens the CLI\'s terminal in the chat column; Chat comes back', async () => {
+    const s = makeSession({ id: 's1', projectId: 'p1', profileId: 'pr', kind, providerSessionId: kind === 'gemini' ? `gemini:${ID}` : ID });
+    const client = createFakeHost({ 'session.returnToChat': () => ({ ...s, handoff: undefined }) });
+    const { user, store } = renderWithIdx(<ChatView />, { client, state: state(s) });
+    const terminal = await screen.findByRole('radio', { name: 'Terminal' });
+    expect(terminal).not.toHaveAttribute('aria-disabled');
+    expect(terminal).toHaveAttribute('title', CHAT_TERMINAL.copy.hint(CHAT_TERMINAL.cli[kind]!));
+    await user.click(terminal);
+    await user.click(await screen.findByRole('button', { name: 'Open in terminal' })); // the one-writer heads-up
+    await waitFor(() => expect(chatTerminalTab(store.getState(), 'p1', 's1')).toBeDefined());
+    expect(chatTerminalTab(store.getState(), 'p1', 's1')?.launch).toMatchObject({ type: 'claude-handoff', sessionId: 's1' });
+    expect(await screen.findByTestId('chat-terminal')).toBeInTheDocument();
+    expect(usePrefs.getState().lastSurfaceByProject).toEqual({}); // Claude's "same as last time" memory is not touched by another CLI
+    // The host stamps the lock with the tab that holds the chat (session event); Return to chat then closes that tab.
+    const tabId = chatTerminalTab(store.getState(), 'p1', 's1')!.id;
+    store.setState((st) => ({ sessions: { ...st.sessions, s1: { ...st.sessions.s1!, handoff: { since: 1, terminalId: tabId } } } }));
+    await user.click(screen.getByRole('radio', { name: 'Chat' }));
+    await waitFor(() => expect(client.calls.map((c) => c.method)).toContain('session.returnToChat'));
+    await waitFor(() => expect(chatTerminalTab(store.getState(), 'p1', 's1')).toBeUndefined());
+  });
+
+  it('before the first reply the Terminal segment is disabled and says why; clicking does nothing', async () => {
+    const s = makeSession({ id: 's1', projectId: 'p1', profileId: 'pr', kind });
+    const { user, store } = renderWithIdx(<ChatView />, { state: state(s) });
+    const terminal = await screen.findByRole('radio', { name: 'Terminal' });
+    expect(terminal).toHaveAttribute('aria-disabled', 'true');
+    expect(terminal).toHaveAttribute('title', 'After the first reply');
+    await user.click(terminal);
+    expect(screen.queryByRole('button', { name: 'Open in terminal' })).toBeNull();
+    expect(chatTerminalTab(store.getState(), 'p1', 's1')).toBeUndefined();
+  });
+
+  it('mid-reply it is disabled with "Wait for the reply to finish"', async () => {
+    const s = makeSession({ id: 's1', projectId: 'p1', profileId: 'pr', kind, status: 'working', providerSessionId: kind === 'gemini' ? `gemini:${ID}` : ID });
+    renderWithIdx(<ChatView />, { state: state(s) });
+    expect(await screen.findByRole('radio', { name: 'Terminal' })).toHaveAttribute('title', 'Wait for the reply to finish');
+  });
+});
