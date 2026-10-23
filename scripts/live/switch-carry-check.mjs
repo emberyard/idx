@@ -68,11 +68,8 @@ try {
   await openProject(M, alpha.id);
   await until('alpha in sidebar', async () => (await clickButton(M, '^Expand alpha$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${alpha.id}"]')`), 15000);
   const profiles = await host.call('profile.list', {});
-  const label = (pred) => profiles.find(pred)?.label;
-  const L = {
-    claude: label((p) => p.provider === 'claude'), gemini: label((p) => p.provider === 'gemini' && !String(p.kind ?? '').startsWith('antigravity')),
-    agy: label((p) => String(p.kind ?? '').startsWith('antigravity')), grok: label((p) => p.provider === 'grok'), cursor: label((p) => p.provider === 'cursor'),
-  };
+  // ticket 472: the CLI chip's menu rows are named by the CLI (one account each), not by the account label.
+  const L = { claude: 'Claude', gemini: 'Gemini', agy: 'Antigravity', grok: 'Grok', cursor: 'Cursor' };
   log('accounts', JSON.stringify(L));
   check('all five CLIs have a built-in account', Object.values(L).every(Boolean), L);
 

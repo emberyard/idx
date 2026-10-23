@@ -1,0 +1,190 @@
+import { ACCOUNT_CAPABILITIES, AGENT_CHOICE_LABEL, BILLED_MODEL_CONFIRM, CLI_CHIP, CURSOR_CLI, TERMINAL_START_CLIS } from '#config';
+import { screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { AntigravityStart } from '../antigravity/AntigravityChat';
+import { TerminalDraftStart } from '../app/TerminalDraftStart';
+import type { ModelInfo } from '../host/rpc';
+import { createFakeHost } from '../test/fakeHost';
+import { makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { isMetered } from '../store/profiles';
+import { sanitizePrefs, usePrefs } from '../theme/prefs';
+import { billedModelConfirmed, isBilledModel } from './billedModel';
+import { Composer } from './Composer';
+import { buildModelMenu, cursorAutoTarget } from './models';
+
+/** ticket 472: the CLI chip comes first (CLI, Model, Effort, Mode) on every surface, is fixed once a chat starts, and a billed Cursor model asks once per project. */
+const inc = (v: string) => ({ value: v, displayName: v, description: CURSOR_CLI.copy.includedBadge });
+const bill = (v: string) => ({ value: v, displayName: v, description: CURSOR_CLI.copy.meteredBadge });
+const CURSOR: ModelInfo[] = [bill('gpt-5.3-codex-high'), inc('composer-2.5'), bill('claude-opus-5-thinking-high'), inc('cursor-grok-4.6-high')];
+const CLAUDE: ModelInfo[] = [{ value: 'default', displayName: 'Default (recommended)', isDefault: true, supportsEffort: true, effortLevels: ['low', 'high'] } as ModelInfo];
+
+const personal = makeProfile({ id: 'personal', label: 'Personal' });
+const work = makeProfile({ id: 'work', label: 'Work', kind: 'claude-subscription' });
+const gem = makeProfile({ id: 'gem', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' });
+const grok = makeProfile({ id: 'grok', label: 'Grok', provider: 'grok', kind: 'grok-default' });
+const cur = makeProfile({ id: 'cur', label: 'Cursor', provider: 'cursor', kind: 'cursor-default' });
+const agy = makeProfile({ id: 'agy', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-default' });
+const ALL = [personal, gem, agy, grok, cur];
+
+const host = (list: ModelInfo[]) => createFakeHost({ 'account.models': () => ({ models: list, source: 'cli' }), 'session.models': () => list });
+const project = (id: string) => makeProject({ id, path: `/work/${id}` });
+const draftState = (profileId: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+  activeProjectId: 'p1', projects: { p1: project('p1'), p2: project('p2') }, profiles: ALL, activeSessionByProject: { p1: null },
+  draft: { model: null, mode: 'ask', profileId, ...extra },
+});
+const order = () => Array.from(document.querySelectorAll<HTMLElement>('[data-picker]')).map((e) => e.dataset.picker);
+
+beforeEach(() => usePrefs.setState(sanitizePrefs({})));
+
+describe('ticket 472: CLI chip first, named by the CLI', () => {
+  it('composer order is CLI, Model, Effort, Mode', async () => {
+    renderWithIdx(<Composer />, { client: host(CLAUDE), state: draftState('personal') as never });
+    await waitFor(() => expect(document.querySelector('[data-picker=effort]')).not.toBeNull());
+    expect(order()).toEqual(['profile', 'model', 'effort', 'mode']);
+  });
+  it('the Start card keeps the same order (CLI, Model, Effort, Mode)', async () => {
+    renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });
+    await waitFor(() => expect(document.querySelector('[data-picker=effort]')).not.toBeNull());
+    expect(order()).toEqual(['profile', 'model', 'effort', 'mode']);
+  });
+  it('the Antigravity card leads with the CLI chip', () => {
+    renderWithIdx(<AntigravityStart />, { state: draftState('agy') as never });
+    expect(order()).toEqual(['profile']);
+    expect(screen.getByRole('button', { name: 'CLI: Antigravity' })).toBeInTheDocument();
+  });
+  for (const [id, cli] of [['personal', 'claude'], ['gem', 'gemini'], ['agy', 'antigravity'], ['grok', 'grok'], ['cur', 'cursor']] as const) {
+    it(`the chip reads "${AGENT_CHOICE_LABEL[cli]}" for ${cli}`, () => {
+      renderWithIdx(<Composer />, { client: host([]), state: draftState(id) as never });
+      const chip = screen.getByRole('button', { name: `${CLI_CHIP.ariaPrefix}: ${AGENT_CHOICE_LABEL[cli]}` });
+      expect(chip.querySelector('[data-picker-label]')).toHaveTextContent(new RegExp(`^${AGENT_CHOICE_LABEL[cli]}$`));
+    });
+  }
+  it('the account name follows the CLI name only when that CLI has two accounts', () => {
+    renderWithIdx(<Composer />, { client: host([]), state: { ...draftState('work'), profiles: [personal, work, gem] } as never });
+    expect(screen.getByRole('button', { name: 'CLI: Claude · Work' })).toBeInTheDocument();
+  });
+  it('the menu lists each CLI with its accounts; one account = the CLI row, several = a heading and one row per account', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: host([]), state: { ...draftState('personal'), profiles: [personal, work, gem, cur] } as never });
+    await user.click(screen.getByRole('button', { name: /^CLI: / }));
+    const menu = screen.getByRole('menu', { name: CLI_CHIP.menuLabel });
+    expect(within(menu).getByText('Claude')).toBeInTheDocument(); // heading
+    expect(within(menu).getByRole('menuitemcheckbox', { name: /^Personal/ })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitemcheckbox', { name: /^Work/ })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitemcheckbox', { name: /^Gemini/ })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitemcheckbox', { name: /^Cursor/ })).toBeInTheDocument();
+  });
+  it('picking a CLI before the first send goes through the existing switch (setDraftProfile)', async () => {
+    const { user, store } = renderWithIdx(<Composer />, { client: host([]), state: draftState('personal') as never });
+    await user.click(screen.getByRole('button', { name: /^CLI: / }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: /^Grok/ }));
+    expect(store.getState().draft.profileId).toBe('grok');
+  });
+});
+
+describe('ticket 472: the CLI is fixed once the chat has started', () => {
+  const started = (profileId: string, kind: 'claude' | 'cursor', profiles = ALL) => renderWithIdx(<Composer />, { client: host([]), state: {
+    activeProjectId: 'p1', projects: { p1: project('p1') }, profiles, activeSessionByProject: { p1: 's1' },
+    sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind, profileId }) }, draft: { model: null, mode: 'ask', profileId },
+  } as never });
+  it('read-only with the reason on hover when there is no other account of that CLI', () => {
+    started('cur', 'cursor');
+    const chip = screen.getByRole('button', { name: 'CLI: Cursor' });
+    expect(chip).toBeDisabled();
+    expect(chip).toHaveAttribute('data-locked', 'true');
+    expect(chip.getAttribute('title')).toContain(CLI_CHIP.fixed('Cursor'));
+  });
+  it('with a second account of the same CLI the chip opens a menu of only that CLI, after the warning', async () => {
+    const { user } = started('personal', 'claude', [personal, work, gem]);
+    const chip = screen.getByRole('button', { name: 'CLI: Claude · Personal' });
+    expect(chip).toBeEnabled();
+    expect(chip.getAttribute('title')).toContain(CLI_CHIP.fixed('Claude'));
+    await user.click(chip);
+    const menu = screen.getByRole('menu', { name: CLI_CHIP.menuLabel });
+    expect(within(menu).getByRole('menuitem', { name: /^Work/ })).toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: /^Gemini/ })).toBeNull();
+  });
+});
+
+describe('ticket 472: the Start card only offers CLIs that can start a terminal chat', () => {
+  it('Claude and Antigravity are pickable; the rest say "Chat view only" and cannot be picked', async () => {
+    const { user, store } = renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });
+    expect(TERMINAL_START_CLIS).toEqual({ claude: true, antigravity: true, gemini: false, grok: false, cursor: false });
+    await user.click(screen.getByRole('button', { name: /^CLI: / }));
+    const menu = screen.getByRole('menu', { name: CLI_CHIP.menuLabel });
+    for (const name of ['Gemini', 'Grok', 'Cursor']) {
+      const row = within(menu).getByRole('menuitemcheckbox', { name: new RegExp(`^${name}`) });
+      expect(row).toHaveAttribute('aria-disabled', 'true');
+      expect(row).toHaveTextContent(CLI_CHIP.chatViewOnlyTag);
+      expect(row).toHaveTextContent(CLI_CHIP.chatViewOnly(name));
+    }
+    expect(within(menu).getByRole('menuitemcheckbox', { name: /^Antigravity/ })).not.toHaveAttribute('aria-disabled');
+    await user.click(within(menu).getByRole('menuitemcheckbox', { name: /^Grok/ }));
+    expect(store.getState().draft.profileId).toBe('personal'); // nothing happened: the card did not turn into a chat
+  });
+});
+
+describe('ticket 472: a Cursor model that bills per token asks once per project', () => {
+  const pickBilled = async (user: ReturnType<typeof renderWithIdx>['user'], name = 'gpt-5.3-codex-high') => {
+    await user.click(await screen.findByRole('button', { name: /^Model: / }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: new RegExp(`^${name}`) }));
+  };
+  it('first time asks (what it costs per token class; included stays free), Cancel changes nothing, yes applies and is remembered for the project', async () => {
+    const { user, store } = renderWithIdx(<Composer />, { client: host(CURSOR), state: draftState('cur') as never });
+    await pickBilled(user);
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(BILLED_MODEL_CONFIRM.title('gpt-5.3-codex-high'));
+    expect(dialog).toHaveTextContent(/input, output and cached tokens/);
+    expect(dialog).toHaveTextContent(/Included in your plan/);
+    await user.click(within(dialog).getByRole('button', { name: BILLED_MODEL_CONFIRM.cancel }));
+    expect(store.getState().draft.model).toBeNull();
+    await pickBilled(user);
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: BILLED_MODEL_CONFIRM.confirm }));
+    await waitFor(() => expect(store.getState().draft.model).toBe('gpt-5.3-codex-high'));
+    expect(billedModelConfirmed('p1', 'gpt-5.3-codex-high')).toBe(true);
+    // Another billed model in the same project: no second question.
+    await pickBilled(user, 'claude-opus-5-thinking-high');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(store.getState().draft.model).toBe('claude-opus-5-thinking-high'));
+  });
+  it('another project asks again', async () => {
+    usePrefs.getState().update({ billedModelsConfirmed: { p1: true } });
+    const { user } = renderWithIdx(<Composer />, { client: host(CURSOR), state: { ...draftState('cur'), activeProjectId: 'p2', activeSessionByProject: { p2: null } } as never });
+    await pickBilled(user);
+    expect(await screen.findByRole('dialog')).toHaveTextContent(BILLED_MODEL_CONFIRM.title('gpt-5.3-codex-high'));
+  });
+  it('included models and Auto never ask', async () => {
+    const { user, store } = renderWithIdx(<Composer />, { client: host(CURSOR), state: draftState('cur') as never });
+    await pickBilled(user, 'composer-2.5');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(store.getState().draft.model).toBe('composer-2.5'));
+    await user.click(screen.getByRole('button', { name: /^Model: / }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: /^Auto/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it('a billed model that comes back from memory in a project that never said yes is not used silently: back to Auto', async () => {
+    const { store } = renderWithIdx(<Composer />, { client: host(CURSOR), state: draftState('cur', { model: 'gpt-5.3-codex-high' }) as never });
+    await waitFor(() => expect(store.getState().draft.model).toBeNull());
+  });
+  it('Auto never resolves to a billed model', () => {
+    const menu = buildModelMenu(CURSOR, 'cursor');
+    expect(isBilledModel(menu, menu.auto.value)).toBe(false);
+    expect(menu.autoTarget).toBeDefined();
+    expect(isBilledModel(menu, menu.autoTarget!)).toBe(false);
+    const billedOnly = buildModelMenu([bill('gpt-5.3-codex-high'), bill('claude-opus-5-thinking-high')], 'cursor');
+    expect(cursorAutoTarget([bill('gpt-5.3-codex-high')])).toBeUndefined();
+    expect(billedOnly.autoTarget).toBeUndefined(); // nothing included to resolve to: plain Auto, no billed target
+    expect(isBilledModel(billedOnly, 'gpt-5.3-codex-high')).toBe(true);
+    expect(isBilledModel(billedOnly, 'an-id-the-list-does-not-know')).toBe(true); // never presented as free
+  });
+  it('only Cursor asks: other CLIs never do', () => {
+    expect(isBilledModel(buildModelMenu(CLAUDE, 'claude'), 'default')).toBe(false);
+  });
+});
+
+describe('ticket 472: the Cursor account is not "flat"', () => {
+  it('billing varies (the plan pool is included, the rest bills per token); the account itself is not metered, so the per-model confirm is what guards the billed ones', () => {
+    expect(ACCOUNT_CAPABILITIES['cursor-default'].billing).toBe('varies');
+    expect(isMetered(cur)).toBe(false);
+  });
+});

@@ -4010,7 +4010,44 @@ export interface AccountKindInfo {
 }
 
 export type AgentChoice = 'claude' | 'gemini' | 'antigravity' | 'grok' | 'cursor';
-export const AGENT_CHOICE_LABEL: Record<AgentChoice, string> = { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity (Google)', grok: 'Grok', cursor: 'Cursor' };
+/** The one name of each CLI (ticket 472: the CLI chip, its menu, the Start card and Settings all say these). */
+export const AGENT_CHOICE_LABEL: Record<AgentChoice, string> = { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor' };
+
+/**
+ * ticket 472: the CLI chip (first in the toolbar: CLI, Model, Effort, Mode). It is named by the CLI; the account shows after
+ * it only when that CLI has more than one. Once a chat has started the CLI is fixed (it can only move to another account of
+ * the same CLI, by hand).
+ */
+export const CLI_CHIP = {
+  ariaPrefix: 'CLI',
+  menuLabel: 'CLI',
+  label: (cli: string, account?: string): string => (account ? `${cli} \u00b7 ${account}` : cli),
+  /** Hover on a started chat's chip. */
+  fixed: (cli: string): string => `Fixed for this chat: it runs on ${cli}. Start a new chat to use another CLI.`,
+  fixedMovable: 'Open the menu to move this chat to another account of the same CLI; you will see what changes first.',
+  fixedNoAccounts: 'Add another account of this CLI in Settings to be able to move it.',
+  /** ⌥⌘T Start card: a CLI that cannot start as a terminal chat today is listed with this tag and reason, never turned into a chat silently. */
+  chatViewOnlyTag: 'Chat view only',
+  chatViewOnly: (cli: string): string => `${cli} has no terminal chat here yet. Use \u201cWrite in the chat instead\u201d to chat with it.`,
+} as const;
+
+/**
+ * ticket 472 (seam for ticket 476): the CLIs whose chat can start as the real CLI in a terminal from the Start card. Claude runs
+ * its TUI in a terminal chat; Antigravity is always a terminal (its own Start card). The rest are chat view only until their
+ * launch plans exist: flip a flag here and the card offers the CLI.
+ */
+export const TERMINAL_START_CLIS: Record<AgentChoice, boolean> = { claude: true, antigravity: true, gemini: false, grok: false, cursor: false };
+
+/**
+ * ticket 472: a Cursor model that bills per token asks once per project before its first use. Included models (the plan's own
+ * pool) never ask, and Auto never resolves to a billed model. No prices are quoted here: Cursor lists the rate per token class.
+ */
+export const BILLED_MODEL_CONFIRM = {
+  title: (model: string): string => `Use ${model} in this project?`,
+  body: 'This model bills per token (input, output and cached tokens) from your prepaid Cursor balance, at the rates Cursor lists for it. Models marked \u201cIncluded in your plan\u201d stay free within it. Auto never picks a billed model.',
+  confirm: 'Use it in this project',
+  cancel: 'Cancel',
+} as const;
 
 /**
  * IDX-474: the CLI identity mark on chat lists (sidebar rows, Needs you, Projects page Recent chats): the single source for the
@@ -4147,7 +4184,8 @@ export const ACCOUNT_CAPABILITIES = {
   'gemini-google': { capabilities: claudeOnly, usageStyle: 'none', billing: 'flat', modelsSource: 'acp' },
   'gemini-vertex': { capabilities: claudeOnly, usageStyle: 'none', billing: 'per-token', modelsSource: 'acp' },
   // Antigravity opens in a terminal and shows its models there; no usage is reported to IDX (Google pages, design section 5.2).
-  'cursor-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'flat', modelsSource: 'acp' },
+  // ticket 472: not flat: the plan's own pool (Grok, Composer) is included, every other model bills per token, so billing 'varies' and the per-model confirm (BILLED_MODEL_CONFIRM) guards the billed ones.
+  'cursor-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'varies', modelsSource: 'acp' },
   'antigravity-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'flat', modelsSource: 'none' },
   'antigravity-google': { capabilities: claudeOnly, usageStyle: 'none', billing: 'flat', modelsSource: 'none' },
   // IDX-458: Grok reports tokens per turn (cost only for API-key traffic); the model list comes from the running CLI over ACP.

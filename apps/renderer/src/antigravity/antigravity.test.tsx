@@ -20,16 +20,16 @@ const agyPro = makeProfile({ id: 'pro1', label: 'Pro one', provider: 'gemini', k
 beforeEach(() => usePrefs.setState(sanitizePrefs({})));
 
 describe('ticket 275: Antigravity is a first-class agent in the account picker', () => {
-  it('lists Claude, Gemini CLI and Antigravity (Google) as separate groups; the tooltip says what it does and where the line is', async () => {
+  it('lists Claude, Gemini and Antigravity by name; the tooltip says what it does and where the line is', async () => {
     const { user } = renderWithIdx(<ProfilePicker />, {
       state: { activeProjectId: PROJECT, projects: { [PROJECT]: makeProject({ id: PROJECT }) }, profiles: [personal, gemini, agy, agyPro], draft: { model: null, mode: 'ask', profileId: 'pro1' } },
     });
-    const trigger = screen.getByRole('button', { name: 'Account: Pro one' });
+    const trigger = screen.getByRole('button', { name: 'CLI: Antigravity · Pro one' });
     expect(trigger.getAttribute('title')).toContain(ANTIGRAVITY.copy.explain);
     expect(trigger.getAttribute('title')).toContain('does not allow wrapping agy');
     await user.click(trigger);
     const menu = screen.getByRole('menu');
-    for (const head of ['Claude', 'Gemini CLI', 'Antigravity (Google)']) expect(within(menu).getByText(head)).toBeInTheDocument();
+    for (const head of ['Claude', 'Gemini', 'Antigravity']) expect(within(menu).getAllByText(head).length).toBeGreaterThan(0);
     expect(within(menu).getByRole('menuitemcheckbox', { name: /^Pro one/ })).toHaveTextContent(ANTIGRAVITY.copy.explain);
   });
 });

@@ -14,7 +14,7 @@
 //   - the CLI is stopped and the chat resumes with --resume <same id>: the earlier turn reaches Cursor
 //   - signed out: a plain "run `cursor-agent login`" failure, and no login is ever attempted
 //   - an account with only billed models starts but refuses to send
-//   - the window lists the Cursor account and a Cursor chat shows "Account: Cursor" in its composer
+//   - the window lists the Cursor account and a Cursor chat shows "CLI: Cursor" in its composer
 // Exit 0 only when every check passes.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -135,7 +135,7 @@ try {
   await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${s.id}"] button')`), 10_000);
   await M.eval(`document.querySelector('[data-chat-row="${s.id}"] button').click()`);
   const label = await until('account button', () => M.eval(`document.querySelector('button[data-picker="profile"]')?.getAttribute('aria-label') ?? null`), 10_000).catch(() => null);
-  check('the open Cursor chat shows its account as "Cursor" in the composer', label === 'Account: Cursor', label);
+  check('the open Cursor chat shows the CLI chip named "Cursor" in the composer', label === 'CLI: Cursor', label);
 
   // ---- Chat | Terminal (IDX-468): the same chat in `cursor-agent --resume <chat id>`, one writer at a time
   const curProcs = () => execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n').filter((l) => l.includes(`${BIN}/cursor-agent`) && !l.includes('--version') && !l.includes(' ps '));
@@ -177,6 +177,20 @@ try {
   check('IDX-470: the Cursor chat\'s model chip reads "Model: Auto · included"', cursorChip === 'Model: Auto · included', cursorChip);
   const cursorMenu = await M.eval(`(async () => { document.querySelector('[data-picker=model]').click(); await new Promise((r) => setTimeout(r, 400)); const t = document.querySelector('[role=menu]')?.textContent ?? ''; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return t; })()`);
   check('IDX-470: the Cursor model menu has the two groups, included first', cursorMenu.includes('Included in your plan') && cursorMenu.includes('Billed per token') && cursorMenu.indexOf('Included in your plan') < cursorMenu.indexOf('Billed per token'), cursorMenu.slice(0, 200));
+  // ticket 472: a billed model asks once per project; Cancel changes nothing.
+  const billedAsk = await M.eval(`(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    document.querySelector('[data-picker=model]').click(); await wait(400);
+    const row = [...document.querySelectorAll('[role^=menuitem]')].find((e) => /^gpt-5\\.3-codex/.test(e.innerText));
+    if (!row) return { error: 'no billed row' };
+    row.click(); await wait(500);
+    const d = document.querySelector('[role=dialog]');
+    const out = { dialog: d ? d.innerText : null, chip: document.querySelector('[data-picker=model]')?.getAttribute('aria-label') };
+    [...(d?.querySelectorAll('button') ?? [])].find((b) => b.innerText === 'Cancel')?.click(); await wait(300);
+    out.closed = !document.querySelector('[role=dialog]'); out.chipAfter = document.querySelector('[data-picker=model]')?.getAttribute('aria-label');
+    return out;
+  })()`);
+  check('ticket 472: picking a billed model asks first (per-token cost, included stays free); Cancel keeps the model', /bills per token/.test(billedAsk.dialog ?? '') && /Included in your plan/.test(billedAsk.dialog ?? '') && billedAsk.closed === true && billedAsk.chipAfter === billedAsk.chip, billedAsk);
   M.close();
 
   // ---- signed out

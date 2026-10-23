@@ -31,6 +31,8 @@ export interface Prefs {
   modeByProject: Record<string, PermissionMode>;
   /** Projects where the user already confirmed Bypass once (confirm once per project). */
   bypassConfirmed: Record<string, true>;
+  /** ticket 472: projects where the user already confirmed using a Cursor model that bills per token (asked once per project). */
+  billedModelsConfirmed: Record<string, true>;
   /**
    * Settings ▸ Permissions ▸ Always use Bypass: every new session starts in Bypass, the per-project and
    * last-used mode memory is ignored and the Bypass confirm is skipped. Off by default.
@@ -105,7 +107,7 @@ export interface Prefs {
   showProjectTabs: boolean;
 }
 export const DEFAULT_PREFS: Prefs = {
-  defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
+  defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, lastProfileId: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
   displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true,
@@ -161,6 +163,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     accentByProject: isRecord(r.accentByProject) ? Object.fromEntries(Object.entries(r.accentByProject).filter((e): e is [string, number] => Number.isInteger(e[1]) && (e[1] as number) >= 1 && (e[1] as number) <= PROJECT_ACCENT.count)) : {},
     modeByProject: Object.fromEntries(modes),
     bypassConfirmed: Object.fromEntries(confirmed.map((k) => [k, true as const])),
+    billedModelsConfirmed: isRecord(r.billedModelsConfirmed) ? Object.fromEntries(Object.entries(r.billedModelsConfirmed).filter((e) => e[1] === true).map((e) => [e[0], true as const])) : {},
     alwaysBypass: r.alwaysBypass === true,
     alwaysBypassIntroduced: r.alwaysBypassIntroduced === true,
     lastModel: typeof r.lastModel === 'string' && r.lastModel.length > 0 ? r.lastModel : null,

@@ -6,7 +6,7 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { isAntigravity } from '../store/profiles';
 import { TerminalView } from '../terminal';
 import { Button, toast } from '../ui';
-import { ProfilePicker } from '../composer/Pickers';
+import { CliPicker } from '../composer/Pickers';
 import { decodeBox } from '../composer/shellMode';
 import { draftMemory } from '../store/restoreMemory';
 
@@ -104,7 +104,7 @@ export function AntigravityStart() {
         </div>
       ) : null}
       <div className="flex items-center gap-2">
-        <ProfilePicker />
+        <CliPicker terminalStart />
         <Button size="sm" disabled={busy} onClick={start}>Open Antigravity</Button>
       </div>
       <p className="max-w-md text-2xs text-muted-foreground">{ANTIGRAVITY.copy.noRotation} <FaqLink /></p>
