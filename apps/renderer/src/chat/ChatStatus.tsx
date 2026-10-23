@@ -1,5 +1,8 @@
-import { AGENT_ACTIVITY, CHECKLIST, TASKS_CHIP, DETAILS, RENDERER } from '#config';
+import { AGENT_ACTIVITY, CHECKLIST, CLI_FEATURES, TASKS_CHIP, DETAILS, RENDERER } from '#config';
 import { OpenChip } from '../details/OpenChip';
+import { DimmedChip } from '../composer/DimmedChip';
+import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
+import { chatCli, featureState } from './cliFeatures';
 import { LimitReached } from '../accounts/LimitReached';
 import { Bot, PanelRight, ChevronsRight, Circle, CircleCheck, CircleDashed, CircleDot, CircleSlash, Eye, ListChecks, FileText, Gauge, Layers, type LucideIcon, Minimize2, Square, SquareTerminal, X } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -212,7 +215,20 @@ export function ContextMeter({ sessionId }: { sessionId: string }) {
   const actions = useActions();
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
-  if (!ctx || ctx.maxTokens === 0) return null;
+  const kind = useIdx((s) => s.sessions[sessionId]?.kind);
+  const cli = chatCli(kind, useIsAntigravityChat(sessionId));
+  if (!ctx || ctx.maxTokens === 0) {
+    // ticket 473 (D2): the meter keeps its place. A CLI that reports nothing says so ("Not reported by Cursor"); one that does
+    // report says when it will (after the first reply). Same chip look, dimmed, the reason on hover and focus.
+    if (cli === null) return null;
+    const name = CLI_FEATURES.names[cli];
+    const s = featureState(cli, 'context');
+    return (
+      <DimmedChip label={CLI_FEATURES.contextLabel} reason={s.supported ? CLI_FEATURES.contextWaiting : s.reason} data-testid="context-meter" className={cn(chip, 'tabular-nums hover:bg-transparent hover:text-muted-foreground')}>
+        <Gauge aria-hidden /><span>{s.supported ? CLI_FEATURES.contextLabel : CLI_FEATURES.contextNotReported(name)}</span>
+      </DimmedChip>
+    );
+  }
   const pct = Math.round(ctx.percentage);
   const tone = pct >= AGENT_ACTIVITY.contextAlertPercent ? 'text-error-foreground' : pct >= AGENT_ACTIVITY.contextWarnPercent ? 'text-warning-foreground' : undefined;
   const compact = () => {

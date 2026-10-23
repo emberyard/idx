@@ -3438,6 +3438,52 @@ export const CHAT_OPTIONS = {
 } as const;
 
 /**
+ * ticket 473 (chat start audit, decision D2): ONE standard for a control a CLI cannot offer. The control stays in the same place on
+ * every CLI, dimmed, with the reason on hover and focus and as its accessible description. It never vanishes on a CLI switch.
+ * `controls` is the standard set (the audit test asserts each is present for every CLI); `claudeOnly` lists the ones only a
+ * Claude chat can use; `contextFrom` lists the CLIs whose driver reports a context reading. Sources: the adapter drivers
+ * (`context` parts come from the Claude and Grok drivers only), docs/adapters/cursor.md (the ACP prompt result has no usage field),
+ * docs/adapters/grok.md (Grok reports `reasoningEfforts`; setting one mid-chat is not wired, see `effort.grok`).
+ */
+export const CLI_FEATURES = {
+  clis: ['claude', 'gemini', 'grok', 'cursor', 'antigravity'] as const,
+  names: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', antigravity: 'Antigravity' } as Readonly<Record<'claude' | 'gemini' | 'grok' | 'cursor' | 'antigravity', string>>,
+  controls: ['effort', 'context', 'fork', 'fastMode', 'outputStyle', 'mcp', 'phone', 'phoneTerminal'] as const,
+  claudeOnly: ['fork', 'fastMode', 'outputStyle', 'mcp', 'phone', 'phoneTerminal'] as const,
+  contextFrom: ['claude', 'grok'] as const,
+  /** Why a CLI has no effort control. Claude's own reasons (model without levels, list not loaded) are below. */
+  effort: {
+    gemini: 'Gemini has no thinking-effort setting.',
+    grok: 'Grok has effort levels, but they cannot be changed in a running chat yet.',
+    cursor: 'Cursor has no separate effort setting.',
+    antigravity: 'Antigravity runs in its own terminal; set the effort there.',
+  } as Readonly<Record<string, string>>,
+  /** The dimmed chip's visible word and the tail of its accessible name ("Thinking effort: Not available"). */
+  effortChip: 'Effort',
+  unavailable: 'Not available',
+  effortNoLevels: 'This model has no effort levels.',
+  effortLoading: 'Waiting for the model list.',
+  /** Context meter text where a CLI reports nothing, and where a reporting CLI has not answered yet. */
+  contextNotReported: (cli: string): string => `Not reported by ${cli}`,
+  contextNotReportedHelp: (cli: string): string => `${cli} does not tell the app how full its context is.`,
+  contextLabel: 'Context',
+  contextWaiting: 'Shown after the first reply.',
+  /** Claude-only controls on another CLI: one line each, the CLI's name in front. */
+  claudeOnlyReason: {
+    fork: (cli: string): string => `Fork works in Claude chats only; ${cli} chats cannot be forked.`,
+    fastMode: (cli: string): string => `Fast mode is a Claude feature; ${cli} has none.`,
+    outputStyle: (cli: string): string => `Output styles are a Claude feature; ${cli} has none.`,
+    mcp: (cli: string): string => `The MCP server list is a Claude Code feature; ${cli} chats do not have it.`,
+    phone: (cli: string): string => `Phone access is a Claude Code feature; ${cli} has none.`,
+    phoneTerminal: (cli: string): string => `Phone access is a Claude Code feature; ${cli} has none.`,
+  } as const,
+  /** Claude, but not for this model or chat yet. */
+  fastNoModel: 'This model has no fast mode.',
+  styleOneOnly: 'Your Claude Code setup offers one output style.',
+  needsRunning: 'Available once the chat is running.',
+} as const;
+
+/**
  * ticket 243: the agent's own checklist. Claude's task tools (tools-reference, read 15 Oct 2026: TaskCreate / TaskGet / TaskList /
  * TaskUpdate, "Permission required: No"; TodoWrite instead when CLAUDE_CODE_ENABLE_TASKS=0) and Gemini's `write_todos` (geminicli.com
  * docs/tools/todos: `todos[]` of `description` + `status` pending|in_progress|completed|cancelled|blocked). The Claude tools'

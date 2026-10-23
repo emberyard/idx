@@ -24,6 +24,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.39', date: '2026-10-23',
+    headlines: ['The message box now starts with the CLI you want (Claude, Gemini, Antigravity, Grok or Cursor), and switching keeps what it can and tells you what it changed.', 'One "Auto" everywhere, one wording per action, and Archive and Projects fit narrow windows.'],
+    new: [
+      'The CLI is the first choice in the message box. It becomes read-only once you send, so a started chat never changes CLI by accident.',
+      'Settings has a "New chats start with" choice, and a project can pin its own CLI.',
+      'Grok, Cursor and Gemini chats get the Chat | Terminal switch, like Claude chats.',
+      'Small CLI marks on chat lists show which CLI each chat uses.',
+    ],
+    improved: [
+      'Switching CLI keeps your model and mode when the new CLI supports them, otherwise picks the safer one and says what it changed.',
+      'Each CLI remembers its own model and mode.',
+      'One "Auto" label everywhere. Cursor models are grouped Included in your plan or Billed per token, and a billed model asks once per project before it is used.',
+      'Clear "missing" and "signed out" notices for all five CLIs, with what to run. IDX still never signs in for you.',
+      'The New chat in terminal card (⌥⌘T) only offers CLIs that can start a terminal chat.',
+      'One wording per action across menus and buttons.',
+      'Archive and Projects fit any window width.',
+    ],
+  },
+  {
     version: '0.1.38', date: '2026-10-23',
     headlines: ['Grok and Cursor can now be chosen as the agent for a chat, next to Claude and Gemini.', 'Grok chats start lean by default, and the model menu marks Cursor models as Included or Billed per token.'],
     new: [
