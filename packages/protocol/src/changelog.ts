@@ -33,6 +33,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     improved: [
       'Controls a CLI cannot offer (effort, context meter, Fork, Fast mode, Output style, MCP servers, phone entries) stay in place, dimmed, with the reason on hover. They no longer disappear when you switch CLI.',
       'The context meter says "Not reported by Cursor" (or Gemini, Antigravity) instead of showing nothing.',
+      'The chat toolbar no longer overflows in a very narrow pane.',
     ],
   },
   {
