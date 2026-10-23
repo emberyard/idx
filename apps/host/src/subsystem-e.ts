@@ -146,7 +146,8 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
   const guard = new ProjectRootGuard(() => ctx.projectRoots());
   ctx.server.handle('files.tree', (p) => asInvalid(async () => files.tree({ ...p, root: await guard.root(p.root) })));
   ctx.server.handle('files.read', (p) => asInvalid(async () => files.read({ ...p, root: await guard.root(p.root) })));
-  ctx.server.handle('files.watch', (p) => asInvalid(async () => watcher.set(await guard.root(p.root), p.on)));
+  ctx.server.handle('files.watch', (p) => asInvalid(async () => watcher.set(await guard.root(p.root), p.on, p.owner)));
+  ctx.server.handle('files.watchDirs', (p) => asInvalid(async () => watcher.setDirs(await guard.root(p.root), p.owner, p.dirs)));
   ctx.server.handle('files.reveal', (p) => asInvalid(async () => {
     await revealPath({ ...p, path: await guard.inside(p.path) }, ctx.exec);
     return ok;

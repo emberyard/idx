@@ -101,7 +101,8 @@ export const TerminalOpenResult = z.object({
 export const FilesTreeParams = z.object({
   root: Id, dir: z.string().default(''), depth: z.number().int().min(1).max(8).default(1),
 });
-export const FilesTreeResult = z.object({ root: z.string(), dir: z.string(), entries: z.array(FileEntry), truncated: z.boolean() });
+/** `limit` says why a listing stopped short (IDX-512): the entry cap, or the time box on a huge folder. */
+export const FilesTreeResult = z.object({ root: z.string(), dir: z.string(), entries: z.array(FileEntry), truncated: z.boolean(), limit: z.enum(['entries', 'time']).optional() });
 export const FilesReadParams = z.object({ root: Id, path: Id, as: z.enum(['text', 'base64']).default('text') });
 export const FilesReadResult = z.object({
   path: z.string(),
@@ -110,7 +111,17 @@ export const FilesReadResult = z.object({
   encoding: z.enum(['utf8', 'base64']).optional(),
   content: z.string().optional(),
 });
-export const FilesWatchParams = z.object({ root: Id, on: z.boolean() });
+/** `owner` = one Files view; its open folders (files.watchDirs) are dropped when it releases the root. */
+export const FilesWatchParams = z.object({ root: Id, on: z.boolean(), owner: Id.optional() });
+export const FilesWatchDirsParams = z.object({ root: Id, owner: Id, dirs: z.array(z.string().max(4096)).max(5000) });
+/** IDX-512: what is live. `fallback` = the project is too big to watch fully (more open folders than the budget, or the OS ran out of file handles): folders refresh on open and on window focus. */
+export const FilesWatchState = z.object({
+  watching: z.boolean(),
+  watched: z.number().int().nonnegative().optional(),
+  budget: z.number().int().positive().optional(),
+  fallback: z.enum(['budget', 'emfile']).nullable().optional(),
+});
+export type FilesWatchState = z.infer<typeof FilesWatchState>;
 export const FilesRevealParams = z.object({ path: Id, app: z.enum(['finder', 'cursor']) });
 
 export const methods = {
@@ -432,7 +443,9 @@ export const methods = {
   'files.tree': { params: FilesTreeParams, result: FilesTreeResult },
   'files.read': { params: FilesReadParams, result: FilesReadResult },
   /** Refcounted per root; `watching` is whether the root is still watched after this call. */
-  'files.watch': { params: FilesWatchParams, result: z.object({ watching: z.boolean() }) },
+  'files.watch': { params: FilesWatchParams, result: FilesWatchState },
+  /** IDX-512: the folders this view has open (project-relative); the host watches the root level plus these, within FILES.watchDirBudget. */
+  'files.watchDirs': { params: FilesWatchDirsParams, result: FilesWatchState },
   /** IDX addition: Open in Finder / Cursor (spec §9). */
   'files.reveal': { params: FilesRevealParams, result: Ok },
 

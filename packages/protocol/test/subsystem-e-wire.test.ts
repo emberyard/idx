@@ -18,6 +18,7 @@ const E_METHODS = {
     params: { root: '/r', dir: 'src', depth: 2 },
     result: { root: '/r', dir: 'src', entries: [{ path: 'src/a.ts', name: 'a.ts', kind: 'file', size: 1, mtimeMs: 2 }], truncated: false },
   },
+  'files.watchDirs': { params: { root: '/r', owner: 'v1', dirs: ['src', 'src/a'] }, result: { watching: true, watched: 3, budget: 200, fallback: 'budget' } },
   'files.read': { params: { root: '/r', path: 'a.md', as: 'base64' }, result: { path: 'a.md', size: 4, kind: 'text', encoding: 'base64', content: 'IyBoaQ==' } },
   'files.watch': { params: { root: '/r', on: true }, result: { watching: true } },
   'files.reveal': { params: { path: '/r/a.md', app: 'cursor' }, result: { ok: true } },
@@ -46,6 +47,10 @@ describe('subsystem E wire', () => {
   it('round-trips every E event', () => {
     for (const [name, v] of Object.entries(E_EVENTS)) expect(roundTrip(events[name as keyof typeof events], v), name).toEqual(v);
     expect(events['files.changed'].parse({ root: '/r', changes: [], error: 'EACCES: locked' }).error).toMatch(/EACCES/);
+    expect(events['files.changed'].parse({ root: '/r', changes: [], fallback: 'emfile' }).fallback).toBe('emfile');
+    expect(events['files.changed'].safeParse({ root: '/r', changes: [], fallback: 'nope' }).success).toBe(false);
+    expect(methods['files.tree'].result.parse({ root: '/r', dir: '', entries: [], truncated: true, limit: 'time' }).limit).toBe('time');
+    expect(methods['files.watch'].params.parse({ root: '/r', on: false, owner: 'v1' }).owner).toBe('v1');
   });
   it('applies files defaults and rejects unsafe or degenerate input', () => {
     expect(methods['files.tree'].params.parse({ root: '/r' })).toEqual({ root: '/r', dir: '', depth: 1 });

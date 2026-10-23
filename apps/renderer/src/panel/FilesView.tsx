@@ -2,7 +2,7 @@ import { ACTION_COPY, FILES_PANEL, FOLDS, keysFor, LAYOUT } from '#config';
 import { AtSign, ChevronLeft, Code, Copy, File, FolderOpen, FolderTree, PictureInPicture2, Search } from 'lucide-react';
 import { poppedElsewhere } from '../store/selectors';
 import { PoppedOutStub } from '../views/PoppedOutStub';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
@@ -19,7 +19,7 @@ import { foldMemory } from '../store/foldMemory';
 import { useFoldRegion } from '../store/foldRegions';
 import { AsyncBoundary, DropdownMenu, EmptyState, FoldAllIconButton, IconButton, Input, SkeletonList, Tooltip, TruncatePath, useScopeFolds } from '../ui';
 import { FilePreview } from './FilePreview';
-import { FileTree, filesFoldScope, type RowMenu } from './FileTree';
+import { FileTree, filesFoldScope, SlowLoadNote, type RowMenu } from './FileTree';
 
 export { previewKind } from './FilePreview';
 
@@ -31,16 +31,54 @@ export function FilesView({ projectId }: { projectId: string }) {
   const [selected, setSelected] = useState<string | null>(null);
   const tree = useAsync(() => (root ? client.call('files.tree', { root }) : Promise.resolve([])), [root, version]);
 
-  // The host's watcher is refcounted per root: hold it while this view is mounted.
+  // ticket 512: a listing that failed because the host was restarted (Connection closed) loads again by itself once the host is back.
+  const failed = tree.status === 'error';
+  const retryTree = tree.retry;
+  useEffect(() => (failed ? client.onStatus((st) => { if (st === 'open') retryTree(); }) : undefined), [client, failed, retryTree]);
+
+  // The host's watcher is refcounted per root: hold it while this view is mounted. ticket 512: it watches the root level plus the folders
+  // open here (`openDirs`, below), under a budget; `fallback` = the project is too big to watch fully, so folders refresh when opened
+  // and when the window gets focus, and one calm line says so.
+  const owner = useId();
+  const [fallback, setFallback] = useState<'budget' | 'emfile' | null>(null);
+  const [openDirs, setOpenDirs] = useState<string[]>([]);
+  const openDirsRef = useRef<string[]>([]);
+  openDirsRef.current = openDirs;
   useEffect(() => {
     if (!root) return;
-    void client.call('files.watch', { root, on: true }).catch(() => {});
-    const off = client.on('files.changed', (e) => { if (e.root === root && e.changes.length > 0) setVersion((v) => v + 1); });
+    let live = true;
+    const note = (r: unknown) => { const f = (r as { fallback?: 'budget' | 'emfile' | null } | null | undefined)?.fallback; if (live && f !== undefined) setFallback(f); };
+    void (async () => {
+      note(await client.call('files.watch', { root, on: true, owner }));
+      if (openDirsRef.current.length > 0) note(await client.call('files.watchDirs', { root, owner, dirs: openDirsRef.current }));
+    })().catch(() => {});
+    const off = client.on('files.changed', (e) => {
+      if (e.root !== root) return;
+      if (e.fallback) setFallback(e.fallback);
+      if (e.changes.length > 0) setVersion((v) => v + 1);
+    });
     return () => {
+      live = false;
       off();
-      void client.call('files.watch', { root, on: false }).catch(() => {});
+      void client.call('files.watch', { root, on: false, owner }).catch(() => {});
     };
-  }, [client, root]);
+  }, [client, root, owner]);
+  const openKey = openDirs.join('\n');
+  useEffect(() => {
+    if (!root) return;
+    const t = setTimeout(() => {
+      void client.call('files.watchDirs', { root, owner, dirs: openDirsRef.current }).then((r) => { const f = (r as { fallback?: 'budget' | 'emfile' | null } | undefined)?.fallback; if (f !== undefined) setFallback(f); }).catch(() => {});
+    }, FILES_PANEL.watchDirsDebounceMs);
+    return () => clearTimeout(t);
+  }, [client, root, owner, openKey]);
+  // Fallback: nothing tells us a folder changed, so look again when the user comes back to the window.
+  useEffect(() => {
+    if (!fallback) return;
+    let last = 0;
+    const onFocus = () => { const now = Date.now(); if (now - last >= FILES_PANEL.focusRefreshMinMs) { last = now; setVersion((v) => v + 1); } };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [fallback]);
 
   // Filter: one deep listing per root/version while a query is typed; fuzzy-ranked, files only.
   const [query, setQuery] = useState('');
@@ -100,6 +138,8 @@ export function FilesView({ projectId }: { projectId: string }) {
     const calc = () => {
       const dirs = [...el.querySelectorAll('[role=treeitem][aria-expanded]')];
       const closed = dirs.some((d) => d.getAttribute('aria-expanded') === 'false');
+      const open = dirs.filter((d) => d.getAttribute('aria-expanded') === 'true').map((d) => (d as HTMLElement).dataset.path ?? '').filter(Boolean).sort();
+      setOpenDirs((cur) => (cur.length === open.length && cur.every((x, i) => x === open[i]) ? cur : open));
       setFolders((f) => (f.any === dirs.length > 0 && f.closed === closed ? f : { any: dirs.length > 0, closed }));
     };
     calc();
@@ -133,6 +173,7 @@ export function FilesView({ projectId }: { projectId: string }) {
           ) : null}
         </div>
         <div ref={treeBox} className="min-h-0 flex-1 overflow-y-auto">
+        {fallback ? <p role="note" className="px-3 py-1 text-2xs text-muted-foreground">{FILES_PANEL.copy.largeProject}</p> : null}
         {filtering && capped ? <p role="note" className="px-3 py-1 text-2xs text-warning-foreground">{FILES_PANEL.filterCappedNotice}</p> : null}
         {filtering ? (
           <AsyncBoundary status={all.status} error={all.error} isEmpty={matches.length === 0} onRetry={all.retry} errorTitle="Files didn't load"
@@ -154,7 +195,7 @@ export function FilesView({ projectId }: { projectId: string }) {
           </AsyncBoundary>
         ) : (
         <AsyncBoundary status={tree.status} error={tree.error} isEmpty={!tree.data || tree.data.length === 0} onRetry={tree.retry} errorTitle="Files didn't load"
-          skeleton={<div className="p-2"><SkeletonList rows={8} rowClassName="h-control-xs" label="Loading files" /></div>}
+          skeleton={<div className="p-2"><SkeletonList rows={8} rowClassName="h-control-xs" label="Loading files" /><SlowLoadNote className="px-1 pt-2" /></div>}
           empty={<EmptyState compact icon={FolderTree} title="No files here yet" />}>
           <FileTree root={root} projectId={projectId} version={version} nodes={tree.data ?? []} selected={selected} onSelect={pick} onMenu={openMenu} />
         </AsyncBoundary>

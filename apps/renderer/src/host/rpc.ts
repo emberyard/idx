@@ -34,6 +34,10 @@ export type PanelTab = 'files' | 'browser' | 'diff' | 'terminal' | 'details';
 export type ConnectionStatus = 'connecting' | 'open' | 'closed';
 /** `other` = socket, FIFO or device: listed, never readable. */
 export interface FileNode { name: string; path: string; kind: 'file' | 'dir' | 'other'; size?: number; children?: FileNode[] }
+/** A folder listing. `truncated` (ticket 512) says why it stopped short: the host's entry cap, or its time box on a very large folder. */
+export type FileList = FileNode[] & { truncated?: 'entries' | 'time' };
+/** What the host can keep live for a project. `fallback` = too big to watch fully: folders refresh on open and on window focus. */
+export interface FilesWatchState { fallback: 'budget' | 'emfile' | null }
 export type FileContent =
   | { kind: 'text'; text: string }
   | { kind: 'binary'; mime: string; size: number }
@@ -234,12 +238,14 @@ export interface RpcMap {
   /** One directory level (`dir` relative to the project root, '' = root). */
   /** `root` is the project's path (from project.list); `dir` is relative to it. One level. */
   /** `depth` > 1 (the Files filter) returns every entry that deep as one flat list, paths relative to the root. */
-  'files.tree': { params: { root: string; dir?: string; depth?: number }; result: FileNode[] };
+  'files.tree': { params: { root: string; dir?: string; depth?: number }; result: FileList };
   /** The Files filter's one-shot listing (wire: files.tree at `depth`); `truncated` = the host hit its entry cap. */
   'files.scan': { params: { root: string; depth: number }; result: { entries: FileNode[]; truncated: boolean } };
   'files.read': { params: { root: string; path: string }; result: FileContent };
   /** Refcounted per root on the host: `on: false` releases this view's hold. */
-  'files.watch': { params: { root: string; on: boolean }; result: void };
+  'files.watch': { params: { root: string; on: boolean; owner?: string }; result: FilesWatchState | void };
+  /** ticket 512: the folders this view has open (project-relative); the host watches the root level plus these, under a budget. */
+  'files.watchDirs': { params: { root: string; owner: string; dirs: string[] }; result: FilesWatchState };
   'attention.list': { params: Empty; result: AttentionItem[] };
   'attention.dismiss': { params: { sessionId: string }; result: void };
   'window.list': { params: Empty; result: Window[] };
@@ -325,7 +331,7 @@ export interface EventMap {
   'project.changed': { project: Project };
   'project.removed': { id: string };
   /** No projectId on the wire: match `root` against the project's path. `error` comes with empty `changes`. */
-  'files.changed': { root: string; changes: FsChange[]; error?: string };
+  'files.changed': { root: string; changes: FsChange[]; error?: string; fallback?: 'budget' | 'emfile' };
   'window.changed': { window: Window };
   /** ticket 7: a view popped out (`removed: false`) or docked back (`removed: true`). */
   'view.changed': { view: View; removed: boolean };

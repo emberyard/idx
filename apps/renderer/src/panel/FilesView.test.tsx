@@ -77,7 +77,7 @@ describe('FilesView', () => {
     const before = client.calls.filter((c) => c.method === 'files.tree').length;
     act(() => client.emit('files.changed', { root: '/work/idx', changes: [{ type: 'add', path: 'new.txt' }] }));
     await waitFor(() => expect(client.calls.filter((c) => c.method === 'files.tree').length).toBe(before + 1));
-    expect(client.calls).toContainEqual({ method: 'files.watch', params: { root: '/work/idx', on: true } });
+    expect(client.calls).toContainEqual({ method: 'files.watch', params: { root: '/work/idx', on: true, owner: expect.any(String) } });
   }, LAZY_RENDER_TIMEOUT_MS * 3);
   it('loads directory children one level at a time when the host sends a flat listing', async () => {
     const client = createFakeHost({
@@ -104,7 +104,7 @@ describe('FilesView', () => {
     await user.click(await within(big).findByRole('button', { name: 'Open in Cursor' }));
     expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/big.log', 'cursor');
     unmount();
-    expect(client.calls).toContainEqual({ method: 'files.watch', params: { root: '/work/idx', on: false } });
+    expect(client.calls).toContainEqual({ method: 'files.watch', params: { root: '/work/idx', on: false, owner: expect.any(String) } });
   });
   it('special files (kind other) are listed but not openable', async () => {
     const client = createFakeHost({ 'files.tree': () => [{ name: 'dev.sock', path: 'dev.sock', kind: 'other' as const }] });
