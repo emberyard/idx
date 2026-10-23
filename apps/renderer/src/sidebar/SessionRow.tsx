@@ -1,4 +1,4 @@
-import { CHAT_STOP, keysFor, LAYOUT, LISTS, RESTART_RESUME, STATUS_HINTS, type ShortcutId } from '#config';
+import { ACTION_COPY, CHAT_STOP, keysFor, LAYOUT, LISTS, RESTART_RESUME, STATUS_HINTS, type ShortcutId } from '#config';
 import { useLimitTip } from '../accounts/limit';
 import { useStopChat } from '../chat/stopChat';
 import { canHandOff, resumeCommand } from '../lib/resumeCommand';
@@ -15,6 +15,7 @@ import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { type MenuEntry, StatusGlyph, toast, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
+import { CliMark } from '../ui/CliMark';
 import { glyphFor } from './status';
 import { usePreferredModel } from '../composer/modelPrefs';
 import { distinctPreview, modeBadge, previewLine, rowDetail } from './rowDetail';
@@ -44,7 +45,7 @@ function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, r
     // ticket 217: on a wide window, beside the chat in focus (the window's keys follow the new column).
     ...(openColumn ? [{ kind: 'item', id: 'open-column', label: OPEN_NEW_COLUMN, icon: Columns2, onSelect: openColumn } satisfies MenuEntry, { kind: 'separator', id: 'sep-column' } satisfies MenuEntry] : []),
     { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, ...k('session.rename'), onSelect: rename },
-    { kind: 'item', id: 'pin', label: session.pinned ? 'Unpin' : 'Pin', icon: session.pinned ? PinOff : Pin,
+    { kind: 'item', id: 'pin', label: session.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin, icon: session.pinned ? PinOff : Pin,
       onSelect: () => void actions.setPinned(session.id, !session.pinned) },
     ...(order.length > 0 ? [{ kind: 'separator', id: 'sep-move' } satisfies MenuEntry, ...order] : []),
     // Fork needs provider history (the host refuses otherwise), same rule as the session header.
@@ -59,7 +60,7 @@ function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, r
     ...(poppedViewId
       ? [{ kind: 'item', id: 'go-to-window', label: 'Go to its window', icon: PictureInPicture2, onSelect: () => void preload().views.focus(poppedViewId) } satisfies MenuEntry,
         { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, ...k('view.dockBack'), onSelect: () => void actions.dockBack(poppedViewId) } satisfies MenuEntry]
-      : [{ kind: 'item', id: 'pop-out', label: 'Open in new window', icon: PictureInPicture2, ...k('view.popOut'),
+      : [{ kind: 'item', id: 'pop-out', label: ACTION_COPY.openNewWindow, icon: PictureInPicture2, ...k('view.popOut'),
           onSelect: () => void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId: session.id } }) } satisfies MenuEntry]),
     // ticket 232: frees the chat's memory, keeps it in the list (a busy chat asks first).
     { kind: 'item', id: 'stop-chat', label: CHAT_STOP.copy.menu, icon: PowerOff, disabled: !stop.live, description: stop.live ? CHAT_STOP.copy.menuHint : CHAT_STOP.copy.menuAlready, onSelect: stop.run },
@@ -153,6 +154,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         <span className="flex min-w-0 items-center gap-2">
           <StatusGlyph kind={g.kind} label={interrupted ? `${g.label}, ${RESTART_RESUME.copy.glyphLabel}` : stopped ? `${g.label}, ${CHAT_STOP.copy.stoppedLabel}` : g.label} hollow={stopped || interrupted} {...(interrupted || stopped || limitTip ? { title: [interrupted ? RESTART_RESUME.copy.glyphTitle : stopped ? CHAT_STOP.copy.stoppedTitle : STATUS_HINTS[g.kind], limitTip].filter(Boolean).join(' · ') } : {})} />
           <Truncate text={title} full={session.titleFull} className={cn('text-sm', slim ? 'text-sidebar-muted-foreground' : active ? 'text-foreground-strong' : 'text-sidebar-foreground')} />
+          <CliMark session={session} className="border-sidebar-border text-sidebar-subtle-foreground" />
           {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
           {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}

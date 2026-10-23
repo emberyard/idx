@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, ATTENTION, RESTART_RESUME, SHELL_MODE, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, MODE_MEMORY, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo, SIDEBAR_NAV } from '#config';
+import { AGENT_ACTIVITY, ATTENTION, RESTART_RESUME, SHELL_MODE, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, MODE_MEMORY, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo, SIDEBAR_NAV, keysFor } from '#config';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { resetShortcutHints } from '../keys/hints';
 import { BypassConfirm } from '../composer/BypassConfirm';
@@ -23,6 +23,7 @@ import { useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
 import { preload, type UpdateStatus } from '../host/preload';
 import { cn } from '../lib/cn';
+import { formatShortcut } from '../lib/format';
 import { useEditor, useInstalledEditors } from '../lib/editor';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx, useIdxStore } from '../store/context';
@@ -377,7 +378,7 @@ function DisplaySize() {
         <Row label="Everywhere" description={DISPLAY.copy.hint}>
           <Segmented label="Display size" value={size} onValueChange={(v) => update({ displaySize: v as DisplaySizeId })} options={options} />
         </Row>
-        <Row label={DISPLAY.copy.thisWindow} description="Only this window. ⌘+ and ⌘− set it; ⌘⇧0 clears it.">
+        <Row label={DISPLAY.copy.thisWindow} description={`Only this window. ${formatShortcut(keysFor('view.zoomIn'))} and ${formatShortcut(keysFor('view.zoomOut'))} set it; ${formatShortcut(keysFor('view.zoomReset'))} clears it.`}>
           <Segmented label="Display size, this window" value={own} onValueChange={setOwn} options={[{ value: 'same', label: DISPLAY.copy.sameEverywhere }, ...options]} />
         </Row>
       </Card>

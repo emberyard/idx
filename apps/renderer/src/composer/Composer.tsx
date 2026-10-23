@@ -1,4 +1,4 @@
-import { CHAT_SYNC, CLAUDE_CLI, COMPOSER, FOLDER_DROP, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, DRAFT_EDIT, SHELL_MODE, geminiPermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo } from '#config';
+import { CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, DRAFT_EDIT, SHELL_MODE, geminiPermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { PlanUsageChip } from '../accounts/PlanUsageChip';
 import { useChatLimit } from '../accounts/limit';
@@ -15,6 +15,7 @@ import type { SendMode } from '../store/actions';
 import { ClaudeSetupNotice } from '../claude/ClaudeSetupNotice';
 import { GeminiSetupNotice } from '../gemini/GeminiSetupNotice';
 import { GrokSetupNotice } from '../grok/GrokSetupNotice';
+import { CursorSetupNotice } from '../cursor/CursorSetupNotice';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
 import { Button, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip } from '../ui';
@@ -638,7 +639,10 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           </Button>
         </div>
       ) : claudeNotice && projectId ? (
-        claudeNotice.cli === 'grok'
+        claudeNotice.cli === 'cursor'
+          ? <CursorSetupNotice kind="missing" className="mb-2" detail={claudeNotice.detail}
+              onRetry={() => { idxStore.setState({ claudeNotice: null }); if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
+          : claudeNotice.cli === 'grok'
           ? <GrokSetupNotice kind="missing" className="mb-2" detail={claudeNotice.detail}
               onRetry={() => { idxStore.setState({ claudeNotice: null }); if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
           : claudeNotice.cli === 'gemini'
@@ -657,6 +661,12 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           ? <GrokSetupNotice kind="missing" className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
           : stoppedReason.includes(GROK_ERRORS.not_signed_in)
           ? <GrokSetupNotice kind="signed-out" className="mb-2" retryLabel="I signed in, try again" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
+          : stoppedReason === CURSOR_CLI.notFoundMessage
+          ? <CursorSetupNotice kind="missing" className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
+          : stoppedReason.includes(CURSOR_CLI.signedOutLead)
+          ? <CursorSetupNotice kind="signed-out" className="mb-2" retryLabel={CLI_READINESS.signedInRetry} onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
+          : stoppedReason.includes(CURSOR_CLI.updateMarker) && cursorBuildIsOld(cursorVersionFromHint(stoppedReason))
+          ? <CursorSetupNotice kind="old-build" version={cursorVersionFromHint(stoppedReason)} className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
           : stoppedReason === GEMINI_CLI.notFoundMessage
           ? <GeminiSetupNotice kind="missing" className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
           : (

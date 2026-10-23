@@ -1,4 +1,4 @@
-import { GROK_CLI } from '#config';
+import { CLI_READINESS, GROK_CLI } from '#config';
 import { TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { GrokCheck } from '../host/rpc';
@@ -7,7 +7,8 @@ import { copyText } from '../lib/clipboard';
 import { useActions } from '../store/context';
 import { Button } from '../ui';
 
-export const GROK_SIGNED_OUT_TITLE = 'Grok is not signed in yet';
+// ticket 475: the same wording pattern as every other CLI (CLI_READINESS.line).
+export const GROK_SIGNED_OUT_TITLE = CLI_READINESS.line.signedOut(CLI_READINESS.names.grok);
 export const GROK_SIGNED_OUT_LINES: readonly string[] = [
   'Open a terminal, run `grok` once and sign in there. Nothing here signs in for you.',
   'On a machine with no browser, set XAI_API_KEY in the environment instead.',
@@ -32,7 +33,7 @@ export function GrokSetupNotice({ kind, check, onRetry, retryLabel = 'Try again'
   className?: string | undefined;
 }) {
   const actions = useActions();
-  const title = kind === 'missing' ? GROK_CLI.notFoundMessage.split('. ')[0]! + '.' : GROK_SIGNED_OUT_TITLE;
+  const title = kind === 'missing' ? CLI_READINESS.line.missing(CLI_READINESS.names.grok) : GROK_SIGNED_OUT_TITLE;
   const lines = [grokCheckProblem(check) ?? detail, ...(kind === 'signed-out' ? GROK_SIGNED_OUT_LINES : []), GROK_CLI.privacyNote].filter((x) => x !== undefined && x !== null && x !== '');
   return (
     <div role="alert" data-testid="grok-setup-notice" data-kind={kind}

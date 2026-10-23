@@ -537,9 +537,10 @@ export const YANTRA_IMPORT = {
   /** Most paths `yantra.add` takes in one call. */
   maxAdd: 1000,
   copy: {
-    menu: 'From Yantra…',
-    command: 'Add projects from Yantra…',
-    title: 'Add projects from Yantra',
+    /** IDX-469: one name for the action in the button, the palette and Settings (the glossary holds it too). */
+    menu: 'Import from Yantra…',
+    command: 'Import from Yantra…',
+    title: 'Import from Yantra',
     promise: 'Links your folders; nothing is copied or changed.',
     search: 'Search Yantra projects',
     missing: 'folder missing',
@@ -801,6 +802,9 @@ export const GLOSSARY = {
   /** The tag on a chat that lives in no project. */
   noProject: 'No project',
   moveToProject: 'Move to a project\u2026',
+  /** IDX-469: the palette command that jumps to a project (it opens it as a tab); "Open" is for chats and windows. */
+  goToProject: 'Go to project\u2026',
+  importFromYantra: YANTRA_IMPORT.copy.menu,
   projects: 'Projects',
   archive: 'Archive',
   /** The sidebar row, palette command and toast link: one name, the count is a badge. */
@@ -816,8 +820,29 @@ export const GLOSSARY = {
   /** Old user-visible terms (regexes). The glossary test fails when one appears in renderer / desktop / protocol copy. */
   banned: [
     /quick chat/i, /All projects/, /projects home/i, /show archived/i, /view archived/i, /\bArchived \(/, /archived chats in this/i,
-    /(?:from|under|in) Archived\b/, /full access/i, /open here/i, /ask something quick/i, /keep (?:it )?as (?:a )?project/i, /['"`]Idle['"`]/, /\bIdle: ready/,
+    /(?:from|under|in) Archived\b/, /Open project(?:…|\\u2026)/, /['"`]From Yantra/, /Add projects from Yantra/, /full access/i, /open here/i, /ask something quick/i, /keep (?:it )?as (?:a )?project/i, /['"`]Idle['"`]/, /\bIdle: ready/,
   ] as readonly RegExp[],
+} as const;
+
+/**
+ * IDX-469: the same action, the same words, in every menu, tooltip and palette entry. A project or chat that opens in another window
+ * is "Open in new window"; "Pop out" is for detaching a panel or the chat in front (headers, panel buttons).
+ */
+export const ACTION_COPY = {
+  /** Leaving a page (Settings, Archive, the browsers) for the chat view: one label everywhere. */
+  backToChats: 'Back to chats',
+  openNewWindow: 'Open in new window',
+  popOut: 'Pop out to new window',
+  /** A project that is pinned goes to the top of the sidebar and the tabs (pinned first), so it says so; chats just pin. */
+  pin: 'Pin',
+  pinProject: 'Pin to top',
+  unpin: 'Unpin',
+  addFolder: 'Add folder',
+  addFolderAsProject: 'Add folder as project',
+  newSandbox: 'New sandbox',
+  /** IDX-469: the one line a search with no hit shows, in every list: plural noun, the query in curly quotes, a full stop. */
+  noMatch: (nounPlural: string, query: string) => `No ${nounPlural} match \u201c${query.trim()}\u201d.`,
+  newSandboxHint: (product: string) => `New sandbox: a project in a folder ${product} keeps for you`,
 } as const;
 
 // ---- Status dots (IDX-230) ----
@@ -984,10 +1009,14 @@ export const MODELS = {
     gemini: () => 'Gemini CLI picks Pro or Flash per message',
     grok: () => 'Grok uses its own default model',
     // IDX-459: Cursor has no auto model IDX trusts (its router may choose a per-token model), so the row means "an included one".
-    cursor: () => 'IDX picks Grok or Composer, included in your plan',
+    // IDX-470: "Auto · included" is shown only while the list holds an included model for IDX to pick; `now` names it.
+    cursor: (now: string | null) => (now ? `IDX picks an included model (now ${now}), never a billed one` : 'IDX picks an included model, never a billed one'),
   },
-  /** IDX-459: the Cursor menu's first row is not "Auto". */
-  cursorAutoLabel: 'Included model',
+  /** IDX-470: Cursor's Auto row when it really resolves to an included model (else the plain `autoLabel` and a hint to pick one). */
+  cursorAutoLabel: 'Auto · included',
+  cursorNoIncludedHint: 'No included model is listed: pick one below',
+  /** IDX-470: the Cursor menu's two groups (the badge text comes from `CURSOR_CLI.copy`); a billed row carries `billedTag`. */
+  cursorGroups: { included: 'Included in your plan', billed: 'Billed per token', billedTag: 'Billed' },
   /** Section label above the list: the provider of the chat's agent. */
   providerLabel: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor' },
   /**
@@ -1292,8 +1321,7 @@ export const PROJECT_CLOSE = {
     confirmClose: 'Close project',
     migrated: 'Sidebar now shows open projects only; close the ones you are not using.',
     emptyOthers: 'No other project is open. Open one from Projects, \u2318P, or drop a folder here.',
-    openProject: 'Open project\u2026',
-    openProjectHint: 'Recent projects first',
+    openProject: GLOSSARY.goToProject,
     closedRunning: 'Running in closed projects',
   },
 } as const;
@@ -1460,14 +1488,22 @@ export const SIDEBAR_NAV = {
     otherProjects: 'Open projects',
     /** The same list when no project is in front (Home): there is no "other". */
     projects: 'Open projects',
-    quickChats: GLOSSARY.chats,
     archived: GLOSSARY.archive,
     collapseAll: 'Collapse all',
     expandAll: 'Expand all',
     listOptions: 'Project list options',
+    /**
+     * IDX-469: ⌘T follows focus (a terminal, a Browser tab or a chat, IDX-461), so a control that always makes a CHAT says so and
+     * shows no key. The key lives where it is true: File ▸ New Chat or Tab, the shortcuts guide.
+     */
+    newChatIn: (noun: string) => `New chat in this ${noun}`,
+    newChatNamed: (name: string) => `New chat in ${name}`,
+    /** The line under a project's chats; the same words in every project row. */
+    newChatRow: 'New chat',
+    noChatsNewChat: 'No chats yet. New chat',
     needsYouRow: (n: number) => NEEDS_YOU.count(n),
     /** IDX-383: what each place is for (tooltips and empty states say it the same way). */
-    otherProjectsHint: 'The projects you have open, in the same order as the project tabs. Drag a project, or use its menu, to change the order. Closing one removes it here (its chats keep running); open others from Projects, \u2318K or Open project\u2026.',
+    otherProjectsHint: 'The projects you have open, in the same order as the project tabs. Drag a project, or use its menu, to change the order. Closing one removes it here (its chats keep running); open others from Projects, \u2318K or Go to project\u2026.',
     tabsHint: 'Project tabs: the projects you have open in this window. Drag to reorder (the sidebar follows); × closes the tab and its chats keep running.',
     sortRecent: 'Sort: Opening order',
     sortManual: 'Sort: Manual (your order)',
@@ -1480,8 +1516,6 @@ export const SIDEBAR_NAV = {
    * switches to `manual`. Pinned projects stay first in both places.
    */
   projectSorts: ['recent', 'manual'] as const,
-  /** Waiting chats listed before "Show all N" (the section never grows the sidebar past this). */
-  needsYouRows: 5,
   /** IDX-298 manual order: most ids remembered per list (projects, or one project's chats). */
   manualMax: 200,
   /** ...and most projects whose chat order is remembered. */
@@ -2475,6 +2509,14 @@ export const GROK_CLI = {
    * default, acceptEdits, auto, dontAsk, bypassPermissions, plan). Ask = Grok's own default, so no flag.
    */
   terminalModes: { ask: [], 'accept-edits': ['--permission-mode', 'acceptEdits'], plan: ['--permission-mode', 'plan'], auto: ['--permission-mode', 'auto'], 'dont-ask': [], bypass: ['--permission-mode', 'bypassPermissions'] } as Readonly<Record<PermissionModeId, readonly string[]>>,
+  /** IDX-470: mode lines that differ from Claude's (Grok's Auto is Grok's own mode, not Claude's classifier). Facts: docs/adapters/grok.md "Permission modes". */
+  modeCopy: {
+    ask: 'Asks before risky tool calls',
+    'accept-edits': `Done by ${PRODUCT_NAME}: approves Grok's file edit requests; asks for the rest`,
+    plan: 'Grok plans without executing tools',
+    auto: "Grok's own auto mode: Grok decides which calls need you",
+    bypass: `Grok's always-approve: skips all permission checks`,
+  } as Readonly<Partial<Record<PermissionModeId, string>>>,
 } as const;
 
 /** IDX-458: calm Grok failure copy keyed by the cause IDX recognised (driver `failure.code`). */
@@ -2532,6 +2574,16 @@ export const CURSOR_CLI = {
   /** Appended to a failure IDX cannot explain. IDX never updates the CLI itself. */
   updateHint: (version: string | undefined): string => `Cursor CLI ${version ?? '(version unknown)'}. If this keeps failing, update it yourself in a terminal: \`cursor-agent update\`.`,
   notFoundMessage: 'Cursor CLI not found. Install it (cursor.com/docs/cli/installation) or set its path in Settings.',
+  /** IDX-475: shown as text with Copy, never run (cursor.com/docs/cli/installation, read 23 Oct 2026). */
+  installCommand: 'curl https://cursor.com/install -fsS | bash',
+  /** IDX-475: shown, never run. */
+  updateCommand: 'cursor-agent update',
+  /** IDX-475: the oldest build IDX's Cursor adapter was captured against (2026.01.23). Older = "old build" notice. Cursor publishes no minimum (unverified). */
+  minBuild: '2026.01.23',
+  /** IDX-475: the start of signInHint(), so a stopped chat's reason can be recognised without the binary name. */
+  signedOutLead: "Cursor isn't signed in.",
+  /** IDX-475: the part of updateHint() that marks an unexplained failure. */
+  updateMarker: 'update it yourself in a terminal',
   /** Text the CLI sends as a normal reply when the account blocks the turn (agent-session.ts of 2026.01.23). */
   blockedReplies: ['Please sign in to continue', 'Upgrade your plan to continue', 'Add a payment method to continue', 'Check your settings to continue'] as readonly string[],
   pathMaxLength: 4096,
@@ -2573,9 +2625,66 @@ export const CURSOR_CLI = {
     'dont-ask': { approve: 'none', detail: 'Cursor has no deny-unless-allowed mode; it asks before each change, like Ask.' },
     bypass: { approve: 'all' },
   } as Readonly<Record<PermissionModeId, { readonly approve: 'none' | 'edits' | 'all'; readonly args?: readonly string[]; readonly detail?: string }>>,
+  /** IDX-470: what each mode means for Cursor (Ask, Accept edits and Bypass are done by IDX, not by Cursor). */
+  modeCopy: {
+    ask: 'Asks before each change',
+    'accept-edits': `Done by ${PRODUCT_NAME}: approves Cursor's file edit requests; asks for the rest`,
+    plan: 'Read-only: Cursor plans without editing (set when the chat starts)',
+    bypass: `Done by ${PRODUCT_NAME}: approves every Cursor request`,
+  } as Readonly<Partial<Record<PermissionModeId, string>>>,
 } as const;
 
+/** IDX-470: the chat agents whose mode lines can differ. */
+export type ModeAgent = 'claude' | 'gemini' | 'grok' | 'cursor';
+
+/** IDX-470: one mode's one-line description for one CLI. Claude's wording is the base; Gemini keeps it; Grok and Cursor override what differs. */
+export function permissionModeDescription(id: PermissionModeId, agent: ModeAgent = 'claude'): string {
+  const own = agent === 'grok' ? GROK_CLI.modeCopy[id] : agent === 'cursor' ? CURSOR_CLI.modeCopy[id] : undefined;
+  return own ?? permissionModeInfo(id).description;
+}
+
 /** Home pre-flight labels for each detected sign-in state. */
+
+/** IDX-475: is this Cursor build id ("2026.01.23-916f423") older than CURSOR_CLI.minBuild? Unparseable = not judged old. */
+export function cursorBuildIsOld(version: string | undefined): boolean {
+  const m = /^(\d{4})\.(\d{2})\.(\d{2})/.exec(version ?? '');
+  return m !== null && `${m[1]}.${m[2]}.${m[3]}` < CURSOR_CLI.minBuild;
+}
+/** IDX-475: the version out of a stopped chat's updateHint text ("Cursor CLI 2026.01.23-916f423. If this..."). */
+export function cursorVersionFromHint(text: string): string | undefined {
+  return /Cursor CLI (\d{4}\.\d{2}\.\d{2}-[0-9a-f]+)/.exec(text)?.[1];
+}
+
+/**
+ * IDX-475: one readiness model for all five CLIs (New chat page, composer notices, Settings > Accounts).
+ * States: ok, missing (not installed), signed-out, old-build (Cursor only). One calm line each, same pattern, hidden when ok.
+ */
+export const CLI_IDS = ['claude', 'gemini', 'antigravity', 'grok', 'cursor'] as const;
+export type CliId = (typeof CLI_IDS)[number];
+export type CliReadinessState = 'ok' | 'missing' | 'signed-out' | 'old-build';
+export const CLI_READINESS = {
+  names: { claude: 'Claude Code', gemini: 'Gemini CLI', antigravity: 'Antigravity CLI', grok: 'Grok', cursor: 'Cursor CLI' } as Readonly<Record<CliId, string>>,
+  /** Same wording pattern for every CLI. */
+  line: {
+    missing: (name: string): string => `${name} is not installed.`,
+    signedOut: (name: string): string => `${name} is not signed in.`,
+    oldBuild: (name: string, version: string): string => `${name} ${version} is an old build.`,
+  },
+  /** What to do, one place. Nothing here is ever run by IDX. */
+  signInSteps: { grok: 'Run `grok` once in a terminal and sign in there.', cursor: 'Run `cursor-agent login` in a terminal.' } as Readonly<Record<'grok' | 'cursor', string>>,
+  oldBuildStep: 'Update it yourself in a terminal:',
+  installStep: 'Run this in a terminal, then try again:',
+  neverAuto: `${PRODUCT_NAME} never installs, updates or signs in for you.`,
+  copyInstall: 'Copy install command',
+  copyUpdate: 'Copy update command',
+  checkAgain: 'Check again',
+  signedInRetry: 'I signed in, try again',
+  accountDetail: {
+    grokSignedOut: 'Run `grok` once in a terminal to sign in',
+    cursorOldBuild: (version: string): string => `Cursor ${version} is an old build. Update it yourself: \`${CURSOR_CLI.updateCommand}\``,
+  },
+} as const;
+
 export const GEMINI_AUTH_LABELS = {
   'api-key': 'API key',
   'google-login': 'Google sign-in',
@@ -3902,6 +4011,19 @@ export interface AccountKindInfo {
 
 export type AgentChoice = 'claude' | 'gemini' | 'antigravity' | 'grok' | 'cursor';
 export const AGENT_CHOICE_LABEL: Record<AgentChoice, string> = { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity (Google)', grok: 'Grok', cursor: 'Cursor' };
+
+/**
+ * IDX-474: the CLI identity mark on chat lists (sidebar rows, Needs you, Projects page Recent chats): the single source for the
+ * five CLIs. A two-letter monochrome mark (no brand colours), the plain name for the tooltip and the accessible label. Shown
+ * only for a CLI other than the user's default, so a list of the default CLI looks as it did before.
+ */
+export const CLI_MARK = {
+  marks: { claude: 'Cl', gemini: 'Ge', antigravity: 'Ag', grok: 'Gk', cursor: 'Cu' } as Record<AgentChoice, string>,
+  names: { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor' } as Record<AgentChoice, string>,
+  copy: { label: (name: string): string => `Runs on ${name}` },
+  /** The CLI assumed as the default when Settings names no default account. */
+  fallbackDefault: 'claude' as AgentChoice,
+} as const;
 
 export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'claude-default': { provider: 'claude', agent: 'claude', label: 'Claude (your setup)', description: 'Whatever plain `claude` uses on this Mac.', metered: false, signIn: true, addable: false },

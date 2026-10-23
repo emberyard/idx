@@ -59,6 +59,14 @@ describe('Sidebar (ticket 66): project-first', () => {
     expect(store.getState().nav.expanded).toEqual([]);
   });
 
+  it('IDX-469: every New chat in this project control says so and promises no key (⌘T follows focus, it is not always a chat)', () => {
+    renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1', 'p2'], nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'] } } });
+    const buttons = Array.from(document.querySelectorAll<HTMLElement>('[data-new-chat-in]'));
+    expect(buttons.length).toBeGreaterThanOrEqual(1);
+    for (const b of buttons) expect(`${b.getAttribute('title') ?? ''}${b.getAttribute('aria-label') ?? ''}${b.textContent ?? ''}`).not.toMatch(/⌘/);
+    expect(buttons.some((b) => b.getAttribute('title') === 'New chat in this project')).toBe(true);
+  });
+
   it('the project in front is expanded; clicking a chat opens that chat', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1'], activeSessionByProject: { p1: 'a' }, nav: { ...DEFAULT_NAV, expanded: ['p1'] } } });
     expect(screen.getByRole('button', { name: /Fix login/ })).toHaveAttribute('aria-current', 'true');

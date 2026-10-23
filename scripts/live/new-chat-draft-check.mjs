@@ -12,7 +12,7 @@
 //      process; ⌥⌘T (New Claude chat in a terminal) is the same card; abandon: none; Start: exactly one session (handoff chat).
 //   5. Relaunch with a draft open: no session row appears from restoring.
 // Exit 0 only when every check passes. Results (JSON) go to outDir.
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject } from './lib.mjs';
@@ -32,7 +32,15 @@ writeFileSync(join(BIN, 'claude'), `#!${process.execPath}\n${body}`);
 chmodSync(join(BIN, 'claude'), 0o755);
 const CLAUDE_LOG = join(DIR, 'fake-claude.jsonl');
 writeFileSync(CLAUDE_LOG, '');
-const ENV = { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_CLAUDE_LOG: CLAUDE_LOG, FAKE_CLI_MB: '20' };
+// IDX-475: fake grok and cursor-agent so the New chat page's five-CLI status can be driven (no real CLI, no sign-in).
+for (const [name, src] of [['grok', 'fake-grok.mjs'], ['cursor-agent', 'fake-cursor-acp.mjs']]) {
+  writeFileSync(join(BIN, name), `#!${process.execPath}\n${readFileSync(join(ROOT, 'scripts/live', src), 'utf8').replace(/^#!.*\n/, '')}`);
+  chmodSync(join(BIN, name), 0o755);
+}
+const GROK_HOME = join(DIR, 'grok-home');
+mkdirSync(GROK_HOME, { recursive: true });
+writeFileSync(join(GROK_HOME, 'auth.json'), '{}'); // the host only stats this file
+const ENV = { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), IDX_GROK_PATH: join(BIN, 'grok'), IDX_CURSOR_PATH: join(BIN, 'cursor-agent'), GROK_HOME, FAKE_CLAUDE_LOG: CLAUDE_LOG, FAKE_CLI_MB: '20' };
 const starts = () => readFileSync(CLAUDE_LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.event === 'start' && !(e.args ?? []).includes('--version')).length;
 
 let run; let host; let M;
@@ -75,6 +83,34 @@ const nothing = async (label, base) => {
 
 try {
   await open();
+  // 0. IDX-475: the New chat page knows all five CLIs: nothing when fine; one notice each when missing or signed out.
+  {
+    const recheck = () => M.eval(`window.__idxTest.setState((s) => ({ view: 'chat', activeProjectId: null, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
+    // Gemini and Antigravity depend on what this Mac has installed; the scratch run drives Claude (fake), Grok and Cursor (fakes).
+    const notices = () => M.eval(`[...document.querySelectorAll('[data-testid$=-setup-notice]:not([data-testid^=gemini])')].map((n) => n.getAttribute('data-testid').replace('-setup-notice', '') + ':' + n.getAttribute('data-kind')).sort().join(',')`);
+    const settled = async (want, label) => {
+      await recheck();
+      check(`${label} (the page is showing)`, await until('hero', () => has('[data-testid=shortcuts-pointer]'), 8000).then(() => true, () => false));
+      await sleep(1500); // let the five checks answer
+      check(label, await until(label, async () => (await notices()) === want, 15000).then(() => true, () => false), await notices());
+    };
+    await sleep(2000);
+    await settled('', 'New chat page, all five fine: no notice at all');
+    renameSync(join(GROK_HOME, 'auth.json'), join(GROK_HOME, 'auth.json.off'));
+    const so = join(BIN, 'signed-out'); mkdirSync(so, { recursive: true });
+    writeFileSync(join(so, 'cursor-agent'), `#!/bin/sh\nFAKE_CURSOR_STATE=signed_out exec ${join(BIN, 'cursor-agent')} "$@"\n`);
+    chmodSync(join(so, 'cursor-agent'), 0o755);
+    await host.call('settings.set', { cursorPath: join(so, 'cursor-agent') });
+    await settled('cursor:signed-out,grok:signed-out', 'New chat page, Grok and Cursor signed out: one notice each');
+    if (await has('[data-testid=cursor-setup-notice]')) await M.shot(join(OUT, 'home-grok-cursor-signed-out.png'));
+    renameSync(join(GROK_HOME, 'auth.json.off'), join(GROK_HOME, 'auth.json'));
+    await host.call('settings.set', { cursorPath: '' });
+    renameSync(join(BIN, 'cursor-agent'), join(BIN, 'cursor-agent.off'));
+    await settled('cursor:missing', 'New chat page, cursor-agent missing: one inline notice with the install command');
+    renameSync(join(BIN, 'cursor-agent.off'), join(BIN, 'cursor-agent'));
+    await settled('', 'New chat page, back to fine: hidden again');
+  }
+
   const mk = async (name) => { const path = join(DIR, 'projects', name); mkdirSync(path, { recursive: true }); const p = await host.call('project.create', { path }); await openProject(M, p.id); return p; };
   const alpha = await mk('alpha');
   const beta = await mk('beta');

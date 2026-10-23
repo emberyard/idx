@@ -1,4 +1,4 @@
-import { DAY_MS, keysFor, LISTS, NEEDS_YOU } from '#config';
+import { DAY_MS, LISTS, NEEDS_YOU, SIDEBAR_NAV } from '#config';
 import { ChevronRight, GripVertical, Pin } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
@@ -8,7 +8,6 @@ import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
 import { placeMenu, placeNoun, placeTargets } from '../shell/placeMenu';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
-import { formatShortcut } from '../lib/format';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { chatSections, projectLabel, projectChats, projectSummary, selectActiveSessionId } from '../store/selectors';
 import { Badge, StatusGlyph, Truncate } from '../ui';
@@ -108,7 +107,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
       </li>
     );
   }
-  const newChat = { label: `New chat in ${projectLabel(project)}`, keys: keysFor('session.new'), run: () => void actions.newChatInProject(project.id) };
+  const newChat = { label: SIDEBAR_NAV.copy.newChatNamed(projectLabel(project)), run: () => void actions.newChatInProject(project.id) };
   return (
     <li className={cn('flex flex-col', expanded && 'mb-1')} data-project-row={project.id} data-expanded={expanded || undefined}>
       <div className={cn('group relative', DROP_LINE)} data-menu-open={menuOpen || undefined} {...target}>
@@ -151,9 +150,9 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
           ))}
           {chats.length > shown.length ? <ShowAllChats projectId={project.id} total={chats.length} nested /> : null}
           {chats.length === 0 ? (
-            <button type="button" data-new-chat-in={project.id} aria-label={newChat.label} title={`New chat in this ${placeNoun(project)} (${formatShortcut(keysFor('session.new'))})`}
+            <button type="button" data-new-chat-in={project.id} aria-label={newChat.label} title={SIDEBAR_NAV.copy.newChatIn(placeNoun(project))}
               onClick={newChat.run} className="self-start rounded-md py-1 pl-8.5 pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:text-sidebar-foreground">
-              No chats yet. Start one
+              {SIDEBAR_NAV.copy.noChatsNewChat}
             </button>
           ) : null}
         </div>

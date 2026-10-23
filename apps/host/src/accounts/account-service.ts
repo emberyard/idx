@@ -7,7 +7,7 @@ import { detectGeminiAuth } from '@idx/adapter-gemini';
 import { revealPath } from '../files/reveal.js';
 import { folderExists, folderInUse } from './account-folders.js';
 import { applyGeminiSettings, applyMcp, applyShare, inspectGeminiSettings, inspectShare, pluginSeed, relink as relinkItem, type ShareMode, type ShareProvider, type ShareRow } from './share-setup.js';
-import { ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, CLAUDE_CLI, CURSOR_CLI, DATA_PERMISSIONS, GEMINI_CLI, UNITS, type AccountKindId } from '@idx/protocol/config';
+import { ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, CLAUDE_CLI, CLI_READINESS, CURSOR_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, UNITS, type AccountKindId } from '@idx/protocol/config';
 import type { ModelOption } from '@idx/protocol/driver';
 import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountFolderState, AccountStatus, AccountUsage, ModelInfo } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
@@ -65,6 +65,8 @@ export interface AccountServiceDeps {
   geminiPath(): Promise<string>;
   /** IDX-459: the Cursor pre-flight (`--version` + `status`, never a login) under the account's env. Absent = Cursor status is unknown. */
   cursorCheck?: ((profileEnv: Record<string, string>) => Promise<{ found: boolean; signedIn?: boolean | undefined; version?: string | undefined; signInHint?: string | undefined; error?: string | undefined }>) | undefined;
+  /** IDX-475: the Grok pre-flight (`--version` + saved-login file presence, never starts Grok) under the account's env. Absent = Grok status is unknown. */
+  grokCheck?: ((profileEnv: Record<string, string>) => Promise<{ found: boolean; auth: string; version?: string | undefined; error?: string | undefined }>) | undefined;
   /** IDX-275: the resolved `agy` (throws a plain reason when it is not installed). Absent = Antigravity sign-in is unavailable. */
   agyPath?: (() => Promise<string>) | undefined;
   env?: Readonly<Record<string, string | undefined>> | undefined;
@@ -303,13 +305,22 @@ export class AccountService {
     }
     if (info.agent === 'antigravity') return { ...base, ...(await this.antigravityStatus(id, kind)) };
     // IDX-458: IDX never starts Grok to ask; Settings ▸ Grok runs the version and saved-login check (grok.check).
-    if (info.agent === 'grok') return { ...base, state: 'unknown', detail: 'Run `grok` once in a terminal to sign in' };
+    if (info.agent === 'grok') {
+      // IDX-475: the same version + saved-login-file check Settings runs (never starts Grok, never opens the token).
+      const g = await this.d.grokCheck?.(launch.env).catch(() => undefined);
+      if (!g) return { ...base, state: 'unknown', detail: CLI_READINESS.accountDetail.grokSignedOut };
+      if (!g.found) return { ...base, state: 'incomplete', detail: g.error ?? GROK_CLI.notFoundMessage, problem: 'cli-missing' };
+      if (g.auth === 'none') return { ...base, state: 'not-signed-in', detail: CLI_READINESS.accountDetail.grokSignedOut };
+      return { ...base, state: 'signed-in', detail: ['Grok', g.version].filter(Boolean).join(' ') };
+    }
     if (info.agent === 'cursor') {
       // IDX-459: `--version` + `status` only; the sign-in itself is the user's, in a terminal.
       const c = await this.d.cursorCheck?.(launch.env).catch(() => undefined);
       if (!c) return { ...base, state: 'unknown', detail: 'Could not check Cursor' };
       if (!c.found) return { ...base, state: 'incomplete', detail: c.error ?? CURSOR_CLI.notFoundMessage, problem: 'cli-missing' };
       if (c.signedIn === false) return { ...base, state: 'not-signed-in', detail: c.signInHint ?? CURSOR_CLI.signInHint('cursor-agent') };
+      // IDX-475: an old build is said once, with the update command to run by hand (never run for you).
+      if (cursorBuildIsOld(c.version)) return { ...base, state: c.signedIn === true ? 'signed-in' : 'unknown', detail: CLI_READINESS.accountDetail.cursorOldBuild(c.version!) };
       return { ...base, state: c.signedIn === true ? 'signed-in' : 'unknown', detail: ['Cursor', c.version].filter(Boolean).join(' ') };
     }
     const st = info.provider === 'claude' ? await this.claudeStatus(launch, patient) : await this.geminiStatus(launch, kind);

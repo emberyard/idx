@@ -199,14 +199,13 @@ describe('ticket 166: the turn footer names the model that really answered', () 
 });
 
 describe('Cursor model menu', () => {
-  it('its first row is the included model, never "Auto" (Cursor\'s router may pick a billed model)', () => {
+  it('its first row is Auto · included, resolving to an included model (never Cursor\'s router)', () => {
     const menu = buildModelMenu([m('composer-x', 'Composer X', { description: 'Included in your plan' }), m('gpt-x', 'GPT X', { description: 'Billed per token' })], 'cursor');
     expect(menu.provider).toBe('cursor');
     expect(menu.providerLabel).toBe('Cursor');
-    expect(menu.auto.label).toBe(MODELS.cursorAutoLabel);
-    expect(menu.auto.label).not.toBe(MODELS.autoLabel);
-    expect(menu.auto.description).toBe(MODELS.autoHint.cursor());
+    expect(menu.auto.label).toBe(MODELS.cursorAutoLabel); // IDX-470: "Auto · included", only because an included model is listed
+    expect(menu.auto.description).toBe(MODELS.autoHint.cursor('Composer X'));
     expect(menu.rows.map((r) => r.value)).toEqual(['composer-x', 'gpt-x']);
-    expect(menu.rows[1]!.description).toBe('Billed per token');
+    expect(menu.rows[1]).toMatchObject({ billing: 'billed', description: '`gpt-x`' });
   });
 });

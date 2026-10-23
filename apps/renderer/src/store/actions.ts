@@ -1,4 +1,4 @@
-import { GLOSSARY, CLAUDE_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, SIDEBAR_NAV, START_OVER, STOPPED_ASK } from '#config';
+import { GLOSSARY, CLAUDE_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, SIDEBAR_NAV, START_OVER, STOPPED_ASK } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import type { ChatOptions, EffortId, Permission, Project, RewindMode, RewindResult, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
@@ -329,13 +329,16 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const failSend = (title: string) => (e: unknown) => {
     lastFailure = e;
     const cli = cliNotFound(e);
+    // ticket 475: a signed-out Grok / Cursor is said once, by the inline notice on the composer: no toast on top of it.
+    const text = e instanceof Error ? e.message : '';
+    if (!cli && (text.includes(GROK_ERRORS.not_signed_in) || text.includes(CURSOR_CLI.signedOutLead))) return;
     if (!cli) { fail(title)(e); return; }
     const detail = claudeNotFoundDetail(e);
     set((s) => ({
-      claudeNotice: { key: s.activeProjectId ?? '', ...(detail ? { detail } : {}), ...(cli === 'gemini' || cli === 'grok' ? { cli } : {}) },
+      claudeNotice: { key: s.activeProjectId ?? '', ...(detail ? { detail } : {}), ...(cli !== 'claude' ? { cli } : {}) },
       claudeCheckNonce: s.claudeCheckNonce + 1,
     }));
-    const message = cli === 'gemini' ? GEMINI_CLI.notFoundMessage : cli === 'grok' ? GROK_CLI.notFoundMessage : CLAUDE_CLI.notFoundMessage;
+    const message = cli === 'gemini' ? GEMINI_CLI.notFoundMessage : cli === 'grok' ? GROK_CLI.notFoundMessage : cli === 'cursor' ? CURSOR_CLI.notFoundMessage : CLAUDE_CLI.notFoundMessage;
     if (inSend === 0) toast({ title: message, ...(detail ? { description: detail } : {}), tone: 'warning' });
   };
   const notSent = (): SendResult => ({

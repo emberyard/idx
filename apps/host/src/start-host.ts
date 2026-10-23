@@ -229,6 +229,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const accounts = new AccountService({
     profiles, now, log, claudePath: () => claudeCli.ensure(), geminiPath: () => geminiCli.path(),
     cursorCheck: (profileEnv) => cursorCli.check({ profileEnv }),
+    grokCheck: (profileEnv) => grokCli.check({ profileEnv }),
     agyPath: async () => { if (!(await geminiCli.agyFound())) throw new Error(ANTIGRAVITY.copy.notFound); return geminiCli.agyPath(); },
     ...(options.accountRun ? { run: options.accountRun } : {}),
     meta: new AccountMetaStore(paths.root, log),

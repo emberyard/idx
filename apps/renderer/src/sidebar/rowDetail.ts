@@ -19,10 +19,6 @@ export interface RowPart {
   hint?: string;
 }
 
-/** The provider most sessions run; only others are named, by their proper name ("Gemini"). */
-const providerName = (kind: Session['kind']): string => (MODELS.providerLabel as Record<string, string>)[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1);
-const DEFAULT_KIND: Session['kind'] = 'claude';
-
 /**
  * The facts of a sidebar chat row that differ from the defaults, in words, in the order model · provider ("Fam B 4.6", "Gemini";
  * ticket 230). The permission mode is not one of them: it is the one mode badge (modeBadge, ticket 382). Empty = nothing to say.
@@ -35,7 +31,9 @@ export function rowDetail(session: Session, ctx: RowDetailContext): RowPart[] {
   const effective = session.model ?? ctx.profileModel ?? MODELS.defaultAlias;
   const label = modelLabel(effective, ctx.models);
   if (label !== MODELS.unknownLabel && label !== modelLabel(expected, ctx.models)) out.push({ text: label, danger: false });
-  if (session.kind !== DEFAULT_KIND) out.push({ text: providerName(session.kind), danger: false, hint: 'Agent for this chat' });
+  // ticket 474: the five CLIs are named by the CliMark after the title (tooltip and accessible name), no longer repeated in this line.
+  // A plain terminal (`shell`) is not one of them, so it keeps its word.
+  if (session.kind === 'shell') out.push({ text: 'Shell', danger: false, hint: 'Agent for this chat' });
   return out;
 }
 

@@ -59,6 +59,9 @@ async function seed() {
   sess('00000000-0000-4000-8000-000000000001', alpha, 'Fix the login redirect', 5 * 60_000, 0, 'idle', { mode: 'bypass', preview: 'The login page sends people back to / instead of where they were' });
   sess('00000000-0000-4000-8000-000000000002', alpha, 'Refactor the session store', 2 * H, 1);
   sess('00000000-0000-4000-8000-000000000003', alpha, 'Write the release notes', 3 * H, 0, 'idle', { preview: 'write the release notes..???' });
+  // IDX-474: a Grok and a Cursor chat beside the Claude and Gemini ones, so the CLI identity mark shows in a mixed list.
+  sess('00000000-0000-4000-8000-000000000010', alpha, 'Port the parser to Grok', 4 * H, 0, 'idle', { kind: 'grok' });
+  sess('00000000-0000-4000-8000-000000000011', alpha, 'Cursor: tidy the settings page copy', 6 * H, 0, 'idle', { kind: 'cursor' });
   sess('00000000-0000-4000-8000-000000000004', alpha, 'Why is the build slow when nothing changed since yesterday afternoon', 26 * H);
   sess('00000000-0000-4000-8000-000000000005', beta, 'Hero copy', 40 * 60_000, 0, 'needs_you');
   sess('00000000-0000-4000-8000-000000000006', beta, 'Pricing page', 5 * H, 0, 'idle', { kind: 'gemini', mode: 'auto', preview: 'Compare the three tiers and suggest a name for the middle one' });

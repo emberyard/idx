@@ -103,7 +103,7 @@ describe('ticket 176: a started chat\'s model chip is the chat\'s own, never a r
   });
   it('Claude chat with no model of its own shows the default row, not the draft', async () => {
     started('claude', undefined, true);
-    expect(await screen.findByRole('button', { name: /Model: Fam A 5.5/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Model: Auto' })).toBeInTheDocument();
   });
   it('mode chip shows the chat\'s real mode (Full access = Bypass), not the draft\'s', async () => {
     started('gemini', undefined, true);

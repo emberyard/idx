@@ -54,7 +54,7 @@ Grok and Composer draw on the included Cursor Models pool; Claude, GPT, Gemini a
 
 - A new session starts on the router row, so right after `session/new` IDX switches to the preferred included model (Composer, then Grok) with `session/set_mode`, before any prompt, and the status line says so. The chat's model chip then shows the model that really runs.
 - If the account lists no included model, the chat starts but **refuses to send** ("Pick one in the model menu").
-- A model the user picks on purpose is applied; the status line warns it bills per token. The model menu labels every row Included / Billed per token. The first menu row reads "Included model", not "Auto".
+- A model the user picks on purpose is applied; the status line warns it bills per token. The model menu has two groups, "Included in your plan" and "Billed per token" (billed rows tagged). The first row reads "Auto · included" (IDX-470: only while an included model is listed, else plain "Auto"); Auto never lets Cursor's router pick.
 - If a CLI reports no model list, IDX cannot check: status says "Cursor did not report which model it runs" (U; not the case on 2026.01.23).
 
 ## Processes and secrets

@@ -135,7 +135,7 @@ try {
   const side = await sideIds(C);
   check('1 the sidebar lists the open projects except the one in front, in the strip order', JSON.stringify(side) === JSON.stringify(strip.filter((id) => id !== ids.idx)), { strip, side });
   check('1 a project that is not open (docs) is not in the sidebar, though it has chats', !side.includes(ids.docs) && !strip.includes(ids.docs));
-  check('1 the section is named Open projects, and has no Open project… / All projects rows or menu copies (ticket 456: Projects row, ⌘P)', await C.eval(`!!document.querySelector('section[aria-label="Open projects"]') && !document.querySelector('[data-open-project]') && !document.querySelector('[data-all-projects]') && [...document.querySelectorAll('button')].some((b) => /^Projects/.test(b.innerText.trim()))`));
+  check('1 the section is named Open projects, and has no Go to project… / All projects rows or menu copies (ticket 456: Projects row, ⌘P)', await C.eval(`!!document.querySelector('section[aria-label="Open projects"]') && !document.querySelector('[data-open-project]') && !document.querySelector('[data-all-projects]') && [...document.querySelectorAll('button')].some((b) => /^Projects/.test(b.innerText.trim()))`));
 
   // 2. closing
   const closeBtn = (id) => `[data-strip-close="${id}"]`;
@@ -334,13 +334,13 @@ try {
   await dragDrop(C, rt.last[0], rt.last[1]);
   await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
 
-  // 5. empty state and the Open project… palette
+  // 5. empty state and the Go to project… palette
   await T(C, `const st = s.getState(); s.setState({ sessions: Object.fromEntries(Object.entries(st.sessions).map(([k, x]) => [k, { ...x, status: 'idle' }])) }); return 1`);
   for (const id of (await stripIds(C)).filter((x) => x !== ids.idx)) await C.eval(`document.querySelector('[data-strip-close="${id}"]')?.click()`);
   await until('only front open', async () => (await stripIds(C)).length === 1, 8000).catch(() => null);
   check('5 with nothing else open the sidebar says so', await C.eval(`/No other project is open/.test(document.querySelector('[data-open-projects-empty]')?.innerText ?? '')`));
   await C.eval(`window.__idxTest.actions.setPaletteOpen(true, 'projects')`); // ⌘P
-  check('5 Open project (⌘P) opens the palette on projects (recent first, no commands)', await until('palette', () => C.eval(`(() => { const i = document.querySelector('input[aria-label="Open a project (recent first)"]'); const o = [...document.querySelectorAll('[role=option]')].map((e) => e.innerText); return i && o.length >= 3 && !o.some((t) => /New chat|Toggle/.test(t)) ? o : null; })()`), 6000).catch(() => false));
+  check('5 Go to project (⌘P) opens the palette on projects (recent first, no commands)', await until('palette', () => C.eval(`(() => { const i = document.querySelector('input[aria-label="Go to a project (recent first)"]'); const o = [...document.querySelectorAll('[role=option]')].map((e) => e.innerText); return i && o.length >= 3 && !o.some((t) => /New chat|Toggle/.test(t)) ? o : null; })()`), 6000).catch(() => false));
   await C.eval(`[...document.querySelectorAll('[role=option]')].find((e) => /^docs/.test(e.innerText))?.click()`);
   check('5 choosing docs (never opened) adds it as a tab and a sidebar entry at the end and brings it to the front', await until('opened', async () => (await stripIds(C)).length === 2 && (await frontId(C)) === ids.docs, 8000).catch(() => false), await stripIds(C));
   // 6. IDX-457: the Projects table is keyboard-driven again: Up / Down move the highlighted row, Enter opens it

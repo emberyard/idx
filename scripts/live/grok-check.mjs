@@ -100,6 +100,8 @@ try {
   check('Grok mode menu: Ask first, Accept edits, Auto, Plan only, Bypass; no "Don\'t ask"', ['Ask first', 'Accept edits', 'Auto', 'Plan only', 'Bypass'].every((m) => modes.includes(m)) && !modes.some((m) => /Don.t ask/.test(m)), modes);
   const models0 = await menuRows(M, 'model');
   check('Grok model menu before any chat: Auto only (nothing of Claude\'s)', models0.some((m) => m === 'Auto') && !models0.some((m) => /Fake Large|Opus|Sonnet/.test(m)), models0);
+  const chipDraft = await chip(M, 'model');
+  check('IDX-470: the draft model chip reads "Model: Auto" (never "Model: default")', chipDraft === 'Model: Auto', chipDraft);
   check('draft: no Grok process and no session yet', grokProcs().length === 0 && (await host.call('session.list', {})).filter((s) => s.kind === 'grok').length === 0);
   await sendText(M, 'hello grok');
   const s = await until('a grok session', async () => (await host.call('session.list', {})).find((x) => x.kind === 'grok'), 20000);
@@ -113,6 +115,10 @@ try {
   check('lean by default: Claude Code MCP servers, skills and hooks switched off for the process', sp?.env.GROK_CLAUDE_MCPS_ENABLED === '0' && sp.env.GROK_CURSOR_MCPS_ENABLED === '0' && sp.env.GROK_CLAUDE_SKILLS_ENABLED === '0' && sp.env.GROK_CLAUDE_HOOKS_ENABLED === '0', sp?.env);
   const models1 = await menuRows(M, 'model');
   check('after the chat started the model menu lists the CLI\'s models', models1.some((m) => /Fake Grok A/.test(m)) && models1.some((m) => /Fake Grok B/.test(m)), models1);
+  const chipStarted = await chip(M, 'model');
+  check('IDX-470: after the first send the chip still reads "Model: Auto" (same word before and after)', chipStarted === 'Model: Auto', chipStarted);
+  const grokModes = await M.eval(`(async () => { document.querySelector('[data-picker=mode]').click(); await new Promise((r) => setTimeout(r, 400)); const t = [...document.querySelectorAll('[role=menuitemcheckbox]')].map((e) => e.textContent); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return t; })()`);
+  check('IDX-470: Grok\'s Auto line is Grok\'s own, not Claude\'s classifier', grokModes.some((t) => /^Auto/.test(t) && /Grok/.test(t)) && !grokModes.some((t) => /classifier/i.test(t)), grokModes);
   const msgs = await host.call('session.messages', { id: s.id });
   const parts = msgs.messages.flatMap((m) => m.parts);
   check('the transcript has a read step, text and a usage line', parts.some((p) => p.type === 'tool_use' && p.name === 'Read') && parts.some((p) => p.type === 'usage' && p.inputTokens === 130), parts.map((p) => p.type));
@@ -200,6 +206,19 @@ try {
   await until('signed-out notice', () => M.eval(`!!document.querySelector('[data-testid=grok-setup-notice][data-kind=signed-out]')`), 20000);
   const s2now = (await host.call('session.list', {})).find((x) => x.id === s2.id);
   check('signed out: the chat shows the plain notice (run grok once in a terminal)', await M.eval(`!!document.querySelector('[data-testid=grok-setup-notice][data-kind=signed-out]')`), { status: s2now?.status, err: s2now?.lastError });
+  // IDX-475: said once. The inline notice is the message; no toast on top of it.
+  check('signed out: no toast on top of the notice', await M.eval(`document.querySelectorAll('[data-toast-region] [role=status], [data-toast-region] [role=alert]').length === 0`));
+  {
+    const prev = await M.eval(`window.__idxTest.getState().activeProjectId`);
+    renameSync(join(GROK_HOME, 'auth.json'), join(GROK_HOME, 'auth.json.off')); // the host only stats this file: gone = no saved login
+    await M.eval(`window.__idxTest.setState((s) => ({ activeProjectId: null, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
+    check('New chat page, signed out: one inline notice (run `grok` once)', await until('Home grok signed-out', () => M.eval(`document.querySelector('[data-testid=grok-setup-notice]')?.getAttribute('data-kind') === 'signed-out'`), 15000).then(() => true, () => false));
+    if (process.argv[2]) { mkdirSync(process.argv[2], { recursive: true }); await M.shot(join(process.argv[2], 'grok-home-signed-out.png')).catch(() => undefined); }
+    const st = await host.call('account.status', { id: 'grok' });
+    check('Settings account row, signed out: not-signed-in', st.state === 'not-signed-in', st);
+    renameSync(join(GROK_HOME, 'auth.json.off'), join(GROK_HOME, 'auth.json'));
+    await M.eval(`window.__idxTest.setState({ activeProjectId: ${JSON.stringify(prev)} })`);
+  }
   check('signed out: no login was started (no authenticate call)', events().filter((e) => e.event === 'authenticate').length === calls0);
   writeFileSync(AUTH, 'ok');
 
@@ -208,6 +227,14 @@ try {
   renameSync(join(BIN, 'grok'), join(BIN, 'grok.off'));
   const gone = await host.call('grok.check', { ignoreSetting: true });
   check('grok.check: not found, with the install command in the message', gone.found === false && /curl -fsSL https:\/\/x\.ai\/cli\/install\.sh \| bash/.test(gone.error ?? ''), gone);
+  {
+    const prev = await M.eval(`window.__idxTest.getState().activeProjectId`);
+    await M.eval(`window.__idxTest.setState((s) => ({ activeProjectId: null, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
+    check('New chat page, missing: inline notice with the install command as text', await until('Home grok missing', () => M.eval(`document.querySelector('[data-testid=grok-setup-notice][data-kind=missing] [data-testid=grok-install-command]')?.textContent === 'curl -fsSL https://x.ai/cli/install.sh | bash'`), 15000).then(() => true, () => false));
+    const st = await host.call('account.status', { id: 'grok' });
+    check('Settings account row, missing: cli-missing', st.problem === 'cli-missing', st);
+    await M.eval(`window.__idxTest.setState({ activeProjectId: ${JSON.stringify(prev)} })`);
+  }
   const spawnsBefore = events().filter((e) => e.event === 'spawn').length;
   await host.call('session.send', { id: s.id, input: { text: 'is it there?' } }).catch(() => undefined);
   await sleep(1500);

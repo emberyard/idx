@@ -50,12 +50,8 @@ function GeminiPreflightCheck({ profileId }: { profileId: string }) {
       {agyLine}
     </>;
   }
-  return (
-    <p data-testid="gemini-preflight" className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-      <CircleCheck aria-hidden className="size-icon-sm text-success-foreground" />
-      <span>Gemini CLI {c.version}{` · ${GEMINI_AUTH_LABELS[c.auth]}`}</span>
-    </p>
-  );
+  // ticket 475: fine = nothing shown (a business Antigravity route is handled above: it changes where chats open).
+  return null;
 }
 
 /**

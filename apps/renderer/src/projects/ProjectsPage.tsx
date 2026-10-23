@@ -1,4 +1,4 @@
-import { keysFor, PRODUCT_NAME, PROJECTS_PAGE, RENDERER } from '#config';
+import { ACTION_COPY, keysFor, PRODUCT_NAME, PROJECTS_PAGE, RENDERER } from '#config';
 import { ExternalLink, FlaskConical, FolderPlus, Pin, PinOff } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { ChatBrowserList, ListHeader, OPEN_NEW_WINDOW, shortPath, statusText, useListKeys } from '../browse/Browser';
@@ -15,6 +15,7 @@ import { browseProjects, type BrowserSort, homeRecents, isListedProject, isQuick
 import type { ProjectsTab } from '../store/store';
 import { Button, IconButton, SkeletonList, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle } from '../ui';
 import { YantraHomeButton } from '../yantra-import/YantraPicker';
+import { CliMark } from '../ui/CliMark';
 
 /** One set of column classes shared by the header and every row, so they line up. */
 const COL = {
@@ -55,8 +56,8 @@ function Row({ i, now, where, active, onHover }: { i: ProjectInfo; now: number; 
         <Tooltip label={OPEN_NEW_WINDOW} keys={keysFor('palette.openNewWindow')}>
           <IconButton label={`${OPEN_NEW_WINDOW}: ${name}`} size="xs" variant="ghost-muted" onClick={() => void actions.openProjectWindow(i.project.id)}><ExternalLink /></IconButton>
         </Tooltip>
-        <Tooltip label={i.project.pinned ? 'Unpin' : 'Pin to sidebar'}>
-          <IconButton label={`${i.project.pinned ? 'Unpin' : 'Pin'}: ${name}`} size="xs" variant="ghost-muted" onClick={() => void actions.pinProject(i.project.id, !i.project.pinned)}>
+        <Tooltip label={i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pinProject}>
+          <IconButton label={`${i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}: ${name}`} size="xs" variant="ghost-muted" onClick={() => void actions.pinProject(i.project.id, !i.project.pinned)}>
             {i.project.pinned ? <PinOff /> : <Pin />}
           </IconButton>
         </Tooltip>
@@ -109,11 +110,11 @@ function ProjectsTable() {
       <ListHeader label={PROJECTS_PAGE.searchLabel} query={query} setQuery={(q) => actions.setNav({ homeFilter: q })} sort={sort} setSort={(v) => actions.setNav({ homeSort: v })}
         onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); actions.setNav({ homeFilter: '' }); return; } keys.onKeyDown(e); }} count={list.length} autoFocus />
       {firstLoad ? <SkeletonList rows={3} rowClassName="h-session-card" label="Loading projects" /> : list.length === 0 ? (
-        <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{infos.length === 0 ? PROJECTS_PAGE.empty : `No project matches “${query.trim()}”.`}</p>
+        <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{infos.length === 0 ? PROJECTS_PAGE.empty : ACTION_COPY.noMatch('projects', query)}</p>
       ) : (
-        <div role="table" aria-label="Projects" className="flex min-h-0 flex-1 flex-col">
+        <div role="table" aria-label={PROJECTS_PAGE.title} className="flex min-h-0 flex-1 flex-col">
           <TableHeader />
-          <VirtualList handle={handle} items={list} rowPx={RENDERER.projects.tableRowPx} role="list" label="Projects" className="min-h-0 flex-1 px-1 pb-1" getKey={(i) => i.project.id}
+          <VirtualList handle={handle} items={list} rowPx={RENDERER.projects.tableRowPx} role="list" label={PROJECTS_PAGE.title} className="min-h-0 flex-1 px-1 pb-1" getKey={(i) => i.project.id}
             renderRow={(i, idx) => <Row i={i} now={now} active={idx === keys.active} onHover={() => keys.setActive(idx)} where={here.includes(i.project.id) ? 'here' : elsewhere.has(i.project.id) ? 'elsewhere' : null} />} />
         </div>
       )}
@@ -144,8 +145,11 @@ function RecentChats() {
                 className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <span className="flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind={g.kind} label={g.label} /></span>
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <Truncate text={quick ? (p ? projectLabel(p) : sessionLabel(x)) : sessionLabel(x)} className="text-sm text-foreground" />
-                  <span className="min-w-0 truncate text-xs text-muted-foreground">{quick || !p ? 'No project' : projectLabel(p)}</span>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Truncate text={quick ? (p ? projectLabel(p) : sessionLabel(x)) : sessionLabel(x)} className="min-w-0 flex-1 text-sm text-foreground" />
+                    <CliMark session={x} className="border-border text-subtle-foreground" />
+                  </span>
+                  <span className="min-w-0 truncate text-xs text-muted-foreground">{quick || !p ? PROJECTS_PAGE.noProject : projectLabel(p)}</span>
                 </span>
                 <span className="shrink-0 text-xs tabular-nums text-subtle-foreground">{formatAge(now - x.lastEventAt)}</span>
               </button>
@@ -189,14 +193,14 @@ export function ProjectsPage() {
   // Chats of projects that are not open in this window are not in the store yet.
   useEffect(() => { void loadAllSessions(client, store); }, [client, store]);
   return (
-    <section ref={root} aria-label="Projects" data-projects-page className="@container flex h-full min-h-0 w-full flex-col gap-3 px-page-gutter pb-3 pt-3">
+    <section ref={root} aria-label={PROJECTS_PAGE.title} data-projects-page className="@container flex h-full min-h-0 w-full flex-col gap-3 px-page-gutter pb-3 pt-3">
       <header className="flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-base font-semibold text-foreground">{PROJECTS_PAGE.title}</h1>
-        <Tooltip label={`New sandbox: a project in a folder ${PRODUCT_NAME} keeps for you`} keys={keysFor('sandbox.new')}>
-          <Button size="xs" variant="ghost" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />New sandbox</Button>
+        <Tooltip label={ACTION_COPY.newSandboxHint(PRODUCT_NAME)} keys={keysFor('sandbox.new')}>
+          <Button size="xs" variant="ghost" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{ACTION_COPY.newSandbox}</Button>
         </Tooltip>
-        <Tooltip label="Add folder as project" keys={keysFor('project.open')}>
-          <Button size="xs" variant="outline" onClick={() => void actions.addFolder()}><FolderPlus aria-hidden />Add folder</Button>
+        <Tooltip label={ACTION_COPY.addFolderAsProject} keys={keysFor('project.open')}>
+          <Button size="xs" variant="outline" onClick={() => void actions.addFolder()}><FolderPlus aria-hidden />{ACTION_COPY.addFolder}</Button>
         </Tooltip>
         <YantraHomeButton />
       </header>

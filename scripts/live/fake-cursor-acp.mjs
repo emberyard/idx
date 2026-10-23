@@ -13,7 +13,8 @@
 //   re-sending available_commands_update, and a new session starts on `default` (Cursor's router, which may pick a billed model).
 //   Root flags before `acp` (--mode plan, --resume <id>, --force) are parsed like the real CLI's; --resume reloads that chat's store.
 // Control: FAKE_CURSOR_STATE=signed_out|signed_in (default signed_in), FAKE_CURSOR_DEFAULT_MODEL (default `default`, the router),
-//          FAKE_CURSOR_NO_INCLUDED=1 (the account lists billed models only), FAKE_CURSOR_NOT_CURSOR=1 (--version prints "grok ...").
+//          FAKE_CURSOR_NO_INCLUDED=1 (the account lists billed models only), FAKE_CURSOR_NOT_CURSOR=1 (--version prints "grok ..."),
+//          FAKE_CURSOR_VERSION=<build id> (IDX-475: an old build for the old-build notice).
 //          FAKE_CURSOR_LOG=<file> gets one JSON line per start / set_mode / prompt. FAKE_CURSOR_HOME=<dir> holds chat stores.
 // Prompts: "!permission <cmd>" asks to run a shell command; "!edit <abs path>" asks to edit a file; "!hold" waits for session/cancel;
 //          "!blocked" ends with the real "Please sign in to continue" reply; "!crash" exits 3; anything else streams a short reply.
@@ -24,7 +25,7 @@ import { createInterface } from 'node:readline';
 
 const argv = process.argv.slice(2);
 const log = (o) => { if (process.env.FAKE_CURSOR_LOG) appendFileSync(process.env.FAKE_CURSOR_LOG, JSON.stringify({ t: Date.now(), pid: process.pid, ...o }) + '\n'); };
-if (argv.includes('--version') || argv.includes('-v')) { process.stdout.write(process.env.FAKE_CURSOR_NOT_CURSOR === '1' ? 'grok 1.0.67 (2fe064390d07) [stable]\n' : '2026.01.23-916f423\n'); process.exit(0); }
+if (argv.includes('--version') || argv.includes('-v')) { process.stdout.write(process.env.FAKE_CURSOR_NOT_CURSOR === '1' ? 'grok 1.0.67 (2fe064390d07) [stable]\n' : (process.env.FAKE_CURSOR_VERSION ?? '2026.01.23-916f423') + '\n'); process.exit(0); }
 const signedIn = process.env.FAKE_CURSOR_STATE !== 'signed_out' || !!process.env.CURSOR_API_KEY;
 if (argv.includes('status') || argv.includes('whoami')) {
   const spin = ' Starting login process...\n\n\u001b[2K\u001b[1A\u001b[2K\u001b[1A\u001b[2K\u001b[1A\u001b[2K\u001b[GChecking authentication status...\n\u001b[2K\u001b[1A\u001b[2K\u001b[G\n';

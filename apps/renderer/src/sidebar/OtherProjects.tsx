@@ -1,5 +1,5 @@
 import { useFoldRegion } from '../store/foldRegions';
-import { keysFor, PROJECT_CLOSE, RENDERER, SIDEBAR_NAV } from '#config';
+import { ACTION_COPY, keysFor, PROJECT_CLOSE, RENDERER, SIDEBAR_NAV } from '#config';
 import { ChevronsDownUp, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
@@ -126,8 +126,8 @@ function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; 
       <Tooltip label="New sandbox" keys={keysFor('sandbox.new')}>
         <IconButton label="New sandbox" size="xs" variant="ghost-muted" onClick={() => void actions.newSandbox()}><FlaskConical /></IconButton>
       </Tooltip>
-      <Tooltip label="Add folder as project" keys={keysFor('project.open')}>
-        <IconButton label="Add folder as project" size="xs" variant="ghost-muted" onClick={() => void actions.addFolder()}><FolderPlus /></IconButton>
+      <Tooltip label={ACTION_COPY.addFolderAsProject} keys={keysFor('project.open')}>
+        <IconButton label={ACTION_COPY.addFolderAsProject} size="xs" variant="ghost-muted" onClick={() => void actions.addFolder()}><FolderPlus /></IconButton>
       </Tooltip>
     </div>
   );

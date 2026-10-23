@@ -136,7 +136,7 @@ export interface IdxState {
    * ticket 46: Claude Code was not found for the last send / new session in this place (`key` = projectId, '' = Home).
    * Lives in the store so it survives the composer unmounting mid-send; cleared by the next successful send.
    */
-  claudeNotice: { key: string; detail?: string; /** Gemini parity: which CLI was missing (absent = Claude Code). */ cli?: 'claude' | 'gemini' | 'grok' } | null;
+  claudeNotice: { key: string; detail?: string; /** Gemini parity: which CLI was missing (absent = Claude Code). */ cli?: 'claude' | 'gemini' | 'grok' | 'cursor' } | null;
   /**
    * ticket 63: text taken back into a chat's composer (a queued message withdrawn to edit). `key` = the composer's draft key
    * (the chat's id); it is placed before anything already typed. Consumed once.
@@ -192,7 +192,7 @@ export interface IdxState {
   /** ticket 174: a search the Archive page opens with (the project menu's "Archived chats in this project"). */
   archiveQuery: string;
 }
-/** ticket 415: `projects` = Open project…: only projects, recent first (a typed query ranks them). */
+/** ticket 415: `projects` = Go to project…: only projects, recent first (a typed query ranks them). */
 export type PaletteScope = 'all' | 'recent' | 'switch' | 'projects';
 export type BrowserSpec = { kind: 'projects' } | { kind: 'chats'; projectId: string | null };
 export type IdxStore = StoreApi<IdxState>;
