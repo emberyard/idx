@@ -1,7 +1,8 @@
 import { FILE_OPEN, editorLabel, type EditorChoice } from '#config';
 import { Code, Copy, FolderOpen, PanelRight } from 'lucide-react';
 import { create } from 'zustand';
-import { fileOpenTarget, insideProject } from '../chat/links';
+import { fileOpenTarget, insideProject, isHtmlPath } from '../chat/links';
+import { fileKindOf, isTextKind } from '../details/fileKinds';
 import { showInDetails } from '../details/useDetails';
 import { preload } from '../host/preload';
 import { copyText } from '../lib/clipboard';
@@ -62,19 +63,25 @@ export function currentEditor(): { choice: EditorChoice; label: string } {
   return { choice, label: usePrefs.getState().editor === null && useInstalledEditors.getState().list === null ? 'editor' : editorLabel(choice) };
 }
 
-/** Show a file here: in the chat's Details, at the line; with no chat, in the Files panel (or the Browser panel for HTML and files outside the project). */
-export function openInApp(d: FileOpenDeps, t: FileTarget, by: 'mouse' | 'keyboard' = 'mouse'): void {
+/**
+ * Show a file here (ticket 510): HTML pages and files outside the project open in the Browser panel (file://), because Details cannot run
+ * scripts and only reads inside the project. Other project files open in the chat's Details, at the line; with no chat, in the Files panel.
+ * `inDetails` forces Details (the "no longer there" fallback after the editor failed), where the calm note lives.
+ */
+export function openInApp(d: FileOpenDeps, t: FileTarget, by: 'mouse' | 'keyboard' = 'mouse', inDetails = false): void {
   useFileLine.getState().set(t.abs, t.line);
-  if (d.chat) { showInDetails(d.actions, d.chat, { kind: 'file', id: t.abs }, by); return; }
-  if (!d.projectId) return;
   const target = fileOpenTarget(d.root, t.abs);
+  // Details itself shows a picture, PDF or video from anywhere on disk; only text-like files outside the project (and HTML) are a dead end there.
+  const detailsCan = target.kind === 'files' || (!isHtmlPath(t.abs) && !isTextKind(fileKindOf(t.abs)));
+  if (d.chat && (inDetails || detailsCan)) { showInDetails(d.actions, d.chat, { kind: 'file', id: t.abs }, by); return; }
+  if (!d.projectId) return;
   if (target.kind === 'files') d.actions.openFileInPanel(d.projectId, target.rel, t.line);
   else d.actions.openUrlInPanel(d.projectId, target.url);
 }
 
 /** The editor (or macOS default app). If the system cannot open it (the file is gone), the file shows its calm "no longer there" state in the app instead; no error toast. */
 export function openInEditor(d: FileOpenDeps, t: FileTarget, by: 'mouse' | 'keyboard' = 'mouse'): void {
-  void preload().openInEditor(t.abs, currentEditor().choice).then((ok) => { if (!ok) openInApp(d, t, by); }, () => openInApp(d, t, by));
+  void preload().openInEditor(t.abs, currentEditor().choice).then((ok) => { if (!ok) openInApp(d, t, by, true); }, () => openInApp(d, t, by, true));
 }
 
 /** The one opener. A click: the setting's way; ⌘-click: the other. */

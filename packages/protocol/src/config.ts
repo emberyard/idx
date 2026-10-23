@@ -2054,7 +2054,7 @@ export const FILE_OPEN = {
   copy: {
     setting: 'Open files with',
     settingHelp: (editor: string, primary: 'idx' | 'editor') => primary === 'idx'
-      ? `A click opens a file in Details, at the line when there is one. ⌘-click opens it in ${editor}. Right-click for Reveal in Finder and Copy path.`
+      ? `A click opens a file in Details, at the line when there is one (web pages and files outside the project open in the Browser tab). ⌘-click opens it in ${editor}. Right-click for Reveal in Finder and Copy path.`
       : `A click opens a file in ${editor}. ⌘-click opens it in Details. Right-click for Reveal in Finder and Copy path.`,
     openIn: `Open in ${PRODUCT_NAME}`,
     openInEditor: (editor: string) => `Open in ${editor}`,
@@ -5481,7 +5481,7 @@ export const DETAILS = {
       preview: 'Preview', source: 'Source', changes: 'Changes',
       openEditor: 'Open in editor', reveal: 'Reveal in Finder', copyPath: 'Copy path', openBrowser: 'Open in Browser tab',
       gone: 'This file is no longer there', goneHint: 'It was moved or deleted after Claude wrote it.',
-      outside: 'This file is outside the project', outsideHint: 'The preview reads files inside the project folder. Open it in your editor or reveal it in Finder.',
+      outside: 'This file is outside the project', outsideHint: 'The preview reads files inside the project folder. Use Open in Browser tab to view it, or open it in your editor.',
       binary: 'No preview for this file type', tooLarge: (kb: number) => `Too large to preview (${kb.toLocaleString('en-US')} KB). Open it in your editor instead.`,
       noChanges: 'No edits to this file in the loaded chat.',
       editOf: (n: number, total: number) => `Edit ${n} of ${total}`,
@@ -5500,7 +5500,7 @@ export const DETAILS = {
       notebookNote: 'Read only. Nothing in a notebook is run.',
       notebookSkipped: (mime: string) => `Output not shown (${mime})`,
       notebookCells: (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'cell' : 'cells'}`,
-      htmlNote: 'Scripts are off in this preview. Open in Browser tab to see the page run.',
+      htmlNote: 'Scripts are off in this preview. Use Open in Browser tab to see the page run.',
       imageAlt: (name: string) => `Preview of ${name}`,
       fit: 'Fit', zoomIn: 'Zoom in', zoomOut: 'Zoom out', actual: 'Actual size',
       previewTitle: (name: string) => `Preview ${name}`,
