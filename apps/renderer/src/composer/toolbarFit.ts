@@ -60,7 +60,7 @@ export function shrinkWeights(pickers: readonly PickerBox[], group: number, gap:
 }
 
 /**
- * IDX-484: the label minimum every chip may keep so that the chips' minimums (chrome plus min(label, `min`)) and the gaps still
+ * ticket 484: the label minimum every chip may keep so that the chips' minimums (chrome plus min(label, `min`)) and the gaps still
  * fit `available`. It is `min` while that fits; in a pane too narrow for that (a splitter dragged to its end) the labels give way
  * together, down to icon-only, so the picker group never pokes out of its container. A chip is never hidden: its title still names it.
  */
@@ -74,9 +74,9 @@ export function fittedLabelMin(pickers: readonly Pick<PickerBox, 'chip' | 'label
 }
 
 /**
- * IDX-484: the width the picker group really gets. Never read it off the live group: while the pins are cleared for measuring, the
+ * ticket 484: the width the picker group really gets. Never read it off the live group: while the pins are cleared for measuring, the
  * group's own min-content (every label at full length) is its minimum, so it wraps below the actions and reports a whole row
- * (IDX-484: the Mode chip then kept shrink 0 in a narrow pane and poked 15 px out). The group shares its row with the other
+ * (ticket 484: the Mode chip then kept shrink 0 in a narrow pane and poked 15 px out). The group shares its row with the other
  * toolbar items only when its pinned minimums fit beside them; otherwise it has the row alone.
  */
 export function groupRoom(content: number, minSum: number, aside: readonly number[], gap: number): number {
