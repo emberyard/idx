@@ -1,4 +1,4 @@
-import { ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, ANTIGRAVITY, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, geminiPermissionModes, permissionModeInfo } from '#config';
+import { ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, ANTIGRAVITY, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, geminiPermissionModes, grokPermissionModes, permissionModeInfo } from '#config';
 import { ChevronDown, Cpu, Plus, ShieldCheck, ShieldOff, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
@@ -130,16 +130,16 @@ export function ModePicker() {
   const claudeMode = useClaudeDefaults((d) => d.defaults?.permissionMode ?? null);
   const alwaysBypass = usePrefs((p) => p.alwaysBypass);
   const rememberChoice = usePrefs((p) => p.rememberModeChoice);
-  const { gemini } = useChatAgent();
+  const { gemini, grok, agent } = useChatAgent();
   const rememberOn = usePrefs((p) => p.rememberModeChoice);
   // ticket 330: where a blank composer's mode came from (read when the mode or the memory changes).
-  const source = !hasChat ? resolveMode(projectId, gemini ? 'gemini' : 'claude').source : null;
+  const source = !hasChat ? resolveMode(projectId, agent).source : null;
   void rememberOn;
   const fromSettings = !hasChat && !alwaysBypass && source === 'claude-settings' ? claudeMode : null;
   const [confirming, setConfirming] = useState(false);
   // ticket 98: a Gemini chat offers only the modes its CLI really has (from its own availableModes when known).
   const agentModes = useIdx((s) => s.agentModes);
-  const allowed = useMemo(() => (gemini ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id)), [gemini, agentModes]);
+  const allowed = useMemo(() => (grok ? grokPermissionModes() : gemini ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id)), [gemini, grok, agentModes]);
   const store = useIdxStore();
   useEffect(() => {
     if (!hasChat && !allowed.includes(mode)) store.setState((s) => ({ draft: { ...s.draft, mode: DEFAULT_PERMISSION_MODE } }));
@@ -211,7 +211,7 @@ export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
       entries.push({ kind: 'item', id: p.id, label: p.label, description: `${metaDetails[p.id] ? autoLabel(p, metaDetails[p.id]) : kindInfo(p).label}${isMetered(p) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}`, onSelect: () => flow.ask(p) });
     }
   } else {
-    for (const provider of ['claude', 'gemini', 'antigravity'] as const) {
+    for (const provider of ['claude', 'gemini', 'antigravity', 'grok'] as const) {
       const list = profiles.filter((p) => kindInfo(p).agent === provider);
       if (list.length === 0) continue;
       if (entries.length > 0) entries.push({ kind: 'separator', id: `sep-${provider}` });

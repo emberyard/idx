@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { readFile, stat } from 'node:fs/promises'
 import { dirname, extname, isAbsolute } from 'node:path'
-import { GROK_CLI } from '@idx/protocol/config'
+import { GROK_CLI, GROK_ERRORS, MODELS } from '@idx/protocol/config'
 import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
   PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
@@ -32,6 +32,8 @@ export interface GrokDeps {
 const IMAGE_MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
 const defaultReadImage = async (path: string) => ({ data: (await readFile(path)).toString('base64'), mimeType: IMAGE_MIME[extname(path).toLowerCase()] ?? 'image/png' })
 const defaultIsFile = async (path: string) => { try { return (await stat(path)).isFile() } catch { return false } }
+/** The picker's "Auto" / "default" rows: not Grok model ids. */
+const isAlias = (m: string): boolean => m === MODELS.autoAlias || m === MODELS.defaultAlias
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 interface Turn {
@@ -74,6 +76,8 @@ export class GrokDriver implements SessionDriver {
   #mode: IdxPermissionMode = 'ask'
   #models: AcpModelInfo[] = []
   #currentModel: string | undefined
+  /** The model Grok started on: choosing the Auto row (no model of IDX's own) goes back to it. */
+  #defaultModel: string | undefined
   #commands: CommandInfo[] = []
   #version = ''
   #turn: Turn | null = null
@@ -152,7 +156,9 @@ export class GrokDriver implements SessionDriver {
     if (this.#turn && this.#permissions.size === 0) this.#setStatus('working')
   }
 
-  async setModel(model: string | undefined): Promise<void> {
+  async setModel(requested: string | undefined): Promise<void> {
+    // The Auto / default rows mean "Grok's own pick": there is no such model id, so go back to the model it started on.
+    const model = requested !== undefined && isAlias(requested) ? this.#defaultModel : requested
     this.#model = model
     if (!this.running || model === undefined) return
     if (!(await this.#applyModel(model))) {
@@ -209,7 +215,7 @@ export class GrokDriver implements SessionDriver {
 
   async #launch(opts: StartOptions, loadId: string | undefined): Promise<void> {
     this.#mode = opts.mode
-    if (opts.model !== undefined) this.#model = opts.model
+    if (opts.model !== undefined) this.#model = isAlias(opts.model) ? undefined : opts.model
     if (this.running && (loadId === undefined || loadId === this.#acpSessionId)) { this.#setStatus('idle'); return }
     if (this.#conn) await this.stop()
     this.#stopping = false
@@ -273,6 +279,7 @@ export class GrokDriver implements SessionDriver {
     const state = setup.models ?? setup._meta?.models ?? init._meta?.models
     this.#models = state?.availableModels ?? []
     this.#currentModel = state?.currentModelId
+    this.#defaultModel = loadId === undefined || this.#defaultModel === undefined ? state?.currentModelId : this.#defaultModel
     this.#providerSessionId = this.#acpSessionId
     this.events.emit('providerSession', { providerSessionId: this.#providerSessionId })
     if (this.#mode === 'plan') await this.#setPlan(true)
@@ -546,7 +553,7 @@ export class GrokDriver implements SessionDriver {
 /** Only a browser sign-in is available: IDX never opens one. */
 export class NotSignedInError extends Error {
   constructor() {
-    super('Grok isn\'t signed in. Run `grok` once in a terminal and sign in, then send again. IDX never signs in for you.')
+    super(GROK_ERRORS.not_signed_in)
     this.name = 'NotSignedInError'
   }
 }

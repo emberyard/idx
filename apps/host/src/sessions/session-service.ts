@@ -576,7 +576,7 @@ export class SessionService {
     const delivery = input.delivery ?? 'queue';
     const busy = this.get(id).status === 'working' || this.get(id).status === 'needs_you';
     if (driver.midTurnInput !== true && delivery !== 'redirect' && (busy || this.store.outboxQueued(id, 'host').length > 0)) {
-      if (delivery === 'now') throw conflict(SENDING.geminiNowRefused);
+      if (delivery === 'now') throw conflict(session.kind === 'grok' ? SENDING.grokNowRefused : SENDING.geminiNowRefused);
       return this.holdMessage(id, input);
     }
     const redirecting = delivery === 'redirect' && driver.midTurnInput !== true && busy;

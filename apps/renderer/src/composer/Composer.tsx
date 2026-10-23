@@ -1,4 +1,4 @@
-import { CHAT_SYNC, CLAUDE_CLI, COMPOSER, FOLDER_DROP, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, DRAFT_EDIT, SHELL_MODE, geminiPermissionModes, permissionModeInfo, shortcutInfo } from '#config';
+import { CHAT_SYNC, CLAUDE_CLI, COMPOSER, FOLDER_DROP, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, DRAFT_EDIT, SHELL_MODE, geminiPermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { PlanUsageChip } from '../accounts/PlanUsageChip';
 import { useChatLimit } from '../accounts/limit';
@@ -14,6 +14,7 @@ import { ChatWidthButton } from '../chat/ChatWidthMenu';
 import type { SendMode } from '../store/actions';
 import { ClaudeSetupNotice } from '../claude/ClaudeSetupNotice';
 import { GeminiSetupNotice } from '../gemini/GeminiSetupNotice';
+import { GrokSetupNotice } from '../grok/GrokSetupNotice';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
 import { Button, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip } from '../ui';
@@ -122,7 +123,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   // Ticket 351: Shift+Tab cycles the permission mode (what the chip shows).
   const mode = useIdx((s) => (sessionId ? s.sessions[sessionId]?.permissionMode : null) ?? s.draft.mode);
   const agentModes = useIdx((s) => s.agentModes);
-  const { gemini: draftGemini } = useChatAgent();
+  const { gemini: draftGemini, grok: draftGrok } = useChatAgent();
   const [modeNote, setModeNote] = useState('');
   /** Ticket 352: Ctrl+R history search: the box holds the query; `draft` is what was typed before, restored by Esc. */
   const [search, setSearch] = useState<{ draft: string; active: number } | null>(null);
@@ -156,8 +157,10 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const working = status === 'working';
   // ticket 199: a chat waiting on an approval or a question is mid-turn too: what is typed is held for the agent, never lost.
   const midTurn = working || pending;
-  const geminiChat = kind === 'gemini';
-  const hint = geminiChat ? SENDING.hint.gemini : SENDING.hint.claude;
+  // ticket 458: Gemini and Grok both take no message while a turn runs: the message is held and sent when the turn ends.
+  const grokChat = kind === 'grok';
+  const geminiChat = kind === 'gemini' || grokChat;
+  const hint = grokChat ? SENDING.hint.grok : geminiChat ? SENDING.hint.gemini : SENDING.hint.claude;
   /** ticket 199: set while a message typed during a waiting card asks what to do (the text stays in the box). */
   const [choice, setChoice] = useState<'queue' | 'now' | null>(null);
   useEffect(() => { if (!pending) setChoice(null); }, [pending]);
@@ -424,7 +427,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     }
     // ticket 199: Gemini takes no message while it works. Say so; nothing is faked as sent.
     if (mode === 'now' && midTurn && geminiChat) {
-      toast({ title: `${SENDING.names.sendNow} isn't available for Gemini`, description: SENDING.explain.geminiNoNow, tone: 'warning' });
+      toast({ title: `${SENDING.names.sendNow} isn't available for ${grokChat ? 'Grok' : 'Gemini'}`, description: grokChat ? SENDING.explain.grokNoNow : SENDING.explain.geminiNoNow, tone: 'warning' });
       return;
     }
     // ticket 199: an approval or question is waiting. The agent cannot read the message until it is answered, so ask first
@@ -537,7 +540,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     }
     // Ticket 351: Shift+Tab cycles the permission mode, like the CLI. With no other mode to go to (Gemini) it keeps its normal job (focus back).
     if (e.key === 'Tab' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.nativeEvent.isComposing) {
-      const allowed = draftGemini || geminiChat ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id);
+      const allowed = draftGrok || grokChat ? grokPermissionModes() : draftGemini || geminiChat ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id);
       const next = nextMode(mode, allowed);
       if (next) {
         e.preventDefault();
@@ -633,7 +636,10 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           </Button>
         </div>
       ) : claudeNotice && projectId ? (
-        claudeNotice.cli === 'gemini'
+        claudeNotice.cli === 'grok'
+          ? <GrokSetupNotice kind="missing" className="mb-2" detail={claudeNotice.detail}
+              onRetry={() => { idxStore.setState({ claudeNotice: null }); if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
+          : claudeNotice.cli === 'gemini'
           ? <GeminiSetupNotice kind="missing" className="mb-2" detail={claudeNotice.detail}
               onRetry={() => { idxStore.setState({ claudeNotice: null }); if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
           : <ClaudeSetupNotice kind="missing" className="mb-2" detail={claudeNotice.detail}
@@ -645,6 +651,10 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       ) : stoppedReason && !working ? (
         stoppedReason === CLAUDE_CLI.notFoundMessage
           ? <ClaudeSetupNotice kind="missing" className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
+          : stoppedReason === GROK_CLI.notFoundMessage
+          ? <GrokSetupNotice kind="missing" className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
+          : stoppedReason.includes(GROK_ERRORS.not_signed_in)
+          ? <GrokSetupNotice kind="signed-out" className="mb-2" retryLabel="I signed in, try again" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
           : stoppedReason === GEMINI_CLI.notFoundMessage
           ? <GeminiSetupNotice kind="missing" className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
           : (
@@ -800,7 +810,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
               </Tooltip>
             ) : null
           ) : !midTurn || text.trim() || att.items.length > 0 ? (
-            <Tooltip label={midTurn ? `${geminiChat ? 'Queue' : SENDING.names.send} (↵) · ${geminiChat ? SENDING.explain.geminiQueue : SENDING.explain.send}` : 'Send (↵)'}>
+            <Tooltip label={midTurn ? `${geminiChat ? 'Queue' : SENDING.names.send} (↵) · ${grokChat ? SENDING.explain.grokQueue : geminiChat ? SENDING.explain.geminiQueue : SENDING.explain.send}` : 'Send (↵)'}>
               <IconButton type="submit" label={midTurn && geminiChat ? 'Queue' : 'Send'} shape="round" size="sm" variant="primary" disabled={blocked || startingChat || (!text.trim() && att.items.length === 0)}>
                 <ArrowUp />
               </IconButton>

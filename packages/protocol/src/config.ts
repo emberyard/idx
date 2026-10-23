@@ -407,7 +407,7 @@ export const CLAUDE_PARITY = {
 export const SENDING = {
   names: { send: 'Send', sendNow: 'Send now', redirect: 'Redirect' },
   /** The composer hint while a turn runs, by agent. */
-  hint: { claude: '↵ send · ⌃↵ send now · ⌘↵ redirect', gemini: '↵ queue · ⌘↵ redirect' },
+  hint: { claude: '↵ send · ⌃↵ send now · ⌘↵ redirect', gemini: '↵ queue · ⌘↵ redirect', grok: '↵ queue · ⌘↵ redirect' },
   /** One plain line per behaviour (tooltips, the Shortcuts guide). */
   explain: {
     send: 'Claude reads it at its next step. Nothing is stopped.',
@@ -415,6 +415,8 @@ export const SENDING = {
     redirect: 'Stops the turn, including a running tool, and sends this.',
     geminiQueue: 'Gemini takes it when this turn ends.',
     geminiNoNow: "Gemini can't take a message while it works. Enter holds it until the turn ends; ⌘↵ stops the turn and sends.",
+    grokQueue: 'Grok takes it when this turn ends.',
+    grokNoNow: "Grok can't take a message while it works. Enter holds it until the turn ends; ⌘↵ stops the turn and sends.",
   },
   /** What a message that has not reached the agent says about itself. */
   state: {
@@ -461,6 +463,7 @@ export const SENDING = {
   /** The message box while an approval or a question waits: typing is allowed, it is held for after the answer. */
   waitingPlaceholder: 'Answer the request above, or type a message for the agent to read after',
   /** Gemini refuses Send now: the host answers with this. */
+  grokNowRefused: "Grok can't take a message while it works. Use Redirect (⌘↵) to stop the turn and send, or Enter to send it when the turn ends.",
   geminiNowRefused: "Gemini can't take a message while it works. Use Redirect (⌘↵) to stop the turn and send, or Enter to send it when the turn ends.",
 } as const;
 
@@ -941,9 +944,10 @@ export const MODELS = {
   autoHint: {
     claude: (now: string | null) => (now ? `Claude Code picks (now ${now})` : 'Claude Code picks the model'),
     gemini: () => 'Gemini CLI picks Pro or Flash per message',
+    grok: () => 'Grok uses its own default model',
   },
   /** Section label above the list: the provider of the chat's agent. */
-  providerLabel: { claude: 'Claude', gemini: 'Gemini' },
+  providerLabel: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok' },
   /**
    * IDX-155: the quiet transcript line when the user switches a chat's model or account after it has turns
    * (a `notice` kind `info`). Never on chat start.
@@ -998,6 +1002,7 @@ export const MODELS = {
       { id: 'gemini-4-argon', name: 'Gemini 4 Argon', note: 'Flagship reasoning model' },
     ] as readonly EarlyModel[],
     claude: [] as readonly EarlyModel[],
+    grok: [] as readonly EarlyModel[],
   },
   /**
    * IDX-97: a model id typed into the Gemini model menu (one the CLI does not list yet), saved on the account
@@ -2378,7 +2383,7 @@ export const GROK_CLI = {
    * whole-repo uploads, so IDX cannot prove from the client that nothing leaves the Mac: the setup card says so.
    */
   privacyEnv: { GROK_TELEMETRY_ENABLED: '0', GROK_TELEMETRY_TRACE_UPLOAD: '0', GROK_TELEMETRY_MIXPANEL_ENABLED: '0', GROK_EXTERNAL_OTEL: '0', GROK_DISABLE_AUTOUPDATER: '1' } as Readonly<Record<string, string>>,
-  privacyNote: 'IDX turns Grok\'s telemetry and trace upload off for its chats. Grok is a separate product from xAI: its own privacy settings (/privacy in a terminal) still apply.',
+  privacyNote: `${PRODUCT_NAME} turns Grok's telemetry and trace upload off for its chats. Grok is xAI's own product: its privacy settings (/privacy in a terminal) still apply, and a server-side setting can override a local one.`,
   /** Permission-mode ids, and the ext notification that switches Ask / Auto / Always-approve in a live session. */
   planModeId: 'plan',
   modeChangedMethod: 'x.ai/yolo_mode_changed',
@@ -2391,7 +2396,7 @@ export const GROK_CLI = {
 
 /** IDX-458: calm Grok failure copy keyed by the cause IDX recognised (driver `failure.code`). */
 export const GROK_ERRORS = {
-  not_signed_in: 'Grok isn\'t signed in. Run `grok` once in a terminal and sign in, then send again. IDX never signs in for you.',
+  not_signed_in: `Grok isn't signed in. Run \`grok\` once in a terminal and sign in, then send again. ${PRODUCT_NAME} never signs in for you.`,
   quota: 'Grok\'s usage limit or rate limit was reached. Wait a bit and send again.',
   network: 'Couldn\'t reach Grok. Check your connection and send again.',
   exited: 'Grok stopped unexpectedly.',

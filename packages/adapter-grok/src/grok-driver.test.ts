@@ -161,6 +161,15 @@ describe('GrokDriver over the fake CLI', () => {
     expect(t.log().find((l) => l.event === 'prompt')).toMatchObject({ model: 'fake-grok-a' })
   })
 
+  it('the Auto row is not a Grok model id: it is not sent, and choosing it again goes back to the starting model', async () => {
+    const t = make()
+    await t.d.start(t.opts({ model: 'auto' }))
+    expect(t.log().some((l) => l.event === 'set_model')).toBe(false)
+    await t.d.setModel('fake-grok-b')
+    await t.d.setModel('auto')
+    expect(t.log().filter((l) => l.event === 'set_model').map((l) => l.modelId)).toEqual(['fake-grok-b', 'fake-grok-a'])
+  })
+
   it('resume: session/load with the same id, in the chosen mode, and replayed history is not shown again', async () => {
     const t = make()
     await t.d.start(t.opts())
