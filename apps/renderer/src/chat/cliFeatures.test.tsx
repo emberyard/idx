@@ -1,0 +1,110 @@
+import { CLI_FEATURES, MODELS } from '#config';
+import { screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { EffortPicker } from '../composer/ChatOptionsPickers';
+import { createFakeHost } from '../test/fakeHost';
+import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { chatCli, featureState } from './cliFeatures';
+import { SessionHeader } from './SessionHeader';
+
+/**
+ * ticket 473 (decision D2), the audit test: for each of the five CLIs, every control in the standard set is present, either
+ * enabled or dimmed with a reason (hover text and accessible description), and never absent.
+ */
+type Cli = (typeof CLI_FEATURES.clis)[number];
+const SETUP: Record<Cli, { kind: 'claude' | 'gemini' | 'grok' | 'cursor'; profile: ReturnType<typeof makeProfile> }> = {
+  claude: { kind: 'claude', profile: makeProfile({ id: 'pf', label: 'Personal', kind: 'claude-default' }) },
+  gemini: { kind: 'gemini', profile: makeProfile({ id: 'pf', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' }) },
+  grok: { kind: 'grok', profile: makeProfile({ id: 'pf', label: 'Grok', provider: 'grok', kind: 'grok-default' }) },
+  cursor: { kind: 'cursor', profile: makeProfile({ id: 'pf', label: 'Cursor', provider: 'cursor', kind: 'cursor-default' }) },
+  antigravity: { kind: 'gemini', profile: makeProfile({ id: 'pf', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-default' }) },
+};
+// A model that supports effort and fast mode: Claude's controls are then fully enabled; other CLIs must still dim.
+const LIST = [{ value: MODELS.defaultAlias, displayName: 'Default', description: '', isDefault: true, supportsEffort: true, effortLevels: ['low', 'high'], supportsFastMode: true }];
+const MENU_ROWS: Array<[RegExp, (typeof CLI_FEATURES.controls)[number]]> = [
+  [/^Fork/, 'fork'], [/^Fast mode/, 'fastMode'], [/^Output style/, 'outputStyle'], [/^Tool servers \(MCP\)/, 'mcp'],
+  [/^Allow phone access/, 'phone'], [/^Continue on phone via terminal/, 'phoneTerminal'],
+];
+
+function render(cli: Cli) {
+  const { kind, profile } = SETUP[cli];
+  const client = createFakeHost({
+    'account.models': () => ({ models: LIST, source: 'cli' }), 'session.models': () => LIST,
+    'session.chatOptionsInfo': () => ({ outputStyle: 'default', availableOutputStyles: ['default', 'Explanatory'], fastModeState: 'off' }),
+  } as never);
+  return renderWithIdx(<><SessionHeader /><EffortPicker /></>, { client, state: {
+    activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', path: '/work/idx' }) }, activeSessionByProject: { p1: 's1' }, profiles: [profile], live: { s1: true as const },
+    sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind, profileId: 'pf', model: MODELS.defaultAlias, providerSessionId: 'prov-1', title: 'T' }) },
+    messages: { s1: [makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Hello.')] })] },
+  } });
+}
+
+describe('ticket 473: featureState (one table for the five CLIs)', () => {
+  it('maps a session to its CLI, Antigravity being a Gemini chat on an Antigravity account', () => {
+    expect([chatCli('claude', false), chatCli('gemini', false), chatCli('gemini', true), chatCli('grok', false), chatCli('cursor', false), chatCli('shell', false)]).toEqual(['claude', 'gemini', 'antigravity', 'grok', 'cursor', null]);
+  });
+  it('every control of every CLI is supported or has a non-empty one-line reason', () => {
+    for (const cli of CLI_FEATURES.clis) for (const c of CLI_FEATURES.controls) {
+      const s = featureState(cli, c);
+      if (!s.supported) { expect(s.reason.length, `${cli} ${c}`).toBeGreaterThan(8); expect(s.reason).not.toContain('\n'); }
+    }
+    expect(featureState('claude', 'fork').supported).toBe(true);
+    expect(CLI_FEATURES.contextNotReported('Cursor')).toBe('Not reported by Cursor');
+  });
+});
+
+describe('ticket 473: every CLI shows the same controls in the same place (matrix)', () => {
+  for (const cli of CLI_FEATURES.clis) {
+    describe(cli, () => {
+      it('Effort chip: present; enabled where the CLI has levels, else dimmed with its reason', async () => {
+        render(cli);
+        const want = featureState(cli, 'effort');
+        if (want.supported) { expect(await screen.findByRole('button', { name: /^Thinking effort: Default/ })).not.toHaveAttribute('aria-disabled'); return; }
+        const chip = await screen.findByRole('button', { name: `Thinking effort: ${CLI_FEATURES.unavailable}` });
+        expect(chip).toHaveAttribute('aria-disabled', 'true');
+        expect(chip).toHaveAttribute('data-picker', 'effort');
+        expect(chip).toHaveAccessibleDescription(want.reason);
+      });
+
+      it('the dimmed chip shows its reason on hover and on keyboard focus, and pressing it does nothing', async () => {
+        const { user } = render(cli);
+        if (featureState(cli, 'effort').supported) return;
+        const chip = await screen.findByRole('button', { name: `Thinking effort: ${CLI_FEATURES.unavailable}` });
+        await user.hover(chip);
+        expect(await screen.findByRole('tooltip')).toHaveTextContent(CLI_FEATURES.effort[cli]!);
+        await user.unhover(chip);
+        await user.click(chip);
+        expect(screen.queryByRole('menu')).toBeNull();
+        await user.tab();
+        chip.focus();
+        expect(await screen.findByRole('tooltip')).toHaveTextContent(CLI_FEATURES.effort[cli]!);
+      });
+
+      it('Context meter: present; says "Not reported by <CLI>" where the CLI reports nothing', async () => {
+        render(cli);
+        const meter = await screen.findByTestId('context-meter');
+        const want = featureState(cli, 'context');
+        if (want.supported) { expect(meter).toHaveAttribute('aria-disabled', 'true'); expect(meter).toHaveAccessibleDescription(CLI_FEATURES.contextWaiting); return; }
+        expect(meter).toHaveTextContent(CLI_FEATURES.contextNotReported(CLI_FEATURES.names[cli]));
+        expect(meter).toHaveAttribute('aria-disabled', 'true');
+        expect(meter).toHaveAccessibleDescription(want.reason);
+      });
+
+      it('chat menu: Fork, Fast mode, Output style, MCP and phone rows are all there, dimmed with the reason where unsupported', async () => {
+        const { user } = render(cli);
+        await user.click(await screen.findByRole('button', { name: 'More chat actions' }));
+        const menu = screen.getByRole('menu', { name: 'Chat' });
+        for (const [name, control] of MENU_ROWS) {
+          const row = Array.from(menu.querySelectorAll('[role^="menuitem"]')).find((r) => name.test(r.textContent ?? ''));
+          expect(row, `${cli} ${control}`).toBeDefined();
+          const want = featureState(cli, control);
+          if (!want.supported) {
+            expect(row).toHaveAttribute('aria-disabled', 'true');
+            expect(row!.textContent).toContain(want.reason);
+          }
+        }
+      });
+    });
+  }
+});

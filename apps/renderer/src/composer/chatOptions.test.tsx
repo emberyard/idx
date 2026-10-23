@@ -1,4 +1,4 @@
-import { CHAT_OPTIONS, MODELS } from '#config';
+import { CHAT_OPTIONS, CLI_FEATURES, MODELS } from '#config';
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SessionHeader } from '../chat/SessionHeader';
@@ -38,14 +38,16 @@ describe('ticket 202: effort picker in the composer', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: /^Max/ })).toBeInTheDocument();
   });
 
-  it('is absent for a model without effort, for a Gemini chat and for an account whose list says nothing', async () => {
+  it('stays in place, dimmed with the reason, for a model without effort and for a Gemini chat (ticket 473)', async () => {
     const a = renderWithIdx(<Composer />, { client: host(), state: base({ sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: 'plain-model' }) } }) });
     await screen.findByRole('button', { name: /Model: Plain/ });
-    expect(screen.queryByRole('button', { name: /Thinking effort/ })).toBeNull();
+    const chip = await screen.findByRole('button', { name: /Thinking effort: Not available/ });
+    expect(chip).toHaveAttribute('aria-disabled', 'true');
+    expect(chip).toHaveAccessibleDescription(CLI_FEATURES.effortNoLevels);
     a.unmount();
     const b = renderWithIdx(<Composer />, { client: host(), state: base({ sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'g', model: MODELS.autoAlias }) }, profiles: [makeProfile({ id: 'g', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })], draft: { model: null, mode: 'ask', profileId: 'g' } }) });
-    await new Promise((r) => setTimeout(r, 50));
-    expect(screen.queryByRole('button', { name: /Thinking effort/ })).toBeNull();
+    const g = await screen.findByRole('button', { name: /Thinking effort: Not available/ });
+    expect(g).toHaveAccessibleDescription(CLI_FEATURES.effort.gemini!);
     b.unmount();
   });
 
@@ -62,7 +64,7 @@ describe('ticket 202: effort picker in the composer', () => {
 
   it('a new chat (draft) keeps the pick in the draft and sends it with the create', async () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(), state: base({ sessions: {}, activeSessionByProject: { p1: null } }) });
-    await user.click(await screen.findByRole('button', { name: /Thinking effort/ }));
+    await user.click(await screen.findByRole('button', { name: /Thinking effort: Default/ }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /^Low/ }));
     expect(store.getState().draft.chatOptions).toEqual({ effort: 'low' });
   });
@@ -90,11 +92,13 @@ describe('ticket 202: fast mode and output style in the chat menu', () => {
     const row = await screen.findByRole('menuitemcheckbox', { name: /Fast mode/ });
     await waitFor(() => expect(row).toHaveAttribute('aria-disabled', 'true'));
     expect(within(row).getByText(CHAT_OPTIONS.fastReasons.not_first_party!)).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: /Output style/ })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: /Output style/ })).toHaveAttribute('aria-disabled', 'true');
   });
-  it('a model without fast mode shows neither the switch nor a dead row', async () => {
+  it('a model without fast mode keeps the row, dimmed with the reason (ticket 473)', async () => {
     await open(host(), base({ sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: 'plain-model' }) } }));
-    expect(screen.queryByRole('menuitemcheckbox', { name: /Fast mode/ })).toBeNull();
+    const row = await screen.findByRole('menuitemcheckbox', { name: /Fast mode/ });
+    expect(row).toHaveAttribute('aria-disabled', 'true');
+    expect(row.textContent).toContain(CLI_FEATURES.fastNoModel);
   });
   it('an account kind the capability table says has no fast mode (Bedrock) shows it greyed with the table\'s reason', async () => {
     const bedrock = makeProfile({ id: 'bed', label: 'AWS', kind: 'claude-bedrock', metered: true });

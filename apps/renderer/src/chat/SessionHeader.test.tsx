@@ -41,7 +41,7 @@ describe('IDX-156: Gemini chat header', () => {
 });
 
 describe('SessionHeader', () => {
-  it('Gemini parity: a Gemini session offers Open in terminal + `gemini --resume <uuid>`, never Fork; no "≈ $" when the CLI gave no cost', async () => {
+  it('Gemini parity: a Gemini session offers Open in terminal + `gemini --resume <uuid>`, and Fork stays in place dimmed with the reason (ticket 473); no "≈ $" when the CLI gave no cost', async () => {
     const g = makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', title: 'Gem', providerSessionId: 'gemini:abc-123' });
     const usage = { type: 'usage' as const, inputTokens: 7000, outputTokens: 300, durationMs: 43000, costUsd: 0, totalCostUsd: 0, totalTokens: 7300 };
     const { user } = renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: g },
@@ -51,7 +51,9 @@ describe('SessionHeader', () => {
     expect(document.body.textContent).not.toContain('$');
     const menu = await openMenu(user);
     const labels = within(menu).getAllByRole('menuitem').map((m) => m.textContent ?? '');
-    expect(labels.some((l) => l.startsWith('Fork'))).toBe(false);
+    expect(labels.some((l) => l.startsWith('Fork'))).toBe(true);
+    expect(within(menu).getByRole('menuitem', { name: /^Fork/ })).toHaveAttribute('aria-disabled', 'true');
+    expect(within(menu).getByRole('menuitem', { name: /^Fork/ }).textContent).toContain('Fork works in Claude chats only');
     expect(labels.some((l) => l.startsWith('Open in terminal'))).toBe(true);
     await user.click(within(menu).getByRole('menuitem', { name: /Copy resume command/ }));
     expect(await navigator.clipboard.readText()).toBe('gemini --resume abc-123');
@@ -100,7 +102,7 @@ describe('SessionHeader', () => {
     const { user, client } = setup();
     const menu = await openMenu(user);
     expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent?.split(/(?<=[a-z])(?=[A-Z])/)[0])).toEqual([
-      'Rename⌘⇧E', 'Pin', 'Fork', 'Stop chat', 'Start this chat over', 'Archive⌘⇧⌫', 'Copy transcript (Markdown)⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Pop out to new window⌘⌥N', 'Tool servers (MCP)…Reconnect and turn on or off work while the chat is running. Send a message to start it.', 'Continue on phone via terminal', 'Open in terminal', 'What closing means…', 'Copy resume command', 'Open in',
+      'Rename⌘⇧E', 'Pin', 'Fork', 'Stop chat', 'Start this chat over', 'Archive⌘⇧⌫', 'Copy transcript (Markdown)⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Pop out to new window⌘⌥N', 'Output style', 'Tool servers (MCP)…Reconnect and turn on or off work while the chat is running. Send a message to start it.', 'Continue on phone via terminal', 'Open in terminal', 'What closing means…', 'Copy resume command', 'Open in',
     ]);
     const pin = within(menu).getByRole('menuitem', { name: /Pin/ });
     expect(pin).not.toHaveAttribute('aria-disabled');
@@ -206,7 +208,7 @@ describe('IDX-293: how new chats open (chat menu)', () => {
     const { user } = setup();
     let menu = await openMenu(user);
     expect(within(menu).getByText('Opens as Chat \u00b7 same as last time (none yet in this project)')).toBeInTheDocument();
-    expect(surfaceItems(menu).map((x) => x[0]).filter((t) => t !== 'Allow phone access').map((t) => t?.replace(/Settings: .*/, ''))).toEqual(['Always Chat', 'Always Terminal', 'Same as last time', 'Follow Settings']);
+    expect(surfaceItems(menu).map((x) => x[0]).filter((t) => t !== 'Allow phone access' && !t?.startsWith('Fast mode')).map((t) => t?.replace(/Settings: .*/, ''))).toEqual(['Always Chat', 'Always Terminal', 'Same as last time', 'Follow Settings']);
     await user.click(within(menu).getByRole('menuitemcheckbox', { name: 'Always Terminal' }));
     expect(usePrefs.getState().chatSurfaceByProject).toEqual({ p1: 'terminal' });
     menu = await openMenu(user);

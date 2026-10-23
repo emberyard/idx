@@ -65,6 +65,7 @@ function PhoneConnect({ onConnect, className, iconOnly = false, disabledReason }
   );
 }
 import { ChecklistChip, ContextMeter, RunningTray } from './ChatStatus';
+import { chatCli, standardEntry } from './cliFeatures';
 import { NeedsYouSheet } from '../app/ApprovalsRail';
 import { ChatWidthButton, useChatWidthEntries } from './ChatWidthMenu';
 import { useDetailLevelEntries } from './DetailLevelMenu';
@@ -206,12 +207,13 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const copyTranscript = () => {
     void fullHistory(client, store, sessionId).then((messages) => copyText(transcriptMarkdown(title, messages), 'Transcript'));
   };
+  const cli = chatCli(session.kind, agyChat);
   const terminalId = chatTerm?.id ?? (agyChat && sessionId ? `${GEMINI.terminalIdPrefix}${sessionId}` : null);
   const entries: MenuEntry[] = [
     { kind: 'item', id: 'rename', label: 'Rename', icon: Pencil, keys: keysFor('session.rename'), onSelect: () => setEditing(true) },
     { kind: 'item', id: 'pin', label: session.pinned ? 'Unpin' : 'Pin', icon: session.pinned ? PinOff : Pin, disabled: !PIN_AVAILABLE, ...(PIN_AVAILABLE ? {} : { description: 'Not available yet' }), onSelect: () => void sa.pinSession(sessionId, !session.pinned) },
-    // Gemini parity: Fork is Claude-only (the host forks Claude history).
-    ...(session.kind === 'claude' ? [{ kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, keys: keysFor('session.fork'), disabled: !started, description: started ? 'Copy into a new chat' : 'Nothing to fork yet', onSelect: () => void sa.forkSession(sessionId) } satisfies MenuEntry] : []),
+    // Fork is Claude-only (the host forks Claude history); ticket 473 (D2): other CLIs keep the row, dimmed with the reason.
+    standardEntry(cli, 'fork', { kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, keys: keysFor('session.fork'), disabled: !started, description: started ? 'Copy into a new chat' : 'Nothing to fork yet', onSelect: () => void sa.forkSession(sessionId) }),
     // ticket 232: frees this chat's memory and keeps it in the list; a busy chat asks first.
     { kind: 'item', id: 'stop-chat', label: CHAT_STOP.copy.menu, icon: PowerOff, disabled: !live, description: live ? CHAT_STOP.copy.menuHint : CHAT_STOP.copy.menuAlready, onSelect: () => void stopChat(sessionId) },
     // ticket 375: a chat the CLI cannot open gets a fresh provider session id; only offered while nothing has been said in it
@@ -234,18 +236,16 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       ? { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, keys: keysFor('view.dockBack'), onSelect: () => void actions.dockBack() }
       : { kind: 'item', id: 'pop-out', label: 'Pop out to new window', icon: PictureInPicture2, keys: keysFor('view.popOut'),
         onSelect: () => void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId } }) },
-    // ticket 202: fast mode and output style (Claude chats whose CLI offers them; nothing otherwise).
+    // ticket 202: fast mode and output style; ticket 473: always listed, dimmed with the reason where the CLI or model has none.
     ...chatOptionEntries,
-    // ticket 201: MCP servers are a Claude Code feature, so Claude chats only; the list needs the chat to be running.
-    ...(session.kind === 'claude' ? [{ kind: 'item', id: 'mcp', label: MCP.copy.menuEntry, icon: Plug, disabled: !live, description: live ? 'State, Reconnect, Turn on or off' : MCP.copy.needsRunning, onSelect: () => setMcpOpen(true) } satisfies MenuEntry] : []),
-    // ticket 63: phone access is Claude Code Remote Control, so Claude chats only.
-    ...(session.kind === 'claude' ? [
-      { kind: 'item', id: 'phone', label: 'Allow phone access', icon: Smartphone, checked: phoneOn, disabled: !started || !phoneCap.enabled,
-        ...(!phoneCap.enabled ? { description: phoneCap.note ?? '' } : started ? {} : { description: 'After the first reply' }), onSelect: () => void actions.setPhoneAccess(sessionId, !phoneOn) } satisfies MenuEntry,
-      // Fallback when the chat can't share itself (older Claude Code): continue in a terminal with Remote Control on.
-      { kind: 'item', id: 'phone-terminal', label: 'Continue on phone via terminal', icon: Smartphone, disabled: !started || !phoneCap.enabled,
-        description: !phoneCap.enabled ? (phoneCap.note ?? '') : started ? 'Terminal with Remote Control' : 'After the first reply', onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId, { remoteControl: true })) } satisfies MenuEntry,
-    ] : []),
+    // ticket 201: MCP servers are a Claude Code feature; the list needs the chat to be running. Ticket 473: dimmed with the reason on other CLIs.
+    standardEntry(cli, 'mcp', { kind: 'item', id: 'mcp', label: MCP.copy.menuEntry, icon: Plug, disabled: !live, description: live ? 'State, Reconnect, Turn on or off' : MCP.copy.needsRunning, onSelect: () => setMcpOpen(true) }),
+    // ticket 63: phone access is Claude Code Remote Control; ticket 473: dimmed with the reason on other CLIs.
+    standardEntry(cli, 'phone', { kind: 'item', id: 'phone', label: 'Allow phone access', icon: Smartphone, checked: phoneOn, disabled: !started || !phoneCap.enabled,
+        ...(!phoneCap.enabled ? { description: phoneCap.note ?? '' } : started ? {} : { description: 'After the first reply' }), onSelect: () => void actions.setPhoneAccess(sessionId, !phoneOn) }),
+    // Fallback when the chat can't share itself (older Claude Code): continue in a terminal with Remote Control on.
+    standardEntry(cli, 'phoneTerminal', { kind: 'item', id: 'phone-terminal', label: 'Continue on phone via terminal', icon: Smartphone, disabled: !started || !phoneCap.enabled,
+      description: !phoneCap.enabled ? (phoneCap.note ?? '') : started ? 'Terminal with Remote Control' : 'After the first reply', onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId, { remoteControl: true })) }),
     // Claude, Gemini, Grok and Cursor sessions (ticket 468) hand off to their CLI (one writer at a time: confirm first); a resume command is offered when there is one.
     // ticket 115: a Claude chat can start in a terminal before its first reply (`claude --session-id`); Gemini needs one first.
     // ticket 275: an Antigravity chat already IS its terminal (and the app never wraps agy a second time).

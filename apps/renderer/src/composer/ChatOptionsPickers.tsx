@@ -1,4 +1,4 @@
-import { CHAT_OPTIONS, MODELS } from '#config';
+import { CHAT_OPTIONS, CLI_FEATURES, MODELS } from '#config';
 import { Brain, ChevronDown, Palette, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ChatOptions, EffortId, ModelInfo } from '../host/rpc';
@@ -8,6 +8,8 @@ import { useChatSessionId } from '../store/chatScope';
 import { Button, type MenuEntry, DropdownMenu } from '../ui';
 import { useAccountCapabilities } from '../accounts/capabilities';
 import { chipModel, isDefaultModel, useChatAgent, useChatModels } from './models';
+import { DimmedChip } from './DimmedChip';
+import { type ChatCli, chatCli, featureState, standardEntry } from '../chat/cliFeatures';
 
 /*
  * ticket 202: effort, fast mode and output style of a Claude chat. Every control appears only where the CLI said the chat's model
@@ -18,29 +20,49 @@ import { chipModel, isDefaultModel, useChatAgent, useChatModels } from './models
 const NO_OPTIONS: ChatOptions = {};
 
 /** The model the chat is on (an alias like `default` resolves to the CLI's default row), and the chat's current options. */
-export function useChatOptionsState(): { sessionId: string | null; claude: boolean; model: ModelInfo | undefined; options: ChatOptions } {
+export function useChatOptionsState(): { sessionId: string | null; claude: boolean; cli: ChatCli | null; model: ModelInfo | undefined; options: ChatOptions; loaded: boolean } {
   const sessionId = useChatSessionId();
   const { agent } = useChatAgent();
-  const { models } = useChatModels();
+  const { models, status } = useChatModels();
   const current = useIdx((s) => chipModel(s, sessionId));
   const agy = useIdx((s) => isAntigravity(s.profiles.find((p) => p.id === ((sessionId ? s.sessions[sessionId]?.profileId : null) ?? s.draft.profileId))));
   const options = useIdx((s) => (sessionId ? s.sessions[sessionId]?.chatOptions : s.draft.chatOptions) ?? NO_OPTIONS);
   const model = models.find((m) => m.value === current) ?? (current === MODELS.defaultAlias || current === MODELS.autoAlias ? models.find(isDefaultModel) : undefined);
-  return { sessionId, claude: agent === 'claude' && !agy, model, options };
+  return { sessionId, claude: agent === 'claude' && !agy, cli: chatCli(agent, agy), model, options, loaded: status !== 'loading' };
 }
 
 export const effortLabel = (id: EffortId | undefined): string => (id === undefined ? CHAT_OPTIONS.effortDefault : CHAT_OPTIONS.effortLevels.find((l) => l.id === id)?.label ?? id);
 
+/**
+ * The effort control's state for a CLI (ticket 473): a menu where the model has levels, otherwise the same chip dimmed with why.
+ * Grok reports `reasoningEfforts`, but the driver has no way to set one in a running chat yet (docs/adapters/grok.md), so it is dimmed.
+ */
+export function effortControl(cli: ChatCli | null, model: ModelInfo | undefined, loaded: boolean): { kind: 'menu'; levels: typeof CHAT_OPTIONS.effortLevels } | { kind: 'dimmed'; reason: string } | { kind: 'none' } {
+  if (cli === null) return { kind: 'none' };
+  const s = featureState(cli, 'effort');
+  if (!s.supported) return { kind: 'dimmed', reason: s.reason };
+  if (model === undefined) return { kind: 'dimmed', reason: loaded ? CLI_FEATURES.effortNoLevels : CLI_FEATURES.effortLoading };
+  const levels = model.supportsEffort === true ? CHAT_OPTIONS.effortLevels.filter((l) => model.effortLevels === undefined || model.effortLevels.includes(l.id)) : [];
+  return levels.length === 0 ? { kind: 'dimmed', reason: CLI_FEATURES.effortNoLevels } : { kind: 'menu', levels };
+}
+
 export function EffortPicker({ compact = false, className }: { compact?: boolean; className?: string }) {
   const actions = useActions();
-  const { claude, model, options } = useChatOptionsState();
-  if (!claude || model?.supportsEffort !== true) return null;
-  const offered = CHAT_OPTIONS.effortLevels.filter((l) => model.effortLevels === undefined || model.effortLevels.includes(l.id));
-  if (offered.length === 0) return null;
+  const { cli, model, options, loaded } = useChatOptionsState();
+  const control = effortControl(cli, model, loaded);
+  if (control.kind === 'none') return null;
+  if (control.kind === 'dimmed') {
+    // ticket 473 (D2): the chip keeps its place on every CLI.
+    return (
+      <DimmedChip toolbar label={`${CHAT_OPTIONS.effortTitle}: ${CLI_FEATURES.unavailable}`} reason={control.reason} data-picker="effort" className={className}>
+        <Brain />{compact ? null : <span data-picker-label className="truncate">{CLI_FEATURES.effortChip}</span>}
+      </DimmedChip>
+    );
+  }
   const entries: MenuEntry[] = [
     { kind: 'label', id: 'head', label: CHAT_OPTIONS.effortTitle },
     { kind: 'item', id: 'default', label: CHAT_OPTIONS.effortDefault, description: CHAT_OPTIONS.effortDefaultHelp, checked: options.effort === undefined, onSelect: () => void actions.setChatOptions({ effort: null }) },
-    ...offered.map((l): MenuEntry => ({ kind: 'item', id: l.id, label: l.label, description: l.help, checked: options.effort === l.id, onSelect: () => void actions.setChatOptions({ effort: l.id }) })),
+    ...control.levels.map((l): MenuEntry => ({ kind: 'item', id: l.id, label: l.label, description: l.help, checked: options.effort === l.id, onSelect: () => void actions.setChatOptions({ effort: l.id }) })),
   ];
   const name = `${CHAT_OPTIONS.effortTitle}: ${effortLabel(options.effort)}`;
   return (
@@ -71,31 +93,35 @@ export function useChatOptionsInfo(sessionId: string | null, live: boolean): { s
 /** Reasons that do not stop fast mode being turned on (the chat opts in by turning it on, or the check is still running). */
 const NOT_BLOCKING = new Set(['sdk_opt_in_required', 'pending']);
 
-/** Chat-menu entries: Fast mode (a switch) and Output style (a list). Only for a Claude chat whose model/CLI offers them. */
+/**
+ * Chat-menu entries: Fast mode (a switch) and Output style (a list). Ticket 473 (D2): both are always listed; a CLI or model
+ * without them shows the same rows dimmed with the reason, and the rows keep their place on a CLI switch.
+ */
 export function useChatOptionEntries(live: boolean): MenuEntry[] {
   const actions = useActions();
-  const { sessionId, claude, model, options } = useChatOptionsState();
+  const { sessionId, claude, cli, model, options, loaded } = useChatOptionsState();
   const info = useChatOptionsInfo(sessionId, live);
   const accountId = useIdx((s) => (sessionId ? s.sessions[sessionId]?.profileId : undefined));
   // ticket 278: the capability table says whether this kind of account has fast mode at all; a "no" is shown greyed with its reason.
   const fastCell = useAccountCapabilities(accountId).view('fastMode');
-  if (!sessionId || !claude) return [];
+  if (!sessionId || cli === null) return [];
   const out: MenuEntry[] = [];
-  if (model?.supportsFastMode === true || !fastCell.enabled) {
-    const reason = !fastCell.enabled ? fastCell.note : info.fast.reason && !NOT_BLOCKING.has(info.fast.reason) ? CHAT_OPTIONS.fastReasons[info.fast.reason] ?? CHAT_OPTIONS.fastUnavailable : undefined;
-    const on = options.fastMode === true;
-    out.push({
-      kind: 'item', id: 'fast', label: CHAT_OPTIONS.fastTitle, icon: Zap, checked: on, disabled: reason !== undefined && !on,
-      description: reason ?? (info.fast.state === 'cooldown' ? CHAT_OPTIONS.fastCooldown : CHAT_OPTIONS.fastHelp),
-      onSelect: () => void actions.setChatOptions({ fastMode: !on }),
-    });
-  }
-  if (info.styles.length > 1) {
-    const now = options.outputStyle ?? info.style ?? CHAT_OPTIONS.styleDefault;
-    out.push({
-      kind: 'item', id: 'output-style', label: CHAT_OPTIONS.styleTitle, icon: Palette, description: CHAT_OPTIONS.styleLabel(now), onSelect: () => undefined,
-      submenu: info.styles.map((s): MenuEntry => ({ kind: 'item', id: `style:${s}`, label: CHAT_OPTIONS.styleLabel(s), checked: s === now, onSelect: () => void actions.setChatOptions({ outputStyle: s === CHAT_OPTIONS.styleDefault ? null : s }) })),
-    });
-  }
+  const on = options.fastMode === true;
+  const reason = !claude ? undefined
+    : !fastCell.enabled ? fastCell.note
+    : model?.supportsFastMode !== true ? (loaded ? CLI_FEATURES.fastNoModel : CLI_FEATURES.effortLoading)
+    : info.fast.reason && !NOT_BLOCKING.has(info.fast.reason) ? CHAT_OPTIONS.fastReasons[info.fast.reason] ?? CHAT_OPTIONS.fastUnavailable : undefined;
+  out.push(standardEntry(cli, 'fastMode', {
+    kind: 'item', id: 'fast', label: CHAT_OPTIONS.fastTitle, icon: Zap, checked: on, disabled: reason !== undefined && !on,
+    description: reason ?? (info.fast.state === 'cooldown' ? CHAT_OPTIONS.fastCooldown : CHAT_OPTIONS.fastHelp),
+    onSelect: () => void actions.setChatOptions({ fastMode: !on }),
+  }));
+  const now = options.outputStyle ?? info.style ?? CHAT_OPTIONS.styleDefault;
+  const styled = info.styles.length > 1;
+  out.push(standardEntry(cli, 'outputStyle', {
+    kind: 'item', id: 'output-style', label: CHAT_OPTIONS.styleTitle, icon: Palette, disabled: !styled,
+    description: styled ? CHAT_OPTIONS.styleLabel(now) : live ? CLI_FEATURES.styleOneOnly : CLI_FEATURES.needsRunning, onSelect: () => undefined,
+    ...(styled ? { submenu: info.styles.map((s): MenuEntry => ({ kind: 'item', id: `style:${s}`, label: CHAT_OPTIONS.styleLabel(s), checked: s === now, onSelect: () => void actions.setChatOptions({ outputStyle: s === CHAT_OPTIONS.styleDefault ? null : s }) })) } : {}),
+  }));
   return out;
 }
