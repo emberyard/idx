@@ -1665,6 +1665,28 @@ export const TERMINAL = {
   defaultRows: 24,
   defaultShell: '/bin/zsh',
   maxWebglContexts: 8,
+  /**
+   * IDX-462: the screen of a terminal can go stale without any error (scrambled, overstruck glyphs while the data is fine).
+   * xterm's WebGL addon (0.19) has no recovery of its own beyond a context-loss event, and its clearTextureAtlas() returns
+   * without doing anything when atlas page 0 is empty. So recovery is layered: a light repaint (atlas clear + full refresh)
+   * on every moment the surface may have changed, and a heavy one (new WebGL renderer: new context, new atlas) when the
+   * context is lost or suspect.
+   */
+  recovery: {
+    /** A burst of triggers (focus + visibility + resize arrive together) becomes one repaint after this long. */
+    settleMs: 120,
+    /** The wake detector ticks this often; a tick that arrives later than `wakeGapMs` means the Mac slept or the window was frozen. */
+    heartbeatMs: 4_000,
+    wakeGapMs: 12_000,
+    /** Renderer rebuilds after a context loss (not manual ones): more than `maxAutoRebuilds` within `autoRebuildWindowMs` leaves the terminal on the DOM renderer. */
+    maxAutoRebuilds: 2,
+    autoRebuildWindowMs: 60_000,
+    copy: {
+      label: 'Redraw terminal',
+      button: 'Redraw',
+      hint: 'Repaint this terminal if the text looks scrambled or overlapped',
+    },
+  },
   fontsGateTimeoutMs: 2000,
   maxPartialLineChars: 1_000_000,
   /** IDX-115: a paste larger than this goes to the PTY in slices (order kept). */

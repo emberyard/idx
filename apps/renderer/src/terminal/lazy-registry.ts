@@ -15,7 +15,7 @@ export function createLazyRegistry(client: HostClient, opts: DefaultRegistryOpti
     loading ??= import('./default-registry.js').then((m) => (real = m.createDefaultRegistry(client, opts)));
     return loading;
   };
-  const lazy: Pick<TerminalRegistry, 'has' | 'attach' | 'detach' | 'fitAndSync' | 'applyAppearance' | 'dispose' | 'rerun' | 'inspect' | 'redraw' | 'redrawVisible' | 'front' | 'hasSelection' | 'selectAll' | 'readText' | 'mouseCaptured' | 'focus' | 'find' | 'clearFind' | 'onFindResults' | 'onOutput' | 'onViewport' | 'scrollToBottom' | 'clear' | 'paste' | 'restyle'> = {
+  const lazy: Pick<TerminalRegistry, 'has' | 'attach' | 'detach' | 'fitAndSync' | 'applyAppearance' | 'dispose' | 'rerun' | 'inspect' | 'redraw' | 'redrawVisible' | 'recover' | 'recoverVisible' | 'front' | 'hasSelection' | 'selectAll' | 'readText' | 'mouseCaptured' | 'focus' | 'find' | 'clearFind' | 'onFindResults' | 'onOutput' | 'onViewport' | 'scrollToBottom' | 'clear' | 'paste' | 'restyle'> = {
     has: (id) => real?.has(id) ?? false,
     attach: async (container, p) => (await load()).attach(container, p),
     // Before the module loads nothing is mounted, so there is nothing to detach, size or restyle.
@@ -26,6 +26,8 @@ export function createLazyRegistry(client: HostClient, opts: DefaultRegistryOpti
     dispose: (id) => { if (real) real.dispose(id); else void load().then((r) => r.dispose(id)) },
     redraw: (id) => real?.redraw(id) ?? false,
     redrawVisible: () => real?.redrawVisible() ?? 0,
+    recover: (id, reason, rebuild) => real?.recover(id, reason, rebuild) ?? false,
+    recoverVisible: (reason, rebuild) => real?.recoverVisible(reason, rebuild) ?? 0,
     inspect: (id) => real?.inspect(id) ?? null,
     // ticket 304: copy. Nothing is mounted before the module loads, so there is nothing to read.
     front: () => real?.front() ?? null,

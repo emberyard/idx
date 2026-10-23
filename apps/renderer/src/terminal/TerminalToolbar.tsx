@@ -1,6 +1,6 @@
-import { ChevronDown, Copy, Search } from 'lucide-react'
+import { ChevronDown, Copy, RefreshCw, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { keysFor, TERMINAL_COPY, TERMINAL_FIND } from '@idx/protocol/config'
+import { keysFor, TERMINAL, TERMINAL_COPY, TERMINAL_FIND } from '@idx/protocol/config'
 import { Button, DropdownMenu, Tooltip } from '../ui'
 import { openTerminalFind } from './find-event.js'
 import { terminalCopyEntries } from './copy-action.js'
@@ -32,6 +32,11 @@ export function TerminalToolbar({ terminalId, ready }: { terminalId: string; rea
       <Tooltip label={TERMINAL_FIND.copy.buttonHint} keys={keysFor('terminal.find')}>
         <Button size="xs" variant="ghost-muted" disabled={!ready} aria-label={TERMINAL_FIND.copy.label} data-testid="terminal-find-button" onClick={() => openTerminalFind(terminalId)}>
           <Search aria-hidden />{TERMINAL_FIND.copy.button}
+        </Button>
+      </Tooltip>
+      <Tooltip label={TERMINAL.recovery.copy.hint}>
+        <Button size="xs" variant="ghost-muted" disabled={!ready} aria-label={TERMINAL.recovery.copy.label} data-testid="terminal-redraw-button" onClick={() => registry.redraw(terminalId)}>
+          <RefreshCw aria-hidden />{TERMINAL.recovery.copy.button}
         </Button>
       </Tooltip>
       <DropdownMenu label="Copy" align="end" entries={entries} open={open} onOpenChange={setOpen}
