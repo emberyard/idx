@@ -24,6 +24,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.40', date: '2026-10-23',
+    headlines: ['New chat in terminal (⌥⌘T) now works for Grok and Cursor too.', 'A control your CLI cannot offer stays where it is, dimmed, and tells you why when you hover it.'],
+    new: [
+      'New chat in terminal (⌥⌘T) starts Grok and Cursor chats in their own terminal. Both ask you to trust the folder the first time, and IDX never answers for you.',
+      'A trust or approval screen in the terminal shows the chat as "Needs you". Gemini stays chat view only, and the card says so in one line.',
+    ],
+    improved: [
+      'Controls a CLI cannot offer (effort, context meter, Fork, Fast mode, Output style, MCP servers, phone entries) stay in place, dimmed, with the reason on hover. They no longer disappear when you switch CLI.',
+      'The context meter says "Not reported by Cursor" (or Gemini, Antigravity) instead of showing nothing.',
+    ],
+  },
+  {
     version: '0.1.39', date: '2026-10-23',
     headlines: ['The message box now starts with the CLI you want (Claude, Gemini, Antigravity, Grok or Cursor), and switching keeps what it can and tells you what it changed.', 'One "Auto" everywhere, one wording per action, and Archive and Projects fit narrow windows.'],
     new: [

@@ -6,7 +6,7 @@
 One window per project, chat and terminal side by side, every sub-agent one click from full size, and you always choose the account.
 
 [![CI](https://github.com/emberyard/idx/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emberyard/idx/actions/workflows/ci.yml)
-&nbsp;macOS, Apple Silicon&nbsp;·&nbsp;v0.1.39&nbsp;·&nbsp;private beta, working name
+&nbsp;macOS, Apple Silicon&nbsp;·&nbsp;v0.1.40&nbsp;·&nbsp;private beta, working name
 
 [Landing page](https://emberyard.github.io/idx-site/) · [Download](https://github.com/emberyard/idx-releases/releases/latest) · [What's new](https://github.com/emberyard/idx-releases/releases) · [Developing](docs/DEVELOPING.md)
 
