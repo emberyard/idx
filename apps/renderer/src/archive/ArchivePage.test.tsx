@@ -92,7 +92,7 @@ describe('ticket 174 Archive page', () => {
 
   it('the sidebar always shows Archived (N) and opens the page', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { client: host() });
-    const entry = await screen.findByRole('button', { name: 'Archived (3)' });
+    const entry = await screen.findByRole('button', { name: 'Archive (3)' });
     await user.click(entry);
     expect(store.getState().view).toBe('archive');
   });

@@ -111,7 +111,7 @@ describe('ticket 76 project browser (500 projects)', () => {
     renderWithIdx(<ProjectBrowserList />, { state: { ...ready, ...s, windowId: 'w1', openByWindow: { w1: [], w2: ['p1'] } } });
     const row = screen.getAllByRole('option').find((o) => o.getAttribute('data-browser-project') === 'p1')!;
     expect(within(row).getByRole('button', { name: 'Focus' })).toBeInTheDocument();
-    expect(row).toHaveTextContent('Open in another window');
+    expect(row).toHaveTextContent('Another window');
   });
 });
 
@@ -136,7 +136,7 @@ describe('ticket 76 sidebar windows', () => {
     expect(screen.queryByRole('list', { name: 'Open projects' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Projects/ })).toBeNull();
     expect(screen.queryByText('project-001')).toBeNull(); // other projects are not listed
-    expect(screen.getByRole('button', { name: /Quick chats/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: /^Chats/ })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('button', { name: /New chat in this project/ })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /All 31 chats/ }));
     expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: 'p2' });
@@ -189,8 +189,8 @@ describe('ticket 112 All chats page (in the window, never a modal)', () => {
     s.projects.q1 = makeProject({ id: 'q1', name: 'hi', kind: 'sandbox' });
     s.sessions.qs = makeSession({ id: 'qs', projectId: 'q1', title: 'hi' });
     renderWithIdx(<ChatsPage />, { state: { ...ready, ...s, view: 'chats', chatsFor: null } });
-    expect(screen.getByRole('region', { name: 'All chats: Quick chats' })).toBeInTheDocument();
-    expect(screen.getByRole('listbox', { name: 'Quick chats' }).getAttribute('data-total')).toBe('1');
+    expect(screen.getByRole('region', { name: 'All chats: Chats' })).toBeInTheDocument();
+    expect(screen.getByRole('listbox', { name: 'Chats' }).getAttribute('data-total')).toBe('1');
   });
 });
 

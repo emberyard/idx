@@ -343,6 +343,23 @@ try {
   check('5 Open project (⌘P) opens the palette on projects (recent first, no commands)', await until('palette', () => C.eval(`(() => { const i = document.querySelector('input[aria-label="Open a project (recent first)"]'); const o = [...document.querySelectorAll('[role=option]')].map((e) => e.innerText); return i && o.length >= 3 && !o.some((t) => /New chat|Toggle/.test(t)) ? o : null; })()`), 6000).catch(() => false));
   await C.eval(`[...document.querySelectorAll('[role=option]')].find((e) => /^docs/.test(e.innerText))?.click()`);
   check('5 choosing docs (never opened) adds it as a tab and a sidebar entry at the end and brings it to the front', await until('opened', async () => (await stripIds(C)).length === 2 && (await frontId(C)) === ids.docs, 8000).catch(() => false), await stripIds(C));
+  // 6. IDX-457: the Projects table is keyboard-driven again: Up / Down move the highlighted row, Enter opens it
+  const press = async (key, vk) => { await C.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code: key, windowsVirtualKeyCode: vk }); await C.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: vk }); await sleep(150); };
+  const activeRow = () => C.eval(`document.querySelector('[data-projects-row][data-active]')?.getAttribute('data-projects-row') ?? null`);
+  const rowOrder = () => C.eval(`[...document.querySelectorAll('[data-projects-row]')].map((r) => r.getAttribute('data-projects-row'))`);
+  await T(C, `return s.actions.openProjects()`);
+  check('6 the Projects page lists the projects and the first row is highlighted', await until('projects page', async () => (await rowOrder()).length >= 2 && (await activeRow()) !== null, 8000).catch(() => false), await rowOrder());
+  await C.eval(`document.querySelector('[data-projects-page] input[type=search]')?.focus()`);
+  const order = await rowOrder();
+  const row0 = await activeRow();
+  await press('ArrowDown', 40);
+  const row1 = await activeRow();
+  check('6 Down moves the highlight to the next row', row0 === order[0] && row1 === order[1], { row0, row1, order });
+  await press('ArrowUp', 38);
+  check('6 Up moves it back', (await activeRow()) === order[0], await activeRow());
+  await press('ArrowDown', 40);
+  await press('Enter', 13);
+  check('6 Enter opens the highlighted project', await until('opened', async () => (await frontId(C)) === order[1], 8000).catch(() => false), { want: order[1], got: await frontId(C) });
   if (SHOTS) log(`pictures in ${OUT}`);
 } catch (err) {
   check('script ran to the end', false, String(err.stack ?? err).slice(0, 700));

@@ -1,7 +1,7 @@
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { hintShortcut } from '../keys/hints';
-import { keysFor, SHORTCUT_LEARNING } from '#config';
+import { GLOSSARY, keysFor, SHORTCUT_LEARNING } from '#config';
 import { Archive, ChevronDown, Keyboard, LayoutList, Settings, SquarePen } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -118,7 +118,7 @@ function ArchivedEntry() {
         className={cn('flex h-control-sm w-full items-center gap-2 rounded-md px-2.5 text-left text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground',
           current && 'bg-sidebar-row-active text-sidebar-foreground')}>
         <Archive aria-hidden className="size-icon-sm shrink-0" />
-        <span className="flex-1">Archived <span className="tabular-nums text-sidebar-subtle-foreground">({count})</span></span>
+        <span className="flex-1">{GLOSSARY.archive} <span className="tabular-nums text-sidebar-subtle-foreground">({count})</span></span>
       </button>
     </div>
   );

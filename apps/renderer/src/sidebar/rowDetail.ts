@@ -1,4 +1,4 @@
-import { MODELS, type PermissionModeId, permissionModeInfo } from '#config';
+import { GLOSSARY, MODELS, type PermissionModeId, permissionModeInfo } from '#config';
 import type { Message, ModelInfo, Permission, Session } from '../host/rpc';
 import { modelLabel } from '../composer/models';
 
@@ -51,7 +51,7 @@ export interface ModeBadgeInfo { label: string; danger: boolean; hint: string }
 export function modeBadge(mode: PermissionModeId | null | undefined, inherited: PermissionModeId): ModeBadgeInfo | null {
   if (!mode || mode === inherited) return null;
   const info = permissionModeInfo(mode);
-  return { label: info.label, danger: info.dangerous, hint: `Permission mode: ${info.label}. ${info.description}` };
+  return { label: GLOSSARY.chip.mode(info.label, mode), danger: info.dangerous, hint: `Permission mode: ${info.label}. ${info.description}` };
 }
 
 /** Lower-case words without punctuation: "What we have..???" and "what we have" are the same words. */

@@ -2,7 +2,7 @@ import { Archive as ArchiveIcon } from 'lucide-react';
 import { useActions } from '../store/context';
 import { Button } from '../ui';
 
-/** ticket 174: Settings ▸ Archive is only a way in; the Archive is one page (sidebar ▸ Archived, ⌘K ▸ Show archived). */
+/** ticket 174: Settings ▸ Archive is only a way in; the Archive is one page (sidebar ▸ Archive, ⌘K ▸ Archive). */
 export function ArchiveSettings() {
   const actions = useActions();
   return (

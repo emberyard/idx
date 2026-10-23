@@ -1,7 +1,8 @@
 import { keysFor, PRODUCT_NAME, PROJECTS_PAGE, RENDERER } from '#config';
 import { ExternalLink, FlaskConical, FolderPlus, Pin, PinOff } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef } from 'react';
-import { ChatBrowserList, ListHeader, OPEN_NEW_WINDOW, shortPath, statusText } from '../browse/Browser';
+import { ChatBrowserList, ListHeader, OPEN_NEW_WINDOW, shortPath, statusText, useListKeys } from '../browse/Browser';
+import type { OpenMode } from '../store/actions';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { useElementWidth } from '../lib/useElementWidth';
@@ -12,7 +13,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { browseProjects, type BrowserSort, homeRecents, isListedProject, isQuickChat, projectInfos, type ProjectInfo, projectLabel, sessionLabel, sidebarChats } from '../store/selectors';
 import type { ProjectsTab } from '../store/store';
-import { Button, IconButton, SkeletonList, StatusGlyph, Tooltip, Truncate, VirtualList } from '../ui';
+import { Button, IconButton, SkeletonList, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle } from '../ui';
 import { YantraHomeButton } from '../yantra-import/YantraPicker';
 
 /** One set of column classes shared by the header and every row, so they line up. */
@@ -30,12 +31,12 @@ function WindowCell({ where }: { where: 'here' | 'elsewhere' | null }) {
   return <span className="text-xs text-muted-foreground">{where === 'elsewhere' ? PROJECTS_PAGE.window.elsewhere : where === 'here' ? PROJECTS_PAGE.window.here : PROJECTS_PAGE.window.closed}</span>;
 }
 
-function Row({ i, now, where }: { i: ProjectInfo; now: number; where: 'here' | 'elsewhere' | null }) {
+function Row({ i, now, where, active, onHover }: { i: ProjectInfo; now: number; where: 'here' | 'elsewhere' | null; active: boolean; onHover(): void }) {
   const actions = useActions();
   const name = projectLabel(i.project);
   const glyph = i.status === 'waiting' ? { kind: 'approval' as const, label: statusText(i) } : i.status === 'working' ? glyphFor('working') : null;
   return (
-    <div role="row" data-projects-row={i.project.id} className="group flex h-full items-center gap-3 rounded-md px-3 text-sm transition-quick hover:bg-hover">
+    <div role="row" data-projects-row={i.project.id} data-active={active || undefined} aria-selected={active} onMouseEnter={onHover} className="group flex h-full items-center gap-3 rounded-md px-3 text-sm transition-quick hover:bg-hover data-[active]:bg-hover">
       <span className={COL.status}>
         {glyph ? <StatusGlyph kind={glyph.kind} label={glyph.label} /> : <PlaceIcon project={i.project} className="size-icon text-muted-foreground" />}
       </span>
@@ -94,18 +95,26 @@ function ProjectsTable() {
   const infos = useMemo(() => projectInfos({ projects, sessions, pendingArchive, attention }), [projects, sessions, pendingArchive, attention]);
   const list = useMemo(() => browseProjects(infos, query, sort), [infos, query, sort]);
   const elsewhere = useMemo(() => new Set(Object.entries(openByWindow).filter(([w]) => w !== myId).flatMap(([, ids]) => ids)), [openByWindow, myId]);
+  const handle = useRef<VirtualListHandle>(null);
+  // Up / Down move the highlighted row (from the search box, where focus starts), Enter opens it, the new-window key opens it in a new window.
+  const open = (idx: number, mode: OpenMode) => {
+    const p = list[idx]?.project;
+    if (!p) return;
+    void (mode === 'newWindow' ? actions.openProjectWindow(p.id) : mode === 'bringHere' ? actions.bringProjectHere(p.id) : actions.openChat(p.id));
+  };
+  const keys = useListKeys(list.length, handle, open);
   const firstLoad = load.status !== 'ready' && load.status !== 'error' && Object.keys(sessions).length === 0;
   return (
     <div className="@container flex min-h-0 flex-1 flex-col" data-project-browser data-projects-table>
       <ListHeader label={PROJECTS_PAGE.searchLabel} query={query} setQuery={(q) => actions.setNav({ homeFilter: q })} sort={sort} setSort={(v) => actions.setNav({ homeSort: v })}
-        onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); actions.setNav({ homeFilter: '' }); } }} count={list.length} />
+        onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); actions.setNav({ homeFilter: '' }); return; } keys.onKeyDown(e); }} count={list.length} autoFocus />
       {firstLoad ? <SkeletonList rows={3} rowClassName="h-session-card" label="Loading projects" /> : list.length === 0 ? (
         <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{infos.length === 0 ? PROJECTS_PAGE.empty : `No project matches “${query.trim()}”.`}</p>
       ) : (
         <div role="table" aria-label="Projects" className="flex min-h-0 flex-1 flex-col">
           <TableHeader />
-          <VirtualList items={list} rowPx={RENDERER.projects.tableRowPx} role="list" label="Projects" className="min-h-0 flex-1 px-1 pb-1" getKey={(i) => i.project.id}
-            renderRow={(i) => <Row i={i} now={now} where={here.includes(i.project.id) ? 'here' : elsewhere.has(i.project.id) ? 'elsewhere' : null} />} />
+          <VirtualList handle={handle} items={list} rowPx={RENDERER.projects.tableRowPx} role="list" label="Projects" className="min-h-0 flex-1 px-1 pb-1" getKey={(i) => i.project.id}
+            renderRow={(i, idx) => <Row i={i} now={now} active={idx === keys.active} onHover={() => keys.setActive(idx)} where={here.includes(i.project.id) ? 'here' : elsewhere.has(i.project.id) ? 'elsewhere' : null} />} />
         </div>
       )}
     </div>

@@ -216,7 +216,7 @@ export const STATE = `(() => ({
   viewKind: document.querySelector('[data-testid=view-window]')?.getAttribute('data-view-kind') ?? null,
   home: !!document.querySelector('[data-new-chat-page], [data-projects-page]'), // ticket 456: no Home any more; true on the New chat page or the Projects page
   stub: /open in its own window/i.test(document.body.innerText),
-  quickHome: /Ask something quick/i.test(document.body.innerText) || !!document.querySelector('[data-projects-page]'),
+  quickHome: !!document.querySelector('[data-new-chat-page]') || !!document.querySelector('[data-projects-page]'),
   composer: !!document.querySelector('[data-testid=composer-slot] textarea, [data-testid=composer-slot] [contenteditable]'),
   starting: !!document.querySelector('[aria-label^="Starting"]'),
   text: document.body.innerText.slice(0, 200).replace(/\\s+/g, ' '),

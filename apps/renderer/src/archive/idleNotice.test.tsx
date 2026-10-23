@@ -30,12 +30,12 @@ describe('ticket 174: nothing disappears silently', () => {
     await waitFor(() => expect(client.calls.some((c) => c.method === 'archive.takeNotice')).toBe(true));
     expect(useToasts.getState().items).toEqual([]);
   });
-  it("the project's own menu has Archived chats in this project (N)", () => {
+  it("the project's own menu has Archive of this project (N)", () => {
     const calls: unknown[] = [];
     const actions = { archivedCount: () => 4, openArchive: (o: unknown) => calls.push(o) } as never;
     const p = makeProject({ id: 'p1', name: 'site', kind: 'repo' });
     const entry = placeMenu(p, actions, { rename: () => undefined, openIn: () => [] }).find((e) => e.kind === 'item' && e.id === 'archived-chats');
-    expect(entry).toMatchObject({ label: 'Archived chats in this project (4)' });
+    expect(entry).toMatchObject({ label: 'Archive of this project (4)' });
     (entry as { onSelect(): void }).onSelect();
     expect(calls).toEqual([{ query: 'site' }]);
   });

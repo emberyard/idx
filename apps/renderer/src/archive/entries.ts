@@ -1,3 +1,4 @@
+import { GLOSSARY } from '#config';
 import type { Project, Session } from '../host/rpc';
 import { isQuickChat, isSandbox, projectLabel, sessionLabel } from '../store/selectors';
 
@@ -13,7 +14,7 @@ export interface ArchiveEntry {
   id: string;
   projectId: string;
   title: string;
-  /** Where it lives: a folder path, "Sandbox", "Quick chat", or the project a chat belongs to. */
+  /** Where it lives: a folder path, "Sandbox", "Chat", or the project a chat belongs to. */
   where: string;
   /** When it was archived; null for items archived before the host recorded it (then `lastAt` stands in). */
   archivedAt: number | null;
@@ -26,7 +27,7 @@ export interface ArchiveEntry {
 export const projectEntry = (p: Project): ArchiveEntry => ({
   key: `project:${p.id}`, kind: 'project', id: p.id, projectId: p.id, project: p,
   group: isQuickChat(p) ? 'Chats' : isSandbox(p) ? 'Sandboxes' : 'Projects',
-  title: projectLabel(p), where: isQuickChat(p) ? 'Quick chat' : isSandbox(p) ? 'Sandbox' : p.path,
+  title: projectLabel(p), where: isQuickChat(p) ? GLOSSARY.chat : isSandbox(p) ? 'Sandbox' : p.path,
   archivedAt: p.archivedAt ?? null, reason: p.archivedReason ?? null, lastAt: p.lastOpenedAt,
 });
 

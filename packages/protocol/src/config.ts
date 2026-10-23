@@ -779,6 +779,42 @@ export const STOPPED_ASK = {
   },
 } as const;
 
+// ---- Glossary (IDX-457) ----
+
+/**
+ * IDX-457 (IDX-454 Lane C): ONE name per idea. Every user-visible word for these ideas comes from here; internal identifiers
+ * (isQuickChat, 'quick', project.kind 'sandbox', the `archived` flag) keep their names. `banned` is what the glossary test
+ * (apps/renderer/src/glossary.test.ts) searches renderer and desktop copy for: an old term reappearing fails the build.
+ */
+export const GLOSSARY = {
+  chat: 'Chat',
+  chats: 'Chats',
+  newChat: 'New chat',
+  /** The New chat page's title (it has one job: write the first message). */
+  newChatTitle: 'New chat',
+  newChatHint: 'No project needed. Move it to a project any time.',
+  /** The tag on a chat that lives in no project. */
+  noProject: 'No project',
+  moveToProject: 'Move to a project\u2026',
+  projects: 'Projects',
+  archive: 'Archive',
+  /** The sidebar row, palette command and toast link: one name, the count is a badge. */
+  archiveCount: (n: number): string => `${GLOSSARY.archive} (${n})`,
+  bypass: 'Bypass',
+  /** Window column of the Projects table; the status of a project is a shape, words only for assistive tech and tooltips. */
+  window: { here: 'This window', elsewhere: 'Another window' },
+  status: { idle: 'Nothing running' },
+  /** Chips whose bare value is ambiguous get their name in front: "Mode: Auto", "Effort: Default". */
+  chip: {
+    mode: (label: string, id: string): string => (id === 'auto' ? `Mode: ${label}` : label),
+  },
+  /** Old user-visible terms (regexes). The glossary test fails when one appears in renderer / desktop / protocol copy. */
+  banned: [
+    /quick chat/i, /All projects/, /projects home/i, /show archived/i, /view archived/i, /\bArchived \(/, /archived chats in this/i,
+    /(?:from|under|in) Archived\b/, /full access/i, /open here/i, /ask something quick/i, /keep (?:it )?as (?:a )?project/i, /['"`]Idle['"`]/, /\bIdle: ready/,
+  ] as readonly RegExp[],
+} as const;
+
 // ---- Status dots (IDX-230) ----
 
 /** What each dot colour in the sidebar, tabs and lists means: the dot's tooltip and accessible name ("Working: ..."). */
@@ -789,7 +825,7 @@ export const STATUS_HINTS = {
   plan: 'Plan ready: waiting for you to approve it',
   done: 'Finished: the last turn is done',
   error: 'Stopped with an error: open the chat to see why',
-  idle: 'Idle: ready for your next message',
+  idle: `${GLOSSARY.status.idle}: ready for your next message`,
 } as const;
 
 // ---- Permission modes (IDX-12) ----
@@ -1237,7 +1273,7 @@ export const PROJECT_CLOSE = {
   migratedToastMs: 12000,
   copy: {
     toast: (name: string) => `Closed \u201c${name}\u201d`,
-    toastDetail: 'Its chats keep running. Reopen from All projects.',
+    toastDetail: 'Its chats keep running. Reopen from Projects.',
     confirmTitle: (name: string) => `Close \u201c${name}\u201d?`,
     confirmBody: (n: number) => (n === 1 ? '1 chat here is working or waiting for you. It keeps running after you close the project.' : `${n} chats here are working or waiting for you. They keep running after you close the project.`),
     confirmKeep: 'Keep open',
@@ -1348,17 +1384,17 @@ export const RENDERER = {
 /** IDX-456: the Projects page and the New chat page. The page is "Projects"; "Home" no longer exists. */
 export const PROJECTS_PAGE = {
   title: 'Projects',
-  tabs: { projects: 'Projects', noProject: 'Chats with no project' },
+  tabs: { projects: GLOSSARY.projects, noProject: 'Chats with no project' },
   searchLabel: 'projects',
   columns: { name: 'Name', path: 'Path', chats: 'Chats', activity: 'Last activity', window: 'Window', actions: 'Actions' },
-  window: { here: 'This window', elsewhere: 'Another window', closed: '' },
+  window: { here: GLOSSARY.window.here, elsewhere: GLOSSARY.window.elsewhere, closed: '' },
   recentTitle: 'Recent chats',
   recentEmpty: 'No chats yet.',
   empty: 'No projects yet. Add a folder (or drop one here), or start a sandbox.',
   noChatsEmpty: 'No chats without a project yet. Use New chat and leave it on No project.',
   /** The New chat page: where the chat goes. */
   inLabel: 'In:',
-  noProject: 'No project',
+  noProject: GLOSSARY.noProject,
   inAria: 'Where the chat goes',
 } as const;
 
@@ -1412,14 +1448,14 @@ export const SIDEBAR_NAV = {
     otherProjects: 'Open projects',
     /** The same list when no project is in front (Home): there is no "other". */
     projects: 'Open projects',
-    quickChats: 'Quick chats',
-    archived: 'Archived',
+    quickChats: GLOSSARY.chats,
+    archived: GLOSSARY.archive,
     collapseAll: 'Collapse all',
     expandAll: 'Expand all',
     listOptions: 'Project list options',
     needsYouRow: (n: number) => NEEDS_YOU.count(n),
     /** IDX-383: what each place is for (tooltips and empty states say it the same way). */
-    otherProjectsHint: 'The projects you have open, in the same order as the project tabs. Drag a project, or use its menu, to change the order. Closing one removes it here (its chats keep running); open others from All projects, \u2318K or Open project\u2026.',
+    otherProjectsHint: 'The projects you have open, in the same order as the project tabs. Drag a project, or use its menu, to change the order. Closing one removes it here (its chats keep running); open others from Projects, \u2318K or Open project\u2026.',
     tabsHint: 'Project tabs: the projects you have open in this window. Drag to reorder (the sidebar follows); × closes the tab and its chats keep running.',
     sortRecent: 'Sort: Opening order',
     sortManual: 'Sort: Manual (your order)',
@@ -1455,13 +1491,13 @@ export const ARCHIVE_PAGE = {
   delete: 'Delete…',
   deleteBlocked: {
     chat: 'A chat is never deleted. It stays here, hidden, until you restore it.',
-    quickChat: 'A quick chat is never deleted. It stays here, hidden, until you restore it.',
+    quickChat: 'A chat with no project is never deleted. It stays here, hidden, until you restore it.',
   },
 } as const;
 
 export const LIST_CAPS = {
   /** ⌘K with an empty query: rows per group (a typed query ranks everything, up to RENDERER.paletteLimit). */
-  palette: { Projects: 8, Chats: 12, 'From terminal': 8, Commands: 60, Messages: 20, Archived: 8 },
+  palette: { Projects: 8, Chats: 12, 'From terminal': 8, Commands: 60, Messages: 20, Archive: 8 },
   /** "Waiting on you" rows before "Show all N"; expanded, the rail scrolls inside this many rows. */
   railRows: 5,
   railExpandedRows: 12,
@@ -3051,6 +3087,8 @@ export const CHAT_OPTIONS = {
   /** localStorage: the effort / fast mode / output style last chosen per project (a per-viewer convenience). */
   prefsStorageKey: 'idx.chatOptionsByProject',
   effortDefault: 'Default',
+  /** The effort chip names its setting when the value alone ("Default") is ambiguous. */
+  effortChipDefault: 'Effort: Default',
   effortDefaultHelp: "The model's own default for this account.",
   effortTitle: 'Thinking effort',
   fastTitle: 'Fast mode',
@@ -4510,7 +4548,7 @@ export const TRUST_LEVELS: Readonly<Record<TrustLevelId, {
 }>> = {
   careful: { label: 'Careful', summary: 'Asks before every risky step.', mode: 'ask', claude: 'default', gemini: 'default' },
   balanced: { label: 'Balanced', summary: 'Accepts file edits inside the project; asks for commands and anything outside it.', mode: 'accept-edits', claude: 'acceptEdits', gemini: 'auto_edit' },
-  full: { label: 'Full access', summary: 'Never asks in your projects.', mode: 'bypass', claude: 'bypassPermissions', gemini: 'yolo (Gemini only allows it in a trusted folder; IDX trusts the folder)' },
+  full: { label: GLOSSARY.bypass, summary: 'Never asks in your projects.', mode: 'bypass', claude: 'bypassPermissions', gemini: 'yolo (Gemini only allows it in a trusted folder; IDX trusts the folder)' },
 };
 
 /**
@@ -4530,8 +4568,8 @@ export function trustLevelOfMode(mode: PermissionModeId): TrustLevelId | null {
 
 export const TRUST = {
   section: 'Trust & permissions',
-  fullRisk: 'Full access runs every command and edits any file without asking. Use it only in folders you trust.',
-  fullConfirmTitle: 'Turn on Full access?',
+  fullRisk: 'Bypass runs every command and edits any file without asking. Use it only in folders you trust.',
+  fullConfirmTitle: 'Turn on Bypass?',
   rememberChoice: 'Remember for this project',
   projectMenuLabel: 'Trust',
   /** The Claude config file with `projects[<folder>].hasTrustDialogAccepted` (under CLAUDE_CONFIG_DIR when set, else home). */
@@ -5123,7 +5161,7 @@ export const MODE_MEMORY = {
     last: 'Remembered from your last chat',
     'claude-settings': 'From Claude Code settings',
     trust: 'This project\'s Trust level',
-    'always-bypass': 'Full access is on in Settings',
+    'always-bypass': 'Bypass is on in Settings',
     default: 'Settings default',
   } as Readonly<Record<'project' | 'last' | 'claude-settings' | 'trust' | 'always-bypass' | 'default', string>>,
   /** Said next to a Bypass that a new chat inherited rather than the person picking it now. */

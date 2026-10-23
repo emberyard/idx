@@ -1,4 +1,4 @@
-import { DAY_MS, keysFor, LISTS, NEEDS_YOU, RENDERER } from '#config';
+import { DAY_MS, GLOSSARY, keysFor, LISTS, NEEDS_YOU, RENDERER } from '#config';
 import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, Pencil, Pin, PinOff, Search } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { Project, Session } from '../host/rpc';
@@ -33,7 +33,7 @@ export function shortPath(path: string): string {
 
 export function statusText(i: Pick<ProjectInfo, 'status' | 'waiting'>): string {
   if (i.status === 'waiting') return i.waiting === 1 ? NEEDS_YOU.label : NEEDS_YOU.count(i.waiting);
-  return i.status === 'working' ? 'Working' : 'Idle';
+  return i.status === 'working' ? 'Working' : GLOSSARY.status.idle;
 }
 
 /** Search box + sort radios shared by both browsers. ↑/↓/↵/⌘↵ are handled by the caller's onKeyDown. */
@@ -57,7 +57,7 @@ export function ListHeader({ label, query, setQuery, sort, setSort, onKeyDown, e
 }
 
 /** Arrow keys move the highlighted row (wrapping), ↵ opens it, ⌘↵ opens it in a new window. */
-function useListKeys(count: number, list: React.RefObject<VirtualListHandle | null>, open: (i: number, mode: OpenMode) => void) {
+export function useListKeys(count: number, list: React.RefObject<VirtualListHandle | null>, open: (i: number, mode: OpenMode) => void) {
   const [active, setActive] = useState(0);
   useEffect(() => { if (active >= count) setActive(Math.max(0, count - 1)); }, [count, active]);
   const move = (i: number) => { setActive(i); list.current?.scrollToIndex(i); };
@@ -96,7 +96,7 @@ function ProjectBrowserRow({ i, now, active, where, onOpen, onHover }: {
       </button>
       <span className="hidden shrink-0 flex-col items-end gap-0.5 text-xs tabular-nums @md:flex">
         <span className={cn(i.status === 'waiting' ? 'text-warning-foreground' : 'text-subtle-foreground')}>
-          {where === 'elsewhere' ? 'Open in another window' : current ? 'Current project' : where === 'here' ? 'Open here' : statusText(i)}
+          {where === 'elsewhere' ? GLOSSARY.window.elsewhere : current || where === 'here' ? GLOSSARY.window.here : i.status === 'idle' ? '' : statusText(i)}
         </span>
         <span className="text-subtle-foreground">{i.chats === 1 ? '1 chat' : `${i.chats} chats`} · {formatAge(now - i.lastAt)}</span>
       </span>
@@ -316,7 +316,7 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
     else void actions.openChat(c.projectId, quick ? undefined : c.session?.id);
   };
   const keys = useListKeys(list.length, handle, open);
-  const label = quick ? 'quick chats' : 'chats';
+  const label = 'chats';
   return (
     <div className="@container flex min-h-0 flex-1 flex-col" data-chat-browser={projectId ?? 'quick'}>
       <ListHeader label={label} query={query} setQuery={setQuery} sort={sort} setSort={setSort}
@@ -325,7 +325,7 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
           <Segmented label="Show" value={status} onValueChange={setStatus} options={STATUS_FILTERS.map((o) => ({ value: o.id, label: o.label }))} />
           <button type="button" aria-pressed={archived} onClick={() => setArchived(!archived)}
             className={cn('flex h-control-xs items-center gap-1 rounded-md px-2 text-xs transition-quick', archived ? 'bg-hover text-foreground' : 'text-muted-foreground hover:text-foreground')}>
-            <Archive aria-hidden className="size-icon-sm" />Archived
+            <Archive aria-hidden className="size-icon-sm" />{GLOSSARY.archive}
           </button>
           {archived ? (
             <button type="button" onClick={() => actions.openArchive()} className="flex h-control-xs items-center rounded-md px-2 text-xs text-muted-foreground transition-quick hover:text-foreground">
@@ -338,7 +338,7 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
           {archived && archivedRows === null ? 'Loading…' : query.trim() ? `No ${label.replace(/s$/, '')} matches “${query.trim()}”.` : archived ? `No archived ${label}.` : `No ${label} yet.`}
         </p>
       ) : (
-        <VirtualList handle={handle} items={list} rowPx={LISTS.rowPx.chat} role="listbox" label={quick ? 'Quick chats' : 'Chats'} className="min-h-0 flex-1 px-1 pb-1"
+        <VirtualList handle={handle} items={list} rowPx={LISTS.rowPx.chat} role="listbox" label={GLOSSARY.chats} className="min-h-0 flex-1 px-1 pb-1"
           getKey={(c) => c.id}
           renderRow={(c, idx) => (
             <ChatBrowserRow c={c} now={now} quick={quick} siblings={siblings} active={idx === keys.active} onHover={() => keys.setActive(idx)} onOpen={(nw) => open(idx, nw)} />
@@ -362,7 +362,7 @@ export function ChatsPage() {
   // Chats of projects not open in this window are not in the store yet: one cross-project list (shared with Home).
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
   const back = () => actions.openBrowser(null);
-  const title = projectId === null ? 'Quick chats' : projectLabel(project);
+  const title = projectId === null ? GLOSSARY.chats : projectLabel(project);
   return (
     <section aria-label={`All chats: ${title}`} data-chats-page={projectId ?? 'quick'}
       onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); back(); } }}

@@ -1,3 +1,4 @@
+import { GLOSSARY } from '#config';
 import { useCallback, useMemo } from 'react';
 import type { Project } from '../host/rpc';
 import { errorMessage, useAsync } from '../lib/useAsync';
@@ -65,7 +66,7 @@ export function useArchiveOps() {
       else {
         toast({
           title: done.length === 1 ? `Restored “${first.title}”` : `Restored ${done.length} items`,
-          description: done.length === 1 ? `Back in ${first.kind === 'session' ? first.where : first.group === 'Chats' ? 'Quick chats' : first.group}, where it was.` : 'Back where they were.',
+          description: done.length === 1 ? `Back in ${first.kind === 'session' ? first.where : first.group === 'Chats' ? GLOSSARY.chats : first.group}, where it was.` : 'Back where they were.',
           tone: 'success', action: { label: 'Open', onClick: open },
         });
       }
