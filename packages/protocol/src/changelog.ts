@@ -24,6 +24,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.37', date: '2026-10-23',
+    headlines: ['A new Projects page lists all your projects in one place, and New chat is now just the message box with an "In:" choice.', 'The same words everywhere (Chat, Projects, Archive, Bypass), ⌘T opens the kind of tab you are in, and a garbled terminal now repairs itself.'],
+    new: [
+      'Projects page (⌘0 or ⌘⇧H): every project in one table with its state, path, chats, last activity and window, plus search, sorting, a "Chats with no project" tab, and Open / open in window / pin on each row. Up, Down and Enter move through it.',
+      'Redraw terminal button in the terminal toolbar and the command palette, for the rare time the text looks scrambled.',
+    ],
+    improved: [
+      'New chat (⌘N) is the message box with an "In:" row where you pick No project or an open project. Nothing is created until you send the first message. Inside a project window it stays that project\'s blank chat.',
+      'The old Home page is gone: the Projects page takes its place, and the extra project rows in the sidebar are removed.',
+      'One name per idea across the app: Chat, Projects, Archive and Bypass are used everywhere, so the same thing never has two names.',
+      'Archive is a clean one-line table (Name, Kind, Project, Archived, by) with Restore and a ⋯ menu on every row; Delete explains why when it is blocked. Pages use the full width on big displays.',
+      '⌘T makes a new item of the kind you are in: a terminal tab from a terminal, a Browser tab from the browser, otherwise a new chat.',
+      'A terminal whose text turns scrambled or overstruck repairs itself when you come back to the window, wake the Mac or move to another display.',
+    ],
+  },
+  {
     version: '0.1.36', date: '2026-10-22',
     headlines: ['Dragging is calm: sidebar rows stay put while a thin line shows where the one you hold will land, and project tabs glide aside smoothly.', 'Calmer sidebar and tabs: every project folder is one quiet colour again, and sections, projects and chats are easier to tell apart.'],
     new: [
