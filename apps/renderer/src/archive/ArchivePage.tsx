@@ -1,6 +1,6 @@
-import { ARCHIVE_PAGE, keysFor, LIST_CAPS, PRODUCT_NAME, RENDERER } from '#config';
+import { ACTION_COPY, ARCHIVE_PAGE, keysFor, LIST_CAPS, PRODUCT_NAME, RENDERER } from '#config';
 import { Archive as ArchiveIcon, ArrowDown, ArrowLeft, ArrowUp, Ellipsis, MessageSquare, Search } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { relativeAge } from '../lib/format';
@@ -14,8 +14,11 @@ import { ShowAllButton, useCappedList } from '../ui/ListControls';
 import { type ArchiveEntry, type ArchiveSort, type ArchiveSortKey, DEFAULT_ARCHIVE_SORT, deleteBlocker, matchesArchive, reasonText, sortArchive } from './entries';
 import { useArchive, useArchiveOps } from './useArchive';
 
-/** One grid for the whole table (rows are subgrids), so every row's columns line up and the Name column sizes to its longest name up to `col-name-max`; the Project column takes the rest. */
-const TABLE_COLUMNS = 'auto fit-content(var(--idx-size-col-name-max)) auto minmax(8rem,1fr) auto auto auto';
+/** One grid for the whole table (rows are subgrids), so every row's columns line up; Name takes the free width. */
+const TABLE_COLUMNS = 'auto minmax(0,1fr) auto minmax(6rem,14rem) auto auto auto';
+/** IDX-469: a narrow pane drops columns instead of scrolling the table sideways (Restore must always be in reach): by + kind go first, then project + date. Hidden cells leave the grid, so the template follows. */
+const TABLE_RESPONSIVE = '[grid-template-columns:auto_minmax(0,1fr)_auto] @2xl:[grid-template-columns:auto_minmax(0,1fr)_minmax(6rem,12rem)_auto_auto] @4xl:[grid-template-columns:var(--archive-cols)]';
+const HIDE_BELOW: Record<ArchiveSortKey | 'actions', string> = { name: '', kind: 'hidden @4xl:block', project: 'hidden @2xl:block', archived: 'hidden @2xl:block', by: 'hidden @4xl:block', actions: '' };
 const rowClass = 'col-span-full grid min-h-row-slim grid-cols-subgrid items-center gap-x-4 border-b border-border px-4 py-1 last:border-b-0';
 const COLUMNS: readonly ArchiveSortKey[] = ['name', 'kind', 'project', 'archived', 'by'];
 const dateOf = (e: ArchiveEntry) => new Date(e.archivedAt ?? e.lastAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -60,8 +63,8 @@ export function ArchivePage() {
         onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented && !(e.target instanceof HTMLInputElement && e.target.value)) { e.preventDefault(); back(); } }}
         className="mx-auto flex h-full w-full max-w-page-wide min-h-0 flex-col gap-3 px-page-gutter pt-3 pb-3">
         <header className="flex items-center gap-2">
-          <Tooltip label="Back to the chat" keys={keysFor('close.focused')}>
-            <IconButton label="Back to the chat" size="sm" variant="ghost-muted" onClick={back}><ArrowLeft /></IconButton>
+          <Tooltip label={ACTION_COPY.backToChats} keys={keysFor('close.focused')}>
+            <IconButton label={ACTION_COPY.backToChats} size="sm" variant="ghost-muted" onClick={back}><ArrowLeft /></IconButton>
           </Tooltip>
           <h1 className="flex min-w-0 items-center gap-2 text-base font-semibold text-foreground">
             <ArchiveIcon aria-hidden className="size-icon shrink-0 text-muted-foreground" />Archive
@@ -74,7 +77,7 @@ export function ArchivePage() {
             <Search aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
             <input type="search" aria-label="Search the archive" placeholder="Search the archive" value={query} autoFocus
               onChange={(e) => setQuery(e.target.value)}
-              className="h-full min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-subtle-foreground" />
+              className="h-full min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-subtle-foreground" />
           </label>
           {shown.length > 0 ? (
             <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -90,13 +93,13 @@ export function ArchivePage() {
           <AsyncBoundary status={data.status} error={data.error} onRetry={data.retry} errorTitle="The archive didn't load"
             isEmpty={all.length === 0} skeleton={<SkeletonList rows={3} label="Loading the archive" />}
             empty={<EmptyState compact icon={ArchiveIcon} title="Nothing archived" description={`Archived projects, sandboxes and chats show up here. ${PRODUCT_NAME} never deletes them.`} />}>
-            {shown.length === 0 ? <p role="status" className="px-2 py-4 text-sm text-muted-foreground">Nothing archived matches “{query.trim()}”.</p> : (
+            {shown.length === 0 ? <p role="status" className="px-2 py-4 text-sm text-muted-foreground">{ACTION_COPY.noMatch('archived items', query)}</p> : (
               <div className="rounded-xl border border-border bg-card">
-                <div role="table" aria-label="Archived items" className="grid min-w-max" style={{ gridTemplateColumns: TABLE_COLUMNS }}>
+                <div role="table" aria-label="Archived items" className={cn('grid', TABLE_RESPONSIVE)} style={{ '--archive-cols': TABLE_COLUMNS } as CSSProperties}>
                   <div role="row" className={cn(rowClass, 'sticky top-0 z-10 rounded-t-xl bg-card text-xs text-muted-foreground')}>
                     <span aria-hidden className="size-icon" />
                     {COLUMNS.map((k) => (
-                      <span key={k} role="columnheader" aria-sort={sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className="min-w-0">
+                      <span key={k} role="columnheader" aria-sort={sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={cn('min-w-0', HIDE_BELOW[k])}>
                         <button type="button" onClick={() => sortBy(k)} className="inline-flex items-center gap-1 rounded-sm py-1 transition-quick hover:text-foreground">
                           {ARCHIVE_PAGE.columns[k]}
                           {sort.key === k ? (sort.dir === 'asc' ? <ArrowUp aria-hidden className="size-icon-sm" /> : <ArrowDown aria-hidden className="size-icon-sm" />) : null}
@@ -142,10 +145,10 @@ function Row({ e, picked, toggle, now, idleDays, busy, onRestore, onDelete }: {
         {e.project ? <PlaceIcon project={e.project} className="size-icon shrink-0 text-muted-foreground" /> : <MessageSquare aria-hidden className="size-icon shrink-0 text-muted-foreground" />}
         <span className="truncate text-sm font-medium" title={e.title}>{e.title}</span>
       </span>
-      <span role="cell" className="text-xs text-muted-foreground">{ARCHIVE_PAGE.kind[e.group]}</span>
-      <span role="cell" className="truncate text-xs text-muted-foreground" title={e.where}>{e.where}</span>
-      <span role="cell" className="whitespace-nowrap text-xs text-muted-foreground tabular-nums" title={dateOf(e)}>{relativeAge(now - (e.archivedAt ?? e.lastAt))} · {dateOf(e)}</span>
-      <span role="cell" className="whitespace-nowrap text-xs text-muted-foreground">{reasonText(e, idleDays)}</span>
+      <span role="cell" className={cn('text-xs text-muted-foreground', HIDE_BELOW.kind)}>{ARCHIVE_PAGE.kind[e.group]}</span>
+      <span role="cell" className={cn('truncate text-xs text-muted-foreground', HIDE_BELOW.project)} title={e.where}>{e.where}</span>
+      <span role="cell" className={cn('whitespace-nowrap text-xs text-muted-foreground tabular-nums', HIDE_BELOW.archived)} title={dateOf(e)}>{relativeAge(now - (e.archivedAt ?? e.lastAt))} · {dateOf(e)}</span>
+      <span role="cell" className={cn('whitespace-nowrap text-xs text-muted-foreground', HIDE_BELOW.by)}>{reasonText(e, idleDays)}</span>
       <span role="cell" className="flex items-center justify-end gap-1">
         <Button size="sm" variant="outline" disabled={busy} aria-label={`Restore ${e.title}`} onClick={onRestore}>Restore</Button>
         <DropdownMenu label={label} align="end" entries={entries}
