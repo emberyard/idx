@@ -76,6 +76,10 @@ describe('shrinkWeights: only the chips that must give way shrink', () => {
   it('short of room: profile shrinks alone while that suffices', () => expect(shrinkWeights(ps, 360, 4)).toEqual([0, 0, 1_000_000]));
   it('profile at its min and still short: model joins, mode keeps its label', () => expect(shrinkWeights(ps, 350, 4)).toEqual([1_000, 0, 1_000_000]));
   it('model at its min too: mode shrinks last', () => expect(shrinkWeights(ps, 290, 4)).toEqual([1_000, 1, 1_000_000]));
+  // ticket 504: the Chat settings chip's word always gives way first; the others then need less, so they hold their labels longer.
+  const withSettings = [...ps, chip('settings', 70)];
+  it('Chat settings word gives way first: with room for it at its min, the others hold their labels', () => expect(shrinkWeights(withSettings, 556, 4)).toEqual([0, 0, 1_000_000, 1_000_000_000]));
+  it('Chat settings and profile at their min and still short: model joins', () => expect(shrinkWeights(withSettings, 450, 4)).toEqual([1_000, 0, 1_000_000, 1_000_000_000]));
 });
 
 describe('measureToolbar (responsive matrix regression)', () => {
@@ -115,7 +119,7 @@ describe('Composer toolbar at a narrow width (IDX-484)', () => {
     renderWithIdx(<Composer />, { state });
     const group = screen.getByRole('group', { name: 'Chat settings' });
     const order = Array.from(group.querySelectorAll('[data-picker]')).map((e) => (e as HTMLElement).dataset.picker);
-    expect(order).toEqual(['profile', 'model', 'effort', 'mode']);
+    expect(order).toEqual(['profile', 'model', 'effort', 'mode', 'settings']);
     // Every chip may shrink to its minimum and no further; none is ever removed or hidden by width.
     for (const c of group.querySelectorAll<HTMLElement>('[data-picker]')) expect(c).toHaveClass('min-w-(--picker-min)');
     expect(group).toHaveClass('min-w-(--pickers-min)');

@@ -26,6 +26,7 @@ import { useOpenInEntries } from '../lib/editor';
 import { Button, Dialog, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { McpServers } from '../settings/McpServers';
 import { useChatOptionEntries } from '../composer/ChatOptionsPickers';
+import { ChatSettingsChip } from '../composer/ChatSettings';
 import { transcriptMarkdown } from './transcriptMarkdown';
 import { hasCost, latestUsage, useMetered } from './usage';
 import { formatTokens, formatUsd } from '../lib/format';
@@ -329,6 +330,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         ? <PhoneConnect disabledReason={phoneCap.enabled ? undefined : phoneCap.note} className={noDrag} iconOnly={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} onConnect={() => void actions.setPhoneAccess(sessionId, true)} /> : null}
       {/* ticket 62: background tasks / subagents of this chat, and how full its context window is. */}
       <span className={cn('flex shrink-0 items-center gap-0.5', noDrag)}>
+        {/* ticket 504: an Antigravity chat is only a terminal (no composer), so its Chat settings (CLI, account, plan, what it leaves to its terminal) sit here. */}
+        {agyChat ? <ChatSettingsChip toolbar={false} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} /> : null}
         <ChecklistChip sessionId={sessionId} />
         <RunningTray sessionId={sessionId} />
         <ContextMeter sessionId={sessionId} />

@@ -1,7 +1,7 @@
 import { RENDERER } from '#config';
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 
-export type PickerRole = 'model' | 'mode' | 'profile';
+export type PickerRole = 'model' | 'mode' | 'profile' | 'settings';
 export interface PickerBox {
   role: PickerRole;
   /** Rendered chip width. */
@@ -25,7 +25,7 @@ export interface ToolbarBox {
 }
 
 /**
- * Shrink order: profile → model → hide the queue hint → mode last. So the hint fits while the toolbar
+ * Shrink order: (Chat settings word) → profile → model → hide the queue hint → mode last. So the hint fits while the toolbar
  * can hold it with profile and model at their min label width and mode at its full label.
  * An unmeasured toolbar (width 0) counts as roomy.
  */
@@ -36,7 +36,7 @@ export function hintFits(b: ToolbarBox): boolean {
   return b.content >= pickers + b.gap + b.hint + b.gap + b.actions;
 }
 
-/** Shrink order: profile, then model, then mode. */
+/** Shrink order: profile, then model, then mode. The Chat settings chip (ticket 504) is outside it: its word always gives way first. */
 export const SHRINK_ORDER: readonly PickerRole[] = ['profile', 'model', 'mode'];
 const STEEP = RENDERER.toolbarShrinkSteps;
 
@@ -51,12 +51,13 @@ export function shrinkWeights(pickers: readonly PickerBox[], group: number, gap:
   const least = (p: PickerBox) => chrome(p) + Math.min(p.natural, p.min);
   const gaps = gap * Math.max(0, pickers.length - 1);
   const rank = (p: PickerBox) => SHRINK_ORDER.indexOf(p.role);
+  const lead = (p: PickerBox) => p.role === 'settings';
   let active = SHRINK_ORDER.length - 1;
   for (let i = 0; i < SHRINK_ORDER.length; i++) {
-    const need = pickers.reduce((sum, p) => sum + (rank(p) < i ? least(p) : full(p)), 0) + gaps;
+    const need = pickers.reduce((sum, p) => sum + (lead(p) || rank(p) < i ? least(p) : full(p)), 0) + gaps;
     if (group + 0.5 >= need) { active = Math.max(0, i - 1); break; }
   }
-  return pickers.map((p) => (rank(p) <= active ? STEEP[rank(p)] ?? 1 : 0));
+  return pickers.map((p) => (lead(p) ? RENDERER.toolbarSettingsShrink : rank(p) <= active ? STEEP[rank(p)] ?? 1 : 0));
 }
 
 /**
