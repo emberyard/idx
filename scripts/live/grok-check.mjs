@@ -99,6 +99,8 @@ try {
   check('Grok mode menu: Ask first, Accept edits, Auto, Plan only, Bypass; no "Don\'t ask"', ['Ask first', 'Accept edits', 'Auto', 'Plan only', 'Bypass'].every((m) => modes.includes(m)) && !modes.some((m) => /Don.t ask/.test(m)), modes);
   const models0 = await menuRows(M, 'model');
   check('Grok model menu before any chat: Auto only (nothing of Claude\'s)', models0.some((m) => m === 'Auto') && !models0.some((m) => /Fake Large|Opus|Sonnet/.test(m)), models0);
+  const chipDraft = await chip(M, 'model');
+  check('IDX-470: the draft model chip reads "Model: Auto" (never "Model: default")', chipDraft === 'Model: Auto', chipDraft);
   check('draft: no Grok process and no session yet', grokProcs().length === 0 && (await host.call('session.list', {})).filter((s) => s.kind === 'grok').length === 0);
   await sendText(M, 'hello grok');
   const s = await until('a grok session', async () => (await host.call('session.list', {})).find((x) => x.kind === 'grok'), 20000);
@@ -112,6 +114,10 @@ try {
   check('lean by default: Claude Code MCP servers, skills and hooks switched off for the process', sp?.env.GROK_CLAUDE_MCPS_ENABLED === '0' && sp.env.GROK_CURSOR_MCPS_ENABLED === '0' && sp.env.GROK_CLAUDE_SKILLS_ENABLED === '0' && sp.env.GROK_CLAUDE_HOOKS_ENABLED === '0', sp?.env);
   const models1 = await menuRows(M, 'model');
   check('after the chat started the model menu lists the CLI\'s models', models1.some((m) => /Fake Grok A/.test(m)) && models1.some((m) => /Fake Grok B/.test(m)), models1);
+  const chipStarted = await chip(M, 'model');
+  check('IDX-470: after the first send the chip still reads "Model: Auto" (same word before and after)', chipStarted === 'Model: Auto', chipStarted);
+  const grokModes = await M.eval(`(async () => { document.querySelector('[data-picker=mode]').click(); await new Promise((r) => setTimeout(r, 400)); const t = [...document.querySelectorAll('[role=menuitemcheckbox]')].map((e) => e.textContent); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return t; })()`);
+  check('IDX-470: Grok\'s Auto line is Grok\'s own, not Claude\'s classifier', grokModes.some((t) => /^Auto/.test(t) && /Grok/.test(t)) && !grokModes.some((t) => /classifier/i.test(t)), grokModes);
   const msgs = await host.call('session.messages', { id: s.id });
   const parts = msgs.messages.flatMap((m) => m.parts);
   check('the transcript has a read step, text and a usage line', parts.some((p) => p.type === 'tool_use' && p.name === 'Read') && parts.some((p) => p.type === 'usage' && p.inputTokens === 130), parts.map((p) => p.type));

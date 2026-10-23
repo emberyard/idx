@@ -134,6 +134,10 @@ try {
   await M.eval(`document.querySelector('[data-chat-row="${s.id}"] button').click()`);
   const label = await until('account button', () => M.eval(`document.querySelector('button[data-picker="profile"]')?.getAttribute('aria-label') ?? null`), 10_000).catch(() => null);
   check('the open Cursor chat shows its account as "Cursor" in the composer', label === 'Account: Cursor', label);
+  const cursorChip = await until('Cursor model chip is Auto', () => M.eval(`(() => { const l = document.querySelector('[data-picker=model]')?.getAttribute('aria-label') ?? null; return l === 'Model: Auto · included' ? l : null; })()`), 10_000).catch(() => M.eval(`document.querySelector('[data-picker=model]')?.getAttribute('aria-label') ?? null`));
+  check('IDX-470: the Cursor chat\'s model chip reads "Model: Auto · included"', cursorChip === 'Model: Auto · included', cursorChip);
+  const cursorMenu = await M.eval(`(async () => { document.querySelector('[data-picker=model]').click(); await new Promise((r) => setTimeout(r, 400)); const t = document.querySelector('[role=menu]')?.textContent ?? ''; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return t; })()`);
+  check('IDX-470: the Cursor model menu has the two groups, included first', cursorMenu.includes('Included in your plan') && cursorMenu.includes('Billed per token') && cursorMenu.indexOf('Included in your plan') < cursorMenu.indexOf('Billed per token'), cursorMenu.slice(0, 200));
   M.close();
 
   // ---- signed out

@@ -1,4 +1,4 @@
-import { ACCOUNTS, MODELS, parseModelIds, type EarlyModel } from '#config';
+import { ACCOUNTS, CURSOR_CLI, MODELS, parseModelIds, type EarlyModel } from '#config';
 import { geminiModelName, isAutoModel, type GeminiName } from '@idx/protocol/model-names';
 import type { ModelInfo, Profile } from '../host/rpc';
 import { useMemo } from 'react';
@@ -56,9 +56,37 @@ export const isDefaultModel = (m: ModelInfo): boolean => m.isDefault === true ||
 
 export type ModelProvider = keyof typeof MODELS.providerLabel;
 
-export interface ModelRow { value: string; label: string; description?: string; /** ticket 97: typed by the user, saved on the account. */ custom?: boolean; /** ticket 153: built-in early model (shows the Early tag). */ early?: boolean }
-/** The model picker, flat: the auto row (always), then every other model. */
-export interface ModelMenu { provider: ModelProvider; providerLabel: string; auto: ModelRow; rows: ModelRow[] }
+export interface ModelRow { value: string; label: string; description?: string; /** ticket 97: typed by the user, saved on the account. */ custom?: boolean; /** ticket 153: built-in early model (shows the Early tag). */ early?: boolean; /** ticket 470, Cursor: the model draws on the plan (`included`) or bills per token (`billed`); unset on other CLIs. */ billing?: 'included' | 'billed' }
+/**
+ * The model picker, flat: the auto row (always), then every other model. ticket 470: Cursor rows carry `billing`, and `autoTarget`
+ * is the included model its Auto row resolves to (undefined = none listed, so the row reads plain "Auto").
+ */
+export interface ModelMenu { provider: ModelProvider; providerLabel: string; auto: ModelRow; rows: ModelRow[]; autoTarget?: string }
+
+/** ticket 470: the adapter marks a Cursor model's description with the plan / per-token badge; strip it (the menu groups say it). */
+const cursorBilling = (description: string): { billing: 'included' | 'billed'; rest: string } => {
+  const sep = ' · ';
+  for (const [badge, billing] of [[CURSOR_CLI.copy.includedBadge, 'included'], [CURSOR_CLI.copy.meteredBadge, 'billed']] as const) {
+    if (description === badge) return { billing, rest: '' };
+    if (description.endsWith(`${sep}${badge}`)) return { billing, rest: description.slice(0, -(sep.length + badge.length)) };
+  }
+  return { billing: 'billed', rest: description }; // no badge = not known to be included: never presented as free
+};
+
+/**
+ * ticket 470: the included model Cursor's Auto resolves to, same preference as the adapter (`CURSOR_CLI.includedModelPatterns`
+ * in order; the plain model before its `-fast` twin). Undefined when the list holds none.
+ */
+export function cursorAutoTarget(models: readonly ModelInfo[]): string | undefined {
+  const rows = models.filter((m) => !CURSOR_CLI.routerModelIds.includes(m.value.toLowerCase()) && cursorBilling(m.description ?? '').billing === 'included');
+  for (const p of CURSOR_CLI.includedModelPatterns) {
+    const re = new RegExp(p, 'i');
+    const hits = rows.filter((m) => re.test(m.value) || re.test(m.displayName));
+    const hit = hits.find((m) => !m.value.endsWith(CURSOR_CLI.fastSuffix)) ?? hits[0];
+    if (hit) return hit.value;
+  }
+  return undefined;
+}
 
 function truncate(text: string, max: number): string {
   const t = text.replace(/\s+/g, ' ').trim();
@@ -113,13 +141,22 @@ function orderModels(list: readonly ModelInfo[]): ModelInfo[] {
 export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProvider, custom: readonly string[] = [], early: readonly EarlyModel[] = MODELS.early[provider]): ModelMenu {
   const def = models.find(isDefaultModel);
   const now = provider === 'claude' ? defaultName(models) : null;
+  // ticket 470: ONE name for "the CLI picks": Auto. Cursor reads "Auto · included" only while an included model really exists to resolve to.
+  const autoTarget = provider === 'cursor' ? cursorAutoTarget(models) : undefined;
+  const cursorNow = autoTarget ? models.find((m) => m.value === autoTarget)?.displayName ?? autoTarget : null;
   const auto: ModelRow = {
     value: def?.value ?? (provider !== 'claude' ? MODELS.autoAlias : MODELS.defaultAlias), // an agent's own alias, never the other CLI's
-    label: provider === 'cursor' ? MODELS.cursorAutoLabel : MODELS.autoLabel,
-    description: provider === 'claude' ? MODELS.autoHint.claude(now) : provider === 'grok' ? MODELS.autoHint.grok() : provider === 'cursor' ? MODELS.autoHint.cursor() : MODELS.autoHint.gemini(),
+    label: provider === 'cursor' && autoTarget ? MODELS.cursorAutoLabel : MODELS.autoLabel,
+    description: provider === 'claude' ? MODELS.autoHint.claude(now) : provider === 'grok' ? MODELS.autoHint.grok() : provider === 'cursor' ? (autoTarget ? MODELS.autoHint.cursor(cursorNow) : MODELS.cursorNoIncludedHint) : MODELS.autoHint.gemini(),
   };
   const rest = models.filter((m) => m !== def);
   const rows = provider === 'gemini' ? geminiRows(rest) : orderModels(rest).map((m): ModelRow => {
+    if (provider === 'cursor') {
+      // ticket 470: the CLI's own name is the label; the raw id stays in the second line only when the name differs from it.
+      const { billing, rest: text } = cursorBilling(m.description ?? '');
+      const description = [text ? truncate(text, MODELS.descriptionMaxChars) : null, m.displayName === m.value ? null : `\`${m.value}\``].filter(Boolean).join(MODELS.gemini.separator);
+      return { value: m.value, label: m.displayName, billing, ...(description ? { description } : {}) };
+    }
     const description = m.description ? truncate(m.description, MODELS.descriptionMaxChars) : tierHint(idOf(m));
     return { value: m.value, label: m.displayName, ...(description ? { description } : {}) };
   });
@@ -138,7 +175,7 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
     listed.add(id);
     rows.push({ value: id, label: geminiModelName(id)?.label ?? id, description: `${MODELS.custom.rowHint}${sep}\`${id}\``, custom: true });
   }
-  return { provider, providerLabel: MODELS.providerLabel[provider], auto, rows };
+  return { provider, providerLabel: MODELS.providerLabel[provider], auto, rows, ...(autoTarget ? { autoTarget } : {}) };
 }
 
 /**
@@ -162,7 +199,17 @@ function geminiRows(list: readonly ModelInfo[]): ModelRow[] {
 
 /** True when `current` means "let the agent pick" (no explicit model). */
 export const isAutoChoice = (current: string | null | undefined, menu: ModelMenu): boolean =>
-  !current || current === MODELS.defaultAlias || current === MODELS.autoAlias || current === menu.auto.value;
+  !current || current === MODELS.defaultAlias || current === MODELS.autoAlias || current === menu.auto.value
+  // ticket 470: a started Cursor chat records the model its Auto resolved to; that is still Auto.
+  || (menu.autoTarget !== undefined && current === menu.autoTarget);
+
+/**
+ * ticket 470: the chip's text. Every CLI says "Auto" for "the CLI picks", draft or started, before or after its list loads
+ * (Grok's list is empty until the first send, so its draft chip used to read "Model: default"). A real pick shows its name.
+ */
+export function modelChipLabel(current: string | null | undefined, menu: ModelMenu, models: readonly ModelInfo[]): string {
+  return isAutoChoice(current, menu) ? menu.auto.label : modelLabel(current, models);
+}
 
 /** The real name behind the default row: the explicit row it resolves to, else its description. */
 function defaultName(models: readonly ModelInfo[]): string | null {
@@ -207,7 +254,7 @@ export function turnModelText(usage: { model?: string | undefined; requestedMode
 export function useTurnModelLabel(usage: { model?: string | undefined; requestedModel?: string | undefined; profileId?: string | undefined } | undefined): string | undefined {
   const models = useIdxOr((s) => s.models, NO_MODELS);
   const provider = useIdxOr((s) => s.profiles.find((p) => p.id === usage?.profileId)?.provider, undefined);
-  return turnModelText(usage, models, provider === 'gemini' || provider === 'grok' ? provider : 'claude');
+  return turnModelText(usage, models, provider === 'gemini' || provider === 'grok' || provider === 'cursor' ? provider : 'claude');
 }
 
 /**
