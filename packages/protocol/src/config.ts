@@ -1422,6 +1422,21 @@ export const SIDEBAR_NAV = {
  * IDX-76 caps for the lists outside the sidebar and project browser (⌘K, Waiting on you, terminal and browser tab
  * strips, Accounts, Diagnostics errors). A list over its cap shows "Show all N"; one over `filterOver` gets a filter box.
  */
+/**
+ * IDX-455 (IDX-454 Lane A): the Archive page as one-line sortable table. Column heads, the kind word per entry, and why Delete…
+ * cannot run on a row (a chat is only ever hidden; a quick chat's folder is the app's own).
+ */
+export const ARCHIVE_PAGE = {
+  columns: { name: 'Name', kind: 'Kind', project: 'Project', archived: 'Archived', by: 'by' },
+  kind: { Projects: 'Project', Sandboxes: 'Sandbox', Chats: 'Chat' },
+  menuLabel: (title: string) => `More for ${title}`,
+  delete: 'Delete…',
+  deleteBlocked: {
+    chat: 'A chat is never deleted. It stays here, hidden, until you restore it.',
+    quickChat: 'A quick chat is never deleted. It stays here, hidden, until you restore it.',
+  },
+} as const;
+
 export const LIST_CAPS = {
   /** ⌘K with an empty query: rows per group (a typed query ranks everything, up to RENDERER.paletteLimit). */
   palette: { Projects: 8, Chats: 12, 'From terminal': 8, Commands: 60, Messages: 20, Archived: 8 },

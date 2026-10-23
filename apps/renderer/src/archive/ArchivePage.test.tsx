@@ -24,19 +24,35 @@ function host() {
 }
 
 describe('ticket 174 Archive page', () => {
-  it('lists Projects / Sandboxes / Chats with when and why, and nothing live', async () => {
+  it('lists one line per item with kind, project, when and why, and nothing live', async () => {
     renderWithIdx(<ArchivePage />, { client: host(), state: { view: 'archive' } });
-    const sandboxes = await screen.findByRole('list', { name: 'Archived sandboxes' });
-    expect(within(sandboxes).getByText(/auto-archived: idle 14 days/)).toBeInTheDocument();
-    expect(within(screen.getByRole('list', { name: 'Archived projects' })).getByText(/archived by you/)).toBeInTheDocument();
-    expect(within(screen.getByRole('list', { name: 'Archived chats' })).getByText('Fix the login bug')).toBeInTheDocument();
+    const table = await screen.findByRole('table', { name: 'Archived items' });
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(3);
+    // newest archive first
+    expect(rows.map((r) => r.getAttribute('data-archive-row'))).toEqual(['project:p3', 'session:s1', 'project:p2']);
+    expect(within(rows[0]!).getByText(/auto-archived: idle 14 days/)).toBeInTheDocument();
+    expect(within(rows[0]!).getAllByText('Sandbox')).toHaveLength(2); // Kind and Project
+    expect(within(rows[1]!).getByText('Chat')).toBeInTheDocument();
+    expect(within(rows[2]!).getByText(/archived by you/)).toBeInTheDocument();
     expect(screen.queryByText('Still here')).toBeNull();
+  });
+
+  it('sorts by a column header and flips on a second click', async () => {
+    const { user } = renderWithIdx(<ArchivePage />, { client: host(), state: { view: 'archive' } });
+    await screen.findByRole('table', { name: 'Archived items' });
+    const order = () => screen.getAllByRole('row').slice(1).map((r) => r.getAttribute('data-archive-row'));
+    await user.click(screen.getByRole('button', { name: 'Name' }));
+    expect(order()).toEqual(['project:p3', 'session:s1', 'project:p2']); // Experiment, Fix the login bug, old-site
+    expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'ascending');
+    await user.click(screen.getByRole('button', { name: 'Name' }));
+    expect(order()).toEqual(['project:p2', 'session:s1', 'project:p3']);
   });
 
   it('searches, restores one item (back in the store), and restores several at once', async () => {
     const client = host();
     const { user, store } = renderWithIdx(<ArchivePage />, { client, state: { view: 'archive' } });
-    await screen.findByRole('list', { name: 'Archived chats' });
+    await screen.findByRole('table', { name: 'Archived items' });
     await user.type(screen.getByRole('searchbox', { name: 'Search the archive' }), 'login');
     expect(screen.queryByText('old-site')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Restore Fix the login bug' }));
@@ -49,14 +65,29 @@ describe('ticket 174 Archive page', () => {
     expect(client.calls.filter((c) => c.method === 'project.unarchive').map((c) => c.params)).toEqual([{ projectId: 'p3' }, { projectId: 'p2' }]);
   });
 
-  it('Delete… is only here and asks first', async () => {
+  it('every row has Restore and ⋯; Delete… lives in ⋯ and asks first', async () => {
     const client = host();
     const { user } = renderWithIdx(<ArchivePage />, { client, state: { view: 'archive' } });
-    await user.click(await screen.findByRole('button', { name: 'Delete old-site…' }));
+    await screen.findByRole('table', { name: 'Archived items' });
+    expect(screen.getAllByRole('button', { name: /^Restore / })).toHaveLength(3);
+    expect(screen.getAllByRole('button', { name: /^More for / })).toHaveLength(3);
+    await user.click(screen.getByRole('button', { name: 'More for old-site' }));
+    await user.click(await screen.findByRole('menuitem', { name: /Delete…/ }));
     expect(client.calls.some((c) => c.method === 'project.delete')).toBe(false);
     expect(screen.getByText(/Your folder \(\/code\/old-site\) is not touched/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(client.calls.filter((c) => c.method === 'project.delete').map((c) => c.params)).toEqual([{ projectId: 'p2' }]));
+  });
+
+  it('Delete… on a chat is disabled and says why', async () => {
+    const client = host();
+    const { user } = renderWithIdx(<ArchivePage />, { client, state: { view: 'archive' } });
+    await user.click(await screen.findByRole('button', { name: 'More for Fix the login bug' }));
+    const item = await screen.findByRole('menuitem', { name: /Delete…/ });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText(/A chat is never deleted/)).toBeInTheDocument();
+    await user.click(item);
+    expect(client.calls.some((c) => c.method === 'project.delete')).toBe(false);
   });
 
   it('the sidebar always shows Archived (N) and opens the page', async () => {

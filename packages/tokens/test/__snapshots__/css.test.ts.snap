@@ -476,6 +476,11 @@ exports[`toCss > is stable 1`] = `
   --idx-size-browser: 720px;
   --idx-size-browser-list: 60vh;
   --idx-size-home-list: 480px;
+  --idx-size-page-gutter: clamp(20px, 2.2cqw, 48px);
+  --idx-size-page-wide: 100%;
+  --idx-size-page-side: 480px;
+  --idx-size-page-side-at: 1800px;
+  --idx-size-col-name-max: 720px;
   --idx-size-palette: 560px;
   --idx-size-dialog: 480px;
   --idx-size-menu-max: 360px;
@@ -687,6 +692,11 @@ exports[`toCss > is stable 1`] = `
   --spacing-browser: var(--idx-size-browser);
   --spacing-browser-list: var(--idx-size-browser-list);
   --spacing-home-list: var(--idx-size-home-list);
+  --spacing-page-gutter: var(--idx-size-page-gutter);
+  --spacing-page-wide: var(--idx-size-page-wide);
+  --spacing-page-side: var(--idx-size-page-side);
+  --spacing-page-side-at: var(--idx-size-page-side-at);
+  --spacing-col-name-max: var(--idx-size-col-name-max);
   --spacing-palette: var(--idx-size-palette);
   --spacing-dialog: var(--idx-size-dialog);
   --spacing-menu-max: var(--idx-size-menu-max);
@@ -714,6 +724,7 @@ exports[`toCss > is stable 1`] = `
   --spacing-meter-reset: var(--idx-size-meter-reset);
   --spacing-picker-label-min: var(--idx-size-picker-label-min);
   --spacing-resize-handle: var(--idx-size-resize-handle);
+  --container-page-side-at: var(--idx-size-page-side-at);
   --container-chat: var(--idx-size-chat);
   --container-chat-wide: var(--idx-size-chat-wide);
   --container-chat-fluid: clamp(var(--idx-size-chat), var(--idx-size-chat-share), var(--idx-size-chat-max));
