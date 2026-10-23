@@ -16,7 +16,7 @@ import { useArchive, useArchiveOps } from './useArchive';
 
 /** One grid for the whole table (rows are subgrids), so every row's columns line up; Name takes the free width. */
 const TABLE_COLUMNS = 'auto minmax(0,1fr) auto minmax(6rem,14rem) auto auto auto';
-/** IDX-469: a narrow pane drops columns instead of scrolling the table sideways (Restore must always be in reach): by + kind go first, then project + date. Hidden cells leave the grid, so the template follows. */
+/** ticket 469: a narrow pane drops columns instead of scrolling the table sideways (Restore must always be in reach): by + kind go first, then project + date. Hidden cells leave the grid, so the template follows. */
 const TABLE_RESPONSIVE = '[grid-template-columns:auto_minmax(0,1fr)_auto] @2xl:[grid-template-columns:auto_minmax(0,1fr)_minmax(6rem,12rem)_auto_auto] @4xl:[grid-template-columns:var(--archive-cols)]';
 const HIDE_BELOW: Record<ArchiveSortKey | 'actions', string> = { name: '', kind: 'hidden @4xl:block', project: 'hidden @2xl:block', archived: 'hidden @2xl:block', by: 'hidden @4xl:block', actions: '' };
 const rowClass = 'col-span-full grid min-h-row-slim grid-cols-subgrid items-center gap-x-4 border-b border-border px-4 py-1 last:border-b-0';
