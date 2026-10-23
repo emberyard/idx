@@ -2,19 +2,33 @@ import { MODELS } from '#config';
 import { useSyncExternalStore } from 'react';
 import { usePrefs } from '../theme/prefs';
 
-/** Model last picked per project (localStorage; a per-viewer convenience, so failures are ignored). */
+/** ticket 471: a Grok model id ("grok-4.7", "grok-build-plan"). Older builds wrote a Grok pick under Claude's key and into `lastModel`. */
+const looksGrok = (id: string): boolean => /^grok[-.]/i.test(id);
+
+/**
+ * Model last picked per project (localStorage; a per-viewer convenience, so failures are ignored).
+ * ticket 471: a Grok pick an older build stored under the project's plain (Claude) key is moved to the Grok key here, in memory, and written
+ * back on the next pick. Nothing else is touched: every Claude, Gemini and Cursor choice stays where it is.
+ */
 function read(): Record<string, string> {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(MODELS.prefsStorageKey) ?? '{}');
     if (typeof raw !== 'object' || raw === null) return {};
-    return Object.fromEntries(Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === 'string'));
+    const all = Object.fromEntries(Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === 'string'));
+    for (const [key, value] of Object.entries(all)) {
+      if (key.includes('#') || !looksGrok(value)) continue;
+      delete all[key];
+      if (all[`${key}#grok`] === undefined) all[`${key}#grok`] = value;
+    }
+    return all;
   } catch {
     return {};
   }
 }
 
-/** ticket 166: Gemini's pick is kept apart (`<project>#gemini`): a model id belongs to one CLI and never crosses to the other. */
-const keyFor = (projectId: string, provider?: string): string => (provider === 'gemini' || provider === 'cursor' ? `${projectId}#${provider}` : projectId);
+/** The CLIs whose model pick is kept apart from Claude's (`<project>#<cli>`): a model id belongs to one CLI and never crosses to another. */
+const OWN_MEMORY: ReadonlySet<string> = new Set(['gemini', 'cursor', 'grok']);
+const keyFor = (projectId: string, provider?: string): string => (provider !== undefined && OWN_MEMORY.has(provider) ? `${projectId}#${provider}` : projectId);
 
 export function modelForProject(projectId: string | null, provider?: string): string | null {
   return projectId ? read()[keyFor(projectId, provider)] ?? null : null;
@@ -29,17 +43,18 @@ const subscribe = (cb: () => void) => {
 };
 
 /**
- * Model preselected for a new session: the project's last pick, else the model last used anywhere,
+ * Model preselected for a new session: the project's last pick for that CLI, else (Claude only) the model last used anywhere,
  * else `null` (the CLI default).
  */
 export function preferredModel(projectId: string | null, provider?: string): string | null {
-  if (provider === 'gemini' || provider === 'cursor') return modelForProject(projectId, provider);
-  return modelForProject(projectId) ?? usePrefs.getState().lastModel;
+  if (provider !== undefined && OWN_MEMORY.has(provider)) return modelForProject(projectId, provider);
+  const last = usePrefs.getState().lastModel;
+  return modelForProject(projectId) ?? (last !== null && looksGrok(last) ? null : last);
 }
 
 /** Records a pick (or a session started with an explicit model): globally, and for the project when there is one. */
 export function rememberModel(projectId: string | null, model: string, provider?: string): void {
-  if (provider !== 'gemini' && provider !== 'cursor' && usePrefs.getState().lastModel !== model) usePrefs.getState().update({ lastModel: model });
+  if (!(provider !== undefined && OWN_MEMORY.has(provider)) && usePrefs.getState().lastModel !== model) usePrefs.getState().update({ lastModel: model });
   if (!projectId) { for (const cb of listeners) cb(); return; }
   try {
     localStorage.setItem(MODELS.prefsStorageKey, JSON.stringify({ ...read(), [keyFor(projectId, provider)]: model }));
@@ -53,5 +68,5 @@ export function rememberModel(projectId: string | null, model: string, provider?
 export function usePreferredModel(projectId: string | null): string | null {
   const project = useSyncExternalStore(subscribe, () => modelForProject(projectId));
   const last = usePrefs((p) => p.lastModel);
-  return project ?? last;
+  return project ?? (last !== null && looksGrok(last) ? null : last);
 }

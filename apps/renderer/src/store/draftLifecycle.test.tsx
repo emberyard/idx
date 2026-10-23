@@ -47,7 +47,7 @@ describe('ticket 166: draft lifecycle', () => {
     await actions.setModel('fam-b');
     actions.setDraftProfile('gem');
     expect(methods(host)).toEqual([]);
-    expect(store.getState().draft).toMatchObject({ profileId: 'gem', model: null, mode: 'plan' }); // the other agent's model never carries over
+    expect(store.getState().draft).toMatchObject({ profileId: 'gem', model: 'gemini-x', mode: 'plan' }); // IDX-471: the other agent's model never carries over; Gemini's own remembered pick is what it starts with
     expect(modelForProject('p1', 'gemini')).toBe('gemini-x');
     expect(modelForProject('p1')).toBe('fam-b'); // each agent keeps its own pick
   });

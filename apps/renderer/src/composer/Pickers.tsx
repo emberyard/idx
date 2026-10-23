@@ -164,7 +164,7 @@ export function ModePicker() {
   const alwaysBypass = usePrefs((p) => p.alwaysBypass);
   const rememberChoice = usePrefs((p) => p.rememberModeChoice);
   const { gemini, grok, cursor, agent: chatAgent } = useChatAgent();
-  const agent = chatAgent === 'cursor' ? 'gemini' : chatAgent; // Cursor shares Gemini's mode bucket and mode list
+  const agent = chatAgent; // ticket 471: every CLI has its own mode memory (Cursor no longer shares Gemini's)
   const rememberOn = usePrefs((p) => p.rememberModeChoice);
   // ticket 330: where a blank composer's mode came from (read when the mode or the memory changes).
   const source = !hasChat ? resolveMode(projectId, agent).source : null;

@@ -1,4 +1,4 @@
-import { TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_WIDTH, CHAT_WIDTH_IDS, type ChatWidthId, DEFAULT_TRUST_LEVEL, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER } from '#config';
+import { TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_WIDTH, CHAT_WIDTH_IDS, type ChatWidthId, DEFAULT_TRUST_LEVEL, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, NEW_CHAT_CLI, type StartCliId, type AgentChoice } from '#config';
 import { create } from 'zustand';
 import type { PermissionMode } from '../host/rpc';
 
@@ -50,6 +50,12 @@ export interface Prefs {
   lastGeminiMode: PermissionMode | null;
   /** ticket 458: the mode last used in a Grok chat (Grok's mode list differs from Claude's and Gemini's). */
   lastGrokMode: PermissionMode | null;
+  /** ticket 471: the mode last used in a Cursor chat (Cursor used to share Gemini's `lastGeminiMode`; it now has its own, empty to start). */
+  lastCursorMode: PermissionMode | null;
+  /** ticket 471 (D4): Settings ▸ General ▸ New chats start with: a CLI, or `last` (the one last used; the default). */
+  newChatCli: StartCliId;
+  /** ticket 471 (D4): a project's own pick (absent = follow Settings). */
+  newChatCliByProject: Record<string, AgentChoice>;
   lastProfileId: string | null;
   /** "Open in…" editor (Settings ▸ General). null = OPEN_IN.defaultEditor (Cursor) if installed, else the first in OPEN_IN order. */
   editor: EditorChoice | null;
@@ -102,7 +108,7 @@ export interface Prefs {
 }
 export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
-  lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastProfileId: null, editor: null, geminiSignIn: {},
+  lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, lastProfileId: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
   displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true,
 };
@@ -131,6 +137,7 @@ const isMode = (v: unknown): v is PermissionMode => typeof v === 'string' && MOD
 const EDITOR_CHOICES: ReadonlySet<string> = new Set([...EDITOR_IDS, 'default']);
 const isEditor = (v: unknown): v is EditorChoice => typeof v === 'string' && EDITOR_CHOICES.has(v);
 export const isDetailLevel = (v: unknown): v is DetailLevelId => typeof v === 'string' && (DETAIL_LEVEL_IDS as readonly string[]).includes(v);
+const isStartCli = (v: unknown): v is StartCliId => typeof v === 'string' && (NEW_CHAT_CLI.ids as readonly string[]).includes(v);
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
@@ -163,6 +170,9 @@ export function sanitizePrefs(raw: unknown): Prefs {
     lastMode: isMode(r.lastMode) ? r.lastMode : null,
     lastGeminiMode: isMode(r.lastGeminiMode) ? r.lastGeminiMode : null,
     lastGrokMode: isMode(r.lastGrokMode) ? r.lastGrokMode : null,
+    lastCursorMode: isMode(r.lastCursorMode) ? r.lastCursorMode : null,
+    newChatCli: isStartCli(r.newChatCli) ? r.newChatCli : NEW_CHAT_CLI.default,
+    newChatCliByProject: isRecord(r.newChatCliByProject) ? Object.fromEntries(Object.entries(r.newChatCliByProject).filter((e): e is [string, AgentChoice] => isStartCli(e[1]) && e[1] !== 'last')) : {},
     lastProfileId: typeof r.lastProfileId === 'string' && r.lastProfileId.length > 0 ? r.lastProfileId : null,
     editor: isEditor(r.editor) ? r.editor : null,
     geminiSignIn: isRecord(r.geminiSignIn)

@@ -1,0 +1,163 @@
+#!/usr/bin/env node
+// CLI-switch carry-over live check (IDX-471, IDX-467 audit D3/D4): live, hidden, scratch. Run after `pnpm build`:
+//
+//   node scripts/live/switch-carry-check.mjs      (pnpm live:switchcarry)
+//
+// A hidden scratch IDX Dev with the REAL host and the fake Claude, Gemini, Grok and Cursor (scripts/live/fake-*.mjs). No real CLI, sign-in,
+// network or user data. Driven through the real window over CDP, on a blank chat:
+//   1. Claude "Plan only" -> Grok keeps Plan only, no note; typed text stays.
+//   2. Claude "Auto" -> Cursor steps to Ask first with the one-line note; text stays.
+//   3. -> Antigravity: the typed text is shown as kept (not hidden); back on Claude the text is in the box again.
+//   4. A Grok chat is started with its model; the next chat switched to Claude never preselects it; the stored picks are apart per CLI.
+//   5. "New chats start with": Last used by default; a CLI in Settings and a project pin change the CLI a new chat opens on.
+//   6. Quit: zero fake-CLI processes remain.
+// Exit 0 only when every check passes.
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
+
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-switchcarry-')));
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9571 + PORT_OFFSET, inspector: 9572 + PORT_OFFSET };
+const { list, check } = results();
+const BIN = join(DIR, 'bin');
+mkdirSync(BIN, { recursive: true });
+mkdirSync(join(DIR, 'home'), { recursive: true });
+const install = (name, src) => {
+  const body = readFileSync(join(ROOT, 'scripts/live', src), 'utf8').replace(/^#!.*\n/, '');
+  writeFileSync(join(BIN, name), `#!${process.execPath}\n${body}`);
+  chmodSync(join(BIN, name), 0o755);
+};
+install('claude', 'fake-claude-sdk.mjs');
+install('gemini', 'fake-gemini-acp.mjs');
+install('grok', 'fake-grok.mjs');
+install('cursor-agent', 'fake-cursor-acp.mjs');
+const LOG = join(DIR, 'fake.jsonl');
+writeFileSync(LOG, '');
+const ENV = {
+  IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), IDX_GEMINI_PATH: join(BIN, 'gemini'), IDX_GROK_PATH: join(BIN, 'grok'), IDX_CURSOR_PATH: join(BIN, 'cursor-agent'),
+  GEMINI_API_KEY: 'fake-key-never-sent', FAKE_CLAUDE_LOG: LOG, FAKE_GEMINI_LOG: LOG, FAKE_GROK_LOG: LOG, FAKE_CURSOR_LOG: LOG, FAKE_CURSOR_HOME: join(DIR, 'cursor-home'),
+  IDX_EMPTY_CHAT_IDLE_MS: '60000',
+};
+
+const chip = (M, kind) => M.eval(`document.querySelector('[data-picker=${kind}]')?.getAttribute('aria-label') ?? null`);
+const pick = async (M, kind, re) => {
+  await M.eval(`document.querySelector('[data-picker=${kind}]').click()`);
+  const ok = await until(`${kind} menu row ${re}`, () => M.eval(`(() => { const r = [...document.querySelectorAll('[role^=menuitem]')].find((e) => new RegExp(${JSON.stringify(re)}).test(e.innerText)); if (r) { r.click(); return true; } return false; })()`), 6000);
+  await sleep(350);
+  return ok;
+};
+const noteText = (M) => M.eval(`document.querySelector('[data-testid=switch-note]')?.innerText ?? null`);
+const boxText = (M) => M.eval(`document.querySelector('textarea[aria-label=Message]')?.value ?? null`);
+const keptText = (M) => M.eval(`document.querySelector('[data-testid=antigravity-kept-draft]')?.innerText ?? null`);
+const newChatIn = (M, id) => M.eval(`(() => { const b = document.querySelector('[data-new-chat-in="${id}"]'); if (b) b.click(); return !!b; })()`);
+const lc = (s) => String(s ?? '');
+
+let run; let host;
+try {
+  run = await launch(DIR, PORTS, ENV);
+  host = await hostRpc(DIR);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  const M = await rendererFor(PORTS, first.id);
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
+  await sleep(3000);
+  const path = join(DIR, 'projects', 'alpha');
+  mkdirSync(path, { recursive: true });
+  const alpha = await host.call('project.create', { path });
+  await openProject(M, alpha.id);
+  await until('alpha in sidebar', async () => (await clickButton(M, '^Expand alpha$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${alpha.id}"]')`), 15000);
+  const profiles = await host.call('profile.list', {});
+  const label = (pred) => profiles.find(pred)?.label;
+  const L = {
+    claude: label((p) => p.provider === 'claude'), gemini: label((p) => p.provider === 'gemini' && !String(p.kind ?? '').startsWith('antigravity')),
+    agy: label((p) => String(p.kind ?? '').startsWith('antigravity')), grok: label((p) => p.provider === 'grok'), cursor: label((p) => p.provider === 'cursor'),
+  };
+  log('accounts', JSON.stringify(L));
+  check('all five CLIs have a built-in account', Object.values(L).every(Boolean), L);
+
+  await newChatIn(M, alpha.id);
+  await until('draft composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !!document.querySelector('[data-picker=profile]')`));
+  await sleep(1500);
+  await pick(M, 'profile', `^${L.claude}`);
+  await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
+  await M.send('Input.insertText', { text: 'keep this draft' });
+  await sleep(300);
+
+  // 1. Plan only: Claude -> Grok
+  await pick(M, 'mode', 'Plan only');
+  check('1. Claude draft is on Plan only', lc(await chip(M, 'mode')).includes('Plan only'), await chip(M, 'mode'));
+  await pick(M, 'profile', `^${L.grok}`);
+  check('1. Grok keeps Plan only', lc(await chip(M, 'mode')).includes('Plan only'), await chip(M, 'mode'));
+  check('1. no switch note when nothing changed', (await noteText(M)) === null, await noteText(M));
+  check('1. typed text stays', (await boxText(M)) === 'keep this draft', await boxText(M));
+
+  // 2. Auto: Claude -> Cursor
+  await pick(M, 'profile', `^${L.claude}`);
+  await pick(M, 'mode', '^Auto');
+  check('2. Claude draft is on Auto', lc(await chip(M, 'mode')).includes('Auto'), await chip(M, 'mode'));
+  await pick(M, 'profile', `^${L.cursor}`);
+  check('2. Cursor steps to Ask first', lc(await chip(M, 'mode')).includes('Ask first'), await chip(M, 'mode'));
+  const note = await noteText(M);
+  check('2. a one-line note says what changed', /Auto isn't available in Cursor: using Ask first\./.test(lc(note)), note);
+  check('2. typed text stays', (await boxText(M)) === 'keep this draft', await boxText(M));
+  await pick(M, 'mode', 'Accept edits');
+  check('2. the next pick clears the note', (await noteText(M)) === null, await noteText(M));
+
+  // 3. Antigravity keeps the draft visible
+  await pick(M, 'profile', `^${L.agy}`);
+  const kept = await until('kept draft box', () => keptText(M), 6000).catch(() => null);
+  check('3. Antigravity shows the draft as kept, with its text', /Your draft is kept/.test(lc(kept)) && /keep this draft/.test(lc(kept)), kept);
+  check('3. Antigravity has no message box', (await boxText(M)) === null);
+  await pick(M, 'profile', `^${L.claude}`);
+  await until('composer back', async () => (await boxText(M)) !== null, 6000);
+  check('3. back on Claude the text is in the box again', (await boxText(M)) === 'keep this draft', await boxText(M));
+  check('3. the mode went through Antigravity unchanged (Accept edits)', lc(await chip(M, 'mode')).includes('Accept edits'), await chip(M, 'mode'));
+
+  // 4. a Grok chat's model stays Grok's
+  await M.eval(`(() => { const t = document.querySelector('textarea[aria-label=Message]'); t.focus(); t.select(); })()`);
+  await M.send('Input.insertText', { text: '' });
+  await pick(M, 'profile', `^${L.grok}`);
+  await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
+  await M.send('Input.insertText', { text: ' hello grok' });
+  await sleep(250);
+  await M.eval(`document.querySelector('button[aria-label=Send]').click()`);
+  const grokSession = await until('grok chat', async () => (await host.call('session.list', {})).find((x) => x.kind === 'grok' && x.status === 'done'), 20000);
+  // The fake lists two models after the first turn; the person picks one in the started chat.
+  await M.eval(`window.__idxTest.actions.setModel('fake-grok-b')`);
+  grokSession.model = 'fake-grok-b';
+  await sleep(800);
+  const stored = await M.eval(`localStorage.getItem('idx.modelByProject')`);
+  check('4. the Grok model is stored under the Grok key, not Claude\'s', stored !== null && JSON.parse(stored)[`${alpha.id}#grok`] === grokSession.model && JSON.parse(stored)[alpha.id] === undefined, stored);
+  const lastModel = await M.eval(`window.__idxTest.prefs.getState().lastModel`);
+  check('4. the app-wide last model is not the Grok pick', lastModel !== grokSession.model, lastModel);
+  await newChatIn(M, alpha.id);
+  await until('draft composer 2', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && document.querySelector('[data-picker=profile]')?.getAttribute('data-locked') === null`));
+  await pick(M, 'profile', `^${L.claude}`);
+  const claudeModel = lc(await chip(M, 'model'));
+  check('4. Claude never preselects the Grok model', !claudeModel.includes(grokSession.model) && !/grok/i.test(claudeModel), claudeModel);
+
+  // 5. New chats start with
+  const setPrefs = (o) => M.eval(`window.__idxTest.prefs.getState().update(${JSON.stringify(o)})`);
+  const startsOn = async () => { await newChatIn(M, alpha.id); await sleep(700); return chip(M, 'profile'); };
+  check('5. default is Last used (follows the last CLI picked: Claude, picked in step 4)', lc(await startsOn()).includes(L.claude), await chip(M, 'profile'));
+  await setPrefs({ newChatCli: 'cursor' });
+  check('5. Settings "Cursor": a new chat opens on Cursor', lc(await startsOn()).includes(L.cursor), await chip(M, 'profile'));
+  await setPrefs({ newChatCliByProject: { [alpha.id]: 'grok' } });
+  check('5. a project pin beats Settings', lc(await startsOn()).includes(L.grok), await chip(M, 'profile'));
+  await setPrefs({ newChatCliByProject: {}, newChatCli: 'last' });
+  check('5. clearing both follows the last CLI again', lc(await startsOn()).includes(L.claude), await chip(M, 'profile'));
+  M.close();
+} catch (err) {
+  check('run completed', false, String(err?.stack ?? err));
+} finally {
+  try { host?.close(); } catch { /* gone */ }
+  try { await run?.close(); } catch { /* gone */ }
+  await sleep(500);
+  const left = killLeftovers(DIR);
+  check('6. teardown: nothing of this run outlives it', left.length === 0, left.map((r) => r.command.slice(0, 120)));
+  rmSync(DIR, { recursive: true, force: true });
+}
+const failed = list.filter((c) => !c.ok);
+log(`${list.length - failed.length}/${list.length} checks passed`);
+process.exit(failed.length === 0 ? 0 : 1);

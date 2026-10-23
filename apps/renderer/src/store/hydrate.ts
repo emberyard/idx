@@ -311,7 +311,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       ...(me?.layout?.activeSessionByProject ? { activeSessionByProject: savedChats(me.layout.activeSessionByProject, windowProjectIds) } : {}),
       // ticket 217: the chat columns each project had (validated; a chat gone since is dropped once the lists have loaded).
       ...(me?.layout?.chatColumns ? { columns: columnsFromSaved(me.layout.chatColumns, windowProjectIds) } : {}),
-      draft: { ...get().draft, profileId: profileForProject(profiles, activeProjectId), mode: modeForProject(activeProjectId, agentOf(profiles.find((p) => p.id === profileForProject(profiles, activeProjectId))?.provider)), model: preferredModel(activeProjectId) },
+      draft: { ...get().draft, profileId: profileForProject(profiles, activeProjectId), mode: modeForProject(activeProjectId, agentOf(profiles.find((p) => p.id === profileForProject(profiles, activeProjectId))?.provider)), model: preferredModel(activeProjectId, profiles.find((p) => p.id === profileForProject(profiles, activeProjectId))?.provider) },
       connection: 'open',
     });
     // The chat in front starts loading its newest page now, alongside the session lists (no waterfall).
