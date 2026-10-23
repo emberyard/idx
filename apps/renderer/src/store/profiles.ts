@@ -1,4 +1,4 @@
-import { ACCOUNT_KIND_INFO, DEFAULT_PROFILE_ID, type AccountKindInfo, type AgentChoice } from '#config';
+import { ACCOUNT_KIND_INFO, DEFAULT_PROFILE_ID, TERMINAL_START_CLIS, type AccountKindInfo, type AgentChoice } from '#config';
 import type { Profile } from '../host/rpc';
 import { usePrefs } from '../theme/prefs';
 
@@ -80,4 +80,17 @@ export function setProjectDefaultAccount(projectId: string, profileId: string | 
   const prefs = usePrefs.getState();
   const { [projectId]: _old, ...rest } = prefs.defaultAccountByProject;
   prefs.update({ defaultAccountByProject: profileId === null ? rest : { ...rest, [projectId]: profileId } });
+}
+
+/** ticket 476: the CLIs whose Start card is the generic terminal one (Antigravity has its own: it is always a terminal). */
+const TERMINAL_CARD_CLIS: readonly AgentChoice[] = ['claude', 'grok', 'cursor'];
+/** ticket 476: this account's CLI can start as a terminal chat from the ⌥⌘T Start card. */
+export const canStartInTerminal = (p: Pick<Profile, 'kind' | 'provider'> | undefined): boolean =>
+  p !== undefined && TERMINAL_CARD_CLIS.includes(agentChoiceOf(p)) && TERMINAL_START_CLIS[agentChoiceOf(p)];
+
+/** ticket 476: the account ⌥⌘T opens on: the one last started in a terminal, else the draft's own when it can, else the first Claude account. */
+export function terminalStartProfile(profiles: readonly Profile[], draftProfileId: string | null | undefined): Profile | undefined {
+  const last = usePrefs.getState().lastTerminalProfileId;
+  const pick = (id: string | null | undefined) => { const p = profiles.find((x) => x.id === id); return canStartInTerminal(p) ? p : undefined; };
+  return pick(last) ?? pick(draftProfileId) ?? profiles.find((p) => canStartInTerminal(p) && agentChoiceOf(p) === 'claude') ?? profiles.find((p) => canStartInTerminal(p));
 }

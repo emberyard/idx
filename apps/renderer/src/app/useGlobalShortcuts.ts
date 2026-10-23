@@ -121,7 +121,7 @@ export function useGlobalShortcuts() {
     'session.new': () => void actions.newInFocus(focusedPaneNow()),
     // ticket 109: an empty sandbox project, opened like any project.
     'sandbox.new': () => void actions.newSandbox(),
-    'claude.terminal': () => void actions.newClaudeTerminal(),
+    'claude.terminal': () => void actions.newTerminalChat(),
     // ticket 217: chat columns.
     'column.new': () => actions.newColumn(),
     'column.prev': () => actions.moveColumnFocus(-1),

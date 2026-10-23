@@ -1,5 +1,5 @@
 import { AGY_MODE, GEMINI_MODE } from '@idx/adapter-gemini'
-import { CLAUDE_TERMINAL_MODE, CURSOR_CLI, GROK_CLI } from '@idx/protocol/config'
+import { CLAUDE_TERMINAL_MODE, CURSOR_CLI, GROK_CLI, TERMINAL_START } from '@idx/protocol/config'
 import { buildClaudeLaunchCommand, buildExecLine, shellQuote } from '@idx/salvage-pty'
 import type { TerminalOpenParams } from '@idx/protocol'
 import type { HandoffTarget } from '../sessions/session-service.js'
@@ -40,6 +40,25 @@ export function accountLoginLine(l: { file: string; args: readonly string[]; ass
   return buildExecLine('/usr/bin/env', [...l.unset.flatMap((k) => ['-u', k]), ...Object.entries(l.assign).map(([k, v]) => `${k}=${v}`), l.file, ...l.args])
 }
 
+/**
+ * ticket 476: the arguments of a Grok or Cursor terminal chat. Resuming a stored conversation: `--resume <id>` (IDX-468) with the chat's
+ * mode. A fresh one: Grok `--session-id <id>` (IDX picked the id); Cursor `--model <included model>` and no id (Cursor picks it; the host
+ * reads it from the chats folder's names afterwards). Cursor's fresh modes come from TERMINAL_START (Plan, and Bypass only when chosen);
+ * nothing here ever adds --always-approve or --force on its own.
+ */
+export function grokOrCursorArgs(t: Pick<HandoffTarget, 'kind' | 'providerSessionId' | 'fresh' | 'permissionMode' | 'cursorModel'>): string[] {
+  const grok = t.kind === 'grok'
+  const mode = t.permissionMode
+  if (t.fresh) {
+    if (grok) return [TERMINAL_START.grokSessionFlag, t.providerSessionId, ...(mode ? GROK_CLI.terminalModes[mode] : [])]
+    return [...(t.cursorModel ? [TERMINAL_START.cursorModelFlag, t.cursorModel] : []), ...(mode ? TERMINAL_START.cursorModes[mode] : [])]
+  }
+  // A Cursor chat that started in the terminal keeps starting on its included model and in its own flags (Plan; Bypass only if chosen).
+  const model = !grok && t.cursorModel ? [TERMINAL_START.cursorModelFlag, t.cursorModel] : []
+  const modeArgs = mode ? [...(grok ? GROK_CLI.terminalModes[mode] : t.cursorModel ? TERMINAL_START.cursorModes[mode] : CURSOR_CLI.modes[mode].args ?? [])] : []
+  return [grok ? GROK_CLI.resumeFlag : CURSOR_CLI.resumeFlag, t.providerSessionId, ...model, ...modeArgs]
+}
+
 const mcp = (path: string | undefined): { mcpConfig?: string } => (path === undefined ? {} : { mcpConfig: path })
 
 export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps, terminalId: string | undefined = p.terminalId): Promise<LaunchPlan> {
@@ -60,8 +79,7 @@ export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps, termin
       // IDX-468: Grok and Cursor chats resume in their own CLI (`grok --resume <id>`, `cursor-agent --resume <chat id>`) on the same session.
       if (t.kind === 'grok' || t.kind === 'cursor') {
         const grok = t.kind === 'grok'
-        const modeArgs = t.permissionMode ? [...(grok ? GROK_CLI.terminalModes[t.permissionMode] : CURSOR_CLI.modes[t.permissionMode].args ?? [])] : []
-        const args = [grok ? GROK_CLI.resumeFlag : CURSOR_CLI.resumeFlag, t.providerSessionId, ...modeArgs]
+        const args = grokOrCursorArgs(t)
         const bin = t.cliPath ?? (grok ? GROK_CLI.binaryName : CURSOR_CLI.binaryNames[0]!)
         // The same switches the chat's own process runs with (telemetry off, lean by default) go in front, like an account's env.
         const env = Object.entries(t.env ?? {}).map(([k, v]) => `${k}=${v}`)

@@ -110,7 +110,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
   const idle = new OutputIdle((terminalId, kind) => { try { ctx.onTerminalActivity?.(terminalId, kind); } catch (err) { log('terminal activity failed', err); } });
   const terminals = new TerminalService({
     store,
-    activity: { input: (id, data) => idle.input(id, data), output: (id, n) => idle.output(id, n), forget: (id) => idle.forget(id) },
+    activity: { input: (id, data) => idle.input(id, data), output: (id, n, text) => idle.output(id, n, text), forget: (id) => idle.forget(id) },
     ...(hookServer ? { hooks: {
       settingsPath: () => hookServer.settingsPath,
       tokenFor: (id: string) => hookServer.tokenFor(id),

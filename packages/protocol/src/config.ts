@@ -1926,7 +1926,17 @@ export const CLAUDE_HOOKS = {
  * IDX-416: terminal chats of CLIs without hooks IDX can inject (Gemini CLI, Antigravity `agy`) get their working / finished state from
  * the terminal's own output: Enter followed by `startBytes` of output within `startWindowMs` starts a turn, `idleMs` of silence ends it.
  */
-export const TERMINAL_ACTIVITY = { idleMs: 4_000, startBytes: 400, startWindowMs: 1_500 } as const;
+export const TERMINAL_ACTIVITY = {
+  idleMs: 4_000, startBytes: 400, startWindowMs: 1_500,
+  /**
+   * ticket 476: Grok and Cursor terminal chats. When the output goes quiet and its last `approvalTailChars` characters (escape codes
+   * removed) look like an approval prompt, the chat needs you instead of being done. The wording is a guess from the CLIs' ACP option
+   * names (Grok `allow-once` / `always-allow` / `reject-once`; Cursor asks "Run this command?"); the real TUI screens are UNVERIFIED
+   * until captured, so a miss reads as "done" (the user is called either way).
+   */
+  approvalTailChars: 600,
+  approvalPatterns: ['allow once', 'allow always', 'always allow', 'reject once', 'Do you want to (proceed|run|allow|approve)', '(Run|Allow|Approve) (this|the) (command|tool|edit|change)\\?', '\\[y/n\\]', '\\(y/n\\)'] as readonly string[],
+} as const;
 
 export const CLAUDE_SESSION_POLL = {
   sessionsSubdir: '.claude/sessions',
@@ -2839,7 +2849,7 @@ export const SHORTCUTS = [
   // "New Folder with Selection" applies only in Finder); ⌘⇧N is New window and ⌥⌘N is Pop out.
   { id: 'sandbox.new', keys: ['ctrl+mod+n'], label: 'New sandbox', scope: 'app', menu: 'file', menuLabel: 'New Sandbox', command: 'new-sandbox' },
   // IDX-115: the real `claude` CLI in a terminal, as a chat of this project (Chat ↔ Terminal switch in the chat row). ⌥⌘T was free.
-  { id: 'claude.terminal', keys: ['mod+alt+t'], label: 'New Claude chat in a terminal', scope: 'app', menu: 'file', menuLabel: 'New Claude Terminal', command: 'new-claude-terminal' },
+  { id: 'claude.terminal', keys: ['mod+alt+t'], label: 'New chat in terminal', scope: 'app', menu: 'file', menuLabel: 'New Chat in Terminal', command: 'new-claude-terminal' },
   { id: 'window.new', keys: ['mod+shift+n'], label: 'New window', scope: 'app', menu: 'file', menuLabel: 'New Window' },
   { id: 'project.open', keys: ['mod+o'], label: 'Add folder as project', scope: 'app', menu: 'file', menuLabel: 'Add Folder as Project…', command: 'open-project' },
   /**
@@ -4028,7 +4038,7 @@ export const CLI_CHIP = {
   fixedNoAccounts: 'Add another account of this CLI in Settings to be able to move it.',
   /** ⌥⌘T Start card: a CLI that cannot start as a terminal chat today is listed with this tag and reason, never turned into a chat silently. */
   chatViewOnlyTag: 'Chat view only',
-  chatViewOnly: (cli: string): string => `${cli} has no terminal chat here yet. Use \u201cWrite in the chat instead\u201d to chat with it.`,
+  chatViewOnly: (cli: string): string => (cli === 'Gemini' ? GEMINI_TERMINAL_START.reason : `${cli} has no terminal chat here yet. Use \u201cWrite in the chat instead\u201d to chat with it.`),
 } as const;
 
 /**
@@ -4036,7 +4046,19 @@ export const CLI_CHIP = {
  * its TUI in a terminal chat; Antigravity is always a terminal (its own Start card). The rest are chat view only until their
  * launch plans exist: flip a flag here and the card offers the CLI.
  */
-export const TERMINAL_START_CLIS: Record<AgentChoice, boolean> = { claude: true, antigravity: true, gemini: false, grok: false, cursor: false };
+export const TERMINAL_START_CLIS: Record<AgentChoice, boolean> = { claude: true, antigravity: true, gemini: false, grok: true, cursor: true };
+
+/**
+ * ticket 476: why Gemini is the one CLI the Start card lists as chat view only. Gemini CLI names its session file itself and prints no
+ * id (no `--session-id`; `gemini --resume <uuid>` needs one that already exists), and IDX will not read its session files to find it,
+ * so a terminal-first Gemini chat could not be resumed after a restart. Open it in the terminal after the first reply instead.
+ */
+export const GEMINI_TERMINAL_START = {
+  tag: 'Chat view only',
+  reason: 'Gemini names its own session, so a chat started in its terminal could not be reopened. Chat with Gemini here, then use Chat | Terminal after the first reply.',
+  /** The one line on the Start card. */
+  card: 'Gemini is chat view only: it names its own session. Open it in a terminal after its first reply.',
+} as const;
 
 /**
  * ticket 472: a Cursor model that bills per token asks once per project before its first use. Included models (the plan's own
@@ -5604,11 +5626,44 @@ export const DISPLAY = {
  */
 export const TERMINAL_DRAFT = {
   copy: {
-    title: 'Start Claude in the terminal',
-    hint: 'Nothing is created until you start. Press Enter or Start.',
+    /** ticket 476: ⌥⌘T. The CLI chip says which CLI; the title names the surface. */
+    title: 'New chat in terminal',
+    hint: (cli: string): string => `Runs the ${cli} CLI in a terminal. Nothing is created until you start. Press Enter or Start.`,
     start: 'Start',
     starting: 'Starting…',
     useChat: 'Write in the chat instead',
+  },
+} as const;
+
+/**
+ * ticket 476: a chat that starts as the real Grok or Cursor CLI in a terminal (⌥⌘T). IDX writes nothing into ~/.grok, ~/.cursor or a
+ * project folder (no hooks files): status comes from the terminal's output (OutputIdle), the same as Gemini and Antigravity.
+ * Facts: Grok `--session-id <uuid>` names a NEW conversation (source xai-org/grok-build, pager cli.rs, 29 Sep 2026; unverified in the
+ * live TUI), `--permission-mode` values are in GROK_CLI.terminalModes. Cursor has no flag to pick the id, so the new chat id is read
+ * from the NAMES in its chats folder (`<config>/chats/<md5 of cwd>/<id>`, docs/adapters/cursor.md); contents are never opened.
+ */
+export const TERMINAL_START = {
+  /** Grok: the id IDX picked is passed with this flag, so the chat knows its conversation from the first keystroke (like `claude --session-id`). */
+  grokSessionFlag: '--session-id',
+  /** Cursor: the model for a fresh TUI (cursor.com/docs/cli/reference/parameters `--model`). */
+  cursorModelFlag: '--model',
+  /**
+   * Cursor TUI flags per IDX mode. Plan is `--mode plan`; Bypass is `--force` (allows commands without approval, unless denied). Nothing
+   * else adds a flag: Ask, Accept edits, Auto and Don't ask all start at Cursor's own ask-first default (the nearest safer behaviour).
+   */
+  cursorModes: { ask: [], 'accept-edits': [], plan: ['--mode', 'plan'], auto: [], 'dont-ask': [], bypass: ['--force'] } as Readonly<Record<PermissionModeId, readonly string[]>>,
+  /** Where Cursor keeps its chats under its config folder (`~/.cursor` unless `CURSOR_CONFIG_DIR` is set), and where Grok keeps sessions under GROK_CLI.homeDir. */
+  cursorHomeDir: '.cursor',
+  cursorHomeEnv: 'CURSOR_CONFIG_DIR',
+  cursorChatsDir: 'chats',
+  grokSessionsDir: 'sessions',
+  /** Reading a new Cursor chat id from the chats folder: how often to look and when to give up. */
+  idPollMs: 1000,
+  idGiveUpMs: 120_000,
+  copy: {
+    /** Said once on a Cursor chat whose id could not be read: the terminal restarts as a new conversation. */
+    notResumable: 'IDX could not tell which Cursor conversation this terminal started, so it opens a new one when reopened. Your earlier work is still in Cursor.',
+    noIncludedModel: 'Cursor listed no included model (Grok or Composer) for this account. Pick one in the model menu first; IDX will not start a billed model on its own.',
   },
 } as const;
 

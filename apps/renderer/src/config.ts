@@ -8,7 +8,7 @@ export {
   INTERRUPT, SENDING, QUIET_WORK, CHAT_STOP, MENUS, YANTRA_IMPORT, WINDOW_TITLE, CHAT_PROCESSES, parseModelIds, checkModelId, geminiPermissionModes, geminiVersionStatus, grokPermissionModes,
 } from '@idx/protocol/config';
 export type { PermissionModeId, ModeAgent } from '@idx/protocol/config';
-export { CURSOR_CLI, CLI_CHIP, TERMINAL_START_CLIS, BILLED_MODEL_CONFIRM } from '@idx/protocol/config';
+export { CURSOR_CLI, CLI_CHIP, TERMINAL_START_CLIS, GEMINI_TERMINAL_START, BILLED_MODEL_CONFIRM } from '@idx/protocol/config';
 export { CLI_SWITCH, NEW_CHAT_CLI } from '@idx/protocol/config';
 export type { StartCliId } from '@idx/protocol/config';
 export type { TrustLevelId, PermissionDef, PermissionGroup, PermissionStatus } from '@idx/protocol/config';

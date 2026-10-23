@@ -9,7 +9,7 @@
 //   2. Abandon it (open another project and come back, or open another chat): still none.
 //   3. Send the first message: exactly ONE session, with its message.
 //   4. Terminal surface (Start in the Claude terminal, then New chat): the blank view is the Start card; no session, no row, no
-//      process; ⌥⌘T (New Claude chat in a terminal) is the same card; abandon: none; Start: exactly one session (handoff chat).
+//      process; ⌥⌘T (New chat in terminal) is the same card; abandon: none; Start: exactly one session (handoff chat).
 //   5. Relaunch with a draft open: no session row appears from restoring.
 // Exit 0 only when every check passes. Results (JSON) go to outDir.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';

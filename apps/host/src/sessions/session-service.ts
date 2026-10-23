@@ -8,9 +8,11 @@ import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
 import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SaveImage, type SessionStoreFns } from '@idx/adapter-claude';
 import { historyImageSaver } from './history-images.js';
+import { cursorChatIds, grokSessionExists, waitForNewCursorChat } from '../terminal/fresh-terminal-store.js';
+import { isRouterModel, pickIncludedModel } from '@idx/adapter-cursor';
 import { decideTerminalLaunch, transcriptFileState } from './transcript-file.js';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -65,6 +67,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly geminiCli?: (Pick<GeminiCliService, 'ensure'> & Partial<Pick<GeminiCliService, 'path' | 'agyPath'>>) | undefined;
   /** IDX-459: when set, every Cursor session first checks the Cursor CLI exists. */
   readonly cursorCli?: (Pick<CursorCliService, 'ensure'> & Partial<Pick<CursorCliService, 'path'>>) | undefined;
+  /** ticket 476: the models one account lists (remembered), so a fresh Cursor terminal can start on an included one. Absent = none known. */
+  readonly accountModels?: ((profileId: string) => Promise<ReadonlyArray<{ id: string; name: string }>>) | undefined;
   /** Asks the CLI for its model list without a session (cold-start picker). Absent in tests that don't need it. */
   readonly modelProbe?: (() => Promise<ModelOption[]>) | undefined;
   /** IDX-63: the user's Claude settings (~/.claude/settings.json), read at each chat start. Absent = none set. */
@@ -206,6 +210,8 @@ export interface HandoffTarget {
   /** IDX-330: a fresh Claude terminal chat starts with the model and effort the chat was set up with (`--model`, `--effort`). */
   model?: string | undefined;
   effort?: string | undefined;
+  /** ticket 476: a fresh Cursor terminal chat starts on this model (`--model`). */
+  cursorModel?: string | undefined;
 }
 
 const isClaudeDriver = (d: SessionDriver): d is ClaudeSessionDriver =>
@@ -1266,6 +1272,8 @@ export class SessionService {
         try { this.terminals?.close(h.terminalId); } catch (err) { this.deps.log(`closing terminal ${h.terminalId} failed`, err); }
       }
       this.deps.log(`session ${id}: back from terminal`);
+      // ticket 476: a Grok terminal that never stored its conversation leaves an id Grok cannot load: the chat starts fresh instead.
+      if (session.kind === 'grok' && session.providerSessionId && !this.store.hasUserMessage(id) && !grokSessionExists(session.providerSessionId)) this.update(id, { providerSessionId: undefined });
     }
     // After the terminal is closed: whatever it flushed on exit (same handoff marker).
     await this.syncFromStore(id, h ? { markerKey: `handoff-${h.since}` } : {});
@@ -1322,7 +1330,7 @@ export class SessionService {
    * IDX-416: a hook-less CLI (Gemini CLI, Antigravity agy) in the terminal tab that holds a chat: its state is derived from the tab's
    * output (OutputIdle). Claude chats are ignored here (their hooks are exact). Never throws.
    */
-  terminalActivity(terminalId: string, kind: 'working' | 'done' | 'seen'): void {
+  terminalActivity(terminalId: string, kind: 'working' | 'done' | 'seen' | 'needs'): void {
     try {
       const s = this.store.findByHandoffTerminal(terminalId);
       if (!s || s.archived || !hooklessKind(s.kind)) return;
@@ -1331,8 +1339,10 @@ export class SessionService {
         if (s.status !== 'working') this.setStatus(s.id, 'working');
         return;
       }
-      if (kind === 'done') { if (s.status !== 'done') this.setStatus(s.id, 'done'); return; }
-      if (s.status === 'done') this.setStatus(s.id, 'idle');
+      // ticket 476: Grok and Cursor terminals whose quiet screen looks like an approval prompt need you; elsewhere that is just a quiet screen.
+      if (kind === 'needs' && (s.kind === 'grok' || s.kind === 'cursor')) { this.setStatus(s.id, 'needs_you', { attention: 'permission' }); return; }
+      if (kind === 'done' || kind === 'needs') { if (s.status !== 'done') this.setStatus(s.id, 'done'); return; }
+      if (s.status === 'done' || s.status === 'needs_you') this.setStatus(s.id, 'idle');
     } catch (err) {
       this.deps.log(`terminal activity ${kind} for ${terminalId} failed`, err);
     }
@@ -1453,12 +1463,50 @@ export class SessionService {
   private async stopForAcpTerminal(id: string, kind: 'grok' | 'cursor'): Promise<HandoffTarget> {
     if (this.live.has(id)) await this.stop(id);
     const latest = this.get(id);
-    if (!latest.providerSessionId) throw conflict('Session has no provider session to open in a terminal yet');
+    // ticket 476: a chat nobody has said anything in (no turn in the chat, none read back) started as the CLI's own terminal UI.
+    const terminalFirst = !this.store.hasUserMessage(id);
+    if (!latest.providerSessionId && !terminalFirst) throw conflict('Session has no provider session to open in a terminal yet');
     const svc = kind === 'grok' ? this.deps.grokCli : this.deps.cursorCli;
     let cliPath: string | undefined;
     try { cliPath = await svc?.path?.(); } catch { cliPath = undefined; }
     const env = kind === 'grok' ? { ...GROK_CLI.privacyEnv, ...(this.deps.settings?.get().grokUseClaudeSetup === true ? {} : GROK_CLI.leanEnv) } : undefined;
-    return { providerSessionId: latest.providerSessionId, cwd: this.deps.projects.get(latest.projectId).path, profileId: latest.profileId, kind, ...(cliPath ? { cliPath } : {}), ...(env ? { env } : {}) };
+    const cwd = this.deps.projects.get(latest.projectId).path;
+    const base = { cwd, profileId: latest.profileId, kind, ...(cliPath ? { cliPath } : {}), ...(env ? { env } : {}) };
+    if (!terminalFirst) return { ...base, providerSessionId: latest.providerSessionId! };
+    if (kind === 'grok') {
+      // Grok names a new conversation with --session-id <uuid>: IDX picks it, so the chat knows it from the first keystroke. Relaunched
+      // with --resume once Grok has stored it; a launch that never got as far as storing it starts the same id again.
+      const providerSessionId = latest.providerSessionId ?? randomUUID();
+      if (!latest.providerSessionId) this.update(id, { providerSessionId });
+      return { ...base, providerSessionId, ...(grokSessionExists(providerSessionId) ? {} : { fresh: true }) };
+    }
+    if (latest.providerSessionId) return { ...base, providerSessionId: latest.providerSessionId, cursorModel: await this.freshCursorModel(latest) };
+    // Cursor: it picks the chat id itself. Start on an included model, then read the new id from the chats folder's names.
+    const cursorModel = await this.freshCursorModel(latest);
+    const before = cursorChatIds(cwd);
+    void waitForNewCursorChat(cwd, before, { stillWanted: () => this.stillHeld(id) }).then((chatId) => {
+      if (this.stillHeld(id) && this.get(id).providerSessionId === undefined) {
+        if (chatId) this.update(id, { providerSessionId: chatId });
+        else this.showSynced(id, [], { count: 0, note: TERMINAL_START.copy.notResumable, key: `cursor-id-${this.get(id).handoff?.since ?? this.deps.now()}`, now: this.deps.now() });
+      }
+    }).catch((err: unknown) => this.deps.log(`reading the Cursor chat id for ${id} failed`, err));
+    return { ...base, providerSessionId: '', fresh: true, cursorModel };
+  }
+
+  private stillHeld(id: string): boolean {
+    try { return this.get(id).handoff !== undefined; } catch { return false; }
+  }
+
+  /**
+   * ticket 476: the model a fresh Cursor terminal runs on. The chat's own pick wins (a billed one was confirmed in the draft, ticket 472);
+   * otherwise an included one of the account's remembered list. Never Cursor's router and never a billed model on IDX's own initiative.
+   */
+  private async freshCursorModel(s: Session): Promise<string> {
+    if (s.model && !isRouterModel(s.model)) return s.model;
+    const models = await this.deps.accountModels?.(s.profileId).catch(() => []) ?? [];
+    const pick = pickIncludedModel(models);
+    if (!pick) throw conflict(TERMINAL_START.copy.noIncludedModel);
+    return pick;
   }
 
   async fork(id: string): Promise<Session> {

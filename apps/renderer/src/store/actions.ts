@@ -15,7 +15,7 @@ import { agentOf, modeForProject, pickMode, rememberMode } from './modes';
 import { carryOnSwitch } from './cliSwitch';
 import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs } from '../theme/prefs';
 import { chatTerminalTab } from '../chat/ChatTerminal';
-import { agentChoiceOf, isAntigravity, profileForProject, rememberProfile, sortProfiles } from './profiles';
+import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose } from './closeFocused';
@@ -53,10 +53,11 @@ export interface Actions {
   newSession(opts?: { as?: ChatSurface }): Promise<Session | null>;
   /** ticket 461 ⌘T: a new item of the kind that has focus (terminal tab, Browser tab), else a new chat (`newSession`). See store/newByFocus.ts. */
   newInFocus(pane: FocusPane): Promise<void>;
-  /** ticket 115: ⌥⌘T: a new Claude chat in this project, running the real `claude` CLI in a terminal. */
-  /** ticket 423: opens the blank Claude terminal draft (nothing is created). */
-  newClaudeTerminal(): Promise<Session | null>;
-  /** ticket 423: Start on that draft (or an explicit "Start in the Claude terminal" click): creates the session and its terminal. */
+  /** ticket 115 / ticket 476: ⌥⌘T "New chat in terminal": opens the blank terminal draft on the CLI last started in a terminal (nothing is created). */
+  newTerminalChat(): Promise<Session | null>;
+  /** ticket 423 / ticket 476: Start on that draft: creates the session of the draft's CLI (Claude, Grok or Cursor) and its terminal. */
+  startTerminal(): Promise<Session | null>;
+  /** ticket 423: an explicit "Start in the Claude terminal" click: the same, on a Claude account. */
   startClaudeTerminal(): Promise<Session | null>;
   /** ticket 423: turn a blank terminal draft into the chat composer (still nothing created). */
   switchDraftToChat(): void;
@@ -242,7 +243,7 @@ export interface Actions {
   setMode(mode: PermissionMode): Promise<void>;
   /** ticket 202: effort / fast mode / output style of the open chat (or the draft); `null` = the CLI default. Remembered per project. */
   setChatOptions(change: { effort?: EffortId | null; fastMode?: boolean | null; outputStyle?: string | null }): Promise<void>;
-  setDraftProfile(profileId: string): void;
+  setDraftProfile(profileId: string, opts?: { remember?: boolean }): void;
   /** ticket 68: reload accounts after Settings ▸ Accounts changed one. */
   refreshProfiles(): Promise<void>;
   /** ticket 97: saves the model ids typed in a Gemini account's model menu (its `models` field); true when saved. */
@@ -462,7 +463,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     // ticket 99: ⌘T on Home has no project to add a chat to: it is New chat (the composer, ready to type), never nothing.
     if (!s.activeProjectId) { openNewChat(); return null; }
     const kind = s.profiles.find((p) => p.id === s.draft.profileId)?.provider ?? 'claude';
-    const inTerminal = kind === 'claude' && (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal';
+    // ticket 476: ⌥⌘T opens on the CLI last started in a terminal; a project that opens Claude in a terminal keeps doing so for Claude.
+    const explicit = opts.as === 'terminal';
+    const inTerminal = explicit ? terminalStartProfile(s.profiles, s.draft.profileId) !== undefined : kind === 'claude' && surfaceForProject(s.activeProjectId) === 'terminal';
     const pid = s.activeProjectId;
     const surface = inTerminal ? ('terminal' as const) : undefined;
     openedDrafts.add(pid);
@@ -471,12 +474,26 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       activeSessionByProject: { ...st.activeSessionByProject, [pid]: null }, view: 'chat', composerFocus: st.composerFocus + 1,
       draft: { ...st.draft, ...draftDefaults(st, pid), surface },
     }));
+    if (explicit && inTerminal) {
+      const want = terminalStartProfile(get().profiles, s.draft.profileId);
+      if (want && want.id !== get().draft.profileId) api.setDraftProfile(want.id, { remember: false });
+    }
     return null;
   };
 
-  /** ticket 423: Start on a Claude terminal draft: the one place a terminal chat's session and process are created. */
-  const startClaudeTerminal = async (): Promise<Session | null> => {
+  /** ticket 423 / ticket 476: Start on a terminal draft: the one place a terminal chat's session and process are created (Claude, Grok or Cursor). */
+  const startTerminal = async (): Promise<Session | null> => {
     if (!get().activeProjectId) { openNewChat(); return null; }
+    return createSession({ as: 'terminal' });
+  };
+  /** ticket 423: the explicit "Start in the Claude terminal" buttons: the draft moves to a Claude account first when it is on another CLI. */
+  const startClaudeTerminal = async (): Promise<Session | null> => {
+    const st = get();
+    if (!st.activeProjectId) { openNewChat(); return null; }
+    if (st.profiles.find((p) => p.id === st.draft.profileId)?.provider !== 'claude') {
+      const claude = st.profiles.find((p) => p.provider === 'claude' && canStartInTerminal(p));
+      if (claude) api.setDraftProfile(claude.id, { remember: false });
+    }
     return createSession({ as: 'terminal' });
   };
 
@@ -489,7 +506,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     // ticket 275: an Antigravity chat starts in `ask` with no model flag, whatever a previous draft left in the chips.
     const agy = isAntigravity(draftProfile);
     // ticket 115: Claude chats of a "Terminal" project open as the real CLI (Gemini chats keep the chat view).
-    const inTerminal = kind === 'claude' && (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal';
+    // ticket 476: Grok and Cursor start as their own terminal UI only from the terminal Start card (explicit); Claude also by the project's surface.
+    const inTerminal = canStartInTerminal(draftProfile) && !agy && (kind === 'claude' ? (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal' : opts.as === 'terminal');
     try {
       const session = await client.call('session.create', {
         projectId: s.activeProjectId,
@@ -504,7 +522,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       });
       openedDrafts.delete(session.projectId);
       set((st) => ({ sessions: { ...st.sessions, [session.id]: session }, messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } } }));
-      rememberProfile(session.projectId, session.profileId);
+      // ticket 476: a Grok / Cursor terminal start is remembered as the terminal CLI, not as the project's chat CLI (D4: no accidental default).
+      if (inTerminal && kind !== 'claude') usePrefs.getState().update({ lastTerminalProfileId: session.profileId });
+      else { rememberProfile(session.projectId, session.profileId); if (inTerminal) usePrefs.getState().update({ lastTerminalProfileId: session.profileId }); }
       // ticket 471: an Antigravity chat always starts in ask with no model: that is not a Gemini pick, so Gemini's memory is left alone.
       if (session.permissionMode && !agy) rememberMode(session.projectId, session.permissionMode, agentOf(session.kind));
       if (session.model && !agy) rememberModel(session.projectId, session.model, session.kind);
@@ -982,7 +1002,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       else if (target === 'browser' && pid) { preload().browser.newTab(pid); set({ rightPanel: { open: true, tab: 'browser' } }); }
       else await newSession();
     },
-    newClaudeTerminal: () => newSession({ as: 'terminal' }),
+    newTerminalChat: () => newSession({ as: 'terminal' }),
+    startTerminal,
     startClaudeTerminal,
     switchDraftToChat: () => { set((st) => ({ draft: { ...st.draft, surface: undefined }, composerFocus: st.composerFocus + 1 })); },
     startAntigravity,
@@ -1687,7 +1708,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       pickMode(projectId, mode, agentOf(get().sessions[selectActiveSessionId(get()) ?? '']?.kind ?? get().profiles.find((p) => p.id === get().draft.profileId)?.provider));
       await withSession((sessionId) => client.call('session.setMode', { sessionId, mode }).catch(fail("Couldn't switch mode")))();
     },
-    setDraftProfile: (profileId) => {
+    setDraftProfile: (profileId, opts) => {
       const st = get();
       const prev = st.profiles.find((p) => p.id === st.draft.profileId);
       const next = st.profiles.find((p) => p.id === profileId);
@@ -1704,7 +1725,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         const provider = (p: Profile | undefined) => p?.provider;
         set((s) => ({ draft: { ...s.draft, profileId, ...consent, switchNote: undefined, ...(provider(prev) !== provider(next) ? { model: null, mode: modeForProject(projectId, agentOf(provider(next))) } : {}) } }));
       }
-      rememberProfile(projectId, profileId);
+      if (opts?.remember !== false) rememberProfile(projectId, profileId);
     },
     async refreshProfiles() {
       const list = await client.call('profile.list', {}).catch(fail("Accounts didn't load"));
