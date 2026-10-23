@@ -104,7 +104,7 @@ describe('ticket 66: navigation state persists per window', () => {
     }));
     await actions.openProject('p1');
     expect(store.getState().nav.expanded).toEqual(['p2']);
-    actions.goHome();
+    actions.openProjects();
     expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({ activeProjectId: null }));
     actions.dispose();
   });

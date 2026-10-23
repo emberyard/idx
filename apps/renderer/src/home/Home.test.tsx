@@ -67,14 +67,14 @@ describe('Home (IDX-25)', () => {
     expect(screen.getByRole('heading', { name: HOME_TITLE })).toBeInTheDocument();
   });
 
-  it('⌘⇧H comes from the shortcut table (native Go menu + ⌘K) and goes Home: tabs kept, none active, last-used draft', async () => {
-    const row = shortcutInfo('home.go');
+  it('⌘⇧H comes from the shortcut table (native Go menu + ⌘K) and ⌘N is the New chat page: tabs kept, none active, last-used draft', async () => {
+    const row = shortcutInfo('projects.go');
     // ticket 66: ⌘0 is Home's key (the native Go ▸ Home accelerator); ⌘⇧H still works.
-    expect(row).toMatchObject({ keys: ['mod+0', 'mod+shift+h'], menu: 'go', command: 'go-home' });
+    expect(row).toMatchObject({ keys: ['mod+0', 'mod+shift+h'], menu: 'go', command: 'go-projects' });
     expect(SHORTCUTS.filter((s) => s.keys.some((k) => k === 'mod+shift+h'))).toHaveLength(1);
     // Unique among app-wide keys. IDX-65's page-scoped ⌘0 (actual size) only fires in main while a browser page has focus.
     expect(SHORTCUTS.filter((s) => s.scope === 'app' && s.keys.some((k) => k === 'mod+0'))).toHaveLength(1);
-    expect(shortcutForMenuCommand('go-home')).toEqual({ id: 'home.go' });
+    expect(shortcutForMenuCommand('go-projects')).toEqual({ id: 'projects.go' });
     usePrefs.getState().update({ lastMode: 'plan', lastModel: 'sonnet', lastProfileId: 'work' });
     const { store } = renderWithIdx(<><Shortcuts /><ChatView /></>, { state: {
       windowProjectIds: ['p1'], activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo' }) },
@@ -82,11 +82,19 @@ describe('Home (IDX-25)', () => {
       draft: { model: 'opus', mode: 'ask', profileId: 'personal' },
     } });
     expect(screen.queryByRole('heading', { name: HOME_TITLE })).toBeNull();
-    act(() => { fireEvent.keyDown(window, { key: 'h', metaKey: true, shiftKey: true }); });
-    expect(store.getState().activeProjectId).toBeNull();
-    expect(store.getState().windowProjectIds).toEqual(['p1']);
+    // ticket 456: ⌘N is the New chat page: no project in front, tabs kept, the last-used draft, the composer focused.
+    act(() => { fireEvent.keyDown(window, { key: 'n', metaKey: true }); });
+    expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'chat', windowProjectIds: ['p1'] });
     expect(store.getState().draft).toEqual({ model: 'sonnet', mode: 'plan', profileId: 'work' });
     expect(screen.getByRole('heading', { name: HOME_TITLE })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus());
+  });
+  it('ticket 456: ⌘⇧H and ⌘0 are the Projects page: tabs kept, none active', () => {
+    const { store } = renderWithIdx(<Shortcuts />, { state: { windowProjectIds: ['p1'], activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo' }) } } });
+    act(() => { fireEvent.keyDown(window, { key: 'h', metaKey: true, shiftKey: true }); });
+    expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'projects', windowProjectIds: ['p1'] });
+    act(() => { store.setState({ view: 'chat', activeProjectId: 'p1' }); });
+    act(() => { fireEvent.keyDown(window, { key: '0', metaKey: true }); });
+    expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'projects' });
   });
 });

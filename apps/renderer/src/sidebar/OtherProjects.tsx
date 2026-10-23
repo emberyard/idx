@@ -1,6 +1,6 @@
 import { useFoldRegion } from '../store/foldRegions';
 import { keysFor, PROJECT_CLOSE, RENDERER, SIDEBAR_NAV } from '#config';
-import { ChevronsDownUp, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical, LayoutList, Search } from 'lucide-react';
+import { ChevronsDownUp, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
@@ -16,8 +16,8 @@ import { effectiveProjectSort, type ProjectSort } from '../store/nav';
 /**
  * ticket 415 OPEN PROJECTS (was "Other projects"): exactly the projects open in this window, in the SAME order as the project tab strip
  * (one shared order: pinned first, then Manual or opening order; ticket 383), minus the one in "This project". Closing a project (tab ×, its
- * menu, ⌘W) removes it here; its chats keep running and nothing is deleted. Other projects open from All projects (kept at the foot),
- * ⌘K, Open project… (recent first) or a dropped folder, and join the end of this list. A chat working in a closed project is listed
+ * menu, ⌘W) removes it here; its chats keep running and nothing is deleted. Other projects open from Projects (⌘0, the top row),
+ * ⌘K, ⌘P, the strip's + (recent first) or a dropped folder, and join the end of this list. A chat working in a closed project is listed
  * under "Running in closed projects"; one that needs you stays in Needs you. A row opens that project; the chevron opens its chats in place.
  */
 export function OtherProjects({ currentId }: { currentId: string | null }) {
@@ -40,7 +40,6 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   const open = useIdx((s) => s.nav.otherOpen);
   const expanded = useIdx((s) => s.nav.expanded);
   const ids = ordered;
-  const totalListed = useMemo(() => Object.values(projects).filter(isListedProject).length, [projects]);
   useFoldRegion('sidebar', { expand: () => actions.setNav({ expanded: ids }), collapse: () => actions.setNav({ expanded: [] }) });
   const waiting = useMemo(() => new Set(attention.filter((a) => a.kind !== 'done' && a.projectId !== currentId).map((a) => a.sessionId)).size, [attention, currentId]);
   return (
@@ -61,19 +60,6 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
         ) : null}
         {ordered.length === 0 ? <p data-open-projects-empty className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">{PROJECT_CLOSE.copy.emptyOthers}</p> : null}
         <ClosedRunning openIds={here} currentId={currentId} />
-        <button type="button" data-open-project onClick={() => actions.setPaletteOpen(true, 'projects')}
-          className="flex h-control-sm items-center gap-1.5 rounded-md pl-1 pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground">
-          <span aria-hidden className="size-control-xs shrink-0" />
-          <Search aria-hidden className="size-icon shrink-0" />
-          <span className="flex-1 text-left">{PROJECT_CLOSE.copy.openProject}</span>
-        </button>
-        <button type="button" data-all-projects onClick={() => actions.openBrowser({ kind: 'projects' })}
-          className="flex h-control-sm items-center gap-1.5 rounded-md pl-1 pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground">
-          <span aria-hidden className="size-control-xs shrink-0" />
-          <LayoutList aria-hidden className="size-icon shrink-0" />
-          <span className="flex-1 text-left">All projects…</span>
-          <span className="tabular-nums text-sidebar-subtle-foreground">{totalListed}</span>
-        </button>
       </Fold>
     </section>
   );
@@ -130,9 +116,6 @@ function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; 
     { kind: 'separator', id: 'sep-sort' },
     { kind: 'item', id: 'collapse-all', label: SIDEBAR_NAV.copy.collapseAll, icon: ChevronsDownUp, disabled: expandedCount === 0, onSelect: () => actions.setNav({ expanded: [] }) },
     { kind: 'item', id: 'expand-all', label: SIDEBAR_NAV.copy.expandAll, icon: ChevronsUpDown, disabled: ids.length === 0 || expandedCount === ids.length, onSelect: () => actions.setNav({ expanded: ids }) },
-    { kind: 'separator', id: 'sep-all' },
-    { kind: 'item', id: 'open-project', label: PROJECT_CLOSE.copy.openProject, description: PROJECT_CLOSE.copy.openProjectHint, icon: Search, onSelect: () => actions.setPaletteOpen(true, 'projects') },
-    { kind: 'item', id: 'all-projects', label: 'All projects…', icon: LayoutList, onSelect: () => actions.openBrowser({ kind: 'projects' }) },
   ];
   return (
     <div className="flex shrink-0 items-center gap-0.5 pr-1">

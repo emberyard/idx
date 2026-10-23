@@ -104,7 +104,7 @@ describe('actions', () => {
     expect(store.getState().windowProjectIds).toEqual([]);
     expect(await actions.closeFocused('main')).toBe('none');
     expect(pm().closeThisWindow).not.toHaveBeenCalled();
-    store.setState({ dedicatedProjectId: 'p1', windowProjectIds: ['p1'], activeProjectId: 'p1' });
+    store.setState({ dedicatedProjectId: 'p1', windowProjectIds: ['p1'], activeProjectId: 'p1', view: 'chat' });
     expect(await actions.closeFocused('main')).toBe('project');
     expect(pm().closeThisWindow).toHaveBeenCalledTimes(1);
     // A pop-out window closes itself (its view docks back).
@@ -208,17 +208,30 @@ describe('actions', () => {
     expect(store.getState().projects.c9).toMatchObject({ pinned: true, quick: false });
     expect(store.getState().windowProjectIds).not.toContain('c9');
   });
-  it('ticket 76: Home (⌘⇧H, ⌘N with no prompt) in a project window is that project\'s blank chat, not the all-projects Home', async () => {
+  it('ticket 76 / IDX-456: New chat (⌘N with no prompt) in a project window is that project\'s blank chat; Projects there opens the switcher', async () => {
     const { store, actions } = setup(null);
     store.setState({ dedicatedProjectId: 'p1', windowProjectIds: ['p1'], activeProjectId: 'p1' });
-    actions.goHome();
-    expect(store.getState().activeProjectId).toBe('p1');
-    expect(store.getState().activeSessionByProject.p1).toBeNull();
     await actions.newChat();
     expect(store.getState().activeProjectId).toBe('p1');
-    store.setState({ dedicatedProjectId: null });
-    actions.goHome();
-    expect(store.getState().activeProjectId).toBeNull();
+    expect(store.getState().activeSessionByProject.p1).toBeNull();
+    actions.openProjects();
+    expect(store.getState()).toMatchObject({ activeProjectId: 'p1', view: 'chat', paletteOpen: true, paletteScope: 'recent' });
+    store.setState({ dedicatedProjectId: null, paletteOpen: false });
+    await actions.newChat();
+    expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'chat' });
+  });
+  it('IDX-456: Projects in a main window is the Projects page (nothing in front, tabs kept); All projects and All quick chats route there', async () => {
+    const { store, actions } = setup(null);
+    actions.openProjects();
+    expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'projects', projectsTab: 'projects', windowProjectIds: ['p1'] });
+    await actions.newChat();
+    expect(store.getState().view).toBe('chat');
+    actions.openBrowser({ kind: 'chats', projectId: null });
+    expect(store.getState()).toMatchObject({ view: 'projects', projectsTab: 'noProject' });
+    actions.openBrowser({ kind: 'projects' });
+    expect(store.getState()).toMatchObject({ view: 'projects', projectsTab: 'projects' });
+    actions.openBrowser({ kind: 'chats', projectId: 'p1' });
+    expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: 'p1' });
   });
   it('ticket 76: ⌘⇧U, a ⌘K message hit and Add folder follow the one open rule (another window → nothing opens here)', async () => {
     const { store, actions } = setup(null);
@@ -256,8 +269,8 @@ describe('actions', () => {
     expect(st.windowProjectIds).toEqual(['p1', 'chat6']);
     expect(st.activeProjectId).toBe('chat6');
     expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({ projectIds: ['p1', 'chat6'], activeProjectId: 'chat6' }));
-    // Going Home or to a folder lets the unpinned chat go (still listed in Chats).
-    actions.goHome();
+    // Going to Projects or to a folder lets the unpinned chat go (still listed in Chats).
+    actions.openProjects();
     expect(store.getState().windowProjectIds).toEqual(['p1']);
   });
   it('ticket 110: a pinned quick chat in front gets a strip tab like any project and keeps it when another place comes forward', async () => {

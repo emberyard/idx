@@ -1243,7 +1243,7 @@ export const PROJECT_CLOSE = {
     confirmKeep: 'Keep open',
     confirmClose: 'Close project',
     migrated: 'Sidebar now shows open projects only; close the ones you are not using.',
-    emptyOthers: 'No other project is open. Open one from All projects, \u2318K, or drop a folder here.',
+    emptyOthers: 'No other project is open. Open one from Projects, \u2318P, or drop a folder here.',
     openProject: 'Open project\u2026',
     openProjectHint: 'Recent projects first',
     closedRunning: 'Running in closed projects',
@@ -1331,6 +1331,11 @@ export const RENDERER = {
    * waiting on you) until "Show all". `homeQuickChats`: quick chats listed on the projects home before "Show all".
    */
   nav: { quickChatsVisible: 3, homeQuickChats: 5, projectChatsVisible: 8 },
+  /**
+   * IDX-456 Projects page. `recentChatsMinWidth`: from this pane width (px) a Recent chats column sits beside the table
+   * (4K and 5K); `recentChats`: how many it lists. `tableRowPx`: the table row height (virtualised). `inRowMax`: open projects the New chat "In:" row offers.
+   */
+  projects: { recentChatsMinWidth: 1800, recentChats: 14, tableRowPx: 44, inRowMax: 8 },
   /** Radix of the renderer's local ids (`<prefix>-<time>-<n>`). */
   localIdRadix: 36,
 } as const;
@@ -1340,6 +1345,23 @@ export const RENDERER = {
  * waiting on you, working, or used in the last `activeDays`), capped; everything else is one "All projects…" /
  * "Show all N chats…" away in a searchable browser. Long lists are virtualised (fixed row heights, px).
  */
+/** IDX-456: the Projects page and the New chat page. The page is "Projects"; "Home" no longer exists. */
+export const PROJECTS_PAGE = {
+  title: 'Projects',
+  tabs: { projects: 'Projects', noProject: 'Chats with no project' },
+  searchLabel: 'projects',
+  columns: { name: 'Name', path: 'Path', chats: 'Chats', activity: 'Last activity', window: 'Window', actions: 'Actions' },
+  window: { here: 'This window', elsewhere: 'Another window', closed: '' },
+  recentTitle: 'Recent chats',
+  recentEmpty: 'No chats yet.',
+  empty: 'No projects yet. Add a folder (or drop one here), or start a sandbox.',
+  noChatsEmpty: 'No chats without a project yet. Use New chat and leave it on No project.',
+  /** The New chat page: where the chat goes. */
+  inLabel: 'In:',
+  noProject: 'No project',
+  inAria: 'Where the chat goes',
+} as const;
+
 export const LISTS = {
   /** A project or chat counts as "active" when used within this many days. */
   activeDays: 7,
@@ -2308,12 +2330,12 @@ export const GEMINI_CLI = {
 
 /** User-facing Gemini failure copy, keyed by the cause IDX recognised (driver `failure.code`). Calm and specific. */
 export const GEMINI_ERRORS = {
-  not_signed_in: 'Gemini isn\'t signed in. Add a free API key from Google AI Studio in Settings ▸ Accounts, or sign in from Home.',
+  not_signed_in: 'Gemini isn\'t signed in. Add a free API key from Google AI Studio in Settings ▸ Accounts, or sign in from New chat.',
   quota: 'Gemini\'s quota or rate limit was reached. Wait a minute and send again, or use a key with a higher limit.',
   network: 'Couldn\'t reach Gemini. Check your connection and send again.',
   exited: 'Gemini CLI stopped unexpectedly.',
   timeout: 'Gemini CLI did not answer in time.',
-  agy_not_signed_in: 'Antigravity isn\'t signed in. Use Sign in on Home: it opens agy in the terminal, where you choose "Business account".',
+  agy_not_signed_in: 'Antigravity isn\'t signed in. Use Sign in on New chat: it opens agy in the terminal, where you choose "Business account".',
   agy_exited: 'Antigravity CLI stopped unexpectedly.',
 } as const;
 export type GeminiErrorCode = keyof typeof GEMINI_ERRORS;
@@ -2532,7 +2554,7 @@ export const SHORTCUTS = [
   { id: 'transcript.jumpLatest', keys: ['mod+shift+l'], label: 'Jump to the latest message', scope: 'app', menu: 'chat', menuLabel: 'Jump to Latest', command: 'jump-to-latest' },
   // IDX-66: Home = the projects home (every project with its status, plus a quick-chat composer). ⌘0 is its key (the
   // Claude Desktop / browser "first place" slot); ⌘⇧H, its key before IDX-66, still works. Tabs stay in the strip.
-  { id: 'home.go', keys: ['mod+0', 'mod+shift+h'], label: 'Projects home', scope: 'app', menu: 'go', menuLabel: 'Home', command: 'go-home' },
+  { id: 'projects.go', keys: ['mod+0', 'mod+shift+h'], label: 'Projects', scope: 'app', menu: 'go', menuLabel: 'Projects', command: 'go-projects' },
   { id: 'attention.next', keys: ['mod+shift+u'], label: NEEDS_YOU.nextChat, scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
   // IDX-182: the quick switcher (VS Code / Cursor / Linear habit): fuzzy projects and chats, open ones marked. ⌘P was free.
@@ -2663,7 +2685,7 @@ export interface ShortcutGuideInfo {
 const G = (group: ShortcutGuideGroup, standard?: true): ShortcutGuideInfo => (standard ? { group, standard } : { group });
 export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   palette: G('everywhere'), 'shortcuts.guide': G('everywhere'), 'settings.open': G('everywhere', true), 'close.focused': G('everywhere', true),
-  'tab.reopen': G('everywhere', true), 'edit.pasteMatchStyle': G('everywhere', true), 'home.go': G('project'),
+  'tab.reopen': G('everywhere', true), 'edit.pasteMatchStyle': G('everywhere', true), 'projects.go': G('project'),
   'chat.new': G('chat', true), 'session.new': G('project', true), 'sandbox.new': G('project'), 'claude.terminal': G('terminal'),
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),

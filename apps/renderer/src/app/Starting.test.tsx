@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { PRODUCT_NAME } from '#config';
+import { PRODUCT_NAME, PROJECTS_PAGE } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject } from '../test/fixtures';
 import { mockMatchMedia } from '../test/media';
@@ -38,9 +38,8 @@ describe('window opens while the host boots (IDX-30)', () => {
 });
 
 describe('keys pressed while Starting… are queued, not dropped', () => {
-  it('⌘⇧H during Starting goes Home once the window has hydrated', async () => {
+  it('⌘⇧H during Starting goes to Projects once the window has hydrated', async () => {
     const { createIdxStore } = await import('../store/store');
-    const { HOME_TITLE } = await import('../home/HomeHero');
     mockMatchMedia(() => true);
     let wake: ((h: { port: number; token: string }) => void) | undefined;
     Object.assign(pm(), { hostReady: false, hostPort: 0, hostToken: '' });
@@ -51,7 +50,7 @@ describe('keys pressed while Starting… are queued, not dropped', () => {
     render(<App connect={() => host} store={store} />);
     act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', metaKey: true, shiftKey: true, bubbles: true })); });
     act(() => wake?.({ port: 4100, token: 'tok' }));
-    expect(await screen.findByRole('heading', { name: HOME_TITLE })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: PROJECTS_PAGE.title })).toBeInTheDocument();
     expect(store.getState().activeProjectId).toBeNull();
     expect(screen.getAllByRole('tab', { name: /idx/ })).toHaveLength(1);
   });

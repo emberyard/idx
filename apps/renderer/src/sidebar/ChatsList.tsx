@@ -1,5 +1,4 @@
-import { keysFor, LISTS, RENDERER, STATUS_HINTS } from '#config';
-import { SquarePen } from 'lucide-react';
+import { LISTS, RENDERER, STATUS_HINTS } from '#config';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
@@ -8,7 +7,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { type ChatRow, chatTitle, isProjectBusy, isWaitingOnYou, sidebarChats } from '../store/selectors';
 import { useLimitTip } from '../accounts/limit';
-import { Badge, Fold, IconButton, StatusGlyph, Tooltip, Truncate } from '../ui';
+import { Badge, Fold, StatusGlyph, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { chatSecondary } from '../browse/chatLabel';
 import { preload } from '../host/preload';
@@ -134,14 +133,9 @@ export function ChatsList() {
         label={<>
           <SectionLabel label="Quick chats" {...(rows.length > 0 ? { count: rows.length } : {})} />
           {waiting > 0 ? <span className="ml-1"><Badge tone="warning">{waiting} waiting</Badge></span> : null}
-        </>}
-        actions={(
-          <Tooltip label="New quick chat" keys={keysFor('chat.new')}>
-            <IconButton label="New quick chat" size="xs" variant="ghost-muted" className="mr-1" onClick={() => void actions.newChat()}><SquarePen /></IconButton>
-          </Tooltip>
-        )}>
+        </>}>
         {rows.length === 0 ? (
-          <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">A chat with no project. Type on Home to start one.</p>
+          <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">A chat with no project. Start one with New chat and leave it on No project.</p>
         ) : null}
         {shown.length > 0 ? (
           <ul aria-label="Quick chats" className="flex flex-col gap-px">

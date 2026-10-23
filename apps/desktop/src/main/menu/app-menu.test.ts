@@ -52,15 +52,15 @@ describe('buildAppMenuTemplate', () => {
     run('Cmd+Plus'); run('Cmd+='); run('Cmd+-'); run('Cmd+Shift+0');
     expect(sent).toEqual(['display-bigger', 'display-bigger', 'display-smaller', 'display-reset']);
   });
-  it('Go › Home ⌘0 sends go-home (IDX-25, ⌘0 since IDX-66; ⌘⇧H stays a renderer key), first in the Go menu', () => {
+  it('Go › Projects ⌘0 sends go-projects (IDX-25, ⌘0 since IDX-66; ⌘⇧H stays a renderer key), first in the Go menu', () => {
     const { sent, items, run } = setup();
     run('Cmd+0');
-    expect(sent).toEqual(['go-home']);
-    expect(items.find((i) => i.accelerator === 'Cmd+0')?.label).toBe('Home');
+    expect(sent).toEqual(['go-projects']);
+    expect(items.find((i) => i.accelerator === 'Cmd+0')?.label).toBe('Projects');
     // Actual Size moved off ⌘0.
     expect(items.find((i) => i.label === 'Actual Size')?.accelerator).toBe('Cmd+Shift+0');
     const go = buildAppMenuTemplate(setup().deps).find((m) => m.label === 'Go');
-    expect((go?.submenu as MenuItemConstructorOptions[])[0]?.label).toBe('Home');
+    expect((go?.submenu as MenuItemConstructorOptions[])[0]?.label).toBe('Projects');
   });
   it('IDX-53: ⌘W is File › Close (closes what has focus); ⌘⇧W stays Close Window', () => {
     const { sent, items, run } = setup();

@@ -35,9 +35,11 @@ it('collapses the sidebar below 1000px and shows it as an overlay on toggle', as
   await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
   expect(screen.getByRole('navigation', { name: 'Sessions' })).toBeInTheDocument();
 });
-it('the top bar New chat opens the Home composer and creates nothing yet (Polish A)', async () => {
+it('ticket 456: the top bar New chat shows only while the sidebar is hidden; it opens the composer and creates nothing yet (Polish A)', async () => {
   mockMatchMedia(() => true);
   const { user, client, store } = renderWithIdx(ui);
+  expect(screen.queryByRole('button', { name: 'New chat' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
   await user.click(screen.getByRole('button', { name: 'New chat' }));
   expect(client.calls.map((c) => c.method)).not.toContain('session.quickStart');
   expect(store.getState().activeProjectId).toBeNull();

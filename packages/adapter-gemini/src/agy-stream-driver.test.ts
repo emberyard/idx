@@ -178,7 +178,7 @@ describe('AgyStreamDriver (fake agy replaying the stream-json fixture)', () => {
     await t.driver.send({ text: 'hi' })
     await until(() => t.failures.length > 0, 'failure')
     expect(t.failures[0]).toMatchObject({ code: 'not_signed_in' })
-    expect(t.failures[0]!.message).toMatch(/Sign in on Home/)
+    expect(t.failures[0]!.message).toMatch(/Sign in on New chat/)
     expect(last(t.statuses)).toBe('error')
     expect(t.driver.running).toBe(false)
     // The fake answers its stdin line with a `result`; none arrived, so the prompt was never written as an auth code.
@@ -189,11 +189,11 @@ describe('AgyStreamDriver (fake agy replaying the stream-json fixture)', () => {
 describe('AgyStreamDriver hardening (verify-refute round)', () => {
   it('a signed-out agy is never spawned: `agy models` is checked first (no sign-in flow, nothing on stdin)', async () => {
     const t = rig({ FAKE_AGY_SIGNED_OUT: '1' }, { signedIn: false })
-    await expect(t.driver.start({ cwd: t.cwd, mode: 'ask', profileEnv: {} })).rejects.toThrow(/Sign in on Home/)
+    await expect(t.driver.start({ cwd: t.cwd, mode: 'ask', profileEnv: {} })).rejects.toThrow(/Sign in on New chat/)
     expect(t.runs).toEqual(['models --output-format json'])
     expect(t.spawns).toHaveLength(0)
     expect(t.failures[0]).toMatchObject({ code: 'not_signed_in' })
-    await expect(t.driver.send({ text: 'hi' })).rejects.toThrow(/Sign in on Home/)
+    await expect(t.driver.send({ text: 'hi' })).rejects.toThrow(/Sign in on New chat/)
     expect(t.spawns).toHaveLength(0)
   })
 
