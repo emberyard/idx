@@ -65,7 +65,7 @@ function usedCells(l: { readonly length: number; getCell(x: number): { getChars(
 }
 
 /** What a live check can see of one terminal: xterm's size, the size the host's PTY has, and the visible rows. */
-export interface TerminalInspection { cols: number; rows: number; hostCols: number | null; hostRows: number | null; attached: boolean; alt: boolean; lines: string[]; widths: number[] }
+export interface TerminalInspection { cols: number; rows: number; hostCols: number | null; hostRows: number | null; attached: boolean; alt: boolean; lines: string[]; widths: number[]; renderer: 'webgl' | 'dom' | 'unknown'; rendererLost: boolean; rebuilds: number; repaints: number; lastRepaint: string | null }
 
 /**
  * ticket 115: what the terminal needs from the app for files: a dropped file's path, and the clipboard image saved to a file
@@ -110,10 +110,20 @@ export interface SearchLike {
 /** ticket 319: is the view at the newest output; `newOutput`: something was printed while it was scrolled up. */
 export interface ViewportState { atBottom: boolean; newOutput: boolean }
 export interface FitLike { fit(): void; proposeDimensions(): { cols: number; rows: number } | undefined }
+/** ticket 462: what the registry needs of a renderer; `rebuild` / `lost` are absent for test doubles and the DOM-only case. */
+export interface RendererLike {
+  release(): void
+  rebuild?(): void
+  lost?(): boolean
+  readonly mode?: 'webgl' | 'dom'
+  readonly rebuilds?: number
+}
+/** ticket 462: why a terminal was repainted (shown in `inspect` for live checks). */
+export type RecoverReason = 'attach' | 'shown' | 'focus' | 'visible' | 'wake' | 'display' | 'manual' | 'lost'
 export interface RegistryDeps {
   transport: TerminalTransport
   createTerminal(ctx: () => TerminalCtx | undefined): { term: XtermLike; fit: FitLike; search?: SearchLike }
-  loadRenderer(term: XtermLike): { release(): void }
+  loadRenderer(term: XtermLike): RendererLike
   fontsReady(): Promise<void>
   /** ticket 115: drag-and-drop paths and image paste (absent = xterm's defaults only). */
   files?: FileDeps | undefined
@@ -152,6 +162,12 @@ interface Entry {
   viewListeners: Set<(v: ViewportState) => void>
   view: ViewportState
   cleanup: Array<() => void>
+  /** ticket 462: the renderer this terminal loaded (null until first mount). */
+  renderer: RendererLike | null
+  repaints: number
+  lastRepaint: string | null
+  /** ticket 462: wasn't on screen at the last look (hidden panel, other tab): becoming visible again repaints. */
+  wasVisible: boolean
 }
 
 /**
@@ -278,7 +294,7 @@ export class TerminalRegistry {
     const lines: string[] = []
     const widths: number[] = []
     if (b) for (let y = 0; y < e.term.rows; y++) { const l = b.getLine(b.viewportY + y); lines.push(l?.translateToString(true) ?? ''); widths.push(l ? usedCells(l) : 0) }
-    return { cols: e.term.cols, rows: e.term.rows, hostCols: e.hostSize?.cols ?? null, hostRows: e.hostSize?.rows ?? null, attached: e.root.isConnected, alt: b?.type === 'alternate', lines, widths }
+    return { cols: e.term.cols, rows: e.term.rows, hostCols: e.hostSize?.cols ?? null, hostRows: e.hostSize?.rows ?? null, attached: e.root.isConnected, alt: b?.type === 'alternate', lines, widths, renderer: e.renderer?.mode ?? 'unknown', rendererLost: e.renderer?.lost?.() === true, rebuilds: e.renderer?.rebuilds ?? 0, repaints: e.repaints, lastRepaint: e.lastRepaint }
   }
 
   /**
@@ -291,10 +307,38 @@ export class TerminalRegistry {
     const e = this.#entries.get(id)
     if (!e || !e.root.isConnected) return false
     this.fitAndSync(id)
-    e.term.clearTextureAtlas()
-    e.term.refresh(0, e.term.rows - 1)
+    this.#repaint(e, 'manual', true)
     this.#syncPtySize(e, true)
     return true
+  }
+
+  /**
+   * ticket 462: repaint a terminal on screen from its buffer. Light: drop the glyph atlas and refresh every row. Heavy
+   * (`rebuild`, or whenever the renderer says its WebGL context is lost): also build a new WebGL renderer, because xterm's
+   * clearTextureAtlas() is a no-op in some atlas states (xterm.js issue 6238) and a silently degraded context never
+   * announces itself. Never touches the buffer, scrollback or the PTY. false = not on screen in this window.
+   */
+  recover(id: string, reason: RecoverReason, rebuild = false): boolean {
+    const e = this.#entries.get(id)
+    if (!e || !e.root.isConnected) return false
+    this.#repaint(e, reason, rebuild)
+    return true
+  }
+
+  /** ticket 462: `recover` for every terminal on screen (window focus, wake, display change). Returns how many were repainted. */
+  recoverVisible(reason: RecoverReason, rebuild = false): number {
+    let n = 0
+    for (const e of this.#entries.values()) if (this.recover(e.id, reason, rebuild)) n++
+    return n
+  }
+
+  #repaint(e: Entry, reason: RecoverReason, rebuild: boolean): void {
+    const r = e.renderer
+    if (r?.rebuild && (rebuild || r.lost?.() === true)) r.rebuild()
+    e.term.clearTextureAtlas()
+    e.term.refresh(0, e.term.rows - 1)
+    e.repaints++
+    e.lastRepaint = reason
   }
 
   /** Every terminal on screen in this window (the ⌘K "Redraw terminal" command: it does not need to know which surface). */
@@ -434,7 +478,7 @@ export class TerminalRegistry {
     root.setAttribute(FOLDER_DROP.ownerAttr, 'terminal') // ticket 390: a drop here types the path; the window leaves it alone
     root.style.width = '100%'
     root.style.height = '100%'
-    const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, replayEnd: 0, queued: [], hostSize: null, restored: undefined, search, findOpts: undefined, findListeners: new Set(), outputListeners: new Set(), tail: '', viewListeners: new Set(), view: { atBottom: true, newOutput: false }, cleanup: [] }
+    const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, replayEnd: 0, queued: [], hostSize: null, restored: undefined, search, findOpts: undefined, findListeners: new Set(), outputListeners: new Set(), tail: '', viewListeners: new Set(), view: { atBottom: true, newOutput: false }, cleanup: [], renderer: null, repaints: 0, lastRepaint: null, wasVisible: false }
     if (search) {
       const sub = search.onDidChangeResults((r) => this.#emitFind(id, { index: r.resultIndex, count: r.resultCount }))
       e.cleanup.push(() => sub.dispose())
@@ -492,14 +536,29 @@ export class TerminalRegistry {
     if (!e.term.element) {
       e.term.open(e.root)
       const r = this.#deps.loadRenderer(e.term)
+      e.renderer = r
       e.cleanup.push(() => r.release())
+      this.#watchShown(e)
     } else {
-      e.term.clearTextureAtlas() // glyphs rasterized for the old surface (Yantra review §1 item 9)
-      e.term.refresh(0, e.term.rows - 1)
+      this.#repaint(e, 'attach', false) // glyphs rasterized for the old surface (Yantra review §1 item 9); a lost context is rebuilt
     }
     e.lease = this.#nextLease++
     this.#front = e.id
     return e.lease
+  }
+
+  /** ticket 462: a terminal that was hidden (closed panel, another tab) and shows again repaints: its surface may have gone stale meanwhile. */
+  #watchShown(e: Entry): void {
+    if (typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver((list) => {
+      const on = list.at(-1)?.isIntersecting === true
+      const was = e.wasVisible
+      e.wasVisible = on
+      if (on && !was && e.ready) this.#repaint(e, 'shown', false)
+    })
+    e.wasVisible = true // mounted on screen
+    io.observe(e.root)
+    e.cleanup.push(() => io.disconnect())
   }
 
   async #openRemote(e: Entry, p: TerminalOpenParamsInput & { terminalId: string }): Promise<void> {

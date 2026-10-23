@@ -7,10 +7,11 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { SearchAddon } from '@xterm/addon-search'
 import { TERMINAL, TERMINAL_FIND } from '@idx/protocol/config'
 import { fontsReady } from './fonts-gate.js'
-import { createRendererLoader } from './renderer-addon.js'
+import { createRendererLoader, webglContextLost } from './renderer-addon.js'
 import { fileLinkProvider, type FileLinkDeps } from './file-links.js'
 import { type FileDeps, type FindOptions, type SearchLike, TerminalRegistry, type XtermLike } from './terminal-registry.js'
 import { createRpcTransport, type HostClient } from './transport.js'
+import { installRecoveryTriggers } from './recovery-triggers.js'
 import { cssVarReader, readTerminalAppearance, type TerminalAppearance } from './xterm-appearance.js'
 
 export interface DefaultRegistryOptions {
@@ -35,7 +36,13 @@ export function createDefaultRegistry(client: HostClient, o: DefaultRegistryOpti
     if (a.fontSize !== undefined) a.fontSize = Math.max(TERMINAL.fontMin, a.fontSize + (o.fontStep?.() ?? 0))
     return a
   }
-  const loadWebgl = createRendererLoader({ maxWebgl: TERMINAL.maxWebglContexts, make: () => new WebglAddon() })
+  const loadWebgl = createRendererLoader({
+    maxWebgl: TERMINAL.maxWebglContexts,
+    make: () => new WebglAddon(),
+    probe: (term) => webglContextLost((term as unknown as { element?: HTMLElement }).element),
+    maxAutoRebuilds: TERMINAL.recovery.maxAutoRebuilds,
+    autoRebuildWindowMs: TERMINAL.recovery.autoRebuildWindowMs,
+  })
   const registry = new TerminalRegistry({
     transport: createRpcTransport(client),
     fontsReady: () => fontsReady(),
@@ -89,5 +96,6 @@ export function createDefaultRegistry(client: HostClient, o: DefaultRegistryOpti
   const refresh = (): void => registry.restyle()
   new MutationObserver(refresh).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] })
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', refresh)
+  installRecoveryTriggers(registry, TERMINAL.recovery) // ticket 462: focus, visibility, wake, display change
   return registry
 }
