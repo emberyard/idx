@@ -242,6 +242,10 @@ try {
   // IDX-230: three quick chats (one with a very long title) so the sidebar's Quick chats rows are on every screen audited.
   const quick = [];
   for (let i = 0; i < 3; i++) quick.push(await host.call('project.createSandbox', { asProject: false }));
+  // IDX-478: Gemini chats are seeded on a real Gemini account (since IDX-472 the CLI chip names the account's CLI; on 'personal' it says Claude).
+  // IDX-273: since IDX-275 the built-in Gemini account is a sign-in (agy) and `gemini` is only started for an API-key account, so the
+  // fake ACP gemini needs one (the key is never sent anywhere: it is the fake's own).
+  const geminiAcct = await host.call('account.create', { kind: 'gemini-api-key', label: 'Gemini API key (fake)', config: { apiKey: 'fake-key-never-sent' } });
   host.close();
   await run.close();
   run = undefined;
@@ -250,7 +254,7 @@ try {
   const db = new DatabaseSync(join(DIR, 'data', 'idx.db'));
   const now = Date.now();
   const sess = (id, projectId, kind, title, status = 'idle', ago = 60_000) => db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at)
-    VALUES (?, ?, 'personal', ?, ?, ?, NULL, ?, ?, ?)`).run(id, projectId, kind, title, status, now - ago - 1000, now - ago, now - ago);
+    VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`).run(id, projectId, kind === 'gemini' ? geminiAcct.id : 'personal', kind, title, status, now - ago - 1000, now - ago, now - ago);
   const main = projects[0];
   ['Plan the Q4 budget review with finance', 'Hi', 'A deliberately very long quick chat title that must never push its time out of the sidebar edge'].forEach((t, i) => sess(`chat-q${i}`, quick[i].id, 'claude', t, 'idle', 7_200_000 + i * 60_000));
   sess('chat-claude', main.id, 'claude', 'Sidebar shows a chat twice after rename');
@@ -282,9 +286,6 @@ try {
   const live = await host.call('session.create', { projectId: main.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
   await host.call('approvals.focus', { windowId: first.id, focused: true, sessionId: live.id });
   await host.call('session.send', { id: live.id, input: { text: '!sudo' } });
-  // IDX-273: since IDX-275 the built-in Gemini account is a sign-in (agy) and `gemini` is only started for an API-key account, so the
-  // fake ACP gemini needs one (the key is never sent anywhere: it is the fake's own).
-  const geminiAcct = await host.call('account.create', { kind: 'gemini-api-key', label: 'Gemini API key (fake)', config: { apiKey: 'fake-key-never-sent' } });
   const liveG = await host.call('session.create', { projectId: main.id, kind: 'gemini', profileId: geminiAcct.id, meteredConsent: true, permissionMode: 'ask' });
   await host.call('session.send', { id: liveG.id, input: { text: '!permission sudo rm -rf node_modules && pnpm install' } });
   const setTheme = async (t) => { await M.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: t }] }); await M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`); await sleep(200); };
@@ -536,11 +537,11 @@ try {
     const menuOf = async (sel) => { await M.eval(`document.querySelector(${JSON.stringify(sel)})?.click()`); await sleep(400); const r = await M.eval(`(() => { const m = document.querySelector('[role=menu]'); const t = document.querySelector(${JSON.stringify(sel)}); if (!m || !t) return null; const a = m.getBoundingClientRect(); const b = t.getBoundingClientRect(); return { inside: a.left >= -1 && a.right <= innerWidth + 1 && a.top >= 0 && a.bottom <= innerHeight + 1, near: Math.abs(a.top - b.bottom) < 80 || Math.abs(a.bottom - b.top) < 80, overlapX: a.left < b.right && a.right > b.left }; })()`); await M.eval(`document.querySelector('[role=menu]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(400); return r; };
     const m1 = await menuOf('[data-chat-column="1"] button[aria-label="More chat actions"]');
     check('columns: the chat menu of column 2 anchors to its trigger inside the window', m1 && m1.inside && m1.near && m1.overlapX, m1);
-    const m2 = await menuOf('[data-chat-column="2"] [data-pickers] button');
+    const m2 = await menuOf('[data-chat-column="2"] [data-pickers] [data-picker=model]');
     check('columns: the model picker of column 3 (Gemini) anchors to its trigger', m2 && m2.inside && m2.near && m2.overlapX, m2);
     // Claude and Gemini together: each column's pickers show its own agent.
     const chips = await M.eval(`JSON.stringify([...document.querySelectorAll('[data-chat-column]')].map((c) => c.querySelector('[data-pickers]')?.innerText.replace(/\\s+/g, ' ')))`).then(JSON.parse);
-    check('columns: Claude and Gemini chats side by side show their own model and account chips', chips.length === 3 && !chips[0].startsWith('Auto') && !chips[1].startsWith('Auto') && chips[2].startsWith('Auto'), chips);
+    check('columns: Claude and Gemini chats side by side show their own model and account chips', chips.length === 3 && chips[0].startsWith('Claude') && chips[1].startsWith('Claude') && chips[2].startsWith('Gemini') && chips.every((c) => /\bAuto\b/.test(c)), chips);
     // Two live sessions streaming at once: each column keeps its own transcript while both take a message every beat.
     await act('focusColumn', 0, { composer: true }); await sleep(300);
     const live2 = []; const heap0 = await M.eval('performance.memory?.usedJSHeapSize ?? 0');
