@@ -1,0 +1,552 @@
+import { randomUUID } from 'node:crypto'
+import { EventEmitter } from 'node:events'
+import { readFile, stat } from 'node:fs/promises'
+import { dirname, extname, isAbsolute } from 'node:path'
+import { GROK_CLI } from '@idx/protocol/config'
+import type {
+  CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
+  PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
+} from '@idx/protocol/driver'
+import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from './acp-connection.js'
+import type {
+  AcpContentBlock, AcpInitializeResult, AcpModelInfo, AcpPermissionOutcome, AcpPromptResult, AcpRequestPermission,
+  AcpSessionSetup, AcpSessionUpdate, AcpToolCall,
+} from './acp-types.js'
+import { aggregateChanges, fileChanges, grokFailureText, grokToolName, permissionOutcome, pickAuthMethod, planAsTodos, presentTool, toolOutput, usageOf } from './grok-map.js'
+
+export interface GrokDeps {
+  /** The `grok` executable to spawn (host: the resolved path, Settings override first). */
+  grokPath: () => string | Promise<string>
+  spawn?: AcpSpawn | undefined
+  baseEnv?: Record<string, string | undefined> | undefined
+  clientVersion?: string | undefined
+  newId?: (() => string) | undefined
+  now?: (() => number) | undefined
+  handshakeTimeoutMs?: number | undefined
+  replayQuietMs?: number | undefined
+  quietHintMs?: number | undefined
+  readImage?: ((path: string) => Promise<{ data: string; mimeType: string }>) | undefined
+  isFile?: ((path: string) => Promise<boolean>) | undefined
+}
+
+const IMAGE_MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
+const defaultReadImage = async (path: string) => ({ data: (await readFile(path)).toString('base64'), mimeType: IMAGE_MIME[extname(path).toLowerCase()] ?? 'image/png' })
+const defaultIsFile = async (path: string) => { try { return (await stat(path)).isFile() } catch { return false } }
+const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+
+interface Turn {
+  startedAt: number
+  open: DriverMessage | undefined
+  tools: Map<string, AcpToolCall>
+  toolCount: number
+  planId?: string | undefined
+  planTs?: number | undefined
+  changes: FileChange[]
+  interrupted: boolean
+  quiet: ReturnType<typeof setTimeout> | undefined
+  done: Promise<void>
+}
+interface PendingPermission { options: AcpRequestPermission['options']; tool: string; resolve(o: AcpPermissionOutcome): void }
+
+/** Grok's three real permission modes, as the CLI names them in `x.ai/yolo_mode_changed`. */
+const CANONICAL: Record<IdxPermissionMode, 'ask' | 'auto' | 'always-approve'> = {
+  ask: 'ask', 'accept-edits': 'ask', plan: 'ask', auto: 'auto', 'dont-ask': 'ask', bypass: 'always-approve',
+}
+
+/**
+ * IDX-458: Grok Build over the Agent Client Protocol (`grok agent --no-leader stdio`). Implements the shared SessionDriver
+ * contract the same way the Gemini ACP driver does: streamed text and thinking, tool steps with results, approval cards,
+ * plan mode, stop, resume (session/load), usage, model and mode switching. Design and unverified assumptions:
+ * docs/adapters/grok.md.
+ */
+export class GrokDriver implements SessionDriver {
+  readonly kind = 'grok' as const
+  readonly sessionId: string
+  readonly events = new EventEmitter<DriverEvents>()
+  readonly acceptsContext = true
+  readonly #d: GrokDeps
+  #status: SessionStatus = 'idle'
+  #conn: AcpConnection | null = null
+  #acpSessionId: string | undefined
+  #providerSessionId: string | undefined
+  #cwd = ''
+  #model: string | undefined
+  #mode: IdxPermissionMode = 'ask'
+  #models: AcpModelInfo[] = []
+  #currentModel: string | undefined
+  #commands: CommandInfo[] = []
+  #version = ''
+  #turn: Turn | null = null
+  #permissions = new Map<string, PendingPermission>()
+  #replaying = false
+  #replayTimer: ReturnType<typeof setTimeout> | undefined
+  #stopping = false
+  #totalTokens = 0
+  #alwaysAllowed = new Set<string>()
+
+  constructor(sessionId: string, deps: GrokDeps) {
+    this.sessionId = sessionId
+    this.#d = deps
+  }
+
+  get status(): SessionStatus { return this.#status }
+  get providerSessionId(): string | undefined { return this.#providerSessionId }
+  get running(): boolean { return this.#conn !== null && !this.#conn.closed }
+
+  async start(opts: StartOptions): Promise<void> { await this.#launch(opts, undefined) }
+
+  async resume(opts: ResumeOptions): Promise<void> {
+    if (opts.fork === true) {
+      const message = 'Grok chats cannot be forked from IDX yet.'
+      this.events.emit('failure', { message, code: 'unsupported' })
+      throw new Error(message)
+    }
+    await this.#launch(opts, opts.providerSessionId)
+  }
+
+  async send(input: SendInput): Promise<{ messageId: string }> {
+    const conn = this.#require()
+    if (this.#turn) {
+      if (input.redirect === true) await this.interrupt()
+      await this.#turn?.done
+    }
+    const now = this.#d.now ?? Date.now
+    const messageId = (this.#d.newId ?? randomUUID)()
+    const images = input.imagePaths ?? []
+    this.events.emit('message', {
+      id: messageId, sessionId: this.sessionId, role: 'user', ts: now(),
+      parts: [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))],
+    })
+    const prompt = await this.#promptBlocks(input.text, images)
+    if (input.context) prompt.unshift({ type: 'text', text: input.context })
+    let finish: () => void = () => undefined
+    const turn: Turn = {
+      startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], interrupted: false, quiet: undefined,
+      done: new Promise<void>((r) => { finish = r }),
+    }
+    this.#turn = turn
+    this.#setStatus('working')
+    this.#armQuiet(turn)
+    conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt }).then(
+      (result) => this.#endTurn(turn, result, undefined),
+      (err: unknown) => this.#endTurn(turn, undefined, err),
+    ).finally(finish)
+    return { messageId }
+  }
+
+  async interrupt(): Promise<void> {
+    const turn = this.#turn
+    if (!turn || !this.#conn) return
+    turn.interrupted = true
+    this.#cancelPermissions()
+    this.#conn.notify('session/cancel', { sessionId: this.#acpSessionId })
+  }
+
+  answerPermission(permissionId: string, answer: PermissionAnswer): void {
+    const p = this.#permissions.get(permissionId)
+    if (!p) return
+    this.#permissions.delete(permissionId)
+    if (answer.decision === 'always') this.#alwaysAllowed.add(p.tool)
+    p.resolve(permissionOutcome(p.options, answer))
+    this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision === 'elicitation' ? 'cancelled' : answer.decision })
+    if (this.#turn && this.#permissions.size === 0) this.#setStatus('working')
+  }
+
+  async setModel(model: string | undefined): Promise<void> {
+    this.#model = model
+    if (!this.running || model === undefined) return
+    if (!(await this.#applyModel(model))) {
+      this.#model = this.#currentModel
+      throw new Error(`Grok kept ${this.#currentModel ?? 'its current model'}; it did not accept "${model}".`)
+    }
+  }
+
+  async #applyModel(model: string): Promise<boolean> {
+    if (model === this.#currentModel) return true
+    if (this.#models.length > 0 && !this.#models.some((m) => m.modelId === model)) {
+      this.events.emit('status', { status: this.#status, detail: `Grok has no model "${model}"; kept ${this.#currentModel ?? 'its default'}.` })
+      return false
+    }
+    try {
+      await this.#conn!.request('session/set_model', { sessionId: this.#acpSessionId, modelId: model }, this.#handshakeMs())
+      this.#currentModel = model
+      return true
+    } catch (e) {
+      this.events.emit('status', { status: this.#status, detail: `Grok kept its current model: ${errMsg(e)}` })
+      return false
+    }
+  }
+
+  async setMode(mode: IdxPermissionMode): Promise<void> {
+    const before = this.#mode
+    this.#mode = mode
+    if (this.running) await this.#applyMode(before)
+  }
+
+  async supportedModels(): Promise<ModelOption[]> {
+    return this.#models.map((m) => ({ value: m.modelId, displayName: m.name ?? m.modelId, description: m.description ?? '', supportsAutoMode: false }))
+  }
+  async supportedModes(): Promise<string[]> { return [...GROK_CLI.modes] }
+  async supportedCommands(): Promise<CommandInfo[]> { return this.#commands }
+
+  async stop(): Promise<void> {
+    const conn = this.#conn
+    if (!conn) return
+    this.#stopping = true
+    this.#cancelPermissions()
+    this.#teardown()
+    conn.kill('SIGTERM')
+    const t = setTimeout(() => conn.kill('SIGKILL'), GROK_CLI.killGraceMs)
+    t.unref?.()
+    this.#setStatus('idle')
+    let bound: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([conn.exited, new Promise<void>((r) => { bound = setTimeout(r, GROK_CLI.killGraceMs + GROK_CLI.stopWaitExtraMs) })])
+    if (bound) clearTimeout(bound)
+    clearTimeout(t)
+  }
+
+  // ---- launch ----
+
+  async #launch(opts: StartOptions, loadId: string | undefined): Promise<void> {
+    this.#mode = opts.mode
+    if (opts.model !== undefined) this.#model = opts.model
+    if (this.running && (loadId === undefined || loadId === this.#acpSessionId)) { this.#setStatus('idle'); return }
+    if (this.#conn) await this.stop()
+    this.#stopping = false
+    try {
+      await this.#open(opts, loadId)
+    } catch (err) {
+      const raw = errMsg(err)
+      const notSignedIn = err instanceof NotSignedInError
+      const { text, cause } = notSignedIn ? { text: raw, cause: 'not_signed_in' as const } : grokFailureText(raw, err instanceof AcpRequestError ? err.code : undefined)
+      this.events.emit('failure', { message: text, code: cause ?? (err instanceof AcpClosedError ? 'exited' : undefined) })
+      const conn = this.#conn
+      this.#teardown()
+      conn?.kill('SIGKILL')
+      this.#setStatus('error', text)
+      throw new Error(text)
+    }
+  }
+
+  async #open(opts: StartOptions, loadId: string | undefined): Promise<void> {
+    const file = await this.#d.grokPath()
+    const model = this.#model
+    const env: Record<string, string> = {}
+    const base: Record<string, string | undefined> = { ...(this.#d.baseEnv ?? {}) }
+    for (const k of opts.envUnset ?? []) delete base[k]
+    // The privacy switches win over everything inherited (a profile cannot turn them back on).
+    for (const [k, v] of Object.entries({ ...base, ...opts.profileEnv, ...GROK_CLI.privacyEnv })) if (typeof v === 'string') env[k] = v
+    env.PATH = [dirname(file), env.PATH].filter((x) => x !== undefined && x !== '').join(':')
+    const proc = (this.#d.spawn ?? realAcpSpawn)(file, [...GROK_CLI.acpArgs], { cwd: opts.cwd, env })
+    this.#cwd = opts.cwd
+    const conn = new AcpConnection(proc, {
+      request: (m, p) => this.#onRequest(m, p),
+      notification: (m, p) => this.#onNotification(m, p),
+      exit: (x) => this.#onExit(conn, x),
+    })
+    this.#conn = conn
+    const ms = this.#handshakeMs()
+    const init = await conn.request<AcpInitializeResult>('initialize', {
+      protocolVersion: GROK_CLI.acpProtocolVersion,
+      // Grok reads and writes files itself (no fs/terminal callbacks into IDX); `nonInteractive` asks it never to prompt for a login.
+      clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+      clientInfo: { name: 'idx', title: 'IDX', version: this.#d.clientVersion ?? '0' },
+      _meta: { startupHints: { nonInteractive: true } },
+    }, ms)
+    this.#version = init.agentInfo?.version ?? ''
+    const choice = pickAuthMethod(init.authMethods ?? [], init._meta?.defaultAuthMethodId)
+    if ('needsLogin' in choice) throw new NotSignedInError()
+    await conn.request('authenticate', { methodId: choice.id, _meta: { headless: true } }, ms)
+    const meta = this.#sessionMeta()
+    let setup: AcpSessionSetup
+    if (loadId !== undefined) {
+      if (init.agentCapabilities?.loadSession !== true) throw new Error('This Grok cannot reopen chats (no session/load); update it with `grok update`.')
+      this.#replaying = true
+      this.#acpSessionId = loadId
+      setup = await conn.request<AcpSessionSetup>('session/load', { sessionId: loadId, cwd: opts.cwd, mcpServers: [], _meta: meta }, ms)
+      this.#replayTimer = setTimeout(() => { this.#replaying = false }, this.#d.replayQuietMs ?? GROK_CLI.replayQuietMs)
+    } else {
+      setup = await conn.request<AcpSessionSetup>('session/new', { cwd: opts.cwd, mcpServers: [], _meta: meta }, ms)
+      if (typeof setup.sessionId !== 'string') throw new Error('grok agent returned no session id')
+      this.#acpSessionId = setup.sessionId
+    }
+    const state = setup.models ?? setup._meta?.models ?? init._meta?.models
+    this.#models = state?.availableModels ?? []
+    this.#currentModel = state?.currentModelId
+    this.#providerSessionId = this.#acpSessionId
+    this.events.emit('providerSession', { providerSessionId: this.#providerSessionId })
+    if (this.#mode === 'plan') await this.#setPlan(true)
+    if (model !== undefined && this.#currentModel !== model) {
+      if (!(await this.#applyModel(model))) this.#model = undefined
+    }
+    this.events.emit('init', {
+      providerSessionId: this.#providerSessionId, model: this.#currentModel ?? model ?? '', permissionMode: this.#mode,
+      claudeCodeVersion: this.#version, slashCommands: this.#commands.map((c) => c.name), terminalSlashCommands: [], capabilities: [],
+    })
+    this.#setStatus('idle')
+  }
+
+  /** `session/new|load` `_meta`: Grok's always-approve and auto flags (the other modes need nothing). */
+  #sessionMeta(): Record<string, unknown> {
+    const c = CANONICAL[this.#mode]
+    return c === 'always-approve' ? { yoloMode: true } : c === 'auto' ? { autoMode: true } : {}
+  }
+
+  async #setPlan(on: boolean): Promise<void> {
+    try {
+      await this.#conn!.request('session/set_mode', { sessionId: this.#acpSessionId, modeId: on ? GROK_CLI.planModeId : 'default' }, this.#handshakeMs())
+    } catch (e) {
+      this.events.emit('status', { status: this.#status, detail: `Grok kept its current mode: ${errMsg(e)}` })
+    }
+  }
+
+  async #applyMode(before: IdxPermissionMode): Promise<void> {
+    const to = CANONICAL[this.#mode]
+    if (CANONICAL[before] !== to) {
+      this.#conn!.notify(GROK_CLI.modeChangedMethod, {
+        sessionId: this.#acpSessionId, yolo_mode: to === 'always-approve', auto_mode: to === 'auto', permission_mode: to,
+      })
+    }
+    if ((before === 'plan') !== (this.#mode === 'plan')) await this.#setPlan(this.#mode === 'plan')
+  }
+
+  async #promptBlocks(text: string, images: string[]): Promise<AcpContentBlock[]> {
+    const isFile = this.#d.isFile ?? defaultIsFile
+    const links: AcpContentBlock[] = []
+    let body = text
+    for (const m of [...text.matchAll(/(^|\s)@(\/\S+)/g)]) {
+      const path = m[2]!
+      if (isAbsolute(path) && await isFile(path)) {
+        links.push({ type: 'resource_link', uri: `file://${path}`, name: path.split('/').pop() ?? path })
+        body = body.replace(`@${path}`, '')
+      }
+    }
+    const blocks: AcpContentBlock[] = [{ type: 'text', text: links.length > 0 ? body.trimEnd() : text }, ...links]
+    const read = this.#d.readImage ?? defaultReadImage
+    for (const p of images) {
+      try { blocks.push({ type: 'image', ...(await read(p)) }) } catch { blocks[0] = { type: 'text', text: `${(blocks[0] as { text: string }).text} @${p}` } }
+    }
+    return blocks
+  }
+
+  // ---- agent → client ----
+
+  async #onRequest(method: string, params: Record<string, unknown>): Promise<unknown> {
+    if (method === 'session/request_permission') return { outcome: await this.#askPermission(params as unknown as AcpRequestPermission) }
+    throw new AcpRequestError(-32601, `Method not supported by IDX: ${method}`)
+  }
+
+  #askPermission(req: AcpRequestPermission): Promise<AcpPermissionOutcome> {
+    const turn = this.#turn
+    if (!turn || turn.interrupted) return Promise.resolve({ outcome: 'cancelled' })
+    this.#trackTool(turn, req.toolCall)
+    const tool = grokToolName(req.toolCall) ?? req.toolCall.title ?? req.toolCall.toolCallId
+    const kind = req.toolCall.kind
+    const isEdit = kind === 'edit' || kind === 'delete' || kind === 'move'
+    if (this.#alwaysAllowed.has(tool) || (this.#mode === 'accept-edits' && isEdit)) {
+      return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
+    }
+    const id = (this.#d.newId ?? randomUUID)()
+    const { name, input } = presentTool(req.toolCall)
+    const permission: DriverPermission = {
+      id, sessionId: this.sessionId, tool: name, input, suggestions: [], toolUseId: req.toolCall.toolCallId,
+      title: req.toolCall.title, displayName: name,
+      allowAlways: true, defaultToNo: false, isQuestion: false,
+    }
+    return new Promise((resolve) => {
+      this.#permissions.set(id, { options: req.options, tool, resolve })
+      this.events.emit('permission', permission)
+      this.#setStatus('needs_you')
+    })
+  }
+
+  #onNotification(method: string, params: Record<string, unknown>): void {
+    if (method !== 'session/update') return // x.ai/* notifications are not used
+    const u = params.update as AcpSessionUpdate | undefined
+    if (!u || params.sessionId !== this.#acpSessionId) return
+    if (u.sessionUpdate === 'available_commands_update') {
+      const list = (u as Extract<AcpSessionUpdate, { sessionUpdate: 'available_commands_update' }>).availableCommands
+      this.#commands = list.map((c) => ({ name: c.name, description: c.description ?? '', argumentHint: c.input?.hint ?? '', terminalOnly: false }))
+      this.events.emit('commands', this.#commands)
+      if (this.#replaying) this.#endReplay()
+      return
+    }
+    if (this.#replaying) return
+    const turn = this.#turn
+    if (!turn) return
+    this.#armQuiet(turn)
+    switch (u.sessionUpdate) {
+      case 'agent_message_chunk':
+      case 'agent_thought_chunk': {
+        const text = (u as { content: { text?: string } }).content.text
+        if (typeof text !== 'string' || text === '') return
+        this.#appendText(turn, u.sessionUpdate === 'agent_message_chunk' ? 'text' : 'thinking', text)
+        return
+      }
+      case 'tool_call':
+      case 'tool_call_update':
+        this.#toolUpdate(turn, u as AcpToolCall & { sessionUpdate: string })
+        return
+      case 'plan': {
+        const entries = (u as { entries?: Array<{ content: string; status: string }> }).entries ?? []
+        if (entries.length > 0) {
+          const now = this.#d.now ?? Date.now
+          turn.planId ??= `grok-plan:${(this.#d.newId ?? randomUUID)()}`
+          turn.planTs ??= now()
+          const { use, result } = planAsTodos(turn.planId, entries, this.sessionId, turn.planTs)
+          this.events.emit('message', { ...use, partial: false })
+          this.events.emit('message', result)
+        }
+        return
+      }
+      default:
+        return
+    }
+  }
+
+  #appendText(turn: Turn, kind: 'text' | 'thinking', text: string): void {
+    const now = this.#d.now ?? Date.now
+    const open = turn.open ?? { id: `grok-msg:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'assistant' as const, parts: [], ts: now() }
+    const parts = open.parts.slice()
+    const last = parts.at(-1)
+    if (last && last.type === kind) parts[parts.length - 1] = { type: kind, text: last.text + text }
+    else parts.push({ type: kind, text })
+    turn.open = { ...open, parts, partial: true }
+    this.events.emit('delta', { messageId: open.id, kind, text })
+  }
+
+  #closeOpen(turn: Turn): void {
+    const open = turn.open
+    if (!open) return
+    turn.open = undefined
+    this.events.emit('message', { ...open, partial: false })
+  }
+
+  #trackTool(turn: Turn, t: AcpToolCall): AcpToolCall {
+    const prev = turn.tools.get(t.toolCallId)
+    if (prev) {
+      const merged: AcpToolCall = { ...prev, ...Object.fromEntries(Object.entries(t).filter(([, v]) => v !== undefined)) }
+      turn.tools.set(t.toolCallId, merged)
+      return merged
+    }
+    turn.tools.set(t.toolCallId, t)
+    turn.toolCount += 1
+    const { name, input } = presentTool(t)
+    const now = this.#d.now ?? Date.now
+    const open = turn.open ?? { id: `grok-msg:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'assistant' as const, parts: [], ts: now() }
+    turn.open = undefined
+    this.events.emit('message', { ...open, parts: [...open.parts, { type: 'tool_use', id: t.toolCallId, name, input }], partial: false })
+    return t
+  }
+
+  #toolUpdate(turn: Turn, u: AcpToolCall): void {
+    const t = this.#trackTool(turn, u)
+    if (u.status !== 'completed' && u.status !== 'failed') return
+    const failed = u.status === 'failed'
+    const now = this.#d.now ?? Date.now
+    this.events.emit('message', {
+      id: `tool:${t.toolCallId}`, sessionId: this.sessionId, role: 'tool', ts: now(),
+      parts: [{ type: 'tool_result', id: t.toolCallId, output: toolOutput(u.content ?? t.content, u.rawOutput ?? t.rawOutput) || (failed ? 'Failed' : 'Done'), isError: failed }],
+    })
+    if (!failed) turn.changes.push(...fileChanges({ ...t, content: u.content ?? t.content ?? [] }, this.#cwd))
+  }
+
+  #armQuiet(turn: Turn): void {
+    if (turn.quiet) clearTimeout(turn.quiet)
+    turn.quiet = setTimeout(() => {
+      if (this.#turn === turn && this.#status === 'working') this.events.emit('status', { status: 'working', detail: GROK_CLI.quietHint })
+    }, this.#d.quietHintMs ?? GROK_CLI.quietHintMs)
+    turn.quiet.unref?.()
+  }
+
+  #endTurn(turn: Turn, result: AcpPromptResult | undefined, err: unknown): void {
+    if (turn.quiet) clearTimeout(turn.quiet)
+    if (this.#turn !== turn) return
+    this.#closeOpen(turn)
+    this.#turn = null
+    this.#cancelPermissions()
+    const now = this.#d.now ?? Date.now
+    const durationMs = Math.max(0, now() - turn.startedAt)
+    const parts: Part[] = []
+    if (turn.toolCount > 0) parts.push({ type: 'worked', durationMs, toolCount: turn.toolCount })
+    const files = aggregateChanges(turn.changes)
+    if (files.length > 0) parts.push({ type: 'files_changed', files })
+    const tokens = usageOf(result?._meta?.usage)
+    if (tokens) {
+      this.#totalTokens += tokens.input + tokens.output
+      const cost = typeof result?._meta?.costUsd === 'number' ? result._meta.costUsd : 0 // 0 = not reported (never "free")
+      const model = result?._meta?.model ?? this.#currentModel ?? this.#model
+      parts.push({ type: 'usage', inputTokens: tokens.input, outputTokens: tokens.output, durationMs, costUsd: cost, totalCostUsd: cost, totalTokens: this.#totalTokens, ...(model ? { model } : {}) })
+    }
+    if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
+    if (this.#stopping) return
+    if (err !== undefined) {
+      if (err instanceof AcpClosedError) return // #onExit reports it
+      const { text, cause } = grokFailureText(errMsg(err), err instanceof AcpRequestError ? err.code : undefined)
+      this.events.emit('failure', { message: text, ...(cause ? { code: cause } : {}) })
+      this.#setStatus('error', text)
+      return
+    }
+    if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle'); return }
+    if (result?.stopReason === 'refusal') { this.#setStatus('error', 'Grok declined to answer this prompt.'); return }
+    if (result?.stopReason === 'max_tokens' || result?.stopReason === 'max_turn_requests') {
+      this.#setStatus('done', result.stopReason === 'max_tokens' ? 'Stopped at the output token limit.' : 'Stopped at the turn limit.')
+      return
+    }
+    this.#setStatus('done')
+  }
+
+  #onExit(conn: AcpConnection, x: { code: number | null; signal: string | null; stderr: string }): void {
+    if (this.#conn !== conn) return
+    const turn = this.#turn
+    if (turn) this.#endTurn(turn, undefined, new AcpClosedError('exited'))
+    this.#teardown()
+    if (this.#stopping) return
+    const tail = x.stderr.trim().split('\n').slice(-3).join(' ').slice(0, 300)
+    const { text, cause } = tail ? grokFailureText(tail) : { text: '', cause: undefined }
+    const message = cause ? text : `Grok stopped unexpectedly${x.code !== null ? ` (exit ${x.code})` : x.signal ? ` (${x.signal})` : ''}${tail ? `: ${tail}` : ''}`
+    this.events.emit('failure', { message, code: cause ?? 'exited' })
+    this.#setStatus('error', message)
+  }
+
+  #endReplay(): void {
+    this.#replaying = false
+    if (this.#replayTimer) clearTimeout(this.#replayTimer)
+    this.#replayTimer = undefined
+  }
+
+  #cancelPermissions(): void {
+    for (const [id, p] of this.#permissions) {
+      p.resolve({ outcome: 'cancelled' })
+      this.events.emit('permissionResolved', { id, resolvedAs: 'cancelled' })
+    }
+    this.#permissions.clear()
+  }
+
+  #teardown(): void {
+    this.#endReplay()
+    this.#conn = null
+    this.#turn = null
+  }
+
+  #require(): AcpConnection {
+    if (!this.#conn || this.#conn.closed) throw new Error('grok session is not running')
+    return this.#conn
+  }
+
+  #handshakeMs(): number { return this.#d.handshakeTimeoutMs ?? GROK_CLI.handshakeTimeoutMs }
+
+  #setStatus(s: SessionStatus, detail?: string): void {
+    this.#status = s
+    const att = s === 'needs_you' ? 'permission' : s === 'done' ? 'done' : s === 'error' ? 'error' : undefined
+    this.events.emit('status', { status: s, ...(att ? { attention: att } : {}), ...(detail ? { detail } : {}) })
+  }
+}
+
+/** Only a browser sign-in is available: IDX never opens one. */
+export class NotSignedInError extends Error {
+  constructor() {
+    super('Grok isn\'t signed in. Run `grok` once in a terminal and sign in, then send again. IDX never signs in for you.')
+    this.name = 'NotSignedInError'
+  }
+}

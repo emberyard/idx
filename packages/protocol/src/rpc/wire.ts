@@ -17,6 +17,8 @@ export const RpcErrorCode = {
   ClaudeNotFound: -32020,
   /** IDX-38: no usable `gemini` CLI (and no `agy` fallback); `data` is the `GeminiCheck` that failed. */
   GeminiNotFound: -32021,
+  /** IDX-458: no usable `grok` CLI; `data` is the `GrokCheck` that failed. The UI shows the install command. */
+  GrokNotFound: -32022,
   Closed: -32011,
 } as const;
 

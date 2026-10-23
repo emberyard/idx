@@ -1,0 +1,70 @@
+/**
+ * The subset of the Agent Client Protocol (ACP v1) IDX uses with `grok agent stdio`. Shapes follow the ACP schema and
+ * xai-grok-shell (docs/adapters/grok.md). Fields Grok adds are optional and read defensively: nothing here has been
+ * checked against a live Grok yet (tagged unverified in the design note).
+ */
+export interface AcpAuthMethod { id: string; name?: string; description?: string | null }
+export interface AcpInitializeResult {
+  protocolVersion: number
+  authMethods?: AcpAuthMethod[]
+  agentInfo?: { name: string; title?: string; version?: string } | null
+  agentCapabilities?: { loadSession?: boolean; promptCapabilities?: { image?: boolean; audio?: boolean; embeddedContext?: boolean } }
+  _meta?: { defaultAuthMethodId?: string; models?: AcpModelState } & Record<string, unknown>
+}
+export interface AcpSessionMode { id: string; name?: string; description?: string | null }
+export interface AcpModelInfo { modelId: string; name?: string; description?: string | null }
+export interface AcpModelState { availableModels: AcpModelInfo[]; currentModelId?: string }
+export interface AcpSessionSetup {
+  sessionId?: string
+  modes?: { availableModes: AcpSessionMode[]; currentModeId: string } | null
+  models?: AcpModelState | null
+  _meta?: { models?: AcpModelState } & Record<string, unknown>
+}
+
+export type AcpContentBlock =
+  | { type: 'text'; text: string }
+  | { type: 'image'; data: string; mimeType: string; uri?: string }
+  | { type: 'resource_link'; uri: string; name: string; mimeType?: string }
+
+export type AcpToolCallContent =
+  | { type: 'content'; content: { type: string; text?: string } }
+  | { type: 'diff'; path: string; oldText?: string | null; newText: string }
+  | { type: 'terminal'; terminalId: string }
+
+export type AcpToolStatus = 'pending' | 'in_progress' | 'completed' | 'failed'
+export type AcpToolKind = 'read' | 'edit' | 'delete' | 'move' | 'search' | 'execute' | 'think' | 'fetch' | 'switch_mode' | 'other'
+
+export interface AcpToolCall {
+  toolCallId: string
+  title?: string
+  kind?: AcpToolKind
+  status?: AcpToolStatus
+  content?: AcpToolCallContent[]
+  locations?: Array<{ path: string; line?: number | null }>
+  rawInput?: unknown
+  rawOutput?: unknown
+  _meta?: { toolName?: string } & Record<string, unknown>
+}
+
+export type AcpSessionUpdate =
+  | { sessionUpdate: 'agent_message_chunk' | 'agent_thought_chunk' | 'user_message_chunk'; content: { type: string; text?: string } }
+  | ({ sessionUpdate: 'tool_call' } & AcpToolCall)
+  | ({ sessionUpdate: 'tool_call_update' } & AcpToolCall)
+  | { sessionUpdate: 'available_commands_update'; availableCommands: Array<{ name: string; description?: string; input?: { hint?: string } | null }> }
+  | { sessionUpdate: 'current_mode_update'; currentModeId: string }
+  | { sessionUpdate: 'plan'; entries: Array<{ content: string; status: string; priority?: string }> }
+  | { sessionUpdate: string; [k: string]: unknown }
+
+export interface AcpPermissionOption { optionId: string; name?: string; kind: 'allow_once' | 'allow_always' | 'reject_once' | 'reject_always' }
+export interface AcpRequestPermission { sessionId: string; options: AcpPermissionOption[]; toolCall: AcpToolCall }
+export type AcpPermissionOutcome = { outcome: 'cancelled' } | { outcome: 'selected'; optionId: string }
+
+export type AcpStopReason = 'end_turn' | 'max_tokens' | 'max_turn_requests' | 'refusal' | 'cancelled'
+export interface AcpUsage {
+  inputTokens?: number; outputTokens?: number; input_tokens?: number; output_tokens?: number
+  cacheReadInputTokens?: number; cache_read_input_tokens?: number
+}
+export interface AcpPromptResult {
+  stopReason: AcpStopReason
+  _meta?: { usage?: AcpUsage; model?: string; costUsd?: number } & Record<string, unknown>
+}
