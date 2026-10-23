@@ -2525,7 +2525,8 @@ export const SHORTCUTS = [
   // IDX-167: the shortcuts guide (Help ▸ Keyboard Shortcuts, ⌘K). ⌘/ is free in the app and in macOS; the composer's bare `/` is a slash command, not this chord.
   { id: 'shortcuts.guide', keys: ['mod+/'], label: 'Keyboard shortcuts', scope: 'app', menu: 'help', menuLabel: 'Keyboard Shortcuts', command: 'shortcuts-guide' },
   { id: 'chat.new', keys: ['mod+n'], label: 'New chat', scope: 'app', menu: 'file', menuLabel: 'New Chat', command: 'new-chat' },
-  { id: 'session.new', keys: ['mod+t'], label: 'New chat in this project', scope: 'app', menu: 'file', menuLabel: 'New Chat in Project', command: 'new-session' },
+  // IDX-461: ⌘T makes a new item of the kind that has focus: a terminal in the terminal (panel tab or drawer), a tab in the Browser, else a chat in this project (store/newByFocus.ts).
+  { id: 'session.new', keys: ['mod+t'], label: 'New chat, terminal or browser tab (follows focus)', scope: 'app', menu: 'file', menuLabel: 'New Chat or Tab', command: 'new-session' },
   // IDX-109: an empty sandbox project (IDX owns its folder). ⌃⌘N was free in the app and is not a macOS-wide shortcut (Finder's
   // "New Folder with Selection" applies only in Finder); ⌘⇧N is New window and ⌥⌘N is Pop out.
   { id: 'sandbox.new', keys: ['ctrl+mod+n'], label: 'New sandbox', scope: 'app', menu: 'file', menuLabel: 'New Sandbox', command: 'new-sandbox' },
