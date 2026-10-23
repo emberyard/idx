@@ -5604,3 +5604,50 @@ export const TASKS_CHIP = {
   listLabel: 'Jobs and sub-agents of this chat',
   title: (running: number, finished: number): string => `Jobs and sub-agents of this chat: ${running} running, ${finished} finished. Click for the list.`,
 } as const;
+
+/**
+ * IDX-471 (IDX-467 audit, decisions D3 and D4): what a chat that has not started carries over when its CLI is switched, and which CLI
+ * a new chat starts on.
+ */
+export const CLI_SWITCH = {
+  /** Safest first. A mode the new CLI lacks steps to the supported mode nearest at or below it in this order (else the safest it has). */
+  modeSafety: ['plan', 'ask', 'dont-ask', 'auto', 'accept-edits', 'bypass'] as readonly PermissionModeId[],
+  /** The permission modes each CLI offers before it has reported its own list (Antigravity runs in a terminal: IDX starts it asking). */
+  modes: {
+    claude: PERMISSION_MODE_IDS as readonly PermissionModeId[],
+    gemini: geminiPermissionModes(undefined),
+    antigravity: ['ask'] as readonly PermissionModeId[],
+    grok: grokPermissionModes(),
+    // Cursor offers the same four as Gemini (Ask first, Accept edits, Plan only, Bypass); its Auto and Don't ask are not real.
+    cursor: geminiPermissionModes(undefined),
+  } as Readonly<Record<AgentChoice, readonly PermissionModeId[]>>,
+  /** The note under the pickers after a switch changed something. Names the CLI and what it uses instead. */
+  note: {
+    mode: (mode: string, cli: string, using: string): string => `${mode} isn't available in ${cli}: using ${using}.`,
+    model: (model: string, cli: string, using: string): string => `${model} isn't available in ${cli}: using ${using}.`,
+    defaultModel: 'its default model',
+  },
+  /** An attached file or image travels with the typed text on every switch (all five CLIs take images); Antigravity keeps the draft aside. */
+  antigravityDraft: {
+    heading: 'Your draft is kept',
+    hint: 'Antigravity runs in a terminal and does not take it. Switch back to another CLI to send it.',
+    attachments: (n: number): string => `${n} attachment${n === 1 ? '' : 's'}`,
+    previewChars: 160,
+  },
+} as const;
+
+/** IDX-471 (D4): Settings ▸ General ▸ "New chats start with", and the same choice pinned per project. */
+export type StartCliId = 'last' | AgentChoice;
+export const NEW_CHAT_CLI = {
+  ids: ['last', 'claude', 'gemini', 'antigravity', 'grok', 'cursor'] as readonly StartCliId[],
+  default: 'last' as StartCliId,
+  label: 'New chats start with',
+  lastLabel: 'Last used',
+  hint: 'The CLI a new chat opens on. Last used follows the chat you started most recently.',
+  projectHint: 'Overrides Settings for this project only.',
+  followSettings: 'Follow Settings',
+  /** Project menu row. */
+  menuLabel: 'New chats start with…',
+  /** Shown beside the menu row when the project follows Settings. */
+  settingsWord: 'Settings',
+} as const;

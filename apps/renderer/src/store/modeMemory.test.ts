@@ -15,7 +15,7 @@ describe('ticket 330: new chats start in the mode last used', () => {
     expect(usePrefs.getState()).toMatchObject({ lastMode: 'accept-edits', lastGeminiMode: 'plan' });
     expect(agentOf('gemini')).toBe('gemini');
     expect(agentOf(undefined)).toBe('claude');
-    expect(agentOf('cursor')).toBe('gemini'); // Cursor offers the same modes as Gemini and shares its bucket
+    expect(agentOf('cursor')).toBe('cursor'); // IDX-471: Cursor has its own bucket (it offers Gemini's modes but not its memory)
   });
   it('order: own Trust, Always use Bypass, the project memory, Claude Code settings, the last mode used, the Settings default', () => {
     usePrefs.getState().update({ defaultMode: 'ask' });
