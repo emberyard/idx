@@ -1,0 +1,10 @@
+{"type": "system", "content": "<grok base prompt omitted>"}
+{"type": "user", "content": [{"type": "text", "text": "<user_info>\nOS Version: macos\nWorkspace Path: /work/proj\n</user_info>\n<rules>omitted</rules>"}]}
+{"type": "user", "content": [{"type": "text", "text": "<system-reminder>omitted</system-reminder>"}], "synthetic_reason": "system_reminder"}
+{"type": "user", "content": [{"type": "text", "text": "<user_query>\nRead the file a.txt and reply with its content only.\n</user_query>"}], "prompt_index": 0}
+{"type": "user", "content": [{"type": "text", "text": "<system-reminder>omitted</system-reminder>"}], "synthetic_reason": "system_reminder"}
+{"type": "reasoning", "id": "rs_bb617604-ea28-976a-a9e0-d2077eef0929", "summary": [], "encrypted_content": "<encrypted omitted>", "status": "completed"}
+{"type": "assistant", "content": "", "tool_calls": [{"id": "call-c91f0d6f-286c-4110-ac57-f2fbb2ba4d3f-0", "name": "read_file", "arguments": "{\"target_file\":\"/work/proj/a.txt\"}"}], "model_id": "grok-4.7-build", "model_fingerprint": "fp_5719f1aec35dd73c", "reasoning_effort": "high"}
+{"type": "tool_result", "tool_call_id": "call-c91f0d6f-286c-4110-ac57-f2fbb2ba4d3f-0", "content": "1→hello\n"}
+{"type": "reasoning", "id": "rs_4e82033e-cc11-9c75-9e17-8c49012a4df8", "summary": [], "encrypted_content": "<encrypted omitted>", "status": "completed"}
+{"type": "assistant", "content": "hello", "model_id": "grok-4.7-build", "model_fingerprint": "fp_5719f1aec35dd73c", "reasoning_effort": "high"}

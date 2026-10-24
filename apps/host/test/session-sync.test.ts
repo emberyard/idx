@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SessionStoreFns } from '@idx/adapter-claude';
 import type { HandoffInfo, ResumeOptions } from '@idx/protocol/driver';
@@ -355,5 +355,60 @@ describe('IDX-77 live follow (terminal visible beside the chat)', () => {
     live.add('t9'); // the tab started again
     await tick(id);
     expect(synced(id)).toHaveLength(1);
+  });
+});
+
+/** IDX-488: Grok's terminal turns are read back from its session store (`sessions/<url-encoded cwd>/<id>/chat_history.jsonl`, 1.0.67). */
+describe('IDX-488 Grok terminal read-back', () => {
+  const GID = '01a16b85-e9e3-7693-8218-f89475d1683f';
+  const savedHome = process.env.GROK_HOME;
+  afterEach(() => { if (savedHome === undefined) delete process.env.GROK_HOME; else process.env.GROK_HOME = savedHome; });
+  const prompt = (n: number, q: string) => j({ type: 'user', content: [{ type: 'text', text: `<user_query>\n${q}\n</user_query>` }], prompt_index: n });
+  const reply = (t: string) => j({ type: 'assistant', content: t, tool_calls: [] });
+  function grokChat(projectId: string): { file: string } {
+    process.env.GROK_HOME = join(env.root, 'grokhome');
+    env.deps.db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at)
+      VALUES ('k1', ?, 'grok', 'grok', 'K', 'idle', ?, 1, 1, 1)`).run(projectId, GID);
+    env.deps.db.prepare(`INSERT INTO messages (id, session_id, role, parts, ts) VALUES ('m-hi', 'k1', 'user', ?, 2)`).run(JSON.stringify([{ type: 'text', text: 'hi' }]));
+    const dir = join(env.root, 'grokhome/sessions', encodeURIComponent(env.root), GID);
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, 'chat_history.jsonl');
+    writeFileSync(file, j({ type: 'system', content: 'base' }) + prompt(0, 'hi') + reply('Hello!'));
+    return { file };
+  }
+  const grokService = (): SessionService => new SessionService({
+    ...env.deps, projects: new ProjectService(env.deps), profiles: new ProfileService(env.deps, secrets), attention: new AttentionService(env.deps), home: env.root,
+    drivers: { grok: (id: string) => { const d = new Fake(id, { now: env.deps.now, kind: 'grok' }); made.push(d); return d; } },
+  });
+
+  it('chat → terminal turn → Return to chat: the terminal turn shows behind the marker, the chat restarts from it', async () => {
+    const projectId = setup();
+    sessions = grokService();
+    sessions.setHandoffTerminals({ close: (id) => { closed.push(id); live.delete(id); }, has: (id) => live.has(id) });
+    const { file } = grokChat(projectId);
+    live.add('t1');
+    await sessions.pauseForHandoff('k1', 't1');
+    appendFileSync(file, prompt(1, 'from the terminal') + reply('answer 1'));
+    sessions.terminalActivity('t1', 'working');
+    await sessions.returnToChat('k1');
+    expect(texts('k1')).toEqual(expect.arrayContaining(['user:from the terminal', 'assistant:answer 1']));
+    expect(texts('k1').filter((t) => t === 'user:hi')).toHaveLength(1); // the earlier turn is not shown twice
+    const marker = synced('k1');
+    expect(marker).toHaveLength(1);
+    expect(marker[0]!.parts[0]).toMatchObject({ type: 'synced', source: 'terminal', count: 2 });
+    expect(JSON.stringify(marker)).not.toContain("can't show"); // no "not shown here" note once the turns are shown
+  });
+
+  it('a Grok chat whose session folder is gone keeps the honest "not shown here" note', async () => {
+    const projectId = setup();
+    sessions = grokService();
+    sessions.setHandoffTerminals({ close: (id) => { closed.push(id); live.delete(id); }, has: (id) => live.has(id) });
+    grokChat(projectId);
+    rmSync(join(env.root, 'grokhome'), { recursive: true, force: true });
+    live.add('t1');
+    await sessions.pauseForHandoff('k1', 't1');
+    sessions.terminalActivity('t1', 'working');
+    await sessions.returnToChat('k1');
+    expect(JSON.stringify(synced('k1'))).toContain("can't show");
   });
 });
