@@ -269,6 +269,8 @@ try {
   await sleep(500);
 
   await c.send('Emulation.clearDeviceMetricsOverride', {});
+  await c.eval(`(() => { const t = window.__idxTest; t.setState({ windowProjectIds: t.getState().windowProjectIds.filter((i) => i !== ${JSON.stringify(beta.id)}) }); })()`);
+  await sleep(300);
   await tabClick(proj.id); // the later steps drive the chat in alpha: put it back in front
   // 6. where the guide lives (the sidebar was toggled an odd number of times above)
   if (!(await c.eval(`!!document.querySelector('footer [data-testid="shortcuts-button"]')`))) { await key(c, 'b', 'KeyB', 66, META); await sleep(600); }
