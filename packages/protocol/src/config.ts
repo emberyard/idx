@@ -2410,6 +2410,8 @@ export const TURN = {
   label: { you: 'Your turn', ai: 'AI working', idle: 'Nothing pending', unknown: 'Not sure' } as Readonly<Record<TurnId, string>>,
   /** The row's tag in a narrow sidebar (the full label shows from a 16rem sidebar: the `@3xs` classes in TurnTag). */
   short: { you: 'You', ai: 'AI', idle: '', unknown: '?' } as Readonly<Record<TurnId, string>>,
+  /** The chat header's tag: short words below `LAYOUT.headerPhoneLabelMinWidth`, and not shown at all below this header width (px): the title keeps its room. */
+  headerHideBelow: 560,
   /** The words in the tag's tooltip lead (before the CLI's sentence). */
   lead: { you: 'Your turn', ai: "AI's turn", idle: 'Nobody\u2019s turn', unknown: 'Not sure whose turn' } as Readonly<Record<TurnId, string>>,
   /**

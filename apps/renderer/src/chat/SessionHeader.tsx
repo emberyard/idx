@@ -1,4 +1,4 @@
-import { CHAT_STOP, type ChatActionId, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, OPEN_MODE, RENDERER, START_OVER } from '#config';
+import { CHAT_STOP, type ChatActionId, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, OPEN_MODE, RENDERER, START_OVER, TURN } from '#config';
 import { useClosingHelp } from './stopChat';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
@@ -303,7 +303,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
           </IconButton>
         )}
       </div>
-      <TurnTag info={turn} variant="header" now={turnNow} className={noDrag} />
+      {rowW !== null && rowW < TURN.headerHideBelow ? null : <TurnTag info={turn} variant="header" now={turnNow} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />}
       {multi && !focused && pendingHere > 0 ? (
         // Icon and count only: a column header is crowded, and the title must keep its room.
         <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} className={cn(chip, 'shrink-0 gap-0.5 bg-warning-surface px-1 tabular-nums text-warning-foreground')} title="This chat is waiting on you">

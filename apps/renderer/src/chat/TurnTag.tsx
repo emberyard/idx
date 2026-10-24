@@ -25,7 +25,7 @@ const TONE: Record<TurnInfo['turn'], string> = {
  * `header` also says Not sure (the honest answer for a CLI in a terminal that reports nothing) and Nothing pending. The sentence behind it
  * is the tooltip. Colour is never the only channel: the words are there.
  */
-export function TurnTag({ info, variant, now, className }: { info: TurnInfo | null; variant: 'row' | 'header'; now: number; className?: string | undefined }) {
+export function TurnTag({ info, variant, now, className, compact = false }: { info: TurnInfo | null; variant: 'row' | 'header'; now: number; className?: string | undefined; compact?: boolean }) {
   if (!info) return null;
   const shown = info.turn === 'you' || info.turn === 'ai' || (variant === 'header' && (info.turn === 'unknown' || info.turn === 'idle'));
   if (!shown && !info.flagged) return null;
@@ -34,11 +34,11 @@ export function TurnTag({ info, variant, now, className }: { info: TurnInfo | nu
   return (
     <span data-turn-tag={info.turn} data-turn-cause={info.cause} data-turn-flagged={info.flagged || undefined} title={title} className={cn('inline-flex shrink-0 items-center gap-1', className)}>
       {shown ? (
-        <span role="img" aria-label={TURN.label[info.turn]} className={cn('inline-flex h-badge items-center whitespace-nowrap rounded-sm px-1 text-2xs font-medium', TONE[info.turn])}>{variant === 'row' ? (<><span className="@3xs:hidden">{TURN.short[info.turn]}</span><span className="hidden @3xs:inline">{TURN.label[info.turn]}</span></>) : TURN.label[info.turn]}</span>
+        <span role="img" aria-label={TURN.label[info.turn]} className={cn('inline-flex h-badge items-center whitespace-nowrap rounded-sm px-1 text-2xs font-medium', TONE[info.turn])}>{variant === 'row' ? (<><span className="@3xs:hidden">{TURN.short[info.turn]}</span><span className="hidden @3xs:inline">{TURN.label[info.turn]}</span></>) : compact ? TURN.short[info.turn] : TURN.label[info.turn]}</span>
       ) : null}
       {info.flagged ? (
         <span role="img" aria-label={info.reminderDue ? TURN.flag.due : TURN.flag.label} data-turn-flag className={cn('inline-flex items-center gap-0.5 text-2xs font-medium', info.reminderDue ? 'text-warning-foreground' : 'text-muted-foreground')}>
-          <Flagged aria-hidden className="size-icon-status" />{variant === 'header' ? (info.reminderDue ? TURN.flag.due : TURN.flag.tag) : null}
+          <Flagged aria-hidden className="size-icon-status" />{variant === 'header' && !compact ? (info.reminderDue ? TURN.flag.due : TURN.flag.tag) : null}
         </span>
       ) : null}
     </span>
