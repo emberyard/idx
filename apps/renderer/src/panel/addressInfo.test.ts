@@ -30,6 +30,7 @@ describe('file URL helpers (ticket 524)', () => {
   it('names the file for a missing file and the host for a network failure', () => {
     expect(subjectOf('file:///Users/me/gone%20x.html', 'notFound')).toBe('“gone x.html”');
     expect(subjectOf('https://nope.invalid:8443/p', 'dns')).toBe('nope.invalid:8443');
+    expect(subjectOf('smb://server/share', 'unsupported')).toBe('“smb:”');
     expect(subjectOf('javascript:alert(1)', 'blocked')).toBe('javascript:alert(1)');
   });
 });

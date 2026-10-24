@@ -410,6 +410,14 @@ describe('ticket 524: failed, refused and empty loads', () => {
     expect(shown(bm).error).toEqual({ kind: 'blank', url: 'http://localhost:3000/', code: null, detail: '' });
   });
 
+  it('an empty-page report never overwrites a failure already shown (an error page also finishes loading)', () => {
+    const { bm, views } = setup();
+    bm.openTab('p1', '/tmp/gone.html');
+    views[0]!.cb.onLoadFailed(-6, 'ERR_FILE_NOT_FOUND', 'file:///tmp/gone.html');
+    views[0]!.cb.onBlank('file:///tmp/gone.html');
+    expect(shown(bm).error?.kind).toBe('notFound');
+  });
+
   it('a blocked or unsupported address is explained, not ignored; nothing is loaded and nothing is saved from it', () => {
     const { bm, views, persisted } = setup();
     const id = bm.openTab('p1', 'a.dev');

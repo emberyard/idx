@@ -83,7 +83,7 @@ try {
 
   const tabs = () => run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).tabs`);
   const tabId = (await tabs())[0].id;
-  const nav = (u) => M.eval(`window.idx.browser.navigateTab(${JSON.stringify(tabId)}, ${JSON.stringify(u)})`);
+  const nav = (u) => M.eval(`window.idx.browser.navigate(${JSON.stringify(tabId)}, ${JSON.stringify(u)})`);
   const errOf = async () => (await tabs())[0].error;
   const attached = () => run.main.eval(`__idxWindows.browserAttached(${JSON.stringify(first.id)})`);
   const pageUrls = () => run.main.eval(`__idxWindows.browserPages().map((p) => p.url)`);
@@ -124,8 +124,8 @@ try {
   check('2 a missing file: the bar and the panel show the real file:// address, tagged file', (await address()).startsWith('file:///') && (await address()).endsWith('gone%20page.html') && p.url === (await address()) && (await tag()) === 'file', { addr: await address(), url: p.url });
   check('2 a missing file: no white native page is left over the explanation', (await attached()).length === 0, await attached());
   await shot('error-missing-file');
-  await button(/Show the folder/);
-  await until('reveal recorded', async () => (await rev()).length === 1, WAIT);
+  const clicked = await button(/Show the folder/);
+  await until('reveal recorded', async () => (await rev()).length === 1, WAIT).catch(async (e) => { throw new Error(`${e.message}; clicked=${clicked}; panel=${JSON.stringify(await panel())}; err=${JSON.stringify(await errOf())}; app output: ${run.output().slice(-800)}`); });
   check('2 Show the folder opens the nearest folder that exists', JSON.stringify((await rev())[0]) === JSON.stringify(['openPath', GOOD_DIR]), await rev());
 
   step('bad host');

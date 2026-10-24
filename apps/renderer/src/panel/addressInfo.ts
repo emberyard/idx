@@ -38,6 +38,7 @@ export function subjectOf(url: string, kind: BrowserLoadErrorKind): string {
     return `“${name ?? url}”`;
   }
   const u = parse(url);
+  if (kind === 'unsupported' && u) return `“${u.protocol}”`; // the kind of address, not its host
   if (u && u.host) return u.host;
   return url.length > BROWSER_LOAD.subjectMaxChars ? `${url.slice(0, BROWSER_LOAD.subjectMaxChars - 1)}…` : url;
 }

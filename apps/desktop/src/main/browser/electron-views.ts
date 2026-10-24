@@ -67,25 +67,27 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
   wc.on('page-title-updated', () => cb.onChange());
   wc.on('did-start-loading', () => cb.onChange());
   wc.on('did-stop-loading', () => cb.onChange());
+  // A failed load can still "finish" (Chromium commits an error page): that page is the failure, never judged empty.
+  let failedLoad = false;
   wc.on('did-fail-load', (_e, code, description, url, isMainFrame) => {
-    if (isMainFrame) cb.onLoadFailed(code, description, url);
+    if (isMainFrame) { if (!BROWSER_LOAD.ignoredCodes.includes(code)) failedLoad = true; cb.onLoadFailed(code, description, url); }
     cb.onChange();
   });
   // Ticket 524: a new main-frame navigation clears the last failure; a page that finishes loading with nothing on it is reported.
-  wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument && !/^chrome-error:/i.test(e.url)) cb.onLoadStart(); });
+  wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument && !/^chrome-error:/i.test(e.url)) { failedLoad = false; cb.onLoadStart(); } });
   let blankTimer: ReturnType<typeof setTimeout> | null = null;
   const stopBlankCheck = (): void => { if (blankTimer) { clearTimeout(blankTimer); blankTimer = null; } };
   wc.on('did-start-loading', stopBlankCheck);
   wc.on('did-finish-load', () => {
     stopBlankCheck();
     const url = wc.getURL();
-    if (!/^(https?|file):/i.test(url)) return;
+    if (failedLoad || !/^(https?|file):/i.test(url)) return;
     blankTimer = setTimeout(() => {
       blankTimer = null;
       if (wc.isDestroyed() || wc.isLoading() || wc.getURL() !== url) return;
       void wc.executeJavaScriptInIsolatedWorld(BROWSER_LOAD.blankWorldId, [{ code: BLANK_PAGE_SCRIPT }])
         .then((blank: unknown) => { if (blank === true && !wc.isDestroyed() && wc.getURL() === url) cb.onBlank(url); })
-        .catch(() => { /* a page we cannot inspect is not judged */ });
+        .catch((err: unknown) => { console.error('blank check failed', String(err)); });
     }, BROWSER_LOAD.blankCheckDelayMs);
   });
   wc.once('destroyed', stopBlankCheck);
