@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import { basename, dirname } from 'node:path';
-import { isGrokVersion, parseCursorStatus, parseCursorVersion } from '@idx/adapter-cursor';
+import { isGrokVersion, parseCursorModelsList, parseCursorStatus, parseCursorVersion } from '@idx/adapter-cursor';
 import { CURSOR_CLI } from '@idx/protocol/config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { CursorCheck } from '@idx/protocol/schemas';
@@ -137,5 +137,18 @@ export class CursorCliService {
     const signedIn = parseCursorStatus(st.stdout, st.code);
     if (signedIn === undefined) this.deps.log?.(`cursor check: ${binary} status gave no answer (code ${String(st.code)})`);
     return { ...base, found: true, ...(signedIn !== undefined ? { signedIn } : {}), ...(signedIn === false ? { signInHint: CURSOR_CLI.signInHint(binary) } : {}) };
+  }
+
+  /**
+   * IDX-515: the models the account lists, from `cursor-agent models` (a list command: no prompt, no spend, no login; stdin closed).
+   * Used when no Cursor chat has run yet, so a new terminal chat can still start on an included model. Empty = the CLI printed
+   * no model (not found, signed out, timed out); never throws.
+   */
+  async models(opts: { profileEnv: Record<string, string> }): Promise<Array<{ id: string; name: string }>> {
+    const path = await this.usablePath();
+    if (path === null) return [];
+    const r = await this.run(path, CURSOR_CLI.modelsArgs, CURSOR_CLI.modelsTimeoutMs, opts.profileEnv);
+    if (r.code !== 0) this.deps.log?.(`cursor models: ${basename(path)} gave no list (code ${String(r.code)}${r.timedOut ? ', timed out' : ''})`);
+    return r.code === 0 ? parseCursorModelsList(r.stdout) : [];
   }
 }

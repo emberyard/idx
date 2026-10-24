@@ -47,7 +47,8 @@ import { GeminiCliService } from './gemini/gemini-cli-service.js';
 import { GrokCliService } from './grok/grok-cli-service.js';
 import { GrokDriver } from '@idx/adapter-grok';
 import { CursorCliService } from './cursor/cursor-cli-service.js';
-import { CursorAcpDriver } from '@idx/adapter-cursor';
+import { CursorAcpDriver, toModelOptions } from '@idx/adapter-cursor';
+import { toModelInfo } from './sessions/model-cache.js';
 import type { ShellEnvService } from './env/shell-env.js';
 import type { ClaudeDefaults } from '@idx/protocol/schemas';
 import { SessionStore } from './sessions/session-store.js';
@@ -265,6 +266,13 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.claudeSessions ? { claudeSessions: options.claudeSessions } : {}),
     metrics,
     accountModels: async (profileId) => (await accounts.models(profileId)).models.map((m) => ({ id: m.value, name: m.displayName })),
+    // IDX-515: `cursor-agent models` under the account's own env; the answer is remembered on the account like a chat's list.
+    cursorModels: async (profileId) => {
+      const launch = await profiles.resolveLaunch(profileId);
+      const list = await cursorCli.models({ profileEnv: launch.env });
+      if (list.length > 0) accounts.recordModels(profileId, toModelOptions(list.map((m) => ({ ...m, description: '' }))).map(toModelInfo), 'cli');
+      return list;
+    },
     accountSignals: {
       usage: (profileId, info) => { const u = accounts.recordUsage(profileId, info); if (u) deps.broadcast('account.usage', u); },
       answered: (profileId, at) => { const u = accounts.recordAnswered(profileId, at); if (u) deps.broadcast('account.usage', u); },

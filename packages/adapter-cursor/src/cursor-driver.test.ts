@@ -257,3 +257,95 @@ describe('CursorAcpDriver against the fake cursor-agent', () => {
     expect(d.status).toBe('error')
   })
 })
+
+// IDX-515: cursor-agent 2026.10.22 (session/new captured 24 Oct 2026). The fake speaks that shape with FAKE_CURSOR_SHAPE=new.
+describe('CursorAcpDriver on the 2026.10.22 shape (real session/new capture)', () => {
+  const NEW = { FAKE_CURSOR_SHAPE: 'new' }
+  const COMPOSER = 'composer-2.5[fast=true]'
+  const GPT = 'gpt-5.5[context=272k,reasoning=medium,fast=false]'
+  const switches = (log: Array<Record<string, unknown>>) => log.filter((l) => ['set_mode', 'set_config_option', 'set_model', 'set_mode_rejected', 'switch_unsupported'].includes(String(l.event)))
+
+  it('starts on the included model Cursor already runs: no switch call at all, models read from models.availableModels', async () => {
+    const s = setup(NEW)
+    const { d, ev } = s.make()
+    await start(d)
+    expect(ev.inits[0]!.model).toBe(COMPOSER)
+    expect(switches(s.log())).toEqual([])
+    expect(await d.supportedModes()).toEqual(['agent', 'plan', 'ask'])
+    const models = await d.supportedModels()
+    expect(models).toHaveLength(45)
+    expect(models.find((m) => m.value === COMPOSER)!.description).toContain(CURSOR_CLI.copy.includedBadge)
+    expect(models.find((m) => m.value === GPT)!.description).toContain(CURSOR_CLI.copy.meteredBadge)
+    await d.send({ text: 'hello' })
+    await until('done', () => d.status === 'done')
+    expect(textOf(ev.messages)).toContain(`fake Cursor (${COMPOSER}`)
+  })
+
+  it('a billed model left running is switched to an included one with session/set_config_option and the FULL id, never session/set_mode', async () => {
+    const s = setup({ ...NEW, FAKE_CURSOR_DEFAULT_MODEL: GPT })
+    const { d, ev } = s.make()
+    await start(d)
+    expect(ev.inits[0]!.model).toBe(COMPOSER)
+    expect(switches(s.log())).toEqual([expect.objectContaining({ event: 'set_config_option', value: COMPOSER })])
+    expect(ev.statuses.some((x) => /included in your plan/.test(x.detail ?? ''))).toBe(true)
+  })
+
+  it('the router row `default[]` never stays selected: IDX moves to an included model', async () => {
+    const s = setup({ ...NEW, FAKE_CURSOR_DEFAULT_MODEL: 'default[]' })
+    const { d } = s.make()
+    await start(d, 'ask', 'default[]')
+    expect(switches(s.log()).map((l) => l.value)).toEqual([COMPOSER])
+  })
+
+  it('a billed pick is applied on purpose with the billing warning; the second documented call is the fallback', async () => {
+    for (const [way, event] of [['config', 'set_config_option'], ['model', 'set_model']] as const) {
+      const s = setup({ ...NEW, FAKE_CURSOR_SWITCH: way })
+      const { d, ev } = s.make()
+      await start(d)
+      await d.setModel(GPT)
+      expect(switches(s.log()).at(-1)).toMatchObject({ event, value: GPT })
+      expect(ev.statuses.some((x) => x.detail === CURSOR_CLI.copy.meteredWarning)).toBe(true)
+      await d.send({ text: 'hi' })
+      await until('done', () => d.status === 'done')
+      expect(textOf(ev.messages)).toContain(GPT)
+      if (way === 'model') expect(s.log().some((l) => l.event === 'switch_unsupported' && l.method === 'session/set_config_option')).toBe(true)
+    }
+  })
+
+  it('when neither call switches the model, the pick is refused out loud and the running model is kept', async () => {
+    const s = setup({ ...NEW, FAKE_CURSOR_SWITCH: 'none' })
+    const { d } = s.make()
+    await start(d)
+    await expect(d.setModel(GPT)).rejects.toThrow(/kept composer-2.5\[fast=true\]/)
+  })
+
+  it('Plan switches live with session/set_mode plan and back to agent; the fake rejects a model id there', async () => {
+    const s = setup(NEW)
+    const { d, ev } = s.make()
+    await start(d)
+    await d.setMode('plan')
+    await d.setMode('ask')
+    expect(switches(s.log()).map((l) => `${l.event}:${l.modeId}`)).toEqual(['set_mode:plan', 'set_mode:agent'])
+    expect(ev.statuses.some((x) => x.detail === CURSOR_CLI.copy.modeNeedsNewChat)).toBe(false)
+    const raw = spawnSync(FAKE, ['acp'], { input: ['{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}', '{"jsonrpc":"2.0","id":2,"method":"session/new","params":{}}'].join('\n') + '\n', encoding: 'utf8', timeout: 5000, env: { ...process.env, ...NEW } }).stdout
+    const sid = (JSON.parse(raw.trim().split('\n')[1]!) as { result: { sessionId: string } }).result.sessionId
+    const bad = spawnSync(FAKE, ['acp'], { input: `{"jsonrpc":"2.0","id":3,"method":"session/set_mode","params":{"sessionId":"${sid}","modeId":"composer-2.5"}}\n`, encoding: 'utf8', timeout: 5000, env: { ...process.env, ...NEW } }).stdout
+    expect(bad).toContain('Invalid mode ID: composer-2.5. Valid modes: agent, plan, ask')
+  })
+
+  it('an account with only billed models starts but refuses to send, as on the old shape', async () => {
+    const s = setup({ ...NEW, FAKE_CURSOR_NO_INCLUDED: '1', FAKE_CURSOR_DEFAULT_MODEL: GPT })
+    const { d } = s.make()
+    await start(d)
+    await expect(d.send({ text: 'hi' })).rejects.toThrow(/no included model/i)
+    expect(s.log().filter((l) => l.event === 'prompt')).toHaveLength(0)
+  })
+
+  it('the 2026.01.23 shape still works beside it (modes = models, session/set_mode) and has no real modes', async () => {
+    const s = setup()
+    const { d } = s.make()
+    await start(d)
+    expect(await d.supportedModes()).toEqual([])
+    expect(s.log().some((l) => l.event === 'set_mode' && l.modeId === 'composer-2.5')).toBe(true)
+  })
+})

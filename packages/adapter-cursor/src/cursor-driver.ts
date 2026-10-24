@@ -15,7 +15,7 @@ import {
 } from '@idx/acp'
 import {
   aggregateChanges, autoApproves, blockedReply, classifySetup, cursorFailureText, fileChanges, isChatId, isEditKind, isIncludedModel, isRouterModel,
-  launchArgs, permissionOutcome, pickIncludedModel, presentTool, toModelOptions, toolOutput, type CursorSetup,
+  launchArgs, permissionOutcome, pickIncludedModel, presentTool, toModelOptions, toolOutput, type CursorSetup, type ModelMethod,
 } from './cursor-map.js'
 
 export interface CursorDeps {
@@ -69,7 +69,7 @@ export class CursorAcpDriver implements SessionDriver {
   #bin = CURSOR_CLI.binaryNames[0]!
   #model: string | undefined
   #mode: IdxPermissionMode = 'ask'
-  #setup: CursorSetup = { models: [], currentModel: undefined, modelMethod: undefined, modes: [] }
+  #setup: CursorSetup = { models: [], currentModel: undefined, modelMethods: [], modelMethod: undefined, modelConfigId: undefined, modes: [], currentMode: undefined }
   #currentModel: string | undefined
   #commands: CommandInfo[] = []
   #version = ''
@@ -176,8 +176,8 @@ export class CursorAcpDriver implements SessionDriver {
 
   async #applyModel(model: string): Promise<boolean> {
     if (model === this.#currentModel) { this.#blocked = undefined; return true }
-    const method = this.#setup.modelMethod
-    if (method === undefined) {
+    const methods = this.#setup.modelMethods
+    if (methods.length === 0) {
       this.events.emit('status', { status: this.#status, detail: 'This Cursor CLI reported no model list, so it cannot switch models from IDX.' })
       return false
     }
@@ -185,17 +185,31 @@ export class CursorAcpDriver implements SessionDriver {
       this.events.emit('status', { status: this.#status, detail: `Cursor has no model "${model}"; kept ${this.#currentModel ?? 'its default'}.` })
       return false
     }
-    try {
-      await this.#conn!.request(method, method === 'session/set_model' ? { sessionId: this.#acpSessionId, modelId: model } : { sessionId: this.#acpSessionId, modeId: model }, this.#handshakeMs())
-      this.#currentModel = model
-      this.#blocked = undefined
-      const known = this.#setup.models.find((m) => m.id === model)
-      if (!isIncludedModel({ id: model, name: known?.name })) this.events.emit('status', { status: this.#status, detail: CURSOR_CLI.copy.meteredWarning })
-      return true
-    } catch (e) {
-      this.events.emit('status', { status: this.#status, detail: `Cursor kept its current model: ${errMsg(e)}` })
-      return false
+    // IDX-515: try each documented way in turn (the full id, option suffix included, is what Cursor takes back). A way counts only
+    // when it answers without an error AND, if the answer carries the model select, that select now shows the wanted id.
+    let lastError: unknown
+    for (const method of methods) {
+      try {
+        const result = await this.#conn!.request<{ configOptions?: Array<{ id: string; currentValue?: string }> } | null>(method, this.#modelParams(method, model), this.#handshakeMs())
+        const shown = result?.configOptions?.find((o) => o.id === this.#setup.modelConfigId)?.currentValue
+        if (method === 'session/set_config_option' && shown !== undefined && shown !== model) { lastError = new Error(`it answered but still shows ${shown}`); continue }
+        this.#currentModel = model
+        this.#blocked = undefined
+        const known = this.#setup.models.find((m) => m.id === model)
+        if (!isIncludedModel({ id: model, name: known?.name })) this.events.emit('status', { status: this.#status, detail: CURSOR_CLI.copy.meteredWarning })
+        return true
+      } catch (e) {
+        lastError = e
+      }
     }
+    this.events.emit('status', { status: this.#status, detail: `Cursor kept its current model: ${errMsg(lastError)}` })
+    return false
+  }
+
+  #modelParams(method: ModelMethod, model: string): Record<string, unknown> {
+    if (method === 'session/set_config_option') return { sessionId: this.#acpSessionId, configId: this.#setup.modelConfigId, value: model }
+    if (method === 'session/set_model') return { sessionId: this.#acpSessionId, modelId: model }
+    return { sessionId: this.#acpSessionId, modeId: model } // 2026.01.23: the "modes" are the models
   }
 
   async setMode(mode: IdxPermissionMode): Promise<void> {
@@ -203,12 +217,24 @@ export class CursorAcpDriver implements SessionDriver {
     this.#mode = mode
     const spec = CURSOR_CLI.modes[mode]
     if (spec.detail !== undefined) this.events.emit('status', { status: this.#status, detail: spec.detail })
-    // Plan is a launch flag; the other modes are IDX's own answers to permission requests, so they switch live.
+    // The other modes are IDX's own answers to permission requests, so they switch live. Plan is Cursor's own mode.
     const planChanged = (mode === 'plan') !== (before === 'plan')
-    if (this.running && planChanged) this.events.emit('status', { status: this.#status, detail: CURSOR_CLI.copy.modeNeedsNewChat })
+    if (!this.running || !planChanged) return
+    // IDX-515: 2026.10.22 reports real modes (agent / plan / ask), so Plan switches live with session/set_mode (the error text of the
+    // capture names these ids as valid). 2026.01.23 has no modes: Plan is a launch flag, so a new chat is needed.
+    const target = mode === 'plan' ? 'plan' : 'agent'
+    if (!this.#setup.modes.includes(target)) { this.events.emit('status', { status: this.#status, detail: CURSOR_CLI.copy.modeNeedsNewChat }); return }
+    try {
+      await this.#conn!.request('session/set_mode', { sessionId: this.#acpSessionId, modeId: target }, this.#handshakeMs())
+      this.#setup = { ...this.#setup, currentMode: target }
+    } catch (e) {
+      this.events.emit('status', { status: this.#status, detail: `${CURSOR_CLI.copy.modeKept(this.#setup.currentMode ?? before)} ${errMsg(e)}` })
+    }
   }
 
   async supportedModels(): Promise<ModelOption[]> { return toModelOptions(this.#setup.models) }
+  /** IDX-515: Cursor's own modes (agent / plan / ask on 2026.10.22; none on 2026.01.23). */
+  async supportedModes(): Promise<string[]> { return [...this.#setup.modes] }
   async supportedCommands(): Promise<CommandInfo[]> { return this.#commands }
 
   async stop(): Promise<void> {

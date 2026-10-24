@@ -62,4 +62,18 @@ describe('CursorCliService (IDX-459)', () => {
     const { svc } = machine({});
     await expect(svc().ensure()).rejects.toMatchObject({ code: RpcErrorCode.CursorNotFound, message: expect.stringContaining('cursor.com/docs/cli/installation') });
   });
+
+  it('IDX-515: models() runs the list command only (no prompt, no login) and parses it; any failure is an empty list', async () => {
+    const exes = { '/bin2/cursor-agent': '2026.10.22-27dcf5f\n' };
+    const io: ResolverIo = { isExecutable: async (p) => p in exes, listDir: async () => [], loginShellPath: async () => ({ path: '/bin2', timedOut: false }) };
+    const runs: string[] = [];
+    let out: { code: number | null; stdout: string; timedOut: boolean } = { code: 0, stdout: 'Available models\n\nauto - Auto (default)\ncomposer-2.5 - Composer 2.5 (current)\ngpt-5.2 - GPT-5.2\n', timedOut: false };
+    const run: CursorRun = async (file, args) => { runs.push(`${file} ${args.join(' ')}`); return args[0] === '--version' ? { code: 0, stdout: exes[file as keyof typeof exes] ?? '', timedOut: false } : out; };
+    const svc = new CursorCliService({ setting: () => undefined, env: { SHELL: '/bin/zsh' }, home: '/h', io, run });
+    expect((await svc.models({ profileEnv: {} })).map((m) => m.id)).toEqual(['auto', 'composer-2.5', 'gpt-5.2']);
+    expect(runs).toContain('/bin2/cursor-agent models');
+    expect(runs.some((r) => /login|acp| -p /.test(r))).toBe(false);
+    out = { code: 1, stdout: '', timedOut: true };
+    expect(await svc.models({ profileEnv: {} })).toEqual([]);
+  });
 });
