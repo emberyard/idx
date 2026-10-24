@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { accessSync, constants as fsConstants } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -97,7 +97,11 @@ export async function saveTextFile(win: BrowserWindow | undefined, suggestedName
 }
 
 export function revealInFinder(absPath: string): void {
-  shell.showItemInFolder(absPath);
+  if (existsSync(absPath)) { shell.showItemInFolder(absPath); return; }
+  // Ticket 524: a path that is gone (a missing page in the Browser panel) opens the nearest folder that still exists.
+  let near = dirname(absPath);
+  while (near !== dirname(near) && !existsSync(near)) near = dirname(near);
+  void shell.openPath(near);
 }
 
 const isExecutable = (p: string): boolean => {

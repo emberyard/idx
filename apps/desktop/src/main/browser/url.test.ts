@@ -22,6 +22,43 @@ describe('normalizeAddress', () => {
     ['  ', 'about:blank'],
     ['file:///tmp/a.html', 'file:///tmp/a.html'],
   ])('%s → %s', (input, out) => { expect(normalizeAddress(input, S)).toBe(out); });
+
+  // ticket 524: a path is a file, never https://users/...
+  const H = '/Users/me';
+  it.each([
+    ['/Users/rahulsoni/Library/Caches/rahul-reset/videx/research/coverage.html', 'file:///Users/rahulsoni/Library/Caches/rahul-reset/videx/research/coverage.html'],
+    ['/Users/me/My Reports/q#1 final.html', 'file:///Users/me/My%20Reports/q%231%20final.html'],
+    ['/tmp/a?b.html', 'file:///tmp/a%3Fb.html'],
+    ['~/x.html', 'file:///Users/me/x.html'],
+    ['~', 'file:///Users/me'],
+    ['~/My Dir/a#b.html', 'file:///Users/me/My%20Dir/a%23b.html'],
+    ['  /tmp/trim.html  ', 'file:///tmp/trim.html'],
+    ['file:///tmp/a b.html', 'file:///tmp/a%20b.html'],
+    ['file:///tmp/a%20b.html', 'file:///tmp/a%20b.html'],
+    ['file:///tmp/a.html#top', 'file:///tmp/a.html#top'],
+    ['file:/tmp/a.html', 'file:///tmp/a.html'],
+    ['file://localhost/tmp/a.html', 'file:///tmp/a.html'],
+    ['file://Users/me/x.html', 'file:///Users/me/x.html'],
+    ['FILE:///tmp/A.html', 'file:///tmp/A.html'],
+  ])('path %s → %s', (input, out) => { expect(normalizeAddress(input, S, H)).toBe(out); });
+
+  it('ticket 524: no path shape is ever turned into a host', () => {
+    for (const p of ['/Users/rahulsoni/x/coverage.html', '/a.b/c.d', '~/a.b']) expect(normalizeAddress(p, S, H)).toMatch(/^file:\/\/\//);
+  });
+
+  it('ticket 524: hosts, localhost and search text keep their behaviour; //host is not a path', () => {
+    expect(normalizeAddress('example.com/a b', S)).toBe(`${S}example.com%2Fa%20b`);
+    expect(normalizeAddress('localhost', S)).toBe('http://localhost');
+    expect(normalizeAddress('[::1]:8080/x', S)).toBe('http://[::1]:8080/x');
+    expect(normalizeAddress('how/to?', S)).toBe(`${S}how%2Fto%3F`);
+    expect(normalizeAddress('//example.com/x', S)).not.toMatch(/^file:/);
+  });
+
+  it('ticket 524: other schemes stay as typed so the panel can say it cannot open them', () => {
+    expect(normalizeAddress('smb://server/share', S)).toBe('smb://server/share');
+    expect(normalizeAddress('mailto:a@b.com', S)).toBe('mailto:a@b.com');
+    expect(isNavigableInPanel(normalizeAddress('smb://server/share', S))).toBe(false);
+  });
 });
 
 describe('url safety', () => {

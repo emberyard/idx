@@ -1,5 +1,5 @@
 import { liveReorder } from '../lib/liveReorder';
-import { BROWSER_THROTTLE, keysFor, LIST_CAPS, OPEN_LINKS } from '#config';
+import { BROWSER_LOAD, BROWSER_THROTTLE, keysFor, LIST_CAPS, OPEN_LINKS } from '#config';
 import { looksLikeSignIn, siteOf } from '../links/classify';
 import { useLinkMenuEntries } from '../links/LinkParts';
 import { markLoginWarned, shouldWarnLogin } from '../links/loginWarning';
@@ -17,6 +17,8 @@ import { BrowserConsoleDrawer } from './BrowserViewConsole';
 import { BrowserDeviceBar, presetMode } from './BrowserViewDevice';
 import { BrowserFindBar } from './BrowserViewFind';
 import { BrowserStartPage } from './BrowserViewStart';
+import { BrowserViewError } from './BrowserViewError';
+import { addressTag } from './addressInfo';
 import { useDevServers } from './devServer';
 import { NativeViewHost } from './NativeViewHost';
 import { plural } from '../lib/format';
@@ -35,7 +37,9 @@ export function normalizeUrl(input: string): string {
   return `https://${v}`;
 }
 /** Address field input → what main navigates to: URLs as URLs, everything else a search (main builds the search URL). */
-const toAddress = (v: string): string => (/\s/.test(v.trim()) || !/[.:]/.test(v) ? v.trim() : normalizeUrl(v));
+/** Ticket 524: `/abs/path`, `~/path` and `file:` go to main as typed (it makes the file:/// URL); they are never a host. */
+const LOCAL_PATH_RE = /^(file:|~(\/|$)|\/(?!\/))/i;
+const toAddress = (v: string): string => (LOCAL_PATH_RE.test(v.trim()) || /\s/.test(v.trim()) || !/[.:]/.test(v) ? v.trim() : normalizeUrl(v));
 const EMPTY: BrowserState = { tabs: [], canGoBack: false, canGoForward: false, loading: false, recent: [] };
 
 /** A tab's name in the strip and the "N more" menu: title, else the URL without its scheme. */
@@ -67,7 +71,9 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
   }, [api, projectId]);
   const active = (onlyTab ? state.tabs.find((t) => t.id === onlyTab) : state.tabs.find((t) => t.active)) ?? null;
   const [address, setAddress] = useState('');
-  useEffect(() => setAddress(active?.url ?? ''), [active?.url, active?.id]);
+  // Ticket 524: the bar always shows the real address, also while the panel explains why the page did not load.
+  const shownUrl = active?.error?.url ?? active?.url ?? '';
+  useEffect(() => setAddress(shownUrl), [shownUrl, active?.id]);
   const actions = useActions();
   const servers = useDevServers(projectId);
   const [findOpen, setFindOpen] = useState(false);
@@ -124,8 +130,8 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     else toast({ title: "Couldn't capture the page", tone: 'warning' });
   };
   const copyUrl = async () => {
-    if (!active?.url) return;
-    try { await navigator.clipboard.writeText(active.url); toast({ title: 'Copied the address', tone: 'success' }); } catch { toast({ title: "Couldn't copy the address", tone: 'warning' }); }
+    if (!shownUrl) return;
+    try { await navigator.clipboard.writeText(shownUrl); toast({ title: BROWSER_LOAD.copy.copied, tone: 'success' }); } catch { toast({ title: BROWSER_LOAD.copy.copyFailed, tone: 'warning' }); }
   };
   const popOut = () => { if (active && !onlyTab) void actions.popOut({ kind: 'browser', projectId, ref: { tabId: active.id } }); };
   const place = useCallback((b: Bounds | null) => {
@@ -134,8 +140,10 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     else api.hide(projectId);
   }, [api, onlyTab, projectId]);
 
-  const page = !!active && active.url !== '';
-  const showNative = page && !popped;
+  const failure = active?.error ?? null;
+  const page = !!active && (active.url !== '' || !!failure);
+  const showNative = page && !popped && !failure;
+  const tag = addressTag(shownUrl, failure?.kind ?? null);
   // ticket 87: the start page has no address field of its own; a new tab (or an empty panel) puts the caret in the
   // toolbar's address bar, as the start page's own field used to.
   const startShown = known && (!active || !page);
@@ -211,6 +219,12 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
             <RotateCw className={cn(active?.isLoading && 'animate-pulse-status')} />
           </IconButton>
         </Tooltip>
+        {tag ? (
+          <span data-address-tag={tag} title={BROWSER_LOAD.labelHelp[tag]}
+            className={cn('shrink-0 rounded-sm px-1.5 py-0.5 text-2xs', tag === 'insecure' ? 'bg-warning-surface text-warning-foreground' : 'bg-hover text-muted-foreground')}>
+            {BROWSER_LOAD.labels[tag]}
+          </span>
+        ) : null}
         <Input ref={addressRef} aria-label="Address" className="w-auto min-w-24 flex-1 basis-40" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Search or enter address"
           onFocus={(e) => e.currentTarget.select()} onContextMenu={(e) => { if (page) { e.preventDefault(); setAddressMenu(true); } }} />
         {addressMenu ? <DropdownMenu label="Address" entries={addressEntries} anchorRef={addressRef} open={addressMenu} onOpenChange={setAddressMenu} /> : null}
@@ -260,6 +274,9 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
         {showNative ? <NativeViewHost key={`${projectId}:${active.id}`} place={place} /> : null}
         {!active || !page ? (
           <BrowserStartPage servers={servers} recent={state.recent} onOpen={open} />
+        ) : failure && !popped ? (
+          <BrowserViewError error={failure} onRetry={() => api.navigateTab(active.id, failure.url)} onCopy={() => void copyUrl()}
+            onOpenExternal={() => cmd({ type: 'openIn', app: 'default' })} onReveal={(path) => void preload().revealInFinder(path)} />
         ) : popped ? (
           <div className="absolute inset-0 flex items-center justify-center bg-background">
             <EmptyState icon={PictureInPicture2} title="This tab is open in its own window"
