@@ -188,6 +188,87 @@ try {
   check('the guide row says Hints off', await c.eval(`!!document.querySelector('li[data-shortcut="sidebar.toggle"] [data-testid="muted"]')`));
   await closeGuide(c);
 
+  // 6. where the guide lives (the sidebar was toggled an odd number of times above)
+  if (!(await c.eval(`!!document.querySelector('footer [data-testid="shortcuts-button"]')`))) { await key(c, 'b', 'KeyB', 66, META); await sleep(600); }
+  check('a Shortcuts button sits in the sidebar footer', await c.eval(`!!document.querySelector('footer [data-testid="shortcuts-button"]')`));
+  await click(c, `document.querySelector('[data-testid="shortcuts-button"]')`);
+  check('the Shortcuts button opens the guide', await until('button→guide', () => guideOpen(c), 5000).catch(() => false));
+  await closeGuide(c);
+
+  // 7. (IDX-221) Esc on a running turn asks first. Real key events: focus owner before / in the confirm / after, the draft and
+  // caret kept, Enter stops, Esc keeps going, a typed key dismisses and lands in the box, queued variant, menu-open Esc.
+  const host2 = await hostRpc(DIR);
+  const sendHold = async (text) => host2.call('session.send', { id: s1.id, input: { text } });
+  const statusOf = async () => (await host2.call('session.list', {}).catch(() => []))?.find?.((x) => x.id === s1.id)?.status ?? c.eval(`null`);
+  const box = `document.querySelector('textarea[aria-label="Message"]')`;
+  const focusInfo = () => c.eval(`(() => { const a = document.activeElement; const b = ${box}; return { tag: a?.tagName, choice: a?.getAttribute?.('data-choice') ?? null, box: a === b, value: b?.value, start: b?.selectionStart, confirm: !!document.querySelector('[data-testid="stop-confirm"]') }; })()`);
+  const typeText = async (t) => { await c.send('Input.insertText', { text: t }); };
+  const realChar = async (ch, code, vk) => {
+    await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, code, text: ch, unmodifiedText: ch, windowsVirtualKeyCode: vk });
+    await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch, code, windowsVirtualKeyCode: vk });
+  };
+  const sent = await sendHold('!hold build the thing').catch((e) => String(e));
+  await click(c, `[...document.querySelectorAll('button')].find((b) => b.textContent === 'Open')`);
+  await sleep(1500);
+  const working = await until('turn running', async () => c.eval(`!!document.querySelector('button[aria-label="Stop"]')`), 10000).catch(() => false);
+  check('(Esc) a held turn shows the Stop button', working, working ? undefined : JSON.stringify({ sent, body: (await c.eval(`document.body.innerText.slice(0, 600)`)) }));
+  if (!working) await c.shot(join(OUT, 'no-stop.png'));
+  if (working) {
+    await c.eval(`${box}.focus(); true`);
+    await typeText('draft');
+    await c.eval(`${box}.setSelectionRange(2, 2); true`);
+    await key(c, 'Escape', 'Escape', 27);
+    let f = await until('confirm', async () => { const x = await focusInfo(); return x.confirm ? x : false; }, 3000).catch(() => null);
+    check('(Esc) once opens the confirm; the Stop button owns the keyboard; the draft is untouched', !!f && f.choice === 'stop' && f.value === 'draft', f);
+    check('(Esc) the turn is still running while the confirm is open', await c.eval(`!!document.querySelector('button[aria-label="Stop"]')`));
+    await c.shot(join(OUT, 'stop-confirm.png'));
+    await key(c, 'Escape', 'Escape', 27);
+    await sleep(300);
+    f = await focusInfo();
+    check('(Esc) Esc again = Keep going: confirm gone, focus back in the box at the same caret, draft kept', !f.confirm && f.box && f.value === 'draft' && f.start === 2, f);
+    await key(c, 'Escape', 'Escape', 27);
+    await until('confirm 2', async () => (await focusInfo()).confirm, 3000);
+    await realChar('x', 'KeyX', 88);
+    await sleep(300);
+    f = await focusInfo();
+    check('(Esc) a typed key dismisses the confirm and lands in the box at the caret', !f.confirm && f.box && f.value === 'drxaft', f);
+    check('(Esc) nothing was stopped by any of that', await c.eval(`!!document.querySelector('button[aria-label="Stop"]')`));
+    // Esc while the @ menu is open only closes the menu.
+    await typeText(' @');
+    await sleep(500);
+    await key(c, 'Escape', 'Escape', 27);
+    await sleep(300);
+    check('(Esc) Esc with the @ menu open closes the menu and opens no confirm', !(await focusInfo()).confirm);
+    await c.eval(`(() => { const b = ${box}; const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(b, 'drxaft'); b.dispatchEvent(new Event('input', { bubbles: true })); b.setSelectionRange(2, 2); return true; })()`);
+    await key(c, 'Escape', 'Escape', 27);
+    await until('confirm 3', async () => (await focusInfo()).confirm, 3000);
+    await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', text: '\r', unmodifiedText: '\r', windowsVirtualKeyCode: 13 });
+    await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    const stopped = await until('stopped row', async () => c.eval(`!!document.querySelector('[data-notice="stopped"]')`), 8000).catch(() => false);
+    f = await focusInfo();
+    check('(Esc) Enter stops: "Stopped by you" row, focus back in the box, draft kept', stopped && !f.confirm && f.box && f.value === 'drxaft', f);
+    check('(Esc) the turn work stays: the Bash step is still in the transcript', await c.eval(`/Worked(?: for [^·]+)? · 1 step/.test(document.body.innerText)`));
+    check('(Esc) no raw "[Request interrupted" text anywhere', !(await c.eval(`document.body.innerText.includes('Request interrupted')`)));
+    await c.shot(join(OUT, 'stopped-row.png'));
+    await click(c, `document.querySelector('[data-notice="stopped"] [data-action="continue"]')`);
+    const continued = await until('continue sent', async () => c.eval(`document.body.innerText.includes('echo: Continue')`), 8000).catch(() => false);
+    check('(Esc) Continue sends a plain Continue in the same chat', continued);
+    // queued variant
+    await c.eval(`${box}.focus(); true`);
+    await sendHold('!hold second job');
+    await until('turn 2', async () => c.eval(`!!document.querySelector('button[aria-label="Stop"]')`), 10000);
+    await sendHold('then this one');
+    await until('queued bubble', async () => c.eval(`!!document.querySelector('[data-queued]')`), 8000).catch(() => null);
+    await c.eval(`${box}.focus(); true`);
+    await key(c, 'Escape', 'Escape', 27);
+    await until('confirm 4', async () => (await focusInfo()).confirm, 3000);
+    const title = await c.eval(`document.querySelector('[data-testid="stop-confirm"]')?.textContent ?? ''`);
+    check('(Esc) with a message queued the confirm says it will send it, and shows Stop only with its key', title.includes('queued message') && title.includes('Stop only') && title.includes('S'), title);
+    await realChar('s', 'KeyS', 83);
+    const back = await until('queued back in box', async () => c.eval(`${box}.value.includes('then this one')`), 8000).catch(() => false);
+    f = await focusInfo();
+    check('(Esc) S = Stop only: the queued message goes back into the box and nothing else runs', back && f.box && !f.confirm, f);
+  }
   // 5e. (IDX-498) mouse switching counts. A second project, then the strip tabs. Fresh relaunch with the cooldown cleared.
   const hostB = await hostRpc(DIR);
   const beta = await hostB.call('project.create', { path: (() => { const b = join(DIR, 'projects', 'beta'); mkdirSync(b, { recursive: true }); return b; })() });
@@ -272,87 +353,6 @@ try {
   await c.eval(`(() => { const t = window.__idxTest; t.setState({ windowProjectIds: t.getState().windowProjectIds.filter((i) => i !== ${JSON.stringify(beta.id)}) }); })()`);
   await sleep(300);
   await tabClick(proj.id); // the later steps drive the chat in alpha: put it back in front
-  // 6. where the guide lives (the sidebar was toggled an odd number of times above)
-  if (!(await c.eval(`!!document.querySelector('footer [data-testid="shortcuts-button"]')`))) { await key(c, 'b', 'KeyB', 66, META); await sleep(600); }
-  check('a Shortcuts button sits in the sidebar footer', await c.eval(`!!document.querySelector('footer [data-testid="shortcuts-button"]')`));
-  await click(c, `document.querySelector('[data-testid="shortcuts-button"]')`);
-  check('the Shortcuts button opens the guide', await until('button→guide', () => guideOpen(c), 5000).catch(() => false));
-  await closeGuide(c);
-
-  // 7. (IDX-221) Esc on a running turn asks first. Real key events: focus owner before / in the confirm / after, the draft and
-  // caret kept, Enter stops, Esc keeps going, a typed key dismisses and lands in the box, queued variant, menu-open Esc.
-  const host2 = await hostRpc(DIR);
-  const sendHold = async (text) => host2.call('session.send', { id: s1.id, input: { text } });
-  const statusOf = async () => (await host2.call('session.list', {}).catch(() => []))?.find?.((x) => x.id === s1.id)?.status ?? c.eval(`null`);
-  const box = `document.querySelector('textarea[aria-label="Message"]')`;
-  const focusInfo = () => c.eval(`(() => { const a = document.activeElement; const b = ${box}; return { tag: a?.tagName, choice: a?.getAttribute?.('data-choice') ?? null, box: a === b, value: b?.value, start: b?.selectionStart, confirm: !!document.querySelector('[data-testid="stop-confirm"]') }; })()`);
-  const typeText = async (t) => { await c.send('Input.insertText', { text: t }); };
-  const realChar = async (ch, code, vk) => {
-    await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, code, text: ch, unmodifiedText: ch, windowsVirtualKeyCode: vk });
-    await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch, code, windowsVirtualKeyCode: vk });
-  };
-  const sent = await sendHold('!hold build the thing').catch((e) => String(e));
-  await click(c, `[...document.querySelectorAll('button')].find((b) => b.textContent === 'Open')`);
-  await sleep(1500);
-  const working = await until('turn running', async () => c.eval(`!!document.querySelector('button[aria-label="Stop"]')`), 10000).catch(() => false);
-  check('(Esc) a held turn shows the Stop button', working, working ? undefined : JSON.stringify({ sent, body: (await c.eval(`document.body.innerText.slice(0, 600)`)) }));
-  if (!working) await c.shot(join(OUT, 'no-stop.png'));
-  if (working) {
-    await c.eval(`${box}.focus(); true`);
-    await typeText('draft');
-    await c.eval(`${box}.setSelectionRange(2, 2); true`);
-    await key(c, 'Escape', 'Escape', 27);
-    let f = await until('confirm', async () => { const x = await focusInfo(); return x.confirm ? x : false; }, 3000).catch(() => null);
-    check('(Esc) once opens the confirm; the Stop button owns the keyboard; the draft is untouched', !!f && f.choice === 'stop' && f.value === 'draft', f);
-    check('(Esc) the turn is still running while the confirm is open', await c.eval(`!!document.querySelector('button[aria-label="Stop"]')`));
-    await c.shot(join(OUT, 'stop-confirm.png'));
-    await key(c, 'Escape', 'Escape', 27);
-    await sleep(300);
-    f = await focusInfo();
-    check('(Esc) Esc again = Keep going: confirm gone, focus back in the box at the same caret, draft kept', !f.confirm && f.box && f.value === 'draft' && f.start === 2, f);
-    await key(c, 'Escape', 'Escape', 27);
-    await until('confirm 2', async () => (await focusInfo()).confirm, 3000);
-    await realChar('x', 'KeyX', 88);
-    await sleep(300);
-    f = await focusInfo();
-    check('(Esc) a typed key dismisses the confirm and lands in the box at the caret', !f.confirm && f.box && f.value === 'drxaft', f);
-    check('(Esc) nothing was stopped by any of that', await c.eval(`!!document.querySelector('button[aria-label="Stop"]')`));
-    // Esc while the @ menu is open only closes the menu.
-    await typeText(' @');
-    await sleep(500);
-    await key(c, 'Escape', 'Escape', 27);
-    await sleep(300);
-    check('(Esc) Esc with the @ menu open closes the menu and opens no confirm', !(await focusInfo()).confirm);
-    await c.eval(`(() => { const b = ${box}; const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(b, 'drxaft'); b.dispatchEvent(new Event('input', { bubbles: true })); b.setSelectionRange(2, 2); return true; })()`);
-    await key(c, 'Escape', 'Escape', 27);
-    await until('confirm 3', async () => (await focusInfo()).confirm, 3000);
-    await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', text: '\r', unmodifiedText: '\r', windowsVirtualKeyCode: 13 });
-    await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-    const stopped = await until('stopped row', async () => c.eval(`!!document.querySelector('[data-notice="stopped"]')`), 8000).catch(() => false);
-    f = await focusInfo();
-    check('(Esc) Enter stops: "Stopped by you" row, focus back in the box, draft kept', stopped && !f.confirm && f.box && f.value === 'drxaft', f);
-    check('(Esc) the turn work stays: the Bash step is still in the transcript', await c.eval(`/Worked(?: for [^·]+)? · 1 step/.test(document.body.innerText)`));
-    check('(Esc) no raw "[Request interrupted" text anywhere', !(await c.eval(`document.body.innerText.includes('Request interrupted')`)));
-    await c.shot(join(OUT, 'stopped-row.png'));
-    await click(c, `document.querySelector('[data-notice="stopped"] [data-action="continue"]')`);
-    const continued = await until('continue sent', async () => c.eval(`document.body.innerText.includes('echo: Continue')`), 8000).catch(() => false);
-    check('(Esc) Continue sends a plain Continue in the same chat', continued);
-    // queued variant
-    await c.eval(`${box}.focus(); true`);
-    await sendHold('!hold second job');
-    await until('turn 2', async () => c.eval(`!!document.querySelector('button[aria-label="Stop"]')`), 10000);
-    await sendHold('then this one');
-    await until('queued bubble', async () => c.eval(`!!document.querySelector('[data-queued]')`), 8000).catch(() => null);
-    await c.eval(`${box}.focus(); true`);
-    await key(c, 'Escape', 'Escape', 27);
-    await until('confirm 4', async () => (await focusInfo()).confirm, 3000);
-    const title = await c.eval(`document.querySelector('[data-testid="stop-confirm"]')?.textContent ?? ''`);
-    check('(Esc) with a message queued the confirm says it will send it, and shows Stop only with its key', title.includes('queued message') && title.includes('Stop only') && title.includes('S'), title);
-    await realChar('s', 'KeyS', 83);
-    const back = await until('queued back in box', async () => c.eval(`${box}.value.includes('then this one')`), 8000).catch(() => false);
-    f = await focusInfo();
-    check('(Esc) S = Stop only: the queued message goes back into the box and nothing else runs', back && f.box && !f.confirm, f);
-  }
 } catch (err) {
   check('run completed', false, String(err?.stack ?? err));
 } finally {
