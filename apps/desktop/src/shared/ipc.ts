@@ -32,6 +32,7 @@ export const IPC = {
   browserSetTabPanel: 'idx:browser:set-tab-panel',
   browserCommand: 'idx:browser:command',
   browserConsole: 'idx:browser:console',
+  browserSelection: 'idx:browser:selection',
   browserCaptureFull: 'idx:browser:capture-full',
   browserDevServers: 'idx:browser:dev-servers',
   browserSetPrefs: 'idx:browser:set-prefs',

@@ -363,6 +363,25 @@ your logged-in account, which spends tokens.
   Clients connect to `ws://127.0.0.1:<port>/?token=<token>`. Never log the token.
 - The desktop restarts a host that exits or misses three pings in a row (5 s interval, 3 s timeout).
 
+## Browser: Attach page to chat (IDX-559)
+
+The paperclip in the Browser panel toolbar is one click: it adds this tab's address, title, console errors, selected text and a screenshot
+to the next chat message. It works for every CLI because the context is plain Markdown text (inserted into the message box like Files ▸
+Mention in chat, `composerInsert`) plus one PNG (the existing `composerAttach` image path). Nothing is sent by itself; the person reads
+and edits the text first.
+
+- The text is `formatPageContext` in `packages/protocol/src/config.ts` (pure, tested in `test/browser-attach.test.ts`): only `error`-level
+  console entries, newest N, identical neighbours folded as `(x3)`, each message / source / the selection cut at `BROWSER_ATTACH` caps, a
+  selection can never close the code fence. All words are `BROWSER_ATTACH.copy` / `.text`.
+- The selection is read by main (`BrowserManager.selectionOf`, IPC `browser:selection`, checked against the window like `capture`) in an
+  isolated world, so a page that replaces `window.getSelection` cannot change it. The console comes from the per-tab buffer
+  (`consoleOf`); there is no network recorder and none was added.
+- Setting: Settings ▸ General ▸ Browser ▸ "Console errors to attach" (`prefs.browserAttachErrors`, null = `BROWSER_ATTACH.defaultMaxErrors`,
+  0 to `maxErrorsLimit`, Reset to default). The two screenshot-only options (visible, full page) moved to the More menu.
+- A failed screenshot still adds the text and says so in a toast. A popped-out tab uses the same store actions as the old screenshot attach (unchanged behaviour, not re-checked live).
+- Not covered by a live suite yet (renderer, desktop and protocol unit tests only); a `live:browsererrors` scenario that clicks it with a
+  fixture page is the follow-up.
+
 ## Database backups and recovery (IDX-549)
 
 - **Where backups live:** `<data>/backups/idx-<UTC stamp>-<reason>-v<schema>.db` (on a Mac: `~/Library/Application Support/IDX/backups`, `IDX-dev` for dev builds). Reason is `pre-migration`, `daily`, `manual` or `before-restore`. Owner-only files, one plain database each (no `-wal`).

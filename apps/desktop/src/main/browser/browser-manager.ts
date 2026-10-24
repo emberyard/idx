@@ -21,6 +21,8 @@ export interface ViewHandle {
   hardReload(): void;
   /** IDX-527: stops a load in progress. */
   stop(): void;
+  /** IDX-559: the text selected in the page now ('' = none). */
+  selection(): Promise<string>;
   /** Places the page (and docked DevTools, when open). */
   setBounds(page: Rect, devtools: Rect | null): void;
   /** PNG of what the page shows now (device mode: at the device's full resolution). */
@@ -270,6 +272,13 @@ export class BrowserManager {
     const v = this.tabs.get(tabId)?.view;
     if (!v) return null;
     try { return await v.captureFull(); } catch { return null; }
+  }
+
+  /** IDX-559: the page's selected text; '' for an unknown tab, the start page or a failed read. */
+  async selectionOf(tabId: string): Promise<string> {
+    const v = this.tabs.get(tabId)?.view;
+    if (!v) return '';
+    try { return await v.selection(); } catch { return ''; }
   }
 
   consoleOf(tabId: string): ConsoleEntry[] { return [...(this.tabs.get(tabId)?.console ?? [])]; }

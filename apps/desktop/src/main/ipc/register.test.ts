@@ -29,7 +29,7 @@ function setup() {
       openTab: vi.fn(() => 't1'), closeTab: vi.fn(), activate: vi.fn(), moveTab: vi.fn(), list: vi.fn(() => []), navigate: vi.fn(), setPrefs: vi.fn(),
       back: vi.fn(), forward: vi.fn(), reload: vi.fn(), setPanel: vi.fn(), projectOf: (t: string) => (t === 't2' ? 'p2' : 'p1'),
       state: vi.fn((projectId: string) => ({ projectId, tabs: [], recent: [] })), clearPanel: vi.fn(), onWindowFront: vi.fn(),
-      setTabPanel: vi.fn(), command: vi.fn(), consoleOf: vi.fn(() => []),
+      setTabPanel: vi.fn(), command: vi.fn(), consoleOf: vi.fn(() => []), selectionOf: vi.fn(async () => 'picked'),
     },
     views: { popOut: vi.fn(async () => ({ ok: true as const, windowId: 'v1', existing: false })), dock: vi.fn(async () => undefined), dockWindow: vi.fn(async () => {}), focusView: vi.fn(async () => true) },
     browserViewWindow: vi.fn(async (tabId: string) => (tabId === 't2' ? 'w1' : undefined)),
@@ -218,8 +218,10 @@ describe('registerIpc', () => {
     // Browser capture: only a tab of a project in this window.
     expect(await call(IPC.browserCapture, ev(), 't1')).toBe('/data/screenshots/page.png');
     expect(d.captureTab).toHaveBeenCalledWith('t1');
+    expect(await call(IPC.browserSelection, ev(), 't1')).toBe('picked'); // IDX-559
     (d.browserViewWindow as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
     await expect(call(IPC.browserCapture, ev(), 't2')).rejects.toThrow(/not in this window/);
+    await expect(call(IPC.browserSelection, ev(), 't2')).rejects.toThrow(/not in this window/);
     expect(() => call(IPC.openRuntimeLicences, ev('https://evil.dev/'))).toThrow(/untrusted/);
     // IDX-34: Reset saved keys… goes through main (it alone holds the provider token); untrusted pages cannot.
     expect(await call(IPC.secretsReset, ev())).toEqual({ ok: true });

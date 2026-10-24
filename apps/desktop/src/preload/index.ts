@@ -109,6 +109,7 @@ const bridge: IdxBridge = {
     setTabPanel: (tabId, rect: PanelRect | null) => invoke<void>(IPC.browserSetTabPanel, tabId, rect),
     command: (tabId, cmd: BrowserCommand) => invoke<void>(IPC.browserCommand, tabId, cmd),
     console: (tabId) => invoke<ConsoleEntry[]>(IPC.browserConsole, tabId),
+    selection: (tabId) => invoke<string>(IPC.browserSelection, tabId),
     captureFull: (tabId) => invoke<string | null>(IPC.browserCaptureFull, tabId),
     devServers: (projectId) => invoke<DevServer[]>(IPC.browserDevServers, projectId),
     onDevServers: (cb) => subscribe<{ projectId: string; servers: DevServer[] }>(IPC.browserDevServersChanged, cb),

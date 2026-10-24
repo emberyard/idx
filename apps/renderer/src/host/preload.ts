@@ -158,6 +158,7 @@ export interface IdxPreload {
     placeTab(tabId: string, bounds: Bounds | null): void;
     command(tabId: string, cmd: BrowserCommand): Promise<void>;
     console(tabId: string): Promise<ConsoleEntry[]>;
+    selection(tabId: string): Promise<string>;
     captureFull(tabId: string): Promise<string | null>;
     captureTab(tabId: string): Promise<string | null>;
     navigateTab(tabId: string, url: string): void;
@@ -312,6 +313,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       placeTab: (tabId, bounds) => quiet(b.browser.setTabPanel(tabId, bounds)),
       command: (tabId, cmd) => b.browser.command(tabId, cmd),
       console: (tabId) => b.browser.console(tabId),
+      selection: (tabId) => b.browser.selection(tabId),
       captureFull: (tabId) => b.browser.captureFull(tabId),
       captureTab: (tabId) => b.browser.capture(tabId),
       navigateTab: (tabId, url) => quiet(b.browser.navigate(tabId, url)),
