@@ -30,6 +30,9 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'One menu builder for every chat menu: the chat header, the sidebar row, the menu bar Chat menu and the command palette now spell and key each action the same way. Actions that cannot apply stay in the list, dimmed, with the reason.',
       'A chat with no project gets the chat menu in the sidebar, plus Move to a project.',
       'Cursor models show their options (context, effort, fast) and whether your plan includes them.',
+      'A running sub-agent keeps its live line at every detail level and shows Background and how many steps failed.',
+      'Grok: Return to chat after working in a terminal shows what happened there (your prompts, replies and tool steps).',
+      'The Keychain wording and the report bundle note say exactly what is stored and what is hidden.',
     ],
     fixed: [
       'Cursor: a new terminal chat finds its models. Before, an account that had never run a chat view had no model list and every new terminal chat stopped with "no included model".',
@@ -38,6 +41,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A failed start shows one screen with the reason and exits: Retry, Fix it here, Switch to Chat or Terminal, Choose another CLI, Back, Copy details.',
       'A CLI that quits right after opening (command not found) counts as a failed start and shows the CLI\'s own last words.',
       'New chat no longer reopens a failed start; it uses the last CLI, account and mode that worked.',
+      'The tip at the bottom lines up with the message box and no longer covers it.',
     ],
   },
   {
