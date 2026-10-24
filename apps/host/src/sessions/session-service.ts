@@ -1,3 +1,5 @@
+import { channelFor } from '@idx/protocol/working-rules';
+import type { RulesService } from '../rules/rules-service.js';
 import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -80,6 +82,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly checkTranscripts?: boolean | undefined;
   /** IDX-63: host settings (phone access default). */
   readonly settings?: { get(): HostSettings } | undefined;
+  /** IDX-547: the Working rules pack (project > user > built-in) and the record of what each chat was handed. Absent in tests that do not use it. */
+  readonly rules?: Pick<RulesService, 'pack' | 'recordSent'> | undefined;
   /** IDX-63: Claude transcript access (terminal chats, history, change marks); the real SDK functions when absent. */
   readonly claudeSessions?: SessionStoreFns | undefined;
   /** IDX-67: per-day aggregate usage counters (never content). Absent in tests that don't check them. */
@@ -615,7 +619,12 @@ export class SessionService {
       if (session.status !== 'working') this.sentAt.set(id, this.deps.now());
       if (session.kind === 'gemini' || session.kind === 'grok') this.sentSinceMark.set(id, [...(this.sentSinceMark.get(id) ?? []), input.text]);
       const shellContext = this.takeShellContext(id, driver);
-      const sent = await driver.send({ ...toSendInput(input), ...(shellContext ? { context: shellContext.text } : {}) });
+      // IDX-547: CLIs without a system-prompt channel get the Working rules once, hidden, ahead of the first message.
+      const rules = first && channelFor(session.kind) === 'first-turn' && driver.acceptsContext === true ? this.deps.rules?.pack(session.projectId) : undefined;
+      const rulesText = rules && rules.text !== '' ? rules.text : undefined;
+      const context = [rulesText, shellContext?.text].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
+      const sent = await driver.send({ ...toSendInput(input), ...(context !== '' ? { context } : {}) });
+      if (rules && rulesText !== undefined) this.deps.rules?.recordSent(id, rulesText, rules.ruleIds);
       shellContext?.commit();
       this.restart.clear(id); // IDX-422: a new message ends the interruption mark
       this.deps.metrics?.count(`prompts.${session.kind}`);
@@ -2100,6 +2109,9 @@ export class SessionService {
     };
     // IDX-63: thinking summaries like the terminal (`showThinkingSummaries`; summaries unless turned off).
     if (session.kind === 'claude' && this.claudeDefaults().showThinkingSummaries) opts.thinkingDisplay = CLAUDE_PARITY.defaultThinkingDisplay;
+    // IDX-547: Claude Code takes the Working rules through its system prompt (append), at every launch; the other CLIs get them with the first message (send).
+    const claudeRules = session.kind === 'claude' ? this.deps.rules?.pack(session.projectId) : undefined;
+    if (claudeRules && claudeRules.text !== '') opts.rulesAppend = claudeRules.text;
     try {
       // IDX-68 defence in depth: every launch (start, resume, fork, eager) re-checks a metered account's confirm.
       this.deps.profiles.requireConsent(session.profileId, session.projectId, false);
@@ -2114,6 +2126,7 @@ export class SessionService {
       const ctx = { sessionId: session.id, kind: (session.kind === 'gemini' ? 'gemini' : session.kind === 'grok' ? 'grok' : session.kind === 'cursor' ? 'cursor' : 'claude') as ChildKind };
       if (from.kind === 'resume') await procContext.run(ctx, () => entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) }));
       else await procContext.run(ctx, () => entry.driver.start(opts));
+      if (claudeRules && claudeRules.text !== '') this.deps.rules?.recordSent(session.id, claudeRules.text, claudeRules.ruleIds);
       this.touch(session.id);
       this.captureModels(entry.driver, session.projectId, session.profileId);
       if (this.wantsPhone(this.get(session.id))) void this.applyPhone(session.id, true);

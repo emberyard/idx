@@ -27,6 +27,7 @@ import { ApprovalService } from './approvals/approval-service.js';
 import { realpathSync } from 'node:fs';
 import { SessionService } from './sessions/session-service.js';
 import { SettingsService } from './settings/settings-service.js';
+import { RulesService } from './rules/rules-service.js';
 import { registerSubsystemE, subsystemEContextFrom, type SubsystemE, type SubsystemEContext } from './subsystem-e.js';
 import { WindowService } from './windows/window-service.js';
 import { visibleSessionIds } from './sessions/visible-sessions.js';
@@ -225,6 +226,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const windows = new WindowService(deps, views, () => { metrics.count('projectSwitches'); });
   const attention = new AttentionService(deps);
   const settings = new SettingsService(deps);
+  const rules = new RulesService({ db: deps.db, now: deps.now, settings });
   const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
   const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
   const grokCli = options.grokCli ?? new GrokCliService({ setting: () => settings.get().grokPath, log });
@@ -265,7 +267,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   let sessionsRef: SessionService | null = null;
   const sessions = new SessionService({
-    ...deps, drivers, approvals, projects, profiles, attention, settings, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    ...deps, drivers, approvals, projects, profiles, attention, settings, rules, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -293,7 +295,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
