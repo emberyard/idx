@@ -32,7 +32,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AUDIT, CATS } from './layout-audit.mjs';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, step as libStep, stallWatch, until, openAllProjects } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, step as libStep, stallWatch, until, openAllProjects, livePorts } from './lib.mjs';
 import { CHAT_WIDTH, LAYOUT, MIN_TARGET_PX, MIN_TEXT_PX } from '../../packages/protocol/src/config.ts';
 import { size as TOKEN_SIZE } from '../../packages/tokens/src/tokens.ts';
 
@@ -57,15 +57,14 @@ const ENV = {
   GEMINI_API_KEY: 'fake-key-never-sent', FAKE_CLAUDE_LOG: join(DIR, 'fake-claude.jsonl'), FAKE_CLI_MB: '20',
 };
 // IDX-536: --shard=I/4 runs one quarter of the suite so the four can run at once (scripts/live/display-shards.sh). Each shard has its own
-// scratch dir (mkdtemp above), its own debug-port pair (9493+2(I-1): 9493..9500, no other harness uses them) and an ephemeral renderer port.
+// scratch dir (mkdtemp above), its own free debug-port pair (livePorts, IDX-546) and an ephemeral renderer port.
 //   1/4 size matrix (first 3 sizes) + narrow drawer   2/4 toast, chat columns, chat width, display size, matrix (last 2 sizes)   3/4 and 4/4 the drag sweep, halves of the 62 sizes
 const SHARD_ARG = args.find((a) => a.startsWith('--shard='))?.slice(8);
 const [SHARD_I, SHARD_N] = SHARD_ARG ? SHARD_ARG.split('/').map(Number) : [0, 0];
 if (SHARD_ARG && (SHARD_N !== 4 || !(SHARD_I >= 1 && SHARD_I <= 4))) { console.error(`bad --shard=${SHARD_ARG}: use 1/4 .. 4/4`); process.exit(2); }
-const BASE = Number(process.env.IDX_LIVE_PORT ?? 9493) + (SHARD_I ? (SHARD_I - 1) * 2 : 0); // a free pair when another run is live
 const stepT0 = { name: 'start', at: Date.now() };
 const step = (name) => { if (SHARD_I) log(`step "${stepT0.name}" took ${Math.round((Date.now() - stepT0.at) / 1000)}s`); stepT0.name = name; stepT0.at = Date.now(); libStep(name); };
-const PORTS = { cdp: BASE, inspector: BASE + 1 };
+const PORTS = await livePorts(['cdp', 'inspector']); // IDX-546: free ports per run (and per shard)
 const { list, check } = results();
 const SWEEP_ONLY = flag('--sweep-only') || SHARD_I >= 3;
 const WIDTH_ONLY = flag('--width-only'); // ticket 231: only the Chat width section (a few minutes)

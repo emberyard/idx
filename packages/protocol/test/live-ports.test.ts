@@ -1,0 +1,109 @@
+// IDX-546: live suites run side by side, so no harness may carry a fixed debug port, and the slot lock must really run N at once.
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const ROOT = new URL('../../../', import.meta.url).pathname;
+const LIVE = join(ROOT, 'scripts/live');
+const files = readdirSync(LIVE).filter((f) => /\.(mjs|cjs|sh)$/.test(f));
+
+/** A fixed port: a number literal (4 or 5 digits) next to a port-like name, or a literal passed to a debug / listen flag. */
+const FIXED = [
+  /\b(cdp|inspector|renderer|port|PORT\w*|BASE)\s*[:=]\s*(Number\([^)]*\?\?\s*)?\d{4,5}\b/,
+  /--(remote-debugging-port|inspect)=\d/,
+  /\blisten\(\s*\d{4,5}\b/,
+  /IDX_LIVE_PORT(_OFFSET)?\b/,
+];
+
+describe('live harness: no fixed debug ports (use livePorts from lib.mjs)', () => {
+  for (const f of files) {
+    it(f, () => {
+      const lines = readFileSync(join(LIVE, f), 'utf8').split('\n');
+      const bad = lines.map((l, i) => ({ l, n: i + 1 })).filter(({ l }) => !/^\s*(\/\/|\*)/.test(l) && FIXED.some((re) => re.test(l)));
+      expect(bad.map(({ n, l }) => `${f}:${n}: ${l.trim().slice(0, 120)}`), 'use `await livePorts([...])` from ./lib.mjs').toEqual([]);
+    });
+  }
+  it('every harness that launches the app takes its ports from livePorts', () => {
+    const launchers = files.filter((f) => f.endsWith('.mjs') && f !== 'lib.mjs' && /\blaunch\(/.test(readFileSync(join(LIVE, f), 'utf8')));
+    expect(launchers.length).toBeGreaterThan(40);
+    expect(launchers.filter((f) => !/await livePorts\(/.test(readFileSync(join(LIVE, f), 'utf8')))).toEqual([]);
+  });
+});
+
+describe('livePorts', () => {
+  it('hands out distinct, bindable ports and releases its claims when the process exits', () => {
+    const claims = mkdtempSync(join(tmpdir(), 'idx-ports-'));
+    const script = `import { livePorts } from ${JSON.stringify(join(LIVE, 'lib.mjs'))}; const a = await livePorts(['cdp','inspector','renderer']); const b = await livePorts(['cdp']); console.log(JSON.stringify({ ...a, again: b.cdp }));`;
+    const out = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, IDX_LIVE_PORT_CLAIMS_DIR: claims }, encoding: 'utf8' }));
+    const ports = [out.cdp, out.inspector, out.renderer, out.again];
+    expect(new Set(ports).size).toBe(4);
+    for (const p of ports) expect(p).toBeGreaterThanOrEqual(20000);
+    expect(readdirSync(claims)).toEqual([]); // released at exit
+    rmSync(claims, { recursive: true, force: true });
+  });
+  it('skips a port that is taken', async () => {
+    const claims = mkdtempSync(join(tmpdir(), 'idx-ports-'));
+    const taken = createServer();
+    await new Promise<void>((r) => taken.listen(0, '127.0.0.1', r));
+    const port = (taken.address() as { port: number }).port;
+    const script = `import { livePorts } from ${JSON.stringify(join(LIVE, 'lib.mjs'))}; console.log((await livePorts(['cdp'], { min: ${port}, max: ${port + 1} })).cdp);`;
+    const got = Number(execFileSync(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, IDX_LIVE_PORT_CLAIMS_DIR: claims }, encoding: 'utf8' }));
+    taken.close();
+    expect(got).toBe(port + 1);
+    rmSync(claims, { recursive: true, force: true });
+  });
+});
+
+describe('live-lock.sh slots', () => {
+  const run = (state: string, env: Record<string, string>, args: string[]) => new Promise<{ start: number; end: number; err: string }>((resolve) => {
+    const start = Date.now();
+    const p = spawn('bash', [join(LIVE, 'live-lock.sh'), ...args], { env: { ...process.env, IDX_LIVE_STATE_DIR: state, ...env }, stdio: ['ignore', 'ignore', 'pipe'] });
+    let err = '';
+    p.stderr.on('data', (b) => { err += b; });
+    p.on('close', () => resolve({ start, end: Date.now(), err }));
+  });
+
+  it('runs at most SLOTS at once, in arrival order, and frees every slot', async () => {
+    const state = mkdtempSync(join(tmpdir(), 'idx-slots-'));
+    const t0 = Date.now();
+    const jobs: Promise<{ start: number; end: number; err: string }>[] = [];
+    for (let i = 1; i <= 4; i++) { jobs.push(run(state, { IDX_LIVE_SLOTS: '2' }, [`t${i}`, 'sleep', '1.5'])); await new Promise((r) => setTimeout(r, 150)); }
+    const done = await Promise.all(jobs);
+    const total = Date.now() - t0;
+    expect(total).toBeGreaterThan(3000); // 4 x 1.5 s on 2 slots: two rounds
+    expect(total).toBeLessThan(5500); // not serial (6 s)
+    const slot = (r: { err: string }) => Number(/running in slot (\d+)\//.exec(r.err)?.[1]);
+    expect([slot(done[0]!), slot(done[1]!)].sort()).toEqual([1, 2]);
+    expect(done[2]!.end).toBeGreaterThan(done[0]!.end - 50); // t3 waited for a slot
+    expect(readdirSync(state).filter((f) => f.startsWith('slot-') || f.startsWith('res-'))).toEqual([]);
+    rmSync(state, { recursive: true, force: true });
+  }, 20000);
+
+  it('an exclusive resource runs one at a time while other suites are not held up', async () => {
+    const state = mkdtempSync(join(tmpdir(), 'idx-slots-'));
+    const a = run(state, { IDX_LIVE_SLOTS: '4' }, ['--exclusive=screen', 'x1', 'sleep', '1.5']);
+    await new Promise((r) => setTimeout(r, 150));
+    const b = run(state, { IDX_LIVE_SLOTS: '4' }, ['--exclusive=screen', 'x2', 'sleep', '1.5']);
+    const c = run(state, { IDX_LIVE_SLOTS: '4' }, ['free', 'sleep', '1']);
+    const [ra, rb, rc] = await Promise.all([a, b, c]);
+    expect(rb.end - rb.start).toBeGreaterThan(2800); // waited for x1, then ran
+    expect(rc.end - rc.start).toBeLessThan(2200); // not blocked
+    expect(rb.err).toMatch(/exclusive resource screen/);
+    expect(ra.end).toBeLessThan(rb.end);
+    expect(existsSync(join(state, 'res-screen'))).toBe(false);
+    rmSync(state, { recursive: true, force: true });
+  }, 20000);
+
+  it('a slot whose owner died is freed', async () => {
+    const state = mkdtempSync(join(tmpdir(), 'idx-slots-'));
+    const fake = join(state, 'slot-1');
+    execFileSync('mkdir', ['-p', fake]);
+    execFileSync('bash', ['-c', `echo "999999 ghost 00:00:00" > ${fake}/owner`]);
+    const r = await run(state, { IDX_LIVE_SLOTS: '1' }, ['after-ghost', 'true']);
+    expect(r.err).toMatch(/running in slot 1\/1/);
+    rmSync(state, { recursive: true, force: true });
+  }, 20000);
+});
