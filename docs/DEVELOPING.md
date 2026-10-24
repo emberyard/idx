@@ -301,6 +301,33 @@ account, never a waiting chat, a Bypass/Auto chat only when its project is expli
 
 Locked by `restart-resume.test.ts`, `session-restart.test.ts`, `startup.test.ts` (snapshot before stop), `chat/RestartedRow.test.tsx` and `pnpm live:restart`.
 
+## Huge projects: the Files watcher and listings (IDX-512)
+
+A GUI app inherits launchd's soft limit of 256 file handles. A project with ~110k folders and ~1.3M files used to exhaust them
+(one chokidar watcher on the whole root: one kqueue handle per FILE, 263 in a 256-limit host on the 55k-folder fixture), which blocked the host's event loop for tens of seconds, made
+the desktop's ping watchdog kill and restart the host ("host unresponsive after 3 pings", seen in `main.jsonl`), and the Files panel
+showed "Files didn't load: Connection closed". Now:
+
+- **Watching** (`apps/host/src/files/files-watcher.ts`): never the whole tree. One non-recursive `fs.watch` for the project root
+  level plus one per folder the Files panel has open (`files.watchDirs`, per view `owner`, unioned), shallowest first, at most
+  `FILES.watchDirBudget` (200) per project. Over the budget, or on the first EMFILE/ENFILE/ENOSPC, the watcher keeps what it has
+  (EMFILE: only the root level), stops adding, sends ONE `files.changed { fallback }` and logs ONE warning (`FILES.watchLogMinIntervalMs`
+  rate limit; the next line says how many were held back). The panel then shows `FILES_PANEL.copy.largeProject` and re-lists on
+  window focus (at most every `focusRefreshMinMs`) and whenever a folder is opened.
+  A directory watch costs no file handle on macOS (measured: 200 watchers, 0 extra handles); the budget bounds OS-side work, and the EMFILE path
+  (unit-tested with a failing `fs.watch`; it could not be provoked for real on macOS) covers other platforms and limits.
+- **Listing** (`files-service.ts`): one folder per call, `lstat` in parallel chunks, one shared `Intl.Collator`, an entry cap
+  (`FILES.treeMaxEntries`) and a time box (`FILES.listTimeBudgetMs`); `limit: 'entries' | 'time'` says why it stopped. The panel draws
+  a folder `FILES_PANEL.rowChunk` rows at a time ("Show N more"), says plainly when a listing was cut, shows a "still reading"
+  line after `slowLoadAfterMs`, and a listing that failed because the host restarted loads again by itself when the connection is back.
+- **Tests**: `node scripts/huge-fixture.mjs create [dirs] [outDir]` / `clean <path>` builds a 55k-folder fixture under the OS temp dir
+  (never a real project). `scripts/live/live-lock.sh hugefiles pnpm live:hugefiles [--baseline <old host main.js>]` starts a REAL host under
+  `ulimit -n 256` (`--ulimit=N`) on it and checks first tree time, ping gaps, handles held, 250 open folders (fallback once), log lines, change events, cleanup. Unit tests:
+  `files-watcher-budget.test.ts`, `files-tree.test.ts`, `panel/FilesLarge.test.tsx`.
+- **Known whole-project costs left** (not watcher/listing): `git status --porcelain --untracked-files=all` at each turn start for the
+  Diff panel (`sessions/turn-snapshots.ts`, async, 10 s timeout) and the `@` menu's / Filter's depth-8 scan (capped at 5000 entries, time
+  boxed; the `@` menu shows no "partial" note).
+
 ## Live tests against real services
 
 Tests that talk to real services are skipped unless `IDX_LIVE=1`. Run them per package, for example:

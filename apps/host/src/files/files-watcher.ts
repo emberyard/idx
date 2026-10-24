@@ -1,14 +1,30 @@
-import { constants, statSync, type Stats } from 'node:fs'
-import { access, stat } from 'node:fs/promises'
-import { isAbsolute, relative, sep } from 'node:path'
-import { watch, type FSWatcher } from 'chokidar'
-import { FILES, type FilesChangedEvent, type FsChange } from '@idx/protocol'
+import { constants, watch, type FSWatcher } from 'node:fs'
+import { access, lstat, stat } from 'node:fs/promises'
+import { isAbsolute, join } from 'node:path'
+import { FILES, type FilesChangedEvent, type FilesWatchState, type FsChange } from '@idx/protocol'
+import type { Ignore } from 'ignore'
 import { isIgnored, loadIgnore } from './ignore.js'
 
-interface Slot { watcher: FSWatcher | null; refs: number; pending: FsChange[]; timer: ReturnType<typeof setTimeout> | null; ready: Promise<void> }
-const EVENTS = ['add', 'change', 'unlink', 'addDir', 'unlinkDir'] as const
+type Fallback = 'budget' | 'emfile' | null
+interface Slot {
+  refs: number
+  ig: Ignore | null
+  /** Folders each view (owner) has open; the union is what gets watched, shallowest first, up to the budget. */
+  owners: Map<string, Set<string>>
+  /** One non-recursive fs.watch per folder ('' = the project root). */
+  dirs: Map<string, FSWatcher>
+  fallback: Fallback
+  pending: Map<string, 'rename' | 'change'>
+  timer: ReturnType<typeof setTimeout> | null
+  /** Rate-limited warnings: when the last one went out and how many were swallowed since. */
+  lastWarnAt: number
+  swallowed: number
+  closed: boolean
+}
 
 export class WatchRootError extends Error {}
+
+const DEFAULT_OWNER = ''
 
 async function assertWatchableRoot(root: string): Promise<void> {
   if (!isAbsolute(root)) throw new WatchRootError(`Watch root must be absolute: ${root}`)
@@ -22,102 +38,203 @@ async function assertWatchableRoot(root: string): Promise<void> {
   }
 }
 
+const isFdExhaustion = (err: unknown): boolean => {
+  const code = (err as { code?: unknown } | null)?.code
+  return code === 'EMFILE' || code === 'ENFILE' || code === 'ENOSPC'
+}
+
+export interface FilesWatcherOptions {
+  /** Most folders watched per project (one file handle each). Past it the project falls back to refresh-on-open. */
+  budget?: number | undefined
+  /** At most one warning per project per this many ms; the next one carries the count swallowed meanwhile. */
+  logMinIntervalMs?: number | undefined
+  now?: (() => number) | undefined
+}
+
 /**
- * Refcounted chokidar watcher per project root, debounced into files.changed events.
- * Known macOS behaviour (measured 2026-10-11, also with bare chokidar 5): a write in the first instants after
- * 'ready' is occasionally (~1-2%) not reported. Callers must load the tree with files.tree after watching, never
- * rely on the watcher alone for the initial state.
+ * IDX-512. Refcounted watcher per project root, debounced into files.changed events.
+ *
+ * It never watches the whole tree. The old chokidar watcher on the whole root held one kqueue handle per FILE (measured: 263 handles
+ * in a host limited to 256, 55k-folder fixture) and took over a minute to start; a GUI app inherits launchd's 256. It watches the
+ * project root level plus the folders the Files panel has open (`setDirs`), one non-recursive fs.watch each (a directory watch costs
+ * no handle on macOS, measured 200 watchers = 0 extra; it costs OS-side work, hence the budget), under a hard budget (FILES.watchDirBudget). Over the budget, or on the first EMFILE, it switches that project to the fallback: no live
+ * watching beyond what is already open, and the panel refreshes a folder when it is opened and when the window gets focus.
+ * Callers must always load a folder with files.tree after watching; the watcher alone is never the initial state.
  */
 export class FilesWatcher {
   readonly #emit: (e: FilesChangedEvent) => void
   readonly #debounceMs: number
   readonly #log: (message: string, extra?: unknown) => void
+  readonly #budget: number
+  readonly #logMinMs: number
+  readonly #now: () => number
   readonly #slots = new Map<string, Slot>()
 
   constructor(
     emit: (e: FilesChangedEvent) => void,
     debounceMs: number = FILES.watchDebounceMs,
     log: (message: string, extra?: unknown) => void = () => {},
+    o: FilesWatcherOptions = {},
   ) {
     this.#emit = emit
     this.#debounceMs = debounceMs
     this.#log = log
+    this.#budget = o.budget ?? FILES.watchDirBudget
+    this.#logMinMs = o.logMinIntervalMs ?? FILES.watchLogMinIntervalMs
+    this.#now = o.now ?? Date.now
   }
 
   /** Throws (never crashes the host) when the root is relative, missing, unreadable or not a directory. */
-  async set(root: string, on: boolean): Promise<{ watching: boolean }> {
+  async set(root: string, on: boolean, owner: string = DEFAULT_OWNER): Promise<FilesWatchState> {
     const cur = this.#slots.get(root)
-    if (on && !cur) await assertWatchableRoot(root)
     if (on) {
+      if (!cur) await assertWatchableRoot(root)
       const again = this.#slots.get(root) // a concurrent call may have registered it during the stat above
-      if (again) { again.refs++; await again.ready; return { watching: true } }
-      const slot: Slot = { watcher: null, refs: 1, pending: [], timer: null, ready: Promise.resolve() }
+      if (again) { again.refs++; return this.#state(again) }
+      const slot: Slot = {
+        refs: 1, ig: null, owners: new Map(), dirs: new Map(), fallback: null, pending: new Map(), timer: null,
+        lastWarnAt: Number.NEGATIVE_INFINITY, swallowed: 0, closed: false,
+      }
       this.#slots.set(root, slot) // registered before any await so concurrent calls share it
-      slot.ready = this.#start(root, slot)
-      try {
-        await slot.ready
-      } catch (err) {
-        this.#slots.delete(root)
-        await slot.watcher?.close()
-        throw err
-      }
-    } else if (cur) {
-      cur.refs--
-      if (cur.refs <= 0) {
-        this.#slots.delete(root)
-        if (cur.timer) clearTimeout(cur.timer)
-        await cur.ready
-        await cur.watcher?.close()
-      }
+      try { slot.ig = await loadIgnore(root) } catch (err) { this.#slots.delete(root); throw err }
+      this.#reconcile(root, slot)
+      return this.#state(slot)
     }
-    return { watching: this.#slots.has(root) }
+    if (cur) {
+      cur.owners.delete(owner)
+      cur.refs--
+      if (cur.refs <= 0) this.#close(root, cur)
+      else this.#reconcile(root, cur)
+    }
+    const left = this.#slots.get(root)
+    return left ? this.#state(left) : { watching: false, watched: 0, budget: this.#budget, fallback: null }
+  }
+
+  /** The folders (project-relative, no trailing slash) this view has open. Replaces that view's previous set. */
+  setDirs(root: string, owner: string, dirs: readonly string[]): FilesWatchState {
+    const slot = this.#slots.get(root)
+    if (!slot) return { watching: false, watched: 0, budget: this.#budget, fallback: null }
+    slot.owners.set(owner, new Set(dirs.map((d) => d.replace(/\/+$/, '')).filter((d) => d !== '')))
+    this.#reconcile(root, slot)
+    return this.#state(slot)
   }
 
   async closeAll(): Promise<void> {
-    const slots = [...this.#slots.values()]
-    this.#slots.clear()
-    await Promise.all(slots.map(async (s) => { if (s.timer) clearTimeout(s.timer); await s.ready; await s.watcher?.close() }))
+    for (const [root, slot] of [...this.#slots]) this.#close(root, slot)
   }
 
   /** Test seam: deliver an error as the platform watcher would. */
-  injectErrorForTests(root: string, err: Error): void { this.#slots.get(root)?.watcher?.emit('error', err) }
+  injectErrorForTests(root: string, err: Error): void { this.#slots.get(root)?.dirs.get('')?.emit('error', err) }
+  /** Test seam: how many file handles this root's watchers hold. */
+  watchedCountForTests(root: string): number { return this.#slots.get(root)?.dirs.size ?? 0 }
 
-  async #start(root: string, slot: Slot): Promise<void> {
-    const ig = await loadIgnore(root)
-    const toRel = (abs: string): string => relative(root, abs).split(sep).join('/')
-    const w = watch(root, {
-      ignoreInitial: true,
-      ignored: (abs: string, stats?: Stats) => {
-        const rel = toRel(abs)
-        if (rel === '') return false
-        // FIFOs, sockets and devices are never watched: fs.watch on a FIFO with no writer blocks the main thread
-        // forever (Node 22 / macOS). chokidar passes stats for scanned and newly added entries; when it does not,
-        // stat ourselves (stat never opens the entry). A path that cannot be stat'ed is skipped.
-        const st = stats ?? statSync(abs, { throwIfNoEntry: false })
-        if (st === undefined) return true
-        if (!st.isFile() && !st.isDirectory()) return true
-        return isIgnored(ig, rel, st.isDirectory())
-      },
-    })
-    slot.watcher = w
-    // An unreadable subfolder (EACCES) or a vanished root must never throw out of the host: surface it instead.
-    w.on('error', (err: unknown) => {
-      const message = err instanceof Error ? err.message : String(err)
-      this.#log(`files watcher error under ${root}`, err)
-      this.#emit({ root, changes: [], error: message })
-    })
-    for (const type of EVENTS) {
-      w.on(type, (abs: string) => {
-        slot.pending.push({ type, path: toRel(abs) })
-        if (!slot.timer) {
-          slot.timer = setTimeout(() => {
-            slot.timer = null
-            const changes = slot.pending.splice(0)
-            if (changes.length > 0) this.#emit({ root, changes })
-          }, this.#debounceMs)
-        }
-      })
+  #state(slot: Slot): FilesWatchState {
+    return { watching: !slot.closed, watched: slot.dirs.size, budget: this.#budget, fallback: slot.fallback }
+  }
+
+  #close(root: string, slot: Slot): void {
+    slot.closed = true
+    this.#slots.delete(root)
+    if (slot.timer) clearTimeout(slot.timer)
+    for (const w of slot.dirs.values()) w.close()
+    slot.dirs.clear()
+  }
+
+  /** At most one warning per interval per project; the next one says how many were held back. Never a flood. */
+  #warn(slot: Slot, message: string, extra?: unknown): boolean {
+    const t = this.#now()
+    if (t - slot.lastWarnAt < this.#logMinMs) { slot.swallowed++; return false }
+    const n = slot.swallowed
+    slot.swallowed = 0
+    slot.lastWarnAt = t
+    this.#log(n > 0 ? `${message} (${n} similar warning(s) held back)` : message, extra)
+    return true
+  }
+
+  /** First EMFILE (or out of budget): keep what is open, stop adding, tell the panel once. */
+  #enterFallback(root: string, slot: Slot, why: 'budget' | 'emfile', err?: unknown): void {
+    if (slot.fallback === 'emfile' || (slot.fallback === 'budget' && why === 'budget')) {
+      if (err !== undefined) slot.swallowed++
+      return
     }
-    await new Promise<void>((r) => { w.once('ready', () => r()) })
+    slot.fallback = why
+    if (why === 'emfile') {
+      // The handle table is full: release everything but the root level so the host has room for terminals and CLIs again.
+      for (const [d, w] of [...slot.dirs]) if (d !== '') { w.close(); slot.dirs.delete(d) }
+    }
+    this.#warn(slot, why === 'emfile'
+      ? `files watcher: out of file handles under ${root}; switched to refresh-on-open (${slot.dirs.size} folder watcher(s) kept)`
+      : `files watcher: more than ${this.#budget} open folders under ${root}; the rest refresh on open and on window focus`, err)
+    this.#emit({ root, changes: [], fallback: why })
+  }
+
+  #reconcile(root: string, slot: Slot): void {
+    if (slot.closed || !slot.ig) return
+    const ig = slot.ig
+    const wanted = new Set<string>([''])
+    for (const set of slot.owners.values()) for (const d of set) if (!isIgnored(ig, d, true)) wanted.add(d)
+    for (const [d, w] of [...slot.dirs]) if (!wanted.has(d)) { w.close(); slot.dirs.delete(d) }
+    // Shallowest first: the folders nearest the root are the ones most worth keeping live.
+    const todo = [...wanted].filter((d) => !slot.dirs.has(d)).sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b))
+    let overBudget = false
+    for (const d of todo) {
+      if (slot.fallback === 'emfile') { overBudget = true; break }
+      if (d !== '' && slot.dirs.size >= this.#budget) { overBudget = true; break }
+      this.#open(root, slot, d)
+    }
+    if (overBudget && slot.fallback === null) this.#enterFallback(root, slot, 'budget')
+    else if (!overBudget && slot.fallback === 'budget') slot.fallback = null // back under the budget
+  }
+
+  #open(root: string, slot: Slot, dir: string): void {
+    let w: FSWatcher
+    try {
+      w = watch(dir === '' ? root : join(root, dir), { persistent: false })
+    } catch (err) {
+      if (isFdExhaustion(err)) this.#enterFallback(root, slot, 'emfile', err)
+      // ENOENT (folder vanished) and EACCES (unreadable) just mean this folder is not live; it still lists fine.
+      return
+    }
+    slot.dirs.set(dir, w)
+    w.on('error', (err: unknown) => {
+      if (isFdExhaustion(err)) { this.#enterFallback(root, slot, 'emfile', err); return }
+      const message = err instanceof Error ? err.message : String(err)
+      if (this.#warn(slot, `files watcher error under ${root}`, err)) this.#emit({ root, changes: [], error: message })
+      if (dir !== '') { w.close(); slot.dirs.delete(dir) } // a folder that errors is dropped; the root level stays
+    })
+    w.on('change', (eventType: string, filename: string | Buffer | null) => {
+      const name = filename === null ? '' : String(filename)
+      const rel = name === '' ? dir : dir === '' ? name : `${dir}/${name}`
+      const prev = slot.pending.get(rel)
+      slot.pending.set(rel, eventType === 'rename' || prev === 'rename' ? 'rename' : 'change')
+      if (!slot.timer) slot.timer = setTimeout(() => { slot.timer = null; void this.#flush(root, slot) }, this.#debounceMs)
+    })
+  }
+
+  async #flush(root: string, slot: Slot): Promise<void> {
+    const batch = [...slot.pending]
+    slot.pending.clear()
+    const changes: FsChange[] = []
+    const ig = slot.ig
+    // A huge burst (git checkout, build output) is reported as a plain "changed" per path, without a stat each.
+    const cheap = batch.length > FILES.watchBatchStatMax
+    await Promise.all(batch.map(async ([rel, kind]) => {
+      if (ig === null) return
+      if (cheap) { if (!isIgnored(ig, rel, false) && !isIgnored(ig, rel, true)) changes.push({ type: 'change', path: rel }); return }
+      let st
+      try { st = await lstat(join(root, rel)) } catch {
+        if (!isIgnored(ig, rel, false) && !isIgnored(ig, rel, true)) changes.push({ type: kind === 'rename' ? 'unlink' : 'change', path: rel })
+        return
+      }
+      if (!st.isFile() && !st.isDirectory()) return // FIFOs, sockets and devices are never reported
+      if (isIgnored(ig, rel, st.isDirectory())) return
+      changes.push({ type: st.isDirectory() ? (kind === 'rename' ? 'addDir' : 'change') : kind === 'rename' ? 'add' : 'change', path: rel })
+    }))
+    if (slot.closed) return
+    // A watched folder that was removed or renamed: its handle is useless now.
+    for (const c of changes) {
+      if (c.type === 'unlink' && slot.dirs.has(c.path)) { slot.dirs.get(c.path)?.close(); slot.dirs.delete(c.path) }
+    }
+    if (changes.length > 0) this.#emit({ root, changes })
   }
 }

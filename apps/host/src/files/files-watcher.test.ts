@@ -19,7 +19,7 @@ describe('FilesWatcher', () => {
     const root = mkTmp('idx-watch-'); mkdirSync(join(root, 'node_modules'))
     const events: FilesChangedEvent[] = []
     w = new FilesWatcher((e) => events.push(e), 20)
-    expect(await w.set(root, true)).toEqual({ watching: true })
+    expect(await w.set(root, true)).toMatchObject({ watching: true })
     // A write right after 'ready' can be dropped by macOS fs.watch (see files-watcher.ts), so keep creating
     // fresh files until one is reported; the assertion is about relative paths and ignore rules, not startup latency.
     let n = 0
@@ -38,8 +38,8 @@ describe('FilesWatcher', () => {
     const root = mkTmp('idx-watch-')
     w = new FilesWatcher(() => {}, 20)
     await w.set(root, true); await w.set(root, true)
-    expect(await w.set(root, false)).toEqual({ watching: true })
-    expect(await w.set(root, false)).toEqual({ watching: false })
+    expect(await w.set(root, false)).toMatchObject({ watching: true })
+    expect(await w.set(root, false)).toMatchObject({ watching: false })
   })
 })
 
@@ -53,7 +53,7 @@ describe('FilesWatcher errors', () => {
     const events: FilesChangedEvent[] = []; const logs: string[] = []
     try {
       w = new FilesWatcher((e) => events.push(e), 20, (m) => logs.push(m))
-      expect(await w.set(root, true)).toEqual({ watching: true })
+      expect(await w.set(root, true)).toMatchObject({ watching: true })
       let n = 0
       const poke = setInterval(() => { writeFileSync(join(root, `a${n++}.txt`), 'x') }, 200)
       try {
@@ -90,7 +90,7 @@ describe('FilesWatcher hostile roots (verifier round 2 crash)', () => {
       await expect(w.set('relative/dir', true)).rejects.toBeInstanceOf(WatchRootError)
       await expect(w.set(file, true)).rejects.toBeInstanceOf(WatchRootError)
       await expect(w.set(locked, true)).rejects.toBeInstanceOf(WatchRootError)
-      expect(await w.set(base, true)).toEqual({ watching: true }) // nothing half-registered by the failures
+      expect(await w.set(base, true)).toMatchObject({ watching: true }) // nothing half-registered by the failures
     } finally {
       chmodSync(locked, 0o755)
       rmSync(base, { recursive: true, force: true })

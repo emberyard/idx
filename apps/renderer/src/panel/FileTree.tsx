@@ -1,11 +1,39 @@
+import { FILES_PANEL } from '#config';
 import { File, FileX, Folder } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import type { FileNode } from '../host/rpc';
+import type { FileList, FileNode } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { FoldChevron, FoldScopeContext, Skeleton, Truncate, useFold } from '../ui';
+
+/** A folder still loading after FILES_PANEL.slowLoadAfterMs says what it is doing (a huge folder can take seconds); never a silent skeleton. */
+export function SlowLoadNote({ className }: { className?: string }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), FILES_PANEL.slowLoadAfterMs); return () => clearTimeout(t); }, []);
+  return slow ? <p role="status" className={cn('text-2xs text-muted-foreground', className)}>{FILES_PANEL.copy.slowLoad}</p> : null;
+}
+
+/**
+ * The rows of one folder, drawn FILES_PANEL.rowChunk at a time (a folder can hold thousands: drawing them all froze the panel), with
+ * "Show N more" for the rest and a calm line when the host stopped listing short (entry cap or time box).
+ */
+function Rows({ list, depth, render }: { list: FileList; depth: number; render: (n: FileNode) => React.ReactNode }) {
+  const [shown, setShown] = useState<number>(FILES_PANEL.rowChunk);
+  const pad = { paddingInlineStart: `calc(var(--idx-size-spacing) * ${2 + depth * 3})` };
+  const left = list.length - shown;
+  return (
+    <>
+      {list.slice(0, shown).map(render)}
+      {left > 0 ? (
+        <li role="none"><button type="button" style={pad} className="h-control-xs w-full rounded-sm text-left text-2xs text-muted-foreground hover:bg-hover"
+          onClick={() => setShown((n) => n + FILES_PANEL.rowChunk)}>{FILES_PANEL.copy.showMore(Math.min(left, FILES_PANEL.rowChunk))}</button></li>
+      ) : null}
+      {list.truncated && left <= 0 ? <li role="none"><p role="note" style={pad} className="py-1 pr-2 text-2xs text-muted-foreground">{FILES_PANEL.copy.capped(list.length, list.truncated)}</p></li> : null}
+    </>
+  );
+}
 
 /** Right-click / menu key on a row: the row's path and element (the menu anchors to it). */
 export type RowMenu = (path: string, el: HTMLElement) => void;
@@ -21,11 +49,11 @@ function Children({ root, version, node, depth, selected, tabStop, onSelect, onM
   if (!lazy.data) {
     return lazy.status === 'error'
       ? <p role="alert" className="py-1 text-2xs text-error-foreground" style={{ paddingInlineStart: `calc(var(--idx-size-spacing) * ${2 + (depth + 1) * 3})` }}>{lazy.error}</p>
-      : <Skeleton className="mx-2 my-1 h-control-xs" />;
+      : <><Skeleton className="mx-2 my-1 h-control-xs" /><SlowLoadNote className="px-3" /></>;
   }
   return (
     <ul role="group" id={panelId}>
-      {lazy.data.map((c) => <Node key={c.path} root={root} version={version} node={c} depth={depth + 1} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} />)}
+      <Rows list={lazy.data} depth={depth + 1} render={(c) => <Node key={c.path} root={root} version={version} node={c} depth={depth + 1} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} />} />
     </ul>
   );
 }
@@ -75,7 +103,7 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
   );
 }
 
-export interface FileTreeProps { root: string; projectId: string; version: number; nodes: FileNode[]; selected: string | null; onSelect: (p: string, other?: boolean) => void; onMenu?: RowMenu }
+export interface FileTreeProps { root: string; projectId: string; version: number; nodes: FileList; selected: string | null; onSelect: (p: string, other?: boolean) => void; onMenu?: RowMenu }
 
 /** The scope a project's Files folds are remembered under (also read by Expand all / Collapse all). */
 export const filesFoldScope = (projectId: string): string => `files:${projectId}`;
@@ -124,7 +152,7 @@ export function FileTree({ root, projectId, version, nodes, selected, onSelect, 
     <FoldScopeContext.Provider value={filesFoldScope(projectId)}>
       <ul ref={tree} role="tree" aria-label="Project files" className="flex flex-col p-1" onKeyDown={onKeyDown}
         onFocus={(e) => { const p = (e.target as HTMLElement).closest<HTMLElement>('[role=treeitem]')?.dataset.path; if (p) setTabStop(p); }}>
-        {nodes.map((n) => <Node key={n.path} root={root} version={version} node={n} depth={0} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} />)}
+        <Rows list={nodes} depth={0} render={(n) => <Node key={n.path} root={root} version={version} node={n} depth={0} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} />} />
       </ul>
     </FoldScopeContext.Provider>
   );

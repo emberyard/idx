@@ -40,3 +40,25 @@ describe('FilesService.tree', () => {
     await expect(new FilesService().tree({ root, dir: '../', depth: 1 })).rejects.toBeInstanceOf(PathOutsideRootError)
   })
 })
+
+describe('FilesService.tree on a huge folder (IDX-512)', () => {
+  it('stops at the time box with limit "time" and what it has, instead of running on', async () => {
+    const big = mkTmp('idx-tree-big-')
+    for (let i = 0; i < 400; i++) writeFileSync(join(big, `f${i}.txt`), 'x')
+    const r = await new FilesService({ listTimeBudgetMs: -1 }).tree({ root: big, dir: '', depth: 1 })
+    expect(r.truncated).toBe(true); expect(r.limit).toBe('time'); expect(r.entries.length).toBeLessThan(400)
+  })
+  it('says limit "entries" at the cap, lists dirs first and keeps a stable order across chunks', async () => {
+    const big = mkTmp('idx-tree-big2-')
+    for (let i = 0; i < 300; i++) writeFileSync(join(big, `f${String(i).padStart(3, '0')}.txt`), 'x')
+    mkdirSync(join(big, 'zdir'))
+    const r = await new FilesService({ treeMaxEntries: 150 }).tree({ root: big, dir: '', depth: 1 })
+    expect(r.limit).toBe('entries'); expect(r.entries).toHaveLength(150)
+    expect(r.entries[0]).toMatchObject({ path: 'zdir', kind: 'dir' })
+    expect(r.entries[1]?.path).toBe('f000.txt'); expect(r.entries[149]?.path).toBe('f148.txt')
+  })
+  it('does not set limit when everything fits', async () => {
+    const r = await new FilesService().tree({ root, dir: '', depth: 1 })
+    expect(r.limit).toBeUndefined()
+  })
+})

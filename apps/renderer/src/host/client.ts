@@ -212,7 +212,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'session.setPinned': { params: (p: { sessionId: string; pinned: boolean }) => ({ id: p.sessionId, pinned: p.pinned }) },
   'files.tree': {
     params: (p: { root: string; dir?: string; depth?: number }) => ({ root: p.root, dir: p.dir ?? '', depth: p.depth ?? 1 }),
-    result: (r: { entries: FileNode[] }) => r.entries,
+    result: (r: { entries: FileNode[]; limit?: 'entries' | 'time' }) => (r.limit ? Object.assign(r.entries, { truncated: r.limit }) : r.entries),
   },
   'files.scan': {
     method: 'files.tree',
@@ -220,7 +220,8 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
     result: (r: { entries: FileNode[]; truncated?: boolean }) => ({ entries: r.entries, truncated: r.truncated === true }),
   },
   'files.read': { params: (p: { root: string; path: string }) => ({ root: p.root, path: p.path, as: 'text' }), result: (r: WireFile) => fileFromWire(r) },
-  'files.watch': { result: ok },
+  'files.watch': { result: (r?: { fallback?: 'budget' | 'emfile' | null }) => ({ fallback: r?.fallback ?? null }) },
+  'files.watchDirs': { result: (r?: { fallback?: 'budget' | 'emfile' | null }) => ({ fallback: r?.fallback ?? null }) },
   'attention.dismiss': { result: ok },
   'window.list': { result: (r: WireWindow[]) => r.map(windowFromWire) },
 };
