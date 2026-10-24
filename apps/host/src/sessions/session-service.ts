@@ -41,7 +41,7 @@ import { DeltaBatcher } from './delta-batcher.js';
 import { ModelCache, toModelInfo } from './model-cache.js';
 import { geminiModelName } from '@idx/protocol/model-names';
 import { CommandCache } from './command-cache.js';
-import type { SlashCommand } from '@idx/protocol/schemas';
+import type { ContextMap, SlashCommand } from '@idx/protocol/schemas';
 import type { CommandInfo, ModelOption } from '@idx/protocol/driver';
 
 /** Driver `CommandInfo` → protocol `SlashCommand` (empty hints dropped; the terminal-only flag kept for the menu). */
@@ -55,7 +55,7 @@ import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from '
 import { ShellRuns, shellContextText } from './shell-runs.js';
 import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
-import { OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
+import { CONTEXT_MAP, OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
 
 export interface SessionServiceDeps extends HostDeps {
   readonly drivers: DriverRegistry;
@@ -534,6 +534,21 @@ export class SessionService {
       if (driver && isClaude(driver)) return { sessionId: sid, servers: await driver.mcpServers() };
     }
     return { sessionId: null, servers: [] };
+  }
+
+  /**
+   * IDX-537: what fills the chat's context window. Claude: asked of the running CLI now (full detail, never after a turn); a chat whose process is
+   * not running answers `waiting`, nothing is started. The other CLIs answer their level (CONTEXT_MAP.cli) with no slices: Grok's total and the
+   * meter's numbers live in the chat's own `context` part, which the window already has.
+   */
+  async contextMap(id: string): Promise<ContextMap> {
+    const session = this.get(id);
+    const cli = session.kind === 'claude' || session.kind === 'grok' || session.kind === 'cursor' ? session.kind : this.isAntigravity(session) ? 'antigravity' : 'gemini';
+    const base = { sessionId: id, cli, takenAt: Date.now(), slices: [] };
+    if (cli !== 'claude') return { ...base, level: CONTEXT_MAP.cli[cli].level };
+    const driver = this.usableDriver(id);
+    if (!driver || !isClaude(driver)) return { ...base, level: 'breakdown', waiting: true };
+    return (await driver.contextMap()) ?? { ...base, level: 'breakdown', waiting: true };
   }
 
   /** ticket 201: reconnect one MCP server of a running Claude chat; returns the fresh list. */

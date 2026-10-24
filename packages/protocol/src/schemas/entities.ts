@@ -821,6 +821,38 @@ export const McpServer = z.object({
 });
 export type McpServer = z.infer<typeof McpServer>;
 
+/** IDX-537: one row of the context map (a server, a rule file, an agent), as the CLI named it. */
+export const ContextItem = z.object({ name: z.string(), tokens: z.number().int().nonnegative() });
+export type ContextItem = z.infer<typeof ContextItem>;
+/** IDX-537: one slice of the context window. `key` picks the colour and the label (CONTEXT_MAP); `label` is set only for an `other` row the app could not classify. */
+export const ContextSlice = z.object({
+  key: z.enum(['system', 'tools', 'mcp', 'skills', 'agents', 'rules', 'messages', 'other', 'buffer', 'free']),
+  label: z.string().optional(),
+  tokens: z.number().int().nonnegative(),
+  items: z.array(ContextItem).optional(),
+  /** Rows beyond `CONTEXT_MAP.itemsMax`, summed into `moreTokens`. */
+  more: z.number().int().positive().optional(),
+});
+export type ContextSlice = z.infer<typeof ContextSlice>;
+/**
+ * IDX-537: what fills a chat's context window, per CLI. `level` says how much the CLI told us (CONTEXT_MAP.cli): `breakdown` = `slices`
+ * are the CLI's own categories; `total` = only `usedTokens` / `maxTokens`; `none` = nothing. `waiting` = a breakdown CLI whose process is not running.
+ */
+export const ContextMap = z.object({
+  sessionId: Id,
+  cli: z.string(),
+  level: z.enum(['breakdown', 'total', 'none']),
+  waiting: z.boolean().optional(),
+  model: z.string().optional(),
+  usedTokens: z.number().int().nonnegative().optional(),
+  maxTokens: z.number().int().nonnegative().optional(),
+  slices: z.array(ContextSlice),
+  /** Tokens of tool descriptions the CLI keeps out of the window until needed (not part of `usedTokens`). */
+  deferredTokens: z.number().int().nonnegative().optional(),
+  takenAt: Timestamp,
+});
+export type ContextMap = z.infer<typeof ContextMap>;
+
 export const ModelInfo = z.object({
   value: z.string().min(1),
   /** ticket 202: what the CLI says about the model (SDK ModelInfo.supportsEffort / supportedEffortLevels / supportsFastMode). */

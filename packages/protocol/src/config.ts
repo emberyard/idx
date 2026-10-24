@@ -4114,6 +4114,55 @@ export const HISTORY = {
 } as const;
 
 /**
+ * IDX-537: the context map, "what fills this chat's context window", per CLI. ONE honest level per CLI:
+ *  - `breakdown`: the CLI reports its own category list. Claude Code: the SDK's `getContextUsage({ detail: 'full' })`, the data behind `/context`.
+ *    Read on demand (when the map is opened), never after every turn: the cheap `summary` detail feeds the meter.
+ *  - `total`: only a used / window total, no categories. Grok has a local `/context` command over ACP (advertised by `available_commands_update`,
+ *    "Show context window usage and session stats"), but no capture of its output exists yet (docs/adapters/grok.md "Context map"), so IDX parses nothing from it.
+ *  - `none`: the CLI tells the app nothing (Gemini and Cursor: unverified, docs/adapters/README.md; Antigravity is a terminal IDX does not read).
+ * A CLI's category names are matched here (lower-case, trimmed); the English name is only a key, the row's `kind` ('free' | 'buffer' | 'deferred') always wins.
+ * An unknown name is kept as its own row under `other` with the CLI's wording; it is never dropped and never guessed into a slice.
+ */
+export const CONTEXT_MAP = {
+  title: 'What fills the context',
+  /** The button in the context meter's popover. */
+  open: 'What fills it',
+  close: 'Hide the breakdown',
+  loading: 'Reading the breakdown from Claude Code…',
+  /** Slice keys in drawing order, with their labels. */
+  order: ['system', 'tools', 'mcp', 'skills', 'agents', 'rules', 'messages', 'other', 'buffer', 'free'] as const,
+  labels: {
+    system: 'System prompt', tools: 'Built-in tools', mcp: 'MCP tools', skills: 'Skills', agents: 'Custom agents',
+    rules: 'Rule and memory files', messages: 'Messages', other: 'Other', buffer: 'Kept for compaction', free: 'Free space',
+  } as Readonly<Record<'system' | 'tools' | 'mcp' | 'skills' | 'agents' | 'rules' | 'messages' | 'other' | 'buffer' | 'free', string>>,
+  /** Claude Code `/context` category names (lower-case) to a slice. Anything else is `other`. */
+  claudeNames: {
+    'system prompt': 'system', 'system tools': 'tools', 'mcp tools': 'mcp', 'custom agents': 'agents', agents: 'agents',
+    'memory files': 'rules', skills: 'skills', messages: 'messages', 'slash commands': 'other',
+  } as Readonly<Record<string, 'system' | 'tools' | 'mcp' | 'skills' | 'agents' | 'rules' | 'messages' | 'other'>>,
+  /** Rows listed under a slice (largest first); the rest are summed into one "and N more" line. */
+  itemsMax: 8,
+  /** Per CLI: what the app can show, and the sentence that says so. Keys are `CLI_FEATURES.clis` (a test keeps them equal). */
+  cli: {
+    claude: { level: 'breakdown', note: 'Read from Claude Code when you open it (the same numbers as /context).' },
+    grok: { level: 'total', note: `Grok has a /context command, but ${PRODUCT_NAME} has not captured what it prints, so it shows only the total Grok reports after each reply.` },
+    gemini: { level: 'none', note: 'Gemini does not tell the app what fills its context.' },
+    cursor: { level: 'none', note: 'Cursor does not tell the app what fills its context.' },
+    antigravity: { level: 'none', note: 'Antigravity runs in its own terminal; look at its context there.' },
+  } as Readonly<Record<'claude' | 'gemini' | 'grok' | 'cursor' | 'antigravity', { level: 'breakdown' | 'total' | 'none'; note: string }>>,
+  breakdownNotReported: (cli: string): string => `${cli} does not report a breakdown.`,
+  /** Claude, but the chat's process is not running (the SDK answers only a live session). */
+  waiting: 'The breakdown is read from the running chat. Send a message to start it, then open this again.',
+  failed: 'Claude Code did not answer. Try again in a moment.',
+  deferred: (tokens: string): string => `${tokens} more are tool descriptions Claude loads only when needed; they are not in the window now.`,
+  more: (n: number): string => `and ${n} more`,
+  summary: (used: string, max: string, pct: number): string => `${used} of ${max} tokens in context (${pct}%)`,
+  model: (model: string): string => `Model: ${model}`,
+  /** The accessible name of the stacked bar. */
+  barLabel: 'Share of the context window by kind',
+} as const;
+
+/**
  * IDX-62: agent activity (subagents, background tasks, context, compaction, retries, limits, hook messages).
  */
 export const AGENT_ACTIVITY = {

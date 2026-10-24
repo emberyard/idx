@@ -24,6 +24,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.43', date: '2026-10-24',
+    headlines: ['The context meter can now show what fills a Claude chat\'s context window.'],
+    new: [
+      'Context meter: "What fills it" lists the system prompt, built-in tools, MCP tools, skills, agents, rule files, messages, free space and the compaction reserve of a Claude chat, with tokens and share, and the biggest MCP servers and rule files under their row. It reads the numbers from Claude Code when you open it. Grok shows only its total, and Gemini and Cursor say they do not report a breakdown.',
+    ],
+  },
+  {
     version: '0.1.42', date: '2026-10-24',
     headlines: ['A failed start now has real exits, and New chat no longer reopens it.', 'The Browser panel says why a page failed or came up blank.'],
     improved: [
