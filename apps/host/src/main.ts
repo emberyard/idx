@@ -7,6 +7,7 @@ import { installLastResortHandlers } from './last-resort.js';
 import { readFirstLine } from './secrets/stdin-token.js';
 import { startHost } from './start-host.js';
 import { handleStartFailure } from './startup-failure.js';
+import { DB_SAFETY } from '@idx/protocol/config-db-safety';
 import { children } from '@idx/protocol/proc';
 import { hostObservability } from './observability.js';
 import { HOST_VERSION } from './version.js';
@@ -29,7 +30,7 @@ const dataDir = process.env[ENV_DATA_DIR];
 // IDX-67: structured, rotated, redacted host log (`logs/host.jsonl`) and error records (`diagnostics/errors.jsonl`).
 const obs = hostObservability(dataDir ? idxPathsFromRoot(dataDir) : idxPaths(homedir()), HOST_VERSION);
 let starting = true;
-const stopNow = (code: number): void => { process.stdout.write('', () => process.exit(code)); setTimeout(() => process.exit(code), 1000).unref(); };
+const stopNow = (code: number): void => { process.stdout.write('', () => process.exit(code)); setTimeout(() => process.exit(code), DB_SAFETY.exitFlushMs).unref(); };
 installLastResortHandlers(process, obs.log, obs.record, { starting: () => starting, exit: stopNow });
 
 // Dock launch fix: launchd gave us `/usr/bin:/bin:/usr/sbin:/sbin`. Merge the user's login-shell env (PATH, nvm,

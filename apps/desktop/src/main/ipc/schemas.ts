@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { Id, PanelLayout, ViewSpec } from '@idx/protocol/schemas';
 import { BROWSER, BROWSER_THROTTLE, COMPOSER, EDITOR_IDS, OBSERVABILITY, PERMISSIONS, TERMINAL_COPY, type BrowserThrottleId } from '@idx/protocol/config';
 import { IPC_LIMITS, REMINDERS } from '@idx/protocol/config-desktop';
+import { DB_SAFETY } from '@idx/protocol/config-db-safety';
 import { IPC } from '../../shared/ipc';
 
 const MAX_URL = IPC_LIMITS.urlChars;
@@ -117,8 +118,8 @@ export const IPC_ARGS = {
   [IPC.permOpenPane]: z.tuple([z.string().min(1).max(PERMISSIONS.idMax)]),
   [IPC.dataPlan]: z.tuple([]),
   [IPC.dataRemoveAll]: z.tuple([]),
-  [IPC.recoveryRun]: z.tuple([z.enum(['restoreLatest', 'restoreBackup', 'startFresh', 'openAnyway', 'retry', 'openFolder', 'quit']), z.string().min(1).max(200).optional()]),
-  [IPC.dbRestore]: z.tuple([z.string().min(1).max(200)]),
+  [IPC.recoveryRun]: z.tuple([z.enum(['restoreLatest', 'restoreBackup', 'startFresh', 'openAnyway', 'retry', 'openFolder', 'quit']), z.string().min(1).max(DB_SAFETY.nameMax).optional()]),
+  [IPC.dbRestore]: z.tuple([z.string().min(1).max(DB_SAFETY.nameMax)]),
   [IPC.updateCheck]: z.tuple([]),
   [IPC.updateInstall]: z.tuple([]),
   [IPC.updateSkip]: z.tuple([]),

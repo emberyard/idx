@@ -100,9 +100,9 @@ export interface IdxPreload {
   listEditors(): Promise<EditorId[]>;
   /** Electron's Chromium + Node.js notices in the default app; false when this build has none. */
   openRuntimeLicences(): Promise<boolean>;
-  /** IDX-549: the Recovery screen (the host refused a database that needs the person). `current` at load; `onChange` follows (null = over). */
+  /** ticket 549: the Recovery screen (the host refused a database that needs the person). `current` at load; `onChange` follows (null = over). */
   recovery: { current: RecoveryReport | null; onChange(cb: (r: RecoveryReport | null) => void): () => void; run(action: RecoveryRun, name?: string): Promise<RecoveryResult> };
-  /** IDX-549: Settings ▸ Data ▸ Restore…: main asks first when chats are working, then restarts the app onto the backup. */
+  /** ticket 549: Settings ▸ Data ▸ Restore…: main asks first when chats are working, then restarts the app onto the backup. */
   restoreBackup(name: string): Promise<{ ok: true } | { ok: false; cancelled?: true; message: string }>;
   /** Settings ▸ Reset saved keys… (through main, which alone may reset the host's secret store). */
   resetSavedKeys(): Promise<{ ok: true } | { ok: false; message: string }>;

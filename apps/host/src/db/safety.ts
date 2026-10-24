@@ -72,7 +72,7 @@ export function inspectDatabaseFile(file: string, appSchema: number): Inspection
   } finally {
     try { db?.close(); } catch { /* ignore */ }
     ['-wal', '-shm'].forEach((s, i) => {
-      try { if (!sideBefore[i] && existsSync(file + s) && statSync(file + s).size <= 32768 && (s === '-shm' || statSync(file + s).size === 0)) rmSync(file + s, { force: true }); } catch { /* ignore */ }
+      try { if (!sideBefore[i] && existsSync(file + s) && statSync(file + s).size <= DB_SAFETY.sidecarMaxBytes && (s === '-shm' || statSync(file + s).size === 0)) rmSync(file + s, { force: true }); } catch { /* ignore */ }
     });
   }
 }
@@ -109,7 +109,7 @@ async function runBackup(source: Db, dataDir: string, o: { reason: BackupReason;
   const dbBytes = (source.pragma('page_count', { simple: true }) as number) * (source.pragma('page_size', { simple: true }) as number);
   try {
     const fs = statfsSync(dir);
-    if (fs.bavail * fs.bsize < dbBytes * DB_SAFETY.freeSpaceFactor) throw new DbBackupError(`Not enough free disk space (need about ${Math.ceil((dbBytes * DB_SAFETY.freeSpaceFactor) / (1024 * 1024))} MB).`);
+    if (fs.bavail * fs.bsize < dbBytes * DB_SAFETY.freeSpaceFactor) throw new DbBackupError(`Not enough free disk space (need about ${Math.ceil((dbBytes * DB_SAFETY.freeSpaceFactor) / DB_SAFETY.mebibyte)} MB).`);
   } catch (err) {
     if (err instanceof DbBackupError) throw err; // statfs missing on this platform: go on, the copy itself will fail if the disk is full
   }
@@ -275,7 +275,7 @@ export class BackupService {
   }
 
   start(): void {
-    this.first = setTimeout(() => { void this.dailyIfDue(); }, this.deps.firstCheckDelayMs ?? 30_000);
+    this.first = setTimeout(() => { void this.dailyIfDue(); }, this.deps.firstCheckDelayMs ?? DB_SAFETY.firstCheckDelayMs);
     this.first.unref?.();
     this.timer = setInterval(() => { void this.dailyIfDue(); }, this.deps.checkEveryMs ?? DB_SAFETY.checkEveryMs);
     this.timer.unref?.();

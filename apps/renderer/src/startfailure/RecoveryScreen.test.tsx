@@ -8,7 +8,7 @@ import { RecoveryScreen, exitsFor } from './RecoveryScreen';
 const backup = (n: number, over: Partial<BackupInfo> = {}): BackupInfo => ({ name: `idx-2026102${n}T000000000Z-daily-v24.db`, bytes: 2048 * n, createdAt: Date.UTC(2026, 9, 20 + n), reason: 'daily', schema: 24, usable: true, ...over });
 const report = (kind: DbProblemKind, backups: BackupInfo[] = [backup(2), backup(1)]): RecoveryReport => ({ kind, detail: 'integrity_check: page 7 broken', dataDir: '/scratch/IDX', file: '/scratch/IDX/idx.db', bytes: 100, schema: 24, appSchema: 24, at: 1, appVersion: '0.1.42', backups });
 
-describe('exits per kind (IDX-549)', () => {
+describe('exits per kind (ticket 549)', () => {
   const cases: Array<[DbProblemKind, RecoveryAction[]]> = [
     ['empty', ['restoreLatest', 'chooseBackup', 'startFresh', 'openFolder', 'copy', 'quit']],
     ['corrupt', ['restoreLatest', 'chooseBackup', 'startFresh', 'openFolder', 'copy', 'quit']],
@@ -31,6 +31,12 @@ describe('exits per kind (IDX-549)', () => {
 });
 
 describe('RecoveryScreen', () => {
+  it('is the shared failure layout (ticket 531) with Retry-first exits and Copy details', () => {
+    render(<RecoveryScreen report={report('locked', [])} />);
+    expect(document.querySelector('[data-start-failure]')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy details' })).toBeInTheDocument();
+  });
+
   it('says what happened in plain words, where the data is, and the latest backup', () => {
     render(<RecoveryScreen report={report('corrupt')} />);
     expect(screen.getByTestId('recovery-title')).toHaveTextContent(DB_RECOVERY.kinds.corrupt.title);
@@ -83,6 +89,6 @@ describe('RecoveryScreen', () => {
 
   it('Details carries the check output for Copy details', () => {
     render(<RecoveryScreen report={report('corrupt')} />);
-    expect(screen.getByTestId('recovery-details')).toHaveTextContent('integrity_check: page 7 broken');
+    expect(screen.getByTestId('recovery-message')).toHaveTextContent('integrity_check: page 7 broken');
   });
 });

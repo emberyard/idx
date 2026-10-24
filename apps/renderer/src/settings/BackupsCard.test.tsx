@@ -14,7 +14,7 @@ const ui = <><SettingsNav /><SettingsView /><ToastViewport /></>;
 const data = { state: { view: 'settings' as const, settingsSection: 'data' as const } };
 const C = DB_RECOVERY.settings;
 
-describe('Settings > Data > Backups (IDX-549)', () => {
+describe('Settings > Data > Backups (ticket 549)', () => {
   it('shows the last backup, where backups live, and the keep number', async () => {
     const client = createFakeHost({ 'db.status': () => status() });
     renderWithIdx(ui, { ...data, client });

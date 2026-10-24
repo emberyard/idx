@@ -186,7 +186,7 @@ export interface RpcMap {
   'claude.defaults': { params: Empty; result: ClaudeDefaults };
   /** ticket 67: host health and versions (Settings ▸ Diagnostics). */
   'diagnostics.info': { params: Empty; result: DiagnosticsInfo };
-  /** IDX-549: backups of idx.db (Settings > Data). */
+  /** ticket 549: backups of idx.db (Settings > Data). */
   'db.status': { params: Empty; result: DbBackupStatus };
   'db.backupNow': { params: Empty; result: { backup: DbBackupStatus['backups'][number] } };
   'db.setBackupKeep': { params: { keep: number | null }; result: { keep: number } };

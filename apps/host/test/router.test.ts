@@ -72,7 +72,7 @@ describe('registerCoreHandlers', () => {
 
   it('registers every method except terminal.*, files.*, yantra.*, trust.*, permissions.* and draft.* (own modules)', () => {
     const { handlers } = wire();
-    const expected = Object.keys(methods).filter((m) => !m.startsWith('terminal.') && !m.startsWith('files.') && !m.startsWith('yantra.') && !m.startsWith('trust.') && !m.startsWith('permissions.') && !m.startsWith('approvals.') && !m.startsWith('draft.')).sort();
+    const expected = Object.keys(methods).filter((m) => !m.startsWith('terminal.') && !m.startsWith('files.') && !m.startsWith('yantra.') && !m.startsWith('trust.') && !m.startsWith('permissions.') && !m.startsWith('approvals.') && !m.startsWith('db.') && !m.startsWith('draft.')).sort();
     expect([...handlers.keys()].sort()).toEqual(expected);
   });
 

@@ -70,6 +70,18 @@ export const DB_SAFETY = {
   exitCode: 78,
   /** A backup needs this many times the database's size free on the disk (checked before it starts). */
   freeSpaceFactor: 2,
+  /** Our own `.partial` backup files older than this are stale leftovers and are removed. */
+  partialStaleMs: 10 * 60 * 1000,
+  /** A `-wal` / `-shm` file the startup check created is removed again when it is no bigger than this. */
+  sidecarMaxBytes: 32 * 1024,
+  /** Bytes in a megabyte, for the free-space message. */
+  mebibyte: 1024 * 1024,
+  /** The first daily-backup check after the host starts. */
+  firstCheckDelayMs: 30 * 1000,
+  /** The host exits this long after asking stdout to flush, even if the flush never finishes. */
+  exitFlushMs: 1000,
+  /** Longest backup file name the desktop accepts over IPC. */
+  nameMax: 200,
   /** An "open anyway" answer counts for this long and for one start. */
   ackTtlMs: 10 * 60 * 1000,
   /** Control files in the data folder. */

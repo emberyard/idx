@@ -10,7 +10,7 @@ import { Card, Row } from './parts';
 
 const C = DB_RECOVERY.settings;
 
-/** IDX-549 Settings ▸ Data ▸ Backups: when the last copy was made, Back up now, Restore…, how many to keep (with Reset), and where they live. */
+/** ticket 549 Settings ▸ Data ▸ Backups: when the last copy was made, Back up now, Restore…, how many to keep (with Reset), and where they live. */
 export function BackupsCard() {
   const client = useClient();
   const status = useAsync(() => client.call('db.status', {}), []);

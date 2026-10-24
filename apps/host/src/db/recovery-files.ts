@@ -85,7 +85,7 @@ export function removeStalePartials(dataDir: string, now: number): void {
   try { names = readdirSync(dir); } catch { return; }
   for (const n of names) {
     if (!n.endsWith('.partial')) continue;
-    try { if (now - statSync(join(dir, n)).mtimeMs > 10 * 60 * 1000) rmSync(join(dir, n), { force: true }); } catch { /* ignore */ }
+    try { if (now - statSync(join(dir, n)).mtimeMs > DB_SAFETY.partialStaleMs) rmSync(join(dir, n), { force: true }); } catch { /* ignore */ }
   }
 }
 

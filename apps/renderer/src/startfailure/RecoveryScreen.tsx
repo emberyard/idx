@@ -1,10 +1,10 @@
-import { TriangleAlert } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import { DB_RECOVERY, type BackupInfo, type RecoveryAction, type RecoveryReport } from '@idx/protocol/config-db-safety';
 import { copyText } from '../lib/clipboard';
 import { formatBytes } from '../lib/format';
 import { preload } from '../host/preload';
 import { Button } from '../ui';
+import { StartFailureView } from './StartFailureView';
 
 const C = DB_RECOVERY;
 
@@ -12,7 +12,7 @@ const C = DB_RECOVERY;
 export const restorable = (r: RecoveryReport): BackupInfo[] => r.backups.filter((b) => b.usable && (b.schema === null || b.schema <= r.appSchema));
 
 /**
- * IDX-549: the exits for a report, in the fixed screen order. Retry is offered only where it can change the outcome
+ * ticket 549: the exits for a report, in the fixed screen order. Retry is offered only where it can change the outcome
  * (the file is in use, cannot be read, or a backup copy failed); on a damaged file it would repeat the same failure.
  */
 export function exitsFor(r: RecoveryReport): RecoveryAction[] {
@@ -44,9 +44,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
   const [step, setStep] = useState<'main' | 'choose' | 'confirmFresh'>('main');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const primaryRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { setStep('main'); setMessage(null); setBusy(false); }, [report.at]);
-  useEffect(() => { if (step === 'main' && (!document.activeElement || document.activeElement === document.body)) primaryRef.current?.focus(); }, [step, report.at]);
 
   const run = async (action: 'restoreLatest' | 'restoreBackup' | 'startFresh' | 'openAnyway' | 'retry' | 'openFolder' | 'quit', name?: string): Promise<void> => {
     setBusy(true);
@@ -71,57 +69,58 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
   };
   const newest = some[0];
 
+  const first = exits[0]!;
+  const rest = exits.slice(1).filter((a) => a !== 'copy');
+  const sub = step === 'choose' ? (
+    <div data-testid="recovery-choose" className="flex w-full flex-col gap-2 text-xs">
+      <p className="font-medium text-foreground">{C.screen.pickerTitle}</p>
+      <p>{C.screen.pickerHint}</p>
+      <ul className="flex flex-col gap-1">
+        {report.backups.map((b) => (
+          <li key={b.name} className="flex items-center justify-between gap-2 text-left">
+            <span className="min-w-0 truncate">{when(b.createdAt)} · {formatBytes(b.bytes)}{C.settings.reason[b.reason] ? ` · ${C.settings.reason[b.reason]}` : ''}</span>
+            {b.usable && (b.schema === null || b.schema <= report.appSchema)
+              ? <Button size="xs" variant="outline" disabled={busy} data-testid="recovery-pick" onClick={() => void run('restoreBackup', b.name)}>{C.screen.pickerRestore}</Button>
+              : <span className="text-2xs text-subtle-foreground">{C.screen.unusableBackup}</span>}
+          </li>
+        ))}
+      </ul>
+      <div><Button size="sm" variant="ghost" onClick={() => setStep('main')}>{C.screen.pickerCancel}</Button></div>
+    </div>
+  ) : step === 'confirmFresh' ? (
+    <div data-testid="recovery-confirm" className="flex w-full flex-col items-center gap-2 text-xs">
+      <p>{C.screen.startFreshConfirm}</p>
+      <div className="flex gap-2">
+        <Button size="sm" variant="primary" disabled={busy} data-testid="recovery-fresh" onClick={() => void run('startFresh')}>{C.screen.startFreshButton}</Button>
+        <Button size="sm" variant="ghost" onClick={() => setStep('main')}>{C.screen.pickerCancel}</Button>
+      </div>
+    </div>
+  ) : null;
+
+  // ticket 531's shared failure layout: reason, exits in the fixed order (Retry first), Copy details, Details fold.
   return (
-    <div data-testid="recovery" data-kind={report.kind} role="alert" tabIndex={-1} onKeyDown={onKeyDown} className="flex h-full flex-col bg-background">
+    <div data-testid="recovery" data-kind={report.kind} onKeyDown={onKeyDown} className="flex h-full flex-col bg-background">
       <div className="app-drag h-topbar shrink-0 border-b border-border" />
-      <div className="mx-auto flex w-full max-w-prose flex-1 flex-col items-center justify-center gap-3 px-gutter py-6 text-center outline-none">
-        <p className="flex items-center gap-2 text-sm font-medium text-foreground">
-          <TriangleAlert aria-hidden className="size-icon shrink-0 text-warning-foreground" />
-          <span data-testid="recovery-title">{info.title}</span>
-        </p>
-        <p data-testid="recovery-reason" className="text-xs text-muted-foreground">{info.reason}</p>
-        <p data-testid="recovery-backup" className="text-xs text-muted-foreground">{newest ? C.screen.latest(when(newest.createdAt), formatBytes(newest.bytes)) : C.screen.noBackups}</p>
-        {step === 'main' ? (
-          <div data-testid="recovery-exits" className="flex flex-wrap items-center justify-center gap-2">
-            {exits.map((a, i) => (
-              <Button key={a} ref={i === 0 ? primaryRef : undefined} size="sm" variant={i === 0 ? 'primary' : a === 'copy' || a === 'quit' ? 'ghost' : 'outline'} data-exit={a} disabled={busy} title={C.exits[a].hint || undefined} onClick={() => onExit(a)}>
-                {busy && i === 0 ? C.screen.busy : label(a)}
-              </Button>
-            ))}
-          </div>
-        ) : null}
-        {step === 'choose' ? (
-          <div data-testid="recovery-choose" className="flex w-full flex-col gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-xs">
-            <p className="font-medium text-foreground">{C.screen.pickerTitle}</p>
-            <p className="text-muted-foreground">{C.screen.pickerHint}</p>
-            <ul className="flex flex-col gap-1">
-              {report.backups.map((b) => (
-                <li key={b.name} className="flex items-center justify-between gap-2 text-left">
-                  <span className="min-w-0 truncate text-muted-foreground">{when(b.createdAt)} · {formatBytes(b.bytes)}{C.settings.reason[b.reason] ? ` · ${C.settings.reason[b.reason]}` : ''}</span>
-                  {b.usable && (b.schema === null || b.schema <= report.appSchema)
-                    ? <Button size="xs" variant="outline" disabled={busy} data-testid="recovery-pick" onClick={() => void run('restoreBackup', b.name)}>{C.screen.pickerRestore}</Button>
-                    : <span className="text-2xs text-subtle-foreground">{C.screen.unusableBackup}</span>}
-                </li>
-              ))}
-            </ul>
-            <div><Button size="sm" variant="ghost" onClick={() => setStep('main')}>{C.screen.pickerCancel}</Button></div>
-          </div>
-        ) : null}
-        {step === 'confirmFresh' ? (
-          <div data-testid="recovery-confirm" className="flex w-full flex-col items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-xs text-muted-foreground">
-            <p>{C.screen.startFreshConfirm}</p>
-            <div className="flex gap-2">
-              <Button size="sm" variant="primary" disabled={busy} data-testid="recovery-fresh" onClick={() => void run('startFresh')}>{C.screen.startFreshButton}</Button>
-              <Button size="sm" variant="ghost" onClick={() => setStep('main')}>{C.screen.pickerCancel}</Button>
-            </div>
-          </div>
-        ) : null}
-        {message ? <p data-testid="recovery-error" role="status" className="text-xs text-error-foreground">{message}</p> : null}
-        <p className="text-2xs text-muted-foreground">{C.screen.foldersLine(report.dataDir)}</p>
-        <details className="max-w-full text-2xs text-muted-foreground">
-          <summary className="cursor-pointer select-none">{C.screen.detailsLabel}</summary>
-          <p data-testid="recovery-details" className="mt-1 max-w-prose select-text whitespace-pre-wrap [overflow-wrap:anywhere]">{detailsText(report)}</p>
-        </details>
+      <div className="flex flex-1 flex-col items-center justify-center">
+        <StartFailureView
+          idPrefix="recovery"
+          copy={info}
+          hideKeys
+          message={detailsText(report)}
+          details={detailsText(report)}
+          retry={{ label: busy ? C.screen.busy : label(first), onClick: () => (step === 'main' ? onExit(first) : undefined), busy: busy || step !== 'main' }}
+          moreExits={step === 'main' ? rest.map((a) => (
+            <Button key={a} size="sm" variant={a === 'quit' ? 'ghost' : 'outline'} data-exit={a} disabled={busy} title={C.exits[a].hint || undefined} onClick={() => onExit(a)}>{label(a)}</Button>
+          )) : null}
+          fixBody={sub}
+          extra={(
+            <>
+              <p data-testid="recovery-backup" className="text-xs text-muted-foreground">{newest ? C.screen.latest(when(newest.createdAt), formatBytes(newest.bytes)) : C.screen.noBackups}</p>
+              {message ? <p data-testid="recovery-error" role="status" className="text-xs text-error-foreground">{message}</p> : null}
+              <p className="text-2xs text-muted-foreground">{C.screen.foldersLine(report.dataDir)}</p>
+            </>
+          )}
+        />
       </div>
     </div>
   );

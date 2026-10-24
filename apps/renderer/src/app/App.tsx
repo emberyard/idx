@@ -322,7 +322,7 @@ export function App({ client, store, connect = defaultConnect }: { client?: Host
     if (client || endpoint) return undefined;
     return preload().onHost((h) => setEndpoint({ port: h.port, token: h.token }));
   }, [client, endpoint]);
-  // IDX-549: the host refused idx.db (damaged, empty, newer…): the Recovery screen replaces everything until the person has acted.
+  // ticket 549: the host refused idx.db (damaged, empty, newer…): the Recovery screen replaces everything until the person has acted.
   const [recovery, setRecovery] = useState<RecoveryReport | null>(() => (client ? null : preload().recovery.current));
   useEffect(() => (client ? undefined : preload().recovery.onChange(setRecovery)), [client]);
   if (recovery) return <RecoveryScreen report={recovery} />;
