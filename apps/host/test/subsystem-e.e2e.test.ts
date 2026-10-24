@@ -75,6 +75,15 @@ describe('subsystem E through the real host', () => {
     expect((await c.call('profile.list', {})).map((p) => p.id).sort()).toEqual(['antigravity', 'cursor', 'gemini', 'grok', 'personal']);
   });
 
+  it('IDX-496: a new terminal tab is one "terminal" usage event; a reattach to a live id is not', async () => {
+    const c = await boot();
+    const open = (terminalId?: string) => c.call('terminal.open', { ...(terminalId ? { terminalId } : {}), projectId: '11111111-1111-4111-8111-111111111111', cwd: dataDir, cols: 80, rows: 24 });
+    const first = await open();
+    await open(first.terminalId); // reattach
+    const rows = (await c.call('usage.status', {})).rows;
+    expect(rows).toBe(1);
+  });
+
   it('registers the Gemini driver: a gemini session never fails with "no driver registered"', async () => {
     const c = await boot();
     const project = await c.call('project.create', { path: dataDir });

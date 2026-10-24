@@ -313,7 +313,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     deps, server, profiles, accounts, projects, sessions, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.
     ...(options.claudePreflight ? { geminiCli } : {}),
-  }, options.subsystemE));
+  }, { onTerminalOpened: (projectId) => { usage.recordEvent('terminal', 'terminal.open', { projectId }); }, ...options.subsystemE }));
   terminalCount = () => subsystemE.terminals.count;
   // IDX-77: Return to chat closes the terminal tab that holds the chat.
   sessions.setHandoffTerminals({
