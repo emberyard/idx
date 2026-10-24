@@ -64,7 +64,7 @@ export function Sidebar() {
   return (
     <SidebarHold.Provider value={hold}>
       <nav ref={ref} aria-label="Sidebar" data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'}
-        className={cn('surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground')}>
+        className={cn('@container surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground')}>
         {focused ? <ProjectSwitcher projectId={focused} /> : (
           <div className="flex flex-col gap-0.5 px-2 pt-2">
             <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={keysFor('chat.new')} current={onNewChat} onClick={() => void actions.newChat()} />

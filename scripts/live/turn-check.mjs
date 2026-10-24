@@ -22,7 +22,7 @@ const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-turn-shots');
 const SHOTS = args.includes('--shots');
 const DIR = mkdtempSync(join(tmpdir(), 'idx-turn-scratch-'));
-const PORTS = await livePorts(['cdp', 'inspector']);
+const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
 const { list, check } = results();
 let run;
 
@@ -140,7 +140,7 @@ try {
   // 2. the chat header says the same; a terminal CLI that reports nothing says Not sure and why
   await clickRow(C, CHATS.claudeDone);
   await until('header tag', () => C.eval(`!!document.querySelector('[aria-label=Chat] [data-turn-tag]')`), 8000).catch(() => undefined);
-  check('the chat header carries the same tag', (await C.eval(`document.querySelector('[aria-label=Chat] [data-turn-tag]')?.dataset.turnTag`)) === 'you');
+  check('the chat header carries the same tag', (await C.eval(`document.querySelector('[aria-label=Chat] [data-turn-tag]')?.dataset.turnTag`)) === 'you', await C.eval(`({ active: window.__idxTest.getState().activeSessionByProject, hdr: [...document.querySelectorAll('[aria-label=Chat]')].map((e) => e.tagName + ':' + e.innerText.slice(0, 60)), view: window.__idxTest.getState().view })`));
   await clickRow(C, CHATS.grokQuiet);
   await until('grok header', () => C.eval(`document.querySelector('[aria-label=Chat] [data-turn-tag]')?.dataset.turnTag === 'unknown'`), 8000).catch(() => undefined);
   const grok = await C.eval(`(() => { const e = document.querySelector('[aria-label=Chat] [data-turn-tag]'); return { turn: e?.dataset.turnTag, text: e?.innerText.trim(), title: e?.title }; })()`);
