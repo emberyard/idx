@@ -230,7 +230,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
     ...pick('archive'),
     { kind: 'separator', id: 'sep-1' },
     // ticket 304: the transcript from the app's history, and the session as Markdown from the CLI's own transcript (whole, last answer, last turns; tool work on request).
-    ...pick('copyTranscript', 'copyMarkdown', 'copyAnswer'),
+    ...pick('copyTranscript', 'copyMarkdown', 'copyAnswer', 'runShell'),
     // ticket 304: the terminal this chat is shown in (Terminal view, or Antigravity, which is only a terminal): its text, plain.
     ...(terminalId && terminals ? [{ kind: 'item', id: 'copy-terminal', label: 'Copy terminal output', icon: Copy, keys: keysFor('terminal.copyOutput'), submenu: terminalCopyEntries(terminals, terminalId), onSelect: () => undefined } satisfies MenuEntry] : []),
     // ticket 231: the same choices as the width button next to this menu.

@@ -3,10 +3,11 @@ import type { TerminalOpenParamsInput, TerminalOpenResult } from '@idx/protocol/
 /** ticket 69: a tab restored after a relaunch (old output shown dimmed above a fresh shell) and what it ran before. */
 export type RestoredInfo = NonNullable<TerminalOpenResult['restored']>
 import { bufferText, readLines, selectionText, type BufferLike, type CopiedText, type CopyScope, type ReadOptions } from './copy-text.js'
-import { FOLDER_DROP, START_OVER } from '@idx/protocol/config'
+import { FOLDER_DROP, RUN_SHELL, START_OVER } from '@idx/protocol/config'
 import type { TerminalStreamEvent, TerminalTransport } from './transport.js'
 import type { TerminalCtx } from './file-links.js'
 import type { TerminalAppearance } from './xterm-appearance.js'
+import { shellPayload } from './shell-payload.js'
 
 export interface XtermLike {
   readonly cols: number
@@ -38,7 +39,7 @@ export interface XtermLike {
   getSelection?(): string
   selectAll?(): void
   /** Terminal modes the program set; `mouseTrackingMode !== 'none'` = the program has the mouse (plain drag does not select). */
-  readonly modes?: { readonly mouseTrackingMode: string }
+  readonly modes?: { readonly mouseTrackingMode: string; readonly bracketedPasteMode?: boolean }
 }
 
 /** The part of xterm's `IBuffer` the app reads (`active`, `normal` and `alternate` share this shape). */
@@ -351,6 +352,33 @@ export class TerminalRegistry {
   /** ticket 323: Paste from the right-click menu: through xterm, so bracketed paste and the 1 MB chunking behave as for ⌘V. */
   paste(id: string, text: string): void {
     this.#entries.get(id)?.term.paste?.(text)
+  }
+
+  /**
+   * ticket 541: waits until this terminal's PTY is open here and its shell has printed something (its first prompt), up to `ms`.
+   * false = it never got there (no such terminal, or too slow): the caller says so and sends nothing.
+   */
+  async whenReady(id: string, ms: number): Promise<boolean> {
+    const until = Date.now() + ms
+    for (;;) {
+      const e = this.#entries.get(id)
+      if (e?.ready && (e.tail !== '' || e.restored)) return true
+      if (Date.now() >= until) return false
+      await new Promise((r) => setTimeout(r, RUN_SHELL.readyPollMs))
+    }
+  }
+
+  /**
+   * ticket 541: Run / Paste from a chat's shell block: the text goes to the PTY (see shell-payload.ts), with Return after it when
+   * `run`. 'sent' | 'no-shell' (not open here) | 'no-bracketed' (several lines, and this shell would run them one by one).
+   */
+  sendShell(id: string, text: string, run: boolean): 'sent' | 'no-shell' | 'no-bracketed' {
+    const e = this.#entries.get(id)
+    if (!e?.ready) return 'no-shell'
+    const payload = shellPayload(text, { run, bracketed: e.term.modes?.bracketedPasteMode === true })
+    if (payload === null) return text.trim() === '' ? 'no-shell' : 'no-bracketed'
+    this.#deps.transport.write(id, payload)
+    return 'sent'
   }
 
   /** ticket 321: Clear terminal: this window's buffer and the host's replay. Never sends anything to the program. */

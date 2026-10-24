@@ -145,6 +145,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:termstart` | IDX-476 New chat in terminal for Grok and Cursor on fake TUIs: Start card (Gemini says chat view only), one deferred session, launch lines, folder-trust screen reads Needs you, Return to chat, reopen |
 | `live:switchcarry` | IDX-471 CLI switch on a blank chat across fake Claude, Gemini, Grok and Cursor: text kept, mode and model kept or stepped to the safer one with the note, per-CLI memory, "New chats start with" and the project pin |
 | `live:newbyfocus` | IDX-461 ⌘T follows focus: terminal panel or drawer, Browser tab, else chat |
+| `live:runshell` | IDX-541 Run / Paste on shell blocks of every CLI's chat into a REAL zsh tab (echo only, `sudo` is never confirmed): new tab when none, multi-line as one paste, console `$` stripped, risky and long text asks (Cancel, Esc, remembered per kind), a busy shell is skipped, Show, ⌥⌘R, Settings off and Reset. `--shots` writes 1440 pictures (light, dark) |
 | `live:termrecovery` | IDX-462 stale terminal repairs itself (lost WebGL context, focus, tab switch) and the Redraw terminal button, on a replayed real Grok session |
 | `live:status` | the status line never lies: slow tool named in words, parallel sub-agents, a background shell, a silent tool |
 | `live:limits` | plan-limit truth: the strip, hint, chip and Diagnostics agree; "limit reached" only on a standing genuine rejection |

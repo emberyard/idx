@@ -4,11 +4,11 @@ import { buildChatActions, type ChatActionOps, type ChatFacts, chatMenuEntries }
 
 const facts = (over: Partial<ChatFacts> = {}): ChatFacts => ({
   sessionId: 's1', cli: 'claude', started: true, live: true, pinned: false, working: false, inFront: true, inViewWindow: false, poppedViewId: null,
-  chatTerm: false, toggle: { state: 'offered', hint: 'The claude CLI in a terminal' }, hasMessages: true, lastPromptId: 'u1', hasAnswer: true, hasResume: true, ...over,
+  chatTerm: false, toggle: { state: 'offered', hint: 'The claude CLI in a terminal' }, hasMessages: true, lastPromptId: 'u1', hasAnswer: true, hasShellBlock: true, hasResume: true, ...over,
 });
 const ops = (): ChatActionOps => ({
   rename: vi.fn(), pin: vi.fn(), fork: vi.fn(), retry: vi.fn(), rewind: vi.fn(), stop: vi.fn(), archive: vi.fn(), popOut: vi.fn(), dockBack: vi.fn(), goToWindow: vi.fn(),
-  showTerminal: vi.fn(), showChat: vi.fn(), openColumn: vi.fn(), copyAnswer: vi.fn(), copyTranscript: vi.fn(), copyMarkdown: vi.fn(), copyId: vi.fn(), copyResume: vi.fn(),
+  showTerminal: vi.fn(), showChat: vi.fn(), openColumn: vi.fn(), copyAnswer: vi.fn(), runShell: vi.fn(), copyTranscript: vi.fn(), copyMarkdown: vi.fn(), copyId: vi.fn(), copyResume: vi.fn(),
 });
 const get = (surface: (typeof CHAT_ACTION_SURFACES)[number], f: ChatFacts, o = ops()) => {
   const list = buildChatActions(surface, f, o);
@@ -89,5 +89,25 @@ describe('chat actions builder (ticket 529)', () => {
     const entries = chatMenuEntries(list, ['archive', 'nope' as never, 'fork']);
     expect(entries.map((e) => e.id)).toEqual(['archive', 'fork']);
     expect(entries[1]).toMatchObject({ label: 'Fork chat', disabled: true, description: CHAT_ACTIONS.reasons.nothingToFork, keys: keysFor('session.fork') });
+  });
+  it('IDX-541 Run last shell command: on the header, palette and menu bar (with its key), not the sidebar; dimmed with the reason when the answer has no shell block', () => {
+    for (const surface of ['header', 'palette', 'menubar'] as const) {
+      const a = get(surface, facts())('runShell');
+      expect(a?.label, surface).toBe('Run last shell command');
+      expect(a?.keys, surface).toBe(keysFor('shell.runLast'));
+      expect(a?.disabled, surface).toBe(false);
+    }
+    expect(get('sidebar', facts())('runShell')).toBeUndefined();
+    const none = get('header', facts({ hasShellBlock: false }))('runShell');
+    expect(none?.disabled).toBe(true);
+    expect(none?.reason).toBe(CHAT_ACTIONS.reasons.noShellBlock);
+  });
+  it('IDX-541 the run op is called only when enabled', () => {
+    const o = ops();
+    get('header', facts(), o)('runShell')?.run();
+    expect(o.runShell).toHaveBeenCalledTimes(1);
+    const o2 = ops();
+    get('header', facts({ hasShellBlock: false }), o2)('runShell')?.run();
+    expect(o2.runShell).not.toHaveBeenCalled();
   });
 });

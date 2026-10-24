@@ -15,7 +15,7 @@ export function createLazyRegistry(client: HostClient, opts: DefaultRegistryOpti
     loading ??= import('./default-registry.js').then((m) => (real = m.createDefaultRegistry(client, opts)));
     return loading;
   };
-  const lazy: Pick<TerminalRegistry, 'has' | 'attach' | 'detach' | 'fitAndSync' | 'applyAppearance' | 'dispose' | 'rerun' | 'inspect' | 'redraw' | 'redrawVisible' | 'recover' | 'recoverVisible' | 'front' | 'hasSelection' | 'selectAll' | 'readText' | 'mouseCaptured' | 'focus' | 'find' | 'clearFind' | 'onFindResults' | 'onOutput' | 'onViewport' | 'scrollToBottom' | 'clear' | 'paste' | 'restyle'> = {
+  const lazy: Pick<TerminalRegistry, 'has' | 'attach' | 'detach' | 'fitAndSync' | 'applyAppearance' | 'dispose' | 'rerun' | 'inspect' | 'redraw' | 'redrawVisible' | 'recover' | 'recoverVisible' | 'front' | 'hasSelection' | 'selectAll' | 'readText' | 'mouseCaptured' | 'focus' | 'find' | 'clearFind' | 'onFindResults' | 'onOutput' | 'onViewport' | 'scrollToBottom' | 'clear' | 'paste' | 'restyle' | 'whenReady' | 'sendShell'> = {
     has: (id) => real?.has(id) ?? false,
     attach: async (container, p) => (await load()).attach(container, p),
     // Before the module loads nothing is mounted, so there is nothing to detach, size or restyle.
@@ -45,6 +45,9 @@ export function createLazyRegistry(client: HostClient, opts: DefaultRegistryOpti
     scrollToBottom: (id) => real?.scrollToBottom(id),
     restyle: () => real?.restyle(),
     paste: (id, t) => real?.paste(id, t),
+    // ticket 541: Run / Paste from a chat's shell block. Nothing is mounted before the module loads, so there is nothing to send to.
+    whenReady: async (id, ms) => (await load()).whenReady(id, ms),
+    sendShell: (id, text, run) => real?.sendShell(id, text, run) ?? 'no-shell',
     clear: (id) => real?.clear(id) ?? false,
     rerun: async (id, again) => { await (await load()).rerun(id, again) },
   };

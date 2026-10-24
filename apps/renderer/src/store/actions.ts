@@ -297,6 +297,8 @@ export interface Actions {
   /** Gemini parity: runs `<gemini>` (its own first-run sign-in picker) in a built-in terminal, like signInToClaude. */
   signInToGemini(geminiPath: string): Promise<string | null>;
   closeTerminal(projectId: string, terminalId: string): void;
+  /** ticket 541: brings a project terminal to the front (the drawer, or the right panel's Terminal tab with that tab selected) without sending anything. */
+  showTerminal(projectId: string, terminalId: string): void;
   jumpToNextAttention(): void;
   /** Clears a session's Needs-you item (it stays in the sidebar); restored if the host refuses. */
   dismissAttention(sessionId: string): Promise<void>;
@@ -1857,6 +1859,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     signInToClaude: (claudePath) => runInTerminal(claudePath, CLAUDE_CLI.loginArgs),
     signInToGemini: (geminiPath) => runInTerminal(geminiPath, GEMINI_CLI.signInArgs),
+    showTerminal(projectId, terminalId) {
+      const s = get();
+      if (s.activeProjectId !== projectId) return;
+      if (s.drawerTerminals[projectId] === terminalId) { if (!s.drawer.open) api.toggleDrawer(); return; }
+      set((st) => ({ rightPanel: { open: true, tab: 'terminal' }, terminalSelect: { id: terminalId, nonce: (st.terminalSelect?.nonce ?? 0) + 1 } }));
+    },
     closeTerminal(projectId, terminalId) {
       set((s) => ({ terminals: { ...s.terminals, [projectId]: (s.terminals[projectId] ?? []).filter((t) => t.id !== terminalId) } }));
     },

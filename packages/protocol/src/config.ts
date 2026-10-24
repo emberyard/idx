@@ -860,6 +860,7 @@ export const CHAT_ACTIONS = {
   copyAnswer: { label: 'Copy last answer', shortcut: 'answer.copy', on: ['header', 'palette', 'menubar'] },
   copyTranscript: { label: 'Copy transcript', shortcut: 'session.copyTranscript', on: ['header', 'palette', 'menubar'] },
   copyMarkdown: { label: 'Copy session as Markdown', shortcut: 'session.copyMarkdown', on: ['header', 'palette', 'menubar'] },
+  runShell: { label: 'Run last shell command', shortcut: 'shell.runLast', on: ['header', 'palette', 'menubar'] },
   copyId: { label: 'Copy chat ID', on: ['header', 'sidebar'] },
   copyResume: { label: 'Copy resume command', on: ['header', 'sidebar'] },
   /** Words for a dimmed action: the reason on hover and focus. */
@@ -871,6 +872,7 @@ export const CHAT_ACTIONS = {
     notInFront: 'Open this chat first',
     inOwnWindow: 'This chat is in its own window',
     copyEmpty: 'Nothing said yet',
+    noShellBlock: 'No shell command in the last answer',
   },
 } as const satisfies Record<string, unknown>;
 export type ChatActionId = Exclude<keyof typeof CHAT_ACTIONS, 'reasons'>;
@@ -1881,6 +1883,102 @@ export const TERMINAL_COPY_ON_SELECT = {
   label: 'Copy on select',
   description: 'In a terminal, copy the text as soon as you select it with the mouse. Off by default.',
 };
+
+/**
+ * IDX-541: Run and Paste on the shell code blocks of a chat answer (Cursor-style). Logic: `apps/renderer/src/chat/shellRun.ts`
+ * (detection, risk, payload), `RunShellBar.tsx` (the buttons, the confirm, the feedback), `store/actions.ts` `sendToTerminal`.
+ * Standing rules: Run never happens by itself; it always needs the click (or the key); a risky text asks once per pattern per
+ * session, showing the exact text; Paste never sends Enter. Every word the user reads comes from `copy`.
+ */
+export const RUN_SHELL = {
+  /** Fence languages that mean "a shell command". Any other language never gets Run (a block with NO language is judged by its first line). */
+  languages: ['sh', 'bash', 'zsh', 'shell', 'console', 'shellscript', 'shell-script', 'shellsession', 'shell-session'],
+  /** First words that make a block without a language a command (after any `NAME=value` prefixes). */
+  knownCommands: [
+    'git', 'gh', 'npm', 'npx', 'pnpm', 'yarn', 'bun', 'bunx', 'deno', 'node', 'python', 'python3', 'pip', 'pip3', 'pipx', 'uv', 'poetry', 'cargo', 'rustup', 'go', 'make', 'cmake',
+    'brew', 'apt', 'apt-get', 'dnf', 'yum', 'docker', 'docker-compose', 'kubectl', 'helm', 'terraform', 'aws', 'gcloud', 'az', 'curl', 'wget', 'cd', 'ls', 'cat', 'echo', 'mkdir', 'rm', 'cp', 'mv',
+    'touch', 'chmod', 'chown', 'ln', 'tar', 'unzip', 'zip', 'grep', 'rg', 'sed', 'awk', 'find', 'xargs', 'sort', 'head', 'tail', 'export', 'source', 'ssh', 'scp', 'rsync', 'open', 'code',
+    'claude', 'gemini', 'codex', 'ps', 'kill', 'lsof', 'which', 'pwd', 'env', 'tree', 'diff', 'jq', 'sqlite3', 'psql', 'ollama', 'sudo',
+  ],
+  /** A text longer than this many non-empty lines asks first. */
+  maxLinesBeforeConfirm: 10,
+  /** How long Run waits for a new terminal's shell to print its first prompt before it gives up. */
+  terminalReadyMs: 8000,
+  /** How often that wait looks. */
+  readyPollMs: 40,
+  /** How long "Sent to Terminal 2" stays on a block. */
+  noteMs: 90_000,
+  /** Show brings the tab forward, then focuses its input after this long. */
+  focusDelayMs: 120,
+  /** The key-driven confirm waits this long for its block to take it before saying it needs a look. */
+  confirmPickupMs: 400,
+  /** Settings: the longest own word, and how many. */
+  maxWordLength: 120,
+  maxWords: 50,
+  /** A short hash (djb2, base 36) names a block for its note. */
+  hash: { seed: 5381, radix: 36 },
+  /**
+   * The patterns that ask first. `patterns` are regular expressions (source strings) tested on the command text with `\`-continued
+   * lines joined; `kind: 'outside'` and `kind: 'long'` are decided in code. Settings lists every one and can turn each off.
+   */
+  risky: [
+    { id: 'rm-rf', label: 'Deletes a whole folder', example: 'rm -rf', patterns: [String.raw`(?:^|[\s;&|(\x60])rm\s+(?:[^\n;&|]*\s)?(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)(?=\s|$)`, String.raw`\bfind\b[^\n;&|]*\s-delete(?=\s|$)`] },
+    { id: 'sudo', label: 'Runs as administrator', example: 'sudo', patterns: [String.raw`(?:^|[\s;&|(\x60])(?:sudo|doas)(?=\s|$)`] },
+    { id: 'pipe-sh', label: 'Downloads and runs a script', example: 'curl … | sh', patterns: [
+      String.raw`\b(?:curl|wget|fetch)\b[^\n]*\|\s*(?:sudo\s+(?:-\S+\s+)*)?(?:env\s+\S+\s+)?(?:(?:ba|z|da|k|fi|a)?sh|python[0-9.]*|perl|ruby|node)(?=\s|$)`,
+      String.raw`\b(?:ba|z|da|k)?sh\s+(?:-\S+\s+)*<\(\s*(?:curl|wget)\b`,
+      String.raw`\b(?:ba|z|da|k)?sh\s+-c\s+["']?\$\(\s*(?:curl|wget)\b`,
+      String.raw`\b(?:eval|source)\s+["']?(?:\$\(|<\()\s*(?:curl|wget)\b`,
+      String.raw`(?:^|[\s;&|])\.\s+<\(\s*(?:curl|wget)\b`,
+    ] },
+    { id: 'dd', label: 'Writes raw to a disk', example: 'dd if=… of=…', patterns: [String.raw`(?:^|[\s;&|(\x60])dd\s+[^\n;&|]*\b(?:if|of)=`] },
+    { id: 'mkfs', label: 'Formats or erases a disk', example: 'mkfs', patterns: [String.raw`(?:^|[\s;&|(\x60])(?:mkfs(?:\.\w+)?|mke2fs|newfs(?:_\w+)?|wipefs|diskutil\s+(?:erase\w*|[pP]artitionDisk|zeroDisk|secureErase\w*))(?=\s|$)`] },
+    { id: 'chmod-R', label: 'Changes permissions of a whole tree', example: 'chmod -R', patterns: [String.raw`(?:^|[\s;&|(\x60])(?:chmod|chown|chgrp)\s+(?:[^\n;&|]*\s)?(?:-[a-zA-Z]*R[a-zA-Z]*|--recursive)(?=\s|$)`] },
+    { id: 'push-force', label: 'Force-pushes', example: 'git push --force', patterns: [String.raw`\bgit\b[^\n;&|]*\bpush\b[^\n;&|]*(?:\s--force(?:-with-lease)?(?=[\s=]|$)|\s-[a-zA-Z]*f[a-zA-Z]*(?=\s|$)|\s\+\S)`] },
+    { id: 'reset-hard', label: 'Throws away local changes', example: 'git reset --hard', patterns: [String.raw`\bgit\b[^\n;&|]*\breset\b[^\n;&|]*\s--hard(?=\s|$)`, String.raw`\bgit\b[^\n;&|]*\bclean\b[^\n;&|]*\s-[a-zA-Z]*f`] },
+    { id: 'outside', label: 'Writes outside the project folder', example: '> ~/file', kind: 'outside', patterns: [] },
+    { id: 'long', label: 'Is long', example: 'more than 10 lines', kind: 'long', patterns: [] },
+  ] as ReadonlyArray<{ id: string; label: string; example: string; kind?: 'outside' | 'long'; patterns: readonly string[] }>,
+  /** Paths a command may write anywhere without counting as "outside the project". */
+  harmlessPaths: ['/dev/null', '/dev/stdout', '/dev/stderr', '/dev/tty'],
+  copy: {
+    run: 'Run',
+    runAria: 'Run in the project terminal',
+    runHint: 'Types this into a project terminal and presses Return',
+    pasteOnly: 'Paste without running',
+    pasteHint: 'Types this into the terminal without pressing Return',
+    more: 'More ways to send',
+    terminalName: (n: number) => `Terminal ${n}`,
+    drawerName: 'Terminal drawer',
+    sentRun: (name: string) => `Sent to ${name}`,
+    sentPaste: (name: string) => `Pasted in ${name}`,
+    show: 'Show',
+    showAria: (name: string) => `Show ${name}`,
+    confirmTitle: 'Run this in your terminal?',
+    confirmWhy: (reasons: readonly string[]) => `It ${reasons.map((r) => r.charAt(0).toLowerCase() + r.slice(1)).join('; it ')}.`,
+    confirmAll: 'You asked to be asked before every Run.',
+    confirmRun: 'Run anyway',
+    confirmCancel: 'Cancel',
+    confirmRemember: 'Asked once per kind until you quit.',
+    noProject: 'Open a project first: the terminal starts in its folder.',
+    noShell: 'The terminal did not start in time. Try again.',
+    noBracketed: 'This shell cannot take several lines in one go, so nothing was sent. Copy the block and paste it yourself.',
+    failed: 'Could not send to the terminal',
+    nothingToRun: 'No shell command in the last answer',
+    reviewFirst: 'This command needs a look first: scroll to it in the chat',
+    disabled: 'Run is off in Settings',
+  },
+  settings: {
+    section: 'Run shell commands from chat',
+    sectionHint: 'Run and Paste on the shell blocks of an answer, and when Run asks first.',
+    enabled: { label: 'Run and Paste on shell blocks', description: 'Shows Run and Paste without running on shell code blocks in an answer. Run always needs your click and sends the text to a project terminal.' },
+    confirmAll: { label: 'Ask before every Run', description: 'Off: only commands that look risky ask first (once per kind until you quit).' },
+    risky: { label: 'Ask first when a command', description: 'Tick the kinds that ask before Run. Your own words below ask too.' },
+    custom: { label: 'Your own words', description: 'Asks when the command contains any of these (not case sensitive).', placeholder: 'terraform destroy', add: 'Add', remove: (w: string) => `Remove ${w}` },
+    reset: 'Reset to default',
+    resetDone: 'Run settings are back to the default',
+  },
+} as const;
 
 /** IDX-323: the right-click menu of a terminal. */
 export const TERMINAL_MENU = {
@@ -3127,6 +3225,8 @@ export const SHORTCUTS = [
   // IDX-21: hides the session at once with a 5s Undo; the host archive (stops the driver) waits out the Undo.
   { id: 'session.archive', keys: ['mod+shift+backspace'], label: CHAT_ACTIONS.archive.label, scope: 'app', menu: 'chat', menuLabel: menuBarLabel(CHAT_ACTIONS.archive.label), command: 'archive-session' },
   { id: 'answer.copy', keys: ['mod+shift+c'], label: CHAT_ACTIONS.copyAnswer.label, scope: 'app', menu: 'chat', menuLabel: menuBarLabel(CHAT_ACTIONS.copyAnswer.label), command: 'copy-last-answer' },
+  // IDX-541: runs the last shell block of the last answer in a project terminal (an option-command key that was free). A risky text still asks.
+  { id: 'shell.runLast', keys: ['mod+alt+r'], label: CHAT_ACTIONS.runShell.label, scope: 'app', menu: 'chat', menuLabel: menuBarLabel(CHAT_ACTIONS.runShell.label), command: 'run-last-shell' },
   { id: 'session.copyTranscript', keys: ['mod+shift+m'], label: CHAT_ACTIONS.copyTranscript.label, scope: 'app', menu: 'chat', menuLabel: menuBarLabel(CHAT_ACTIONS.copyTranscript.label), command: 'copy-transcript' },
   { id: 'transcript.find', keys: ['mod+f'], label: 'Find in the transcript', scope: 'app', menu: 'chat', menuLabel: 'Find in Transcript…', command: 'find-in-transcript' },
   // IDX-356: walk your own prompts in a long chat (the CLI's { and } in its transcript view). ⌃⌘↑ / ⌃⌘↓ are free in the app and in macOS (checked with shortcutCollisions).
@@ -3272,7 +3372,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
   'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
-  'answer.copy': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
+  'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
   'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),

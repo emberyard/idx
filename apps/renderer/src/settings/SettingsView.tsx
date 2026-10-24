@@ -12,6 +12,7 @@ import { Connections } from './Connections';
 import { DataPrivacy } from './DataPrivacy';
 import { Diagnostics } from './Diagnostics';
 import { Card, Row, StackContext } from './parts';
+import { RunShellSettings } from './RunShellSettings';
 import { ApprovalRows } from './ApprovalSettings';
 import { PermissionsCenter } from './Permissions';
 import { AllowRules, TrustLevelRow } from './TrustSettings';
@@ -315,6 +316,8 @@ function General() {
         <Tabs label={TERMINAL_COPY_ON_SELECT.label} value={prefs.terminalCopyOnSelect ? 'on' : 'off'} onValueChange={(v) => prefs.update({ terminalCopyOnSelect: v === 'on' })}
           items={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
       </Row>
+      {/* ticket 541 */}
+      <RunShellSettings />
       <Row label={CHAT_WIDTH.copy.section} description={CHAT_WIDTH.copy.settingsHint}>
         <Tabs label={CHAT_WIDTH.copy.section} value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
           items={CHAT_WIDTH_IDS.map((id) => ({ value: id, label: CHAT_WIDTH.labels[id] }))} />
