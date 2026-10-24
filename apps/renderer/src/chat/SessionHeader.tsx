@@ -1,4 +1,5 @@
-import { CHAT_STOP, type ChatActionId, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, OPEN_MODE, START_OVER } from '#config';
+import { RulesDisclosure } from './RulesDisclosure';
+import { CHAT_STOP, type ChatActionId, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, OPEN_MODE, RENDERER, START_OVER, TURN } from '#config';
 import { useClosingHelp } from './stopChat';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
@@ -35,6 +36,9 @@ import { formatTokens, formatUsd } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
 import { canHandOff, resumeCommand } from '../lib/resumeCommand';
 import { chatTerminalToggle } from './chatTerminalToggle';
+import { TurnTag } from './TurnTag';
+import { useTurn } from '../store/useTurn';
+import { useNow } from '../lib/useNow';
 import { useOpenInTerminalConfirm } from './OpenInTerminalConfirm';
 import { preload } from '../host/preload';
 import type { PhoneState } from '../host/rpc';
@@ -130,6 +134,9 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const sessionId = useChatSessionId();
   const focused = useChatFocused();
   const pendingHere = useIdx((s) => (sessionId ? s.permissions[sessionId]?.length ?? 0 : 0));
+  // ticket 502: whose turn it is (one answer for every CLI; the row in the sidebar says the same).
+  const turnNow = useNow(RENDERER.ageTickMs);
+  const turn = useTurn(sessionId, turnNow);
   // Only the fields this row shows: a session's lastEventAt/updatedAt change on every message, and a
   // re-render per message would re-measure the truncated title (a forced layout) for nothing.
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
@@ -223,7 +230,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
     })) : [];
     const pick = (...ids: ChatActionId[]) => chatMenuEntries(acts, ids, { copyMarkdown: sessionCopyEntries({ client, store, sessionId, title }, agyChat, copyTools) });
     return [
-    ...pick('rename', 'pin', 'fork', 'retry', 'rewind', 'stop'),
+    ...pick('rename', 'pin', 'comeBack', 'clearComeBack', 'markHandled', 'fork', 'retry', 'rewind', 'stop'),
     // ticket 375: a chat the CLI cannot open gets a fresh provider session id; only offered while nothing has been said in it
     // (a chat with history shows the same action in its terminal when the CLI actually refuses it).
     ...(session.kind === 'claude' && started ? [{ kind: 'item', id: 'start-over', label: START_OVER.copy.action, icon: RotateCcw, disabled: !nothingSaid || live, description: nothingSaid && !live ? START_OVER.copy.menuHint : START_OVER.copy.menuNotEmpty, onSelect: () => void actions.startChatOver(sessionId).catch(() => undefined) } satisfies MenuEntry] : []),
@@ -297,6 +304,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
           </IconButton>
         )}
       </div>
+      {rowW !== null && rowW < TURN.headerHideBelow ? null : <TurnTag info={turn} variant="header" now={turnNow} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />}
       {multi && !focused && pendingHere > 0 ? (
         // Icon and count only: a column header is crowded, and the title must keep its room.
         <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} className={cn(chip, 'shrink-0 gap-0.5 bg-warning-surface px-1 tabular-nums text-warning-foreground')} title="This chat is waiting on you">
@@ -333,6 +341,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       <span className={cn('flex shrink-0 items-center gap-0.5', noDrag)}>
         {/* ticket 504: an Antigravity chat is only a terminal (no composer), so its Chat settings (CLI, account, plan, what it leaves to its terminal) sit here. */}
         {agyChat ? <ChatSettingsChip toolbar={false} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} /> : null}
+        <RulesDisclosure sessionId={sessionId} className={chip} />
         <ChecklistChip sessionId={sessionId} />
         <RunningTray sessionId={sessionId} />
         <ContextMeter sessionId={sessionId} />

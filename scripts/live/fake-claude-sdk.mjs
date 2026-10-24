@@ -55,7 +55,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   try { m = JSON.parse(line); } catch { return; }
   if (m.type === 'control_request') {
     const sub = m.request?.subtype;
-    log({ event: 'control', subtype: sub, model: m.request?.model, mode: m.request?.mode }); // ticket 166: what IDX asked for
+    log({ event: 'control', subtype: sub, model: m.request?.model, mode: m.request?.mode, ...(sub === 'initialize' ? { appendSystemPrompt: m.request?.appendSystemPrompt } : {}) }); // ticket 166: what IDX asked for
     const response = sub === 'initialize'
       ? { commands: [], agents: [], output_style: 'default', available_output_styles: ['default'], models, account: { email: 'fake@example.invalid', subscriptionType: 'max' } }
       : {};

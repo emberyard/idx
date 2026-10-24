@@ -41,8 +41,9 @@ function RowView({ s, notes, onNotes }: { s: Row; notes: ShortcutNotes; onNotes:
         <span className="min-w-0 flex-1 text-sm">{s.label}</span>
         {SHORTCUT_GUIDE[s.id].standard ? <span className="text-xs text-subtle-foreground">Mac</span> : null}
         {learned ? <span data-testid="learned" className="inline-flex items-center gap-0.5 text-xs text-success-foreground"><Check aria-hidden className="size-icon-sm" />{C.learned}</span> : null}
-        {muted && !learned ? <span data-testid="muted" className="text-xs text-subtle-foreground">{C.muted}</span> : null}
-        {!learned && (muted || clicked > 0) ? <Button size="xs" variant="ghost-muted" onClick={() => muteShortcut(s.id, !muted)}>{muted ? C.unmute : C.mute}</Button> : null}
+        {learned && !muted && (learn.since[s.id] ?? 0) > 0 ? <span data-testid="still-clicking" className="text-xs text-subtle-foreground">{C.stillClicking(learn.since[s.id] ?? 0)}</span> : null}
+        {muted ? <span data-testid="muted" className="text-xs text-subtle-foreground">{C.muted}</span> : null}
+        {muted || clicked > 0 ? <Button size="xs" variant="ghost-muted" onClick={() => muteShortcut(s.id, !muted)}>{muted ? C.unmute : C.mute}</Button> : null}
         <span role="group" aria-label={`${s.label} keys`} className="flex shrink-0 items-center gap-1">{s.keys.map((k) => <Kbd key={k} keys={k} />)}</span>
         <Button size="xs" variant="ghost-muted" aria-expanded={editing} onClick={() => (editing ? setEditing(false) : begin(''))}>{note ? 'Edit note' : C.feelsWrong}</Button>
       </div>

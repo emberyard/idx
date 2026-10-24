@@ -1,0 +1,132 @@
+import { type AgentChoice, TURN, type TurnCause, type TurnId, type TurnSignal } from '#config';
+import type { AttentionItem, Message, Profile, Session } from '../host/rpc';
+import { agentOfSession } from '../ui/CliMark';
+import type { IdxState } from './store';
+import type { TurnMark } from './turnMarks';
+
+export { pruneMarks, type TurnMark } from './turnMarks';
+
+/*
+ * ticket 502: whose turn is it, one pure answer per chat for every CLI and surface. The same function serves the sidebar tag, the chat header,
+ * the filter and the counts, so a chat never says two things. It reads only what the app already knows (status, attention, restart marker,
+ * the person's own marks); it never reads a transcript, so a question asked in plain prose stays "finished" (a hint is not a claim).
+ * Sentences and labels are in `TURN` (config.ts), per CLI.
+ */
+
+export interface TurnInfo {
+  turn: TurnId;
+  cause: TurnCause;
+  agent: AgentChoice | null;
+  /** `output` = judged from a terminal's output, not reported by the CLI. */
+  basis: TurnSignal;
+  /** The CLI's sentence for this cause. */
+  text: string;
+  flagged: boolean;
+  remindAt: number | null;
+  reminderDue: boolean;
+}
+
+export interface TurnFacts {
+  session: Pick<Session, 'id' | 'kind' | 'status' | 'providerSessionId' | 'handoff' | 'lastEventAt' | 'restartInterrupt' | 'archived'>;
+  agent: AgentChoice | null;
+  /** The attention kinds the host holds for this chat. */
+  attention: readonly AttentionItem['kind'][];
+  mark?: TurnMark | undefined;
+  /** When the person last wrote in this chat here (null = unknown or never). */
+  lastUserAt: number | null;
+  now: number;
+}
+
+/** True while the chat is the CLI's terminal (a handed-off chat), or a CLI that only has a terminal. */
+export const inTerminal = (s: Pick<Session, 'handoff'>, agent: AgentChoice | null): boolean => s.handoff !== undefined || agent === 'antigravity';
+
+/** A flag stays until the person writes in the chat after it (or clears it). */
+export const flagActive = (mark: TurnMark | undefined, lastUserAt: number | null): boolean =>
+  mark?.flagAt !== undefined && (lastUserAt === null || lastUserAt <= mark.flagAt);
+
+/** The turn of one chat; null for a plain shell (no AI in it). */
+export function turnOf(f: TurnFacts): TurnInfo | null {
+  const { session: s, agent } = f;
+  if (s.kind === 'shell') return null;
+  const signal = agent ? TURN.signal[agent][inTerminal(s, agent) ? 'terminal' : 'chat'] : 'exact';
+  const say = (cause: TurnCause): string => TURN.cli[agent ?? 'claude'][cause];
+  const flagged = flagActive(f.mark, f.lastUserAt);
+  const remindAt = flagged ? f.mark?.remindAt ?? null : null;
+  const make = (turn: TurnId, cause: TurnCause, basis: TurnSignal = signal): TurnInfo => ({
+    turn, cause, agent, basis, text: say(cause), flagged, remindAt, reminderDue: remindAt !== null && remindAt <= f.now,
+  });
+  const urgent = f.attention.find((k) => k === 'permission' || k === 'question' || k === 'error');
+  if (s.status === 'error' || urgent === 'error') return make('you', 'error');
+  if (s.status === 'needs_you' || urgent) return make('you', urgent === 'question' ? 'question' : 'approval');
+  if (s.status === 'working') return make('ai', 'working');
+  if (s.restartInterrupt !== undefined) return make('you', 'interrupted');
+  const quiet = signal === 'output' && s.providerSessionId !== undefined;
+  if (s.status === 'done') {
+    if (quiet) return make('unknown', 'quiet');
+    if (f.mark?.handledAt !== undefined && f.mark.handledAt >= s.lastEventAt) return make('idle', 'handled');
+    return make('you', 'finished');
+  }
+  if (s.providerSessionId === undefined) return make('idle', 'new');
+  return quiet ? make('unknown', 'quiet') : make('idle', 'nothing');
+}
+
+/** The newest time the person wrote in a chat, from the messages this window holds. */
+export function lastUserAt(messages: readonly Message[] | undefined): number | null {
+  let at: number | null = null;
+  for (const m of messages ?? []) if (m.role === 'user' && !m.queued && (at === null || m.ts > at)) at = m.ts;
+  return at;
+}
+
+type TurnState = Pick<IdxState, 'attention' | 'messages' | 'profiles'>;
+
+/** Everything `turnOf` needs for one chat, from the store state and the person's marks. */
+export function turnFor(st: TurnState, session: Session, marks: Readonly<Record<string, TurnMark>>, now: number): TurnInfo | null {
+  const agent = agentOfSession(session, st.profiles as readonly Profile[]);
+  return turnOf({
+    session, agent, now, mark: marks[session.id],
+    attention: st.attention.filter((a) => a.sessionId === session.id).map((a) => a.kind),
+    lastUserAt: marks[session.id]?.flagAt !== undefined ? lastUserAt(st.messages[session.id]) : null,
+  });
+}
+
+/** Counts for the filter row: chats whose next move is yours, chats the AI is working on, flagged chats. */
+export interface TurnCounts { you: number; ai: number; flagged: number }
+export type TurnFilterId = 'all' | 'you' | 'ai' | 'flagged';
+
+export function turnList(st: TurnState & Pick<IdxState, 'sessions' | 'pendingArchive'>, marks: Readonly<Record<string, TurnMark>>, now: number): Array<{ session: Session; info: TurnInfo }> {
+  const out: Array<{ session: Session; info: TurnInfo }> = [];
+  for (const session of Object.values(st.sessions)) {
+    if (session.archived || st.pendingArchive[session.id]) continue;
+    const info = turnFor(st, session, marks, now);
+    if (info) out.push({ session, info });
+  }
+  return out;
+}
+
+export function turnCounts(list: ReadonlyArray<{ info: TurnInfo }>): TurnCounts {
+  return {
+    you: list.filter((x) => x.info.turn === 'you').length,
+    ai: list.filter((x) => x.info.turn === 'ai').length,
+    flagged: list.filter((x) => x.info.flagged).length,
+  };
+}
+
+export const matchesTurnFilter = (info: TurnInfo, f: TurnFilterId): boolean =>
+  f === 'all' || (f === 'flagged' ? info.flagged : info.turn === f);
+
+/**
+ * The next 09:00 local time after `from`, or `from + afterMs`: when a reminder of the flag fires. `none` = no reminder.
+ * (Pure: the clock is passed in.)
+ */
+export function reminderAt(id: string, from: number): number | null {
+  const r = TURN.flag.reminders.find((x) => x.id === id);
+  if (!r) return null;
+  if (r.afterMs !== undefined) return from + r.afterMs;
+  if (r.atHour !== undefined) {
+    const d = new Date(from);
+    d.setHours(r.atHour, 0, 0, 0);
+    if (d.getTime() <= from) d.setDate(d.getDate() + 1);
+    return d.getTime();
+  }
+  return null;
+}
