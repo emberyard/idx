@@ -88,7 +88,7 @@ and is squash-merged like any other PR.
    with a recorded fixture for a new Gemini max). A release under a day old is refused by pnpm's `minimumReleaseAge`; wait or pin the previous one.
 1. In the bump PR, set `version` in every `package.json` (the Release workflow fails if `apps/desktop` differs from the tag) and add that version's entry (New / Improved / Fixed, plain words, one or two headlines, today's date) at the top of `packages/protocol/src/changelog.ts`. That list is the only source of the in-app What's new, the update button's headlines and the GitHub release notes; CI (`node scripts/release-notes.ts --check`) fails a bump without an entry.
 2. Wait for CI on the squash commit on `main` to finish green (the `gate` check).
-3. Run the FULL live suite once, on that merged release commit (every `pnpm live:*` in the table below). Per-PR runs cover only the harnesses that match the change. One live run at a time on the Mac: take the shared live-lock queue first: `scripts/live/live-lock.sh <label> pnpm live:<name>` (the script lives in the repo; never a copy under /tmp, which macOS cleans).
+3. Run the FULL live suite once, on that merged release commit: `pnpm live:affected --full` (every `pnpm live:*` in the table below except the two measurement ones). Per-PR runs use `pnpm live:affected`, which covers only the harnesses that match the change. One live run at a time on the Mac: take the shared live-lock queue first: `scripts/live/live-lock.sh <label> pnpm live:<name>` (the script lives in the repo; never a copy under /tmp, which macOS cleans).
 4. Tag that commit and push the tag: `git tag v<version> <sha> && git push origin v<version>`.
 5. `.github/workflows/release.yml` runs on the self-hosted macOS ARM64 runner: install, typecheck, build, then the
    tests only if CI's `gate` is not already green on the tagged commit (`scripts/release-gate-status.sh`; it waits up
@@ -103,10 +103,11 @@ Secrets on the repo, by name: `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `CSC_LI
 
 Updater rule (from Yantra): `autoInstallOnAppQuit = false`, and install only via `quitAndInstall(true, true)`.
 
-Per PR: run only the live checks that match what changed (`CLAUDE.md` lists which), one live run at a time (`scripts/live/live-lock.sh`, the shared queue).
-Before a release: the full suite once, on a build of the release commit. There is no single "run everything" script: loop over the `live:*` entries of the root `package.json`, each behind the lock, for example
-`for n in $(node -p "Object.keys(require('./package.json').scripts).filter(k=>k.startsWith('live:')).join(' ')"); do scripts/live/live-lock.sh $n pnpm $n; done`
-(skip the two measurement ones, `live:termmem` and `live:termperf`; read each `N/N passed` line, not only the exit code).
+Per PR: run `pnpm live:affected`. It takes `git diff origin/main...HEAD` (plus uncommitted files), maps the paths to suites with the single table in `scripts/live/suite-map.mjs`, and runs each suite behind the shared queue (`scripts/live/live-lock.sh`, one live run at a time). Do not run all suites per PR.
+- `pnpm live:affected --list` prints the selection without running; `--explain` shows the row behind each file; `--base <ref>` changes the diff base.
+- Unknown paths and shared core (`packages/protocol`, `apps/desktop` main/preload/shared, host core, `package.json`, lockfile, `scripts/live/lib.mjs`) select the full set. Docs, unit tests and CI files select none. Any renderer change adds `live:layout`.
+- Adding a `live:*` script: put it in a row of `suite-map.mjs` (or in `RELEASE_ONLY` for audits and measurements). `packages/protocol/test/live-suites.test.ts` fails when a script is unreachable, so the table cannot drift.
+Before a release: the release agent runs the full suite once, on a build of the release commit: `pnpm live:affected --full` (it skips `live:termmem` and `live:termperf`; read each `N/N passed` line, not only the exit code).
 
 After it publishes, verify the installed app **read-only**: `scripts/post-install-check.sh` (version, Gatekeeper,
 notarization, stapling, which executable runs, LaunchServices registrations; it never launches or signals the app).
