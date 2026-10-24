@@ -9,11 +9,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, launch, log, rendererFor, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, launch, log, rendererFor, sleep, until, livePorts } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-termperf-')));
-const OFF = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9551 + OFF, inspector: 9552 + OFF };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const CLI = join(ROOT, 'scripts/live/fake-copy-output.mjs');
 const act = (c, expr) => c.eval(`(async () => { const a = window.__idxTest.actions; const s = window.__idxTest.getState(); return ${expr}; })()`);
 const cpuSecs = (pid) => { try { const t = execFileSync('ps', ['-o', 'time=', '-p', String(pid)], { encoding: 'utf8' }).trim(); const [m, s] = t.split(':'); return Number(m) * 60 + Number(s); } catch { return 0; } };

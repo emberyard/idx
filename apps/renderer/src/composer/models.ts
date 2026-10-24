@@ -1,7 +1,7 @@
 import { ACCOUNTS, CURSOR_CLI, MODELS, parseModelIds, type EarlyModel } from '#config';
 import { geminiModelName, isAutoModel, type GeminiName } from '@idx/protocol/model-names';
 import type { ModelInfo, Profile } from '../host/rpc';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx, useIdxOr, useIdxStore } from '../store/context';
 import { useChatSessionId } from '../store/chatScope';
@@ -282,8 +282,12 @@ export function useChatAgent(): { accountId: string | null; gemini: boolean; gro
   return { accountId, gemini, grok, cursor, agent: cursor ? 'cursor' : grok ? 'grok' : gemini ? 'gemini' : 'claude' };
 }
 
+/** ticket 532: what the host said about a remembered Grok / Cursor list: when it was taken, whether it is old, a refresh running, why a probe failed. */
+export interface ModelsFreshness { at?: number | undefined; stale: boolean; refreshing: boolean; detail?: string | undefined }
+const NO_FRESHNESS: ModelsFreshness = { stale: false, refreshing: false };
+
 export function useChatModels(): {
-  models: readonly ModelInfo[]; provider: ModelProvider; status: 'loading' | 'ready' | 'error';
+  models: readonly ModelInfo[]; provider: ModelProvider; status: 'loading' | 'ready' | 'error'; freshness: ModelsFreshness;
   /** The chat's account (live session's, else the draft's) and its saved custom ids (ticket 97). */
   account: Profile | undefined; custom: string[];
 } {
@@ -294,6 +298,7 @@ export function useChatModels(): {
   const draftProfileId = useIdx((s) => s.draft.profileId);
   const { accountId, gemini: isGemini, grok, cursor, agent } = useChatAgent();
   const gemini = isGemini || grok || cursor; // not Claude: the list comes from that CLI only, never Claude's cache
+  const [freshness, setFreshness] = useState<ModelsFreshness>(NO_FRESHNESS);
   const load = useAsync(async () => {
     // ticket 98: switching agent or account never shows the previous one's list, even for a moment.
     const prev = store.getState().modelsAccount;
@@ -306,7 +311,8 @@ export function useChatModels(): {
       const res = await client.call('account.models', { id: accountId }).catch(() => null);
       list = res?.models ?? [];
       modes = res?.modes ?? null;
-    }
+      if (store.getState().modelsAccount === accountId) setFreshness(res ? { at: res.at, stale: res.stale === true, refreshing: res.refreshing === true, detail: res.detail } : NO_FRESHNESS);
+    } else setFreshness(NO_FRESHNESS);
     if (list.length === 0) {
       list = await client.call('session.models', sessionId ? { sessionId } : gemini && draftProfileId ? { profileId: draftProfileId } : {});
     }
@@ -316,7 +322,16 @@ export function useChatModels(): {
     if (grok) rememberGrokModels(list); // ticket 499: Settings and the project menu offer the models Grok last listed
     return list;
   }, [sessionId, draftProfileId, accountId, gemini]);
+  // ticket 532: while the host refreshes a remembered list in the background, ask again until it has (bounded), so the menu swaps in the new list on its own.
+  const polls = useRef(0);
+  const { retry } = load;
+  useEffect(() => {
+    if (!freshness.refreshing) { polls.current = 0; return; }
+    if (polls.current >= MODELS.refreshPollMax) return;
+    const t = setTimeout(() => { polls.current += 1; retry(); }, MODELS.refreshPollMs);
+    return () => clearTimeout(t);
+  }, [freshness, retry]);
   const account = useIdx((s) => (accountId ? s.profiles.find((p) => p.id === accountId) : undefined));
   const custom = useMemo(() => savedCustomModels(account), [account]);
-  return { models, provider: agent, status: load.status === 'error' ? 'error' : load.status === 'ready' ? 'ready' : 'loading', account, custom };
+  return { models, provider: agent, status: load.status === 'error' ? 'error' : load.status === 'ready' ? 'ready' : 'loading', freshness, account, custom };
 }

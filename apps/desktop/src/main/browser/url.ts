@@ -1,7 +1,9 @@
 import { homedir } from 'node:os';
+import { BROWSER_PREFS } from '@idx/protocol/config';
 
 const PROJECT_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const LOCAL_RE = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/.*)?$/i;
+const IPV4_RE = /^\d{1,3}(\.\d{1,3}){3}(:\d+)?(\/.*)?$/;
 const HOSTLIKE_RE = /^[^\s/]+\.[^\s/.]{2,}(:\d+)?(\/.*)?$/;
 const SCHEME_RE = /^(https?|file|about):/i;
 
@@ -69,6 +71,12 @@ function normalizeFileUrl(s: string): string {
   return `${fileUrlOfPath(abs)}${tail}`;
 }
 
+/** `{query}` in the template is replaced by the encoded text; a template without it is a prefix (the text is appended). */
+export function searchUrlFor(template: string, query: string): string {
+  const q = encodeURIComponent(query);
+  return template.includes('{query}') ? template.replaceAll('{query}', q) : `${template}${q}`;
+}
+
 export function normalizeAddress(input: string, searchUrl: string, home: string = homedir()): string {
   const s = sanitizeAddressInput(input);
   if (s === '') return 'about:blank';
@@ -76,9 +84,9 @@ export function normalizeAddress(input: string, searchUrl: string, home: string 
   if (PATH_RE.test(s)) return fileUrlOfPath(s.startsWith('~') ? `${home}${s.slice(1)}` : s);
   if (SCHEME_RE.test(s)) return s;
   if (ANY_SCHEME_RE.test(s) || OPAQUE_SCHEME_RE.test(s)) return s; // never a host, never a search: the panel says it cannot open it
-  if (LOCAL_RE.test(s)) return `http://${s}`;
+  if (LOCAL_RE.test(s) || IPV4_RE.test(s)) return `http://${s}`; // a machine on this network: no certificate, like Chrome
   if (!/\s/.test(s) && HOSTLIKE_RE.test(s)) return `https://${s}`;
-  return `${searchUrl}${encodeURIComponent(s)}`;
+  return searchUrlFor(searchUrl, s.slice(0, BROWSER_PREFS.maxChars));
 }
 
 function protocolOf(raw: string): string | null {

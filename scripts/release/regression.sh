@@ -1,31 +1,40 @@
 #!/usr/bin/env bash
-# IDX-542: run the release regression on the release commit and post the verdict as commit status "release/regression", so it can run
-# AT THE SAME TIME as the tag build (sign + notarize, about 10 min of Apple wait) instead of before it. promote.sh publishes only when
-# this status is success AND the draft is complete, so release time = max(build, regression), not the sum.
-#   scripts/release/regression.sh <version> [--cmd "pnpm live:affected --full"] [--no-promote] [--dry-run] [--waive "reason"]
-# Run it in a checkout of the release commit (the merged bump commit on main), any time after the merge: tag push and this script start together.
-#   pending  posted first, so release-watch and promote.sh can see it is running
-#   success / failure  posted when the command ends (description = the last "N/N passed" summary)
-#   --waive "reason"   posts success without running anything, description "WAIVED by <user>: reason" (hotfix path, auditable)
-#   --no-promote       do not call promote.sh afterwards; --dry-run prints the plan, runs and posts nothing
-# After success it calls scripts/release/promote.sh (a no-op until the draft has its 5 assets; the Release workflow calls promote again when it finishes).
-# Needs: gh auth with permission to create commit statuses on the repo. Exit 0 = success posted, 1 = suites failed, 2 = bad usage / wrong commit.
+# IDX-542/543: run the release regression on the release commit and post the verdict as commit statuses, so it runs AT THE SAME TIME as the tag build
+# (sign + notarize, about 10 min of Apple wait) instead of before it. promote.sh publishes only when "release/regression" is success AND the draft is complete.
+#   scripts/release/regression.sh <version> [--tier both|gate|full] [--no-promote] [--dry-run] [--waive "reason"] [--relates IDX-n] [--cmd "<gate command>"] [--full-cmd "<command>"]   (--cmd/--full-cmd replace the suite commands: for tests)
+# Run it in a checkout of the release commit (the merged bump commit on main), right after the merge; tag push and this script start together.
+# Tiers (IDX-543):
+#   gate  = suites that the diff since the previous v* tag can touch + the smoke set, minus the slow tail (display):
+#           node scripts/live/select-suites.mjs --release-gate --base <prev tag> --run. Posts release/regression: pending, then success or failure.
+#           On success it calls promote.sh (a no-op until the draft has its 5 assets; the Release workflow calls promote again when it finishes).
+#   full  = every other suite of the full set (after "both"'s gate) or the whole set (with --tier full). Posts release/regression-full. A failure
+#           (a) opens a Jira hotfix ticket (scripts/release/hotfix-ticket.mjs), and (b) if the release is not public yet, also flips release/regression
+#           to failure, so a regression found by the full set still stops the publish.
+#   both  = gate, promote, then full (default). Exit 0 all green, 1 gate failed (nothing published), 3 gate green but the full set failed.
+#   --waive "reason" posts a gate success without running anything (description "WAIVED by <user>: reason"; hotfix path, auditable). --dry-run runs and posts nothing.
+# Needs gh auth that can create commit statuses; the hotfix ticket needs ~/.atlassian-token (otherwise it prints what to open by hand).
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; ROOT="$(cd "$HERE/../.." && pwd)"
-REPO="${IDX_REPO:-emberyard/idx}"; CONTEXT="${IDX_REGRESSION_CONTEXT:-release/regression}"
-VERSION=""; CMD="pnpm live:affected --full"; PROMOTE=1; DRY=0; WAIVE=""
+REPO="${IDX_REPO:-emberyard/idx}"; FEED_REPO="${IDX_FEED_REPO:-emberyard/idx-releases}"
+GATE_CTX="${IDX_REGRESSION_CONTEXT:-release/regression}"; FULL_CTX="${IDX_REGRESSION_FULL_CONTEXT:-release/regression-full}"
+export LIVE_PRIORITY=release   # IDX-546: the release regression goes ahead of normal waiters in the live-lock slots
+VERSION=""; TIER="both"; GATE_CMD=""; FULL_CMD_OVERRIDE=""; PROMOTE=1; DRY=0; WAIVE=""; RELATES=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --cmd) CMD="$2"; shift 2 ;;
+    --tier) TIER="$2"; shift 2 ;;
+    --cmd) GATE_CMD="$2"; shift 2 ;;
+    --full-cmd) FULL_CMD_OVERRIDE="$2"; shift 2 ;;
     --no-promote) PROMOTE=0; shift ;;
     --dry-run) DRY=1; shift ;;
     --waive) WAIVE="$2"; shift 2 ;;
-    -h|--help) sed -n 2,13p "$0"; exit 0 ;;
+    --relates) RELATES="$2"; shift 2 ;;
+    -h|--help) sed -n 2,19p "$0"; exit 0 ;;
     -*) echo "unknown option $1" >&2; exit 2 ;;
     *) VERSION="${1#v}"; shift ;;
   esac
 done
-[ -n "$VERSION" ] || { echo "usage: regression.sh <version> [--cmd ...] [--no-promote] [--dry-run] [--waive reason]" >&2; exit 2; }
+case "$TIER" in both|gate|full) ;; *) echo "--tier must be both, gate or full" >&2; exit 2 ;; esac
+[ -n "$VERSION" ] || { echo "usage: regression.sh <version> [--tier both|gate|full] [--no-promote] [--dry-run] [--waive reason] [--relates IDX-n]" >&2; exit 2; }
 say() { echo "[regression $(date +%H:%M:%S)] $*"; }
 SHA="$(git -C "$ROOT" rev-parse HEAD)"
 PKG="$(node -p "require('$ROOT/apps/desktop/package.json').version" 2>/dev/null)"
@@ -33,35 +42,72 @@ PKG="$(node -p "require('$ROOT/apps/desktop/package.json').version" 2>/dev/null)
 git -C "$ROOT" fetch --no-tags --quiet origin main 2>/dev/null
 git -C "$ROOT" merge-base --is-ancestor "$SHA" origin/main 2>/dev/null || { echo "HEAD ${SHA:0:8} is not on origin/main: run this on the merged release commit" >&2; exit 2; }
 if TAGSHA="$(git -C "$ROOT" rev-parse --verify -q "v$VERSION^{commit}")" && [ "$TAGSHA" != "$SHA" ]; then echo "tag v$VERSION points at ${TAGSHA:0:8}, HEAD is ${SHA:0:8}" >&2; exit 2; fi
+# The previous release tag reachable from HEAD (not this version's own tag).
+PREV="$(git -C "$ROOT" tag -l 'v*' --merged HEAD --sort=-v:refname | grep -vx "v$VERSION" | head -n1)"
 
-post() { # state description
-  local d="${2:0:138}"
-  if [ "$DRY" -eq 1 ]; then say "dry run: would post $CONTEXT=$1 on ${SHA:0:8}: $d"; return 0; fi
-  gh api -X POST "repos/$REPO/statuses/$SHA" -f state="$1" -f context="$CONTEXT" -f description="$d" --jq '"posted \(.context)=\(.state)"' || { echo "could not post the status (gh auth / permission?)" >&2; return 1; }
+post() { # context state description
+  local d="${3:0:138}"
+  if [ "$DRY" -eq 1 ]; then say "dry run: would post $1=$2 on ${SHA:0:8}: $d"; return 0; fi
+  gh api -X POST "repos/$REPO/statuses/$SHA" -f state="$2" -f context="$1" -f description="$d" --jq '"posted \(.context)=\(.state)"' || { echo "could not post the status (gh auth / permission?)" >&2; return 1; }
 }
 promote() {
   [ "$PROMOTE" -eq 1 ] || return 0
   if [ "$DRY" -eq 1 ]; then say "dry run: would call promote.sh v$VERSION"; return 0; fi
   bash "$HERE/promote.sh" "v$VERSION" | tail -n 3
 }
+select_js() { node "$ROOT/scripts/live/select-suites.mjs" "$@"; }
 
 if [ -n "$WAIVE" ]; then
-  post success "WAIVED by $(git -C "$ROOT" config user.name 2>/dev/null || echo unknown): $WAIVE" || exit 1
+  post "$GATE_CTX" success "WAIVED by $(git -C "$ROOT" config user.name 2>/dev/null || echo unknown): $WAIVE" || exit 1
   promote; exit 0
 fi
 
-T0=$(date +%s)
-post pending "running: $CMD" || exit 1
-if [ "$DRY" -eq 1 ]; then say "dry run: would run: pnpm install --frozen-lockfile && pnpm build && $CMD"; promote; exit 0; fi
+# --- build once -------------------------------------------------------------------------------------------------------------------------
 LOG="$(mktemp "${TMPDIR:-/tmp}/idx-regression.XXXXXX")"
-{ pnpm --dir "$ROOT" install --frozen-lockfile && pnpm --dir "$ROOT" build; } >"$LOG" 2>&1; rc=$?
-if [ $rc -eq 0 ]; then ( cd "$ROOT" && eval "$CMD" ) 2>&1 | tee -a "$LOG"; rc=${PIPESTATUS[0]}; else tail -n 20 "$LOG"; fi
-EL=$(( $(date +%s) - T0 ))
-SUM="$(grep -E '[0-9]+/[0-9]+ passed' "$LOG" | tail -n 1 | sed 's/^[^A-Za-z0-9]*//' | cut -c1-60)"
-if [ $rc -eq 0 ]; then
-  post success "$((EL / 60)) min: ${SUM:-all selected suites passed} ($CMD)" || exit 1
-  promote; exit 0
+if [ "$DRY" -eq 0 ]; then
+  { pnpm --dir "$ROOT" install --frozen-lockfile && pnpm --dir "$ROOT" build; } >"$LOG" 2>&1 || { tail -n 20 "$LOG"; post "$GATE_CTX" failure "install/build failed on the release commit" || true; exit 1; }
 fi
-post failure "failed after $((EL / 60)) min (exit $rc), log $LOG" || true
-say "FAILED (exit $rc); log kept at $LOG. The release stays an invisible draft; fix forward and cut the next version."
-exit 1
+
+GATE_LIST="$(select_js --release-gate --base "${PREV:-origin/main}" --no-worktree --list 2>/dev/null | tr '\n' ',' | sed 's/,$//')"
+[ -n "$GATE_CMD" ] || GATE_CMD="node scripts/live/select-suites.mjs --release-gate --base ${PREV:-origin/main} --no-worktree --run"
+say "previous release: ${PREV:-none}; gate = $(echo "$GATE_LIST" | tr ',' '\n' | grep -c .) suite(s)"
+
+failed_suites() { grep -oE 'FAIL live:[A-Za-z0-9]+' "$1" | sed 's/FAIL live://' | sort -u | tr '\n' ',' | sed 's/,$//'; }
+run_cmd() { # logfile command...   (output also on screen)
+  local lf="$1"; shift
+  ( cd "$ROOT" && eval "$*" ) 2>&1 | tee -a "$lf"; return "${PIPESTATUS[0]}"
+}
+
+# --- tier 1: the gate -------------------------------------------------------------------------------------------------------------------
+if [ "$TIER" != "full" ]; then
+  T0=$(date +%s)
+  post "$GATE_CTX" pending "gate running: ${PREV:-?}..HEAD + smoke" || exit 1
+  if [ "$DRY" -eq 1 ]; then say "dry run: gate would run: $GATE_CMD"; rc=0; else run_cmd "$LOG" "$GATE_CMD"; rc=$?; fi
+  EL=$(( $(date +%s) - T0 ))
+  if [ $rc -ne 0 ]; then
+    post "$GATE_CTX" failure "gate failed after $((EL / 60)) min: $(failed_suites "$LOG"), log $LOG" || true
+    say "GATE FAILED (exit $rc); log kept at $LOG. The release stays an invisible draft; fix forward and cut the next version."; exit 1
+  fi
+  post "$GATE_CTX" success "gate $((EL / 60)) min, $(echo "$GATE_LIST" | tr ',' '\n' | grep -c .) suites since ${PREV:-start}; full set continues after" || exit 1
+  promote
+fi
+[ "$TIER" = "gate" ] && exit 0
+
+# --- tier 2: the rest of the full set ---------------------------------------------------------------------------------------------------
+T1=$(date +%s)
+if [ "$TIER" = "both" ]; then FULL_CMD="node scripts/live/select-suites.mjs --full --except $GATE_LIST --run"; else FULL_CMD="node scripts/live/select-suites.mjs --full --run"; fi
+[ -n "$FULL_CMD_OVERRIDE" ] && FULL_CMD="$FULL_CMD_OVERRIDE"
+post "$FULL_CTX" pending "running the rest of the full set" || true
+if [ "$DRY" -eq 1 ]; then say "dry run: full tier would run: $FULL_CMD"; exit 0; fi
+FLOG="$(mktemp "${TMPDIR:-/tmp}/idx-regression-full.XXXXXX")"
+run_cmd "$FLOG" "$FULL_CMD"; rc=$?
+EL=$(( $(date +%s) - T1 ))
+if [ $rc -eq 0 ]; then post "$FULL_CTX" success "rest of the full set green after $((EL / 60)) min" || true; say "full set green"; exit 0; fi
+FS="$(failed_suites "$FLOG")"
+post "$FULL_CTX" failure "full set failed: ${FS:-see log} (log $FLOG)" || true
+PUBLISHED=0; [ "$(gh api "repos/$FEED_REPO/releases/latest" --jq .tag_name 2>/dev/null)" = "v$VERSION" ] && PUBLISHED=1
+if [ "$PUBLISHED" -eq 0 ]; then post "$GATE_CTX" failure "full set failed before publish: ${FS:-see log}" || true; say "not published yet: release/regression is now failure, promote will refuse"; fi
+ARGS=(--version "$VERSION" --sha "$SHA" --suites "$FS" --log "$FLOG"); [ -n "$RELATES" ] && ARGS+=(--relates "$RELATES"); [ "$PUBLISHED" -eq 0 ] && ARGS+=(--unpublished)
+say "FULL SET FAILED ($FS), published=$PUBLISHED. Opening the hotfix ticket:"
+node "$HERE/hotfix-ticket.mjs" "${ARGS[@]}" || say "could not open the ticket automatically: open one by hand for v$VERSION: $FS"
+exit 3

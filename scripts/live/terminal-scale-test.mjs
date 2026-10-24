@@ -18,7 +18,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, STATE, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, STATE, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, d) => { const i = args.indexOf(name); return i >= 0 ? Number(args[i + 1]) : d; };
@@ -27,9 +27,7 @@ mkdirSync(OUT, { recursive: true });
 const TABS = opt('--tabs-per-window', 40);
 const CLAUDES = opt('--claude-per-window', 10);
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-terms-scratch-')));
-// IDX_LIVE_PORT_OFFSET: a second live run at the same time (another agent) shifts every debug port.
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9481 + PORT_OFFSET, inspector: 9482 + PORT_OFFSET };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const FAKE_LOG = join(DIR, 'fake-claude.jsonl');
 const { list, check } = results();
 const numbers = {};

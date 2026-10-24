@@ -3,7 +3,8 @@
 // user's IDX data, Keychain or screen: windows stay hidden (IDX_HIDE_WINDOWS + stealth.cjs), captures are CDP only.
 import { spawn, execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer as createNetServer } from 'node:net';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -89,6 +90,40 @@ export class Cdp {
     return path;
   }
   close() { try { this.ws.close(); } catch { /* gone */ } }
+}
+
+/**
+ * IDX-546: debug ports are never fixed numbers. `livePorts(['cdp', 'inspector'])` hands this run free ports by name
+ * ({ cdp, inspector }), found by really binding them (127.0.0.1 and ::1) and CLAIMED in /private/tmp/idx-live-ports/<port>
+ * (owner pid, so two runs starting at the same instant can never get the same one; a claim whose owner died is reused).
+ * The ports stay the same for the whole run (a relaunch keeps its page origin); claims are released when the run exits.
+ * Range 20000-29999 (below the OS ephemeral range). Needs no lock, so suites can run side by side.
+ */
+const PORT_CLAIMS = process.env.IDX_LIVE_PORT_CLAIMS_DIR ?? '/private/tmp/idx-live-ports'; // the env override is for tests only
+const claimed = new Set();
+const bindable = (port, host) => new Promise((r) => { const s = createNetServer(); s.once('error', () => r(false)); s.listen(port, host, () => s.close(() => r(true))); });
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+const releasePorts = () => { for (const p of claimed) rmSync(join(PORT_CLAIMS, String(p)), { recursive: true, force: true }); claimed.clear(); };
+export async function livePorts(names = ['cdp', 'inspector'], { min = 20000, max = 29999 } = {}) {
+  mkdirSync(PORT_CLAIMS, { recursive: true });
+  if (claimed.size === 0) { for (const sig of ['exit']) process.once(sig, releasePorts); for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => { releasePorts(); process.exit(130); }); }
+  const out = {};
+  for (const name of names) {
+    for (let tries = 0; tries < 200; tries++) {
+      const port = min + Math.floor(Math.random() * (max - min + 1));
+      const dir = join(PORT_CLAIMS, String(port));
+      try { mkdirSync(dir); } catch {
+        const owner = Number(readFileSync(join(dir, 'owner'), 'utf8').trim());
+        if (owner && alive(owner)) continue;
+        rmSync(dir, { recursive: true, force: true }); try { mkdirSync(dir); } catch { continue; }
+      }
+      writeFileSync(join(dir, 'owner'), String(process.pid));
+      if ((await bindable(port, '127.0.0.1')) && (await bindable(port, '::1').then((ok) => ok, () => true))) { out[name] = port; claimed.add(port); break; }
+      rmSync(dir, { recursive: true, force: true });
+    }
+    if (out[name] === undefined) throw new Error(`livePorts: no free port for ${name} in ${min}-${max}`);
+  }
+  return out;
 }
 
 /** Serves the built renderer (apps/renderer/dist) on 127.0.0.1; the unpackaged app loads it via IDX_RENDERER_URL. */

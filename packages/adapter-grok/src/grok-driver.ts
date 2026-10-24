@@ -70,6 +70,19 @@ const CANONICAL: Record<IdxPermissionMode, 'ask' | 'auto' | 'always-approve'> = 
 }
 
 /**
+ * The picker rows for Grok's own model list (`session/new` `models.availableModels`, or `initialize` `_meta.modelState`): each model with the
+ * effort levels it advertises. Shared by a running chat and the promptless catalog probe (IDX-532).
+ */
+export function grokModelOptions(models: readonly AcpModelInfo[], defaultModel: string | undefined): ModelOption[] {
+  return models.map((m) => {
+    const levels = (m._meta?.reasoningEfforts ?? []).map((e) => asEffort(e.id)).filter((e): e is EffortId => e !== undefined)
+    // Only what Grok advertised: a model that does not say it takes an effort is not offered one (dimmed with the reason in the UI).
+    const effort = m._meta?.supportsReasoningEffort === undefined ? {} : { supportsEffort: m._meta.supportsReasoningEffort && levels.length > 0, ...(levels.length > 0 ? { effortLevels: levels } : {}) }
+    return { value: m.modelId, displayName: m.name ?? m.modelId, description: m.description ?? '', supportsAutoMode: false, ...effort, ...(m.modelId === defaultModel ? { cliDefault: true } : {}) }
+  })
+}
+
+/**
  * IDX-458: Grok Build over the Agent Client Protocol (`grok agent --no-leader stdio`). Implements the shared SessionDriver
  * contract the same way the Gemini ACP driver does: streamed text and thinking, tool steps with results, approval cards,
  * plan mode, stop, resume (session/load), usage, model and mode switching. Design and unverified assumptions:
@@ -292,14 +305,7 @@ export class GrokDriver implements SessionDriver {
     }
   }
 
-  async supportedModels(): Promise<ModelOption[]> {
-    return this.#models.map((m) => {
-      const levels = (m._meta?.reasoningEfforts ?? []).map((e) => asEffort(e.id)).filter((e): e is EffortId => e !== undefined)
-      // Only what Grok advertised: a model that does not say it takes an effort is not offered one (dimmed with the reason in the UI).
-      const effort = m._meta?.supportsReasoningEffort === undefined ? {} : { supportsEffort: m._meta.supportsReasoningEffort && levels.length > 0, ...(levels.length > 0 ? { effortLevels: levels } : {}) }
-      return { value: m.modelId, displayName: m.name ?? m.modelId, description: m.description ?? '', supportsAutoMode: false, ...effort, ...(m.modelId === this.#defaultModel ? { cliDefault: true } : {}) }
-    })
-  }
+  async supportedModels(): Promise<ModelOption[]> { return grokModelOptions(this.#models, this.#defaultModel) }
   async supportedModes(): Promise<string[]> { return [...GROK_CLI.modes] }
   async supportedCommands(): Promise<CommandInfo[]> { return this.#commands }
 
