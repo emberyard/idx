@@ -54,6 +54,11 @@ describe('chat actions builder (ticket 529)', () => {
     expect(get('header', facts({ working: true }))('retry')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.turnRunning });
     expect(get('header', facts({ lastPromptId: null }))('retry')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.nothingToRetry });
     expect(get('header', facts({ hasMessages: false }))('rewind')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.nothingToRewind });
+    // Terminal chat: no stored messages, but a started CLI session has a transcript to copy; a chat with nothing at all is dimmed with the reason.
+    for (const id of ['copyTranscript', 'copyMarkdown'] as const) {
+      expect(get('header', facts({ hasMessages: false, started: true, chatTerm: true }))(id)).toMatchObject({ disabled: false });
+      expect(get('header', facts({ hasMessages: false, started: false }))(id)).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.copyEmpty });
+    }
     expect(get('sidebar', facts({ inFront: false }))('rewind')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.notInFront });
     expect(get('header', facts({ poppedViewId: 'v1' }))('rewind')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.inOwnWindow });
     const o = ops();
