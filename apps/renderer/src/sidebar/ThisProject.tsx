@@ -1,3 +1,4 @@
+import { hintSwitch } from '../keys/hints';
 import { DAY_MS, LISTS, RENDERER, SIDEBAR_NAV } from '#config';
 import { Plus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
@@ -41,7 +42,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const { pinnedIds, recentIds: order, pinned: pinnedGroup, recent: recentGroup } = useChatOrder(projectId, sections);
   const row = (group: RowReorder) => (id: string) => {
     const x = byId.get(id);
-    return x ? <SessionRow key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} reorder={group} onSelect={() => void actions.openChat(projectId, x.id)} /> : null;
+    return x ? <SessionRow key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} reorder={group} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} /> : null;
   };
   if (!project) return null;
   const noun = placeNoun(project);

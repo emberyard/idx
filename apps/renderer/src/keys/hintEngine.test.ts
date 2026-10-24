@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SHORTCUT_LEARNING } from '#config';
-import { EMPTY_LEARN, hintDue, idForCombo, learnNext, type HintContext, type LearnState, recordClick, recordKey, resetLearn, sanitizeLearn, setMuted } from './hintEngine';
+import { EMPTY_LEARN, hintDue, idForCombo, learnNext, type HintContext, type LearnState, recordClick, recordKey, resetLearn, resurfaceGap, sanitizeLearn, setMuted } from './hintEngine';
 
 const H = SHORTCUT_LEARNING.hints;
 const ok = (now: number): HintContext => ({ enabled: true, busy: false, now });
@@ -19,14 +19,16 @@ function clickDays(id: 'close.focused', n: number, start: LearnState = EMPTY_LEA
 }
 
 describe('hint engine (IDX-183)', () => {
-  it('stays quiet until the click threshold, then hints at 3, 8, 20, 50 and no more', () => {
+  it('stays quiet until the click threshold, then hints at 3, 8, 20, 50', () => {
     expect(H.clickThresholds).toEqual([3, 8, 20, 50]);
-    const { hinted } = clickDays('close.focused', 200);
+    const { hinted } = clickDays('close.focused', 50);
     expect(hinted).toEqual([3, 8, 20, 50]);
   });
-  it('caps hints per shortcut at maxPerShortcut', () => {
+  it('the first-run hints are capped at maxPerShortcut; after that only the re-hint gaps apply (IDX-498)', () => {
     expect(H.maxPerShortcut).toBe(4);
-    expect(clickDays('close.focused', 500).state.shown['close.focused']).toBe(4);
+    const { state } = clickDays('close.focused', 50);
+    expect(state.shown['close.focused']).toBe(4);
+    expect(state.resurfaced['close.focused']).toBeUndefined();
   });
   it('never hints twice within the cooldown, but the hint stays due and fires once the cooldown is over', () => {
     let st = EMPTY_LEARN;
@@ -50,13 +52,56 @@ describe('hint engine (IDX-183)', () => {
     // still counted, so it fires at the next calm click
     expect(recordClick(recordClick(st, 'close.focused', { enabled: true, busy: true, now: 5 }).state, 'close.focused', ok(6)).hint).toBe(true);
   });
-  it('marks a shortcut learned after two keyboard uses and stops hinting it', () => {
+  it('marks a shortcut learned after two keyboard uses; learned is a progress mark, not a mute (IDX-498)', () => {
     let st = recordKey(EMPTY_LEARN, 'close.focused');
     expect(st.learned['close.focused']).toBeUndefined();
     st = recordKey(st, 'close.focused');
     expect(st.learned['close.focused']).toBe(true);
-    expect(clickDays('close.focused', 10, st).hinted).toEqual([]);
+    expect(clickDays('close.focused', 4, st).hinted).toEqual([]);
     expect(learnNext({ ...st, clicks: { 'close.focused': 9 } })).toEqual([]);
+  });
+  it('IDX-498: after learned, the hint returns at 5, then 15 more, then 40 more clicks, and 40 again', () => {
+    expect(H.resurfaceAfterClicks).toEqual([5, 15, 40]);
+    const learned = recordKey(recordKey(EMPTY_LEARN, 'close.focused'), 'close.focused');
+    const { state, hinted } = clickDays('close.focused', 5 + 15 + 40 + 40, learned);
+    expect(hinted).toEqual([5, 20, 60, 100]);
+    expect(state.resurfaced['close.focused']).toBe(4);
+    expect(resurfaceGap(0)).toBe(5);
+    expect(resurfaceGap(2)).toBe(40);
+    expect(resurfaceGap(9)).toBe(40);
+  });
+  it('IDX-498: using the key again starts the click count over', () => {
+    const learned = recordKey(recordKey(EMPTY_LEARN, 'close.focused'), 'close.focused');
+    let st = clickDays('close.focused', 4, learned).state;
+    st = recordKey(st, 'close.focused');
+    expect(st.since['close.focused']).toBeUndefined();
+    expect(clickDays('close.focused', 4, st).hinted).toEqual([]);
+  });
+  it('IDX-498: closing the last first-run hint is not the end: further clicks bring it back', () => {
+    const { hinted } = clickDays('close.focused', 50 + 5 + 15, EMPTY_LEARN);
+    expect(hinted).toEqual([3, 8, 20, 50, 55, 70]);
+  });
+  it('IDX-498: never twice in one session for the same action, and the clicks still count', () => {
+    const learned = recordKey(recordKey(EMPTY_LEARN, 'close.focused'), 'close.focused');
+    let st = learned;
+    for (let i = 1; i <= 4; i++) st = recordClick(st, 'close.focused', ok(i * DAY)).state;
+    const blocked = recordClick(st, 'close.focused', { ...ok(5 * DAY), sessionShown: new Set(['close.focused']) });
+    expect(blocked.hint).toBe(false);
+    expect(blocked.state.since['close.focused']).toBe(5);
+    expect(recordClick(blocked.state, 'close.focused', ok(6 * DAY)).hint).toBe(true);
+  });
+  it('IDX-498: mute stops it for good, even learned and past the gap; unmute brings it back', () => {
+    const learned = recordKey(recordKey(EMPTY_LEARN, 'close.focused'), 'close.focused');
+    const muted = setMuted(learned, 'close.focused', true);
+    expect(clickDays('close.focused', 200, muted).hinted).toEqual([]);
+    expect(clickDays('close.focused', 5, setMuted(muted, 'close.focused', false)).hinted).toEqual([5]);
+  });
+  it('IDX-498: reset clears learned, counts and the backoff', () => {
+    const learned = recordKey(recordKey(EMPTY_LEARN, 'close.focused'), 'close.focused');
+    const { state } = clickDays('close.focused', 25, learned);
+    expect(state.resurfaced['close.focused']).toBe(2);
+    expect(resetLearn()).toEqual(EMPTY_LEARN);
+    expect(clickDays('close.focused', 3, resetLearn()).hinted).toEqual([3]);
   });
   it('mute silences one shortcut only and can be undone', () => {
     const muted = setMuted(EMPTY_LEARN, 'close.focused', true);

@@ -6,7 +6,7 @@ import { usePrefs } from '../theme/prefs';
 import { useToasts } from '../ui/Toast';
 import { DropdownMenu } from '../ui';
 import { useShortcutsGuide, openShortcutsGuide } from './guideStore';
-import { hintShortcut, recordKeyUse, resetShortcutHints } from './hints';
+import { hintShortcut, hintSwitch, muteShortcut, recordKeyUse, resetHintSession, resetShortcutHints } from './hints';
 import { useLearn } from './learnStore';
 import { EMPTY_LEARN } from './hintEngine';
 import { loadNotes, notesAsText, sanitizeNotes, saveNote } from './notes';
@@ -14,6 +14,7 @@ import { matchesGuide, ShortcutsGuide } from './ShortcutsGuide';
 
 beforeEach(() => {
   localStorage.clear();
+  resetHintSession();
   useLearn.setState({ state: EMPTY_LEARN });
   useToasts.setState({ items: [] });
   useShortcutsGuide.setState({ open: false, focus: null });
@@ -34,7 +35,7 @@ describe('shortcut hints (IDX-183)', () => {
   it('two keyboard uses mark it learned: no tip at all afterwards', () => {
     recordKeyUse('close.focused', t0);
     recordKeyUse('close.focused', t0 + 1_000);
-    for (let i = 0; i < 6; i++) hintShortcut('mod+w', 'Close', t0 + 1_000_000 * (i + 1));
+    for (let i = 0; i < 4; i++) hintShortcut('mod+w', 'Close', t0 + 1_000_000 * (i + 1));
     expect(tips()).toEqual([]);
   });
   it('Don\'t show again mutes that shortcut and persists in storage; Turn off all hints flips the master toggle', () => {
@@ -69,6 +70,39 @@ describe('shortcut hints (IDX-183)', () => {
     }
     expect(tips()).toEqual(['Tip: Fork chat with ⌘⇧D']);
     vi.restoreAllMocks();
+  });
+  it('IDX-498: switching by mouse is counted: project tabs teach their ⌘digit, chats and far projects teach ⌘P', () => {
+    for (let i = 0; i < 3; i++) hintSwitch('project', 2, t0 + i * 1_000);
+    expect(tips()).toEqual(['Tip: Switch to project 1–9 with ⌘2']);
+    useToasts.setState({ items: [] });
+    for (let i = 0; i < 3; i++) hintSwitch('chat', undefined, t0 + 2e6 + i * 1_000);
+    expect(tips()).toEqual(['Tip: Switch project or chat with ⌘P']);
+    useToasts.setState({ items: [] });
+    for (let i = 0; i < 3; i++) hintSwitch('project', 12, t0 + 4e6 + i * 1_000);
+    expect(useLearn.getState().state.clicks['project.quickSwitch']).toBe(6);
+  });
+  it('IDX-498: a learned shortcut hints again after 5 more clicks, once per session, worded as a reminder; Don\'t remind me mutes it for good and Settings can undo it', () => {
+    recordKeyUse('close.focused', t0);
+    recordKeyUse('close.focused', t0 + 1_000);
+    const day = 86_400_000;
+    for (let i = 1; i <= 4; i++) hintShortcut('mod+w', 'Close', t0 + i * day);
+    expect(tips()).toEqual([]);
+    hintShortcut('mod+w', 'Close', t0 + 5 * day);
+    expect(tips()).toEqual(['Still clicking? Close the focused tab, panel or window with ⌘W']);
+    expect(useToasts.getState().items[0]?.action?.label).toBe("Don't remind me about this");
+    useToasts.setState({ items: [] });
+    for (let i = 6; i <= 40; i++) hintShortcut('mod+w', 'Close', t0 + i * day);
+    expect(tips()).toEqual([]); // same session: no second hint however far it goes
+    resetHintSession();
+    hintShortcut('mod+w', 'Close', t0 + 41 * day);
+    expect(tips()).toHaveLength(1); // a new session: the clicks made meanwhile counted, so it is due again
+    useToasts.setState({ items: [] });
+    act(() => muteShortcut('close.focused'));
+    resetHintSession();
+    for (let i = 42; i <= 200; i++) hintShortcut('mod+w', 'Close', t0 + i * day);
+    expect(tips()).toEqual([]);
+    act(() => muteShortcut('close.focused', false));
+    expect(useLearn.getState().state.muted).toEqual({});
   });
   it('Reset shortcut hints starts counting again', () => {
     for (let i = 0; i < 3; i++) hintShortcut('mod+w', 'Close', t0 + i * 1_000);

@@ -1,4 +1,4 @@
-import { SHORTCUT_LEARNING, type ShortcutId, shortcutInfo } from '#config';
+import { projectSlotKeys, SHORTCUT_LEARNING, type ShortcutId, shortcutInfo, keysFor } from '#config';
 import { formatShortcut } from '../lib/format';
 import { usePrefs } from '../theme/prefs';
 import { toast, useToasts } from '../ui/Toast';
@@ -36,6 +36,11 @@ function fresh(kind: 'click' | 'key', id: ShortcutId, now: number): boolean {
   return prev === undefined || now < prev || now - prev >= H.dedupeMs;
 }
 
+/** IDX-498: shortcuts hinted in this app session. None gets a second hint before the app restarts. */
+const sessionShown = new Set<ShortcutId>();
+/** Test hook: a new app session. */
+export const resetHintSession = (): void => { sessionShown.clear(); };
+
 let hintToast: { id: string; off: () => void } | null = null;
 function closeHint(): void { hintToast?.off(); hintToast = null; }
 
@@ -52,11 +57,11 @@ export function resetShortcutHints(): void {
   toast({ title: SHORTCUT_LEARNING.copy.resetDone });
 }
 
-function showHint(id: ShortcutId, keys: string): void {
+function showHint(id: ShortcutId, keys: string, again: boolean): void {
   const C = SHORTCUT_LEARNING.copy;
   closeHint();
   const toastId = toast({
-    title: C.tip(shortcutInfo(id).label, formatShortcut(keys)),
+    title: (again ? C.tipAgain : C.tip)(shortcutInfo(id).label, formatShortcut(keys)),
     placement: 'bottom',
     durationMs: H.dismissMs,
     action: { label: C.dontShowAgain, onClick: () => muteShortcut(id) },
@@ -77,12 +82,27 @@ function showHint(id: ShortcutId, keys: string): void {
 export function hintShortcut(keys: string | undefined, _what?: string, now: number = Date.now()): boolean {
   if (!keys || !isHintable(keys)) return false;
   const id = idForCombo(keys);
-  if (!id || !fresh('click', id, now)) return false;
+  return id ? hintFor(id, keys, now) : false;
+}
+
+/** Counts one click-path use of `id` and shows its tip when due. `keys` is the chord to show. */
+export function hintFor(id: ShortcutId, keys: string, now: number = Date.now()): boolean {
+  if (!fresh('click', id, now)) return false;
   const l = useLearn.getState();
-  const { state, hint } = recordClick(l.state, id, { enabled: usePrefs.getState().showShortcutHints, busy: busy(now), now });
+  const again = (l.state.learned[id] ?? false) || (l.state.shown[id] ?? 0) >= Math.min(H.maxPerShortcut, H.clickThresholds.length);
+  const { state, hint } = recordClick(l.state, id, { enabled: usePrefs.getState().showShortcutHints, busy: busy(now), now, sessionShown });
   l.set(state);
-  if (hint) showHint(id, keys);
+  if (hint) { sessionShown.add(id); showHint(id, keys, again); }
   return hint;
+}
+
+/**
+ * IDX-498: switching by mouse is a hint trigger too. A project tab at position `slot` (1-based) teaches ⌘1…⌘9; a project beyond 9, a
+ * project list row or a chat row teaches ⌘P (Switch project or chat). Call it only when the click really changes what is in front.
+ */
+export function hintSwitch(kind: 'project' | 'chat', slot?: number, now: number = Date.now()): boolean {
+  if (kind === 'project' && slot !== undefined && slot >= 1 && slot <= 9) return hintFor('project.switch', projectSlotKeys(slot), now);
+  return hintFor('project.quickSwitch', keysFor('project.quickSwitch'), now);
 }
 
 /** The user pressed the shortcut itself. Twice and it is learned: no more tips for it. */

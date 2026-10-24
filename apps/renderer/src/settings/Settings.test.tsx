@@ -21,6 +21,19 @@ describe('Settings', () => {
     await user.click(screen.getByRole('button', { name: 'Back to chats' }));
     expect(store.getState().view).toBe('chat');
   });
+  it('IDX-498: Shortcuts lists the muted hints and "Remind me again" undoes one', async () => {
+    const { useLearn } = await import('../keys/learnStore');
+    const { EMPTY_LEARN } = await import('../keys/hintEngine');
+    useLearn.setState({ state: { ...EMPTY_LEARN, muted: { 'sidebar.toggle': true } } });
+    const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
+    await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
+    const list = screen.getByTestId('muted-hints');
+    expect(list).toHaveTextContent('Toggle sidebar');
+    await user.click(within(list).getByRole('button', { name: 'Remind me again' }));
+    expect(useLearn.getState().state.muted).toEqual({});
+    expect(screen.getByTestId('muted-none')).toBeInTheDocument();
+    useLearn.setState({ state: EMPTY_LEARN });
+  });
   it('Shortcuts lists every row of the shared table, grouped: app, composer, permission cards, ⌘K', async () => {
     const { SHORTCUTS } = await import('#config');
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });

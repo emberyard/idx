@@ -1,3 +1,4 @@
+import { hintSwitch } from '../keys/hints';
 import { GLOSSARY, LISTS, RENDERER, STATUS_HINTS } from '#config';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -66,7 +67,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   }
   return (
     <li className={cn('group relative', DROP_LINE)} data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} {...target}>
-      <button type="button" aria-current={active || undefined} onClick={onOpen} onDoubleClick={() => setRenaming(true)}
+      <button type="button" aria-current={active || undefined} onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }} onDoubleClick={() => setRenaming(true)}
         {...pressToDrag}
         onDragStart={(e) => { e.dataTransfer.setData(PROJECT_MIME, row.project.id); e.dataTransfer.effectAllowed = 'move'; if (reorder) reorderDrag.start(reorder.list, row.project.id); preload().drag.start(row.project.id); }}
         onDragEnd={(e) => { disarmDrag(e); reorderDrag.end(); preload().drag.end(); }}

@@ -11,14 +11,18 @@ export interface LearnState {
   keys: Partial<Record<ShortcutId, number>>;
   /** Hints shown so far. */
   shown: Partial<Record<ShortcutId, number>>;
-  /** Learned: used by keyboard `learnedAfterKeyUses` times. */
+  /** Learned: used by keyboard `learnedAfterKeyUses` times. A progress mark only: it does not silence the hint (IDX-498). */
   learned: Partial<Record<ShortcutId, true>>;
-  /** "Don't show again for this shortcut". */
+  /** "Don't remind me about this": the only permanent stop. Reversible in Settings and in the guide. */
   muted: Partial<Record<ShortcutId, true>>;
+  /** IDX-498: clicks since the shortcut was learned or its last re-hint (only counted once learned or past the first hints). */
+  since: Partial<Record<ShortcutId, number>>;
+  /** IDX-498: how many times the hint has come back after learned / the first hints. Picks the next gap. */
+  resurfaced: Partial<Record<ShortcutId, number>>;
   /** When the last hint (any shortcut) showed; 0 = never. */
   lastShownAt: number;
 }
-export const EMPTY_LEARN: LearnState = { clicks: {}, keys: {}, shown: {}, learned: {}, muted: {}, lastShownAt: 0 };
+export const EMPTY_LEARN: LearnState = { clicks: {}, keys: {}, shown: {}, learned: {}, muted: {}, since: {}, resurfaced: {}, lastShownAt: 0 };
 
 export interface HintContext {
   /** The master toggle (Settings ▸ General ▸ Show shortcut hints). */
@@ -26,6 +30,8 @@ export interface HintContext {
   /** Typing in a text field, or a chat is waiting on the user: not a moment for a tip. */
   busy: boolean;
   now: number;
+  /** IDX-498: shortcuts already hinted in this app session; none gets a second hint in one session. */
+  sessionShown?: ReadonlySet<ShortcutId>;
 }
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -43,35 +49,54 @@ function flags(raw: unknown): Partial<Record<ShortcutId, true>> {
 /** Stored state is untrusted (older builds, hand edits): keep known ids and sane numbers only. */
 export function sanitizeLearn(raw: unknown): LearnState {
   const r = isRecord(raw) ? raw : {};
-  return { clicks: counts(r.clicks), keys: counts(r.keys), shown: counts(r.shown), learned: flags(r.learned), muted: flags(r.muted), lastShownAt: num(r.lastShownAt) };
+  return { clicks: counts(r.clicks), keys: counts(r.keys), shown: counts(r.shown), learned: flags(r.learned), muted: flags(r.muted), since: counts(r.since), resurfaced: counts(r.resurfaced), lastShownAt: num(r.lastShownAt) };
 }
 
+const omit = (m: Partial<Record<ShortcutId, number>>, id: ShortcutId): Partial<Record<ShortcutId, number>> => { const o = { ...m }; delete o[id]; return o; };
 const bump = (m: Partial<Record<ShortcutId, number>>, id: ShortcutId): Partial<Record<ShortcutId, number>> => ({ ...m, [id]: (m[id] ?? 0) + 1 });
 
 /** Hints this shortcut may still get. */
 const budget = (): number => Math.min(H.maxPerShortcut, H.clickThresholds.length);
 
-/** True when the next hint for `id` is due now: threshold reached, not capped / learned / muted, calm moment, cooldown over. */
+/** Past the first hints, or learned: the hint now comes back on further clicks (IDX-498). */
+const soft = (st: LearnState, id: ShortcutId): boolean => st.learned[id] === true || (st.shown[id] ?? 0) >= budget();
+/** Clicks (since learned / the last re-hint) after which the hint returns: 5, then 15, then 40, then 40 again. */
+export function resurfaceGap(resurfaced: number): number {
+  const g = H.resurfaceAfterClicks;
+  return g[Math.min(resurfaced, g.length - 1)] ?? 0;
+}
+
+/** True when the next hint for `id` is due now: threshold (or re-hint gap) reached, not muted, calm moment, cooldown over, not yet hinted this session. */
 export function hintDue(st: LearnState, id: ShortcutId, ctx: HintContext): boolean {
-  if (!ctx.enabled || ctx.busy || st.learned[id] || st.muted[id]) return false;
-  const shown = st.shown[id] ?? 0;
-  if (shown >= budget()) return false;
-  const need = H.clickThresholds[shown];
-  if (need === undefined || (st.clicks[id] ?? 0) < need) return false;
-  return st.lastShownAt === 0 || ctx.now - st.lastShownAt >= H.cooldownMs;
+  if (!ctx.enabled || ctx.busy || st.muted[id] || ctx.sessionShown?.has(id)) return false;
+  if (!(st.lastShownAt === 0 || ctx.now - st.lastShownAt >= H.cooldownMs)) return false;
+  if (soft(st, id)) return (st.since[id] ?? 0) >= resurfaceGap(st.resurfaced[id] ?? 0);
+  const need = H.clickThresholds[st.shown[id] ?? 0];
+  return need !== undefined && (st.clicks[id] ?? 0) >= need;
 }
 
 /** A click-path use. Returns the new state and whether to show a hint now (the shown count is already advanced). */
 export function recordClick(st: LearnState, id: ShortcutId, ctx: HintContext): { state: LearnState; hint: boolean } {
-  const next: LearnState = { ...st, clicks: bump(st.clicks, id) };
+  const wasSoft = soft(st, id);
+  const next: LearnState = { ...st, clicks: bump(st.clicks, id), since: wasSoft ? bump(st.since, id) : st.since };
   if (!hintDue(next, id, ctx)) return { state: next, hint: false };
-  return { state: { ...next, shown: bump(next.shown, id), lastShownAt: ctx.now }, hint: true };
+  const again = wasSoft;
+  return {
+    state: {
+      ...next, shown: bump(next.shown, id), lastShownAt: ctx.now,
+      since: omit(next.since, id),
+      resurfaced: again ? bump(next.resurfaced, id) : next.resurfaced,
+    },
+    hint: true,
+  };
 }
 
-/** A keyboard use. After `learnedAfterKeyUses` the shortcut is learned and never hinted again. */
+/** A keyboard use. After `learnedAfterKeyUses` the shortcut is learned: a progress mark; the hint returns only if the mouse keeps being used. */
 export function recordKey(st: LearnState, id: ShortcutId): LearnState {
   const keys = bump(st.keys, id);
-  return (keys[id] ?? 0) >= H.learnedAfterKeyUses ? { ...st, keys, learned: { ...st.learned, [id]: true } } : { ...st, keys };
+  if (st.learned[id]) return { ...st, keys, since: omit(st.since, id) }; // using the key again: the click count starts over
+  if ((keys[id] ?? 0) < H.learnedAfterKeyUses) return { ...st, keys };
+  return { ...st, keys, learned: { ...st.learned, [id]: true }, since: omit(st.since, id) };
 }
 
 export function setMuted(st: LearnState, id: ShortcutId, muted: boolean): LearnState {

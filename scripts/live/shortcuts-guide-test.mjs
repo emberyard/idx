@@ -8,10 +8,12 @@
 //   2. the guide is searchable and lists the focused group first;
 //   3. a "Feels wrong" note is saved, and is still there after a full relaunch;
 //   4. a menu (the project actions menu) and the sidebar buttons show their key from the table;
-//   5. (IDX-183) adaptive hints: 2 clicks and 2 key presses of a button's shortcut = learned, 6 more clicks never hint it;
-//      3 clicks of another one = exactly one bottom tip with its key, more clicks = no spam; "Don't show again" is
+//   5. (IDX-183) adaptive hints: 2 clicks and 2 key presses of a button's shortcut = learned, 4 more clicks stay quiet (IDX-498: the 5th brings the hint back);
+//      3 clicks of another one = exactly one bottom tip with its key, more clicks = no spam; "Don't remind me about this" is
 //      stored and still there after a relaunch; the guide's "Learn these next" lists the clicked action and a learned
 //      one shows its tick.
+//   5e. (IDX-498) switching by mouse counts: 3 project-tab clicks give a ⌘2 tip; learned + 5 more clicks gives "Still clicking?";
+//      "Don't remind me about this" mutes it, Settings lists it with "Remind me again". Screenshots light and dark at 1440.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -125,12 +127,12 @@ try {
   const press = async (btn, n) => { for (let i = 0; i < n; i++) { await click(c, `document.querySelector('button[aria-label="${btn}"]')`); await sleep(600); } };
   const keys = async (k, code, vk, n) => { for (let i = 0; i < n; i++) { await key(c, k, code, vk, META); await sleep(600); } };
 
-  // 5a. learned: 2 clicks, 2 key presses (⌘J), then 6 more clicks: never a tip, though 3 clicks would have given one
+  // 5a. learned: 2 clicks, 2 key presses (⌘J), then 4 more clicks: no tip, though 3 clicks would have given one (IDX-498: the 5th would)
   await press('Toggle right panel', 2);
   await keys('j', 'KeyJ', 74, 2);
-  await press('Toggle right panel', 6);
+  await press('Toggle right panel', 4);
   let st = await state();
-  check('⌘J: 8 clicks + 2 key presses counted, marked learned, no tip', st.clicks?.['panel.toggle'] === 8 && st.keys?.['panel.toggle'] === 2 && st.learned?.['panel.toggle'] === true && (await tips()).length === 0, JSON.stringify(st));
+  check('⌘J: 6 clicks + 2 key presses counted, marked learned, no tip yet', st.clicks?.['panel.toggle'] === 6 && st.since?.['panel.toggle'] === 4 && st.keys?.['panel.toggle'] === 2 && st.learned?.['panel.toggle'] === true && (await tips()).length === 0, JSON.stringify(st));
 
   // 5b. a click-first user: 2 clicks quiet, 3rd shows one tip with the key, 5 more clicks no more
   await press('Toggle sidebar', 2);
@@ -168,11 +170,11 @@ try {
   await press('Toggle sidebar', 1); // the 2nd hint (at 8) was held back by the 10 min cooldown; it is still due, so the next click shows it
   const t2 = await tips();
   check('after the relaunch the held-back 2nd hint shows on the next click', t2.length === 1 && t2[0].includes('⌘B'), t2);
-  check('the tip offers Don\'t show again and Turn off all hints', await c.eval(`(() => { const t = document.querySelector('[data-toast-region="bottom"]')?.textContent ?? ''; return t.includes("Don't show again") && t.includes('Turn off all hints'); })()`));
-  await click(c, `[...document.querySelectorAll('[data-toast-region="bottom"] button')].find((b) => b.textContent === "Don't show again")`);
+  check('the tip offers Don\'t remind me about this and Turn off all hints', await c.eval(`(() => { const t = document.querySelector('[data-toast-region="bottom"]')?.textContent ?? ''; return t.includes("Don't remind me about this") && t.includes('Turn off all hints'); })()`));
+  await click(c, `[...document.querySelectorAll('[data-toast-region="bottom"] button')].find((b) => b.textContent === "Don't remind me about this")`);
   await sleep(300);
   st = await state();
-  check("Don't show again is stored for that shortcut", st.muted?.['sidebar.toggle'] === true, JSON.stringify(st.muted));
+  check("Don't remind me is stored for that shortcut", st.muted?.['sidebar.toggle'] === true, JSON.stringify(st.muted));
   c.close(); await run.close(); run = undefined;
   await until('debug port free (3)', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
   run = await launch(DIR, PORTS);
@@ -180,11 +182,91 @@ try {
   c = await rendererFor(PORTS, win4.id);
   await sleep(1500);
   st = await state();
-  check("Don't show again is still there after a relaunch", st.muted?.['sidebar.toggle'] === true, JSON.stringify(st.muted));
+  check("Don't remind me is still there after a relaunch", st.muted?.['sidebar.toggle'] === true, JSON.stringify(st.muted));
   await key(c, '/', 'Slash', 191, META);
   await until('guide', () => guideOpen(c), 5000);
   check('the guide row says Hints off', await c.eval(`!!document.querySelector('li[data-shortcut="sidebar.toggle"] [data-testid="muted"]')`));
   await closeGuide(c);
+
+  // 5e. (IDX-498) mouse switching counts. A second project, then the strip tabs. Fresh relaunch with the cooldown cleared.
+  const hostB = await hostRpc(DIR);
+  const beta = await hostB.call('project.create', { path: (() => { const b = join(DIR, 'projects', 'beta'); mkdirSync(b, { recursive: true }); return b; })() });
+  await hostB.call('project.open', { id: beta.id });
+  await c.eval(`(() => { const s = JSON.parse(localStorage.getItem('idx.shortcuts.learning')); s.lastShownAt = 0; localStorage.setItem('idx.shortcuts.learning', JSON.stringify(s)); return true; })()`);
+  c.close(); await run.close(); run = undefined;
+  await until('debug port free (4)', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
+  run = await launch(DIR, PORTS);
+  const win5 = await until('window after relaunch 4', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  c = await rendererFor(PORTS, win5.id);
+  await sleep(1500);
+  await c.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await c.eval(`window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll('[data-toast-region="bottom"] [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
+  await openProject(c, proj.id); await openProject(c, beta.id);
+  await until('both project tabs', async () => c.eval(`document.querySelectorAll('[data-strip-tab]').length >= 2`), 15000);
+  const tabIds = await c.eval(`[...document.querySelectorAll('[data-strip-tab]')].map((e) => e.getAttribute('data-strip-tab'))`);
+  const tabClick = async (id) => { await click(c, `document.querySelector('[data-strip-tab="${id}"]')`); await sleep(700); };
+  const [first, second] = tabIds;
+  // real switches by mouse, always to the tab that is not in front, until two are counted; the next one is the 3rd
+  const swCount = async () => (await state()).clicks?.['project.switch'] ?? 0;
+  const activeTab = () => c.eval(`document.querySelector('[data-strip-tab][aria-selected="true"]')?.getAttribute('data-strip-tab')`);
+  const switchOther = async () => { const cur = await activeTab(); const want = cur === first ? second : first; await tabClick(want); return want; };
+  for (let guard = 0; (await swCount()) < 2 && guard < 6; guard++) await switchOther();
+  check('project tab switches by click are counted as project.switch', (await swCount()) === 2, JSON.stringify((await state()).clicks));
+  check('no tip before the 3rd switch', (await tips()).length === 0, await tips());
+  const landed = await switchOther();
+  const t3 = await tips();
+  const slot = landed === first ? 1 : 2;
+  check(`the 3rd tab switch shows one tip with ⌘${slot}`, t3.length === 1 && t3[0].startsWith('Tip:') && t3[0].includes('⌘' + slot), t3);
+  await c.eval(`document.documentElement.dataset.theme = 'light'`); await sleep(300);
+  await c.shot(join(OUT, 'hint-switch-light-1440.png'));
+  await c.eval(`document.documentElement.dataset.theme = 'dark'`); await sleep(300);
+  await c.shot(join(OUT, 'hint-switch-dark-1440.png'));
+  await c.eval(`document.documentElement.dataset.theme = 'light'`);
+  // learned by keyboard (⌘1, ⌘2, a few times) is a mark only: 5 more clicks and it comes back, as a reminder
+  await keys('1', 'Digit1', 49, 1); await keys('2', 'Digit2', 50, 1);
+  st = await state();
+  check('⌘1 and ⌘2 mark project.switch learned', st.learned?.['project.switch'] === true, JSON.stringify(st.learned));
+  check('learned does not mute it', st.muted?.['project.switch'] !== true);
+  // same session: never a second tip for the same action, however many clicks, but they are counted
+  await c.eval(`window.__tips = []; true`);
+  for (let i = 0; i < 6; i++) await switchOther();
+  st = await state();
+  check('still clicking after learned: counted, but no second tip in the same session', (st.since?.['project.switch'] ?? 0) >= 5 && !(await tips()).some((t) => t.startsWith('Still clicking')), JSON.stringify(st.since) + ' ' + JSON.stringify(await tips()));
+  // a new session (relaunch, cooldown cleared): the next click brings the reminder
+  await c.eval(`(() => { const s = JSON.parse(localStorage.getItem('idx.shortcuts.learning')); s.lastShownAt = 0; localStorage.setItem('idx.shortcuts.learning', JSON.stringify(s)); return true; })()`);
+  c.close(); await run.close(); run = undefined;
+  await until('debug port free (5)', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
+  run = await launch(DIR, PORTS);
+  const win6 = await until('window after relaunch 5', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  c = await rendererFor(PORTS, win6.id);
+  await sleep(1500);
+  await c.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await c.eval(`window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll('[data-toast-region="bottom"] [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
+  await openProject(c, proj.id); await openProject(c, beta.id);
+  await until('tabs again', async () => c.eval(`document.querySelectorAll('[data-strip-tab]').length >= 2`), 15000);
+  await switchOther();
+  const t4 = await tips();
+  check('a new session: the learned shortcut is hinted again as a reminder', t4.length === 1 && t4[0].startsWith('Still clicking?') && t4[0].includes('⌘'), t4);
+  await c.shot(join(OUT, 'hint-switch-again-1440.png'));
+  check("the reminder offers Don't remind me about this", await c.eval(`[...document.querySelectorAll('[data-toast-region="bottom"] button')].some((b) => b.textContent === "Don't remind me about this")`));
+  await click(c, `[...document.querySelectorAll('[data-toast-region="bottom"] button')].find((b) => b.textContent === "Don't remind me about this")`);
+  await sleep(300);
+  st = await state();
+  check("Don't remind me about this mutes project.switch for good", st.muted?.['project.switch'] === true, JSON.stringify(st.muted));
+  // Settings lists the muted ones and can undo
+  await key(c, ',', 'Comma', 188, META);
+  await until('settings open', async () => c.eval(`window.__idxTest.getState().view === 'settings'`), 8000).catch(() => null);
+  await c.eval(`window.__idxTest.setState({ settingsSection: 'shortcuts' })`);
+  await until('muted list', async () => c.eval(`!!document.querySelector('[data-testid="muted-hints"]')`), 8000).catch(() => null);
+  const mutedList = await c.eval(`document.querySelector('[data-testid="muted-hints"]')?.textContent ?? ''`);
+  check('Settings lists the muted shortcuts (project switch and the earlier Toggle sidebar)', mutedList.includes('Switch to project') && mutedList.includes('Toggle sidebar'), mutedList);
+  await c.shot(join(OUT, 'settings-muted-1440.png'));
+  await click(c, `[...document.querySelectorAll('[data-testid="muted-hints"] li')].find((l) => l.textContent.includes('Switch to project'))?.querySelector('button')`);
+  await sleep(300);
+  st = await state();
+  check('Remind me again in Settings undoes the mute', st.muted?.['project.switch'] !== true && st.muted?.['sidebar.toggle'] === true, JSON.stringify(st.muted));
+  await c.eval(`window.__idxTest.setState({ view: 'chat' })`);
+  await sleep(500);
 
   // 6. where the guide lives (the sidebar was toggled an odd number of times above)
   if (!(await c.eval(`!!document.querySelector('footer [data-testid="shortcuts-button"]')`))) { await key(c, 'b', 'KeyB', 66, META); await sleep(600); }
