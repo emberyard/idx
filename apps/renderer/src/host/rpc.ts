@@ -195,7 +195,7 @@ export interface RpcMap {
   'metrics.week': { params: { days?: number }; result: MetricsWeek };
   /** ticket 67: an in-app timing (startup, chat switch). */
   'metrics.record': { params: { timing: TimingName; ms: number }; result: { ok: true } };
-  /** IDX-496: usage ledger state, daily rollup, feature event, reset and JSON export. */
+  /** ticket 496: usage ledger state, daily rollup, feature event, reset and JSON export. */
   'usage.status': { params: Empty; result: UsageStatus };
   'usage.daily': { params: { days?: number }; result: UsageDailyRow[] };
   'usage.event': { params: { kind: 'open' | 'switch' | 'terminal' | 'search'; featureId: string; projectId?: string; sessionId?: string }; result: { ok: true } };

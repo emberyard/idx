@@ -158,7 +158,7 @@ function AccountUsage() {
 }
 
 /**
- * IDX-496: the usage ledger's switch, size, Export and Reset. Local only; the rows hold counts, ids and names. Reset asks
+ * Ticket 496: the usage ledger's switch, size, Export and Reset. Local only; the rows hold counts, ids and names. Reset asks
  * once, inline (no native dialog).
  */
 function UsageLedgerCard() {

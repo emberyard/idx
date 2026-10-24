@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { USAGE_LEDGER, type AccountKindId } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, DATA_PERMISSIONS, USAGE_LEDGER, type AccountKindId } from '@idx/protocol/config';
 import { localDay, type UsageDailyRow, type UsageStatus } from '@idx/protocol/observability';
 import type { HostSettings, Part } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
@@ -41,7 +41,7 @@ export class UsageLedger {
     if (!this.enabled()) return;
     this.guard(() => {
       const acct = this.account(session.profileId);
-      const cli = acct?.kind.startsWith('antigravity') ? 'agy' : session.kind;
+      const cli = acct && ACCOUNT_KIND_INFO[acct.kind].agent === 'antigravity' ? 'agy' : session.kind;
       // Cost is never invented: a CLI that reported none stores NULL, not 0 (0 would read as "free").
       const cost = part.costUsd > 0 ? part.costUsd : null;
       this.d.db.prepare(`INSERT OR IGNORE INTO usage_events
@@ -93,9 +93,9 @@ export class UsageLedger {
     const rows = this.d.db.prepare('SELECT * FROM usage_events ORDER BY ts, id').all();
     const dir = this.d.exportDir();
     mkdirSync(dir, { recursive: true });
-    const stamp = new Date(this.d.now()).toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const stamp = new Date(this.d.now()).toISOString().replace(/[:.]/g, '-').slice(0, USAGE_LEDGER.exportStampChars);
     const path = join(dir, `${USAGE_LEDGER.exportFilePrefix}-${stamp}.json`);
-    writeFileSync(path, JSON.stringify({ schema: 1, exportedAt: this.d.now(), table: 'usage_events', rows }, null, 1), { mode: 0o600 });
+    writeFileSync(path, JSON.stringify({ schema: 1, exportedAt: this.d.now(), table: 'usage_events', rows }, null, 1), { mode: DATA_PERMISSIONS.fileMode });
     return { path, rows: rows.length };
   }
 

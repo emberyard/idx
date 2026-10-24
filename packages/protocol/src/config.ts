@@ -5241,6 +5241,8 @@ export const USAGE_LEDGER = {
   /** Rows are kept until the user resets: the point is to derive things later. Export writes to the Downloads folder. */
   exportDir: 'Downloads',
   exportFilePrefix: 'IDX-usage',
+  /** The timestamp in the export file name: `2026-10-24T07-19-50` is this many characters of the ISO time. */
+  exportStampChars: 19,
   strings: {
     title: 'Usage ledger',
     blurb: 'One row per turn: model, account, token counts and cost the CLI reported. Stays on this Mac. No prompts, answers or file contents.',
