@@ -7,13 +7,11 @@
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const EXPLORE = process.argv.includes('--explore');
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-scatter-')));
-// IDX_LIVE_PORT_OFFSET: a second live run at the same time (another agent) shifts every debug port.
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9491 + PORT_OFFSET, inspector: 9492 + PORT_OFFSET };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const TUI = join(ROOT, 'scripts/live/fake-tui.mjs');
 const { list, check } = results();
 const act = (c, expr) => c.eval(`(async () => { const a = window.__idxTest.actions; const s = window.__idxTest.getState(); return ${expr}; })()`);

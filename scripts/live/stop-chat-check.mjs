@@ -18,14 +18,13 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CHAT_STOP } from '../../packages/protocol/src/config.ts';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openAllProjects } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openAllProjects, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const OUT = args[0] && !args[0].startsWith('--') ? args[0] : mkdtempSync(join(tmpdir(), 'idx-stopchat-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-stopchat-scratch-')));
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9491 + PORT_OFFSET, inspector: 9492 + PORT_OFFSET };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const { list, check } = results();
 const BIN = join(DIR, 'bin');
 mkdirSync(BIN, { recursive: true });
