@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Display / readability live check (ticket 211): run before a release that touches type, spacing or layout, after `pnpm build`.
 //
-//   node scripts/live/display-check.mjs [outDir] [--shots] [--quick] [--no-assert] [--theme=dark|light|both] [--small] [--screens=a,b,settings-drawer] [--matrix-only] [--sizes=WxH,..] [--zooms=Compact,..]   (pnpm live:display)
+//   node scripts/live/display-check.mjs [outDir] [--shard=I/4] [--shots] [--quick] [--no-assert] [--theme=dark|light|both] [--small] [--screens=a,b,settings-drawer] [--matrix-only] [--sizes=WxH,..] [--zooms=Compact,..]   (pnpm live:display)
 //
 // Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; never the user's data, Keychain or screen).
 // Seeds 14 projects, a long Claude transcript (thinking, tool calls, long output, a changed-files card, notices, a
@@ -32,7 +32,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AUDIT, CATS } from './layout-audit.mjs';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, step, stallWatch, until, openAllProjects, livePorts } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, step as libStep, stallWatch, until, openAllProjects, livePorts } from './lib.mjs';
 import { CHAT_WIDTH, LAYOUT, MIN_TARGET_PX, MIN_TEXT_PX } from '../../packages/protocol/src/config.ts';
 import { size as TOKEN_SIZE } from '../../packages/tokens/src/tokens.ts';
 
@@ -56,9 +56,17 @@ const ENV = {
   IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), IDX_GEMINI_PATH: join(BIN, 'gemini'), PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin`,
   GEMINI_API_KEY: 'fake-key-never-sent', FAKE_CLAUDE_LOG: join(DIR, 'fake-claude.jsonl'), FAKE_CLI_MB: '20',
 };
-const PORTS = await livePorts(['cdp', 'inspector']);
+// IDX-536: --shard=I/4 runs one quarter of the suite so the four can run at once (scripts/live/display-shards.sh). Each shard has its own
+// scratch dir (mkdtemp above), its own free debug-port pair (livePorts, IDX-546) and an ephemeral renderer port.
+//   1/4 size matrix (first 3 sizes) + narrow drawer   2/4 toast, chat columns, chat width, display size, matrix (last 2 sizes)   3/4 and 4/4 the drag sweep, halves of the 62 sizes
+const SHARD_ARG = args.find((a) => a.startsWith('--shard='))?.slice(8);
+const [SHARD_I, SHARD_N] = SHARD_ARG ? SHARD_ARG.split('/').map(Number) : [0, 0];
+if (SHARD_ARG && (SHARD_N !== 4 || !(SHARD_I >= 1 && SHARD_I <= 4))) { console.error(`bad --shard=${SHARD_ARG}: use 1/4 .. 4/4`); process.exit(2); }
+const stepT0 = { name: 'start', at: Date.now() };
+const step = (name) => { if (SHARD_I) log(`step "${stepT0.name}" took ${Math.round((Date.now() - stepT0.at) / 1000)}s`); stepT0.name = name; stepT0.at = Date.now(); libStep(name); };
+const PORTS = await livePorts(['cdp', 'inspector']); // IDX-546: free ports per run (and per shard)
 const { list, check } = results();
-const SWEEP_ONLY = flag('--sweep-only');
+const SWEEP_ONLY = flag('--sweep-only') || SHARD_I >= 3;
 const WIDTH_ONLY = flag('--width-only'); // ticket 231: only the Chat width section (a few minutes)
 const OTHER_SECTIONS = !SWEEP_ONLY && !WIDTH_ONLY;
 const SMALL = flag('--small');
@@ -68,7 +76,9 @@ const THEMES = themeArg === 'both' ? ['dark', 'light'] : [themeArg === 'light' ?
 const SMALL_SIZES = [[720, 480], [800, 480], [900, 600], [1024, 680], [1280, 800], [1440, 900]];
 const ZOOMS = SMALL ? (args.find((a) => a.startsWith('--zooms='))?.slice(8).split(',') ?? ['Compact', 'Default', 'Large']) : [null];
 const SIZES_ARG = args.find((a) => a.startsWith('--sizes='))?.slice(8).split(',').map((z) => z.split('x').map(Number)); // e.g. --sizes=1920x1080,1280x800
-const SIZES = SWEEP_ONLY || WIDTH_ONLY ? [] : SIZES_ARG ?? (SMALL ? SMALL_SIZES : flag('--quick') ? [[3840, 2160], [1920, 1080], [1280, 800]] : [[3840, 2160], [2560, 1440], [1920, 1080], [1440, 900], [1280, 800]]);
+const SIZES_ALL = SWEEP_ONLY || WIDTH_ONLY ? [] : SIZES_ARG ?? (SMALL ? SMALL_SIZES : flag('--quick') ? [[3840, 2160], [1920, 1080], [1280, 800]] : [[3840, 2160], [2560, 1440], [1920, 1080], [1440, 900], [1280, 800]]);
+// IDX-536: the size matrix is split between shard 1 (first 3 of 5 sizes) and shard 2 (the rest, after its other sections): about 5 and 6.5 min.
+const SIZES = SHARD_I === 1 ? SIZES_ALL.slice(0, Math.ceil(SIZES_ALL.length * 0.6)) : SHARD_I === 2 ? SIZES_ALL.slice(Math.ceil(SIZES_ALL.length * 0.6)) : SIZES_ALL;
 const ONLY_SCREENS = args.find((a) => a.startsWith('--screens='))?.slice(10).split(','); // e.g. --screens=settings-accounts,settings-appearance (a fast bisect run)
 const MATRIX_ONLY = Symbol('matrix-only'); // --matrix-only: stop after the size matrix and the Settings drawer check (a fast run)
 const t0 = Date.now(); let lastProgress = t0;
@@ -418,7 +428,7 @@ try {
   step('narrow drawer');
   // The Settings list in a narrow window is a drawer over the page: choosing a section (or Back to chats) must close it, or it
   // covers the controls of the page it just opened ('covered: button[Rename ...] under nav[Settings]'). Fast: 720x480 only.
-  if (OTHER_SECTIONS && (!ONLY_SCREENS || ONLY_SCREENS.includes('settings-drawer'))) {
+  if (OTHER_SECTIONS && SHARD_I !== 2 && (!ONLY_SCREENS || ONLY_SCREENS.includes('settings-drawer'))) {
     await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:720,height:480})`); await sleep(900);
     await reset(); await key(',', 'metaKey: true,'); await sleep(600);
@@ -436,7 +446,7 @@ try {
     check('narrow Settings: Back to chats leaves no drawer open over the chat', !(await navUp('Sidebar')) && !(await navUp('Settings')));
     await reset();
   }
-  if (flag('--matrix-only')) throw MATRIX_ONLY;
+  if (flag('--matrix-only') || SHARD_I === 1) throw MATRIX_ONLY;
 
   step('shortcut tip toast');
   // Shortcut-tip toast (IDX-218): a tip must never cover the composer's Send / Attach row, in short windows too.
@@ -861,7 +871,7 @@ try {
   // Continuous sweep (ticket 211): the window dragged through every width in 80px steps (16:9 from 720x480 to 3840x2160), then
   // every height in 80px steps at a fixed width, on three screens, at DPR 1 and 2 (every 4th step at DPR 2). Each size audits the
   // real layout (page scroll, off-screen content, clipped text, spill, overlap, squeezed or covered controls) and menu anchoring.
-  if ((!flag('--quick') || flag('--sweep')) && !flag('--no-sweep') && !WIDTH_ONLY) {
+  if ((!flag('--quick') || flag('--sweep')) && !flag('--no-sweep') && !WIDTH_ONLY && SHARD_I !== 2) {
     await M.eval(AUDIT);
     const audit = async () => {
       const r = await M.eval('JSON.stringify({ vw: innerWidth, out: window.__la(), menus: [...document.querySelectorAll("[role=menu]")].map((m) => { const b = m.getBoundingClientRect(); return b.width > 0 && !(b.left >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && b.top >= 0)? { l: Math.round(b.left), t: Math.round(b.top), r: Math.round(b.right), b: Math.round(b.bottom), vh: innerHeight, mh: m.style.maxHeight, sh: m.scrollHeight } : null; }).filter(Boolean) })').then(JSON.parse);
@@ -890,10 +900,16 @@ try {
     const sizes = [];
     for (let w = 720, i = 0; w <= 3840; w += 80, i++) sizes.push([w, Math.max(480, Math.min(2160, Math.round((w * 9) / 16))), i]);
     for (let h = 480, i = 0; h <= 2160; h += 80, i++) sizes.push([1440, h, i]);
+    // IDX-536: shards 3 and 4 split the sizes by cost: every 4th position also runs at DPR 2 (twice the work), so each position goes to whichever shard has the
+    // smaller total so far (a plain even / odd split left one shard with all the DPR 2 sizes: 7m22s against 5m08s).
+    const owners = []; const load = { 3: 0, 4: 0 };
+    sizes.forEach(([, , i]) => { const o = load[3] <= load[4] ? 3 : 4; load[o] += i % 4 === 0 ? 2 : 1; owners.push(o); });
+    const sweepOwner = (p) => owners[p];
     const failures = {};
     let audits = 0;
     const only = args.find((a) => a.startsWith('--sweep-sizes='))?.slice(14).split(',').map((z) => z.split('x').map(Number)); // e.g. --sweep-sizes=1440x480: re-check one failing size alone
     for (const [w, h, i] of sizes) {
+      if (SHARD_I >= 3 && sweepOwner(sizes.findIndex((z) => z[0] === w && z[1] === h)) !== SHARD_I) continue; // IDX-536: this shard's share of the sweep
       if (only && !only.some(([ow, oh]) => ow === w && oh === h)) continue;
       if (Date.now() - lastProgress > 60000) { lastProgress = Date.now(); log(`progress: ${Math.round((Date.now() - t0) / 60000)} min in, sweep size ${sizes.findIndex((z) => z[0] === w && z[1] === h && z[2] === i) + 1}/${sizes.length} (${w}x${h}), ${audits} audits, ${Object.keys(failures).length} failing`); }
       await setWin(w, h);
@@ -912,7 +928,7 @@ try {
         }
       }
     }
-    check(`sweep: ${sizes.length} sizes, ${audits} audits: no overflow, clipping, overlap or misplaced menu`, Object.keys(failures).length === 0, Object.fromEntries(Object.entries(failures).slice(0, 6)));
+    check(`sweep${SHARD_I >= 3 ? ` (shard ${SHARD_I}/4)` : ''}: ${SHARD_I >= 3 ? sizes.filter((_, p) => sweepOwner(p) === SHARD_I).length : sizes.length} sizes, ${audits} audits: no overflow, clipping, overlap or misplaced menu`, Object.keys(failures).length === 0, Object.fromEntries(Object.entries(failures).slice(0, 6)));
     writeFileSync(join(OUT, 'sweep-failures.json'), JSON.stringify(failures, null, 2));
     for (const [k, v] of Object.entries(failures).slice(0, 12)) log('SWEEP', k, JSON.stringify(v).slice(0, 220));
     await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });

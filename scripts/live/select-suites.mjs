@@ -9,7 +9,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SMOKE, META, MEASUREMENT, rowFor } from './suite-map.mjs';
+import { SMOKE, META, MEASUREMENT, RUN_AS, rowFor } from './suite-map.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -208,7 +208,7 @@ async function main(argv) {
   if (!opt.run) { for (const s of suites) console.log(s); return 0; }
   const runOne = (s) => new Promise((resolve) => {
     const t0 = Date.now();
-    const p = spawn('bash', [join(ROOT, 'scripts/live/live-lock.sh'), s, 'pnpm', '--dir', ROOT, `live:${s}`], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn('bash', [join(ROOT, 'scripts/live/live-lock.sh'), s, 'pnpm', '--dir', ROOT, `live:${RUN_AS[s] ?? s}`], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
     // IDX-546: suites run side by side, so every line says which suite wrote it.
     const tag = (stream, to) => { let buf = ''; stream.on('data', (b) => { buf += b; const lines = buf.split('\n'); buf = lines.pop(); for (const l of lines) to.write(`[${s}] ${l}\n`); }); stream.on('end', () => { if (buf) to.write(`[${s}] ${buf}\n`); }); };
     tag(p.stdout, process.stdout); tag(p.stderr, process.stderr);
