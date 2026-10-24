@@ -278,7 +278,7 @@ try {
   const win5 = await until('window after relaunch 4', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   c = await rendererFor(PORTS, win5.id);
   await sleep(1500);
-  await c.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(win5.id)}, {x:0,y:0,width:1440,height:900})`); await sleep(400);
   await c.eval(`window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll('[data-toast-region="bottom"] [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
   await openProject(c, proj.id); await openProject(c, beta.id);
   await until('both project tabs', async () => c.eval(`document.querySelectorAll('[data-strip-tab]').length >= 2`), 15000);
@@ -296,9 +296,9 @@ try {
   const t3 = await tips();
   const slot = landed === first ? 1 : 2;
   check(`the 3rd tab switch shows one tip with ⌘${slot}`, t3.length === 1 && t3[0].startsWith('Tip:') && t3[0].includes('⌘' + slot), t3);
-  await c.eval(`document.documentElement.dataset.theme = 'light'`); await sleep(300);
+  await c.eval(`document.documentElement.dataset.theme = 'light'`); await sleep(1200);
   await c.shot(join(OUT, 'hint-switch-light-1440.png'));
-  await c.eval(`document.documentElement.dataset.theme = 'dark'`); await sleep(300);
+  await c.eval(`document.documentElement.dataset.theme = 'dark'`); await sleep(1200);
   await c.shot(join(OUT, 'hint-switch-dark-1440.png'));
   await c.eval(`document.documentElement.dataset.theme = 'light'`);
   // learned by keyboard (⌘1, ⌘2, a few times) is a mark only: 5 more clicks and it comes back, as a reminder
@@ -319,7 +319,7 @@ try {
   const win6 = await until('window after relaunch 5', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   c = await rendererFor(PORTS, win6.id);
   await sleep(1500);
-  await c.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(win6.id)}, {x:0,y:0,width:1440,height:900})`); await sleep(400);
   await c.eval(`window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll('[data-toast-region="bottom"] [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
   await openProject(c, proj.id); await openProject(c, beta.id);
   await until('tabs again', async () => c.eval(`document.querySelectorAll('[data-strip-tab]').length >= 2`), 15000);
@@ -347,7 +347,6 @@ try {
   await c.eval(`window.__idxTest.setState({ view: 'chat' })`);
   await sleep(500);
 
-  await c.send('Emulation.clearDeviceMetricsOverride', {});
   await c.eval(`(() => { const t = window.__idxTest; t.setState({ windowProjectIds: t.getState().windowProjectIds.filter((i) => i !== ${JSON.stringify(beta.id)}) }); })()`);
   await sleep(300);
   await tabClick(proj.id); // the later steps drive the chat in alpha: put it back in front
