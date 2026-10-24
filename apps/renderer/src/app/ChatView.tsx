@@ -8,6 +8,7 @@ import { scrollMemory } from '../store/restoreMemory';
 import { SessionHeader } from '../chat/SessionHeader';
 import { LimitBanner } from '../chat/ChatStatus';
 import { lastAnswerMarkdown, transcriptMarkdown } from '../chat/transcriptMarkdown';
+import { runLastShell } from '../chat/RunShell';
 import { copySessionMarkdown, useSessionCopyPrefs } from '../chat/copySession';
 import { useShortcuts } from '../keys/shortcuts';
 import { cycleChatWidth } from '../lib/readingWidth';
@@ -33,6 +34,7 @@ import { useRewind } from '../rewind/rewindStore';
 import { FindBar } from '../chat/FindBar';
 import { ErrorBoundary } from './ErrorBoundary';
 import { NewChatHero } from './NewChatHero';
+import { markWorking } from '../startfailure/failedStarts';
 import { TerminalDraftStart, useIsTerminalDraft } from './TerminalDraftStart';
 import { preload } from '../host/preload';
 import { pathsFromFiles } from '../composer/attachments';
@@ -83,6 +85,8 @@ export function ChatView() {
       const md = lastAnswerMarkdown(messages);
       if (md) void copyText(md, 'Answer');
     },
+    // ticket 541: ⌥⌘R runs the last shell block of the last answer (the block's own confirm still applies).
+    'shell.runLast': () => { if (sessionId) runLastShell(projectId, lastAnswerMarkdown(messages)); },
     'session.copyTranscript': () => {
       if (sessionId) void fullHistory(client, store, sessionId).then((all) => copyText(transcriptMarkdown(sessionTitle || 'Chat', all), 'Transcript'));
     },
@@ -125,6 +129,11 @@ export function ChatView() {
   const agyChat = useIsAntigravityChat(sessionId);
   const agyDraft = useIsAntigravityDraft(sessionId);
   const termDraft = useIsTerminalDraft(sessionId) && !home;
+  // ticket 531: a chat that has really answered is the account New chat falls back to after a failed start.
+  const answered = useIdx((st) => { const x = sessionId ? st.sessions[sessionId] : undefined; return x !== undefined && x.status !== 'error' && (st.messages[x.id] ?? []).some((m) => m.role === 'assistant'); });
+  const answeredProfile = useIdx((st) => (sessionId ? st.sessions[sessionId]?.profileId : undefined));
+  const answeredMode = useIdx((st) => (sessionId ? st.sessions[sessionId]?.permissionMode : undefined));
+  useEffect(() => { if (answered && sessionId && answeredProfile) markWorking({ sessionId, profileId: answeredProfile, surface: 'chat', mode: answeredMode ?? null }); }, [answered, sessionId, answeredProfile, answeredMode]);
   // Drop zone: files dropped anywhere on the chat column attach to the composer (the composer's own slab handles
   // drops on itself). Depth counter, because dragenter/leave fire for every child crossed.
   const [dragDepth, setDragDepth] = useState(0);

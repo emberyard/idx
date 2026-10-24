@@ -163,3 +163,35 @@ describe('ticket 268: Follow agent', () => {
     expect(store.getState().rightPanel.open).toBe(false);
   });
 });
+
+describe('IDX-528: header clarity', () => {
+  it('Follow shows only when the chat has sub-agents, as a text toggle; no sub-agents, no Follow', () => {
+    detailsMemory.open('s1', A);
+    const none = renderWithIdx(<DetailsView projectId="p1" />, { state: state([makeMessage({ id: 'u1', role: 'user', parts: [textPart('hi')], ts: 1 })]) });
+    expect(screen.queryByRole('button', { name: DETAILS.copy.follow })).toBeNull();
+    none.unmount();
+    renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn([task('toolu_B', 'running')])) });
+    expect(screen.getByRole('button', { name: DETAILS.copy.follow })).toHaveTextContent(DETAILS.copy.followLabel);
+  });
+  it('Previous / Next item opened show only once there is history to walk', () => {
+    detailsMemory.open('s1', A);
+    const first = renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn([task('toolu_B', 'completed')])) });
+    expect(screen.queryByRole('button', { name: DETAILS.copy.back })).toBeNull();
+    first.unmount();
+    detailsMemory.open('s1', B);
+    renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn([task('toolu_B', 'completed')])) });
+    expect(screen.getByRole('button', { name: DETAILS.copy.back })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: DETAILS.copy.forward })).toBeDisabled();
+  });
+  it('a preview tab carries a Preview marker and a hover text about double-click; a kept tab does not', () => {
+    detailsMemory.open('s1', A); detailsMemory.pin('s1', A); detailsMemory.open('s1', B);
+    renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn([task('toolu_B', 'completed')])) });
+    expect(screen.getAllByTestId('preview-marker')).toHaveLength(1);
+    expect(screen.getAllByRole('tab').some((t) => t.getAttribute('title')?.includes(DETAILS.copy.previewHint))).toBe(true);
+    expect(screen.getByRole('button', { name: DETAILS.copy.pinTab })).toBeInTheDocument();
+    expect(DETAILS.copy.pinTab).toBe('Keep open');
+  });
+  it('the empty hint names files, outputs, changes and plans, not only sub-agents', () => {
+    for (const w of ['file', 'output', 'change', 'plan', 'sub-agent']) expect(DETAILS.copy.emptyHint).toContain(w);
+  });
+});

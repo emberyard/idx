@@ -17,6 +17,9 @@ import { TerminalView, useTerminalRegistry } from '../terminal';
 import { Button, EmptyState, IconButton, Tooltip } from '../ui';
 import { usePrefs } from '../theme/prefs';
 
+/** ticket 541: the newest "Show" request this window has applied (a panel mounted later does not jump to an old one). */
+let appliedSelect = 0;
+
 type OpenSpec = ComponentProps<typeof TerminalView>['open'];
 
 /** A handoff / sign-in tab is named after the CLI it runs (Gemini parity: Gemini chats hand off to `gemini`). */
@@ -53,6 +56,13 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   const registry = useTerminalRegistry();
   const autoResume = usePrefs((p) => p.autoResumeClaude);
   const [active, setActive] = useState<string | null>(null);
+  // ticket 541: "Show" on a Run / Paste note selects the tab that got the text.
+  const select = useIdx((s) => s.terminalSelect);
+  useEffect(() => {
+    if (!select || select.nonce <= appliedSelect || !tabs.some((t) => t.id === select.id)) return;
+    appliedSelect = select.nonce;
+    setActive(select.id);
+  }, [select]); // eslint-disable-line react-hooks/exhaustive-deps
   const current = tabs.some((t) => t.id === active) ? active : tabs.at(-1)?.id ?? null;
   const projectName = useIdx((s) => projectLabel(s.projects[projectId]));
   const sessions = useIdx((s) => s.sessions);

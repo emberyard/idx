@@ -3,10 +3,11 @@ import type { TerminalOpenParamsInput, TerminalOpenResult } from '@idx/protocol/
 /** ticket 69: a tab restored after a relaunch (old output shown dimmed above a fresh shell) and what it ran before. */
 export type RestoredInfo = NonNullable<TerminalOpenResult['restored']>
 import { bufferText, readLines, selectionText, type BufferLike, type CopiedText, type CopyScope, type ReadOptions } from './copy-text.js'
-import { FOLDER_DROP, START_OVER } from '@idx/protocol/config'
+import { FOLDER_DROP, RUN_SHELL, START_OVER } from '@idx/protocol/config'
 import type { TerminalStreamEvent, TerminalTransport } from './transport.js'
 import type { TerminalCtx } from './file-links.js'
 import type { TerminalAppearance } from './xterm-appearance.js'
+import { shellPayload } from './shell-payload.js'
 
 export interface XtermLike {
   readonly cols: number
@@ -38,7 +39,7 @@ export interface XtermLike {
   getSelection?(): string
   selectAll?(): void
   /** Terminal modes the program set; `mouseTrackingMode !== 'none'` = the program has the mouse (plain drag does not select). */
-  readonly modes?: { readonly mouseTrackingMode: string }
+  readonly modes?: { readonly mouseTrackingMode: string; readonly bracketedPasteMode?: boolean }
 }
 
 /** The part of xterm's `IBuffer` the app reads (`active`, `normal` and `alternate` share this shape). */
@@ -157,6 +158,9 @@ interface Entry {
   findListeners: Set<(r: FindResults | null) => void>
   /** ticket 375: told, with the end of the output as text, whenever output arrives. */
   outputListeners: Set<(tail: string) => void>
+  /** ticket 531: told when the process ends, with how long after it was opened (a start that dies at once is a failed start). */
+  exitListeners: Set<(x: { code: number | null; sinceOpenMs: number }) => void>
+  openedAt: number
   /** The last `START_OVER.tailChars` characters of output (a listener that subscribes late, for example after attach, still sees them). */
   tail: string
   viewListeners: Set<(v: ViewportState) => void>
@@ -267,7 +271,7 @@ export class TerminalRegistry {
   /** ticket 69: Run again / Resume for a restored tab. The host plans the launch (a handoff pauses its chat first). */
   async rerun(id: string, again = false): Promise<void> {
     const e = this.#entries.get(id)
-    if (e) { e.restored = undefined; e.tail = '' }
+    if (e) { e.restored = undefined; e.tail = ''; e.openedAt = Date.now() }
     await this.#deps.transport.rerun(id, again)
   }
 
@@ -351,6 +355,33 @@ export class TerminalRegistry {
   /** ticket 323: Paste from the right-click menu: through xterm, so bracketed paste and the 1 MB chunking behave as for ⌘V. */
   paste(id: string, text: string): void {
     this.#entries.get(id)?.term.paste?.(text)
+  }
+
+  /**
+   * ticket 541: waits until this terminal's PTY is open here and its shell has printed something (its first prompt), up to `ms`.
+   * false = it never got there (no such terminal, or too slow): the caller says so and sends nothing.
+   */
+  async whenReady(id: string, ms: number): Promise<boolean> {
+    const until = Date.now() + ms
+    for (;;) {
+      const e = this.#entries.get(id)
+      if (e?.ready && (e.tail !== '' || e.restored)) return true
+      if (Date.now() >= until) return false
+      await new Promise((r) => setTimeout(r, RUN_SHELL.readyPollMs))
+    }
+  }
+
+  /**
+   * ticket 541: Run / Paste from a chat's shell block: the text goes to the PTY (see shell-payload.ts), with Return after it when
+   * `run`. 'sent' | 'no-shell' (not open here) | 'no-bracketed' (several lines, and this shell would run them one by one).
+   */
+  sendShell(id: string, text: string, run: boolean): 'sent' | 'no-shell' | 'no-bracketed' {
+    const e = this.#entries.get(id)
+    if (!e?.ready) return 'no-shell'
+    const payload = shellPayload(text, { run, bracketed: e.term.modes?.bracketedPasteMode === true })
+    if (payload === null) return text.trim() === '' ? 'no-shell' : 'no-bracketed'
+    this.#deps.transport.write(id, payload)
+    return 'sent'
   }
 
   /** ticket 321: Clear terminal: this window's buffer and the host's replay. Never sends anything to the program. */
@@ -441,6 +472,14 @@ export class TerminalRegistry {
     return () => { e.outputListeners.delete(cb) }
   }
 
+  /** ticket 531: the process ended (a live end only; an end replayed from a restored tab is not told). Returns the unsubscribe. */
+  onExit(id: string, cb: (x: { code: number | null; sinceOpenMs: number }) => void): () => void {
+    const e = this.#entries.get(id)
+    if (!e) return () => {}
+    e.exitListeners.add(cb)
+    return () => { e.exitListeners.delete(cb) }
+  }
+
   #remember(e: Entry, data: string): void {
     e.tail = (e.tail + data).slice(-START_OVER.tailChars)
     for (const cb of e.outputListeners) cb(e.tail)
@@ -478,7 +517,7 @@ export class TerminalRegistry {
     root.setAttribute(FOLDER_DROP.ownerAttr, 'terminal') // ticket 390: a drop here types the path; the window leaves it alone
     root.style.width = '100%'
     root.style.height = '100%'
-    const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, replayEnd: 0, queued: [], hostSize: null, restored: undefined, search, findOpts: undefined, findListeners: new Set(), outputListeners: new Set(), tail: '', viewListeners: new Set(), view: { atBottom: true, newOutput: false }, cleanup: [], renderer: null, repaints: 0, lastRepaint: null, wasVisible: false }
+    const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, replayEnd: 0, queued: [], hostSize: null, restored: undefined, search, findOpts: undefined, findListeners: new Set(), outputListeners: new Set(), exitListeners: new Set(), openedAt: Date.now(), tail: '', viewListeners: new Set(), view: { atBottom: true, newOutput: false }, cleanup: [], renderer: null, repaints: 0, lastRepaint: null, wasVisible: false }
     if (search) {
       const sub = search.onDidChangeResults((r) => this.#emitFind(id, { index: r.resultIndex, count: r.resultCount }))
       e.cleanup.push(() => sub.dispose())
@@ -600,6 +639,7 @@ export class TerminalRegistry {
       }
     } else if (ev.type === 'exit') {
       e.term.write(`\r\n[process exited with code ${ev.exitCode ?? 'unknown'}]\r\n`)
+      for (const cb of [...e.exitListeners]) cb({ code: ev.exitCode ?? null, sinceOpenMs: Date.now() - e.openedAt })
     }
   }
 

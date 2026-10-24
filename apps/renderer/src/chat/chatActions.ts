@@ -1,5 +1,5 @@
 import { CHAT_ACTIONS, CHAT_STOP, CLI_FEATURES, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
-import { Archive, ArrowDownToLine, Columns2, Copy, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { Archive, ArrowDownToLine, Columns2, Copy, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
 import type { MenuEntry } from '../ui';
 import type { Message } from '../host/rpc';
 import type { IdxState } from '../store/store';
@@ -9,6 +9,8 @@ import { chatTerminalTab } from './ChatTerminal';
 import { isAntigravity } from '../store/profiles';
 import { chatTerminalToggle, type ChatTerminalToggle } from './chatTerminalToggle';
 import { buildTimeline } from './timeline';
+import { lastAnswerMarkdown } from './transcriptMarkdown';
+import { lastShellBlock } from './shellRun';
 
 /*
  * ticket 529 (ticket 523 audit finding 5): THE chat-actions builder. One function turns a chat's state into the list of actions the chat
@@ -39,6 +41,8 @@ export interface ChatFacts {
   /** The user prompt behind the last answer (what Retry sends again); null when there is no answer yet. */
   lastPromptId: string | null;
   hasAnswer: boolean;
+  /** ticket 541: the last answer has a shell block Run can send (only worked out for the chat in front). */
+  hasShellBlock: boolean;
   hasResume: boolean;
 }
 
@@ -59,6 +63,8 @@ export interface ChatActionOps {
   showChat(): void;
   openColumn?: (() => void) | null;
   copyAnswer?(): void;
+  /** ticket 541: Run the last shell block of the last answer in a project terminal. */
+  runShell?(): void;
   copyTranscript?(): void;
   copyMarkdown?(): void;
   copyId?(): void;
@@ -86,7 +92,7 @@ export interface ChatAction {
 const ICON: Partial<Record<ChatActionId, LucideIcon>> = {
   rename: Pencil, pin: Pin, unpin: PinOff, fork: GitFork, retry: RefreshCw, rewind: Rewind, stop: PowerOff, archive: Archive,
   showTerminal: SquareTerminal, showChat: MessageSquare, popOut: PictureInPicture2, dockBack: ArrowDownToLine, goToWindow: PictureInPicture2,
-  openColumn: Columns2, copyAnswer: Copy, copyTranscript: Copy, copyMarkdown: Copy, copyId: Copy, copyResume: Copy,
+  openColumn: Columns2, copyAnswer: Copy, runShell: Play, copyTranscript: Copy, copyMarkdown: Copy, copyId: Copy, copyResume: Copy,
 };
 const ENTRY_ID: Partial<Record<ChatActionId, string>> = {
   stop: 'stop-chat', popOut: 'pop-out', dockBack: 'dock-back', goToWindow: 'go-to-window', openColumn: 'open-column', copyTranscript: 'copy',
@@ -106,7 +112,7 @@ export function chatFacts(st: IdxState, sessionId: string, o: { inFront: boolean
     sessionId, cli: chatCli(session.kind, session.kind === 'gemini' && isAntigravity(st.profiles.find((p) => p.id === session.profileId))), started: session.providerSessionId !== undefined, live: st.live[sessionId] === true, pinned: session.pinned === true,
     working: session.status === 'working', inFront: o.inFront, inViewWindow, poppedViewId: poppedSession(st, session.projectId, sessionId)?.id ?? null,
     chatTerm: chatTerminalTab(st, session.projectId, sessionId) !== undefined, toggle: chatTerminalToggle({ kind: session.kind, providerSessionId: session.providerSessionId, status: session.status, handedOff: session.handoff !== undefined }, { inViewWindow }),
-    hasMessages: messages.length > 0, lastPromptId: lastAnswer?.promptId ?? null, hasAnswer: lastAnswer !== undefined, hasResume: o.resume !== null,
+    hasMessages: messages.length > 0, lastPromptId: lastAnswer?.promptId ?? null, hasAnswer: lastAnswer !== undefined, hasShellBlock: o.inFront && lastShellBlock(lastAnswerMarkdown(messages) ?? '') !== null, hasResume: o.resume !== null,
   };
 }
 
@@ -157,6 +163,7 @@ export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: 
     else add('showTerminal', ops.showTerminal, { disabled: t.state === 'disabled', ...(t.state === 'disabled' ? { reason: t.reason } : { hint: t.hint }) });
   }
   if (ops.copyAnswer) add('copyAnswer', ops.copyAnswer, { disabled: f.inFront && !f.hasAnswer, reason: R.copyEmpty });
+  if (ops.runShell) add('runShell', ops.runShell, { disabled: f.inFront && !f.hasShellBlock, reason: R.noShellBlock });
   if (ops.copyTranscript) add('copyTranscript', ops.copyTranscript, { disabled: !f.hasMessages, reason: R.copyEmpty });
   if (ops.copyMarkdown) add('copyMarkdown', ops.copyMarkdown, { disabled: !f.hasMessages, reason: R.copyEmpty });
   if (ops.openColumn) add('openColumn', ops.openColumn);

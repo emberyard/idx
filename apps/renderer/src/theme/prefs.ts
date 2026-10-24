@@ -1,4 +1,4 @@
-import { TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_WIDTH, CHAT_WIDTH_IDS, type ChatWidthId, DEFAULT_TRUST_LEVEL, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, NEW_CHAT_CLI, type StartCliId, type AgentChoice } from '#config';
+import { TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_WIDTH, CHAT_WIDTH_IDS, type ChatWidthId, DEFAULT_TRUST_LEVEL, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, RUN_SHELL, NEW_CHAT_CLI, type StartCliId, type AgentChoice } from '#config';
 import { create } from 'zustand';
 import type { EffortId, PermissionMode } from '../host/rpc';
 
@@ -8,6 +8,15 @@ export type ChatWidth = ChatWidthId;
 export type ChatSurface = 'chat' | 'terminal';
 /** ticket 293: how new chats open: a fixed surface, or `last` = the one last used in that project. */
 export type OpenMode = OpenModeId;
+/** ticket 531: see `Prefs.lastWorking`. */
+export interface LastWorking { profileId: string; surface: 'chat' | 'terminal'; mode: string | null }
+function parseLastWorking(v: unknown): LastWorking | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const r = v as Record<string, unknown>;
+  if (typeof r.profileId !== 'string' || r.profileId.length === 0) return null;
+  return { profileId: r.profileId, surface: r.surface === 'terminal' ? 'terminal' : 'chat', mode: typeof r.mode === 'string' && r.mode.length > 0 ? r.mode : null };
+}
+
 export interface Prefs {
   defaultMode: PermissionMode;
   defaultProfileId: string | null;
@@ -63,6 +72,8 @@ export interface Prefs {
   lastProfileId: string | null;
   /** ticket 476: the account last started as a terminal chat (⌥⌘T), so the Start card opens on that CLI. */
   lastTerminalProfileId: string | null;
+  /** ticket 531: the account, surface and mode of the last chat that really started (a terminal that attached, a first send the CLI accepted). New chat falls back to it after a failed start. */
+  lastWorking: LastWorking | null;
   /** "Open in…" editor (Settings ▸ General). null = OPEN_IN.defaultEditor (Cursor) if installed, else the first in OPEN_IN order. */
   editor: EditorChoice | null;
   /** Gemini profiles whose user picked the Antigravity login over an API key (Settings ▸ Profiles). */
@@ -111,6 +122,17 @@ export interface Prefs {
   linkSites: Record<string, OpenLinkWay>;
   /** ticket 383: Settings ▸ General ▸ Project tabs: the open projects as tabs at the top (on), or the sidebar alone (off). */
   showProjectTabs: boolean;
+  /** ticket 541: Settings ▸ General ▸ Run shell commands from chat: Run / Paste on shell blocks in an answer (on by default). */
+  runShellEnabled: boolean;
+  /** ticket 541: ask before every Run, not only for risky text. */
+  runShellConfirmAll: boolean;
+  /** ticket 541: ids of the built-in risky kinds (RUN_SHELL.risky) the user turned off. */
+  runShellOff: string[];
+  /** ticket 541: the user's own words that make Run ask. */
+  runShellCustom: string[];
+  /** ticket 527: Settings ▸ General ▸ Browser: the search address and the new-tab page. null = the default; start '' = the built-in start page. */
+  browserSearch: string | null;
+  browserStart: string | null;
 }
 /** ticket 499: a Grok model id and effort level to start new chats on. */
 export interface GrokStart { model: string | null; effort: EffortId | null }
@@ -125,9 +147,9 @@ function parseGrokPin(v: unknown): GrokPin | null {
 const parseGrokStart = (v: unknown): GrokStart => { const p = parseGrokPin(v); return { model: p?.model ?? null, effort: p?.effort ?? null }; };
 export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
-  lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokStartByProject: {}, lastProfileId: null, lastTerminalProfileId: null, editor: null, geminiSignIn: {},
+  lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokStartByProject: {}, lastProfileId: null, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
-  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true,
+  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null,
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
 const isDisplaySize = (v: unknown): v is DisplaySizeId => typeof v === 'string' && (DISPLAY_SIZE_IDS as readonly string[]).includes(v);
@@ -194,6 +216,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     grokStartByProject: isRecord(r.grokStartByProject) ? Object.fromEntries(Object.entries(r.grokStartByProject).map(([k, v]) => [k, parseGrokPin(v)]).filter((e): e is [string, GrokPin] => e[1] !== null)) : {},
     lastProfileId: typeof r.lastProfileId === 'string' && r.lastProfileId.length > 0 ? r.lastProfileId : null,
     lastTerminalProfileId: typeof r.lastTerminalProfileId === 'string' && r.lastTerminalProfileId.length > 0 ? r.lastTerminalProfileId : null,
+    lastWorking: parseLastWorking(r.lastWorking),
     editor: isEditor(r.editor) ? r.editor : null,
     geminiSignIn: isRecord(r.geminiSignIn)
       ? Object.fromEntries(Object.entries(r.geminiSignIn).filter((e): e is [string, GeminiSignIn] => e[1] === 'api-key' || e[1] === 'agy' || e[1] === 'agy-business'))
@@ -219,9 +242,19 @@ export function sanitizePrefs(raw: unknown): Prefs {
     fileOpen: (FILE_OPEN.modes as readonly unknown[]).includes(r.fileOpen) ? (r.fileOpen as FileOpenMode) : FILE_OPEN.default,
     linkSites: linkSites(r.linkSites),
     showProjectTabs: r.showProjectTabs !== false,
+    runShellEnabled: r.runShellEnabled !== false,
+    runShellConfirmAll: r.runShellConfirmAll === true,
+    runShellOff: stringList(r.runShellOff, RUN_SHELL.risky.map((k) => k.id)),
+    runShellCustom: stringList(r.runShellCustom),
+    browserSearch: typeof r.browserSearch === 'string' ? r.browserSearch : null,
+    browserStart: typeof r.browserStart === 'string' ? r.browserStart : null,
     displaySizeByWindow: isRecord(r.displaySizeByWindow) ? Object.fromEntries(Object.entries(r.displaySizeByWindow).filter((e): e is [string, DisplaySizeId] => isDisplaySize(e[1]))) : {},
   };
 }
+
+/** A list of short strings (optionally only from `allowed`), no duplicates, at most 50. */
+const stringList = (v: unknown, allowed?: readonly string[]): string[] =>
+  (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x.trim() !== '' && x.length <= RUN_SHELL.maxWordLength && (!allowed || allowed.includes(x))).map((x) => x.trim()))].slice(0, RUN_SHELL.maxWords) : []);
 
 const trueMap = (v: unknown): Record<string, true> => (isRecord(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => x === true).map(([k]) => [k, true as const])) : {});
 

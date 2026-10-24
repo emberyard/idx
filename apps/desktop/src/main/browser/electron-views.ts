@@ -172,6 +172,7 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
     goForward: () => wc.navigationHistory.goForward(),
     reload: () => wc.reload(),
     hardReload: () => wc.reloadIgnoringCache(),
+    stop: () => wc.stop(),
     setBounds: (r: Rect, dt: Rect | null) => {
       page.setBounds(r);
       if (native.devtools && dt) native.devtools.setBounds(dt);

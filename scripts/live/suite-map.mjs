@@ -8,8 +8,26 @@
 /** Added whenever a runtime renderer file changes. */
 export const SMOKE = ['layout'];
 
-/** live:* scripts that are not suites (they run the selection). */
-export const META = ['affected'];
+/**
+ * IDX-543: added to the release GATE selection (pnpm live:affected --release-gate --base <last tag>), whatever changed: the app starts and switches
+ * chats/windows, the host starts and stops chat processes, the update card shows What's new, and the layout is sane. The other suites run
+ * after the release is published (scripts/release/regression.sh).
+ */
+export const RELEASE_SMOKE = ['switch', 'lifecycle', 'whatsnew', 'layout'];
+
+/**
+ * IDX-543: left out of the release GATE and run right after publish instead: the slowest single suite. `display` is the biggest item in a full run
+ * (24 min alone, about 6.5 min sharded as display4, IDX-536). Measured on the last 9 releases: a release-sized diff selects 39 to 54 of the 58 suites
+ * even with shared core counted as smoke, so path selection alone barely shrinks the gate. Extend this list from measured per-suite times
+ * (the run summary prints them) rather than by guess.
+ */
+export const RELEASE_POST_PUBLISH = ['display'];
+
+/** live:* scripts that are not suites (they run the selection, or run another suite faster: display4 is display in 4 shards). */
+export const META = ['affected', 'display4'];
+
+/** IDX-536: suites that --run starts through a faster runner with the same checks: display = display4 (4 shards inside one lock, about 6.5 min instead of 24). */
+export const RUN_AS = { display: 'display4' };
 
 /** Measurements: never part of the full set either (docs/DEVELOPING.md: skip them). */
 export const MEASUREMENT = ['termmem', 'termperf'];
@@ -20,10 +38,10 @@ export const RELEASE_ONLY = [...MEASUREMENT, 'chatdogfood', 'chatstream', 'chatw
 const VISUAL = ['layout', 'menus', 'colour', 'consistency'];
 /** display is 23 min of the 61: only for what changes sizes, readability or contrast. */
 const VISUAL_D = [...VISUAL, 'display'];
-const CHAT_VIEW = ['transcript', 'folds', 'status', 'details', 'links', 'newchat', 'menus', 'consistency'];
+const CHAT_VIEW = ['transcript', 'folds', 'status', 'details', 'links', 'newchat', 'menus', 'consistency', 'runshell'];
 const COMPOSER = ['draft', 'chatkeys', 'shell', 'sendnow', 'attach', 'sentfiles', 'newchat', 'switchcarry', 'menus'];
 const SESSIONS = ['lifecycle', 'sendnow', 'stopchat', 'stopped', 'startover', 'titles', 'status', 'transcript', 'draft', 'gaps', 'rewind', 'restart', 'switchcarry'];
-const TERMINAL = ['terminals', 'scatter', 'termrecovery', 'termstart', 'termattn', 'termcopy', 'termfind', 'newbyfocus'];
+const TERMINAL = ['terminals', 'scatter', 'termrecovery', 'termstart', 'termattn', 'termcopy', 'termfind', 'newbyfocus', 'startfail', 'runshell'];
 const PERMS = ['trust', 'approvals', 'permissions'];
 
 /** @type {{ id: string, globs: string[], suites: string[] | 'full' | 'none', note?: string }[]} */
@@ -110,9 +128,10 @@ export const ROWS = [
   { id: 'r-palette', suites: ['menus', 'shortcuts', 'openprojects'], globs: ['apps/renderer/src/palette/**'] },
   { id: 'r-rewind', suites: ['rewind'], globs: ['apps/renderer/src/rewind/**'] },
   { id: 'r-settings-appearance', suites: [...VISUAL_D, 'whatsnew'], globs: ['apps/renderer/src/settings/Appearance*'] },
-  { id: 'r-settings', suites: ['accounts', 'acctui', 'permissions', 'trust', 'approvals', 'limits', 'archive', 'whatsnew', 'shortcuts', 'menus', 'colour'], globs: ['apps/renderer/src/settings/**'] },
+  { id: 'r-settings', suites: ['accounts', 'acctui', 'permissions', 'trust', 'approvals', 'limits', 'archive', 'whatsnew', 'shortcuts', 'menus', 'colour', 'runshell'], globs: ['apps/renderer/src/settings/**'] },
   { id: 'r-shell', suites: ['switch', 'sidebar', 'openprojects', 'menus', 'newbyfocus', 'folderdrop', 'dock', 'termattn', 'consistency'], globs: ['apps/renderer/src/shell/**'] },
   { id: 'r-sidebar', suites: ['sidebar', 'openprojects', 'archive', 'titles', 'consistency', 'stopchat'], globs: ['apps/renderer/src/sidebar/**'] },
+  { id: 'r-startfailure', suites: ['startfail', 'termstart', 'newchat'], note: 'IDX-531 failed-start screen and its exits', globs: ['apps/renderer/src/startfailure/**'] },
   { id: 'r-terminal', suites: TERMINAL, globs: ['apps/renderer/src/terminal/**'] },
   { id: 'r-visual', suites: VISUAL_D, note: 'theme, shared UI primitives, global CSS', globs: ['apps/renderer/src/theme/**', 'apps/renderer/src/ui/**', 'apps/renderer/src/styles.css'] },
   { id: 'r-config', suites: VISUAL, note: 'renderer constants', globs: ['apps/renderer/src/config.ts'] },
@@ -121,6 +140,7 @@ export const ROWS = [
 
   // ---- live scripts: resolved by select-suites.mjs from who references the file ----
   { id: 'huge-fixture', suites: ['hugefiles'], globs: ['scripts/huge-fixture.mjs'] },
+  { id: 'display-shards', suites: ['display'], note: 'IDX-536: display in 4 shards; --run starts it for the display suite', globs: ['scripts/live/display-shards.mjs'] },
   { id: 'live-scripts', suites: 'full', note: 'resolved per file: the suites whose script (or fake, fixture, helper) references it; full if none do', globs: ['scripts/live/**'] },
 ];
 

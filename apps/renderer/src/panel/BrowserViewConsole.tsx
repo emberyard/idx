@@ -1,10 +1,14 @@
 import { CircleAlert, Trash2, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { type BrowserTab, type ConsoleEntry, preload } from '../host/preload';
+import { BROWSER_LOAD } from '#config';
 import { cn } from '../lib/cn';
-import { IconButton } from '../ui';
+import { IconButton, Tooltip } from '../ui';
+import { subjectOf } from './addressInfo';
 
-/** ticket 65 console drawer: the tab's errors and warnings (and logs), newest last. Refreshes as the counts change. */
+const clock = (at: number): string => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+/** ticket 65 console drawer: the tab's errors and warnings (and logs), newest last. Refreshes as the counts change. ticket 527: a failed load is listed first; an empty console says since when. */
 export function BrowserConsoleDrawer({ tab, onClose }: { tab: BrowserTab; onClose: () => void }) {
   const [entries, setEntries] = useState<ConsoleEntry[]>([]);
   const [onlyProblems, setOnlyProblems] = useState(true);
@@ -13,19 +17,26 @@ export function BrowserConsoleDrawer({ tab, onClose }: { tab: BrowserTab; onClos
     void preload().browser.console(tab.id).then((e) => { if (live) setEntries(e); });
     return () => { live = false; };
   }, [tab.id, tab.errors, tab.warnings, tab.url]);
+  const copy = BROWSER_LOAD.console;
   const shown = onlyProblems ? entries.filter((e) => e.level === 'error' || e.level === 'warning') : entries;
   return (
     <section aria-label="Console" className="flex h-console-drawer shrink-0 flex-col border-t border-border bg-well">
       <div className="flex h-row-slim shrink-0 items-center gap-2 px-2 text-xs">
         <span className="font-medium">Console</span>
-        <button type="button" aria-pressed={onlyProblems} onClick={() => setOnlyProblems((v) => !v)}
-          className="rounded-sm px-1 text-muted-foreground transition-quick hover:bg-hover">{onlyProblems ? 'Errors and warnings' : 'All messages'}</button>
+        <button type="button" aria-pressed={!onlyProblems} onClick={() => setOnlyProblems((v) => !v)}
+          className="rounded-sm px-1 text-muted-foreground transition-quick hover:bg-hover">{onlyProblems ? copy.filterShowAll : copy.filterShowProblems}</button>
         <div className="flex-1" />
-        <IconButton label="Clear console" size="xs" variant="ghost-muted" onClick={() => { void preload().browser.command(tab.id, { type: 'clearConsole' }); setEntries([]); }}><Trash2 /></IconButton>
-        <IconButton label="Close console" size="xs" variant="ghost-muted" onClick={onClose}><X /></IconButton>
+        <Tooltip label={copy.clear}><IconButton label={copy.clear} size="xs" variant="ghost-muted" onClick={() => { void preload().browser.command(tab.id, { type: 'clearConsole' }); setEntries([]); }}><Trash2 /></IconButton></Tooltip>
+        <Tooltip label={copy.close}><IconButton label={copy.close} size="xs" variant="ghost-muted" onClick={onClose}><X /></IconButton></Tooltip>
       </div>
       <ol className="min-h-0 flex-1 overflow-auto font-mono text-2xs">
-        {shown.length === 0 ? <li className="px-2 py-1 font-sans text-xs text-muted-foreground">Nothing logged.</li> : shown.map((e, i) => (
+        {tab.error ? (
+          <li data-testid="console-load-error" className="flex gap-2 border-b border-border bg-error-surface px-2 py-1 text-error-foreground">
+            <CircleAlert aria-label={copy.loadError} className="mt-px size-icon-sm shrink-0" />
+            <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{BROWSER_LOAD.errors[tab.error.kind].title}: {subjectOf(tab.error.url, tab.error.kind)}{tab.error.detail ? ` (${tab.error.detail})` : ''}</span>
+          </li>
+        ) : null}
+        {shown.length === 0 && !tab.error ? <li className="px-2 py-1 font-sans text-xs text-muted-foreground">{tab.loadedAt ? copy.empty(clock(tab.loadedAt)) : copy.emptyNoLoad}</li> : shown.map((e, i) => (
           <li key={`${e.at}-${i}`} className={cn('flex gap-2 border-b border-border px-2 py-1',
             e.level === 'error' && 'bg-error-surface text-error-foreground', e.level === 'warning' && 'bg-warning-surface text-warning-foreground')}>
             {e.level === 'error' ? <CircleAlert aria-label="Error" className="mt-px size-icon-sm shrink-0" /> : e.level === 'warning' ? <TriangleAlert aria-label="Warning" className="mt-px size-icon-sm shrink-0" /> : <span className="size-icon-sm shrink-0" />}
