@@ -125,7 +125,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     if (path) actions.attachToComposer([path]);
     else toast({ title: "Couldn't capture the page", tone: 'warning' });
   };
-  // IDX-559: one click adds the address, console errors, selected text (as text) and a screenshot (as an image) to the next message.
+  // ticket 559: one click adds the address, console errors, selected text (as text) and a screenshot (as an image) to the next message.
   const attachPage = async () => {
     if (!active || !page) return;
     try {

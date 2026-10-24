@@ -136,7 +136,7 @@ export interface Prefs {
   /** ticket 527: Settings ▸ General ▸ Browser: the search address and the new-tab page. null = the default; start '' = the built-in start page. */
   browserSearch: string | null;
   browserStart: string | null;
-  /** IDX-559: console errors "Attach page to chat" adds as text. null = BROWSER_ATTACH.defaultMaxErrors. */
+  /** ticket 559: console errors "Attach page to chat" adds as text. null = BROWSER_ATTACH.defaultMaxErrors. */
   browserAttachErrors: number | null;
 }
 /** ticket 499: a Grok model id and effort level to start new chats on. */
