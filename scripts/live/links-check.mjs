@@ -19,13 +19,12 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-links-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = mkdtempSync(join(tmpdir(), 'idx-links-scratch-'));
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9551 + PORT_OFFSET, inspector: 9552 + PORT_OFFSET };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const { list, check } = results();
 
 let hits = [];

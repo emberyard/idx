@@ -5,13 +5,12 @@ import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { ROOT, hostRpc, launch, log, rendererFor, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, launch, log, rendererFor, sleep, until, livePorts } from './lib.mjs';
 
 const SCROLL = Number(process.argv[2] ?? 5000);
 const COUNTS = (process.argv[3] ?? '1,5,20').split(',').map(Number);
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-termmem-')));
-const OFF = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9541 + OFF, inspector: 9542 + OFF };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const CLI = join(ROOT, 'scripts/live/fake-copy-output.mjs');
 const act = (c, expr) => c.eval(`(async () => { const a = window.__idxTest.actions; const s = window.__idxTest.getState(); return ${expr}; })()`);
 let run, W;

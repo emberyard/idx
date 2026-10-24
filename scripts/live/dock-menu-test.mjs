@@ -13,7 +13,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, results, sleep, until } from './lib.mjs';
+import { hostRpc, launch, log, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-dock-'));
 mkdirSync(OUT, { recursive: true });
@@ -21,9 +21,7 @@ const DIR = mkdtempSync(join(tmpdir(), 'idx-dock-scratch-'));
 const YANTRA = join(DIR, 'yantra');
 mkdirSync(YANTRA, { recursive: true });
 writeFileSync(join(YANTRA, 'library.json'), '{"projects":[]}');
-// IDX_LIVE_PORT_OFFSET: a second live run at the same time (another agent) shifts every debug port.
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9481 + PORT_OFFSET, inspector: 9482 + PORT_OFFSET };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const { list, check } = results();
 const labels = (rows) => rows.map((r) => (r.kind === 'separator' ? '—' : r.label));
 
