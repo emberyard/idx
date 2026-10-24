@@ -13,6 +13,7 @@ function setup(o: { tabs?: Array<string | { id: string; launch?: unknown; restor
     terminals: { p1: (o.tabs ?? []).map((t) => (typeof t === 'string' ? { id: t } : t)) as never },
     ...(o.drawer ? { drawer: { open: true, height: 240 }, drawerTerminals: { p1: o.drawer } } : {}),
   });
+  const closeTerminal = vi.fn();
   const openTerminal = vi.fn(async () => {
     const id = 'new1';
     store.setState((s) => ({ terminals: { ...s.terminals, p1: [...(s.terminals.p1 ?? []), { id }] } }));
@@ -21,11 +22,11 @@ function setup(o: { tabs?: Array<string | { id: string; launch?: unknown; restor
   const sendShell = vi.fn(() => o.send ?? 'sent');
   const whenReady = vi.fn(async () => o.ready ?? true);
   const deps: SendDeps = {
-    store, actions: { openTerminal } as never,
+    store, actions: { openTerminal, closeTerminal } as never,
     registry: { has: (id: string) => (o.mounted ?? [...(o.tabs ?? []).map((t) => (typeof t === 'string' ? t : t.id)), ...(o.drawer ? [o.drawer] : [])]).includes(id), front: () => o.front ?? null, whenReady, sendShell },
     client: { call: vi.fn(async (_m: string, p: { terminalId: string }) => ({ command: (o.busy ?? []).includes(p.terminalId) ? 'npm run dev' : null })) } as never,
   };
-  return { deps, store, openTerminal, sendShell, whenReady };
+  return { deps, store, openTerminal, closeTerminal, sendShell, whenReady };
 }
 
 describe('IDX-541 which terminal gets the text', () => {
@@ -77,10 +78,14 @@ describe('IDX-541 sending', () => {
     expect(sendShell).toHaveBeenCalledWith('new1', 'echo ok', true);
     expect(r).toMatchObject({ ok: true, terminalId: 'new1', name: 'Terminal 1' });
   });
-  it('a new terminal that never prints a prompt sends nothing and says so', async () => {
-    const { deps, sendShell } = setup({ tabs: [], ready: false });
-    expect(await sendToTerminal(deps, 'echo ok', true)).toEqual({ ok: false, message: C.noShell });
-    expect(sendShell).not.toHaveBeenCalled();
+  it('a new terminal that never prints a prompt sends nothing and says so; a slow shell keeps its tab, a tab that never mounted is taken away', async () => {
+    const slow = setup({ tabs: [], ready: false, mounted: ['new1'] });
+    expect(await sendToTerminal(slow.deps, 'echo ok', true)).toEqual({ ok: false, message: C.noShell });
+    expect(slow.sendShell).not.toHaveBeenCalled();
+    expect(slow.closeTerminal).not.toHaveBeenCalled();
+    const gone = setup({ tabs: [], ready: false, mounted: [] });
+    expect(await sendToTerminal(gone.deps, 'echo ok', true)).toEqual({ ok: false, message: C.noShell });
+    expect(gone.closeTerminal).toHaveBeenCalledWith('p1', 'new1');
   });
   it('several lines into a shell without bracketed paste say why nothing was sent', async () => {
     const { deps } = setup({ tabs: ['a'], front: 'a', send: 'no-bracketed' });

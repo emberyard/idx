@@ -6,6 +6,7 @@ import { usePrefs } from '../theme/prefs';
 import { Button, DropdownMenu, IconButton, Tooltip, toast } from '../ui';
 import { linksFor } from './activeLinks';
 import { type ChatLinks, useChatLinks } from './ChatLinks';
+import { cleanShellText } from '../terminal/shell-payload';
 import { assessRisk, blockKey, commandText, isShellBlock, lastShellBlock, needsConfirm, rememberConfirmed, type Risk, type RiskSettings } from './shellRun';
 
 /*
@@ -73,7 +74,7 @@ export function useRunShell(code: string, lang: string | undefined, wanted: bool
   const settings = useMemo<RiskSettings>(() => ({ off, custom, confirmAll }), [off, custom, confirmAll]);
   const runnable = wanted && enabled && links?.sendToTerminal !== undefined && isShellBlock(lang, code);
   const key = blockKey(links?.projectId ?? '', code);
-  const text = useMemo(() => (runnable ? commandText(code) : ''), [runnable, code]);
+  const text = useMemo(() => (runnable ? cleanShellText(commandText(code)) : ''), [runnable, code]);
   const root = links?.root ?? '';
   const risk = useMemo(() => (runnable ? assessRisk(text, root, settings) : { ids: [], reasons: [] }), [runnable, text, root, settings]);
   const note = useRunState((s) => s.sent[key] ?? null);
@@ -159,7 +160,7 @@ export function runLastShell(projectId: string | null, answerMarkdown: string | 
   const block = answerMarkdown ? lastShellBlock(answerMarkdown) : null;
   if (!block) { toast({ title: C.nothingToRun, tone: 'neutral' }); return; }
   if (!links?.sendToTerminal) return;
-  const text = commandText(block.code);
+  const text = cleanShellText(commandText(block.code));
   const key = blockKey(links.projectId ?? '', block.code);
   const settings = settingsNow();
   const risk = assessRisk(text, links.root, settings);

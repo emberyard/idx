@@ -8,12 +8,16 @@
 export const PASTE_START = '\x1b[200~'
 export const PASTE_END = '\x1b[201~'
 
-/** Newlines normalised to \n, trailing blank space removed, and every control character except \n and \t dropped (ESC, DEL, C1, U+2028/9). */
+/**
+ * Newlines normalised to \n, trailing blank space removed, and every control character except \n and \t dropped (ESC, DEL, C1, U+2028/9),
+ * plus the invisible ones that can make a command look like another (zero-width, left-to-right / right-to-left marks and overrides,
+ * isolates, the byte order mark). What the confirm shows is this text, so it is what runs.
+ */
 export function cleanShellText(text: string): string {
   return text
     .replace(/\r\n?/g, '\n')
     // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2028\u2029]/g, '')
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, '')
     .replace(/\s+$/, '')
 }
 

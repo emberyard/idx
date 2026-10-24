@@ -26,7 +26,9 @@ describe('IDX-541 the bytes Run and Paste send', () => {
     expect(p.endsWith(PASTE_END)).toBe(true)
     expect(p.slice(PASTE_START.length, -PASTE_END.length)).not.toContain('\x1b')
     expect(p.split(PASTE_END).length).toBe(2)
-    expect(cleanShellText('a\x00b\x07c\x7fd\u0085e f')).toBe('abcdef')
+    expect(cleanShellText('a\x00b\x07c\x7fd\u0085e\u2028f')).toBe('abcdef')
+    // text that reads as one command but is another: direction overrides and zero-width characters go too
+    expect(cleanShellText('ls \u202etxt.sh\u202c \u200bx\ufeff')).toBe('ls txt.sh x')
   })
   it('CRLF becomes LF, trailing space is trimmed and an empty text sends nothing', () => {
     expect(cleanShellText('a\r\nb\r\n\r\n')).toBe('a\nb')

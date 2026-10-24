@@ -16,7 +16,7 @@ export interface NotSent { ok: false; message: string }
 
 export interface SendDeps {
   store: IdxStore;
-  actions: Pick<Actions, 'openTerminal'>;
+  actions: Pick<Actions, 'openTerminal' | 'closeTerminal'>;
   registry: Pick<TerminalRegistry, 'has' | 'front' | 'whenReady' | 'sendShell'>;
   client: Pick<HostClient, 'call'>;
 }
@@ -62,7 +62,11 @@ export async function sendToTerminal(deps: SendDeps, text: string, run: boolean)
     const id = await deps.actions.openTerminal();
     if (!id) return { ok: false, message: C.noProject };
     target = { id, drawer: false };
-    if (!(await deps.registry.whenReady(id, RUN_SHELL.terminalReadyMs))) return { ok: false, message: C.noShell };
+    if (!(await deps.registry.whenReady(id, RUN_SHELL.terminalReadyMs))) {
+      // A tab that never mounted (no panel to show it, as in a window without one) is taken away again; a slow shell keeps its tab.
+      if (!deps.registry.has(id)) deps.actions.closeTerminal(projectId, id);
+      return { ok: false, message: C.noShell };
+    }
   }
   const r = deps.registry.sendShell(target.id, text, run);
   if (r === 'no-bracketed') return { ok: false, message: C.noBracketed };
