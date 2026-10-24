@@ -5,6 +5,7 @@
 # Every run already has its own free debug ports (livePorts in lib.mjs), data dir, HOME and mock keychain, so up to SLOTS suites run at once
 # (default 6: scripts/live/live-slots.conf, env IDX_LIVE_SLOTS overrides). Arrival order (FIFO) decides who gets the next free slot; a run
 # waits as long as needed (no timeout). A slot whose owner died is freed. Nothing is ever killed here: only the exact owner PID is checked.
+# LIVE_PRIORITY=release jumps ahead of normal waiters (default normal).
 # A suite that needs the real screen to itself declares a resource (--exclusive=, or EXCLUSIVE_MAP in the conf): suites with the same
 # resource run one at a time; others are not held up by it.
 # This is the ONLY copy: do not copy it into /tmp (macOS deletes old files there). State under /private/tmp/idx-live-slots is tiny and short-lived.
@@ -38,7 +39,10 @@ label="$1"; shift
 [ -z "$label" ] && { echo "usage: live-lock.sh [--exclusive=<resource>] <label> <command...> | --status" >&2; exit 2; }
 if [ -z "$resource" ]; then for pair in $EXCLUSIVE_MAP; do case "$label" in ${pair%%:*}) resource="${pair#*:}"; break;; esac; done; fi
 
-ticket="$(date +%s%N)-$$"
+# IDX-546: priority class. LIVE_PRIORITY=release (the release regression, Rahul's waiting hours) goes ahead of every normal waiter; FIFO inside a class.
+# It never preempts a run that already has a slot. The class is the first character of the ticket, so the queue sorts by class, then arrival.
+case "${LIVE_PRIORITY:-normal}" in release) prio=0;; normal|"") prio=1;; *) echo "[live-lock] LIVE_PRIORITY must be normal or release, got '$LIVE_PRIORITY'" >&2; exit 2;; esac
+ticket="${prio}-$(date +%s%N)-$$"
 echo "$label ${resource:-}" > "$QUEUE/$ticket"
 slot=""
 cleanup() {
@@ -47,7 +51,7 @@ cleanup() {
   [ -n "$resource" ] && [ "$(cut -d' ' -f1 "$BASE/res-$resource/owner" 2>/dev/null)" = "$$" ] && rm -rf "$BASE/res-$resource"
 }
 trap cleanup EXIT INT TERM
-echo "[live-lock] $label queued ($ticket; $SLOTS slots${resource:+; exclusive resource $resource})" >&2
+echo "[live-lock] $label queued ($ticket; $SLOTS slots${LIVE_PRIORITY:+; priority $LIVE_PRIORITY}${resource:+; exclusive resource $resource})" >&2
 
 # Am I first in line? A queued run ahead of me is skipped only when it is blocked by an exclusive resource I do not need.
 my_turn() {
