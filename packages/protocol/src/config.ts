@@ -2841,6 +2841,16 @@ export const GROK_CLI = {
   replayQuietMs: 3000,
   quietHintMs: 20_000,
   quietHint: 'Still waiting on Grok. Stop ends the turn.',
+  /**
+   * IDX-561: Grok announces a finished turn twice before it answers the `session/prompt` request (`turn_completed` and `prompt_complete`,
+   * real capture). If the answer itself never comes, those notices end the turn this long after the first one.
+   */
+  turnEndGraceMs: 2000,
+  /** The two notices (real capture 24 Oct 2026): `_x.ai/session_notification` with update `turn_completed` {prompt_id, stop_reason}, and `_x.ai/session/prompt_complete` {promptId, stopReason}. */
+  turnCompletedMethod: '_x.ai/session_notification',
+  promptCompleteMethod: '_x.ai/session/prompt_complete',
+  /** IDX-561: Stop sends `session/cancel` and waits this long for the turn to end; a Grok that never answers is ended here (chat back to idle). */
+  cancelGraceMs: 5000,
   killGraceMs: 2000,
   stopWaitExtraMs: 1000,
   installUrl: 'https://x.ai/cli/install.sh',
@@ -4517,6 +4527,21 @@ export const LIMIT_REACHED = {
  * opens a small confirm right above the composer (Enter = Stop, Esc = Keep going); ⌘. and the Stop button stop at once.
  * Settings ▸ General ▸ "Stop with a single Esc" (default off) skips the confirm, like the claude CLI.
  */
+/**
+ * IDX-561: a chat can never stay Working for ever. Stop always returns it to idle, and a Working chat whose process is idle, gone or
+ * paused is set back to idle by a sweep. Both only for the CLIs IDX drives over ACP / a terminal (never a Claude turn).
+ */
+export const WORKING_WATCHDOG = {
+  /** After Stop, a chat still Working this long gets its process stopped (conversation kept; the next message resumes it). */
+  stopGraceMs: 8000,
+  /** The sweep sets a Working chat idle when no process is running a turn for it and it has been Working at least this long. */
+  idleGraceMs: 30_000,
+  /** How often the sweep runs. */
+  sweepIntervalMs: 15_000,
+  /** The note in the host log. */
+  logNote: 'was Working with nothing running a turn; set to idle',
+} as const;
+
 export const INTERRUPT = {
   /** A turn that has run for less than this and has not started tool work stops at once on Esc. */
   confirmAfterMs: 3000,
