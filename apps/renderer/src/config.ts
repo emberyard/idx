@@ -42,3 +42,5 @@ export { SHELL_MODE, DRAFT_EDIT, DRAFT_STASH } from '@idx/protocol/config';
 export { TASKS_CHIP } from '@idx/protocol/config';
 export { RESTART_RESUME } from '@idx/protocol/config';
 export { projectSlotKeys } from '@idx/protocol/config';
+export { TURN } from '@idx/protocol/config';
+export type { TurnId, TurnCause, TurnSignal } from '@idx/protocol/config';
