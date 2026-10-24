@@ -13,9 +13,11 @@ export const OPEN_NEW_COLUMN = 'Open in new column';
  * ticket 66: a sidebar / home row's hover actions: "Open in new window" (visible on hover and keyboard focus) and the ⋯ menu
  * (also the row's right-click menu). Opacity only (design language §7.0).
  */
-export function RowActions({ label, onOpenWindow, newChat, menuOpen, onMenuOpenChange, entries, dotsRef, className }: {
+export function RowActions({ label, onOpenWindow, openWindowLabel = OPEN_OWN_WINDOW, newChat, menuOpen, onMenuOpenChange, entries, dotsRef, className }: {
   label: string;
   onOpenWindow?: (() => void) | undefined;
+  /** ticket 529: a chat row's icon pops the chat out (ACTION_COPY.popOut); a project row's opens the project's own window. */
+  openWindowLabel?: string | undefined;
   /** ticket 382: a project row's "+": a new chat in it (on hover and focus, so it is not repeated under every project). */
   newChat?: { label: string; keys?: string | undefined; run: () => void } | undefined;
   menuOpen: boolean;
@@ -33,8 +35,8 @@ export function RowActions({ label, onOpenWindow, newChat, menuOpen, onMenuOpenC
         </Tooltip>
       ) : null}
       {onOpenWindow ? (
-        <Tooltip label={OPEN_OWN_WINDOW}>
-          <IconButton label={OPEN_OWN_WINDOW} size="xs" variant="ghost-muted" onClick={onOpenWindow}><ExternalLink /></IconButton>
+        <Tooltip label={openWindowLabel}>
+          <IconButton label={openWindowLabel} size="xs" variant="ghost-muted" onClick={onOpenWindow}><ExternalLink /></IconButton>
         </Tooltip>
       ) : null}
       <DropdownMenu label={label} align="end" open={menuOpen} onOpenChange={onMenuOpenChange}

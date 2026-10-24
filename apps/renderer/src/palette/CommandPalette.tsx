@@ -1,7 +1,9 @@
-import { ACTION_COPY, GLOSSARY, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, REWIND, SIDEBAR_NAV } from '#config';
+import { ACTION_COPY, GLOSSARY, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV } from '#config';
 import { openLastTheOtherWay } from '../links/openLink';
-import { useClosingHelp, useStopChat } from '../chat/stopChat';
-import { useRewind } from '../rewind/rewindStore';
+import { useClosingHelp } from '../chat/stopChat';
+import { buildChatActions, chatFacts } from '../chat/chatActions';
+import { useChatActionOps } from '../chat/useChatActionOps';
+import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 import { cycleChatWidth, setChatWidth, currentChatWidth } from '../lib/readingWidth';
 import { cycleChatDetailLevel, setAllFolds, setChatDetailLevel } from '../chat/detailLevel';
 import { buildTimeline } from '../chat/timeline';
@@ -47,7 +49,8 @@ export function CommandPalette() {
   const store = useIdxStore();
   const columnsOk = useIdx((s) => s.columnFit >= 2);
   const actions = useActions();
-  const stopChat = useStopChat(); // ticket 232
+  const handoff = useOpenInTerminalConfirm();
+  const makeChatOps = useChatActionOps(handoff);
   const closingHelp = useClosingHelp();
   const terminalRegistry = useOptionalTerminalRegistry();
   const setTheme = useTheme((t) => t.setPreference);
@@ -112,6 +115,14 @@ export function CommandPalette() {
     const sessionPopped = st.activeProjectId ? poppedSession(st, st.activeProjectId, activeSession) !== null : false;
     const turnRunning = activeSession ? sessions[activeSession]?.status === 'working' : false;
     const noun = active ? placeNoun(active) : 'project';
+    // ticket 529: the chat in front, from the one chat-actions builder; a dimmed one stays in the list with its reason.
+    const frontChat = activeSession;
+    const chatFactsNow = frontChat ? chatFacts(st, frontChat, { inFront: true, resume: null }) : null;
+    const chatItems: PaletteItem[] = chatFactsNow && frontChat ? buildChatActions('palette', chatFactsNow, makeChatOps(frontChat, {
+      rename: () => { runShortcut('session.rename'); },
+      copyAnswer: () => { runShortcut('answer.copy'); }, copyTranscript: () => { runShortcut('session.copyTranscript'); }, copyMarkdown: () => { runShortcut('session.copyMarkdown'); },
+    })).map((a) => ({ id: `cmd:chat.${a.id}`, group: 'Commands' as const, label: a.label, recency: 0, running: false, run: a.run,
+      ...(a.keys ? { keys: a.keys } : {}), ...(a.description ? { hint: a.description } : {}), ...(a.disabled ? { disabled: true } : {}) })) : [];
     const commands = [
       sc('chat.new', 'New chat', () => void actions.newChat()),
       sc('projects.go', 'Projects', () => actions.openProjects()),
@@ -170,15 +181,13 @@ export function CommandPalette() {
       ] : []),
       ...(terminalRegistry ? [cmd('terminal-redraw', TERMINAL.recovery.copy.label, () => { terminalRegistry.redrawVisible(); })] : []),
       // ticket 7: pop-out / dock back, from ⌘K too.
-      ...(sessionPopped ? [sc('view.dockBack', 'Dock back the chat', () => void actions.dockBack())]
-        : activeSession ? [sc('view.popOut', 'Open this chat in a new window', () => void actions.popOutChat())] : []),
+      // ticket 529: pop out / dock back, rename, fork, pin, retry, rewind, stop, archive, show terminal and the copy actions: one builder (chat/chatActions.ts).
+      ...chatItems,
       ...(active ? [cmd('pop-out-diff', 'Pop out the diff to a new window', () => void actions.popOut({ kind: 'diff', projectId: active.id, ref: activeSession ? { sessionId: activeSession } : {} }))] : []),
       sc('settings.open', 'Open settings', () => actions.openSettings()),
       // ticket 167: every key-only action has a click path: the guide, reopen-closed and find-in-transcript were menu/key only.
       sc('shortcuts.guide', 'Keyboard shortcuts', () => openShortcutsGuide(focusGroupNow(store.getState()))),
       sc('tab.reopen', 'Reopen closed tab or window', () => void actions.reopenClosed()),
-      ...(activeSession ? [sc('session.rename', 'Rename chat', () => { runShortcut('session.rename'); })] : []),
-      ...(activeSession && !sessionPopped ? [cmd('rewind', `${REWIND.command.description}…`, () => useRewind.getState().open(activeSession))] : []),
       // ticket 231: the chat width, by name or one step at a time (the width button in the chat header does the same).
       sc('chat.width', CHAT_WIDTH.copy.command, () => { cycleChatWidth(st.activeProjectId); }),
       ...CHAT_WIDTH_IDS.map((id) => cmd(`chat-width-${id}`, CHAT_WIDTH.copy.commandSet(CHAT_WIDTH.labels[id]), () => {
@@ -193,13 +202,8 @@ export function CommandPalette() {
         sc('folds.collapseAll', DETAIL_LEVEL.copy.collapseAll, () => setAllFolds(activeSession, buildTimeline(st.messages[activeSession] ?? [], st.sessions[activeSession]?.status === 'working'), false)),
       ] : []),
       // ticket 232: frees the chat's memory and keeps it in the list (only while its program runs); a busy chat asks first.
-      ...(activeSession && st.live[activeSession] === true ? [cmd('stop-chat', CHAT_STOP.copy.palette, () => void stopChat(activeSession))] : []),
       cmd('closing-help', CHAT_STOP.closing.palette, () => closingHelp.show()),
       // ticket 304: the session as Markdown (from the CLI's own transcript), also for a chat shown as a terminal; more choices in the chat's ⋯ menu.
-      ...(activeSession ? [
-        sc('session.copyMarkdown', 'Copy session as Markdown', () => { runShortcut('session.copyMarkdown'); }),
-        sc('answer.copy', 'Copy last answer as Markdown', () => { runShortcut('answer.copy'); }),
-      ] : []),
       ...(activeSession ? [sc('transcript.find', 'Find in the transcript', () => { runShortcut('transcript.find'); })] : []),
       cmd('theme-dark', 'Appearance: dark', () => setTheme('dark')),
       cmd('theme-light', 'Appearance: light', () => setTheme('light')),
@@ -220,7 +224,7 @@ export function CommandPalette() {
     }
     return recentOnly ? [...projectItems, ...sessionItems] : [...projectItems, ...sessionItems, ...commands];
     // `open`: the active project/session are read from the store each time the palette opens.
-  }, [open, recentOnly, scope, openByWindow, myWindow, projects, sessions, store, actions, setTheme, yantra, archiveCount, stopChat, closingHelp]);
+  }, [open, recentOnly, scope, openByWindow, myWindow, projects, sessions, store, actions, setTheme, yantra, archiveCount, handoff.confirm, makeChatOps, closingHelp]);
   const prompt = scope === 'projects' ? 'Go to a project (recent first)' : scope === 'switch' ? 'Switch to a project or chat' : recentOnly ? 'Open a recent project or chat' : 'Search projects, chats and commands';
 
   // Full-text search over message text (audit Later): asked of the host after a pause, listed under the ranked items.
@@ -275,6 +279,8 @@ export function CommandPalette() {
   const close = () => { actions.setPaletteOpen(false); setQuery(''); setActive(null); };
   const run = (id: string, mode: 'default' | 'newWindow' | 'bringHere' | 'column' = 'default') => {
     const it = results.find((r) => r.id === id);
+    // ticket 529: a dimmed command stays in the list with its reason and does nothing (the palette stays open).
+    if (it?.disabled) return;
     close();
     if (mode === 'default') hintShortcut(it?.keys, it?.label ?? '');
     if (mode === 'newWindow' && it?.runNewWindow) it.runNewWindow();
@@ -292,7 +298,8 @@ export function CommandPalette() {
   const footerW = useElementWidth(footer);
   const showHint = (min: number) => footerW === null || footerW >= min;
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && close()} title="Command palette" hideTitle placement="top" className="max-w-palette" initialFocusRef={input}>
+    <>
+        <Dialog open={open} onOpenChange={(o) => !o && close()} title="Command palette" hideTitle placement="top" className="max-w-palette" initialFocusRef={input}>
       <div className="flex h-control shrink-0 items-center gap-2 border-b border-border px-4">
         <Search aria-hidden className="size-icon text-muted-foreground" />
         <input ref={input} aria-label={prompt} placeholder={prompt}
@@ -302,7 +309,7 @@ export function CommandPalette() {
       </div>
       <div className="min-h-0 max-h-composer-max flex-1 overflow-y-auto overscroll-contain">
         <Listbox id={LIST_ID} label="Results" activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText="No matches"
-          options={results.map((r) => ({ id: r.id, label: r.label, group: r.group, ...(r.id.startsWith('project:') && projects[r.id.slice(8)] ? { icon: <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> } : {}), ...(r.hint ? { description: r.hint } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}) }))} />
+          options={results.map((r) => ({ id: r.id, label: r.label, group: r.group, ...(r.id.startsWith('project:') && projects[r.id.slice(8)] ? { icon: <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> } : {}), ...(r.hint ? { description: r.hint } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}), ...(r.disabled ? { disabled: true } : {}) }))} />
       </div>
       <footer ref={footer} className="flex h-control shrink-0 items-center gap-3 overflow-hidden whitespace-nowrap border-t border-border px-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
@@ -314,5 +321,7 @@ export function CommandPalette() {
         {!query.trim() && searchable > 0 && showHint(LAYOUT.paletteFooter.more) ? <span data-testid="palette-more" className="ml-auto tabular-nums">{`Type to search ${searchable} more`}</span> : null}
       </footer>
     </Dialog>
+    {handoff.dialog}
+    </>
   );
 }

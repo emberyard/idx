@@ -4,7 +4,7 @@ import { openReport } from '../obs/obs';
 import { useShortcuts } from '../keys/shortcuts';
 import { useRequestStop } from '../composer/useRequestStop';
 import { useActions, useIdxStore } from '../store/context';
-import { ABOUT, DATA_REMOVAL, DOCK_MENU, RENDERER, OBSERVABILITY, WHATS_NEW } from '#config';
+import { ABOUT, CHAT_ACTIONS, DATA_REMOVAL, DOCK_MENU, RENDERER, OBSERVABILITY, WHATS_NEW } from '#config';
 import { openWhatsNew } from '../shell/WhatsNew';
 import { openYantraPicker } from '../yantra-import/YantraPicker';
 import { preload } from '../host/preload';
@@ -18,6 +18,9 @@ import { moveInList, reorderTargetNow } from '../sidebar/reorder';
 import { setHintAttentionProbe } from '../keys/hints';
 import type { ShortcutGuideGroup } from '#config';
 import type { IdxState } from '../store/store';
+import { buildChatActions, chatFacts } from '../chat/chatActions';
+import { useChatActionOps } from '../chat/useChatActionOps';
+import { toast } from '../ui';
 
 /** ticket 53: the element ⌘W acts on: the focused one, else the last one clicked (a click on plain text focuses nothing). */
 let lastPointer: Element | null = null;
@@ -43,6 +46,7 @@ export function useGlobalShortcuts() {
   const actions = useActions();
   const requestStop = useRequestStop();
   const store = useIdxStore();
+  const makeChatOps = useChatActionOps({ confirm: (run) => run() });
   /** Interrupts the active session only while its turn runs (a stray key never sends a host call). */
   const stopTurn = () => {
     const st = store.getState();
@@ -104,13 +108,25 @@ export function useGlobalShortcuts() {
   useEffect(() => setHintAttentionProbe(() => store.getState().attention.some(isWaitingOnYou)), [store]);
   // App menu ▸ About is not a key: it opens Settings ▸ About.
   useEffect(() => preload().onMenuCommand((c) => {
+    // ticket 529: Chat menu ▸ Retry last answer / Rewind… / Stop chat: the same action the other menus offer; dimmed there, here a quiet note with the reason.
+    const chatRow = Object.entries(CHAT_ACTIONS).find(([, a]) => typeof a === 'object' && 'command' in a && a.command === c);
+    if (chatRow) {
+      const st = store.getState();
+      const id = selectActiveSessionId(st);
+      const facts = id ? chatFacts(st, id, { inFront: true, resume: null }) : null;
+      const action = facts && id ? buildChatActions('menubar', facts, makeChatOps(id, { rename: () => undefined })).find((a) => a.id === chatRow[0]) : undefined;
+      if (!action) toast({ title: 'Open a chat first' });
+      else if (action.disabled) toast({ title: `${action.label}: ${action.reason ?? 'not available'}` });
+      else action.run();
+      return;
+    }
     if (c === ABOUT.menuCommand) actions.openSettings('about');
     else if (c === WHATS_NEW.menuCommand) openWhatsNew(actions.openSettings);
     else if (c === DATA_REMOVAL.menuCommand) actions.openSettings('data');
     else if (c === OBSERVABILITY.menuCommand) openReport();
     // ticket 159: Dock ▸ Add Projects from Yantra… (shown only when Yantra data exists).
     else if (c === DOCK_MENU.yantraCommand) openYantraPicker();
-  }), [actions]);
+  }), [actions, store, makeChatOps]);
   useShortcuts({
     palette: () => actions.setPaletteOpen(true),
     'shortcuts.guide': () => openShortcutsGuide(focusGroupNow(store.getState())),

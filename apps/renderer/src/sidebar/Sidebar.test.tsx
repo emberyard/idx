@@ -81,7 +81,7 @@ describe('Sidebar (ticket 66): project-first', () => {
     // ticket 415: an open project (a tab here) moves into its own window.
     expect(pm().moveProject).toHaveBeenCalledWith('p2', expect.objectContaining({ kind: 'new-window' }));
     const chat = screen.getByRole('button', { name: /Fix login/ }).parentElement!;
-    await user.click(within(chat).getByRole('button', { name: 'Open in new window' }));
+    await user.click(within(chat).getByRole('button', { name: 'Pop out to new window' })); // ticket 529: a chat pops out; a project opens in a new window
     expect(pm().views.popOut).toHaveBeenCalledWith({ kind: 'session', projectId: 'p1', ref: { sessionId: 'a' } });
     const quick = screen.getByRole('button', { name: /Quick one/ }).parentElement!;
     await user.click(within(quick).getByRole('button', { name: 'Open in new window' }));
@@ -146,21 +146,21 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     expect(screen.getAllByText('New chat').length).toBeGreaterThanOrEqual(3); // the nav item, the quick chat and the project's chat
   });
 
-  it('ticket 113: a quick chat\'s menu is the place menu: Pin to top lists it under Projects; Keep as project… opens the folder dialog', async () => {
+  it('ticket 113: a quick chat\'s menu is the chat menu plus Move to a project… (ticket 529)', async () => {
     const client = createFakeHost({ 'project.setPinned': (p) => makeProject({ id: p.projectId, name: 'Quick one', kind: 'sandbox', quick: false, pinned: true, pinRank: 1 }) });
-    const { user, store } = renderWithIdx(<Sidebar />, { client, state: { ...base, activeProjectId: 'c1', windowProjectIds: ['c1'], activeSessionByProject: { c1: 'q' } } });
+    const { user } = renderWithIdx(<Sidebar />, { client, state: { ...base, activeProjectId: 'c1', windowProjectIds: ['c1'], activeSessionByProject: { c1: 'q' } } });
     const row = screen.getByRole('button', { name: /Quick one/ });
     expect(row).toHaveAttribute('aria-current', 'true');
     fireEvent.contextMenu(row);
     const labels = (await screen.findAllByRole('menuitem')).map((m) => m.textContent ?? '');
-    expect(labels.some((t) => t.startsWith('New chat in this sandbox'))).toBe(true);
-    expect(labels.some((t) => t.startsWith('Discard sandbox'))).toBe(true);
+    // ticket 529: a chat with no project gets the chat menu (never "Archive project" / "Discard sandbox"), plus Move to a project…
+    expect(labels.some((t) => t.startsWith('Archive chat'))).toBe(true);
+    expect(labels.some((t) => /Discard sandbox|Archive project/.test(t))).toBe(false);
     await user.click(screen.getByRole('menuitem', { name: /^Move to a project/ }));
     expect(pm().pickFolder).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'keep' }));
     fireEvent.contextMenu(row);
-    await user.click(await screen.findByRole('menuitem', { name: /^Pin to top/ }));
-    await waitFor(() => expect(store.getState().projects.c1).toMatchObject({ pinned: true, quick: false }));
-    // once pinned it is a project; it is the one in front, so it is "This project" now
-    expect(document.querySelector('[data-this-project="c1"]')).not.toBeNull();
+    await user.click(await screen.findByRole('menuitem', { name: /^Pin chat/ }));
+    expect(client.calls).toContainEqual({ method: 'session.setPinned', params: { sessionId: 'q', pinned: true } });
+
   });
 });
