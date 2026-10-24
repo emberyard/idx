@@ -363,6 +363,15 @@ your logged-in account, which spends tokens.
   Clients connect to `ws://127.0.0.1:<port>/?token=<token>`. Never log the token.
 - The desktop restarts a host that exits or misses three pings in a row (5 s interval, 3 s timeout).
 
+## Database backups and recovery (IDX-549)
+
+- **Where backups live:** `<data>/backups/idx-<UTC stamp>-<reason>-v<schema>.db` (on a Mac: `~/Library/Application Support/IDX/backups`, `IDX-dev` for dev builds). Reason is `pre-migration`, `daily`, `manual` or `before-restore`. Owner-only files, one plain database each (no `-wal`).
+- **When:** before any migration (the host asks "is `user_version` below `migrations.length`?", so a new migration needs no change), at most once a day while the host runs (checked at start and hourly, counted from the newest backup of any kind), and on Settings ▸ Data ▸ Back up now. Taken with SQLite's online backup API, written as `.partial`, checked (`integrity_check`, schema version) and only then renamed. Never a raw copy of a live file. A backup that cannot be made before a migration stops the start (Recovery screen, kind `backup-failed`).
+- **Keep:** the newest N (default 7, Settings ▸ Data, Reset). The number lives in `<data>/db-backup.json`, so it is readable before the database opens. Pruning backups beyond N (and our own stale `.partial` files) is the only automatic delete.
+- **Startup check:** `preflightDatabase` (`apps/host/src/db/safety.ts`) runs before `openDatabase`: applies a restore asked for in Settings (`db-restore-request.json`), then opens the file read-only and runs `integrity_check` (`quick_check` above 128 MB). Found: zero-byte, missing after a clean start (`db-marker.json`), not SQLite, damaged, newer schema than the build, much smaller than at the last clean start, not writable, locked. The host then exits with code 78, prints one `db-problem` line and writes `db-problem.json`; the supervisor does not restart it blindly. A zero-byte file is never a clean install.
+- **Recovery screen** (`apps/renderer/src/startfailure/RecoveryScreen.tsx`, built on the shared `StartFailureView` of IDX-531 with its own words from `DB_RECOVERY`, state in `apps/desktop/src/main/recovery.ts`): Restore latest backup, Choose a backup, Start fresh, Open it anyway (warnings only), Retry (only where it can help), Open data folder, Copy details, Quit. Exits are file moves in the data folder (`recovery-files.ts`, no SQLite in the desktop): the file in the way is kept as `idx.db.broken-<time>` or `idx.db.replaced-<time>` together with its `-wal`/`-shm`, never deleted. Wording: `DB_RECOVERY` in `packages/protocol/src/config-db-safety.ts`.
+- **Testing rule:** fault injection runs on COPIES in a scratch data dir (`apps/host/test/db-safety.test.ts`, `startup-exit.test.ts`); never point a test or live run at the real data folder.
+
 ## Where secrets live
 
 Account env values (e.g. `GEMINI_API_KEY` from Settings ▸ Accounts) are never stored as plaintext in `idx.db` (IDX-34).

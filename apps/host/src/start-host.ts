@@ -10,7 +10,9 @@ import { startRpcServer, type RpcServer } from '@idx/protocol/rpc/server';
 import { AttentionService } from './attention/attention-service.js';
 import { ClaudeCliService } from './claude/cli-service.js';
 import type { HostDeps, Log } from './context.js';
-import { openDatabase, type Db } from './db/database.js';
+import { migrations, openDatabase, type Db } from './db/database.js';
+import { clearAck, clearProblem } from './db/recovery-files.js';
+import { BackupService, preflightDatabase, problemFromOpenError, recordCleanState } from './db/safety.js';
 import { releaseLock, reserveLock, writeLock } from './lockfile.js';
 import { ProfileService } from './profiles/profile-service.js';
 import { AccountService, type AccountProbe, type AccountServiceDeps, type EnvRun, type FetchFn } from './accounts/account-service.js';
@@ -56,6 +58,8 @@ import { SessionStore } from './sessions/session-store.js';
 import type { SessionStoreFns } from '@idx/adapter-claude';
 
 export interface StartHostOptions {
+  /** IDX-549 (tests): when the daily backup check first runs and how often it repeats. */
+  backupTiming?: { firstCheckDelayMs?: number; checkEveryMs?: number } | undefined;
   dataDir?: string | undefined;
   port?: number | undefined;
   /** A registry, or a builder that gets the host's `claude` resolver (IDX-46) for the real Claude driver. */
@@ -168,6 +172,8 @@ export function applyNavMigration(projects: ProjectService, db: Db, log: Log): v
   }
 }
 
+const ok = { ok: true as const };
+
 export async function startHost(options: StartHostOptions = {}): Promise<RunningHost> {
   const paths = options.dataDir ? idxPathsFromRoot(options.dataDir) : idxPaths(homedir());
   const now = options.now ?? Date.now;
@@ -182,11 +188,18 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const errors = options.errors ?? new ErrorStore(join(paths.root, OBSERVABILITY.errors.dir, OBSERVABILITY.errors.file), { version: HOST_VERSION, home: homedir(), now });
   const token = randomBytes(HOST_TOKEN_BYTES).toString('hex');
   try {
+    // IDX-549: apply a requested restore, check the file, and take the backup before a pending migration. Throws DbProblemError
+    // when idx.db must not be opened as it is (the desktop shows the Recovery screen); a zero-byte file is never a clean install.
+    await preflightDatabase(paths.root, { appSchema: migrations.length, now, log, appVersion: HOST_VERSION });
     db = openDatabase(paths.db);
+    clearAck(paths.root);
+    clearProblem(paths.root);
+    recordCleanState(paths.root, migrations.length, now());
   } catch (err) {
     releaseLock(paths.lockfile);
-    throw err;
+    throw problemFromOpenError(paths.root, err, { appSchema: migrations.length, now: now(), appVersion: HOST_VERSION }) ?? err;
   }
+  const backups = new BackupService({ db, dataDir: paths.root, now, log, ...(options.backupTiming ?? {}) });
   try {
     server = await startRpcServer({
       host: HOST_BIND_ADDRESS, port: options.port ?? HOST_PORT, token,
@@ -302,6 +315,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   registerYantraImport(server, { projects, log });
   // IDX-358: Ctrl+G, the message box in the user's editor (files in the data folder only).
   const draftEdit = new DraftEdit(paths.root, log, now);
+  // IDX-549: backups of idx.db (Settings > Data).
+  server.handle('db.status', () => backups.status());
+  server.handle('db.backupNow', async () => ({ backup: await backups.backupNow('manual') }));
+  server.handle('db.setBackupKeep', (p) => ({ keep: backups.setKeep(p.keep) }));
   server.handle('draft.editCreate', (p) => draftEdit.create(p.text));
   server.handle('draft.editRead', (p) => draftEdit.read(p.id));
   server.handle('draft.editDiscard', (p) => { draftEdit.discard(p.id); return { ok: true as const }; });
@@ -343,6 +360,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   }
 
   // IDX-158: a previous host that died hard left its process groups recorded; stop them before anything starts.
+  backups.start();
   const childRegistry = new ChildRegistry({ path: join(paths.root, CHAT_PROCESSES.childrenFile), log: (m) => log(m) });
   const reapedGroups = childRegistry.start().catch((err: unknown) => { log('child reap failed', err); return []; });
   budget.start(envNumber(CHAT_PROCESSES.envCheckIntervalMs));
@@ -391,7 +409,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       budget.stop();
       await server.close();
       releaseLock(paths.lockfile);
+      await backups.stop();
       db.close();
+      recordCleanState(paths.root, migrations.length, now());
     },
   };
 }

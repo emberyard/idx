@@ -16,6 +16,11 @@
       "types": "./dist/testing.d.ts",
       "default": "./dist/testing.js"
     },
+    "./db-recovery": {
+      "@idx/source": "./src/db-recovery.ts",
+      "types": "./dist/db-recovery.d.ts",
+      "default": "./dist/db-recovery.js"
+    },
     "./subsystem-e": {
       "@idx/source": "./src/subsystem-e.ts",
       "types": "./dist/subsystem-e.d.ts",
