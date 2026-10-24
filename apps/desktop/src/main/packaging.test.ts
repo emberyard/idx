@@ -195,16 +195,17 @@ describe('release pipeline hardening', () => {
     expect(workflow).not.toContain('--publish always');
   });
 
-  it('notarizes + staples the DMG after packaging and before upload, and the build job uploads to the draft only (IDX-542)', () => {
+  it('notarizes + staples the DMG after packaging and before upload, and the build job publishes only when RELEASE_PARALLEL is not true (IDX-542)', () => {
     const pack = at('pnpm run package:release');
     const finalize = at('scripts/finalize-dmg.ts');
     const upload = at('gh release upload');
     expect(pack).toBeLessThan(finalize);
     expect(finalize).toBeLessThan(upload);
     expect(workflow).toContain('latest-mac.yml');
-    // Publishing moved out of this workflow: it must never flip the draft or take Latest by itself.
-    expect(workflow).not.toContain('draft=false');
-    expect(workflow).not.toContain('make_latest');
+    // With RELEASE_PARALLEL=true publishing is promote.yml's job; this workflow flips the draft only on the legacy branch.
+    expect(workflow).toContain('RELEASE_PARALLEL');
+    expect(workflow.indexOf('if [ "$PARALLEL" = "true" ]')).toBeLessThan(workflow.indexOf('draft=false'));
+    expect(workflow.indexOf('draft=false')).toBeLessThan(workflow.indexOf('make_latest'));
     expect(at('gh workflow run promote.yml')).toBeGreaterThan(upload);
   });
 

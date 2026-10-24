@@ -5,7 +5,7 @@
 #         scripts/release/release-watch.sh 0.1.42 --pr 320   (also waits for the bump PR to merge and its CI `gate` to go green first)
 # Read-only: it never pushes, tags, edits a release or touches the workflow. Polls GitHub every 15 s (a heartbeat line each time, so a stuck
 # run is visible within a tick), caps at --max-min minutes, then checks what the update feed really serves:
-#   run + signing/notarize/staple/upload-to-draft steps green · regression status release/regression success (IDX-542: scripts/release/regression.sh runs at the
+#   run + signing/notarize/staple/upload steps green · regression status release/regression success (IDX-542: scripts/release/regression.sh runs at the
 #   same time as the build) · release promoted to latest with all 5 assets (promote.yml, after both) · public feed latest-mac.yml version ·
 #   DMG and ZIP sha512 + size against the feed · DMG stapled, Gatekeeper-accepted as Notarized Developer ID, signature intact (the DMG is downloaded
 #   to a temp dir and deleted; it is never mounted or installed).
@@ -96,9 +96,8 @@ fi
 
 # 4. the steps that matter, with Apple's wait.
 STEPS="$(gh api "repos/$REPO/actions/runs/$RUN/jobs" --jq '.jobs[0].steps[] | "\(.conclusion // "none")|\(.name)|\(if .completed_at and .started_at then ((.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601)) else 0 end)"' 2>/dev/null)"
-for want in "Package, sign and notarize the app" "Notarize + staple the DMG" "Upload assets to the draft release"; do
-  s="$(echo "$STEPS" | grep -F "|$want" | head -n1)"
-  [ -z "$s" ] && [ "$want" = "Upload assets to the draft release" ] && s="$(echo "$STEPS" | grep -F "|Upload assets and publish" | head -n1)"   # releases before IDX-542
+for want in "Package, sign and notarize the app" "Notarize + staple the DMG" "Upload assets"; do
+  s="$(echo "$STEPS" | grep -F "|$want" | head -n1)"   # "Upload assets (draft only ...)" since IDX-542, "Upload assets and publish ..." before
   if [ -z "$s" ]; then row FAIL "step: $want" "not found in the run"; continue; fi
   c="${s%%|*}"; d="${s##*|}"
   if [ "$c" = success ]; then row PASS "step: $want" "success in ${d}s"; else row FAIL "step: $want" "$c"; fi
@@ -108,7 +107,11 @@ done
 #    scripts/release/regression.sh, which runs at the same time) and for promote.yml to flip the draft to Latest.
 CONTEXT="${IDX_REGRESSION_CONTEXT:-release/regression}"
 BUILD_END=$(date +%s); REG_ST=""; REG_DESC=""
-if [ "$CONCL" = success ]; then
+# Parallel mode (repo variable RELEASE_PARALLEL=true) is visible in the run: the "Ask promote.yml" step ran. Otherwise the build published by itself.
+PARALLEL=0; echo "$STEPS" | grep -q '^success|Ask promote.yml' && PARALLEL=1
+if [ "$PARALLEL" = 0 ]; then
+  row WARN "regression gate ($CONTEXT)" "legacy mode (RELEASE_PARALLEL is not true): the build published by itself, regression is the agent's job"
+elif [ "$CONCL" = success ]; then
   while :; do
     LATEST="$(gh api "repos/$FEED_REPO/releases/latest" --jq .tag_name 2>/dev/null)"
     REG="$(gh api "repos/$REPO/commits/$HEADSHA/statuses?per_page=100" --jq "[.[] | select(.context == \"$CONTEXT\")] | first | \"\(.state // \"missing\")|\(.description // \"\")\"" 2>/dev/null)"
