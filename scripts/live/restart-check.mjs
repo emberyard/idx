@@ -17,14 +17,13 @@
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const NOTE = readFileSync(join(ROOT, 'packages/protocol/src/config.ts'), 'utf8').match(/note: '(IDX restarted while you were working[^']*)'/)?.[1];
 if (!NOTE) throw new Error('RESTART_RESUME.note not found in config.ts');
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-restart-'));
 mkdirSync(OUT, { recursive: true });
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9581 + PORT_OFFSET, inspector: 9582 + PORT_OFFSET, renderer: 9583 + PORT_OFFSET };
+const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
 const { list, check } = results();
 const only = process.env.IDX_RESTART_ONLY; // 'chat' | 'terminal'
 

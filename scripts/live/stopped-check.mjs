@@ -8,13 +8,12 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-stopped-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-stopped-scratch-')));
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9571 + PORT_OFFSET, inspector: 9572 + PORT_OFFSET, renderer: 9573 + PORT_OFFSET };
+const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
 const { list, check } = results();
 const BIN = join(DIR, 'bin');
 mkdirSync(BIN, { recursive: true });

@@ -7,14 +7,13 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 import { FIND } from './fake-copy-output.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-termfind-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-termfind-scratch-')));
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9531 + PORT_OFFSET, inspector: 9532 + PORT_OFFSET };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const CLI = join(ROOT, 'scripts/live/fake-copy-output.mjs');
 const { list, check } = results();
 const META = 4, SHIFT = 8;

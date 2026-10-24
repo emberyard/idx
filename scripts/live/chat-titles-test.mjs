@@ -15,14 +15,12 @@ import { chmodSync, appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-titles-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-titles-scratch-')));
-// IDX_LIVE_PORT_OFFSET: a second live run at the same time (another agent) shifts every debug port.
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9511 + PORT_OFFSET, inspector: 9512 + PORT_OFFSET, renderer: 9513 + PORT_OFFSET };
+const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
 const { list, check } = results();
 const LONG = 'Please refactor the authentication middleware so that it handles expired tokens gracefully and also update every doc that mentions it. Then run the tests.';
 const SHORT = 'Please refactor the authentication…';

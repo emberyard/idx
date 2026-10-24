@@ -32,7 +32,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AUDIT, CATS } from './layout-audit.mjs';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, step, stallWatch, until, openAllProjects } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, step, stallWatch, until, openAllProjects, livePorts } from './lib.mjs';
 import { CHAT_WIDTH, LAYOUT, MIN_TARGET_PX, MIN_TEXT_PX } from '../../packages/protocol/src/config.ts';
 import { size as TOKEN_SIZE } from '../../packages/tokens/src/tokens.ts';
 
@@ -56,8 +56,7 @@ const ENV = {
   IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), IDX_GEMINI_PATH: join(BIN, 'gemini'), PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin`,
   GEMINI_API_KEY: 'fake-key-never-sent', FAKE_CLAUDE_LOG: join(DIR, 'fake-claude.jsonl'), FAKE_CLI_MB: '20',
 };
-const BASE = Number(process.env.IDX_LIVE_PORT ?? 9493); // a free pair when another run is live
-const PORTS = { cdp: BASE, inspector: BASE + 1 };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const { list, check } = results();
 const SWEEP_ONLY = flag('--sweep-only');
 const WIDTH_ONLY = flag('--width-only'); // ticket 231: only the Chat width section (a few minutes)
