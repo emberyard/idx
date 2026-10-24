@@ -1,4 +1,4 @@
-import { TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_WIDTH, CHAT_WIDTH_IDS, type ChatWidthId, DEFAULT_TRUST_LEVEL, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, NEW_CHAT_CLI, type StartCliId, type AgentChoice } from '#config';
+import { TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_WIDTH, CHAT_WIDTH_IDS, type ChatWidthId, DEFAULT_TRUST_LEVEL, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, RUN_SHELL, NEW_CHAT_CLI, type StartCliId, type AgentChoice } from '#config';
 import { create } from 'zustand';
 import type { EffortId, PermissionMode } from '../host/rpc';
 import { pruneMarks, type TurnMark } from '../store/turnMarks';
@@ -125,6 +125,14 @@ export interface Prefs {
   showProjectTabs: boolean;
   /** ticket 502: what the person marked per chat: "Come back to this" (with an optional reminder) and "Mark as handled". Local only. */
   turnMarks: Record<string, TurnMark>;
+  /** ticket 541: Settings ▸ General ▸ Run shell commands from chat: Run / Paste on shell blocks in an answer (on by default). */
+  runShellEnabled: boolean;
+  /** ticket 541: ask before every Run, not only for risky text. */
+  runShellConfirmAll: boolean;
+  /** ticket 541: ids of the built-in risky kinds (RUN_SHELL.risky) the user turned off. */
+  runShellOff: string[];
+  /** ticket 541: the user's own words that make Run ask. */
+  runShellCustom: string[];
   /** ticket 527: Settings ▸ General ▸ Browser: the search address and the new-tab page. null = the default; start '' = the built-in start page. */
   browserSearch: string | null;
   browserStart: string | null;
@@ -144,7 +152,7 @@ export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokStartByProject: {}, lastProfileId: null, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
-  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, browserSearch: null, browserStart: null, turnMarks: {},
+  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, turnMarks: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
 const isDisplaySize = (v: unknown): v is DisplaySizeId => typeof v === 'string' && (DISPLAY_SIZE_IDS as readonly string[]).includes(v);
@@ -238,6 +246,10 @@ export function sanitizePrefs(raw: unknown): Prefs {
     linkSites: linkSites(r.linkSites),
     showProjectTabs: r.showProjectTabs !== false,
     turnMarks: turnMarks(r.turnMarks),
+    runShellEnabled: r.runShellEnabled !== false,
+    runShellConfirmAll: r.runShellConfirmAll === true,
+    runShellOff: stringList(r.runShellOff, RUN_SHELL.risky.map((k) => k.id)),
+    runShellCustom: stringList(r.runShellCustom),
     browserSearch: typeof r.browserSearch === 'string' ? r.browserSearch : null,
     browserStart: typeof r.browserStart === 'string' ? r.browserStart : null,
     displaySizeByWindow: isRecord(r.displaySizeByWindow) ? Object.fromEntries(Object.entries(r.displaySizeByWindow).filter((e): e is [string, DisplaySizeId] => isDisplaySize(e[1]))) : {},
@@ -253,6 +265,10 @@ const turnMarks = (v: unknown): Record<string, TurnMark> => pruneMarks(isRecord(
     return [[k, { ...(flagAt ? { flagAt } : {}), ...(flagAt && remindAt ? { remindAt } : {}), ...(handledAt ? { handledAt } : {}) } satisfies TurnMark] as const];
   }))
   : {});
+/** A list of short strings (optionally only from `allowed`), no duplicates, at most 50. */
+const stringList = (v: unknown, allowed?: readonly string[]): string[] =>
+  (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x.trim() !== '' && x.length <= RUN_SHELL.maxWordLength && (!allowed || allowed.includes(x))).map((x) => x.trim()))].slice(0, RUN_SHELL.maxWords) : []);
+
 const trueMap = (v: unknown): Record<string, true> => (isRecord(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => x === true).map(([k]) => [k, true as const])) : {});
 
 function readStored(): Prefs | null {

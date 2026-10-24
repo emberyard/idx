@@ -4,11 +4,11 @@ import { buildChatActions, type ChatActionOps, type ChatFacts, chatMenuEntries }
 
 const facts = (over: Partial<ChatFacts> = {}): ChatFacts => ({
   sessionId: 's1', cli: 'claude', started: true, live: true, pinned: false, working: false, inFront: true, inViewWindow: false, poppedViewId: null,
-  chatTerm: false, toggle: { state: 'offered', hint: 'The claude CLI in a terminal' }, hasMessages: true, lastPromptId: 'u1', hasAnswer: true, hasResume: true, flagged: false, turn: 'idle', turnCause: 'nothing', ...over,
+  chatTerm: false, toggle: { state: 'offered', hint: 'The claude CLI in a terminal' }, hasMessages: true, lastPromptId: 'u1', hasAnswer: true, hasShellBlock: true, hasResume: true, flagged: false, turn: 'idle', turnCause: 'nothing', ...over,
 });
 const ops = (): ChatActionOps => ({
   rename: vi.fn(), pin: vi.fn(), fork: vi.fn(), retry: vi.fn(), rewind: vi.fn(), stop: vi.fn(), archive: vi.fn(), popOut: vi.fn(), dockBack: vi.fn(), goToWindow: vi.fn(),
-  showTerminal: vi.fn(), showChat: vi.fn(), openColumn: vi.fn(), copyAnswer: vi.fn(), copyTranscript: vi.fn(), copyMarkdown: vi.fn(), copyId: vi.fn(), copyResume: vi.fn(),
+  showTerminal: vi.fn(), showChat: vi.fn(), openColumn: vi.fn(), copyAnswer: vi.fn(), runShell: vi.fn(), copyTranscript: vi.fn(), copyMarkdown: vi.fn(), copyId: vi.fn(), copyResume: vi.fn(),
   comeBack: vi.fn(), clearComeBack: vi.fn(), markHandled: vi.fn(),
 });
 const get = (surface: (typeof CHAT_ACTION_SURFACES)[number], f: ChatFacts, o = ops()) => {
@@ -55,6 +55,11 @@ describe('chat actions builder (ticket 529)', () => {
     expect(get('header', facts({ working: true }))('retry')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.turnRunning });
     expect(get('header', facts({ lastPromptId: null }))('retry')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.nothingToRetry });
     expect(get('header', facts({ hasMessages: false }))('rewind')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.nothingToRewind });
+    // Terminal chat: no stored messages, but a started CLI session has a transcript to copy; a chat with nothing at all is dimmed with the reason.
+    for (const id of ['copyTranscript', 'copyMarkdown'] as const) {
+      expect(get('header', facts({ hasMessages: false, started: true, chatTerm: true }))(id)).toMatchObject({ disabled: false });
+      expect(get('header', facts({ hasMessages: false, started: false }))(id)).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.copyEmpty });
+    }
     expect(get('sidebar', facts({ inFront: false }))('rewind')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.notInFront });
     expect(get('header', facts({ poppedViewId: 'v1' }))('rewind')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.inOwnWindow });
     const o = ops();
@@ -115,5 +120,25 @@ describe('chat actions builder (ticket 529)', () => {
     const entries = chatMenuEntries(list, ['archive', 'nope' as never, 'fork']);
     expect(entries.map((e) => e.id)).toEqual(['archive', 'fork']);
     expect(entries[1]).toMatchObject({ label: 'Fork chat', disabled: true, description: CHAT_ACTIONS.reasons.nothingToFork, keys: keysFor('session.fork') });
+  });
+  it('IDX-541 Run last shell command: on the header, palette and menu bar (with its key), not the sidebar; dimmed with the reason when the answer has no shell block', () => {
+    for (const surface of ['header', 'palette', 'menubar'] as const) {
+      const a = get(surface, facts())('runShell');
+      expect(a?.label, surface).toBe('Run last shell command');
+      expect(a?.keys, surface).toBe(keysFor('shell.runLast'));
+      expect(a?.disabled, surface).toBe(false);
+    }
+    expect(get('sidebar', facts())('runShell')).toBeUndefined();
+    const none = get('header', facts({ hasShellBlock: false }))('runShell');
+    expect(none?.disabled).toBe(true);
+    expect(none?.reason).toBe(CHAT_ACTIONS.reasons.noShellBlock);
+  });
+  it('IDX-541 the run op is called only when enabled', () => {
+    const o = ops();
+    get('header', facts(), o)('runShell')?.run();
+    expect(o.runShell).toHaveBeenCalledTimes(1);
+    const o2 = ops();
+    get('header', facts({ hasShellBlock: false }), o2)('runShell')?.run();
+    expect(o2.runShell).not.toHaveBeenCalled();
   });
 });

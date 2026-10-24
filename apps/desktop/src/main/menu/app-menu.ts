@@ -151,6 +151,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('answer.copy'),
         sc('session.copyTranscript'),
         sc('session.copyMarkdown'),
+        sc('shell.runLast'),
         sc('transcript.find'),
         sc('transcript.jumpLatest'),
         sc('transcript.prevPrompt'),
