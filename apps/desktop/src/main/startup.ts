@@ -25,6 +25,11 @@ export interface StartupDeps {
   firstReadyTimeoutMs: number;
   /** Show "host failed to start" (with recent host output) and resolve with the user's choice. */
   hostStartFailed(): Promise<'retry' | 'quit'>;
+  /**
+   * IDX-549: the host exited asking for the person (exit 78: a database it will not open as it is). `next()` resolves at each such
+   * exit; `handle()` shows the Recovery screen and resolves with the person's decision, after which the host is already being started again.
+   */
+  fatal?: { next(): Promise<unknown>; handle(): Promise<'retry' | 'quit'> };
   log: Log;
 }
 
@@ -38,12 +43,31 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
 
 /** Waits for the first ready host; on timeout asks the user (Retry restarts the host now). Null = quit. */
 async function firstEndpoint(d: StartupDeps): Promise<HostEndpoint | null> {
-  let endpoint = await withTimeout(d.supervisor.start(), d.firstReadyTimeoutMs);
-  while (endpoint === null) {
+  const FATAL = Symbol('fatal');
+  // The fatal promise is taken before the host starts, so an exit that comes before the first ready is never missed.
+  const wait = (p: Promise<HostEndpoint>, fatal: Promise<unknown> | undefined): Promise<HostEndpoint | null | typeof FATAL> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), d.firstReadyTimeoutMs); });
+    const racers: Array<Promise<HostEndpoint | null | typeof FATAL>> = [p, timeout];
+    if (fatal) racers.push(fatal.then(() => FATAL));
+    return Promise.race(racers).finally(() => { clearTimeout(timer); });
+  };
+  let fatalP = d.fatal?.next();
+  let endpoint = await wait(d.supervisor.start(), fatalP);
+  while (endpoint === null || endpoint === FATAL) {
+    if (endpoint === FATAL) {
+      d.log('error', 'host stopped: its database needs the person; showing the Recovery screen');
+      const again = d.fatal!.next(); // taken before the answer, so a second refusal right after the host restarts is not missed
+      if ((await d.fatal!.handle()) === 'quit') return null;
+      fatalP = again;
+      endpoint = await wait(d.supervisor.ready(), fatalP);
+      continue;
+    }
     d.log('error', `host not ready after ${d.firstReadyTimeoutMs}ms`);
     if ((await d.hostStartFailed()) === 'quit') return null;
     d.supervisor.retryNow();
-    endpoint = await withTimeout(d.supervisor.ready(), d.firstReadyTimeoutMs);
+    fatalP = d.fatal?.next();
+    endpoint = await wait(d.supervisor.ready(), fatalP);
   }
   return endpoint;
 }

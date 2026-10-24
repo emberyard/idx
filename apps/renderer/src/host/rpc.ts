@@ -4,6 +4,7 @@
  * Entity types come straight from the protocol's zod schemas.
  */
 import type { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '@idx/protocol/observability';
+import type { DbBackupStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult } from '@idx/protocol/schemas';
 export type { RewindMode, RewindPlan, RewindResult };
@@ -185,6 +186,10 @@ export interface RpcMap {
   'claude.defaults': { params: Empty; result: ClaudeDefaults };
   /** ticket 67: host health and versions (Settings ▸ Diagnostics). */
   'diagnostics.info': { params: Empty; result: DiagnosticsInfo };
+  /** ticket 549: backups of idx.db (Settings > Data). */
+  'db.status': { params: Empty; result: DbBackupStatus };
+  'db.backupNow': { params: Empty; result: { backup: DbBackupStatus['backups'][number] } };
+  'db.setBackupKeep': { params: { keep: number | null }; result: { keep: number } };
   /** ticket 157: the CLI processes running now (Diagnostics ▸ Running now). */
   'processes.list': { params: Empty; result: RunningProcesses };
   /** ticket 157: stop one chat's CLI now; the next message resumes the same conversation. */

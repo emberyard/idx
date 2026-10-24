@@ -1,6 +1,6 @@
 {
   "name": "@idx/host",
-  "version": "0.1.41",
+  "version": "0.1.42",
   "private": true,
   "description": "IDX host: long-lived Node daemon (projects, sessions, windows, attention, SQLite) behind a local JSON-RPC WebSocket",
   "type": "module",
@@ -15,6 +15,11 @@
       "@idx/source": "./src/testing.ts",
       "types": "./dist/testing.d.ts",
       "default": "./dist/testing.js"
+    },
+    "./db-recovery": {
+      "@idx/source": "./src/db-recovery.ts",
+      "types": "./dist/db-recovery.d.ts",
+      "default": "./dist/db-recovery.js"
     },
     "./subsystem-e": {
       "@idx/source": "./src/subsystem-e.ts",

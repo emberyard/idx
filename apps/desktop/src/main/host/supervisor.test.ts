@@ -165,4 +165,31 @@ describe('HostSupervisor', () => {
     expect(children).toHaveLength(2);
     await expect(sup.ready()).resolves.toEqual({ port: 4101, token: 't' });
   });
+
+  it('a fatal exit code (the host refused a database that needs the person) is not restarted; retryNow starts it again (IDX-549)', async () => {
+    const fatal: number[] = [];
+    const { sup, children } = setup({
+      isFatalExit: (c) => c === 78, onFatal: (c) => { fatal.push(c); },
+      waitForLock: async (pid, signal) => (signal.aborted || pid === undefined ? null : new Promise((r) => { signal.addEventListener('abort', () => r(null)); })),
+    });
+    const next = sup.fatalNext();
+    void sup.start();
+    await vi.advanceTimersByTimeAsync(0);
+    children[0]!.crash(78);
+    await expect(next).resolves.toBe(78);
+    expect(fatal).toEqual([78]);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(children).toHaveLength(1); // no blind restart loop
+    sup.retryNow();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(children).toHaveLength(2);
+  });
+
+  it('an ordinary crash code still restarts with backoff', async () => {
+    const { sup, children } = setup({ isFatalExit: (c) => c === 78 });
+    await sup.start();
+    children[0]!.crash(1);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(children).toHaveLength(2);
+  });
 });

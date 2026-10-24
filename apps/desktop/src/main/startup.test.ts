@@ -92,6 +92,66 @@ describe('startApp when the host never becomes ready', () => {
   });
 });
 
+describe('startApp when the host refuses a database (IDX-549)', () => {
+  const never = (): Promise<never> => new Promise<never>(() => undefined);
+
+  it('shows the Recovery screen at once (not after the 20 s timeout), and continues when the person acts and the host comes up', async () => {
+    vi.useFakeTimers();
+    const { d, order } = setup();
+    let fire: (() => void) | undefined;
+    let second: (() => void) | undefined;
+    let calls = 0;
+    d.supervisor.start = async () => { order.push('supervisor.start'); return never(); };
+    d.supervisor.ready = async () => { order.push('ready.wait'); return { port: 4400, token: 'f' }; };
+    d.fatal = {
+      next: () => new Promise<void>((r) => { calls += 1; if (calls === 1) fire = r; else second = r; }),
+      handle: async () => { order.push('recovery'); return 'retry'; },
+    };
+    const p = startApp(d);
+    await vi.advanceTimersByTimeAsync(5);
+    fire?.();
+    await vi.advanceTimersByTimeAsync(5);
+    await expect(p).resolves.toBe(true);
+    expect(order).not.toContain('failed'); // the old "could not start" dialog never shows
+    expect(order).toEqual(expect.arrayContaining(['supervisor.start', 'recovery', 'ready.wait', 'connect:4400']));
+    expect(second).toBeDefined();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('Quit on the Recovery screen ends startup without restoring any window', async () => {
+    vi.useFakeTimers();
+    const { d, order } = setup();
+    let fire: (() => void) | undefined;
+    d.supervisor.start = async () => never();
+    d.fatal = { next: () => new Promise<void>((r) => { fire = r; }), handle: async () => 'quit' };
+    const p = startApp(d);
+    await vi.advanceTimersByTimeAsync(5);
+    fire?.();
+    await vi.advanceTimersByTimeAsync(5);
+    await expect(p).resolves.toBe(false);
+    expect(order).not.toContain('restore');
+  });
+
+  it('a second refusal after Retry shows the screen again', async () => {
+    vi.useFakeTimers();
+    const { d } = setup();
+    const fires: Array<() => void> = [];
+    let handled = 0;
+    d.supervisor.start = async () => never();
+    d.supervisor.ready = async () => never();
+    d.fatal = { next: () => new Promise<void>((r) => { fires.push(r); }), handle: async () => { handled += 1; return handled === 1 ? 'retry' : 'quit'; } };
+    const p = startApp(d);
+    await vi.advanceTimersByTimeAsync(5);
+    fires[0]!();
+    await vi.advanceTimersByTimeAsync(5);
+    expect(handled).toBe(1);
+    fires[1]!();
+    await vi.advanceTimersByTimeAsync(5);
+    await expect(p).resolves.toBe(false);
+    expect(handled).toBe(2);
+  });
+});
+
 describe('createShutdown', () => {
   it('runs once, in order: save the window hint, mark quitting, flush, stop host, close connection', async () => {
     const order: string[] = [];
