@@ -28,6 +28,7 @@ export const failureOf = (sessionId: string | null | undefined): FailedStart | u
 /** A start or resume that really worked: the account, surface and mode New chat falls back to. Also clears the chat's failure. */
 export function markWorking(w: { sessionId?: string; profileId: string; surface: 'chat' | 'terminal'; mode?: string | null }): void {
   if (w.sessionId) clearStartFailure(w.sessionId);
+  for (const f of Object.values(useFailedStarts.getState().bySession)) if (f.profileId === w.profileId) clearStartFailure(f.sessionId); // the account works now: no failure of it stands
   const prefs = usePrefs.getState();
   const cur = prefs.lastWorking;
   const next: LastWorking = { profileId: w.profileId, surface: w.surface, mode: w.mode ?? cur?.mode ?? null };
@@ -56,3 +57,10 @@ export function recoverDraft(profiles: readonly Profile[], wantedProfileId: stri
   const surface = worked && last?.surface === 'terminal' && canStartInTerminal(pick) ? 'terminal' as const : undefined;
   return { profileId: pick.id, surface, mode: worked ? last?.mode ?? null : null, note: worked ? START_FAILURE.copy.newChatNote(failedName, usedName) : START_FAILURE.copy.newChatNoteDefault(failedName, usedName) };
 }
+
+/**
+ * ticket 531: a Start that failed before any chat existed (the CLI is missing, the account is not signed in): the Start card shows
+ * the failure screen. One message for the draft in front; cleared by the next attempt, by a new draft, and when the card closes.
+ */
+export const useDraftStartFailure = create<{ message: string | null }>(() => ({ message: null }));
+export const setDraftStartFailure = (message: string | null): void => { if (useDraftStartFailure.getState().message !== message) useDraftStartFailure.setState({ message }); };

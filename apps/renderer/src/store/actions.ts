@@ -16,7 +16,7 @@ import { carryOnSwitch } from './cliSwitch';
 import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs } from '../theme/prefs';
 import { chatTerminalTab } from '../chat/ChatTerminal';
 import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity, profileForProject, rememberProfile, sortProfiles } from './profiles';
-import { recoverDraft, markWorking } from '../startfailure/failedStarts';
+import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose } from './closeFocused';
@@ -353,8 +353,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    * ticket 166: what a new chat's chips start at: the account last used in this project (else Settings), that agent's model
    * last used here, the mode last used here. Nothing comes from another chat: this is memory per project, not the chat in front.
    */
-  const draftDefaults = (s: ReturnType<typeof get>, projectId: string | null): Pick<Draft, 'profileId' | 'model' | 'mode' | 'chatOptions' | 'surface' | 'modelAgent' | 'switchNote'> => {
-    const wanted = profileForProject(s.profiles, projectId) ?? s.draft.profileId;
+  const draftDefaults = (s: ReturnType<typeof get>, projectId: string | null, wantedId?: string): Pick<Draft, 'profileId' | 'model' | 'mode' | 'chatOptions' | 'surface' | 'modelAgent' | 'switchNote'> => {
+    const wanted = wantedId ?? profileForProject(s.profiles, projectId) ?? s.draft.profileId;
     // ticket 531: never reopen the account whose start just failed: the last WORKING account and mode (else the default), with one calm line saying why.
     const rec = recoverDraft(s.profiles, wanted);
     const profileId = rec?.profileId ?? wanted;
@@ -474,7 +474,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     // ticket 99: ⌘T on Home has no project to add a chat to: it is New chat (the composer, ready to type), never nothing.
     if (!s.activeProjectId) { openNewChat(); return null; }
     // ticket 531: after a failed start the draft opens on the last working account, so the kind and surface follow that one.
-    const rec = recoverDraft(s.profiles, profileForProject(s.profiles, s.activeProjectId) ?? s.draft.profileId);
+    const wantsTerminalCli = opts.as === 'terminal' ? terminalStartProfile(s.profiles, s.draft.profileId)?.id : undefined; // ⌥⌘T opens on the CLI last started in a terminal
+    const wantedId = wantsTerminalCli ?? profileForProject(s.profiles, s.activeProjectId) ?? s.draft.profileId;
+    const rec = recoverDraft(s.profiles, wantedId);
     const kind = s.profiles.find((p) => p.id === (rec?.profileId ?? s.draft.profileId))?.provider ?? 'claude';
     // ticket 476: ⌥⌘T opens on the CLI last started in a terminal; a project that opens Claude in a terminal keeps doing so for Claude.
     const explicit = opts.as === 'terminal';
@@ -485,9 +487,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const surface = inTerminal ? ('terminal' as const) : undefined;
     openedDrafts.add(pid);
     if (s.activeSessionByProject[pid] == null && s.view === 'chat' && s.draft.surface === surface) { set((st) => ({ composerFocus: st.composerFocus + 1 })); return null; } // already this draft
+    setDraftStartFailure(null);
     set((st) => ({
       activeSessionByProject: { ...st.activeSessionByProject, [pid]: null }, view: 'chat', composerFocus: st.composerFocus + 1,
-      draft: { ...st.draft, ...draftDefaults(st, pid), surface },
+      draft: { ...st.draft, ...draftDefaults(st, pid, rec ? wantedId ?? undefined : undefined), surface },
     }));
     if (explicit && inTerminal) {
       const want = rec ? get().profiles.find((p) => p.id === rec.profileId) : terminalStartProfile(get().profiles, s.draft.profileId);
@@ -522,6 +525,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const agy = isAntigravity(draftProfile);
     // ticket 115: Claude chats of a "Terminal" project open as the real CLI (Gemini chats keep the chat view).
     // ticket 476: Grok and Cursor start as their own terminal UI only from the terminal Start card (explicit); Claude also by the project's surface.
+    setDraftStartFailure(null);
     const inTerminal = canStartInTerminal(draftProfile) && !agy && (kind === 'claude' ? (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal' : opts.as === 'terminal');
     try {
       const session = await client.call('session.create', {
@@ -553,6 +557,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       return session;
     } catch (e) {
       failSend("Couldn't start the chat")(e);
+      // ticket 531: a Start card (terminal, Antigravity) has no composer to show the reason in: it shows the failure screen.
+      if (opts.as === 'terminal' || agy) setDraftStartFailure(e instanceof Error ? e.message : String(e));
       return null;
     }
   };
@@ -1725,6 +1731,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       await withSession((sessionId) => client.call('session.setMode', { sessionId, mode }).catch(fail("Couldn't switch mode")))();
     },
     setDraftProfile: (profileId, opts) => {
+      setDraftStartFailure(null); // ticket 531: another CLI is another start
       const st = get();
       const prev = st.profiles.find((p) => p.id === st.draft.profileId);
       const next = st.profiles.find((p) => p.id === profileId);

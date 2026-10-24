@@ -8,7 +8,8 @@ import { TerminalToolbar } from './TerminalToolbar.js'
 import { TerminalFind } from './TerminalFind.js'
 import { ScrollToBottom } from './ScrollToBottom.js'
 import { TERMINAL_FIND_EVENT } from './find-event.js'
-import { classifyStartFailure } from '@idx/protocol/config-start-failure'
+import { classifyStartFailure, START_FAILURE } from '@idx/protocol/config-start-failure'
+import { stripAnsi } from './copy-text.js'
 import { StartFailureView } from '../startfailure/StartFailureView.js'
 
 /**
@@ -45,12 +46,17 @@ export interface TerminalViewProps {
    * any other terminal gets the plain one: reason, Retry, Copy details.
    */
   renderFailure?: ((f: { message: string; retry: () => void; retrying: boolean }) => ReactNode) | undefined
+  /**
+   * ticket 531: start the process again after it ended at once. The ended PTY is gone (a CLI that is not found ends its shell), so
+   * writing the command into it again does nothing: a chat hands the terminal back and opens a new one. Default: run it again in place.
+   */
+  restart?: (() => Promise<unknown>) | undefined
 }
 
-type ViewState = { kind: 'loading' } | { kind: 'ready' } | { kind: 'error'; message: string }
+type ViewState = { kind: 'loading' } | { kind: 'ready' } | { kind: 'error'; message: string; ended?: true }
 
 /** Never calls fit() itself: every geometry change goes through registry.fitAndSync (PTY-resize invariant). */
-export function TerminalView({ terminalId, open, visible, autoResume = false, toolbar = true, recovery, onReady, renderFailure }: TerminalViewProps) {
+export function TerminalView({ terminalId, open, visible, autoResume = false, toolbar = true, recovery, onReady, renderFailure, restart }: TerminalViewProps) {
   const registry = useTerminalRegistry()
   const ref = useRef<HTMLDivElement>(null)
   const openRef = useRef(open)
@@ -64,6 +70,8 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
   const [refused, setRefused] = useState<StartOverReason | null>(null)
   const [startingOver, setStartingOver] = useState(false)
   const hasRecovery = recovery !== undefined
+  const renderFailureRef = useRef(renderFailure)
+  renderFailureRef.current = renderFailure
   const onReadyRef = useRef(onReady)
   onReadyRef.current = onReady
   const recoveryRef = useRef(recovery)
@@ -90,6 +98,19 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
         if (cancelled) { registry.detach(terminalId, r.lease); return }
         lease = r.lease
         if (hasRecovery) offOutput = registry.onOutput?.(terminalId, (tail) => setRefused(startOverReason(tail)))
+        // ticket 531: a chat's CLI that ends right after it was opened never started: the failure screen, with the CLI's own last words under Details.
+        if (renderFailureRef.current && !r.restored) {
+          let tail = ''
+          const offTail = registry.onOutput?.(terminalId, (t) => { tail = t })
+          const offExit = registry.onExit?.(terminalId, ({ code, sinceOpenMs }) => {
+            const early = (code !== 0 && sinceOpenMs < START_FAILURE.earlyExitMs) || sinceOpenMs < START_FAILURE.instantExitMs
+            if (!early || cancelled) return
+            const words = stripAnsi(tail).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(-START_FAILURE.tailLines).join('\n')
+            setState({ kind: 'error', message: `${words}\n[process exited with code ${code ?? 'unknown'}]`.trim(), ended: true })
+          })
+          const prev = offOutput
+          offOutput = () => { prev?.(); offTail?.(); offExit?.() }
+        }
         if (autoResumeRef.current && rerunLabel(r.restored) === 'Resume') {
           setRestored(undefined)
           setRerunning(true)
@@ -117,6 +138,14 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
     }
   }, [registry, terminalId, visible, attempt, hasRecovery])
 
+  // ticket 531: a start that failed to attach is attached again; a process that ended at once is run again (the same command, planned by the host).
+  const retry = (): void => {
+    if (state.kind === 'error' && state.ended) {
+      const message = state.message
+      setState({ kind: 'loading' })
+      Promise.resolve(restart ? restart() : registry.rerun(terminalId, true)).then(() => setState({ kind: 'ready' }), (e: unknown) => setState({ kind: 'error', message: e instanceof Error ? e.message : message, ended: true }))
+    } else setAttempt((a) => a + 1)
+  }
   return (
     <div ref={viewRef} className="relative flex h-full w-full flex-col bg-[var(--code-background)]" data-testid="terminal-view" data-terminal-id={terminalId}>
       {toolbar && visible ? <TerminalToolbar terminalId={terminalId} ready={state.kind === 'ready'} /> : null}
@@ -178,8 +207,8 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
       {state.kind === 'error' && (
         <div className="absolute inset-0 grid place-items-center overflow-auto bg-[var(--background)]">
           {renderFailure
-            ? renderFailure({ message: state.message, retry: () => setAttempt((a) => a + 1), retrying: false })
-            : <StartFailureView kind={classifyStartFailure(state.message)} message={state.message} retry={{ label: 'Retry', onClick: () => setAttempt((a) => a + 1) }} />}
+            ? renderFailure({ message: state.message, retry, retrying: false })
+            : <StartFailureView kind={classifyStartFailure(state.message)} message={state.message} retry={{ label: 'Retry', onClick: retry }} />}
         </div>
       )}
     </div>

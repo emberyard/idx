@@ -39,11 +39,15 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
   const profiles = useIdx((s) => s.profiles);
   const sessions = useIdx((s) => s.sessions);
   const pending = useIdx((s) => s.pendingArchive);
-  const profile = profiles.find((p) => p.id === session?.profileId);
+  const draftProfileId = useIdx((s) => s.draft.profileId);
+  const profile = profiles.find((p) => p.id === (session?.profileId ?? draftProfileId));
   const cli = profile ? agentChoiceOf(profile) : 'claude';
   const cliName = AGENT_CHOICE_LABEL[cli];
-  const projectId = session?.projectId ?? null;
-  useEffect(() => { if (sessionId && session) noteStartFailure({ sessionId, profileId: session.profileId, projectId, kind }); }, [sessionId, session?.profileId, projectId, kind]); // eslint-disable-line react-hooks/exhaustive-deps
+  const activeProjectId = useIdx((s) => s.activeProjectId);
+  const projectId = session?.projectId ?? activeProjectId;
+  // A start that never made a chat is keyed by its account, so New chat still avoids it.
+  const failureKey = sessionId ?? (profile ? `draft:${profile.id}` : null);
+  useEffect(() => { if (failureKey && profile) noteStartFailure({ sessionId: failureKey, profileId: profile.id, projectId: projectId ?? activeProjectId, kind }); }, [failureKey, profile?.id, projectId, kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Back: the newest other chat of this project that did not fail, else the Projects page.
   const previous = useMemo(() => {
@@ -53,18 +57,19 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
   const back = () => { if (projectId && previous) actions.selectSession(projectId, previous.id); else actions.openProjects(); };
 
   // Fix it here: a model problem re-runs the start by itself once a model is picked.
-  const firstModel = useRef(session?.model);
-  useEffect(() => { if (kind === 'no-model' && session?.model && session.model !== firstModel.current) { firstModel.current = session.model; onRetry(); } }, [kind, session?.model]); // eslint-disable-line react-hooks/exhaustive-deps
+  const modelNow = useIdx((s) => (sessionId ? s.sessions[sessionId]?.model : s.draft.model) ?? undefined);
+  const firstModel = useRef(modelNow);
+  useEffect(() => { if (kind === 'no-model' && modelNow && modelNow !== firstModel.current) { firstModel.current = modelNow; onRetry(); } }, [kind, modelNow]); // eslint-disable-line react-hooks/exhaustive-deps
   const [busy, setBusy] = useState(false);
   const info = START_FAILURE.kinds[kind];
   const install = installCommandOf(cli);
   let fix: FailureExit | null = null;
   let fixBody: ReactNode = null;
-  if (info.fix === 'model' && sessionId) {
+  if (info.fix === 'model') {
     fixBody = (
       <>
         <span>{info.fixHint}</span>
-        <ChatScopeProvider value={{ sessionId, focused: true, column: 0, columns: 1, rail: false }}><ModelPicker /></ChatScopeProvider>
+        <ChatScopeProvider value={{ sessionId: sessionId ?? null, focused: true, column: 0, columns: 1, rail: false }}><ModelPicker /></ChatScopeProvider>
       </>
     );
   } else if (info.fix === 'install') {
@@ -90,6 +95,7 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
 
   // Switch: the other surface of this same chat, when it has one.
   let switchTo: FailureExit | null = null;
+  if (!session && canSwitch && surface === 'terminal') switchTo = { label: C.switchToChat, onClick: () => actions.switchDraftToChat() };
   if (session && sessionId && canSwitch) {
     if (surface === 'terminal') switchTo = { label: C.switchToChat, onClick: () => void actions.returnToChat(sessionId) };
     else if (canStartInTerminal(profile) && chatTerminalToggle({ kind: session.kind, providerSessionId: session.providerSessionId, status: session.status, handedOff: false }, { inViewWindow: false }).state === 'offered') {
@@ -98,7 +104,7 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
   }
 
   // Choose another CLI: a new chat on it; this chat stays in the sidebar.
-  const others = profiles.filter((p) => p.id !== session?.profileId && !isMetered(p));
+  const others = profiles.filter((p) => p.id !== profile?.id && !isMetered(p));
   const entries: MenuEntry[] = [{ kind: 'label', id: 'head', label: C.chooseCliHint }];
   for (const p of others) {
     const name = AGENT_CHOICE_LABEL[agentChoiceOf(p)];

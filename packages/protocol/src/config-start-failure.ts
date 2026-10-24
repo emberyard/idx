@@ -15,10 +15,10 @@ export const START_FAILURE = {
   /** Message text -> kind, first match wins. The host's own words (a `conflict` message, a spawn error, the CLI's refusal). */
   patterns: [
     { kind: 'no-model', re: /listed no included model|no included model/i },
-    { kind: 'cli-missing', re: /not installed|command not found|ENOENT|could not be found|was not found|no such file or directory/i },
+    { kind: 'cli-missing', re: /not installed|not found|exited with code 127|ENOENT|could not be found|was not found|no such file or directory/i },
     { kind: 'not-signed-in', re: /not signed in|not logged in|sign in|log in first|login required|unauthori[sz]ed|authentication required/i },
     { kind: 'trust', re: /trust (the|this) (folder|workspace)|workspace trust|trust was (refused|declined)|declined to trust|not trusted/i },
-    { kind: 'resume-failed', re: /EBADF|EPIPE|spawn\b.*(failed|error)|could not resume|resume failed|no conversation found|already in use|host (restarted|was restarted)|ECONNRESET/i },
+    { kind: 'resume-failed', re: /exited with code 126|permission denied|EACCES|EBADF|EPIPE|spawn\b.*(failed|error)|could not resume|resume failed|no conversation found|already in use|host (restarted|was restarted)|ECONNRESET/i },
     { kind: 'exited', re: /exited with|exit code|terminated|crashed|killed by signal/i },
   ] as readonly { kind: StartFailureKind; re: RegExp }[],
   kinds: {
@@ -30,6 +30,11 @@ export const START_FAILURE = {
     'exited': { title: 'The CLI stopped right away', reason: 'It started and then closed before you could use it.', fix: 'none', fixLabel: '', fixHint: '' },
     'unknown': { title: 'Could not start', reason: 'Something went wrong while starting. The details below say what the CLI reported.', fix: 'none', fixLabel: '', fixHint: '' },
   } as Readonly<Record<StartFailureKind, { title: string; reason: string; fix: StartFailureFix; fixLabel: string; fixHint: string }>>,
+  /** A terminal that ends this soon after it was opened never started: with a non-zero code inside `earlyExitMs`, or any code inside `instantExitMs`. */
+  earlyExitMs: 10_000,
+  instantExitMs: 3_000,
+  /** How much of the terminal's last output goes into the failure's Details. */
+  tailLines: 6,
   /** The exits, always in this order; an exit that does not apply is left out, never reordered. */
   exits: ['retry', 'fix', 'switch', 'cli', 'back', 'copy'] as readonly ('retry' | 'fix' | 'switch' | 'cli' | 'back' | 'copy')[],
   copy: {

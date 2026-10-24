@@ -1,13 +1,13 @@
 import { ANTIGRAVITY, CLI_SWITCH, GEMINI, RENDERER } from '#config';
 import { Orbit } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { preload } from '../host/preload';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isAntigravity } from '../store/profiles';
 import { TerminalView } from '../terminal';
 import { Button } from '../ui';
 import { StartFailure } from '../startfailure/StartFailure';
-import { markWorking } from '../startfailure/failedStarts';
+import { markWorking, setDraftStartFailure, useDraftStartFailure } from '../startfailure/failedStarts';
 import { CliPicker } from '../composer/Pickers';
 import { decodeBox } from '../composer/shellMode';
 import { draftMemory } from '../store/restoreMemory';
@@ -69,6 +69,7 @@ export function AntigravityChat({ projectId, sessionId }: { projectId: string; s
         <div className="relative flex min-h-0 flex-1 flex-col p-3">
           <TerminalView key={sessionId} terminalId={`${GEMINI.terminalIdPrefix}${sessionId}`} open={{ projectId, cwd, ...RENDERER.terminalInitial }} visible
             onReady={() => { if (profileId) markWorking({ sessionId, profileId, surface: 'terminal' }); }}
+            restart={() => client.call('session.resume', { sessionId })}
             renderFailure={(f) => failure(f.message, f.retry, f.retrying)} />
         </div>
       ) : resumeError !== null ? (
@@ -99,10 +100,14 @@ export function AntigravityStart() {
   const actions = useActions();
   const [busy, setBusy] = useState(false);
   const kept = useKeptDraft();
+  const failure = useDraftStartFailure((s) => s.message);
+  useEffect(() => () => setDraftStartFailure(null), []);
   const start = () => {
     setBusy(true);
     void actions.startAntigravity().finally(() => setBusy(false));
   };
+  // ticket 531: a failed start shows why and the way out (Retry, another CLI, Back), never only a toast.
+  if (failure !== null) return <div data-testid="antigravity-start" className="flex w-full flex-col items-center pb-4"><StartFailure sessionId={null} message={failure} surface="terminal" canSwitch={false} onRetry={start} retrying={busy} /></div>;
   return (
     <div data-testid="antigravity-start" className="mx-auto flex w-full max-w-chat flex-col items-center gap-2 px-gutter pb-4 text-center">
       <p className="flex items-center gap-2 text-sm font-medium text-foreground" title={ANTIGRAVITY.copy.boundary}><Orbit aria-hidden className="size-icon" />{ANTIGRAVITY.copy.agentLabel}</p>

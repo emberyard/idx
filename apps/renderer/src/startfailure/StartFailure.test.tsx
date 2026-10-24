@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { START_FAILURE } from '@idx/protocol/config-start-failure';
+import { classifyStartFailure, START_FAILURE } from '@idx/protocol/config-start-failure';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -183,6 +183,17 @@ describe('ticket 531: New chat never reopens a failed start', () => {
     actions.dispose();
   });
 
+  it('New chat in terminal (the CLI that just failed was the last terminal CLI) opens on the working one, not the failed one', async () => {
+    markWorking({ profileId: 'grok', surface: 'terminal', mode: 'plan' });
+    usePrefs.getState().update({ lastTerminalProfileId: 'cur' });
+    noteStartFailure({ sessionId: 'bad', profileId: 'cur', projectId: 'p1', kind: 'no-model' });
+    const store = store0();
+    const actions = createActions(createFakeHost({}), store);
+    await actions.newTerminalChat();
+    expect(store.getState().draft).toMatchObject({ profileId: 'grok', surface: 'terminal', mode: 'plan', switchNote: C.newChatNote('Cursor', 'Grok') });
+    actions.dispose();
+  });
+
   it('with no working CLI on record it falls back to the default account and says so', async () => {
     usePrefs.getState().update({ profileByProject: { p1: 'cur' }, lastProfileId: 'cur' });
     noteStartFailure({ sessionId: 'bad', profileId: 'cur', projectId: 'p1', kind: 'cli-missing' });
@@ -206,13 +217,14 @@ describe('ticket 531: New chat never reopens a failed start', () => {
     actions.dispose();
   });
 
-  it('recoverDraft is a no-op when nothing failed, and never picks a failed or metered account', () => {
+  it('recoverDraft is a no-op when nothing failed, and never picks a failed account', () => {
     expect(recoverDraft(profiles, 'cur')).toBeNull();
     noteStartFailure({ sessionId: 'a', profileId: 'cur', projectId: 'p1', kind: 'unknown' });
     noteStartFailure({ sessionId: 'b', profileId: 'grok', projectId: 'p1', kind: 'unknown' });
-    markWorking({ profileId: 'grok', surface: 'chat' });
+    usePrefs.getState().update({ lastWorking: { profileId: 'grok', surface: 'chat', mode: null } }); // it worked once, but it is failing now
     expect(recoverDraft(profiles, 'cur')?.profileId).toBe('personal');
-    clearStartFailure('a'); clearStartFailure('b');
+    markWorking({ profileId: 'grok', surface: 'chat' }); // an account that works again clears its failures
+    expect(recoverDraft(profiles, 'cur')?.profileId).toBe('grok');
   });
 });
 
@@ -246,6 +258,45 @@ describe('ticket 531: a terminal that cannot start (fake registry that fails eac
     const resume = await screen.findByRole('button', { name: 'Resume' });
     await act(async () => { fireEvent.click(resume); });
     expect(await screen.findByTestId('start-failure')).toHaveAttribute('data-kind', 'resume-failed');
+  });
+  it('a chat CLI that ends right after it was opened (exit 127, command not found) is a failed start; Retry runs it again', async () => {
+    let fire: (x: { code: number | null; sinceOpenMs: number }) => void = () => undefined;
+    const rerun = vi.fn().mockResolvedValue(undefined);
+    const reg = { attach: vi.fn().mockResolvedValue({ terminalId: 't1', lease: 1 }), detach: vi.fn(), fitAndSync: vi.fn(), onViewport: () => () => {},
+      onOutput: (_id: string, cb: (t: string) => void) => { cb('\u001b[0mzsh: command not found: cursor-agent\r\n'); return () => undefined; },
+      onExit: (_id: string, cb: typeof fire) => { fire = cb; return () => undefined; }, rerun } as unknown as TerminalRegistry;
+    render(<TerminalRegistryProvider registry={reg}><TerminalView terminalId="t1" open={open} visible
+      renderFailure={(f) => <StartFailureView kind={classifyStartFailure(f.message)} message={f.message} retry={{ label: C.retry, onClick: f.retry }} />} /></TerminalRegistryProvider>);
+    await waitFor(() => expect(reg.attach).toHaveBeenCalled());
+    await act(async () => { await Promise.resolve(); });
+    act(() => { fire({ code: 127, sinceOpenMs: 400 }); });
+    const alert = await screen.findByTestId('start-failure');
+    expect(alert).toHaveAttribute('data-kind', 'cli-missing');
+    expect(screen.getByTestId('start-failure-message')).toHaveTextContent('command not found: cursor-agent');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: C.retry })); });
+    expect(rerun).toHaveBeenCalledWith('t1', true);
+    await waitFor(() => expect(screen.queryByTestId('start-failure')).toBeNull());
+    // the ended process is gone, so a chat starts a new one instead of writing into it
+    const restart = vi.fn().mockResolvedValue(undefined);
+    cleanup();
+    render(<TerminalRegistryProvider registry={reg}><TerminalView terminalId="t1" open={open} visible restart={restart}
+      renderFailure={(f) => <StartFailureView kind={classifyStartFailure(f.message)} message={f.message} retry={{ label: C.retry, onClick: f.retry }} />} /></TerminalRegistryProvider>);
+    await act(async () => { await Promise.resolve(); });
+    act(() => { fire({ code: 126, sinceOpenMs: 200 }); });
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: C.retry })); });
+    expect(restart).toHaveBeenCalledTimes(1);
+    expect(rerun).toHaveBeenCalledTimes(1);
+  });
+  it('an end long after the start (a finished session) is not a failed start', async () => {
+    let fire: (x: { code: number | null; sinceOpenMs: number }) => void = () => undefined;
+    const reg = { attach: vi.fn().mockResolvedValue({ terminalId: 't1', lease: 1 }), detach: vi.fn(), fitAndSync: vi.fn(), onViewport: () => () => {},
+      onOutput: () => () => undefined, onExit: (_id: string, cb: typeof fire) => { fire = cb; return () => undefined; } } as unknown as TerminalRegistry;
+    render(<TerminalRegistryProvider registry={reg}><TerminalView terminalId="t1" open={open} visible renderFailure={() => <p>failure</p>} /></TerminalRegistryProvider>);
+    await act(async () => { await Promise.resolve(); });
+    act(() => { fire({ code: 1, sinceOpenMs: 60_000 }); });
+    expect(screen.queryByText('failure')).toBeNull();
+    act(() => { fire({ code: 0, sinceOpenMs: 5_000 }); }); // a clean quit after a few seconds: the person's own /exit
+    expect(screen.queryByText('failure')).toBeNull();
   });
   it('the view alone: Esc without a Back does nothing, Enter retries', () => {
     const retry = vi.fn();

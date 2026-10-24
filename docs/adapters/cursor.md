@@ -53,7 +53,7 @@ Generic ACP code is its own package, `@idx/acp` (connection with an agent label,
 Grok and Composer draw on the included Cursor Models pool; Claude, GPT, Gemini and the rest bill per token from a prepaid balance (D). Cursor publishes no CLI ids, so a model counts as included when its id or name **starts with `composer` or contains `grok`** (`includedModelPatterns`; the real Grok ids are `cursor-grok-4.5-*` and `grok-4.7-*`). The router row (`default`, shown as `auto`) is never included and never listed in the picker. Among included models the plain one wins over its `-fast` twin.
 
 - A new session starts on the router row, so right after `session/new` IDX switches to the preferred included model (Composer, then Grok) with `session/set_mode`, before any prompt, and the status line says so. The chat's model chip then shows the model that really runs.
-- If the account lists no included model, the chat starts but **refuses to send** ("Pick one in the model menu").
+- If the account lists no included model, the chat starts but **refuses to send**, and a terminal start fails with the shared failure screen (kind `no-model`, ticket 531): the reason in plain words, an inline model picker, and the exits Retry · Switch to Chat · Choose another CLI · Back · Copy details.
 - A model the user picks on purpose is applied; the status line warns it bills per token. The model menu has two groups, "Included in your plan" and "Billed per token" (billed rows tagged). The first row reads "Auto · included" (IDX-470: only while an included model is listed, else plain "Auto"); Auto never lets Cursor's router pick.
 - If a CLI reports no model list, IDX cannot check: status says "Cursor did not report which model it runs" (U; not the case on 2026.01.23).
 
