@@ -411,12 +411,14 @@ try {
   step('header clarity');
   const hdr = () => M.eval(`(() => { const h = document.querySelector('[data-details-header]')?.parentElement; if (!h) return { missing: true, follow: false, buttons: [], badge: false }; return { buttons: [...h.querySelectorAll('button')].map((b) => ({ name: b.getAttribute('aria-label') || b.innerText.trim(), text: b.innerText.trim() })), follow: [...h.querySelectorAll('button')].some((b) => b.getAttribute('aria-label') === 'Follow agent'), badge: !!document.querySelector('[data-tab-badge]') }; })()`);
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
+  await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'everything' })`);
   await openChat('Outputs check', 'Run the tests and fix');
   await mouseClick(`[data-output-chip] [data-detail-chip="output:o-bash"]`); await until('output header', () => M.eval(`!!document.querySelector('[data-details-header]')`));
   const noAg = await hdr();
   await setBounds(1440, 900); await M.shot(join(OUT, 'details-header-no-subagents-1440x900.png'));
   check('IDX-528 a chat without sub-agents has no Follow toggle, every header control has a name, and the Details tab has no count badge', !noAg.follow && noAg.buttons.every((b) => b.name) && !noAg.badge, noAg);
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
+  await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'normal' })`);
   await openChat();
   await clickChip('ag1'); await clickChip('ag2'); await until('agent header', () => M.eval(`!!document.querySelector('[data-details-header]')`));
   const withAg = await hdr();
