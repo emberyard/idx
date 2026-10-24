@@ -9,7 +9,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SMOKE, META, MEASUREMENT, rowFor } from './suite-map.mjs';
+import { SMOKE, META, MEASUREMENT, RUN_AS, rowFor } from './suite-map.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -208,7 +208,7 @@ function main(argv) {
   const results = [];
   for (const s of suites) {
     const t0 = Date.now();
-    const p = spawnSync('bash', [join(ROOT, 'scripts/live/live-lock.sh'), s, 'pnpm', '--dir', ROOT, `live:${s}`], { stdio: 'inherit', cwd: ROOT });
+    const p = spawnSync('bash', [join(ROOT, 'scripts/live/live-lock.sh'), s, 'pnpm', '--dir', ROOT, `live:${RUN_AS[s] ?? s}`], { stdio: 'inherit', cwd: ROOT });
     results.push({ s, rc: p.status ?? 1, sec: Math.round((Date.now() - t0) / 1000) });
   }
   console.error('\n[live:affected] summary (read each suite\'s N/N passed line above, not only the exit code)');

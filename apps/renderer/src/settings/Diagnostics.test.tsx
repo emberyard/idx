@@ -63,10 +63,10 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
   });
 
   it('IDX-496: the usage ledger shows its size, switches off, exports and resets (asks once)', async () => {
-    let status = { enabled: true, rows: 1234, since: '2026-09-01' };
+    let status: { enabled: boolean; rows: number; since: string | null } = { enabled: true, rows: 1234, since: '2026-09-01' };
     const h = host();
     h.handlers['usage.status'] = () => status;
-    h.handlers['settings.set'] = (p) => { status = { ...status, enabled: (p as { usageTracking: boolean }).usageTracking }; return {}; };
+    h.handlers['settings.set'] = (p) => { status = { ...status, enabled: p.usageTracking ?? true }; return { sandboxCleanupDays: 0 }; };
     h.handlers['usage.export'] = () => ({ path: '/Users/x/Downloads/IDX-usage-1.json', rows: 1234 });
     h.handlers['usage.reset'] = () => { status = { ...status, rows: 0, since: null }; return { deleted: 1234 }; };
     const { user } = renderWithIdx(<><SettingsNav /><SettingsView /><ToastViewport /></>, { ...diag, client: h });
