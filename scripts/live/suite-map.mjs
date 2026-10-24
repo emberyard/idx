@@ -8,8 +8,11 @@
 /** Added whenever a runtime renderer file changes. */
 export const SMOKE = ['layout'];
 
-/** live:* scripts that are not suites (they run the selection). */
-export const META = ['affected'];
+/** live:* scripts that are not suites (they run the selection, or run another suite faster: display4 is display in 4 shards). */
+export const META = ['affected', 'display4'];
+
+/** IDX-536: suites that --run starts through a faster runner with the same checks: display = display4 (4 shards inside one lock, about 6.5 min instead of 24). */
+export const RUN_AS = { display: 'display4' };
 
 /** Measurements: never part of the full set either (docs/DEVELOPING.md: skip them). */
 export const MEASUREMENT = ['termmem', 'termperf'];
