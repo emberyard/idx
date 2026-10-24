@@ -258,7 +258,7 @@ export const SECRETS = {
   /** Saving a key waits this long: the first save may show a Keychain prompt the user has to answer. */
   saveWaitMs: 120_000,
   copy: {
-    keychain: 'Stored in your Keychain',
+    keychain: 'Encrypted with a key wrapped by your Keychain',
     insecure: 'Stored with a test key next to the database (IDX_INSECURE_SECRETS=1), not in your Keychain.',
     locked: 'Saved keys are locked until the IDX app connects. Open IDX and try again.',
     /** Full sentences desktop main sends with `secrets.provide { unavailable }`; shown as is. */

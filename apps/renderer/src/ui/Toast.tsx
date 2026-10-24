@@ -69,21 +69,30 @@ const TINT = { neutral: 'text-muted-foreground', success: 'text-success-foregrou
  * corner IS that row). While one shows, it floats just above the chat's composer, right-aligned with it; with no
  * composer on screen it stays in the corner. Measured on show, on resize and when the composer grows.
  */
-function useAboveComposer(active: boolean): { bottom: number; right: number } | null {
-  const [pos, set] = useState<{ bottom: number; right: number } | null>(null);
+function useAboveComposer(active: boolean): { bottom: number; right: number; width: number } | null {
+  const [pos, set] = useState<{ bottom: number; right: number; width: number } | null>(null);
   useLayoutEffect(() => {
     const slot = active ? document.querySelector<HTMLElement>('[data-testid=composer-slot]') : null;
     if (!slot) { set(null); return undefined; }
     const measure = () => {
       const r = slot.getBoundingClientRect();
-      const next = { bottom: Math.round(window.innerHeight - r.top), right: Math.max(0, Math.round(window.innerWidth - r.right)) };
-      set((prev) => (prev && prev.bottom === next.bottom && prev.right === next.right ? prev : next));
+      // The composer card sits inside the slot's gutter padding: align to the card, not to the slot edge.
+      const cs = getComputedStyle(slot.firstElementChild ?? slot);
+      const padL = Number.parseFloat(cs.paddingLeft) || 0;
+      const padR = Number.parseFloat(cs.paddingRight) || 0;
+      const next = { bottom: Math.round(window.innerHeight - r.top), right: Math.max(0, Math.round(window.innerWidth - r.right + padR)), width: Math.round(r.width - padL - padR) };
+      set((prev) => (prev && prev.bottom === next.bottom && prev.right === next.right && prev.width === next.width ? prev : next));
     };
     measure();
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     ro?.observe(slot);
     window.addEventListener('resize', measure);
-    return () => { ro?.disconnect(); window.removeEventListener('resize', measure); };
+    // IDX-492: the slot can MOVE without changing size (a splitter drag at its End, the sidebar toggling), which neither
+    // event reports, and the tip then sat over the composer. A tip lives a few seconds, so re-measure every frame.
+    let raf = 0;
+    const tick = () => { measure(); raf = window.requestAnimationFrame(tick); };
+    raf = window.requestAnimationFrame(tick);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', measure); window.cancelAnimationFrame(raf); };
   }, [active]);
   return pos;
 }
@@ -126,7 +135,7 @@ export function ToastViewport() {
         {view([...topItems].reverse())}
       </div>
       <div aria-live="polite" data-toast-region="bottom" className="pointer-events-none fixed bottom-3 right-3 z-50 flex w-toast flex-col gap-2"
-        style={nativeLeft === null && aboveComposer ? { bottom: `calc(${aboveComposer.bottom}px + var(--spacing) * 2)`, right: aboveComposer.right } : style}>
+        style={nativeLeft === null && aboveComposer ? { bottom: `calc(${aboveComposer.bottom}px + var(--spacing) * 2)`, right: aboveComposer.right, maxWidth: aboveComposer.width > 0 ? aboveComposer.width : undefined } : style}>
         {view(items.filter((t) => t.placement === 'bottom'))}
       </div>
     </>
