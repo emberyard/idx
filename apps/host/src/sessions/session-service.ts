@@ -55,12 +55,8 @@ import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from '
 import { ShellRuns, shellContextText } from './shell-runs.js';
 import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
-<<<<<<< HEAD
-import { CONTEXT_MAP, OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
-=======
 import type { UsageLedger } from '../usage/usage-ledger.js';
-import { OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
->>>>>>> origin/main
+import { CONTEXT_MAP, OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
 
 export interface SessionServiceDeps extends HostDeps {
   readonly drivers: DriverRegistry;

@@ -371,11 +371,10 @@ your logged-in account, which spends tokens.
   Clients connect to `ws://127.0.0.1:<port>/?token=<token>`. Never log the token.
 - The desktop restarts a host that exits or misses three pings in a row (5 s interval, 3 s timeout).
 
-<<<<<<< HEAD
 ## Context map (IDX-537)
 
 "What fills this chat's context window" in the context meter's popover (`What fills it`, `chat/ContextMapView.tsx`). One RPC, `session.contextMap`, answers a `ContextMap` (`packages/protocol/src/schemas/entities.ts`); everything it says comes from `CONTEXT_MAP` in `config.ts` (labels, per-CLI level and sentence, drawing order, Claude category names). Levels are honest per CLI: Claude `breakdown` (SDK `getContextUsage({ detail: 'full' })`, the data behind `/context`, read **only when the map is opened**, never after a turn; `claudeContextMap` in `packages/protocol/src/context-map.ts` maps it and returns null for a wrong shape), Grok `total` (the meter's number; `/context` output not captured yet, see `docs/adapters/grok.md` "Context map"), Gemini and Cursor `none` ("Not reported", unverified), Antigravity `none` (terminal). A stopped Claude chat answers `waiting`: nothing is started to answer. Rows, not colours: a row per kind with tokens and share; the row `kind` from the CLI (free / buffer / deferred) decides, never the English name; an unknown category keeps the CLI's name under "Other". A new CLI = a `CONTEXT_MAP.cli` row (a test ties the keys to `CLI_FEATURES.clis`). Tests: `packages/protocol/test/context-map.test.ts`, `packages/adapter-claude/test/driver-contextmap.test.ts` (the fake refuses an unknown `detail` and a category without `kind`), `apps/host/test/router.test.ts`, `chat/ContextMapView.test.tsx`. Not run live: no `live:*` suite covers the popover yet; `live:gaps` is the natural home for a Claude section.
-=======
+
 ## Browser: Attach page to chat (IDX-559)
 
 The paperclip in the Browser panel toolbar is one click: it adds this tab's address, title, console errors, selected text and a screenshot
@@ -394,7 +393,6 @@ and edits the text first.
 - A failed screenshot still adds the text and says so in a toast. A popped-out tab uses the same store actions as the old screenshot attach (unchanged behaviour, not re-checked live).
 - Not covered by a live suite yet (renderer, desktop and protocol unit tests only); a `live:browsererrors` scenario that clicks it with a
   fixture page is the follow-up.
->>>>>>> origin/main
 
 ## Database backups and recovery (IDX-549)
 
