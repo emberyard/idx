@@ -5,6 +5,8 @@ import { useActions, useIdxStore } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
 import type { ChatActionOps } from './chatActions';
 import { useOpenInTerminalConfirm } from './OpenInTerminalConfirm';
+import { runLastShell } from './RunShell';
+import { lastAnswerMarkdown } from './transcriptMarkdown';
 import { useStopChat } from './stopChat';
 
 /**
@@ -37,6 +39,8 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
         else void actions.openChatTerminal(sessionId);
       },
       showChat: () => void actions.returnToChat(sessionId),
+      // ticket 541: ⌥⌘R / the menus: Run the last shell block of the last answer in a project terminal.
+      runShell: () => runLastShell(session()?.projectId ?? null, lastAnswerMarkdown(store.getState().messages[sessionId] ?? [])),
       ...own,
     };
   }, [actions, confirm, sa, stopChat, store]);

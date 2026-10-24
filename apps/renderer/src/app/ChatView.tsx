@@ -8,6 +8,7 @@ import { scrollMemory } from '../store/restoreMemory';
 import { SessionHeader } from '../chat/SessionHeader';
 import { LimitBanner } from '../chat/ChatStatus';
 import { lastAnswerMarkdown, transcriptMarkdown } from '../chat/transcriptMarkdown';
+import { runLastShell } from '../chat/RunShell';
 import { copySessionMarkdown, useSessionCopyPrefs } from '../chat/copySession';
 import { useShortcuts } from '../keys/shortcuts';
 import { cycleChatWidth } from '../lib/readingWidth';
@@ -84,6 +85,8 @@ export function ChatView() {
       const md = lastAnswerMarkdown(messages);
       if (md) void copyText(md, 'Answer');
     },
+    // ticket 541: ⌥⌘R runs the last shell block of the last answer (the block's own confirm still applies).
+    'shell.runLast': () => { if (sessionId) runLastShell(projectId, lastAnswerMarkdown(messages)); },
     'session.copyTranscript': () => {
       if (sessionId) void fullHistory(client, store, sessionId).then((all) => copyText(transcriptMarkdown(sessionTitle || 'Chat', all), 'Transcript'));
     },
