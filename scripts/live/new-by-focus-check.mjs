@@ -14,13 +14,12 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
-import { STATE, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject } from './lib.mjs';
+import { STATE, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-newbyfocus-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = mkdtempSync(join(tmpdir(), 'idx-newbyfocus-scratch-'));
-const PORT0 = Number(process.env.IDX_LIVE_PORT ?? 9581); // other agents run live tests at the same time: set IDX_LIVE_PORT to a free pair
-const PORTS = { cdp: PORT0, inspector: PORT0 + 1 };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const LAUNCH_MS = Number(process.env.IDX_LIVE_LAUNCH_MS ?? 60000);
 const { list, check } = results();
 const META = 4;

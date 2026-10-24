@@ -6,14 +6,13 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, ROOT, sleep, until, openAllProjects } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, ROOT, sleep, until, openAllProjects, livePorts } from './lib.mjs';
 import { press, pressNamed, seedMessy, typeText } from './dogfood-lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-stream-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = mkdtempSync(join(tmpdir(), 'idx-stream-scratch-'));
-const PO = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9621 + PO, inspector: 9622 + PO };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const obs = {};
 const note = (k, v) => { obs[k] = v; log(k, JSON.stringify(v).slice(0, 220)); };
 const BIN = join(DIR, 'bin'); mkdirSync(BIN, { recursive: true });
