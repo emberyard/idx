@@ -93,6 +93,7 @@ const bridge: IdxBridge = {
     move: (tabId, to) => invoke<void>(IPC.browserMove, tabId, to),
     list: (projectId) => invoke<BrowserTabsEvent>(IPC.browserList, projectId),
     navigate: (tabId, input) => invoke<void>(IPC.browserNavigate, tabId, input),
+    setPrefs: (search, start) => invoke<void>(IPC.browserSetPrefs, search, start),
     back: (tabId) => invoke<void>(IPC.browserBack, tabId),
     forward: (tabId) => invoke<void>(IPC.browserForward, tabId),
     reload: (tabId) => invoke<void>(IPC.browserReload, tabId),

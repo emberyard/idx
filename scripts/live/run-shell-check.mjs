@@ -14,15 +14,14 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
+import { hostRpc, killLeftovers, launch, log, openProject, livePorts, rendererFor, results, sleep, until } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const SHOTS = args.includes('--shots');
 const OUT = args.find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-runshell-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = mkdtempSync(join(tmpdir(), 'idx-runshell-scratch-'));
-const PORT0 = Number(process.env.IDX_LIVE_PORT ?? 9601);
-const PORTS = { cdp: PORT0, inspector: PORT0 + 1 };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const LAUNCH_MS = Number(process.env.IDX_LIVE_LAUNCH_MS ?? 60000);
 const { list, check } = results();
 

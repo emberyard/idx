@@ -15,12 +15,10 @@
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const DIR = mkdtempSync(join(tmpdir(), 'idx-perm-scratch-'));
-// IDX_LIVE_PORT_OFFSET: a second live run at the same time (another agent) shifts every debug port.
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9531 + PORT_OFFSET, inspector: 9532 + PORT_OFFSET, renderer: 9533 + PORT_OFFSET }; // a fixed renderer port keeps localStorage across the relaunch
+const PORTS = await livePorts(['cdp', 'inspector', 'renderer']); // a fixed renderer port keeps localStorage across the relaunch
 const FAKE = join(DIR, 'fake-perms.json');
 const setStatus = (status, grantResults = {}) => writeFileSync(FAKE, JSON.stringify({ status, grantResults }));
 const readStatus = () => JSON.parse(readFileSync(FAKE, 'utf8')).status;

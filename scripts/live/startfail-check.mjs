@@ -14,13 +14,12 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSy
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-startfail-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-startfail-scratch-')));
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9591 + PORT_OFFSET, inspector: 9592 + PORT_OFFSET };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const { list, check } = results();
 const CASE_MS = 15000;
 const withTimeout = (name, fn) => Promise.race([fn(), new Promise((_, rej) => setTimeout(() => rej(new Error(`case "${name}" passed its 15 s limit`)), CASE_MS))]);

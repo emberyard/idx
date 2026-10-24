@@ -258,7 +258,7 @@ export const SECRETS = {
   /** Saving a key waits this long: the first save may show a Keychain prompt the user has to answer. */
   saveWaitMs: 120_000,
   copy: {
-    keychain: 'Stored in your Keychain',
+    keychain: 'Encrypted with a key wrapped by your Keychain',
     insecure: 'Stored with a test key next to the database (IDX_INSECURE_SECRETS=1), not in your Keychain.',
     locked: 'Saved keys are locked until the IDX app connects. Open IDX and try again.',
     /** Full sentences desktop main sends with `secrets.provide { unavailable }`; shown as is. */
@@ -469,7 +469,7 @@ export const CHAT_SYNC = {
   markerPrefix: 'Updated from terminal',
   /** agy keeps conversations encrypted (agy 1.3.3: conversations/<id>.pb, ~8 bits/byte), so only the change is known. */
   agyHiddenNote: "Antigravity keeps its history encrypted, so IDX can't show these turns here. Open in terminal to read them.",
-  /** IDX-468: Grok and Cursor keep their history in their own stores, which IDX does not read back (yet). The CLI itself remembers the turns. */
+  /** IDX-468/488: Cursor keeps its history in an undocumented store IDX does not read (Grok's is read back); also said for a Grok chat whose session folder cannot be found. The CLI itself remembers the turns. */
   unseenNote: (cli: string): string => `${cli} keeps its history in its own store, so ${PRODUCT_NAME} can't show these turns here. ${cli} still remembers them.`,
   /** The terminal went on from an earlier point than the chat (a /rewind or an older --resume): two branches exist. */
   forkTitle: 'The terminal continued from an earlier point',
@@ -485,6 +485,11 @@ export const CHAT_SYNC = {
     filePrefix: 'session-',
     /** isIgnoredUserContent(): user records the CLI itself drops on resume. */
     ignoredUserPrefixes: ['/', '?', '<session_context>', '<hook_context>'] as readonly string[],
+  },
+  /** IDX-488: Grok 1.0.67 session store: `<grok home>/sessions/<url-encoded cwd>/<id>/chat_history.jsonl` (real capture). */
+  grok: {
+    sessionsDir: 'sessions',
+    historyFile: 'chat_history.jsonl',
   },
   agy: {
     conversationDirs: ['.gemini/antigravity-cli/conversations', '.gemini/antigravity/conversations'] as readonly string[],
@@ -1034,6 +1039,15 @@ export const MODELS = {
   loadingLabel: 'Loading models…',
   emptyLabel: 'No models listed',
   errorLabel: "Models didn't load",
+  /** IDX-532: Grok / Cursor lists are remembered per account and refreshed in the background: the menu says so while it runs, and when the list is old. */
+  refreshingLabel: 'Refreshing…',
+  /** `ago` = "3 h ago" style text from the list's time. */
+  staleLabel: (ago: string) => `List from ${ago}, may be out of date`,
+  /** How often the open picker asks again while the host reports a refresh running, and how many times. */
+  refreshPollMs: 1500,
+  refreshPollMax: 20,
+  /** IDX-532: after a failed catalog probe the host waits this long before starting another for the same account. */
+  probeRetryMs: 60_000,
   /**
    * Cold start (11 Oct open item): with no cached list, or one older than this, the host asks the CLI for its list
    * at startup without starting a session (no turn, no tokens). A live session refreshes the cache anyway.
@@ -1792,6 +1806,8 @@ export const LIVE_STATUS = {
     compacting: 'Compacting the conversation',
     agents: (n: number): string => (n === 1 ? 'Waiting for 1 agent' : `Waiting for ${n} agents`),
     background: (n: number): string => (n === 1 ? '1 background task is running' : `${n} background tasks are running`),
+    /** ticket 518: parallel workers that failed steps, said on the waiting line without opening them. */
+    workersFailed: (n: number): string => (n === 1 ? '1 failed step' : `${n} failed steps`),
     alsoRunning: (n: number): string => (n === 1 ? '1 job in the background' : `${n} jobs in the background`),
     queued: (n: number): string => (n === 1 ? '1 message queued' : `${n} messages queued`),
     lastOutput: (ago: string): string => `last output ${ago} ago`,
@@ -2710,6 +2726,8 @@ export type GeminiErrorCode = keyof typeof GEMINI_ERRORS;
  */
 export const GROK_CLI = {
   binaryName: 'grok',
+  /** IDX-532: the empty folder the promptless model-list probe runs in (`initialize` + `session/new`, then killed), under the data root. */
+  probeDirName: 'grok-probe',
   candidateDirs: ['~/.grok/bin', '~/.local/bin', '/opt/homebrew/bin', '/usr/local/bin', '~/.bun/bin'] as readonly string[],
   envPath: 'IDX_GROK_PATH',
   versionArgs: ['--version'] as readonly string[],
@@ -2809,6 +2827,8 @@ export function grokPermissionModes(): PermissionModeId[] {
  * bundle of cursor-agent 2026.01.23-916f423 (read, plus a live `initialize`). Design note: docs/adapters/cursor.md.
  */
 export const CURSOR_CLI = {
+  /** IDX-532: the empty folder the promptless model-list probe runs in (`initialize` + `session/new`, then killed), under the data root. */
+  probeDirName: 'cursor-probe',
   /**
    * Cursor's own installer names the binary `agent` AND `cursor-agent` (docs: `agent`). Grok Build's installer also puts an
    * `agent` in ~/.local/bin (seen on this Mac: `agent` -> ~/.grok/bin/agent, `--version` = "grok 1.0.67"). So `cursor-agent` is
@@ -3109,6 +3129,40 @@ export const BROWSER = {
  * typed (a host or a file name) so the sentence names it.
  */
 export type BrowserLoadErrorKind = 'dns' | 'refused' | 'timeout' | 'offline' | 'cert' | 'notFound' | 'blocked' | 'unsupported' | 'blank' | 'other';
+/**
+ * IDX-527 (Rahul, 24 Oct): the Browser panel behaves like Chrome. A new tab opens the start page; anything typed that is not a
+ * URL, host, localhost or path is searched. Both are settings (Settings ▸ General ▸ Browser) with a default and Reset. `{query}` is
+ * replaced by the encoded text. No personal data in either default.
+ */
+export const BROWSER_PREFS = {
+  defaultSearch: 'https://www.google.com/search?q={query}',
+  defaultStart: 'https://www.google.com',
+  maxChars: 2_000,
+  copy: {
+    group: 'Browser',
+    searchLabel: 'Search engine address',
+    searchHelp: 'What the address bar searches when you type something that is not a web address. {query} stands for your text.',
+    startLabel: 'New tab opens',
+    startHelp: "The page a new Browser tab opens. Leave it empty for IDX's own start page: this project's index.html, its running servers and your last file.",
+    reset: 'Reset to default',
+    invalid: 'Use an address that starts with https:// or http://',
+    placeholderStart: "IDX's start page",
+  },
+} as const;
+
+/** A search address template: http(s) only, no spaces, within the cap; anything else falls back to the default. */
+export function resolveSearchTemplate(raw: string | null | undefined): string {
+  const v = (raw ?? '').trim();
+  return /^https?:\/\/[^\s]+$/i.test(v) && v.length <= BROWSER_PREFS.maxChars ? v : BROWSER_PREFS.defaultSearch;
+}
+/** The start page: null/undefined = the default; '' = IDX's own start page; otherwise an http(s) address (invalid falls back to the default). */
+export function resolveStartUrl(raw: string | null | undefined): string {
+  if (raw === null || raw === undefined) return BROWSER_PREFS.defaultStart;
+  const v = raw.trim();
+  if (v === '') return '';
+  return /^https?:\/\/[^\s]+$/i.test(v) && v.length <= BROWSER_PREFS.maxChars ? v : BROWSER_PREFS.defaultStart;
+}
+
 export const BROWSER_LOAD = {
   /** Wait this long after a page finishes loading before judging it empty (late-rendering apps get a moment). */
   blankCheckDelayMs: 1_200,
@@ -3132,7 +3186,7 @@ export const BROWSER_LOAD = {
   /** Certificate errors are -200 to -299. */
   certRange: [-299, -200] as readonly [number, number],
   /** The small tag beside the address. */
-  labels: { file: 'file', secure: 'secure', insecure: 'not secure', local: 'local' } as const,
+  labels: { file: 'Local file', secure: 'Secure', insecure: 'Not secure', local: 'localhost' } as const,
   labelHelp: {
     file: 'A file on this Mac, opened directly',
     secure: 'Encrypted connection (https)',
@@ -3141,12 +3195,32 @@ export const BROWSER_LOAD = {
   } as const,
   copy: {
     retry: 'Try again',
-    openDefault: 'Open in default browser',
+    openDefault: 'Open in my browser',
     copyUrl: 'Copy URL',
     reveal: 'Show the folder',
     copied: 'Copied the address',
     copyFailed: "Couldn't copy the address",
     technical: 'Details',
+  },
+  /** IDX-527: the one-row toolbar (menus, tooltips), the start page and the console's empty/first lines. Wording only; sizes are tokens. */
+  bar: {
+    back: 'Back', forward: 'Forward', reload: 'Reload', reloadHint: 'Reload (⇧-click: hard reload)', stop: 'Stop loading', address: 'Address', addressPlaceholder: 'Search or enter address',
+    loading: 'Loading the page',
+    attach: 'Attach to chat', attachVisible: 'Attach visible page to chat', attachFull: 'Attach full page to chat',
+    developer: 'Developer tools', console: 'Console', consoleCounts: (errors: number, warnings: number) => `${errors} ${errors === 1 ? 'error' : 'errors'}, ${warnings} ${warnings === 1 ? 'warning' : 'warnings'}`,
+    device: 'Device toolbar', devtoolsDocked: 'DevTools docked at the bottom', devtoolsWindow: 'DevTools in a separate window', devtoolsClose: 'Close DevTools', network: 'Network',
+    more: 'More browser actions', hardReload: 'Hard reload', copyAddress: 'Copy address', openChrome: 'Open in Chrome', popOut: 'Pop out to new window',
+    closeTab: (name: string) => `Close ${name}`, newTab: 'New tab', tabs: 'Browser tabs', moreTabs: 'More browser tabs',
+  },
+  start: {
+    project: 'In this project', projectPage: 'index.html', projectPageHelp: 'The page at the top of this project',
+    running: 'Running in this project', noServer: 'No dev server is running in this project. Start one in a terminal or a chat and it shows up here.',
+    lastFile: 'Last opened file', recent: 'Recent',
+    hint: 'Type an address or a search above, or open an .html file from the Files tab.',
+  },
+  console: {
+    onlyProblems: 'Errors and warnings', all: 'All messages', filterShowAll: 'Show all messages', filterShowProblems: 'Show only errors and warnings',
+    empty: (time: string) => `No messages since the page loaded at ${time}`, emptyNoLoad: 'No messages yet', loadError: 'Load error', clear: 'Clear console', close: 'Close console',
   },
   errors: {
     dns: { title: "Can't find this site", reason: (subject: string) => `${subject} did not resolve to an address. Check the spelling, and that you are online.` },
@@ -5748,14 +5822,20 @@ export const DETAILS = {
   /** A one-line result on a chip: characters kept. */
   resultLineMaxChars: 200,
   copy: {
+    /** ticket 518: a worker chip says it runs behind the turn (background) and how many of its steps failed, without opening it. */
+    workerBackground: 'Background',
+    workerFailed: (n: number): string => `${n} failed`,
     tab: 'Details',
     empty: 'Nothing open',
-    emptyHint: 'Open a sub-agent from its chip in the chat. Nothing here opens by itself.',
+    emptyHint: 'Open a file, output, change, plan or sub-agent from its chip in the chat. Nothing here opens by itself.',
     gone: 'This item is no longer available',
     goneHint: 'It is not in the part of this chat that is loaded. Scroll up in the chat to load earlier messages.',
     open: 'Open',
-    pinTab: 'Keep this tab',
-    unpinTab: 'Unpin',
+    pinTab: 'Keep open',
+    unpinTab: 'Stop keeping',
+    /** The marker on a tab that is only a preview (the next item you open replaces it), and its hover text. */
+    previewMarker: 'Preview',
+    previewHint: 'Preview: the next item you open replaces this tab. Double-click to keep it open.',
     closeItem: 'Close item',
     closePanel: 'Close Details',
     /** The panel header over an item: its place among the chat's items of that kind (the item's own name is in the view below). */
@@ -5771,7 +5851,9 @@ export const DETAILS = {
     copied: 'Copied',
     stop: 'Stop',
     drawerScrim: 'Close Details',
-    back: 'Back', forward: 'Forward',
+    back: 'Previous item opened', forward: 'Next item opened',
+    /** The visible word on the Follow toggle (it shows only when the chat has sub-agents) and its accessible name. */
+    followLabel: 'Follow',
     follow: 'Follow agent',
     followOn: 'Following the running sub-agent. Details changes on its own; your focus and scroll do not.',
     followIdle: 'Following: no sub-agent is running now. The next one shows here.',

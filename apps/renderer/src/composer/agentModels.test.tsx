@@ -1,0 +1,75 @@
+import { MODELS } from '#config';
+import { screen, waitFor } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { createFakeHost } from '../test/fakeHost';
+import { makeProfile, makeProject } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { Composer } from './Composer';
+
+/** IDX-532: a brand-new Grok / Cursor chat shows the remembered list at once, says when it is refreshing or old, and says why when it has none. */
+const grok = makeProfile({ id: 'gk', label: 'Grok', provider: 'grok', kind: 'grok-default' });
+const LIST = [
+  { value: 'g-1', displayName: 'Grok One', description: 'The newest' },
+  { value: 'g-2', displayName: 'Grok Two', description: 'Fast variant' },
+];
+
+type Answer = { models: Array<{ value: string; displayName: string; description?: string }>; source: 'acp' | 'none'; at?: number; stale?: boolean; refreshing?: boolean; detail?: string };
+function setup(answers: Answer[]) {
+  let n = 0;
+  const client = createFakeHost({
+    'account.models': () => answers[Math.min(n++, answers.length - 1)]!,
+    'session.models': () => [],
+  });
+  const state = {
+    activeProjectId: 'p1',
+    projects: { p1: makeProject({ id: 'p1', path: '/work/idx' }) },
+    activeSessionByProject: {},
+    sessions: {},
+    profiles: [makeProfile({ id: 'personal', label: 'Personal' }), grok],
+    draft: { model: null, mode: 'ask' as const, profileId: grok.id },
+  };
+  return { ...renderWithIdx(<Composer />, { client, state }), client };
+}
+
+describe('model menu on a new Grok chat (IDX-532)', () => {
+  it('shows the remembered list before any message is sent', async () => {
+    const { user } = setup([{ models: LIST, source: 'acp', at: Date.now() }]);
+    await user.click(await screen.findByRole('button', { name: /^Model: / }));
+    expect(await screen.findByRole('menuitemcheckbox', { name: /Grok One/ })).toBeInTheDocument();
+    expect(screen.getByRole('menuitemcheckbox', { name: /Grok Two/ })).toBeInTheDocument();
+    expect(screen.queryByText(MODELS.emptyLabel)).toBeNull();
+    expect(screen.queryByText(MODELS.refreshingLabel)).toBeNull();
+  });
+
+  it('a list being refreshed says so, then swaps in the new list on its own', async () => {
+    const { user } = setup([
+      { models: LIST, source: 'acp', at: Date.now() - 1000, stale: true, refreshing: true },
+      { models: [...LIST, { value: 'g-3', displayName: 'Grok Three' }], source: 'acp', at: Date.now() },
+    ]);
+    await user.click(await screen.findByRole('button', { name: /^Model: / }));
+    expect(await screen.findByText(MODELS.refreshingLabel)).toBeInTheDocument();
+    expect(screen.getByRole('menuitemcheckbox', { name: /Grok One/ })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitemcheckbox', { name: /Grok Three/ }, { timeout: MODELS.refreshPollMs * 4 })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(MODELS.refreshingLabel)).toBeNull(), { timeout: MODELS.refreshPollMs * 4 });
+  });
+
+  it('an old list that is not being refreshed carries the stale line with its age', async () => {
+    const { user } = setup([{ models: LIST, source: 'acp', at: Date.now() - 3 * 3_600_000, stale: true }]);
+    await user.click(await screen.findByRole('button', { name: /^Model: / }));
+    expect(await screen.findByText(MODELS.staleLabel('3h ago'))).toBeInTheDocument();
+    expect(screen.getByRole('menuitemcheckbox', { name: /Grok One/ })).toBeInTheDocument();
+  });
+
+  it('no list because the probe failed: the reason, never "No models listed"', async () => {
+    const { user } = setup([{ models: [], source: 'none', detail: 'Run `grok` once in a terminal to sign in' }]);
+    await user.click(await screen.findByRole('button', { name: /^Model: / }));
+    expect(await screen.findByText('Run `grok` once in a terminal to sign in')).toBeInTheDocument();
+    expect(screen.queryByText(MODELS.emptyLabel)).toBeNull();
+  });
+
+  it('"No models listed" only when the CLI answered and really lists none', async () => {
+    const { user } = setup([{ models: [], source: 'acp' }]);
+    await user.click(await screen.findByRole('button', { name: /^Model: / }));
+    expect(await screen.findByText(MODELS.emptyLabel)).toBeInTheDocument();
+  });
+});

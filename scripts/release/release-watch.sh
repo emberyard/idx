@@ -134,6 +134,17 @@ REL="$(gh api "repos/$FEED_REPO/releases/tags/$TAG" --jq '"\(.draft) \(.prerelea
 LATEST="$(gh api "repos/$FEED_REPO/releases/latest" --jq .tag_name 2>/dev/null)"
 if [ "$REL" = "false false 5" ] && [ "$LATEST" = "$TAG" ]; then row PASS "release promoted to Latest" "$TAG, 5 assets, not draft, $(( $(date +%s) - BUILD_END ))s after the build ended"; else row FAIL "release promoted to Latest" "draft/prerelease/assets='${REL:-missing (still a draft)}', latest='${LATEST:-?}'; if regression is green run: scripts/release/promote.sh $TAG"; fi
 
+# 5b. IDX-543: the rest of the full set keeps running after publish. Not waited for; a failure is a FAIL row (a hotfix ticket was opened by regression.sh).
+if [ "$PARALLEL" = 1 ]; then
+  FULLR="$(gh api "repos/$REPO/commits/$HEADSHA/statuses?per_page=100" --jq "[.[] | select(.context == \"${IDX_REGRESSION_FULL_CONTEXT:-release/regression-full}\")] | first | \"\(.state // \"missing\")|\(.description // \"\")\"" 2>/dev/null)"
+  case "${FULLR%%|*}" in
+    success) row PASS "full regression (post-publish)" "${FULLR#*|}" ;;
+    failure|error) row FAIL "full regression (post-publish)" "${FULLR#*|}: a hotfix ticket should be open (regression.sh)" ;;
+    pending) row WARN "full regression (post-publish)" "still running; check status release/regression-full later (${FULLR#*|})" ;;
+    *) row WARN "full regression (post-publish)" "no release/regression-full status yet (regression.sh --tier both posts it after the gate)" ;;
+  esac
+fi
+
 # 6. the feed as the installed apps read it (CDN may lag a few seconds: retry up to 2 min).
 FEED=""; FV=""
 for _ in 1 2 3 4 5 6 7 8; do

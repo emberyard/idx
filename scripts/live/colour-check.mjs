@@ -11,12 +11,11 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-colour-shots');
 const DIR = mkdtempSync(join(tmpdir(), 'idx-colour-scratch-'));
-const OFF = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9531 + OFF, inspector: 9532 + OFF, renderer: 9533 + OFF };
+const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
 const { list, check } = results();
 let run;
 const NAMES = ['rebel-lekhak', 'yt-metrics', 'universal-tool', 'llm-rating-on-videos', 'rahul-fitness'];

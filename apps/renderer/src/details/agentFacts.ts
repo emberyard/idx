@@ -3,6 +3,7 @@ import { formatTokens, plural } from '../lib/format';
 import { taskState } from '../chat/AgentActivity';
 import { isLimitText, nameFromText } from '../accounts/limit';
 import { parseHookDenial } from '../chat/hookBlock';
+import { workCounts } from '../chat/workSummary';
 import type { TaskPart, TimelineItem, WorkEntry } from '../chat/timeline';
 
 export type AgentItem = Extract<TimelineItem, { kind: 'agent' }>;
@@ -34,6 +35,9 @@ export function agentDurationMs(item: AgentItem, now: number): number | null {
   const end = Math.max(...calls.flatMap((c) => (c.endedAt === undefined ? [] : [c.endedAt])));
   return Number.isFinite(start) && Number.isFinite(end) && end >= start ? end - start : null;
 }
+
+/** ticket 518: steps of the worker that failed and nothing later fixed (shown on its chip while it still runs). */
+export const agentFailedCount = (item: AgentItem): number => workCounts(item.steps, item.live).failed;
 
 export function agentTokens(item: AgentItem): string | null {
   return item.task?.tokens !== undefined ? `${formatTokens(item.task.tokens)} tokens` : null;

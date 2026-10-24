@@ -168,7 +168,7 @@ pnpm monorepo, TypeScript throughout.
 - `packages/adapter-cursor`: Cursor CLI over ACP (`cursor-agent acp`). `packages/acp`: the shared ACP client. Design: `docs/adapters/cursor.md`.
 - `packages/tokens`: OKLCH design tokens for light and dark, with contrast tests.
 - `packages/salvage/pty`: the terminal manager.
-- Account secrets are sealed with AES-256-GCM, with the key held in the macOS Keychain via Electron `safeStorage`.
+- Account secrets are sealed with AES-256-GCM. The 32-byte key is wrapped by Electron `safeStorage` (on macOS, a key in your login Keychain) and kept in the owner-only file `secrets.key` in the data folder. The key itself is not a Keychain item. A Gemini Google sign-in is not stored by IDX: the `gemini` CLI keeps its token in a file inside that account's own IDX folder by default, not in the Keychain. Details: `docs/DEVELOPING.md`, "Where secrets live".
 
 ## Quality: live checks
 

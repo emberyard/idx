@@ -18,6 +18,7 @@ import { PermissionsCenter } from './Permissions';
 import { AllowRules, TrustLevelRow } from './TrustSettings';
 import { Accounts } from './Accounts';
 import { FileOpenSettings, LinkSettings } from './LinkSettings';
+import { BrowserSettings } from './BrowserSettings';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -361,6 +362,7 @@ function General() {
       <DefaultEditor />
       <FileOpenSettings />
       <LinkSettings />
+      <BrowserSettings />
       <AgentProgressLines />
       <ShellModeRow />
       <SandboxCleanup />

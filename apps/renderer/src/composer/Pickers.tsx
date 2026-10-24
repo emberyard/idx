@@ -10,6 +10,7 @@ import { consentedIn, isMetered, kindInfo, setProjectDefaultAccount } from '../s
 import { useSwitchFlow } from '../accounts/SwitchAccount';
 import { switchTargets } from '../accounts/limit';
 import { cn } from '../lib/cn';
+import { relativeAge } from '../lib/format';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { bypassConfirmed, confirmBypass, resolveMode } from '../store/modes';
 import { useClaudeDefaults } from '../store/claudeDefaults';
@@ -45,7 +46,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const actions = useActions();
   const chatId = useChatSessionId();
   const current = useIdx((s) => chipModel(s, chatId));
-  const { models, provider, status, account, custom } = useChatModels();
+  const { models, provider, status, freshness, account, custom } = useChatModels();
   const menu = useMemo(() => buildModelMenu(models, provider, custom), [models, provider, custom]);
   const projectId = useIdx((s) => s.activeProjectId);
   // ticket 472: a Cursor model that bills per token asks once per project; Auto and included models never ask.
@@ -84,7 +85,13 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
     // ticket 98: only with nothing known at all; a cached list is shown while the host refreshes it.
     entries.push(status === 'loading'
       ? { kind: 'label', id: 'none', label: MODELS.loadingLabel, busy: true }
-      : { kind: 'label', id: 'none', label: status === 'error' ? MODELS.errorLabel : MODELS.emptyLabel });
+      // ticket 532: a probe that failed says why (not signed in, CLI missing); "No models listed" only when the CLI really lists none.
+      : { kind: 'label', id: 'none', label: status === 'error' ? MODELS.errorLabel : freshness.detail ?? MODELS.emptyLabel });
+  } else if (freshness.refreshing) {
+    // ticket 532: a remembered list is shown at once while the host asks the CLI again in the background.
+    entries.push({ kind: 'label', id: 'refreshing', label: MODELS.refreshingLabel, busy: true });
+  } else if (freshness.stale && freshness.at !== undefined) {
+    entries.push({ kind: 'label', id: 'stale', label: MODELS.staleLabel(relativeAge(Math.max(0, Date.now() - freshness.at))) });
   }
   const customRows = menu.rows.filter((r) => r.custom);
   if (customAccount) {
