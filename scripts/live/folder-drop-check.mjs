@@ -21,13 +21,12 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject } from './lib.mjs';
+import { clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-folderdrop-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-folderdrop-scratch-')));
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9561 + PORT_OFFSET, inspector: 9562 + PORT_OFFSET };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const { list, check } = results();
 
 const FIX = join(DIR, 'fixtures');

@@ -16,15 +16,14 @@ import { createServer } from 'node:net';
 import { createServer as createHttp } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, rendererFor, results, sleep, stallWatch, step, until, openAllProjects } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, sleep, stallWatch, step, until, openAllProjects, livePorts } from './lib.mjs';
 import { DatabaseSync } from 'node:sqlite';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-browsererrors-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = mkdtempSync(join(tmpdir(), 'idx-browsererrors-scratch-'));
 const FILES = mkdtempSync(join(tmpdir(), 'idx-browsererrors-files-'));
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9571 + PORT_OFFSET, inspector: 9572 + PORT_OFFSET };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const WAIT = 15000; // the hard cap on any one wait
 const { list, check } = results();
 

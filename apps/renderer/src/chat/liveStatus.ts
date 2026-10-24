@@ -3,6 +3,7 @@ import type { Activity, Message, SessionStatus } from '../host/rpc';
 import { formatDuration } from '../lib/format';
 import { toolSummary } from './tools';
 import { bashHeadline } from './toolSteps';
+import { agentFailedCount, agentResultLine } from '../details/agentFacts';
 import { chatTasks, type TaskPart, type TimelineItem, type ToolCall } from './timeline';
 
 /**
@@ -121,7 +122,11 @@ export function liveStatus(i: LiveStatusInput): LiveStatus | null {
     const agents = liveAgents(i.items);
     if (agents.length > 0) {
       const started = agents.map((a) => a.call.startedAt ?? a.task?.startedAt).filter((x): x is number => x !== undefined);
-      return { ...base, kind: 'agents', label: LIVE_STATUS.copy.agents(agents.length), since: started.length > 0 ? Math.min(...started) : null };
+      // ticket 518: one worker says what it is doing now; several say how many steps failed. Nothing needs opening.
+      const failedSteps = agents.reduce((n, a) => n + agentFailedCount(a), 0);
+      const step = agents.length === 1 ? agentResultLine(agents[0]!) ?? undefined : undefined;
+      const more = agents.length > 1 && failedSteps > 0 ? [LIVE_STATUS.copy.workersFailed(failedSteps)] : [];
+      return { ...base, extra: [...extra, ...more], kind: 'agents', label: LIVE_STATUS.copy.agents(agents.length), ...(step ? { step } : {}), since: started.length > 0 ? Math.min(...started) : null };
     }
     if (i.sending > 0 || lastIsPrompt(i.items)) return { ...base, kind: 'sent', label: LIVE_STATUS.copy.sent, since: lastPromptAt(i.messages) };
     const work = i.items.findLast((x) => x.kind === 'work' && x.live);
