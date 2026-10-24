@@ -155,6 +155,7 @@ export interface IdxPreload {
     captureFull(tabId: string): Promise<string | null>;
     captureTab(tabId: string): Promise<string | null>;
     navigateTab(tabId: string, url: string): void;
+    setPrefs(search: string | null, start: string | null): void;
     backTab(tabId: string): void;
     forwardTab(tabId: string): void;
     reloadTab(tabId: string): void;
@@ -304,6 +305,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       captureFull: (tabId) => b.browser.captureFull(tabId),
       captureTab: (tabId) => b.browser.capture(tabId),
       navigateTab: (tabId, url) => quiet(b.browser.navigate(tabId, url)),
+      setPrefs: (search, start) => quiet(b.browser.setPrefs(search, start)),
       backTab: (tabId) => quiet(b.browser.back(tabId)),
       forwardTab: (tabId) => quiet(b.browser.forward(tabId)),
       reloadTab: (tabId) => quiet(b.browser.reload(tabId)),

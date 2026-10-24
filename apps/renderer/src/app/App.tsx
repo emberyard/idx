@@ -39,6 +39,7 @@ import { DriftBanner, PermissionsIntro, PermissionsWatcher } from '../settings/P
 import { ProjectTrustDialog, TrustEffects } from '../settings/TrustSettings';
 import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
+import { useBrowserPrefsSync } from '../settings/BrowserSettings';
 import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
 import { WhatsNewCard } from '../shell/WhatsNew';
 import { ChatColumns } from './ChatColumns';
@@ -159,6 +160,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useEffect(() => { void lockActions.refreshWindowLocks().catch(() => {}); }, [windowsKey, lockActions]);
   // ticket 383: Settings ▸ General ▸ Project tabs (off: the sidebar alone lists the projects).
   const showTabs = usePrefs((p) => p.showProjectTabs);
+  useBrowserPrefsSync(); // ticket 527
 
   if (boot.status === 'idle' || boot.status === 'loading') {
     return (

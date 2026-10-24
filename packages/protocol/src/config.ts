@@ -3031,6 +3031,40 @@ export const BROWSER = {
  * typed (a host or a file name) so the sentence names it.
  */
 export type BrowserLoadErrorKind = 'dns' | 'refused' | 'timeout' | 'offline' | 'cert' | 'notFound' | 'blocked' | 'unsupported' | 'blank' | 'other';
+/**
+ * IDX-527 (Rahul, 24 Oct): the Browser panel behaves like Chrome. A new tab opens the start page; anything typed that is not a
+ * URL, host, localhost or path is searched. Both are settings (Settings ▸ General ▸ Browser) with a default and Reset. `{query}` is
+ * replaced by the encoded text. No personal data in either default.
+ */
+export const BROWSER_PREFS = {
+  defaultSearch: 'https://www.google.com/search?q={query}',
+  defaultStart: 'https://www.google.com',
+  maxChars: 2_000,
+  copy: {
+    group: 'Browser',
+    searchLabel: 'Search engine address',
+    searchHelp: 'What the address bar searches when you type something that is not a web address. {query} stands for your text.',
+    startLabel: 'New tab opens',
+    startHelp: "The page a new Browser tab opens. Leave it empty for IDX's own start page: this project's index.html, its running servers and your last file.",
+    reset: 'Reset to default',
+    invalid: 'Use an address that starts with https:// or http://',
+    placeholderStart: "IDX's start page",
+  },
+} as const;
+
+/** A search address template: http(s) only, no spaces, within the cap; anything else falls back to the default. */
+export function resolveSearchTemplate(raw: string | null | undefined): string {
+  const v = (raw ?? '').trim();
+  return /^https?:\/\/[^\s]+$/i.test(v) && v.length <= BROWSER_PREFS.maxChars ? v : BROWSER_PREFS.defaultSearch;
+}
+/** The start page: null/undefined = the default; '' = IDX's own start page; otherwise an http(s) address (invalid falls back to the default). */
+export function resolveStartUrl(raw: string | null | undefined): string {
+  if (raw === null || raw === undefined) return BROWSER_PREFS.defaultStart;
+  const v = raw.trim();
+  if (v === '') return '';
+  return /^https?:\/\/[^\s]+$/i.test(v) && v.length <= BROWSER_PREFS.maxChars ? v : BROWSER_PREFS.defaultStart;
+}
+
 export const BROWSER_LOAD = {
   /** Wait this long after a page finishes loading before judging it empty (late-rendering apps get a moment). */
   blankCheckDelayMs: 1_200,
@@ -3054,7 +3088,7 @@ export const BROWSER_LOAD = {
   /** Certificate errors are -200 to -299. */
   certRange: [-299, -200] as readonly [number, number],
   /** The small tag beside the address. */
-  labels: { file: 'file', secure: 'secure', insecure: 'not secure', local: 'local' } as const,
+  labels: { file: 'Local file', secure: 'Secure', insecure: 'Not secure', local: 'localhost' } as const,
   labelHelp: {
     file: 'A file on this Mac, opened directly',
     secure: 'Encrypted connection (https)',
@@ -3063,12 +3097,32 @@ export const BROWSER_LOAD = {
   } as const,
   copy: {
     retry: 'Try again',
-    openDefault: 'Open in default browser',
+    openDefault: 'Open in my browser',
     copyUrl: 'Copy URL',
     reveal: 'Show the folder',
     copied: 'Copied the address',
     copyFailed: "Couldn't copy the address",
     technical: 'Details',
+  },
+  /** IDX-527: the one-row toolbar (menus, tooltips), the start page and the console's empty/first lines. Wording only; sizes are tokens. */
+  bar: {
+    back: 'Back', forward: 'Forward', reload: 'Reload', reloadHint: 'Reload (⇧-click: hard reload)', stop: 'Stop loading', address: 'Address', addressPlaceholder: 'Search or enter address',
+    loading: 'Loading the page',
+    attach: 'Attach to chat', attachVisible: 'Attach visible page to chat', attachFull: 'Attach full page to chat',
+    developer: 'Developer tools', console: 'Console', consoleCounts: (errors: number, warnings: number) => `${errors} ${errors === 1 ? 'error' : 'errors'}, ${warnings} ${warnings === 1 ? 'warning' : 'warnings'}`,
+    device: 'Device toolbar', devtoolsDocked: 'DevTools docked at the bottom', devtoolsWindow: 'DevTools in a separate window', devtoolsClose: 'Close DevTools', network: 'Network',
+    more: 'More browser actions', hardReload: 'Hard reload', copyAddress: 'Copy address', openChrome: 'Open in Chrome', popOut: 'Pop out to new window',
+    closeTab: (name: string) => `Close ${name}`, newTab: 'New tab', tabs: 'Browser tabs', moreTabs: 'More browser tabs',
+  },
+  start: {
+    project: 'In this project', projectPage: 'index.html', projectPageHelp: 'The page at the top of this project',
+    running: 'Running in this project', noServer: 'No dev server is running in this project. Start one in a terminal or a chat and it shows up here.',
+    lastFile: 'Last opened file', recent: 'Recent',
+    hint: 'Type an address or a search above, or open an .html file from the Files tab.',
+  },
+  console: {
+    onlyProblems: 'Errors and warnings', all: 'All messages', filterShowAll: 'Show all messages', filterShowProblems: 'Show only errors and warnings',
+    empty: (time: string) => `No messages since the page loaded at ${time}`, emptyNoLoad: 'No messages yet', loadError: 'Load error', clear: 'Clear console', close: 'Close console',
   },
   errors: {
     dns: { title: "Can't find this site", reason: (subject: string) => `${subject} did not resolve to an address. Check the spelling, and that you are online.` },

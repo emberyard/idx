@@ -4,9 +4,9 @@ import { looksLikeSignIn, siteOf } from '../links/classify';
 import { useLinkMenuEntries } from '../links/LinkParts';
 import { markLoginWarned, shouldWarnLogin } from '../links/loginWarning';
 import {
-  ArrowLeft, ArrowRight, Bug, Camera, Ellipsis, ExternalLink, Globe, PanelBottom, PictureInPicture2, Plus, RotateCw, Smartphone, X,
+  ArrowLeft, ArrowRight, Bug, Ellipsis, ExternalLink, Globe, Paperclip, PictureInPicture2, Plus, RotateCw, Square, X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type Bounds, type BrowserState, type BrowserTab, preload } from '../host/preload';
 import { cn } from '../lib/cn';
 import { poppedElsewhere } from '../store/selectors';
@@ -18,10 +18,9 @@ import { BrowserDeviceBar, presetMode } from './BrowserViewDevice';
 import { BrowserFindBar } from './BrowserViewFind';
 import { BrowserStartPage } from './BrowserViewStart';
 import { BrowserViewError } from './BrowserViewError';
-import { addressTag } from './addressInfo';
+import { addressTag, pathOfFileUrl } from './addressInfo';
 import { useDevServers } from './devServer';
 import { NativeViewHost } from './NativeViewHost';
-import { plural } from '../lib/format';
 import { splitTabs, TabOverflowMenu } from '../ui/TabOverflow';
 
 /** ticket 341: the drag payload of a browser tab (its project and id: a drop from another project's strip does nothing). */
@@ -30,16 +29,8 @@ const TAB_MIME = 'application/x-idx-browser-tab';
 const TAB_DROP = 'relative data-[drop=before]:before:absolute data-[drop=before]:before:-left-1 data-[drop=before]:before:inset-y-0.5 data-[drop=before]:before:w-0.5 data-[drop=before]:before:rounded-full data-[drop=before]:before:bg-ring '
   + 'data-[drop=after]:after:absolute data-[drop=after]:after:-right-1 data-[drop=after]:after:inset-y-0.5 data-[drop=after]:after:w-0.5 data-[drop=after]:after:rounded-full data-[drop=after]:after:bg-ring';
 
-export function normalizeUrl(input: string): string {
-  const v = input.trim();
-  if (/^[a-z][\w+.-]*:\/\//i.test(v)) return v;
-  if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?/i.test(v)) return `http://${v}`;
-  return `https://${v}`;
-}
-/** Address field input → what main navigates to: URLs as URLs, everything else a search (main builds the search URL). */
-/** Ticket 524: `/abs/path`, `~/path` and `file:` go to main as typed (it makes the file:/// URL); they are never a host. */
-const LOCAL_PATH_RE = /^(file:|~(\/|$)|\/(?!\/))/i;
-const toAddress = (v: string): string => (LOCAL_PATH_RE.test(v.trim()) || /\s/.test(v.trim()) || !/[.:]/.test(v) ? v.trim() : normalizeUrl(v));
+/** Address field input → what main navigates to. Main decides (Chrome's omnibox): URLs, hosts, localhost and paths navigate, anything else is searched; blocked schemes are refused. */
+const toAddress = (v: string): string => v.trim();
 const EMPTY: BrowserState = { tabs: [], canGoBack: false, canGoForward: false, loading: false, recent: [] };
 
 /** A tab's name in the strip and the "N more" menu: title, else the URL without its scheme. */
@@ -71,6 +62,10 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
   }, [api, projectId]);
   const active = (onlyTab ? state.tabs.find((t) => t.id === onlyTab) : state.tabs.find((t) => t.active)) ?? null;
   const [address, setAddress] = useState('');
+  // ticket 527: a file:// address reads as its decoded path until the field is focused (then the full URL is there to edit or copy).
+  const [addressFocused, setAddressFocused] = useState(false);
+  // Select the whole address once the full URL is in the field (before any typing lands).
+  useLayoutEffect(() => { if (addressFocused) addressRef.current?.select(); }, [addressFocused]);
   // Ticket 524: the bar always shows the real address, also while the panel explains why the page did not load.
   const shownUrl = active?.error?.url ?? active?.url ?? '';
   useEffect(() => setAddress(shownUrl), [shownUrl, active?.id]);
@@ -141,6 +136,8 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
   }, [api, onlyTab, projectId]);
 
   const failure = active?.error ?? null;
+  const loading = !!active?.isLoading && !failure;
+  const readable = (v: string): string => pathOfFileUrl(v) ?? v;
   const page = !!active && (active.url !== '' || !!failure);
   const showNative = page && !popped && !failure;
   const tag = addressTag(shownUrl, failure?.kind ?? null);
@@ -149,6 +146,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
   const startShown = known && (!active || !page);
   useEffect(() => { if (startShown) addressRef.current?.focus(); }, [startShown, active?.id]);
   const throttleLabel = BROWSER_THROTTLE.find((t) => t.id === (active?.throttle ?? 'none'))?.label ?? '';
+  const bar = BROWSER_LOAD.bar;
   const more: MenuEntry[] = useMemo(() => !active ? [] : [
     { kind: 'label', id: 'zoom-label', label: `Zoom ${Math.round(active.zoom * 100)}%` },
     { kind: 'item', id: 'zoom-in', label: 'Zoom in', keys: keysFor('browser.zoomIn'), keepOpen: true, onSelect: () => cmd({ type: 'zoom', dir: 'in' }) },
@@ -156,16 +154,26 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     { kind: 'item', id: 'zoom-reset', label: 'Actual size', keys: keysFor('browser.zoomReset'), onSelect: () => cmd({ type: 'zoom', dir: 'reset' }) },
     { kind: 'separator', id: 's1' },
     { kind: 'item', id: 'find', label: 'Find in page…', keys: keysFor('browser.find'), disabled: !page, onSelect: openFind },
-    { kind: 'item', id: 'hard', label: 'Hard reload', keys: keysFor('browser.hardReload'), disabled: !page, onSelect: () => cmd({ type: 'hardReload' }) },
-    { kind: 'separator', id: 's2' },
-    { kind: 'label', id: 'net', label: `Network: ${throttleLabel}` },
-    ...BROWSER_THROTTLE.map((t): MenuEntry => ({ kind: 'item', id: `net-${t.id}`, label: t.label, checked: active.throttle === t.id, onSelect: () => cmd({ type: 'throttle', id: t.id }) })),
+    { kind: 'item', id: 'hard', label: bar.hardReload, keys: keysFor('browser.hardReload'), disabled: !page, onSelect: () => cmd({ type: 'hardReload' }) },
     { kind: 'separator', id: 's3' },
-    { kind: 'item', id: 'copy', label: 'Copy address', disabled: !page, onSelect: () => void copyUrl() },
-    { kind: 'item', id: 'ext', label: 'Open in default browser', disabled: !page, onSelect: () => cmd({ type: 'openIn', app: 'default' }) },
-    { kind: 'item', id: 'chrome', label: 'Open in Chrome', disabled: !page, onSelect: () => cmd({ type: 'openIn', app: 'chrome' }) },
-    ...(onlyTab ? [] : [{ kind: 'item', id: 'pop', label: 'Pop out to new window', keys: keysFor('view.popOut'), onSelect: popOut } as MenuEntry]),
-  ], [active, page, cmd, openFind, throttleLabel, onlyTab]); // eslint-disable-line react-hooks/exhaustive-deps
+    { kind: 'item', id: 'copy', label: bar.copyAddress, disabled: !page, onSelect: () => void copyUrl() },
+    { kind: 'item', id: 'chrome', label: bar.openChrome, disabled: !page, onSelect: () => cmd({ type: 'openIn', app: 'chrome' }) },
+    // ticket 527: the toolbar copy of Pop out is gone; this one stays until the panel header carries it (ticket 530).
+    ...(onlyTab ? [] : [{ kind: 'item', id: 'pop', label: bar.popOut, keys: keysFor('view.popOut'), disabled: !!popped, onSelect: popOut } as MenuEntry]),
+  ], [active, page, cmd, openFind, onlyTab, popped]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ticket 527: Developer menu = Console (with counts), Device toolbar, DevTools docked / window, Network.
+  const problems = (active?.errors ?? 0) + (active?.warnings ?? 0);
+  const developer: MenuEntry[] = useMemo(() => [
+    { kind: 'item', id: 'dev-console', label: bar.console, ...(problems > 0 ? { description: bar.consoleCounts(active?.errors ?? 0, active?.warnings ?? 0) } : {}), checked: consoleOpen, disabled: !active, onSelect: () => setConsoleOpen((o) => !o) },
+    { kind: 'item', id: 'dev-device', label: bar.device, keys: keysFor('browser.device'), checked: !!active?.device, disabled: !active, onSelect: toggleDevice },
+    { kind: 'separator', id: 'dev-s1' },
+    { kind: 'item', id: 'dt-bottom', label: bar.devtoolsDocked, keys: keysFor('browser.devtools'), checked: active?.devtools === 'bottom', disabled: !page, onSelect: () => cmd({ type: 'devtools', mode: 'bottom' }) },
+    { kind: 'item', id: 'dt-window', label: bar.devtoolsWindow, checked: active?.devtools === 'detach', disabled: !page, onSelect: () => cmd({ type: 'devtools', mode: 'detach' }) },
+    { kind: 'item', id: 'dt-close', label: bar.devtoolsClose, disabled: !active?.devtools, onSelect: () => cmd({ type: 'devtools', mode: null }) },
+    { kind: 'separator', id: 'dev-s2' },
+    { kind: 'label', id: 'net', label: `${bar.network}: ${throttleLabel}` },
+    ...BROWSER_THROTTLE.map((t): MenuEntry => ({ kind: 'item', id: `net-${t.id}`, label: t.label, checked: (active?.throttle ?? 'none') === t.id, disabled: !active, onSelect: () => cmd({ type: 'throttle', id: t.id }) })),
+  ], [active, page, cmd, consoleOpen, problems, throttleLabel, toggleDevice]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ticket 76: many tabs = the first few in the strip (the active one always among them), the rest in "N more".
   const tabStrip = splitTabs(state.tabs, active?.id, LIST_CAPS.tabStrip);
@@ -175,7 +183,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
   return (
     <div data-testid="browser-view" className="flex min-h-0 flex-1 flex-col">
       {onlyTab ? null : (
-        <div role="tablist" aria-label="Browser tabs" className="flex items-center gap-1 overflow-x-auto px-2 pt-2">
+        <div role="tablist" aria-label={bar.tabs} className="flex items-center gap-1 overflow-x-auto px-2 pt-2">
           {tabStrip.visible.map((t) => (
             <div key={t.id} draggable data-browser-tab={t.id} data-drop={dropAt?.id === t.id ? dropAt.side : undefined}
               onDragStart={(e) => {
@@ -199,68 +207,62 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
               <Favicon tab={t} />
               <button type="button" role="tab" data-tab-id={t.id} aria-selected={t.active} onClick={() => api.selectTab(projectId, t.id)}
                 className="max-w-browser-tab-max truncate">{browserTabLabel(t)}</button>
-              <IconButton label={`Close ${t.title || t.url || 'new tab'}`} size="xs" variant="ghost-muted" onClick={() => api.closeTab(projectId, t.id)}><X /></IconButton>
+              <Tooltip label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())}><IconButton label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} size="xs" variant="ghost-muted" onClick={() => api.closeTab(projectId, t.id)}><X /></IconButton></Tooltip>
             </div>
           ))}
-          <TabOverflowMenu label="More browser tabs" tabs={tabStrip.overflow.map((t) => ({ id: t.id, label: browserTabLabel(t) }))} onSelect={(id) => api.selectTab(projectId, id)} />
-          <IconButton label="New tab" size="xs" variant="ghost-muted" onClick={() => api.newTab(projectId)}><Plus /></IconButton>
+          <TabOverflowMenu label={bar.moreTabs} tabs={tabStrip.overflow.map((t) => ({ id: t.id, label: browserTabLabel(t) }))} onSelect={(id) => api.selectTab(projectId, id)} />
+          <Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="ghost-muted" onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip>
         </div>
       )}
-      <form className="flex flex-wrap items-center gap-1 p-2" onSubmit={(e) => { e.preventDefault(); if (address.trim()) open(address); }}>
-        <Tooltip label="Back" keys={keysFor('browser.back')}>
-          <IconButton label="Back" size="sm" variant="ghost-muted" disabled={!active?.canGoBack} onClick={() => active && api.backTab(active.id)}><ArrowLeft /></IconButton>
+      <form className="relative flex flex-nowrap items-center gap-1 p-2" onSubmit={(e) => { e.preventDefault(); if (address.trim()) open(address); }}>
+        <Tooltip label={bar.back} keys={keysFor('browser.back')}>
+          <IconButton label={bar.back} size="sm" variant="ghost-muted" disabled={!active?.canGoBack} onClick={() => active && api.backTab(active.id)}><ArrowLeft /></IconButton>
         </Tooltip>
-        <Tooltip label="Forward" keys={keysFor('browser.forward')}>
-          <IconButton label="Forward" size="sm" variant="ghost-muted" disabled={!active?.canGoForward} onClick={() => active && api.forwardTab(active.id)}><ArrowRight /></IconButton>
+        <Tooltip label={bar.forward} keys={keysFor('browser.forward')}>
+          <IconButton label={bar.forward} size="sm" variant="ghost-muted" disabled={!active?.canGoForward} onClick={() => active && api.forwardTab(active.id)}><ArrowRight /></IconButton>
         </Tooltip>
-        <Tooltip label="Reload (⇧-click: hard reload)" keys={keysFor('browser.reload')}>
-          <IconButton label="Reload" size="sm" variant="ghost-muted" disabled={!page}
-            onClick={(e) => { if (!active) return; if (e.shiftKey) cmd({ type: 'hardReload' }); else api.reloadTab(active.id); }}>
-            <RotateCw className={cn(active?.isLoading && 'animate-pulse-status')} />
-          </IconButton>
-        </Tooltip>
+        {loading ? (
+          <Tooltip label={bar.stop} keys={keysFor('browser.reload')}>
+            <IconButton label={bar.stop} size="sm" variant="ghost-muted" onClick={() => cmd({ type: 'stop' })}><Square className="fill-current" /></IconButton>
+          </Tooltip>
+        ) : (
+          <Tooltip label={bar.reloadHint} keys={keysFor('browser.reload')}>
+            <IconButton label={bar.reload} size="sm" variant="ghost-muted" disabled={!page}
+              onClick={(e) => { if (!active) return; if (e.shiftKey) cmd({ type: 'hardReload' }); else api.reloadTab(active.id); }}>
+              <RotateCw />
+            </IconButton>
+          </Tooltip>
+        )}
         {tag ? (
           <span data-address-tag={tag} title={BROWSER_LOAD.labelHelp[tag]}
-            className={cn('shrink-0 rounded-sm px-1.5 py-0.5 text-2xs', tag === 'insecure' ? 'bg-warning-surface text-warning-foreground' : 'bg-hover text-muted-foreground')}>
+            className={cn('max-w-address-tag shrink truncate rounded-sm px-1.5 py-0.5 text-2xs', tag === 'insecure' ? 'bg-warning-surface text-warning-foreground' : 'bg-hover text-muted-foreground')}>
             {BROWSER_LOAD.labels[tag]}
           </span>
         ) : null}
-        <Input ref={addressRef} aria-label="Address" className="w-auto min-w-24 flex-1 basis-40" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Search or enter address"
-          onFocus={(e) => e.currentTarget.select()} onContextMenu={(e) => { if (page) { e.preventDefault(); setAddressMenu(true); } }} />
+        <Input ref={addressRef} aria-label={bar.address} className="w-auto min-w-0 flex-1 basis-16" value={addressFocused ? address : readable(address)} title={address} onChange={(e) => setAddress(e.target.value)} placeholder={bar.addressPlaceholder}
+          onFocus={() => setAddressFocused(true)} onBlur={() => setAddressFocused(false)}
+          onContextMenu={(e) => { if (page) { e.preventDefault(); setAddressMenu(true); } }} />
         {addressMenu ? <DropdownMenu label="Address" entries={addressEntries} anchorRef={addressRef} open={addressMenu} onOpenChange={setAddressMenu} /> : null}
         <Tooltip label={OPEN_LINKS.copy.panelOpenButton}>
           <IconButton label={OPEN_LINKS.copy.panelOpenButton} size="sm" variant="ghost-muted" disabled={!page} onClick={() => cmd({ type: 'openIn', app: 'default' })}><ExternalLink /></IconButton>
         </Tooltip>
-        {active && active.zoom !== 1 ? (
-          <Button size="xs" variant="ghost" aria-label="Reset zoom" onClick={() => cmd({ type: 'zoom', dir: 'reset' })}>{Math.round(active.zoom * 100)}%</Button>
-        ) : null}
-        <Tooltip label="Device toolbar" keys={keysFor('browser.device')}>
-          <IconButton label="Device toolbar" size="sm" variant={active?.device ? 'secondary' : 'ghost-muted'} aria-pressed={!!active?.device} disabled={!active} onClick={toggleDevice}><Smartphone /></IconButton>
-        </Tooltip>
-        <Tooltip label="Console">
-          <Button size="sm" variant={consoleOpen ? 'secondary' : 'ghost-muted'} aria-label={`Console: ${plural(active?.errors ?? 0, 'error')}, ${plural(active?.warnings ?? 0, 'warning')}`} aria-pressed={consoleOpen}
-            disabled={!active} onClick={() => setConsoleOpen((o) => !o)} className="gap-1 px-1.5">
-            <PanelBottom aria-hidden />
-            {active?.errors ? <span data-testid="console-errors" className="rounded-sm bg-error-surface px-1 text-2xs tabular-nums text-error-foreground">{active.errors}</span> : null}
-            {active?.warnings ? <span data-testid="console-warnings" className="rounded-sm bg-warning-surface px-1 text-2xs tabular-nums text-warning-foreground">{active.warnings}</span> : null}
-          </Button>
-        </Tooltip>
-        <DropdownMenu label="Developer tools" align="end" entries={[
-          { kind: 'item', id: 'dt-bottom', label: 'Docked at the bottom', keys: keysFor('browser.devtools'), checked: active?.devtools === 'bottom', disabled: !page, onSelect: () => cmd({ type: 'devtools', mode: 'bottom' }) },
-          { kind: 'item', id: 'dt-window', label: 'In a separate window', checked: active?.devtools === 'detach', disabled: !page, onSelect: () => cmd({ type: 'devtools', mode: 'detach' }) },
-          { kind: 'item', id: 'dt-close', label: 'Close developer tools', disabled: !active?.devtools, onSelect: () => cmd({ type: 'devtools', mode: null }) },
-        ]} trigger={(p) => <IconButton {...p} label="Developer tools" size="sm" variant={active?.devtools ? 'secondary' : 'ghost-muted'} disabled={!page}><Bug /></IconButton>} />
-        <DropdownMenu label="Screenshot" align="end" entries={[
-          { kind: 'item', id: 'shot', label: 'Attach visible page to chat', onSelect: () => void attach(false) },
-          { kind: 'item', id: 'shot-full', label: 'Attach full page to chat', onSelect: () => void attach(true) },
-        ]} trigger={(p) => <IconButton {...p} label="Attach page screenshot to chat" size="sm" variant="ghost-muted" disabled={!page}><Camera /></IconButton>} />
-        {onlyTab ? null : (
-          <Tooltip label="Pop out to new window" keys={keysFor('view.popOut')}>
-            <IconButton label="Pop out browser tab" size="sm" variant="ghost-muted" disabled={!active || !!popped} onClick={popOut}><PictureInPicture2 /></IconButton>
-          </Tooltip>
-        )}
-        <DropdownMenu label="More browser actions" align="end" entries={more}
-          trigger={(p) => <IconButton {...p} label="More browser actions" size="sm" variant="ghost-muted" disabled={!active}><Ellipsis /></IconButton>} />
+        <DropdownMenu label={bar.attach} align="end" entries={[
+          { kind: 'item', id: 'shot', label: bar.attachVisible, onSelect: () => void attach(false) },
+          { kind: 'item', id: 'shot-full', label: bar.attachFull, onSelect: () => void attach(true) },
+        ]} trigger={(p) => <Tooltip label={bar.attach}><IconButton {...p} label={bar.attach} size="sm" variant="ghost-muted" disabled={!page}><Paperclip /></IconButton></Tooltip>} />
+        <DropdownMenu label={bar.developer} align="end" entries={developer}
+          trigger={(p) => (
+            <Tooltip label={bar.developer} keys={keysFor('browser.devtools')}>
+              <IconButton {...p} label={active?.errors ? `${bar.developer}: ${bar.consoleCounts(active.errors, active.warnings)}` : bar.developer} size="sm" className="relative"
+                variant={active?.devtools || consoleOpen || active?.device ? 'secondary' : 'ghost-muted'} disabled={!active}>
+                <Bug />
+                {active?.errors ? <span data-testid="console-errors" className="absolute -right-0.5 -top-0.5 rounded-full bg-error-surface px-1 text-2xs leading-none tabular-nums text-error-foreground">{active.errors}</span> : null}
+              </IconButton>
+            </Tooltip>
+          )} />
+        <DropdownMenu label={bar.more} align="end" entries={more}
+          trigger={(p) => <Tooltip label={bar.more}><IconButton {...p} label={bar.more} size="sm" variant="ghost-muted" disabled={!active}><Ellipsis /></IconButton></Tooltip>} />
+        {loading ? <div role="progressbar" aria-label={bar.loading} data-testid="browser-progress" className="absolute inset-x-0 bottom-0 h-0.5 animate-pulse-status bg-ring" /> : null}
       </form>
       {active?.device ? <BrowserDeviceBar device={active.device} onChange={(d) => cmd({ type: 'device', device: d })} /> : null}
       {findOpen && active && page ? (
@@ -273,7 +275,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
         {/* Keyed by project + tab: a change unmounts the old host, whose cleanup hides the OLD placement (v0.1.6). */}
         {showNative ? <NativeViewHost key={`${projectId}:${active.id}`} place={place} /> : null}
         {!active || !page ? (
-          <BrowserStartPage servers={servers} recent={state.recent} onOpen={open} />
+          <BrowserStartPage projectId={projectId} servers={servers} recent={state.recent} onOpen={open} />
         ) : failure && !popped ? (
           <BrowserViewError error={failure} onRetry={() => api.navigateTab(active.id, failure.url)} onCopy={() => void copyUrl()}
             onOpenExternal={() => cmd({ type: 'openIn', app: 'default' })} onReveal={(path) => void preload().revealInFinder(path)} />
