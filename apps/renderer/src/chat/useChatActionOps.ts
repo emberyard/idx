@@ -1,0 +1,43 @@
+import { useCallback } from 'react';
+import { preload } from '../host/preload';
+import { useRewind } from '../rewind/rewindStore';
+import { useActions, useIdxStore } from '../store/context';
+import { useSessionActions } from '../store/sessionActions';
+import type { ChatActionOps } from './chatActions';
+import { useOpenInTerminalConfirm } from './OpenInTerminalConfirm';
+import { useStopChat } from './stopChat';
+
+/**
+ * ticket 529: what the chat actions DO, once, for every surface (header, sidebar row, palette, menu bar). A surface adds only what is
+ * its own: how Rename starts (inline edit in place) and, in the header and palette, the copy actions. `handoff` is the surface's
+ * own "Open in terminal?" heads-up (render its `dialog` next to the menu).
+ */
+export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTerminalConfirm>, 'confirm'>): (sessionId: string, own: Pick<ChatActionOps, 'rename'> & Partial<ChatActionOps>) => ChatActionOps {
+  const actions = useActions();
+  const sa = useSessionActions();
+  const stopChat = useStopChat();
+  const store = useIdxStore();
+  const { confirm } = handoff;
+  return useCallback((sessionId, own) => {
+    const session = () => store.getState().sessions[sessionId];
+    return {
+      pin: (pinned) => void sa.pinSession(sessionId, pinned),
+      fork: () => void sa.forkSession(sessionId),
+      retry: (promptId) => void sa.retryPrompt(sessionId, promptId),
+      rewind: () => useRewind.getState().open(sessionId),
+      stop: () => void stopChat(sessionId),
+      archive: () => void sa.archiveSession(sessionId),
+      popOut: () => { const s = session(); if (s) void actions.popOut({ kind: 'session', projectId: s.projectId, ref: { sessionId } }); },
+      dockBack: (viewId) => void (viewId ? actions.dockBack(viewId) : actions.dockBack()),
+      goToWindow: (viewId) => void preload().views.focus(viewId),
+      // The Chat | Terminal switch: a started chat asks once before the CLI takes it (one writer at a time).
+      showTerminal: () => {
+        const s = session();
+        if (s?.providerSessionId !== undefined && s.handoff === undefined) confirm(() => void actions.openChatTerminal(sessionId));
+        else void actions.openChatTerminal(sessionId);
+      },
+      showChat: () => void actions.returnToChat(sessionId),
+      ...own,
+    };
+  }, [actions, confirm, sa, stopChat, store]);
+}

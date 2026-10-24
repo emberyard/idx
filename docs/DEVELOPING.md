@@ -164,7 +164,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:approvals` | smart approvals: risk judge, timeout default, away auto-allow, log |
 | `live:trust` | Careful / Balanced / Bypass and pre-trust |
 | `live:openprojects` | IDX-415 the sidebar lists only open projects (tab order), Go to project…, Close with Undo and the working-chat question, calm sidebar drag (line), tab glide, cancel and no-flicker drop |
-| `live:consistency` | IDX-469 one wording per action (Go to project…, Import from Yantra…, no ⌘T on New chat in this project), the New chat "In:" row rule, Projects page at 1440 to 5120 wide and 390, Archive with 28+ rows (no page scroll, Restore always in reach, sticky header); `--shots` saves pictures |
+| `live:consistency` | IDX-469 one wording per action (Go to project…, Import from Yantra…, no ⌘T on New chat in this project), the New chat "In:" row rule, Projects page at 1440 to 5120 wide and 390, Archive with 28+ rows (no page scroll, Restore always in reach, sticky header), and (IDX-529) the chat header ⋯, sidebar chat row and ⌘K spelling and keying every chat action from `CHAT_ACTIONS`, dimmed actions kept with their reason; `--shots` saves pictures |
 | `live:termattn` | IDX-416 terminal attention: fake hook CLI + every surface (sidebar, rail, tab, title, Dock, notifications, chip), IDX_LIVE_SHOTS=1 for screenshots |
 | `live:restart` | IDX-422 restart and resume: crash and quit mid-turn (chat view and terminal chats, fake CLIs), reopen of projects/tabs, "Interrupted by restart" mark, Continue sends the note exactly once, auto-continue rules |
 | `live:transcript` | transcript shapes (migrated sandboxes, screenshots, /compact, hooks) |

@@ -77,7 +77,7 @@ try {
   // 2. search + focus order
   await typeInto(c, '[role="dialog"] input[aria-label="Search shortcuts"]', 'fork');
   await sleep(300);
-  check('search "fork" leaves only Fork the chat', JSON.stringify(await rows(c)) === JSON.stringify(['session.fork']), await rows(c));
+  check('search "fork" leaves only Fork chat', JSON.stringify(await rows(c)) === JSON.stringify(['session.fork']), await rows(c));
   await typeInto(c, '[role="dialog"] input[aria-label="Search shortcuts"]', 'cmd shift d');
   await sleep(300);
   check('search by keys ("cmd shift d") finds it too', (await rows(c)).includes('session.fork'));

@@ -41,7 +41,7 @@ describe('IDX-156: Gemini chat header', () => {
 });
 
 describe('SessionHeader', () => {
-  it('Gemini parity: a Gemini session offers Open in terminal + `gemini --resume <uuid>`, and Fork stays in place dimmed with the reason (ticket 473); no "≈ $" when the CLI gave no cost', async () => {
+  it('Gemini parity: a Gemini session offers Show terminal + `gemini --resume <uuid>`, and Fork stays in place dimmed with the reason (ticket 473); no "≈ $" when the CLI gave no cost', async () => {
     const g = makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', title: 'Gem', providerSessionId: 'gemini:abc-123' });
     const usage = { type: 'usage' as const, inputTokens: 7000, outputTokens: 300, durationMs: 43000, costUsd: 0, totalCostUsd: 0, totalTokens: 7300 };
     const { user } = renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: g },
@@ -54,7 +54,7 @@ describe('SessionHeader', () => {
     expect(labels.some((l) => l.startsWith('Fork'))).toBe(true);
     expect(within(menu).getByRole('menuitem', { name: /^Fork/ })).toHaveAttribute('aria-disabled', 'true');
     expect(within(menu).getByRole('menuitem', { name: /^Fork/ }).textContent).toContain('Fork works in Claude chats only');
-    expect(labels.some((l) => l.startsWith('Open in terminal'))).toBe(true);
+    expect(labels.some((l) => l.startsWith('Show terminal'))).toBe(true);
     await user.click(within(menu).getByRole('menuitem', { name: /Copy resume command/ }));
     expect(await navigator.clipboard.readText()).toBe('gemini --resume abc-123');
   });
@@ -102,7 +102,7 @@ describe('SessionHeader', () => {
     const { user, client } = setup();
     const menu = await openMenu(user);
     expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent?.split(/(?<=[a-z])(?=[A-Z])/)[0])).toEqual([
-      'Rename⌘⇧E', 'Pin', 'Fork', 'Stop chat', 'Start this chat over', 'Archive⌘⇧⌫', 'Copy transcript (Markdown)⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Pop out to new window⌘⌥N', 'Output style', 'Tool servers (MCP)…Reconnect and turn on or off work while the chat is running. Send a message to start it.', 'Continue on phone via terminal', 'Open in terminal', 'What closing means…', 'Copy resume command', 'Open in',
+      'Rename chat⌘⇧E', 'Pin chat', 'Fork chat', 'Retry last answer', 'Rewind…', 'Stop chat', 'Start this chat over', 'Archive chat⌘⇧⌫', 'Copy transcript⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Copy last answer⌘⇧C', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Pop out to new window⌘⌥N', 'Show terminal', 'Output style', 'Tool servers (MCP)…Reconnect and turn on or off work while the chat is running. Send a message to start it.', 'Continue on phone via terminal', 'What closing means…', 'Copy chat ID', 'Copy resume command', 'Open in',
     ]);
     const pin = within(menu).getByRole('menuitem', { name: /Pin/ });
     expect(pin).not.toHaveAttribute('aria-disabled');
@@ -128,10 +128,10 @@ describe('SessionHeader', () => {
     await user.click(within(await openMenu(user)).getByRole('menuitem', { name: 'Open in' })); // ticket 204: the targets open in place
     await user.click(within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitem', { name: /^Finder/ }));
     expect(pm().revealInFinder).toHaveBeenCalledWith('/Users/r/site');
-    await user.click(within(await openMenu(user)).getByRole('menuitem', { name: /Open in terminal/ }));
+    await user.click(within(await openMenu(user)).getByRole('menuitem', { name: /Show terminal/ }));
     // ticket 63: a heads-up first (one writer at a time).
     await user.click(within(screen.getByRole('dialog', { name: 'Open in terminal?' })).getByRole('button', { name: 'Open in terminal' }));
-    expect(store.getState().terminals.p1?.[0]?.launch).toEqual({ type: 'claude-handoff', sessionId: 's1', remoteControl: false });
+    expect(store.getState().terminals.p1?.[0]?.launch).toEqual({ type: 'claude-handoff', sessionId: 's1', remoteControl: false }); // ticket 529: Show terminal is the Chat | Terminal switch
     await user.click(within(await openMenu(user)).getByRole('menuitem', { name: /Fork/ }));
     expect(client.calls).toContainEqual({ method: 'session.fork', params: { sessionId: 's1' } });
     expect(store.getState().activeSessionByProject.p1).toBe('s2');

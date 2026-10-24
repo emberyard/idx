@@ -1,0 +1,93 @@
+import { CHAT_ACTIONS, CHAT_ACTION_SURFACES, CLI_FEATURES, keysFor } from '#config';
+import { describe, expect, it, vi } from 'vitest';
+import { buildChatActions, type ChatActionOps, type ChatFacts, chatMenuEntries } from './chatActions';
+
+const facts = (over: Partial<ChatFacts> = {}): ChatFacts => ({
+  sessionId: 's1', cli: 'claude', started: true, live: true, pinned: false, working: false, inFront: true, inViewWindow: false, poppedViewId: null,
+  chatTerm: false, toggle: { state: 'offered', hint: 'The claude CLI in a terminal' }, hasMessages: true, lastPromptId: 'u1', hasAnswer: true, hasResume: true, ...over,
+});
+const ops = (): ChatActionOps => ({
+  rename: vi.fn(), pin: vi.fn(), fork: vi.fn(), retry: vi.fn(), rewind: vi.fn(), stop: vi.fn(), archive: vi.fn(), popOut: vi.fn(), dockBack: vi.fn(), goToWindow: vi.fn(),
+  showTerminal: vi.fn(), showChat: vi.fn(), openColumn: vi.fn(), copyAnswer: vi.fn(), copyTranscript: vi.fn(), copyMarkdown: vi.fn(), copyId: vi.fn(), copyResume: vi.fn(),
+});
+const get = (surface: (typeof CHAT_ACTION_SURFACES)[number], f: ChatFacts, o = ops()) => {
+  const list = buildChatActions(surface, f, o);
+  return (id: string) => list.find((a) => a.id === id);
+};
+
+describe('chat actions builder (ticket 529)', () => {
+  it('every label comes from CHAT_ACTIONS, and the key from the shortcut table, on every surface', () => {
+    for (const surface of CHAT_ACTION_SURFACES) {
+      for (const a of buildChatActions(surface, facts(), ops())) {
+        const row = CHAT_ACTIONS[a.id] as { label: string; shortcut?: Parameters<typeof keysFor>[0] };
+        expect(a.label, `${surface}/${a.id}`).toBe(row.label);
+        expect(a.keys, `${surface}/${a.id}`).toBe(row.shortcut ? keysFor(row.shortcut) : undefined);
+      }
+    }
+  });
+  it('an action appears only on the surfaces its row lists', () => {
+    for (const surface of CHAT_ACTION_SURFACES) {
+      for (const a of buildChatActions(surface, facts(), ops())) expect((CHAT_ACTIONS[a.id] as { on: readonly string[] }).on).toContain(surface);
+    }
+    expect(get('sidebar', facts())('openColumn')).toBeDefined();
+    expect(get('header', facts())('openColumn')).toBeUndefined();
+    expect(get('sidebar', facts())('copyTranscript')).toBeUndefined();
+  });
+  it('keys belong to the chat in front only (they act on it)', () => {
+    expect(get('sidebar', facts({ inFront: false }))('fork')?.keys).toBeUndefined();
+    expect(get('sidebar', facts())('fork')?.keys).toBe(keysFor('session.fork'));
+  });
+  it('Fork is dimmed with the reason, never removed: other CLIs, and a chat with nothing said', () => {
+    expect(get('palette', facts({ cli: 'gemini' }))('fork')).toMatchObject({ disabled: true, reason: expect.stringContaining('Gemini') });
+    expect(get('palette', facts({ started: false }))('fork')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.nothingToFork });
+    expect(get('palette', facts({ cli: null }))('fork')).toMatchObject({ disabled: true, reason: CLI_FEATURES.unavailable });
+    expect(get('palette', facts())('fork')?.disabled).toBe(false);
+  });
+  it('a dimmed action does nothing when run', () => {
+    const o = ops();
+    get('header', facts({ started: false }), o)('fork')?.run();
+    expect(o.fork).not.toHaveBeenCalled();
+    get('header', facts(), o)('fork')?.run();
+    expect(o.fork).toHaveBeenCalledOnce();
+  });
+  it('Retry needs a finished answer and an idle chat; Rewind needs something said; both need the chat in front', () => {
+    expect(get('header', facts({ working: true }))('retry')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.turnRunning });
+    expect(get('header', facts({ lastPromptId: null }))('retry')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.nothingToRetry });
+    expect(get('header', facts({ hasMessages: false }))('rewind')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.nothingToRewind });
+    expect(get('sidebar', facts({ inFront: false }))('rewind')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.notInFront });
+    expect(get('header', facts({ poppedViewId: 'v1' }))('rewind')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.inOwnWindow });
+    const o = ops();
+    get('palette', facts(), o)('retry')?.run();
+    expect(o.retry).toHaveBeenCalledWith('u1');
+  });
+  it('Stop chat is dimmed while the chat is not running', () => {
+    expect(get('palette', facts({ live: false }))('stop')).toMatchObject({ disabled: true, reason: 'Already stopped' });
+    expect(get('palette', facts())('stop')?.disabled).toBe(false);
+  });
+  it('Pin reads Unpin once pinned; Pop out becomes Dock back in a chat window or when the chat is popped out', () => {
+    expect(get('header', facts())('pin')?.label).toBe('Pin chat');
+    expect(get('header', facts({ pinned: true }))('unpin')?.label).toBe('Unpin chat');
+    expect(get('header', facts())('popOut')?.label).toBe('Pop out to new window');
+    expect(get('header', facts({ inViewWindow: true }))('dockBack')?.label).toBe('Dock back');
+    expect(get('header', facts({ inViewWindow: true }))('popOut')).toBeUndefined();
+    const o = ops();
+    get('sidebar', facts({ poppedViewId: 'v1' }), o)('dockBack')?.run();
+    expect(o.dockBack).toHaveBeenCalledWith('v1');
+    expect(get('sidebar', facts({ poppedViewId: 'v1' }))('goToWindow')).toBeDefined();
+  });
+  it('Show terminal follows the Chat | Terminal switch: Show chat when the terminal is showing, dimmed with its reason when it cannot start, absent when there is no switch', () => {
+    expect(get('palette', facts())('showTerminal')?.label).toBe('Show terminal');
+    expect(get('palette', facts({ chatTerm: true }))('showChat')?.label).toBe('Show chat');
+    expect(get('palette', facts({ chatTerm: true }))('showTerminal')).toBeUndefined();
+    expect(get('palette', facts({ toggle: { state: 'disabled', hint: 'h', reason: 'After the first reply' } }))('showTerminal')).toMatchObject({ disabled: true, reason: 'After the first reply' });
+    const none = get('palette', facts({ toggle: { state: 'hidden' } }));
+    expect(none('showTerminal')).toBeUndefined();
+    expect(none('showChat')).toBeUndefined();
+  });
+  it('menu entries keep the order asked for, skip absent ids and carry key, dimming and reason', () => {
+    const list = buildChatActions('header', facts({ started: false }), ops());
+    const entries = chatMenuEntries(list, ['archive', 'nope' as never, 'fork']);
+    expect(entries.map((e) => e.id)).toEqual(['archive', 'fork']);
+    expect(entries[1]).toMatchObject({ label: 'Fork chat', disabled: true, description: CHAT_ACTIONS.reasons.nothingToFork, keys: keysFor('session.fork') });
+  });
+});
