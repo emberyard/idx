@@ -49,6 +49,8 @@ describe('Settings ▸ Working rules (IDX-547)', () => {
     await user.type(area, 'Only this.');
     await user.tab();
     await waitFor(() => expect(h.get().workingRules).toEqual({ [FIRST.id]: { text: 'Only this.' } }));
+    // the refetch after the first save must land before the next edit, or it resets the draft under the cursor
+    await waitFor(() => expect(within(c).getByText(C.sourceLabel.user)).toBeInTheDocument());
     await user.clear(within(c).getByRole('textbox'));
     await user.tab();
     await waitFor(() => expect(h.get().workingRules).toEqual({}));
