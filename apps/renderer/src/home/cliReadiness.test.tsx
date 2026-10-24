@@ -156,7 +156,7 @@ describe('IDX-475: composer, Grok and Cursor use the same inline notice as the o
   it('cursor failure on a CURRENT build keeps the plain stopped line (not mislabelled as an old build)', () => {
     renderWithIdx(<Composer />, { state: stopped('cursor', `Cursor CLI stopped unexpectedly. ${CURSOR_CLI.updateHint('2026.10.22-27dcf5f')}`) });
     expect(screen.queryByTestId('cursor-setup-notice')).toBeNull();
-    expect(screen.getByTestId('session-stopped')).toBeInTheDocument();
+    expect(screen.getByTestId('start-failure')).toBeInTheDocument(); // ticket 531: the shared failure screen, not a dead-end line
   });
 
   it('a missing cursor-agent on send becomes the inline notice (store state), not only a toast; signed out raises no toast', async () => {
