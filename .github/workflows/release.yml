@@ -6,9 +6,11 @@ on:
       - 'v*'
 
 # checks:read lets the gate-status step read CI's "gate" check on the tagged commit (IDX-105).
+# actions:write lets the last step ask promote.yml to publish (IDX-542).
 permissions:
   contents: read
   checks: read
+  actions: write
 
 jobs:
   build-mac:
@@ -106,11 +108,18 @@ jobs:
           APPLE_TEAM_ID: 83QS27FD9B
         run: node scripts/finalize-dmg.ts release
 
-      - name: Upload assets and publish emberyard/idx-releases
+      # IDX-542: with repo variable RELEASE_PARALLEL=true this job NEVER publishes. It uploads to the DRAFT on emberyard/idx-releases and
+      # stops; the regression runs at the same time on the Mac (scripts/release/regression.sh) and posts commit status "release/regression".
+      # promote.yml flips draft -> Latest (what electron-updater reads) only when the draft has all 5 assets AND that status is success.
+      # So release time is max(build, regression), and a failed regression means the release simply is never promoted.
+      # Any other value of RELEASE_PARALLEL (unset = off) keeps the previous behaviour: publish here. That is also the one-command rollback:
+      #   gh variable set RELEASE_PARALLEL --repo emberyard/idx --body false
+      - name: Upload assets (draft only when RELEASE_PARALLEL=true, else publish as before)
         working-directory: apps/desktop
         env:
           GH_TOKEN: ${{ secrets.GH_PAT }}
           RELEASES_REPO: emberyard/idx-releases
+          PARALLEL: ${{ vars.RELEASE_PARALLEL }}
         run: |
           TAG="$GITHUB_REF_NAME"
           VERSION="${TAG#v}"
@@ -120,11 +129,24 @@ jobs:
           node ../../scripts/release-notes.ts "$VERSION" > "$RUNNER_TEMP/release-notes.md"
           node ../../scripts/release-notes.ts "$VERSION" --yml release/latest-mac.yml
           gh release upload "$TAG" "${ASSETS[@]}" --repo "$RELEASES_REPO" --clobber
-          # Publish only when every file is attached, as a non-draft *latest* release (what electron-updater reads).
           ID="$(gh api "repos/$RELEASES_REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n1)"
           COUNT="$(gh api "repos/$RELEASES_REPO/releases/$ID" --jq '.assets | length')"
           if [ "$COUNT" -ne "${#ASSETS[@]}" ]; then echo "release has $COUNT assets, expected ${#ASSETS[@]}; leaving it as a draft"; exit 1; fi
-          gh api -X PATCH "repos/$RELEASES_REPO/releases/$ID" -F draft=false -f make_latest=true -F body=@"$RUNNER_TEMP/release-notes.md" --jq '"published \(.tag_name) draft=\(.draft) prerelease=\(.prerelease)"'
+          if [ "$PARALLEL" = "true" ]; then
+            # Body only: draft stays true; promote.yml publishes after the regression is green.
+            gh api -X PATCH "repos/$RELEASES_REPO/releases/$ID" -F body=@"$RUNNER_TEMP/release-notes.md" --jq '"draft \(.tag_name) ready: draft=\(.draft) assets=\(.assets | length)"'
+          else
+            # Publish only when every file is attached, as a non-draft *latest* release (what electron-updater reads).
+            gh api -X PATCH "repos/$RELEASES_REPO/releases/$ID" -F draft=false -f make_latest=true -F body=@"$RUNNER_TEMP/release-notes.md" --jq '"published \(.tag_name) draft=\(.draft) prerelease=\(.prerelease)"'
+          fi
+
+      # Ask promote.yml to publish. It is a no-op until the regression status is success; scripts/release/regression.sh calls promote.sh
+      # itself when it finishes, so whichever of the two ends last does the flip. A failed dispatch must not fail the build.
+      - name: Ask promote.yml to publish (waits for the regression status)
+        if: ${{ vars.RELEASE_PARALLEL == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run promote.yml --repo "$GITHUB_REPOSITORY" -f tag="$GITHUB_REF_NAME" || echo "::warning::could not dispatch promote.yml; run scripts/release/promote.sh $GITHUB_REF_NAME"
 
       # IDX-100: electron-builder registers every IDX.app it produces with LaunchServices, and `open -a IDX` can then
       # launch a runner build copy instead of /Applications/IDX.app (26 copies were registered during v0.1.13).

@@ -168,7 +168,9 @@ describe('verifier regressions', () => {
       sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'error', lastError: 'Start failed: boom' }) },
       messagesLoad: { s1: { status: 'ready', error: null } },
     } });
-    expect(await screen.findByTestId('session-stopped')).toHaveTextContent('This chat stopped: Start failed: boom');
+    // ticket 531: an empty stopped chat is the shared failure screen (reason, exits, the CLI's own words under Details).
+    expect(await screen.findByTestId('start-failure')).toBeInTheDocument();
+    expect(screen.getByTestId('start-failure-message')).toHaveTextContent('Start failed: boom');
   });
 
   it('a session stopped because Claude Code is missing shows the setup notice', async () => {

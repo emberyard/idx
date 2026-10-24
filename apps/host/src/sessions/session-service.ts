@@ -13,6 +13,7 @@ import { historyImageSaver } from './history-images.js';
 import { cursorChatIds, grokSessionExists, waitForNewCursorChat } from '../terminal/fresh-terminal-store.js';
 import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter-cursor';
 import { decideTerminalLaunch, transcriptFileState } from './transcript-file.js';
+import { findGrokSessionFile, grokRecordsToMessages, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
 import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, type SendingKind } from '@idx/protocol/config';
 import type {
@@ -616,7 +617,7 @@ export class SessionService {
     if (redirecting) this.holdDispatch.add(id);
     try {
       if (session.status !== 'working') this.sentAt.set(id, this.deps.now());
-      if (session.kind === 'gemini') this.sentSinceMark.set(id, [...(this.sentSinceMark.get(id) ?? []), input.text]);
+      if (session.kind === 'gemini' || session.kind === 'grok') this.sentSinceMark.set(id, [...(this.sentSinceMark.get(id) ?? []), input.text]);
       const shellContext = this.takeShellContext(id, driver);
       // IDX-547: CLIs without a system-prompt channel get the Working rules once, hidden, ahead of the first message.
       const rules = first && channelFor(session.kind) === 'first-turn' && driver.acceptsContext === true ? this.deps.rules?.pack(session.projectId) : undefined;
@@ -1257,7 +1258,7 @@ export class SessionService {
     await this.syncFromStore(id);
     // No store state known yet (nothing on disk, or a chat from before IDX-77): an empty baseline, so whatever the
     // terminal writes is read back instead of becoming the first sighting.
-    if (this.get(id).kind === 'gemini' && this.store.getTranscriptMark(id) === undefined) {
+    if ((this.get(id).kind === 'gemini' || this.get(id).kind === 'grok') && this.store.getTranscriptMark(id) === undefined) {
       this.store.setTranscriptMark(id, { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] });
     }
     if (!this.get(id).handoff) this.terminalWorked.delete(id);
@@ -1319,7 +1320,8 @@ export class SessionService {
     // After the terminal is closed: whatever it flushed on exit (same handoff marker).
     await this.syncFromStore(id, h ? { markerKey: `handoff-${h.since}` } : {});
     // IDX-468: Grok / Cursor keep their history in their own store (not read back): one marker says the terminal's turns are not shown.
-    if (h && this.terminalWorked.delete(id) && (session.kind === 'grok' || session.kind === 'cursor')) {
+    // IDX-488: Grok's store is read back above; only a Grok chat whose session folder cannot be found says so, like Cursor (undocumented store).
+    if (h && this.terminalWorked.delete(id) && (session.kind === 'cursor' || (session.kind === 'grok' && !(await this.grokStoreFile(session))))) {
       this.showSynced(id, [], { count: 0, note: CHAT_SYNC.unseenNote(CHAT_TERMINAL.name[session.kind]!), key: `handoff-${h.since}`, now: this.deps.now() });
     }
     this.followed.delete(id);
@@ -2502,6 +2504,22 @@ export class SessionService {
       }
       return;
     }
+    if (session.kind === 'grok') {
+      // IDX-488: like Gemini: IDX's own prompts (and the replies after them) are its turn; anything else is read back.
+      const own = this.sentSinceMark.get(id) ?? [];
+      this.sentSinceMark.delete(id);
+      try {
+        if (this.store.getTranscriptMark(id) !== undefined) await this.syncFromGrok(id, { ownPrompts: own, atTurnEnd: true });
+        else {
+          const file = await this.grokStoreFile(session);
+          const snap = file ? await readGrokSnapshot(file) : undefined;
+          if (snap) this.store.setTranscriptMark(id, snap.mark);
+        }
+      } catch (err) {
+        this.deps.log(`store mark for ${id} failed`, err);
+      }
+      return;
+    }
     if (session.kind !== 'claude') return;
     try {
       // IDX-77: a turn IDX ran is over. Rows another writer added meanwhile are read back, never folded into the mark.
@@ -2554,6 +2572,7 @@ export class SessionService {
     const opts: SyncOpts = { ...o, ...(o.markerKey === undefined && s.handoff ? { markerKey: `handoff-${s.handoff.since}` } : {}) };
     if (s.kind === 'claude') return this.syncFromTranscript(id, opts);
     if (s.kind === 'gemini' && s.providerSessionId) return this.syncFromGemini(id, opts);
+    if (s.kind === 'grok' && s.providerSessionId) return this.syncFromGrok(id, opts);
     return false;
   }
 
@@ -2572,6 +2591,11 @@ export class SessionService {
       if (session.kind === 'claude') {
         const h = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => now, saveImage: this.saveHistoryImage, ...(this.deps.claudeSessions ? { fns: this.deps.claudeSessions } : {}) });
         return { available: true, messages: h.messages };
+      }
+      if (session.kind === 'grok') {
+        const file = await this.grokStoreFile(session);
+        const snap = file ? await readGrokSnapshot(file, undefined) : undefined;
+        return snap ? { available: true, messages: grokRecordsToMessages(snap.records, id, now) } : none;
       }
       if (session.kind === 'gemini') {
         const { id: uuid } = decodeProviderId(session.providerSessionId);
@@ -2634,6 +2658,51 @@ export class SessionService {
     if (this.deps.home) return this.deps.home;
     for (const k of keys) { const v = inherited(k); if (v) return v; }
     return homedir();
+  }
+
+  /** IDX-488: the chat's `chat_history.jsonl` in Grok's own session store (`$GROK_HOME` or `<home>/.grok`), or undefined. */
+  private async grokStoreFile(session: Session): Promise<string | undefined> {
+    if (!session.providerSessionId) return undefined;
+    const home = process.env[GROK_CLI.homeEnv] || join(this.deps.home ?? homedir(), GROK_CLI.homeDir);
+    return findGrokSessionFile({ home, cwd: this.deps.projects.get(session.projectId).path, sessionId: session.providerSessionId });
+  }
+
+  /**
+   * IDX-488: one-writer safety for Grok chats, like syncFromGemini: turns a terminal `grok --resume` wrote to the session store
+   * are shown behind the "Updated from terminal" marker, and a Grok process holding the old history is stopped so the next
+   * launch (session/load) reads the latest. Never throws.
+   */
+  private async syncFromGrok(id: string, o: SyncOpts = {}): Promise<boolean> {
+    const session = this.get(id);
+    const entry = this.live.get(id);
+    if (entry && !entry.paused && (entry.driver.status === 'working' || entry.driver.status === 'needs_you')) return false;
+    try {
+      const known = this.store.getTranscriptMark(id) as StoreMark | undefined;
+      const now = this.deps.now();
+      const file = await this.grokStoreFile(session);
+      if (!file) return false;
+      const snap = await readGrokSnapshot(file, known);
+      if (!snap || snap.mark === known) return false;
+      if (o.minQuietMs !== undefined && Date.now() - snap.mark.lastModified < o.minQuietMs) return false; // mid-write: next tick
+      let { fresh, fork } = newGrokRecords(snap.records, known, this.store.countUserMessages(id));
+      const own = o.ownPrompts ?? this.sentSinceMark.get(id);
+      if (own && own.length > 0) fresh = withoutOwnTurn(fresh, own);
+      this.store.setTranscriptMark(id, snap.mark);
+      this.sentSinceMark.delete(id);
+      // Rows shown earlier in this handoff that the terminal has since finished (a longer reply, a tool result).
+      const followed = this.followed.get(id);
+      const refresh = followed ? grokRecordsToMessages(snap.records.filter((r) => followed.has(r.type === 'tool' ? `tool:${r.callId}` : `grok-file:${r.id}`) && !fresh.includes(r)), id, now) : [];
+      for (const m of refresh) this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
+      if (fresh.length === 0 && !fork) return refresh.length > 0;
+      const rows = grokRecordsToMessages(fresh, id, now);
+      this.showSynced(id, rows, { count: fresh.filter((r) => r.type === 'user' || r.type === 'assistant').length, fork, key: o.markerKey ?? snap.mark.leaf ?? String(now), now });
+      this.deps.log(`session ${id}: ${rows.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
+      if (entry && !entry.paused) await this.stop(id);
+      return true;
+    } catch (err) {
+      this.deps.log(`store check for ${id} failed`, err);
+      return false;
+    }
   }
 
   /**
