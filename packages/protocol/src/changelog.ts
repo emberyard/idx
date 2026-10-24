@@ -24,17 +24,6 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
-    // NEXT (not yet released): feature PRs add their lines here; the release bump sets the date.
-    version: '0.1.42', date: '2026-10-24',
-    headlines: ['Every chat says whose turn it is: Your turn, or AI working.', 'Flag a chat with Come back to this, and filter the sidebar by whose turn it is.'],
-    new: [
-      'A small tag on every chat row and in the chat header says Your turn (a reply, an approval, a question or an error waits on you) or AI working. Hover it for the CLI\'s own sentence.',
-      'Terminal chats say Not sure when the CLI reports nothing, instead of guessing. Grok, Cursor, Gemini and Antigravity in a terminal only show whether their output is moving.',
-      'Under New chat, a row counts the chats on your turn, the chats the AI is working on and the chats you flagged. Pick one to see just those, across your open projects.',
-      'Come back to this flags a chat, with an optional reminder (in an hour, or tomorrow morning). It stays until you reply in the chat or clear it. Mark as handled closes a finished reply.',
-    ],
-  },
-  {
     version: '0.1.41', date: '2026-10-24',
     headlines: ['A Settings chip in every chat lists each chat setting with its value.', 'Big projects no longer freeze the Files panel or get the host restarted.'],
     new: [
