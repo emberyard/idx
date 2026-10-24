@@ -8,14 +8,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, rendererFor, results, sleep, until, openAllProjects } from './lib.mjs';
+import { hostRpc, launch, rendererFor, results, sleep, until, openAllProjects, livePorts } from './lib.mjs';
 import { press, pressNamed, typeText } from './dogfood-lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-chatkeys-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = mkdtempSync(join(tmpdir(), 'idx-chatkeys-scratch-'));
-const PO = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9631 + PO, inspector: 9632 + PO };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const { list, check } = results();
 
 let run;

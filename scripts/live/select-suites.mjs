@@ -5,7 +5,7 @@
 //   pnpm live:affected --list     only print the selection
 //   pnpm live:affected --full     the full release set (the release agent runs this once)
 // Output: one suite name per line (package.json order). Empty output = no live suite needed.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -179,8 +179,8 @@ function changedFiles(base, worktree) {
   return [...files];
 }
 
-function main(argv) {
-  const opt = { base: 'origin/main', worktree: true, explain: false, full: false, run: false, files: null };
+async function main(argv) {
+  const opt = { base: 'origin/main', worktree: true, explain: false, full: false, run: false, serial: false, files: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') continue;
@@ -190,6 +190,7 @@ function main(argv) {
     else if (a === '--full') opt.full = true;
     else if (a === '--list') opt.run = false;
     else if (a === '--run') opt.run = true;
+    else if (a === '--serial') opt.serial = true; // IDX-546: one suite after the other (default: all queued at once, the live-lock slots decide how many run together)
     else if (a === '--files') { opt.files = []; while (argv[i + 1] && !argv[i + 1].startsWith('--')) opt.files.push(argv[++i]); }
     else { console.error(`select-suites: unknown argument ${a}`); return 2; }
   }
@@ -205,15 +206,20 @@ function main(argv) {
     console.error(`[live:affected] ${files.length} changed file(s) => ${r.full ? 'FULL set' : 'selection'}: ${suites.length} suite(s)${suites.length ? '' : ' (nothing live to run)'}`);
   }
   if (!opt.run) { for (const s of suites) console.log(s); return 0; }
-  const results = [];
-  for (const s of suites) {
+  const runOne = (s) => new Promise((resolve) => {
     const t0 = Date.now();
-    const p = spawnSync('bash', [join(ROOT, 'scripts/live/live-lock.sh'), s, 'pnpm', '--dir', ROOT, `live:${RUN_AS[s] ?? s}`], { stdio: 'inherit', cwd: ROOT });
-    results.push({ s, rc: p.status ?? 1, sec: Math.round((Date.now() - t0) / 1000) });
-  }
+    const p = spawn('bash', [join(ROOT, 'scripts/live/live-lock.sh'), s, 'pnpm', '--dir', ROOT, `live:${RUN_AS[s] ?? s}`], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+    // IDX-546: suites run side by side, so every line says which suite wrote it.
+    const tag = (stream, to) => { let buf = ''; stream.on('data', (b) => { buf += b; const lines = buf.split('\n'); buf = lines.pop(); for (const l of lines) to.write(`[${s}] ${l}\n`); }); stream.on('end', () => { if (buf) to.write(`[${s}] ${buf}\n`); }); };
+    tag(p.stdout, process.stdout); tag(p.stderr, process.stderr);
+    p.on('close', (rc) => resolve({ s, rc: rc ?? 1, sec: Math.round((Date.now() - t0) / 1000) }));
+  });
+  const results = [];
+  if (opt.serial) for (const s of suites) results.push(await runOne(s));
+  else results.push(...(await Promise.all(suites.map(runOne))));
   console.error('\n[live:affected] summary (read each suite\'s N/N passed line above, not only the exit code)');
   for (const r of results) console.error(`  ${r.rc === 0 ? 'ok  ' : 'FAIL'} live:${r.s}  ${r.sec}s`);
   return results.some((r) => r.rc !== 0) ? 1 : 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exit(main(process.argv.slice(2)));
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exit(await main(process.argv.slice(2)));

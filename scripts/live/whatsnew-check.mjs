@@ -13,14 +13,13 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, clickButton, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 import { readFileSync } from 'node:fs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-whatsnew-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-whatsnew-scratch-')));
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9571 + PORT_OFFSET, inspector: 9572 + PORT_OFFSET, renderer: 9573 + PORT_OFFSET }; // a fixed renderer port keeps localStorage across relaunches
+const PORTS = await livePorts(['cdp', 'inspector', 'renderer']); // a fixed renderer port keeps localStorage across relaunches
 const { list, check } = results();
 const VERSION = JSON.parse(readFileSync(join(ROOT, 'apps/desktop/package.json'), 'utf8')).version;
 const ENV = { IDX_FAKE_DRIVER: '1', IDX_LIVE_WHATS_NEW: '1' }; // IDX-334: the other checks start with the version already told
