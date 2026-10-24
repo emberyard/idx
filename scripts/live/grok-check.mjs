@@ -211,7 +211,8 @@ try {
   check('4b: Redirect cancelled the running turn, then sent the message (it ran next, nothing was left queued)', events().filter((e) => e.event === 'prompt').at(-1)?.text === 'new direction' && !(await host.call('session.messages', { id: s.id })).messages.some((m) => m.queued));
 
   // ---------- 5. stop chat, resume ----------
-  const sessionIdBefore = events().find((e) => e.event === 'session')?.sessionId;
+  // IDX-532: the first `session` the fake logs is now the promptless probe's; the chat's own id is the one the host reports.
+  const sessionIdBefore = (await host.call('session.list', {})).find((x) => x.id === s.id)?.providerSessionId;
   await host.call('session.release', { id: s.id });
   await until('process gone', () => grokProcs().length === 0, 15000);
   await host.call('session.send', { id: s.id, input: { text: 'again' } });
