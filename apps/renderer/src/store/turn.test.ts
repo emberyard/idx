@@ -1,4 +1,4 @@
-import { type AgentChoice, TURN } from '#config';
+import { type AgentChoice, CLI_MARK, TURN } from '#config';
 import { describe, expect, it } from 'vitest';
 import { sanitizePrefs } from '../theme/prefs';
 import { makeMessage, textPart } from '../test/fixtures';
@@ -125,6 +125,9 @@ describe('the config tables (IDX-502)', () => {
       expect(Object.keys(TURN.cli[agent]).sort(), agent).toEqual(causes);
       expect(TURN.signal[agent].terminal, agent).toBeDefined();
     }
+    // A new CLI must get a signal row and its own sentences (CLAUDE.md: whose turn it is).
+    expect(Object.keys(TURN.signal).sort()).toEqual(Object.keys(CLI_MARK.names).sort());
+    expect(Object.keys(TURN.cli).sort()).toEqual(Object.keys(CLI_MARK.names).sort());
     expect(TURN.signal.claude).toEqual({ chat: 'exact', terminal: 'exact' });
     expect(TURN.signal.grok.terminal).toBe('output');
   });

@@ -33,9 +33,10 @@ IDX drives five agent CLIs. This page is the index and the CLI by feature table.
 | Fork / rewind | yes | dimmed with reason | none | dimmed with reason | dimmed with reason |
 | MCP and skills | yours | yours | yours | lean by default; Settings turns your Claude Code setup on | Cursor's own |
 | Missing / signed-out notice | inline | inline | card | inline | inline |
+| Whose turn it is (ticket 502) | exact in the chat view and in a terminal (hooks): Your turn after a reply, approval, question or error; AI working | exact in the chat view; in a terminal only working / quiet, so a quiet one says Not sure | terminal only: working / quiet, so a quiet one says Not sure | exact in the chat view; in a terminal working / quiet (and an approval screen reads as Your turn) | same as Grok |
 | Mark on chat lists | a small mark on every row, except for the CLI of your default account (`ui/CliMark.tsx`) | same | same | same | same |
 
-Notes on cells: the "Chat | Terminal" and ⌥⌘T cells come from `docs/adapters/grok.md`, `cursor.md` and the changelog; Fork is from `CLI_FEATURES.claudeOnly`, the mark from `ui/CliMark.tsx`. Not checked this pass: whether the Cursor mode menu lists Auto and Don't ask (U), Gemini print-mode resume (U), the post-reply idle screens of the Grok and Cursor terminals (U, see each note).
+Notes on cells: whose turn it is comes from `TURN.signal` / `TURN.cli` in config.ts (one sentence per CLI and cause) and `store/turn.ts`; the "Chat | Terminal" and ⌥⌘T cells come from `docs/adapters/grok.md`, `cursor.md` and the changelog; Fork is from `CLI_FEATURES.claudeOnly`, the mark from `ui/CliMark.tsx`. Not checked this pass: whether the Cursor mode menu lists Auto and Don't ask (U), Gemini print-mode resume (U), the post-reply idle screens of the Grok and Cursor terminals (U, see each note).
 
 ## Rules every adapter follows
 
