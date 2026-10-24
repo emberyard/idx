@@ -84,3 +84,25 @@ describe('live suite selection rules', () => {
     expect(sel.select(['scripts/live/brand-new-helper-nobody-uses.mjs']).full).toBe(true);
   });
 });
+
+describe('release gate (IDX-543)', () => {
+  const gate = (files: string[]) => sel.select(files, { coreAsSmoke: true });
+  it('smoke and post-publish lists name real suites', () => {
+    for (const n of [...map.RELEASE_SMOKE, ...map.RELEASE_POST_PUBLISH]) expect(liveNames, n).toContain(n);
+  });
+  it('a shared-core file selects only the smoke set in the gate, but still the full set in a PR', () => {
+    expect(gate(['packages/protocol/src/wire.ts']).full).toBe(false);
+    expect(gate(['packages/protocol/src/wire.ts']).suites).toEqual([]);
+    expect(sel.select(['packages/protocol/src/wire.ts']).full).toBe(true);
+  });
+  it('an unmapped path still selects the full set in the gate', () => {
+    expect(gate(['totally/unknown/file.xyz']).full).toBe(true);
+  });
+  it('leaf files keep their suites in the gate', () => {
+    const r = gate(['apps/desktop/src/main/updater/updater.ts']);
+    expect(r.suites).toEqual(liveNames.filter((n) => ['whatsnew'].includes(n)));
+  });
+  it('display4 runner is mapped to the display suite', () => {
+    expect(map.rowFor('scripts/live/display-shards.mjs')?.suites).toEqual(['display']);
+  });
+});
