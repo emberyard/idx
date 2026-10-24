@@ -14,6 +14,7 @@
     "./changelog": { "@idx/source": "./src/changelog.ts", "types": "./dist/changelog.d.ts", "default": "./dist/changelog.js" },
     "./config": { "@idx/source": "./src/config.ts", "types": "./dist/config.d.ts", "default": "./dist/config.js" },
     "./config-desktop": { "@idx/source": "./src/config-desktop.ts", "types": "./dist/config-desktop.d.ts", "default": "./dist/config-desktop.js" },
+    "./config-db-safety": { "@idx/source": "./src/config-db-safety.ts", "types": "./dist/config-db-safety.d.ts", "default": "./dist/config-db-safety.js" },
     "./config-start-failure": { "@idx/source": "./src/config-start-failure.ts", "types": "./dist/config-start-failure.d.ts", "default": "./dist/config-start-failure.js" },
     "./observability": { "@idx/source": "./src/observability.ts", "types": "./dist/observability.d.ts", "default": "./dist/observability.js" },
     "./log-file": { "@idx/source": "./src/log-file.ts", "types": "./dist/log-file.d.ts", "default": "./dist/log-file.js" },

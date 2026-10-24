@@ -3,11 +3,12 @@ import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
   PreparedAttachment, PermissionState,
   BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport,
-  BridgeBootstrap, BrowserCommand, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
+  BridgeBootstrap, RecoveryResult, RecoveryRun, BrowserCommand, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
 } from '../shared/bridge';
 import { toIdxFileUrl } from '../shared/file-url';
 import { heldChannel, latestChannel } from '../shared/held-channel';
 import { MENU_COMMAND_QUEUE_MAX } from '@idx/protocol/config-desktop';
+import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 import { IPC } from '../shared/ipc';
 
 const args = parseBridgeArgs(process.argv);
@@ -42,6 +43,11 @@ const newChatRequests = heldChannel<{ projectId: string }>((deliver) => {
 // Polish A: the host endpoint is listened for from preload time (a late subscriber gets the latest one).
 const hostUpdates = latestChannel<HostInfo>((deliver) => {
   ipcRenderer.on(IPC.hostChanged, (_e: IpcRendererEvent, h: HostInfo) => deliver(h));
+});
+
+// IDX-549: the Recovery screen's report is listened for from preload time too (the early window may load before main sends it).
+const recoveryUpdates = latestChannel<RecoveryReport | null>((deliver) => {
+  ipcRenderer.on(IPC.recoveryChanged, (_e: IpcRendererEvent, r: RecoveryReport | null) => deliver(r));
 });
 
 const invoke = <T>(channel: string, ...a: unknown[]): Promise<T> => ipcRenderer.invoke(channel, ...a) as Promise<T>;
@@ -135,7 +141,13 @@ const bridge: IdxBridge = {
     grant: (id) => invoke<PermissionState>(IPC.permGrant, id),
     openPane: (id) => invoke<boolean>(IPC.permOpenPane, id),
   },
+  recovery: {
+    current: boot.recovery ?? null,
+    onChange: (cb) => recoveryUpdates.subscribe(cb),
+    run: (action: RecoveryRun, name?: string) => invoke<RecoveryResult>(IPC.recoveryRun, action, ...(name === undefined ? [] : [name])),
+  },
   data: {
+    restoreBackup: (name) => invoke<{ ok: true } | { ok: false; cancelled?: true; message: string }>(IPC.dbRestore, name),
     plan: () => invoke<DataPlan>(IPC.dataPlan),
     removeAllAndQuit: () => invoke<{ ok: true } | { ok: false; message: string }>(IPC.dataRemoveAll),
   },

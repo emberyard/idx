@@ -30,6 +30,13 @@ export interface SupervisorDeps {
   log: Log;
   /** IDX-67: the host went down unexpectedly (crash, kill, unresponsive) and a restart is scheduled. */
   onDown?: ((reason: string, pid: number | undefined) => void) | undefined;
+  /**
+   * IDX-549: an exit code that restarting cannot fix (the host refused a database that needs the person: exit 78). The
+   * supervisor then does NOT restart, and `onFatal` / `fatalNext()` tell the app, which shows the Recovery screen.
+   * Restarting after the person acted is `retryNow()`.
+   */
+  isFatalExit?: ((code: number | null) => boolean) | undefined;
+  onFatal?: ((code: number) => void) | undefined;
 }
 
 export interface SupervisorOptions {
@@ -76,6 +83,7 @@ export class HostSupervisor {
   private stopping = false;
   private lockPoll: AbortController | null = null;
   private readonly readyListeners = new Set<(endpoint: HostEndpoint) => void>();
+  private readonly fatalWaiters = new Set<(code: number) => void>();
   private resolveFirst: ((endpoint: HostEndpoint) => void) | null = null;
   private readonly firstReady: Promise<HostEndpoint>;
 
@@ -92,6 +100,11 @@ export class HostSupervisor {
   onReady(cb: (endpoint: HostEndpoint) => void): () => void {
     this.readyListeners.add(cb);
     return () => { this.readyListeners.delete(cb); };
+  }
+
+  /** IDX-549: resolves at the next fatal exit (see `isFatalExit`); never rejects. */
+  fatalNext(): Promise<number> {
+    return new Promise<number>((resolve) => { this.fatalWaiters.add(resolve); });
   }
 
   /** Resolves on the first ready host (adopted or spawned). */
@@ -215,7 +228,7 @@ export class HostSupervisor {
       return;
     }
     this.child = child;
-    child.once('exit', (code, signal) => { poll.abort(); this.onExit(child, `exit code=${String(code)} signal=${String(signal)}`); });
+    child.once('exit', (code, signal) => { poll.abort(); this.onExit(child, `exit code=${String(code)} signal=${String(signal)}`, code); });
     child.once('error', (err) => { poll.abort(); this.onExit(child, `spawn error: ${err.message}`); });
     let epoch = this.pingEpoch;
     let lock = await this.deps.waitForLock(child.pid, poll.signal);
@@ -234,12 +247,21 @@ export class HostSupervisor {
     this.markReady(endpointOf(lock));
   }
 
-  private onExit(child: ChildLike, reason: string): void {
+  private onExit(child: ChildLike, reason: string, code: number | null = null): void {
     if (this.child !== child) return; // already handled ('error' and 'exit' can both fire)
     this.child = null;
     this.stopPing();
     if (this.stopping) return;
     try { this.deps.onDown?.(reason, child.pid); } catch { /* observability never breaks the restart */ }
+    if (code !== null && this.deps.isFatalExit?.(code)) {
+      this.deps.log('error', `host stopped and needs the person (${reason}); not restarting`);
+      this.readyAt = null;
+      try { this.deps.onFatal?.(code); } catch { /* the Recovery screen failing must not loop the host */ }
+      const waiters = [...this.fatalWaiters];
+      this.fatalWaiters.clear();
+      for (const w of waiters) w(code);
+      return;
+    }
     this.scheduleRestart(reason);
   }
 

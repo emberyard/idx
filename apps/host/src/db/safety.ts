@@ -1,0 +1,297 @@
+import { accessSync, chmodSync, constants, existsSync, mkdirSync, renameSync, rmSync, statSync, statfsSync } from 'node:fs';
+import { join } from 'node:path';
+import Database from 'better-sqlite3';
+import { DATA_PERMISSIONS } from '@idx/protocol/config';
+import { DB_SAFETY, type BackupInfo, type BackupReason, type DbProblemKind, type RecoveryReport } from '@idx/protocol/config-db-safety';
+import type { Log } from '../context.js';
+import type { Db } from './database.js';
+import {
+  backupFileName, backupsDir, buildReport, clearRestoreRequest, dbFile, hasAck, listAsides, listBackups, parseBackupName, pruneBackups, readBackupKeep,
+  readMarker, readRestoreRequest, removeStalePartials, restoreBackup, writeBackupKeep, writeMarker, writeRestoreRequest,
+} from './recovery-files.js';
+
+/**
+ * IDX-549: the SQLite half of database safety. Reads the file the way the host will (read-only, so a damaged file is
+ * never changed by a check), takes backups with SQLite's online backup API (consistent, never a raw copy of a live WAL
+ * file), and decides at startup whether the host may open idx.db at all.
+ */
+
+export type Inspection =
+  | { ok: true; schema: number; bytes: number; check: 'integrity' | 'quick' }
+  | { ok: false; kind: DbProblemKind; detail: string; schema: number | null; bytes: number };
+
+/** What SQLite's error code means for the person. */
+function kindOfError(err: unknown): { kind: DbProblemKind; detail: string } {
+  const code = (err as { code?: unknown } | null)?.code;
+  const detail = err instanceof Error ? err.message : String(err);
+  const c = typeof code === 'string' ? code : '';
+  if (c.startsWith('SQLITE_NOTADB')) return { kind: 'not-sqlite', detail };
+  if (c.startsWith('SQLITE_CORRUPT')) return { kind: 'corrupt', detail };
+  if (c.startsWith('SQLITE_BUSY') || c.startsWith('SQLITE_LOCKED')) return { kind: 'locked', detail };
+  if (/malformed|not a database|disk image/i.test(detail)) return { kind: /not a database/i.test(detail) ? 'not-sqlite' : 'corrupt', detail };
+  return { kind: 'unreadable', detail };
+}
+
+/**
+ * A failure of `openDatabase` that is about the file, not about a bug: SQLite said the file is not a database, is damaged,
+ * is locked, or cannot be opened or written. Anything else (a migration's own error) is not one of these and returns null.
+ */
+export function problemFromOpenError(dataDir: string, err: unknown, o: { appSchema: number; now: number; appVersion: string | null }): DbProblemError | null {
+  const code = (err as { code?: unknown } | null)?.code;
+  if (typeof code !== 'string' || !/^SQLITE_(NOTADB|CORRUPT|BUSY|LOCKED|CANTOPEN|PERM|READONLY|IOERR|FULL|AUTH)/.test(code)) return null;
+  const k = kindOfError(err);
+  let bytes = 0;
+  try { bytes = statSync(dbFile(dataDir)).size; } catch { /* none */ }
+  return new DbProblemError(buildReport(dataDir, { kind: k.kind, detail: k.detail, bytes, schema: null, appSchema: o.appSchema, now: o.now, appVersion: o.appVersion }));
+}
+
+/** Looks at one database file without changing it. Never throws. */
+export function inspectDatabaseFile(file: string, appSchema: number): Inspection {
+  let bytes = 0;
+  try { bytes = statSync(file).size; } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ENOENT' ? { ok: false, kind: 'missing', detail: 'The file does not exist.', schema: null, bytes: 0 } : { ok: false, ...kindOfError(err), schema: null, bytes: 0 };
+  }
+  if (bytes === 0) return { ok: false, kind: 'empty', detail: 'The file is 0 bytes.', schema: null, bytes };
+  let db: Database.Database | undefined;
+  let schema: number | null = null;
+  // A read-only connection to a WAL database creates empty -wal/-shm files; the ones this check made are removed again, so a damaged file is left exactly as found.
+  const sideBefore = ['-wal', '-shm'].map((s) => existsSync(file + s));
+  try {
+    db = new Database(file, { readonly: true, fileMustExist: true });
+    db.pragma('busy_timeout = 2000');
+    schema = db.pragma('user_version', { simple: true }) as number;
+    if (schema > appSchema) return { ok: false, kind: 'newer', detail: `The file is schema v${schema}; this build knows up to v${appSchema}.`, schema, bytes };
+    const full = bytes <= DB_SAFETY.fullCheckMaxBytes;
+    const rows = db.pragma(full ? 'integrity_check(5)' : 'quick_check(5)') as Array<Record<string, string>>;
+    const lines = rows.map((r) => Object.values(r)[0] ?? '');
+    if (lines.length === 1 && lines[0] === 'ok') return { ok: true, schema, bytes, check: full ? 'integrity' : 'quick' };
+    return { ok: false, kind: 'corrupt', detail: `${full ? 'integrity_check' : 'quick_check'}: ${lines.join('; ')}`, schema, bytes };
+  } catch (err) {
+    const k = kindOfError(err);
+    return { ok: false, ...k, schema, bytes };
+  } finally {
+    try { db?.close(); } catch { /* ignore */ }
+    ['-wal', '-shm'].forEach((s, i) => {
+      try { if (!sideBefore[i] && existsSync(file + s) && statSync(file + s).size <= 32768 && (s === '-shm' || statSync(file + s).size === 0)) rmSync(file + s, { force: true }); } catch { /* ignore */ }
+    });
+  }
+}
+
+export class DbBackupError extends Error {
+  constructor(message: string) { super(message); this.name = 'DbBackupError'; }
+}
+
+/** The host refuses to open the database: carries what the Recovery screen shows. */
+export class DbProblemError extends Error {
+  constructor(readonly report: RecoveryReport) { super(`database problem (${report.kind}): ${report.detail}`); this.name = 'DbProblemError'; }
+}
+
+const inflight = new Map<string, Promise<BackupInfo>>();
+
+/**
+ * One safe copy of the database into the backups folder, then pruning to `keep`. Uses SQLite's online backup (a consistent
+ * snapshot even while the host writes), writes to `.partial`, checks the copy opens and passes the check, and only then
+ * renames it into place. A failed copy leaves nothing listed. At most one backup per data folder runs at a time.
+ */
+export function backupDatabase(source: Db, dataDir: string, o: { reason: BackupReason; now: number; keep: number }): Promise<BackupInfo> {
+  const running = inflight.get(dataDir);
+  if (running) return running;
+  const p = runBackup(source, dataDir, o).finally(() => { inflight.delete(dataDir); });
+  inflight.set(dataDir, p);
+  return p;
+}
+
+async function runBackup(source: Db, dataDir: string, o: { reason: BackupReason; now: number; keep: number }): Promise<BackupInfo> {
+  const dir = backupsDir(dataDir);
+  mkdirSync(dir, { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+  removeStalePartials(dataDir, o.now);
+  const schema = source.pragma('user_version', { simple: true }) as number;
+  const dbBytes = (source.pragma('page_count', { simple: true }) as number) * (source.pragma('page_size', { simple: true }) as number);
+  try {
+    const fs = statfsSync(dir);
+    if (fs.bavail * fs.bsize < dbBytes * DB_SAFETY.freeSpaceFactor) throw new DbBackupError(`Not enough free disk space (need about ${Math.ceil((dbBytes * DB_SAFETY.freeSpaceFactor) / (1024 * 1024))} MB).`);
+  } catch (err) {
+    if (err instanceof DbBackupError) throw err; // statfs missing on this platform: go on, the copy itself will fail if the disk is full
+  }
+  let stamp = o.now;
+  let name = backupFileName(stamp, o.reason, schema);
+  while (existsSync(join(dir, name))) name = backupFileName(++stamp, o.reason, schema);
+  const final = join(dir, name);
+  const partial = `${final}.partial`;
+  rmSync(partial, { force: true });
+  try {
+    await source.backup(partial);
+    verifyCopy(partial, schema);
+    chmodSync(partial, DATA_PERMISSIONS.fileMode);
+    renameSync(partial, final);
+  } catch (err) {
+    rmSync(partial, { force: true });
+    rmSync(`${partial}-wal`, { force: true });
+    rmSync(`${partial}-shm`, { force: true });
+    throw err instanceof DbBackupError ? err : new DbBackupError(err instanceof Error ? err.message : String(err));
+  }
+  pruneBackups(dataDir, o.keep);
+  return listBackups(dataDir).find((b) => b.name === name) ?? { name, bytes: statSync(final).size, createdAt: stamp, reason: o.reason, schema, usable: true };
+}
+
+/** The copy must open, be one plain file (no WAL), pass the check and carry the same schema version. */
+function verifyCopy(file: string, schema: number): void {
+  const db = new Database(file, { fileMustExist: true });
+  try {
+    db.pragma('journal_mode = DELETE');
+    const full = statSync(file).size <= DB_SAFETY.fullCheckMaxBytes;
+    const rows = db.pragma(full ? 'integrity_check(5)' : 'quick_check(5)') as Array<Record<string, string>>;
+    const first = rows[0] ? Object.values(rows[0])[0] : undefined;
+    if (rows.length !== 1 || first !== 'ok') throw new DbBackupError(`The copy failed its check: ${rows.map((r) => Object.values(r)[0]).join('; ')}`);
+    if ((db.pragma('user_version', { simple: true }) as number) !== schema) throw new DbBackupError('The copy has a different schema version than the original.');
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Before any migration runs: if idx.db is behind this build's schema, take a backup first. Generic on purpose: it asks
+ * "is a migration pending?" (user_version < appSchema), not which one, so a future migration is covered without change.
+ * Returns the backup, or null when nothing is pending or there is nothing to protect.
+ */
+export async function backupBeforeMigration(dataDir: string, appSchema: number, o: { now: number; keep: number }): Promise<BackupInfo | null> {
+  const file = dbFile(dataDir);
+  if (!existsSync(file) || statSync(file).size === 0) return null;
+  const db = new Database(file, { readonly: true, fileMustExist: true });
+  try {
+    if ((db.pragma('user_version', { simple: true }) as number) >= appSchema) return null;
+    return await backupDatabase(db, dataDir, { reason: 'pre-migration', ...o });
+  } finally {
+    db.close();
+  }
+}
+
+/** The main file's size at a clean moment, so a later start can tell a file that shrank. */
+export function recordCleanState(dataDir: string, schema: number, now: number): void {
+  try { writeMarker(dataDir, { size: statSync(dbFile(dataDir)).size, schema, at: now }); } catch { /* the marker is a convenience; never block a start or a quit */ }
+}
+
+/**
+ * Decides whether the host may open idx.db. Applies a restore asked for in Settings first, then checks the file, then takes
+ * the backup before a pending migration. Throws `DbProblemError` with the Recovery screen's report; returns when it is safe to open.
+ */
+export async function preflightDatabase(dataDir: string, o: { appSchema: number; now: () => number; log: Log; appVersion: string | null }): Promise<void> {
+  const problem = (kind: DbProblemKind, detail: string, bytes: number, schema: number | null): DbProblemError =>
+    new DbProblemError(buildReport(dataDir, { kind, detail, bytes, schema, appSchema: o.appSchema, now: o.now(), appVersion: o.appVersion }));
+  const file = dbFile(dataDir);
+
+  const request = readRestoreRequest(dataDir);
+  if (request) {
+    clearRestoreRequest(dataDir); // asked once: a failing restore must not loop
+    try {
+      const r = restoreBackup(dataDir, request.name, o.now());
+      o.log(`restored backup ${request.name}; previous file kept at ${r.aside ?? '(none)'}`);
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      o.log('restore failed; current data unchanged', err);
+      throw problem('restore-failed', detail, existsSync(file) ? statSync(file).size : 0, null);
+    }
+  }
+
+  const marker = readMarker(dataDir);
+  if (!existsSync(file)) {
+    if (marker) throw problem('missing', 'idx.db is not in the data folder, but a previous start recorded one.', 0, null);
+    return; // a first run
+  }
+  const found = inspectDatabaseFile(file, o.appSchema);
+  if (!found.ok) throw problem(found.kind, found.detail, found.bytes, found.schema);
+  try { accessSync(file, constants.W_OK); } catch (err) {
+    throw problem('unreadable', `idx.db is read-only for this user (${(err as NodeJS.ErrnoException).code ?? 'no write access'}); it needs to be writable.`, found.bytes, found.schema);
+  }
+  if (marker && marker.size >= DB_SAFETY.shrunk.minBytes && found.bytes < marker.size * DB_SAFETY.shrunk.ratio && !hasAck(dataDir, 'shrunk', o.now())) {
+    throw problem('shrunk', `idx.db is ${found.bytes} bytes; at the last clean start it was ${marker.size}.`, found.bytes, found.schema);
+  }
+  if (found.schema < o.appSchema) {
+    try {
+      const b = await backupBeforeMigration(dataDir, o.appSchema, { now: o.now(), keep: readBackupKeep(dataDir) });
+      if (b) o.log(`backup before migration v${found.schema} to v${o.appSchema}: ${b.name}`);
+    } catch (err) {
+      if (!hasAck(dataDir, 'backup-failed', o.now())) throw problem('backup-failed', err instanceof Error ? err.message : String(err), found.bytes, found.schema);
+      o.log('backup before migration failed; continuing because the person chose to', err);
+    }
+  }
+}
+
+export interface BackupStatus {
+  dir: string;
+  keep: number;
+  keepDefault: number;
+  keepMin: number;
+  keepMax: number;
+  backups: BackupInfo[];
+  /** Files kept aside by earlier recoveries. */
+  asides: number;
+  dbBytes: number;
+}
+
+/** What the running host does about backups: the daily one, Backup now, the keep setting, and a requested restore. */
+export class BackupService {
+  private timer: ReturnType<typeof setInterval> | undefined;
+  private first: ReturnType<typeof setTimeout> | undefined;
+  private stopped = false;
+
+  constructor(private readonly deps: { db: Db; dataDir: string; now: () => number; log: Log; firstCheckDelayMs?: number; checkEveryMs?: number }) {}
+
+  status(): BackupStatus {
+    const { dataDir } = this.deps;
+    let dbBytes = 0;
+    try { dbBytes = statSync(dbFile(dataDir)).size; } catch { /* none */ }
+    return {
+      dir: backupsDir(dataDir), keep: readBackupKeep(dataDir), keepDefault: DB_SAFETY.keep.default, keepMin: DB_SAFETY.keep.min, keepMax: DB_SAFETY.keep.max,
+      backups: listBackups(dataDir), asides: listAsides(dataDir).length, dbBytes,
+    };
+  }
+
+  backupNow(reason: BackupReason = 'manual'): Promise<BackupInfo> {
+    return backupDatabase(this.deps.db, this.deps.dataDir, { reason, now: this.deps.now(), keep: readBackupKeep(this.deps.dataDir) });
+  }
+
+  /** `null` = Reset. Prunes at once when the new number is smaller. */
+  setKeep(keep: number | null): number {
+    const n = writeBackupKeep(this.deps.dataDir, keep);
+    pruneBackups(this.deps.dataDir, n);
+    return n;
+  }
+
+  /** Settings > Restore…: written now, applied by the host at its next start (the desktop restarts it). */
+  requestRestore(name: string): void {
+    if (parseBackupName(name) === null || !existsSync(join(backupsDir(this.deps.dataDir), name))) throw new Error('That backup is not in the backups folder.');
+    writeRestoreRequest(this.deps.dataDir, name, this.deps.now());
+  }
+
+  /** The daily backup: when the newest backup of any kind is older than a day. */
+  async dailyIfDue(): Promise<BackupInfo | null> {
+    if (this.stopped) return null;
+    const newest = listBackups(this.deps.dataDir)[0];
+    const now = this.deps.now();
+    if (newest && !(now - newest.createdAt >= DB_SAFETY.minIntervalMs)) return null;
+    try {
+      const b = await this.backupNow('daily');
+      this.deps.log(`daily backup: ${b.name}`);
+      return b;
+    } catch (err) {
+      this.deps.log('daily backup failed', err);
+      return null;
+    }
+  }
+
+  start(): void {
+    this.first = setTimeout(() => { void this.dailyIfDue(); }, this.deps.firstCheckDelayMs ?? 30_000);
+    this.first.unref?.();
+    this.timer = setInterval(() => { void this.dailyIfDue(); }, this.deps.checkEveryMs ?? DB_SAFETY.checkEveryMs);
+    this.timer.unref?.();
+  }
+
+  /** Stops the timers and waits for a backup in flight (the database must not close under it). */
+  async stop(): Promise<void> {
+    this.stopped = true;
+    if (this.first) clearTimeout(this.first);
+    if (this.timer) clearInterval(this.timer);
+    await inflight.get(this.deps.dataDir)?.catch(() => undefined);
+  }
+}

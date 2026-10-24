@@ -1,0 +1,160 @@
+import { PRODUCT_NAME } from './config.js';
+
+/**
+ * IDX-549: database safety. Safe backups of idx.db, the checks at startup, and the Recovery screen. One new file (not
+ * config.ts) so parallel work on other tables does not collide. Browser-safe: no node built-ins.
+ * Every number here is a default; the one the person can change (how many backups to keep) has Reset in Settings > Data.
+ */
+
+/** What a startup check found wrong. `shrunk`, `backup-failed` and `restore-failed` are warnings: the person may open anyway. */
+export type DbProblemKind =
+  | 'empty' | 'missing' | 'not-sqlite' | 'corrupt' | 'newer' | 'shrunk' | 'locked' | 'unreadable' | 'backup-failed' | 'restore-failed';
+
+/** The exits of the Recovery screen. An exit that does not apply is left out, never reordered. */
+export type RecoveryAction = 'restoreLatest' | 'chooseBackup' | 'startFresh' | 'openAnyway' | 'retry' | 'openFolder' | 'copy' | 'quit';
+
+/** Why a backup was taken. */
+export type BackupReason = 'pre-migration' | 'daily' | 'manual' | 'before-restore';
+
+export interface BackupInfo {
+  /** File name inside the backups folder (also the id the restore actions take). */
+  name: string;
+  bytes: number;
+  /** When it was taken (ms since the epoch, from the file name). */
+  createdAt: number;
+  reason: BackupReason | 'unknown';
+  /** The schema version (PRAGMA user_version) the copy was taken at; null when the name does not say. */
+  schema: number | null;
+  /** False for a zero-byte or non-SQLite file; such a copy is listed but never offered to restore. */
+  usable: boolean;
+}
+
+/** What the host writes to `db-problem.json` and prints once when it refuses to start on a database it cannot trust. */
+export interface RecoveryReport {
+  kind: DbProblemKind;
+  /** The technical line (SQLite's own words or the check that failed); shown under Details and copied by Copy details. */
+  detail: string;
+  /** The data folder and the database file inside it. */
+  dataDir: string;
+  file: string;
+  bytes: number;
+  /** PRAGMA user_version of the file when it could be read. */
+  schema: number | null;
+  /** The newest schema this build knows. */
+  appSchema: number;
+  at: number;
+  appVersion: string | null;
+  /** Newest first. */
+  backups: BackupInfo[];
+}
+
+/** The host's startup line for a database it refuses. Matched by type on stdout; the exit code is `DB_SAFETY.exitCode`. */
+export interface DbProblemLine { type: 'db-problem'; report: RecoveryReport }
+
+export const DB_SAFETY = {
+  /** Folder under the data folder. */
+  backupDir: 'backups',
+  filePrefix: 'idx-',
+  fileSuffix: '.db',
+  /** How many backups are kept (the oldest beyond this are pruned, the only automatic delete). */
+  keep: { default: 7, min: 1, max: 60 },
+  /** At most one automatic daily backup per this long, counted from the newest backup of any kind. */
+  minIntervalMs: 24 * 60 * 60 * 1000,
+  /** While the host runs it looks again this often (the host can stay up for days). */
+  checkEveryMs: 60 * 60 * 1000,
+  /** Up to this size the startup check is PRAGMA integrity_check; above it quick_check (a full check of a huge file takes minutes). */
+  fullCheckMaxBytes: 128 * 1024 * 1024,
+  /** A file under this share of its size at the last clean start, and at least `minBytes` then, is a shrunk file: asked, not trusted. */
+  shrunk: { ratio: 0.5, minBytes: 1024 * 1024 },
+  /** The host exits with this code (EX_CONFIG) when the database needs the person; the desktop does not restart it blindly. */
+  exitCode: 78,
+  /** A backup needs this many times the database's size free on the disk (checked before it starts). */
+  freeSpaceFactor: 2,
+  /** An "open anyway" answer counts for this long and for one start. */
+  ackTtlMs: 10 * 60 * 1000,
+  /** Control files in the data folder. */
+  files: {
+    marker: 'db-marker.json',
+    problem: 'db-problem.json',
+    ack: 'db-ack.json',
+    restoreRequest: 'db-restore-request.json',
+    backupSettings: 'db-backup.json',
+  },
+  /** `idx.db.<aside>-<stamp>`: a file moved out of the way is kept, never deleted. */
+  aside: { broken: 'broken', replaced: 'replaced' },
+  sqliteHeader: 'SQLite format 3\u0000',
+  /** Backup file name: idx-<UTC stamp>-<reason>-v<schema>.db */
+  reasons: ['pre-migration', 'daily', 'manual', 'before-restore'] as readonly BackupReason[],
+} as const;
+
+const exit = (label: string, hint = '') => ({ label, hint });
+
+/** Every word of the Recovery screen and the Settings > Data backup card, in one place. */
+export const DB_RECOVERY = {
+  kinds: {
+    empty: { title: 'Your chats file is empty', reason: `${PRODUCT_NAME} found idx.db with no data in it (0 bytes). It did not start a blank copy, so nothing is overwritten.`, warn: false },
+    missing: { title: 'Your chats file is missing', reason: `${PRODUCT_NAME} has started before, but idx.db is not in its data folder now. It did not start a blank copy.`, warn: false },
+    'not-sqlite': { title: 'Your chats file is damaged', reason: `idx.db is not a readable database any more. ${PRODUCT_NAME} did not touch it.`, warn: false },
+    corrupt: { title: 'Your chats file is damaged', reason: `idx.db failed its safety check. ${PRODUCT_NAME} did not touch it.`, warn: false },
+    newer: { title: `This data is from a newer ${PRODUCT_NAME}`, reason: `It was saved by a newer version than this one. Update ${PRODUCT_NAME} to open it. This version leaves it as it is.`, warn: false },
+    shrunk: { title: 'Your chats file is much smaller than last time', reason: 'It opens, but it holds far less than at the last start. Check it before going on, or restore a backup.', warn: true },
+    locked: { title: 'Your chats file is in use', reason: `Another copy of ${PRODUCT_NAME} or another program has idx.db open. Close it, then try again.`, warn: false },
+    unreadable: { title: 'Your chats file cannot be read', reason: `The Mac refused to read idx.db (permissions or a disk error). ${PRODUCT_NAME} did not touch it.`, warn: false },
+    'backup-failed': { title: 'No safety copy could be made', reason: `${PRODUCT_NAME} makes a copy of your data before it upgrades it, and that copy failed (often a full disk). Free some space and try again.`, warn: true },
+    'restore-failed': { title: 'The backup could not be restored', reason: 'Your current data was not changed.', warn: true },
+  },
+  /** Labels, in the fixed order of the screen. */
+  exits: {
+    restoreLatest: exit('Restore latest backup'),
+    chooseBackup: exit('Choose a backup…'),
+    startFresh: exit('Start fresh', 'The damaged file is moved aside and kept, never deleted.'),
+    openAnyway: exit('Open it anyway'),
+    retry: exit('Retry'),
+    openFolder: exit('Open data folder'),
+    copy: exit('Copy details'),
+    quit: exit('Quit'),
+  } as Readonly<Record<RecoveryAction, { label: string; hint: string }>>,
+  /** `Open it anyway` reads differently for a failed backup. */
+  openAnywayBackup: 'Continue without a backup',
+  openAnywayRestore: 'Keep my current data',
+  screen: {
+    detailsLabel: 'Details',
+    foldersLine: (dir: string) => `Your data folder: ${dir}`,
+    noBackups: 'There is no backup yet.',
+    latest: (when: string, size: string) => `Latest backup: ${when} (${size})`,
+    pickerTitle: 'Choose a backup',
+    pickerHint: 'The damaged file is moved aside and kept, not deleted.',
+    pickerRestore: 'Restore this one',
+    pickerCancel: 'Back',
+    busy: 'Working…',
+    keptAside: (path: string) => `The previous file is kept at ${path}.`,
+    startFreshConfirm: `Start with an empty ${PRODUCT_NAME}? The damaged file stays in the data folder, and nothing is deleted.`,
+    startFreshButton: 'Start fresh',
+    failed: (msg: string) => `That did not work: ${msg}`,
+    unusableBackup: 'Not readable',
+    keys: 'Enter restores the latest backup when there is one.',
+  },
+  settings: {
+    cardTitle: 'Backups',
+    cardIntro: `${PRODUCT_NAME} copies your chats file before every upgrade of it and at most once a day, and keeps the newest few.`,
+    where: (dir: string) => `Backups live in ${dir}.`,
+    keepLabel: 'Backups to keep',
+    keepHint: 'The oldest copy beyond this number is removed after a new one is made.',
+    reset: 'Reset',
+    backupNow: 'Back up now',
+    backingUp: 'Backing up…',
+    restore: 'Restore…',
+    none: 'No backup yet.',
+    last: (age: string, size: string) => `Last backup ${age} ago, ${size}.`,
+    done: 'Backup saved',
+    failed: 'Backup failed',
+    reason: { 'pre-migration': 'before an upgrade', daily: 'daily', manual: 'by you', 'before-restore': 'before a restore', unknown: '' } as Readonly<Record<BackupReason | 'unknown', string>>,
+    restoreTitle: 'Restore a backup',
+    restoreBody: (when: string) => `Restore the backup from ${when}? ${PRODUCT_NAME} restarts, and your current data is kept next to it as idx.db.replaced-…, not deleted.`,
+    restoreButton: 'Restore and restart',
+    restoreCancel: 'Cancel',
+    restoreStopFirst: (n: number) => `${n} chat${n === 1 ? ' is' : 's are'} still working. Stop or finish ${n === 1 ? 'it' : 'them'} first.`,
+    asideLine: (n: number) => `${n} older file${n === 1 ? '' : 's'} kept aside from earlier recoveries (idx.db.broken-… or idx.db.replaced-…).`,
+    openFolder: 'Open backups folder',
+  },
+} as const;

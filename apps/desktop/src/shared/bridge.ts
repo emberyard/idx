@@ -3,6 +3,7 @@ import type { DATA_REMOVAL, DOCK_MENU } from '@idx/protocol/config-desktop';
 import type { PermissionStatus } from '@idx/protocol/config';
 import type { OBSERVABILITY } from '@idx/protocol/config';
 import type { ErrorRecord } from '@idx/protocol/observability';
+import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 export type { EditorChoice, EditorId };
 export type Unsubscribe = () => void;
 /** IDX-45 `shell.prepareAttachments` result per path (`sendPath` differs from `path` when an image was re-encoded). */
@@ -33,7 +34,11 @@ export interface HostInfo { url: string; port: number; token: string }
  * What the preload fetches synchronously from main once, before exposing the bridge. `host` is null while the
  * host is still booting (IDX-30: the first window opens early); the endpoint then arrives via `onHost`.
  */
-export interface BridgeBootstrap { host: HostInfo | null; appVersion: string; productName: string }
+export interface BridgeBootstrap { host: HostInfo | null; appVersion: string; productName: string; /** IDX-549: set while the Recovery screen is up (the host refused a database that needs the person). */ recovery?: RecoveryReport | null }
+
+/** IDX-549: what a Recovery screen exit asks main to do. `choose a backup` and `copy details` need no main (renderer only). */
+export type RecoveryRun = 'restoreLatest' | 'restoreBackup' | 'startFresh' | 'openAnyway' | 'retry' | 'openFolder' | 'quit';
+export type RecoveryResult = { ok: true; /** Where the previous file was kept, when one was moved aside. */ keptAt?: string | null } | { ok: false; message: string };
 
 /** IDX-65: a dev server main found listening for a project (verified by HTTP, never read from printed text). */
 export interface DevServer { url: string; port: number; pid: number; process: string }
@@ -300,9 +305,17 @@ export interface IdxBridge {
   };
   /** IDX-51 Settings ▸ Data & privacy. Takes no paths from the renderer: main decides what is removed. */
   readonly data: {
+    /** IDX-549: Settings > Restore…: asks to apply a backup at the next start and restarts the app (asks first when chats are working). */
+    restoreBackup(name: string): Promise<{ ok: true } | { ok: false; cancelled?: true; message: string }>;
     plan(): Promise<DataPlan>;
     /** Quits IDX, then a detached cleanup deletes `plan()` and the Keychain item. The app bundle stays. */
     removeAllAndQuit(): Promise<{ ok: true } | { ok: false; message: string }>;
+  };
+  /** IDX-549: the Recovery screen. `current` is the report at load; `onChange` follows it (null = over). */
+  readonly recovery: {
+    readonly current: RecoveryReport | null;
+    onChange(cb: (report: RecoveryReport | null) => void): Unsubscribe;
+    run(action: RecoveryRun, name?: string): Promise<RecoveryResult>;
   };
   readonly update: {
     check(): Promise<void>;

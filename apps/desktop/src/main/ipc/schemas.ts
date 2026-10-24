@@ -116,6 +116,8 @@ export const IPC_ARGS = {
   [IPC.permOpenPane]: z.tuple([z.string().min(1).max(PERMISSIONS.idMax)]),
   [IPC.dataPlan]: z.tuple([]),
   [IPC.dataRemoveAll]: z.tuple([]),
+  [IPC.recoveryRun]: z.tuple([z.enum(['restoreLatest', 'restoreBackup', 'startFresh', 'openAnyway', 'retry', 'openFolder', 'quit']), z.string().min(1).max(200).optional()]),
+  [IPC.dbRestore]: z.tuple([z.string().min(1).max(200)]),
   [IPC.updateCheck]: z.tuple([]),
   [IPC.updateInstall]: z.tuple([]),
   [IPC.updateSkip]: z.tuple([]),

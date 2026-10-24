@@ -11,6 +11,8 @@ import { buildBundle, previewOf } from './obs/bundle';
 import { writeZip } from '@idx/protocol/zip';
 import { runtimeIdentity } from './identity';
 import * as C from '@idx/protocol/config-desktop';
+import { DB_RECOVERY, DB_SAFETY } from '@idx/protocol/config-db-safety';
+import { RecoveryController } from './recovery';
 import { windowBackground } from '@idx/tokens';
 import { IPC } from '../shared/ipc';
 import { DockMenuController, type DockAction, type DockRow } from './attention/dock-menu';
@@ -174,6 +176,9 @@ async function main(): Promise<void> {
       now: Date.now,
       log: createLogger('host'),
       onDown: (reason, pid) => { obs.hostDown(reason, pid); },
+      // IDX-549: a database the host will not open as it is. Not restarted blindly; the Recovery screen asks the person.
+      isFatalExit: (code) => code === DB_SAFETY.exitCode,
+      onFatal: () => { recovery.showFromFile(); },
     },
     {
       baseMs: C.HOST_RESTART_BASE_MS, maxMs: C.HOST_RESTART_MAX_MS, stableResetMs: C.HOST_STABLE_RESET_MS,
@@ -221,6 +226,14 @@ async function main(): Promise<void> {
     hidden: FLAVOR === 'dev' && process.env[C.ENV_HIDE_WINDOWS] === '1',
   });
   const windows = new WindowManager({ factory, host, persister, newId: randomUUID, log: createLogger('windows'), viewHost: host });
+  // IDX-549: the Recovery screen's state (the host refused idx.db); the exits are file moves in the data folder, then the host starts again.
+  const recovery = new RecoveryController({
+    dataDir: userData, now: Date.now, log: createLogger('recovery'),
+    retryHost: () => { supervisor.retryNow(); },
+    openFolder: (p) => { void shell.openPath(p); },
+    quit: () => { app.quit(); },
+    broadcast: (report) => { windows.broadcast(IPC.recoveryChanged, report); },
+  });
   // IDX-7: pop-out / dock back. A view docked into a window main has just opened waits for its page to load.
   const views = new ViewController({
     windows,
@@ -624,6 +637,7 @@ async function main(): Promise<void> {
     supervisor,
     firstReadyTimeoutMs: C.HOST_FIRST_READY_TIMEOUT_MS,
     hostStartFailed,
+    fatal: { next: () => supervisor.fatalNext(), handle: () => recovery.decision() },
     host,
     windows,
     windowHint: { read: () => readWindowHint(hintFile), write: (h) => writeWindowHint(hintFile, h) },
@@ -664,7 +678,18 @@ async function main(): Promise<void> {
       // Endpoint only once windows are restored: an early window must not hydrate before its record exists.
       bootstrap: () => {
         const ep = supervisor.currentEndpoint;
-        return { host: windowsReady && ep ? toHostInfo(ep) : null, appVersion: app.getVersion(), productName: PRODUCT_NAME };
+        return { host: windowsReady && ep ? toHostInfo(ep) : null, appVersion: app.getVersion(), productName: PRODUCT_NAME, recovery: recovery.current };
+      },
+      recovery: {
+        run: (action, name) => recovery.run(action, name),
+        // IDX-549 Settings > Restore…: ask first when chats are working, write the request, then restart; the new host applies it before it opens idx.db.
+        restoreBackup: async (name) => {
+          if (!(await confirmStopChats(DB_RECOVERY.settings.restoreButton))) return { ok: false, cancelled: true, message: '' };
+          const r = recovery.requestRestore(name);
+          if (!r.ok) return r;
+          void shutdown.run().finally(() => { app.relaunch(); app.quit(); });
+          return { ok: true };
+        },
       },
       isTrusted: (url) => isTrustedRendererUrl(url, renderer),
       resolveWindowId: (sender) => { const w = BrowserWindow.fromWebContents(sender); return w ? windows.findByNativeId(w.id) : undefined; },

@@ -6,6 +6,7 @@ import { defaultAccountProbe, defaultDrivers, defaultGeminiProbe, defaultModelPr
 import { installLastResortHandlers } from './last-resort.js';
 import { readFirstLine } from './secrets/stdin-token.js';
 import { startHost } from './start-host.js';
+import { handleStartFailure } from './startup-failure.js';
 import { children } from '@idx/protocol/proc';
 import { hostObservability } from './observability.js';
 import { HOST_VERSION } from './version.js';
@@ -27,7 +28,9 @@ delete process.env[ENV_SECRETS_PROVIDER_STDIN];
 const dataDir = process.env[ENV_DATA_DIR];
 // IDX-67: structured, rotated, redacted host log (`logs/host.jsonl`) and error records (`diagnostics/errors.jsonl`).
 const obs = hostObservability(dataDir ? idxPathsFromRoot(dataDir) : idxPaths(homedir()), HOST_VERSION);
-installLastResortHandlers(process, obs.log, obs.record);
+let starting = true;
+const stopNow = (code: number): void => { process.stdout.write('', () => process.exit(code)); setTimeout(() => process.exit(code), 1000).unref(); };
+installLastResortHandlers(process, obs.log, obs.record, { starting: () => starting, exit: stopNow });
 
 // Dock launch fix: launchd gave us `/usr/bin:/bin:/usr/sbin:/sbin`. Merge the user's login-shell env (PATH, nvm,
 // Homebrew, locale) into process.env; every child env is built from process.env. The session markers are scrubbed
@@ -39,18 +42,26 @@ setLoginEnvReady(shellEnv.refresh());
 
 // IDX-46: the Claude driver spawns whatever `claude` the host resolved; with the real driver every Claude launch
 // first checks that one exists (the fake driver needs none).
-const host = await startHost({
-  drivers: ({ claudeCli, settings, paths }) => defaultDrivers(process.env, { saveImage: historyImageSaver(join(paths.root, COMPOSER.imageStoreDir)), claudeExecutable: () => claudeCli.currentPath(), macAutomationAllowed: () => settings.get().agentsControlMacApps === true, agentProgressSummaries: () => settings.get().agentProgressSummaries !== false }),
-  claudePreflight: process.env[ENV_FAKE_DRIVER] !== '1',
-  // IDX-63: new chats start like a terminal `claude` (defaultMode, thinking summaries, Remote Control at startup).
-  ...(process.env[ENV_FAKE_DRIVER] === '1' ? {} : { claudeDefaults: () => readClaudeDefaults(), checkTranscripts: true }),
-  modelProbe: ({ claudeCli, paths }) => defaultModelProbe(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root }),
-  accountProbe: ({ claudeCli, paths }) => defaultAccountProbe(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root }),
-  geminiProbe: ({ geminiCli, paths }) => defaultGeminiProbe(process.env, { geminiPath: () => geminiCli.path(), dataRoot: paths.root }),
-  shellEnv, secretsProviderToken, ...(dataDir ? { dataDir } : {}),
-  log: obs.log, errors: obs.errors,
-});
-// The only stdout line. The desktop supervisor matches on pid; the token is read from the 0600 lockfile, never printed.
+let host!: Awaited<ReturnType<typeof startHost>>;
+try {
+  host = await startHost({
+    drivers: ({ claudeCli, settings, paths }) => defaultDrivers(process.env, { saveImage: historyImageSaver(join(paths.root, COMPOSER.imageStoreDir)), claudeExecutable: () => claudeCli.currentPath(), macAutomationAllowed: () => settings.get().agentsControlMacApps === true, agentProgressSummaries: () => settings.get().agentProgressSummaries !== false }),
+    claudePreflight: process.env[ENV_FAKE_DRIVER] !== '1',
+    // IDX-63: new chats start like a terminal `claude` (defaultMode, thinking summaries, Remote Control at startup).
+    ...(process.env[ENV_FAKE_DRIVER] === '1' ? {} : { claudeDefaults: () => readClaudeDefaults(), checkTranscripts: true }),
+    modelProbe: ({ claudeCli, paths }) => defaultModelProbe(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root }),
+    accountProbe: ({ claudeCli, paths }) => defaultAccountProbe(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root }),
+    geminiProbe: ({ geminiCli, paths }) => defaultGeminiProbe(process.env, { geminiPath: () => geminiCli.path(), dataRoot: paths.root }),
+    shellEnv, secretsProviderToken, ...(dataDir ? { dataDir } : {}),
+    log: obs.log, errors: obs.errors,
+  });
+} catch (err) {
+  starting = false; // the failure is handled here, not by the last-resort catch
+  stopNow(handleStartFailure(err, { dataDir: dataDir ?? idxPaths(homedir()).root, log: obs.log, stdout: (line) => process.stdout.write(line) }));
+  await new Promise<never>(() => undefined); // wait for the exit; nothing below runs
+}
+starting = false;
+// The only stdout line on a good start. The desktop supervisor matches on pid; the token is read from the 0600 lockfile, never printed.
 process.stdout.write(`${JSON.stringify({ type: 'ready', port: host.port, pid: process.pid })}\n`);
 
 // IDX-158: last resort if the host exits without close() (an uncaught error path): no CLI group outlives it.

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL } from '../config.js';
 import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
+import { DB_SAFETY } from '../config-db-safety.js';
 import {
   RunningProcesses, ReleaseResult,
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
@@ -59,6 +60,18 @@ export interface MethodSpec {
 }
 
 const Empty = z.object({});
+
+/** IDX-549: one backup of idx.db (a file in the backups folder). */
+export const BackupInfoSchema = z.object({
+  name: z.string(), bytes: z.number().int().nonnegative(), createdAt: z.number(),
+  reason: z.enum(['pre-migration', 'daily', 'manual', 'before-restore', 'unknown']),
+  schema: z.number().int().nullable(), usable: z.boolean(),
+});
+export const DbBackupStatus = z.object({
+  dir: z.string(), keep: z.number().int(), keepDefault: z.number().int(), keepMin: z.number().int(), keepMax: z.number().int(),
+  backups: z.array(BackupInfoSchema), asides: z.number().int().nonnegative(), dbBytes: z.number().int().nonnegative(),
+});
+export type DbBackupStatus = z.output<typeof DbBackupStatus>;
 const ById = z.object({ id: Id });
 const ByProjectId = z.object({ id: ProjectId });
 export const Ok = z.object({ ok: z.literal(true) });
@@ -514,6 +527,14 @@ export const methods = {
   'claude.defaults': { params: Empty, result: ClaudeDefaults },
   /** IDX-67: host health for Settings ▸ Diagnostics (versions, uptime, memory, running chats). Never content. */
   'diagnostics.info': { params: Empty, result: DiagnosticsInfo },
+  /** IDX-549: backups of idx.db (Settings > Data): the list, the keep count, where they live. */
+  'db.status': { params: Empty, result: DbBackupStatus },
+  /** IDX-549: Back up now. Takes a consistent copy while the app runs; resolves with the new backup. */
+  'db.backupNow': { params: Empty, result: z.object({ backup: BackupInfoSchema }) },
+  /** IDX-549: how many backups to keep; null = Reset to the default. */
+  'db.setBackupKeep': { params: z.object({ keep: z.number().int().min(DB_SAFETY.keep.min).max(DB_SAFETY.keep.max).nullable() }), result: z.object({ keep: z.number().int() }) },
+  /** IDX-549: Restore…: written now, applied at the next start (the desktop restarts the host). Nothing changes until then. */
+  'db.requestRestore': { params: z.object({ name: z.string().min(1).max(200) }), result: Ok },
   /** IDX-67: per-day aggregate counters (oldest first) and timing stats for the last `days` days. */
   'metrics.week': { params: z.object({ days: z.number().int().min(1).max(OBSERVABILITY.metrics.retentionDays).optional() }), result: MetricsWeek },
   /** IDX-67: an in-app timing measured outside the host (startup, chat switch). */
