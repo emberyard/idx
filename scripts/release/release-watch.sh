@@ -5,7 +5,8 @@
 #         scripts/release/release-watch.sh 0.1.42 --pr 320   (also waits for the bump PR to merge and its CI `gate` to go green first)
 # Read-only: it never pushes, tags, edits a release or touches the workflow. Polls GitHub every 15 s (a heartbeat line each time, so a stuck
 # run is visible within a tick), caps at --max-min minutes, then checks what the update feed really serves:
-#   run + signing/notarize/staple/upload steps green · release published as latest with all 5 assets · public feed latest-mac.yml version ·
+#   run + signing/notarize/staple/upload-to-draft steps green · regression status release/regression success (IDX-542: scripts/release/regression.sh runs at the
+#   same time as the build) · release promoted to latest with all 5 assets (promote.yml, after both) · public feed latest-mac.yml version ·
 #   DMG and ZIP sha512 + size against the feed · DMG stapled, Gatekeeper-accepted as Notarized Developer ID, signature intact (the DMG is downloaded
 #   to a temp dir and deleted; it is never mounted or installed).
 # Exit 0 only when every row is PASS (WARN is not a failure); 1 on any FAIL or on timeout; 2 on bad usage.
@@ -18,7 +19,7 @@ while [ $# -gt 0 ]; do
     --interval) INTERVAL="$2"; shift 2 ;;
     --max-min) MAX_MIN="$2"; shift 2 ;;
     --no-download) DOWNLOAD=0; shift ;;
-    -h|--help) sed -n 2,13p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,14p "$0"; exit 0 ;;
     -*) echo "unknown option $1" >&2; exit 2 ;;
     *) VERSION="${1#v}"; shift ;;
   esac
@@ -95,17 +96,40 @@ fi
 
 # 4. the steps that matter, with Apple's wait.
 STEPS="$(gh api "repos/$REPO/actions/runs/$RUN/jobs" --jq '.jobs[0].steps[] | "\(.conclusion // "none")|\(.name)|\(if .completed_at and .started_at then ((.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601)) else 0 end)"' 2>/dev/null)"
-for want in "Package, sign and notarize the app" "Notarize + staple the DMG" "Upload assets and publish"; do
+for want in "Package, sign and notarize the app" "Notarize + staple the DMG" "Upload assets to the draft release"; do
   s="$(echo "$STEPS" | grep -F "|$want" | head -n1)"
+  [ -z "$s" ] && [ "$want" = "Upload assets to the draft release" ] && s="$(echo "$STEPS" | grep -F "|Upload assets and publish" | head -n1)"   # releases before IDX-542
   if [ -z "$s" ]; then row FAIL "step: $want" "not found in the run"; continue; fi
   c="${s%%|*}"; d="${s##*|}"
   if [ "$c" = success ]; then row PASS "step: $want" "success in ${d}s"; else row FAIL "step: $want" "$c"; fi
 done
 
-# 5. what was published.
+# 5. IDX-542: the build only uploads a DRAFT. Wait for the regression verdict (commit status release/regression, posted by
+#    scripts/release/regression.sh, which runs at the same time) and for promote.yml to flip the draft to Latest.
+CONTEXT="${IDX_REGRESSION_CONTEXT:-release/regression}"
+BUILD_END=$(date +%s); REG_ST=""; REG_DESC=""
+if [ "$CONCL" = success ]; then
+  while :; do
+    LATEST="$(gh api "repos/$FEED_REPO/releases/latest" --jq .tag_name 2>/dev/null)"
+    REG="$(gh api "repos/$REPO/commits/$HEADSHA/statuses?per_page=100" --jq "[.[] | select(.context == \"$CONTEXT\")] | first | \"\(.state // \"missing\")|\(.description // \"\")\"" 2>/dev/null)"
+    REG_ST="${REG%%|*}"; REG_DESC="${REG#*|}"
+    hb "regression: ${REG_ST:-unreadable} · Latest: ${LATEST:-?} (waiting $(( $(date +%s) - BUILD_END ))s since the build ended)"
+    [ "$LATEST" = "$TAG" ] && break
+    case "$REG_ST" in failure|error) break ;; esac
+    timeout_hit && break
+    sleep "$INTERVAL"
+  done
+  case "$REG_ST" in
+    success) row PASS "regression gate ($CONTEXT)" "success: ${REG_DESC:-no description}" ;;
+    failure|error) row FAIL "regression gate ($CONTEXT)" "$REG_ST: ${REG_DESC}. The draft stays unpublished; users never see $TAG" ;;
+    *) row FAIL "regression gate ($CONTEXT)" "'${REG_ST:-missing}' on ${HEADSHA:0:8} at timeout; run scripts/release/regression.sh $VERSION in a checkout of that commit" ;;
+  esac
+else
+  row WARN "regression gate ($CONTEXT)" "not waited for: the build failed"
+fi
 REL="$(gh api "repos/$FEED_REPO/releases/tags/$TAG" --jq '"\(.draft) \(.prerelease) \(.assets | length)"' 2>/dev/null)"
 LATEST="$(gh api "repos/$FEED_REPO/releases/latest" --jq .tag_name 2>/dev/null)"
-if [ "$REL" = "false false 5" ] && [ "$LATEST" = "$TAG" ]; then row PASS "release published as latest" "$TAG, 5 assets, not draft"; else row FAIL "release published as latest" "draft/prerelease/assets='${REL:-missing}', latest='${LATEST:-?}'"; fi
+if [ "$REL" = "false false 5" ] && [ "$LATEST" = "$TAG" ]; then row PASS "release promoted to Latest" "$TAG, 5 assets, not draft, $(( $(date +%s) - BUILD_END ))s after the build ended"; else row FAIL "release promoted to Latest" "draft/prerelease/assets='${REL:-missing (still a draft)}', latest='${LATEST:-?}'; if regression is green run: scripts/release/promote.sh $TAG"; fi
 
 # 6. the feed as the installed apps read it (CDN may lag a few seconds: retry up to 2 min).
 FEED=""; FV=""
