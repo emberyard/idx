@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# IDX-535: one script instead of 5-9 minute sleep loops. Watches a release from the tag push to a verified feed and prints ONE PASS/FAIL table.
+#   scripts/release/release-watch.sh <version> [--pr N] [--interval 15] [--max-min 60] [--no-download]
+#   e.g.  scripts/release/release-watch.sh 0.1.42            (right after `git push origin v0.1.42`)
+#         scripts/release/release-watch.sh 0.1.42 --pr 320   (also waits for the bump PR to merge and its CI `gate` to go green first)
+# Read-only: it never pushes, tags, edits a release or touches the workflow. Polls GitHub every 15 s (a heartbeat line each time, so a stuck
+# run is visible within a tick), caps at --max-min minutes, then checks what the update feed really serves:
+#   run + signing/notarize/staple/upload steps green · release published as latest with all 5 assets · public feed latest-mac.yml version ·
+#   DMG and ZIP sha512 + size against the feed · DMG stapled, Gatekeeper-accepted as Notarized Developer ID, signature intact (the DMG is downloaded
+#   to a temp dir and deleted; it is never mounted or installed).
+# Exit 0 only when every row is PASS (WARN is not a failure); 1 on any FAIL or on timeout; 2 on bad usage.
+set -uo pipefail
+VERSION=""; PR=""; INTERVAL=15; MAX_MIN=60; DOWNLOAD=1
+REPO="${IDX_REPO:-emberyard/idx}"; FEED_REPO="${IDX_FEED_REPO:-emberyard/idx-releases}"; TEAM="83QS27FD9B"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --pr) PR="$2"; shift 2 ;;
+    --interval) INTERVAL="$2"; shift 2 ;;
+    --max-min) MAX_MIN="$2"; shift 2 ;;
+    --no-download) DOWNLOAD=0; shift ;;
+    -h|--help) sed -n 2,13p "$0"; exit 0 ;;
+    -*) echo "unknown option $1" >&2; exit 2 ;;
+    *) VERSION="${1#v}"; shift ;;
+  esac
+done
+[ -n "$VERSION" ] || { echo "usage: release-watch.sh <version> [--pr N] [--interval 15] [--max-min 60] [--no-download]" >&2; exit 2; }
+TAG="v$VERSION"; DMG="IDX-$VERSION-arm64.dmg"; ZIP="IDX-$VERSION-arm64-mac.zip"
+FEED_URL="https://github.com/$FEED_REPO/releases/latest/download/latest-mac.yml"
+ASSET_BASE="https://github.com/$FEED_REPO/releases/download/$TAG"
+T0=$(date +%s); DEADLINE=$((T0 + MAX_MIN * 60))
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/idx-release-watch.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+ROWS=(); FAILS=0
+now() { date +%H:%M:%S; }
+el() { echo $(( $(date +%s) - T0 )); }
+hb() { echo "[$(now) +$(el)s] $*"; }
+row() { # status check detail
+  ROWS+=("$1|$2|$3"); [ "$1" = FAIL ] && FAILS=$((FAILS + 1)); return 0
+}
+timeout_hit() { [ "$(date +%s)" -ge "$DEADLINE" ]; }
+finish() {
+  echo; printf '%-5s  %-42s  %s\n' RESULT CHECK DETAIL
+  local r; for r in ${ROWS[@]+"${ROWS[@]}"}; do IFS='|' read -r s c d <<<"$r"; printf '%-5s  %-42s  %s\n' "$s" "$c" "$d"; done
+  echo; if [ "$FAILS" -eq 0 ]; then echo "PASS: $TAG verified in $(el)s"; exit 0; else echo "FAIL: $TAG, $FAILS check(s) failed after $(el)s"; exit 1; fi
+}
+
+# 1. (optional) the bump PR: merged, then its CI gate green on the merge commit.
+if [ -n "$PR" ]; then
+  SHA=""
+  while :; do
+    st="$(gh pr view "$PR" --repo "$REPO" --json state,mergeCommit --jq '"\(.state) \(.mergeCommit.oid // "")"' 2>/dev/null)"
+    hb "PR #$PR: ${st:-unreadable}"
+    case "$st" in MERGED*) SHA="${st#MERGED }"; break ;; CLOSED*) row FAIL "bump PR #$PR merged" "closed without merging"; finish ;; esac
+    timeout_hit && { row FAIL "bump PR #$PR merged" "not merged after ${MAX_MIN} min"; finish; }
+    sleep "$INTERVAL"
+  done
+  row PASS "bump PR #$PR merged" "${SHA:0:8}"
+  while :; do
+    g="$(gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100" --jq '[.check_runs[] | select(.name == "gate")] | sort_by(.started_at) | last | "\(.status) \(.conclusion)"' 2>/dev/null)"
+    hb "gate on ${SHA:0:8}: ${g:-none yet}"
+    case "$g" in "completed success") row PASS "CI gate on merge commit" "success"; break ;; "completed "*) row FAIL "CI gate on merge commit" "$g"; finish ;; esac
+    timeout_hit && { row FAIL "CI gate on merge commit" "still ${g:-missing} at timeout"; finish; }
+    sleep "$INTERVAL"
+  done
+fi
+
+# 2. the Release run for the tag.
+RUN=""
+while [ -z "$RUN" ]; do
+  RUN="$(gh run list --repo "$REPO" --workflow Release --branch "$TAG" --limit 1 --json databaseId --jq '.[0].databaseId // empty' 2>/dev/null)"
+  [ -n "$RUN" ] && break
+  hb "no Release run for $TAG yet (is the tag pushed?)"
+  timeout_hit && { row FAIL "Release run started" "no run for $TAG after ${MAX_MIN} min"; finish; }
+  sleep "$INTERVAL"
+done
+hb "Release run $RUN: https://github.com/$REPO/actions/runs/$RUN"
+
+# 3. poll it to a terminal state; one heartbeat line per tick naming the current step.
+LAST_STEP=""; STEP_SINCE=$(date +%s)
+while :; do
+  line="$(gh run view "$RUN" --repo "$REPO" --json status,conclusion,jobs --jq '"\(.status) \(.conclusion) | " + ([.jobs[].steps[] | select(.status == "in_progress") | .name] | first // "-")' 2>/dev/null)"
+  status="${line%% *}"; step="${line#*| }"
+  [ "$step" != "$LAST_STEP" ] && { LAST_STEP="$step"; STEP_SINCE=$(date +%s); }
+  hb "run $RUN: ${line:-unreadable} (step for $(( $(date +%s) - STEP_SINCE ))s)"
+  [ "$status" = completed ] && break
+  timeout_hit && { row FAIL "Release run finished" "still ${status:-unknown} at step '$step' after ${MAX_MIN} min"; finish; }
+  sleep "$INTERVAL"
+done
+CONCL="$(echo "$line" | awk '{print $2}')"
+HEADSHA="$(gh run view "$RUN" --repo "$REPO" --json headSha --jq .headSha 2>/dev/null)"
+if [ "$CONCL" = success ]; then row PASS "Release run" "success, ${HEADSHA:0:8}, run $RUN"; else
+  failed="$(gh run view "$RUN" --repo "$REPO" --json jobs --jq '[.jobs[].steps[] | select(.conclusion == "failure") | .name] | join("; ")' 2>/dev/null)"
+  row FAIL "Release run" "$CONCL (failed step: ${failed:-unknown}); gh run view $RUN --log-failed"
+fi
+
+# 4. the steps that matter, with Apple's wait.
+STEPS="$(gh api "repos/$REPO/actions/runs/$RUN/jobs" --jq '.jobs[0].steps[] | "\(.conclusion // "none")|\(.name)|\(if .completed_at and .started_at then ((.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601)) else 0 end)"' 2>/dev/null)"
+for want in "Package, sign and notarize the app" "Notarize + staple the DMG" "Upload assets and publish"; do
+  s="$(echo "$STEPS" | grep -F "|$want" | head -n1)"
+  if [ -z "$s" ]; then row FAIL "step: $want" "not found in the run"; continue; fi
+  c="${s%%|*}"; d="${s##*|}"
+  if [ "$c" = success ]; then row PASS "step: $want" "success in ${d}s"; else row FAIL "step: $want" "$c"; fi
+done
+
+# 5. what was published.
+REL="$(gh api "repos/$FEED_REPO/releases/tags/$TAG" --jq '"\(.draft) \(.prerelease) \(.assets | length)"' 2>/dev/null)"
+LATEST="$(gh api "repos/$FEED_REPO/releases/latest" --jq .tag_name 2>/dev/null)"
+if [ "$REL" = "false false 5" ] && [ "$LATEST" = "$TAG" ]; then row PASS "release published as latest" "$TAG, 5 assets, not draft"; else row FAIL "release published as latest" "draft/prerelease/assets='${REL:-missing}', latest='${LATEST:-?}'"; fi
+
+# 6. the feed as the installed apps read it (CDN may lag a few seconds: retry up to 2 min).
+FEED=""; FV=""
+for _ in 1 2 3 4 5 6 7 8; do
+  FEED="$(curl -fsSL "$FEED_URL" 2>/dev/null)"; FV="$(echo "$FEED" | awk '/^version:/ {print $2; exit}')"
+  [ "$FV" = "$VERSION" ] && break
+  hb "feed says version '${FV:-unreadable}', waiting for $VERSION"; sleep "$INTERVAL"
+done
+if [ "$FV" = "$VERSION" ]; then row PASS "feed latest-mac.yml version" "$FV"; else row FAIL "feed latest-mac.yml version" "feed serves '${FV:-nothing}', expected $VERSION"; fi
+echo "$FEED" | grep -q "What's new in IDX $VERSION" && row PASS "feed releaseNotes" "has What's new in IDX $VERSION" || row FAIL "feed releaseNotes" "no 'What's new in IDX $VERSION' block"
+feed_field() { echo "$FEED" | awk -v f="$1" -v k="$2" '$0 ~ "url: " f "$" {on=1; next} on && $1 == k":" {print $2; exit} on && /^  - url:/ {exit}'; }
+
+# 7. bytes: DMG and ZIP against the feed, then the DMG's notarization evidence.
+if [ "$DOWNLOAD" -eq 1 ] && [ "$FV" = "$VERSION" ]; then
+  hb "downloading $DMG and $ZIP"
+  curl -fsSL -o "$WORK/$DMG" "$ASSET_BASE/$DMG" & P1=$!
+  curl -fsSL -o "$WORK/$ZIP" "$ASSET_BASE/$ZIP" & P2=$!
+  wait $P1 || row FAIL "download $DMG" "curl failed"; wait $P2 || row FAIL "download $ZIP" "curl failed"
+  for f in "$DMG" "$ZIP"; do
+    [ -s "$WORK/$f" ] || continue
+    want_sha="$(feed_field "$f" sha512)"; want_size="$(feed_field "$f" size)"
+    got_sha="$(openssl dgst -sha512 -binary "$WORK/$f" | openssl base64 -A)"; got_size="$(stat -f %z "$WORK/$f")"
+    [ -n "$want_sha" ] && [ "$got_sha" = "$want_sha" ] && row PASS "sha512 $f" "${got_sha:0:16}... matches the feed" || row FAIL "sha512 $f" "feed ${want_sha:0:16}... vs file ${got_sha:0:16}..."
+    [ -n "$want_size" ] && [ "$got_size" = "$want_size" ] && row PASS "size $f" "$got_size bytes" || row FAIL "size $f" "feed '${want_size:-none}' vs file $got_size"
+  done
+  if [ -s "$WORK/$DMG" ]; then
+    out="$(xcrun stapler validate "$WORK/$DMG" 2>&1)"; rc=$?
+    [ $rc -eq 0 ] && row PASS "DMG stapled" "stapler validate worked" || row FAIL "DMG stapled" "$(echo "$out" | tail -n1)"
+    out="$(spctl -a -t open --context context:primary-signature -vv "$WORK/$DMG" 2>&1)"
+    echo "$out" | grep -q "accepted" && echo "$out" | grep -q "Notarized Developer ID" && row PASS "DMG Gatekeeper" "accepted, Notarized Developer ID" || row FAIL "DMG Gatekeeper" "$(echo "$out" | tr '\n' ' ' | cut -c1-160)"
+    out="$(codesign --verify --strict -vv "$WORK/$DMG" 2>&1)"; rc=$?
+    team="$(codesign -dv "$WORK/$DMG" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+    [ $rc -eq 0 ] && [ "$team" = "$TEAM" ] && row PASS "DMG signature" "valid, team $team" || row FAIL "DMG signature" "rc=$rc team='${team:-none}' $(echo "$out" | tail -n1 | cut -c1-100)"
+  fi
+else
+  row WARN "bytes, staple, Gatekeeper" "skipped ($([ "$DOWNLOAD" -eq 0 ] && echo --no-download || echo 'feed version wrong'))"
+fi
+finish
