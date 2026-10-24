@@ -268,6 +268,7 @@ try {
   await c.eval(`window.__idxTest.setState({ view: 'chat' })`);
   await sleep(500);
 
+  await c.send('Emulation.clearDeviceMetricsOverride', {});
   await tabClick(proj.id); // the later steps drive the chat in alpha: put it back in front
   await click(c, `[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Shortcut check'))`);
   await sleep(800);
