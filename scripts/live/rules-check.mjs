@@ -3,7 +3,7 @@
 // (scripts/live/fake-claude-sdk.mjs, fake-grok.mjs: never a login, never a model, never ~/.claude or ~/.grok).
 //   pnpm build && scripts/live/live-lock.sh rules pnpm live:rules [outDir]
 // Proves, with output from the fake CLIs:
-//   1. Claude: the pack reaches the process as `--append-system-prompt <pack>`; the first message carries nothing extra;
+//   1. Claude: the pack reaches the process as `appendSystemPrompt` in the SDK's initialize request; the first message carries nothing extra;
 //   2. Grok: the pack is a hidden text block AHEAD of the first message only (fake-grok refuses a wrong prompt shape);
 //   3. layers: a user edit, a per-project override and the master switch change what the next chat is handed;
 //   4. rules.forChat reports the channel and exactly what was sent (the text behind "IDX rules: on (view)");
@@ -65,14 +65,16 @@ try {
   const c = await host.call('session.create', { projectId: project.id, kind: 'claude' });
   await host.call('session.send', { id: c.id, input: { text: 'hello claude' } });
   await until('claude turn', () => readLog(CLAUDE_LOG).some((e) => e.event === 'turn'), 20000);
-  const start = readLog(CLAUDE_LOG).find((e) => e.event === 'start' && !(e.args ?? []).includes('--version'));
-  const at = (start?.args ?? []).indexOf('--append-system-prompt');
-  const pack = at >= 0 ? start.args[at + 1] : '';
-  check('Claude: launched with --append-system-prompt carrying the pack (header + Parallel thinking)', at >= 0 && pack.startsWith('IDX working rules') && pack.includes('## Parallel thinking') && pack.includes('longest wait first'), start?.args);
+  // The SDK sends the appended system prompt in the chat process's initialize request (the first initialize in the log is a model probe: take the one that has it).
+  const inits = readLog(CLAUDE_LOG).filter((e) => e.event === 'control' && e.subtype === 'initialize');
+  const appended = [inits.map((e) => e.appendSystemPrompt).filter(Boolean).at(-1) ?? []].flat().join('\n');
+  // IDX's Automation guard note (when that switch is off) rides the same append, ahead of the pack.
+  const pack = appended.includes('IDX working rules') ? appended.slice(appended.indexOf('IDX working rules')) : '';
+  check('Claude: the chat process got appendSystemPrompt = the pack (header + Parallel thinking)', pack.startsWith('IDX working rules') && pack.includes('## Parallel thinking') && pack.includes('longest wait first'), { n: inits.length, raw: JSON.stringify(inits.map((e) => e.appendSystemPrompt).filter(Boolean)).slice(0, 200) });
   check('Claude: only Parallel thinking is on by default (the three suggestions are not in the pack)', !/Human wall-clock first|Verify before done|Capture real behaviour/.test(pack), pack.length);
   check('Claude: the first message is exactly what was typed', readLog(CLAUDE_LOG).find((e) => e.event === 'turn')?.prompt === 'hello claude');
   const rc = await host.call('rules.forChat', { sessionId: c.id });
-  check('Claude: rules.forChat = system-prompt channel, enabled, sent text equals the launch argument', rc.channel === 'system-prompt' && rc.enabled === true && rc.sent?.text === pack, { channel: rc.channel, enabled: rc.enabled, same: rc.sent?.text === pack });
+  check('Claude: rules.forChat = system-prompt channel, enabled, sent text equals the initialize field', rc.channel === 'system-prompt' && rc.enabled === true && rc.sent?.text === pack, { channel: rc.channel, enabled: rc.enabled, same: rc.sent?.text === pack });
 
   // ---------- 2. Grok: hidden first-turn block ----------
   const g = await host.call('session.create', { projectId: project.id, kind: 'grok', profileId: grokProfile?.id });

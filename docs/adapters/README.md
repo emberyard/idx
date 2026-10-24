@@ -32,7 +32,7 @@ IDX drives five agent CLIs. This page is the index and the CLI by feature table.
 | Usage and cost | plan meter | none | none | tokens and cost | none reported |
 | Fork / rewind | yes | dimmed with reason | none | dimmed with reason | dimmed with reason |
 | MCP and skills | yours | yours | yours | lean by default; Settings turns your Claude Code setup on | Cursor's own |
-| Working rules (IDX-547) | system prompt (`--append-system-prompt`, every launch) | hidden first-message block (no file-free channel: `GEMINI_SYSTEM_MD` replaces the whole prompt) | hidden first-message line (no documented channel) | hidden first-message block (`--rules` is a `grok` flag, not a `grok agent stdio` one) | hidden first-message block (no `session/new` field; `.cursor/rules` is a file in the project) |
+| Working rules (IDX-547) | system prompt (SDK `appendSystemPrompt`, every launch) | hidden first-message block (no file-free channel: `GEMINI_SYSTEM_MD` replaces the whole prompt) | hidden first-message line (no documented channel) | hidden first-message block (`--rules` is a `grok` flag, not a `grok agent stdio` one) | hidden first-message block (no `session/new` field; `.cursor/rules` is a file in the project) |
 | Missing / signed-out notice | inline | inline | card | inline | inline |
 | Mark on chat lists | a small mark on every row, except for the CLI of your default account (`ui/CliMark.tsx`) | same | same | same | same |
 
