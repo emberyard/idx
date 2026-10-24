@@ -39,8 +39,9 @@ import { ViewService } from './views/view-service.js';
 
 import { HOST_VERSION } from './version.js';
 import { MetricsService } from './metrics/metrics-service.js';
+import { UsageLedger } from './usage/usage-ledger.js';
 import { ErrorStore } from '@idx/protocol/log-file';
-import { ANTIGRAVITY, APPROVALS, CHAT_PROCESSES, GROK_CLI, OBSERVABILITY, UNITS } from '@idx/protocol/config';
+import { ANTIGRAVITY, APPROVALS, CHAT_PROCESSES, GROK_CLI, OBSERVABILITY, UNITS, USAGE_LEDGER } from '@idx/protocol/config';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
 import { GeminiCliService } from './gemini/gemini-cli-service.js';
@@ -102,6 +103,8 @@ export interface StartHostOptions {
   accountRun?: EnvRun | undefined;
   /** IDX-67: where host error records go (main.ts passes the one its last-resort handlers use). */
   errors?: ErrorStore | undefined;
+  /** IDX-496 tests: where usage Export writes (default: the Downloads folder). */
+  usageExportDir?: (() => string) | undefined;
 }
 
 export interface HostContext {
@@ -120,6 +123,7 @@ export interface HostContext {
   readonly geminiCli: GeminiCliService;
   readonly grokCli: GrokCliService;
   readonly metrics: MetricsService;
+  readonly usage: UsageLedger;
   readonly errors: ErrorStore;
 }
 
@@ -218,9 +222,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const views = new ViewService(deps);
   const metrics = new MetricsService(db, now);
   try { metrics.prune(); } catch (err) { log('metrics prune failed', err); }
-  const windows = new WindowService(deps, views, () => { metrics.count('projectSwitches'); });
+  const windows = new WindowService(deps, views, () => { metrics.count('projectSwitches'); usage.recordEvent('switch', 'project.switch'); });
   const attention = new AttentionService(deps);
   const settings = new SettingsService(deps);
+  const usage = new UsageLedger({
+    db, now, settings, log,
+    account: (id) => ({ kind: profiles.kind(id), metered: profiles.isMetered(id) }),
+    exportDir: options.usageExportDir ?? (() => join(homedir(), USAGE_LEDGER.exportDir)),
+  });
   const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
   const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
   const grokCli = options.grokCli ?? new GrokCliService({ setting: () => settings.get().grokPath, log });
@@ -265,6 +274,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
     ...(options.claudeSessions ? { claudeSessions: options.claudeSessions } : {}),
     metrics,
+    usage,
     accountModels: async (profileId) => (await accounts.models(profileId)).models.map((m) => ({ id: m.value, name: m.displayName })),
     // IDX-515: `cursor-agent models` under the account's own env; the answer is remembered on the account like a chat's list.
     cursorModels: async (profileId) => {
@@ -287,7 +297,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
@@ -322,7 +332,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     drivers.cursor = (sessionId) => new CursorAcpDriver(sessionId, { cursorPath: () => cursorCli.path(), cursorVersion: () => cursorCli.version(), baseEnv: process.env, clientVersion: HOST_VERSION });
   }
 
-  const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, errors };
+  const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, errors };
   try {
     await options.register?.(context);
     writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now() });

@@ -62,6 +62,28 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(pm().obs.clearErrors).toHaveBeenCalled();
   });
 
+  it('IDX-496: the usage ledger shows its size, switches off, exports and resets (asks once)', async () => {
+    let status = { enabled: true, rows: 1234, since: '2026-09-01' };
+    const h = host();
+    h.handlers['usage.status'] = () => status;
+    h.handlers['settings.set'] = (p) => { status = { ...status, enabled: (p as { usageTracking: boolean }).usageTracking }; return {}; };
+    h.handlers['usage.export'] = () => ({ path: '/Users/x/Downloads/IDX-usage-1.json', rows: 1234 });
+    h.handlers['usage.reset'] = () => { status = { ...status, rows: 0, since: null }; return { deleted: 1234 }; };
+    const { user } = renderWithIdx(<><SettingsNav /><SettingsView /><ToastViewport /></>, { ...diag, client: h });
+    expect(await screen.findByText('1,234 rows saved · since 2026-09-01')).toBeInTheDocument();
+    const sw = screen.getByRole('checkbox', { name: 'Record usage' });
+    expect(sw).toBeChecked();
+    await user.click(sw);
+    expect(h.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ usageTracking: false });
+    expect(await screen.findByText(/^Off\. Nothing new is recorded/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Export…' }));
+    expect(await screen.findByText('Saved to /Users/x/Downloads/IDX-usage-1.json')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Reset…' }));
+    expect(h.calls.some((c) => c.method === 'usage.reset')).toBe(false); // asks first
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('No rows yet')).toBeInTheDocument();
+  });
+
   it('IDX-107: a Gemini CLI newer than the verified range gets a calm note; a verified one does not', async () => {
     const withGemini = (version: string) => {
       const h = host();

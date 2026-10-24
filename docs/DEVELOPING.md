@@ -341,6 +341,10 @@ IDX_LIVE=1 pnpm --filter @idx/adapter-claude exec vitest run test/live.smoke.tes
 `IDX_LIVE=1 pnpm test` at the root runs every live test. That includes sending a real prompt to Claude with
 your logged-in account, which spends tokens.
 
+## Usage ledger (IDX-496)
+
+`usage_events` (migration v25) holds one row per turn plus feature events, local only, counts and ids, never content. Written by `UsageLedger` from `SessionService` (a finished turn's usage part, idempotent by message id); a write that fails is logged and dropped, never thrown. Settings > Diagnostics > Usage ledger has the switch (`usageTracking`), Export and Reset. Add a feature event with the `usage.event` RPC (dotted `featureId`, no migration). What each CLI reports, and what stays "not reported": `docs/adapters/usage.md`. Migration safety check used for v25: copy `idx.db` with its `-wal` and `-shm` (never open the original), run `migrate` on the copy, compare every table's row count before and after, and compare backfilled rows with the usage parts in the old messages.
+
 ## Profiles, storage, lockfile
 
 - Accounts (Settings ▸ Accounts; stored as `profiles`) are env maps applied to a session's provider process. `personal` = Claude

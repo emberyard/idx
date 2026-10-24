@@ -144,11 +144,13 @@ export function describeDenied(list: unknown[] | undefined): string[] {
   })
 }
 
-/** Per-turn usage from agy's session-cumulative counters. */
-export function usageDelta(now: AgyUsage | undefined, before: { input: number; output: number }): { input: number; output: number } {
+/** Per-turn usage from agy's session-cumulative counters. IDX-496: cache reads and thinking tokens are reported apart (thinking is still counted in `output`). */
+export function usageDelta(now: AgyUsage | undefined, before: { input: number; output: number; cacheRead?: number; thinking?: number }): { input: number; output: number; cacheRead?: number; reasoning?: number } {
   const input = Math.max(0, (now?.input_tokens ?? 0) - before.input)
   const output = Math.max(0, (now?.output_tokens ?? 0) + (now?.thinking_tokens ?? 0) - before.output)
-  return { input, output }
+  const cacheRead = typeof now?.cache_read_tokens === 'number' ? Math.max(0, now.cache_read_tokens - (before.cacheRead ?? 0)) : undefined
+  const reasoning = typeof now?.thinking_tokens === 'number' ? Math.max(0, now.thinking_tokens - (before.thinking ?? 0)) : undefined
+  return { input, output, ...(cacheRead === undefined ? {} : { cacheRead }), ...(reasoning === undefined ? {} : { reasoning }) }
 }
 
 /** Model slugs from `agy models --output-format json` (shape undocumented: a list, or `{ models: [...] }`). */

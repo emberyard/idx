@@ -9,6 +9,7 @@ IDX drives five agent CLIs. This page is the index and the CLI by feature table.
 | Antigravity (`agy`) | `packages/adapter-gemini`: terminal host only on consumer plans | none here; `docs/DEVELOPING.md` (Google's FAQ forbids wrapping it) |
 | Grok Build | `packages/adapter-grok`: `grok agent --no-leader stdio` over ACP | [grok.md](grok.md) |
 | Cursor | `packages/adapter-cursor`: `cursor-agent acp` over ACP (`packages/acp`) | [cursor.md](cursor.md) |
+| Usage ledger (all CLIs) | `apps/host/src/usage` | [usage.md](usage.md): what each CLI reports per turn |
 
 ## CLI by feature (as shipped)
 
@@ -29,7 +30,7 @@ IDX drives five agent CLIs. This page is the index and the CLI by feature table.
 | New chat in terminal (⌥⌘T) | yes, with hooks | chat view only, said on the Start card | always | v0.1.40: real TUI, status from terminal output | v0.1.40: real TUI, status from terminal output |
 | Message mid-turn | Send now / Redirect | Send now refused; queued, sent when the turn ends | none | held, sent when the turn ends | held, sent when the turn ends |
 | Context meter | yes | "Not reported by Gemini" | none | yes | "Not reported by Cursor" |
-| Usage and cost | plan meter | none | none | tokens and cost | none reported |
+| Usage and cost | plan meter; per-turn row in the usage ledger | none (tokens in the ledger) | none (tokens in the ledger, if reported) | tokens and cost; cache and reasoning in the ledger | none reported over ACP (see [usage.md](usage.md)) |
 | Fork / rewind | yes | dimmed with reason | none | dimmed with reason | dimmed with reason |
 | MCP and skills | yours | yours | yours | lean by default; Settings turns your Claude Code setup on | Cursor's own |
 | Missing / signed-out notice | inline | inline | card | inline | inline |

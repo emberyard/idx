@@ -1,7 +1,7 @@
 import { FileArchive, FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ApprovalsLog } from './ApprovalSettings';
 import { type ReactNode, useState } from 'react';
-import { ACCOUNTS, APPROVALS, FOLDS, GEMINI_CLI, geminiVersionStatus, LIST_CAPS, MODELS, OBSERVABILITY, PERF } from '#config';
+import { ACCOUNTS, APPROVALS, FOLDS, GEMINI_CLI, geminiVersionStatus, LIST_CAPS, MODELS, OBSERVABILITY, PERF, USAGE_LEDGER } from '#config';
 import { groupPrefix, sumPrefix, type MetricsWeek } from '@idx/protocol/observability';
 import { preload, type MainDiagnostics } from '../host/preload';
 import type { GeminiCheck, ShellEnvStatus } from '../host/rpc';
@@ -13,7 +13,7 @@ import { useClient, useIdx } from '../store/context';
 import { modelLabel } from '../composer/models';
 import type { ModelInfo } from '../host/rpc';
 import { cn } from '../lib/cn';
-import { AsyncBoundary, Badge, Button, EmptyState, FOLD_HEADER, FoldAllTextButton, FoldChevron, type FoldMemory, SkeletonList, toast, useFold, useFoldGroup } from '../ui';
+import { AsyncBoundary, Badge, Button, Check, EmptyState, FOLD_HEADER, FoldAllTextButton, FoldChevron, type FoldMemory, SkeletonList, toast, useFold, useFoldGroup } from '../ui';
 import { Card, Row } from './parts';
 import { UsageMeter } from '../accounts/parts';
 import { RunningNow } from './RunningNow';
@@ -87,6 +87,7 @@ export function Diagnostics() {
             <Section title={APPROVALS.section}><ApprovalsLog /></Section>
             <Section title="Account usage"><AccountUsage /></Section>
             <Section title="Performance"><Performance week={d.week} startupMs={d.main.startupMs} /></Section>
+            <Section title={USAGE_LEDGER.strings.title}><UsageLedgerCard /></Section>
             <Section title="Disk">
               <Card>
                 <Row label="Data folder" description={d.main.dataDir} compact><Value>{formatBytes(d.main.disk.totalBytes)}</Value></Row>
@@ -152,6 +153,41 @@ function AccountUsage() {
           </Row>
         );
       })}
+    </Card>
+  );
+}
+
+/**
+ * IDX-496: the usage ledger's switch, size, Export and Reset. Local only; the rows hold counts, ids and names. Reset asks
+ * once, inline (no native dialog).
+ */
+function UsageLedgerCard() {
+  const client = useClient();
+  const C = USAGE_LEDGER.strings;
+  const status = useAsync(() => client.call('usage.status', {}), [client]);
+  const [confirming, setConfirming] = useState(false);
+  const fail = (title: string) => (err: unknown) => { toast({ title, description: err instanceof Error ? err.message : String(err), tone: 'error' }); };
+  const st = status.data;
+  return (
+    <Card>
+      <Row label={C.switchLabel} description={st ? (st.enabled ? C.switchOn : C.switchOff) : C.blurb} compact>
+        <Check aria-label={C.switchLabel} checked={st?.enabled ?? true} disabled={status.status !== 'ready'}
+          onChange={(e) => { void client.call('settings.set', { usageTracking: e.target.checked }).then(status.retry, fail("Setting wasn't saved")); }} />
+      </Row>
+      <Row label="Saved" description={C.blurb} compact>
+        <span className="flex items-center gap-2">
+          <Value>{st ? (st.rows === 0 ? C.none : `${C.count(st.rows)}${st.since ? ` · ${C.since(st.since)}` : ''}`) : '—'}</Value>
+          <Button size="sm" variant="outline" disabled={!st || st.rows === 0}
+            onClick={() => { void client.call('usage.export', {}).then((r) => { toast({ title: C.exported(r.path) }); }, fail(C.exportFailed)); }}>{C.exportLabel}</Button>
+          {confirming ? (
+            <>
+              <span className="text-xs text-muted-foreground">{C.resetConfirm}</span>
+              <Button size="sm" variant="destructive" onClick={() => { setConfirming(false); void client.call('usage.reset', {}).then(() => { toast({ title: C.resetDone }); status.retry(); }, fail("Couldn't reset")); }}>Delete</Button>
+              <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
+            </>
+          ) : <Button size="sm" variant="ghost" disabled={!st || st.rows === 0} onClick={() => setConfirming(true)}>{C.resetLabel}</Button>}
+        </span>
+      </Row>
     </Card>
   );
 }

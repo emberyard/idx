@@ -112,12 +112,14 @@ export function permissionOutcome(options: AcpPermissionOption[], answer: Permis
  * `response_completed`) reports uncached input beside `cache_read_input_tokens`, which is added. Cost is `costUsdTicks`
  * (1 USD = 10^10 ticks); absent means unreported, never free.
  */
-export function usageOf(u: AcpUsage | undefined): { input: number; output: number; costUsd?: number; calls?: number } | undefined {
+export function usageOf(u: AcpUsage | undefined): { input: number; output: number; costUsd?: number; calls?: number; cacheRead?: number; reasoning?: number } | undefined {
   if (!u) return undefined
   const input = u.inputTokens !== undefined ? u.inputTokens : (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0)
   const output = u.outputTokens ?? u.output_tokens ?? 0
   if (!(input > 0 || output > 0)) return undefined
-  return { input, output, ...(typeof u.costUsdTicks === 'number' ? { costUsd: u.costUsdTicks / GROK_CLI.costTicksPerUsd } : {}), ...(typeof u.modelCalls === 'number' && u.modelCalls >= 1 ? { calls: Math.floor(u.modelCalls) } : {}) }
+  // IDX-496: cache reads and reasoning tokens were in the capture and dropped. camelCase `cachedReadTokens` is a subset of `inputTokens`; snake_case `cache_read_input_tokens` was added above.
+  const cacheRead = u.cachedReadTokens ?? u.cache_read_input_tokens
+  return { input, output, ...(typeof cacheRead === 'number' ? { cacheRead } : {}), ...(typeof u.reasoningTokens === 'number' ? { reasoning: u.reasoningTokens } : {}), ...(typeof u.costUsdTicks === 'number' ? { costUsd: u.costUsdTicks / GROK_CLI.costTicksPerUsd } : {}), ...(typeof u.modelCalls === 'number' && u.modelCalls >= 1 ? { calls: Math.floor(u.modelCalls) } : {}) }
 }
 
 export function classifyGrokError(message: string, code?: number): GrokErrorCode | undefined {
