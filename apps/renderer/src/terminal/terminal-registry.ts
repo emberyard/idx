@@ -157,6 +157,9 @@ interface Entry {
   findListeners: Set<(r: FindResults | null) => void>
   /** ticket 375: told, with the end of the output as text, whenever output arrives. */
   outputListeners: Set<(tail: string) => void>
+  /** ticket 531: told when the process ends, with how long after it was opened (a start that dies at once is a failed start). */
+  exitListeners: Set<(x: { code: number | null; sinceOpenMs: number }) => void>
+  openedAt: number
   /** The last `START_OVER.tailChars` characters of output (a listener that subscribes late, for example after attach, still sees them). */
   tail: string
   viewListeners: Set<(v: ViewportState) => void>
@@ -267,7 +270,7 @@ export class TerminalRegistry {
   /** ticket 69: Run again / Resume for a restored tab. The host plans the launch (a handoff pauses its chat first). */
   async rerun(id: string, again = false): Promise<void> {
     const e = this.#entries.get(id)
-    if (e) { e.restored = undefined; e.tail = '' }
+    if (e) { e.restored = undefined; e.tail = ''; e.openedAt = Date.now() }
     await this.#deps.transport.rerun(id, again)
   }
 
@@ -441,6 +444,14 @@ export class TerminalRegistry {
     return () => { e.outputListeners.delete(cb) }
   }
 
+  /** ticket 531: the process ended (a live end only; an end replayed from a restored tab is not told). Returns the unsubscribe. */
+  onExit(id: string, cb: (x: { code: number | null; sinceOpenMs: number }) => void): () => void {
+    const e = this.#entries.get(id)
+    if (!e) return () => {}
+    e.exitListeners.add(cb)
+    return () => { e.exitListeners.delete(cb) }
+  }
+
   #remember(e: Entry, data: string): void {
     e.tail = (e.tail + data).slice(-START_OVER.tailChars)
     for (const cb of e.outputListeners) cb(e.tail)
@@ -478,7 +489,7 @@ export class TerminalRegistry {
     root.setAttribute(FOLDER_DROP.ownerAttr, 'terminal') // ticket 390: a drop here types the path; the window leaves it alone
     root.style.width = '100%'
     root.style.height = '100%'
-    const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, replayEnd: 0, queued: [], hostSize: null, restored: undefined, search, findOpts: undefined, findListeners: new Set(), outputListeners: new Set(), tail: '', viewListeners: new Set(), view: { atBottom: true, newOutput: false }, cleanup: [], renderer: null, repaints: 0, lastRepaint: null, wasVisible: false }
+    const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, replayEnd: 0, queued: [], hostSize: null, restored: undefined, search, findOpts: undefined, findListeners: new Set(), outputListeners: new Set(), exitListeners: new Set(), openedAt: Date.now(), tail: '', viewListeners: new Set(), view: { atBottom: true, newOutput: false }, cleanup: [], renderer: null, repaints: 0, lastRepaint: null, wasVisible: false }
     if (search) {
       const sub = search.onDidChangeResults((r) => this.#emitFind(id, { index: r.resultIndex, count: r.resultCount }))
       e.cleanup.push(() => sub.dispose())
@@ -600,6 +611,7 @@ export class TerminalRegistry {
       }
     } else if (ev.type === 'exit') {
       e.term.write(`\r\n[process exited with code ${ev.exitCode ?? 'unknown'}]\r\n`)
+      for (const cb of [...e.exitListeners]) cb({ code: ev.exitCode ?? null, sinceOpenMs: Date.now() - e.openedAt })
     }
   }
 
