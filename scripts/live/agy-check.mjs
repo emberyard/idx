@@ -15,14 +15,13 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, results, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, results, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const OUT = args[0] && !args[0].startsWith('--') ? args[0] : mkdtempSync(join(tmpdir(), 'idx-agy-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-agy-scratch-')));
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9521 + PORT_OFFSET, inspector: 9522 + PORT_OFFSET };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const { check, list } = results();
 
 const BIN = join(DIR, 'bin');

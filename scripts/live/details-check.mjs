@@ -19,13 +19,12 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, step, until, openAllProjects } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, sleep, step, until, openAllProjects, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-details-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = mkdtempSync(join(tmpdir(), 'idx-details-scratch-'));
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9531 + PORT_OFFSET, inspector: 9532 + PORT_OFFSET, renderer: 9533 + PORT_OFFSET };
+const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
 const { list, check } = results();
 
 const lines = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('\n');

@@ -62,12 +62,34 @@ function prepare(): DevAppPlan {
   return plan;
 }
 
+/**
+ * IDX-546: live suites now run side by side, and each launch calls this script. Only one process may (re)make the copy at a time:
+ * the others wait here, then find the stamp current and return at once. A lock whose owner died is taken over.
+ */
+function prepareLocked(): DevAppPlan {
+  const lock = `${devAppPlan(desktopDir).appPath}.lock`;
+  mkdirSync(dirname(lock), { recursive: true });
+  const end = Date.now() + 300_000;
+  for (;;) {
+    try { mkdirSync(lock); writeFileSync(join(lock, 'owner'), String(process.pid)); break; } catch {
+      let owner = 0;
+      try { owner = Number(readFileSync(join(lock, 'owner'), 'utf8')); } catch { /* being written */ }
+      let alive = true;
+      if (owner > 0) { try { process.kill(owner, 0); } catch (e) { alive = (e as NodeJS.ErrnoException).code === 'EPERM'; } }
+      if (!alive) { rmSync(lock, { recursive: true, force: true }); continue; }
+      if (Date.now() > end) throw new Error('timed out waiting for another process to make the IDX Dev app');
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+    }
+  }
+  try { return prepare(); } finally { rmSync(lock, { recursive: true, force: true }); }
+}
+
 const runAt = process.argv.indexOf('--run');
 const cmd = runAt >= 0 ? process.argv.slice(runAt + 1) : [];
 let execPath: string | undefined;
 if (process.platform === 'darwin') {
   try {
-    execPath = prepare().execPath;
+    execPath = prepareLocked().execPath;
     if (cmd.length === 0) console.log(execPath);
   } catch (err) {
     console.warn(`[dev-app] could not make the IDX Dev app (${String(err)}); running plain Electron`);

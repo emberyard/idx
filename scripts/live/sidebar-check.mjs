@@ -17,7 +17,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-sidebar-shots');
@@ -25,8 +25,7 @@ const SHOTS_ONLY = args.includes('--shots-only') || args.includes('--before');
 const BEFORE = args.includes('--before'); // the build before the redesign: same data, picture only
 const SHOTS = SHOTS_ONLY || BEFORE || args.includes('--shots');
 const DIR = mkdtempSync(join(tmpdir(), 'idx-sidebar-scratch-'));
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9511 + PORT_OFFSET, inspector: 9512 + PORT_OFFSET };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const { list, check } = results();
 let run;
 

@@ -258,7 +258,7 @@ export const SECRETS = {
   /** Saving a key waits this long: the first save may show a Keychain prompt the user has to answer. */
   saveWaitMs: 120_000,
   copy: {
-    keychain: 'Stored in your Keychain',
+    keychain: 'Encrypted with a key wrapped by your Keychain',
     insecure: 'Stored with a test key next to the database (IDX_INSECURE_SECRETS=1), not in your Keychain.',
     locked: 'Saved keys are locked until the IDX app connects. Open IDX and try again.',
     /** Full sentences desktop main sends with `secrets.provide { unavailable }`; shown as is. */
@@ -469,7 +469,7 @@ export const CHAT_SYNC = {
   markerPrefix: 'Updated from terminal',
   /** agy keeps conversations encrypted (agy 1.3.3: conversations/<id>.pb, ~8 bits/byte), so only the change is known. */
   agyHiddenNote: "Antigravity keeps its history encrypted, so IDX can't show these turns here. Open in terminal to read them.",
-  /** IDX-468: Grok and Cursor keep their history in their own stores, which IDX does not read back (yet). The CLI itself remembers the turns. */
+  /** IDX-468/488: Cursor keeps its history in an undocumented store IDX does not read (Grok's is read back); also said for a Grok chat whose session folder cannot be found. The CLI itself remembers the turns. */
   unseenNote: (cli: string): string => `${cli} keeps its history in its own store, so ${PRODUCT_NAME} can't show these turns here. ${cli} still remembers them.`,
   /** The terminal went on from an earlier point than the chat (a /rewind or an older --resume): two branches exist. */
   forkTitle: 'The terminal continued from an earlier point',
@@ -485,6 +485,11 @@ export const CHAT_SYNC = {
     filePrefix: 'session-',
     /** isIgnoredUserContent(): user records the CLI itself drops on resume. */
     ignoredUserPrefixes: ['/', '?', '<session_context>', '<hook_context>'] as readonly string[],
+  },
+  /** IDX-488: Grok 1.0.67 session store: `<grok home>/sessions/<url-encoded cwd>/<id>/chat_history.jsonl` (real capture). */
+  grok: {
+    sessionsDir: 'sessions',
+    historyFile: 'chat_history.jsonl',
   },
   agy: {
     conversationDirs: ['.gemini/antigravity-cli/conversations', '.gemini/antigravity/conversations'] as readonly string[],

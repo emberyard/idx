@@ -12,14 +12,13 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 import { ALT_SCREEN, EXPECTED } from './fake-copy-output.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-termcopy-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-termcopy-scratch-')));
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9511 + PORT_OFFSET, inspector: 9512 + PORT_OFFSET };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const CLI = join(ROOT, 'scripts/live/fake-copy-output.mjs');
 const { list, check } = results();
 // A fake `claude` first on the login shell's PATH (never signs in, never calls a model; it writes a real-format transcript).
