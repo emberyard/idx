@@ -126,7 +126,7 @@ every account change is a click of yours.
 
 Every update shows a one-card "What's new" (not on a first install) and the same list lives in Help and Settings ▸
 About. The text comes from one changelog file that also writes the update button's headlines and the release notes.
-Keyboard people: `⌘/` opens the shortcuts guide, which also lists the list and fold keys.
+Keyboard people: `⌘/` opens the shortcuts guide, which also lists the list and fold keys. A quiet tip names the key for what you keep doing with the mouse (switching project or chat included); it comes back now and then while you still click, and "Don't remind me about this" stops it for good (Settings ▸ Shortcuts turns it back on).
 
 ## Honest scope
 

@@ -3614,8 +3614,13 @@ export const SHORTCUT_LEARNING = {
     maxPerShortcut: 4,
     /** At most one hint in this window, across all shortcuts. */
     cooldownMs: 600_000,
-    /** Keyboard uses after which a shortcut counts as learned and is never hinted again. */
+    /**
+     * Keyboard uses after which a shortcut counts as learned. IDX-498: learned is a progress mark, not a mute. If the user keeps
+     * clicking, the hint comes back after `resurfaceAfterClicks[0]` further clicks, then [1], then [2]; past the end the last gap repeats.
+     * The same applies once the first `clickThresholds` hints are used up. Only "Don't remind me about this" stops it for good.
+     */
     learnedAfterKeyUses: 2,
+    resurfaceAfterClicks: [5, 15, 40],
     /** The hint toast stays this long. */
     dismissMs: 6_000,
     /** No hint within this long of the last key typed in a text field. */
@@ -3644,7 +3649,13 @@ export const SHORTCUT_LEARNING = {
     hintsDescription: 'A quiet tip once you have used a button or menu that has a key a few times. Stops for a key you have learned.',
     openGuide: 'Open the shortcuts guide',
     tip: (what: string, keys: string) => `Tip: ${what} with ${keys}`,
-    dontShowAgain: "Don't show again",
+    /** IDX-498: the hint again, for an action already learned or hinted that the user still does with the mouse. */
+    tipAgain: (what: string, keys: string) => `Still clicking? ${what} with ${keys}`,
+    dontShowAgain: "Don't remind me about this",
+    mutedTitle: 'Muted shortcut hints',
+    mutedDescription: 'Shortcuts you asked not to be reminded about. Turn one back on to get its tip again.',
+    mutedNone: 'None muted',
+    stillClicking: (n: number) => `still clicking: ${n} time${n === 1 ? '' : 's'}`,
     turnOffAll: 'Turn off all hints',
     resetHints: 'Reset shortcut hints',
     resetHintsDescription: 'Forget which shortcuts you have learned or muted and start counting again.',
@@ -3657,8 +3668,8 @@ export const SHORTCUT_LEARNING = {
     clickedTimes: (n: number) => `clicked ${n} time${n === 1 ? '' : 's'}`,
     learned: 'Learned',
     muted: 'Hints off',
-    unmute: 'Hint again',
-    mute: "Don't hint",
+    unmute: 'Remind me again',
+    mute: "Don't remind me",
     shortcutsButton: 'Shortcuts',
     homePointer: (keys: string) => `Every key is in the Shortcuts guide: ${keys}, or the keyboard button at the bottom of the sidebar.`,
   },

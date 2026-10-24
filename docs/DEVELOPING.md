@@ -168,7 +168,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:scatter` | terminal/TUI size and visibility |
 | `live:titles` | short chat names, CLI title upgrade, rename always wins |
 | `live:archive` | archive, toast, Archive page, restore in place |
-| `live:shortcuts` | shortcuts guide and adaptive hints |
+| `live:shortcuts` | shortcuts guide and adaptive hints (learned is soft; mouse project switches; mute and undo in Settings) |
 | `live:approvals` | smart approvals: risk judge, timeout default, away auto-allow, log |
 | `live:trust` | Careful / Balanced / Bypass and pre-trust |
 | `live:openprojects` | IDX-415 the sidebar lists only open projects (tab order), Go to project…, Close with Undo and the working-chat question, calm sidebar drag (line), tab glide, cancel and no-flicker drop |
