@@ -34,6 +34,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'The Browser panel has a one-row toolbar, an address bar that works like Chrome\'s and a start page you can set.',
       'The Details header is clearer: Follow shows only when there are sub-agents, the controls carry labels and the count badge is gone.',
       'The model menu in a new chat shows Grok and Cursor models at once.',
+      'Working rules: a short set of standing rules IDX gives every chat, whichever CLI runs it. Turn each on or off in Settings, per project or for all, and the chat shows exactly what was sent.',
       'A running sub-agent keeps its live line at every detail level and shows Background and how many steps failed.',
       'Grok: Return to chat after working in a terminal shows what happened there (your prompts, replies and tool steps).',
       'The Keychain wording and the report bundle note say exactly what is stored and what is hidden.',
