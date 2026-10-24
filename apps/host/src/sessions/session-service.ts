@@ -9,7 +9,7 @@ import { accountCustomModels, isUnknownModelError } from '../accounts/account-en
 import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SaveImage, type SessionStoreFns } from '@idx/adapter-claude';
 import { historyImageSaver } from './history-images.js';
 import { cursorChatIds, grokSessionExists, waitForNewCursorChat } from '../terminal/fresh-terminal-store.js';
-import { isRouterModel, pickIncludedModel } from '@idx/adapter-cursor';
+import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter-cursor';
 import { decideTerminalLaunch, transcriptFileState } from './transcript-file.js';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
 import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, type SendingKind } from '@idx/protocol/config';
@@ -69,6 +69,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly cursorCli?: (Pick<CursorCliService, 'ensure'> & Partial<Pick<CursorCliService, 'path'>>) | undefined;
   /** ticket 476: the models one account lists (remembered), so a fresh Cursor terminal can start on an included one. Absent = none known. */
   readonly accountModels?: ((profileId: string) => Promise<ReadonlyArray<{ id: string; name: string }>>) | undefined;
+  /** IDX-515: asks `cursor-agent models` (a list command) when the account has no remembered list yet, and remembers the answer. Absent = none. */
+  readonly cursorModels?: ((profileId: string) => Promise<ReadonlyArray<{ id: string; name: string }>>) | undefined;
   /** Asks the CLI for its model list without a session (cold-start picker). Absent in tests that don't need it. */
   readonly modelProbe?: (() => Promise<ModelOption[]>) | undefined;
   /** IDX-63: the user's Claude settings (~/.claude/settings.json), read at each chat start. Absent = none set. */
@@ -1118,6 +1120,15 @@ export class SessionService {
       );
       return;
     }
+    // IDX-515: a Cursor chat's list (and its modes) is kept on its account too, so a terminal-first chat finds it later.
+    if (driver.kind === 'cursor' && hasCatalog(driver) && profileId !== undefined) {
+      const modes = hasModes(driver) ? driver.supportedModes() : Promise.resolve(undefined);
+      Promise.all([driver.supportedModels(), modes]).then(
+        ([list, m]) => { if (list.length > 0) this.deps.accountSignals?.models(profileId, list.map(toModelInfo), 'acp', m); },
+        (err: unknown) => this.deps.log('cursor model list capture failed', err),
+      );
+      return;
+    }
     if (!isClaude(driver)) return;
     driver.supportedModels().then(
       (list) => {
@@ -1526,9 +1537,17 @@ export class SessionService {
    */
   private async freshCursorModel(s: Session): Promise<string> {
     if (s.model && !isRouterModel(s.model)) return s.model;
-    const models = await this.deps.accountModels?.(s.profileId).catch(() => []) ?? [];
+    let models = await this.deps.accountModels?.(s.profileId).catch(() => []) ?? [];
+    // IDX-515: a Cursor account has no remembered list until an ACP chat has run, and a terminal-first chat never runs one.
+    // `cursor-agent models` lists it without a session.
+    if (models.length === 0) models = await this.deps.cursorModels?.(s.profileId).catch(() => []) ?? [];
     const pick = pickIncludedModel(models);
-    if (!pick) throw conflict(TERMINAL_START.copy.noIncludedModel);
+    if (!pick) {
+      // Never a dead end: say what Cursor does list, billed ones marked, so the user can pick one in the model menu.
+      throw conflict(models.length === 0
+        ? TERMINAL_START.copy.noModelsListed
+        : `${TERMINAL_START.copy.noIncludedModel} ${TERMINAL_START.copy.listedLead} ${listModelsInline(models)}.`);
+    }
     return pick;
   }
 

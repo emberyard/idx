@@ -176,6 +176,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:chatworking` | chat working-state audit: human step titles, Command button, failure reasons, background-work strip, status line in words, Running / Finished chip |
 | `live:startover` | a chat the CLI cannot open ("Session ID is already in use"): opens fresh or Start this chat over, empty chat wording |
 | `live:links` | open links either way: Browser panel, other browser, sign-in links, remembered sites |
+| `live:browsererrors` | Browser panel failures (ticket 524): typed paths load as file URLs, and a missing file, bad host, closed port, empty page and blocked scheme show an in-panel explanation with Try again / Open in default browser / Copy URL / Show the folder; Try again recovers; pictures in Light and Dark |
 | `live:termcopy` | terminal Copy…, Select all, flood, Copy session as Markdown |
 | `live:termfind` | terminal find, scroll to bottom, Clear, file-path links, copy on select, right-click menu, text size |
 | `live:termmem` | prints memory with N full terminal tabs at a scrollback size (measurement, not part of the release gate) |

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { CURSOR_CLI } from '@idx/protocol/config'
 import {
   autoApproves, blockedReply, classifyCursorError, classifySetup, cursorFailureText, isIncludedModel, launchArgs, lineDelta, permissionOutcome,
-  pickIncludedModel, presentTool, toModelOptions,
+  describeModelOptions, isRouterModel, listModelsInline, parseCursorModelsList, parseModelId, pickIncludedModel, presentTool, toModelOptions,
 } from './cursor-map.js'
 
 const OPTIONS = [
@@ -131,5 +131,78 @@ describe('tools and errors', () => {
   it('recognises the blocked-account replies Cursor sends as normal text', () => {
     expect(blockedReply('Done.\n\nPlease sign in to continue')).toBe('Please sign in to continue')
     expect(blockedReply('All good')).toBeUndefined()
+  })
+})
+
+describe('IDX-515: the real 2026.10.22 session/new (captured 24 Oct 2026, cursor-agent 2026.10.22)', () => {
+  const raw = (JSON.parse(readFileSync(new URL('./fixtures/cursor-2026.10.22-session-new.json', import.meta.url), 'utf8')) as { result: never }).result
+  const setup = classifySetup(raw)
+  const included = setup.models.filter((m) => isIncludedModel(m)).map((m) => parseModelId(m.id).base)
+
+  it('reads 46 models from models.availableModels and agent / plan / ask as the real modes', () => {
+    expect(setup.models).toHaveLength(46)
+    expect(setup.currentModel).toBe('composer-2.5[fast=true]')
+    expect(setup.modes).toEqual(['agent', 'plan', 'ask'])
+    expect(setup.currentMode).toBe('agent')
+    expect(setup.modelConfigId).toBe('model')
+    expect(setup.modelMethods).toEqual(['session/set_config_option', 'session/set_model'])
+  })
+  it('the [..] suffix never decides: included = composer-* / grok-* by NAME (4 rows), everything else is billed, `default[]` is the router', () => {
+    expect(included).toEqual(['grok-4.7', 'grok-4.6', 'composer-2.5', 'grok-4.5'])
+    expect(isIncludedModel({ id: 'composer-2.5[fast=true]' })).toBe(true)
+    for (const billed of ['claude-sonnet-5-5[context=300k,reasoning_effort=high]', 'gpt-5.5[context=272k,reasoning=medium,fast=false]', 'kimi-k3[reasoning=max]', 'glm-5.2[reasoning=high]']) {
+      expect(setup.models.some((m) => m.id === billed)).toBe(true)
+      expect(isIncludedModel({ id: billed })).toBe(false)
+    }
+    expect(isRouterModel('default[]')).toBe(true)
+    expect(isIncludedModel({ id: 'default[]', name: 'Auto' })).toBe(false)
+  })
+  it('the full id (suffix included) is what is picked and kept for the switch call', () => {
+    expect(pickIncludedModel(setup.models)).toBe('composer-2.5[fast=true]')
+    expect(pickIncludedModel(setup.models.filter((m) => !m.id.startsWith('composer')))).toBe('grok-4.7[context=256k,reasoning_effort=high,fast=true]')
+    expect(pickIncludedModel(setup.models.filter((m) => !isIncludedModel(m)))).toBeUndefined()
+  })
+  it('the picker lists no router row and shows the options beside the name, the plan badge last', () => {
+    const o = toModelOptions(setup.models)
+    expect(o).toHaveLength(45)
+    expect(o.some((x) => x.value === 'default[]')).toBe(false)
+    expect(o.find((x) => x.value.startsWith('grok-4.7['))).toMatchObject({ displayName: 'grok-4.7', description: `256k context · high effort · fast · ${CURSOR_CLI.copy.includedBadge}` })
+    expect(o.find((x) => x.value.startsWith('kimi-k3['))!.description).toBe(`max effort · ${CURSOR_CLI.copy.meteredBadge}`)
+  })
+  it('a models block without a model select falls back to session/set_model only; a model select alone is enough', () => {
+    const s = classifySetup({ models: { currentModelId: 'a[]', availableModels: [{ modelId: 'a[]', name: 'A' }] } })
+    expect(s.modelMethods).toEqual(['session/set_model'])
+    const c = classifySetup({ configOptions: [{ id: 'model', category: 'model', currentValue: 'b', options: [{ value: 'b', name: 'B' }] }] })
+    expect(c.models.map((m) => m.id)).toEqual(['b'])
+    expect(c.modelMethods).toEqual(['session/set_config_option'])
+  })
+})
+
+describe('IDX-515: model id options', () => {
+  it('splits the name from context / effort / fast / thinking, and leaves older ids alone', () => {
+    expect(parseModelId('grok-4.7[context=256k,reasoning_effort=high,fast=true]')).toEqual({ base: 'grok-4.7', options: { context: '256k', effort: 'high', fast: true } })
+    expect(parseModelId('claude-opus-5[thinking=true,context=300k,effort=high,fast=false]')).toEqual({ base: 'claude-opus-5', options: { thinking: true, context: '300k', effort: 'high', fast: false } })
+    expect(parseModelId('gpt-5.5[context=272k,reasoning=medium]').options.effort).toBe('medium')
+    expect(parseModelId('default[]')).toEqual({ base: 'default', options: {} })
+    expect(parseModelId('cursor-grok-4.5-high-fast')).toEqual({ base: 'cursor-grok-4.5-high-fast', options: {} })
+    expect(describeModelOptions({})).toBe('')
+  })
+})
+
+describe('IDX-515: `cursor-agent models` (2026.10.22 text)', () => {
+  const TEXT = '\u001b[2K\nAvailable models\n\nauto - Auto (default)\ngpt-5.2 - GPT-5.2\ncomposer-2.5 - Composer 2.5 (current)\ngrok-4.7-low-fast - Grok 4.7  Low Fast\u200b\u200b\ncursor-grok-4.5-high - Grok 4.5\n'
+  it('reads id and name per line; header, ANSI, zero-width marks and (current) / (default) are dropped', () => {
+    const l = parseCursorModelsList(TEXT)
+    expect(l.map((m) => m.id)).toEqual(['auto', 'gpt-5.2', 'composer-2.5', 'grok-4.7-low-fast', 'cursor-grok-4.5-high'])
+    expect(l.find((m) => m.id === 'composer-2.5')!.name).toBe('Composer 2.5')
+    expect(l[0]!.name).toBe('Auto')
+    expect(l[3]!.name).toBe('Grok 4.7  Low Fast')
+    expect(pickIncludedModel(l)).toBe('composer-2.5')
+  })
+  it('a header-only answer is an empty list', () => { expect(parseCursorModelsList('Available models\n\n')).toEqual([]) })
+  it('the inline list marks billed models and caps long lists', () => {
+    const l = parseCursorModelsList(TEXT)
+    expect(listModelsInline(l)).toBe('gpt-5.2 (billed), composer-2.5, grok-4.7-low-fast, cursor-grok-4.5-high')
+    expect(listModelsInline(l, 2)).toBe('gpt-5.2 (billed), composer-2.5, +2 more')
   })
 })

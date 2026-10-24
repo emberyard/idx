@@ -2771,6 +2771,9 @@ export const CURSOR_CLI = {
   includedModelPatterns: ['^composer', 'grok'] as readonly string[],
   /** Cursor's own "let Cursor choose" row (id `default`, shown as `auto`). IDX never runs on it; it means "IDX picks an included model". */
   routerModelIds: ['default', 'auto'] as readonly string[],
+  /** IDX-515: the `cursor-agent models` list command (2026.10.22 help: "List available models for this account"); read-only, no prompt. */
+  modelsArgs: ['models'] as readonly string[],
+  modelsTimeoutMs: 20_000,
   /** Among included models the plain one is preferred over its `-fast` twin (fast variants draw more of the pool). */
   fastSuffix: '-fast',
   /** Names the UI may show. */
@@ -2780,6 +2783,9 @@ export const CURSOR_CLI = {
     meteredBadge: 'Billed per token',
     meteredWarning: 'This model bills per token from your prepaid Cursor balance, not the included Grok / Composer usage.',
     noIncludedModel: 'Cursor listed no included model (Grok or Composer). Pick one in the model menu; IDX will not start a billed model on its own.',
+    /** IDX-515: marks a billed model in an inline list. */
+    billedMark: 'billed',
+    modeKept: (mode: string): string => `Cursor kept its ${mode} mode; IDX could not switch it.`,
     modelUnknown: 'Cursor did not report which model it runs. If it is not Grok or Composer it may bill per token.',
     modeNeedsNewChat: 'Cursor applies Plan and Ask when a chat starts; the running chat keeps its mode.',
   },
@@ -2997,6 +3003,65 @@ export const BROWSER = {
     ipad: 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
     android: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36',
   },
+} as const;
+
+/**
+ * Ticket 524: a page that fails to load, is refused, or loads empty never leaves a white panel. Main classifies the failure
+ * (kind), the panel shows the wording below. All words live here, never in components. `reason` gets the thing the user
+ * typed (a host or a file name) so the sentence names it.
+ */
+export type BrowserLoadErrorKind = 'dns' | 'refused' | 'timeout' | 'offline' | 'cert' | 'notFound' | 'blocked' | 'unsupported' | 'blank' | 'other';
+export const BROWSER_LOAD = {
+  /** Wait this long after a page finishes loading before judging it empty (late-rendering apps get a moment). */
+  blankCheckDelayMs: 1_200,
+  /** Isolated world id for the empty-page check (the page's own scripts cannot see it). */
+  blankWorldId: 524,
+  /** Longest address / Chromium error name kept on a tab, and longest address a sentence quotes (characters). */
+  urlMaxChars: 2_000,
+  detailMaxChars: 200,
+  subjectMaxChars: 80,
+  /** Chromium net error codes (negative numbers) by kind. -3 (aborted: a newer navigation replaced this one) is never an error. */
+  ignoredCodes: [-3] as readonly number[],
+  codes: {
+    dns: [-105, -137],
+    refused: [-102, -101, -324],
+    timeout: [-7, -118],
+    offline: [-106, -109, -21, -100],
+    notFound: [-6],
+    blocked: [-20, -10, -22],
+    unsupported: [-300, -302, -301],
+  } as const satisfies Partial<Record<BrowserLoadErrorKind, readonly number[]>>,
+  /** Certificate errors are -200 to -299. */
+  certRange: [-299, -200] as readonly [number, number],
+  /** The small tag beside the address. */
+  labels: { file: 'file', secure: 'secure', insecure: 'not secure', local: 'local' } as const,
+  labelHelp: {
+    file: 'A file on this Mac, opened directly',
+    secure: 'Encrypted connection (https)',
+    insecure: 'Not encrypted (http). Anything you type here could be read on the network.',
+    local: 'A server on this Mac (localhost)',
+  } as const,
+  copy: {
+    retry: 'Try again',
+    openDefault: 'Open in default browser',
+    copyUrl: 'Copy URL',
+    reveal: 'Show the folder',
+    copied: 'Copied the address',
+    copyFailed: "Couldn't copy the address",
+    technical: 'Details',
+  },
+  errors: {
+    dns: { title: "Can't find this site", reason: (subject: string) => `${subject} did not resolve to an address. Check the spelling, and that you are online.` },
+    refused: { title: 'The site refused the connection', reason: (subject: string) => `Nothing is accepting connections at ${subject}. If it is a dev server, it may not be running.` },
+    timeout: { title: 'The site took too long', reason: (subject: string) => `${subject} did not answer in time. Try again in a moment.` },
+    offline: { title: "Can't reach the network", reason: (subject: string) => `${subject} cannot be reached from here. Check your internet connection or VPN.` },
+    cert: { title: "This site's security certificate is not valid", reason: (subject: string) => `The connection to ${subject} is not safe, so the page was not loaded.` },
+    notFound: { title: "This file isn't here", reason: (subject: string) => `${subject} does not exist at that path. It may have been moved, renamed or deleted.` },
+    blocked: { title: 'This address is blocked', reason: (_subject: string) => 'Pages of this kind (javascript:, data:, and similar) are never loaded in the Browser panel, for your safety.' },
+    unsupported: { title: "This kind of address is not supported", reason: (subject: string) => `The Browser panel opens web pages (http, https) and local files. ${subject} needs another app.` },
+    blank: { title: 'This page loaded but shows nothing', reason: (subject: string) => `${subject} returned an empty page. The server may have failed to build it, or the page needs scripts that did not run.` },
+    other: { title: "This page didn't load", reason: (subject: string) => `Something went wrong loading ${subject}.` },
+  } satisfies Record<BrowserLoadErrorKind, { title: string; reason: (subject: string) => string }>,
 } as const;
 
 export const SHORTCUTS = [
@@ -5909,6 +5974,10 @@ export const TERMINAL_START = {
     /** One line on the Start card: both CLIs ask this on first use in a folder; IDX never answers it. */
     trustNote: 'The CLI asks to trust the folder the first time you use it in a project. IDX does not answer that for you.',
     noIncludedModel: 'Cursor listed no included model (Grok or Composer) for this account. Pick one in the model menu first; IDX will not start a billed model on its own.',
+    /** IDX-515: said when the CLI listed no model at all (never a dead end: the way out is named). */
+    noModelsListed: 'Cursor listed no models for this account. Check that it is signed in (run `cursor-agent models` in a terminal), then try again.',
+    /** IDX-515: the line before the inline list of what Cursor does list. */
+    listedLead: 'Cursor lists:',
   },
 } as const;
 

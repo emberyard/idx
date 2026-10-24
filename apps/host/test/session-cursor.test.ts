@@ -41,4 +41,20 @@ describe('Cursor chats in the host', () => {
     await until('done again', () => env!.sessions.get(s.id).status === 'done');
     expect(env.sessions.get(s.id).providerSessionId).toMatch(/^[0-9a-f-]{36}$/);
   });
+
+  it('IDX-515: on the 2026.10.22 shape the account remembers the chat\'s models (with plan / billed badges) and modes, so a terminal-first chat finds them', async () => {
+    home = mkdtempSync(join(tmpdir(), 'idx-cursor-host-'));
+    const seen: Array<{ profileId: string; list: Array<{ value: string; description?: string | undefined }>; modes: readonly string[] | undefined }> = [];
+    env = makeSessionEnv({
+      accountSignals: { usage: () => undefined, account: () => undefined, models: (profileId, list, _source, modes) => { seen.push({ profileId, list, modes }); } },
+      cursor: (sessionId) => new CursorAcpDriver(sessionId, { cursorPath: () => FAKE, baseEnv: { ...process.env, FAKE_CURSOR_HOME: home!, FAKE_CURSOR_SHAPE: 'new' }, quietHintMs: 60_000 }),
+    });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', profileId: 'cursor', permissionMode: 'ask' });
+    await until('idle', () => env!.sessions.get(s.id).status === 'idle');
+    await until('recorded', () => seen.length > 0);
+    expect(env.sessions.get(s.id).model).toBe('composer-2.5[fast=true]');
+    expect(seen[0]!.modes).toEqual(['agent', 'plan', 'ask']);
+    expect(seen[0]!.list.find((m) => m.value === 'composer-2.5[fast=true]')!.description).toContain('Included in your plan');
+    expect(seen[0]!.list.find((m) => m.value.startsWith('gpt-5.5['))!.description).toContain('Billed per token');
+  });
 });

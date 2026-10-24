@@ -8,12 +8,13 @@ import type { BrowserState, BrowserTab, DevServer } from '../host/preload';
 import { useOverlayStore } from '../ui';
 import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
 import { BrowserView, normalizeUrl } from './BrowserView';
+import { preload } from '../host/preload';
 
 function Keys() { useGlobalShortcuts(); return null; }
 
 const tab = (over: Partial<BrowserTab> = {}): BrowserTab => ({
   id: 't1', url: 'http://localhost:3000/', title: 'Dev', active: true, isLoading: false, canGoBack: false, canGoForward: false,
-  favicon: null, zoom: 1, device: null, throttle: 'none', devtools: null, errors: 0, warnings: 0, find: null, poppedWindowId: null, ...over,
+  favicon: null, zoom: 1, device: null, throttle: 'none', devtools: null, errors: 0, warnings: 0, find: null, poppedWindowId: null, error: null, ...over,
 });
 const state = (tabs: BrowserTab[], recent: string[] = []): BrowserState => ({ tabs, canGoBack: false, canGoForward: false, loading: false, recent });
 
@@ -272,5 +273,85 @@ describe('ticket 341: reorder browser tabs', () => {
     expect(pm().browser.moveTab).toHaveBeenLastCalledWith('p1', 't2', { by: 1 });
     fireEvent.keyDown(window, { key: 'ArrowLeft', metaKey: true, altKey: true, shiftKey: true });
     expect(pm().browser.moveTab).toHaveBeenLastCalledWith('p1', 't2', { by: -1 });
+  });
+});
+
+describe('ticket 524: failed, refused and empty loads', () => {
+  const failed = (kind: NonNullable<BrowserTab['error']>['kind'], url: string, over: Partial<NonNullable<BrowserTab['error']>> = {}): BrowserTab =>
+    tab({ url, title: '', error: { kind, url, code: -105, detail: 'ERR_NAME_NOT_RESOLVED', ...over } });
+
+  it('a failed load shows the reason in plain words, no native page, and the real address in the bar', () => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([failed('dns', 'https://users/rahulsoni/x/coverage.html')])));
+    const box = screen.getByTestId('browser-error');
+    expect(box).toHaveAttribute('data-error-kind', 'dns');
+    expect(box).toHaveTextContent("Can't find this site");
+    expect(box).toHaveTextContent('users did not resolve to an address');
+    expect(screen.queryByTestId('native-view-host')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Address' })).toHaveValue('https://users/rahulsoni/x/coverage.html');
+  });
+
+  it('offers Try again, Open in default browser and Copy URL for a web page; no Show the folder', async () => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([failed('refused', 'http://localhost:3999/app', { code: -102, detail: 'ERR_CONNECTION_REFUSED' })])));
+    expect(screen.queryByRole('button', { name: /Show the folder/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(pm().browser.navigateTab).toHaveBeenCalledWith('t1', 'http://localhost:3999/app');
+    await userEvent.click(screen.getByRole('button', { name: 'Open in default browser' }));
+    expect(pm().browser.command).toHaveBeenCalledWith('t1', { type: 'openIn', app: 'default' });
+    const write = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Copy URL' }));
+    expect(write).toHaveBeenCalledWith('http://localhost:3999/app');
+  });
+
+  it('a missing local file: Show the folder reveals the path, no Open in default browser', async () => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([failed('notFound', 'file:///Users/me/My%20Reports/gone.html', { code: -6, detail: 'ERR_FILE_NOT_FOUND' })])));
+    expect(screen.getByTestId('browser-error')).toHaveTextContent('“gone.html” does not exist');
+    expect(screen.queryByRole('button', { name: 'Open in default browser' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Show the folder' }));
+    expect(preload().revealInFinder).toHaveBeenCalledWith('/Users/me/My Reports/gone.html');
+  });
+
+  it('a blocked scheme has nothing to retry, and an empty page says it loaded but shows nothing', () => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([failed('blocked', 'javascript:alert(1)', { code: null, detail: '' })])));
+    expect(screen.getByTestId('browser-error')).toHaveTextContent('This address is blocked');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy URL' })).toBeInTheDocument();
+    act(() => push(state([failed('blank', 'http://localhost:3000/', { code: null, detail: '' })])));
+    expect(screen.getByTestId('browser-error')).toHaveTextContent('This page loaded but shows nothing');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('the error clears and the page comes back when main reports the tab fine again', () => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([failed('refused', 'http://localhost:3000/')])));
+    expect(screen.queryByTestId('native-view-host')).toBeNull();
+    act(() => push(state([tab()])));
+    expect(screen.queryByTestId('browser-error')).toBeNull();
+    expect(screen.getByTestId('native-view-host')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['file:///Users/me/a.html', 'file'], ['https://example.com/', 'secure'], ['http://example.com/', 'not secure'],
+    ['http://localhost:3000/', 'local'],
+  ])('the address bar tags %s as %s', (url, label) => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([tab({ url })])));
+    expect(document.querySelector('[data-address-tag]')).toHaveTextContent(label);
+    expect(screen.getByRole('textbox', { name: 'Address' })).toHaveValue(url);
+  });
+
+  it('a typed absolute path, ~/path or file: address goes to main as typed, never as https://users/...', async () => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([tab()])));
+    for (const typed of ['/Users/me/Reports/a.html', '~/Reports/a.html', 'file:///tmp/a b.html']) {
+      const address = screen.getByRole('textbox', { name: 'Address' });
+      await userEvent.clear(address);
+      await userEvent.type(address, `${typed}{Enter}`);
+      expect(pm().browser.navigateTab).toHaveBeenLastCalledWith('t1', typed);
+    }
   });
 });

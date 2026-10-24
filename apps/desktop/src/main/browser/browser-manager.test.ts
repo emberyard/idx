@@ -358,3 +358,101 @@ describe('ticket 341: moving a tab in the strip', () => {
     expect(a.persisted.length).toBe(saves);
   });
 });
+
+describe('ticket 524: failed, refused and empty loads', () => {
+  const shown = (bm: BrowserManager) => bm.list('p1')[0]!;
+
+  it('a failed main-frame load puts an error on the tab, takes the page off the panel, and keeps the address asked for', () => {
+    const { bm, views, hosts } = setup();
+    const id = bm.openTab('p1', 'https://users/rahulsoni/x.html');
+    bm.setPanel('w1', 'p1', RECT);
+    expect(hosts['w1']!.children.size).toBe(1);
+    views[0]!.cb.onLoadFailed(-105, 'ERR_NAME_NOT_RESOLVED', 'https://users/rahulsoni/x.html');
+    expect(shown(bm).error).toEqual({ kind: 'dns', url: 'https://users/rahulsoni/x.html', code: -105, detail: 'ERR_NAME_NOT_RESOLVED' });
+    expect(shown(bm).url).toBe('https://users/rahulsoni/x.html');
+    expect(hosts['w1']!.children.size).toBe(0); // never a white native page over the explanation
+    expect(bm.attachedIn('w1')).toEqual([]);
+    expect(id).toBe('t1');
+  });
+
+  it('classifies a missing file, a refused connection, a bad certificate; -3 (aborted) is ignored', () => {
+    const { bm, views } = setup();
+    bm.openTab('p1', '/tmp/gone.html');
+    expect(views[0]!.loaded).toEqual(['file:///tmp/gone.html']);
+    views[0]!.cb.onLoadFailed(-3, 'ERR_ABORTED', 'file:///tmp/gone.html');
+    expect(shown(bm).error).toBeNull();
+    views[0]!.cb.onLoadFailed(-6, 'ERR_FILE_NOT_FOUND', 'file:///tmp/gone.html');
+    expect(shown(bm).error?.kind).toBe('notFound');
+    views[0]!.cb.onLoadFailed(-102, 'ERR_CONNECTION_REFUSED', 'http://localhost:1/');
+    expect(shown(bm).error?.kind).toBe('refused');
+    views[0]!.cb.onLoadFailed(-201, 'ERR_CERT_DATE_INVALID', 'https://x.dev/');
+    expect(shown(bm).error?.kind).toBe('cert');
+  });
+
+  it('a new navigation clears the error and puts the page back on the panel', () => {
+    const { bm, views, hosts } = setup();
+    const id = bm.openTab('p1', 'localhost:3000');
+    bm.setPanel('w1', 'p1', RECT);
+    views[0]!.cb.onLoadFailed(-102, 'ERR_CONNECTION_REFUSED', 'http://localhost:3000/');
+    expect(hosts['w1']!.children.size).toBe(0);
+    bm.navigate(id, 'localhost:3000'); // Try again
+    expect(shown(bm).error).toBeNull();
+    expect(hosts['w1']!.children.size).toBe(1);
+    views[0]!.cb.onLoadFailed(-102, 'ERR_CONNECTION_REFUSED', 'http://localhost:3000/');
+    views[0]!.cb.onLoadStart(); // a reload from the keyboard
+    expect(shown(bm).error).toBeNull();
+  });
+
+  it('an empty page after load is an error of kind blank', () => {
+    const { bm, views } = setup();
+    bm.openTab('p1', 'localhost:3000');
+    views[0]!.cb.onBlank('http://localhost:3000/');
+    expect(shown(bm).error).toEqual({ kind: 'blank', url: 'http://localhost:3000/', code: null, detail: '' });
+  });
+
+  it('an empty-page report never overwrites a failure already shown (an error page also finishes loading)', () => {
+    const { bm, views } = setup();
+    bm.openTab('p1', '/tmp/gone.html');
+    views[0]!.cb.onLoadFailed(-6, 'ERR_FILE_NOT_FOUND', 'file:///tmp/gone.html');
+    views[0]!.cb.onBlank('file:///tmp/gone.html');
+    expect(shown(bm).error?.kind).toBe('notFound');
+  });
+
+  it('a blocked or unsupported address is explained, not ignored; nothing is loaded and nothing is saved from it', () => {
+    const { bm, views, persisted } = setup();
+    const id = bm.openTab('p1', 'a.dev');
+    bm.navigate(id, 'javascript:alert(1)');
+    expect(shown(bm).error).toEqual({ kind: 'blocked', url: 'javascript:alert(1)', code: null, detail: '' });
+    expect(views[0]!.loaded).toEqual(['https://a.dev']);
+    expect(persisted.at(-1)?.['p1']?.tabs[0]?.url).toBe('https://a.dev'); // the page behind it, not the script
+    bm.navigate(id, 'smb://server/share');
+    expect(shown(bm).error).toMatchObject({ kind: 'unsupported', url: 'smb://server/share' });
+    bm.navigate(id, 'b.dev');
+    expect(shown(bm).error).toBeNull();
+    expect(views[0]!.loaded).toEqual(['https://a.dev', 'https://b.dev']);
+  });
+
+  it('a new tab opened on a blocked address shows the explanation, with no view at all', () => {
+    const { bm, views } = setup();
+    bm.openTab('p1', 'data:text/html,<h1>x</h1>');
+    expect(views).toHaveLength(0);
+    expect(shown(bm).error?.kind).toBe('blocked');
+  });
+
+  it('~ in a typed address uses the home folder given to the manager', () => {
+    const views: ViewHandle[] = [];
+    const bm = new BrowserManager({
+      createView: (p, cb) => { const v = new FakeView(p, cb); views.push(v); return v; }, hostFor: () => undefined, emitTabs: () => {}, newId: () => 'x1',
+      searchUrl: 's', homeUrl: 'about:blank', topInset: 0, homeDir: '/Users/me',
+    });
+    bm.openTab('p1', '~/Reports/a b.html');
+    expect((views[0] as FakeView).loaded).toEqual(['file:///Users/me/Reports/a%20b.html']);
+  });
+
+  it('a restored tab whose page was an error page is never saved with the chrome-error address', () => {
+    const { bm, views, persisted } = setup();
+    bm.openTab('p1', 'a.dev');
+    views[0]!.cb.onNavigated('chrome-error://chromewebdata/');
+    expect(persisted.at(-1)?.['p1']?.tabs[0]?.url).toBe('https://a.dev');
+  });
+});
