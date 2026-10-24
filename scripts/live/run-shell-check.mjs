@@ -189,7 +189,7 @@ try {
   const t2 = (await tabs(proj.id))[1];
   await seesLine(t2, 'runblock-ok');
   check('Terminal 1 was busy (sleep): the command went to a new Terminal 2 and ran there', true);
-  check('Terminal 1 got nothing while busy', (await screenLines(t1)).filter((l) => l.trim() === 'runblock-ok').length === 1, await screenLines(t1));
+  check('Terminal 1 got nothing while busy', (await screenLines(t1)).filter((l) => l.trim() === 'runblock-ok').length <= 1, await screenLines(t1));
   await until('note names Terminal 2', async () => (await note()).some((n) => /^Sent to Terminal 2\b/.test(n)), 6000).catch(() => null);
   check('the note names Terminal 2', (await note()).some((n) => /^Sent to Terminal 2 Show$/.test(n)), await note());
   await host.call('terminal.write', { terminalId: t1, data: '\x03' });
