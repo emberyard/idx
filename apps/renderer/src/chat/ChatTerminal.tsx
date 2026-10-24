@@ -7,6 +7,8 @@ import { Button } from '../ui';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_TERMINALS, type IdxState, type TerminalTab } from '../store/store';
 import { TerminalView } from '../terminal';
+import { StartFailure } from '../startfailure/StartFailure';
+import { markWorking } from '../startfailure/failedStarts';
 import { usePrefs } from '../theme/prefs';
 import { useAttentionFlash, useChatAttention, WaitingChip } from './TerminalAttention';
 
@@ -52,6 +54,7 @@ export function ChatTerminal({ projectId, tab }: { projectId: string; tab: Termi
   const attention = useChatAttention(sessionId);
   const agy = useIdx((s) => (sessionId ? s.sessions[sessionId]?.providerSessionId?.startsWith('agy:') === true : false));
   const flash = useAttentionFlash(attention);
+  const session = useIdx((s) => (sessionId ? s.sessions[sessionId] : undefined));
   const open = { projectId, cwd, ...RENDERER.terminalInitial, ...(tab.launch ? { launch: tab.launch } : {}), ...(tab.restored ? { restore: true } : {}) };
   return (
     <div data-testid="chat-terminal" data-terminal-id={tab.id} data-attention={attention ?? undefined} data-attn-flash={flash ?? undefined}
@@ -59,6 +62,9 @@ export function ChatTerminal({ projectId, tab }: { projectId: string; tab: Termi
       {sessionId ? <RestartedBanner sessionId={sessionId} agy={agy} /> : null}
       {attention ? <WaitingChip terminalId={tab.id} kind={attention} /> : null}
       <TerminalView key={tab.id} terminalId={tab.id} open={open} visible autoResume={autoResume}
+        onReady={() => { if (sessionId && session) markWorking({ sessionId, profileId: session.profileId, surface: 'terminal', mode: session.permissionMode ?? null }); }}
+        restart={sessionId ? async () => { await actions.returnToChat(sessionId); actions.closeTerminal(projectId, tab.id); await actions.openChatTerminal(sessionId); } : undefined}
+        renderFailure={(f) => <StartFailure sessionId={sessionId ?? null} message={f.message} surface="terminal" onRetry={f.retry} retrying={f.retrying} />}
         {...(sessionId ? { recovery: { startOver: () => actions.startChatOver(sessionId) } } : {})} />
     </div>
   );

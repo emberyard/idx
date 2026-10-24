@@ -1,0 +1,93 @@
+// IDX-542: promote.sh is the only thing that makes a release public, so its gates are tested against a fake `gh` (fixtures, no network).
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const ROOT = new URL('../../../', import.meta.url).pathname;
+const PROMOTE = join(ROOT, 'scripts/release/promote.sh');
+const ASSETS = (v: string) => [`IDX-${v}-arm64-mac.zip`, `IDX-${v}-arm64-mac.zip.blockmap`, `IDX-${v}-arm64.dmg`, `IDX-${v}-arm64.dmg.blockmap`, 'latest-mac.yml'].sort().join(',');
+
+/** Fake gh: prints the fixture file named after the endpoint (/ ? = & become _); logs every call; after a PATCH, `<fixture>.after` wins. */
+function setup(fixtures: Record<string, string>) {
+  const dir = mkdtempSync(join(tmpdir(), 'idx-promote-test-'));
+  const gh = `#!/usr/bin/env bash
+FAKE="${dir}"
+echo "$@" >> "$FAKE/calls.log"
+args=("$@"); ep=""; for a in "\${args[@]:1}"; do case "$a" in -*) ;; *) ep="$a"; break ;; esac; done
+name="$(printf '%s' "$ep" | tr '/?=&' '____')"
+if grep -q -- '-X PATCH' "$FAKE/calls.log" && [ -f "$FAKE/$name.after" ]; then cat "$FAKE/$name.after"; exit 0; fi
+[ -f "$FAKE/$name" ] && cat "$FAKE/$name"
+exit 0
+`;
+  writeFileSync(join(dir, 'gh'), gh); chmodSync(join(dir, 'gh'), 0o755);
+  for (const [k, v] of Object.entries(fixtures)) writeFileSync(join(dir, k), v);
+  return dir;
+}
+const run = (dir: string, args: string[]) => {
+  const r = spawnSync('bash', [PROMOTE, ...args], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, IDX_REPO: 'o/idx', IDX_FEED_REPO: 'o/feed' }, encoding: 'utf8' });
+  const out = `${r.stdout}${r.stderr}`;
+  return { code: r.status, out, result: /RESULT: (.*)/.exec(out)?.[1] ?? '', calls: existsSync(join(dir, 'calls.log')) ? readFileSync(join(dir, 'calls.log'), 'utf8') : '' };
+};
+const base = (over: Record<string, string> = {}) => ({
+  'repos_o_idx_commits_v0.1.42': 'abc1234567890',
+  'repos_o_feed_releases_per_page_100': `77 true ${ASSETS('0.1.42')}`,
+  'repos_o_feed_releases_latest': 'v0.1.41',
+  'repos_o_idx_commits_abc1234567890_statuses_per_page_100': 'success',
+  ...over,
+});
+
+describe('promote.sh gates', () => {
+  it('promotes when the draft is complete and regression is success', () => {
+    const d = setup(base({ 'repos_o_feed_releases_latest.after': 'v0.1.42' }));
+    const r = run(d, ['0.1.42']);
+    expect(r.result).toBe('PROMOTED'); expect(r.code).toBe(0);
+    expect(r.calls).toMatch(/-X PATCH repos\/o\/feed\/releases\/77 -F draft=false -f make_latest=true/);
+  });
+  it('does nothing while the draft is missing assets (build not finished)', () => {
+    const d = setup(base({ 'repos_o_feed_releases_per_page_100': '77 true IDX-0.1.42-arm64.dmg' }));
+    const r = run(d, ['v0.1.42']);
+    expect(r.result).toMatch(/^NOT_READY \(draft assets incomplete/); expect(r.code).toBe(0); expect(r.calls).not.toMatch(/PATCH/);
+  });
+  it('does nothing while the release does not exist yet', () => {
+    const d = setup(base({ 'repos_o_feed_releases_per_page_100': '' }));
+    expect(run(d, ['0.1.42']).result).toMatch(/^NOT_READY/);
+  });
+  for (const st of ['pending', 'missing', '']) {
+    it(`does nothing while regression is '${st || 'unreadable'}'`, () => {
+      const d = setup(base({ 'repos_o_idx_commits_abc1234567890_statuses_per_page_100': st }));
+      const r = run(d, ['0.1.42']);
+      expect(r.code).toBe(st === '' ? 1 : 0); expect(r.calls).not.toMatch(/PATCH/);
+      expect(r.result).toMatch(st === '' ? /^REFUSED/ : /^NOT_READY/);
+    });
+  }
+  for (const st of ['failure', 'error']) {
+    it(`refuses when regression is ${st}`, () => {
+      const d = setup(base({ 'repos_o_idx_commits_abc1234567890_statuses_per_page_100': st }));
+      const r = run(d, ['0.1.42']);
+      expect(r.result).toMatch(/^REFUSED/); expect(r.code).toBe(1); expect(r.calls).not.toMatch(/PATCH/);
+    });
+  }
+  it('dry run checks the gates but never publishes', () => {
+    const r = run(setup(base()), ['0.1.42', '--dry-run']);
+    expect(r.result).toBe('DRY_RUN (would promote)'); expect(r.calls).not.toMatch(/PATCH/);
+  });
+  it('is idempotent: an already published Latest is reported, not touched', () => {
+    const d = setup(base({ 'repos_o_feed_releases_per_page_100': `77 false ${ASSETS('0.1.42')}`, 'repos_o_feed_releases_latest': 'v0.1.42' }));
+    const r = run(d, ['0.1.42']);
+    expect(r.result).toBe('ALREADY'); expect(r.calls).not.toMatch(/PATCH/);
+  });
+  it('never moves Latest backwards', () => {
+    const d = setup(base({ 'repos_o_feed_releases_latest': 'v0.1.50' }));
+    const r = run(d, ['0.1.42']);
+    expect(r.result).toMatch(/^REFUSED \(Latest is v0.1.50/); expect(r.calls).not.toMatch(/PATCH/);
+  });
+  it('refuses a tag that does not resolve', () => {
+    const d = setup(base({ 'repos_o_idx_commits_v0.1.42': '' }));
+    expect(run(d, ['0.1.42']).result).toMatch(/^REFUSED/);
+  });
+  it('the three release scripts parse', () => {
+    for (const f of ['promote.sh', 'regression.sh', 'release-watch.sh']) expect(spawnSync('bash', ['-n', join(ROOT, 'scripts/release', f)]).status, f).toBe(0);
+  });
+});
