@@ -1,0 +1,219 @@
+#!/usr/bin/env node
+// IDX-538: print (and with --run, run) the live:* suites a change can affect. The mapping lives in suite-map.mjs.
+//   node scripts/live/select-suites.mjs [--base origin/main] [--files a b ...] [--no-worktree] [--explain] [--full]   prints the selection
+//   pnpm live:affected            = select-suites.mjs --run: runs the selected suites, each behind scripts/live/live-lock.sh
+//   pnpm live:affected --list     only print the selection
+//   pnpm live:affected --full     the full release set (the release agent runs this once)
+// Output: one suite name per line (package.json order). Empty output = no live suite needed.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { dirname, join, basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { SMOKE, META, MEASUREMENT, rowFor } from './suite-map.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+/** All live:* suite names in package.json order, with the script file each one runs. */
+export function loadSuites(root = ROOT) {
+  const scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts ?? {};
+  const out = [];
+  for (const [k, cmd] of Object.entries(scripts)) {
+    if (!k.startsWith('live:')) continue;
+    const name = k.slice(5);
+    if (META.includes(name)) continue;
+    out.push({ name, entry: /scripts\/live\/([\w.-]+\.(?:mjs|cjs|js))/.exec(cmd)?.[1] ?? null });
+  }
+  return out;
+}
+
+/** Suites that reach a scripts/live file by text reference (entry, fake CLI, fixture, helper), following helper imports. */
+function suitesReferencing(file, root, suites) {
+  const dir = join(root, 'scripts/live');
+  const texts = new Map();
+  const walk = (d, rel) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      if (e.isDirectory()) walk(join(d, e.name), `${rel}${e.name}/`);
+      else if (/\.(mjs|cjs|js)$/.test(e.name)) texts.set(`${rel}${e.name}`, readFileSync(join(d, e.name), 'utf8'));
+    }
+  };
+  if (existsSync(dir)) walk(dir, '');
+  const rel = file.replace(/^scripts\/live\//, '');
+  const entries = new Set(suites.map((s) => s.entry).filter(Boolean));
+  const seen = new Set([rel]);
+  const queue = [rel];
+  const hit = new Set();
+  while (queue.length) {
+    const cur = queue.shift();
+    if (entries.has(cur)) { for (const s of suites) if (s.entry === cur) hit.add(s.name); }
+    for (const [other, text] of texts) {
+      if (seen.has(other)) continue;
+      if (text.includes(basename(cur))) { seen.add(other); queue.push(other); }
+    }
+  }
+  return hit;
+}
+
+
+/** Split a constants file into named top-level blocks. preamble = everything before the first declaration (imports). */
+export function splitBlocks(text) {
+  const blocks = new Map();
+  const exported = new Set();
+  let preamble = '';
+  let cur = null;
+  let pending = '';
+  for (const line of text.split('\n')) {
+    const m = /^(?:export\s+)?(?:declare\s+)?(?:const|let|var|function|type|interface|enum|class)\s+(\w+)/.exec(line);
+    if (m) { cur = m[1]; if (line.startsWith('export')) exported.add(cur); blocks.set(cur, (blocks.get(cur) ?? '') + pending + line + '\n'); pending = ''; continue; }
+    if (cur === null) { if (/^\s*(\/\/|\/\*|\*)/.test(line) || line.trim() === '') pending += line + '\n'; else { preamble += pending + line + '\n'; pending = ''; } continue; }
+    if (/^\s*(\/\/|\/\*)/.test(line) && !/^\s/.test(line)) pending += line + '\n'; // comment at column 0 belongs to the NEXT block
+    else { blocks.set(cur, blocks.get(cur) + pending + line + '\n'); pending = ''; }
+  }
+  return { preamble, blocks, exported };
+}
+
+/** Exported names whose text differs between old and new (closed over blocks that mention a changed name), or null = cannot tell. */
+export function changedNames(oldText, newText) {
+  if (oldText == null || newText == null) return null;
+  const a = splitBlocks(oldText);
+  const b = splitBlocks(newText);
+  if (a.preamble !== b.preamble) return null;
+  const changed = new Set();
+  for (const k of new Set([...a.blocks.keys(), ...b.blocks.keys()])) if (a.blocks.get(k) !== b.blocks.get(k)) changed.add(k);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const [k, text] of b.blocks) {
+      if (changed.has(k)) continue;
+      for (const n of changed) if (new RegExp(`\\b${n}\\b`).test(text)) { changed.add(k); grew = true; break; }
+    }
+  }
+  return new Set([...changed].filter((k) => b.exported.has(k) || a.exported.has(k)));
+}
+
+let sourceCache = null;
+function sourceFiles(root) {
+  if (sourceCache?.root === root) return sourceCache.files;
+  const files = [];
+  const walk = (dir, rel) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      if (e.name === 'node_modules' || e.name === 'dist' || e.name.startsWith('.')) continue;
+      const r = `${rel}${e.name}`;
+      if (e.isDirectory()) walk(join(dir, e.name), `${r}/`);
+      else if (/\.(ts|tsx)$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) && !r.includes('/test/')) files.push({ rel: r, text: readFileSync(join(dir, e.name), 'utf8') });
+    }
+  };
+  for (const top of ['apps', 'packages']) if (existsSync(join(root, top)) && statSync(join(root, top)).isDirectory()) walk(join(root, top), `${top}/`);
+  sourceCache = { root, files };
+  return files;
+}
+
+/** Source files (not tests, not the constants file) that mention any of the names. */
+export function consumersOf(names, selfFile, root) {
+  const re = new RegExp(`\\b(?:${[...names].join('|')})\\b`);
+  return sourceFiles(root).filter((f) => f.rel !== selfFile && re.test(f.text)).map((f) => f.rel);
+}
+
+/**
+ * files: repo-relative posix paths. Returns { suites: string[] (ordered), full: boolean, why: Map<file, string> }.
+ * Unknown path => full. Any runtime renderer file => SMOKE added.
+ */
+export function select(files, { root = ROOT, readSides = null } = {}) {
+  const all = loadSuites(root);
+  const names = all.map((s) => s.name);
+  const fullSet = names.filter((n) => !MEASUREMENT.includes(n));
+  const picked = new Set();
+  const why = new Map();
+  let full = false;
+  let renderer = false;
+  for (const f of files) {
+    const row = rowFor(f);
+    if (!row) { full = true; why.set(f, 'unknown path => full'); continue; }
+    if (row.suites === 'none') { why.set(f, `${row.id}: none`); continue; }
+    if (f.startsWith('apps/renderer/')) renderer = true;
+    if (row.id === 'live-scripts') {
+      const hit = suitesReferencing(f, root, all);
+      if (hit.size === 0) { full = true; why.set(f, 'live-scripts: no suite references it => full'); } else { hit.forEach((n) => picked.add(n)); why.set(f, `live-scripts: ${[...hit].join(',')}`); }
+      continue;
+    }
+    if (row.consumers) {
+      const names = readSides ? changedNames(...readSides(f)) : null;
+      if (!names) { full = true; why.set(f, `${row.id}: cannot tell which constants changed => full`); continue; }
+      if (names.size === 0) { why.set(f, `${row.id}: no constant changed`); continue; }
+      const users = consumersOf(names, f, root);
+      const sub = select(users, { root });
+      if (sub.full || users.length === 0) { full = true; why.set(f, `${row.id}: ${[...names].join(',')} read by shared core or nothing found => full`); continue; }
+      sub.suites.forEach((n) => picked.add(n));
+      if (users.some((u) => u.startsWith('apps/renderer/'))) renderer = true;
+      why.set(f, `${row.id}: ${[...names].join(',')} read by ${users.length} file(s) => ${sub.suites.join(',')}`);
+      continue;
+    }
+    if (row.suites === 'full') { full = true; why.set(f, `${row.id}: full`); continue; }
+    row.suites.forEach((n) => picked.add(n));
+    why.set(f, `${row.id}: ${row.suites.join(',')}`);
+  }
+  if (renderer) SMOKE.forEach((n) => picked.add(n));
+  const suites = full ? fullSet : names.filter((n) => picked.has(n));
+  return { suites, full, why };
+}
+
+function git(args) {
+  return execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8' }).split('\n').filter(Boolean);
+}
+
+function mergeBase(base) {
+  try { return git(['merge-base', base, 'HEAD'])[0]; } catch { return base; }
+}
+function gitShow(spec) {
+  try { return execFileSync('git', ['-C', ROOT, 'show', spec], { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; }
+}
+function readText(p) {
+  try { return readFileSync(p, 'utf8'); } catch { return null; }
+}
+
+function changedFiles(base, worktree) {
+  const files = new Set(git(['diff', '--name-only', `${base}...HEAD`]));
+  if (worktree) {
+    git(['diff', '--name-only', 'HEAD']).forEach((f) => files.add(f));
+    git(['ls-files', '--others', '--exclude-standard']).forEach((f) => files.add(f));
+  }
+  return [...files];
+}
+
+function main(argv) {
+  const opt = { base: 'origin/main', worktree: true, explain: false, full: false, run: false, files: null };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--') continue;
+    else if (a === '--base') opt.base = argv[++i];
+    else if (a === '--no-worktree') opt.worktree = false;
+    else if (a === '--explain') opt.explain = true;
+    else if (a === '--full') opt.full = true;
+    else if (a === '--list') opt.run = false;
+    else if (a === '--run') opt.run = true;
+    else if (a === '--files') { opt.files = []; while (argv[i + 1] && !argv[i + 1].startsWith('--')) opt.files.push(argv[++i]); }
+    else { console.error(`select-suites: unknown argument ${a}`); return 2; }
+  }
+  let suites;
+  if (opt.full) {
+    suites = loadSuites().map((s) => s.name).filter((n) => !MEASUREMENT.includes(n));
+    console.error(`[live:affected] full set: ${suites.length} suites`);
+  } else {
+    const files = opt.files ?? changedFiles(opt.base, opt.worktree);
+    const r = select(files, { readSides: (f) => [gitShow(`${mergeBase(opt.base)}:${f}`), readText(join(ROOT, f))] });
+    suites = r.suites;
+    if (opt.explain) for (const [f, w] of r.why) console.error(`  ${f}  ->  ${w}`);
+    console.error(`[live:affected] ${files.length} changed file(s) => ${r.full ? 'FULL set' : 'selection'}: ${suites.length} suite(s)${suites.length ? '' : ' (nothing live to run)'}`);
+  }
+  if (!opt.run) { for (const s of suites) console.log(s); return 0; }
+  const results = [];
+  for (const s of suites) {
+    const t0 = Date.now();
+    const p = spawnSync('bash', [join(ROOT, 'scripts/live/live-lock.sh'), s, 'pnpm', '--dir', ROOT, `live:${s}`], { stdio: 'inherit', cwd: ROOT });
+    results.push({ s, rc: p.status ?? 1, sec: Math.round((Date.now() - t0) / 1000) });
+  }
+  console.error('\n[live:affected] summary (read each suite\'s N/N passed line above, not only the exit code)');
+  for (const r of results) console.error(`  ${r.rc === 0 ? 'ok  ' : 'FAIL'} live:${r.s}  ${r.sec}s`);
+  return results.some((r) => r.rc !== 0) ? 1 : 0;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exit(main(process.argv.slice(2)));
