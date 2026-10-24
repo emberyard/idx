@@ -3,13 +3,17 @@
 //   node scripts/live/select-suites.mjs [--base origin/main] [--files a b ...] [--no-worktree] [--explain] [--full]   prints the selection
 //   pnpm live:affected            = select-suites.mjs --run: runs the selected suites, each behind scripts/live/live-lock.sh
 //   pnpm live:affected --list     only print the selection
-//   pnpm live:affected --full     the full release set (the release agent runs this once)
+//   pnpm live:affected --full     the full release set
+//   --release-gate                IDX-543: the release gate. Shared-core files add only the smoke set (each PR already ran the full set for them); unknown paths still
+//                                 select full; the slow tail (RELEASE_POST_PUBLISH, i.e. display) is left for after publish. Implies --with-smoke
+//   --with-smoke                  also run RELEASE_SMOKE
+//   --except a,b                  drop these suites from the selection (the post-publish run = full set minus what the gate already ran)
 // Output: one suite name per line (package.json order). Empty output = no live suite needed.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SMOKE, META, MEASUREMENT, RUN_AS, rowFor } from './suite-map.mjs';
+import { SMOKE, RELEASE_SMOKE, RELEASE_POST_PUBLISH, META, MEASUREMENT, RUN_AS, rowFor } from './suite-map.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -117,7 +121,7 @@ export function consumersOf(names, selfFile, root) {
  * files: repo-relative posix paths. Returns { suites: string[] (ordered), full: boolean, why: Map<file, string> }.
  * Unknown path => full. Any runtime renderer file => SMOKE added.
  */
-export function select(files, { root = ROOT, readSides = null } = {}) {
+export function select(files, { root = ROOT, readSides = null, coreAsSmoke = false } = {}) {
   const all = loadSuites(root);
   const names = all.map((s) => s.name);
   const fullSet = names.filter((n) => !MEASUREMENT.includes(n));
@@ -137,17 +141,23 @@ export function select(files, { root = ROOT, readSides = null } = {}) {
     }
     if (row.consumers) {
       const names = readSides ? changedNames(...readSides(f)) : null;
-      if (!names) { full = true; why.set(f, `${row.id}: cannot tell which constants changed => full`); continue; }
+      if (!names) { if (coreAsSmoke) { why.set(f, `${row.id}: constants unreadable => smoke only (release gate)`); continue; } full = true; why.set(f, `${row.id}: cannot tell which constants changed => full`); continue; }
       if (names.size === 0) { why.set(f, `${row.id}: no constant changed`); continue; }
       const users = consumersOf(names, f, root);
       const sub = select(users, { root });
+      if (coreAsSmoke && (sub.full || users.length === 0)) { why.set(f, `${row.id}: read by shared core => smoke only (release gate)`); continue; }
       if (sub.full || users.length === 0) { full = true; why.set(f, `${row.id}: ${[...names].join(',')} read by shared core or nothing found => full`); continue; }
       sub.suites.forEach((n) => picked.add(n));
       if (users.some((u) => u.startsWith('apps/renderer/'))) renderer = true;
       why.set(f, `${row.id}: ${[...names].join(',')} read by ${users.length} file(s) => ${sub.suites.join(',')}`);
       continue;
     }
-    if (row.suites === 'full') { full = true; why.set(f, `${row.id}: full`); continue; }
+    if (row.suites === 'full') {
+      // IDX-543 release gate: a shared-core file already made its own PR run the FULL set before merge, so the gate only adds the smoke set for it;
+      // the full set still runs after publish. Unknown paths (no row) stay full above: nothing vouches for them.
+      if (coreAsSmoke) { why.set(f, `${row.id}: shared core => smoke only (release gate)`); continue; }
+      full = true; why.set(f, `${row.id}: full`); continue;
+    }
     row.suites.forEach((n) => picked.add(n));
     why.set(f, `${row.id}: ${row.suites.join(',')}`);
   }
@@ -180,7 +190,7 @@ function changedFiles(base, worktree) {
 }
 
 function main(argv) {
-  const opt = { base: 'origin/main', worktree: true, explain: false, full: false, run: false, files: null };
+  const opt = { base: 'origin/main', worktree: true, explain: false, full: false, run: false, files: null, smoke: false, except: [], gate: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') continue;
@@ -188,6 +198,9 @@ function main(argv) {
     else if (a === '--no-worktree') opt.worktree = false;
     else if (a === '--explain') opt.explain = true;
     else if (a === '--full') opt.full = true;
+    else if (a === '--with-smoke') opt.smoke = true;
+    else if (a === '--release-gate') { opt.gate = true; opt.smoke = true; }
+    else if (a === '--except') opt.except = (argv[++i] ?? '').split(',').filter(Boolean);
     else if (a === '--list') opt.run = false;
     else if (a === '--run') opt.run = true;
     else if (a === '--files') { opt.files = []; while (argv[i + 1] && !argv[i + 1].startsWith('--')) opt.files.push(argv[++i]); }
@@ -199,11 +212,18 @@ function main(argv) {
     console.error(`[live:affected] full set: ${suites.length} suites`);
   } else {
     const files = opt.files ?? changedFiles(opt.base, opt.worktree);
-    const r = select(files, { readSides: (f) => [gitShow(`${mergeBase(opt.base)}:${f}`), readText(join(ROOT, f))] });
+    const r = select(files, { coreAsSmoke: opt.gate, readSides: (f) => [gitShow(`${mergeBase(opt.base)}:${f}`), readText(join(ROOT, f))] });
     suites = r.suites;
     if (opt.explain) for (const [f, w] of r.why) console.error(`  ${f}  ->  ${w}`);
     console.error(`[live:affected] ${files.length} changed file(s) => ${r.full ? 'FULL set' : 'selection'}: ${suites.length} suite(s)${suites.length ? '' : ' (nothing live to run)'}`);
   }
+  if (opt.smoke) {
+    const known = loadSuites().map((x) => x.name);
+    const want = new Set([...suites, ...RELEASE_SMOKE]);
+    suites = known.filter((n) => want.has(n) && !MEASUREMENT.includes(n));
+  }
+  if (opt.gate) suites = suites.filter((n) => !RELEASE_POST_PUBLISH.includes(n));
+  if (opt.except.length) suites = suites.filter((n) => !opt.except.includes(n));
   if (!opt.run) { for (const s of suites) console.log(s); return 0; }
   const results = [];
   for (const s of suites) {

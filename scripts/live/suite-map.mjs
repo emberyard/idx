@@ -8,6 +8,21 @@
 /** Added whenever a runtime renderer file changes. */
 export const SMOKE = ['layout'];
 
+/**
+ * IDX-543: added to the release GATE selection (pnpm live:affected --release-gate --base <last tag>), whatever changed: the app starts and switches
+ * chats/windows, the host starts and stops chat processes, the update card shows What's new, and the layout is sane. The other suites run
+ * after the release is published (scripts/release/regression.sh).
+ */
+export const RELEASE_SMOKE = ['switch', 'lifecycle', 'whatsnew', 'layout'];
+
+/**
+ * IDX-543: left out of the release GATE and run right after publish instead: the slowest single suite. `display` is the biggest item in a full run
+ * (24 min alone, about 6.5 min sharded as display4, IDX-536). Measured on the last 9 releases: a release-sized diff selects 39 to 54 of the 58 suites
+ * even with shared core counted as smoke, so path selection alone barely shrinks the gate. Extend this list from measured per-suite times
+ * (the run summary prints them) rather than by guess.
+ */
+export const RELEASE_POST_PUBLISH = ['display'];
+
 /** live:* scripts that are not suites (they run the selection, or run another suite faster: display4 is display in 4 shards). */
 export const META = ['affected', 'display4'];
 
@@ -125,6 +140,7 @@ export const ROWS = [
 
   // ---- live scripts: resolved by select-suites.mjs from who references the file ----
   { id: 'huge-fixture', suites: ['hugefiles'], globs: ['scripts/huge-fixture.mjs'] },
+  { id: 'display-shards', suites: ['display'], note: 'IDX-536: display in 4 shards; --run starts it for the display suite', globs: ['scripts/live/display-shards.mjs'] },
   { id: 'live-scripts', suites: 'full', note: 'resolved per file: the suites whose script (or fake, fixture, helper) references it; full if none do', globs: ['scripts/live/**'] },
 ];
 
