@@ -1037,6 +1037,15 @@ export const MODELS = {
   loadingLabel: 'Loading models…',
   emptyLabel: 'No models listed',
   errorLabel: "Models didn't load",
+  /** IDX-532: Grok / Cursor lists are remembered per account and refreshed in the background: the menu says so while it runs, and when the list is old. */
+  refreshingLabel: 'Refreshing…',
+  /** `ago` = "3 h ago" style text from the list's time. */
+  staleLabel: (ago: string) => `List from ${ago}, may be out of date`,
+  /** How often the open picker asks again while the host reports a refresh running, and how many times. */
+  refreshPollMs: 1500,
+  refreshPollMax: 20,
+  /** IDX-532: after a failed catalog probe the host waits this long before starting another for the same account. */
+  probeRetryMs: 60_000,
   /**
    * Cold start (11 Oct open item): with no cached list, or one older than this, the host asks the CLI for its list
    * at startup without starting a session (no turn, no tokens). A live session refreshes the cache anyway.
@@ -2619,6 +2628,8 @@ export type GeminiErrorCode = keyof typeof GEMINI_ERRORS;
  */
 export const GROK_CLI = {
   binaryName: 'grok',
+  /** IDX-532: the empty folder the promptless model-list probe runs in (`initialize` + `session/new`, then killed), under the data root. */
+  probeDirName: 'grok-probe',
   candidateDirs: ['~/.grok/bin', '~/.local/bin', '/opt/homebrew/bin', '/usr/local/bin', '~/.bun/bin'] as readonly string[],
   envPath: 'IDX_GROK_PATH',
   versionArgs: ['--version'] as readonly string[],
@@ -2718,6 +2729,8 @@ export function grokPermissionModes(): PermissionModeId[] {
  * bundle of cursor-agent 2026.01.23-916f423 (read, plus a live `initialize`). Design note: docs/adapters/cursor.md.
  */
 export const CURSOR_CLI = {
+  /** IDX-532: the empty folder the promptless model-list probe runs in (`initialize` + `session/new`, then killed), under the data root. */
+  probeDirName: 'cursor-probe',
   /**
    * Cursor's own installer names the binary `agent` AND `cursor-agent` (docs: `agent`). Grok Build's installer also puts an
    * `agent` in ~/.local/bin (seen on this Mac: `agent` -> ~/.grok/bin/agent, `--version` = "grok 1.0.67"). So `cursor-agent` is
