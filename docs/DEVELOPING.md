@@ -465,3 +465,7 @@ the app bundle stays). Full list, sources and the by-hand commands: `docs/uninst
 - Plans, deviations, integration checklists: `docs/superpowers/plans/`
 - Uninstall and every on-disk location: `docs/uninstall.md`
 - Agent rules: `CLAUDE.md`
+
+## A chat never stays Working for ever (IDX-561)
+
+A chat's Working state must always have something behind it. Stop returns any chat to idle (`SessionService.interrupt` + `WORKING_WATCHDOG` in config.ts: no process, or a CLI still Working after the grace, ends it), and `sweepWorking` (host timer `startWorkingWatchdog`) sets a Grok / Gemini / Cursor chat idle when its process is gone, paused or idle while the chat says Working. A driver ends a turn from every end signal its CLI gives, not only the request's answer (Grok: `docs/adapters/grok.md` "A turn that never ends"). A new driver needs the same safety: Stop with no answer must still end the turn.

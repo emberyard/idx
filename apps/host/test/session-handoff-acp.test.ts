@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CHAT_SYNC, CHAT_TERMINAL, GROK_CLI } from '@idx/protocol/config';
+import { CHAT_SYNC, CHAT_TERMINAL, GROK_CLI, WORKING_WATCHDOG } from '@idx/protocol/config';
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import { AttentionService } from '../src/attention/attention-service.js';
 import { ProfileService } from '../src/profiles/profile-service.js';
@@ -25,7 +25,7 @@ function setup(settings: Record<string, unknown> = {}): { made: FakeDriver[]; cl
   const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
   const projects = new ProjectService(env.deps);
   const attention = new AttentionService(env.deps);
-  const mk = (kind: 'grok' | 'cursor') => (id: string) => { const d = new FakeDriver(id, { now: env.deps.now, kind }); made.push(d); return d; };
+  const mk = (kind: 'grok' | 'cursor') => (id: string) => { const d = new FakeDriver(id, { now: env.deps.now, kind, holdPrefix: '!hold' }); made.push(d); return d; };
   sessions = new SessionService({
     ...env.deps, projects, profiles, attention,
     drivers: { grok: mk('grok'), cursor: mk('cursor') },
@@ -244,5 +244,68 @@ describe('ticket 499: Grok effort and model on the chat and in the terminal', ()
     const t = await sessions.pauseForHandoff(b.id, 'term-2');
     expect(t).not.toHaveProperty('model');
     expect(t).not.toHaveProperty('effort');
+  });
+});
+
+describe('IDX-561: a chat cannot stay Working with nothing running a turn', () => {
+  it('coming back from a terminal that last looked busy leaves the chat idle, not Working', async () => {
+    const { projectId } = setup();
+    const s = await sessions.create({ projectId, kind: 'grok', profileId: 'grok' });
+    await sessions.send(s.id, { text: 'hi' });
+    await sessions.pauseForHandoff(s.id, 'term-1');
+    sessions.terminalActivity('term-1', 'working');
+    expect(sessions.get(s.id).status).toBe('working'); // the terminal's output (/context-window)
+    await sessions.returnToChat(s.id, { terminalClosed: true });
+    expect(sessions.get(s.id).status).not.toBe('working');
+  });
+
+  it('Stop with no process behind a Working chat ends it as idle; a chat a terminal holds is left alone', async () => {
+    const { made, projectId } = setup();
+    const s = await sessions.create({ projectId, kind: 'grok', profileId: 'grok' });
+    await sessions.send(s.id, { text: 'hi' });
+    await sessions.pauseForHandoff(s.id, 'term-1');
+    sessions.terminalActivity('term-1', 'working');
+    await sessions.interrupt(s.id);
+    expect(sessions.get(s.id).status).toBe('working'); // the terminal is still running its turn
+    await sessions.returnToChat(s.id, { terminalClosed: true });
+    // Working again with the process stopped (a lost end): Stop must not do nothing.
+    env.deps.db.prepare("UPDATE sessions SET status = 'working' WHERE id = ?").run(s.id);
+    await sessions.interrupt(s.id);
+    expect(sessions.get(s.id).status).toBe('idle');
+  });
+
+  it('Stop on a CLI that never ends the turn stops its process after the grace; the chat is idle and the next message resumes it', async () => {
+    vi.useFakeTimers();
+    try {
+      const { made, projectId } = setup();
+      const s = await sessions.create({ projectId, kind: 'grok', profileId: 'grok' });
+      await sessions.send(s.id, { text: '!hold' });
+      expect(sessions.get(s.id).status).toBe('working');
+      made[0]!.interrupt = async () => undefined; // a wedged CLI: the cancel changes nothing
+      await sessions.interrupt(s.id);
+      expect(sessions.get(s.id).status).toBe('working');
+      await vi.advanceTimersByTimeAsync(WORKING_WATCHDOG.stopGraceMs + 100);
+      expect(sessions.get(s.id).status).toBe('idle');
+      expect(made[0]!.calls.map((c) => c.method)).toContain('stop');
+      await sessions.send(s.id, { text: '!hold again' });
+      expect(sessions.get(s.id).status).toBe('working');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('the sweep sets a Working chat idle only after the grace, and only when its process is not running a turn', async () => {
+    const { projectId } = setup();
+    const s = await sessions.create({ projectId, kind: 'grok', profileId: 'grok' });
+    await sessions.send(s.id, { text: '!hold' });
+    expect(sessions.sweepWorking()).toEqual([]); // a real running turn: left alone
+    env.tick(WORKING_WATCHDOG.idleGraceMs + 1);
+    expect(sessions.sweepWorking()).toEqual([]); // the driver says Working
+    await sessions.release(s.id, { force: true });
+    env.deps.db.prepare("UPDATE sessions SET status = 'working' WHERE id = ?").run(s.id); // the end was lost
+    expect(sessions.sweepWorking()).toEqual([]); // first sight: the grace starts now
+    env.tick(WORKING_WATCHDOG.idleGraceMs - 5);
+    expect(sessions.sweepWorking()).toEqual([]);
+    env.tick(10);
+    expect(sessions.sweepWorking()).toEqual([s.id]);
+    expect(sessions.get(s.id).status).toBe('idle');
   });
 });

@@ -15,7 +15,7 @@ import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter
 import { decideTerminalLaunch, transcriptFileState } from './transcript-file.js';
 import { findGrokSessionFile, grokRecordsToMessages, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, type SendingKind } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, type SendingKind } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -343,6 +343,9 @@ export class SessionService {
   /** IDX-157: chats being stopped for the lifecycle (idle, cap, release): their stop never changes the chat's status. */
   private readonly quietStops = new Set<string>();
   private lifecycleTimer: ReturnType<typeof setInterval> | null = null;
+  /** IDX-561: when each chat last turned Working (the sweep gives a chat that is Working with nothing running a grace), and its sweep timer. */
+  private readonly workingSince = new Map<string, number>();
+  private watchdogTimer: ReturnType<typeof setInterval> | null = null;
   /** IDX-199: queued messages the user withdrew: the driver's `messageRemoved` for them is not a loss. */
   private readonly withdrawn = new Set<string>();
   /** IDX-199: a chat whose held messages are being sent right now (one at a time, in order). */
@@ -921,7 +924,67 @@ export class SessionService {
   async interrupt(id: string, redirect = false): Promise<void> {
     const session = this.get(id);
     if (!redirect && session.status === 'working') this.stopRequested.add(id);
-    await this.usableDriver(id)?.interrupt();
+    const driver = this.usableDriver(id);
+    if (!driver) {
+      // IDX-561: Working with no process to cancel (it exited, was stopped, or a terminal's "working" outlived its tab): Stop ends it here.
+      if (!redirect && session.status === 'working' && !session.handoff) this.endStuckWorking(id, 'Stop with no process running');
+      return;
+    }
+    await driver.interrupt();
+    if (!redirect && session.status === 'working' && session.kind !== 'claude' && session.kind !== 'shell') this.armStopGuard(id);
+  }
+
+  /**
+   * IDX-561: Stop always returns the chat to idle. A CLI that still says Working WORKING_WATCHDOG.stopGraceMs after the cancel
+   * (it never answers, or already finished and lost the end) has its process stopped: the conversation is kept and the next message resumes it.
+   */
+  private armStopGuard(id: string): void {
+    const since = this.workingSince.get(id);
+    const t = setTimeout(() => {
+      if (this.get(id).status !== 'working' || this.workingSince.get(id) !== since) return; // it ended, or a newer turn runs
+      this.deps.log(`session ${id}: still Working ${WORKING_WATCHDOG.stopGraceMs} ms after Stop; stopping its CLI`);
+      void this.quietStop(id, 'Stop did not end the turn').catch((err) => this.deps.log(`stop guard for ${id} failed`, err)).finally(() => {
+        this.endStuckWorking(id, 'Stop did not end the turn');
+      });
+    }, WORKING_WATCHDOG.stopGraceMs);
+    t.unref?.();
+  }
+
+  /** IDX-561: the chat is idle now; the turn's "Stopped by you" row is added when the person asked, queued messages go back to the box. */
+  private endStuckWorking(id: string, why: string): void {
+    this.deps.log(`session ${id}: ${why}; idle`);
+    if (this.stopRequested.delete(id)) this.noteStopped(id);
+    this.setStatus(id, 'idle');
+    this.returnQueued(id, SENDING.returned.exited);
+  }
+
+  /** IDX-561: starts the sweep that sets a chat Working with nothing running a turn back to idle (host start). Idempotent. */
+  startWorkingWatchdog(intervalMs: number = WORKING_WATCHDOG.sweepIntervalMs): void {
+    if (this.watchdogTimer) return;
+    this.watchdogTimer = setInterval(() => { this.sweepWorking(); }, intervalMs);
+    this.watchdogTimer.unref?.();
+  }
+
+  /**
+   * IDX-561: a Grok / Gemini / Cursor chat that is Working while its process is gone, paused, or idle itself (and nothing starts it) cannot
+   * stay Working: the turn-end was lost. A chat held by a terminal is skipped (its Working comes from the tab). Returns the chats set to idle.
+   */
+  sweepWorking(): string[] {
+    const now = this.deps.now();
+    const out: string[] = [];
+    for (const s of this.store.listSessions({ includeArchived: false })) {
+      if (s.status !== 'working' || s.handoff || (s.kind !== 'grok' && s.kind !== 'gemini' && s.kind !== 'cursor')) continue;
+      if (this.resuming.has(s.id)) continue;
+      const since = this.workingSince.get(s.id);
+      if (since === undefined) { this.workingSince.set(s.id, now); continue; } // first sight (host start): the grace begins now
+      if (now - since < WORKING_WATCHDOG.idleGraceMs) continue;
+      const entry = this.live.get(s.id);
+      if (entry && !entry.paused && (entry.driver.status === 'working' || entry.driver.status === 'needs_you')) continue;
+      this.deps.log(`session ${s.id}: ${WORKING_WATCHDOG.logNote}`);
+      this.endStuckWorking(s.id, 'sweep');
+      out.push(s.id);
+    }
+    return out;
   }
 
   /** IDX-221: the turn the user stopped is over: say so in the transcript (everything it did stays above). */
@@ -1345,6 +1408,8 @@ export class SessionService {
       this.showSynced(id, [], { count: 0, note: CHAT_SYNC.unseenNote(CHAT_TERMINAL.name[session.kind]!), key: `handoff-${h.since}`, now: this.deps.now() });
     }
     this.followed.delete(id);
+    // IDX-561: the terminal's "working" (read from its output) ends with its tab; nothing runs a turn for the chat until the next send.
+    if (h && this.get(id).status === 'working') this.setStatus(id, 'idle');
     const after = this.get(id);
     if (after.archived || !h) return after;
     const entry = this.live.get(id);
@@ -1829,6 +1894,8 @@ export class SessionService {
     // IDX-422: before anything stops (a stop settles statuses), remember which chats were working or waiting.
     try { this.restart.snapshot({ fromTranscript: false }); } catch (err) { this.deps.log('run-state snapshot failed', err); }
     this.stopLifecycle();
+    if (this.watchdogTimer) clearInterval(this.watchdogTimer);
+    this.watchdogTimer = null;
     for (const id of [...this.followTimers.keys()]) this.stopFollow(id);
     await this.shellRuns.stopSession(); // IDX-357
     await Promise.all([...this.live.keys()].map((id) => this.stop(id)));
@@ -2935,6 +3002,7 @@ export class SessionService {
     this.deps.attention.sync(session, this.store.pendingPermissions(id).length > 0, detail.attention);
     // IDX-422: a turn running again (here or in the terminal) ends the interruption mark.
     if (status === 'working' && before.status !== 'working') this.restart.clear(id);
+    if (status === 'working') { if (before.status !== 'working') this.workingSince.set(id, now); } else this.workingSince.delete(id);
     return this.store.getSession(id) ?? session;
   }
 

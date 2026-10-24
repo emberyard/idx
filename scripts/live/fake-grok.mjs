@@ -11,6 +11,7 @@
 // (`model` and `reasoning_effort`, category thought_level), and `session/set_config_option {sessionId, configId, value: "<id>"}` (PLAIN STRING; IDX-503, capture 24 Oct 2026: the docs' nested `{value}` is REJECTED with -32602 "Invalid params ... untagged enum SessionConfigOptionValue") answers the
 // complete updated list and mirrors it as a `config_option_update`. A model without supportsReasoningEffort drops an effort (no change).
 // FAKE_GROK_NO_EFFORT=1: no model takes an effort, no reasoning_effort option · FAKE_GROK_NO_CONFIG=1: no configOptions at all (set_model only) · FAKE_GROK_REJECT_CONFIG=1: every set_config_option is refused (-32602).
+// FAKE_GROK_LOSE_ANSWER=1 / FAKE_GROK_LOSE_ALL=1 (IDX-561): a `!lose` prompt never gets its final answer (LOSE_ALL: no end notices either, cancel ignored).
 // Env: FAKE_GROK_AUTH=none or FAKE_GROK_AUTH_FILE=<file holding "none"> (only the browser method: "not signed in") · FAKE_GROK_LOG=<file> (JSON lines of what happened).
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -46,6 +47,10 @@ const send = (o) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }
 const NO_EFFORT = process.env.FAKE_GROK_NO_EFFORT === '1';
 const NO_CONFIG = process.env.FAKE_GROK_NO_CONFIG === '1';
 const REJECT_CONFIG = process.env.FAKE_GROK_REJECT_CONFIG === '1';
+// IDX-561: lost turn ends. LOSE_ANSWER=1: the turn finishes (text, usage, turn_completed + prompt_complete) but the `session/prompt` answer is never sent.
+// LOSE_ALL=1: nothing ends it at all (no notices, no answer) and `session/cancel` is ignored: a wedged agent. Either is for a prompt that starts with `!lose` (any prompt when the value is '*').
+const LOSE_ANSWER = process.env.FAKE_GROK_LOSE_ANSWER === '1';
+const LOSE_ALL = process.env.FAKE_GROK_LOSE_ALL === '1';
 const level = (id, label, def = false) => ({ id, value: id, label, description: `${label} (fake)`, default: def });
 const EFFORTS_A = [level('xhigh', 'Extra High'), level('high', 'High', true), level('medium', 'Medium'), level('low', 'Low')];
 const EFFORTS_B = [level('high', 'High', true), level('medium', 'Medium'), level('low', 'Low')]; // no xhigh, like the real grok-4.5
@@ -104,6 +109,7 @@ async function handlePrompt(m, promptId) {
     const calls = text.startsWith('!steps') ? 9 : 1;
   const last = 130;
   const done = (stopReason, usage = true) => {
+    if (text.startsWith('!lose') && LOSE_ALL) { log({ event: 'lost_all' }); return; }
     // IDX-505, shapes from the real 24 Oct 2026 capture: when a turn ends Grok lists the next queued prompt, then makes it the running one,
     // then answers the finished request; the next prompt's updates follow. A cancelled turn does not clear the queue either.
     const st = promptState(sid);
@@ -114,6 +120,7 @@ async function handlePrompt(m, promptId) {
     st.runningText = next ? next.text : '';
     send(next ? { method: '_x.ai/queue/changed', params: { sessionId: sid, entries: st.queue.map(entry), runningPromptId: next.id, runningText: next.text, runningKind: 'prompt' } } : { method: '_x.ai/queue/changed', params: { sessionId: sid, entries: [] } });
     send({ method: '_x.ai/session/prompt_complete', params: { sessionId: sid, promptId, stopReason, agentResult: null } });
+    if (text.startsWith('!lose') && LOSE_ANSWER) { log({ event: 'lost_answer' }); return; }
     send({ id: m.id, result: { stopReason, _meta: { sessionId: sid, modelId: sessions.get(sid)?.model, ...(usage ? { inputTokens: last, outputTokens: 30 } : {}), ...(stopReason === 'cancelled' ? { cancellationCategory: 'MidTurnAbort' } : {}), ...(usage ? { usage: { inputTokens: calls * last, outputTokens: 30 * calls, totalTokens: calls * (last + 30), cachedReadTokens: 10, cacheCreationTokens: 0, reasoningTokens: 5, modelCalls: calls, costUsdTicks: 100000000 * calls } } : {}) } } });
     if (next) setTimeout(() => void handlePrompt(next.m, next.id), 20);
   };
@@ -168,7 +175,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     if (m.id !== undefined && m.method === 'session/prompt') lastPromptId = m.id;
     return;
   }
-  if (m.method === 'session/cancel') { held.get(m.params?.sessionId)?.('cancelled'); return; }
+  if (m.method === 'session/cancel') { if (LOSE_ALL) { log({ event: 'cancel_ignored' }); return; } held.get(m.params?.sessionId)?.('cancelled'); return; }
   if (m.method === '_x.ai/yolo_mode_changed') { log({ event: 'mode_changed', params: m.params }); return; }
   if (m.id === undefined || !m.method) return;
   const p = m.params ?? {};
