@@ -34,7 +34,7 @@ export function TurnTag({ info, variant, now, className }: { info: TurnInfo | nu
   return (
     <span data-turn-tag={info.turn} data-turn-cause={info.cause} data-turn-flagged={info.flagged || undefined} title={title} className={cn('inline-flex shrink-0 items-center gap-1', className)}>
       {shown ? (
-        <span role="img" aria-label={title} className={cn('inline-flex h-badge items-center whitespace-nowrap rounded-sm px-1 text-2xs font-medium', TONE[info.turn])}>{TURN.label[info.turn]}</span>
+        <span role="img" aria-label={TURN.label[info.turn]} className={cn('inline-flex h-badge items-center whitespace-nowrap rounded-sm px-1 text-2xs font-medium', TONE[info.turn])}>{TURN.label[info.turn]}</span>
       ) : null}
       {info.flagged ? (
         <span role="img" aria-label={info.reminderDue ? TURN.flag.due : TURN.flag.label} data-turn-flag className={cn('inline-flex items-center gap-0.5 text-2xs font-medium', info.reminderDue ? 'text-warning-foreground' : 'text-muted-foreground')}>
