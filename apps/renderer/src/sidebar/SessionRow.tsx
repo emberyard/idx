@@ -17,6 +17,8 @@ import { InlineEdit } from '../ui/InlineEdit';
 import { CliMark } from '../ui/CliMark';
 import { glyphFor } from './status';
 import { usePreferredModel } from '../composer/modelPrefs';
+import { START_FAILURE } from '@idx/protocol/config-start-failure';
+import { useFailedStarts } from '../startfailure/failedStarts';
 import { distinctPreview, modeBadge, previewLine, rowDetail } from './rowDetail';
 import { Age, ModeBadge } from './marks';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -113,7 +115,9 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const interrupted = session.restartInterrupt !== undefined && (g.kind === 'idle' || g.kind === 'done');
   // ticket 217: a wide window (the sidebar is wider too) gives each chat a second line: what it is doing, or how it ended.
   const wide = useMediaQuery(`(min-width: ${LAYOUT.wide.minWidth}px)`);
-  const preview = useIdx((s) => (wide && !slim ? previewLine(session, s.messages[session.id], s.permissions[session.id], LISTS.previewChars) : ''));
+  // ticket 531: a chat whose start failed says so in its row (the failure screen has the exits); Remove is in the row menu (Archive).
+  const failedStart = useFailedStarts((s) => s.bySession[session.id]);
+  const preview = useIdx((s) => (wide && !slim ? (failedStart ? `${START_FAILURE.copy.sidebarState}: ${START_FAILURE.kinds[failedStart.kind].title}` : previewLine(session, s.messages[session.id], s.permissions[session.id], LISTS.previewChars)) : ''));
   const detail = useMemo(
     () => (slim ? [] : rowDetail(session, { models, projectModel, profileModel })),
     [slim, session, models, projectModel, profileModel],

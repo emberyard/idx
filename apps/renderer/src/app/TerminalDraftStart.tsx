@@ -6,6 +6,9 @@ import { EffortPicker } from '../composer/ChatOptionsPickers';
 import { useActions, useIdx } from '../store/context';
 import { agentChoiceOf, canStartInTerminal } from '../store/profiles';
 import { Button } from '../ui';
+import { SwitchNote } from '../composer/SwitchNote';
+import { StartFailure } from '../startfailure/StartFailure';
+import { setDraftStartFailure, useDraftStartFailure } from '../startfailure/failedStarts';
 
 /** ticket 423 / ticket 476: the draft is a blank terminal view (an account whose CLI can start in a terminal, no session yet) rather than the chat composer. */
 export function useIsTerminalDraft(sessionId: string | null): boolean {
@@ -25,16 +28,21 @@ export function TerminalDraftStart() {
   const hasGemini = useIdx((s) => s.profiles.some((p) => p.provider === 'gemini' && agentChoiceOf(p) === 'gemini'));
   const [busy, setBusy] = useState(false);
   const startRef = useRef<HTMLButtonElement>(null);
+  const failure = useDraftStartFailure((s) => s.message);
+  useEffect(() => () => setDraftStartFailure(null), []);
   useEffect(() => { startRef.current?.focus(); }, [focus]);
   const start = () => {
     if (busy) return;
     setBusy(true);
     void actions.startTerminal().finally(() => setBusy(false));
   };
+  // ticket 531: a Start that failed (the CLI is missing, not signed in) shows why and the way out, never only a toast.
+  if (failure !== null) return <div data-testid="terminal-draft" className="flex w-full flex-col items-center pb-4"><StartFailure sessionId={null} message={failure} surface="terminal" onRetry={start} retrying={busy} /></div>;
   return (
     <div data-testid="terminal-draft" className="mx-auto flex w-full max-w-chat flex-col items-center gap-2 px-gutter pb-4 text-center">
       <p className="flex items-center gap-2 text-sm font-medium text-foreground"><TerminalSquare aria-hidden className="size-icon" />{TERMINAL_DRAFT.copy.title}</p>
       <p className="text-xs text-muted-foreground">{TERMINAL_DRAFT.copy.hint(cli)}</p>
+      <SwitchNote />
       <div className="flex flex-wrap items-center justify-center gap-2">
         {/* ticket 472: the same order as the composer: CLI, Model, Effort, Mode. A CLI without a terminal chat is listed as chat view only. */}
         <CliPicker terminalStart />
