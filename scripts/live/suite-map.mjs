@@ -56,6 +56,7 @@ export const ROWS = [
   // ---- shared core: full ----
   { id: 'live-harness-core', suites: 'full', note: 'the live harness itself', globs: ['scripts/live/lib.mjs', 'scripts/live/stealth.cjs', 'scripts/live/live-lock.sh'] },
   { id: 'root-and-deps', suites: 'full', globs: ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.base.json', '**/package.json', '**/tsconfig*.json', '.npmrc'] },
+  { id: 'protocol-working-rules', suites: ['rules', 'grok', 'draft'], note: 'IDX-547 Working rules pack: resolution + shipped default', globs: ['packages/protocol/src/working-rules.ts', 'packages/protocol/rules/**'] },
   { id: 'protocol-config', suites: 'full', consumers: true, globs: ['packages/protocol/src/config.ts', 'packages/protocol/src/config-desktop.ts'],
     note: 'constants files: the suites of the files that read the CHANGED constants (compared old vs new); full if that cannot be told' },
   { id: 'protocol', suites: 'full', note: 'wire types, RPC and config are read by every suite', globs: ['packages/protocol/**'] },
@@ -78,6 +79,7 @@ export const ROWS = [
   { id: 'desktop-main-rest', suites: 'full', note: 'startup, ipc, host supervision, secrets, obs, power, uninstall: shared', globs: ['apps/desktop/**'] },
 
   // ---- host areas ----
+  { id: 'host-rules', suites: ['rules', 'grok', 'draft'], note: 'IDX-547 Working rules service', globs: ['apps/host/src/rules/**'] },
   { id: 'host-accounts', suites: ['accounts', 'acctui', 'switchcarry'], globs: ['apps/host/src/accounts/**', 'apps/host/src/profiles/**'] },
   { id: 'host-perms', suites: PERMS, globs: ['apps/host/src/approvals/**', 'apps/host/src/trust/**'] },
   { id: 'host-attention', suites: ['termattn', 'dock', 'status'], globs: ['apps/host/src/attention/**'] },

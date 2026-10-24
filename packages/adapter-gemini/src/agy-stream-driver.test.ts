@@ -26,14 +26,16 @@ async function until(cond: () => boolean, what: string): Promise<void> {
 const drivers: AgyStreamDriver[] = []
 afterEach(async () => { for (const d of drivers.splice(0)) await d.stop() })
 
-function rig(env: Record<string, string> = {}, o: { signedIn?: boolean; failSpawnAt?: number } = {}) {
+function rig(env: Record<string, string> = {}, o: { signedIn?: boolean; failSpawnAt?: number; tap?: string[] } = {}) {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'idx-agy-')))
   const spawns: Array<{ args: readonly string[]; env: Record<string, string> }> = []
   let failed = false
   const spawn: AcpSpawn = (_file, args, so) => {
     if (o.failSpawnAt !== undefined && spawns.length === o.failSpawnAt && !failed) { failed = true; throw new Error('spawn failed (test)') }
     spawns.push({ args, env: so.env })
-    return nodeSpawn(process.execPath, [FAKE, ...args], { cwd: so.cwd, env: { ...so.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = nodeSpawn(process.execPath, [FAKE, ...args], { cwd: so.cwd, env: { ...so.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'] })
+    if (o.tap) { const w = child.stdin.write.bind(child.stdin) as (c: unknown, ...a: unknown[]) => boolean; child.stdin.write = ((c: unknown, ...a: unknown[]) => { o.tap!.push(String(c)); return w(c, ...a) }) as typeof child.stdin.write }
+    return child
   }
   const runs: string[] = []
   let n = 0
@@ -314,5 +316,20 @@ describe('GeminiSession transport choice', () => {
     const s = new GeminiSession('s', deps('agy-stream'))
     await s.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} }).catch(() => undefined)
     expect(s.transport).toBe('agy-stream')
+  })
+})
+
+describe('AgyStreamDriver working rules context (IDX-547)', () => {
+  it('takes SendInput.context ahead of the message in the same stream-json line; the chat shows only what was typed', async () => {
+    const tap: string[] = []
+    const t = rig({}, { tap })
+    expect(t.driver.acceptsContext).toBe(true)
+    await t.driver.start({ cwd: t.cwd, mode: 'ask', profileEnv: {} })
+    await t.driver.send({ text: 'hi', context: 'IDX working rules: be parallel' })
+    await until(() => last(t.statuses) === 'done', 'done')
+    const lines = tap.flatMap((c) => c.split('\n')).filter(Boolean).map((l) => JSON.parse(l) as { event: string; message: { content: string } })
+    expect(lines).toEqual([{ event: 'user', message: { content: 'IDX working rules: be parallel\n\nhi' } }])
+    expect(JSON.stringify([...t.messages.values()].filter((m) => m.role === 'user'))).not.toContain('be parallel')
+    expect(t.failures).toEqual([])
   })
 })
