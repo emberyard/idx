@@ -38,10 +38,10 @@ export const RELEASE_ONLY = [...MEASUREMENT, 'chatdogfood', 'chatstream', 'chatw
 const VISUAL = ['layout', 'menus', 'colour', 'consistency'];
 /** display is 23 min of the 61: only for what changes sizes, readability or contrast. */
 const VISUAL_D = [...VISUAL, 'display'];
-const CHAT_VIEW = ['transcript', 'folds', 'status', 'details', 'links', 'newchat', 'menus', 'consistency'];
+const CHAT_VIEW = ['transcript', 'folds', 'status', 'details', 'links', 'newchat', 'menus', 'consistency', 'runshell'];
 const COMPOSER = ['draft', 'chatkeys', 'shell', 'sendnow', 'attach', 'sentfiles', 'newchat', 'switchcarry', 'menus'];
 const SESSIONS = ['lifecycle', 'sendnow', 'stopchat', 'stopped', 'startover', 'titles', 'status', 'transcript', 'draft', 'gaps', 'rewind', 'restart', 'switchcarry'];
-const TERMINAL = ['terminals', 'scatter', 'termrecovery', 'termstart', 'termattn', 'termcopy', 'termfind', 'newbyfocus', 'startfail'];
+const TERMINAL = ['terminals', 'scatter', 'termrecovery', 'termstart', 'termattn', 'termcopy', 'termfind', 'newbyfocus', 'startfail', 'runshell'];
 const PERMS = ['trust', 'approvals', 'permissions'];
 
 /** @type {{ id: string, globs: string[], suites: string[] | 'full' | 'none', note?: string }[]} */
@@ -128,7 +128,7 @@ export const ROWS = [
   { id: 'r-palette', suites: ['menus', 'shortcuts', 'openprojects'], globs: ['apps/renderer/src/palette/**'] },
   { id: 'r-rewind', suites: ['rewind'], globs: ['apps/renderer/src/rewind/**'] },
   { id: 'r-settings-appearance', suites: [...VISUAL_D, 'whatsnew'], globs: ['apps/renderer/src/settings/Appearance*'] },
-  { id: 'r-settings', suites: ['accounts', 'acctui', 'permissions', 'trust', 'approvals', 'limits', 'archive', 'whatsnew', 'shortcuts', 'menus', 'colour'], globs: ['apps/renderer/src/settings/**'] },
+  { id: 'r-settings', suites: ['accounts', 'acctui', 'permissions', 'trust', 'approvals', 'limits', 'archive', 'whatsnew', 'shortcuts', 'menus', 'colour', 'runshell'], globs: ['apps/renderer/src/settings/**'] },
   { id: 'r-shell', suites: ['switch', 'sidebar', 'openprojects', 'menus', 'newbyfocus', 'folderdrop', 'dock', 'termattn', 'consistency'], globs: ['apps/renderer/src/shell/**'] },
   { id: 'r-sidebar', suites: ['sidebar', 'openprojects', 'archive', 'titles', 'consistency', 'stopchat'], globs: ['apps/renderer/src/sidebar/**'] },
   { id: 'r-startfailure', suites: ['startfail', 'termstart', 'newchat'], note: 'IDX-531 failed-start screen and its exits', globs: ['apps/renderer/src/startfailure/**'] },

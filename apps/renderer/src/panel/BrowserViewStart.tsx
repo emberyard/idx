@@ -1,41 +1,74 @@
-import { Clock, Globe, Server } from 'lucide-react';
+import { BROWSER_LOAD } from '#config';
+import { Clock, FileText, Globe, Server } from 'lucide-react';
 import type { DevServer } from '../host/preload';
+import { useAsync } from '../lib/useAsync';
+import { useClient, useIdx } from '../store/context';
+import { pathOfFileUrl } from './addressInfo';
 import { hostPort } from './devServer';
+
+/** ticket 527: the project's own index.html (its top-level one), found from the folder's first level; null while unknown or absent. */
+function useProjectIndex(projectId: string): string | null {
+  const client = useClient();
+  const root = useIdx((s) => s.projects[projectId]?.path ?? '');
+  const tree = useAsync(() => (root ? client.call('files.tree', { root }) : Promise.resolve([])), [root]);
+  const hit = tree.status === 'ready' ? tree.data?.find((n) => n.kind === 'file' && n.name.toLowerCase() === 'index.html') : undefined;
+  return hit && root ? `${root.replace(/\/$/, '')}/${hit.name}` : null;
+}
 
 /**
  * ticket 65 start page (a new tab, instead of about:blank): the project's running dev servers one click away and its
  * recent URLs. Calm: one column, hairline rows, no chrome of its own. ticket 87: no address field of its own; the
  * toolbar's address bar (focused when this page shows, ⌘L) is the one place to type a URL or a search.
  */
-export function BrowserStartPage({ servers, recent, onOpen }: { servers: DevServer[]; recent: string[]; onOpen: (url: string) => void }) {
+export function BrowserStartPage({ projectId, servers, recent, onOpen }: { projectId: string; servers: DevServer[]; recent: string[]; onOpen: (url: string) => void }) {
+  const copy = BROWSER_LOAD.start;
+  const index = useProjectIndex(projectId);
+  const lastFile = recent.find((u) => /^file:/i.test(u)) ?? null;
+  const web = recent.filter((u) => !/^file:/i.test(u));
+  const rowCls = 'flex min-h-menu-item items-center gap-2 rounded-md px-2 py-1 text-left text-sm transition-quick hover:bg-hover focus-visible:bg-hover';
+  const mine = [
+    ...(index ? [{ key: 'index', icon: FileText, name: copy.projectPage, help: copy.projectPageHelp, target: index }] : []),
+    ...(lastFile && pathOfFileUrl(lastFile) !== index ? [{ key: 'last', icon: Clock, name: pathOfFileUrl(lastFile)?.split('/').filter(Boolean).at(-1) ?? lastFile, help: copy.lastFile, target: lastFile }] : []),
+  ];
   return (
     <div data-testid="browser-start" className="absolute inset-0 overflow-auto bg-background">
       <div className="mx-auto flex max-w-browser-start flex-col gap-6 px-4 py-8">
+        {mine.length > 0 ? (
+          <section aria-label={copy.project} className="flex flex-col gap-1">
+            <h2 className="px-2 text-xs font-medium text-subtle-foreground">{copy.project}</h2>
+            {mine.map((m) => (
+              <button key={m.key} type="button" data-start={m.key} onClick={() => onOpen(m.target)} className={rowCls}>
+                <m.icon aria-hidden className="size-icon shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate">{m.name}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">{m.help}</span>
+              </button>
+            ))}
+          </section>
+        ) : null}
         <section aria-label="Dev servers" className="flex flex-col gap-1">
-          <h2 className="px-2 text-xs font-medium text-subtle-foreground">Running in this project</h2>
+          <h2 className="px-2 text-xs font-medium text-subtle-foreground">{copy.running}</h2>
           {servers.length === 0 ? (
-            <p className="px-2 text-sm text-muted-foreground">No dev server is running in this project. Start one in a terminal or a chat and it shows up here.</p>
+            <p className="px-2 text-sm text-muted-foreground">{copy.noServer}</p>
           ) : servers.map((s) => (
-            <button key={s.port} type="button" onClick={() => onOpen(s.url)}
-              className="flex min-h-menu-item items-center gap-2 rounded-md px-2 py-1 text-left text-sm transition-quick hover:bg-hover focus-visible:bg-hover">
+            <button key={s.port} type="button" onClick={() => onOpen(s.url)} className={rowCls}>
               <Server aria-hidden className="size-icon shrink-0 text-success-foreground" />
               <span className="min-w-0 flex-1 truncate font-mono text-xs">{hostPort(s.url)}</span>
               <span className="shrink-0 text-xs text-muted-foreground">{s.process} · {s.pid}</span>
             </button>
           ))}
         </section>
-        {recent.length > 0 ? (
+        {web.length > 0 ? (
           <section aria-label="Recent" className="flex flex-col gap-1">
-            <h2 className="px-2 text-xs font-medium text-subtle-foreground">Recent</h2>
-            {recent.map((u) => (
-              <button key={u} type="button" onClick={() => onOpen(u)}
-                className="flex min-h-menu-item items-center gap-2 rounded-md px-2 py-1 text-left text-sm transition-quick hover:bg-hover focus-visible:bg-hover">
+            <h2 className="px-2 text-xs font-medium text-subtle-foreground">{copy.recent}</h2>
+            {web.map((u) => (
+              <button key={u} type="button" onClick={() => onOpen(u)} className={rowCls}>
                 {/^https?:\/\/(localhost|127\.0\.0\.1)/.test(u) ? <Clock aria-hidden className="size-icon shrink-0 text-muted-foreground" /> : <Globe aria-hidden className="size-icon shrink-0 text-muted-foreground" />}
                 <span className="min-w-0 flex-1 truncate">{u.replace(/^https?:\/\//, '')}</span>
               </button>
             ))}
           </section>
         ) : null}
+        {mine.length === 0 && servers.length === 0 && web.length === 0 ? <p className="px-2 text-sm text-muted-foreground">{copy.hint}</p> : null}
       </div>
     </div>
   );

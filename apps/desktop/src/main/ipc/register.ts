@@ -1,6 +1,6 @@
 import type { IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron';
 import type { BridgeBootstrap, EditorChoice, EditorId, PickFolderOptions, SaveTextResult } from '../../shared/bridge';
-import { DISPLAY } from '@idx/protocol/config';
+import { DISPLAY, resolveSearchTemplate, resolveStartUrl } from '@idx/protocol/config';
 import { IPC } from '../../shared/ipc';
 import type { BrowserManager } from '../browser/browser-manager';
 import { isSafeExternalUrl } from '../browser/url';
@@ -26,7 +26,7 @@ export interface IpcDeps {
   drag: Pick<DragCoordinator, 'start' | 'drop' | 'end'>;
   /** IDX-7 pop-out / dock back (absent in tests that predate it). */
   views?: Pick<ViewController, 'popOut' | 'dock' | 'dockWindow' | 'focusView'>;
-  browser: Pick<BrowserManager, 'openTab' | 'closeTab' | 'activate' | 'moveTab' | 'state' | 'navigate' | 'back' | 'forward' | 'reload' | 'setPanel' | 'clearPanel' | 'onWindowFront' | 'setTabPanel' | 'projectOf' | 'command' | 'consoleOf' | 'list'>;
+  browser: Pick<BrowserManager, 'openTab' | 'closeTab' | 'activate' | 'moveTab' | 'state' | 'navigate' | 'back' | 'forward' | 'reload' | 'setPanel' | 'clearPanel' | 'onWindowFront' | 'setTabPanel' | 'projectOf' | 'command' | 'consoleOf' | 'list' | 'setPrefs'>;
   /** IDX-65: the view window a browser tab is popped out into (host view rows), if any. */
   browserViewWindow?(tabId: string): Promise<string | undefined>;
   /** IDX-65: verified dev servers of a project (cached scan). */
@@ -186,6 +186,8 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.browserActivate, async (e, [tabId]) => { await ownTab(e, tabId); d.browser.activate(tabId); });
   handle(IPC.browserMove, async (e, [tabId, to]) => { await ownTab(e, tabId); if ('before' in to || 'after' in to) await ownTab(e, 'before' in to ? to.before : to.after); d.browser.moveTab(tabId, to); });
   handle(IPC.browserNavigate, async (e, [tabId, input]) => { await ownTab(e, tabId); d.browser.navigate(tabId, input); });
+  // IDX-527: Settings ▸ Browser (null = the default); invalid values fall back to the defaults here too.
+  handle(IPC.browserSetPrefs, (_e, [search, start]) => { d.browser.setPrefs({ searchUrl: resolveSearchTemplate(search), startUrl: resolveStartUrl(start) }); });
   handle(IPC.browserBack, async (e, [tabId]) => { await ownTab(e, tabId); d.browser.back(tabId); });
   handle(IPC.browserForward, async (e, [tabId]) => { await ownTab(e, tabId); d.browser.forward(tabId); });
   handle(IPC.browserReload, async (e, [tabId]) => { await ownTab(e, tabId); d.browser.reload(tabId); });

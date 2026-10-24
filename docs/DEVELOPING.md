@@ -145,12 +145,13 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 |---|---|
 | `live:switch` | startup, chat switching, pop-out, the ⌘W chain, sandboxes, window placement (grouping, lock, Move to Window, Bring Here) |
 | `live:agy` | Antigravity: a fake agy in two accounts gets two homes, no flags, nothing typed or written outside its folder, Check stays local, Resume only on request |
-| `live:cursor` | Cursor: a fake cursor-agent (formats captured from the real 2026.01.23) through the real host: account, pre-flight, model policy, Ask/Always/Bypass, Stop, resume, signed out, billed-only, no login ever |
-| `live:grok` | Grok (IDX-458): a fake grok over ACP through the real host: account, pre-flight, lean env and telemetry off, modes, models, usage and context, Stop, resume, signed out. Known flake: IDX-464 |
+| `live:cursor` | Cursor: a fake cursor-agent (formats captured from the real 2026.01.23) through the real host: account, pre-flight, model policy, Ask/Always/Bypass, Stop, resume, signed out, billed-only, no login ever; IDX-532: the model list is preloaded by a promptless probe (no prompt, no chat, process gone) |
+| `live:grok` | Grok (IDX-458): a fake grok over ACP through the real host: account, pre-flight, lean env and telemetry off, modes, models, usage and context, Stop, resume, signed out; IDX-532: a new chat's model menu and effort chip are filled before the first send. Known flake: IDX-464 |
 | `live:startfail` | IDX-531 failed starts have real exits, on fake TUIs, each case under a hard 15 s: Cursor Start with no included model (shared failure screen, exits in the fixed order, inline model picker, light and dark shots at 1440x900), Enter retries, Esc goes Back, New chat opens on the last working CLI and mode with one calm line, a missing CLI, a resume that cannot spawn then Retry after the fix |
 | `live:termstart` | IDX-476 New chat in terminal for Grok and Cursor on fake TUIs: Start card (Gemini says chat view only), one deferred session, launch lines, folder-trust screen reads Needs you, Return to chat, reopen |
 | `live:switchcarry` | IDX-471 CLI switch on a blank chat across fake Claude, Gemini, Grok and Cursor: text kept, mode and model kept or stepped to the safer one with the note, per-CLI memory, "New chats start with" and the project pin |
 | `live:newbyfocus` | IDX-461 ⌘T follows focus: terminal panel or drawer, Browser tab, else chat |
+| `live:runshell` | IDX-541 Run / Paste on shell blocks of every CLI's chat into a REAL zsh tab (echo only, `sudo` is never confirmed): new tab when none, multi-line as one paste, console `$` stripped, risky and long text asks (Cancel, Esc, remembered per kind), a busy shell is skipped, Show, ⌥⌘R, Settings off and Reset. `--shots` writes 1440 pictures (light, dark) |
 | `live:termrecovery` | IDX-462 stale terminal repairs itself (lost WebGL context, focus, tab switch) and the Redraw terminal button, on a replayed real Grok session |
 | `live:status` | the status line never lies: slow tool named in words, parallel sub-agents, a background shell, a silent tool |
 | `live:limits` | plan-limit truth: the strip, hint, chip and Diagnostics agree; "limit reached" only on a standing genuine rejection |
@@ -184,7 +185,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:chatworking` | chat working-state audit: human step titles, Command button, failure reasons, background-work strip, status line in words, Running / Finished chip |
 | `live:startover` | a chat the CLI cannot open ("Session ID is already in use"): opens fresh or Start this chat over, empty chat wording |
 | `live:links` | open links either way: Browser panel, other browser, sign-in links, remembered sites |
-| `live:browsererrors` | Browser panel failures (ticket 524): typed paths load as file URLs, and a missing file, bad host, closed port, empty page and blocked scheme show an in-panel explanation with Try again / Open in default browser / Copy URL / Show the folder; Try again recovers; pictures in Light and Dark |
+| `live:browsererrors` | Browser panel failures (ticket 524): typed paths load as file URLs, and a missing file, bad host, closed port, empty page and blocked scheme show an in-panel explanation with Try again / Open in my browser / Copy URL / Show the folder; Try again recovers; ticket 527: Local file tag and decoded address, one-row toolbar at 420 px / 1440 / 2560, loading line and Stop, Developer menu, console copy, typed text searched with the configured engine (loopback, never the real Google), new-tab start page setting; pictures in Light and Dark |
 | `live:termcopy` | terminal Copy…, Select all, flood, Copy session as Markdown |
 | `live:termfind` | terminal find, scroll to bottom, Clear, file-path links, copy on select, right-click menu, text size |
 | `live:termmem` | prints memory with N full terminal tabs at a scrollback size (measurement, not part of the release gate) |
@@ -193,7 +194,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:stopchat` | Stop chat and the Esc stop question |
 | `live:sidebar` | sidebar navigation: this project vs others, Needs you, collapse, move keys |
 | `live:folds` | folds on Files, Diff and Settings lists: one primitive, tree keys, Expand all / Collapse all |
-| `live:details` | the Details panel: sub-agent chip and progress line, output viewer, change / plan / to-do, file previews on real files, back / forward / Follow, a Gemini chat, a tool-returned picture after a relaunch, keys, widths 720 to 3840, drawer below 1100 px |
+| `live:details` | the Details panel: sub-agent chip and progress line, output viewer, change / plan / to-do, file previews on real files, previous / next item opened, Follow (text toggle, only with sub-agents), header labels, a Gemini chat, a tool-returned picture after a relaunch, keys, widths 720 to 3840, drawer below 1100 px |
 | `live:openmode` | "Same as last time" opening mode, remembered per project |
 | `live:attach` | image attach from anywhere; unreadable files; Retry |
 | `live:rewind` | Rewind to a prompt, dry-run list, Restore code only |
