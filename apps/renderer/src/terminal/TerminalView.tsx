@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { TerminalOpenParamsInput } from '@idx/protocol/schemas'
 import { START_OVER } from '@idx/protocol/config'
 import { startOverReason, type StartOverReason } from './startOverReason.js'
@@ -8,6 +8,9 @@ import { TerminalToolbar } from './TerminalToolbar.js'
 import { TerminalFind } from './TerminalFind.js'
 import { ScrollToBottom } from './ScrollToBottom.js'
 import { TERMINAL_FIND_EVENT } from './find-event.js'
+import { classifyStartFailure, START_FAILURE } from '@idx/protocol/config-start-failure'
+import { stripAnsi } from './copy-text.js'
+import { StartFailureView } from '../startfailure/StartFailureView.js'
 
 /**
  * ticket 69: a restored tab never re-runs its old command by itself. A chat handoff (or a `claude` tab whose conversation
@@ -36,12 +39,24 @@ export interface TerminalViewProps {
    * refuses the chat ("already in use", "No conversation found"), one calm line offers it; the terminal then starts again.
    */
   recovery?: { startOver(): Promise<void> } | undefined
+  /** ticket 531: the terminal attached (the CLI started). A chat marks its account as working here. */
+  onReady?: (() => void) | undefined
+  /**
+   * ticket 531: the screen for a start that failed. A chat passes the connected `StartFailure` (Switch, Choose another CLI, Back...);
+   * any other terminal gets the plain one: reason, Retry, Copy details.
+   */
+  renderFailure?: ((f: { message: string; retry: () => void; retrying: boolean }) => ReactNode) | undefined
+  /**
+   * ticket 531: start the process again after it ended at once. The ended PTY is gone (a CLI that is not found ends its shell), so
+   * writing the command into it again does nothing: a chat hands the terminal back and opens a new one. Default: run it again in place.
+   */
+  restart?: (() => Promise<unknown>) | undefined
 }
 
-type ViewState = { kind: 'loading' } | { kind: 'ready' } | { kind: 'error'; message: string }
+type ViewState = { kind: 'loading' } | { kind: 'ready' } | { kind: 'error'; message: string; ended?: true }
 
 /** Never calls fit() itself: every geometry change goes through registry.fitAndSync (PTY-resize invariant). */
-export function TerminalView({ terminalId, open, visible, autoResume = false, toolbar = true, recovery }: TerminalViewProps) {
+export function TerminalView({ terminalId, open, visible, autoResume = false, toolbar = true, recovery, onReady, renderFailure, restart }: TerminalViewProps) {
   const registry = useTerminalRegistry()
   const ref = useRef<HTMLDivElement>(null)
   const openRef = useRef(open)
@@ -55,6 +70,10 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
   const [refused, setRefused] = useState<StartOverReason | null>(null)
   const [startingOver, setStartingOver] = useState(false)
   const hasRecovery = recovery !== undefined
+  const renderFailureRef = useRef(renderFailure)
+  renderFailureRef.current = renderFailure
+  const onReadyRef = useRef(onReady)
+  onReadyRef.current = onReady
   const recoveryRef = useRef(recovery)
   recoveryRef.current = recovery
   const [find, setFind] = useState<{ open: boolean; seq: number }>({ open: false, seq: 0 })
@@ -79,12 +98,26 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
         if (cancelled) { registry.detach(terminalId, r.lease); return }
         lease = r.lease
         if (hasRecovery) offOutput = registry.onOutput?.(terminalId, (tail) => setRefused(startOverReason(tail)))
+        // ticket 531: a chat's CLI that ends right after it was opened never started: the failure screen, with the CLI's own last words under Details.
+        if (renderFailureRef.current && !r.restored) {
+          let tail = ''
+          const offTail = registry.onOutput?.(terminalId, (t) => { tail = t })
+          const offExit = registry.onExit?.(terminalId, ({ code, sinceOpenMs }) => {
+            const early = (code !== 0 && sinceOpenMs < START_FAILURE.earlyExitMs) || sinceOpenMs < START_FAILURE.instantExitMs
+            if (!early || cancelled) return
+            const words = stripAnsi(tail).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(-START_FAILURE.tailLines).join('\n')
+            setState({ kind: 'error', message: `${words}\n[process exited with code ${code ?? 'unknown'}]`.trim(), ended: true })
+          })
+          const prev = offOutput
+          offOutput = () => { prev?.(); offTail?.(); offExit?.() }
+        }
         if (autoResumeRef.current && rerunLabel(r.restored) === 'Resume') {
           setRestored(undefined)
           setRerunning(true)
-          registry.rerun(terminalId).then(() => setRerunning(false), () => { setRerunning(false); setRestored(r.restored) })
+          registry.rerun(terminalId).then(() => setRerunning(false), (e: unknown) => { setRerunning(false); setRestored(r.restored); setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }) })
         } else setRestored(r.restored)
         setState({ kind: 'ready' })
+        onReadyRef.current?.()
       },
       (err: unknown) => { if (!cancelled) setState({ kind: 'error', message: err instanceof Error ? err.message : String(err) }) },
     )
@@ -105,6 +138,14 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
     }
   }, [registry, terminalId, visible, attempt, hasRecovery])
 
+  // ticket 531: a start that failed to attach is attached again; a process that ended at once is run again (the same command, planned by the host).
+  const retry = (): void => {
+    if (state.kind === 'error' && state.ended) {
+      const message = state.message
+      setState({ kind: 'loading' })
+      Promise.resolve(restart ? restart() : registry.rerun(terminalId, true)).then(() => setState({ kind: 'ready' }), (e: unknown) => setState({ kind: 'error', message: e instanceof Error ? e.message : message, ended: true }))
+    } else setAttempt((a) => a + 1)
+  }
   return (
     <div ref={viewRef} className="relative flex h-full w-full flex-col bg-[var(--code-background)]" data-testid="terminal-view" data-terminal-id={terminalId}>
       {toolbar && visible ? <TerminalToolbar terminalId={terminalId} ready={state.kind === 'ready'} /> : null}
@@ -143,7 +184,7 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
             className="h-[var(--control-height)] rounded-[var(--control-radius)] px-[var(--control-padding-x)] text-[color:var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-[var(--disabled-opacity)]"
             onClick={() => {
               setRerunning(true)
-              registry.rerun(terminalId).then(() => setRestored(undefined), () => setRerunning(false))
+              registry.rerun(terminalId).then(() => setRestored(undefined), (e: unknown) => { setRerunning(false); setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }) })
             }}
           >
             {rerunLabel(restored)}
@@ -164,15 +205,10 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
         </div>
       )}
       {state.kind === 'error' && (
-        <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-[var(--space-2)] text-[length:var(--text-sm)] text-[color:var(--foreground)]">
-          <p>Terminal failed to start: {state.message}</p>
-          <button
-            type="button"
-            className="h-[var(--control-height)] rounded-[var(--control-radius)] border border-[color:var(--border)] px-[var(--control-padding-x)] text-[length:var(--text-sm)]"
-            onClick={() => setAttempt((a) => a + 1)}
-          >
-            Retry
-          </button>
+        <div className="absolute inset-0 grid place-items-center overflow-auto bg-[var(--background)]">
+          {renderFailure
+            ? renderFailure({ message: state.message, retry, retrying: false })
+            : <StartFailureView kind={classifyStartFailure(state.message)} message={state.message} retry={{ label: 'Retry', onClick: retry }} />}
         </div>
       )}
     </div>

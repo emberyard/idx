@@ -14,6 +14,8 @@ import { createInterface } from 'node:readline';
 
 const argv = process.argv.slice(2);
 if (argv.includes('--version') || argv.includes('-v')) { process.stdout.write('2026.01.23-916f423\n'); process.exit(0); }
+// IDX-515: `cursor-agent models` is a list command; this account lists none (it must end at once, not open the TUI).
+if (argv[0] === 'models') process.exit(0);
 if (argv.some((a) => ['-p', '--print', 'acp', 'status'].includes(a))) { process.stderr.write(`FAKE-CURSOR-TUI refuses non-interactive args: ${argv.join(' ')}\n`); process.exit(9); }
 const flag = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
 const resumeId = flag('--resume');
