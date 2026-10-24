@@ -1,3 +1,5 @@
+import { homedir } from 'node:os';
+
 const PROJECT_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const LOCAL_RE = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/.*)?$/i;
 const HOSTLIKE_RE = /^[^\s/]+\.[^\s/.]{2,}(:\d+)?(\/.*)?$/;
@@ -41,10 +43,39 @@ export function partitionFor(projectId: string): string {
   return `persist:project-${projectId}`;
 }
 
-export function normalizeAddress(input: string, searchUrl: string): string {
+/** Ticket 524: `/abs/x`, `~`, `~/x` (but not `//host`) name a file on this Mac. */
+const PATH_RE = /^(~(\/|$)|\/(?!\/))/;
+const ANY_SCHEME_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
+const OPAQUE_SCHEME_RE = /^(mailto|tel|sms|facetime):/i;
+
+const safeDecode = (seg: string): string => { try { return decodeURIComponent(seg); } catch { return seg; } };
+/** One path segment, encoded once (an already-encoded `%20` stays `%20`, a space or `#` or `?` becomes `%20`, `%23`, `%3F`). */
+const encodeSegment = (seg: string): string => encodeURIComponent(safeDecode(seg));
+
+/** An absolute path as a `file:///` URL (spaces, `#`, `?` and non-ASCII encoded). */
+export function fileUrlOfPath(abs: string): string {
+  return `file://${abs.split('/').map(encodeSegment).join('/')}`;
+}
+
+/** `file:/x`, `file://x` (a mangled path), `file:///x`, `file://localhost/x` all become `file:///x`; a query and fragment are kept. */
+function normalizeFileUrl(s: string): string {
+  const rest = s.slice('file:'.length);
+  const cut = rest.search(/[?#]/);
+  const pathPart = cut === -1 ? rest : rest.slice(0, cut);
+  const tail = cut === -1 ? '' : rest.slice(cut);
+  const noLeading = pathPart.replace(/^\/+/, '');
+  const noHost = noLeading.replace(/^localhost(?=\/|$)/i, '');
+  const abs = `/${noHost.replace(/^\/+/, '')}`;
+  return `${fileUrlOfPath(abs)}${tail}`;
+}
+
+export function normalizeAddress(input: string, searchUrl: string, home: string = homedir()): string {
   const s = sanitizeAddressInput(input);
   if (s === '') return 'about:blank';
+  if (/^file:/i.test(s)) return normalizeFileUrl(s);
+  if (PATH_RE.test(s)) return fileUrlOfPath(s.startsWith('~') ? `${home}${s.slice(1)}` : s);
   if (SCHEME_RE.test(s)) return s;
+  if (ANY_SCHEME_RE.test(s) || OPAQUE_SCHEME_RE.test(s)) return s; // never a host, never a search: the panel says it cannot open it
   if (LOCAL_RE.test(s)) return `http://${s}`;
   if (!/\s/.test(s) && HOSTLIKE_RE.test(s)) return `https://${s}`;
   return `${searchUrl}${encodeURIComponent(s)}`;

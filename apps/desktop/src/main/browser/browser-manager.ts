@@ -1,10 +1,11 @@
-import { BROWSER } from '@idx/protocol/config';
-import type { BrowserCommand, BrowserTab, BrowserTabMove, BrowserTabsEvent, ConsoleEntry, DeviceMode, DevToolsMode, FindState, ThrottleId } from '../../shared/bridge';
+import { BROWSER, BROWSER_LOAD } from '@idx/protocol/config';
+import type { BrowserCommand, BrowserLoadError, BrowserTab, BrowserTabMove, BrowserTabsEvent, ConsoleEntry, DeviceMode, DevToolsMode, FindState, ThrottleId } from '../../shared/bridge';
 import type { Rect, Size } from '../windows/bounds';
 import type { BrowserKeyAction } from './browser-keys';
 import { nextZoom, tabLayout } from './browser-layout';
 import { movedTabs } from './tab-order';
-import { hasBlockedScheme, isNavigableInPanel, isPageOpenableUrl, normalizeAddress, partitionFor } from './url';
+import { classifyNetError } from './load-error';
+import { hasBlockedScheme, isNavigableInPanel, isPageOpenableUrl, normalizeAddress, partitionFor, sanitizeAddressInput } from './url';
 import { clampViewRect } from './view-bounds';
 
 export interface ViewHandle {
@@ -44,6 +45,12 @@ export interface ViewCallbacks {
   onKey(action: BrowserKeyAction): void;
   /** DevTools were closed from their own UI (the detached window's close button). */
   onDevToolsClosed(): void;
+  /** Ticket 524: a main-frame navigation started (the previous failure no longer applies). */
+  onLoadStart(): void;
+  /** Ticket 524: the main frame failed to load (Chromium net error code, its name, the URL that failed). */
+  onLoadFailed(code: number, description: string, url: string): void;
+  /** Ticket 524: the page finished loading and has nothing to show. */
+  onBlank(url: string): void;
 }
 export interface ViewHost {
   attach(v: ViewHandle): void;
@@ -63,6 +70,8 @@ export interface BrowserDeps {
   emitTabs(e: BrowserTabsEvent, extraWindowIds: string[]): void;
   newId(): string;
   searchUrl: string;
+  /** `~` in a typed address (default: the OS home folder). */
+  homeDir?: string;
   homeUrl: string;
   topInset: number;
   /** Persisted state at startup. */
@@ -97,6 +106,8 @@ interface Tab {
   scale: number;
   /** The view was asked to load `url` (a restored tab loads on first show). */
   loaded: boolean;
+  /** Ticket 524: why the panel shows an explanation, not the page. */
+  error: BrowserLoadError | null;
 }
 interface Placement { windowId: string; rect: Rect }
 
@@ -130,7 +141,7 @@ export class BrowserManager {
   private blank(id: string, projectId: string, s: Partial<Tab> = {}): Tab {
     return {
       id, projectId, view: null, url: '', title: '', favicon: null, zoom: 1, device: null, throttle: 'none', devtools: null,
-      console: [], errors: 0, warnings: 0, find: null, scale: 1, loaded: false, ...s,
+      console: [], errors: 0, warnings: 0, find: null, scale: 1, loaded: false, error: null, ...s,
     };
   }
 
@@ -140,7 +151,7 @@ export class BrowserManager {
     const id = this.d.newId();
     this.tabs.set(id, this.blank(id, projectId));
     this.order.set(projectId, [...(this.order.get(projectId) ?? []), id]);
-    if (input !== undefined && input.trim() !== '' && !hasBlockedScheme(input)) this.navigate(id, input);
+    if (input !== undefined && input.trim() !== '') this.navigate(id, input);
     this.activate(id);
     this.persist();
     return id;
@@ -201,7 +212,7 @@ export class BrowserManager {
         id, projectId, url: this.urlOf(t), title: v ? v.title() || t.title : t.title,
         isLoading: v?.loading() ?? false, canGoBack: v?.canGoBack() ?? false, canGoForward: v?.canGoForward() ?? false,
         active: id === activeId, favicon: t.favicon, zoom: t.zoom, device: t.device, throttle: t.throttle, devtools: t.devtools,
-        errors: t.errors, warnings: t.warnings, find: t.find, poppedWindowId: this.popped.get(id)?.windowId ?? null,
+        errors: t.errors, warnings: t.warnings, find: t.find, poppedWindowId: this.popped.get(id)?.windowId ?? null, error: t.error,
       }];
     });
   }
@@ -214,13 +225,22 @@ export class BrowserManager {
 
   navigate(tabId: string, input: string): void {
     const t = this.tabs.get(tabId);
-    if (!t || hasBlockedScheme(input)) return;
-    const url = normalizeAddress(input, this.d.searchUrl);
-    if (!isNavigableInPanel(url)) return;
+    if (!t) return;
+    // Ticket 524: a refused address is explained in the panel, never silently ignored.
+    if (hasBlockedScheme(input)) { this.setError(t, { kind: 'blocked', url: sanitizeAddressInput(input).slice(0, BROWSER_LOAD.urlMaxChars), code: null, detail: '' }); return; }
+    const url = normalizeAddress(input, this.d.searchUrl, this.d.homeDir);
+    if (!isNavigableInPanel(url)) { this.setError(t, { kind: 'unsupported', url: url.slice(0, BROWSER_LOAD.urlMaxChars), code: null, detail: '' }); return; }
+    t.error = null;
     t.url = url;
     t.loaded = true;
     this.ensureView(t).load(url);
     this.sync(t.projectId);
+    this.emit(t.projectId);
+  }
+
+  private setError(t: Tab, e: BrowserLoadError): void {
+    t.error = e;
+    this.sync(t.projectId); // the native view comes off the panel, the explanation shows
     this.emit(t.projectId);
   }
 
@@ -391,6 +411,8 @@ export class BrowserManager {
   }
 
   private urlOf(t: Tab): string {
+    // A failed or empty load keeps the address that was asked for (the view may report an error page's own URL).
+    if (t.error && t.error.kind !== 'blocked' && t.error.kind !== 'unsupported') return t.error.url;
     const u = t.view?.url() ?? '';
     // A view that has not committed its first navigation yet still reports the address it was asked for.
     return u !== '' && u !== this.d.homeUrl ? u : t.url;
@@ -403,7 +425,14 @@ export class BrowserManager {
       onChange: () => { this.emit(projectId); this.persist(); },
       // Defence in depth: the native handler already filters, but a page may only ever open http(s) tabs.
       onOpenUrl: (url) => { if (isPageOpenableUrl(url)) this.openTab(projectId, url); },
-      onNavigated: (url) => this.noteVisit(t, url),
+      onNavigated: (url) => { if (!/^chrome-error:/i.test(url)) this.noteVisit(t, url); },
+      onLoadStart: () => { if (t.error) { t.error = null; this.sync(projectId); this.emit(projectId); } },
+      onLoadFailed: (code, description, url) => {
+        const kind = classifyNetError(code);
+        if (kind === null) return;
+        this.setError(t, { kind, url: url.slice(0, BROWSER_LOAD.urlMaxChars), code, detail: description.slice(0, BROWSER_LOAD.detailMaxChars) });
+      },
+      onBlank: (url) => { if (!t.error) this.setError(t, { kind: 'blank', url: url.slice(0, BROWSER_LOAD.urlMaxChars), code: null, detail: '' }); },
       onConsole: (e) => {
         t.console.push(e);
         if (t.console.length > BROWSER.consoleMax) t.console.splice(0, t.console.length - BROWSER.consoleMax);
@@ -466,7 +495,7 @@ export class BrowserManager {
       const pop = this.popped.get(tabId);
       const where = pop ?? (tabId === activeId ? place : undefined);
       // The start page is drawn by the panel itself: no native view over it.
-      if (!where || (t.view === null && t.url === '')) { this.detachTab(tabId); continue; }
+      if (!where || t.error || (t.view === null && t.url === '')) { this.detachTab(tabId); continue; }
       const host = this.d.hostFor(where.windowId);
       const r = host ? clampViewRect(where.rect, host.contentSize(), this.d.topInset, host.zoomFactor()) : null;
       if (!host || !r) { this.detachTab(tabId); continue; }

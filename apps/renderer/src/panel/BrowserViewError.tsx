@@ -1,0 +1,36 @@
+import { AlertTriangle, ExternalLink, FolderOpen, RotateCw } from 'lucide-react';
+import { BROWSER_LOAD } from '#config';
+import type { BrowserTab } from '../host/preload';
+import { Button, EmptyState } from '../ui';
+import { isWebUrl, pathOfFileUrl, subjectOf } from './addressInfo';
+
+/**
+ * Ticket 524: shown in place of the page when it failed to load, was refused, or loaded empty. Plain words from
+ * BROWSER_LOAD (never a white panel), the address, and what can be done: Try again, Open in default browser (web pages only),
+ * Copy URL, and for a missing local file Show the folder.
+ */
+export function BrowserViewError({ error, onRetry, onOpenExternal, onCopy, onReveal }: {
+  error: NonNullable<BrowserTab['error']>; onRetry(): void; onOpenExternal(): void; onCopy(): void; onReveal(path: string): void;
+}) {
+  const words = BROWSER_LOAD.errors[error.kind];
+  const copy = BROWSER_LOAD.copy;
+  const filePath = error.kind === 'notFound' ? pathOfFileUrl(error.url) : null;
+  const retry = error.kind !== 'blocked' && error.kind !== 'unsupported';
+  return (
+    <div data-testid="browser-error" data-error-kind={error.kind} className="absolute inset-0 overflow-auto bg-background">
+      <div className="mx-auto flex max-w-browser-start flex-col items-center gap-3 px-4 py-6">
+        <EmptyState icon={AlertTriangle} tone="error" title={words.title} description={words.reason(subjectOf(error.url, error.kind))}
+          action={(
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {retry ? <Button size="sm" onClick={onRetry}><RotateCw />{copy.retry}</Button> : null}
+              {isWebUrl(error.url) ? <Button size="sm" variant="secondary" onClick={onOpenExternal}><ExternalLink />{copy.openDefault}</Button> : null}
+              <Button size="sm" variant="secondary" onClick={onCopy}>{copy.copyUrl}</Button>
+              {filePath ? <Button size="sm" variant="secondary" onClick={() => onReveal(filePath)}><FolderOpen />{copy.reveal}</Button> : null}
+            </div>
+          )} />
+        <p data-testid="browser-error-url" className="max-w-full text-xs text-muted-foreground [overflow-wrap:anywhere]">{error.url}</p>
+        {error.detail ? <p className="text-2xs text-subtle-foreground" title={copy.technical}>{error.detail}</p> : null}
+      </div>
+    </div>
+  );
+}

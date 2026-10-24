@@ -2953,6 +2953,65 @@ export const BROWSER = {
   },
 } as const;
 
+/**
+ * Ticket 524: a page that fails to load, is refused, or loads empty never leaves a white panel. Main classifies the failure
+ * (kind), the panel shows the wording below. All words live here, never in components. `reason` gets the thing the user
+ * typed (a host or a file name) so the sentence names it.
+ */
+export type BrowserLoadErrorKind = 'dns' | 'refused' | 'timeout' | 'offline' | 'cert' | 'notFound' | 'blocked' | 'unsupported' | 'blank' | 'other';
+export const BROWSER_LOAD = {
+  /** Wait this long after a page finishes loading before judging it empty (late-rendering apps get a moment). */
+  blankCheckDelayMs: 1_200,
+  /** Isolated world id for the empty-page check (the page's own scripts cannot see it). */
+  blankWorldId: 524,
+  /** Longest address / Chromium error name kept on a tab, and longest address a sentence quotes (characters). */
+  urlMaxChars: 2_000,
+  detailMaxChars: 200,
+  subjectMaxChars: 80,
+  /** Chromium net error codes (negative numbers) by kind. -3 (aborted: a newer navigation replaced this one) is never an error. */
+  ignoredCodes: [-3] as readonly number[],
+  codes: {
+    dns: [-105, -137],
+    refused: [-102, -101, -324],
+    timeout: [-7, -118],
+    offline: [-106, -109, -21, -100],
+    notFound: [-6],
+    blocked: [-20, -10, -22],
+    unsupported: [-300, -302, -301],
+  } as const satisfies Partial<Record<BrowserLoadErrorKind, readonly number[]>>,
+  /** Certificate errors are -200 to -299. */
+  certRange: [-299, -200] as readonly [number, number],
+  /** The small tag beside the address. */
+  labels: { file: 'file', secure: 'secure', insecure: 'not secure', local: 'local' } as const,
+  labelHelp: {
+    file: 'A file on this Mac, opened directly',
+    secure: 'Encrypted connection (https)',
+    insecure: 'Not encrypted (http). Anything you type here could be read on the network.',
+    local: 'A server on this Mac (localhost)',
+  } as const,
+  copy: {
+    retry: 'Try again',
+    openDefault: 'Open in default browser',
+    copyUrl: 'Copy URL',
+    reveal: 'Show the folder',
+    copied: 'Copied the address',
+    copyFailed: "Couldn't copy the address",
+    technical: 'Details',
+  },
+  errors: {
+    dns: { title: "Can't find this site", reason: (subject: string) => `${subject} did not resolve to an address. Check the spelling, and that you are online.` },
+    refused: { title: 'The site refused the connection', reason: (subject: string) => `Nothing is accepting connections at ${subject}. If it is a dev server, it may not be running.` },
+    timeout: { title: 'The site took too long', reason: (subject: string) => `${subject} did not answer in time. Try again in a moment.` },
+    offline: { title: "Can't reach the network", reason: (subject: string) => `${subject} cannot be reached from here. Check your internet connection or VPN.` },
+    cert: { title: "This site's security certificate is not valid", reason: (subject: string) => `The connection to ${subject} is not safe, so the page was not loaded.` },
+    notFound: { title: "This file isn't here", reason: (subject: string) => `${subject} does not exist at that path. It may have been moved, renamed or deleted.` },
+    blocked: { title: 'This address is blocked', reason: (_subject: string) => 'Pages of this kind (javascript:, data:, and similar) are never loaded in the Browser panel, for your safety.' },
+    unsupported: { title: "This kind of address is not supported", reason: (subject: string) => `The Browser panel opens web pages (http, https) and local files. ${subject} needs another app.` },
+    blank: { title: 'This page loaded but shows nothing', reason: (subject: string) => `${subject} returned an empty page. The server may have failed to build it, or the page needs scripts that did not run.` },
+    other: { title: "This page didn't load", reason: (subject: string) => `Something went wrong loading ${subject}.` },
+  } satisfies Record<BrowserLoadErrorKind, { title: string; reason: (subject: string) => string }>,
+} as const;
+
 export const SHORTCUTS = [
   { id: 'palette', keys: ['mod+k'], label: 'Command palette', scope: 'app', menu: 'view', menuLabel: 'Command Palette…', command: 'command-palette' },
   // IDX-167: the shortcuts guide (Help ▸ Keyboard Shortcuts, ⌘K). ⌘/ is free in the app and in macOS; the composer's bare `/` is a slash command, not this chord.
