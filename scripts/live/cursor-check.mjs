@@ -16,6 +16,8 @@
 //   - an account with only billed models starts but refuses to send
 //   - IDX-515: the cursor-agent 2026.10.22 shape (fake with FAKE_CURSOR_SHAPE=new): full option-suffixed ids, no switch when the included model already runs,
 //     Plan live via session/set_mode, a model pick via session/set_config_option
+//   - IDX-532: the model list is preloaded by a promptless probe (initialize + session/new in an empty folder, process killed): account.models answers the real
+//     list before any chat exists, with no prompt, no switch, no chat created
 //   - the window lists the Cursor account and a Cursor chat shows "CLI: Cursor" in its composer
 // Exit 0 only when every check passes.
 import { execFileSync } from 'node:child_process';
@@ -72,6 +74,15 @@ try {
   check('the built-in Cursor account exists, is not billed per token, and has no folder', acct?.provider === 'cursor' && acct.kind === 'cursor-default' && acct.metered === false, acct);
   const pre = await host.call('cursor.check', {});
   check('cursor.check finds cursor-agent via IDX_CURSOR_PATH, reads the version, and says signed in', pre.found === true && pre.version === '2026.01.23-916f423' && pre.signedIn === true && pre.binary === 'cursor-agent', pre);
+
+  // ---- IDX-532: the list before any chat (the host probes at start; the call below shares or repeats that probe)
+  const listed = await host.call('account.models', { id: 'cursor' }, 20_000);
+  check('IDX-532: account.models answers the CLI\'s real list with no chat ever started', listed.source === 'acp' && listed.models.length > 5 && listed.models.some((m) => m.value === 'composer-2.5') && !listed.stale && !listed.refreshing, listed.models.length);
+  check('IDX-532: the probe sent no prompt, no model or mode switch, and created no chat', events().length > 0 && events().every((e) => e.event === 'start') && (await host.call('session.list', {})).length === 0, events().map((e) => e.event));
+  const probePid = events().find((e) => e.event === 'start')?.pid;
+  await sleep(1200);
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  check('IDX-532: the probe process is gone (killed by its own handle)', probePid !== undefined && !alive(probePid), probePid);
 
   // ---- a chat
   const s = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'cursor', permissionMode: 'ask' });

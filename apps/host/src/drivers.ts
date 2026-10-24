@@ -2,10 +2,13 @@ import { ClaudeDriver, probeClaudeAccount, probeClaudeModels, type SaveImage } f
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { probeGeminiCatalog } from '@idx/adapter-gemini';
+import { probeGrokCatalog } from '@idx/adapter-grok';
+import { probeCursorCatalog } from '@idx/adapter-cursor';
+import { toModelInfo } from './sessions/model-cache.js';
 import type { AccountProbe, AccountServiceDeps } from './accounts/account-service.js';
 import type { LaunchEnv } from './accounts/account-env.js';
 import { procContext } from '@idx/protocol/proc';
-import { ENV_FAKE_CHECKPOINTS, ENV_FAKE_DRIVER, FAKE_DRIVER_HOLD_PROMPT, FAKE_DRIVER_PERMISSION_PROMPT, GEMINI_CLI } from '@idx/protocol/config';
+import { ENV_FAKE_CHECKPOINTS, ENV_FAKE_DRIVER, FAKE_DRIVER_HOLD_PROMPT, FAKE_DRIVER_PERMISSION_PROMPT, GEMINI_CLI, GROK_CLI, CURSOR_CLI } from '@idx/protocol/config';
 import { MODELS } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
 import { claudeDriverConfig } from './claude-config.js';
@@ -78,6 +81,43 @@ export function defaultGeminiProbe(
       geminiPath: ctx.geminiPath, cwd, baseEnv: { ...env }, profileEnv: launch.env, envUnset: launch.unset, timeoutMs: MODELS.probeTimeoutMs,
     }));
     return { models: r.models.map((m) => ({ value: m.value, displayName: m.displayName, ...(m.description ? { description: m.description } : {}) })), modes: r.modes };
+  };
+}
+
+/**
+ * IDX-532: one Grok account's model list (with each model's effort levels) with no chat and no prompt: `grok agent stdio` under the account's env in an
+ * empty folder under the data root, `initialize` + `session/new`, then the process is killed. Lean env as in chats unless the user opted into their Claude setup.
+ */
+export function defaultGrokProbe(
+  env: Readonly<Record<string, string | undefined>>,
+  ctx: { grokPath: () => Promise<string>; dataRoot: string; extraEnv: () => Record<string, string>; clientVersion?: string | undefined },
+): NonNullable<AccountServiceDeps['grokProbe']> {
+  return async (launch: LaunchEnv) => {
+    await loginEnvReady();
+    const cwd = join(ctx.dataRoot, GROK_CLI.probeDirName);
+    await mkdir(cwd, { recursive: true });
+    const r = await asProbe(() => probeGrokCatalog({
+      grokPath: ctx.grokPath, cwd, baseEnv: { ...env }, profileEnv: launch.env, envUnset: launch.unset, extraEnv: ctx.extraEnv,
+      timeoutMs: MODELS.probeTimeoutMs, ...(ctx.clientVersion ? { clientVersion: ctx.clientVersion } : {}),
+    }));
+    return { models: r.models.map(toModelInfo) };
+  };
+}
+
+/** IDX-532: the same for one Cursor account: `cursor-agent acp`, `initialize` + `session/new` in an empty folder, killed; no `authenticate`, no prompt. */
+export function defaultCursorProbe(
+  env: Readonly<Record<string, string | undefined>>,
+  ctx: { cursorPath: () => Promise<string>; dataRoot: string; clientVersion?: string | undefined },
+): NonNullable<AccountServiceDeps['cursorProbe']> {
+  return async (launch: LaunchEnv) => {
+    await loginEnvReady();
+    const cwd = join(ctx.dataRoot, CURSOR_CLI.probeDirName);
+    await mkdir(cwd, { recursive: true });
+    const r = await asProbe(() => probeCursorCatalog({
+      cursorPath: ctx.cursorPath, cwd, baseEnv: { ...env }, profileEnv: launch.env, envUnset: launch.unset,
+      timeoutMs: MODELS.probeTimeoutMs, ...(ctx.clientVersion ? { clientVersion: ctx.clientVersion } : {}),
+    }));
+    return { models: r.models.map(toModelInfo), modes: r.modes };
   };
 }
 

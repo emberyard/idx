@@ -116,3 +116,17 @@ Sources: real capture `grok-acp-capture1.json` (grok 1.0.67, `session/new` only;
 | A queued prompt answered before it ran (dropped / cancelled by Grok) | `messageRemoved`: the host returns it to the box | defensive, U |
 | Redirect with earlier messages already queued | Cancel then send: the new message queues **behind** the earlier ones (Grok keeps running its queue). Whether ACP can put it first is unknown | U |
 | Footer | Usage `_meta.usage.inputTokens` is the sum of every call (`modelCalls`); `_meta.inputTokens` is the last call. The usage part carries `calls` and `lastInputTokens`; the footer says `112k in context · 362k processed` for a many-call turn (all CLIs, `TURN_USAGE`) | R |
+
+## IDX-532: model list before the first message (promptless probe)
+
+A brand-new Grok chat shows the real model list at once. How: `probeGrokCatalog` (`packages/adapter-grok/src/grok-probe.ts`) starts `grok agent --no-leader stdio`, sends `initialize` and `session/new` in an empty folder under the data root (`grok-probe`), reads `models.availableModels` with each model's effort levels (R, 1.0.67, `captures/grok-acp-capture1.json`), then kills the process group by its own handle. It never sends `session/prompt`, `authenticate`, a model or effort switch, never touches a project folder, never signs in.
+
+| Part | Behaviour |
+|---|---|
+| When | At host start for an account with no list, a list older than `ACCOUNTS.usage.modelsTtlMs` (6 h), or one taken with another CLI version; and on the first `account.models` call when nothing is remembered (the menu shows "Loading models…" while it waits). |
+| Skipped | CLI missing or signed out (`grok.check: not found / auth none`): nothing is started; the reason is the menu text. |
+| Cache | The account's `models` entry (`account-meta.json`) with `at` and `cliVersion`. A running chat also refreshes it. |
+| Menu | The remembered list shows at once. Older than the time-to-live or another CLI version: marked `stale` ("List from 3h ago, may be out of date") and a background probe starts. While it runs: `refreshing` ("Refreshing…"), the open menu asks again every `MODELS.refreshPollMs` (max `MODELS.refreshPollMax`). A failed refresh keeps the old list, says why, and is not retried for `MODELS.probeRetryMs`. |
+| Empty | "No models listed" only when the CLI answered and truly lists none. A failed probe with no list shows its reason (not signed in, CLI missing, timeout). |
+
+Evidence: the 1.0.67 capture: `initialize` + `session/new` return the models and `configOptions` with no prompt. Tests: `grok-probe.test.ts` (fake CLI: no prompt, process gone, signed out, timeout), `apps/host/test/accounts-agent-models.test.ts`, `apps/renderer/src/composer/agentModels.test.tsx`, `live:grok`.

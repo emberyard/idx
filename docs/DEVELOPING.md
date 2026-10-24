@@ -140,8 +140,8 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 |---|---|
 | `live:switch` | startup, chat switching, pop-out, the ⌘W chain, sandboxes, window placement (grouping, lock, Move to Window, Bring Here) |
 | `live:agy` | Antigravity: a fake agy in two accounts gets two homes, no flags, nothing typed or written outside its folder, Check stays local, Resume only on request |
-| `live:cursor` | Cursor: a fake cursor-agent (formats captured from the real 2026.01.23) through the real host: account, pre-flight, model policy, Ask/Always/Bypass, Stop, resume, signed out, billed-only, no login ever |
-| `live:grok` | Grok (IDX-458): a fake grok over ACP through the real host: account, pre-flight, lean env and telemetry off, modes, models, usage and context, Stop, resume, signed out. Known flake: IDX-464 |
+| `live:cursor` | Cursor: a fake cursor-agent (formats captured from the real 2026.01.23) through the real host: account, pre-flight, model policy, Ask/Always/Bypass, Stop, resume, signed out, billed-only, no login ever; IDX-532: the model list is preloaded by a promptless probe (no prompt, no chat, process gone) |
+| `live:grok` | Grok (IDX-458): a fake grok over ACP through the real host: account, pre-flight, lean env and telemetry off, modes, models, usage and context, Stop, resume, signed out; IDX-532: a new chat's model menu and effort chip are filled before the first send. Known flake: IDX-464 |
 | `live:termstart` | IDX-476 New chat in terminal for Grok and Cursor on fake TUIs: Start card (Gemini says chat view only), one deferred session, launch lines, folder-trust screen reads Needs you, Return to chat, reopen |
 | `live:switchcarry` | IDX-471 CLI switch on a blank chat across fake Claude, Gemini, Grok and Cursor: text kept, mode and model kept or stepped to the safer one with the note, per-CLI memory, "New chats start with" and the project pin |
 | `live:newbyfocus` | IDX-461 ⌘T follows focus: terminal panel or drawer, Browser tab, else chat |

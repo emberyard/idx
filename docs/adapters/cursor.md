@@ -102,3 +102,17 @@ The fake (`scripts/live/fake-cursor-acp.mjs`) speaks both shapes (`FAKE_CURSOR_S
 | `create-chat` | `cursor-agent create-chat` prints a bare UUID (real capture, 23 Oct 2026). Whether the TUI accepts it as `--resume <that id>` for a brand new chat is UNVERIFIED (print mode stops at the trust screen in an untrusted folder, so it could not be tried). Not used; a candidate to replace the folder-name read | L / U |
 | Trust screen | In an untrusted folder: "Workspace Trust Required ... Do you trust the contents of this directory? ▶ [a] Trust this workspace / [q] Quit". IDX never answers it: the chat reads Needs you until the user types. (ACP `session/new` does not stop at it; `-p` does.) | L |
 | Reopen | `--resume <id> --model <included> [flags]` | tested with the fake |
+
+## IDX-532: model list before the first message (promptless probe)
+
+A brand-new Cursor chat shows the real model list at once. How: `probeCursorCatalog` (`packages/adapter-cursor/src/cursor-probe.ts`) starts `cursor-agent acp`, sends `initialize` and `session/new` in an empty folder under the data root (`cursor-probe`), reads `models.availableModels` and `modes.availableModes` (C, 2026.10.22, `captures/cursor-acp-session-new-2026.10.22.json`; the 2026.01.23 shape is read too), then kills the process group by its own handle. It never sends `session/prompt`, `authenticate`, a model switch, never touches a project folder, never signs in.
+
+| Part | Behaviour |
+|---|---|
+| When | At host start for an account with no list, a list older than `ACCOUNTS.usage.modelsTtlMs` (6 h), or one taken with another CLI version; and on the first `account.models` call when nothing is remembered (the menu shows "Loading models…" while it waits). |
+| Skipped | CLI missing or signed out (`cursor.check: not found / signed out`): nothing is started; the reason is the menu text. |
+| Cache | The account's `models` entry (`account-meta.json`) with `at` and `cliVersion`. A running chat also refreshes it. |
+| Menu | The remembered list shows at once. Older than the time-to-live or another CLI version: marked `stale` ("List from 3h ago, may be out of date") and a background probe starts. While it runs: `refreshing` ("Refreshing…"), the open menu asks again every `MODELS.refreshPollMs` (max `MODELS.refreshPollMax`). A failed refresh keeps the old list, says why, and is not retried for `MODELS.probeRetryMs`. |
+| Empty | "No models listed" only when the CLI answered and truly lists none. A failed probe with no list shows its reason (not signed in, CLI missing, timeout). |
+
+Evidence: the 2026.10.22 capture: `session/new` returns 46 models and the agent / plan / ask modes with no prompt. Tests: `cursor-probe.test.ts` (fake CLI: no prompt, process gone, signed out, timeout), `apps/host/test/accounts-agent-models.test.ts`, `apps/renderer/src/composer/agentModels.test.tsx`, `live:cursor`.

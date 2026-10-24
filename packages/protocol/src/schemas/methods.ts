@@ -195,6 +195,11 @@ export const methods = {
       models: z.array(ModelInfo), source: z.enum(['cli', 'configured', 'acp', 'cache', 'none']), detail: z.string().optional(),
       /** IDX-98: the agent's own session mode ids as its CLI reported them (Gemini ACP `availableModes`); absent = not known. */
       modes: z.array(z.string().min(1).max(64)).max(32).optional(),
+      /** IDX-532 (Grok, Cursor): when the remembered list was taken (epoch ms); the list is older than its time-to-live or the CLI changed version. */
+      at: z.number().optional(),
+      stale: z.boolean().optional(),
+      /** A background refresh of the remembered list is running now; ask again shortly. */
+      refreshing: z.boolean().optional(),
     }),
   },
   /**
