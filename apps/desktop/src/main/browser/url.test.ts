@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasBlockedScheme, isNavigableInPanel, isPageNavigationAllowed, isPageOpenableUrl, sanitizeAddressInput, isSafeExternalUrl, normalizeAddress, partitionFor } from './url';
+import { hasBlockedScheme, isNavigableInPanel, isPageNavigationAllowed, isPageOpenableUrl, sanitizeAddressInput, isSafeExternalUrl, normalizeAddress, partitionFor, searchUrlFor } from './url';
 
 const S = 'https://search.example/?q=';
 
@@ -102,5 +102,40 @@ describe('page-initiated opens and navigations', () => {
     expect(isPageNavigationAllowed('https://a.dev/', 'https://b.dev/')).toBe(true);
     expect(isPageNavigationAllowed('file:///tmp/a.html', 'file:///tmp/b.html')).toBe(true);
     expect(isPageNavigationAllowed('https://a.dev/', 'javascript:alert(1)')).toBe(false);
+  });
+});
+
+// IDX-527 (Rahul, 24 Oct): Chrome's omnibox is the reference. URL-like input navigates, anything else searches on the configured engine.
+describe('omnibox decision table (Google by default)', () => {
+  const G = 'https://www.google.com/search?q={query}';
+  const q = (t: string) => `https://www.google.com/search?q=${encodeURIComponent(t)}`;
+  it.each([
+    ['https://a.dev/x?y=1', 'https://a.dev/x?y=1'],
+    ['example.com', 'https://example.com'],
+    ['docs.rs/serde', 'https://docs.rs/serde'],
+    ['localhost:3000', 'http://localhost:3000'],
+    ['localhost', 'http://localhost'],
+    ['192.168.1.5:8080/app', 'http://192.168.1.5:8080/app'],
+    ['münchen.de', 'https://münchen.de'],
+    ['abc xyz', q('abc xyz')],
+    ['foo', q('foo')],
+    ['how to center a div?', q('how to center a div?')],
+    ['example.com is down', q('example.com is down')],
+    ['日本語 テスト', q('日本語 テスト')],
+    ['/Users/me/a.html', 'file:///Users/me/a.html'],
+    ['~/a b.html', 'file:///Users/me/a%20b.html'],
+    ['mailto:a@b.dev', 'mailto:a@b.dev'],
+    ['  spaced.dev  ', 'https://spaced.dev'],
+  ])('%s', (input, out) => { expect(normalizeAddress(input, G, '/Users/me')).toBe(out); });
+  it.each(['javascript:alert(1)', ' JavaScript:alert(1)', 'java\tscript:alert(1)', 'data:text/html,<b>x</b>', 'vbscript:x', 'blob:abc', 'view-source:http://a.dev'])(
+    'blocked scheme %j is refused and never turned into a search', (input) => { expect(hasBlockedScheme(input)).toBe(true); });
+  it('a very long query is cut to the cap so it still fits the address limit', () => {
+    const out = normalizeAddress('word '.repeat(5000), G);
+    expect(out.startsWith('https://www.google.com/search?q=')).toBe(true);
+    expect(decodeURIComponent(out.split('q=')[1]!).length).toBe(2000);
+  });
+  it('a template without {query} is a prefix; another engine is honoured', () => {
+    expect(normalizeAddress('a b', 'https://duckduckgo.com/?q=')).toBe('https://duckduckgo.com/?q=a%20b');
+    expect(searchUrlFor('https://e.example/s?term={query}&x=1', 'a&b')).toBe('https://e.example/s?term=a%26b&x=1');
   });
 });

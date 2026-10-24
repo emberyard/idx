@@ -19,6 +19,8 @@ export interface ViewHandle {
   goForward(): void;
   reload(): void;
   hardReload(): void;
+  /** IDX-527: stops a load in progress. */
+  stop(): void;
   /** Places the page (and docked DevTools, when open). */
   setBounds(page: Rect, devtools: Rect | null): void;
   /** PNG of what the page shows now (device mode: at the device's full resolution). */
@@ -108,6 +110,8 @@ interface Tab {
   loaded: boolean;
   /** Ticket 524: why the panel shows an explanation, not the page. */
   error: BrowserLoadError | null;
+  /** IDX-527: when the page last committed a navigation. */
+  loadedAt: number | null;
 }
 interface Placement { windowId: string; rect: Rect }
 
@@ -123,6 +127,7 @@ export class BrowserManager {
   private readonly pendingEmit = new Set<string>();
 
   constructor(private readonly d: BrowserDeps) {
+    this.searchTemplate = d.searchUrl;
     for (const [projectId, p] of Object.entries(d.saved ?? {})) {
       try { partitionFor(projectId); } catch { continue; }
       const ids: string[] = [];
@@ -141,9 +146,14 @@ export class BrowserManager {
   private blank(id: string, projectId: string, s: Partial<Tab> = {}): Tab {
     return {
       id, projectId, view: null, url: '', title: '', favicon: null, zoom: 1, device: null, throttle: 'none', devtools: null,
-      console: [], errors: 0, warnings: 0, find: null, scale: 1, loaded: false, error: null, ...s,
+      console: [], errors: 0, warnings: 0, find: null, scale: 1, loaded: false, error: null, loadedAt: null, ...s,
     };
   }
+
+  /** IDX-527: the Settings ▸ Browser choices. `startUrl` '' = IDX's own start page (nothing loaded). */
+  private searchTemplate: string;
+  private startUrl = '';
+  setPrefs(p: { searchUrl: string; startUrl: string }): void { this.searchTemplate = p.searchUrl; this.startUrl = p.startUrl; }
 
   /** A new tab: on the start page unless given an address. */
   openTab(projectId: string, input?: string): string {
@@ -152,6 +162,7 @@ export class BrowserManager {
     this.tabs.set(id, this.blank(id, projectId));
     this.order.set(projectId, [...(this.order.get(projectId) ?? []), id]);
     if (input !== undefined && input.trim() !== '') this.navigate(id, input);
+    else if (this.startUrl !== '') this.navigate(id, this.startUrl); // IDX-527: a new tab opens the start page setting (Chrome-like)
     this.activate(id);
     this.persist();
     return id;
@@ -212,7 +223,7 @@ export class BrowserManager {
         id, projectId, url: this.urlOf(t), title: v ? v.title() || t.title : t.title,
         isLoading: v?.loading() ?? false, canGoBack: v?.canGoBack() ?? false, canGoForward: v?.canGoForward() ?? false,
         active: id === activeId, favicon: t.favicon, zoom: t.zoom, device: t.device, throttle: t.throttle, devtools: t.devtools,
-        errors: t.errors, warnings: t.warnings, find: t.find, poppedWindowId: this.popped.get(id)?.windowId ?? null, error: t.error,
+        errors: t.errors, warnings: t.warnings, find: t.find, poppedWindowId: this.popped.get(id)?.windowId ?? null, error: t.error, loadedAt: t.loadedAt,
       }];
     });
   }
@@ -228,7 +239,7 @@ export class BrowserManager {
     if (!t) return;
     // Ticket 524: a refused address is explained in the panel, never silently ignored.
     if (hasBlockedScheme(input)) { this.setError(t, { kind: 'blocked', url: sanitizeAddressInput(input).slice(0, BROWSER_LOAD.urlMaxChars), code: null, detail: '' }); return; }
-    const url = normalizeAddress(input, this.d.searchUrl, this.d.homeDir);
+    const url = normalizeAddress(input, this.searchTemplate, this.d.homeDir);
     if (!isNavigableInPanel(url)) { this.setError(t, { kind: 'unsupported', url: url.slice(0, BROWSER_LOAD.urlMaxChars), code: null, detail: '' }); return; }
     t.error = null;
     t.url = url;
@@ -283,6 +294,9 @@ export class BrowserManager {
         break;
       case 'hardReload':
         t.view?.hardReload();
+        break;
+      case 'stop':
+        t.view?.stop();
         break;
       case 'devtools':
         if (!t.view) break;
@@ -476,7 +490,9 @@ export class BrowserManager {
 
   private noteVisit(t: Tab, url: string): void {
     t.url = url;
-    if (/^https?:/i.test(url)) {
+    t.loadedAt = Date.now();
+    // IDX-527: local files are remembered too (the start page offers the last one).
+    if (/^(https?|file):/i.test(url)) {
       const list = [url, ...(this.recent.get(t.projectId) ?? []).filter((u) => u !== url)].slice(0, BROWSER.recentMax);
       this.recent.set(t.projectId, list);
     }

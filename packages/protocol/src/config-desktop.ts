@@ -147,7 +147,6 @@ export const DEV_SERVER = {
 } as const;
 /** "Open in Chrome": the app name `open -a` takes. */
 export const CHROME_APP_NAME = 'Google Chrome';
-export const BROWSER_SEARCH_URL = 'https://duckduckgo.com/?q=';
 /** ⌘⇧V "paste last screenshot": newest image in the macOS screenshot folder, no older than this. */
 export const SCREENSHOT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const SCREENSHOT_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'] as const;
