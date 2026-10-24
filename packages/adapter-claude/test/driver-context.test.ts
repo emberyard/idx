@@ -31,3 +31,16 @@ describe('ClaudeDriver context (IDX-357)', () => {
     await driver.stop();
   });
 });
+
+describe('ClaudeDriver Working rules (IDX-547)', () => {
+  it('start options carry the pack into the SDK as the appended system prompt; nothing goes into the first message', async () => {
+    const t = new FakeTransport(oneTurn());
+    const { driver } = makeDriver(t);
+    await driver.start({ ...startOpts, rulesAppend: 'IDX working rules: parallel' });
+    expect(t.last.options.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', append: 'IDX working rules: parallel' });
+    await driver.send({ text: 'hello' });
+    await until(() => t.last.inputs.length === 1, 'turn consumed');
+    expect(t.last.inputs[0]!.message.content).toBe('hello');
+    await driver.stop();
+  });
+});

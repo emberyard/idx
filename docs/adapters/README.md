@@ -32,10 +32,15 @@ IDX drives five agent CLIs. This page is the index and the CLI by feature table.
 | Usage and cost | plan meter | none | none | tokens and cost | none reported |
 | Fork / rewind | yes | dimmed with reason | none | dimmed with reason | dimmed with reason |
 | MCP and skills | yours | yours | yours | lean by default; Settings turns your Claude Code setup on | Cursor's own |
+| Working rules (IDX-547) | system prompt (SDK `appendSystemPrompt`, every launch) | hidden first-message block (no file-free channel: `GEMINI_SYSTEM_MD` replaces the whole prompt) | hidden first-message line (no documented channel) | hidden first-message block (`--rules` is a `grok` flag, not a `grok agent stdio` one) | hidden first-message block (no `session/new` field; `.cursor/rules` is a file in the project) |
 | Missing / signed-out notice | inline | inline | card | inline | inline |
 | Mark on chat lists | a small mark on every row, except for the CLI of your default account (`ui/CliMark.tsx`) | same | same | same | same |
 
 Notes on cells: the "Chat | Terminal" and ⌥⌘T cells come from `docs/adapters/grok.md`, `cursor.md` and the changelog; Fork is from `CLI_FEATURES.claudeOnly`, the mark from `ui/CliMark.tsx`. Not checked this pass: whether the Cursor mode menu lists Auto and Don't ask (U), Gemini print-mode resume (U), the post-reply idle screens of the Grok and Cursor terminals (U, see each note).
+
+## Working rules delivery (IDX-547)
+
+Verified 24 Oct 2026 against `--help`, the vendors' docs and one tiny capture per CLI in an empty scratch folder (`claude` 2.1.295, `grok` 1.0.67, `cursor-agent` 2026.10.22-27dcf5f, `gemini` 0.64.0, `agy` 1.3.5). Only Claude Code has a native, file-free channel on the transport IDX uses; the rest take the pack once, hidden, ahead of the first message (`SendInput.context`). The pack is a request to the model: it can be ignored, and IDX does not check that it was followed. Rule texts live in `WORKING_RULES` (`config.ts`).
 
 ## Rules every adapter follows
 

@@ -53,6 +53,8 @@ export interface BuildOptionsInput {
   thinkingDisplay?: 'summarized' | 'omitted' | undefined;
   /** ticket 202: effort / fast mode / output style the chat starts with. */
   chatOptions?: ChatOptions | undefined;
+  /** IDX-547: Working rules pack, appended to the system prompt. */
+  rulesAppend?: string | undefined;
   sessionId?: string | undefined;
   resume?: string | undefined;
   fork?: boolean | undefined;
@@ -116,6 +118,14 @@ export function fileWillChangeHook(cwd: string, listener: (path: string, toolUse
   };
 }
 
+/** The `claude_code` preset plus what IDX appends: the Automation guard note (IDX-209) and the Working rules pack (IDX-547). */
+export function systemPromptFor(i: Pick<BuildOptionsInput, 'macAutomationAllowed' | 'rulesAppend'>): NonNullable<Options['systemPrompt']> {
+  const parts: string[] = [];
+  if (i.macAutomationAllowed !== undefined && !i.macAutomationAllowed()) parts.push(PERMISSIONS.automationGuard.promptNote);
+  if (i.rulesAppend !== undefined && i.rulesAppend.trim() !== '') parts.push(i.rulesAppend);
+  return parts.length > 0 ? { type: 'preset', preset: 'claude_code', append: parts.join('\n\n') } : { type: 'preset', preset: 'claude_code' };
+}
+
 export function buildQueryOptions(i: BuildOptionsInput): Options {
   if (i.resume !== undefined && i.sessionId !== undefined && i.fork !== true) {
     throw new Error('sessionId cannot be combined with resume unless forkSession is set');
@@ -123,9 +133,7 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
   const options: Options = {
     cwd: i.cwd,
     pathToClaudeCodeExecutable: i.claudeExecutable,
-    systemPrompt: i.macAutomationAllowed !== undefined && !i.macAutomationAllowed()
-      ? { type: 'preset', preset: 'claude_code', append: PERMISSIONS.automationGuard.promptNote }
-      : { type: 'preset', preset: 'claude_code' },
+    systemPrompt: systemPromptFor(i),
     settingSources: ['user', 'project', 'local'],
     // Flag layer: outranks the user's global remoteControlAtStartup (see PHONE_ACCESS.startupOverride).
     // ticket 202: fast mode and the output style ride the inline flag settings (session only, no file written).
