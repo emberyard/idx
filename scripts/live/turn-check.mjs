@@ -16,14 +16,13 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
+import { hostRpc, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-turn-shots');
 const SHOTS = args.includes('--shots');
 const DIR = mkdtempSync(join(tmpdir(), 'idx-turn-scratch-'));
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9531 + PORT_OFFSET, inspector: 9532 + PORT_OFFSET };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const { list, check } = results();
 let run;
 
