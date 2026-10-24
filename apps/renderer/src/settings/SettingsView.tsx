@@ -477,7 +477,7 @@ export function SettingsView() {
   );
 }
 
-/** IDX-498: shortcuts the user asked not to be reminded about, each with a way back. */
+/** ticket 498: shortcuts the user asked not to be reminded about, each with a way back. */
 function MutedHints() {
   const mutedMap = useLearn((l) => l.state.muted);
   const muted = Object.keys(mutedMap) as ShortcutId[];

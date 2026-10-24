@@ -11,13 +11,13 @@ export interface LearnState {
   keys: Partial<Record<ShortcutId, number>>;
   /** Hints shown so far. */
   shown: Partial<Record<ShortcutId, number>>;
-  /** Learned: used by keyboard `learnedAfterKeyUses` times. A progress mark only: it does not silence the hint (IDX-498). */
+  /** Learned: used by keyboard `learnedAfterKeyUses` times. A progress mark only: it does not silence the hint (ticket 498). */
   learned: Partial<Record<ShortcutId, true>>;
   /** "Don't remind me about this": the only permanent stop. Reversible in Settings and in the guide. */
   muted: Partial<Record<ShortcutId, true>>;
-  /** IDX-498: clicks since the shortcut was learned or its last re-hint (only counted once learned or past the first hints). */
+  /** ticket 498: clicks since the shortcut was learned or its last re-hint (only counted once learned or past the first hints). */
   since: Partial<Record<ShortcutId, number>>;
-  /** IDX-498: how many times the hint has come back after learned / the first hints. Picks the next gap. */
+  /** ticket 498: how many times the hint has come back after learned / the first hints. Picks the next gap. */
   resurfaced: Partial<Record<ShortcutId, number>>;
   /** When the last hint (any shortcut) showed; 0 = never. */
   lastShownAt: number;
@@ -30,7 +30,7 @@ export interface HintContext {
   /** Typing in a text field, or a chat is waiting on the user: not a moment for a tip. */
   busy: boolean;
   now: number;
-  /** IDX-498: shortcuts already hinted in this app session; none gets a second hint in one session. */
+  /** ticket 498: shortcuts already hinted in this app session; none gets a second hint in one session. */
   sessionShown?: ReadonlySet<ShortcutId>;
 }
 
@@ -58,7 +58,7 @@ const bump = (m: Partial<Record<ShortcutId, number>>, id: ShortcutId): Partial<R
 /** Hints this shortcut may still get. */
 const budget = (): number => Math.min(H.maxPerShortcut, H.clickThresholds.length);
 
-/** Past the first hints, or learned: the hint now comes back on further clicks (IDX-498). */
+/** Past the first hints, or learned: the hint now comes back on further clicks (ticket 498). */
 const soft = (st: LearnState, id: ShortcutId): boolean => st.learned[id] === true || (st.shown[id] ?? 0) >= budget();
 /** Clicks (since learned / the last re-hint) after which the hint returns: 5, then 15, then 40, then 40 again. */
 export function resurfaceGap(resurfaced: number): number {

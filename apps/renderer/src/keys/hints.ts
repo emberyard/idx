@@ -36,7 +36,7 @@ function fresh(kind: 'click' | 'key', id: ShortcutId, now: number): boolean {
   return prev === undefined || now < prev || now - prev >= H.dedupeMs;
 }
 
-/** IDX-498: shortcuts hinted in this app session. None gets a second hint before the app restarts. */
+/** ticket 498: shortcuts hinted in this app session. None gets a second hint before the app restarts. */
 const sessionShown = new Set<ShortcutId>();
 /** Test hook: a new app session. */
 export const resetHintSession = (): void => { sessionShown.clear(); };
@@ -97,7 +97,7 @@ export function hintFor(id: ShortcutId, keys: string, now: number = Date.now()):
 }
 
 /**
- * IDX-498: switching by mouse is a hint trigger too. A project tab at position `slot` (1-based) teaches ⌘1…⌘9; a project beyond 9, a
+ * ticket 498: switching by mouse is a hint trigger too. A project tab at position `slot` (1-based) teaches ⌘1…⌘9; a project beyond 9, a
  * project list row or a chat row teaches ⌘P (Switch project or chat). Call it only when the click really changes what is in front.
  */
 export function hintSwitch(kind: 'project' | 'chat', slot?: number, now: number = Date.now()): boolean {
