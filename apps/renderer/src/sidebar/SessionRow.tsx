@@ -26,6 +26,8 @@ import { useChatActionOps } from '../chat/useChatActionOps';
 import { agentOf, modeForProject } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
+import { TurnTag } from '../chat/TurnTag';
+import { useTurn } from '../store/useTurn';
 
 const copy = (text: string, what: string) => {
   void navigator.clipboard?.writeText(text).then(
@@ -40,7 +42,7 @@ function sessionMenu(acts: ChatAction[], inFront: boolean, order: MenuEntry[], e
   return [
     // ticket 217: on a wide window, beside the chat in focus (the window's keys follow the new column).
     ...pick('openColumn').flatMap((e) => [e, { kind: 'separator', id: 'sep-column' } satisfies MenuEntry]),
-    ...pick('rename', 'pin'),
+    ...pick('rename', 'pin', 'comeBack', 'clearComeBack', 'markHandled'),
     ...(order.length > 0 ? [{ kind: 'separator', id: 'sep-move' } satisfies MenuEntry, ...order, { kind: 'separator', id: 'sep-chat' } satisfies MenuEntry] : []),
     // Fork is dimmed with its reason when it cannot apply; Retry and Rewind act on the transcript in front, so only that row has them.
     ...pick('fork', ...(inFront ? (['retry', 'rewind'] as const) : [])),
@@ -82,6 +84,8 @@ export function sessionRowEntries(a: {
 export function SessionRow({ session, active, slim = false, nested = false, now, onSelect, reorder }: { session: Session; active: boolean; slim?: boolean; nested?: boolean; now: number; onSelect: () => void; reorder?: RowReorder }) {
   const unread = useIdx((s) => isUnread(s, session.id));
   const g = glyphFor(session.status, unread);
+  // ticket 502: whose turn it is (the same answer as the chat header).
+  const turn = useTurn(session.id, now);
   const models = useIdx((s) => s.models);
   const profileModel = useIdx((s) => s.profiles.find((p) => p.id === session.profileId)?.model ?? null);
   const projectModel = usePreferredModel(session.projectId);
@@ -164,6 +168,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
           <span className="ml-auto flex shrink-0 items-center justify-end gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+            {slim ? null : <TurnTag info={turn} variant="row" now={now} />}
             {mode ? <ModeBadge info={mode} /> : null}
             {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
             <Age at={session.lastEventAt} now={now} />

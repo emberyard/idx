@@ -102,7 +102,7 @@ describe('SessionHeader', () => {
     const { user, client } = setup();
     const menu = await openMenu(user);
     expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent?.split(/(?<=[a-z])(?=[A-Z])/)[0])).toEqual([
-      'Rename chat⌘⇧E', 'Pin chat', 'Fork chat', 'Retry last answer', 'Rewind…', 'Stop chat', 'Start this chat over', 'Archive chat⌘⇧⌫', 'Copy transcript⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Copy last answer⌘⇧C', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Pop out to new window⌘⌥N', 'Show terminal', 'Output style', 'Tool servers (MCP)…Reconnect and turn on or off work while the chat is running. Send a message to start it.', 'Continue on phone via terminal', 'What closing means…', 'Copy chat ID', 'Copy resume command', 'Open in',
+      'Rename chat⌘⇧E', 'Pin chat', 'Come back to this', 'Mark as handled', 'Fork chat', 'Retry last answer', 'Rewind…', 'Stop chat', 'Start this chat over', 'Archive chat⌘⇧⌫', 'Copy transcript⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Copy last answer⌘⇧C', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Pop out to new window⌘⌥N', 'Show terminal', 'Output style', 'Tool servers (MCP)…Reconnect and turn on or off work while the chat is running. Send a message to start it.', 'Continue on phone via terminal', 'What closing means…', 'Copy chat ID', 'Copy resume command', 'Open in',
     ]);
     const pin = within(menu).getByRole('menuitem', { name: /Pin/ });
     expect(pin).not.toHaveAttribute('aria-disabled');

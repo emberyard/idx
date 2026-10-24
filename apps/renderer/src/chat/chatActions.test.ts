@@ -1,14 +1,15 @@
-import { CHAT_ACTIONS, CHAT_ACTION_SURFACES, CLI_FEATURES, keysFor } from '#config';
+import { CHAT_ACTIONS, CHAT_ACTION_SURFACES, CLI_FEATURES, keysFor, TURN } from '#config';
 import { describe, expect, it, vi } from 'vitest';
 import { buildChatActions, type ChatActionOps, type ChatFacts, chatMenuEntries } from './chatActions';
 
 const facts = (over: Partial<ChatFacts> = {}): ChatFacts => ({
   sessionId: 's1', cli: 'claude', started: true, live: true, pinned: false, working: false, inFront: true, inViewWindow: false, poppedViewId: null,
-  chatTerm: false, toggle: { state: 'offered', hint: 'The claude CLI in a terminal' }, hasMessages: true, lastPromptId: 'u1', hasAnswer: true, hasResume: true, ...over,
+  chatTerm: false, toggle: { state: 'offered', hint: 'The claude CLI in a terminal' }, hasMessages: true, lastPromptId: 'u1', hasAnswer: true, hasResume: true, flagged: false, turn: 'idle', turnCause: 'nothing', ...over,
 });
 const ops = (): ChatActionOps => ({
   rename: vi.fn(), pin: vi.fn(), fork: vi.fn(), retry: vi.fn(), rewind: vi.fn(), stop: vi.fn(), archive: vi.fn(), popOut: vi.fn(), dockBack: vi.fn(), goToWindow: vi.fn(),
   showTerminal: vi.fn(), showChat: vi.fn(), openColumn: vi.fn(), copyAnswer: vi.fn(), copyTranscript: vi.fn(), copyMarkdown: vi.fn(), copyId: vi.fn(), copyResume: vi.fn(),
+  comeBack: vi.fn(), clearComeBack: vi.fn(), markHandled: vi.fn(),
 });
 const get = (surface: (typeof CHAT_ACTION_SURFACES)[number], f: ChatFacts, o = ops()) => {
   const list = buildChatActions(surface, f, o);
@@ -83,6 +84,31 @@ describe('chat actions builder (ticket 529)', () => {
     const none = get('palette', facts({ toggle: { state: 'hidden' } }));
     expect(none('showTerminal')).toBeUndefined();
     expect(none('showChat')).toBeUndefined();
+  });
+  it('Come back to this carries the reminder choices and flags with none by default; a flagged chat offers Clear instead (IDX-502)', () => {
+    const o = ops();
+    const a = get('sidebar', facts(), o)('comeBack')!;
+    expect(a.label).toBe('Come back to this');
+    expect(get('sidebar', facts())('clearComeBack')).toBeUndefined();
+    expect(a.submenu?.map((e) => (e.kind === 'item' ? e.label : ''))).toEqual(TURN.flag.reminders.map((r) => r.label));
+    a.run();
+    expect(o.comeBack).toHaveBeenCalledWith('none');
+    const hour = a.submenu?.find((e) => e.kind === 'item' && e.id === 'come-back-hour');
+    if (hour?.kind === 'item') hour.onSelect();
+    expect(o.comeBack).toHaveBeenLastCalledWith('hour');
+    const flagged = get('header', facts({ flagged: true }), o);
+    expect(flagged('comeBack')).toBeUndefined();
+    flagged('clearComeBack')?.run();
+    expect(o.clearComeBack).toHaveBeenCalledOnce();
+  });
+  it('Mark as handled works on a finished reply only; otherwise it stays, dimmed with the reason (IDX-502)', () => {
+    const o = ops();
+    get('palette', facts({ turn: 'you', turnCause: 'finished' }), o)('markHandled')?.run();
+    expect(o.markHandled).toHaveBeenCalledOnce();
+    expect(get('palette', facts({ turn: 'you', turnCause: 'approval' }))('markHandled')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.answerFirst });
+    expect(get('palette', facts({ turn: 'ai', turnCause: 'working' }))('markHandled')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.notWaiting });
+    expect(get('palette', facts({ turn: null, turnCause: null }))('markHandled')?.disabled).toBe(true);
+    expect(get('menubar', facts())('markHandled')).toBeUndefined(); // not in the native menu: no key, no command
   });
   it('menu entries keep the order asked for, skip absent ids and carry key, dimming and reason', () => {
     const list = buildChatActions('header', facts({ started: false }), ops());

@@ -862,6 +862,10 @@ export const CHAT_ACTIONS = {
   copyMarkdown: { label: 'Copy session as Markdown', shortcut: 'session.copyMarkdown', on: ['header', 'palette', 'menubar'] },
   copyId: { label: 'Copy chat ID', on: ['header', 'sidebar'] },
   copyResume: { label: 'Copy resume command', on: ['header', 'sidebar'] },
+  /** IDX-502: whose turn it is. Come back to this = a flag with an optional reminder; Mark as handled = close out a finished reply. */
+  comeBack: { label: 'Come back to this', on: ['header', 'sidebar', 'palette'] },
+  clearComeBack: { label: 'Clear come-back flag', on: ['header', 'sidebar', 'palette'] },
+  markHandled: { label: 'Mark as handled', on: ['header', 'sidebar', 'palette'] },
   /** Words for a dimmed action: the reason on hover and focus. */
   reasons: {
     nothingToFork: 'Nothing to fork yet',
@@ -871,6 +875,8 @@ export const CHAT_ACTIONS = {
     notInFront: 'Open this chat first',
     inOwnWindow: 'This chat is in its own window',
     copyEmpty: 'Nothing said yet',
+    notWaiting: 'Nothing is waiting on you here',
+    answerFirst: 'Answer the request first',
   },
 } as const satisfies Record<string, unknown>;
 export type ChatActionId = Exclude<keyof typeof CHAT_ACTIONS, 'reasons'>;
@@ -2368,6 +2374,97 @@ export const ATTENTION = {
   notifyBurstWindowMs: 60_000,
   /** The held-back summary never fires sooner than this. */
   notifySummaryMinDelayMs: 1_000,
+} as const;
+
+/**
+ * IDX-502: whose turn it is, one state per chat. 'you' = the next move is yours (a request waits, the CLI finished, an error, a restart
+ * cut it off); 'ai' = the AI is working; 'idle' = nothing pending; 'unknown' = IDX cannot tell and says so (a CLI in a terminal that
+ * reports no hooks only shows "output is moving" or "output went quiet"). Every sentence a person reads comes from this table: a
+ * per-CLI sentence per cause, a label per state, the filter, the "Come back to this" flag and its reminders. Pure logic: `store/turn.ts`.
+ */
+export type TurnId = 'you' | 'ai' | 'idle' | 'unknown';
+export type TurnCause = 'approval' | 'question' | 'error' | 'finished' | 'interrupted' | 'working' | 'quiet' | 'handled' | 'new' | 'nothing';
+/** `exact` = the CLI reports finished / needs you itself (hooks or its protocol); `output` = only the terminal's output is watched. */
+export type TurnSignal = 'exact' | 'output';
+const turnSentences = (name: string): Readonly<Record<TurnCause, string>> => ({
+  approval: `${name} is waiting for your approval.`,
+  question: `${name} asked you a question.`,
+  error: `${name} stopped with an error.`,
+  finished: `${name} finished. The next move is yours.`,
+  interrupted: `${name} was cut off by a restart. Continue is yours.`,
+  working: `${name} is working.`,
+  quiet: `${name} stopped writing. It does not tell ${PRODUCT_NAME} whether it is waiting for you.`,
+  handled: `You marked ${name}'s last reply as handled.`,
+  new: `Nothing said to ${name} yet.`,
+  nothing: `Nothing is waiting on you or on ${name}.`,
+});
+export const TURN = {
+  /** Order of the filter and of the counts. */
+  ids: ['you', 'ai', 'idle', 'unknown'] as const,
+  /** The tag on a row and in the header. */
+  label: { you: 'Your turn', ai: 'AI working', idle: 'Nothing pending', unknown: 'Not sure' } as Readonly<Record<TurnId, string>>,
+  /** The words in the tag's tooltip lead (before the CLI's sentence). */
+  lead: { you: 'Your turn', ai: "AI's turn", idle: 'Nobody\u2019s turn', unknown: 'Not sure whose turn' } as Readonly<Record<TurnId, string>>,
+  /**
+   * What each CLI reports, per surface. A CLI in a terminal without hooks (Gemini, Grok, Cursor, Antigravity) gives `output`: working vs quiet,
+   * and Grok / Cursor also read an approval screen as needs-you. Antigravity is terminal only.
+   */
+  signal: {
+    claude: { chat: 'exact', terminal: 'exact' },
+    gemini: { chat: 'exact', terminal: 'output' },
+    grok: { chat: 'exact', terminal: 'output' },
+    cursor: { chat: 'exact', terminal: 'output' },
+    antigravity: { chat: 'output', terminal: 'output' },
+  } as Readonly<Record<AgentChoice, { chat: TurnSignal; terminal: TurnSignal }>>,
+  /** One sentence per CLI and cause. A CLI that needs different words overrides only that cause. */
+  cli: {
+    claude: turnSentences('Claude'),
+    gemini: turnSentences('Gemini'),
+    grok: turnSentences('Grok'),
+    cursor: turnSentences('Cursor'),
+    antigravity: { ...turnSentences('Antigravity'), working: 'Antigravity is writing in its terminal.', quiet: 'Antigravity stopped writing. It is terminal only and does not tell ' + PRODUCT_NAME + ' whether it is waiting for you.' },
+  } as Readonly<Record<AgentChoice, Readonly<Record<TurnCause, string>>>>,
+  /** A signal judged from terminal output is said to be so. */
+  fromOutput: 'Judged from the terminal\u2019s output.',
+  /** Sidebar filter (a row of choices under New chat / Projects). */
+  filter: {
+    aria: 'Show chats by whose turn it is',
+    all: 'All',
+    you: 'Your turn',
+    ai: 'AI working',
+    flagged: 'Come back',
+    /** The list that replaces the sections while a choice is on. */
+    heading: { you: 'Your turn', ai: 'AI working', flagged: 'Come back to this' },
+    clear: 'Show all chats',
+    empty: { you: 'Nothing is waiting on you.', ai: 'The AI is not working on anything.', flagged: 'No chat is flagged.' },
+    count: (n: number): string => `${n}`,
+  },
+  /** The "Come back to this" flag: sticky until you reply in the chat or clear it. */
+  flag: {
+    label: 'Come back to this',
+    tag: 'Come back',
+    clear: 'Clear come-back flag',
+    handled: 'Mark as handled',
+    tip: 'You flagged this chat to come back to. It stays flagged until you reply here or clear it.',
+    tipReminder: (when: string): string => `You flagged this chat to come back to. Reminder ${when}. It stays flagged until you reply here or clear it.`,
+    due: 'Time to come back',
+    reminderToast: (title: string): string => `Come back to \u201c${title}\u201d`,
+    reminderOpen: 'Open chat',
+    /** The submenu of reminders. `atHour` = the next 09:00 local time. */
+    reminders: [
+      { id: 'none', label: 'Without a reminder' },
+      { id: 'hour', label: 'Remind me in 1 hour', afterMs: 3_600_000 },
+      { id: 'morning', label: 'Remind me tomorrow morning', atHour: 9 },
+    ] as ReadonlyArray<{ id: string; label: string; afterMs?: number; atHour?: number }>,
+    /** The most flags kept (oldest dropped). */
+    max: 200,
+    /** The reminder toast stays this long (ms). */
+    toastMs: 15_000,
+    /** A timer cannot be set longer than this (ms); a later reminder is checked again when it fires. */
+    timerMaxMs: 2_147_483_647,
+    /** The timer fires this long after the reminder time (ms). */
+    timerSlackMs: 50,
+  },
 } as const;
 
 /**
