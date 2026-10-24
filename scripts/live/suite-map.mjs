@@ -1,0 +1,148 @@
+// IDX-538: the ONE table that says which live:* suites a changed file can break.
+// Used by scripts/live/select-suites.mjs (pnpm live:affected). First matching row wins, so keep specific rows above general ones.
+// A row's `suites` is a list of live suite names (the part after "live:"), 'full' (every suite) or 'none' (no live suite).
+// A path that matches no row means FULL: an unknown path must never silently skip live coverage.
+// Rules (Rahul, IDX-534): shared core => full; docs/changelog-only => none; any renderer change also runs SMOKE.
+// Keep this honest: when you add a live:* script, add it to a row (or to RELEASE_ONLY); a test fails otherwise.
+
+/** Added whenever a runtime renderer file changes. */
+export const SMOKE = ['layout'];
+
+/** live:* scripts that are not suites (they run the selection). */
+export const META = ['affected'];
+
+/** Measurements: never part of the full set either (docs/DEVELOPING.md: skip them). */
+export const MEASUREMENT = ['termmem', 'termperf'];
+
+/** Run only in the full set (release agent): audits and dogfood captures, no row selects them. */
+export const RELEASE_ONLY = [...MEASUREMENT, 'chatdogfood', 'chatstream', 'chatworking'];
+
+const VISUAL = ['layout', 'menus', 'colour', 'consistency'];
+/** display is 23 min of the 61: only for what changes sizes, readability or contrast. */
+const VISUAL_D = [...VISUAL, 'display'];
+const CHAT_VIEW = ['transcript', 'folds', 'status', 'details', 'links', 'newchat', 'menus', 'consistency'];
+const COMPOSER = ['draft', 'chatkeys', 'shell', 'sendnow', 'attach', 'sentfiles', 'newchat', 'switchcarry', 'menus'];
+const SESSIONS = ['lifecycle', 'sendnow', 'stopchat', 'stopped', 'startover', 'titles', 'status', 'transcript', 'draft', 'gaps', 'rewind', 'restart', 'switchcarry'];
+const TERMINAL = ['terminals', 'scatter', 'termrecovery', 'termstart', 'termattn', 'termcopy', 'termfind', 'newbyfocus'];
+const PERMS = ['trust', 'approvals', 'permissions'];
+
+/** @type {{ id: string, globs: string[], suites: string[] | 'full' | 'none', note?: string }[]} */
+export const ROWS = [
+  // ---- no live effect ----
+  { id: 'tests-and-docs', suites: 'none', note: 'unit tests, docs, changelog prose, licence, CI workflows, bench and release scripts',
+    globs: ['**/*.test.ts', '**/*.test.tsx', '**/test/**', '**/*.md', 'docs/**', 'LICENSE', '.github/**', 'scripts/bench/**', 'scripts/release-notes.ts',
+      'scripts/release-gate-status.sh', 'scripts/check-harness-versions.mjs', 'scripts/post-install-check.sh', 'scripts/unregister-built-apps.sh',
+      'scripts/live/select-suites.mjs', 'scripts/live/suite-map.mjs', '.gitignore', '.nvmrc', '.editorconfig'] },
+  { id: 'changelog', suites: ['whatsnew'], globs: ['packages/protocol/src/changelog.ts'], note: 'changelog text only feeds What\'s new' },
+
+  // ---- shared core: full ----
+  { id: 'live-harness-core', suites: 'full', note: 'the live harness itself', globs: ['scripts/live/lib.mjs', 'scripts/live/stealth.cjs', 'scripts/live/live-lock.sh'] },
+  { id: 'root-and-deps', suites: 'full', globs: ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.base.json', '**/package.json', '**/tsconfig*.json', '.npmrc'] },
+  { id: 'protocol-config', suites: 'full', consumers: true, globs: ['packages/protocol/src/config.ts', 'packages/protocol/src/config-desktop.ts'],
+    note: 'constants files: the suites of the files that read the CHANGED constants (compared old vs new); full if that cannot be told' },
+  { id: 'protocol', suites: 'full', note: 'wire types, RPC and config are read by every suite', globs: ['packages/protocol/**'] },
+  { id: 'host-core', suites: 'full', globs: ['apps/host/src/*.ts', 'apps/host/src/db/**', 'apps/host/src/util/**', 'apps/host/src/settings/**'] },
+  { id: 'desktop-core', suites: 'full', note: 'desktop main entry, ipc, preload, shared, build config; only the leaf folders below are narrower', globs: ['apps/desktop/electron*', 'apps/desktop/build/**', 'apps/desktop/scripts/**', 'apps/desktop/src/preload/**', 'apps/desktop/src/shared/**'] },
+  { id: 'renderer-core', suites: 'full', globs: ['apps/renderer/index.html', 'apps/renderer/vite.config.ts', 'apps/renderer/src/main.tsx', 'apps/renderer/src/host/**'] },
+  { id: 'r-store', suites: ['switch', 'switchcarry', 'newchat', 'draft', 'sidebar', 'openprojects', 'archive', 'titles', 'transcript', 'status', 'sendnow', 'stopchat', 'stopped', 'termstart', 'newbyfocus', 'consistency', 'menus', 'accounts', 'grok', 'cursor', 'details', 'fileopen'],
+    note: 'renderer state and actions: the chat, project and CLI flows', globs: ['apps/renderer/src/store/**'] },
+  { id: 'r-lib', suites: ['transcript', 'links', 'fileopen', 'sidebar', 'shortcuts', 'consistency', 'menus', 'folderdrop', 'attach'], note: 'renderer helpers: formatting, urls, drop, editor', globs: ['apps/renderer/src/lib/**'] },
+
+  // ---- desktop main, leaf folders ----
+  { id: 'desktop-menu', suites: ['menus', 'shortcuts', 'dock'], globs: ['apps/desktop/src/main/menu/**'] },
+  { id: 'desktop-attention', suites: ['dock', 'termattn', 'status'], globs: ['apps/desktop/src/main/attention/**'] },
+  { id: 'desktop-windows', suites: ['switch', 'dock', 'openprojects', 'restart', 'newbyfocus'], globs: ['apps/desktop/src/main/windows/**'] },
+  { id: 'desktop-browser', suites: ['browsererrors', 'links', 'fileopen', 'newbyfocus', 'openmode'], globs: ['apps/desktop/src/main/browser/**'] },
+  { id: 'desktop-permissions', suites: ['permissions'], globs: ['apps/desktop/src/main/permissions/**'] },
+  { id: 'desktop-updater', suites: ['whatsnew'], globs: ['apps/desktop/src/main/updater/**'] },
+  { id: 'desktop-attachments', suites: ['attach', 'sentfiles', 'folderdrop'], globs: ['apps/desktop/src/main/shell/**'] },
+  { id: 'desktop-files', suites: ['fileopen', 'hugefiles'], globs: ['apps/desktop/src/main/files/**'] },
+  { id: 'desktop-main-rest', suites: 'full', note: 'startup, ipc, host supervision, secrets, obs, power, uninstall: shared', globs: ['apps/desktop/**'] },
+
+  // ---- host areas ----
+  { id: 'host-accounts', suites: ['accounts', 'acctui', 'switchcarry'], globs: ['apps/host/src/accounts/**', 'apps/host/src/profiles/**'] },
+  { id: 'host-perms', suites: PERMS, globs: ['apps/host/src/approvals/**', 'apps/host/src/trust/**'] },
+  { id: 'host-attention', suites: ['termattn', 'dock', 'status'], globs: ['apps/host/src/attention/**'] },
+  { id: 'host-claude', suites: ['gaps', 'limits', 'accounts', 'draft', 'startover'], globs: ['apps/host/src/claude/**'] },
+  { id: 'host-composer', suites: ['draft', 'newchat', 'chatkeys'], globs: ['apps/host/src/composer/**'] },
+  { id: 'host-cursor', suites: ['cursor', 'switchcarry', 'termstart'], globs: ['apps/host/src/cursor/**'] },
+  { id: 'host-gemini', suites: ['switchcarry', 'draft', 'lifecycle'], globs: ['apps/host/src/gemini/**'] },
+  { id: 'host-grok', suites: ['grok', 'switchcarry', 'termstart'], globs: ['apps/host/src/grok/**'] },
+  { id: 'host-env', suites: ['shell', 'termstart', 'lifecycle'], globs: ['apps/host/src/env/**'] },
+  { id: 'host-files', suites: ['hugefiles', 'fileopen', 'details', 'folderdrop'], globs: ['apps/host/src/files/**'] },
+  { id: 'host-metrics', suites: ['lifecycle', 'limits'], globs: ['apps/host/src/metrics/**'] },
+  { id: 'host-proc', suites: ['lifecycle', 'stopchat', 'terminals'], globs: ['apps/host/src/proc/**'] },
+  { id: 'host-projects', suites: ['openprojects', 'sidebar', 'archive', 'titles', 'switch', 'newchat'], globs: ['apps/host/src/projects/**'] },
+  { id: 'host-secrets', suites: ['accounts', 'trust'], globs: ['apps/host/src/secrets/**'] },
+  { id: 'host-sessions', suites: SESSIONS, globs: ['apps/host/src/sessions/**'] },
+  { id: 'host-terminal', suites: TERMINAL, globs: ['apps/host/src/terminal/**'] },
+  { id: 'host-windows', suites: ['switch', 'dock', 'openprojects', 'restart'], globs: ['apps/host/src/views/**', 'apps/host/src/windows/**'] },
+  { id: 'host-yantra', suites: ['consistency', 'openprojects'], globs: ['apps/host/src/yantra-import/**'] },
+
+  // ---- adapters ----
+  { id: 'adapter-claude', suites: ['transcript', 'sendnow', 'gaps', 'stopchat', 'stopped', 'startover', 'rewind', 'status', 'draft', 'titles', 'lifecycle', ...PERMS], globs: ['packages/adapter-claude/**'] },
+  { id: 'adapter-gemini', suites: ['switchcarry', 'draft', 'lifecycle'], globs: ['packages/adapter-gemini/**'] },
+  { id: 'adapter-cursor', suites: ['cursor', 'switchcarry', 'termstart'], globs: ['packages/adapter-cursor/**'] },
+  { id: 'adapter-grok', suites: ['grok', 'switchcarry', 'termstart'], globs: ['packages/adapter-grok/**'] },
+  { id: 'acp', suites: ['grok', 'cursor'], globs: ['packages/acp/**'] },
+  { id: 'tokens', suites: VISUAL_D, globs: ['packages/tokens/**'] },
+  { id: 'salvage-pty', suites: TERMINAL, globs: ['packages/salvage/**'] },
+
+  // ---- renderer areas ----
+  { id: 'r-chat', suites: CHAT_VIEW, globs: ['apps/renderer/src/chat/**', 'apps/renderer/src/claude/**'] },
+  { id: 'r-composer', suites: COMPOSER, globs: ['apps/renderer/src/composer/**'] },
+  { id: 'r-app', suites: [...CHAT_VIEW, 'draft', 'sendnow', 'stopchat', 'stopped', 'switch', 'openprojects'], globs: ['apps/renderer/src/app/**'] },
+  { id: 'r-accounts', suites: ['accounts', 'acctui'], globs: ['apps/renderer/src/accounts/**'] },
+  { id: 'r-agents', suites: ['agy', 'termstart'], globs: ['apps/renderer/src/antigravity/**'] },
+  { id: 'r-cursor', suites: ['cursor', 'termstart'], globs: ['apps/renderer/src/cursor/**'] },
+  { id: 'r-gemini', suites: ['switchcarry', 'draft'], globs: ['apps/renderer/src/gemini/**'] },
+  { id: 'r-grok', suites: ['grok', 'termstart'], globs: ['apps/renderer/src/grok/**'] },
+  { id: 'r-archive', suites: ['archive'], globs: ['apps/renderer/src/archive/**'] },
+  { id: 'r-browser', suites: ['browsererrors', 'links', 'fileopen', 'newbyfocus', 'openmode'], globs: ['apps/renderer/src/browse/**', 'apps/renderer/src/panel/**'] },
+  { id: 'r-details', suites: ['details', 'fileopen', 'sentfiles'], globs: ['apps/renderer/src/details/**'] },
+  { id: 'r-display', suites: ['display', 'layout'], globs: ['apps/renderer/src/display/**'] },
+  { id: 'r-files', suites: ['fileopen', 'hugefiles', 'details', 'folderdrop'], globs: ['apps/renderer/src/files/**'] },
+  { id: 'r-home', suites: ['openprojects', 'consistency', 'folderdrop', 'openmode', 'whatsnew'], globs: ['apps/renderer/src/home/**', 'apps/renderer/src/projects/**'] },
+  { id: 'r-keys', suites: ['shortcuts', 'chatkeys'], globs: ['apps/renderer/src/keys/**'] },
+  { id: 'r-links', suites: ['links', 'browsererrors'], globs: ['apps/renderer/src/links/**'] },
+  { id: 'r-newchat', suites: ['newchat', 'newbyfocus', 'consistency'], globs: ['apps/renderer/src/newchat/**'] },
+  { id: 'r-obs', suites: ['menus'], globs: ['apps/renderer/src/obs/**'] },
+  { id: 'r-palette', suites: ['menus', 'shortcuts', 'openprojects'], globs: ['apps/renderer/src/palette/**'] },
+  { id: 'r-rewind', suites: ['rewind'], globs: ['apps/renderer/src/rewind/**'] },
+  { id: 'r-settings-appearance', suites: [...VISUAL_D, 'whatsnew'], globs: ['apps/renderer/src/settings/Appearance*'] },
+  { id: 'r-settings', suites: ['accounts', 'acctui', 'permissions', 'trust', 'approvals', 'limits', 'archive', 'whatsnew', 'shortcuts', 'menus', 'colour'], globs: ['apps/renderer/src/settings/**'] },
+  { id: 'r-shell', suites: ['switch', 'sidebar', 'openprojects', 'menus', 'newbyfocus', 'folderdrop', 'dock', 'termattn', 'consistency'], globs: ['apps/renderer/src/shell/**'] },
+  { id: 'r-sidebar', suites: ['sidebar', 'openprojects', 'archive', 'titles', 'consistency', 'stopchat'], globs: ['apps/renderer/src/sidebar/**'] },
+  { id: 'r-terminal', suites: TERMINAL, globs: ['apps/renderer/src/terminal/**'] },
+  { id: 'r-visual', suites: VISUAL_D, note: 'theme, shared UI primitives, global CSS', globs: ['apps/renderer/src/theme/**', 'apps/renderer/src/ui/**', 'apps/renderer/src/styles.css'] },
+  { id: 'r-config', suites: VISUAL, note: 'renderer constants', globs: ['apps/renderer/src/config.ts'] },
+  { id: 'r-views', suites: ['switch', 'layout', 'menus'], globs: ['apps/renderer/src/views/**'] },
+  { id: 'r-yantra', suites: ['consistency', 'menus'], globs: ['apps/renderer/src/yantra-import/**'] },
+
+  // ---- live scripts: resolved by select-suites.mjs from who references the file ----
+  { id: 'huge-fixture', suites: ['hugefiles'], globs: ['scripts/huge-fixture.mjs'] },
+  { id: 'live-scripts', suites: 'full', note: 'resolved per file: the suites whose script (or fake, fixture, helper) references it; full if none do', globs: ['scripts/live/**'] },
+];
+
+/** Glob to RegExp: ** crosses folders, * does not. */
+export function globToRegExp(glob) {
+  let re = '';
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === '*') {
+      if (glob[i + 1] === '*') {
+        if (glob[i + 2] === '/') { re += '(?:.*/)?'; i += 2; } else { re += '.*'; i += 1; }
+      } else re += '[^/]*';
+    }
+    else re += c.replace(/[.+^$()|[\]\\?]/g, '\\$&');
+  }
+  return new RegExp(`^${re}$`);
+}
+
+const COMPILED = ROWS.map((row) => ({ row, res: row.globs.map(globToRegExp) }));
+
+/** First row whose glob matches `file` (posix path from the repo root), or null (= unknown = full). */
+export function rowFor(file) {
+  for (const { row, res } of COMPILED) if (res.some((r) => r.test(file))) return row;
+  return null;
+}
