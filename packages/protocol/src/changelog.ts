@@ -30,6 +30,10 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'One menu builder for every chat menu: the chat header, the sidebar row, the menu bar Chat menu and the command palette now spell and key each action the same way. Actions that cannot apply stay in the list, dimmed, with the reason.',
       'A chat with no project gets the chat menu in the sidebar, plus Move to a project.',
       'Cursor models show their options (context, effort, fast) and whether your plan includes them.',
+      'Shell code blocks in a chat have Run and Paste, which send the command to a terminal of the project.',
+      'The Browser panel has a one-row toolbar, an address bar that works like Chrome\'s and a start page you can set.',
+      'The Details header is clearer: Follow shows only when there are sub-agents, the controls carry labels and the count badge is gone.',
+      'The model menu in a new chat shows Grok and Cursor models at once.',
       'A running sub-agent keeps its live line at every detail level and shows Background and how many steps failed.',
       'Grok: Return to chat after working in a terminal shows what happened there (your prompts, replies and tool steps).',
       'The Keychain wording and the report bundle note say exactly what is stored and what is hidden.',
@@ -42,6 +46,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A CLI that quits right after opening (command not found) counts as a failed start and shows the CLI\'s own last words.',
       'New chat no longer reopens a failed start; it uses the last CLI, account and mode that worked.',
       'The tip at the bottom lines up with the message box and no longer covers it.',
+      'Copy session as Markdown works again on terminal chats; it was dimmed by mistake.',
     ],
   },
   {
