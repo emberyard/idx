@@ -901,11 +901,16 @@ try {
     const sizes = [];
     for (let w = 720, i = 0; w <= 3840; w += 80, i++) sizes.push([w, Math.max(480, Math.min(2160, Math.round((w * 9) / 16))), i]);
     for (let h = 480, i = 0; h <= 2160; h += 80, i++) sizes.push([1440, h, i]);
+    // IDX-536: shards 3 and 4 split the sizes by cost: every 4th position also runs at DPR 2 (twice the work), so each position goes to whichever shard has the
+    // smaller total so far (a plain even / odd split left one shard with all the DPR 2 sizes: 7m22s against 5m08s).
+    const owners = []; const load = { 3: 0, 4: 0 };
+    sizes.forEach(([, , i]) => { const o = load[3] <= load[4] ? 3 : 4; load[o] += i % 4 === 0 ? 2 : 1; owners.push(o); });
+    const sweepOwner = (p) => owners[p];
     const failures = {};
     let audits = 0;
     const only = args.find((a) => a.startsWith('--sweep-sizes='))?.slice(14).split(',').map((z) => z.split('x').map(Number)); // e.g. --sweep-sizes=1440x480: re-check one failing size alone
     for (const [w, h, i] of sizes) {
-      if (SHARD_I >= 3 && ![0, 3].includes(sizes.findIndex((z) => z[0] === w && z[1] === h) % 4) === (SHARD_I === 3)) continue; // IDX-536: positions 0,3 of every four go to shard 3, 1,2 to shard 4 (cost grows with size, so this balances)
+      if (SHARD_I >= 3 && sweepOwner(sizes.findIndex((z) => z[0] === w && z[1] === h)) !== SHARD_I) continue; // IDX-536: this shard's share of the sweep
       if (only && !only.some(([ow, oh]) => ow === w && oh === h)) continue;
       if (Date.now() - lastProgress > 60000) { lastProgress = Date.now(); log(`progress: ${Math.round((Date.now() - t0) / 60000)} min in, sweep size ${sizes.findIndex((z) => z[0] === w && z[1] === h && z[2] === i) + 1}/${sizes.length} (${w}x${h}), ${audits} audits, ${Object.keys(failures).length} failing`); }
       await setWin(w, h);
@@ -924,7 +929,7 @@ try {
         }
       }
     }
-    check(`sweep${SHARD_I >= 3 ? ` (shard ${SHARD_I}/4)` : ''}: ${SHARD_I >= 3 ? sizes.filter((_, p) => [0, 3].includes(p % 4) === (SHARD_I === 3)).length : sizes.length} sizes, ${audits} audits: no overflow, clipping, overlap or misplaced menu`, Object.keys(failures).length === 0, Object.fromEntries(Object.entries(failures).slice(0, 6)));
+    check(`sweep${SHARD_I >= 3 ? ` (shard ${SHARD_I}/4)` : ''}: ${SHARD_I >= 3 ? sizes.filter((_, p) => sweepOwner(p) === SHARD_I).length : sizes.length} sizes, ${audits} audits: no overflow, clipping, overlap or misplaced menu`, Object.keys(failures).length === 0, Object.fromEntries(Object.entries(failures).slice(0, 6)));
     writeFileSync(join(OUT, 'sweep-failures.json'), JSON.stringify(failures, null, 2));
     for (const [k, v] of Object.entries(failures).slice(0, 12)) log('SWEEP', k, JSON.stringify(v).slice(0, 220));
     await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
