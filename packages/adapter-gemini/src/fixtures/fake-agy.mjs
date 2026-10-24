@@ -22,9 +22,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 if (args.includes('--version')) { console.log('1.3.3'); process.exit(0) }
 if (args.includes('--help')) { console.log('Usage of agy (fake for IDX tests)'); process.exit(0) }
+const refuseModels = () => { console.error('fake agy: models takes no arguments'); process.exit(2) }
 if (args[0] === 'models') {
+  if (args.length !== 1) refuseModels()
   if (signedOut) { console.error('Error: Please sign in to view available models. Launch the CLI without arguments to sign in.'); process.exit(1) }
   out(fx.models); process.exit(0)
+}
+// Wrong shapes are refused, as the real CLI refuses them (IDX-560): an unknown flag, a flag without its value, or a
+// stream-json run that does not set both formats exits 2 and never replays a turn.
+const refuse = (why) => { console.error(`fake agy: ${why}`); process.exit(2) }
+const VALUE_FLAGS = new Set(['--output-format', '--input-format', '--conversation', '--mode', '--model'])
+const BOOL_FLAGS = new Set(['--disable-slash-commands', '--dangerously-skip-permissions'])
+if (args[0] !== 'models' && args.length > 0) {
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]
+    if (VALUE_FLAGS.has(a)) { const v = args[++i]; if (v === undefined || v.startsWith('--')) refuse(`${a} needs a value`) }
+    else if (!BOOL_FLAGS.has(a)) refuse(`unknown argument ${a}`)
+  }
+  const flag = (n) => args[args.indexOf(n) + 1]
+  if (args.includes('--output-format') && (flag('--output-format') !== 'stream-json' || flag('--input-format') !== 'stream-json')) refuse('stream mode needs --output-format stream-json --input-format stream-json')
+  if (args.includes('--mode') && !['ask', 'accept-edits', 'plan'].includes(flag('--mode'))) refuse(`unknown mode ${flag('--mode')}`)
 }
 if (!args.includes('--output-format')) {
   // Interactive `agy` (Home ▸ Sign in runs this in the terminal): a stand-in screen, never a real sign-in.
@@ -42,7 +59,11 @@ if (!args.includes('--output-format')) {
     rl.on('line', (line) => {
       chain = chain.then(async () => {
         let text = ''
-        try { text = JSON.parse(line).message.content } catch { out({ event: 'result', result: { status: 'ERROR', error: 'invalid JSON' } }); process.exit(1) }
+        try {
+          const m = JSON.parse(line)
+          if (m.event !== 'user' || typeof m.message?.content !== 'string') throw new Error('shape')
+          text = m.message.content
+        } catch { out({ event: 'result', result: { status: 'ERROR', error: 'invalid input line (want {"event":"user","message":{"content":string}})' } }); process.exit(1) }
         const t = /you may now run/i.test(text) ? 3 : /TEST/.test(text) ? (skip ? 3 : 2) : /WRITE/.test(text) ? 1 : 0
         for (const ev of sub(fx.turns[t])) {
           await sleep(40)

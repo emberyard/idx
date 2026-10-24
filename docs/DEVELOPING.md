@@ -131,6 +131,10 @@ Run it before every commit. CI (`.github/workflows/ci.yml`) runs the same on ubu
 `main` and for pull requests, as parallel jobs (`check`: typecheck, non-renderer tests, build; `renderer-test`: 4
 vitest shards) behind one required wrapper check named `gate` (about 3 min wall-clock, down from about 5.5).
 
+## Tests never start a real CLI (IDX-560)
+
+No unit or e2e test may run a real `claude`, `gemini`, `agy`, `grok` or `cursor-agent`: they time out on a Mac that has them installed and could reach an account. A host test passes `hermeticClis()` (`apps/host/test/helpers.ts`: empty home, no login-shell PATH, nothing executable, every run throws) to `startHost`; a driver test injects `spawn` pointing at a fake. `packages/adapter-gemini/src/fixtures/fake-agy.mjs` refuses wrong shapes on purpose (unknown flag, a flag without its value, half-set stream-json, unknown mode, an input line that is not `{event:'user', message:{content}}`), and a test pins that.
+
 ## Live checks (scratch app, fake CLIs)
 
 Release-time checks that drive a hidden scratch `IDX Dev` (fresh data dir and HOME, fake drivers, CDP only; never your

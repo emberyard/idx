@@ -8,7 +8,7 @@ import { RpcErrorCode, createRpcClient, type RpcClient } from '@idx/protocol/rpc
 import type { EventPayload } from '@idx/protocol/schemas';
 import { FakePty } from '@idx/salvage-pty/testing';
 import { startHost, type RunningHost } from '../src/index.js';
-import { waitFor } from './helpers.js';
+import { hermeticClis, waitFor } from './helpers.js';
 
 let dataDir: string;
 let host: RunningHost | undefined;
@@ -24,7 +24,7 @@ afterEach(async () => {
 
 /** A host started with no driver options and no env flags, as main.ts does (PTYs faked). */
 async function boot(): Promise<RpcClient> {
-  host = await startHost({ dataDir, eagerResume: 0, log: () => undefined, subsystemE: { spawn: FakePty.spawn, exec: async () => {} } });
+  host = await startHost({ dataDir, eagerResume: 0, ...hermeticClis(), log: () => undefined, subsystemE: { spawn: FakePty.spawn, exec: async () => {} } });
   client = createRpcClient(new WebSocket(host.url));
   await client.ready;
   return client;
@@ -94,6 +94,16 @@ describe('subsystem E through the real host', () => {
 
 });
 
+describe('hermetic CLI finders (IDX-560)', () => {
+  it('find no CLI and throw if a test ever tries to run one', async () => {
+    const { geminiCli, claudeCli } = hermeticClis();
+    expect(await geminiCli.agyFound()).toBe(false);
+    expect((await geminiCli.resolve({ fresh: true })).found).toBe(false);
+    expect((await claudeCli.resolve({ fresh: true })).found).toBe(false);
+    await expect(geminiCli.agyModels()).rejects.toBeDefined();
+  });
+});
+
 describe('files.* path jail and hostile roots (verifier round 2)', () => {
   let outside: string;
   beforeEach(() => { outside = realpathSync(mkdtempSync(join(tmpdir(), 'idx-outside-'))); writeFileSync(join(outside, 'secret'), 's'); });
@@ -136,7 +146,7 @@ describe('files.* path jail and hostile roots (verifier round 2)', () => {
       await expect(c.call('files.watch', { root: gone, on: true })).rejects.toMatchObject(invalidParams); // registered, then deleted
       await expect(c.call('files.watch', { root: join(dataDir, 'nope'), on: true })).rejects.toMatchObject(invalidParams);
       await expect(c.call('files.watch', { root: 'relative/dir', on: true })).rejects.toMatchObject(invalidParams);
-      await expect(c.call('files.watch', { root: locked, on: true })).rejects.toMatchObject(invalidParams);
+      if (process.getuid?.() !== 0) await expect(c.call('files.watch', { root: locked, on: true })).rejects.toMatchObject(invalidParams); // root reads a 0o000 folder
       await new Promise((r) => setTimeout(r, 300));
       expect(await c.call('host.ping', {})).toMatchObject({ pong: true });
     } finally {
