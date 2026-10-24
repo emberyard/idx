@@ -186,7 +186,7 @@ try {
   await until('local file back', async () => (await pageUrls()).includes(goodUrl) && (await panel()) === null, WAIT);
   await sleep(1800);
   check('7 a local file is labelled "Local file" and its address reads decoded (no %20), full URL kept as the title', (await tag()) === 'Local file' && !/%20/.test(await shownAddress()) && (await shownAddress()).endsWith('q#1 page.html') && (await address()) === goodUrl, { tag: await tag(), shown: await shownAddress(), full: await address() });
-  await M.eval(`document.querySelector('[aria-label=Address]').focus()`);
+  await M.eval(`(() => { const i = document.querySelector('[aria-label=Address]'); i.focus(); i.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); })()`); // a hidden window may not deliver a real focus event
   await sleep(200);
   check('7 focusing the address shows the full file:// URL', (await shownAddress()) === goodUrl, await shownAddress());
   await M.eval(`document.activeElement.blur()`);
