@@ -1,0 +1,85 @@
+import { FolderOpen } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { DB_RECOVERY } from '@idx/protocol/config-db-safety';
+import { preload } from '../host/preload';
+import { formatAge, formatBytes } from '../lib/format';
+import { useAsync } from '../lib/useAsync';
+import { useClient } from '../store/context';
+import { Button, Dialog, IconButton, Input, toast } from '../ui';
+import { Card, Row } from './parts';
+
+const C = DB_RECOVERY.settings;
+
+/** IDX-549 Settings ▸ Data ▸ Backups: when the last copy was made, Back up now, Restore…, how many to keep (with Reset), and where they live. */
+export function BackupsCard() {
+  const client = useClient();
+  const status = useAsync(() => client.call('db.status', {}), []);
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const s = status.data;
+  const usable = (s?.backups ?? []).filter((b) => b.usable);
+  const newest = usable[0];
+
+  const backupNow = async () => {
+    setBusy(true);
+    try { await client.call('db.backupNow', {}); toast({ title: C.done, tone: 'success' }); }
+    catch (e) { toast({ title: C.failed, description: e instanceof Error ? e.message : String(e), tone: 'error' }); }
+    setBusy(false);
+    status.retry();
+  };
+  const setKeep = (keep: number | null) => { void client.call('db.setBackupKeep', { keep }).then(status.retry, () => status.retry()); };
+  const restore = async () => {
+    if (!picked) return;
+    const running = await client.call('session.list', {}).then((l) => l.filter((x) => x.status === 'working' && !x.archived).length, () => 0);
+    if (running > 0) { toast({ title: C.failed, description: C.restoreStopFirst(running), tone: 'warning' }); return; }
+    const r = await preload().restoreBackup(picked).catch((e: unknown) => ({ ok: false as const, cancelled: undefined, message: e instanceof Error ? e.message : String(e) }));
+    if (!r.ok && !r.cancelled) toast({ title: C.failed, description: r.message, tone: 'error' });
+    setOpen(false);
+  };
+  const reasonOf = (r: keyof typeof C.reason) => C.reason[r];
+
+  return (
+    <Card>
+      <Row label={C.cardTitle} description={s ? (newest ? `${C.cardIntro} ${C.last(formatAge(Date.now() - newest.createdAt), formatBytes(newest.bytes))}` : `${C.cardIntro} ${C.none}`) : C.cardIntro}>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" disabled={busy || !s} data-testid="backup-now" onClick={() => void backupNow()}>{busy ? C.backingUp : C.backupNow}</Button>
+          <Button size="sm" variant="outline" disabled={usable.length === 0} data-testid="backup-restore" onClick={() => { setPicked(usable[0]?.name ?? null); setOpen(true); }}>{C.restore}</Button>
+        </div>
+      </Row>
+      {s ? (
+        <Row label={C.keepLabel} description={C.keepHint} compact>
+          <div className="flex items-center gap-2">
+            <Input type="number" aria-label={C.keepLabel} className="w-20" min={s.keepMin} max={s.keepMax} value={s.keep}
+              onChange={(e) => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= s.keepMin && n <= s.keepMax) setKeep(n); }} />
+            <Button size="xs" variant="ghost-muted" disabled={s.keep === s.keepDefault} onClick={() => setKeep(null)}>{C.reset}</Button>
+          </div>
+        </Row>
+      ) : null}
+      {s ? (
+        <Row label={C.where(s.dir)} description={s.asides > 0 ? C.asideLine(s.asides) : undefined} compact>
+          <IconButton label={C.openFolder} size="sm" onClick={() => void preload().revealInFinder(s.dir)}><FolderOpen /></IconButton>
+        </Row>
+      ) : null}
+      <Dialog open={open} onOpenChange={setOpen} title={C.restoreTitle} description={picked ? C.restoreBody(new Date(usable.find((b) => b.name === picked)?.createdAt ?? 0).toLocaleString()) : ''} initialFocusRef={cancel}>
+        <div className="flex flex-col gap-3 p-4">
+          <ul aria-label={C.restoreTitle} className="flex max-h-licence-text-max flex-col gap-1 overflow-y-auto">
+            {usable.map((b) => (
+              <li key={b.name}>
+                <label className="flex items-center gap-2 text-xs">
+                  <input type="radio" name="backup" checked={picked === b.name} onChange={() => setPicked(b.name)} />
+                  <span>{new Date(b.createdAt).toLocaleString()} · {formatBytes(b.bytes)}{reasonOf(b.reason) ? ` · ${reasonOf(b.reason)}` : ''}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <div className="flex justify-end gap-2">
+            <Button ref={cancel} variant="outline" onClick={() => setOpen(false)}>{C.restoreCancel}</Button>
+            <Button variant="primary" disabled={!picked} data-testid="backup-restore-confirm" onClick={() => void restore()}>{C.restoreButton}</Button>
+          </div>
+        </div>
+      </Dialog>
+    </Card>
+  );
+}

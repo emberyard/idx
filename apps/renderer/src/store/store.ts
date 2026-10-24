@@ -117,6 +117,8 @@ export interface IdxState {
   drawer: { open: boolean; height: number };
   /** The drawer's terminal per project (renderer id; the PTY lives on the host). ⤢ moves it into the right panel's tabs. */
   drawerTerminals: Record<string, string>;
+  /** ticket 541: "Show" on a Run / Paste note asks the terminal panel to select this tab (not persisted). */
+  terminalSelect: { id: string; nonce: number } | null;
   /** Dragged sizes (px), persisted per window with the layout. */
   sizes: LayoutSizes;
   /** True while a resize handle is being dragged: the window record is written once, on release. */
@@ -236,6 +238,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     panelMaximized: false,
     drawer: { open: false, height: LAYOUT.drawer.default },
     drawerTerminals: {},
+    terminalSelect: null,
     sizes: DEFAULT_SIZES,
     resizing: false,
     diffTarget: null,

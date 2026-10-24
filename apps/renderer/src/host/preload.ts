@@ -8,6 +8,8 @@ import type {
   BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport,
   BrowserCommand, BrowserTab as BridgeTab, BrowserTabMove, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
 } from '@idx/desktop/bridge';
+import type { RecoveryReport } from '@idx/protocol/config-db-safety';
+import type { RecoveryResult, RecoveryRun } from '@idx/desktop/bridge';
 import { PRODUCT_NAME, type EditorChoice, type EditorId } from '#config';
 import { layoutFromWire, layoutToWire } from './client';
 import type { PanelLayout, RendererLayout } from './rpc';
@@ -98,6 +100,10 @@ export interface IdxPreload {
   listEditors(): Promise<EditorId[]>;
   /** Electron's Chromium + Node.js notices in the default app; false when this build has none. */
   openRuntimeLicences(): Promise<boolean>;
+  /** IDX-549: the Recovery screen (the host refused a database that needs the person). `current` at load; `onChange` follows (null = over). */
+  recovery: { current: RecoveryReport | null; onChange(cb: (r: RecoveryReport | null) => void): () => void; run(action: RecoveryRun, name?: string): Promise<RecoveryResult> };
+  /** IDX-549: Settings ▸ Data ▸ Restore…: main asks first when chats are working, then restarts the app onto the backup. */
+  restoreBackup(name: string): Promise<{ ok: true } | { ok: false; cancelled?: true; message: string }>;
   /** Settings ▸ Reset saved keys… (through main, which alone may reset the host's secret store). */
   resetSavedKeys(): Promise<{ ok: true } | { ok: false; message: string }>;
   /** ticket 209 Settings ▸ Mac permissions. `list` only reads; `grant` may make macOS ask (call it from a button only). */
@@ -155,6 +161,7 @@ export interface IdxPreload {
     captureFull(tabId: string): Promise<string | null>;
     captureTab(tabId: string): Promise<string | null>;
     navigateTab(tabId: string, url: string): void;
+    setPrefs(search: string | null, start: string | null): void;
     backTab(tabId: string): void;
     forwardTab(tabId: string): void;
     reloadTab(tabId: string): void;
@@ -261,6 +268,10 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     openInEditor: (abs, editor) => b.shell.openInEditor(abs, editor),
     listEditors: () => b.shell.listEditors(),
     openRuntimeLicences: () => b.shell.openRuntimeLicences(),
+    recovery: b.recovery
+      ? { current: b.recovery.current, onChange: (cb) => b.recovery.onChange(cb), run: (a, n) => b.recovery.run(a, n) }
+      : { current: null, onChange: () => () => {}, run: async () => ({ ok: false, message: 'Not available in this build.' }) },
+    restoreBackup: (name) => b.data.restoreBackup(name),
     resetSavedKeys: () => b.secrets.reset(),
     permissions: { list: () => b.permissions.list(), grant: (id) => b.permissions.grant(id), openPane: (id) => b.permissions.openPane(id) },
     dataPlan: () => b.data.plan(),
@@ -304,6 +315,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       captureFull: (tabId) => b.browser.captureFull(tabId),
       captureTab: (tabId) => b.browser.capture(tabId),
       navigateTab: (tabId, url) => quiet(b.browser.navigate(tabId, url)),
+      setPrefs: (search, start) => quiet(b.browser.setPrefs(search, start)),
       backTab: (tabId) => quiet(b.browser.back(tabId)),
       forwardTab: (tabId) => quiet(b.browser.forward(tabId)),
       reloadTab: (tabId) => quiet(b.browser.reload(tabId)),

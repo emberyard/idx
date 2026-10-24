@@ -6,6 +6,7 @@ import { IconButton } from '../ui';
 import { FoldChevron, useFold } from '../ui/Fold';
 import { codeFoldId, codeFolds, codeLineCount, codePreview } from './codeFold';
 import { useFoldDefault } from './detailLevel';
+import { RunButtons, RunConfirm, useRunShell } from './RunShell';
 
 /** Shiki is loaded on first use (its own chunk), so the app shell stays small. */
 let highlighter: Promise<(code: string, lang: string) => Promise<string>> | null = null;
@@ -32,7 +33,7 @@ function loadHighlighter() {
   return highlighter;
 }
 
-export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetNonce, foldLong = false }: { code: string; lang?: string | undefined; lineNumbers?: boolean; /** ticket 317: 1-based line to scroll to and mark. */ targetLine?: number | undefined; targetNonce?: number | undefined; /** ticket 253: a block in an answer folds to a preview when long (a file preview never does). */ foldLong?: boolean }) {
+export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetNonce, foldLong = false, runnable = false }: { code: string; lang?: string | undefined; lineNumbers?: boolean; /** ticket 317: 1-based line to scroll to and mark. */ targetLine?: number | undefined; targetNonce?: number | undefined; /** ticket 253: a block in an answer folds to a preview when long (a file preview never does). */ foldLong?: boolean; /** ticket 541: a block in an answer may get Run / Paste (shell blocks only; a file preview never does). */ runnable?: boolean }) {
   const foldable = foldLong && codeFolds(code);
   const fold = useFold(foldable ? codeFoldId(code) : null, useFoldDefault('code'));
   const folded = foldable && !fold.open;
@@ -40,6 +41,7 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
   const total = codeLineCount(code);
   const [highlighted, setHighlighted] = useState<{ of: string; html: string } | null>(null);
   const html = highlighted?.of === shown ? highlighted.html : null;
+  const run = useRunShell(code, lang, runnable);
   const [copied, setCopied] = useState(false);
   /** Soft-wrap by default; the header toggle turns it off for wide code. */
   const [wrap, setWrap] = useState(true);
@@ -66,6 +68,7 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
     <div data-testid="code-block" data-block data-folded={folded || undefined} className="overflow-hidden rounded-code border border-well-border bg-well text-well-foreground">
       <div data-code-header className="flex h-control-sm items-center gap-0.5 border-b border-well-border bg-well-raised pl-3 pr-1 font-mono text-2xs text-well-muted">
         <span className="flex-1">{lang ?? 'text'}{foldable ? ` · ${CODE_FOLD.copy.lines(total)}` : ''}</span>
+        {run ? <RunButtons run={run} /> : null}
         <IconButton label={wrap ? 'Disable line wrap' : 'Wrap lines'} aria-pressed={wrap} size="xs" variant="ghost-muted"
           className="text-well-muted hover:bg-well-border hover:text-well-foreground aria-pressed:text-well-foreground"
           onClick={() => setWrap(!wrap)}>
@@ -76,6 +79,7 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
           {copied ? <Check /> : <Copy />}
         </IconButton>
       </div>
+      {run?.confirming ? <RunConfirm run={run} /> : null}
       {html ? (
         <div ref={body} {...(foldable ? fold.panelProps : {})} className="code-html code-scroll p-3 font-mono text-code" data-wrap={wrap || undefined} data-line-numbers={lineNumbers || undefined}
           dangerouslySetInnerHTML={{ __html: html }} />

@@ -1,20 +1,21 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { act, createEvent, fireEvent, screen } from '@testing-library/react';
+import { act, createEvent, fireEvent, screen, within } from '@testing-library/react';
 import { renderWithIdx } from '../test/render';
+import { createFakeHost } from '../test/fakeHost';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BrowserState, BrowserTab, DevServer } from '../host/preload';
 import { useOverlayStore } from '../ui';
 import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
-import { BrowserView, normalizeUrl } from './BrowserView';
+import { BrowserView } from './BrowserView';
 import { preload } from '../host/preload';
 
 function Keys() { useGlobalShortcuts(); return null; }
 
 const tab = (over: Partial<BrowserTab> = {}): BrowserTab => ({
   id: 't1', url: 'http://localhost:3000/', title: 'Dev', active: true, isLoading: false, canGoBack: false, canGoForward: false,
-  favicon: null, zoom: 1, device: null, throttle: 'none', devtools: null, errors: 0, warnings: 0, find: null, poppedWindowId: null, error: null, ...over,
+  favicon: null, zoom: 1, device: null, throttle: 'none', devtools: null, errors: 0, warnings: 0, find: null, poppedWindowId: null, error: null, loadedAt: null, ...over,
 });
 const state = (tabs: BrowserTab[], recent: string[] = []): BrowserState => ({ tabs, canGoBack: false, canGoForward: false, loading: false, recent });
 
@@ -33,12 +34,6 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('BrowserView', () => {
-  it('normalizes addresses without inventing a search engine', () => {
-    expect(normalizeUrl('localhost:3000')).toBe('http://localhost:3000');
-    expect(normalizeUrl('https://x.dev')).toBe('https://x.dev');
-    expect(normalizeUrl('example.com/a')).toBe('https://example.com/a');
-  });
-
   it('ticket 65: no page = the start page (dev servers one click, recents, address/search), never about:blank', async () => {
     const servers: DevServer[] = [{ url: 'http://localhost:5173', port: 5173, pid: 4100, process: 'node' }];
     vi.mocked(pm().browser.devServers).mockResolvedValue(servers);
@@ -53,6 +48,26 @@ describe('BrowserView', () => {
     expect(pm().browser.newTab).toHaveBeenLastCalledWith('p1', 'how to center a div');
   });
 
+  it('IDX-527: the start page is never empty: the project index.html, the last opened file, servers, or a hint', async () => {
+    vi.mocked(pm().browser.devServers).mockResolvedValue([]);
+    const { rerender: _r } = renderWithIdx(<BrowserView projectId="p1" />, { state: { projects: { p1: { id: 'p1', path: '/Users/me/site' } } } as never });
+    act(() => push(state([], [])));
+    expect(screen.getByTestId('browser-start')).toHaveTextContent('Type an address or a search above');
+    act(() => push(state([], ['file:///Users/me/My%20Reports/q3.html', 'http://localhost:5173/'])));
+    const last = screen.getByRole('button', { name: /q3\.html/ });
+    await userEvent.click(last);
+    expect(pm().browser.newTab).toHaveBeenCalledWith('p1', 'file:///Users/me/My%20Reports/q3.html');
+    void _r;
+  });
+
+  it('IDX-527: a project with an index.html offers it first on the start page', async () => {
+    const client = createFakeHost({ 'files.tree': () => [{ name: 'index.html', path: 'index.html', kind: 'file' }, { name: 'src', path: 'src', kind: 'dir' }] });
+    renderWithIdx(<BrowserView projectId="p1" />, { client, state: { projects: { p1: { id: 'p1', path: '/Users/me/site' } } } as never });
+    act(() => push(state([], [])));
+    await userEvent.click(await screen.findByRole('button', { name: /index\.html/ }));
+    expect(pm().browser.newTab).toHaveBeenCalledWith('p1', '/Users/me/site/index.html');
+  });
+
   it('IDX-87: one address field: the start page has none of its own; the toolbar one has the caret on open', () => {
     renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab({ url: '', title: '' })])));
@@ -64,12 +79,12 @@ describe('BrowserView', () => {
     expect(address).toHaveFocus();
   });
 
-  it('IDX-306: the toolbar wraps in a narrow panel and the address field keeps a small minimum, so no button is pushed past the edge', () => {
+  it('IDX-527 (was IDX-306 wrap): the toolbar stays on one row in a narrow panel; the address field shrinks instead and keeps a small minimum', () => {
     renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab()])));
     const address = screen.getByRole('textbox', { name: 'Address' });
-    expect(address.closest('form')).toHaveClass('flex-wrap');
-    expect(address).toHaveClass('min-w-24', 'flex-1');
+    expect(address.closest('form')).toHaveClass('flex-nowrap');
+    expect(address).toHaveClass('min-w-0', 'flex-1');
     expect(address).not.toHaveClass('w-full');
   });
 
@@ -129,32 +144,87 @@ describe('BrowserView', () => {
     vis.mockRestore();
   });
 
-  it('toolbar: history, hard reload, device toolbar, zoom, console badge, DevTools, find, throttling', async () => {
+  it('toolbar: history, one Developer menu (Console with counts, Device toolbar, DevTools, Network), More menu (zoom, find, hard reload)', async () => {
     renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab({ canGoBack: true, errors: 2, warnings: 1, zoom: 1.25 })])));
     await userEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(pm().browser.backTab).toHaveBeenCalledWith('t1');
     expect(screen.getByRole('button', { name: 'Forward' })).toBeDisabled();
     expect(screen.getByTestId('console-errors')).toHaveTextContent('2');
-    expect(screen.getByTestId('console-warnings')).toHaveTextContent('1');
-    await userEvent.click(screen.getByRole('button', { name: 'Reset zoom' }));
-    expect(pm().browser.command).toHaveBeenCalledWith('t1', { type: 'zoom', dir: 'reset' });
-    await userEvent.click(screen.getByRole('button', { name: 'Device toolbar' }));
+    const dev = () => userEvent.click(screen.getByRole('button', { name: /^Developer tools/ }));
+    await dev();
+    expect(screen.getByRole('menuitemcheckbox', { name: /Console.*2 errors, 1 warning/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Device toolbar/ }));
     expect(pm().browser.command).toHaveBeenCalledWith('t1', { type: 'device', device: expect.objectContaining({ id: 'iphone', width: 390, mobile: true, touch: true }) });
-    await userEvent.click(screen.getByRole('button', { name: 'Developer tools' }));
-    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Docked at the bottom/ }));
+    await dev();
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /DevTools docked/ }));
     expect(pm().browser.command).toHaveBeenCalledWith('t1', { type: 'devtools', mode: 'bottom' });
-    await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
+    await dev();
     await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Slow 3G/ }));
     expect(pm().browser.command).toHaveBeenCalledWith('t1', { type: 'throttle', id: 'slow3g' });
+    await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: /Hard reload/ }));
+    expect(pm().browser.command).toHaveBeenCalledWith('t1', { type: 'hardReload' });
+    await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: /Zoom in/ }));
+    expect(pm().browser.command).toHaveBeenCalledWith('t1', { type: 'zoom', dir: 'in' });
+    await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
     await userEvent.click(screen.getByRole('menuitem', { name: /Find in page/ }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Find in page' }), 'abc');
     expect(pm().browser.command).toHaveBeenLastCalledWith('t1', { type: 'find', text: 'abc', forward: true, next: false });
     await userEvent.keyboard('{Enter}');
     expect(pm().browser.command).toHaveBeenLastCalledWith('t1', { type: 'find', text: 'abc', forward: true, next: true });
-    await userEvent.click(screen.getByRole('button', { name: /Console: 2 errors/ }));
+    await dev();
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Console/ }));
     expect(screen.getByRole('region', { name: 'Console' })).toBeInTheDocument();
+  });
+
+  it('IDX-527: one row of controls, no duplicate Pop out or zoom button; every icon has a tooltip name', () => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([tab({ zoom: 1.25 })])));
+    const form = screen.getByRole('textbox', { name: 'Address' }).closest('form')!;
+    expect(form.className).toContain('flex-nowrap');
+    expect([...form.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(
+      ['Back', 'Forward', 'Reload', 'Open in my browser', 'Attach to chat', 'Developer tools', 'More browser actions']);
+    expect(screen.queryByRole('button', { name: 'Pop out browser tab' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reset zoom' })).toBeNull();
+  });
+
+  it('IDX-527: loading shows a thin progress line and Reload becomes Stop; Stop stops the load', async () => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([tab({ isLoading: true })])));
+    expect(screen.getByRole('progressbar', { name: 'Loading the page' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Stop loading' }));
+    expect(pm().browser.command).toHaveBeenCalledWith('t1', { type: 'stop' });
+    act(() => push(state([tab({ isLoading: false })])));
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
+  });
+
+  it('IDX-527: a file address reads as its decoded path until focused, then the full URL', async () => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([tab({ url: 'file:///Users/me/My%20Reports/q3.html', title: 'Q3' })])));
+    const input = screen.getByRole('textbox', { name: 'Address' });
+    expect(input).toHaveValue('/Users/me/My Reports/q3.html');
+    expect(document.querySelector('[data-address-tag]')).toHaveTextContent('Local file');
+    await userEvent.click(input);
+    expect(input).toHaveValue('file:///Users/me/My%20Reports/q3.html');
+    await userEvent.tab();
+    expect(input).toHaveValue('/Users/me/My Reports/q3.html');
+  });
+
+  it('IDX-527: the console lists a failed load first and an empty console says since when the page loaded', async () => {
+    const at = new Date(2026, 9, 24, 5, 12).getTime();
+    vi.mocked(pm().browser.console).mockResolvedValue([]);
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([tab({ loadedAt: at })])));
+    await userEvent.click(screen.getByRole('button', { name: /^Developer tools/ }));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Console/ }));
+    expect(await screen.findByText(/^No messages since the page loaded at .*5:12/)).toBeInTheDocument();
+    act(() => push(state([tab({ loadedAt: at, error: { kind: 'refused', url: 'http://localhost:9/', code: -102, detail: 'ERR_CONNECTION_REFUSED' } })])));
+    expect(screen.getByTestId('console-load-error')).toHaveTextContent(/refused the connection.*ERR_CONNECTION_REFUSED/);
   });
 
   it('device toolbar: custom W×H, rotate, close', async () => {
@@ -187,11 +257,12 @@ describe('BrowserView', () => {
     const { store } = renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab({ favicon: 'data:image/png;base64,AAAA' })])));
     expect(screen.getByRole('tab', { name: 'Dev' }).previousSibling).toHaveAttribute('src', 'data:image/png;base64,AAAA');
-    await userEvent.click(screen.getByRole('button', { name: 'Attach page screenshot to chat' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Attach to chat' }));
     await userEvent.click(screen.getByRole('menuitem', { name: /full page/ }));
     expect(pm().browser.captureFull).toHaveBeenCalledWith('t1');
     void store;
-    await userEvent.click(screen.getByRole('button', { name: 'Pop out browser tab' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: /Pop out to new window/ }));
     expect(pm().views.popOut).toHaveBeenCalledWith({ kind: 'browser', projectId: 'p1', ref: { tabId: 't1' } });
   });
 
@@ -291,13 +362,13 @@ describe('ticket 524: failed, refused and empty loads', () => {
     expect(screen.getByRole('textbox', { name: 'Address' })).toHaveValue('https://users/rahulsoni/x/coverage.html');
   });
 
-  it('offers Try again, Open in default browser and Copy URL for a web page; no Show the folder', async () => {
+  it('offers Try again, Open in my browser and Copy URL for a web page; no Show the folder', async () => {
     renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([failed('refused', 'http://localhost:3999/app', { code: -102, detail: 'ERR_CONNECTION_REFUSED' })])));
     expect(screen.queryByRole('button', { name: /Show the folder/ })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(pm().browser.navigateTab).toHaveBeenCalledWith('t1', 'http://localhost:3999/app');
-    await userEvent.click(screen.getByRole('button', { name: 'Open in default browser' }));
+    await userEvent.click(within(screen.getByTestId('browser-error')).getByRole('button', { name: 'Open in my browser' }));
     expect(pm().browser.command).toHaveBeenCalledWith('t1', { type: 'openIn', app: 'default' });
     const write = vi.fn(async () => {});
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
@@ -305,11 +376,11 @@ describe('ticket 524: failed, refused and empty loads', () => {
     expect(write).toHaveBeenCalledWith('http://localhost:3999/app');
   });
 
-  it('a missing local file: Show the folder reveals the path, no Open in default browser', async () => {
+  it('a missing local file: Show the folder reveals the path, no Open in my browser', async () => {
     renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([failed('notFound', 'file:///Users/me/My%20Reports/gone.html', { code: -6, detail: 'ERR_FILE_NOT_FOUND' })])));
     expect(screen.getByTestId('browser-error')).toHaveTextContent('“gone.html” does not exist');
-    expect(screen.queryByRole('button', { name: 'Open in default browser' })).toBeNull();
+    expect(within(screen.getByTestId('browser-error')).queryByRole('button', { name: 'Open in my browser' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Show the folder' }));
     expect(preload().revealInFinder).toHaveBeenCalledWith('/Users/me/My Reports/gone.html');
   });
@@ -335,13 +406,13 @@ describe('ticket 524: failed, refused and empty loads', () => {
   });
 
   it.each([
-    ['file:///Users/me/a.html', 'file'], ['https://example.com/', 'secure'], ['http://example.com/', 'not secure'],
-    ['http://localhost:3000/', 'local'],
+    ['file:///Users/me/a.html', 'Local file'], ['https://example.com/', 'Secure'], ['http://example.com/', 'Not secure'],
+    ['http://localhost:3000/', 'localhost'],
   ])('the address bar tags %s as %s', (url, label) => {
     renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab({ url })])));
     expect(document.querySelector('[data-address-tag]')).toHaveTextContent(label);
-    expect(screen.getByRole('textbox', { name: 'Address' })).toHaveValue(url);
+    expect(screen.getByRole('textbox', { name: 'Address' })).toHaveValue(url.startsWith('file:') ? '/Users/me/a.html' : url);
   });
 
   it('a typed absolute path, ~/path or file: address goes to main as typed, never as https://users/...', async () => {

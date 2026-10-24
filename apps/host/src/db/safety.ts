@@ -258,12 +258,6 @@ export class BackupService {
     return n;
   }
 
-  /** Settings > Restore…: written now, applied by the host at its next start (the desktop restarts it). */
-  requestRestore(name: string): void {
-    if (parseBackupName(name) === null || !existsSync(join(backupsDir(this.deps.dataDir), name))) throw new Error('That backup is not in the backups folder.');
-    writeRestoreRequest(this.deps.dataDir, name, this.deps.now());
-  }
-
   /** The daily backup: when the newest backup of any kind is older than a day. */
   async dailyIfDue(): Promise<BackupInfo | null> {
     if (this.stopped) return null;

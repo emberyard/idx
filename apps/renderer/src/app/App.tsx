@@ -39,12 +39,15 @@ import { DriftBanner, PermissionsIntro, PermissionsWatcher } from '../settings/P
 import { ProjectTrustDialog, TrustEffects } from '../settings/TrustSettings';
 import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
+import { useBrowserPrefsSync } from '../settings/BrowserSettings';
 import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
 import { WhatsNewCard } from '../shell/WhatsNew';
 import { ChatColumns } from './ChatColumns';
 import { ImportFromTerminal } from '../shell/ImportTerminalDialog';
 import { UnlockPrompt } from '../shell/WindowLock';
 import { ErrorBoundary } from './ErrorBoundary';
+import { RecoveryScreen } from '../startfailure/RecoveryScreen';
+import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 import { useTruncationTitles } from '../lib/useTruncationTitles';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { useReconnectNotice } from './useReconnectNotice';
@@ -159,6 +162,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useEffect(() => { void lockActions.refreshWindowLocks().catch(() => {}); }, [windowsKey, lockActions]);
   // ticket 383: Settings ▸ General ▸ Project tabs (off: the sidebar alone lists the projects).
   const showTabs = usePrefs((p) => p.showProjectTabs);
+  useBrowserPrefsSync(); // ticket 527
 
   if (boot.status === 'idle' || boot.status === 'loading') {
     return (
@@ -318,6 +322,10 @@ export function App({ client, store, connect = defaultConnect }: { client?: Host
     if (client || endpoint) return undefined;
     return preload().onHost((h) => setEndpoint({ port: h.port, token: h.token }));
   }, [client, endpoint]);
+  // IDX-549: the host refused idx.db (damaged, empty, newer…): the Recovery screen replaces everything until the person has acted.
+  const [recovery, setRecovery] = useState<RecoveryReport | null>(() => (client ? null : preload().recovery.current));
+  useEffect(() => (client ? undefined : preload().recovery.onChange(setRecovery)), [client]);
+  if (recovery) return <RecoveryScreen report={recovery} />;
   if (client) return <Wired client={client} store={store} />;
   if (!endpoint) return <Starting queue={queued} />;
   return <Connected endpoint={endpoint} connect={connect} store={store} queued={queued} />;

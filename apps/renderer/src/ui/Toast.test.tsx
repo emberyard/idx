@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { toast, ToastViewport, useToasts } from './Toast';
@@ -31,6 +31,24 @@ it('a bottom tip sits just above the composer slot, right-aligned with it; witho
   act(() => { useToasts.setState({ items: [] }); });
   act(() => { toast({ title: 'Another tip', placement: 'bottom' }); });
   expect(document.querySelector<HTMLElement>('[data-toast-region="bottom"]')!.style.bottom).toBe('');
+});
+
+// IDX-492: the slot moved without resizing (splitter at End): the tip follows it and never grows wider than the composer.
+it('a bottom tip follows a composer slot that moves without changing size, and is never wider than it', async () => {
+  act(() => { useToasts.setState({ items: [] }); });
+  let right = 600;
+  const slot = document.createElement('div');
+  slot.dataset.testid = 'composer-slot';
+  slot.getBoundingClientRect = () => ({ top: 700, bottom: 820, left: right - 300, right, width: 300, height: 120, x: 0, y: 0, toJSON: () => ({}) });
+  document.body.appendChild(slot);
+  render(<ToastViewport />);
+  act(() => { toast({ title: 'Tip: Toggle right panel with ⌘J', placement: 'bottom' }); });
+  const region = document.querySelector<HTMLElement>('[data-toast-region="bottom"]')!;
+  expect(region.style.maxWidth).toBe('300px');
+  right = 500;
+  await waitFor(() => expect(region.style.right).toBe(`${window.innerWidth - 500}px`));
+  slot.remove();
+  act(() => { useToasts.setState({ items: [] }); });
 });
 
 // IDX-387 (audit V1): no unbounded stack, no repeats, never over the composer.

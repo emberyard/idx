@@ -79,6 +79,10 @@ export interface StartHostOptions {
   accountFetch?: FetchFn | undefined;
   /** IDX-98: a Gemini account's catalog with no chat (initialize + session/new, no prompt); gets the resolved `gemini`. Absent = none. */
   geminiProbe?: ((ctx: { geminiCli: GeminiCliService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['geminiProbe']>) | undefined;
+  /** IDX-532: a Grok account's catalog with no chat and no prompt; gets the Grok finder + settings. Absent = Grok lists are learnt from running chats only. */
+  grokProbe?: ((ctx: { grokCli: GrokCliService; settings: SettingsService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['grokProbe']>) | undefined;
+  /** IDX-532: the same for a Cursor account. */
+  cursorProbe?: ((ctx: { cursorCli: CursorCliService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['cursorProbe']>) | undefined;
   /** Tests: a resolver with injected filesystem / shell. */
   claudeCli?: ClaudeCliService | undefined;
   /** IDX-38: injectable Gemini CLI finder (tests). */
@@ -251,6 +255,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     lastAnswerAt: (id) => { try { return answerStore.lastAnswerAt(id); } catch { return undefined; } },
     ...(accountProbe ? { probe: accountProbe } : {}),
     ...(options.geminiProbe ? { geminiProbe: options.geminiProbe({ geminiCli, paths }) } : {}),
+    ...(options.grokProbe ? { grokProbe: options.grokProbe({ grokCli, settings, paths }) } : {}),
+    ...(options.cursorProbe ? { cursorProbe: options.cursorProbe({ cursorCli, paths }) } : {}),
     ...(options.accountFetch ? { fetch: options.accountFetch } : {}),
   });
   accountsRef = accounts;
@@ -311,7 +317,6 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('db.status', () => backups.status());
   server.handle('db.backupNow', async () => ({ backup: await backups.backupNow('manual') }));
   server.handle('db.setBackupKeep', (p) => ({ keep: backups.setKeep(p.keep) }));
-  server.handle('db.requestRestore', (p) => { backups.requestRestore(p.name); return ok; });
   server.handle('draft.editCreate', (p) => draftEdit.create(p.text));
   server.handle('draft.editRead', (p) => draftEdit.read(p.id));
   server.handle('draft.editDiscard', (p) => { draftEdit.discard(p.id); return { ok: true as const }; });

@@ -26,7 +26,7 @@ function setup() {
     },
     drag: { start: vi.fn(), drop: vi.fn(), end: vi.fn() },
     browser: {
-      openTab: vi.fn(() => 't1'), closeTab: vi.fn(), activate: vi.fn(), moveTab: vi.fn(), list: vi.fn(() => []), navigate: vi.fn(),
+      openTab: vi.fn(() => 't1'), closeTab: vi.fn(), activate: vi.fn(), moveTab: vi.fn(), list: vi.fn(() => []), navigate: vi.fn(), setPrefs: vi.fn(),
       back: vi.fn(), forward: vi.fn(), reload: vi.fn(), setPanel: vi.fn(), projectOf: (t: string) => (t === 't2' ? 'p2' : 'p1'),
       state: vi.fn((projectId: string) => ({ projectId, tabs: [], recent: [] })), clearPanel: vi.fn(), onWindowFront: vi.fn(),
       setTabPanel: vi.fn(), command: vi.fn(), consoleOf: vi.fn(() => []),

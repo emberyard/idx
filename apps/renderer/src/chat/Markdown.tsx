@@ -1,3 +1,4 @@
+import { isValidElement, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { preload } from '../host/preload';
@@ -6,6 +7,7 @@ import { FileLink, useChatLinks, WebLink } from './ChatLinks';
 import { CodeBlock } from './CodeBlock';
 import { linkTarget, looksLikeFilePath } from './links';
 import { remarkFilePaths } from './remarkFilePaths';
+import { isShellBlock } from './shellRun';
 
 const INLINE_CODE = 'rounded-sm border border-border bg-hover px-1 py-px font-mono text-code-inline';
 
@@ -17,11 +19,21 @@ const components: Components = {
       <table>{children}</table>
     </div>
   ),
-  pre: ({ children }) => <>{children}</>,
+  // ticket 541: a one-line fence with no language is told from inline code only here (its parent is a <pre>): a shell command in it
+  // is a real block, so it can have Run. Anything else keeps the old look.
+  pre: ({ children }) => {
+    const only = Array.isArray(children) && children.length === 1 ? children[0] : children;
+    if (isValidElement(only)) {
+      const p = only.props as { className?: string; children?: ReactNode };
+      const text = String(p.children ?? '').replace(/\n$/, '');
+      if (!/language-/.test(p.className ?? '') && !text.includes('\n') && isShellBlock(undefined, text)) return <CodeBlock code={text} foldLong runnable />;
+    }
+    return <>{children}</>;
+  },
   code({ className, children }) {
     const lang = /language-([\w+-]+)/.exec(className ?? '')?.[1];
     const text = String(children).replace(/\n$/, '');
-    if (lang || text.includes('\n')) return <CodeBlock code={text} lang={lang} foldLong />;
+    if (lang || text.includes('\n')) return <CodeBlock code={text} lang={lang} foldLong runnable />;
     const code = <code className={INLINE_CODE}>{children}</code>;
     // ticket 152: `design/screens.html` in inline code is a file link once it is known to exist.
     // ticket 365: `src/a.ts:12:5` is the file at that line.

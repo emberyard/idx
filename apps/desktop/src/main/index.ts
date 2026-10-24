@@ -5,7 +5,7 @@ import { stat } from 'node:fs/promises';
 import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { ATTENTION, DATA_PERMISSIONS, ENV_SECRETS_PROVIDER_STDIN, OBSERVABILITY, SECRETS, UNITS, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { ATTENTION, BROWSER_PREFS, DATA_PERMISSIONS, ENV_SECRETS_PROVIDER_STDIN, OBSERVABILITY, SECRETS, UNITS, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { MainObservability } from './obs/main-obs';
 import { buildBundle, previewOf } from './obs/bundle';
 import { writeZip } from '@idx/protocol/zip';
@@ -347,7 +347,7 @@ async function main(): Promise<void> {
       for (const t of targets) windows.send(t, IPC.browserTabs, e);
     },
     newId: randomUUID,
-    searchUrl: C.BROWSER_SEARCH_URL,
+    searchUrl: BROWSER_PREFS.defaultSearch,
     homeDir: homedir(),
     homeUrl: C.BROWSER_HOME_URL,
     topInset: C.TOP_BAR_HEIGHT_PX,

@@ -56,7 +56,7 @@ const cases: Record<string, { mutate: (f: string) => void; kind: string }> = {
   zero_byte: { mutate: (f) => truncateSync(f, 0), kind: 'empty' },
   truncated_half: { mutate: (f) => truncateSync(f, Math.floor(statSync(f).size / 2)), kind: 'corrupt' },
   garbage_header: { mutate: (f) => writeFileSync(f, Buffer.concat([Buffer.from('this is not a sqlite database at all '), Buffer.alloc(8192, 7)])), kind: 'not-sqlite' },
-  bitflip_mid: { mutate: (f) => { const b = readFileSync(f); const at = Math.floor(b.length / 2); for (let i = 0; i < 40; i++) b[at + i * 997] ^= 0xff; writeFileSync(f, b); }, kind: 'corrupt' },
+  bitflip_mid: { mutate: (f) => { const b = readFileSync(f); const at = Math.floor(b.length / 2); for (let i = 0; i < 40; i++) b[at + i * 997]! ^= 0xff; writeFileSync(f, b); }, kind: 'corrupt' },
   newer_schema: { mutate: (f) => { const d = new Database(f); d.pragma('user_version = 999'); d.close(); }, kind: 'newer' },
 };
 

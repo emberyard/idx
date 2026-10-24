@@ -15,14 +15,13 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, rendererFor, results, sleep, until, openProject } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 import { press, pressNamed, typeText } from './dogfood-lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-shell-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-shell-scratch-')));
-const PO = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9831 + PO, inspector: 9832 + PO, renderer: 9833 + PO };
+const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
 const { list, check } = results();
 const BIN = join(DIR, 'bin');
 mkdirSync(BIN, { recursive: true });

@@ -186,7 +186,6 @@ export interface RpcMap {
   'db.status': { params: Empty; result: DbBackupStatus };
   'db.backupNow': { params: Empty; result: { backup: DbBackupStatus['backups'][number] } };
   'db.setBackupKeep': { params: { keep: number | null }; result: { keep: number } };
-  'db.requestRestore': { params: { name: string }; result: { ok: true } };
   /** ticket 157: the CLI processes running now (Diagnostics ▸ Running now). */
   'processes.list': { params: Empty; result: RunningProcesses };
   /** ticket 157: stop one chat's CLI now; the next message resumes the same conversation. */
@@ -286,7 +285,7 @@ export interface RpcMap {
   'account.consent': { params: { id: string; projectId: string }; result: Profile };
   'account.usage': { params: Record<string, never>; result: AccountUsage[] };
   'account.details': { params: Record<string, never>; result: Array<{ accountId: string; details: AccountDetails }> };
-  'account.models': { params: { id: string }; result: { models: ModelInfo[]; source: 'cli' | 'configured' | 'acp' | 'cache' | 'none'; detail?: string; modes?: string[] } };
+  'account.models': { params: { id: string }; result: { models: ModelInfo[]; source: 'cli' | 'configured' | 'acp' | 'cache' | 'none'; detail?: string; modes?: string[]; at?: number; stale?: boolean; refreshing?: boolean } };
   'account.checkEndpoint': {
     params: { id?: string; baseUrl?: string; authToken?: string; authHeader?: string };
     result: { ok: boolean; url: string; status?: number; models: string[]; detail: string };

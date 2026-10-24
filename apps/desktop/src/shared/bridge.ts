@@ -73,6 +73,8 @@ export interface BrowserTab {
   poppedWindowId: string | null;
   /** Ticket 524: a failed, refused or empty load; null = the page is fine. */
   error: BrowserLoadError | null;
+  /** IDX-527: when the page last committed a navigation (epoch ms); null = nothing loaded yet. The console's empty line names it. */
+  loadedAt: number | null;
 }
 /** ticket 341: where a browser tab goes in its project's strip: one place left (-1) or right (1), or right before / after another tab of that project. */
 export type BrowserTabMove = { by: -1 | 1 } | { before: string } | { after: string };
@@ -83,6 +85,7 @@ export type BrowserCommand =
   | { type: 'find'; text: string; forward: boolean; next: boolean }
   | { type: 'stopFind' }
   | { type: 'hardReload' }
+  | { type: 'stop' }
   | { type: 'devtools'; mode: DevToolsMode | null }
   | { type: 'device'; device: DeviceMode | null }
   | { type: 'throttle'; id: ThrottleId }
@@ -239,6 +242,8 @@ export interface IdxBridge {
     move(tabId: string, to: BrowserTabMove): Promise<void>;
     list(projectId: string): Promise<BrowserTabsEvent>;
     navigate(tabId: string, input: string): Promise<void>;
+    /** IDX-527: Settings ▸ Browser: the search address and the new-tab page (null = the default; '' start = IDX's own start page). */
+    setPrefs(search: string | null, start: string | null): Promise<void>;
     back(tabId: string): Promise<void>;
     forward(tabId: string): Promise<void>;
     reload(tabId: string): Promise<void>;

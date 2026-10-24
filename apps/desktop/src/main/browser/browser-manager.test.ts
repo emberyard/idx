@@ -24,6 +24,8 @@ class FakeView implements ViewHandle {
   captureFull(): Promise<Buffer> { return Promise.resolve(Buffer.from('full')); }
   hardReloads = 0;
   hardReload(): void { this.hardReloads += 1; }
+  stops = 0;
+  stop(): void { this.stops += 1; }
   zoom = 1;
   setZoom(f: number): void { this.zoom = f; }
   finds: Array<[string, boolean, boolean]> = [];
@@ -236,6 +238,8 @@ describe('IDX-65 controls', () => {
     expect(bm.list('p1')[0]!.find).toBeNull();
     bm.command(id, { type: 'hardReload' });
     expect(views[0]!.hardReloads).toBe(1);
+    bm.command(id, { type: 'stop' }); // IDX-527: Stop while loading
+    expect(views[0]!.stops).toBe(1);
     bm.command(id, { type: 'throttle', id: 'slow3g' });
     expect(views[0]!.throttle).toBe('slow3g');
     views[0]!.cb.onConsole({ level: 'error', message: 'boom', source: 'a.js', line: 1, at: 1 });
@@ -293,6 +297,40 @@ describe('IDX-65 pop-out', () => {
     bm.setTabPanel('v1', id, { x: 0, y: 0, width: 600, height: 800 });
     bm.closeTab(id);
     expect(keys).toContain(`${id}:closed`);
+  });
+});
+
+describe('IDX-527 start page and search settings', () => {
+  it('a new tab opens the start page setting; empty = IDX start page (nothing loaded)', () => {
+    const { bm } = setup();
+    bm.setPrefs({ searchUrl: 'https://www.google.com/search?q={query}', startUrl: 'https://www.google.com' });
+    const id = bm.openTab('p1');
+    expect(bm.list('p1').find((t) => t.id === id)!.url).toBe('https://www.google.com');
+    bm.setPrefs({ searchUrl: 'https://www.google.com/search?q={query}', startUrl: '' });
+    const id2 = bm.openTab('p1');
+    expect(bm.list('p1').find((t) => t.id === id2)!.url).toBe('');
+  });
+  it('typed text that is not an address is searched with the configured engine', () => {
+    const { bm } = setup();
+    bm.setPrefs({ searchUrl: 'https://www.google.com/search?q={query}', startUrl: '' });
+    const id = bm.openTab('p1', 'how to center a div');
+    expect(bm.list('p1').find((t) => t.id === id)!.url).toBe('https://www.google.com/search?q=how%20to%20center%20a%20div');
+    bm.navigate(id, 'javascript:alert(1)');
+    expect(bm.list('p1').find((t) => t.id === id)!.error?.kind).toBe('blocked');
+  });
+});
+
+describe('IDX-527 page state', () => {
+  it('names when the page last committed a navigation, and remembers local files as recent', () => {
+    const { bm, views } = setup();
+    const id = bm.openTab('p1', 'localhost:5173');
+    expect(bm.list('p1')[0]!.loadedAt).toBeNull();
+    const before = Date.now();
+    views[0]!.cb.onNavigated('http://localhost:5173/');
+    expect(bm.list('p1')[0]!.loadedAt).toBeGreaterThanOrEqual(before);
+    views[0]!.cb.onNavigated('file:///Users/me/report.html');
+    expect(bm.state('p1').recent).toEqual(['file:///Users/me/report.html', 'http://localhost:5173/']);
+    expect(id).toBeTruthy();
   });
 });
 

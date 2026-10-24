@@ -7,7 +7,7 @@ import { detectGeminiAuth } from '@idx/adapter-gemini';
 import { revealPath } from '../files/reveal.js';
 import { folderExists, folderInUse } from './account-folders.js';
 import { applyGeminiSettings, applyMcp, applyShare, inspectGeminiSettings, inspectShare, pluginSeed, relink as relinkItem, type ShareMode, type ShareProvider, type ShareRow } from './share-setup.js';
-import { ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, CLAUDE_CLI, CLI_READINESS, CURSOR_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, UNITS, type AccountKindId } from '@idx/protocol/config';
+import { ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, CLAUDE_CLI, CLI_READINESS, CURSOR_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, MODELS, UNITS, type AccountKindId } from '@idx/protocol/config';
 import type { ModelOption } from '@idx/protocol/driver';
 import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountFolderState, AccountStatus, AccountUsage, ModelInfo } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
@@ -18,7 +18,7 @@ import { clearAnswered, freshUsage, mergeRateLimit, type AccountMetaStore } from
 /** IDX-78: what one model probe under an account's env reports (models + the SDK's accountInfo()). */
 export interface AccountProbeResult { models: ModelOption[]; account?: Record<string, unknown> | undefined }
 export type AccountProbe = (launch: LaunchEnv) => Promise<AccountProbeResult>;
-export interface AccountModels { models: ModelInfo[]; source: 'cli' | 'configured' | 'acp' | 'cache' | 'none'; detail?: string | undefined; modes?: string[] | undefined }
+export interface AccountModels { models: ModelInfo[]; source: 'cli' | 'configured' | 'acp' | 'cache' | 'none'; detail?: string | undefined; modes?: string[] | undefined; at?: number | undefined; stale?: boolean | undefined; refreshing?: boolean | undefined }
 export type AccountInfoShape = import('@idx/protocol/schemas').AccountInfo;
 export interface AccountSharing { applicable: boolean; mode: ShareMode; selected: string[]; rows: Array<Omit<ShareRow, 'target'> & { target?: string | undefined }>; note?: string | undefined }
 export interface EndpointCheck { ok: boolean; url: string; status?: number | undefined; models: string[]; detail: string }
@@ -87,6 +87,13 @@ export interface AccountServiceDeps {
    * Absent = Gemini lists are only learnt from running chats.
    */
   geminiProbe?: ((launch: LaunchEnv) => Promise<{ models: ModelInfo[]; modes: string[] }>) | undefined;
+  /**
+   * IDX-532: a Grok account's catalog with no chat and no prompt (`initialize` + `session/new` in an empty folder, then the process is
+   * killed): models with each one's effort levels. Absent = Grok lists are only learnt from running chats.
+   */
+  grokProbe?: ((launch: LaunchEnv) => Promise<{ models: ModelInfo[] }>) | undefined;
+  /** IDX-532: the same for a Cursor account (models + modes). Never sends `authenticate` or a prompt. */
+  cursorProbe?: ((launch: LaunchEnv) => Promise<{ models: ModelInfo[]; modes: string[] }>) | undefined;
   /** IDX-370: when this account's newest real reply (any chat, not a limit message) was written, from the chat store. Absent = unknown. */
   lastAnswerAt?: ((accountId: string) => number | undefined) | undefined;
   /** IDX-277: Reveal in Finder for a folder (tests pass a recorder). Default: `open -R`. */
@@ -450,10 +457,15 @@ export class AccountService {
   }
 
   /** IDX-78: a model list a running CLI reported for this account (Claude supportedModels / Gemini ACP). */
-  recordModels(id: string, list: ModelInfo[], source: 'cli' | 'acp', modes?: readonly string[]): void {
+  recordModels(id: string, list: ModelInfo[], source: 'cli' | 'acp', modes?: readonly string[], cliVersion?: string): void {
     if (list.length === 0 || !this.d.meta) return;
-    const keep = modes && modes.length > 0 ? [...modes] : this.d.meta.get(id).models?.modes;
-    this.d.meta.patch(id, { models: { list, source, at: this.d.now(), v: ACCOUNTS.usage.modelsSchema, ...(keep ? { modes: keep } : {}) } });
+    const prev = this.d.meta.get(id).models;
+    const keep = modes && modes.length > 0 ? [...modes] : prev?.modes;
+    // IDX-532: a running chat's capture has no version of its own; the probe's stays until a probe (or a chat) says otherwise.
+    const version = cliVersion ?? prev?.cliVersion;
+    this.d.meta.patch(id, { models: { list, source, at: this.d.now(), v: ACCOUNTS.usage.modelsSchema, ...(keep ? { modes: keep } : {}), ...(version ? { cliVersion: version } : {}) } });
+    this.#versionStale.delete(id);
+    this.#lastProbe.delete(id);
   }
 
   /** IDX-98: an account's sign-in changed: its remembered list may belong to the old one. */
@@ -472,6 +484,87 @@ export class AccountService {
       .finally(() => { this.#probing.delete(id); });
     this.#probing.set(id, p);
     return p;
+  }
+
+  /** IDX-532: accounts whose remembered Grok / Cursor list was taken with another CLI version (it is refreshed, and marked stale until then). */
+  readonly #versionStale = new Set<string>();
+  /** IDX-532: how the last promptless probe of a Grok / Cursor account ended: when, and why it failed (or that the CLI really lists nothing). */
+  readonly #lastProbe = new Map<string, { at: number; error?: string | undefined; empty?: boolean | undefined }>();
+
+  /** IDX-532: can this Grok / Cursor account be probed now? Found and signed in (checked with the CLI's own `--version` / status, never a login). */
+  async #cliState(id: string, agent: 'grok' | 'cursor'): Promise<{ ok: boolean; version?: string | undefined; reason?: string | undefined }> {
+    const launch = await this.d.profiles.resolveLaunch(id);
+    if (agent === 'grok') {
+      const g = await this.d.grokCheck?.(launch.env).catch(() => undefined);
+      if (!g) return { ok: true };
+      if (!g.found) return { ok: false, reason: g.error ?? GROK_CLI.notFoundMessage };
+      if (g.auth === 'none') return { ok: false, version: g.version, reason: CLI_READINESS.accountDetail.grokSignedOut };
+      return { ok: true, version: g.version };
+    }
+    const c = await this.d.cursorCheck?.(launch.env).catch(() => undefined);
+    if (!c) return { ok: true };
+    if (!c.found) return { ok: false, reason: c.error ?? CURSOR_CLI.notFoundMessage };
+    if (c.signedIn === false) return { ok: false, version: c.version, reason: c.signInHint ?? CURSOR_CLI.signInHint('cursor-agent') };
+    return { ok: true, version: c.version };
+  }
+
+  /**
+   * IDX-532: one promptless catalog probe for a Grok / Cursor account (`initialize` + `session/new` in an empty folder, process killed).
+   * Skipped (with the reason kept) when the CLI is missing or signed out. Failures are kept as words for the picker, never thrown.
+   */
+  #probeAgent(id: string, agent: 'grok' | 'cursor'): Promise<void> {
+    return this.#refresh(id, async () => {
+      const probe = agent === 'grok' ? this.d.grokProbe : this.d.cursorProbe;
+      if (!probe) return;
+      try {
+        const state = await this.#cliState(id, agent);
+        if (!state.ok) { this.#lastProbe.set(id, { at: this.d.now(), error: state.reason }); return; }
+        const r = await probe(await this.d.profiles.resolveLaunch(id));
+        const modes = (r as { modes?: string[] }).modes;
+        if (r.models.length === 0) { this.#lastProbe.set(id, { at: this.d.now(), empty: true }); return; }
+        this.recordModels(id, r.models, 'acp', modes, state.version);
+      } catch (e) {
+        this.#lastProbe.set(id, { at: this.d.now(), error: e instanceof Error ? e.message : String(e) });
+        throw e;
+      }
+    });
+  }
+
+  /** IDX-532: a failed probe is not repeated for every menu open. */
+  #probeDue(id: string): boolean {
+    const l = this.#lastProbe.get(id);
+    return l === undefined || this.d.now() - l.at >= MODELS.probeRetryMs;
+  }
+
+  /**
+   * IDX-532: the Grok / Cursor answer for the picker. A remembered list answers at once (marked `stale` when it is older than the
+   * time-to-live or came from another CLI version, with a refresh started in the background and `refreshing` set); with nothing
+   * remembered this waits for the promptless probe (the menu shows "Loading models…"), and says why when it fails.
+   */
+  async #agentModels(id: string, agent: 'grok' | 'cursor'): Promise<AccountModels> {
+    const probe = agent === 'grok' ? this.d.grokProbe : this.d.cursorProbe;
+    const name = agent === 'grok' ? 'Grok' : 'Cursor';
+    const read = () => this.d.meta?.get(id).models;
+    const answer = (c: NonNullable<ReturnType<typeof read>>): AccountModels => {
+      const fresh = c.v === ACCOUNTS.usage.modelsSchema && this.d.now() - c.at < ACCOUNTS.usage.modelsTtlMs && !this.#versionStale.has(id);
+      if (!fresh && probe && !this.#probing.has(id) && this.#probeDue(id)) void this.#probeAgent(id, agent);
+      const refreshing = this.#probing.has(id);
+      const error = this.#lastProbe.get(id)?.error;
+      return {
+        models: c.list, source: 'acp', ...(c.modes ? { modes: c.modes } : {}), at: c.at,
+        ...(fresh ? {} : { stale: true }), ...(refreshing ? { refreshing: true } : {}),
+        ...(!fresh && !refreshing && error ? { detail: error } : {}),
+      };
+    };
+    const cached = read();
+    if (cached) return answer(cached);
+    if (!probe) return { models: [], source: 'none', detail: agent === 'grok' ? `${name} lists its models when a chat starts` : `${name} lists its models once a chat is open` };
+    await this.#probeAgent(id, agent).catch(() => undefined);
+    const after = read();
+    if (after) return answer(after);
+    const last = this.#lastProbe.get(id);
+    if (last?.empty) return { models: [], source: 'acp' }; // the CLI answered and truly lists none
+    return { models: [], source: 'none', detail: last?.error ?? `${name} did not list its models` };
   }
 
   /** IDX-98: true while an account's catalog probe runs. */
@@ -506,8 +599,20 @@ export class AccountService {
       if (ids && !ids.includes(p.id)) continue;
       const kind = this.d.profiles.kind(p.id);
       if (ACCOUNT_KIND_INFO[kind].agent === 'antigravity') continue; // never started in the background: agy talks to Google
-      if (ACCOUNT_KIND_INFO[kind].agent === 'grok') continue; // IDX-458: never started in the background: the model list arrives with a chat
-      if (ACCOUNT_KIND_INFO[kind].agent === 'cursor') continue; // IDX-459: its list comes from a running chat; no background process
+      const cliAgent = ACCOUNT_KIND_INFO[kind].agent;
+      if (cliAgent === 'grok' || cliAgent === 'cursor') {
+        // IDX-532: a promptless probe in an empty folder (never a prompt, never a project), when the list is missing, old, or taken with another CLI version.
+        if (!(cliAgent === 'grok' ? this.d.grokProbe : this.d.cursorProbe)) continue;
+        const have = this.d.meta?.get(p.id).models;
+        const state = await this.#cliState(p.id, cliAgent).catch(() => ({ ok: false } as const));
+        if (!state.ok) continue;
+        const changed = have !== undefined && have.cliVersion !== undefined && state.version !== undefined && have.cliVersion !== state.version;
+        if (changed) this.#versionStale.add(p.id);
+        const fresh = have !== undefined && have.v === ACCOUNTS.usage.modelsSchema && this.d.now() - have.at < ACCOUNTS.usage.modelsTtlMs;
+        if (fresh && !changed) continue;
+        await this.#probeAgent(p.id, cliAgent).catch(() => undefined);
+        continue;
+      }
       if (kind === 'claude-default' || kind === 'claude-custom' || kind === 'claude-bedrock' || kind === 'claude-vertex') continue;
       const cached = this.d.meta?.get(p.id).models;
       if (cached && cached.v === ACCOUNTS.usage.modelsSchema && this.d.now() - cached.at < ACCOUNTS.usage.modelsTtlMs) continue;
@@ -523,16 +628,9 @@ export class AccountService {
   async models(id: string): Promise<AccountModels> {
     const kind = this.d.profiles.kind(id);
     if (ACCOUNT_KIND_INFO[kind].agent === 'antigravity') return { models: [], source: 'none', detail: 'Antigravity shows its models inside the terminal' };
-    if (ACCOUNT_KIND_INFO[kind].agent === 'grok') {
-      // Ticket 499: the list a running Grok chat reported (recordModels, with each model's effort levels); never a background `grok` just to list models.
-      const cached = this.d.meta?.get(id).models;
-      return cached ? { models: cached.list, source: 'acp', ...(cached.modes ? { modes: cached.modes } : {}) } : { models: [], source: 'none', detail: 'Grok lists its models when a chat starts' };
-    }
-    if (ACCOUNT_KIND_INFO[kind].agent === 'cursor') {
-      // IDX-459: the list a running Cursor chat reported (recordModels); never a background `cursor-agent` just to list models.
-      const cached = this.d.meta?.get(id).models;
-      return cached ? { models: cached.list, source: 'acp', ...(cached.modes ? { modes: cached.modes } : {}) } : { models: [], source: 'none', detail: 'Cursor lists its models once a chat is open' };
-    }
+    // Ticket 499 / IDX-459 / IDX-532: Grok and Cursor lists are remembered per account (a running chat or the promptless probe wrote them).
+    if (ACCOUNT_KIND_INFO[kind].agent === 'grok') return this.#agentModels(id, 'grok');
+    if (ACCOUNT_KIND_INFO[kind].agent === 'cursor') return this.#agentModels(id, 'cursor');
     const p = this.d.profiles.get(id);
     const c = p.config ?? {};
     const configured = (ids: string[]): ModelInfo[] => ids.map((v) => ({ value: v, displayName: v, description: 'Saved on this account' }));

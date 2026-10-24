@@ -92,7 +92,7 @@ Sources: real capture `grok-acp-capture1.json` (grok 1.0.67, `session/new` only;
 | Mode | ask: none · accept-edits: `acceptEdits` · plan: `plan` · auto: `auto` · bypass: `bypassPermissions` · dont-ask: none | S (`--help` values) |
 | Env | The same privacy switches and (unless "Use my Claude Code setup") the lean switches as the chat process, on the command line via `env` | - |
 | Status | No hooks: working / done are derived from the terminal's output (OutputIdle) | - |
-| Read-back | **Not done.** The terminal's turns are not read back into the chat (the session store is Grok's own); one "Updated from terminal" marker says so. Grok still remembers them | gap |
+| Read-back (IDX-488) | **Done, from Grok's own session store.** `<grok home>/sessions/<url-encoded cwd>/<id>/chat_history.jsonl` (real capture, 1.0.67, 24 Oct 2026: `grok-session-store-chat-history-2026.10.24.jsonl`; scrubbed fixture `packages/adapter-grok/src/fixtures/grok-1.0.67-chat-history.jsonl`). One JSON object per line, appended, no ids: `user` (a real prompt has `prompt_index` and text `<user_query>…</user_query>`; the CLI's own context has none, or `synthetic_reason`), `assistant` (`content`, `tool_calls[{id,name,arguments}]`), `tool_result`, plus `system`, `reasoning` (encrypted) and `backend_tool_call`, which are skipped. `summary.json` says `chat_format_version: 1`. `grok export <id>` gives lossy Markdown (not used); ACP `session/load` replays into the live process only (IDX discards the replay). IDX parses the file like Gemini's (`grok-history.ts`, `syncFromGrok`): Return to chat and the live follow show the terminal's prompts, replies, tool steps and results behind one "Updated from terminal" marker; the chat's own turns (ACP) are filtered out by prompt text; a Grok process holding the old history is stopped so the next send reloads it. Row ids = line number + hash of the line. If the session folder cannot be found the old "can't show these turns" marker is kept. Not verified: file rewrite on `/compact` or rewind in the TUI (would show as a branch), and the tool-result error flag (Grok writes none; results show as done) | R (format), U (compact / rewind)
 
 ## New chat in terminal (ticket 476)
 
@@ -116,3 +116,17 @@ Sources: real capture `grok-acp-capture1.json` (grok 1.0.67, `session/new` only;
 | A queued prompt answered before it ran (dropped / cancelled by Grok) | `messageRemoved`: the host returns it to the box | defensive, U |
 | Redirect with earlier messages already queued | Cancel then send: the new message queues **behind** the earlier ones (Grok keeps running its queue). Whether ACP can put it first is unknown | U |
 | Footer | Usage `_meta.usage.inputTokens` is the sum of every call (`modelCalls`); `_meta.inputTokens` is the last call. The usage part carries `calls` and `lastInputTokens`; the footer says `112k in context · 362k processed` for a many-call turn (all CLIs, `TURN_USAGE`) | R |
+
+## IDX-532: model list before the first message (promptless probe)
+
+A brand-new Grok chat shows the real model list at once. How: `probeGrokCatalog` (`packages/adapter-grok/src/grok-probe.ts`) starts `grok agent --no-leader stdio`, sends `initialize` and `session/new` in an empty folder under the data root (`grok-probe`), reads `models.availableModels` with each model's effort levels (R, 1.0.67, `captures/grok-acp-capture1.json`), then kills the process group by its own handle. It never sends `session/prompt`, `authenticate`, a model or effort switch, never touches a project folder, never signs in.
+
+| Part | Behaviour |
+|---|---|
+| When | At host start for an account with no list, a list older than `ACCOUNTS.usage.modelsTtlMs` (6 h), or one taken with another CLI version; and on the first `account.models` call when nothing is remembered (the menu shows "Loading models…" while it waits). |
+| Skipped | CLI missing or signed out (`grok.check: not found / auth none`): nothing is started; the reason is the menu text. |
+| Cache | The account's `models` entry (`account-meta.json`) with `at` and `cliVersion`. A running chat also refreshes it. |
+| Menu | The remembered list shows at once. Older than the time-to-live or another CLI version: marked `stale` ("List from 3h ago, may be out of date") and a background probe starts. While it runs: `refreshing` ("Refreshing…"), the open menu asks again every `MODELS.refreshPollMs` (max `MODELS.refreshPollMax`). A failed refresh keeps the old list, says why, and is not retried for `MODELS.probeRetryMs`. |
+| Empty | "No models listed" only when the CLI answered and truly lists none. A failed probe with no list shows its reason (not signed in, CLI missing, timeout). |
+
+Evidence: the 1.0.67 capture: `initialize` + `session/new` return the models and `configOptions` with no prompt. Tests: `grok-probe.test.ts` (fake CLI: no prompt, process gone, signed out, timeout), `apps/host/test/accounts-agent-models.test.ts`, `apps/renderer/src/composer/agentModels.test.tsx`, `live:grok`.
