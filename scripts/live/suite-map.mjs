@@ -23,7 +23,7 @@ const VISUAL_D = [...VISUAL, 'display'];
 const CHAT_VIEW = ['transcript', 'folds', 'status', 'details', 'links', 'newchat', 'menus', 'consistency'];
 const COMPOSER = ['draft', 'chatkeys', 'shell', 'sendnow', 'attach', 'sentfiles', 'newchat', 'switchcarry', 'menus'];
 const SESSIONS = ['lifecycle', 'sendnow', 'stopchat', 'stopped', 'startover', 'titles', 'status', 'transcript', 'draft', 'gaps', 'rewind', 'restart', 'switchcarry'];
-const TERMINAL = ['terminals', 'scatter', 'termrecovery', 'termstart', 'termattn', 'termcopy', 'termfind', 'newbyfocus'];
+const TERMINAL = ['terminals', 'scatter', 'termrecovery', 'termstart', 'termattn', 'termcopy', 'termfind', 'newbyfocus', 'startfail'];
 const PERMS = ['trust', 'approvals', 'permissions'];
 
 /** @type {{ id: string, globs: string[], suites: string[] | 'full' | 'none', note?: string }[]} */
@@ -113,6 +113,7 @@ export const ROWS = [
   { id: 'r-settings', suites: ['accounts', 'acctui', 'permissions', 'trust', 'approvals', 'limits', 'archive', 'whatsnew', 'shortcuts', 'menus', 'colour'], globs: ['apps/renderer/src/settings/**'] },
   { id: 'r-shell', suites: ['switch', 'sidebar', 'openprojects', 'menus', 'newbyfocus', 'folderdrop', 'dock', 'termattn', 'consistency'], globs: ['apps/renderer/src/shell/**'] },
   { id: 'r-sidebar', suites: ['sidebar', 'openprojects', 'archive', 'titles', 'consistency', 'stopchat'], globs: ['apps/renderer/src/sidebar/**'] },
+  { id: 'r-startfailure', suites: ['startfail', 'termstart', 'newchat'], note: 'IDX-531 failed-start screen and its exits', globs: ['apps/renderer/src/startfailure/**'] },
   { id: 'r-terminal', suites: TERMINAL, globs: ['apps/renderer/src/terminal/**'] },
   { id: 'r-visual', suites: VISUAL_D, note: 'theme, shared UI primitives, global CSS', globs: ['apps/renderer/src/theme/**', 'apps/renderer/src/ui/**', 'apps/renderer/src/styles.css'] },
   { id: 'r-config', suites: VISUAL, note: 'renderer constants', globs: ['apps/renderer/src/config.ts'] },
