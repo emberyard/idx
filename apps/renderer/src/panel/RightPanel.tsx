@@ -6,7 +6,6 @@ import { useElementWidth } from '../lib/useElementWidth';
 import type { PanelTab } from '../host/rpc';
 import { useActions, useIdx } from '../store/context';
 import { IconButton, Tabs, Tooltip } from '../ui';
-import { useChatDetails } from '../details/detailsMemory';
 
 const TABS = [
   { value: 'files', label: 'Files', icon: FolderTree },
@@ -24,9 +23,6 @@ export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
   const projectId = useIdx((s) => s.activeProjectId);
   const sessionId = useIdx(selectActiveSessionId);
   const diffPopped = useIdx((s) => (s.activeProjectId ? poppedElsewhere(s, { kind: 'diff', projectId: s.activeProjectId, ref: {} }) !== null : false));
-  const open = useChatDetails(sessionId);
-  const openCount = open.pinned.length + (open.preview && !open.pinned.some((p) => p.id === open.preview?.id) ? 1 : 0);
-  const tabs = TABS.map((t) => (t.value === 'details' && openCount > 0 ? { ...t, badge: openCount } : t));
   const header = useRef<HTMLDivElement>(null);
   // a narrow panel steps down instead of clipping the last label off its edge: every label, then the selected tab's only
   // (ticket 218), then icons only. The thresholds count the buttons on the right (the Diff tab has one more).
@@ -36,7 +32,7 @@ export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
     <>
       {/* ticket 59: the same row height as the chat header beside it, so the two hairlines line up across the window. */}
       <div ref={header} data-icon-tabs={iconOnly === true || undefined} className="flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-2">
-        <Tabs label="Panel" variant="underline" idBase="panel" items={tabs} value={tab} iconOnly={iconOnly} onValueChange={(t) => actions.openPanel(t)} />
+        <Tabs label="Panel" variant="underline" idBase="panel" items={TABS} value={tab} iconOnly={iconOnly} onValueChange={(t) => actions.openPanel(t)} />
         <div className="flex-1" />
         {tab === 'diff' && projectId && !diffPopped ? (
           <Tooltip label="Pop out to new window" keys={keysFor('view.popOut')}>
