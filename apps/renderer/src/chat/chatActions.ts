@@ -164,7 +164,7 @@ export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: 
   }
   if (ops.copyAnswer) add('copyAnswer', ops.copyAnswer, { disabled: f.inFront && !f.hasAnswer, reason: R.copyEmpty });
   if (ops.runShell) add('runShell', ops.runShell, { disabled: f.inFront && !f.hasShellBlock, reason: R.noShellBlock });
-  // A terminal chat has no IDX messages; its text is the CLI's own transcript, which exists once the CLI session has started (as before ticket 529, which never dimmed these).
+  // A terminal chat has no stored messages; its text is the CLI's own transcript, which exists once the CLI session has started (as before ticket 529, which never dimmed these).
   const nothingToCopy = !f.hasMessages && !f.started;
   if (ops.copyTranscript) add('copyTranscript', ops.copyTranscript, { disabled: nothingToCopy, reason: R.copyEmpty });
   if (ops.copyMarkdown) add('copyMarkdown', ops.copyMarkdown, { disabled: nothingToCopy, reason: R.copyEmpty });
