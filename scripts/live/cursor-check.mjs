@@ -14,6 +14,8 @@
 //   - the CLI is stopped and the chat resumes with --resume <same id>: the earlier turn reaches Cursor
 //   - signed out: a plain "run `cursor-agent login`" failure, and no login is ever attempted
 //   - an account with only billed models starts but refuses to send
+//   - IDX-515: the cursor-agent 2026.10.22 shape (fake with FAKE_CURSOR_SHAPE=new): full option-suffixed ids, no switch when the included model already runs,
+//     Plan live via session/set_mode, a model pick via session/set_config_option
 //   - the window lists the Cursor account and a Cursor chat shows "CLI: Cursor" in its composer
 // Exit 0 only when every check passes.
 import { execFileSync } from 'node:child_process';
@@ -242,6 +244,30 @@ try {
   M2.close();
   renameSync(join(BIN, 'cursor-agent.off'), join(BIN, 'cursor-agent'));
 
+  // ---- IDX-515: cursor-agent 2026.10.22 (the captured session/new: modes agent/plan/ask + models with option suffixes)
+  const newDir = join(BIN, 'new-shape');
+  mkdirSync(newDir, { recursive: true });
+  writeFileSync(join(newDir, 'cursor-agent'), `#!/bin/sh\nFAKE_CURSOR_SHAPE=new FAKE_CURSOR_VERSION=2026.10.22-27dcf5f exec ${join(BIN, 'cursor-agent')} "$@"\n`);
+  chmodSync(join(newDir, 'cursor-agent'), 0o755);
+  await host.call('settings.set', { cursorPath: join(newDir, 'cursor-agent') });
+  const mark = events().length;
+  const ns = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'cursor', permissionMode: 'ask' });
+  await statusIs(ns.id, 'idle');
+  const nev = () => events().slice(mark);
+  check('2026.10.22: the chat starts on the included model Cursor already runs (full id, option suffix kept) with NO switch call', (await getSession(ns.id)).model === 'composer-2.5[fast=true]' && !nev().some((e) => /^set_/.test(String(e.event))), nev());
+  const nmodels = await host.call('session.models', { sessionId: ns.id });
+  check('2026.10.22: the model list is read from models.availableModels (45 rows, no router row), plan / billed marked by NAME', nmodels.length === 45 && !nmodels.some((m) => m.value === 'default[]') && /Included/.test(nmodels.find((m) => m.value === 'composer-2.5[fast=true]')?.description ?? '') && /Billed/.test(nmodels.find((m) => m.value.startsWith('gpt-5.5['))?.description ?? ''), nmodels.length);
+  await host.call('session.send', { id: ns.id, input: { text: 'hello new shape' } });
+  await statusIs(ns.id, 'done');
+  check('2026.10.22: a reply streams in', /Hello from fake Cursor \(composer-2\.5\[fast=true\]/.test(await textOf(ns.id)), await textOf(ns.id));
+  await host.call('session.setMode', { id: ns.id, mode: 'plan' });
+  await host.call('session.setMode', { id: ns.id, mode: 'ask' });
+  await until('Plan then back switched live', async () => nev().filter((e) => e.event === 'set_mode').length === 2, 8000).catch(() => null);
+  check('2026.10.22: Plan switches live with session/set_mode plan, then agent; a model id is never sent as a mode', JSON.stringify(nev().filter((e) => e.event === 'set_mode').map((e) => e.modeId)) === '["plan","agent"]' && !nev().some((e) => e.event === 'set_mode_rejected'), nev());
+  await host.call('session.setModel', { id: ns.id, model: 'composer-2.5[fast=true]' });
+  const pick = nmodels.find((m) => m.value.startsWith('grok-4.7['))?.value;
+  await host.call('session.setModel', { id: ns.id, model: pick });
+  check('2026.10.22: picking another model sends the FULL id with session/set_config_option', nev().some((e) => e.event === 'set_config_option' && e.value === pick), nev().slice(-3));
   // ---- only billed models
   const billed = join(BIN, 'billed-only');
   mkdirSync(billed, { recursive: true });

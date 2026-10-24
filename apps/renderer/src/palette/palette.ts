@@ -20,6 +20,8 @@ export interface PaletteItem {
   runBringHere?: () => void;
   /** ticket 217: ⇧↵ opens a chat of the project in front in a new column beside the one in focus. */
   runInColumn?: () => void;
+  /** ticket 529: dimmed: it stays in the list, `hint` says why, and choosing it does nothing. */
+  disabled?: boolean;
 }
 const GROUP_ORDER = { Projects: 0, Chats: 1, 'From terminal': 2, Commands: 3, Messages: 4, Archive: 5 } as const;
 const recencyBoost = (recency: number, now: number) => (recency > 0 ? Math.max(0, RENDERER.paletteRecencyMaxBoost - (now - recency) / DAY_MS) : 0);

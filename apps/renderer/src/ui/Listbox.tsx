@@ -4,7 +4,7 @@ import { cn } from '../lib/cn';
 import { Badge } from './Badge';
 import { Kbd } from './Kbd';
 
-export interface ListboxOption { id: string; label: string; description?: string; icon?: ReactNode; keys?: string; group?: string; /** ticket 174: a small tag after the label (e.g. Archived). */ tag?: string }
+export interface ListboxOption { id: string; label: string; description?: string; icon?: ReactNode; keys?: string; group?: string; /** ticket 174: a small tag after the label (e.g. Archived). */ tag?: string; /** ticket 529: dimmed, with its reason in `description`; choosing it does nothing. */ disabled?: boolean }
 
 export function moveActive(options: readonly ListboxOption[], activeId: string | null, delta: number): string | null {
   if (options.length === 0) return null;
@@ -53,10 +53,11 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
               id={optionDomId(id, o.id)}
               role="option"
               aria-selected={o.id === activeId}
+              aria-disabled={o.disabled || undefined}
               onMouseMove={() => o.id !== activeId && onActiveChange(o.id)}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => onSelect(o.id)}
-              className="flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 text-sm aria-selected:bg-hover [&_svg]:size-icon [&_svg]:text-muted-foreground"
+              className="flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 text-sm aria-selected:bg-hover aria-disabled:opacity-50 [&_svg]:size-icon [&_svg]:text-muted-foreground"
             >
               {o.icon}
               <span className={o.description ? 'min-w-0 max-w-3/5 shrink-0 truncate' : 'min-w-0 flex-1 truncate'}>{o.label}</span>

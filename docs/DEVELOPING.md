@@ -94,6 +94,7 @@ and is squash-merged like any other PR.
    tests only if CI's `gate` is not already green on the tagged commit (`scripts/release-gate-status.sh`; it waits up
    to 8 min for a still-running gate). Then it signs, notarizes and staples, uploads sequentially and publishes to the
    public `emberyard/idx-releases` repo, which installed apps poll through electron-updater. The release body and `releaseNotes` in `latest-mac.yml` are written from the changelog entry (`scripts/release-notes.ts`), so the update button can show the headlines before restarting.
+6. Watch it with ONE command, never a sleep loop (IDX-535): `scripts/release/release-watch.sh <version>` right after the tag push (`--pr <N>` first also waits for the bump PR to merge and its `gate` to go green; `--interval 15`, `--max-min 60`, `--no-download` are the knobs). It polls the Release run every 15 s with a heartbeat line, then checks the run, the signing / notarize / staple / upload steps, the release published as latest with 5 assets, the public feed `latest-mac.yml` version and release notes, the DMG and ZIP sha512 and size against the feed, and the DMG's staple, Gatekeeper ("Notarized Developer ID") and signature. Output is one PASS/FAIL table; exit 0 only when every row passes. Read-only (never pushes, tags or edits a release; the downloaded DMG is deleted, never mounted or installed). Release agents run this one command, report its table, and stop: they do not write their own `sleep` loops or `gh run watch` polls. A FAIL row names the failed step (`gh run view <run> --log-failed`). Apple's notarization wait (about 9 min, up to 20) is the only slow part.
 
 Branch protection is untouched: nothing pushes to `main` except through a PR with `gate` and `ticket-key`.
 
@@ -164,7 +165,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:approvals` | smart approvals: risk judge, timeout default, away auto-allow, log |
 | `live:trust` | Careful / Balanced / Bypass and pre-trust |
 | `live:openprojects` | IDX-415 the sidebar lists only open projects (tab order), Go to project…, Close with Undo and the working-chat question, calm sidebar drag (line), tab glide, cancel and no-flicker drop |
-| `live:consistency` | IDX-469 one wording per action (Go to project…, Import from Yantra…, no ⌘T on New chat in this project), the New chat "In:" row rule, Projects page at 1440 to 5120 wide and 390, Archive with 28+ rows (no page scroll, Restore always in reach, sticky header); `--shots` saves pictures |
+| `live:consistency` | IDX-469 one wording per action (Go to project…, Import from Yantra…, no ⌘T on New chat in this project), the New chat "In:" row rule, Projects page at 1440 to 5120 wide and 390, Archive with 28+ rows (no page scroll, Restore always in reach, sticky header), and (IDX-529) the chat header ⋯, sidebar chat row and ⌘K spelling and keying every chat action from `CHAT_ACTIONS`, dimmed actions kept with their reason; `--shots` saves pictures |
 | `live:termattn` | IDX-416 terminal attention: fake hook CLI + every surface (sidebar, rail, tab, title, Dock, notifications, chip), IDX_LIVE_SHOTS=1 for screenshots |
 | `live:restart` | IDX-422 restart and resume: crash and quit mid-turn (chat view and terminal chats, fake CLIs), reopen of projects/tabs, "Interrupted by restart" mark, Continue sends the note exactly once, auto-continue rules |
 | `live:transcript` | transcript shapes (migrated sandboxes, screenshots, /compact, hooks) |
@@ -177,6 +178,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:chatworking` | chat working-state audit: human step titles, Command button, failure reasons, background-work strip, status line in words, Running / Finished chip |
 | `live:startover` | a chat the CLI cannot open ("Session ID is already in use"): opens fresh or Start this chat over, empty chat wording |
 | `live:links` | open links either way: Browser panel, other browser, sign-in links, remembered sites |
+| `live:browsererrors` | Browser panel failures (ticket 524): typed paths load as file URLs, and a missing file, bad host, closed port, empty page and blocked scheme show an in-panel explanation with Try again / Open in default browser / Copy URL / Show the folder; Try again recovers; pictures in Light and Dark |
 | `live:termcopy` | terminal Copy…, Select all, flood, Copy session as Markdown |
 | `live:termfind` | terminal find, scroll to bottom, Clear, file-path links, copy on select, right-click menu, text size |
 | `live:termmem` | prints memory with N full terminal tabs at a scrollback size (measurement, not part of the release gate) |

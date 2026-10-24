@@ -67,7 +67,7 @@ describe('shortcut hints (IDX-183)', () => {
       expect(within(item).getByText('⌘⇧D')).toBeInTheDocument();
       await userEvent.click(item);
     }
-    expect(tips()).toEqual(['Tip: Fork the chat with ⌘⇧D']);
+    expect(tips()).toEqual(['Tip: Fork chat with ⌘⇧D']);
     vi.restoreAllMocks();
   });
   it('Reset shortcut hints starts counting again', () => {
@@ -93,7 +93,7 @@ describe('shortcut notes (IDX-167)', () => {
     saveNote('session.fork', ' too easy to hit ', 5);
     expect(loadNotes()['session.fork']).toEqual({ note: 'too easy to hit', at: 5 });
     expect(sanitizeNotes({ nope: { note: 'x', at: 1 }, 'palette': { note: '', at: 1 } })).toEqual({});
-    expect(notesAsText(loadNotes())).toBe('Shortcut notes:\n- Fork the chat [session.fork] ⌘⇧D: too easy to hit');
+    expect(notesAsText(loadNotes())).toBe('Shortcut notes:\n- Fork chat [session.fork] ⌘⇧D: too easy to hit');
     saveNote('session.fork', '');
     expect(loadNotes()).toEqual({});
     expect(localStorage.getItem(SHORTCUT_LEARNING.notesKey)).toBe('{}');

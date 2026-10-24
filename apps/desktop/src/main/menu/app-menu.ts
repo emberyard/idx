@@ -1,6 +1,6 @@
 import type { MenuItemConstructorOptions } from 'electron';
 import { DATA_REMOVAL, HELP_MENU, UPDATE_NOTICE } from '@idx/protocol/config-desktop';
-import { ABOUT, WHATS_NEW, OBSERVABILITY, projectSlotKeys, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
+import { ABOUT, CHAT_ACTIONS, WHATS_NEW, OBSERVABILITY, menuBarLabel, projectSlotKeys, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
 import type { MenuCommand, ProjectSlot, UpdateStatus } from '../../shared/bridge';
 
 export interface AppMenuDeps {
@@ -39,6 +39,12 @@ const SLOTS: readonly ProjectSlot[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const sep: MenuItemConstructorOptions = { type: 'separator' };
 /** Accelerator of a `SHORTCUTS` row (config.ts): the menu never spells a key itself. */
 const accel = (id: ShortcutId): string => shortcutAccelerator(shortcutInfo(id).keys[0] ?? '');
+
+/** IDX-529: Chat-menu items for the chat actions on the menu bar that have no shortcut (Retry last answer, Rewind…, Stop chat). */
+function keylessChatItems(d: AppMenuDeps): MenuItemConstructorOptions[] {
+  return Object.values(CHAT_ACTIONS).flatMap((a): MenuItemConstructorOptions[] =>
+    typeof a === 'object' && 'command' in a && a.on.includes('menubar') ? [{ label: menuBarLabel(a.label), click: () => d.send(a.command as MenuCommand) }] : []);
+}
 
 export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions[] {
   /** A renderer shortcut: label, accelerator and command all come from the shortcut table. */
@@ -139,6 +145,8 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('session.rename'),
         sc('session.fork'),
         sc('session.archive'),
+        // IDX-529: the chat actions that have no key (labels from the one CHAT_ACTIONS table; the renderer runs them or says why not).
+        ...keylessChatItems(d),
         sep,
         sc('answer.copy'),
         sc('session.copyTranscript'),

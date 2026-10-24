@@ -1,5 +1,5 @@
-import { CHAT_STOP, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, OPEN_MODE, START_OVER } from '#config';
-import { useClosingHelp, useStopChat } from './stopChat';
+import { CHAT_STOP, type ChatActionId, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, OPEN_MODE, START_OVER } from '#config';
+import { useClosingHelp } from './stopChat';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, ChevronDown, ChevronsDownUp, Copy, Ellipsis, GitFork, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, Smartphone, ShieldAlert, SquareTerminal, X } from 'lucide-react';
@@ -15,11 +15,13 @@ import type { IdxState } from '../store/store';
 import { fullHistory } from '../store/hydrate';
 import { hasPlaceholderName, isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
-import { PIN_AVAILABLE, useSessionActions } from '../store/sessionActions';
+import { useSessionActions } from '../store/sessionActions';
 import { type ChatSurface, resolveSurface, setProjectSurface, usePrefs } from '../theme/prefs';
 import { useChatTerminalTab } from './ChatTerminal';
 import { terminalCopyEntries, useOptionalTerminalRegistry } from '../terminal';
-import { sessionCopyEntries, useSessionCopyPrefs } from './copySession';
+import { copySessionMarkdown, sessionCopyEntries, useSessionCopyPrefs } from './copySession';
+import { buildChatActions, chatFacts, chatMenuEntries } from './chatActions';
+import { useChatActionOps } from './useChatActionOps';
 import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import { Segmented } from '../ui/Segmented';
 import { useOpenInEntries } from '../lib/editor';
@@ -27,7 +29,7 @@ import { Button, Dialog, DropdownMenu, IconButton, type MenuEntry, Tooltip, Trun
 import { McpServers } from '../settings/McpServers';
 import { useChatOptionEntries } from '../composer/ChatOptionsPickers';
 import { ChatSettingsChip } from '../composer/ChatSettings';
-import { transcriptMarkdown } from './transcriptMarkdown';
+import { lastAnswerMarkdown, transcriptMarkdown } from './transcriptMarkdown';
 import { hasCost, latestUsage, useMetered } from './usage';
 import { formatTokens, formatUsd } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
@@ -145,7 +147,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   // ticket 201: the chat's MCP servers (state, Reconnect, Turn on / off) in a small dialog.
   const [mcpOpen, setMcpOpen] = useState(false);
   const handoff = useOpenInTerminalConfirm();
-  const stopChat = useStopChat(); // ticket 232
+  const makeOps = useChatActionOps(handoff); // ticket 529
   const closingHelp = useClosingHelp();
   const live = useIdx((s) => (sessionId ? s.live[sessionId] === true : false));
   const nothingSaid = useIdx((s) => (sessionId ? (s.messages[sessionId]?.length ?? 0) === 0 : false)); // ticket 375
@@ -208,23 +210,27 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const copyTranscript = () => {
     void fullHistory(client, store, sessionId).then((messages) => copyText(transcriptMarkdown(title, messages), 'Transcript'));
   };
+  const copyAnswer = () => { const md = lastAnswerMarkdown(store.getState().messages[sessionId] ?? []); if (md) void copyText(md, 'Answer'); };
   const cli = chatCli(session.kind, agyChat);
   const terminalId = chatTerm?.id ?? (agyChat && sessionId ? `${GEMINI.terminalIdPrefix}${sessionId}` : null);
-  const entries: MenuEntry[] = [
-    { kind: 'item', id: 'rename', label: 'Rename', icon: Pencil, keys: keysFor('session.rename'), onSelect: () => setEditing(true) },
-    { kind: 'item', id: 'pin', label: session.pinned ? 'Unpin' : 'Pin', icon: session.pinned ? PinOff : Pin, disabled: !PIN_AVAILABLE, ...(PIN_AVAILABLE ? {} : { description: 'Not available yet' }), onSelect: () => void sa.pinSession(sessionId, !session.pinned) },
-    // Fork is Claude-only (the host forks Claude history); ticket 473 (D2): other CLIs keep the row, dimmed with the reason.
-    standardEntry(cli, 'fork', { kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, keys: keysFor('session.fork'), disabled: !started, description: started ? 'Copy into a new chat' : 'Nothing to fork yet', onSelect: () => void sa.forkSession(sessionId) }),
-    // ticket 232: frees this chat's memory and keeps it in the list; a busy chat asks first.
-    { kind: 'item', id: 'stop-chat', label: CHAT_STOP.copy.menu, icon: PowerOff, disabled: !live, description: live ? CHAT_STOP.copy.menuHint : CHAT_STOP.copy.menuAlready, onSelect: () => void stopChat(sessionId) },
+  // ticket 529: the common chat actions come from the one builder (chatActions.ts); this menu adds only its own: Start over, the
+  // copy submenus, width, detail level, the Claude-only settings and the open-in targets.
+  const buildEntries = (): MenuEntry[] => {
+    const facts = chatFacts(store.getState(), sessionId, { inFront: true, resume });
+    const acts = facts ? buildChatActions('header', facts, makeOps(sessionId, {
+      rename: () => setEditing(true), copyAnswer, copyTranscript, copyMarkdown: () => { void copySessionMarkdown({ client, store, sessionId, title }, { kind: 'whole' }, copyTools); },
+      copyId: () => void copyText(sessionId, 'Chat ID'), ...(resume ? { copyResume: () => void copyText(resume, 'Resume command') } : {}),
+    })) : [];
+    const pick = (...ids: ChatActionId[]) => chatMenuEntries(acts, ids, { copyMarkdown: sessionCopyEntries({ client, store, sessionId, title }, agyChat, copyTools) });
+    return [
+    ...pick('rename', 'pin', 'fork', 'retry', 'rewind', 'stop'),
     // ticket 375: a chat the CLI cannot open gets a fresh provider session id; only offered while nothing has been said in it
     // (a chat with history shows the same action in its terminal when the CLI actually refuses it).
     ...(session.kind === 'claude' && started ? [{ kind: 'item', id: 'start-over', label: START_OVER.copy.action, icon: RotateCcw, disabled: !nothingSaid || live, description: nothingSaid && !live ? START_OVER.copy.menuHint : START_OVER.copy.menuNotEmpty, onSelect: () => void actions.startChatOver(sessionId).catch(() => undefined) } satisfies MenuEntry] : []),
-    { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, keys: keysFor('session.archive'), onSelect: () => void sa.archiveSession(sessionId) },
+    ...pick('archive'),
     { kind: 'separator', id: 'sep-1' },
-    { kind: 'item', id: 'copy', label: 'Copy transcript (Markdown)', icon: Copy, keys: keysFor('session.copyTranscript'), onSelect: copyTranscript },
-    // ticket 304: the session as Markdown from the CLI's own transcript (whole, last answer, last turns; tool work on request).
-    { kind: 'item', id: 'copy-session-md', label: SESSION_COPY.copy.menuLabel, icon: Copy, keys: keysFor('session.copyMarkdown'), submenu: sessionCopyEntries({ client, store, sessionId, title }, agyChat, copyTools), onSelect: () => undefined },
+    // ticket 304: the transcript from the app's history, and the session as Markdown from the CLI's own transcript (whole, last answer, last turns; tool work on request).
+    ...pick('copyTranscript', 'copyMarkdown', 'copyAnswer'),
     // ticket 304: the terminal this chat is shown in (Terminal view, or Antigravity, which is only a terminal): its text, plain.
     ...(terminalId && terminals ? [{ kind: 'item', id: 'copy-terminal', label: 'Copy terminal output', icon: Copy, keys: keysFor('terminal.copyOutput'), submenu: terminalCopyEntries(terminals, terminalId), onSelect: () => undefined } satisfies MenuEntry] : []),
     // ticket 231: the same choices as the width button next to this menu.
@@ -232,11 +238,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
     // ticket 247: how much of Claude's work shows (this chat); Expand all / Collapse all once there are folds to act on.
     { kind: 'item', id: 'detail-level', label: DETAIL_LEVEL.copy.menu, icon: ChevronsDownUp, keys: keysFor('detail.cycle'), submenu: detail.level, onSelect: () => undefined },
     ...detail.all,
-    // ticket 7: pop the chat out into its own window (composer and approvals go with it), or, there, dock it back.
-    inViewWindow
-      ? { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, keys: keysFor('view.dockBack'), onSelect: () => void actions.dockBack() }
-      : { kind: 'item', id: 'pop-out', label: 'Pop out to new window', icon: PictureInPicture2, keys: keysFor('view.popOut'),
-        onSelect: () => void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId } }) },
+    // ticket 7: pop the chat out into its own window (composer and approvals go with it), or, there, dock it back. ticket 115: Show terminal / Show chat is the Chat | Terminal switch.
+    ...pick('popOut', 'dockBack', 'showTerminal', 'showChat'),
     // ticket 202: fast mode and output style; ticket 473: always listed, dimmed with the reason where the CLI or model has none.
     ...chatOptionEntries,
     // ticket 201: MCP servers are a Claude Code feature; the list needs the chat to be running. Ticket 473: dimmed with the reason on other CLIs.
@@ -247,10 +250,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
     // Fallback when the chat can't share itself (older Claude Code): continue in a terminal with Remote Control on.
     standardEntry(cli, 'phoneTerminal', { kind: 'item', id: 'phone-terminal', label: 'Continue on phone via terminal', icon: Smartphone, disabled: !started || !phoneCap.enabled,
       description: !phoneCap.enabled ? (phoneCap.note ?? '') : started ? 'Terminal with Remote Control' : 'After the first reply', onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId, { remoteControl: true })) }),
-    // Claude, Gemini, Grok and Cursor sessions (ticket 468) hand off to their CLI (one writer at a time: confirm first); a resume command is offered when there is one.
-    // ticket 115: a Claude chat can start in a terminal before its first reply (`claude --session-id`); Gemini needs one first.
-    // ticket 275: an Antigravity chat already IS its terminal (and the app never wraps agy a second time).
-    ...(canHandOff(session) && !agyChat ? [{ kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, disabled: !started && session.kind !== 'claude', ...(started || session.kind === 'claude' ? {} : { description: 'After the first reply' }), onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId)) } satisfies MenuEntry] : []),
+    // ticket 529: "Open in terminal" (a second way to hand the chat to its CLI) is gone: Show terminal above is the Chat | Terminal switch as a menu action.
     // ticket 115 / ticket 293: how new chats open in this project: the effective rule and where it comes from, then the project's own choice.
     // Claude only (the rule is per project and per Claude chat): the header's Chat | Terminal itself is offered by every CLI that can resume (ticket 468); a terminal-only CLI (Antigravity) never offers the chat view.
     ...(session.kind === 'claude' && project ? [
@@ -266,10 +266,11 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       { kind: 'separator', id: 'sep-surface-end' } satisfies MenuEntry,
     ] : []),
     { kind: 'item', id: 'closing-help', label: CHAT_STOP.closing.menu, onSelect: () => closingHelp.show() },
-    ...(resume ? [{ kind: 'item', id: 'copy-resume', label: 'Copy resume command', icon: Copy, onSelect: () => copyText(resume, 'Resume command') } satisfies MenuEntry] : []),
+    ...pick('copyId', 'copyResume'),
     // Decision D4: the session's folder in any installed editor, config order; Finder is Reveal in Finder.
     ...(project ? [{ kind: 'separator', id: 'sep-open-in' } satisfies MenuEntry, ...openIn(project.path)] : []),
   ];
+  };
 
   return (
     // Embedded in a window's <header> it is a group: a nested <header> would be a second banner landmark.
@@ -339,7 +340,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       {/* ticket 231: the chat width, one click from where it is read. Hidden headers carry it in the message box's toolbar instead. */}
       <ChatWidthButton className={noDrag} />
       {/* ticket 58: no model / mode chips here — the composer right below shows (and changes) both. */}
-      <DropdownMenu label="Chat" align="end" entries={entries} anchorRef={menuAnchor} open={menuOpen} onOpenChange={setMenuOpen}
+      <DropdownMenu label="Chat" align="end" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen} onOpenChange={setMenuOpen}
         trigger={(p) => <Button {...p} aria-label="More chat actions" size="xs" variant="ghost-muted" className={cn('size-control-xs px-0', noDrag)}><Ellipsis /></Button>} />
       {/* No room for the approvals rail: its list is a button in the focused column's header. */}
       {multi && focused && scope && !scope.rail ? <NeedsYouSheet projectId={session.projectId} /> : null}

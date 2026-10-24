@@ -335,6 +335,7 @@ async function main(): Promise<void> {
     },
     newId: randomUUID,
     searchUrl: C.BROWSER_SEARCH_URL,
+    homeDir: homedir(),
     homeUrl: C.BROWSER_HOME_URL,
     topInset: C.TOP_BAR_HEIGHT_PX,
     saved: readBrowserState(browserStateFile, log),

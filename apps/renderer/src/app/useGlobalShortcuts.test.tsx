@@ -168,3 +168,33 @@ describe('ticket 182 ⌘P and ⌃Tab', () => {
     fireEvent.keyUp(window, { key: 'Control' });
   });
 });
+
+describe('Chat menu items without a key (ticket 529)', () => {
+  const chat = (status: 'idle' | 'working') => ({
+    ...state(status), projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) },
+    sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status, providerSessionId: 'prov' }) },
+    live: { s1: true },
+  });
+  const press = (command: MenuCommand, st: ReturnType<typeof chat>) => {
+    const listeners: Array<(c: MenuCommand) => void> = []; // the app has several listeners; the menu reaches all of them
+    vi.mocked(pm().onMenuCommand).mockImplementation((cb) => { listeners.push(cb); return () => {}; });
+    const r = renderWithIdx(<Probe />, { state: st as never });
+    act(() => { for (const l of listeners) l(command); });
+    return r;
+  };
+  it('Stop chat runs the same action as the other menus (frees the chat)', async () => {
+    const { client } = press('chat-stop', chat('idle'));
+    await vi.waitFor(() => expect(client.calls.some((c) => c.method === 'session.release')).toBe(true));
+  });
+  it('Rewind… opens the Rewind panel for the chat in front', async () => {
+    const { useRewind } = await import('../rewind/rewindStore');
+    useRewind.getState().close();
+    press('chat-rewind', { ...chat('idle'), messages: { s1: [{ id: 'u1', sessionId: 's1', role: 'user', ts: 1, parts: [{ type: 'text', text: 'hi' }] }] } } as never);
+    expect(useRewind.getState().sessionId).toBe('s1');
+    useRewind.getState().close();
+  });
+  it('an action that cannot apply (Retry while a turn runs) does nothing; the note with its reason is a toast', () => {
+    const { client } = press('chat-retry', chat('working'));
+    expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
+  });
+});

@@ -1,4 +1,4 @@
-import type { ABOUT, WHATS_NEW, BrowserThrottleId, EditorChoice, EditorId, ShortcutMenuCommand } from '@idx/protocol/config';
+import type { ABOUT, WHATS_NEW, BrowserLoadErrorKind, BrowserThrottleId, ChatMenuCommand, EditorChoice, EditorId, ShortcutMenuCommand } from '@idx/protocol/config';
 import type { DATA_REMOVAL, DOCK_MENU } from '@idx/protocol/config-desktop';
 import type { PermissionStatus } from '@idx/protocol/config';
 import type { OBSERVABILITY } from '@idx/protocol/config';
@@ -43,6 +43,8 @@ export type DevToolsMode = 'bottom' | 'detach';
 export type ThrottleId = BrowserThrottleId;
 export interface ConsoleEntry { level: 'error' | 'warning' | 'info' | 'debug'; message: string; source: string; line: number; at: number }
 export interface FindState { text: string; active: number; matches: number }
+/** Ticket 524: why a tab shows an explanation instead of a page. `url` is what was asked for (the address bar shows it). */
+export interface BrowserLoadError { kind: BrowserLoadErrorKind; url: string; /** Chromium net error code, null when there is none (blocked, blank). */ code: number | null; /** Chromium's name for it (ERR_NAME_NOT_RESOLVED), or ''. */ detail: string }
 export interface BrowserTab {
   id: string;
   projectId: string;
@@ -64,6 +66,8 @@ export interface BrowserTab {
   find: FindState | null;
   /** The view window this tab is popped out into; null = at home in the project's panel. */
   poppedWindowId: string | null;
+  /** Ticket 524: a failed, refused or empty load; null = the page is fine. */
+  error: BrowserLoadError | null;
 }
 /** ticket 341: where a browser tab goes in its project's strip: one place left (-1) or right (1), or right before / after another tab of that project. */
 export type BrowserTabMove = { by: -1 | 1 } | { before: string } | { after: string };
@@ -86,7 +90,7 @@ export interface BrowserUiRequest { projectId: string; tabId: string; action: 'f
 
 export type ProjectSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 /** Native menu → renderer commands: one per `SHORTCUTS` row with a `command` (config.ts), plus the project slots. */
-export type MenuCommand = ShortcutMenuCommand | 'select-all' | `select-project-${ProjectSlot}` | (typeof ABOUT)['menuCommand'] | (typeof WHATS_NEW)['menuCommand'] | (typeof DATA_REMOVAL)['menuCommand'] | (typeof OBSERVABILITY)['menuCommand'] | (typeof DOCK_MENU)['yantraCommand'];
+export type MenuCommand = ShortcutMenuCommand | ChatMenuCommand | 'select-all' | `select-project-${ProjectSlot}` | (typeof ABOUT)['menuCommand'] | (typeof WHATS_NEW)['menuCommand'] | (typeof DATA_REMOVAL)['menuCommand'] | (typeof OBSERVABILITY)['menuCommand'] | (typeof DOCK_MENU)['yantraCommand'];
 
 /** IDX-67: what main knows for Settings ▸ Diagnostics (the host's own half comes over RPC `diagnostics.info`). */
 export interface MainDiagnostics {

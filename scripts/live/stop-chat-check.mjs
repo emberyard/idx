@@ -149,9 +149,9 @@ try {
   check('help: "What closing means" opens with the ⌘W, tab/window, Stop chat, Archive and Quit rows', help && CHAT_STOP.closing.rows.every((r) => help.includes(r.label)) && help.includes('Nothing here deletes a chat'), help?.slice(0, 200));
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /Got it/.test(b.innerText))?.click()`); await sleep(400);
   await key('k', 'metaKey: true,'); await sleep(500);
-  await M.eval(`(() => { const i = document.querySelector('[role=dialog] input, input[role=combobox]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'Stop this chat'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await sleep(500);
+  await M.eval(`(() => { const i = document.querySelector('[role=dialog] input, input[role=combobox]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'Stop chat'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await sleep(500);
   const pal = await M.eval(`[...document.querySelectorAll('[role=option]')].map((o) => o.innerText.replace(/\\s+/g, ' ').trim())`);
-  check('⌘K: "Stop this chat (frees memory, keeps it in the list)" is offered for the chat in front', pal.some((t) => t.includes(CHAT_STOP.copy.palette)), pal);
+  check('⌘K: "Stop chat" is offered for the chat in front', pal.some((t) => t.includes('Stop chat')), pal);
   await key('Escape'); await sleep(300);
   // Dim state survives a reload (the renderer asks the host which chats run).
   await M.eval('location.reload()'); await sleep(3500);

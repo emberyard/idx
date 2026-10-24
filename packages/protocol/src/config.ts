@@ -831,6 +831,58 @@ export const ACTION_COPY = {
   newSandboxHint: (product: string) => `New sandbox: a project in a folder ${product} keeps for you`,
 } as const;
 
+/**
+ * IDX-529 (IDX-523 audit finding 5): the ONE table of chat actions. The chat header menu, the sidebar chat row menu, the Chat menu
+ * in the menu bar and the command palette all read their label and key from here (builder: `apps/renderer/src/chat/chatActions.ts`),
+ * so an action has one name everywhere. `on` lists where an action may appear; an action that cannot apply right now stays in
+ * place, dimmed, with the reason (ticket 473 rule), except where `on` leaves a surface out on purpose. `shortcut` is a SHORTCUTS id
+ * (its key shows in every menu); `command` is the native menu command of an action that has no key. The menu bar spells a label in
+ * Title Case; a unit test fails when a menu bar label or key disagrees with this table.
+ */
+export const CHAT_ACTION_SURFACES = ['header', 'sidebar', 'palette', 'menubar'] as const;
+export type ChatActionSurface = (typeof CHAT_ACTION_SURFACES)[number];
+const ALL_SURFACES = CHAT_ACTION_SURFACES;
+export const CHAT_ACTIONS = {
+  rename: { label: 'Rename chat', shortcut: 'session.rename', on: ALL_SURFACES },
+  pin: { label: 'Pin chat', on: ['header', 'sidebar', 'palette'] },
+  unpin: { label: 'Unpin chat', on: ['header', 'sidebar', 'palette'] },
+  fork: { label: 'Fork chat', shortcut: 'session.fork', on: ALL_SURFACES },
+  retry: { label: 'Retry last answer', command: 'chat-retry', on: ALL_SURFACES },
+  rewind: { label: 'Rewind\u2026', command: 'chat-rewind', on: ALL_SURFACES },
+  stop: { label: 'Stop chat', command: 'chat-stop', on: ALL_SURFACES },
+  archive: { label: 'Archive chat', shortcut: 'session.archive', on: ALL_SURFACES },
+  showTerminal: { label: 'Show terminal', on: ['header', 'sidebar', 'palette'] },
+  showChat: { label: 'Show chat', on: ['header', 'sidebar', 'palette'] },
+  popOut: { label: ACTION_COPY.popOut, shortcut: 'view.popOut', on: ALL_SURFACES },
+  dockBack: { label: 'Dock back', shortcut: 'view.dockBack', on: ALL_SURFACES },
+  goToWindow: { label: 'Go to its window', on: ['sidebar'] },
+  openColumn: { label: 'Open in new column', on: ['sidebar'] },
+  copyAnswer: { label: 'Copy last answer', shortcut: 'answer.copy', on: ['header', 'palette', 'menubar'] },
+  copyTranscript: { label: 'Copy transcript', shortcut: 'session.copyTranscript', on: ['header', 'palette', 'menubar'] },
+  copyMarkdown: { label: 'Copy session as Markdown', shortcut: 'session.copyMarkdown', on: ['header', 'palette', 'menubar'] },
+  copyId: { label: 'Copy chat ID', on: ['header', 'sidebar'] },
+  copyResume: { label: 'Copy resume command', on: ['header', 'sidebar'] },
+  /** Words for a dimmed action: the reason on hover and focus. */
+  reasons: {
+    nothingToFork: 'Nothing to fork yet',
+    nothingToRetry: 'Nothing to retry yet',
+    nothingToRewind: 'Nothing to rewind yet',
+    turnRunning: 'Wait for the current turn',
+    notInFront: 'Open this chat first',
+    inOwnWindow: 'This chat is in its own window',
+    copyEmpty: 'Nothing said yet',
+  },
+} as const satisfies Record<string, unknown>;
+export type ChatActionId = Exclude<keyof typeof CHAT_ACTIONS, 'reasons'>;
+type ChatActionRow = { readonly label: string; readonly shortcut?: string; readonly command?: string; readonly on: readonly ChatActionSurface[] };
+/** Native menu commands of the keyless chat actions (Chat menu). */
+export type ChatMenuCommand = Extract<(typeof CHAT_ACTIONS)[ChatActionId], { command: string }>['command'];
+/** The row of an action, typed. */
+export const chatAction = (id: ChatActionId): ChatActionRow => CHAT_ACTIONS[id];
+/** A label as the native menu spells it: Title Case, small words kept lower ("Copy Session as Markdown"). */
+export const menuBarLabel = (label: string): string =>
+  label.split(' ').map((w, i) => (i > 0 && ['as', 'to', 'of', 'in', 'a', 'the', 'and', 'or'].includes(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
+
 // ---- Status dots (IDX-230) ----
 
 /** What each dot colour in the sidebar, tabs and lists means: the dot's tooltip and accessible name ("Working: ..."). */
@@ -1934,7 +1986,7 @@ export const SESSION_COPY = {
   /** localStorage (a per-viewer convenience): whether the menu's "Include tool work" is on. */
   toolsPrefKey: 'idx.sessionCopy.tools',
   copy: {
-    menuLabel: 'Copy session as Markdown',
+    menuLabel: CHAT_ACTIONS.copyMarkdown.label,
     paletteLabel: 'Copy session as Markdown',
     whole: 'Whole session',
     lastAnswer: 'Last answer',
@@ -2141,7 +2193,7 @@ export const CHAT_LINKS = {
  *   missing file       -> a calm line in Details with Locate (reveals the folder) and Copy path; never an error toast
  */
 /** Ticket 505: the changed-files card and the "Worked for" row count the same files; one outside the project is labelled so. */
-export const CHANGED_FILES = { outside: 'outside the project' } as const;
+export const CHANGED_FILES = { outside: 'outside the project', /** IDX-529: the chip beside "Open diff" (the row opens the diff, the chip opens the file). */ openFile: 'Open file' } as const;
 
 export const FILE_OPEN = {
   modes: ['idx', 'editor'] as const,
@@ -2719,6 +2771,9 @@ export const CURSOR_CLI = {
   includedModelPatterns: ['^composer', 'grok'] as readonly string[],
   /** Cursor's own "let Cursor choose" row (id `default`, shown as `auto`). IDX never runs on it; it means "IDX picks an included model". */
   routerModelIds: ['default', 'auto'] as readonly string[],
+  /** IDX-515: the `cursor-agent models` list command (2026.10.22 help: "List available models for this account"); read-only, no prompt. */
+  modelsArgs: ['models'] as readonly string[],
+  modelsTimeoutMs: 20_000,
   /** Among included models the plain one is preferred over its `-fast` twin (fast variants draw more of the pool). */
   fastSuffix: '-fast',
   /** Names the UI may show. */
@@ -2728,6 +2783,9 @@ export const CURSOR_CLI = {
     meteredBadge: 'Billed per token',
     meteredWarning: 'This model bills per token from your prepaid Cursor balance, not the included Grok / Composer usage.',
     noIncludedModel: 'Cursor listed no included model (Grok or Composer). Pick one in the model menu; IDX will not start a billed model on its own.',
+    /** IDX-515: marks a billed model in an inline list. */
+    billedMark: 'billed',
+    modeKept: (mode: string): string => `Cursor kept its ${mode} mode; IDX could not switch it.`,
     modelUnknown: 'Cursor did not report which model it runs. If it is not Grok or Composer it may bill per token.',
     modeNeedsNewChat: 'Cursor applies Plan and Ask when a chat starts; the running chat keeps its mode.',
   },
@@ -2947,6 +3005,65 @@ export const BROWSER = {
   },
 } as const;
 
+/**
+ * Ticket 524: a page that fails to load, is refused, or loads empty never leaves a white panel. Main classifies the failure
+ * (kind), the panel shows the wording below. All words live here, never in components. `reason` gets the thing the user
+ * typed (a host or a file name) so the sentence names it.
+ */
+export type BrowserLoadErrorKind = 'dns' | 'refused' | 'timeout' | 'offline' | 'cert' | 'notFound' | 'blocked' | 'unsupported' | 'blank' | 'other';
+export const BROWSER_LOAD = {
+  /** Wait this long after a page finishes loading before judging it empty (late-rendering apps get a moment). */
+  blankCheckDelayMs: 1_200,
+  /** Isolated world id for the empty-page check (the page's own scripts cannot see it). */
+  blankWorldId: 524,
+  /** Longest address / Chromium error name kept on a tab, and longest address a sentence quotes (characters). */
+  urlMaxChars: 2_000,
+  detailMaxChars: 200,
+  subjectMaxChars: 80,
+  /** Chromium net error codes (negative numbers) by kind. -3 (aborted: a newer navigation replaced this one) is never an error. */
+  ignoredCodes: [-3] as readonly number[],
+  codes: {
+    dns: [-105, -137],
+    refused: [-102, -101, -324],
+    timeout: [-7, -118],
+    offline: [-106, -109, -21, -100],
+    notFound: [-6],
+    blocked: [-20, -10, -22],
+    unsupported: [-300, -302, -301],
+  } as const satisfies Partial<Record<BrowserLoadErrorKind, readonly number[]>>,
+  /** Certificate errors are -200 to -299. */
+  certRange: [-299, -200] as readonly [number, number],
+  /** The small tag beside the address. */
+  labels: { file: 'file', secure: 'secure', insecure: 'not secure', local: 'local' } as const,
+  labelHelp: {
+    file: 'A file on this Mac, opened directly',
+    secure: 'Encrypted connection (https)',
+    insecure: 'Not encrypted (http). Anything you type here could be read on the network.',
+    local: 'A server on this Mac (localhost)',
+  } as const,
+  copy: {
+    retry: 'Try again',
+    openDefault: 'Open in default browser',
+    copyUrl: 'Copy URL',
+    reveal: 'Show the folder',
+    copied: 'Copied the address',
+    copyFailed: "Couldn't copy the address",
+    technical: 'Details',
+  },
+  errors: {
+    dns: { title: "Can't find this site", reason: (subject: string) => `${subject} did not resolve to an address. Check the spelling, and that you are online.` },
+    refused: { title: 'The site refused the connection', reason: (subject: string) => `Nothing is accepting connections at ${subject}. If it is a dev server, it may not be running.` },
+    timeout: { title: 'The site took too long', reason: (subject: string) => `${subject} did not answer in time. Try again in a moment.` },
+    offline: { title: "Can't reach the network", reason: (subject: string) => `${subject} cannot be reached from here. Check your internet connection or VPN.` },
+    cert: { title: "This site's security certificate is not valid", reason: (subject: string) => `The connection to ${subject} is not safe, so the page was not loaded.` },
+    notFound: { title: "This file isn't here", reason: (subject: string) => `${subject} does not exist at that path. It may have been moved, renamed or deleted.` },
+    blocked: { title: 'This address is blocked', reason: (_subject: string) => 'Pages of this kind (javascript:, data:, and similar) are never loaded in the Browser panel, for your safety.' },
+    unsupported: { title: "This kind of address is not supported", reason: (subject: string) => `The Browser panel opens web pages (http, https) and local files. ${subject} needs another app.` },
+    blank: { title: 'This page loaded but shows nothing', reason: (subject: string) => `${subject} returned an empty page. The server may have failed to build it, or the page needs scripts that did not run.` },
+    other: { title: "This page didn't load", reason: (subject: string) => `Something went wrong loading ${subject}.` },
+  } satisfies Record<BrowserLoadErrorKind, { title: string; reason: (subject: string) => string }>,
+} as const;
+
 export const SHORTCUTS = [
   { id: 'palette', keys: ['mod+k'], label: 'Command palette', scope: 'app', menu: 'view', menuLabel: 'Command Palette…', command: 'command-palette' },
   // IDX-167: the shortcuts guide (Help ▸ Keyboard Shortcuts, ⌘K). ⌘/ is free in the app and in macOS; the composer's bare `/` is a slash command, not this chord.
@@ -2988,11 +3105,11 @@ export const SHORTCUTS = [
   // IDX-304: the whole session as Markdown (the conversation; the menu and ⌘K add last answer, last turns and tool work). ⌥⌘O was free in the app and is not a macOS-wide shortcut.
   // IDX-321: empties the terminal in front (scrollback and screen). ⌘K is the palette here, so ⌥⌘K (free in the app and in macOS).
   { id: 'terminal.clear', keys: ['mod+alt+k'], label: 'Clear the terminal (scrollback and screen)', scope: 'app', menu: 'edit', menuLabel: 'Clear Terminal', command: 'clear-terminal' },
-  { id: 'session.copyMarkdown', keys: ['mod+alt+o'], label: 'Copy the session as Markdown (whole session)', scope: 'app', menu: 'chat', menuLabel: 'Copy Session as Markdown', command: 'copy-session-markdown' },
+  { id: 'session.copyMarkdown', keys: ['mod+alt+o'], label: CHAT_ACTIONS.copyMarkdown.label, scope: 'app', menu: 'chat', menuLabel: menuBarLabel(CHAT_ACTIONS.copyMarkdown.label), command: 'copy-session-markdown' },
   // IDX-7: pop the chat (or the right panel's terminal / diff / file) out into its own window, and dock it back. ⌥⌘N and
   // ⌥⌘B were free; ⌘⇧D is Fork and ⌥⌘D is the macOS Dock toggle (Confluence 224657557 §5).
-  { id: 'view.popOut', keys: ['mod+alt+n'], label: 'Pop out to a new window', scope: 'app', menu: 'view', menuLabel: 'Pop Out to New Window', command: 'pop-out' },
-  { id: 'view.dockBack', keys: ['mod+alt+b'], label: 'Dock back to the project window', scope: 'app', menu: 'view', menuLabel: 'Dock Back', command: 'dock-back' },
+  { id: 'view.popOut', keys: ['mod+alt+n'], label: CHAT_ACTIONS.popOut.label, scope: 'app', menu: 'view', menuLabel: menuBarLabel(CHAT_ACTIONS.popOut.label), command: 'pop-out' },
+  { id: 'view.dockBack', keys: ['mod+alt+b'], label: CHAT_ACTIONS.dockBack.label, scope: 'app', menu: 'view', menuLabel: menuBarLabel(CHAT_ACTIONS.dockBack.label), command: 'dock-back' },
   { id: 'turn.stop', keys: ['mod+.'], label: 'Stop the running turn', scope: 'app', menu: 'chat', menuLabel: 'Stop Turn', command: 'stop-turn' },
   // IDX-221: Esc never stops a turn by accident: it opens "Stop this turn?" above the composer (↵ stops, Esc keeps going; with a message queued, S stops only). Settings ▸ General ▸ "Stop with a single Esc" skips the question.
   { id: 'turn.stopAsk', keys: ['esc'], label: 'Ask to stop the running turn (↵ stops, Esc keeps going)', scope: 'app' },
@@ -3005,12 +3122,12 @@ export const SHORTCUTS = [
   { id: 'detail.cycle', keys: ['mod+alt+l'], label: 'Detail level: next', scope: 'app', menu: 'chat', menuLabel: 'Detail Level: Next', command: 'next-detail-level' },
   { id: 'composer.focus', keys: ['mod+l'], label: 'Focus the message box', scope: 'app', menu: 'chat', menuLabel: 'Focus Message Box', command: 'focus-composer' },
   // Session and transcript actions (IDX-22). Bound where the chat lives; ⌘⇧C is the audit's "copy last answer".
-  { id: 'session.rename', keys: ['mod+shift+e'], label: 'Rename the chat', scope: 'app', menu: 'chat', menuLabel: 'Rename Chat…', command: 'rename-session' },
-  { id: 'session.fork', keys: ['mod+shift+d'], label: 'Fork the chat', scope: 'app', menu: 'chat', menuLabel: 'Fork Chat', command: 'fork-session' },
+  { id: 'session.rename', keys: ['mod+shift+e'], label: CHAT_ACTIONS.rename.label, scope: 'app', menu: 'chat', menuLabel: menuBarLabel(CHAT_ACTIONS.rename.label), command: 'rename-session' },
+  { id: 'session.fork', keys: ['mod+shift+d'], label: CHAT_ACTIONS.fork.label, scope: 'app', menu: 'chat', menuLabel: menuBarLabel(CHAT_ACTIONS.fork.label), command: 'fork-session' },
   // IDX-21: hides the session at once with a 5s Undo; the host archive (stops the driver) waits out the Undo.
-  { id: 'session.archive', keys: ['mod+shift+backspace'], label: 'Archive the chat', scope: 'app', menu: 'chat', menuLabel: 'Archive Chat', command: 'archive-session' },
-  { id: 'answer.copy', keys: ['mod+shift+c'], label: 'Copy the last answer (Markdown)', scope: 'app', menu: 'chat', menuLabel: 'Copy Last Answer', command: 'copy-last-answer' },
-  { id: 'session.copyTranscript', keys: ['mod+shift+m'], label: 'Copy the transcript (Markdown)', scope: 'app', menu: 'chat', menuLabel: 'Copy Transcript', command: 'copy-transcript' },
+  { id: 'session.archive', keys: ['mod+shift+backspace'], label: CHAT_ACTIONS.archive.label, scope: 'app', menu: 'chat', menuLabel: menuBarLabel(CHAT_ACTIONS.archive.label), command: 'archive-session' },
+  { id: 'answer.copy', keys: ['mod+shift+c'], label: CHAT_ACTIONS.copyAnswer.label, scope: 'app', menu: 'chat', menuLabel: menuBarLabel(CHAT_ACTIONS.copyAnswer.label), command: 'copy-last-answer' },
+  { id: 'session.copyTranscript', keys: ['mod+shift+m'], label: CHAT_ACTIONS.copyTranscript.label, scope: 'app', menu: 'chat', menuLabel: menuBarLabel(CHAT_ACTIONS.copyTranscript.label), command: 'copy-transcript' },
   { id: 'transcript.find', keys: ['mod+f'], label: 'Find in the transcript', scope: 'app', menu: 'chat', menuLabel: 'Find in Transcript…', command: 'find-in-transcript' },
   // IDX-356: walk your own prompts in a long chat (the CLI's { and } in its transcript view). ⌃⌘↑ / ⌃⌘↓ are free in the app and in macOS (checked with shortcutCollisions).
   { id: 'transcript.prevPrompt', keys: ['ctrl+mod+up'], label: 'Jump to your previous prompt', scope: 'app', menu: 'chat', menuLabel: 'Previous Prompt', command: 'prev-prompt' },
@@ -3454,10 +3571,9 @@ export const CHAT_STOP = {
   /** Reasons the host reports for a stop IT chose (the tip is for these; a stop you asked for needs no tip). */
   autoReasons: ['idle', 'over the cap'] as readonly string[],
   copy: {
-    menu: 'Stop chat',
+    menu: CHAT_ACTIONS.stop.label,
     menuHint: 'Frees memory, keeps it in the list',
     menuAlready: 'Already stopped',
-    palette: 'Stop this chat (frees memory, keeps it in the list)',
     stoppedTitle: 'Stopped to free memory, resumes when you send a message',
     stoppedLabel: 'stopped',
     stoppedToast: (title: string) => `Stopped "${title}". It stays in the list and resumes when you send a message.`,
@@ -5858,6 +5974,10 @@ export const TERMINAL_START = {
     /** One line on the Start card: both CLIs ask this on first use in a folder; IDX never answers it. */
     trustNote: 'The CLI asks to trust the folder the first time you use it in a project. IDX does not answer that for you.',
     noIncludedModel: 'Cursor listed no included model (Grok or Composer) for this account. Pick one in the model menu first; IDX will not start a billed model on its own.',
+    /** IDX-515: said when the CLI listed no model at all (never a dead end: the way out is named). */
+    noModelsListed: 'Cursor listed no models for this account. Check that it is signed in (run `cursor-agent models` in a terminal), then try again.',
+    /** IDX-515: the line before the inline list of what Cursor does list. */
+    listedLead: 'Cursor lists:',
   },
 } as const;
 

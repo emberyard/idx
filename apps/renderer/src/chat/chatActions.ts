@@ -1,0 +1,180 @@
+import { CHAT_ACTIONS, CHAT_STOP, CLI_FEATURES, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
+import { Archive, ArrowDownToLine, Columns2, Copy, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
+import type { MenuEntry } from '../ui';
+import type { Message } from '../host/rpc';
+import type { IdxState } from '../store/store';
+import { poppedSession } from '../store/selectors';
+import { type ChatCli, chatCli, featureState } from './cliFeatures';
+import { chatTerminalTab } from './ChatTerminal';
+import { isAntigravity } from '../store/profiles';
+import { chatTerminalToggle, type ChatTerminalToggle } from './chatTerminalToggle';
+import { buildTimeline } from './timeline';
+
+/*
+ * ticket 529 (ticket 523 audit finding 5): THE chat-actions builder. One function turns a chat's state into the list of actions the chat
+ * header menu, the sidebar chat row menu, the Chat menu in the menu bar and the command palette offer. Labels and keys come from
+ * `CHAT_ACTIONS` (config.ts) and the shortcut table, never from a surface, so an action has one name and one key everywhere; a
+ * surface only decides ORDER and grouping. An action that cannot apply right now is returned `disabled` with a `reason`
+ * (ticket 473 rule: dimmed, never gone); an action a surface should not offer at all is left out by `CHAT_ACTIONS[id].on`.
+ */
+
+/** What a chat's state allows (plain data: tested without React). */
+export interface ChatFacts {
+  sessionId: string;
+  cli: ChatCli | null;
+  started: boolean;
+  live: boolean;
+  pinned: boolean;
+  working: boolean;
+  /** The chat in front of this window: the chat keys, Retry and Rewind act on it only. */
+  inFront: boolean;
+  /** This window IS the chat popped out. */
+  inViewWindow: boolean;
+  /** The view window the chat is popped out into (seen from the main window), if any. */
+  poppedViewId: string | null;
+  /** The chat is shown as the CLI's terminal now. */
+  chatTerm: boolean;
+  toggle: ChatTerminalToggle;
+  hasMessages: boolean;
+  /** The user prompt behind the last answer (what Retry sends again); null when there is no answer yet. */
+  lastPromptId: string | null;
+  hasAnswer: boolean;
+  hasResume: boolean;
+}
+
+/** What each action does. Optional ones are left out of the list when a surface cannot run them. */
+export interface ChatActionOps {
+  rename(): void;
+  pin(pinned: boolean): void;
+  fork(): void;
+  retry(promptId: string): void;
+  rewind(): void;
+  stop(): void;
+  archive(): void;
+  popOut(): void;
+  /** `viewId` is the popped-out window seen from the main window; null inside that window. */
+  dockBack(viewId: string | null): void;
+  goToWindow?(viewId: string): void;
+  showTerminal(): void;
+  showChat(): void;
+  openColumn?: (() => void) | null;
+  copyAnswer?(): void;
+  copyTranscript?(): void;
+  copyMarkdown?(): void;
+  copyId?(): void;
+  copyResume?(): void;
+}
+
+export interface ChatAction {
+  id: ChatActionId;
+  /** The id a menu entry carries (stable: tests, harnesses and focus restore read them). */
+  entryId: string;
+  label: string;
+  icon?: LucideIcon;
+  /** The key, from the shortcut table; only for the chat in front (the keys act on it). */
+  keys?: string;
+  disabled: boolean;
+  /** Why it is dimmed, or a quiet hint while it is available. */
+  description?: string;
+  /** The words of the dimmed state only. */
+  reason?: string;
+  run(): void;
+  /** A header action that opens a list (Copy session as Markdown). */
+  submenu?: MenuEntry[];
+}
+
+const ICON: Partial<Record<ChatActionId, LucideIcon>> = {
+  rename: Pencil, pin: Pin, unpin: PinOff, fork: GitFork, retry: RefreshCw, rewind: Rewind, stop: PowerOff, archive: Archive,
+  showTerminal: SquareTerminal, showChat: MessageSquare, popOut: PictureInPicture2, dockBack: ArrowDownToLine, goToWindow: PictureInPicture2,
+  openColumn: Columns2, copyAnswer: Copy, copyTranscript: Copy, copyMarkdown: Copy, copyId: Copy, copyResume: Copy,
+};
+const ENTRY_ID: Partial<Record<ChatActionId, string>> = {
+  stop: 'stop-chat', popOut: 'pop-out', dockBack: 'dock-back', goToWindow: 'go-to-window', openColumn: 'open-column', copyTranscript: 'copy',
+  copyMarkdown: 'copy-session-md', unpin: 'pin', copyAnswer: 'copy-answer', copyId: 'copy-id', copyResume: 'copy-resume', showTerminal: 'show-terminal', showChat: 'show-chat',
+};
+const R = CHAT_ACTIONS.reasons;
+
+/** The facts of a chat, read from the store state. `answers` is the one costly part; callers build actions only when a menu opens. */
+export function chatFacts(st: IdxState, sessionId: string, o: { inFront: boolean; resume: string | null }): ChatFacts | null {
+  const session = st.sessions[sessionId];
+  if (!session) return null;
+  const inViewWindow = st.windowKind === 'view';
+  const messages: readonly Message[] = st.messages[sessionId] ?? [];
+  const answer = o.inFront ? buildTimeline(messages, false).findLast((i) => i.kind === 'text' && i.answer) : undefined;
+  const lastAnswer = answer?.kind === 'text' ? answer.answer : undefined;
+  return {
+    sessionId, cli: chatCli(session.kind, session.kind === 'gemini' && isAntigravity(st.profiles.find((p) => p.id === session.profileId))), started: session.providerSessionId !== undefined, live: st.live[sessionId] === true, pinned: session.pinned === true,
+    working: session.status === 'working', inFront: o.inFront, inViewWindow, poppedViewId: poppedSession(st, session.projectId, sessionId)?.id ?? null,
+    chatTerm: chatTerminalTab(st, session.projectId, sessionId) !== undefined, toggle: chatTerminalToggle({ kind: session.kind, providerSessionId: session.providerSessionId, status: session.status, handedOff: session.handoff !== undefined }, { inViewWindow }),
+    hasMessages: messages.length > 0, lastPromptId: lastAnswer?.promptId ?? null, hasAnswer: lastAnswer !== undefined, hasResume: o.resume !== null,
+  };
+}
+
+/**
+ * The actions of one chat for one surface, in the table's order. Surfaces pick and group them with `entriesFor`.
+ * `Pin` / `Unpin`, `Pop out` / `Dock back` and `Show terminal` / `Show chat` are one action each, named by the chat's state.
+ */
+export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: ChatActionOps): ChatAction[] {
+  const out: ChatAction[] = [];
+  const add = (id: ChatActionId, run: () => void, o: { disabled?: boolean; reason?: string; hint?: string; submenu?: MenuEntry[] } = {}): void => {
+    const row = CHAT_ACTIONS[id] as { label: string; shortcut?: ShortcutId; on: readonly ChatActionSurface[] };
+    if (!row.on.includes(surface)) return;
+    const disabled = o.disabled === true;
+    const description = disabled ? o.reason : o.hint;
+    out.push({
+      id, entryId: ENTRY_ID[id] ?? id, label: row.label, disabled, run: disabled ? () => undefined : run,
+      ...(ICON[id] ? { icon: ICON[id] } : {}),
+      ...(row.shortcut && f.inFront ? { keys: keysFor(row.shortcut) } : {}),
+      ...(description ? { description } : {}),
+      ...(disabled && o.reason ? { reason: o.reason } : {}),
+      ...(o.submenu ? { submenu: o.submenu } : {}),
+    });
+  };
+  add('rename', ops.rename);
+  add(f.pinned ? 'unpin' : 'pin', () => ops.pin(!f.pinned));
+  // Fork is Claude-only (the host forks Claude history); ticket 473: other CLIs keep the row, dimmed with the reason.
+  const fork = f.cli === null ? { reason: CLI_FEATURES.unavailable } : featureState(f.cli, 'fork');
+  const forkReason = 'reason' in fork ? fork.reason : !f.started ? R.nothingToFork : undefined;
+  add('fork', ops.fork, { disabled: forkReason !== undefined, ...(forkReason ? { reason: forkReason } : { hint: 'Copy into a new chat' }) });
+  // Retry and Rewind work on the transcript in front; a chat in its own window has no transcript here.
+  const where = !f.inFront ? R.notInFront : f.poppedViewId !== null && !f.inViewWindow ? R.inOwnWindow : undefined;
+  const retryReason = where ?? (f.working ? R.turnRunning : f.lastPromptId === null ? R.nothingToRetry : undefined);
+  add('retry', () => { if (f.lastPromptId) ops.retry(f.lastPromptId); }, { disabled: retryReason !== undefined, ...(retryReason ? { reason: retryReason } : {}) });
+  const rewindReason = where ?? (!f.hasMessages ? R.nothingToRewind : undefined);
+  add('rewind', ops.rewind, { disabled: rewindReason !== undefined, ...(rewindReason ? { reason: rewindReason } : {}) });
+  // ticket 232: frees this chat's memory and keeps it in the list; a busy chat asks first.
+  add('stop', ops.stop, { disabled: !f.live, hint: CHAT_STOP.copy.menuHint, ...(f.live ? {} : { reason: CHAT_STOP.copy.menuAlready }) });
+  add('archive', ops.archive);
+  // ticket 7: one window per chat. In its window or popped out: Dock back; else Pop out.
+  if (f.inViewWindow || f.poppedViewId !== null) {
+    if (f.poppedViewId !== null && ops.goToWindow) add('goToWindow', () => ops.goToWindow?.(f.poppedViewId!));
+    add('dockBack', () => ops.dockBack(f.poppedViewId));
+  } else add('popOut', ops.popOut);
+  // The Chat | Terminal switch of the header, as a menu action: the same conversation in the CLI's own terminal.
+  if (f.toggle.state !== 'hidden') {
+    const t = f.toggle;
+    if (f.chatTerm) add('showChat', ops.showChat);
+    else add('showTerminal', ops.showTerminal, { disabled: t.state === 'disabled', ...(t.state === 'disabled' ? { reason: t.reason } : { hint: t.hint }) });
+  }
+  if (ops.copyAnswer) add('copyAnswer', ops.copyAnswer, { disabled: f.inFront && !f.hasAnswer, reason: R.copyEmpty });
+  if (ops.copyTranscript) add('copyTranscript', ops.copyTranscript, { disabled: !f.hasMessages, reason: R.copyEmpty });
+  if (ops.copyMarkdown) add('copyMarkdown', ops.copyMarkdown, { disabled: !f.hasMessages, reason: R.copyEmpty });
+  if (ops.openColumn) add('openColumn', ops.openColumn);
+  if (ops.copyId) add('copyId', ops.copyId);
+  if (ops.copyResume && f.hasResume) add('copyResume', ops.copyResume);
+  return out;
+}
+
+/** Menu entries for `ids`, in that order (ids this surface does not have are skipped). A header-only submenu is attached by the caller. */
+export function chatMenuEntries(actions: readonly ChatAction[], ids: readonly ChatActionId[], extra: Partial<Record<ChatActionId, MenuEntry[]>> = {}): MenuEntry[] {
+  return ids.flatMap((id): MenuEntry[] => {
+    const a = actions.find((x) => x.id === id || (id === 'pin' && x.id === 'unpin'));
+    if (!a) return [];
+    const submenu = extra[id] ?? a.submenu;
+    return [{
+      kind: 'item', id: a.entryId, label: a.label, ...(a.icon ? { icon: a.icon } : {}), ...(a.keys ? { keys: a.keys } : {}),
+      ...(a.disabled ? { disabled: true } : {}), ...(a.description ? { description: a.description } : {}),
+      ...(submenu ? { submenu } : {}), onSelect: submenu ? () => undefined : a.run,
+    }];
+  });
+}
