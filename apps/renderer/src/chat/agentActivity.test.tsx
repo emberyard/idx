@@ -118,6 +118,18 @@ describe('ticket 62 rendering', () => {
     expect(detailsMemory.get('s1').active?.kind).toBe('agent');
   });
 
+  it('ticket 518: a running worker keeps its live line at Summary level, and says Background and failed steps', async () => {
+    const msgs = subagentTurn(task({ background: true })).filter((m) => m.id !== 'tool:toolu_A');
+    const failedStep = makeMessage({ id: 'tool:toolu_S', role: 'tool', parentToolUseId: 'toolu_A', parts: [{ type: 'tool_result', id: 'toolu_S', output: 'nope', isError: true }], ts: 5 });
+    const { setChatDetailLevel } = await import('./detailLevel');
+    act(() => setChatDetailLevel('s1', 'summary'));
+    renderWithIdx(<Transcript sessionId="s1" />, { state: chatState(msgs.map((m) => (m.id === 'tool:toolu_S' ? failedStep : m)), 'working') });
+    const card = document.querySelector('[data-subagent]') as HTMLElement;
+    expect(within(card).getByTestId('subagent-live')).toBeInTheDocument();
+    expect(card).toHaveTextContent('Background');
+    expect(card).toHaveTextContent('1 failed');
+  });
+
   it('shows compaction, hook and retry rows', () => {
     const msgs = [
       makeMessage({ id: 'u1', role: 'user', parts: [textPart('/compact')], ts: 1 }),

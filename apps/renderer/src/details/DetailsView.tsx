@@ -66,11 +66,12 @@ function Tabs({ chat, items, root }: { chat: string; items: ReturnType<typeof us
         const { label, Icon } = tabInfo(items, ref, root);
         return (
           <div key={itemKey(ref)} data-details-tab={itemKey(ref)} data-pinned={pinned || undefined} className={cn('group/tab flex min-w-0 max-w-details-tab shrink-0 items-center rounded-control', selected ? 'bg-hover text-foreground' : 'text-muted-foreground hover:text-foreground')}>
-            <button type="button" role="tab" aria-selected={selected} title={label} tabIndex={selected ? 0 : -1}
+            <button type="button" role="tab" aria-selected={selected} title={pinned ? label : `${label}\n${DETAILS.copy.previewHint}`} tabIndex={selected ? 0 : -1}
               onClick={() => detailsMemory.activate(chat, ref)} onDoubleClick={() => detailsMemory.pin(chat, ref)}
               className={cn('flex h-control-xs min-w-0 items-center gap-1.5 rounded-control pl-2 pr-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', !pinned && 'italic')}>
               <Icon aria-hidden className="size-icon-sm shrink-0" />
               <span className="min-w-0 truncate">{label}</span>
+              {pinned ? null : <span data-testid="preview-marker" className="shrink-0 rounded-control border border-border px-1 text-2xs not-italic text-subtle-foreground">{DETAILS.copy.previewMarker}</span>}
             </button>
             <IconButton label={`${DETAILS.copy.closeItem}: ${label}`} size="xs" variant="ghost-muted" onClick={() => closeItem(ref)}><X /></IconButton>
           </div>
@@ -171,6 +172,8 @@ export function DetailsView({ projectId }: { projectId: string }) {
     const next = same[at < 0 ? (d === 1 ? 0 : same.length - 1) : at + d];
     if (next) open(next, 'keyboard');
   };
+  const hasAgents = useMemo(() => agentItemsOf(timeline).length > 0, [timeline]);
+  const hasHistory = detailsMemory.canGo(chat, -1) || detailsMemory.canGo(chat, 1);
   const pinned = !!active && details.pinned.some((p) => sameItem(p, active));
   const onKeyDown = (e: KeyboardEvent) => {
     if (isTyping(e.target)) return;
@@ -192,29 +195,36 @@ export function DetailsView({ projectId }: { projectId: string }) {
   return (
     <div data-testid="details-panel" onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-row-slim shrink-0 items-center gap-1 border-b border-border px-2">
-        <h2 data-details-header tabIndex={-1} className="min-w-0 flex-1 truncate text-sm font-medium focus-visible:outline-none">
+        {same.length > 1 ? (
+          <Tooltip label={DETAILS.copy.previousOf(active?.kind ?? 'agent')} keys={keysFor('details.prev')}>
+            <IconButton label={DETAILS.copy.previousOf(active?.kind ?? 'agent')} size="sm" variant="ghost-muted" disabled={at <= 0 && at !== -1} onClick={() => step(-1)}><ChevronLeft /></IconButton>
+          </Tooltip>
+        ) : null}
+        <h2 data-details-header tabIndex={-1} className="min-w-0 truncate text-sm font-medium focus-visible:outline-none">
           {active ? (resolved ? (active.kind === 'file' ? basename(active.id) : DETAILS.copy.itemTitle(active.kind, at, same.length)) : DETAILS.copy.gone) : DETAILS.copy.empty}
         </h2>
-        <Tooltip label={DETAILS.copy.back} keys={keysFor('details.back')}>
-          <IconButton label={DETAILS.copy.back} size="sm" variant="ghost-muted" disabled={!detailsMemory.canGo(chat, -1)} onClick={() => go(-1)}><ArrowLeft /></IconButton>
-        </Tooltip>
-        <Tooltip label={DETAILS.copy.forward} keys={keysFor('details.forward')}>
-          <IconButton label={DETAILS.copy.forward} size="sm" variant="ghost-muted" disabled={!detailsMemory.canGo(chat, 1)} onClick={() => go(1)}><ArrowRight /></IconButton>
-        </Tooltip>
         {same.length > 1 ? (
+          <Tooltip label={DETAILS.copy.nextOf(active?.kind ?? 'agent')} keys={keysFor('details.next')}>
+            <IconButton label={DETAILS.copy.nextOf(active?.kind ?? 'agent')} size="sm" variant="ghost-muted" disabled={at >= same.length - 1} onClick={() => step(1)}><ChevronRight /></IconButton>
+          </Tooltip>
+        ) : null}
+        <span className="flex-1" />
+        {hasHistory ? (
           <>
-            <Tooltip label={DETAILS.copy.previousOf(active?.kind ?? 'agent')} keys={keysFor('details.prev')}>
-              <IconButton label={DETAILS.copy.previousOf(active?.kind ?? 'agent')} size="sm" variant="ghost-muted" disabled={at <= 0 && at !== -1} onClick={() => step(-1)}><ChevronLeft /></IconButton>
+            <Tooltip label={DETAILS.copy.back} keys={keysFor('details.back')}>
+              <IconButton label={DETAILS.copy.back} size="sm" variant="ghost-muted" disabled={!detailsMemory.canGo(chat, -1)} onClick={() => go(-1)}><ArrowLeft /></IconButton>
             </Tooltip>
-            <Tooltip label={DETAILS.copy.nextOf(active?.kind ?? 'agent')} keys={keysFor('details.next')}>
-              <IconButton label={DETAILS.copy.nextOf(active?.kind ?? 'agent')} size="sm" variant="ghost-muted" disabled={at >= same.length - 1} onClick={() => step(1)}><ChevronRight /></IconButton>
+            <Tooltip label={DETAILS.copy.forward} keys={keysFor('details.forward')}>
+              <IconButton label={DETAILS.copy.forward} size="sm" variant="ghost-muted" disabled={!detailsMemory.canGo(chat, 1)} onClick={() => go(1)}><ArrowRight /></IconButton>
             </Tooltip>
           </>
         ) : null}
-        <Tooltip label={DETAILS.copy.followHint} keys={keysFor('details.follow')}>
-          <IconButton label={DETAILS.copy.follow} size="sm" variant="ghost-muted" aria-pressed={details.follow} data-follow={details.follow || undefined}
-            className={cn(details.follow && 'bg-hover text-foreground')} onClick={() => detailsMemory.setFollow(chat, !details.follow)}><Radio /></IconButton>
-        </Tooltip>
+        {hasAgents ? (
+          <Tooltip label={DETAILS.copy.followHint} keys={keysFor('details.follow')}>
+            <Button size="xs" variant="ghost-muted" aria-label={DETAILS.copy.follow} aria-pressed={details.follow} data-follow={details.follow || undefined}
+              className={cn(details.follow && 'bg-hover text-foreground')} onClick={() => detailsMemory.setFollow(chat, !details.follow)}>{DETAILS.copy.followLabel}</Button>
+          </Tooltip>
+        ) : null}
         {active ? (
           <Tooltip label={pinned ? DETAILS.copy.unpinTab : DETAILS.copy.pinTab}>
             <IconButton label={pinned ? DETAILS.copy.unpinTab : DETAILS.copy.pinTab} size="sm" variant="ghost-muted" aria-pressed={pinned}
