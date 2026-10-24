@@ -1,4 +1,4 @@
-import { spawn as nodeSpawn } from 'node:child_process'
+import { spawn as nodeSpawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -331,5 +331,22 @@ describe('AgyStreamDriver working rules context (IDX-547)', () => {
     expect(lines).toEqual([{ event: 'user', message: { content: 'IDX working rules: be parallel\n\nhi' } }])
     expect(JSON.stringify([...t.messages.values()].filter((m) => m.role === 'user'))).not.toContain('be parallel')
     expect(t.failures).toEqual([])
+  })
+})
+
+describe('fake agy rejects wrong shapes (IDX-560)', () => {
+  const run = (args: string[], input = '') => spawnSync(process.execPath, [FAKE, ...args], { input, encoding: 'utf8', timeout: 10_000 })
+  it('refuses unknown flags, a missing value, a half-set stream mode and an unknown mode', () => {
+    for (const bad of [['--bogus'], ['--model'], ['--output-format', 'stream-json'], ['--output-format', 'json', '--input-format', 'stream-json'], ['--output-format', 'stream-json', '--input-format', 'stream-json', '--mode', 'yolo'], ['models', '--json']]) {
+      expect(run(bad).status, bad.join(' ')).toBe(2)
+    }
+  })
+  it('refuses an input line that is not {event:"user", message:{content:string}}', () => {
+    const stream = ['--output-format', 'stream-json', '--input-format', 'stream-json']
+    for (const line of ['not json', '{"message":{"content":"hi"}}', '{"event":"user","message":{"content":5}}']) {
+      const r = run(stream, `${line}\n`)
+      expect(r.status, line).toBe(1)
+      expect(r.stdout).toContain('invalid input line')
+    }
   })
 })
