@@ -429,6 +429,14 @@ export const UsagePart = z.object({
   requestedModel: z.string().min(1).optional(),
   /** IDX-155: the account (profile id) the turn ran on, stamped by the host. Absent on older turns. */
   profileId: z.string().min(1).optional(),
+  /**
+   * IDX-496: the parts of `inputTokens` the CLI reported apart (all optional; absent = the CLI did not say, never 0).
+   * `inputTokens` stays the whole prompt so nothing that shows it changes. Uncached input = inputTokens - cacheReadTokens - cacheWriteTokens.
+   */
+  cacheReadTokens: z.number().int().nonnegative().optional(),
+  cacheWriteTokens: z.number().int().nonnegative().optional(),
+  /** IDX-496: thinking / reasoning tokens when the CLI reports them; counted in `outputTokens` or beside it per CLI (see the adapter docs). */
+  reasoningTokens: z.number().int().nonnegative().optional(),
   /** ticket 202: effort / fast mode / output style the turn ran with (Claude), stamped by the host. */
   effort: EffortId.optional(),
   fastMode: z.boolean().optional(),
@@ -924,6 +932,8 @@ export const HostSettings = z.object({
   approvalCautionWhenAway: z.boolean().optional(),
   /** IDX-191: archive chats that never got a message after they sat idle (Settings > General). Absent = off (IDX-192): a one-time start-up pass already archived the old blank chats. */
   tidyEmptyChats: z.boolean().optional(),
+  /** IDX-496: the local usage ledger records each turn. Absent = on; off records nothing new (saved rows stay until reset). */
+  usageTracking: z.boolean().optional(),
   /** IDX-416: macOS notification + Dock badge/bounce when a chat finishes or needs him while he is not looking at it. Absent = on. */
   notifyAttention: z.boolean().optional(),
   /** IDX-416: the notification plays a sound (macOS Do Not Disturb silences it). Absent = off. */

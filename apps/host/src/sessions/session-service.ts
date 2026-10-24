@@ -55,7 +55,12 @@ import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from '
 import { ShellRuns, shellContextText } from './shell-runs.js';
 import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
+<<<<<<< HEAD
 import { CONTEXT_MAP, OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
+=======
+import type { UsageLedger } from '../usage/usage-ledger.js';
+import { OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
+>>>>>>> origin/main
 
 export interface SessionServiceDeps extends HostDeps {
   readonly drivers: DriverRegistry;
@@ -88,6 +93,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly claudeSessions?: SessionStoreFns | undefined;
   /** IDX-67: per-day aggregate usage counters (never content). Absent in tests that don't check them. */
   readonly metrics?: Pick<MetricsService, 'count' | 'timing'> | undefined;
+  /** IDX-496: the local usage ledger (one row per turn, feature events). Absent in tests that don't check it. */
+  readonly usage?: Pick<UsageLedger, 'recordTurn' | 'recordEvent'> | undefined;
   /**
    * IDX-78: per-account signals from a chat's CLI (usage from rate_limit_events, accountInfo(), the model list),
    * keyed by the chat's account. Absent in tests that don't check them.
@@ -431,6 +438,7 @@ export class SessionService {
     this.store.insertSession(session);
     this.graduateIfMany(project.id, session.kind);
     this.deps.metrics?.count(`chats.started.${session.kind}`);
+    this.deps.usage?.recordEvent('open', 'chat.new', { sessionId: session.id, projectId: session.projectId, cli: session.kind });
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
     if (input.deferStart === true) return this.get(session.id);
     try {
@@ -664,6 +672,7 @@ export class SessionService {
     const { messageId } = await this.shellRuns.run(id, command);
     this.touch(id);
     this.deps.metrics?.count('shell.run');
+    this.deps.usage?.recordEvent('terminal', 'terminal.run', { sessionId: id, projectId: session.projectId });
     return { messageId };
   }
 
@@ -2254,7 +2263,7 @@ export class SessionService {
     const out = m.partial || m.queued ? message : this.store.upsertMessage(message);
     this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
     this.emit(sessionId, { type: 'message', message: out });
-    if (!m.partial && !m.queued) { this.trackTurn(sessionId, out); this.countMessage(sessionId, out); this.noteAnswered(sessionId, out); }
+    if (!m.partial && !m.queued) { this.trackTurn(sessionId, out); this.countMessage(sessionId, out); this.ledgerTurn(sessionId, out); this.noteAnswered(sessionId, out); }
   }
 
   /** IDX-370: a finished assistant reply with real text proves the account works: the plan-limit verdict stored before it no longer stands. */
@@ -2313,6 +2322,15 @@ export class SessionService {
     this.sentAt.delete(sessionId);
     const ms = this.deps.now() - t0;
     if (ms <= OBSERVABILITY.metrics.firstTokenMaxMs) this.deps.metrics.timing('firstToken', ms);
+  }
+
+  /** IDX-496: a finished turn's usage part goes into the ledger (idempotent by message id; counts only). */
+  private ledgerTurn(sessionId: string, message: Message): void {
+    if (!this.deps.usage || message.role === 'user') return;
+    const part = message.parts.find((p) => p.type === 'usage');
+    if (part?.type !== 'usage') return;
+    const session = this.store.getSession(sessionId);
+    if (session) this.deps.usage.recordTurn({ id: session.id, kind: session.kind, projectId: session.projectId, profileId: session.profileId, title: session.title }, message.id, part, message.ts);
   }
 
   /** IDX-67: tool calls by name, and a turn's tokens and cost by model, from a completed message. Names only. */

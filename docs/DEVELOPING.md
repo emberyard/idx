@@ -131,6 +131,10 @@ Run it before every commit. CI (`.github/workflows/ci.yml`) runs the same on ubu
 `main` and for pull requests, as parallel jobs (`check`: typecheck, non-renderer tests, build; `renderer-test`: 4
 vitest shards) behind one required wrapper check named `gate` (about 3 min wall-clock, down from about 5.5).
 
+## Tests never start a real CLI (IDX-560)
+
+No unit or e2e test may run a real `claude`, `gemini`, `agy`, `grok` or `cursor-agent`: they time out on a Mac that has them installed and could reach an account. A host test passes `hermeticClis()` (`apps/host/test/helpers.ts`: empty home, no login-shell PATH, nothing executable, every run throws) to `startHost`; a driver test injects `spawn` pointing at a fake. `packages/adapter-gemini/src/fixtures/fake-agy.mjs` refuses wrong shapes on purpose (unknown flag, a flag without its value, half-set stream-json, unknown mode, an input line that is not `{event:'user', message:{content}}`), and a test pins that.
+
 ## Live checks (scratch app, fake CLIs)
 
 Release-time checks that drive a hidden scratch `IDX Dev` (fresh data dir and HOME, fake drivers, CDP only; never your
@@ -352,6 +356,10 @@ IDX_LIVE=1 pnpm --filter @idx/adapter-claude exec vitest run test/live.smoke.tes
 `IDX_LIVE=1 pnpm test` at the root runs every live test. That includes sending a real prompt to Claude with
 your logged-in account, which spends tokens.
 
+## Usage ledger (IDX-496)
+
+`usage_events` (migration v25) holds one row per turn plus feature events, local only, counts and ids, never content. Written by `UsageLedger` from `SessionService` (a finished turn's usage part, idempotent by message id); a write that fails is logged and dropped, never thrown. Settings > Diagnostics > Usage ledger has the switch (`usageTracking`), Export and Reset. Add a feature event with the `usage.event` RPC (dotted `featureId`, no migration). What each CLI reports, and what stays "not reported": `docs/adapters/usage.md`. Migration safety check used for v25: copy `idx.db` with its `-wal` and `-shm` (never open the original), run `migrate` on the copy, compare every table's row count before and after, and compare backfilled rows with the usage parts in the old messages.
+
 ## Profiles, storage, lockfile
 
 - Accounts (Settings ▸ Accounts; stored as `profiles`) are env maps applied to a session's provider process. `personal` = Claude
@@ -363,9 +371,30 @@ your logged-in account, which spends tokens.
   Clients connect to `ws://127.0.0.1:<port>/?token=<token>`. Never log the token.
 - The desktop restarts a host that exits or misses three pings in a row (5 s interval, 3 s timeout).
 
+<<<<<<< HEAD
 ## Context map (IDX-537)
 
 "What fills this chat's context window" in the context meter's popover (`What fills it`, `chat/ContextMapView.tsx`). One RPC, `session.contextMap`, answers a `ContextMap` (`packages/protocol/src/schemas/entities.ts`); everything it says comes from `CONTEXT_MAP` in `config.ts` (labels, per-CLI level and sentence, drawing order, Claude category names). Levels are honest per CLI: Claude `breakdown` (SDK `getContextUsage({ detail: 'full' })`, the data behind `/context`, read **only when the map is opened**, never after a turn; `claudeContextMap` in `packages/protocol/src/context-map.ts` maps it and returns null for a wrong shape), Grok `total` (the meter's number; `/context` output not captured yet, see `docs/adapters/grok.md` "Context map"), Gemini and Cursor `none` ("Not reported", unverified), Antigravity `none` (terminal). A stopped Claude chat answers `waiting`: nothing is started to answer. Rows, not colours: a row per kind with tokens and share; the row `kind` from the CLI (free / buffer / deferred) decides, never the English name; an unknown category keeps the CLI's name under "Other". A new CLI = a `CONTEXT_MAP.cli` row (a test ties the keys to `CLI_FEATURES.clis`). Tests: `packages/protocol/test/context-map.test.ts`, `packages/adapter-claude/test/driver-contextmap.test.ts` (the fake refuses an unknown `detail` and a category without `kind`), `apps/host/test/router.test.ts`, `chat/ContextMapView.test.tsx`. Not run live: no `live:*` suite covers the popover yet; `live:gaps` is the natural home for a Claude section.
+=======
+## Browser: Attach page to chat (IDX-559)
+
+The paperclip in the Browser panel toolbar is one click: it adds this tab's address, title, console errors, selected text and a screenshot
+to the next chat message. It works for every CLI because the context is plain Markdown text (inserted into the message box like Files ▸
+Mention in chat, `composerInsert`) plus one PNG (the existing `composerAttach` image path). Nothing is sent by itself; the person reads
+and edits the text first.
+
+- The text is `formatPageContext` in `packages/protocol/src/config.ts` (pure, tested in `test/browser-attach.test.ts`): only `error`-level
+  console entries, newest N, identical neighbours folded as `(x3)`, each message / source / the selection cut at `BROWSER_ATTACH` caps, a
+  selection can never close the code fence. All words are `BROWSER_ATTACH.copy` / `.text`.
+- The selection is read by main (`BrowserManager.selectionOf`, IPC `browser:selection`, checked against the window like `capture`) in an
+  isolated world, so a page that replaces `window.getSelection` cannot change it. The console comes from the per-tab buffer
+  (`consoleOf`); there is no network recorder and none was added.
+- Setting: Settings ▸ General ▸ Browser ▸ "Console errors to attach" (`prefs.browserAttachErrors`, null = `BROWSER_ATTACH.defaultMaxErrors`,
+  0 to `maxErrorsLimit`, Reset to default). The two screenshot-only options (visible, full page) moved to the More menu.
+- A failed screenshot still adds the text and says so in a toast. A popped-out tab uses the same store actions as the old screenshot attach (unchanged behaviour, not re-checked live).
+- Not covered by a live suite yet (renderer, desktop and protocol unit tests only); a `live:browsererrors` scenario that clicks it with a
+  fixture page is the follow-up.
+>>>>>>> origin/main
 
 ## Database backups and recovery (IDX-549)
 

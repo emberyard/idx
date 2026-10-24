@@ -96,6 +96,11 @@ export class TurnTracker {
       type: 'usage',
       inputTokens: n(u['input_tokens']) + n(u['cache_read_input_tokens']) + n(u['cache_creation_input_tokens']),
       outputTokens: n(u['output_tokens']),
+      // IDX-496: the cache parts, reported apart so a cost can be re-priced later (absent = the result did not carry the key).
+      ...(typeof u['cache_read_input_tokens'] === 'number' ? { cacheReadTokens: n(u['cache_read_input_tokens']) } : {}),
+      ...(typeof u['cache_creation_input_tokens'] === 'number' ? { cacheWriteTokens: n(u['cache_creation_input_tokens']) } : {}),
+      ...(u['speed'] === 'fast' ? { fastMode: true } : {}),
+      ...(typeof (u['output_tokens_details'] as { thinking_tokens?: unknown } | undefined)?.thinking_tokens === 'number' ? { reasoningTokens: n((u['output_tokens_details'] as { thinking_tokens?: unknown }).thinking_tokens) } : {}),
       durationMs: Math.max(0, Math.round(durationMs)),
       costUsd,
       totalCostUsd: total,

@@ -1,6 +1,6 @@
 import { BrowserWindow, WebContentsView, session, type WebContents } from 'electron';
 import { ENV_HIDE_WINDOWS, VIEW_WINDOW } from '@idx/protocol/config-desktop';
-import { BROWSER, BROWSER_LOAD, BROWSER_THROTTLE } from '@idx/protocol/config';
+import { BROWSER, BROWSER_ATTACH, BROWSER_LOAD, BROWSER_THROTTLE } from '@idx/protocol/config';
 import type { DeviceMode, DevToolsMode, ThrottleId } from '../../shared/bridge';
 import type { Rect } from '../windows/bounds';
 import type { ViewCallbacks, ViewHandle, ViewHost } from './browser-manager';
@@ -173,6 +173,11 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
     reload: () => wc.reload(),
     hardReload: () => wc.reloadIgnoringCache(),
     stop: () => wc.stop(),
+    // IDX-559: read in the isolated world, so a page that replaces window.getSelection cannot change what is attached.
+    selection: async () => {
+      const r: unknown = await wc.executeJavaScriptInIsolatedWorld(BROWSER_LOAD.blankWorldId, [{ code: 'String(window.getSelection() || "")' }]);
+      return typeof r === 'string' ? r.slice(0, BROWSER_ATTACH.selectionChars * 2) : '';
+    },
     setBounds: (r: Rect, dt: Rect | null) => {
       page.setBounds(r);
       if (native.devtools && dt) native.devtools.setBounds(dt);

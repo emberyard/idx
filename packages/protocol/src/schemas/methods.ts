@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL } from '../config.js';
-import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
+import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER } from '../config.js';
+import { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
 import {
   RunningProcesses, ReleaseResult,
@@ -551,6 +551,24 @@ export const methods = {
   'metrics.week': { params: z.object({ days: z.number().int().min(1).max(OBSERVABILITY.metrics.retentionDays).optional() }), result: MetricsWeek },
   /** IDX-67: an in-app timing measured outside the host (startup, chat switch). */
   'metrics.record': { params: z.object({ timing: z.enum(OBSERVABILITY.timings), ms: z.number().finite().nonnegative().max(3_600_000) }), result: Ok },
+  /** IDX-496: the usage ledger's state (recording on/off, rows held, since when). */
+  'usage.status': { params: Empty, result: UsageStatus },
+  /** IDX-496: the daily rollup (per CLI x pool x account x model), newest first. */
+  'usage.daily': { params: z.object({ days: z.number().int().min(1).max(USAGE_LEDGER.dailyMaxDays).optional() }), result: z.array(UsageDailyRow) },
+  /** IDX-496: a feature event for frecency and the usage timeline (open, switch, terminal, search). Ids only, never content. */
+  'usage.event': {
+    params: z.object({
+      kind: z.enum(USAGE_LEDGER.kinds).exclude(['turn']),
+      featureId: z.string().max(USAGE_LEDGER.featureIdMaxChars).regex(USAGE_LEDGER.featureIdPattern),
+      projectId: z.string().min(1).optional(),
+      sessionId: z.string().min(1).optional(),
+    }),
+    result: Ok,
+  },
+  /** IDX-496: delete every ledger row. */
+  'usage.reset': { params: Empty, result: z.object({ deleted: z.number().int().nonnegative() }) },
+  /** IDX-496: write every ledger row as JSON to the Downloads folder; returns the file and the row count. */
+  'usage.export': { params: Empty, result: z.object({ path: z.string(), rows: z.number().int().nonnegative() }) },
   /** IDX-157: the CLI processes IDX runs now, with memory and idle time (Settings ▸ Diagnostics ▸ Running now). */
   'processes.list': { params: Empty, result: RunningProcesses },
   /** IDX-157: stop one chat's CLI now (Diagnostics "Stop"); the conversation is kept and the next message resumes it. */

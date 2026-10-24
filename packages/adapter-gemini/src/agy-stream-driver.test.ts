@@ -1,4 +1,4 @@
-import { spawn as nodeSpawn } from 'node:child_process'
+import { spawn as nodeSpawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -286,7 +286,9 @@ describe('agy stream-json mapping', () => {
   })
   it('describes denied actions of any shape, computes usage deltas, parses model lists', () => {
     expect(describeDenied(['run_command', { command: 'ls', rule: 'command(ls)' }, 7])).toEqual(['run_command', 'ls (allow rule: command(ls))', '7'])
-    expect(usageDelta({ input_tokens: 50, output_tokens: 10, thinking_tokens: 5 }, { input: 20, output: 5 })).toEqual({ input: 30, output: 10 })
+    expect(usageDelta({ input_tokens: 50, output_tokens: 10, thinking_tokens: 5 }, { input: 20, output: 5 })).toEqual({ input: 30, output: 10, reasoning: 5 })
+    // IDX-496: cache reads and thinking are cumulative counters like the rest; a turn gets the difference.
+    expect(usageDelta({ input_tokens: 90, output_tokens: 12, thinking_tokens: 9, cache_read_tokens: 40 }, { input: 50, output: 15, cacheRead: 30, thinking: 5 })).toEqual({ input: 40, output: 6, cacheRead: 10, reasoning: 4 })
     expect(parseAgyModels('{"models":[{"id":"a","name":"A"}]}')).toEqual([{ value: 'a', displayName: 'A', description: '' }])
     expect(parseAgyModels('a-1\nb-2\n')).toHaveLength(2)
     expect(parseAgyModels('Error:\nFetching')).toEqual([])
@@ -331,5 +333,22 @@ describe('AgyStreamDriver working rules context (IDX-547)', () => {
     expect(lines).toEqual([{ event: 'user', message: { content: 'IDX working rules: be parallel\n\nhi' } }])
     expect(JSON.stringify([...t.messages.values()].filter((m) => m.role === 'user'))).not.toContain('be parallel')
     expect(t.failures).toEqual([])
+  })
+})
+
+describe('fake agy rejects wrong shapes (IDX-560)', () => {
+  const run = (args: string[], input = '') => spawnSync(process.execPath, [FAKE, ...args], { input, encoding: 'utf8', timeout: 10_000 })
+  it('refuses unknown flags, a missing value, a half-set stream mode and an unknown mode', () => {
+    for (const bad of [['--bogus'], ['--model'], ['--output-format', 'stream-json'], ['--output-format', 'json', '--input-format', 'stream-json'], ['--output-format', 'stream-json', '--input-format', 'stream-json', '--mode', 'yolo'], ['models', '--json']]) {
+      expect(run(bad).status, bad.join(' ')).toBe(2)
+    }
+  })
+  it('refuses an input line that is not {event:"user", message:{content:string}}', () => {
+    const stream = ['--output-format', 'stream-json', '--input-format', 'stream-json']
+    for (const line of ['not json', '{"message":{"content":"hi"}}', '{"event":"user","message":{"content":5}}']) {
+      const r = run(stream, `${line}\n`)
+      expect(r.status, line).toBe(1)
+      expect(r.stdout).toContain('invalid input line')
+    }
   })
 })

@@ -26,6 +26,8 @@ class FakeView implements ViewHandle {
   hardReload(): void { this.hardReloads += 1; }
   stops = 0;
   stop(): void { this.stops += 1; }
+  selected = '';
+  selection(): Promise<string> { return Promise.resolve(this.selected); }
   zoom = 1;
   setZoom(f: number): void { this.zoom = f; }
   finds: Array<[string, boolean, boolean]> = [];
@@ -249,6 +251,16 @@ describe('IDX-65 controls', () => {
     expect(bm.consoleOf(id)).toHaveLength(3);
     bm.command(id, { type: 'clearConsole' });
     expect(bm.list('p1')[0]).toEqual(expect.objectContaining({ errors: 0, warnings: 0 }));
+  });
+  it('IDX-559: selectionOf reads the page selection; an unknown tab, no view or a failing read is empty', async () => {
+    const { bm, views } = setup();
+    bm.setPanel('w1', 'p1', { x: 0, y: 0, width: 700, height: 900 });
+    const id = bm.openTab('p1', 'http://localhost:3000');
+    views[0]!.selected = 'chosen text';
+    expect(await bm.selectionOf(id)).toBe('chosen text');
+    expect(await bm.selectionOf('nope')).toBe('');
+    views[0]!.selection = () => Promise.reject(new Error('gone'));
+    expect(await bm.selectionOf(id)).toBe('');
   });
   it('device mode renders the device viewport scaled to fit, centred; docked DevTools take the bottom', () => {
     const { bm, views } = setup();

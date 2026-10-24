@@ -98,6 +98,7 @@ export const IPC_ARGS = {
   [IPC.browserCapture]: z.tuple([TabId]),
   [IPC.browserCaptureFull]: z.tuple([TabId]),
   [IPC.browserConsole]: z.tuple([TabId]),
+  [IPC.browserSelection]: z.tuple([TabId]),
   [IPC.browserSetTabPanel]: z.tuple([TabId, PanelRectSchema.nullable()]),
   [IPC.browserCommand]: z.tuple([TabId, BrowserCommandSchema]),
   [IPC.browserDevServers]: z.tuple([ProjectId]),

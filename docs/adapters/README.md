@@ -9,6 +9,7 @@ IDX drives five agent CLIs. This page is the index and the CLI by feature table.
 | Antigravity (`agy`) | `packages/adapter-gemini`: terminal host only on consumer plans | none here; `docs/DEVELOPING.md` (Google's FAQ forbids wrapping it) |
 | Grok Build | `packages/adapter-grok`: `grok agent --no-leader stdio` over ACP | [grok.md](grok.md) |
 | Cursor | `packages/adapter-cursor`: `cursor-agent acp` over ACP (`packages/acp`) | [cursor.md](cursor.md) |
+| Usage ledger (all CLIs) | `apps/host/src/usage` | [usage.md](usage.md): what each CLI reports per turn |
 
 ## CLI by feature (as shipped)
 
@@ -30,7 +31,7 @@ IDX drives five agent CLIs. This page is the index and the CLI by feature table.
 | Message mid-turn | Send now / Redirect | Send now refused; queued, sent when the turn ends | none | held, sent when the turn ends | held, sent when the turn ends |
 | Context meter | yes | "Not reported by Gemini" | none | yes | "Not reported by Cursor" |
 | Context map (IDX-537: what fills the window) | yes: the SDK's `/context` data, read when opened | "Not reported by Gemini" (unverified, no source) | none (terminal) | total only; `/context` is advertised but its output is not captured yet | "Not reported by Cursor" (unverified, no source) |
-| Usage and cost | plan meter | none | none | tokens and cost | none reported |
+| Usage and cost | plan meter; per-turn row in the usage ledger | none (tokens in the ledger) | none (tokens in the ledger, if reported) | tokens and cost; cache and reasoning in the ledger | none reported over ACP (see [usage.md](usage.md)) |
 | Fork / rewind | yes | dimmed with reason | none | dimmed with reason | dimmed with reason |
 | MCP and skills | yours | yours | yours | lean by default; Settings turns your Claude Code setup on | Cursor's own |
 | Working rules (IDX-547) | system prompt (SDK `appendSystemPrompt`, every launch) | hidden first-message block (no file-free channel: `GEMINI_SYSTEM_MD` replaces the whole prompt) | hidden first-message line (no documented channel) | hidden first-message block (`--rules` is a `grok` flag, not a `grok agent stdio` one) | hidden first-message block (no `session/new` field; `.cursor/rules` is a file in the project) |

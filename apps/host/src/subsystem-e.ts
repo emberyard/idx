@@ -30,6 +30,8 @@ export interface SubsystemEContext {
   server: Pick<RpcServer, 'handle' | 'broadcast'>;
   /** Pauses the chat SDK driver (one-writer rule) and returns what the terminal must resume. */
   pauseChatForHandoff(sessionId: string, terminalId?: string): Promise<HandoffTarget>;
+  /** IDX-496: a new terminal tab was opened (not a reattach or a restore), for the usage ledger. */
+  onTerminalOpened?: ((projectId: string) => void) | undefined;
   /** IDX-77: a terminal tab closed or exited (a chat it held comes back). */
   onTerminalEnded?: ((terminalId: string) => void) | undefined;
   /** Plaintext profile env from A's profile store (personal = {}); decrypts saved secrets (IDX-34). */
@@ -136,7 +138,10 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
   const watcher = new FilesWatcher((e) => ctx.server.broadcast('files.changed', e), undefined, log);
 
   // Params arrive already parsed by the server against the one protocol schema; results are validated on the way out.
-  ctx.server.handle('terminal.open', (p) => terminals.open(p, { persist: true }));
+  ctx.server.handle('terminal.open', (p) => {
+    if (p.terminalId === undefined && p.restore !== true) ctx.onTerminalOpened?.(p.projectId);
+    return terminals.open(p, { persist: true });
+  });
   ctx.server.handle('terminal.write', (p) => { terminals.write(p.terminalId, p.data); return ok; });
   ctx.server.handle('terminal.resize', (p) => { terminals.resize(p.terminalId, p.cols, p.rows); return ok; });
   ctx.server.handle('terminal.close', (p) => { terminals.close(p.terminalId); return ok; });
@@ -165,7 +170,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
 /** Builds the context from A's running host: rpc server, profile store, session service. */
 export function subsystemEContextFrom(
   host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'> & { accounts?: Pick<AccountService, 'login'> | undefined; geminiCli?: Pick<GeminiCliService, 'path' | 'choose' | 'agyPath' | 'agyModels'> | undefined; version?: string | undefined },
-  extra: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession'>> = {},
+  extra: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession' | 'onTerminalOpened'>> = {},
 ): SubsystemEContext {
   return {
     server: host.server,

@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { BROWSER_PREFS } from '#config';
+import { BROWSER_ATTACH, BROWSER_PREFS } from '#config';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
@@ -33,5 +33,20 @@ describe('ticket 527: Settings ▸ Browser', () => {
     await userEvent.clear(start);
     await userEvent.type(start, 'https://news.example{Enter}');
     expect(usePrefs.getState().browserStart).toBe('https://news.example');
+  });
+  it('IDX-559: console errors to attach: default shown, a number saved, junk refused, Reset restores the default', async () => {
+    usePrefs.getState().update({ browserAttachErrors: null });
+    renderWithIdx(<Both />);
+    const field = screen.getByRole('textbox', { name: BROWSER_ATTACH.copy.settingLabel });
+    expect(field).toHaveAttribute('placeholder', String(BROWSER_ATTACH.defaultMaxErrors));
+    await userEvent.type(field, '3{Enter}');
+    expect(usePrefs.getState().browserAttachErrors).toBe(3);
+    await userEvent.clear(field);
+    await userEvent.type(field, '99');
+    expect(screen.getByRole('alert')).toHaveTextContent(BROWSER_ATTACH.copy.settingInvalid(BROWSER_ATTACH.maxErrorsLimit));
+    await userEvent.tab();
+    expect(usePrefs.getState().browserAttachErrors).toBe(3);
+    await userEvent.click(screen.getAllByRole('button', { name: BROWSER_ATTACH.copy.reset })[2]!);
+    expect(usePrefs.getState().browserAttachErrors).toBeNull();
   });
 });

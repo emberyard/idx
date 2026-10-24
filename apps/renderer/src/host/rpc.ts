@@ -3,7 +3,7 @@
  * (the other is `client.ts`, which translates between this map and the wire).
  * Entity types come straight from the protocol's zod schemas.
  */
-import type { DiagnosticsInfo, MetricsWeek } from '@idx/protocol/observability';
+import type { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '@idx/protocol/observability';
 import type { DbBackupStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult } from '@idx/protocol/schemas';
@@ -204,6 +204,12 @@ export interface RpcMap {
   'metrics.week': { params: { days?: number }; result: MetricsWeek };
   /** ticket 67: an in-app timing (startup, chat switch). */
   'metrics.record': { params: { timing: TimingName; ms: number }; result: { ok: true } };
+  /** ticket 496: usage ledger state, daily rollup, feature event, reset and JSON export. */
+  'usage.status': { params: Empty; result: UsageStatus };
+  'usage.daily': { params: { days?: number }; result: UsageDailyRow[] };
+  'usage.event': { params: { kind: 'open' | 'switch' | 'terminal' | 'search'; featureId: string; projectId?: string; sessionId?: string }; result: { ok: true } };
+  'usage.reset': { params: Empty; result: { deleted: number } };
+  'usage.export': { params: Empty; result: { path: string; rows: number } };
   /** ticket 62: stop one running task (subagent, background shell, monitor). */
   /** ticket 200: send a running foreground task (or every one) to the background. */
   'session.moveToBackground': { params: { sessionId: string; toolUseId?: string }; result: { moved: boolean } };
