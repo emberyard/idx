@@ -1,4 +1,4 @@
-import type { ABOUT, WHATS_NEW, BrowserThrottleId, EditorChoice, EditorId, ShortcutMenuCommand } from '@idx/protocol/config';
+import type { ABOUT, WHATS_NEW, BrowserThrottleId, ChatMenuCommand, EditorChoice, EditorId, ShortcutMenuCommand } from '@idx/protocol/config';
 import type { DATA_REMOVAL, DOCK_MENU } from '@idx/protocol/config-desktop';
 import type { PermissionStatus } from '@idx/protocol/config';
 import type { OBSERVABILITY } from '@idx/protocol/config';
@@ -86,7 +86,7 @@ export interface BrowserUiRequest { projectId: string; tabId: string; action: 'f
 
 export type ProjectSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 /** Native menu → renderer commands: one per `SHORTCUTS` row with a `command` (config.ts), plus the project slots. */
-export type MenuCommand = ShortcutMenuCommand | 'select-all' | `select-project-${ProjectSlot}` | (typeof ABOUT)['menuCommand'] | (typeof WHATS_NEW)['menuCommand'] | (typeof DATA_REMOVAL)['menuCommand'] | (typeof OBSERVABILITY)['menuCommand'] | (typeof DOCK_MENU)['yantraCommand'];
+export type MenuCommand = ShortcutMenuCommand | ChatMenuCommand | 'select-all' | `select-project-${ProjectSlot}` | (typeof ABOUT)['menuCommand'] | (typeof WHATS_NEW)['menuCommand'] | (typeof DATA_REMOVAL)['menuCommand'] | (typeof OBSERVABILITY)['menuCommand'] | (typeof DOCK_MENU)['yantraCommand'];
 
 /** IDX-67: what main knows for Settings ▸ Diagnostics (the host's own half comes over RPC `diagnostics.info`). */
 export interface MainDiagnostics {

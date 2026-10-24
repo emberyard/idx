@@ -1,14 +1,13 @@
-import { ACTION_COPY, CHAT_STOP, keysFor, LAYOUT, LISTS, RESTART_RESUME, STATUS_HINTS, type ShortcutId } from '#config';
+import { ACTION_COPY, CHAT_STOP, type ChatActionId, LAYOUT, LISTS, RESTART_RESUME, STATUS_HINTS } from '#config';
 import { useLimitTip } from '../accounts/limit';
-import { useStopChat } from '../chat/stopChat';
-import { canHandOff, resumeCommand } from '../lib/resumeCommand';
+import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
 import { isUnread, poppedSession, sessionLabel } from '../store/selectors';
 import { dragOutProps, OPEN_NEW_COLUMN, RowActions } from './RowActions';
 import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, type RowReorder, useReorderTarget } from './reorder';
 import type { Session } from '../host/rpc';
-import { Archive, ArrowDownToLine, Columns2, Copy, GitFork, Pencil, PictureInPicture2, Pin, PinOff, PowerOff, SquareTerminal } from 'lucide-react';
+import { PictureInPicture2, Pin, SquareTerminal } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { MoveTo } from './manualOrder';
 import { cn } from '../lib/cn';
@@ -21,7 +20,9 @@ import { usePreferredModel } from '../composer/modelPrefs';
 import { distinctPreview, modeBadge, previewLine, rowDetail } from './rowDetail';
 import { Age, ModeBadge } from './marks';
 import { useMediaQuery } from '../lib/useMediaQuery';
-import { useActions, useIdx } from '../store/context';
+import { useActions, useIdx, useIdxStore } from '../store/context';
+import { buildChatActions, type ChatAction, chatFacts, chatMenuEntries } from '../chat/chatActions';
+import { useChatActionOps } from '../chat/useChatActionOps';
 import { agentOf, modeForProject } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
@@ -33,40 +34,42 @@ const copy = (text: string, what: string) => {
   );
 };
 
-/** The row's quick actions: the same menu from the hover ⋯ and from a right-click. */
-function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, rename: () => void, poppedViewId: string | null, openInTerminal: () => void, inFront: boolean, openColumn: (() => void) | null, stop: { live: boolean; run: () => void }, order: MenuEntry[]): MenuEntry[] {
-  /** The chat keys act on the chat in front, so only its row shows them. */
-  const k = (id: ShortcutId): { keys?: string } => (inFront ? { keys: keysFor(id) } : {});
-  const claude = session.kind === 'claude';
-  const resume = resumeCommand(session);
-  // Gemini parity: a Gemini session hands off to `gemini --resume` once it has a provider id; Fork stays Claude-only.
-  const terminal = claude || (canHandOff(session) && session.providerSessionId !== undefined); // ticket 468: Gemini, Grok and Cursor once they have a reply
+/** The row's quick actions: the same menu from the hover ⋯ and from a right-click. Labels, keys and dimming come from the one chat-actions builder (ticket 529). */
+function sessionMenu(acts: ChatAction[], inFront: boolean, order: MenuEntry[], extra: MenuEntry[]): MenuEntry[] {
+  const pick = (...ids: ChatActionId[]) => chatMenuEntries(acts, ids);
   return [
     // ticket 217: on a wide window, beside the chat in focus (the window's keys follow the new column).
-    ...(openColumn ? [{ kind: 'item', id: 'open-column', label: OPEN_NEW_COLUMN, icon: Columns2, onSelect: openColumn } satisfies MenuEntry, { kind: 'separator', id: 'sep-column' } satisfies MenuEntry] : []),
-    { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, ...k('session.rename'), onSelect: rename },
-    { kind: 'item', id: 'pin', label: session.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin, icon: session.pinned ? PinOff : Pin,
-      onSelect: () => void actions.setPinned(session.id, !session.pinned) },
-    ...(order.length > 0 ? [{ kind: 'separator', id: 'sep-move' } satisfies MenuEntry, ...order] : []),
-    // Fork needs provider history (the host refuses otherwise), same rule as the session header.
-    ...(claude && session.providerSessionId ? [{ kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, ...k('session.fork'), onSelect: () => void actions.forkSession(session.id) } satisfies MenuEntry] : []),
+    ...pick('openColumn').flatMap((e) => [e, { kind: 'separator', id: 'sep-column' } satisfies MenuEntry]),
+    ...pick('rename', 'pin'),
+    ...(order.length > 0 ? [{ kind: 'separator', id: 'sep-move' } satisfies MenuEntry, ...order, { kind: 'separator', id: 'sep-chat' } satisfies MenuEntry] : []),
+    // Fork is dimmed with its reason when it cannot apply; Retry and Rewind act on the transcript in front, so only that row has them.
+    ...pick('fork', ...(inFront ? (['retry', 'rewind'] as const) : [])),
     { kind: 'separator', id: 'sep-copy' },
-    { kind: 'item', id: 'copy-id', label: 'Copy chat ID', icon: Copy, onSelect: () => copy(session.id, 'Chat ID') },
-    ...(resume
-      ? [{ kind: 'item', id: 'copy-resume', label: 'Copy resume command', icon: Copy, onSelect: () => copy(resume, 'resume command') } satisfies MenuEntry]
-      : []),
-    ...(terminal ? [{ kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, onSelect: openInTerminal } satisfies MenuEntry] : []),
+    ...pick('copyId', 'copyResume'),
+    ...pick('showTerminal', 'showChat'),
     // ticket 7: one window per chat. Popped out: go to it or dock it back; else pop it out.
-    ...(poppedViewId
-      ? [{ kind: 'item', id: 'go-to-window', label: 'Go to its window', icon: PictureInPicture2, onSelect: () => void preload().views.focus(poppedViewId) } satisfies MenuEntry,
-        { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, ...k('view.dockBack'), onSelect: () => void actions.dockBack(poppedViewId) } satisfies MenuEntry]
-      : [{ kind: 'item', id: 'pop-out', label: ACTION_COPY.openNewWindow, icon: PictureInPicture2, ...k('view.popOut'),
-          onSelect: () => void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId: session.id } }) } satisfies MenuEntry]),
-    // ticket 232: frees the chat's memory, keeps it in the list (a busy chat asks first).
-    { kind: 'item', id: 'stop-chat', label: CHAT_STOP.copy.menu, icon: PowerOff, disabled: !stop.live, description: stop.live ? CHAT_STOP.copy.menuHint : CHAT_STOP.copy.menuAlready, onSelect: stop.run },
+    ...pick('goToWindow', 'dockBack', 'popOut'),
+    ...pick('stop'),
+    ...extra,
     { kind: 'separator', id: 'sep-archive' },
-    { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, ...k('session.archive'), onSelect: () => actions.archiveSession(session.id) },
+    ...pick('archive'),
   ];
+}
+
+/** ticket 529: a chat's sidebar menu (a row under a project, or a chat with no project): the one builder, laid out for the sidebar. */
+export function sessionRowEntries(a: {
+  store: ReturnType<typeof useIdxStore>; actions: ReturnType<typeof useActions>; makeOps: ReturnType<typeof useChatActionOps>; session: Session; inFront: boolean;
+  rename: () => void; openColumn: (() => void) | null; order: MenuEntry[];
+  /** Rows only this list has (a chat with no project: Move to a project…), before Archive. */
+  extra?: MenuEntry[];
+}): MenuEntry[] {
+  const { session } = a;
+  const facts = chatFacts(a.store.getState(), session.id, { inFront: a.inFront, resume: resumeCommand(session) });
+  const acts = facts ? buildChatActions('sidebar', facts, a.makeOps(session.id, {
+    rename: a.rename, openColumn: a.openColumn, copyId: () => copy(session.id, 'Chat ID'),
+    copyResume: () => { const r = resumeCommand(session); if (r) copy(r, 'resume command'); },
+  })) : [];
+  return sessionMenu(acts, a.inFront, a.order, a.extra ?? []);
 }
 
 /**
@@ -95,7 +98,8 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const move = (id: string, to: MoveTo) => { if (reorder) moveInList(actions, reorder.list, reorder.visible, id, to); };
   const target = useReorderTarget(reorder, session.id, move);
   const handoff = useOpenInTerminalConfirm();
-  const stopChat = useStopChat();
+  const store = useIdxStore();
+  const makeOps = useChatActionOps(handoff);
   // ticket 232: a started chat whose CLI is not running reads as stopped (a quiet outline, not a filled dot).
   const live = useIdx((s) => s.live[session.id] === true);
   // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
@@ -172,8 +176,8 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         ) : null}
       </button>
       <RowActions label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"
-        onOpenWindow={popOut}
-        entries={() => sessionMenu(session, actions, () => setRenaming(true), poppedViewId, () => handoff.confirm(() => void actions.openTerminal(session.id)), active, openColumn, { live, run: () => void stopChat(session.id) }, reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [])} />
+        onOpenWindow={popOut} openWindowLabel={ACTION_COPY.popOut}
+        entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [] })} />
       {handoff.dialog}
     </div>
   );

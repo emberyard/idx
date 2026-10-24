@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MenuItemConstructorOptions } from 'electron';
 import type { MenuCommand } from '../../shared/bridge';
-import { ABOUT, WHATS_NEW, OBSERVABILITY, SHORTCUTS, shortcutAccelerator } from '@idx/protocol/config';
+import { ABOUT, CHAT_ACTIONS, WHATS_NEW, OBSERVABILITY, SHORTCUTS, keysFor, menuBarLabel, shortcutAccelerator, type ShortcutId } from '@idx/protocol/config';
 import { DATA_REMOVAL, HELP_MENU } from '@idx/protocol/config-desktop';
 import { buildAppMenuTemplate, updateMenuItem } from './app-menu';
 
@@ -155,5 +155,31 @@ describe('update item follows the update state (IDX-226)', () => {
     expect(deps.checkForUpdates).not.toHaveBeenCalled();
     (find({ phase: 'idle' })?.click as () => void)();
     expect(deps.checkForUpdates).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Chat menu agrees with the chat actions table (ticket 529)', () => {
+  const rows = Object.entries(CHAT_ACTIONS).flatMap(([id, a]) => (typeof a === 'object' && 'on' in a && (a.on as readonly string[]).includes('menubar') ? [{ id, label: a.label, shortcut: 'shortcut' in a ? (a.shortcut as ShortcutId) : undefined, command: 'command' in a ? (a.command as string) : undefined }] : []));
+  it('every menu bar chat action is there under the table\'s label (Title Case) with the table\'s key, or with no key when it has none', () => {
+    const { items } = setup();
+    expect(rows.length).toBeGreaterThan(8);
+    for (const r of rows) {
+      const item = items.find((i) => i.label?.replace(/\u2026$/, '') === menuBarLabel(r.label).replace(/\u2026$/, ''));
+      expect(item, `${r.id}: "${menuBarLabel(r.label)}" is in the menu bar`).toBeDefined();
+      if (r.shortcut) expect(item!.accelerator, `${r.id} key`).toBe(shortcutAccelerator(keysFor(r.shortcut)));
+      else expect(item!.accelerator, `${r.id} has no key`).toBeUndefined();
+    }
+  });
+  it('the shortcut table spells the same label as CHAT_ACTIONS (so the guide, the palette and the menu bar cannot drift)', () => {
+    for (const r of rows) {
+      if (!r.shortcut) continue;
+      const row = SHORTCUTS.find((s) => s.id === r.shortcut)!;
+      expect('menuLabel' in row ? menuBarLabel(row.menuLabel as string) : '', r.id).toBe(menuBarLabel(r.label));
+    }
+  });
+  it('Retry last answer, Rewind… and Stop chat have no key and send their own commands', () => {
+    const { sent, items } = setup();
+    for (const r of rows.filter((x) => x.command)) (items.find((i) => i.label === menuBarLabel(r.label))?.click as () => void)();
+    expect(sent).toEqual(['chat-retry', 'chat-rewind', 'chat-stop']);
   });
 });

@@ -5,7 +5,8 @@ import { isContextMenuKey } from '../lib/dom';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
-import { type ChatRow, chatTitle, isProjectBusy, isWaitingOnYou, sidebarChats } from '../store/selectors';
+import { type ChatRow, chatTitle, isProjectBusy, isSandbox, isWaitingOnYou, sidebarChats } from '../store/selectors';
+import { FolderInput } from 'lucide-react';
 import { useLimitTip } from '../accounts/limit';
 import { Badge, Fold, StatusGlyph, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
@@ -16,6 +17,9 @@ import { PROJECT_MIME } from '../shell/drag';
 import { placeMenu, placeTargets } from '../shell/placeMenu';
 import { ShowAllChats } from './ProjectRow';
 import { RowActions, disarmDrag, pressToDrag } from './RowActions';
+import { sessionRowEntries } from './SessionRow';
+import { useChatActionOps } from '../chat/useChatActionOps';
+import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 import { applyManualOrder, type MoveTo } from './manualOrder';
 import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, reorderDrag, reorderKeys, type RowReorder, useReorderTarget } from './reorder';
@@ -32,6 +36,8 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const actions = useActions();
   const store = useIdxStore();
   const openIn = useOpenInEntries();
+  const handoff = useOpenInTerminalConfirm();
+  const makeOps = useChatActionOps(handoff);
   const busy = useIdx((s) => isProjectBusy(s, row.project.id));
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -77,7 +83,18 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
         </span>
       </button>
       <RowActions label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"
-        onOpenWindow={openWindow} entries={() => placeMenu(row.project, actions, { rename: () => setRenaming(true), ...(reorder ? { move: moveEntries(reorder.visible, row.project.id, (to) => move(row.project.id, to)) } : {}), openIn, places: placeTargets(store.getState(), row.project.id) })} />
+        onOpenWindow={openWindow} entries={() => {
+          const order = reorder ? moveEntries(reorder.visible, row.project.id, (to) => move(row.project.id, to)) : [];
+          // ticket 529: a chat with no project gets the chat menu (the one chat-actions builder), never the project menu (Archive project, Discard sandbox).
+          if (row.session) {
+            const session = row.session;
+            const st = store.getState();
+            return sessionRowEntries({ store, actions, makeOps, session, inFront: active && st.activeSessionByProject[row.project.id] === session.id, rename: () => setRenaming(true), openColumn: null, order,
+              extra: isSandbox(row.project) ? [{ kind: 'item', id: 'keep', label: GLOSSARY.moveToProject, description: 'Move its folder where you choose; chats come along', icon: FolderInput, onSelect: () => void actions.keepProject(row.project.id) }] : [] });
+          }
+          return placeMenu(row.project, actions, { rename: () => setRenaming(true), ...(order.length > 0 ? { move: order } : {}), openIn, places: placeTargets(store.getState(), row.project.id) });
+        }} />
+      {handoff.dialog}
     </li>
   );
 }
