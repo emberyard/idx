@@ -4,7 +4,7 @@ import { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '../obs
 import { DB_SAFETY } from '../config-db-safety.js';
 import {
   RunningProcesses, ReleaseResult,
-  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, TerminalChat, McpServer, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
+  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, TerminalChat, McpServer, ContextMap, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
   Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
@@ -433,6 +433,11 @@ export const methods = {
   'mcp.reconnect': { params: z.object({ sessionId: Id, name: z.string().min(1) }), result: z.object({ sessionId: Id, servers: z.array(McpServer) }) },
   /** ticket 201: SDK `toggleMcpServer`; same result. */
   'mcp.toggle': { params: z.object({ sessionId: Id, name: z.string().min(1), enabled: z.boolean() }), result: z.object({ sessionId: Id, servers: z.array(McpServer) }) },
+  /**
+   * IDX-537: what fills a chat's context window. Claude: read from the running CLI on demand (`getContextUsage` full detail); other CLIs answer
+   * their `level` (CONTEXT_MAP.cli) with no slices. Never starts a process and never sends a prompt.
+   */
+  'session.contextMap': { params: z.object({ sessionId: Id }), result: ContextMap },
   /** IDX-350: the project's earlier prompts, newest first, distinct, across all its chats (Up and Ctrl+R in the message box). */
   'prompt.history': {
     params: z.object({ projectId: ProjectId, limit: z.number().int().positive().max(PROMPT_HISTORY.maxLimit).optional() }),

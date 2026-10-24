@@ -1,8 +1,9 @@
-import { AGENT_ACTIVITY, CHECKLIST, CLI_FEATURES, TASKS_CHIP, DETAILS, RENDERER } from '#config';
+import { AGENT_ACTIVITY, CHECKLIST, CLI_FEATURES, CONTEXT_MAP, TASKS_CHIP, DETAILS, RENDERER } from '#config';
 import { OpenChip } from '../details/OpenChip';
 import { DimmedChip } from '../composer/DimmedChip';
 import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import { chatCli, featureState } from './cliFeatures';
+import { ContextMapView } from './ContextMapView';
 import { LimitReached } from '../accounts/LimitReached';
 import { Bot, PanelRight, ChevronsRight, Circle, CircleCheck, CircleDashed, CircleDot, CircleSlash, Eye, ListChecks, FileText, Gauge, Layers, type LucideIcon, Minimize2, Square, SquareTerminal, X } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -214,6 +215,7 @@ export function ContextMeter({ sessionId }: { sessionId: string }) {
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const actions = useActions();
   const [open, setOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   const kind = useIdx((s) => s.sessions[sessionId]?.kind);
   const cli = chatCli(kind, useIsAntigravityChat(sessionId));
@@ -242,12 +244,17 @@ export function ContextMeter({ sessionId }: { sessionId: string }) {
         <Gauge aria-hidden />
         <span>{`${pct}% context`}</span>
       </button>
-      <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label="Context window">
+      <Popover anchor={anchor} open={open} onClose={() => { setOpen(false); setMapOpen(false); }} label="Context window">
         <div className="flex flex-col gap-2 p-2">
           <p className="text-sm text-foreground/90">{`${formatTokens(ctx.usedTokens)} of ${formatTokens(ctx.maxTokens)} tokens in context`}</p>
           <div aria-hidden className="h-1 overflow-hidden rounded-full bg-hover">
             <div className={cn('h-full rounded-full bg-status-working', pct >= AGENT_ACTIVITY.contextWarnPercent && 'bg-status-approval', pct >= AGENT_ACTIVITY.contextAlertPercent && 'bg-status-error')} style={{ width: `${Math.min(100, Math.max(0, ctx.percentage))}%` }} />
           </div>
+          {/* ticket 537: what fills it, read from the CLI when asked (never after a turn). */}
+          <Button size="sm" variant="ghost" aria-expanded={mapOpen} data-testid="context-map-toggle" onClick={() => setMapOpen(!mapOpen)} className="self-start">
+            {mapOpen ? CONTEXT_MAP.close : CONTEXT_MAP.open}
+          </Button>
+          {mapOpen && cli ? <ContextMapView sessionId={sessionId} cli={cli} cliName={CLI_FEATURES.names[cli]} /> : null}
           <p className="text-xs text-muted-foreground">Compacting summarises the conversation so far to free space. Claude Code also does it on its own when the context fills up.</p>
           <Button size="sm" variant="outline" disabled={working} title={working ? 'Available when Claude finishes this turn' : undefined} onClick={compact} className="self-start">
             <Minimize2 />Compact now

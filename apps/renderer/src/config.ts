@@ -7,6 +7,7 @@ export {
   APPROVALS, PERMISSIONS, TRUST, TRUST_LEVELS, TRUST_LEVEL_IDS, DEFAULT_TRUST_LEVEL, trustLevelMode, trustLevelOfMode,
   INTERRUPT, SENDING, sendingCopyFor, TURN_USAGE, CHANGED_FILES, QUIET_WORK, CHAT_STOP, MENUS, YANTRA_IMPORT, WINDOW_TITLE, CHAT_PROCESSES, parseModelIds, checkModelId, geminiPermissionModes, geminiVersionStatus, grokPermissionModes,
 } from '@idx/protocol/config';
+export { CONTEXT_MAP } from '@idx/protocol/config';
 export type { PermissionModeId, ModeAgent, BrowserLoadErrorKind } from '@idx/protocol/config';
 export { CURSOR_CLI, CLI_CHIP, TERMINAL_START_CLIS, GEMINI_TERMINAL_START, TERMINAL_START, BILLED_MODEL_CONFIRM } from '@idx/protocol/config';
 export { CLI_SWITCH, GROK_START, NEW_CHAT_CLI, USAGE_LEDGER } from '@idx/protocol/config';

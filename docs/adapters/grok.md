@@ -130,3 +130,14 @@ A brand-new Grok chat shows the real model list at once. How: `probeGrokCatalog`
 | Empty | "No models listed" only when the CLI answered and truly lists none. A failed probe with no list shows its reason (not signed in, CLI missing, timeout). |
 
 Evidence: the 1.0.67 capture: `initialize` + `session/new` return the models and `configOptions` with no prompt. Tests: `grok-probe.test.ts` (fake CLI: no prompt, process gone, signed out, timeout), `apps/host/test/accounts-agent-models.test.ts`, `apps/renderer/src/composer/agentModels.test.tsx`, `live:grok`.
+
+## Context map (IDX-537)
+
+What is known, what is not. Tags as above.
+
+| Topic | Fact | Tag |
+|---|---|---|
+| The command | `available_commands_update` lists `context`: "Show context window usage and session stats", `input: null` (both fixtures). Per the ticket brief it is a local command over ACP (no model call), and a real capture returned `totalTokens: 0`. That capture is **not in this repo** and its content was not inspected | R (listing), U (everything else) |
+| What IDX shows | Level `total` (`CONTEXT_MAP.cli.grok`): the meter's number (last call's `_meta.inputTokens` over the model's `totalContextTokens`) and the sentence "IDX has not captured what it prints". **No category rows are drawn and `/context` is never sent** | decision |
+| Why not parse it | Sending `/context` into a chat would be a prompt-shaped call whose reply shape nobody has seen; guessing a parser would put invented numbers in front of the user. A fake that accepted any shape would hide that | decision |
+| To finish | One real `grok` run by the owner, in an empty scratch folder with the telemetry env off (`GROK_CLI.privacyEnv`): send `/context` after a one-line turn, save the raw `session/update` and the prompt result as `captures/grok-context-<cliversion>.json`, scrub it into `packages/adapter-grok/src/fixtures/`. Then: map its fields to `ContextMap` slices (`claudeContextMap` is the model), raise `CONTEXT_MAP.cli.grok.level` to `breakdown`, and make `fake-grok.mjs` answer `/context` with that exact shape and reject any other. Check whether a zero `totalTokens` means "no model call yet" or "not counted" | U |
