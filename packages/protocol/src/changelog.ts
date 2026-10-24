@@ -24,6 +24,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.9.99', date: '2026-10-24',
+    headlines: ['Dry-run headline.'],
+    fixed: [
+      'A fix.',
+    ],
+  },
+  {
     version: '0.1.41', date: '2026-10-24',
     headlines: ['A Settings chip in every chat lists each chat setting with its value.', 'Big projects no longer freeze the Files panel or get the host restarted.'],
     new: [
