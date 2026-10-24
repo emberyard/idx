@@ -97,6 +97,25 @@ describe('live-lock.sh slots', () => {
     rmSync(state, { recursive: true, force: true });
   }, 20000);
 
+  it('LIVE_PRIORITY=release jumps ahead of normal waiters, FIFO inside a class', async () => {
+    const state = mkdtempSync(join(tmpdir(), 'idx-slots-'));
+    const env = { IDX_LIVE_SLOTS: '1' };
+    const order: string[] = [];
+    const go = (label: string, extra: Record<string, string> = {}) => run(state, { ...env, ...extra }, [label, 'sleep', '0.8']).then((r) => { order.push(label); return r; });
+    const holder = go('holder');
+    await new Promise((r) => setTimeout(r, 300));
+    const jobs = [go('n1')];
+    await new Promise((r) => setTimeout(r, 150));
+    jobs.push(go('n2'));
+    await new Promise((r) => setTimeout(r, 150));
+    jobs.push(go('r1', { LIVE_PRIORITY: 'release' }));
+    await new Promise((r) => setTimeout(r, 150));
+    jobs.push(go('r2', { LIVE_PRIORITY: 'release' }));
+    await Promise.all([holder, ...jobs]);
+    expect(order).toEqual(['holder', 'r1', 'r2', 'n1', 'n2']);
+    rmSync(state, { recursive: true, force: true });
+  }, 30000);
+
   it('a slot whose owner died is freed', async () => {
     const state = mkdtempSync(join(tmpdir(), 'idx-slots-'));
     const fake = join(state, 'slot-1');
