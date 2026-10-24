@@ -1,5 +1,6 @@
 import { liveReorder } from '../lib/liveReorder';
-import { BROWSER_LOAD, BROWSER_THROTTLE, keysFor, LIST_CAPS, OPEN_LINKS } from '#config';
+import { usePrefs } from '../theme/prefs';
+import { BROWSER_ATTACH, BROWSER_LOAD, formatPageContext, BROWSER_THROTTLE, keysFor, LIST_CAPS, OPEN_LINKS } from '#config';
 import { looksLikeSignIn, siteOf } from '../links/classify';
 import { useLinkMenuEntries } from '../links/LinkParts';
 import { markLoginWarned, shouldWarnLogin } from '../links/loginWarning';
@@ -124,6 +125,21 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     if (path) actions.attachToComposer([path]);
     else toast({ title: "Couldn't capture the page", tone: 'warning' });
   };
+  // ticket 559: one click adds the address, console errors, selected text (as text) and a screenshot (as an image) to the next message.
+  const attachPage = async () => {
+    if (!active || !page) return;
+    try {
+      const [entries, selection, shot] = await Promise.all([api.console(active.id), api.selection(active.id), api.captureTab(active.id)]);
+      const loadError = active.error ? `${active.error.kind}${active.error.detail ? `: ${active.error.detail}` : ''}` : null;
+      actions.mentionInComposer(formatPageContext({
+        url: active.url, title: active.title, console: entries, selection, loadError, maxErrors: usePrefs.getState().browserAttachErrors, hasScreenshot: !!shot,
+      }));
+      if (shot) actions.attachToComposer([shot]);
+      else toast({ title: BROWSER_ATTACH.copy.shotFailed, tone: 'warning' });
+    } catch {
+      toast({ title: BROWSER_ATTACH.copy.failed, tone: 'warning' });
+    }
+  };
   const copyUrl = async () => {
     if (!shownUrl) return;
     try { await navigator.clipboard.writeText(shownUrl); toast({ title: BROWSER_LOAD.copy.copied, tone: 'success' }); } catch { toast({ title: BROWSER_LOAD.copy.copyFailed, tone: 'warning' }); }
@@ -156,6 +172,9 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     { kind: 'item', id: 'find', label: 'Find in page…', keys: keysFor('browser.find'), disabled: !page, onSelect: openFind },
     { kind: 'item', id: 'hard', label: bar.hardReload, keys: keysFor('browser.hardReload'), disabled: !page, onSelect: () => cmd({ type: 'hardReload' }) },
     { kind: 'separator', id: 's3' },
+    { kind: 'item', id: 'shot', label: BROWSER_ATTACH.copy.shotVisible, disabled: !page, onSelect: () => void attach(false) },
+    { kind: 'item', id: 'shot-full', label: BROWSER_ATTACH.copy.shotFull, disabled: !page, onSelect: () => void attach(true) },
+    { kind: 'separator', id: 's4' },
     { kind: 'item', id: 'copy', label: bar.copyAddress, disabled: !page, onSelect: () => void copyUrl() },
     { kind: 'item', id: 'chrome', label: bar.openChrome, disabled: !page, onSelect: () => cmd({ type: 'openIn', app: 'chrome' }) },
     // ticket 527: the toolbar copy of Pop out is gone; this one stays until the panel header carries it (ticket 530).
@@ -246,10 +265,9 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
         <Tooltip label={OPEN_LINKS.copy.panelOpenButton}>
           <IconButton label={OPEN_LINKS.copy.panelOpenButton} size="sm" variant="ghost-muted" disabled={!page} onClick={() => cmd({ type: 'openIn', app: 'default' })}><ExternalLink /></IconButton>
         </Tooltip>
-        <DropdownMenu label={bar.attach} align="end" entries={[
-          { kind: 'item', id: 'shot', label: bar.attachVisible, onSelect: () => void attach(false) },
-          { kind: 'item', id: 'shot-full', label: bar.attachFull, onSelect: () => void attach(true) },
-        ]} trigger={(p) => <Tooltip label={bar.attach}><IconButton {...p} label={bar.attach} size="sm" variant="ghost-muted" disabled={!page}><Paperclip /></IconButton></Tooltip>} />
+        <Tooltip label={BROWSER_ATTACH.copy.actionHelp}>
+          <IconButton label={BROWSER_ATTACH.copy.action} size="sm" variant="ghost-muted" disabled={!page} onClick={() => void attachPage()}><Paperclip /></IconButton>
+        </Tooltip>
         <DropdownMenu label={bar.developer} align="end" entries={developer}
           trigger={(p) => (
             <Tooltip label={bar.developer} keys={keysFor('browser.devtools')}>

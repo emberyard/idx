@@ -256,6 +256,8 @@ export interface IdxBridge {
     command(tabId: string, cmd: BrowserCommand): Promise<void>;
     /** The tab's console messages, oldest first. */
     console(tabId: string): Promise<ConsoleEntry[]>;
+    /** IDX-559: the text selected in the tab's page ('' = none). */
+    selection(tabId: string): Promise<string>;
     /** Full-page PNG under `<data dir>/screenshots/`; null when it failed. */
     captureFull(tabId: string): Promise<string | null>;
     devServers(projectId: string): Promise<DevServer[]>;

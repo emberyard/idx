@@ -186,7 +186,7 @@ describe('BrowserView', () => {
     const form = screen.getByRole('textbox', { name: 'Address' }).closest('form')!;
     expect(form.className).toContain('flex-nowrap');
     expect([...form.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(
-      ['Back', 'Forward', 'Reload', 'Open in my browser', 'Attach to chat', 'Developer tools', 'More browser actions']);
+      ['Back', 'Forward', 'Reload', 'Open in my browser', 'Attach page to chat', 'Developer tools', 'More browser actions']);
     expect(screen.queryByRole('button', { name: 'Pop out browser tab' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reset zoom' })).toBeNull();
   });
@@ -257,13 +257,42 @@ describe('BrowserView', () => {
     const { store } = renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab({ favicon: 'data:image/png;base64,AAAA' })])));
     expect(screen.getByRole('tab', { name: 'Dev' }).previousSibling).toHaveAttribute('src', 'data:image/png;base64,AAAA');
-    await userEvent.click(screen.getByRole('button', { name: 'Attach to chat' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: /full page/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: /Attach full page screenshot only/ }));
     expect(pm().browser.captureFull).toHaveBeenCalledWith('t1');
-    void store;
+    expect(store.getState().composerAttach?.paths).toEqual(['/data/screenshots/full.png']);
     await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
     await userEvent.click(screen.getByRole('menuitem', { name: /Pop out to new window/ }));
     expect(pm().views.popOut).toHaveBeenCalledWith({ kind: 'browser', projectId: 'p1', ref: { tabId: 't1' } });
+  });
+
+  it('IDX-559: one click adds address, console errors, selected text and a screenshot to the next message', async () => {
+    vi.mocked(pm().browser.console).mockResolvedValue([
+      { level: 'error', message: 'TypeError: x is undefined', source: 'http://localhost:3000/app.js', line: 12, at: 1 },
+      { level: 'info', message: 'hello', source: '', line: 0, at: 2 },
+    ]);
+    vi.mocked(pm().browser.selection).mockResolvedValue('Checkout failed');
+    vi.mocked(pm().browser.captureTab).mockResolvedValue('/data/screenshots/page.png');
+    const { store } = renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([tab()])));
+    await userEvent.click(screen.getByRole('button', { name: 'Attach page to chat' }));
+    const text = store.getState().composerInsert?.text ?? '';
+    expect(text).toContain('Address: http://localhost:3000/');
+    expect(text).toContain('TypeError: x is undefined (http://localhost:3000/app.js:12)');
+    expect(text).not.toContain('hello');
+    expect(text).toContain('Checkout failed');
+    expect(store.getState().composerAttach?.paths).toEqual(['/data/screenshots/page.png']);
+    expect(pm().browser.selection).toHaveBeenCalledWith('t1');
+  });
+  it('IDX-559: a failed screenshot still adds the text and says so; the start page disables the button', async () => {
+    vi.mocked(pm().browser.captureTab).mockResolvedValue(null);
+    const { store } = renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([])));
+    expect(screen.getByRole('button', { name: 'Attach page to chat' })).toBeDisabled();
+    act(() => push(state([tab()])));
+    await userEvent.click(screen.getByRole('button', { name: 'Attach page to chat' }));
+    expect(store.getState().composerInsert?.text).not.toContain('screenshot of the page is attached');
+    expect(store.getState().composerAttach).toBeNull();
   });
 
   it('a popped-out tab shows a stub (Go there / Dock back) and no native view in the project window', () => {

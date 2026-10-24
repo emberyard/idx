@@ -3264,6 +3264,96 @@ export function resolveStartUrl(raw: string | null | undefined): string {
   return /^https?:\/\/[^\s]+$/i.test(v) && v.length <= BROWSER_PREFS.maxChars ? v : BROWSER_PREFS.defaultStart;
 }
 
+/** IDX-559: "Attach page to chat" (Browser panel). One click adds this tab's URL, console errors, selected text and a screenshot to the next message, as plain text + an image, so every CLI can read it. The error count is editable in Settings ▸ General ▸ Browser (null = the default here). */
+export const BROWSER_ATTACH = {
+  /** Newest console errors included (0 = none). Settings range. */
+  defaultMaxErrors: 10,
+  maxErrorsLimit: 50,
+  /** Longest error message, source address and selected text kept (characters; longer is cut with an ellipsis). */
+  errorChars: 400,
+  sourceChars: 200,
+  selectionChars: 4_000,
+  copy: {
+    action: 'Attach page to chat',
+    actionHelp: "Adds this page's address, console errors, selected text and a screenshot to your next message",
+    shotVisible: 'Attach visible page screenshot only',
+    shotFull: 'Attach full page screenshot only',
+    attached: 'Attached the page to your message',
+    failed: "Couldn't attach the page",
+    shotFailed: "Couldn't capture the page, so the message has no screenshot",
+    settingLabel: 'Console errors to attach',
+    settingHelp: 'How many of the newest console errors "Attach page to chat" adds as text. 0 adds none.',
+    settingInvalid: (max: number) => `Use a whole number from 0 to ${max}`,
+    reset: 'Reset to default',
+  },
+  /** The text block (Markdown, readable by any CLI). */
+  text: {
+    heading: 'Browser page',
+    url: 'Address',
+    title: 'Title',
+    loadError: 'The page did not load',
+    errors: (n: number, shown: number) => (n === shown ? `Console errors (${n})` : `Console errors (newest ${shown} of ${n})`),
+    noErrors: 'Console errors: none',
+    selection: 'Selected text',
+    noSelection: 'Selected text: none',
+    screenshot: 'A screenshot of the page is attached.',
+    repeat: (n: number) => ` (x${n})`,
+    cut: '…',
+  },
+} as const;
+
+export interface PageContextInput {
+  url: string;
+  title: string;
+  /** Console entries, oldest first. Only `error` level ones are used. */
+  console: readonly { level: string; message: string; source: string; line: number }[];
+  selection: string;
+  /** The tab's load failure, if any. */
+  loadError?: string | null;
+  /** 0..maxErrorsLimit; anything else falls back to the default. */
+  maxErrors?: number | null;
+  hasScreenshot: boolean;
+}
+
+export function resolveAttachErrors(raw: number | null | undefined): number {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= BROWSER_ATTACH.maxErrorsLimit ? raw : BROWSER_ATTACH.defaultMaxErrors;
+}
+
+function cutText(v: string, max: number): string {
+  const t = v.replace(/\r\n?/g, '\n');
+  return t.length > max ? `${t.slice(0, max)}${BROWSER_ATTACH.text.cut}` : t;
+}
+
+/** The page context as one Markdown block: address, title, console errors (newest N, repeats folded), selected text. Pure; the screenshot travels as an attachment. */
+export function formatPageContext(i: PageContextInput): string {
+  const T = BROWSER_ATTACH.text;
+  const out: string[] = [`**${T.heading}**`, '', `- ${T.url}: ${i.url}`];
+  if (i.title.trim()) out.push(`- ${T.title}: ${cutText(i.title.trim(), BROWSER_ATTACH.sourceChars).replace(/\n/g, ' ')}`);
+  if (i.loadError) out.push(`- ${T.loadError}: ${cutText(i.loadError, BROWSER_ATTACH.errorChars).replace(/\n/g, ' ')}`);
+  const max = resolveAttachErrors(i.maxErrors);
+  const folded: { text: string; n: number }[] = [];
+  for (const e of i.console) {
+    if (e.level !== 'error') continue;
+    const where = e.source ? ` (${cutText(e.source, BROWSER_ATTACH.sourceChars)}${e.line > 0 ? `:${e.line}` : ''})` : '';
+    const text = `${cutText(e.message, BROWSER_ATTACH.errorChars)}${where}`.replace(/\n/g, ' ');
+    const last = folded[folded.length - 1];
+    if (last && last.text === text) last.n += 1;
+    else folded.push({ text, n: 1 });
+  }
+  const shown = max === 0 ? [] : folded.slice(-max);
+  if (shown.length === 0) out.push(`- ${T.noErrors}`);
+  else {
+    out.push('', `${T.errors(folded.length, shown.length)}:`, '```');
+    for (const f of shown) out.push(`${f.text}${f.n > 1 ? T.repeat(f.n) : ''}`);
+    out.push('```');
+  }
+  const sel = i.selection.trim();
+  if (!sel) out.push(`- ${T.noSelection}`);
+  else out.push('', `${T.selection}:`, '```', cutText(sel, BROWSER_ATTACH.selectionChars).replace(/```/g, "'''"), '```');
+  if (i.hasScreenshot) out.push('', T.screenshot);
+  return out.join('\n');
+}
+
 export const BROWSER_LOAD = {
   /** Wait this long after a page finishes loading before judging it empty (late-rendering apps get a moment). */
   blankCheckDelayMs: 1_200,
@@ -3307,7 +3397,6 @@ export const BROWSER_LOAD = {
   bar: {
     back: 'Back', forward: 'Forward', reload: 'Reload', reloadHint: 'Reload (⇧-click: hard reload)', stop: 'Stop loading', address: 'Address', addressPlaceholder: 'Search or enter address',
     loading: 'Loading the page',
-    attach: 'Attach to chat', attachVisible: 'Attach visible page to chat', attachFull: 'Attach full page to chat',
     developer: 'Developer tools', console: 'Console', consoleCounts: (errors: number, warnings: number) => `${errors} ${errors === 1 ? 'error' : 'errors'}, ${warnings} ${warnings === 1 ? 'warning' : 'warnings'}`,
     device: 'Device toolbar', devtoolsDocked: 'DevTools docked at the bottom', devtoolsWindow: 'DevTools in a separate window', devtoolsClose: 'Close DevTools', network: 'Network',
     more: 'More browser actions', hardReload: 'Hard reload', copyAddress: 'Copy address', openChrome: 'Open in Chrome', popOut: 'Pop out to new window',
