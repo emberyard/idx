@@ -10,6 +10,8 @@ const BY_TOOL: Record<string, string> = {
   read_file: 'Read', list_dir: 'LS', grep: 'Grep', run_terminal_command: 'Bash', run_terminal_cmd: 'Bash', search_replace: 'Edit', write_file: 'Write', edit_file: 'Edit',
   delete_file: 'Edit', web_search: 'WebSearch', web_fetch: 'WebFetch', todo_write: 'TodoWrite', glob: 'Glob', glob_file_search: 'Glob',
 }
+/** A stored Grok tool id (`read_file`…) under the chat's tool name; an unknown id keeps its own name. */
+export const grokDisplayName = (tool: string): string => BY_TOOL[tool] ?? tool
 const BY_KIND: Record<string, string> = { read: 'Read', edit: 'Edit', delete: 'Edit', move: 'Edit', search: 'Grep', execute: 'Bash', fetch: 'WebFetch' }
 
 const diffOf = (c: AcpToolCallContent[] | undefined) => c?.find((x): x is Extract<AcpToolCallContent, { type: 'diff' }> => x.type === 'diff')
