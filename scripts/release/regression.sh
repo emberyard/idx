@@ -14,6 +14,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; ROOT="$(cd "$HERE/../.." && pwd)"
 REPO="${IDX_REPO:-emberyard/idx}"; CONTEXT="${IDX_REGRESSION_CONTEXT:-release/regression}"
 VERSION=""; CMD="pnpm live:affected --full"; PROMOTE=1; DRY=0; WAIVE=""
+export LIVE_PRIORITY=release   # IDX-546: the release regression goes ahead of normal waiters in the live-lock slots
 while [ $# -gt 0 ]; do
   case "$1" in
     --cmd) CMD="$2"; shift 2 ;;

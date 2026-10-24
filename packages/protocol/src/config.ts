@@ -1804,6 +1804,8 @@ export const LIVE_STATUS = {
     compacting: 'Compacting the conversation',
     agents: (n: number): string => (n === 1 ? 'Waiting for 1 agent' : `Waiting for ${n} agents`),
     background: (n: number): string => (n === 1 ? '1 background task is running' : `${n} background tasks are running`),
+    /** ticket 518: parallel workers that failed steps, said on the waiting line without opening them. */
+    workersFailed: (n: number): string => (n === 1 ? '1 failed step' : `${n} failed steps`),
     alsoRunning: (n: number): string => (n === 1 ? '1 job in the background' : `${n} jobs in the background`),
     queued: (n: number): string => (n === 1 ? '1 message queued' : `${n} messages queued`),
     lastOutput: (ago: string): string => `last output ${ago} ago`,
@@ -5666,6 +5668,9 @@ export const DETAILS = {
   /** A one-line result on a chip: characters kept. */
   resultLineMaxChars: 200,
   copy: {
+    /** ticket 518: a worker chip says it runs behind the turn (background) and how many of its steps failed, without opening it. */
+    workerBackground: 'Background',
+    workerFailed: (n: number): string => `${n} failed`,
     tab: 'Details',
     empty: 'Nothing open',
     emptyHint: 'Open a sub-agent from its chip in the chat. Nothing here opens by itself.',
