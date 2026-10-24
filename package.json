@@ -72,6 +72,7 @@
     "live:chatworking": "node --no-warnings scripts/live/chat-working-audit.mjs",
     "live:chatstream": "node --no-warnings scripts/live/chat-stream-dogfood.mjs",
     "live:display": "node --no-warnings scripts/live/display-check.mjs",
+    "live:display4": "node --no-warnings scripts/live/display-shards.mjs",
     "live:restart": "node --no-warnings scripts/live/restart-check.mjs",
     "bench:chat": "node scripts/bench/chat-bench.mjs"
   },
