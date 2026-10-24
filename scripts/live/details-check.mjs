@@ -185,7 +185,7 @@ try {
   const afterClick = await M.eval(active);
   check('2 a click opens the item and focus stays on what was clicked (the chip), never jumps into the panel', afterClick.chip === 'agent:ag1' && !afterClick.header, afterClick);
   const view = await M.eval(`(() => { const v = document.querySelector('[data-testid=agent-view]'); return { tab: document.querySelector('[role=tablist][aria-label=Panel] [role=tab][aria-selected=true]')?.innerText.replace(/\\s+/g, ' ').trim(), prompt: v.querySelector('[data-testid=agent-prompt]')?.innerText, steps: v.querySelectorAll('[data-tool-step]').length, result: v.querySelector('[data-testid=agent-result]')?.innerText, head: document.querySelector('[data-testid=agent-title]')?.innerText }; })()`);
-  check('2 Details tab (selected, with a count) shows the prompt, six steps and the result of the run', /^Details\s*1$/.test(view.tab) && /Find every caller/.test(view.prompt) && view.steps === 6 && /Two callers swallow/.test(view.result) && view.head === 'Explore', view);
+  check('2 Details tab (selected, no count badge) shows the prompt, six steps and the result of the run', /^Details$/.test(view.tab) && /Find every caller/.test(view.prompt) && view.steps === 6 && /Two callers swallow/.test(view.result) && view.head === 'Explore', view);
   await clickChip('ag1');
   await sleep(300);
   check('2 a second click on the same chip closes the item and the empty panel', await M.eval(`!document.querySelector('aside[aria-label=Panel]')`));
@@ -409,16 +409,16 @@ try {
   await M.eval(`__idxTest.actions.closePanel()`);
   // IDX-528: header clarity. Without sub-agents there is no Follow; with them it is a text toggle; no tab count badge; nothing unlabelled.
   step('header clarity');
-  const hdr = () => M.eval(`(() => { const h = document.querySelector('[data-details-header]')?.parentElement; return { buttons: [...h.querySelectorAll('button')].map((b) => ({ name: b.getAttribute('aria-label') || b.innerText.trim(), text: b.innerText.trim() })), follow: [...h.querySelectorAll('button')].some((b) => b.getAttribute('aria-label') === 'Follow agent'), badge: !!document.querySelector('[data-tab-badge]') }; })()`);
+  const hdr = () => M.eval(`(() => { const h = document.querySelector('[data-details-header]')?.parentElement; if (!h) return { missing: true, follow: false, buttons: [], badge: false }; return { buttons: [...h.querySelectorAll('button')].map((b) => ({ name: b.getAttribute('aria-label') || b.innerText.trim(), text: b.innerText.trim() })), follow: [...h.querySelectorAll('button')].some((b) => b.getAttribute('aria-label') === 'Follow agent'), badge: !!document.querySelector('[data-tab-badge]') }; })()`);
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
   await openChat('Outputs check', 'Run the tests and fix');
-  await mouseClick(`[data-detail-chip="output:o-bash"]`); await sleep(500);
+  await mouseClick(`[data-output-chip] [data-detail-chip="output:o-bash"]`); await until('output header', () => M.eval(`!!document.querySelector('[data-details-header]')`));
   const noAg = await hdr();
   await setBounds(1440, 900); await M.shot(join(OUT, 'details-header-no-subagents-1440x900.png'));
   check('IDX-528 a chat without sub-agents has no Follow toggle, every header control has a name, and the Details tab has no count badge', !noAg.follow && noAg.buttons.every((b) => b.name) && !noAg.badge, noAg);
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
   await openChat();
-  await clickChip('ag1'); await clickChip('ag2'); await sleep(500);
+  await clickChip('ag1'); await clickChip('ag2'); await until('agent header', () => M.eval(`!!document.querySelector('[data-details-header]')`));
   const withAg = await hdr();
   await setBounds(1440, 900); await M.shot(join(OUT, 'details-header-with-subagents-1440x900.png'));
   check('IDX-528 with sub-agents Follow is a text toggle and the previous / next item opened controls are named', withAg.follow && withAg.buttons.some((b) => b.text === 'Follow') && withAg.buttons.some((b) => b.name === 'Previous item opened') && !withAg.badge, withAg);
