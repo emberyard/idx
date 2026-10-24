@@ -1,0 +1,41 @@
+name: Promote
+
+# IDX-542: the only workflow that makes a release visible to users. Safe to run any time, any number of times: it flips the DRAFT on
+# emberyard/idx-releases to published + Latest only when the draft has all 5 assets and commit status "release/regression" is success
+# on the tagged commit. Otherwise it prints NOT_READY and does nothing. Called by Release (when the build ends) and by
+# scripts/release/regression.sh (when the regression ends); by hand: gh workflow run promote.yml -f tag=v0.1.42
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, for example v0.1.42
+        required: true
+      dry_run:
+        description: Check the gates and print what would happen, publish nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  statuses: read
+
+concurrency:
+  group: promote-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Promote
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASES_GH_TOKEN: ${{ secrets.GH_PAT }}
+          TAG: ${{ inputs.tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          ARGS=()
+          if [ "$DRY_RUN" = "true" ]; then ARGS+=(--dry-run); fi
+          bash scripts/release/promote.sh "$TAG" ${ARGS[@]+"${ARGS[@]}"}
