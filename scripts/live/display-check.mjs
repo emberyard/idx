@@ -58,7 +58,7 @@ const ENV = {
 };
 // IDX-536: --shard=I/4 runs one quarter of the suite so the four can run at once (scripts/live/display-shards.sh). Each shard has its own
 // scratch dir (mkdtemp above), its own debug-port pair (9493+2(I-1): 9493..9500, no other harness uses them) and an ephemeral renderer port.
-//   1/4 size matrix + narrow drawer   2/4 toast, chat columns, chat width, display size   3/4 and 4/4 the drag sweep, even / odd sizes
+//   1/4 size matrix (first 3 sizes) + narrow drawer   2/4 toast, chat columns, chat width, display size, matrix (last 2 sizes)   3/4 and 4/4 the drag sweep, halves of the 62 sizes
 const SHARD_ARG = args.find((a) => a.startsWith('--shard='))?.slice(8);
 const [SHARD_I, SHARD_N] = SHARD_ARG ? SHARD_ARG.split('/').map(Number) : [0, 0];
 if (SHARD_ARG && (SHARD_N !== 4 || !(SHARD_I >= 1 && SHARD_I <= 4))) { console.error(`bad --shard=${SHARD_ARG}: use 1/4 .. 4/4`); process.exit(2); }
@@ -77,7 +77,9 @@ const THEMES = themeArg === 'both' ? ['dark', 'light'] : [themeArg === 'light' ?
 const SMALL_SIZES = [[720, 480], [800, 480], [900, 600], [1024, 680], [1280, 800], [1440, 900]];
 const ZOOMS = SMALL ? (args.find((a) => a.startsWith('--zooms='))?.slice(8).split(',') ?? ['Compact', 'Default', 'Large']) : [null];
 const SIZES_ARG = args.find((a) => a.startsWith('--sizes='))?.slice(8).split(',').map((z) => z.split('x').map(Number)); // e.g. --sizes=1920x1080,1280x800
-const SIZES = SWEEP_ONLY || WIDTH_ONLY || SHARD_I === 2 ? [] : SIZES_ARG ?? (SMALL ? SMALL_SIZES : flag('--quick') ? [[3840, 2160], [1920, 1080], [1280, 800]] : [[3840, 2160], [2560, 1440], [1920, 1080], [1440, 900], [1280, 800]]);
+const SIZES_ALL = SWEEP_ONLY || WIDTH_ONLY ? [] : SIZES_ARG ?? (SMALL ? SMALL_SIZES : flag('--quick') ? [[3840, 2160], [1920, 1080], [1280, 800]] : [[3840, 2160], [2560, 1440], [1920, 1080], [1440, 900], [1280, 800]]);
+// IDX-536: the size matrix is split between shard 1 (first 3 of 5 sizes) and shard 2 (the rest, after its other sections): about 5 and 6.5 min.
+const SIZES = SHARD_I === 1 ? SIZES_ALL.slice(0, Math.ceil(SIZES_ALL.length * 0.6)) : SHARD_I === 2 ? SIZES_ALL.slice(Math.ceil(SIZES_ALL.length * 0.6)) : SIZES_ALL;
 const ONLY_SCREENS = args.find((a) => a.startsWith('--screens='))?.slice(10).split(','); // e.g. --screens=settings-accounts,settings-appearance (a fast bisect run)
 const MATRIX_ONLY = Symbol('matrix-only'); // --matrix-only: stop after the size matrix and the Settings drawer check (a fast run)
 const t0 = Date.now(); let lastProgress = t0;
@@ -903,7 +905,7 @@ try {
     let audits = 0;
     const only = args.find((a) => a.startsWith('--sweep-sizes='))?.slice(14).split(',').map((z) => z.split('x').map(Number)); // e.g. --sweep-sizes=1440x480: re-check one failing size alone
     for (const [w, h, i] of sizes) {
-      if (SHARD_I >= 3 && sizes.findIndex((z) => z[0] === w && z[1] === h) % 2 !== SHARD_I - 3) continue; // IDX-536: 3/4 takes the even positions, 4/4 the odd ones
+      if (SHARD_I >= 3 && ![0, 3].includes(sizes.findIndex((z) => z[0] === w && z[1] === h) % 4) === (SHARD_I === 3)) continue; // IDX-536: positions 0,3 of every four go to shard 3, 1,2 to shard 4 (cost grows with size, so this balances)
       if (only && !only.some(([ow, oh]) => ow === w && oh === h)) continue;
       if (Date.now() - lastProgress > 60000) { lastProgress = Date.now(); log(`progress: ${Math.round((Date.now() - t0) / 60000)} min in, sweep size ${sizes.findIndex((z) => z[0] === w && z[1] === h && z[2] === i) + 1}/${sizes.length} (${w}x${h}), ${audits} audits, ${Object.keys(failures).length} failing`); }
       await setWin(w, h);
@@ -922,7 +924,7 @@ try {
         }
       }
     }
-    check(`sweep${SHARD_I >= 3 ? ` (shard ${SHARD_I}/4)` : ''}: ${SHARD_I >= 3 ? Math.ceil((sizes.length - (SHARD_I - 3)) / 2) : sizes.length} sizes, ${audits} audits: no overflow, clipping, overlap or misplaced menu`, Object.keys(failures).length === 0, Object.fromEntries(Object.entries(failures).slice(0, 6)));
+    check(`sweep${SHARD_I >= 3 ? ` (shard ${SHARD_I}/4)` : ''}: ${SHARD_I >= 3 ? sizes.filter((_, p) => [0, 3].includes(p % 4) === (SHARD_I === 3)).length : sizes.length} sizes, ${audits} audits: no overflow, clipping, overlap or misplaced menu`, Object.keys(failures).length === 0, Object.fromEntries(Object.entries(failures).slice(0, 6)));
     writeFileSync(join(OUT, 'sweep-failures.json'), JSON.stringify(failures, null, 2));
     for (const [k, v] of Object.entries(failures).slice(0, 12)) log('SWEEP', k, JSON.stringify(v).slice(0, 220));
     await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });

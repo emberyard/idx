@@ -18,7 +18,7 @@ const OUT = args.find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 
 const passthrough = args.filter((a) => a.startsWith('--') && !a.startsWith('--shard='));
 const BASE = Number(process.env.IDX_LIVE_PORT ?? 9493);
 const SHARDS = [1, 2, 3, 4];
-const LABEL = { 1: 'size matrix + narrow drawer', 2: 'toast, columns, chat width, display size', 3: 'drag sweep, even sizes', 4: 'drag sweep, odd sizes' };
+const LABEL = { 1: 'size matrix (3 sizes) + narrow drawer', 2: 'toast, columns, width, display size, matrix (2 sizes)', 3: 'drag sweep, half A', 4: 'drag sweep, half B' };
 const t0 = Date.now();
 const secs = (ms) => `${Math.floor(ms / 60000)}m${String(Math.round((ms % 60000) / 1000)).padStart(2, '0')}s`;
 
