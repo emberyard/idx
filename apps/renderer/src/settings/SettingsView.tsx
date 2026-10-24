@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, ATTENTION, RESTART_RESUME, SHELL_MODE, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, MODE_MEMORY, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo, SIDEBAR_NAV, keysFor } from '#config';
+import { AGENT_ACTIVITY, ATTENTION, RESTART_RESUME, SHELL_MODE, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, MODE_MEMORY, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo, SIDEBAR_NAV, keysFor, WORKING_RULES } from '#config';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { resetShortcutHints } from '../keys/hints';
 import { BypassConfirm } from '../composer/BypassConfirm';
@@ -17,6 +17,7 @@ import { ApprovalRows } from './ApprovalSettings';
 import { PermissionsCenter } from './Permissions';
 import { AllowRules, TrustLevelRow } from './TrustSettings';
 import { Accounts } from './Accounts';
+import { WorkingRules } from './WorkingRules';
 import { FileOpenSettings, LinkSettings } from './LinkSettings';
 import { BrowserSettings } from './BrowserSettings';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
@@ -461,8 +462,8 @@ function Shortcuts() {
   );
 }
 
-const TITLES = { general: 'General', permissions: TRUST.section, appearance: 'Appearance', profiles: 'Accounts', connections: 'Connections', shortcuts: 'Shortcuts', archive: 'Archive', data: DATA_REMOVAL.copy.section, diagnostics: 'Diagnostics', about: 'About', notices: 'Third-party notices' } as const;
-const BODY = { general: General, permissions: Permissions, appearance: Appearance, profiles: Accounts, connections: Connections, shortcuts: Shortcuts, archive: ArchiveSettings, data: DataPrivacy, diagnostics: Diagnostics, about: About, notices: Notices } as const;
+const TITLES = { general: 'General', permissions: TRUST.section, appearance: 'Appearance', profiles: 'Accounts', connections: 'Connections', shortcuts: 'Shortcuts', archive: 'Archive', data: DATA_REMOVAL.copy.section, diagnostics: 'Diagnostics', rules: WORKING_RULES.section, about: 'About', notices: 'Third-party notices' } as const;
+const BODY = { general: General, permissions: Permissions, appearance: Appearance, profiles: Accounts, connections: Connections, shortcuts: Shortcuts, archive: ArchiveSettings, data: DataPrivacy, diagnostics: Diagnostics, rules: WorkingRules, about: About, notices: Notices } as const;
 
 export function SettingsView() {
   const section = useIdx((s) => s.settingsSection);

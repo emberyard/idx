@@ -67,6 +67,8 @@ const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
  */
 export class AgyStreamDriver implements SessionDriver {
   readonly kind = 'gemini' as const
+  /** IDX-547: takes SendInput.context ahead of the message in the same turn. */
+  readonly acceptsContext = true
   readonly sessionId: string
   readonly events = new EventEmitter<DriverEvents>()
   readonly #d: AgyStreamDeps
@@ -138,7 +140,8 @@ export class AgyStreamDriver implements SessionDriver {
     })
     // agy takes text blocks only; images and files go as @-mentions it can read from disk.
     const text = [input.text, ...images.map((p) => `@${p}`)].join(' ')
-    await this.#runTurn(text)
+    // IDX-547: agy has one text channel, so hidden context (Working rules, shell runs) goes ahead of the message in the same turn.
+    await this.#runTurn(input.context ? `${input.context}\n\n${text}` : text)
     return { messageId }
   }
 

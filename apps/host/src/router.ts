@@ -1,3 +1,4 @@
+import type { RulesService } from './rules/rules-service.js';
 import { ACCOUNTS, CURSOR_CLI, PROTOCOL_VERSION, UNITS } from '@idx/protocol/config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { RpcServer } from '@idx/protocol/rpc/server';
@@ -30,6 +31,8 @@ export interface HostServices {
   attention: AttentionService;
   sessions: SessionService;
   settings: SettingsService;
+  /** IDX-547 (optional so older test wiring keeps compiling; startHost always passes it). */
+  rules?: RulesService | undefined;
   secrets: SecretStore;
   claudeCli: ClaudeCliService;
   geminiCli: GeminiCliService;
@@ -290,6 +293,16 @@ export function registerCoreHandlers(
   });
   server.handle('view.locate', (p) => s.views.locate(p));
 
+  // IDX-547: Working rules, resolved for the user layer or a project; and what one chat was (or will be) handed.
+  server.handle('rules.get', (p) => {
+    if (!s.rules) throw new Error('Working rules are not available');
+    return s.rules.state(p.projectId);
+  });
+  server.handle('rules.forChat', (p) => {
+    if (!s.rules) throw new Error('Working rules are not available');
+    const session = s.sessions.get(p.sessionId);
+    return s.rules.forChat(session.id, session.kind, session.projectId);
+  });
   server.handle('settings.get', () => s.settings.get());
   server.handle('settings.set', (p) => {
     const next = s.settings.set(p);
