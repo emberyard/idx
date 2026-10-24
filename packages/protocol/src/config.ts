@@ -1037,6 +1037,15 @@ export const MODELS = {
   loadingLabel: 'Loading models…',
   emptyLabel: 'No models listed',
   errorLabel: "Models didn't load",
+  /** IDX-532: Grok / Cursor lists are remembered per account and refreshed in the background: the menu says so while it runs, and when the list is old. */
+  refreshingLabel: 'Refreshing…',
+  /** `ago` = "3 h ago" style text from the list's time. */
+  staleLabel: (ago: string) => `List from ${ago}, may be out of date`,
+  /** How often the open picker asks again while the host reports a refresh running, and how many times. */
+  refreshPollMs: 1500,
+  refreshPollMax: 20,
+  /** IDX-532: after a failed catalog probe the host waits this long before starting another for the same account. */
+  probeRetryMs: 60_000,
   /**
    * Cold start (11 Oct open item): with no cached list, or one older than this, the host asks the CLI for its list
    * at startup without starting a session (no turn, no tokens). A live session refreshes the cache anyway.
@@ -2619,6 +2628,8 @@ export type GeminiErrorCode = keyof typeof GEMINI_ERRORS;
  */
 export const GROK_CLI = {
   binaryName: 'grok',
+  /** IDX-532: the empty folder the promptless model-list probe runs in (`initialize` + `session/new`, then killed), under the data root. */
+  probeDirName: 'grok-probe',
   candidateDirs: ['~/.grok/bin', '~/.local/bin', '/opt/homebrew/bin', '/usr/local/bin', '~/.bun/bin'] as readonly string[],
   envPath: 'IDX_GROK_PATH',
   versionArgs: ['--version'] as readonly string[],
@@ -2718,6 +2729,8 @@ export function grokPermissionModes(): PermissionModeId[] {
  * bundle of cursor-agent 2026.01.23-916f423 (read, plus a live `initialize`). Design note: docs/adapters/cursor.md.
  */
 export const CURSOR_CLI = {
+  /** IDX-532: the empty folder the promptless model-list probe runs in (`initialize` + `session/new`, then killed), under the data root. */
+  probeDirName: 'cursor-probe',
   /**
    * Cursor's own installer names the binary `agent` AND `cursor-agent` (docs: `agent`). Grok Build's installer also puts an
    * `agent` in ~/.local/bin (seen on this Mac: `agent` -> ~/.grok/bin/agent, `--version` = "grok 1.0.67"). So `cursor-agent` is
@@ -5714,12 +5727,15 @@ export const DETAILS = {
     workerFailed: (n: number): string => `${n} failed`,
     tab: 'Details',
     empty: 'Nothing open',
-    emptyHint: 'Open a sub-agent from its chip in the chat. Nothing here opens by itself.',
+    emptyHint: 'Open a file, output, change, plan or sub-agent from its chip in the chat. Nothing here opens by itself.',
     gone: 'This item is no longer available',
     goneHint: 'It is not in the part of this chat that is loaded. Scroll up in the chat to load earlier messages.',
     open: 'Open',
-    pinTab: 'Keep this tab',
-    unpinTab: 'Unpin',
+    pinTab: 'Keep open',
+    unpinTab: 'Stop keeping',
+    /** The marker on a tab that is only a preview (the next item you open replaces it), and its hover text. */
+    previewMarker: 'Preview',
+    previewHint: 'Preview: the next item you open replaces this tab. Double-click to keep it open.',
     closeItem: 'Close item',
     closePanel: 'Close Details',
     /** The panel header over an item: its place among the chat's items of that kind (the item's own name is in the view below). */
@@ -5735,7 +5751,9 @@ export const DETAILS = {
     copied: 'Copied',
     stop: 'Stop',
     drawerScrim: 'Close Details',
-    back: 'Back', forward: 'Forward',
+    back: 'Previous item opened', forward: 'Next item opened',
+    /** The visible word on the Follow toggle (it shows only when the chat has sub-agents) and its accessible name. */
+    followLabel: 'Follow',
     follow: 'Follow agent',
     followOn: 'Following the running sub-agent. Details changes on its own; your focus and scroll do not.',
     followIdle: 'Following: no sub-agent is running now. The next one shows here.',

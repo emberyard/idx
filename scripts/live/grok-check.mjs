@@ -4,7 +4,9 @@
 //   pnpm build && scripts/live/live-lock.sh grok pnpm live:grok [outDir]
 // Proves, with output:
 //   1. the built-in Grok account exists; grok.check finds the fake, its version, and a saved login (a scratch GROK_HOME file that is only stat-ed);
-//   2. a new chat picked on Grok: the mode menu has no "Don't ask", the model menu is Auto only until the CLI lists models; the first send
+//   1b. (IDX-532) the model list is preloaded by a promptless probe (initialize + session/new in an empty folder, process killed, no prompt, no chat):
+//      a brand-new chat's model menu and effort chip already show the CLI's models before the first send;
+//   2. a new chat picked on Grok: the mode menu has no "Don't ask", the model menu already lists the CLI's models (IDX-532); the first send
 //      creates ONE Grok session, the fake was started as `agent --no-leader stdio` with telemetry / trace upload / mixpanel set to 0;
 //   3. the reply streams into the chat, the chat is done, the model list now holds the CLI's models, the usage line is stamped;
 //   4. an approval: a card (needs you), Allow runs the tool, Deny does not; a stopped turn goes back to idle (Stop);
@@ -82,7 +84,12 @@ try {
   check('the built-in Grok account exists (kind grok-default, not metered, no env)', grok?.kind === 'grok-default' && grok.metered === false && Object.keys(grok.env ?? {}).length === 0, grok);
   const pre = await host.call('grok.check', {});
   check('grok.check finds the fake, its version and a saved login', pre.found === true && pre.version === '0.2.99' && pre.path === join(BIN, 'grok') && pre.auth === 'login', pre);
-  check('the pre-flight ran only --version (no agent started)', events().every((e) => e.event !== 'spawn'), events().length);
+  // IDX-532: the host preloads Grok's model list at start with a promptless probe (the fake logs one `session`, never a `prompt`), and kills it.
+  const listed = await host.call('account.models', { id: grok.id });
+  check('IDX-532: account.models answers the real list with no chat ever started (promptless probe)', listed.source === 'acp' && listed.models.map((m) => m.value).includes('fake-grok-a') && !listed.stale && !listed.refreshing, listed);
+  check('IDX-532: the probe sent no prompt, no model switch and no authenticate; it created no chat', events().every((e) => !['prompt', 'set_model', 'set_config_option', 'authenticate'].includes(e.event)) && (await host.call('session.list', {})).length === 0, events().map((e) => e.event));
+  await sleep(1200);
+  check('IDX-532: the probe process is gone (killed by its own handle)', grokProcs().length === 0, grokProcs());
 
   const proj = join(DIR, 'projects', 'alpha');
   mkdirSync(proj, { recursive: true });
@@ -99,10 +106,10 @@ try {
   const modes = await menuRows(M, 'mode');
   check('Grok mode menu: Ask first, Accept edits, Auto, Plan only, Bypass; no "Don\'t ask"', ['Ask first', 'Accept edits', 'Auto', 'Plan only', 'Bypass'].every((m) => modes.includes(m)) && !modes.some((m) => /Don.t ask/.test(m)), modes);
   const models0 = await menuRows(M, 'model');
-  check('Grok model menu before any chat: Auto only (nothing of Claude\'s)', models0.some((m) => m === 'Auto') && !models0.some((m) => /Fake Large|Opus|Sonnet/.test(m)), models0);
+  check('IDX-532: Grok model menu on a brand-new chat already lists the CLI\'s models (nothing of Claude\'s, never "No models listed")', models0.some((m) => m === 'Auto') && models0.some((m) => /Fake Grok A/.test(m)) && models0.some((m) => /Fake Grok B/.test(m)) && !models0.some((m) => /Fake Large|Opus|Sonnet|No models listed/.test(m)), models0);
   const chipDraft = await chip(M, 'model');
   check('IDX-470: the draft model chip reads "Model: Auto" (never "Model: default")', chipDraft === 'Model: Auto', chipDraft);
-  check('499: before Grok has listed its models the effort chip is dimmed with the reason', (await chip(M, 'effort')) === 'Thinking effort: Not available', await chip(M, 'effort'));
+  check('IDX-532/499: the effort chip is live before the first send (the preloaded list carries the effort levels)', (await chip(M, 'effort')) === 'Thinking effort: Default', await chip(M, 'effort'));
   check('draft: no Grok process and no session yet', grokProcs().length === 0 && (await host.call('session.list', {})).filter((s) => s.kind === 'grok').length === 0);
   await sendText(M, 'hello grok');
   const s = await until('a grok session', async () => (await host.call('session.list', {})).find((x) => x.kind === 'grok'), 20000);
@@ -204,7 +211,8 @@ try {
   check('4b: Redirect cancelled the running turn, then sent the message (it ran next, nothing was left queued)', events().filter((e) => e.event === 'prompt').at(-1)?.text === 'new direction' && !(await host.call('session.messages', { id: s.id })).messages.some((m) => m.queued));
 
   // ---------- 5. stop chat, resume ----------
-  const sessionIdBefore = events().find((e) => e.event === 'session')?.sessionId;
+  // IDX-532: the first `session` the fake logs is now the promptless probe's; the chat's own id is the one the host reports.
+  const sessionIdBefore = (await host.call('session.list', {})).find((x) => x.id === s.id)?.providerSessionId;
   await host.call('session.release', { id: s.id });
   await until('process gone', () => grokProcs().length === 0, 15000);
   await host.call('session.send', { id: s.id, input: { text: 'again' } });
