@@ -11,13 +11,12 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-startover-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-startover-scratch-')));
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9581 + PORT_OFFSET, inspector: 9582 + PORT_OFFSET, renderer: 9583 + PORT_OFFSET };
+const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
 const { list, check } = results();
 const BIN = join(DIR, 'bin');
 mkdirSync(BIN, { recursive: true });

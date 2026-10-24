@@ -18,15 +18,14 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 import { CHAT_ACTIONS } from '../../packages/protocol/src/config.ts';
 
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-consistency-shots');
 const SHOTS = args.includes('--shots');
 const DIR = mkdtempSync(join(tmpdir(), 'idx-consistency-scratch-'));
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9731 + PORT_OFFSET, inspector: 9732 + PORT_OFFSET };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const { list, check } = results();
 const DAY = 86_400_000;
 const sid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;

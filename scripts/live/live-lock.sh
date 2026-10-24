@@ -1,28 +1,90 @@
 #!/bin/bash
-# Serialises IDX live harness runs across agents. Usage: scripts/live/live-lock.sh <label> <command...>  (e.g. live-lock.sh sidebar pnpm live:sidebar)
-# One run at a time on this Mac; waits as long as needed (no timeout), takes turns in arrival order, frees a lock whose owner died.
-# This is the ONLY copy: do not copy it into /tmp (macOS deletes old files there). Lock and queue state is tiny and short-lived.
-LOCK=/private/tmp/idx-live-lock
-QUEUE=/private/tmp/idx-live-queue
+# Runs IDX live harness suites side by side, in N slots (IDX-546). Usage:
+#   scripts/live/live-lock.sh [--exclusive=<resource>] <label> <command...>   (e.g. live-lock.sh sidebar pnpm live:sidebar)
+#   scripts/live/live-lock.sh --status
+# Every run already has its own free debug ports (livePorts in lib.mjs), data dir, HOME and mock keychain, so up to SLOTS suites run at once
+# (default 6: scripts/live/live-slots.conf, env IDX_LIVE_SLOTS overrides). Arrival order (FIFO) decides who gets the next free slot; a run
+# waits as long as needed (no timeout). A slot whose owner died is freed. Nothing is ever killed here: only the exact owner PID is checked.
+# LIVE_PRIORITY=release jumps ahead of normal waiters (default normal).
+# A suite that needs the real screen to itself declares a resource (--exclusive=, or EXCLUSIVE_MAP in the conf): suites with the same
+# resource run one at a time; others are not held up by it.
+# This is the ONLY copy: do not copy it into /tmp (macOS deletes old files there). State under /private/tmp/idx-live-slots is tiny and short-lived.
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SLOTS_DEFAULT=6; EXCLUSIVE_MAP_DEFAULT=""
+[ -f "$HERE/live-slots.conf" ] && . "$HERE/live-slots.conf"
+SLOTS="${IDX_LIVE_SLOTS:-${SLOTS:-$SLOTS_DEFAULT}}"
+EXCLUSIVE_MAP="${IDX_LIVE_EXCLUSIVE_MAP:-${EXCLUSIVE_MAP:-$EXCLUSIVE_MAP_DEFAULT}}"
+case "$SLOTS" in ''|*[!0-9]*|0) echo "[live-lock] SLOTS must be a positive number, got '$SLOTS'" >&2; exit 2;; esac
+BASE="${IDX_LIVE_STATE_DIR:-/private/tmp/idx-live-slots}"   # the env override is for tests only
+QUEUE="$BASE/queue"
 mkdir -p "$QUEUE"
+
+# Is this pid a live live-lock.sh process? (exact pid, and its command must be this script: guards against pid reuse)
+owner_alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null && ps -o command= -p "$1" 2>/dev/null | grep -q "live-lock"; }
+# Frees a slot/resource dir whose owner died. $1 = dir
+# A dir with no owner file yet is a claim being written: leave it for 5 s.
+reap() { local o; o="$(cut -d' ' -f1 "$1/owner" 2>/dev/null)"; if [ -z "$o" ] && [ $(( $(date +%s) - $(stat -f %m "$1" 2>/dev/null || echo 0) )) -lt 5 ]; then return; fi; owner_alive "$o" || rm -rf "$1"; }
+res_busy() { [ -d "$BASE/res-$1" ] && { reap "$BASE/res-$1"; [ -d "$BASE/res-$1" ]; }; }
+
+if [ "$1" = "--status" ]; then
+  echo "slots: $SLOTS (conf: $HERE/live-slots.conf)"
+  for i in $(seq 1 "$SLOTS"); do d="$BASE/slot-$i"; [ -d "$d" ] && reap "$d"; if [ -d "$d" ]; then echo "  slot $i: $(cat "$d/owner")"; else echo "  slot $i: free"; fi; done
+  echo "waiting: $(ls "$QUEUE" | wc -l | tr -d ' ')"; for t in $(ls "$QUEUE" | sort); do echo "  $t $(cat "$QUEUE/$t")"; done
+  exit 0
+fi
+
+resource=""
+case "$1" in --exclusive=*) resource="${1#--exclusive=}"; shift;; esac
 label="$1"; shift
-ticket="$(date +%s%N)-$$"
-touch "$QUEUE/$ticket"
-cleanup() { rm -f "$QUEUE/$ticket"; [ -f "$LOCK/owner" ] && [ "$(cat "$LOCK/owner" 2>/dev/null | cut -d' ' -f1)" = "$$" ] && rm -rf "$LOCK"; }
+[ -z "$label" ] && { echo "usage: live-lock.sh [--exclusive=<resource>] <label> <command...> | --status" >&2; exit 2; }
+if [ -z "$resource" ]; then for pair in $EXCLUSIVE_MAP; do case "$label" in ${pair%%:*}) resource="${pair#*:}"; break;; esac; done; fi
+
+# IDX-546: priority class. LIVE_PRIORITY=release (the release regression, Rahul's waiting hours) goes ahead of every normal waiter; FIFO inside a class.
+# It never preempts a run that already has a slot. The class is the first character of the ticket, so the queue sorts by class, then arrival.
+case "${LIVE_PRIORITY:-normal}" in release) prio=0;; normal|"") prio=1;; *) echo "[live-lock] LIVE_PRIORITY must be normal or release, got '$LIVE_PRIORITY'" >&2; exit 2;; esac
+ticket="${prio}-$(date +%s%N)-$$"
+echo "$label ${resource:-}" > "$QUEUE/$ticket"
+slot=""
+cleanup() {
+  rm -f "$QUEUE/$ticket"
+  [ -n "$slot" ] && [ "$(cut -d' ' -f1 "$BASE/slot-$slot/owner" 2>/dev/null)" = "$$" ] && rm -rf "$BASE/slot-$slot"
+  [ -n "$resource" ] && [ "$(cut -d' ' -f1 "$BASE/res-$resource/owner" 2>/dev/null)" = "$$" ] && rm -rf "$BASE/res-$resource"
+}
 trap cleanup EXIT INT TERM
-echo "[live-lock] $label queued ($ticket)" >&2
+echo "[live-lock] $label queued ($ticket; $SLOTS slots${LIVE_PRIORITY:+; priority $LIVE_PRIORITY}${resource:+; exclusive resource $resource})" >&2
+
+# Am I first in line? A queued run ahead of me is skipped only when it is blocked by an exclusive resource I do not need.
+my_turn() {
+  local t lbl res
+  for t in $(ls "$QUEUE" | sort); do
+    [ "$t" = "$ticket" ] && return 0
+    p="${t##*-}"; kill -0 "$p" 2>/dev/null || { rm -f "$QUEUE/$t"; continue; }  # dead waiter
+    res="$(cut -d' ' -f2 "$QUEUE/$t" 2>/dev/null)"
+    if [ -n "$res" ] && [ "$res" != "$resource" ] && res_busy "$res"; then continue; fi
+    return 1
+  done
+  return 0
+}
+
+SECONDS=0; shown=0
 while true; do
-  first="$(ls "$QUEUE" | sort | head -1)"
-  if [ "$first" = "$ticket" ]; then
-    if mkdir "$LOCK" 2>/dev/null; then echo "$$ $label $(date +%H:%M:%S)" > "$LOCK/owner"; break; fi
-    owner_pid="$(cut -d' ' -f1 "$LOCK/owner" 2>/dev/null)"
-    if [ -n "$owner_pid" ] && ! kill -0 "$owner_pid" 2>/dev/null; then rm -rf "$LOCK"; continue; fi
+  if my_turn && { [ -z "$resource" ] || ! res_busy "$resource"; }; then
+    for i in $(seq 1 "$SLOTS"); do
+      d="$BASE/slot-$i"; [ -d "$d" ] && reap "$d"
+      if mkdir "$d" 2>/dev/null; then
+        echo "$$ $label $(date +%H:%M:%S)" > "$d/owner"
+        if [ -n "$resource" ] && ! mkdir "$BASE/res-$resource" 2>/dev/null; then rm -rf "$d"; continue 2; fi  # lost the resource race: retry
+        [ -n "$resource" ] && echo "$$ $label $(date +%H:%M:%S)" > "$BASE/res-$resource/owner"
+        slot="$i"; break 2
+      fi
+    done
   fi
-  # drop queue entries whose process died
-  for t in $(ls "$QUEUE"); do p="${t##*-}"; kill -0 "$p" 2>/dev/null || rm -f "$QUEUE/$t"; done
-  sleep 3
+  sleep 0.5
+  if [ $((SECONDS / 60)) -gt "$shown" ]; then shown=$((SECONDS / 60)); echo "[live-lock] $label still waiting (${SECONDS}s; $(ls "$QUEUE" | wc -l | tr -d ' ') in queue)" >&2; fi
 done
-echo "[live-lock] $label running ($(date +%H:%M:%S))" >&2
+rm -f "$QUEUE/$ticket"   # my slot is taken: the next in line may go
+export IDX_LIVE_SLOT="$slot"
+echo "[live-lock] $label running in slot $slot/$SLOTS after ${SECONDS}s ($(date +%H:%M:%S))" >&2
 "$@"; rc=$?
 echo "[live-lock] $label done rc=$rc ($(date +%H:%M:%S))" >&2
 exit $rc

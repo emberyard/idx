@@ -18,13 +18,12 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { STATE, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject } from './lib.mjs';
+import { STATE, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-switch-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = mkdtempSync(join(tmpdir(), 'idx-switch-scratch-'));
-const PORT0 = Number(process.env.IDX_LIVE_PORT ?? 9471); // other agents run live tests at the same time: set IDX_LIVE_PORT to a free pair
-const PORTS = { cdp: PORT0, inspector: PORT0 + 1 };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const { list, check } = results();
 const chatShown = (st, title) => !!st && st.view && st.viewKind === 'session' && !st.home && !st.quickHome && st.composer && st.text.includes(title);
 const LAUNCH_MS = Number(process.env.IDX_LIVE_LAUNCH_MS ?? 60000); // IDX-273: a cold window under load (other live runs, builds) can take well over the 20 s default
