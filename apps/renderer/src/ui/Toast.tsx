@@ -87,7 +87,7 @@ function useAboveComposer(active: boolean): { bottom: number; right: number; wid
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     ro?.observe(slot);
     window.addEventListener('resize', measure);
-    // IDX-492: the slot can MOVE without changing size (a splitter drag at its End, the sidebar toggling), which neither
+    // ticket 492: the slot can MOVE without changing size (a splitter drag at its End, the sidebar toggling), which neither
     // event reports, and the tip then sat over the composer. A tip lives a few seconds, so re-measure every frame.
     let raf = 0;
     const tick = () => { measure(); raf = window.requestAnimationFrame(tick); };
