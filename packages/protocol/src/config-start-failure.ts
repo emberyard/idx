@@ -14,7 +14,7 @@ export type StartFailureFix = 'model' | 'install' | 'sign-in' | 'trust' | 'start
 export const START_FAILURE = {
   /** Message text -> kind, first match wins. The host's own words (a `conflict` message, a spawn error, the CLI's refusal). */
   patterns: [
-    { kind: 'no-model', re: /listed no included model|no included model/i },
+    { kind: 'no-model', re: /listed no (included )?models?|no included model/i },
     { kind: 'cli-missing', re: /not installed|not found|exited with code 127|ENOENT|could not be found|was not found|no such file or directory/i },
     { kind: 'not-signed-in', re: /not signed in|not logged in|sign in|log in first|login required|unauthori[sz]ed|authentication required/i },
     { kind: 'trust', re: /trust (the|this) (folder|workspace)|workspace trust|trust was (refused|declined)|declined to trust|not trusted/i },
