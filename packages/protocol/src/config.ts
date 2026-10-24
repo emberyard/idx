@@ -6077,3 +6077,105 @@ export const NEW_CHAT_CLI = {
   /** Shown beside the menu row when the project follows Settings. */
   settingsWord: 'Settings',
 } as const;
+
+/**
+ * IDX-547: Working rules pack. Short standing instructions IDX hands to every chat, whichever CLI runs it.
+ * The rule texts here are the built-in defaults; `packages/protocol/rules/working-rules.default.md` is the same text
+ * as a readable file and a test keeps the two identical. Delivery per CLI: Claude Code gets the pack through the
+ * SDK's appended system prompt; every other CLI gets it once, hidden, ahead of the first message
+ * (captures/rules-channels-2026-10-24.json: no verified native, file-free channel on the transports IDX drives).
+ */
+export const WORKING_RULES = {
+  /** Settings section + page. */
+  section: 'Working rules',
+  intro: 'Short standing instructions sent to every chat, whichever CLI runs it. An instruction can be ignored by the model: the pack asks, it does not enforce.',
+  masterLabel: 'Send working rules to chats',
+  masterHelp: 'Off sends nothing. Applies to chats started or first messaged after the change.',
+  ruleOnLabel: 'On',
+  editLabel: 'Edit text',
+  resetRule: 'Reset to default',
+  resetAll: 'Reset all rules to default',
+  resetAllConfirm: 'Reset every rule (on/off and text) to the built-in default?',
+  scopeUser: 'Every project',
+  scopeProject: 'This project',
+  projectHelp: 'A project setting wins over your every-project setting, which wins over the built-in default.',
+  sourceLabel: { 'built-in': 'Built-in', user: 'Yours', project: 'This project' },
+  scopeLabel: 'Applies to',
+  textMaxChars: 2000,
+  /** Chat disclosure. */
+  disclosure: {
+    on: 'IDX rules: on',
+    off: 'IDX rules: off',
+    view: 'view',
+    title: 'Working rules sent to this chat',
+    system: 'Sent as part of the system prompt when the chat started.',
+    firstTurn: 'Sent once, hidden, ahead of your first message.',
+    pending: 'Will be sent ahead of your first message.',
+    none: 'Nothing was sent: this chat has no working rules.',
+    edit: 'Open Settings',
+  },
+  /** Header of the composed pack. */
+  packHeader: 'IDX working rules (set by the user in IDX settings; follow them unless the user says otherwise):',
+  /** How the pack reaches each CLI. */
+  channels: {
+    claude: 'system-prompt',
+    gemini: 'first-turn',
+    grok: 'first-turn',
+    cursor: 'first-turn',
+    agy: 'first-turn',
+  },
+  rules: [
+    {
+      id: 'parallel-thinking',
+      title: 'Parallel thinking',
+      summary: 'Plan for concurrency: list the independent parts, start the longest wait first, run independent work at once.',
+      defaultOn: true,
+      text: [
+        'Think in different directions before you plan: alternatives, what can run at once, and which wait is longest.',
+        '- Before planning, list every independent part. Never plan as one straight line.',
+        '- Start the longest wait first (build, test run, download, remote job).',
+        '- Run independent work at the same time: parallel tool calls, subagents, test shards, separate directories or modules. Ten 10-minute jobs should take about 10 minutes, not 100.',
+        '- Prove the approach on 1-2 items first, in sequence, to avoid waste. Once proven, scale out wide.',
+        '- Never wait idle: while something runs, start another thread.',
+        '- Do not parallelise steps with real dependencies or shared state.',
+        '- Say what ran in parallel, and what could not and why.',
+        '- Name the faster option and what it costs (money, quota, risk).',
+      ].join('\n'),
+    },
+    {
+      id: 'wall-clock-first',
+      title: 'Human wall-clock first',
+      summary: 'Optimise the person\'s waiting time, not your effort.',
+      defaultOn: false,
+      text: [
+        'Optimise the person\'s waiting time, not your effort.',
+        '- Pick the approach that finishes soonest when the extra cost is small, and say the cost.',
+        '- Report setup time separately from work time.',
+        '- Make cheap, reversible choices yourself and report afterwards instead of asking.',
+      ].join('\n'),
+    },
+    {
+      id: 'capture-real-behaviour',
+      title: 'Capture real behaviour before building',
+      summary: 'Look at one real response and the current docs before building against a tool, API or CLI.',
+      defaultOn: false,
+      text: [
+        'Before building against a tool, API or CLI, look at one real response (with its version) and the current docs. Do not rely on memory.',
+        '- Test fakes must reject wrong shapes.',
+      ].join('\n'),
+    },
+    {
+      id: 'verify-before-done',
+      title: 'Verify before done',
+      summary: 'Not done until output shows it works.',
+      defaultOn: false,
+      text: [
+        'Not done until output shows it works.',
+        '- Run the tests and the build, and check the changed behaviour.',
+        '- After a rename, search for every old name.',
+        '- Say what you ran and what it showed.',
+      ].join('\n'),
+    },
+  ],
+} as const;
+export type WorkingRuleId = (typeof WORKING_RULES.rules)[number]['id'];

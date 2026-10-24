@@ -31,6 +31,7 @@
     "live:stopchat": "node --no-warnings scripts/live/stop-chat-check.mjs",
     "live:dock": "node scripts/live/dock-menu-test.mjs",
     "live:agy": "node --no-warnings scripts/live/agy-check.mjs",
+    "live:rules": "node --no-warnings scripts/live/rules-check.mjs",
     "live:grok": "node --no-warnings scripts/live/grok-check.mjs",
     "live:cursor": "node --no-warnings scripts/live/cursor-check.mjs",
     "live:termstart": "node --no-warnings scripts/live/termstart-check.mjs",
