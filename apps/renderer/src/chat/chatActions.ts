@@ -1,5 +1,5 @@
-import { CHAT_ACTIONS, CHAT_STOP, CLI_FEATURES, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
-import { Archive, ArrowDownToLine, Columns2, Copy, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { CHAT_ACTIONS, CHAT_STOP, CLI_FEATURES, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
+import { Archive, ArrowDownToLine, CheckCheck, Columns2, Copy, Flag, FlagOff, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
 import type { MenuEntry } from '../ui';
 import type { Message } from '../host/rpc';
 import type { IdxState } from '../store/store';
@@ -9,6 +9,10 @@ import { chatTerminalTab } from './ChatTerminal';
 import { isAntigravity } from '../store/profiles';
 import { chatTerminalToggle, type ChatTerminalToggle } from './chatTerminalToggle';
 import { buildTimeline } from './timeline';
+import { turnFor } from '../store/turn';
+import { usePrefs } from '../theme/prefs';
+import { lastAnswerMarkdown } from './transcriptMarkdown';
+import { lastShellBlock } from './shellRun';
 
 /*
  * ticket 529 (ticket 523 audit finding 5): THE chat-actions builder. One function turns a chat's state into the list of actions the chat
@@ -39,7 +43,13 @@ export interface ChatFacts {
   /** The user prompt behind the last answer (what Retry sends again); null when there is no answer yet. */
   lastPromptId: string | null;
   hasAnswer: boolean;
+  /** ticket 541: the last answer has a shell block Run can send (only worked out for the chat in front). */
+  hasShellBlock: boolean;
   hasResume: boolean;
+  /** ticket 502: whose turn it is: flagged to come back to, and whether the next move is the person's (and why). */
+  flagged: boolean;
+  turn: 'you' | 'ai' | 'idle' | 'unknown' | null;
+  turnCause: string | null;
 }
 
 /** What each action does. Optional ones are left out of the list when a surface cannot run them. */
@@ -59,10 +69,16 @@ export interface ChatActionOps {
   showChat(): void;
   openColumn?: (() => void) | null;
   copyAnswer?(): void;
+  /** ticket 541: Run the last shell block of the last answer in a project terminal. */
+  runShell?(): void;
   copyTranscript?(): void;
   copyMarkdown?(): void;
   copyId?(): void;
   copyResume?(): void;
+  /** ticket 502: flag the chat to come back to (`reminderId` from `TURN.flag.reminders`), clear the flag, or mark its finished reply handled. */
+  comeBack?(reminderId: string): void;
+  clearComeBack?(): void;
+  markHandled?(): void;
 }
 
 export interface ChatAction {
@@ -86,7 +102,7 @@ export interface ChatAction {
 const ICON: Partial<Record<ChatActionId, LucideIcon>> = {
   rename: Pencil, pin: Pin, unpin: PinOff, fork: GitFork, retry: RefreshCw, rewind: Rewind, stop: PowerOff, archive: Archive,
   showTerminal: SquareTerminal, showChat: MessageSquare, popOut: PictureInPicture2, dockBack: ArrowDownToLine, goToWindow: PictureInPicture2,
-  openColumn: Columns2, copyAnswer: Copy, copyTranscript: Copy, copyMarkdown: Copy, copyId: Copy, copyResume: Copy,
+  openColumn: Columns2, copyAnswer: Copy, runShell: Play, copyTranscript: Copy, copyMarkdown: Copy, copyId: Copy, copyResume: Copy, comeBack: Flag, clearComeBack: FlagOff, markHandled: CheckCheck,
 };
 const ENTRY_ID: Partial<Record<ChatActionId, string>> = {
   stop: 'stop-chat', popOut: 'pop-out', dockBack: 'dock-back', goToWindow: 'go-to-window', openColumn: 'open-column', copyTranscript: 'copy',
@@ -100,13 +116,15 @@ export function chatFacts(st: IdxState, sessionId: string, o: { inFront: boolean
   if (!session) return null;
   const inViewWindow = st.windowKind === 'view';
   const messages: readonly Message[] = st.messages[sessionId] ?? [];
+  const turn = turnFor(st, session, usePrefs.getState().turnMarks, Date.now());
   const answer = o.inFront ? buildTimeline(messages, false).findLast((i) => i.kind === 'text' && i.answer) : undefined;
   const lastAnswer = answer?.kind === 'text' ? answer.answer : undefined;
   return {
     sessionId, cli: chatCli(session.kind, session.kind === 'gemini' && isAntigravity(st.profiles.find((p) => p.id === session.profileId))), started: session.providerSessionId !== undefined, live: st.live[sessionId] === true, pinned: session.pinned === true,
     working: session.status === 'working', inFront: o.inFront, inViewWindow, poppedViewId: poppedSession(st, session.projectId, sessionId)?.id ?? null,
     chatTerm: chatTerminalTab(st, session.projectId, sessionId) !== undefined, toggle: chatTerminalToggle({ kind: session.kind, providerSessionId: session.providerSessionId, status: session.status, handedOff: session.handoff !== undefined }, { inViewWindow }),
-    hasMessages: messages.length > 0, lastPromptId: lastAnswer?.promptId ?? null, hasAnswer: lastAnswer !== undefined, hasResume: o.resume !== null,
+    hasMessages: messages.length > 0, lastPromptId: lastAnswer?.promptId ?? null, hasAnswer: lastAnswer !== undefined, hasShellBlock: o.inFront && lastShellBlock(lastAnswerMarkdown(messages) ?? '') !== null, hasResume: o.resume !== null,
+    flagged: turn?.flagged === true, turn: turn?.turn ?? null, turnCause: turn?.cause ?? null,
   };
 }
 
@@ -132,6 +150,14 @@ export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: 
   };
   add('rename', ops.rename);
   add(f.pinned ? 'unpin' : 'pin', () => ops.pin(!f.pinned));
+  // ticket 502: whose turn it is. Come back to this (a flag, optional reminder) / Clear come-back flag, and Mark as handled for a finished reply.
+  if (ops.comeBack && ops.clearComeBack && ops.markHandled) {
+    const { comeBack, clearComeBack, markHandled } = ops;
+    if (f.flagged) add('clearComeBack', clearComeBack);
+    else add('comeBack', () => comeBack('none'), { submenu: TURN.flag.reminders.map((r) => ({ kind: 'item', id: `come-back-${r.id}`, label: r.label, onSelect: () => comeBack(r.id) } satisfies MenuEntry)) });
+    const handledReason = f.turn === 'you' ? (f.turnCause === 'finished' ? undefined : R.answerFirst) : R.notWaiting;
+    add('markHandled', markHandled, { disabled: handledReason !== undefined, ...(handledReason ? { reason: handledReason } : {}) });
+  }
   // Fork is Claude-only (the host forks Claude history); ticket 473: other CLIs keep the row, dimmed with the reason.
   const fork = f.cli === null ? { reason: CLI_FEATURES.unavailable } : featureState(f.cli, 'fork');
   const forkReason = 'reason' in fork ? fork.reason : !f.started ? R.nothingToFork : undefined;
@@ -157,8 +183,11 @@ export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: 
     else add('showTerminal', ops.showTerminal, { disabled: t.state === 'disabled', ...(t.state === 'disabled' ? { reason: t.reason } : { hint: t.hint }) });
   }
   if (ops.copyAnswer) add('copyAnswer', ops.copyAnswer, { disabled: f.inFront && !f.hasAnswer, reason: R.copyEmpty });
-  if (ops.copyTranscript) add('copyTranscript', ops.copyTranscript, { disabled: !f.hasMessages, reason: R.copyEmpty });
-  if (ops.copyMarkdown) add('copyMarkdown', ops.copyMarkdown, { disabled: !f.hasMessages, reason: R.copyEmpty });
+  if (ops.runShell) add('runShell', ops.runShell, { disabled: f.inFront && !f.hasShellBlock, reason: R.noShellBlock });
+  // A terminal chat has no stored messages; its text is the CLI's own transcript, which exists once the CLI session has started (as before ticket 529, which never dimmed these).
+  const nothingToCopy = !f.hasMessages && !f.started;
+  if (ops.copyTranscript) add('copyTranscript', ops.copyTranscript, { disabled: nothingToCopy, reason: R.copyEmpty });
+  if (ops.copyMarkdown) add('copyMarkdown', ops.copyMarkdown, { disabled: nothingToCopy, reason: R.copyEmpty });
   if (ops.openColumn) add('openColumn', ops.openColumn);
   if (ops.copyId) add('copyId', ops.copyId);
   if (ops.copyResume && f.hasResume) add('copyResume', ops.copyResume);

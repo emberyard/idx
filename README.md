@@ -67,6 +67,8 @@ goes stale repairs itself, and **Redraw terminal** does it on demand. Terminals 
 session as Markdown, clickable `file:line` paths that open in the Files panel, scroll to bottom, Clear, copy on select
 and their own text size keys. Claude, Gemini, Grok, Cursor and Antigravity terminals all get them.
 
+Shell code blocks in an answer (`sh`, `bash`, `zsh`, `shell`, `console`, or an unlabelled block that starts with `$` or a known command) have **Run** and, in its menu, **Paste without running**. Run types the text into a project terminal and presses Return (several lines go as one pasted block, so nothing runs half-way); Paste leaves it at the prompt. It never runs by itself: a command that looks risky (`rm -rf`, `sudo`, `curl | sh`, `dd`, `mkfs`, `chmod -R`, a force-push, `git reset --hard`, writes outside the project, or more than 10 lines) shows its exact text and asks first, once per kind per session. A shell that is busy is never typed into. `⌥⌘R` runs the last shell block of the last answer. Settings ▸ General ▸ Run shell commands from chat turns it off, asks before every Run, edits the list and resets it.
+
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://emberyard.github.io/idx-site/img/terminal-light-1562.webp">
   <img src="https://emberyard.github.io/idx-site/img/terminal-dark-1562.webp" alt="The Terminal panel with a test run and a clickable file path" width="640">
@@ -124,7 +126,7 @@ every account change is a click of yours.
 
 Every update shows a one-card "What's new" (not on a first install) and the same list lives in Help and Settings ▸
 About. The text comes from one changelog file that also writes the update button's headlines and the release notes.
-Keyboard people: `⌘/` opens the shortcuts guide, which also lists the list and fold keys.
+Keyboard people: `⌘/` opens the shortcuts guide, which also lists the list and fold keys. A quiet tip names the key for what you keep doing with the mouse (switching project or chat included); it comes back now and then while you still click, and "Don't remind me about this" stops it for good (Settings ▸ Shortcuts turns it back on).
 
 ## Honest scope
 
@@ -166,7 +168,7 @@ pnpm monorepo, TypeScript throughout.
 - `packages/adapter-cursor`: Cursor CLI over ACP (`cursor-agent acp`). `packages/acp`: the shared ACP client. Design: `docs/adapters/cursor.md`.
 - `packages/tokens`: OKLCH design tokens for light and dark, with contrast tests.
 - `packages/salvage/pty`: the terminal manager.
-- Account secrets are sealed with AES-256-GCM, with the key held in the macOS Keychain via Electron `safeStorage`.
+- Account secrets are sealed with AES-256-GCM. The 32-byte key is wrapped by Electron `safeStorage` (on macOS, a key in your login Keychain) and kept in the owner-only file `secrets.key` in the data folder. The key itself is not a Keychain item. A Gemini Google sign-in is not stored by IDX: the `gemini` CLI keeps its token in a file inside that account's own IDX folder by default, not in the Keychain. Details: `docs/DEVELOPING.md`, "Where secrets live".
 
 ## Quality: live checks
 

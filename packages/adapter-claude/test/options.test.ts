@@ -1,7 +1,8 @@
 import type { CanUseTool, PermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import { PERMISSION_MODE_IDS } from '@idx/protocol/config';
 import { describe, expect, it } from 'vitest';
-import { mergeEnv, buildQueryOptions, toSdkMode } from '../src/options.js';
+import { mergeEnv, buildQueryOptions, toSdkMode, systemPromptFor } from '../src/options.js';
+import { PERMISSIONS } from '@idx/protocol/config';
 
 const canUseTool: CanUseTool = async (_t, input) => ({ behavior: 'allow', updatedInput: input });
 const base = {
@@ -122,5 +123,21 @@ describe('buildQueryOptions', () => {
     }, {});
     expect(Object.keys(env).filter((k) => /^CLAUDECODE$|SESSION_ID|CHILD|PID|MESSAGING|BRIDGE|WORKFLOW/.test(k))).toEqual([]);
     expect(env).toMatchObject({ CLAUDE_SECURESTORAGE_CONFIG_DIR: '/sec', CLAUDE_CONFIG_DIR: '/cfg', ANTHROPIC_MODEL: 'm', CLAUDE_CODE_USE_BEDROCK: '1', AWS_PROFILE: 'p', CLAUDE_CODE_FORCE_SESSION_PERSISTENCE: '1' });
+  });
+});
+
+describe('IDX-547 Working rules ride the system prompt', () => {
+  const RULES = 'IDX working rules:\n\n## Parallel thinking\n- go wide';
+  it('no rules and no guard: the plain claude_code preset, nothing appended', () => {
+    expect(buildQueryOptions(base).systemPrompt).toEqual({ type: 'preset', preset: 'claude_code' });
+    expect(buildQueryOptions({ ...base, rulesAppend: '   ' }).systemPrompt).toEqual({ type: 'preset', preset: 'claude_code' });
+  });
+  it('the pack is the appended system prompt, verbatim', () => {
+    expect(buildQueryOptions({ ...base, rulesAppend: RULES }).systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', append: RULES });
+  });
+  it('with the Automation guard note both are appended, guard first, and neither is lost', () => {
+    const sp = systemPromptFor({ macAutomationAllowed: () => false, rulesAppend: RULES });
+    expect(sp).toEqual({ type: 'preset', preset: 'claude_code', append: `${PERMISSIONS.automationGuard.promptNote}\n\n${RULES}` });
+    expect(systemPromptFor({ macAutomationAllowed: () => false })).toEqual({ type: 'preset', preset: 'claude_code', append: PERMISSIONS.automationGuard.promptNote });
   });
 });

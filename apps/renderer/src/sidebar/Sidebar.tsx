@@ -19,6 +19,9 @@ import { OtherProjects } from './OtherProjects';
 import { SidebarHold, useSidebarHold } from './stableOrder';
 import { ThisProject } from './ThisProject';
 import { WindowsTip } from './WindowsTip';
+import { TurnFilter } from './TurnFilter';
+import { TurnList } from './TurnList';
+import { useTurnFilter } from './turnFilterStore';
 import { useOpenOnlyMigration } from './openOnlyMigration';
 import { UpdateFooter } from '../shell/UpdateFooter';
 
@@ -46,6 +49,7 @@ export function Sidebar() {
   const current = useIdx(thisProjectId);
   const onProjects = useIdx((s) => s.view === 'projects');
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
+  const turnFiltered = useTurnFilter((t) => t.filter !== 'all');
   const projectCount = useIdx((s) => Object.values(s.projects).filter(isListedProject).length);
   const actions = useActions();
   const client = useClient();
@@ -60,18 +64,20 @@ export function Sidebar() {
   return (
     <SidebarHold.Provider value={hold}>
       <nav ref={ref} aria-label="Sidebar" data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'}
-        className={cn('surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground')}>
+        className={cn('@container surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground')}>
         {focused ? <ProjectSwitcher projectId={focused} /> : (
           <div className="flex flex-col gap-0.5 px-2 pt-2">
             <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={keysFor('chat.new')} current={onNewChat} onClick={() => void actions.newChat()} />
             <NavItem icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Projects" count={projectCount} keys={keysFor('projects.go')} current={onProjects} onClick={() => actions.openProjects()} />
           </div>
         )}
+        <TurnFilter />
         <NeedsYouRail />
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
           className="edge-fade-y min-h-0 flex-1 overflow-y-auto px-2 py-2">
-          <div>
+          {turnFiltered ? <TurnList /> : null}
+          <div hidden={turnFiltered}>
             {/* ticket 424: sections are told apart by a hairline and the same rhythm, never by colour. */}
             <div className="flex flex-col gap-2 [&>*+*]:border-t [&>*+*]:border-sidebar-border [&>*+*]:pt-2">
               {current ? <ThisProject projectId={current} header={!focused} /> : null}

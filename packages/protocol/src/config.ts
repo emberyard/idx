@@ -258,7 +258,7 @@ export const SECRETS = {
   /** Saving a key waits this long: the first save may show a Keychain prompt the user has to answer. */
   saveWaitMs: 120_000,
   copy: {
-    keychain: 'Stored in your Keychain',
+    keychain: 'Encrypted with a key wrapped by your Keychain',
     insecure: 'Stored with a test key next to the database (IDX_INSECURE_SECRETS=1), not in your Keychain.',
     locked: 'Saved keys are locked until the IDX app connects. Open IDX and try again.',
     /** Full sentences desktop main sends with `secrets.provide { unavailable }`; shown as is. */
@@ -865,8 +865,13 @@ export const CHAT_ACTIONS = {
   copyAnswer: { label: 'Copy last answer', shortcut: 'answer.copy', on: ['header', 'palette', 'menubar'] },
   copyTranscript: { label: 'Copy transcript', shortcut: 'session.copyTranscript', on: ['header', 'palette', 'menubar'] },
   copyMarkdown: { label: 'Copy session as Markdown', shortcut: 'session.copyMarkdown', on: ['header', 'palette', 'menubar'] },
+  runShell: { label: 'Run last shell command', shortcut: 'shell.runLast', on: ['header', 'palette', 'menubar'] },
   copyId: { label: 'Copy chat ID', on: ['header', 'sidebar'] },
   copyResume: { label: 'Copy resume command', on: ['header', 'sidebar'] },
+  /** IDX-502: whose turn it is. Come back to this = a flag with an optional reminder; Mark as handled = close out a finished reply. */
+  comeBack: { label: 'Come back to this', on: ['header', 'sidebar', 'palette'] },
+  clearComeBack: { label: 'Clear come-back flag', on: ['header', 'sidebar', 'palette'] },
+  markHandled: { label: 'Mark as handled', on: ['header', 'sidebar', 'palette'] },
   /** Words for a dimmed action: the reason on hover and focus. */
   reasons: {
     nothingToFork: 'Nothing to fork yet',
@@ -876,6 +881,9 @@ export const CHAT_ACTIONS = {
     notInFront: 'Open this chat first',
     inOwnWindow: 'This chat is in its own window',
     copyEmpty: 'Nothing said yet',
+    notWaiting: 'Nothing is waiting on you here',
+    answerFirst: 'Answer the request first',
+    noShellBlock: 'No shell command in the last answer',
   },
 } as const satisfies Record<string, unknown>;
 export type ChatActionId = Exclude<keyof typeof CHAT_ACTIONS, 'reasons'>;
@@ -1037,6 +1045,15 @@ export const MODELS = {
   loadingLabel: 'Loading models…',
   emptyLabel: 'No models listed',
   errorLabel: "Models didn't load",
+  /** IDX-532: Grok / Cursor lists are remembered per account and refreshed in the background: the menu says so while it runs, and when the list is old. */
+  refreshingLabel: 'Refreshing…',
+  /** `ago` = "3 h ago" style text from the list's time. */
+  staleLabel: (ago: string) => `List from ${ago}, may be out of date`,
+  /** How often the open picker asks again while the host reports a refresh running, and how many times. */
+  refreshPollMs: 1500,
+  refreshPollMax: 20,
+  /** IDX-532: after a failed catalog probe the host waits this long before starting another for the same account. */
+  probeRetryMs: 60_000,
   /**
    * Cold start (11 Oct open item): with no cached list, or one older than this, the host asks the CLI for its list
    * at startup without starting a session (no turn, no tokens). A live session refreshes the cache anyway.
@@ -1795,6 +1812,8 @@ export const LIVE_STATUS = {
     compacting: 'Compacting the conversation',
     agents: (n: number): string => (n === 1 ? 'Waiting for 1 agent' : `Waiting for ${n} agents`),
     background: (n: number): string => (n === 1 ? '1 background task is running' : `${n} background tasks are running`),
+    /** ticket 518: parallel workers that failed steps, said on the waiting line without opening them. */
+    workersFailed: (n: number): string => (n === 1 ? '1 failed step' : `${n} failed steps`),
     alsoRunning: (n: number): string => (n === 1 ? '1 job in the background' : `${n} jobs in the background`),
     queued: (n: number): string => (n === 1 ? '1 message queued' : `${n} messages queued`),
     lastOutput: (ago: string): string => `last output ${ago} ago`,
@@ -1886,6 +1905,102 @@ export const TERMINAL_COPY_ON_SELECT = {
   label: 'Copy on select',
   description: 'In a terminal, copy the text as soon as you select it with the mouse. Off by default.',
 };
+
+/**
+ * IDX-541: Run and Paste on the shell code blocks of a chat answer (Cursor-style). Logic: `apps/renderer/src/chat/shellRun.ts`
+ * (detection, risk, payload), `RunShellBar.tsx` (the buttons, the confirm, the feedback), `store/actions.ts` `sendToTerminal`.
+ * Standing rules: Run never happens by itself; it always needs the click (or the key); a risky text asks once per pattern per
+ * session, showing the exact text; Paste never sends Enter. Every word the user reads comes from `copy`.
+ */
+export const RUN_SHELL = {
+  /** Fence languages that mean "a shell command". Any other language never gets Run (a block with NO language is judged by its first line). */
+  languages: ['sh', 'bash', 'zsh', 'shell', 'console', 'shellscript', 'shell-script', 'shellsession', 'shell-session'],
+  /** First words that make a block without a language a command (after any `NAME=value` prefixes). */
+  knownCommands: [
+    'git', 'gh', 'npm', 'npx', 'pnpm', 'yarn', 'bun', 'bunx', 'deno', 'node', 'python', 'python3', 'pip', 'pip3', 'pipx', 'uv', 'poetry', 'cargo', 'rustup', 'go', 'make', 'cmake',
+    'brew', 'apt', 'apt-get', 'dnf', 'yum', 'docker', 'docker-compose', 'kubectl', 'helm', 'terraform', 'aws', 'gcloud', 'az', 'curl', 'wget', 'cd', 'ls', 'cat', 'echo', 'mkdir', 'rm', 'cp', 'mv',
+    'touch', 'chmod', 'chown', 'ln', 'tar', 'unzip', 'zip', 'grep', 'rg', 'sed', 'awk', 'find', 'xargs', 'sort', 'head', 'tail', 'export', 'source', 'ssh', 'scp', 'rsync', 'open', 'code',
+    'claude', 'gemini', 'codex', 'ps', 'kill', 'lsof', 'which', 'pwd', 'env', 'tree', 'diff', 'jq', 'sqlite3', 'psql', 'ollama', 'sudo',
+  ],
+  /** A text longer than this many non-empty lines asks first. */
+  maxLinesBeforeConfirm: 10,
+  /** How long Run waits for a new terminal's shell to print its first prompt before it gives up. */
+  terminalReadyMs: 8000,
+  /** How often that wait looks. */
+  readyPollMs: 40,
+  /** How long "Sent to Terminal 2" stays on a block. */
+  noteMs: 90_000,
+  /** Show brings the tab forward, then focuses its input after this long. */
+  focusDelayMs: 120,
+  /** The key-driven confirm waits this long for its block to take it before saying it needs a look. */
+  confirmPickupMs: 400,
+  /** Settings: the longest own word, and how many. */
+  maxWordLength: 120,
+  maxWords: 50,
+  /** A short hash (djb2, base 36) names a block for its note. */
+  hash: { seed: 5381, radix: 36 },
+  /**
+   * The patterns that ask first. `patterns` are regular expressions (source strings) tested on the command text with `\`-continued
+   * lines joined; `kind: 'outside'` and `kind: 'long'` are decided in code. Settings lists every one and can turn each off.
+   */
+  risky: [
+    { id: 'rm-rf', label: 'Deletes a whole folder', example: 'rm -rf', patterns: [String.raw`(?:^|[\s;&|(\x60])rm\s+(?:[^\n;&|]*\s)?(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)(?=\s|$)`, String.raw`\bfind\b[^\n;&|]*\s-delete(?=\s|$)`] },
+    { id: 'sudo', label: 'Runs as administrator', example: 'sudo', patterns: [String.raw`(?:^|[\s;&|(\x60])(?:sudo|doas)(?=\s|$)`] },
+    { id: 'pipe-sh', label: 'Downloads and runs a script', example: 'curl … | sh', patterns: [
+      String.raw`\b(?:curl|wget|fetch)\b[^\n]*\|\s*(?:sudo\s+(?:-\S+\s+)*)?(?:env\s+\S+\s+)?(?:(?:ba|z|da|k|fi|a)?sh|python[0-9.]*|perl|ruby|node)(?=\s|$)`,
+      String.raw`\b(?:ba|z|da|k)?sh\s+(?:-\S+\s+)*<\(\s*(?:curl|wget)\b`,
+      String.raw`\b(?:ba|z|da|k)?sh\s+-c\s+["']?\$\(\s*(?:curl|wget)\b`,
+      String.raw`\b(?:eval|source)\s+["']?(?:\$\(|<\()\s*(?:curl|wget)\b`,
+      String.raw`(?:^|[\s;&|])\.\s+<\(\s*(?:curl|wget)\b`,
+    ] },
+    { id: 'dd', label: 'Writes raw to a disk', example: 'dd if=… of=…', patterns: [String.raw`(?:^|[\s;&|(\x60])dd\s+[^\n;&|]*\b(?:if|of)=`] },
+    { id: 'mkfs', label: 'Formats or erases a disk', example: 'mkfs', patterns: [String.raw`(?:^|[\s;&|(\x60])(?:mkfs(?:\.\w+)?|mke2fs|newfs(?:_\w+)?|wipefs|diskutil\s+(?:erase\w*|[pP]artitionDisk|zeroDisk|secureErase\w*))(?=\s|$)`] },
+    { id: 'chmod-R', label: 'Changes permissions of a whole tree', example: 'chmod -R', patterns: [String.raw`(?:^|[\s;&|(\x60])(?:chmod|chown|chgrp)\s+(?:[^\n;&|]*\s)?(?:-[a-zA-Z]*R[a-zA-Z]*|--recursive)(?=\s|$)`] },
+    { id: 'push-force', label: 'Force-pushes', example: 'git push --force', patterns: [String.raw`\bgit\b[^\n;&|]*\bpush\b[^\n;&|]*(?:\s--force(?:-with-lease)?(?=[\s=]|$)|\s-[a-zA-Z]*f[a-zA-Z]*(?=\s|$)|\s\+\S)`] },
+    { id: 'reset-hard', label: 'Throws away local changes', example: 'git reset --hard', patterns: [String.raw`\bgit\b[^\n;&|]*\breset\b[^\n;&|]*\s--hard(?=\s|$)`, String.raw`\bgit\b[^\n;&|]*\bclean\b[^\n;&|]*\s-[a-zA-Z]*f`] },
+    { id: 'outside', label: 'Writes outside the project folder', example: '> ~/file', kind: 'outside', patterns: [] },
+    { id: 'long', label: 'Is long', example: 'more than 10 lines', kind: 'long', patterns: [] },
+  ] as ReadonlyArray<{ id: string; label: string; example: string; kind?: 'outside' | 'long'; patterns: readonly string[] }>,
+  /** Paths a command may write anywhere without counting as "outside the project". */
+  harmlessPaths: ['/dev/null', '/dev/stdout', '/dev/stderr', '/dev/tty'],
+  copy: {
+    run: 'Run',
+    runAria: 'Run in the project terminal',
+    runHint: 'Types this into a project terminal and presses Return',
+    pasteOnly: 'Paste without running',
+    pasteHint: 'Types this into the terminal without pressing Return',
+    more: 'More ways to send',
+    terminalName: (n: number) => `Terminal ${n}`,
+    drawerName: 'Terminal drawer',
+    sentRun: (name: string) => `Sent to ${name}`,
+    sentPaste: (name: string) => `Pasted in ${name}`,
+    show: 'Show',
+    showAria: (name: string) => `Show ${name}`,
+    confirmTitle: 'Run this in your terminal?',
+    confirmWhy: (reasons: readonly string[]) => `It ${reasons.map((r) => r.charAt(0).toLowerCase() + r.slice(1)).join('; it ')}.`,
+    confirmAll: 'You asked to be asked before every Run.',
+    confirmRun: 'Run anyway',
+    confirmCancel: 'Cancel',
+    confirmRemember: 'Asked once per kind until you quit.',
+    noProject: 'Open a project first: the terminal starts in its folder.',
+    noShell: 'The terminal did not start in time. Try again.',
+    noBracketed: 'This shell cannot take several lines in one go, so nothing was sent. Copy the block and paste it yourself.',
+    failed: 'Could not send to the terminal',
+    nothingToRun: 'No shell command in the last answer',
+    reviewFirst: 'This command needs a look first: scroll to it in the chat',
+    disabled: 'Run is off in Settings',
+  },
+  settings: {
+    section: 'Run shell commands from chat',
+    sectionHint: 'Run and Paste on the shell blocks of an answer, and when Run asks first.',
+    enabled: { label: 'Run and Paste on shell blocks', description: 'Shows Run and Paste without running on shell code blocks in an answer. Run always needs your click and sends the text to a project terminal.' },
+    confirmAll: { label: 'Ask before every Run', description: 'Off: only commands that look risky ask first (once per kind until you quit).' },
+    risky: { label: 'Ask first when a command', description: 'Tick the kinds that ask before Run. Your own words below ask too.' },
+    custom: { label: 'Your own words', description: 'Asks when the command contains any of these (not case sensitive).', placeholder: 'terraform destroy', add: 'Add', remove: (w: string) => `Remove ${w}` },
+    reset: 'Reset to default',
+    resetDone: 'Run settings are back to the default',
+  },
+} as const;
 
 /** IDX-323: the right-click menu of a terminal. */
 export const TERMINAL_MENU = {
@@ -2376,6 +2491,101 @@ export const ATTENTION = {
 } as const;
 
 /**
+ * IDX-502: whose turn it is, one state per chat. 'you' = the next move is yours (a request waits, the CLI finished, an error, a restart
+ * cut it off); 'ai' = the AI is working; 'idle' = nothing pending; 'unknown' = IDX cannot tell and says so (a CLI in a terminal that
+ * reports no hooks only shows "output is moving" or "output went quiet"). Every sentence a person reads comes from this table: a
+ * per-CLI sentence per cause, a label per state, the filter, the "Come back to this" flag and its reminders. Pure logic: `store/turn.ts`.
+ */
+export type TurnId = 'you' | 'ai' | 'idle' | 'unknown';
+export type TurnCause = 'approval' | 'question' | 'error' | 'finished' | 'interrupted' | 'working' | 'quiet' | 'handled' | 'new' | 'nothing';
+/** `exact` = the CLI reports finished / needs you itself (hooks or its protocol); `output` = only the terminal's output is watched. */
+export type TurnSignal = 'exact' | 'output';
+const turnSentences = (name: string): Readonly<Record<TurnCause, string>> => ({
+  approval: `${name} is waiting for your approval.`,
+  question: `${name} asked you a question.`,
+  error: `${name} stopped with an error.`,
+  finished: `${name} finished. The next move is yours.`,
+  interrupted: `${name} was cut off by a restart. Continue is yours.`,
+  working: `${name} is working.`,
+  quiet: `${name} stopped writing. It does not tell ${PRODUCT_NAME} whether it is waiting for you.`,
+  handled: `You marked ${name}'s last reply as handled.`,
+  new: `Nothing said to ${name} yet.`,
+  nothing: `Nothing is waiting on you or on ${name}.`,
+});
+export const TURN = {
+  /** Order of the filter and of the counts. */
+  ids: ['you', 'ai', 'idle', 'unknown'] as const,
+  /** The tag on a row and in the header. */
+  label: { you: 'Your turn', ai: 'AI working', idle: 'Nothing pending', unknown: 'Not sure' } as Readonly<Record<TurnId, string>>,
+  /** The row's tag in a narrow sidebar (the full label shows from a 16rem sidebar: the `@3xs` classes in TurnTag). */
+  short: { you: 'You', ai: 'AI', idle: '', unknown: '?' } as Readonly<Record<TurnId, string>>,
+  /** The chat header's tag: short words below `LAYOUT.headerPhoneLabelMinWidth`, and not shown at all below this header width (px): the title keeps its room. */
+  headerHideBelow: 560,
+  /** The words in the tag's tooltip lead (before the CLI's sentence). */
+  lead: { you: 'Your turn', ai: "AI's turn", idle: 'Nobody\u2019s turn', unknown: 'Not sure whose turn' } as Readonly<Record<TurnId, string>>,
+  /**
+   * What each CLI reports, per surface. A CLI in a terminal without hooks (Gemini, Grok, Cursor, Antigravity) gives `output`: working vs quiet,
+   * and Grok / Cursor also read an approval screen as needs-you. Antigravity is terminal only.
+   */
+  signal: {
+    claude: { chat: 'exact', terminal: 'exact' },
+    gemini: { chat: 'exact', terminal: 'output' },
+    grok: { chat: 'exact', terminal: 'output' },
+    cursor: { chat: 'exact', terminal: 'output' },
+    antigravity: { chat: 'output', terminal: 'output' },
+  } as Readonly<Record<AgentChoice, { chat: TurnSignal; terminal: TurnSignal }>>,
+  /** One sentence per CLI and cause. A CLI that needs different words overrides only that cause. */
+  cli: {
+    claude: turnSentences('Claude'),
+    gemini: turnSentences('Gemini'),
+    grok: turnSentences('Grok'),
+    cursor: turnSentences('Cursor'),
+    antigravity: { ...turnSentences('Antigravity'), working: 'Antigravity is writing in its terminal.', quiet: 'Antigravity stopped writing. It is terminal only and does not tell ' + PRODUCT_NAME + ' whether it is waiting for you.' },
+  } as Readonly<Record<AgentChoice, Readonly<Record<TurnCause, string>>>>,
+  /** A signal judged from terminal output is said to be so. */
+  fromOutput: 'Judged from the terminal\u2019s output.',
+  /** Sidebar filter (a row of choices under New chat / Projects). */
+  filter: {
+    aria: 'Show chats by whose turn it is',
+    all: 'All',
+    you: 'Your turn',
+    ai: 'AI working',
+    flagged: 'Come back',
+    /** The list that replaces the sections while a choice is on. */
+    heading: { you: 'Your turn', ai: 'AI working', flagged: 'Come back to this' },
+    clear: 'Show all chats',
+    empty: { you: 'Nothing is waiting on you.', ai: 'The AI is not working on anything.', flagged: 'No chat is flagged.' },
+    count: (n: number): string => `${n}`,
+  },
+  /** The "Come back to this" flag: sticky until you reply in the chat or clear it. */
+  flag: {
+    label: 'Come back to this',
+    tag: 'Come back',
+    clear: 'Clear come-back flag',
+    handled: 'Mark as handled',
+    tip: 'You flagged this chat to come back to. It stays flagged until you reply here or clear it.',
+    tipReminder: (when: string): string => `You flagged this chat to come back to. Reminder ${when}. It stays flagged until you reply here or clear it.`,
+    due: 'Time to come back',
+    reminderToast: (title: string): string => `Come back to \u201c${title}\u201d`,
+    reminderOpen: 'Open chat',
+    /** The submenu of reminders. `atHour` = the next 09:00 local time. */
+    reminders: [
+      { id: 'none', label: 'Without a reminder' },
+      { id: 'hour', label: 'Remind me in 1 hour', afterMs: 3_600_000 },
+      { id: 'morning', label: 'Remind me tomorrow morning', atHour: 9 },
+    ] as ReadonlyArray<{ id: string; label: string; afterMs?: number; atHour?: number }>,
+    /** The most flags kept (oldest dropped). */
+    max: 200,
+    /** The reminder toast stays this long (ms). */
+    toastMs: 15_000,
+    /** A timer cannot be set longer than this (ms); a later reminder is checked again when it fires. */
+    timerMaxMs: 2_147_483_647,
+    /** The timer fires this long after the reminder time (ms). */
+    timerSlackMs: 50,
+  },
+} as const;
+
+/**
  * About and licences (IDX-33). The three sentences are verbatim from the terms pass (Confluence 224723366,
  * "Terms & compliance — IDX", site copy + footer), with the display name from PRODUCT_NAME.
  * IDX-212 (Rahul 2026-10-14): IDX is private and proprietary ("All rights reserved", repo-root LICENSE, package.json
@@ -2617,6 +2827,8 @@ export type GeminiErrorCode = keyof typeof GEMINI_ERRORS;
  */
 export const GROK_CLI = {
   binaryName: 'grok',
+  /** IDX-532: the empty folder the promptless model-list probe runs in (`initialize` + `session/new`, then killed), under the data root. */
+  probeDirName: 'grok-probe',
   candidateDirs: ['~/.grok/bin', '~/.local/bin', '/opt/homebrew/bin', '/usr/local/bin', '~/.bun/bin'] as readonly string[],
   envPath: 'IDX_GROK_PATH',
   versionArgs: ['--version'] as readonly string[],
@@ -2716,6 +2928,8 @@ export function grokPermissionModes(): PermissionModeId[] {
  * bundle of cursor-agent 2026.01.23-916f423 (read, plus a live `initialize`). Design note: docs/adapters/cursor.md.
  */
 export const CURSOR_CLI = {
+  /** IDX-532: the empty folder the promptless model-list probe runs in (`initialize` + `session/new`, then killed), under the data root. */
+  probeDirName: 'cursor-probe',
   /**
    * Cursor's own installer names the binary `agent` AND `cursor-agent` (docs: `agent`). Grok Build's installer also puts an
    * `agent` in ~/.local/bin (seen on this Mac: `agent` -> ~/.grok/bin/agent, `--version` = "grok 1.0.67"). So `cursor-agent` is
@@ -3016,6 +3230,40 @@ export const BROWSER = {
  * typed (a host or a file name) so the sentence names it.
  */
 export type BrowserLoadErrorKind = 'dns' | 'refused' | 'timeout' | 'offline' | 'cert' | 'notFound' | 'blocked' | 'unsupported' | 'blank' | 'other';
+/**
+ * IDX-527 (Rahul, 24 Oct): the Browser panel behaves like Chrome. A new tab opens the start page; anything typed that is not a
+ * URL, host, localhost or path is searched. Both are settings (Settings ▸ General ▸ Browser) with a default and Reset. `{query}` is
+ * replaced by the encoded text. No personal data in either default.
+ */
+export const BROWSER_PREFS = {
+  defaultSearch: 'https://www.google.com/search?q={query}',
+  defaultStart: 'https://www.google.com',
+  maxChars: 2_000,
+  copy: {
+    group: 'Browser',
+    searchLabel: 'Search engine address',
+    searchHelp: 'What the address bar searches when you type something that is not a web address. {query} stands for your text.',
+    startLabel: 'New tab opens',
+    startHelp: "The page a new Browser tab opens. Leave it empty for IDX's own start page: this project's index.html, its running servers and your last file.",
+    reset: 'Reset to default',
+    invalid: 'Use an address that starts with https:// or http://',
+    placeholderStart: "IDX's start page",
+  },
+} as const;
+
+/** A search address template: http(s) only, no spaces, within the cap; anything else falls back to the default. */
+export function resolveSearchTemplate(raw: string | null | undefined): string {
+  const v = (raw ?? '').trim();
+  return /^https?:\/\/[^\s]+$/i.test(v) && v.length <= BROWSER_PREFS.maxChars ? v : BROWSER_PREFS.defaultSearch;
+}
+/** The start page: null/undefined = the default; '' = IDX's own start page; otherwise an http(s) address (invalid falls back to the default). */
+export function resolveStartUrl(raw: string | null | undefined): string {
+  if (raw === null || raw === undefined) return BROWSER_PREFS.defaultStart;
+  const v = raw.trim();
+  if (v === '') return '';
+  return /^https?:\/\/[^\s]+$/i.test(v) && v.length <= BROWSER_PREFS.maxChars ? v : BROWSER_PREFS.defaultStart;
+}
+
 export const BROWSER_LOAD = {
   /** Wait this long after a page finishes loading before judging it empty (late-rendering apps get a moment). */
   blankCheckDelayMs: 1_200,
@@ -3039,7 +3287,7 @@ export const BROWSER_LOAD = {
   /** Certificate errors are -200 to -299. */
   certRange: [-299, -200] as readonly [number, number],
   /** The small tag beside the address. */
-  labels: { file: 'file', secure: 'secure', insecure: 'not secure', local: 'local' } as const,
+  labels: { file: 'Local file', secure: 'Secure', insecure: 'Not secure', local: 'localhost' } as const,
   labelHelp: {
     file: 'A file on this Mac, opened directly',
     secure: 'Encrypted connection (https)',
@@ -3048,12 +3296,32 @@ export const BROWSER_LOAD = {
   } as const,
   copy: {
     retry: 'Try again',
-    openDefault: 'Open in default browser',
+    openDefault: 'Open in my browser',
     copyUrl: 'Copy URL',
     reveal: 'Show the folder',
     copied: 'Copied the address',
     copyFailed: "Couldn't copy the address",
     technical: 'Details',
+  },
+  /** IDX-527: the one-row toolbar (menus, tooltips), the start page and the console's empty/first lines. Wording only; sizes are tokens. */
+  bar: {
+    back: 'Back', forward: 'Forward', reload: 'Reload', reloadHint: 'Reload (⇧-click: hard reload)', stop: 'Stop loading', address: 'Address', addressPlaceholder: 'Search or enter address',
+    loading: 'Loading the page',
+    attach: 'Attach to chat', attachVisible: 'Attach visible page to chat', attachFull: 'Attach full page to chat',
+    developer: 'Developer tools', console: 'Console', consoleCounts: (errors: number, warnings: number) => `${errors} ${errors === 1 ? 'error' : 'errors'}, ${warnings} ${warnings === 1 ? 'warning' : 'warnings'}`,
+    device: 'Device toolbar', devtoolsDocked: 'DevTools docked at the bottom', devtoolsWindow: 'DevTools in a separate window', devtoolsClose: 'Close DevTools', network: 'Network',
+    more: 'More browser actions', hardReload: 'Hard reload', copyAddress: 'Copy address', openChrome: 'Open in Chrome', popOut: 'Pop out to new window',
+    closeTab: (name: string) => `Close ${name}`, newTab: 'New tab', tabs: 'Browser tabs', moreTabs: 'More browser tabs',
+  },
+  start: {
+    project: 'In this project', projectPage: 'index.html', projectPageHelp: 'The page at the top of this project',
+    running: 'Running in this project', noServer: 'No dev server is running in this project. Start one in a terminal or a chat and it shows up here.',
+    lastFile: 'Last opened file', recent: 'Recent',
+    hint: 'Type an address or a search above, or open an .html file from the Files tab.',
+  },
+  console: {
+    onlyProblems: 'Errors and warnings', all: 'All messages', filterShowAll: 'Show all messages', filterShowProblems: 'Show only errors and warnings',
+    empty: (time: string) => `No messages since the page loaded at ${time}`, emptyNoLoad: 'No messages yet', loadError: 'Load error', clear: 'Clear console', close: 'Close console',
   },
   errors: {
     dns: { title: "Can't find this site", reason: (subject: string) => `${subject} did not resolve to an address. Check the spelling, and that you are online.` },
@@ -3132,6 +3400,8 @@ export const SHORTCUTS = [
   // IDX-21: hides the session at once with a 5s Undo; the host archive (stops the driver) waits out the Undo.
   { id: 'session.archive', keys: ['mod+shift+backspace'], label: CHAT_ACTIONS.archive.label, scope: 'app', menu: 'chat', menuLabel: menuBarLabel(CHAT_ACTIONS.archive.label), command: 'archive-session' },
   { id: 'answer.copy', keys: ['mod+shift+c'], label: CHAT_ACTIONS.copyAnswer.label, scope: 'app', menu: 'chat', menuLabel: menuBarLabel(CHAT_ACTIONS.copyAnswer.label), command: 'copy-last-answer' },
+  // IDX-541: runs the last shell block of the last answer in a project terminal (an option-command key that was free). A risky text still asks.
+  { id: 'shell.runLast', keys: ['mod+alt+r'], label: CHAT_ACTIONS.runShell.label, scope: 'app', menu: 'chat', menuLabel: menuBarLabel(CHAT_ACTIONS.runShell.label), command: 'run-last-shell' },
   { id: 'session.copyTranscript', keys: ['mod+shift+m'], label: CHAT_ACTIONS.copyTranscript.label, scope: 'app', menu: 'chat', menuLabel: menuBarLabel(CHAT_ACTIONS.copyTranscript.label), command: 'copy-transcript' },
   { id: 'transcript.find', keys: ['mod+f'], label: 'Find in the transcript', scope: 'app', menu: 'chat', menuLabel: 'Find in Transcript…', command: 'find-in-transcript' },
   // IDX-356: walk your own prompts in a long chat (the CLI's { and } in its transcript view). ⌃⌘↑ / ⌃⌘↓ are free in the app and in macOS (checked with shortcutCollisions).
@@ -3277,7 +3547,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
   'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
-  'answer.copy': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
+  'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
   'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
@@ -3344,8 +3614,13 @@ export const SHORTCUT_LEARNING = {
     maxPerShortcut: 4,
     /** At most one hint in this window, across all shortcuts. */
     cooldownMs: 600_000,
-    /** Keyboard uses after which a shortcut counts as learned and is never hinted again. */
+    /**
+     * Keyboard uses after which a shortcut counts as learned. IDX-498: learned is a progress mark, not a mute. If the user keeps
+     * clicking, the hint comes back after `resurfaceAfterClicks[0]` further clicks, then [1], then [2]; past the end the last gap repeats.
+     * The same applies once the first `clickThresholds` hints are used up. Only "Don't remind me about this" stops it for good.
+     */
     learnedAfterKeyUses: 2,
+    resurfaceAfterClicks: [5, 15, 40],
     /** The hint toast stays this long. */
     dismissMs: 6_000,
     /** No hint within this long of the last key typed in a text field. */
@@ -3374,7 +3649,13 @@ export const SHORTCUT_LEARNING = {
     hintsDescription: 'A quiet tip once you have used a button or menu that has a key a few times. Stops for a key you have learned.',
     openGuide: 'Open the shortcuts guide',
     tip: (what: string, keys: string) => `Tip: ${what} with ${keys}`,
-    dontShowAgain: "Don't show again",
+    /** IDX-498: the hint again, for an action already learned or hinted that the user still does with the mouse. */
+    tipAgain: (what: string, keys: string) => `Still clicking? ${what} with ${keys}`,
+    dontShowAgain: "Don't remind me about this",
+    mutedTitle: 'Muted shortcut hints',
+    mutedDescription: 'Shortcuts you asked not to be reminded about. Turn one back on to get its tip again.',
+    mutedNone: 'None muted',
+    stillClicking: (n: number) => `still clicking: ${n} time${n === 1 ? '' : 's'}`,
     turnOffAll: 'Turn off all hints',
     resetHints: 'Reset shortcut hints',
     resetHintsDescription: 'Forget which shortcuts you have learned or muted and start counting again.',
@@ -3387,8 +3668,8 @@ export const SHORTCUT_LEARNING = {
     clickedTimes: (n: number) => `clicked ${n} time${n === 1 ? '' : 's'}`,
     learned: 'Learned',
     muted: 'Hints off',
-    unmute: 'Hint again',
-    mute: "Don't hint",
+    unmute: 'Remind me again',
+    mute: "Don't remind me",
     shortcutsButton: 'Shortcuts',
     homePointer: (keys: string) => `Every key is in the Shortcuts guide: ${keys}, or the keyboard button at the bottom of the sidebar.`,
   },
@@ -5695,14 +5976,20 @@ export const DETAILS = {
   /** A one-line result on a chip: characters kept. */
   resultLineMaxChars: 200,
   copy: {
+    /** ticket 518: a worker chip says it runs behind the turn (background) and how many of its steps failed, without opening it. */
+    workerBackground: 'Background',
+    workerFailed: (n: number): string => `${n} failed`,
     tab: 'Details',
     empty: 'Nothing open',
-    emptyHint: 'Open a sub-agent from its chip in the chat. Nothing here opens by itself.',
+    emptyHint: 'Open a file, output, change, plan or sub-agent from its chip in the chat. Nothing here opens by itself.',
     gone: 'This item is no longer available',
     goneHint: 'It is not in the part of this chat that is loaded. Scroll up in the chat to load earlier messages.',
     open: 'Open',
-    pinTab: 'Keep this tab',
-    unpinTab: 'Unpin',
+    pinTab: 'Keep open',
+    unpinTab: 'Stop keeping',
+    /** The marker on a tab that is only a preview (the next item you open replaces it), and its hover text. */
+    previewMarker: 'Preview',
+    previewHint: 'Preview: the next item you open replaces this tab. Double-click to keep it open.',
     closeItem: 'Close item',
     closePanel: 'Close Details',
     /** The panel header over an item: its place among the chat's items of that kind (the item's own name is in the view below). */
@@ -5718,7 +6005,9 @@ export const DETAILS = {
     copied: 'Copied',
     stop: 'Stop',
     drawerScrim: 'Close Details',
-    back: 'Back', forward: 'Forward',
+    back: 'Previous item opened', forward: 'Next item opened',
+    /** The visible word on the Follow toggle (it shows only when the chat has sub-agents) and its accessible name. */
+    followLabel: 'Follow',
     follow: 'Follow agent',
     followOn: 'Following the running sub-agent. Details changes on its own; your focus and scroll do not.',
     followIdle: 'Following: no sub-agent is running now. The next one shows here.',
@@ -6124,3 +6413,130 @@ export const NEW_CHAT_CLI = {
   /** Shown beside the menu row when the project follows Settings. */
   settingsWord: 'Settings',
 } as const;
+
+/**
+ * IDX-547: Working rules pack. Short standing instructions IDX hands to every chat, whichever CLI runs it.
+ * The rule texts here are the built-in defaults; `packages/protocol/rules/working-rules.default.md` is the same text
+ * as a readable file and a test keeps the two identical. Delivery per CLI: Claude Code gets the pack through the
+ * SDK's appended system prompt; every other CLI gets it once, hidden, ahead of the first message
+ * (captures/rules-channels-2026-10-24.json: no verified native, file-free channel on the transports IDX drives).
+ */
+export const WORKING_RULES = {
+  /** Settings section + page. */
+  section: 'Working rules',
+  intro: 'Short standing instructions sent to every chat, whichever CLI runs it. An instruction can be ignored by the model: the pack asks, it does not enforce.',
+  masterLabel: 'Send working rules to chats',
+  masterHelp: 'Off sends nothing. Applies to chats started or first messaged after the change.',
+  ruleOnLabel: 'On',
+  editLabel: 'Edit text',
+  resetRule: 'Reset to default',
+  resetAll: 'Reset all rules to default',
+  resetAllConfirm: 'Reset every rule (on/off and text) to the built-in default?',
+  scopeUser: 'Every project',
+  scopeProject: 'This project',
+  projectHelp: 'A project setting wins over your every-project setting, which wins over the built-in default.',
+  sourceLabel: { 'built-in': 'Built-in', user: 'Yours', project: 'This project' },
+  scopeLabel: 'Applies to',
+  textMaxChars: 2000,
+  /** Chat disclosure. */
+  disclosure: {
+    on: 'IDX rules: on',
+    off: 'IDX rules: off',
+    view: 'view',
+    title: 'Working rules sent to this chat',
+    system: 'Sent as part of the system prompt when the chat started.',
+    firstTurn: 'Sent once, hidden, ahead of your first message.',
+    pending: 'Will be sent ahead of your first message.',
+    none: 'Nothing was sent: this chat has no working rules.',
+    edit: 'Open Settings',
+  },
+  /** Header of the composed pack. */
+  packHeader: 'IDX working rules (set by the user in IDX settings; follow them unless the user says otherwise):',
+  /** How the pack reaches each CLI. */
+  channels: {
+    claude: 'system-prompt',
+    gemini: 'first-turn',
+    grok: 'first-turn',
+    cursor: 'first-turn',
+    agy: 'first-turn',
+  },
+  rules: [
+    {
+      id: 'parallel-thinking',
+      title: 'Parallel thinking',
+      summary: 'Plan for concurrency: list the independent parts, start the longest wait first, run independent work at once.',
+      defaultOn: true,
+      text: [
+        'Think in different directions before you plan: alternatives, what can run at once, and which wait is longest.',
+        '- Before planning, list every independent part. Never plan as one straight line.',
+        '- Start the longest wait first (build, test run, download, remote job).',
+        '- Run independent work at the same time: parallel tool calls, subagents, test shards, separate directories or modules. Ten 10-minute jobs should take about 10 minutes, not 100.',
+        '- Prove the approach on 1-2 items first, in sequence, to avoid waste. Once proven, scale out wide.',
+        '- Never wait idle: while something runs, start another thread.',
+        '- Do not parallelise steps with real dependencies or shared state.',
+        '- Say what ran in parallel, and what could not and why.',
+        '- Name the faster option and what it costs (money, quota, risk).',
+      ].join('\n'),
+    },
+    {
+      id: 'wall-clock-first',
+      title: 'Human wall-clock first',
+      summary: 'Optimise the person\'s waiting time, not your effort.',
+      defaultOn: false,
+      text: [
+        'Optimise the person\'s waiting time, not your effort.',
+        '- Pick the approach that finishes soonest when the extra cost is small, and say the cost.',
+        '- Report setup time separately from work time.',
+        '- Make cheap, reversible choices yourself and report afterwards instead of asking.',
+      ].join('\n'),
+    },
+    {
+      id: 'capture-real-behaviour',
+      title: 'Capture real behaviour before building',
+      summary: 'Look at one real response and the current docs before building against a tool, API or CLI.',
+      defaultOn: false,
+      text: [
+        'Before building against a tool, API or CLI, look at one real response (with its version) and the current docs. Do not rely on memory.',
+        '- Test fakes must reject wrong shapes.',
+      ].join('\n'),
+    },
+    {
+      id: 'verify-before-done',
+      title: 'Verify before done',
+      summary: 'Not done until output shows it works.',
+      defaultOn: false,
+      text: [
+        'Not done until output shows it works.',
+        '- Run the tests and the build, and check the changed behaviour.',
+        '- After a rename, search for every old name.',
+        '- Say what you ran and what it showed.',
+      ].join('\n'),
+    },
+    {
+      id: 'expected-vs-actual',
+      title: 'Expected vs actual',
+      summary: 'State expected time and cost before a task and the actual after it.',
+      defaultOn: true,
+      text: [
+        'Before any task, state the expected time (agent time, your reviewer\'s time, clock finish) and expected cost (tokens or quota share, money, which pot).',
+        '- After it, state the actual time and cost.',
+        '- For a gap over about 25%, say in one plain line what happened and why.',
+        '- Estimate from measured actuals, not gut.',
+        '- Final summaries carry an expected vs actual table.',
+      ].join('\n'),
+    },
+    {
+      id: 'answer-every-question',
+      title: 'Answer every question asked',
+      summary: 'Answer each question and request in the last message, first and explicitly.',
+      defaultOn: true,
+      text: [
+        'List every question and request in the user\'s last message.',
+        '- Answer each one explicitly, first, before status or next steps.',
+        '- If one cannot be answered, say so and what would settle it.',
+        '- Never drop a question silently; re-surface open questions.',
+      ].join('\n'),
+    },
+  ],
+} as const;
+export type WorkingRuleId = (typeof WORKING_RULES.rules)[number]['id'];

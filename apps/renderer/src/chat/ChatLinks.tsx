@@ -1,12 +1,15 @@
-import { CHAT_LINKS } from '#config';
+import { CHAT_LINKS, RUN_SHELL } from '#config';
 import { createContext, type ReactNode, type RefObject, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { HostClient } from '../host/rpc';
 import { cn } from '../lib/cn';
-import { useActions, useClient } from '../store/context';
+import { useActions, useClient, useIdxStore } from '../store/context';
+import { useOptionalTerminalRegistry } from '../terminal/TerminalRegistryContext';
+import { sendToTerminal, type NotSent, type SentTo } from '../terminal/sendToTerminal';
 import { DropdownMenu, type MenuEntry } from '../ui';
 import { LinkHoverButtons, onLinkClick, onLinkKeyDown, useLinkMenuEntries } from '../links/LinkParts';
 import { fileMenu, openFile, pathWithLine, splitTarget, type OpenOptions } from '../files/openFile';
 import { useFileDeps } from '../files/useFileDeps';
+import { registerLinks } from './activeLinks';
 import { insideProject, looksLikeFilePath, resolveMentioned } from './links';
 
 /*
@@ -16,8 +19,14 @@ import { insideProject, looksLikeFilePath, resolveMentioned } from './links';
  */
 
 export interface ChatLinks {
+  /** The chat's project (ticket 541: feedback on a shell block is kept per project and block). */
+  projectId?: string | undefined;
   /** The chat's project folder; relative paths are relative to it (the CLI's cwd). */
   root: string;
+  /** ticket 541: Run / Paste on a shell block: sends the text to a project terminal (absent where no terminals exist: no Run there). */
+  sendToTerminal?: ((text: string, run: boolean) => Promise<SentTo | NotSent>) | undefined;
+  /** ticket 541: brings that terminal to the front. */
+  showTerminal?: ((terminalId: string) => void) | undefined;
   openInPanel(url: string): void;
   /** ticket 365: the one way a file opens (click: the setting; ⌘-click / `other`: the other way). A trailing `:12` or `:12:5` is the line. */
   openFile(abs: string, o?: OpenOptions): void;
@@ -60,14 +69,22 @@ export function ChatLinksProvider({ projectId, root, children }: { projectId: st
   const actions = useActions();
   const client = useClient();
   const deps = useFileDeps({ projectId, root });
+  const store = useIdxStore();
+  const registry = useOptionalTerminalRegistry();
   const value = useMemo<ChatLinks | null>(() => (projectId ? {
+    projectId,
     root,
+    ...(registry ? {
+      sendToTerminal: (text: string, run: boolean) => sendToTerminal({ store, actions, registry, client }, text, run),
+      showTerminal: (terminalId: string) => { actions.showTerminal(projectId, terminalId); window.setTimeout(() => registry.focus(terminalId), RUN_SHELL.focusDelayMs); },
+    } : {}),
     openInPanel: (url) => actions.openUrlInPanel(projectId, url),
     openFile: (abs, o) => { openFile(deps, splitTarget(abs), o); },
     fileMenu: (abs, extra) => fileMenu(deps, splitTarget(abs), extra),
     exists: (abs) => fileExists(client, root, splitTarget(abs).abs),
     info: (abs) => fileInfo(client, root, abs),
-  } : null), [actions, client, deps, projectId, root]);
+  } : null), [actions, client, deps, projectId, root, registry, store]);
+  useEffect(() => (projectId && value ? registerLinks(projectId, value) : undefined), [projectId, value]);
   return <ChatLinksContext.Provider value={value}>{children}</ChatLinksContext.Provider>;
 }
 

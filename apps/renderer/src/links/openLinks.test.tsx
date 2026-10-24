@@ -215,7 +215,7 @@ describe('ticket 294 safety, tool output and the palette command', () => {
 describe('ticket 294 the Browser panel', () => {
   const tab = (url: string): BrowserTab => ({
     id: 't1', url, title: 'T', active: true, isLoading: false, canGoBack: false, canGoForward: false,
-    favicon: null, zoom: 1, device: null, throttle: 'none', devtools: null, errors: 0, warnings: 0, find: null, poppedWindowId: null, error: null,
+    favicon: null, zoom: 1, device: null, throttle: 'none', devtools: null, errors: 0, warnings: 0, find: null, poppedWindowId: null, error: null, loadedAt: null,
   });
   const show = (url: string) => {
     let push: (s: BrowserState) => void = () => {};

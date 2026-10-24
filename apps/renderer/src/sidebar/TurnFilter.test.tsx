@@ -1,0 +1,168 @@
+import { TURN } from '#config';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { SessionHeader } from '../chat/SessionHeader';
+import { DEFAULT_NAV } from '../store/nav';
+import { makeAttention, makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { usePrefs } from '../theme/prefs';
+import { useToasts } from '../ui/Toast';
+import { Sidebar } from './Sidebar';
+import { useTurnFilter } from './turnFilterStore';
+
+/*
+ * IDX-502: whose turn it is. Real sidebar and header over seeded chats: the tag on a row, the filter row with its counts, the list that takes
+ * the place of the sections, the "Come back to this" flag (menu, sticky until a reply), its reminder, and the honest "Not sure" of a CLI
+ * in a terminal.
+ */
+const now = Date.now();
+const state = () => ({
+  activeProjectId: 'p1', windowProjectIds: ['p1'],
+  projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }) },
+  sessionsLoad: { p1: { status: 'ready' as const, error: null } },
+  activeSessionByProject: { p1: 'a' },
+  nav: { ...DEFAULT_NAV, expanded: ['p1'] },
+  profiles: [makeProfile({ id: 'personal' }), makeProfile({ id: 'grok', label: 'Grok', provider: 'grok', kind: 'grok-default' })],
+  sessions: {
+    a: makeSession({ id: 'a', projectId: 'p1', title: 'Fix login', status: 'done', lastEventAt: now, providerSessionId: 'prov-a' }),
+    w: makeSession({ id: 'w', projectId: 'p1', title: 'Write docs', status: 'working', lastEventAt: now - 1000, providerSessionId: 'prov-w' }),
+    i: makeSession({ id: 'i', projectId: 'p1', title: 'Old idea', status: 'idle', lastEventAt: now - 2000 }),
+  },
+});
+
+beforeEach(() => {
+  localStorage.clear();
+  usePrefs.setState({ turnMarks: {} });
+  useTurnFilter.setState({ filter: 'all' });
+  useToasts.setState({ items: [] });
+});
+
+describe('whose turn it is: sidebar (IDX-502)', () => {
+  it('a row says Your turn after a reply, AI working while it works, and nothing when nothing is pending', () => {
+    renderWithIdx(<Sidebar />, { state: state() });
+    const row = (name: RegExp) => screen.getByRole('button', { name });
+    expect(within(row(/Fix login/)).getByText(TURN.label.you)).toBeInTheDocument();
+    expect(within(row(/Write docs/)).getByText(TURN.label.ai)).toBeInTheDocument();
+    expect(within(row(/Old idea/)).queryByText(TURN.label.you)).toBeNull();
+    expect(row(/Fix login/).querySelector('[data-turn-tag="you"]')).toHaveAttribute('title', expect.stringContaining(TURN.cli.claude.finished));
+  });
+
+  it('the filter shows the counts, replaces the sections by the chats of that turn, and goes back', async () => {
+    const { user } = renderWithIdx(<Sidebar />, { state: state() });
+    const group = screen.getByRole('group', { name: TURN.filter.aria });
+    expect(within(group).getByRole('button', { name: /Your turn/ })).toHaveTextContent('1');
+    expect(within(group).getByRole('button', { name: /AI working/ })).toHaveTextContent('1');
+    expect(within(group).getByRole('button', { name: /Come back/ })).toBeDisabled(); // nothing flagged
+    await user.click(within(group).getByRole('button', { name: /AI working/ }));
+    const list = screen.getByRole('region', { name: TURN.filter.heading.ai });
+    expect(within(list).getByText('Write docs')).toBeInTheDocument();
+    expect(within(list).queryByText('Fix login')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'This project' })).toBeNull(); // hidden, not mounted twice
+    await user.click(within(list).getByRole('button', { name: TURN.filter.clear }));
+    expect(screen.queryByRole('region', { name: TURN.filter.heading.ai })).toBeNull();
+    expect(screen.getByRole('button', { name: /Old idea/ })).toBeVisible();
+  });
+
+  it('the sections come back by themselves when the last chat of the chosen turn is answered', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state: state() });
+    await user.click(within(screen.getByRole('group', { name: TURN.filter.aria })).getByRole('button', { name: /Your turn/ }));
+    expect(useTurnFilter.getState().filter).toBe('you');
+    act(() => store.setState((s) => ({ sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'working' } } })));
+    expect(useTurnFilter.getState().filter).toBe('all');
+  });
+
+  it('nothing to say: no filter row on a quiet sidebar', () => {
+    const st = state();
+    renderWithIdx(<Sidebar />, { state: { ...st, sessions: { i: st.sessions.i } } });
+    expect(screen.queryByRole('group', { name: TURN.filter.aria })).toBeNull();
+  });
+
+  it('a request that waits is Your turn (approval) and agrees with Needs you', () => {
+    const st = state();
+    renderWithIdx(<Sidebar />, { state: { ...st, sessions: { ...st.sessions, i: { ...st.sessions.i!, status: 'needs_you', providerSessionId: 'p' } }, attention: [makeAttention({ sessionId: 'i', projectId: 'p1', kind: 'question' })] } });
+    const row = screen.getAllByRole('button', { name: /Old idea/ }).find((b) => b.querySelector('[data-turn-tag]'))!;
+    expect(row.querySelector('[data-turn-tag="you"]')).toHaveAttribute('data-turn-cause', 'question');
+  });
+
+  it('Come back to this: from the row menu, with a reminder choice; sticky; cleared by a reply or Clear', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state: state() });
+    fireEvent.contextMenu(screen.getByRole('button', { name: /Old idea/ }));
+    await user.click(screen.getByRole('menuitem', { name: TURN.flag.label }));
+    await user.click(await screen.findByRole('menuitem', { name: TURN.flag.reminders[1]!.label }));
+    const mark = usePrefs.getState().turnMarks.i!;
+    expect(mark.flagAt).toBeGreaterThan(0);
+    expect(mark.remindAt! - mark.flagAt!).toBe(3_600_000);
+    expect(screen.getByRole('button', { name: /Old idea/ }).querySelector('[data-turn-flag]')).not.toBeNull();
+    expect(within(screen.getByRole('group', { name: TURN.filter.aria })).getByRole('button', { name: /Come back/ })).toHaveTextContent('1');
+    // The menu now offers Clear instead.
+    fireEvent.contextMenu(screen.getByRole('button', { name: /Old idea/ }));
+    expect(screen.queryByRole('menuitem', { name: TURN.flag.label })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: TURN.flag.clear })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('menu', { name: 'Chat actions' }), { key: 'Escape' });
+    // A reply in the chat ends it.
+    act(() => store.setState({ messages: { i: [makeMessage({ id: 'u9', sessionId: 'i', role: 'user', parts: [textPart('ok')], ts: Date.now() + 5 })] } }));
+    expect(screen.getByRole('button', { name: /Old idea/ }).querySelector('[data-turn-flag]')).toBeNull();
+  });
+
+  it('Clear come-back flag removes it, and Mark as handled closes a finished reply (until something new happens)', async () => {
+    usePrefs.setState({ turnMarks: { i: { flagAt: now - 10 } } });
+    const { user, store } = renderWithIdx(<Sidebar />, { state: state() });
+    fireEvent.contextMenu(screen.getByRole('button', { name: /Old idea/ }));
+    await user.click(screen.getByRole('menuitem', { name: TURN.flag.clear }));
+    expect(usePrefs.getState().turnMarks.i).toBeUndefined();
+    fireEvent.contextMenu(screen.getByRole('button', { name: /Fix login/ }));
+    await user.click(screen.getByRole('menuitem', { name: TURN.flag.handled }));
+    expect(within(screen.getByRole('button', { name: /Fix login/ })).queryByText(TURN.label.you)).toBeNull();
+    act(() => store.setState((s) => ({ sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'working' } } })));
+    act(() => store.setState((s) => ({ sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'done', lastEventAt: Date.now() + 1000 } } })));
+    expect(within(screen.getByRole('button', { name: /Fix login/ })).getByText(TURN.label.you)).toBeInTheDocument();
+  });
+
+  it('Mark as handled is dimmed with the reason while nothing is waiting, or while a request must be answered first', () => {
+    const st = state();
+    renderWithIdx(<Sidebar />, { state: { ...st, sessions: { ...st.sessions, w: { ...st.sessions.w!, status: 'needs_you' } }, attention: [makeAttention({ sessionId: 'w', projectId: 'p1', kind: 'permission' })] } });
+    fireEvent.contextMenu(screen.getByRole('button', { name: /Old idea/ }));
+    expect(screen.getByRole('menuitem', { name: new RegExp(TURN.flag.handled) })).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.keyDown(screen.getByRole('menu', { name: 'Chat actions' }), { key: 'Escape' });
+    fireEvent.contextMenu(screen.getAllByRole('button', { name: /Write docs/ }).find((b) => b.parentElement?.hasAttribute('data-chat-row'))!); // the Needs you rail has one too
+    expect(screen.getByRole('menuitem', { name: new RegExp(TURN.flag.handled) })).toHaveTextContent('Answer the request first');
+  });
+
+  it('a reminder that is due shows one toast with Open chat, once', () => {
+    usePrefs.setState({ turnMarks: { i: { flagAt: now - 7_200_000, remindAt: now - 1000 } } });
+    const { rerender } = renderWithIdx(<Sidebar />, { state: state() });
+    expect(useToasts.getState().items.map((t) => t.title)).toEqual([TURN.flag.reminderToast('Old idea')]);
+    expect(useToasts.getState().items[0]!.action?.label).toBe(TURN.flag.reminderOpen);
+    expect(screen.getByRole('button', { name: /Old idea/ }).querySelector('[data-turn-flag]')).not.toBeNull();
+    rerender(<div />);
+  });
+});
+
+describe('whose turn it is: chat header (IDX-502)', () => {
+  const header = (s: ReturnType<typeof makeSession>, extra: Record<string, unknown> = {}) =>
+    renderWithIdx(<SessionHeader />, { state: { ...state(), activeSessionByProject: { p1: s.id }, sessions: { [s.id]: s }, ...extra } });
+
+  it('says the same as the row, with the CLI\'s own sentence on hover', () => {
+    header(makeSession({ id: 'a', projectId: 'p1', status: 'done', providerSessionId: 'x' }));
+    const tag = screen.getByRole('banner', { name: 'Chat' }).querySelector('[data-turn-tag]')!;
+    expect(tag).toHaveAttribute('data-turn-tag', 'you');
+    expect(tag).toHaveAttribute('title', `${TURN.lead.you}. ${TURN.cli.claude.finished}`);
+  });
+
+  it('a Grok chat in a terminal that went quiet says Not sure and that it is judged from the output', () => {
+    header(makeSession({ id: 'g', projectId: 'p1', kind: 'grok', profileId: 'grok', status: 'done', providerSessionId: 'x', handoff: { terminalId: 't', since: now } }));
+    const tag = screen.getByRole('banner', { name: 'Chat' }).querySelector('[data-turn-tag]')!;
+    expect(tag).toHaveAttribute('data-turn-tag', 'unknown');
+    expect(within(tag as HTMLElement).getByText(TURN.label.unknown)).toBeInTheDocument();
+    expect(tag.getAttribute('title')).toContain(TURN.fromOutput);
+    expect(tag.getAttribute('title')).toContain('does not tell');
+  });
+
+  it('shows the flag with its words and Clear in the ⋯ menu', async () => {
+    usePrefs.setState({ turnMarks: { a: { flagAt: now - 10 } } });
+    const { user } = header(makeSession({ id: 'a', projectId: 'p1', status: 'idle', providerSessionId: 'x' }));
+    expect(screen.getByRole('banner', { name: 'Chat' }).querySelector('[data-turn-flag]')).toHaveTextContent(TURN.flag.tag);
+    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    expect(screen.getByRole('menuitem', { name: TURN.flag.clear })).toBeInTheDocument();
+  });
+});

@@ -1,6 +1,7 @@
-import { AGENT_ACTIVITY, ATTENTION, RESTART_RESUME, SHELL_MODE, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, MODE_MEMORY, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo, SIDEBAR_NAV, keysFor } from '#config';
+import { AGENT_ACTIVITY, ATTENTION, RESTART_RESUME, SHELL_MODE, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, MODE_MEMORY, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, shortcutInfo, type ShortcutId, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo, SIDEBAR_NAV, keysFor, WORKING_RULES } from '#config';
 import { openShortcutsGuide } from '../keys/guideStore';
-import { resetShortcutHints } from '../keys/hints';
+import { muteShortcut, resetShortcutHints } from '../keys/hints';
+import { useLearn } from '../keys/learnStore';
 import { BypassConfirm } from '../composer/BypassConfirm';
 import { loadShellSettings, saveShellSettings, useShellSettings } from '../composer/shellMode';
 import { About, Notices } from './About';
@@ -12,11 +13,14 @@ import { Connections } from './Connections';
 import { DataPrivacy } from './DataPrivacy';
 import { Diagnostics } from './Diagnostics';
 import { Card, Row, StackContext } from './parts';
+import { RunShellSettings } from './RunShellSettings';
 import { ApprovalRows } from './ApprovalSettings';
 import { PermissionsCenter } from './Permissions';
 import { AllowRules, TrustLevelRow } from './TrustSettings';
 import { Accounts } from './Accounts';
+import { WorkingRules } from './WorkingRules';
 import { FileOpenSettings, LinkSettings } from './LinkSettings';
+import { BrowserSettings } from './BrowserSettings';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -315,6 +319,8 @@ function General() {
         <Tabs label={TERMINAL_COPY_ON_SELECT.label} value={prefs.terminalCopyOnSelect ? 'on' : 'off'} onValueChange={(v) => prefs.update({ terminalCopyOnSelect: v === 'on' })}
           items={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
       </Row>
+      {/* ticket 541 */}
+      <RunShellSettings />
       <Row label={CHAT_WIDTH.copy.section} description={CHAT_WIDTH.copy.settingsHint}>
         <Tabs label={CHAT_WIDTH.copy.section} value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
           items={CHAT_WIDTH_IDS.map((id) => ({ value: id, label: CHAT_WIDTH.labels[id] }))} />
@@ -358,6 +364,7 @@ function General() {
       <DefaultEditor />
       <FileOpenSettings />
       <LinkSettings />
+      <BrowserSettings />
       <AgentProgressLines />
       <ShellModeRow />
       <SandboxCleanup />
@@ -438,6 +445,7 @@ function Shortcuts() {
   return (
     <div className="flex flex-col gap-6">
       <div><Button variant="outline" onClick={() => openShortcutsGuide()}>{SHORTCUT_LEARNING.copy.openGuide}</Button></div>
+      <Card><MutedHints /></Card>
       {scopes.map((scope) => (
         <section key={scope} className="flex flex-col gap-2">
           <h2 className="section-title">{SHORTCUT_SCOPE_LABELS[scope]}</h2>
@@ -456,8 +464,8 @@ function Shortcuts() {
   );
 }
 
-const TITLES = { general: 'General', permissions: TRUST.section, appearance: 'Appearance', profiles: 'Accounts', connections: 'Connections', shortcuts: 'Shortcuts', archive: 'Archive', data: DATA_REMOVAL.copy.section, diagnostics: 'Diagnostics', about: 'About', notices: 'Third-party notices' } as const;
-const BODY = { general: General, permissions: Permissions, appearance: Appearance, profiles: Accounts, connections: Connections, shortcuts: Shortcuts, archive: ArchiveSettings, data: DataPrivacy, diagnostics: Diagnostics, about: About, notices: Notices } as const;
+const TITLES = { general: 'General', permissions: TRUST.section, appearance: 'Appearance', profiles: 'Accounts', connections: 'Connections', shortcuts: 'Shortcuts', archive: 'Archive', data: DATA_REMOVAL.copy.section, diagnostics: 'Diagnostics', rules: WORKING_RULES.section, about: 'About', notices: 'Third-party notices' } as const;
+const BODY = { general: General, permissions: Permissions, appearance: Appearance, profiles: Accounts, connections: Connections, shortcuts: Shortcuts, archive: ArchiveSettings, data: DataPrivacy, diagnostics: Diagnostics, rules: WorkingRules, about: About, notices: Notices } as const;
 
 export function SettingsView() {
   const section = useIdx((s) => s.settingsSection);
@@ -472,5 +480,26 @@ export function SettingsView() {
         <StackContext.Provider value={stack}><Body /></StackContext.Provider>
       </div>
     </div>
+  );
+}
+
+/** ticket 498: shortcuts the user asked not to be reminded about, each with a way back. */
+function MutedHints() {
+  const mutedMap = useLearn((l) => l.state.muted);
+  const muted = Object.keys(mutedMap) as ShortcutId[];
+  const C = SHORTCUT_LEARNING.copy;
+  return (
+    <Row label={C.mutedTitle} description={C.mutedDescription}>
+      {muted.length === 0 ? <span data-testid="muted-none" className="text-sm text-muted-foreground">{C.mutedNone}</span> : (
+        <ul data-testid="muted-hints" className="flex flex-col items-end gap-1">
+          {muted.map((id) => (
+            <li key={id} className="flex items-center gap-2 text-sm">
+              <span>{shortcutInfo(id).label}</span>
+              <Button size="xs" variant="outline" onClick={() => muteShortcut(id, false)}>{C.unmute}</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Row>
   );
 }

@@ -27,6 +27,7 @@ import { ApprovalService } from './approvals/approval-service.js';
 import { realpathSync } from 'node:fs';
 import { SessionService } from './sessions/session-service.js';
 import { SettingsService } from './settings/settings-service.js';
+import { RulesService } from './rules/rules-service.js';
 import { registerSubsystemE, subsystemEContextFrom, type SubsystemE, type SubsystemEContext } from './subsystem-e.js';
 import { WindowService } from './windows/window-service.js';
 import { visibleSessionIds } from './sessions/visible-sessions.js';
@@ -76,6 +77,10 @@ export interface StartHostOptions {
   accountFetch?: FetchFn | undefined;
   /** IDX-98: a Gemini account's catalog with no chat (initialize + session/new, no prompt); gets the resolved `gemini`. Absent = none. */
   geminiProbe?: ((ctx: { geminiCli: GeminiCliService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['geminiProbe']>) | undefined;
+  /** IDX-532: a Grok account's catalog with no chat and no prompt; gets the Grok finder + settings. Absent = Grok lists are learnt from running chats only. */
+  grokProbe?: ((ctx: { grokCli: GrokCliService; settings: SettingsService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['grokProbe']>) | undefined;
+  /** IDX-532: the same for a Cursor account. */
+  cursorProbe?: ((ctx: { cursorCli: CursorCliService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['cursorProbe']>) | undefined;
   /** Tests: a resolver with injected filesystem / shell. */
   claudeCli?: ClaudeCliService | undefined;
   /** IDX-38: injectable Gemini CLI finder (tests). */
@@ -225,6 +230,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const windows = new WindowService(deps, views, () => { metrics.count('projectSwitches'); usage.recordEvent('switch', 'project.switch'); });
   const attention = new AttentionService(deps);
   const settings = new SettingsService(deps);
+  const rules = new RulesService({ db: deps.db, now: deps.now, settings });
   const usage = new UsageLedger({
     db, now, settings, log,
     account: (id) => ({ kind: profiles.kind(id), metered: profiles.isMetered(id) }),
@@ -247,6 +253,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     lastAnswerAt: (id) => { try { return answerStore.lastAnswerAt(id); } catch { return undefined; } },
     ...(accountProbe ? { probe: accountProbe } : {}),
     ...(options.geminiProbe ? { geminiProbe: options.geminiProbe({ geminiCli, paths }) } : {}),
+    ...(options.grokProbe ? { grokProbe: options.grokProbe({ grokCli, settings, paths }) } : {}),
+    ...(options.cursorProbe ? { cursorProbe: options.cursorProbe({ cursorCli, paths }) } : {}),
     ...(options.accountFetch ? { fetch: options.accountFetch } : {}),
   });
   accountsRef = accounts;
@@ -268,7 +276,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   let sessionsRef: SessionService | null = null;
   const sessions = new SessionService({
-    ...deps, drivers, approvals, projects, profiles, attention, settings, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    ...deps, drivers, approvals, projects, profiles, attention, settings, rules, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -297,7 +305,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.

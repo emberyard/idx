@@ -58,6 +58,8 @@ interface PendingPlan { resolve(accepted: boolean | 'cancelled'): void }
  */
 export class CursorAcpDriver implements SessionDriver {
   readonly kind = 'cursor' as const
+  /** IDX-547: takes SendInput.context (Working rules, shell runs) as its own text block ahead of the prompt. */
+  readonly acceptsContext = true
   readonly sessionId: string
   readonly events = new EventEmitter<DriverEvents>()
   readonly #d: CursorDeps
@@ -117,6 +119,7 @@ export class CursorAcpDriver implements SessionDriver {
       parts: [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))],
     })
     const prompt = await this.#promptBlocks(input.text, images)
+    if (input.context) prompt.unshift({ type: 'text', text: input.context })
     let finish: () => void = () => undefined
     const turn: Turn = {
       startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], text: '', interrupted: false, quiet: undefined,

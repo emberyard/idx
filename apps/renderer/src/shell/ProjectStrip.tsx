@@ -1,3 +1,4 @@
+import { hintSwitch } from '../keys/hints';
 import { keysFor, PROJECT_CLOSE, SIDEBAR_NAV } from '#config';
 import { liveReorder } from '../lib/liveReorder';
 import { moveTab, sharedProjectOrder } from '../sidebar/projectOrder';
@@ -175,7 +176,7 @@ export function ProjectStrip() {
             data-strip-tab={id}
             title={`${projectLabel(p)}. ${SIDEBAR_NAV.copy.tabsHint}`}
             draggable
-            onClick={() => void actions.openProject(id)}
+            onClick={() => { if (id !== activeId) hintSwitch('project', i + 1); void actions.openProject(id); }}
             onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); actions.closeProject(id); } }}
             onContextMenu={(e) => { e.preventDefault(); void openMenu(id, e.currentTarget); }}
             onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); void openMenu(id, e.currentTarget); } }}

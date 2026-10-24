@@ -263,6 +263,8 @@ export interface StartOptions {
   thinkingDisplay?: 'summarized' | 'omitted' | undefined;
   /** ticket 202 (Claude): effort / fast mode / output style the chat starts with. */
   chatOptions?: ChatOptions | undefined;
+  /** IDX-547 (Claude): the Working rules pack, appended to the system prompt (SDK `systemPrompt.append`). Other CLIs get it as `SendInput.context` on the first message. */
+  rulesAppend?: string | undefined;
 }
 export interface ResumeOptions extends StartOptions {
   providerSessionId: string; fork?: boolean | undefined;

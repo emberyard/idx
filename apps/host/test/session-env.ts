@@ -1,14 +1,17 @@
 import { join } from 'node:path';
 import type { DriverRegistry } from '@idx/protocol/driver';
+import type { HostSettings } from '@idx/protocol/schemas';
 import { AttentionService } from '../src/attention/attention-service.js';
 import { ProfileService } from '../src/profiles/profile-service.js';
 import { ProjectService } from '../src/projects/project-service.js';
+import { RulesService } from '../src/rules/rules-service.js';
 import { FakeDriver } from '../src/sessions/fake-driver.js';
 import { SessionService, type SessionServiceDeps } from '../src/sessions/session-service.js';
 import { makeTestEnv, unlockedSecrets, type TestEnv } from './helpers.js';
 import type { SecretStore } from '../src/secrets/secret-store.js';
 
 export interface SessionEnv extends TestEnv {
+  rules?: RulesService;
   made: FakeDriver[];
   profiles: ProfileService;
   secrets: SecretStore;
@@ -39,6 +42,8 @@ export function makeSessionEnv(opts: {
   lifecycle?: SessionServiceDeps['lifecycle'];
   /** IDX-234 */
   approvals?: SessionServiceDeps['approvals'];
+  /** IDX-547: wires a real RulesService over these (mutable) host settings; also registers fake cursor drivers. */
+  rulesSettings?: HostSettings;
 } = {}): SessionEnv {
   const env = makeTestEnv();
   const made: FakeDriver[] = [];
@@ -53,7 +58,7 @@ export function makeSessionEnv(opts: {
       made.push(d);
       return d;
     },
-    ...(opts.cursor ? { cursor: opts.cursor } : {}),
+    ...(opts.cursor ? { cursor: opts.cursor } : opts.rulesSettings ? { cursor: (sessionId: string) => { const d = new FakeDriver(sessionId, { kind: 'cursor', now: env.deps.now }); made.push(d); return d; } } : {}),
     ...(opts.gemini ? { gemini: (sessionId: string) => {
       const d = new FakeDriver(sessionId, { kind: 'gemini', autoReply: false, now: env.deps.now, ...(opts.holdPrefix ? { holdPrefix: opts.holdPrefix } : {}) });
       made.push(d);
@@ -65,8 +70,9 @@ export function makeSessionEnv(opts: {
       return d;
     } } : {}),
   };
+  const rules = opts.rulesSettings ? new RulesService({ db: env.deps.db, now: env.deps.now, settings: { get: () => opts.rulesSettings! } }) : undefined;
   const sessions = new SessionService({
-    ...env.deps, drivers, projects, profiles, attention, ...(opts.claudeCli ? { claudeCli: opts.claudeCli } : {}),
+    ...env.deps, drivers, ...(rules ? { rules } : {}), projects, profiles, attention, ...(opts.claudeCli ? { claudeCli: opts.claudeCli } : {}),
     ...(opts.claudeDefaults ? { claudeDefaults: opts.claudeDefaults } : {}), ...(opts.settings ? { settings: opts.settings } : {}), ...(opts.checkTranscripts ? { checkTranscripts: true } : {}),
     ...(opts.claudeSessions ? { claudeSessions: opts.claudeSessions } : {}),
     ...(opts.metrics ? { metrics: opts.metrics } : {}),
@@ -77,7 +83,7 @@ export function makeSessionEnv(opts: {
   });
   const project = projects.create({ path: env.root });
   return {
-    ...env, made, profiles, secrets, projects, attention, sessions, projectId: project.id,
+    ...env, ...(rules ? { rules } : {}), made, profiles, secrets, projects, attention, sessions, projectId: project.id,
     lastDriver: () => {
       const d = made.at(-1);
       if (!d) throw new Error('no driver created');

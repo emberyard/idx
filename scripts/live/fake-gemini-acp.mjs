@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 
 const argv = process.argv.slice(2);
 if (argv.includes('--version')) { process.stdout.write('0.64.0\n'); process.exit(0); }
+const badPrompt = (pr) => !Array.isArray(pr) || pr.length === 0 || pr.some((b) => !b || typeof b.type !== 'string' || (b.type === 'text' && typeof b.text !== 'string'));
+const blocksOf = (pr) => (pr ?? []).map((b) => (b?.type === 'text' ? { type: 'text', text: String(b.text).slice(0, 4000) } : { type: b?.type }));
 const log = (o) => { if (process.env.FAKE_GEMINI_LOG) appendFileSync(process.env.FAKE_GEMINI_LOG, JSON.stringify({ t: Date.now(), pid: process.pid, ...o }) + '\n'); };
 
 if (!process.env.FAKE_GEMINI_CHILD) {
@@ -74,9 +76,11 @@ if (!process.env.FAKE_GEMINI_CHILD) {
         send({ id: m.id, result: {} });
         break;
       case 'session/prompt': {
+        // IDX-547: like the real agent, a malformed prompt is refused (a fake that accepts any shape hides delivery bugs).
+        if (badPrompt(p.prompt)) { log({ event: 'prompt_rejected' }); send({ id: m.id, error: { code: -32602, message: 'Invalid params: prompt must be an array of content blocks' } }); break; }
         const text = (p.prompt ?? []).map((b) => b?.text ?? '').join('');
         const aborted = held.has(p.sessionId);
-        log({ event: 'prompt', sessionId: p.sessionId, text: text.slice(0, 60), abortedPrevious: aborted });
+        log({ event: 'prompt', sessionId: p.sessionId, text: text.slice(0, 60), abortedPrevious: aborted, blocks: blocksOf(p.prompt) });
         if (aborted) held.get(p.sessionId)('cancelled');
         if (text.startsWith('!hold')) {
           // A long turn: runs until cancelled (or the next prompt aborts it), or $FAKE_HOLD_MS.

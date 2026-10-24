@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_PROCESSES, APPROVALS } from '../config.js';
+import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES } from '../config.js';
 
 export const Id = z.string().min(1);
 /**
@@ -872,6 +872,10 @@ export const SecretsStatus = z.object({
 });
 export type SecretsStatus = z.infer<typeof SecretsStatus>;
 
+/** IDX-547: one layer's opinion on one working rule. */
+export const WorkingRuleOverride = z.object({ on: z.boolean().optional(), text: z.string().max(WORKING_RULES.textMaxChars).optional() });
+export type WorkingRuleOverride = z.infer<typeof WorkingRuleOverride>;
+
 /** Host-side settings (persisted in the host DB, applied by the host). */
 export const HostSettings = z.object({
   /** Archive sandboxes idle for this many days when the host starts; 0 = never. */
@@ -916,6 +920,12 @@ export const HostSettings = z.object({
   autoContinueInterrupted: z.boolean().optional(),
   /** IDX-422: per-project override of the above (true = on, false = off); a project not listed follows the setting. */
   autoContinueByProject: z.record(z.string().max(64), z.boolean()).optional(),
+  /** IDX-547: master switch for the Working rules pack. Absent or true = on; false sends nothing. */
+  workingRulesEnabled: z.boolean().optional(),
+  /** IDX-547: the user's layer: per rule id, on/off and edited text. Absent = built-in. */
+  workingRules: z.record(z.string().max(64), WorkingRuleOverride).optional(),
+  /** IDX-547: per-project layer (project id -> rule id -> override); wins over the user's layer. */
+  workingRulesByProject: z.record(z.string().max(64), z.record(z.string().max(64), WorkingRuleOverride)).optional(),
 });
 export type HostSettings = z.infer<typeof HostSettings>;
 
@@ -1070,3 +1080,30 @@ export const CursorCheck = z.object({
   error: z.string().optional(),
 });
 export type CursorCheck = z.infer<typeof CursorCheck>;
+
+/** IDX-547: one working rule as resolved for a scope (Settings ▸ Working rules). */
+export const WorkingRuleView = z.object({
+  id: z.string(), title: z.string(), summary: z.string(),
+  on: z.boolean(), text: z.string(), defaultText: z.string(), defaultOn: z.boolean(),
+  source: z.enum(['built-in', 'user', 'project']), edited: z.boolean(),
+});
+export type WorkingRuleView = z.infer<typeof WorkingRuleView>;
+export const WorkingRulesState = z.object({
+  /** The master switch. */
+  enabled: z.boolean(),
+  rules: z.array(WorkingRuleView),
+  /** The exact text that would be sent now (empty = nothing). */
+  pack: z.string(),
+});
+export type WorkingRulesState = z.infer<typeof WorkingRulesState>;
+/** IDX-547: what one chat got (or will get): the chat's disclosure. */
+export const ChatRules = z.object({
+  channel: z.enum(['system-prompt', 'first-turn', 'none']),
+  /** Nothing is sent: switched off, or no rule is on. */
+  enabled: z.boolean(),
+  /** What was actually handed to the CLI; absent until it happened. */
+  sent: z.object({ at: z.number(), text: z.string(), ruleIds: z.array(z.string()) }).optional(),
+  /** What would be sent now, if nothing was sent yet. */
+  pending: z.string(),
+});
+export type ChatRules = z.infer<typeof ChatRules>;

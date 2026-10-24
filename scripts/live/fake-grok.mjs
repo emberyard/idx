@@ -90,6 +90,8 @@ if (replayFile) {
     } else if (block) block.push(e.msg);
   }
 }
+const badPrompt = (pr) => !Array.isArray(pr) || pr.length === 0 || pr.some((b) => !b || typeof b.type !== 'string' || (b.type === 'text' && typeof b.text !== 'string'));
+const blocksOf = (pr) => (pr ?? []).map((b) => (b?.type === 'text' ? { type: 'text', text: String(b.text).slice(0, 4000) } : { type: b?.type }));
 // IDX-505: Grok's own prompt queue per session (real capture 24 Oct 2026: a second session/prompt mid-turn is queued, the first ends end_turn).
 const pstates = new Map();
 const promptState = (sid) => { if (!pstates.has(sid)) pstates.set(sid, { running: null, runningText: '', queue: [] }); return pstates.get(sid); };
@@ -98,7 +100,7 @@ async function handlePrompt(m, promptId) {
     const p = m.params ?? {};
   const sid = p.sessionId;
     const text = (p.prompt ?? []).map((b) => b?.text ?? '').join('');
-    log({ event: 'prompt', text: text.slice(0, 80), model: sessions.get(sid)?.model, effort: NO_EFFORT ? null : sessions.get(sid)?.effort });
+    log({ event: 'prompt', blocks: blocksOf(p.prompt), text: text.slice(0, 80), model: sessions.get(sid)?.model, effort: NO_EFFORT ? null : sessions.get(sid)?.effort });
     const calls = text.startsWith('!steps') ? 9 : 1;
   const last = 130;
   const done = (stopReason, usage = true) => {
@@ -221,6 +223,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     }
     case 'session/prompt': {
       // IDX-505: Grok QUEUES a second prompt sent mid-turn and runs it after the first (it does not abort it): `_x.ai/queue/changed` lists it.
+      if (badPrompt(p.prompt)) { log({ event: 'prompt_rejected' }); send({ id: m.id, error: { code: -32602, message: 'Invalid params: prompt must be an array of content blocks' } }); break; } // IDX-547: refused, as the real agent does
       const sid = p.sessionId;
       const text = (p.prompt ?? []).map((b) => b?.text ?? '').join('');
       const st = promptState(sid);

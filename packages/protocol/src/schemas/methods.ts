@@ -3,7 +3,7 @@ import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, S
 import { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '../observability.js';
 import {
   RunningProcesses, ReleaseResult,
-  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
+  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, TerminalChat, McpServer, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
   Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
@@ -195,6 +195,11 @@ export const methods = {
       models: z.array(ModelInfo), source: z.enum(['cli', 'configured', 'acp', 'cache', 'none']), detail: z.string().optional(),
       /** IDX-98: the agent's own session mode ids as its CLI reported them (Gemini ACP `availableModes`); absent = not known. */
       modes: z.array(z.string().min(1).max(64)).max(32).optional(),
+      /** IDX-532 (Grok, Cursor): when the remembered list was taken (epoch ms); the list is older than its time-to-live or the CLI changed version. */
+      at: z.number().optional(),
+      stale: z.boolean().optional(),
+      /** A background refresh of the remembered list is running now; ask again shortly. */
+      refreshing: z.boolean().optional(),
     }),
   },
   /**
@@ -498,6 +503,10 @@ export const methods = {
   /** IDX additions: host-applied settings (sandbox cleanup). `set` merges a partial update. */
   'settings.get': { params: Empty, result: HostSettings },
   'settings.set': { params: HostSettings.partial(), result: HostSettings },
+  /** IDX-547: the working rules as resolved for the user layer, or for a project (project > user > built-in). */
+  'rules.get': { params: z.object({ projectId: Id.optional() }), result: WorkingRulesState },
+  /** IDX-547: what a chat got (system prompt or hidden first message) or will get; shown by "IDX rules: on (view)". */
+  'rules.forChat': { params: z.object({ sessionId: Id }), result: ChatRules },
   /** IDX-47 pre-flight. `ignoreSetting` = Settings ▸ Detect (where would IDX find it on its own?). */
   'claude.check': { params: z.object({ ignoreSetting: z.boolean().optional() }), result: ClaudeCheck },
   /** IDX-38: Gemini pre-flight; `profileId` picks whose env (GEMINI_API_KEY) counts, default the first Gemini profile. */

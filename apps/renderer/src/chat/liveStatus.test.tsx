@@ -64,6 +64,21 @@ describe('ticket 347 liveStatus: what the chat is doing now', () => {
     expect(s.label).toBe(LIVE_STATUS.copy.agents(2));
     expect(s.since).toBe(T + 1000);
   });
+  it('ticket 518: one running sub-agent names what it is doing; several say how many steps failed', () => {
+    const one = [prompt,
+      makeMessage({ id: 'a-1', sessionId: 's1', role: 'assistant', ts: T + 1000, parts: [{ type: 'tool_use', id: 'ag1', name: 'Agent', input: { description: 'one', subagent_type: 'Explore' } }] }),
+      makeMessage({ id: 'c-1', sessionId: 's1', role: 'assistant', parentToolUseId: 'ag1', ts: T + 2000, parts: [{ type: 'tool_use', id: 'x1', name: 'Grep', input: { pattern: 'foo' } }] })];
+    expect(liveStatus(input(one))?.step).toBe('Using Grep');
+    const two = [prompt,
+      makeMessage({ id: 'a-1', sessionId: 's1', role: 'assistant', ts: T + 1000, parts: [
+        { type: 'tool_use', id: 'ag1', name: 'Agent', input: { description: 'one', subagent_type: 'Explore' } },
+        { type: 'tool_use', id: 'ag2', name: 'Agent', input: { description: 'two', subagent_type: 'Explore' } }] }),
+      makeMessage({ id: 'c-1', sessionId: 's1', role: 'assistant', parentToolUseId: 'ag1', ts: T + 2000, parts: [{ type: 'tool_use', id: 'x1', name: 'Bash', input: { command: 'false' } }] }),
+      makeMessage({ id: 'c-2', sessionId: 's1', role: 'user', parentToolUseId: 'ag1', ts: T + 3000, parts: [{ type: 'tool_result', id: 'x1', output: 'boom', isError: true }] })];
+    const s = liveStatus(input(two))!;
+    expect(s.step).toBeUndefined();
+    expect(s.extra).toContain(LIVE_STATUS.copy.workersFailed(1));
+  });
   it('thinking, writing, retrying, compacting, waiting for you, reconnecting', () => {
     const think = makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [{ type: 'thinking', text: 'hmm' }], ts: T + 1000 });
     expect(liveStatus(input([prompt, think]))?.kind).toBe('thinking');

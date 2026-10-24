@@ -31,6 +31,8 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
 const argv = process.argv.slice(2);
+const badPrompt = (pr) => !Array.isArray(pr) || pr.length === 0 || pr.some((b) => !b || typeof b.type !== 'string' || (b.type === 'text' && typeof b.text !== 'string'));
+const blocksOf = (pr) => (pr ?? []).map((b) => (b?.type === 'text' ? { type: 'text', text: String(b.text).slice(0, 4000) } : { type: b?.type }));
 const log = (o) => { if (process.env.FAKE_CURSOR_LOG) appendFileSync(process.env.FAKE_CURSOR_LOG, JSON.stringify({ t: Date.now(), pid: process.pid, ...o }) + '\n'); };
 if (argv.includes('--version') || argv.includes('-v')) { process.stdout.write(process.env.FAKE_CURSOR_NOT_CURSOR === '1' ? 'grok 1.0.67 (2fe064390d07) [stable]\n' : (process.env.FAKE_CURSOR_VERSION ?? '2026.01.23-916f423') + '\n'); process.exit(0); }
 const signedIn = process.env.FAKE_CURSOR_STATE !== 'signed_out' || !!process.env.CURSOR_API_KEY;
@@ -212,9 +214,11 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       break;
     }
     case 'session/prompt': {
+      // IDX-547: a malformed prompt is refused, as the real agent does.
+      if (badPrompt(p.prompt)) { log({ event: 'prompt_rejected' }); send({ id: m.id, error: { code: -32602, message: 'Invalid params: prompt must be an array of content blocks' } }); break; }
       const s = sessions.get(p.sessionId);
       const text = (p.prompt ?? []).map((b) => b?.text ?? '').join('\n');
-      log({ event: 'prompt', text: text.slice(0, 80), model: s?.model, images: (p.prompt ?? []).filter((b) => b?.type === 'image').length });
+      log({ event: 'prompt', blocks: blocksOf(p.prompt), text: text.slice(0, 80), model: s?.model, images: (p.prompt ?? []).filter((b) => b?.type === 'image').length });
       if (text.startsWith('!crash')) process.exit(3);
       const store = readStore(s.chatId);
       let stop = 'end_turn';
