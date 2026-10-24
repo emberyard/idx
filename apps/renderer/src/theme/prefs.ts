@@ -8,6 +8,15 @@ export type ChatWidth = ChatWidthId;
 export type ChatSurface = 'chat' | 'terminal';
 /** ticket 293: how new chats open: a fixed surface, or `last` = the one last used in that project. */
 export type OpenMode = OpenModeId;
+/** ticket 531: see `Prefs.lastWorking`. */
+export interface LastWorking { profileId: string; surface: 'chat' | 'terminal'; mode: string | null }
+function parseLastWorking(v: unknown): LastWorking | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const r = v as Record<string, unknown>;
+  if (typeof r.profileId !== 'string' || r.profileId.length === 0) return null;
+  return { profileId: r.profileId, surface: r.surface === 'terminal' ? 'terminal' : 'chat', mode: typeof r.mode === 'string' && r.mode.length > 0 ? r.mode : null };
+}
+
 export interface Prefs {
   defaultMode: PermissionMode;
   defaultProfileId: string | null;
@@ -63,6 +72,8 @@ export interface Prefs {
   lastProfileId: string | null;
   /** ticket 476: the account last started as a terminal chat (⌥⌘T), so the Start card opens on that CLI. */
   lastTerminalProfileId: string | null;
+  /** ticket 531: the account, surface and mode of the last chat that really started (a terminal that attached, a first send the CLI accepted). New chat falls back to it after a failed start. */
+  lastWorking: LastWorking | null;
   /** "Open in…" editor (Settings ▸ General). null = OPEN_IN.defaultEditor (Cursor) if installed, else the first in OPEN_IN order. */
   editor: EditorChoice | null;
   /** Gemini profiles whose user picked the Antigravity login over an API key (Settings ▸ Profiles). */
@@ -133,7 +144,7 @@ function parseGrokPin(v: unknown): GrokPin | null {
 const parseGrokStart = (v: unknown): GrokStart => { const p = parseGrokPin(v); return { model: p?.model ?? null, effort: p?.effort ?? null }; };
 export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
-  lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokStartByProject: {}, lastProfileId: null, lastTerminalProfileId: null, editor: null, geminiSignIn: {},
+  lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokStartByProject: {}, lastProfileId: null, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
   displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [],
 };
@@ -202,6 +213,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     grokStartByProject: isRecord(r.grokStartByProject) ? Object.fromEntries(Object.entries(r.grokStartByProject).map(([k, v]) => [k, parseGrokPin(v)]).filter((e): e is [string, GrokPin] => e[1] !== null)) : {},
     lastProfileId: typeof r.lastProfileId === 'string' && r.lastProfileId.length > 0 ? r.lastProfileId : null,
     lastTerminalProfileId: typeof r.lastTerminalProfileId === 'string' && r.lastTerminalProfileId.length > 0 ? r.lastTerminalProfileId : null,
+    lastWorking: parseLastWorking(r.lastWorking),
     editor: isEditor(r.editor) ? r.editor : null,
     geminiSignIn: isRecord(r.geminiSignIn)
       ? Object.fromEntries(Object.entries(r.geminiSignIn).filter((e): e is [string, GeminiSignIn] => e[1] === 'api-key' || e[1] === 'agy' || e[1] === 'agy-business'))

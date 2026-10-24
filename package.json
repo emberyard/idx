@@ -34,6 +34,7 @@
     "live:grok": "node --no-warnings scripts/live/grok-check.mjs",
     "live:cursor": "node --no-warnings scripts/live/cursor-check.mjs",
     "live:termstart": "node --no-warnings scripts/live/termstart-check.mjs",
+    "live:startfail": "node --no-warnings scripts/live/startfail-check.mjs",
     "live:shortcuts": "node scripts/live/shortcuts-guide-test.mjs",
     "live:trust": "node scripts/live/trust-test.mjs",
     "live:approvals": "node scripts/live/approvals-test.mjs",
@@ -75,6 +76,7 @@
     "live:chatworking": "node --no-warnings scripts/live/chat-working-audit.mjs",
     "live:chatstream": "node --no-warnings scripts/live/chat-stream-dogfood.mjs",
     "live:display": "node --no-warnings scripts/live/display-check.mjs",
+    "live:display4": "node --no-warnings scripts/live/display-shards.mjs",
     "live:restart": "node --no-warnings scripts/live/restart-check.mjs",
     "bench:chat": "node scripts/bench/chat-bench.mjs"
   },
