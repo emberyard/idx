@@ -6258,6 +6258,31 @@ export const WORKING_RULES = {
         '- Say what you ran and what it showed.',
       ].join('\n'),
     },
+    {
+      id: 'expected-vs-actual',
+      title: 'Expected vs actual',
+      summary: 'State expected time and cost before a task and the actual after it.',
+      defaultOn: true,
+      text: [
+        'Before any task, state the expected time (agent time, your reviewer\'s time, clock finish) and expected cost (tokens or quota share, money, which pot).',
+        '- After it, state the actual time and cost.',
+        '- For a gap over about 25%, say in one plain line what happened and why.',
+        '- Estimate from measured actuals, not gut.',
+        '- Final summaries carry an expected vs actual table.',
+      ].join('\n'),
+    },
+    {
+      id: 'answer-every-question',
+      title: 'Answer every question asked',
+      summary: 'Answer each question and request in the last message, first and explicitly.',
+      defaultOn: true,
+      text: [
+        'List every question and request in the user\'s last message.',
+        '- Answer each one explicitly, first, before status or next steps.',
+        '- If one cannot be answered, say so and what would settle it.',
+        '- Never drop a question silently; re-surface open questions.',
+      ].join('\n'),
+    },
   ],
 } as const;
 export type WorkingRuleId = (typeof WORKING_RULES.rules)[number]['id'];

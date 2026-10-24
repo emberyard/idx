@@ -12,13 +12,12 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, 
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-rules-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-rules-scratch-')));
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9571 + PORT_OFFSET, inspector: 9572 + PORT_OFFSET };
+const PORTS = await livePorts(['cdp', 'inspector']);
 const { list, check } = results();
 
 const BIN = join(DIR, 'bin');
@@ -71,7 +70,7 @@ try {
   // IDX's Automation guard note (when that switch is off) rides the same append, ahead of the pack.
   const pack = appended.includes('IDX working rules') ? appended.slice(appended.indexOf('IDX working rules')) : '';
   check('Claude: the chat process got appendSystemPrompt = the pack (header + Parallel thinking)', pack.startsWith('IDX working rules') && pack.includes('## Parallel thinking') && pack.includes('longest wait first'), { n: inits.length, raw: JSON.stringify(inits.map((e) => e.appendSystemPrompt).filter(Boolean)).slice(0, 200) });
-  check('Claude: only Parallel thinking is on by default (the three suggestions are not in the pack)', !/Human wall-clock first|Verify before done|Capture real behaviour/.test(pack), pack.length);
+  check('Claude: only the three default-on rules are in the pack (the three suggestions are not)', !/Human wall-clock first|Verify before done|Capture real behaviour/.test(pack), pack.length);
   check('Claude: the first message is exactly what was typed', readLog(CLAUDE_LOG).find((e) => e.event === 'turn')?.prompt === 'hello claude');
   const rc = await host.call('rules.forChat', { sessionId: c.id });
   check('Claude: rules.forChat = system-prompt channel, enabled, sent text equals the initialize field', rc.channel === 'system-prompt' && rc.enabled === true && rc.sent?.text === pack, { channel: rc.channel, enabled: rc.enabled, same: rc.sent?.text === pack });
@@ -128,7 +127,7 @@ try {
   await M.eval(`(() => { const s = window.__idxTest; s.setState({ windowProjectIds: [${JSON.stringify(project.id)}], view: 'settings', settingsSection: 'rules' }); })()`);
   await until('rules page', () => M.eval(`!!document.querySelector('[data-rule-id=parallel-thinking]')`), 15000);
   const page = await M.eval(`document.body.innerText`);
-  check('Settings > Working rules lists the four rules, Parallel thinking on and Verify before done on (user layer), the other two off', ['Parallel thinking', 'Human wall-clock first', 'Capture real behaviour before building', 'Verify before done'].every((t) => page.includes(t)) && (await M.eval(`(() => { const on = (id) => document.querySelector('[data-rule-id=' + id + '] input[type=checkbox]')?.checked; return [on('parallel-thinking'), on('wall-clock-first'), on('capture-real-behaviour'), on('verify-before-done')].join(); })()`)) === 'true,false,false,true');
+  check('Settings > Working rules lists the six rules; Parallel thinking, Expected vs actual, Answer every question on; Verify before done on (user layer); the other two off', ['Parallel thinking', 'Human wall-clock first', 'Capture real behaviour before building', 'Verify before done', 'Expected vs actual', 'Answer every question asked'].every((t) => page.includes(t)) && (await M.eval(`(() => { const on = (id) => document.querySelector('[data-rule-id=' + id + '] input[type=checkbox]')?.checked; return [on('parallel-thinking'), on('wall-clock-first'), on('capture-real-behaviour'), on('verify-before-done'), on('expected-vs-actual'), on('answer-every-question')].join(); })()`)) === 'true,false,false,true,true,true');
   for (const t of ['light', 'dark']) { await theme(t); await shot(`settings-working-rules-${t}`); }
   await M.eval(`(() => { const s = window.__idxTest; s.setState({ view: 'chat', activeProjectId: ${JSON.stringify(project.id)}, activeSessionByProject: { ${JSON.stringify(project.id)}: ${JSON.stringify(g.id)} } }); })()`);
   await until('disclosure chip', () => M.eval(`!!document.querySelector('[data-rules-disclosure]')`), 15000);

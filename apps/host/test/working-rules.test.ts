@@ -20,7 +20,7 @@ describe('IDX-547 working rules: delivery by CLI', () => {
     const d = sentOf(env, 'claude');
     expect(d.started?.rulesAppend).toBe(BUILTIN);
     expect(sendCalls(d)[0]).toEqual({ text: 'hello' });
-    expect(env.rules!.forChat(s.id, 'claude', env.projectId)).toMatchObject({ channel: 'system-prompt', enabled: true, sent: { text: BUILTIN, ruleIds: ['parallel-thinking'] } });
+    expect(env.rules!.forChat(s.id, 'claude', env.projectId)).toMatchObject({ channel: 'system-prompt', enabled: true, sent: { text: BUILTIN, ruleIds: composePack().ruleIds } });
   });
 
   for (const kind of ['gemini', 'grok', 'cursor'] as const) {

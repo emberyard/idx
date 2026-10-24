@@ -36,3 +36,20 @@ Not done until output shows it works.
 - Run the tests and the build, and check the changed behaviour.
 - After a rename, search for every old name.
 - Say what you ran and what it showed.
+
+## Expected vs actual
+
+<!-- id: expected-vs-actual; default: on -->
+Before any task, state the expected time (agent time, your reviewer's time, clock finish) and expected cost (tokens or quota share, money, which pot).
+- After it, state the actual time and cost.
+- For a gap over about 25%, say in one plain line what happened and why.
+- Estimate from measured actuals, not gut.
+- Final summaries carry an expected vs actual table.
+
+## Answer every question asked
+
+<!-- id: answer-every-question; default: on -->
+List every question and request in the user's last message.
+- Answer each one explicitly, first, before status or next steps.
+- If one cannot be answered, say so and what would settle it.
+- Never drop a question silently; re-surface open questions.
