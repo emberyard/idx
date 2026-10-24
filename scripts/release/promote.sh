@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# IDX-542: the ONLY step that makes a release visible to users. The Release workflow signs, notarizes and uploads to a DRAFT on
+# emberyard/idx-releases and stops; regression runs at the same time; this flips draft -> published + Latest (what electron-updater
+# reads) once BOTH are true:
+#   1. the draft holds all 5 assets (workflow finished), and
+#   2. commit status "release/regression" is success on the tagged commit (scripts/release/regression.sh posts it).
+# Idempotent and safe to call early or twice: whichever of the two finishes last calls it and it does the flip; an early call prints
+# NOT_READY and exits 0. Rollback = never promote (the draft stays invisible to users).
+#   scripts/release/promote.sh <tag|version> [--dry-run]      (CI: .github/workflows/promote.yml)
+# Result line (last line of output): RESULT: PROMOTED | ALREADY | NOT_READY (reason) | DRY_RUN | REFUSED (reason). Exit 0 except REFUSED (1).
+# Env: IDX_REPO (default emberyard/idx), IDX_FEED_REPO (default emberyard/idx-releases), GH_TOKEN (reads statuses on IDX_REPO),
+#      RELEASES_GH_TOKEN (write access to IDX_FEED_REPO; default: the same ambient gh auth).
+set -uo pipefail
+REPO="${IDX_REPO:-emberyard/idx}"; FEED_REPO="${IDX_FEED_REPO:-emberyard/idx-releases}"
+CONTEXT="${IDX_REGRESSION_CONTEXT:-release/regression}"
+TAG=""; DRY=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY=1; shift ;;
+    -h|--help) sed -n 2,13p "$0"; exit 0 ;;
+    -*) echo "unknown option $1" >&2; exit 2 ;;
+    *) TAG="$1"; shift ;;
+  esac
+done
+[ -n "$TAG" ] || { echo "usage: promote.sh <tag|version> [--dry-run]" >&2; exit 2; }
+case "$TAG" in v*) ;; [0-9]*) TAG="v$TAG" ;; esac
+printf '%s' "$TAG" | grep -Eq '^[A-Za-z0-9._-]+$' || { echo "bad tag '$TAG'" >&2; exit 2; }
+VERSION="${TAG#v}"
+ghr() { if [ -n "${RELEASES_GH_TOKEN:-}" ]; then GH_TOKEN="$RELEASES_GH_TOKEN" gh "$@"; else gh "$@"; fi; }
+say() { echo "[promote $(date +%H:%M:%S)] $*"; }
+not_ready() { say "NOT READY: $1"; echo "RESULT: NOT_READY ($1)"; exit 0; }
+refuse() { say "REFUSED: $1"; echo "RESULT: REFUSED ($1)"; exit 1; }
+
+SHA="$(gh api "repos/$REPO/commits/$TAG" --jq .sha 2>/dev/null)"
+[ -n "$SHA" ] || refuse "tag $TAG does not resolve to a commit on $REPO"
+say "$TAG = ${SHA:0:8}"
+
+# The release on the feed repo (drafts are invisible to `gh release view <tag>`, so list).
+ROW="$(ghr api "repos/$FEED_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | \"\\(.id) \\(.draft) \\([.assets[] | select(.state == \"uploaded\") | .name] | sort | join(\",\"))\"" 2>/dev/null | head -n1)"
+[ -n "$ROW" ] || not_ready "no release $TAG on $FEED_REPO yet (build has not created the draft)"
+ID="${ROW%% *}"; rest="${ROW#* }"; DRAFT="${rest%% *}"; ASSETS="${rest#* }"; [ "$ASSETS" = "$rest" ] && ASSETS=""
+
+LATEST="$(ghr api "repos/$FEED_REPO/releases/latest" --jq .tag_name 2>/dev/null)"
+if [ "$DRAFT" = "false" ]; then
+  if [ "$LATEST" = "$TAG" ]; then say "$TAG is already published as Latest"; echo "RESULT: ALREADY"; exit 0; fi
+  refuse "$TAG is published but Latest is '${LATEST:-unknown}'; not touching an already-public release"
+fi
+
+# Gate 1: all five assets uploaded.
+WANT="IDX-$VERSION-arm64-mac.zip,IDX-$VERSION-arm64-mac.zip.blockmap,IDX-$VERSION-arm64.dmg,IDX-$VERSION-arm64.dmg.blockmap,latest-mac.yml"
+if [ "$ASSETS" != "$WANT" ]; then not_ready "draft assets incomplete (have: ${ASSETS:-none})"; fi
+say "draft $ID has all 5 assets"
+
+# Gate 2: regression verdict on this exact commit (newest status with that context wins).
+ST="$(gh api "repos/$REPO/commits/$SHA/statuses?per_page=100" --jq "[.[] | select(.context == \"$CONTEXT\")] | first | .state // \"missing\"" 2>/dev/null)"
+say "$CONTEXT on ${SHA:0:8}: ${ST:-unreadable}"
+case "$ST" in
+  success) ;;
+  pending|missing) not_ready "$CONTEXT is ${ST} (regression still running or not started)" ;;
+  failure|error) refuse "$CONTEXT is $ST on ${SHA:0:8}: NOT promoting; the draft stays invisible to users" ;;
+  *) refuse "cannot read $CONTEXT (got '${ST:-nothing}')" ;;
+esac
+
+# Never move Latest backwards (a stale re-run must not downgrade users).
+ver_gt() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1)" = "$1" ] && [ "$1" != "$2" ]; }
+if printf '%s' "$LATEST" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' && printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+  ver_gt "${LATEST#v}" "$VERSION" && refuse "Latest is $LATEST, newer than $TAG; not moving Latest backwards"
+fi
+
+if [ "$DRY" -eq 1 ]; then say "dry run: would publish $TAG (draft=false, make_latest=true)"; echo "RESULT: DRY_RUN (would promote)"; exit 0; fi
+out="$(ghr api -X PATCH "repos/$FEED_REPO/releases/$ID" -F draft=false -f make_latest=true --jq '"published \(.tag_name) draft=\(.draft) prerelease=\(.prerelease)"' 2>&1)" || refuse "publish call failed: $out"
+say "$out"
+NOW="$(ghr api "repos/$FEED_REPO/releases/latest" --jq .tag_name 2>/dev/null)"
+[ "$NOW" = "$TAG" ] || refuse "published but Latest reads '${NOW:-?}', expected $TAG"
+say "Latest is $TAG"; echo "RESULT: PROMOTED"
