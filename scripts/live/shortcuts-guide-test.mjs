@@ -270,8 +270,6 @@ try {
 
   await c.send('Emulation.clearDeviceMetricsOverride', {});
   await tabClick(proj.id); // the later steps drive the chat in alpha: put it back in front
-  await click(c, `[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Shortcut check'))`);
-  await sleep(800);
   // 6. where the guide lives (the sidebar was toggled an odd number of times above)
   if (!(await c.eval(`!!document.querySelector('footer [data-testid="shortcuts-button"]')`))) { await key(c, 'b', 'KeyB', 66, META); await sleep(600); }
   check('a Shortcuts button sits in the sidebar footer', await c.eval(`!!document.querySelector('footer [data-testid="shortcuts-button"]')`));
