@@ -62,6 +62,7 @@
     "live:browsererrors": "node --no-warnings scripts/live/browser-errors-check.mjs",
     "live:folds": "node --no-warnings scripts/live/folds-check.mjs",
     "live:newbyfocus": "node --no-warnings scripts/live/new-by-focus-check.mjs",
+    "live:runshell": "node --no-warnings scripts/live/run-shell-check.mjs",
     "live:switchcarry": "node --no-warnings scripts/live/switch-carry-check.mjs",
     "live:newchat": "node --no-warnings scripts/live/new-chat-draft-check.mjs",
     "live:openmode": "node --no-warnings scripts/live/open-mode-check.mjs",
