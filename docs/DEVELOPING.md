@@ -187,7 +187,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:stopchat` | Stop chat and the Esc stop question |
 | `live:sidebar` | sidebar navigation: this project vs others, Needs you, collapse, move keys |
 | `live:folds` | folds on Files, Diff and Settings lists: one primitive, tree keys, Expand all / Collapse all |
-| `live:details` | the Details panel: sub-agent chip and progress line, output viewer, change / plan / to-do, file previews on real files, back / forward / Follow, a Gemini chat, a tool-returned picture after a relaunch, keys, widths 720 to 3840, drawer below 1100 px |
+| `live:details` | the Details panel: sub-agent chip and progress line, output viewer, change / plan / to-do, file previews on real files, previous / next item opened, Follow (text toggle, only with sub-agents), header labels, a Gemini chat, a tool-returned picture after a relaunch, keys, widths 720 to 3840, drawer below 1100 px |
 | `live:openmode` | "Same as last time" opening mode, remembered per project |
 | `live:attach` | image attach from anywhere; unreadable files; Retry |
 | `live:rewind` | Rewind to a prompt, dry-run list, Restore code only |

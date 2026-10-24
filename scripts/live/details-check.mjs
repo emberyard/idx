@@ -381,9 +381,9 @@ try {
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
   await clickChip('ag1'); await until('ag1 shown', () => M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText === 'Explore'`));
   await clickChip('ag2'); await until('ag2 shown', () => M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText === 'general-purpose'`));
-  const nav = () => M.eval(`({ title: document.querySelector('[data-testid=agent-title]')?.innerText, back: !document.querySelector('button[aria-label=Back]')?.disabled, fwd: !document.querySelector('button[aria-label=Forward]')?.disabled })`);
+  const nav = () => M.eval(`({ title: document.querySelector('[data-testid=agent-title]')?.innerText, back: !document.querySelector('button[aria-label="Previous item opened"]')?.disabled, fwd: !document.querySelector('button[aria-label="Next item opened"]')?.disabled })`);
   const h1 = await nav();
-  await M.eval(`document.querySelector('button[aria-label=Back]')?.click()`); await sleep(300);
+  await M.eval(`document.querySelector('button[aria-label="Previous item opened"]')?.click()`); await sleep(300);
   const h2 = await nav();
   await M.eval(`document.querySelector('[data-details-header]')?.focus()`);
   await key('ArrowRight', { altKey: true }); await sleep(300);
@@ -407,6 +407,24 @@ try {
   check('10 opening another item yourself pauses Follow; Resume following brings the running agent back', paused.title === 'Explore' && paused.paused && resumed === 'general-purpose', { paused, resumed });
   await M.eval(`document.querySelector('button[aria-label="Follow agent"]')?.click()`);
   await M.eval(`__idxTest.actions.closePanel()`);
+  // IDX-528: header clarity. Without sub-agents there is no Follow; with them it is a text toggle; no tab count badge; nothing unlabelled.
+  step('header clarity');
+  const hdr = () => M.eval(`(() => { const h = document.querySelector('[data-details-header]')?.parentElement; return { buttons: [...h.querySelectorAll('button')].map((b) => ({ name: b.getAttribute('aria-label') || b.innerText.trim(), text: b.innerText.trim() })), follow: [...h.querySelectorAll('button')].some((b) => b.getAttribute('aria-label') === 'Follow agent'), badge: !!document.querySelector('[data-tab-badge]') }; })()`);
+  await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
+  await openChat('Outputs check', 'Run the tests and fix');
+  await mouseClick(`[data-detail-chip="output:o-bash"]`); await sleep(500);
+  const noAg = await hdr();
+  await setBounds(1440, 900); await M.shot(join(OUT, 'details-header-no-subagents-1440x900.png'));
+  check('IDX-528 a chat without sub-agents has no Follow toggle, every header control has a name, and the Details tab has no count badge', !noAg.follow && noAg.buttons.every((b) => b.name) && !noAg.badge, noAg);
+  await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
+  await openChat();
+  await clickChip('ag1'); await clickChip('ag2'); await sleep(500);
+  const withAg = await hdr();
+  await setBounds(1440, 900); await M.shot(join(OUT, 'details-header-with-subagents-1440x900.png'));
+  check('IDX-528 with sub-agents Follow is a text toggle and the previous / next item opened controls are named', withAg.follow && withAg.buttons.some((b) => b.text === 'Follow') && withAg.buttons.some((b) => b.name === 'Previous item opened') && !withAg.badge, withAg);
+  await M.eval(`__idxTest.actions.closePanel()`);
+  await setBounds(1440, 960);
+
   // 11. Phase 5 (IDX-269): a Gemini chat gets the same chips and Details
   step('gemini');
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);

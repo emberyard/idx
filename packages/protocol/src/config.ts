@@ -5650,12 +5650,15 @@ export const DETAILS = {
   copy: {
     tab: 'Details',
     empty: 'Nothing open',
-    emptyHint: 'Open a sub-agent from its chip in the chat. Nothing here opens by itself.',
+    emptyHint: 'Open a file, output, change, plan or sub-agent from its chip in the chat. Nothing here opens by itself.',
     gone: 'This item is no longer available',
     goneHint: 'It is not in the part of this chat that is loaded. Scroll up in the chat to load earlier messages.',
     open: 'Open',
-    pinTab: 'Keep this tab',
-    unpinTab: 'Unpin',
+    pinTab: 'Keep open',
+    unpinTab: 'Stop keeping',
+    /** The marker on a tab that is only a preview (the next item you open replaces it), and its hover text. */
+    previewMarker: 'Preview',
+    previewHint: 'Preview: the next item you open replaces this tab. Double-click to keep it open.',
     closeItem: 'Close item',
     closePanel: 'Close Details',
     /** The panel header over an item: its place among the chat's items of that kind (the item's own name is in the view below). */
@@ -5671,7 +5674,9 @@ export const DETAILS = {
     copied: 'Copied',
     stop: 'Stop',
     drawerScrim: 'Close Details',
-    back: 'Back', forward: 'Forward',
+    back: 'Previous item opened', forward: 'Next item opened',
+    /** The visible word on the Follow toggle (it shows only when the chat has sub-agents) and its accessible name. */
+    followLabel: 'Follow',
     follow: 'Follow agent',
     followOn: 'Following the running sub-agent. Details changes on its own; your focus and scroll do not.',
     followIdle: 'Following: no sub-agent is running now. The next one shows here.',
