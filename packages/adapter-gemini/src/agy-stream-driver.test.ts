@@ -286,7 +286,9 @@ describe('agy stream-json mapping', () => {
   })
   it('describes denied actions of any shape, computes usage deltas, parses model lists', () => {
     expect(describeDenied(['run_command', { command: 'ls', rule: 'command(ls)' }, 7])).toEqual(['run_command', 'ls (allow rule: command(ls))', '7'])
-    expect(usageDelta({ input_tokens: 50, output_tokens: 10, thinking_tokens: 5 }, { input: 20, output: 5 })).toEqual({ input: 30, output: 10 })
+    expect(usageDelta({ input_tokens: 50, output_tokens: 10, thinking_tokens: 5 }, { input: 20, output: 5 })).toEqual({ input: 30, output: 10, reasoning: 5 })
+    // IDX-496: cache reads and thinking are cumulative counters like the rest; a turn gets the difference.
+    expect(usageDelta({ input_tokens: 90, output_tokens: 12, thinking_tokens: 9, cache_read_tokens: 40 }, { input: 50, output: 15, cacheRead: 30, thinking: 5 })).toEqual({ input: 40, output: 6, cacheRead: 10, reasoning: 4 })
     expect(parseAgyModels('{"models":[{"id":"a","name":"A"}]}')).toEqual([{ value: 'a', displayName: 'A', description: '' }])
     expect(parseAgyModels('a-1\nb-2\n')).toHaveLength(2)
     expect(parseAgyModels('Error:\nFetching')).toEqual([])

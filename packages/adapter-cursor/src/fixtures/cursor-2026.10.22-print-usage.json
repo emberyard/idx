@@ -1,0 +1,21 @@
+{
+ "capturedAt": "2026-10-24",
+ "cli": "cursor-agent 2026.10.22-27dcf5f",
+ "command": "cursor-agent -p --output-format stream-json --trust --model composer-2.5 \"Reply with just OK.\" (empty scratch dir, bundled model)",
+ "note": "ids removed; result line otherwise verbatim",
+ "system_init_model": "Composer 2.5",
+ "result": {
+  "type": "result",
+  "subtype": "success",
+  "duration_ms": 5470,
+  "duration_api_ms": 5470,
+  "is_error": false,
+  "result": "OK.",
+  "usage": {
+   "inputTokens": 26684,
+   "outputTokens": 37,
+   "cacheReadTokens": 4040,
+   "cacheWriteTokens": 0
+  }
+ }
+}

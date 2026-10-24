@@ -529,7 +529,8 @@ export class CursorAcpDriver implements SessionDriver {
     if (turn.toolCount > 0) parts.push({ type: 'worked', durationMs, toolCount: turn.toolCount })
     const files = aggregateChanges(turn.changes)
     if (files.length > 0) parts.push({ type: 'files_changed', files })
-    // Cursor reports no token usage over ACP (2026.01.23), so there is no usage line.
+    // Cursor reports no token usage over ACP (re-tested on 2026.10.22: the prompt result and notifications carry a stopReason only), so there is no usage line.
+    // `cursor-agent -p --output-format stream-json` does carry usage on its result line (fixtures/cursor-2026.10.22-print-usage.json); IDX does not drive that mode (IDX-496 docs/adapters/usage.md).
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return
     if (err !== undefined) {

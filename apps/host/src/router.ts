@@ -19,6 +19,7 @@ import { runningProcesses } from './proc/running.js';
 import type { WindowService } from './windows/window-service.js';
 import type { ViewService } from './views/view-service.js';
 import type { MetricsService } from './metrics/metrics-service.js';
+import type { UsageLedger } from './usage/usage-ledger.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
 
@@ -41,6 +42,8 @@ export interface HostServices {
   cursorCli?: CursorCliService | undefined;
   /** IDX-67 (optional so older test wiring keeps compiling; startHost always passes it). */
   metrics?: MetricsService | undefined;
+  /** IDX-496 (optional so older test wiring keeps compiling; startHost always passes it). */
+  usage?: UsageLedger | undefined;
   /** The login-shell env merged into the host's (absent in tests that do not manage it). */
   shellEnv?: ShellEnvService | undefined;
 }
@@ -69,6 +72,15 @@ export function registerCoreHandlers(
     };
   });
   server.handle('metrics.week', (p) => s.metrics?.week(p.days) ?? { days: [], timings: {} });
+  // IDX-496: the usage ledger (local only; counts, ids and names).
+  server.handle('usage.status', () => s.usage?.status() ?? { enabled: false, rows: 0, since: null });
+  server.handle('usage.daily', (p) => s.usage?.daily(p.days) ?? []);
+  server.handle('usage.event', (p) => { s.usage?.recordEvent(p.kind, p.featureId, { sessionId: p.sessionId, projectId: p.projectId }); return ok; });
+  server.handle('usage.reset', () => ({ deleted: s.usage?.reset() ?? 0 }));
+  server.handle('usage.export', () => {
+    if (!s.usage) throw new RpcError(RpcErrorCode.Conflict, 'The usage ledger is not available');
+    return s.usage.export();
+  });
   server.handle('metrics.record', (p) => { s.metrics?.timing(p.timing, p.ms); return ok; });
 
   server.handle('host.ping', () => ({ pong: true as const, ts: info.now() }));

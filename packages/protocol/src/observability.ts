@@ -204,3 +204,34 @@ export const DiagnosticsInfo = z.object({
   dbBytes: z.number(),
 });
 export type DiagnosticsInfo = z.infer<typeof DiagnosticsInfo>;
+
+// ---- IDX-496 usage ledger ----
+
+/** `usage.status`: whether the ledger records, and how much it holds. Counts only. */
+export const UsageStatus = z.object({
+  enabled: z.boolean(),
+  rows: z.number().int().nonnegative(),
+  /** Local day (YYYY-MM-DD) of the oldest row; null when empty. */
+  since: z.string().nullable(),
+});
+export type UsageStatus = z.infer<typeof UsageStatus>;
+
+/** One row of the daily rollup (the `usage_daily` view): per day x CLI x pool x account x model x fast. Null sums = never reported. */
+export const UsageDailyRow = z.object({
+  day: z.string(),
+  cli: z.string(),
+  pool: z.string().nullable(),
+  accountId: z.string().nullable(),
+  model: z.string().nullable(),
+  fast: z.boolean().nullable(),
+  turns: z.number().int().nonnegative(),
+  inTotal: z.number().nullable(),
+  cacheRead: z.number().nullable(),
+  cacheWrite: z.number().nullable(),
+  out: z.number().nullable(),
+  reasoning: z.number().nullable(),
+  costCliUsd: z.number().nullable(),
+  costEstimatedUsd: z.number().nullable(),
+  unpricedTurns: z.number().int().nonnegative(),
+});
+export type UsageDailyRow = z.infer<typeof UsageDailyRow>;

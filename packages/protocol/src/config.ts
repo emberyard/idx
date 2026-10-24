@@ -5506,6 +5506,48 @@ export const OBSERVABILITY = {
 } as const;
 export type TimingName = (typeof OBSERVABILITY.timings)[number];
 
+/**
+ * IDX-496 usage ledger: one append-only row per turn (and per feature event) in the host database. Local only: nothing
+ * here leaves the Mac. Counts, ids and names only, never content. Ids are stable and the rows hold no local paths, so a
+ * later sync can copy them as they are.
+ */
+export const USAGE_LEDGER = {
+  /** Event kinds. `turn` carries tokens; the rest are feature events for frecency (IDX-539) and the usage timeline (IDX-540). */
+  kinds: ['turn', 'open', 'switch', 'terminal', 'search'] as const,
+  /** Where a turn came from: a chat IDX drives, a terminal chat read from disk, or an import. */
+  origins: ['chat', 'terminal', 'import'] as const,
+  /** Cost provenance. Never invented: `none` stores NULL, not 0. */
+  costSources: ['cli', 'estimated', 'none'] as const,
+  /** A feature id is a dotted name (`chat.new`, `palette.open`); anything else is refused. */
+  featureIdPattern: /^[a-z][a-z0-9]*(\.[a-z0-9-]+){0,3}$/,
+  featureIdMaxChars: 60,
+  /** Per-day rollup shown by `usage.daily`. */
+  dailyDefaultDays: 30,
+  dailyMaxDays: 400,
+  /** Rows are kept until the user resets: the point is to derive things later. Export writes to the Downloads folder. */
+  exportDir: 'Downloads',
+  exportFilePrefix: 'IDX-usage',
+  /** The timestamp in the export file name: `2026-10-24T07-19-50` is this many characters of the ISO time. */
+  exportStampChars: 19,
+  strings: {
+    title: 'Usage ledger',
+    blurb: 'One row per turn: model, account, token counts and cost the CLI reported. Stays on this Mac. No prompts, answers or file contents.',
+    switchLabel: 'Record usage',
+    switchOn: 'On. Each turn adds a row.',
+    switchOff: 'Off. Nothing new is recorded; rows already saved stay until you reset.',
+    count: (n: number) => (n === 1 ? '1 row saved' : `${n.toLocaleString('en-US')} rows saved`),
+    since: (day: string) => `since ${day}`,
+    none: 'No rows yet',
+    exportLabel: 'Export…',
+    exported: (path: string) => `Saved to ${path}`,
+    exportFailed: 'Could not export the usage ledger',
+    resetLabel: 'Reset…',
+    resetConfirm: 'Delete every saved usage row? This cannot be undone.',
+    resetDone: 'Usage ledger cleared',
+    notReported: 'Not reported by the CLI',
+  },
+} as const;
+
 // ---------------------------------------------------------------------------------------------------------------
 // ticket 76 (menus): floating menus, keyboard navigation and the flat model picker.
 // ---------------------------------------------------------------------------------------------------------------
