@@ -12,13 +12,12 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, until, openProject } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-sentfiles-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = mkdtempSync(join(tmpdir(), 'idx-sentfiles-scratch-'));
-const OFF = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
-const PORTS = { cdp: 9541 + OFF, inspector: 9542 + OFF, renderer: 9543 + OFF };
+const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
 const { list, check } = results();
 let run; let M; let first;
 

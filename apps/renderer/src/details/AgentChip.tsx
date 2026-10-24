@@ -10,7 +10,7 @@ import { useNow } from '../lib/useNow';
 import { matchShortcut } from '../keys/shortcuts';
 import { useActions, useIdx } from '../store/context';
 import { Button, StatusGlyph } from '../ui';
-import { type AgentItem, agentDurationMs, agentIdentity, agentResultLine, agentState, agentStepCount, agentStepsLabel, agentTickMs, agentTokens } from './agentFacts';
+import { type AgentItem, agentDurationMs, agentFailedCount, agentIdentity, agentResultLine, agentState, agentStepCount, agentStepsLabel, agentTickMs, agentTokens } from './agentFacts';
 import { agentRef } from './useChatItems';
 import { useFocusComposer, useDetails } from './useDetails';
 
@@ -42,8 +42,10 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
   const tokens = agentTokens(item);
   // ticket 313: a hook of the user's refused the call: Blocked, with the hook named in plain words (never a failure).
   const result = denial ? HOOK_BLOCK.copy.source(denial.event, denial.tool ?? 'Agent', denial.file) : limitStop ? null : agentResultLine(item);
-  const showResult = result !== null && (level !== 'summary' || failed || denial !== null);
-  const stats = [steps > 0 ? agentStepsLabel(steps) : null, ms !== null ? formatDuration(ms) : null, tokens].filter((x): x is string => x !== null);
+  // ticket 518: a running worker's line (what it is doing now) shows at every Detail level; progress is never hidden behind the chip.
+  const showResult = result !== null && (level !== 'summary' || failed || denial !== null || running);
+  const failedSteps = agentFailedCount(item);
+  const stats = [task?.background === true && running ? DETAILS.copy.workerBackground : null, steps > 0 ? agentStepsLabel(steps) : null, ms !== null ? formatDuration(ms) : null, tokens, failedSteps > 0 && !failed ? DETAILS.copy.workerFailed(failedSteps) : null].filter((x): x is string => x !== null);
   const onClick = (e: MouseEvent) => toggle(ref, e.detail === 0 ? 'keyboard' : 'mouse');
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;

@@ -17,15 +17,13 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-sendnow-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-sendnow-scratch-')));
-// IDX_LIVE_PORT_OFFSET: a second live run at the same time (another agent) shifts every debug port.
-const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
 // A fixed renderer port keeps the page origin (so localStorage, where a handed-back message is saved) across the relaunch in section 5.
-const PORTS = { cdp: 9531 + PORT_OFFSET, inspector: 9532 + PORT_OFFSET, renderer: 9533 + PORT_OFFSET };
+const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
 const { list, check } = results();
 const TOOL_MS = 4000;
 const BIN = join(DIR, 'bin');
