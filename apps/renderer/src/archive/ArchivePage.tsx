@@ -1,4 +1,4 @@
-import { ACTION_COPY, ARCHIVE_PAGE, keysFor, LIST_CAPS, PRODUCT_NAME, RENDERER } from '#config';
+import { ACTION_COPY, ARCHIVE_PAGE, DANGER_DIALOGS, keysFor, LIST_CAPS, PRODUCT_NAME, RENDERER } from '#config';
 import { Archive as ArchiveIcon, ArrowDown, ArrowLeft, ArrowUp, Ellipsis, MessageSquare, Search } from 'lucide-react';
 import { type CSSProperties, useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
@@ -73,7 +73,7 @@ export function ArchivePage() {
         </header>
         <p className="px-1 text-xs text-muted-foreground">Archived items are hidden, never deleted. Restore puts one back where it was.</p>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex h-control-sm min-w-0 flex-1 items-center gap-1.5 rounded-md border border-input bg-background px-2">
+          <label className="flex h-control-sm min-w-0 flex-1 items-center gap-1.5 rounded-md border border-field-border bg-background px-2">
             <Search aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
             <input type="search" aria-label="Search the archive" placeholder="Search the archive" value={query} autoFocus
               onChange={(e) => setQuery(e.target.value)}
@@ -163,15 +163,14 @@ function DeleteProjectDialog({ project, onCancel, onConfirm }: { project: Projec
   const cancel = useRef<HTMLButtonElement>(null);
   const name = project ? projectLabel(project) : '';
   const sandbox = isSandbox(project ?? undefined);
-  const description = !project ? '' : sandbox
-    ? `Its chats and its folder (${project.path}) are deleted. This can't be undone.`
-    : `Its chats leave ${PRODUCT_NAME}. Your folder (${project.path}) is not touched.`;
+  const D = DANGER_DIALOGS.archiveDelete;
+  const description = !project ? '' : sandbox ? D.deleteLost(project.path) : D.removeLost(project.path);
   return (
-    <Dialog open={project !== null} onOpenChange={(o) => { if (!o) onCancel(); }} title={sandbox ? `Delete “${name}” for good?` : `Remove “${name}” for good?`}
+    <Dialog open={project !== null} onOpenChange={(o) => { if (!o) onCancel(); }} severity="danger" title={sandbox ? D.deleteTitle(name) : D.removeTitle(name)}
       description={description} initialFocusRef={cancel}>
       <div className="flex items-center justify-end gap-2 p-4">
-        <Button ref={cancel} variant="outline" onClick={onCancel}>Cancel</Button>
-        <Button variant="destructive" onClick={() => { if (project) onConfirm(project); }}>{sandbox ? 'Delete' : 'Remove'}</Button>
+        <Button ref={cancel} variant="outline" onClick={onCancel}>{DANGER_DIALOGS.cancel}</Button>
+        <Button variant="destructive" onClick={() => { if (project) onConfirm(project); }}>{sandbox ? D.deleteConfirm : D.removeConfirm}</Button>
       </div>
     </Dialog>
   );

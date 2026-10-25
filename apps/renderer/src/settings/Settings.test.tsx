@@ -1,3 +1,4 @@
+import { DANGER_DIALOGS } from '#config';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -92,7 +93,7 @@ describe('Settings', () => {
     await user.click(screen.getByRole('button', { name: 'Default permission mode: Ask first' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Bypass/ }));
     expect(usePrefs.getState().defaultMode).toBe('ask');
-    await user.click(screen.getByRole('button', { name: 'Bypass' }));
+    await user.click(screen.getByRole('button', { name: DANGER_DIALOGS.bypass.confirm }));
     expect(usePrefs.getState().defaultMode).toBe('bypass');
     const bypass = screen.getByRole('button', { name: 'Default permission mode: Bypass' });
     expect(bypass).toHaveClass('text-error-foreground');

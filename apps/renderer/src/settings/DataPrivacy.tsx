@@ -78,7 +78,7 @@ export function RemoveAllData({ plan }: { plan: DataPlan }) {
   return (
     <>
       <Button size="sm" variant="destructive" onClick={() => setOpen(true)}>{C.button(plan.productName)}</Button>
-      <Dialog open={open} onOpenChange={close} title={C.title(plan.productName)} description={C.body(plan.productName)} initialFocusRef={cancel}>
+      <Dialog open={open} onOpenChange={close} severity="danger" title={C.title(plan.productName)} description={C.body(plan.productName)} initialFocusRef={cancel}>
         <div className="flex flex-col gap-3 p-4">
           <ul aria-label="Will be deleted" className="flex max-h-licence-text-max flex-col gap-1 overflow-y-auto rounded-lg border border-border bg-well p-3">
             {plan.paths.filter((p) => p.exists).map((p) => (

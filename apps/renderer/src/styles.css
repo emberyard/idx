@@ -82,6 +82,40 @@
   }
 }
 
+/*
+ * ticket 588 forced-colors (Windows High Contrast, macOS "Increase contrast" with forced colours): the browser swaps every colour for a
+ * system one and drops box-shadows and background fills, so the Tailwind `ring-*` focus ring, filled status shapes and tinted badges
+ * would vanish. Unlayered on purpose: it must beat the `focus-visible:outline-none` utility. Shapes stay (a diamond, a dot, an open
+ * ring, a check, a cross), they are only redrawn in system colours.
+ */
+@media (forced-colors: active) {
+  :focus-visible { outline: var(--idx-size-focus-ring) solid Highlight; outline-offset: var(--idx-size-focus-offset); }
+  [data-glyph-shape] { forced-color-adjust: none; border-color: CanvasText; }
+  [data-glyph-shape="dot"], [data-glyph-shape="diamond"], [data-glyph-shape="square"] { background-color: CanvasText; }
+  [data-glyph-shape="ring"] { background-color: transparent; border-top-color: transparent; }
+  [data-glyph-shape="hollow"] { background-color: transparent; }
+  [data-badge], [data-mode-badge] { border: var(--idx-size-hairline) solid CanvasText; }
+  [data-glyph] { color: CanvasText; }
+}
+
+/*
+ * ticket 588 prefers-contrast: more: hairlines and quiet text step up to the field-border and body-text tokens, so borders, menu edges and
+ * secondary text keep at least 3:1 (borders) and body contrast (text) without a second palette. Both themes, one rule.
+ */
+@media (prefers-contrast: more) {
+  :root:root {
+    --idx-border: var(--idx-field-border);
+    --idx-input: var(--idx-field-border);
+    --idx-sidebar-border: var(--idx-field-border);
+    --idx-well-border: var(--idx-field-border);
+    --idx-sidebar-guide: var(--idx-field-border);
+    --idx-muted-foreground: var(--idx-foreground);
+    --idx-subtle-foreground: var(--idx-foreground);
+    --idx-sidebar-muted-foreground: var(--idx-sidebar-foreground);
+    --idx-sidebar-subtle-foreground: var(--idx-sidebar-foreground);
+  }
+}
+
 @utility transition-quick {
   transition-property: color, background-color, border-color, opacity, transform, box-shadow;
   transition-duration: var(--idx-motion-fast);

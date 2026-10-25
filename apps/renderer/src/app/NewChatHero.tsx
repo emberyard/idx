@@ -5,7 +5,7 @@ import { useChatSessionId } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
 
 /** A text link, like the other in-text actions: underlined, token colour, focus ring (ticket 427). */
-const LINK_CLASS = 'mt-1 inline-flex h-control-sm items-center rounded-sm px-1 text-sm text-foreground underline decoration-muted-foreground/50 underline-offset-2 transition-quick hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70';
+const LINK_CLASS = 'mt-1 inline-flex h-control-sm items-center rounded-sm px-1 text-sm text-foreground underline decoration-muted-foreground/50 underline-offset-2 transition-quick hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 /**
  * Title over the centred composer of an empty chat. A quick chat's folder name is generated, so it is never shown.

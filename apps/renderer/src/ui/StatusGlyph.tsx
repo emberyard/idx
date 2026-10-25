@@ -25,6 +25,13 @@ const shape: Record<GlyphKind, string> = {
   done: '',
   error: '',
 };
+/**
+ * ticket 588: the shape name a forced-colors rule (styles.css) redraws in system colours, since fills and shadows are dropped there.
+ * Check mark and cross are strokes (`currentColor`), they need none.
+ */
+export const GLYPH_SHAPE: Partial<Record<GlyphKind, 'dot' | 'ring' | 'diamond' | 'square'>> = {
+  idle: 'dot', working: 'ring', input: 'square', plan: 'diamond', // the approval kinds are SVG (strokes/fills in currentColor), which forced colors keeps
+};
 
 /** ticket 585: the three approval shapes are SVG so they differ in outline, not just colour. */
 const TRIANGLE = '12,2 22,21 2,21';
@@ -46,11 +53,11 @@ function ApprovalShape({ kind }: { kind: 'approval' | 'approval-safe' | 'approva
 /** ticket 230: a glyph alone says nothing, so the hover title says what it means (STATUS_HINTS) unless the caller gives its own. */
 export function StatusGlyph({ kind, label, hollow = false, title }: { kind: GlyphKind; label: string; hollow?: boolean; title?: string }) {
   const inner = hollow
-    ? <span className="size-2 rounded-full border border-status-idle" />
+    ? <span data-glyph-shape="hollow" className="size-2 rounded-full border border-status-idle" />
     : kind === 'done' ? <Check aria-hidden strokeWidth={3} className="size-icon-status text-status-done" />
       : kind === 'error' ? <X aria-hidden strokeWidth={3} className="size-icon-status text-status-error" />
         : kind === 'approval' || kind === 'approval-safe' || kind === 'approval-serious' ? <ApprovalShape kind={kind} />
-          : <span className={shape[kind]} />;
+          : <span data-glyph-shape={GLYPH_SHAPE[kind]} className={shape[kind]} />;
   return (
     <span role="img" aria-label={label} title={title ?? STATUS_HINTS[kind]} data-glyph={hollow ? 'stopped' : kind} {...(hollow ? { 'data-stopped': true } : {})}
       className="inline-flex size-icon-status shrink-0 items-center justify-center">

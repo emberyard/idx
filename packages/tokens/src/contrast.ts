@@ -96,6 +96,11 @@ export const PAIRS: readonly Pair[] = [
   S('border vs window', ['background', 'border'], ['background'], { min: 1.2 }),
   S('border vs card', ['card', 'border'], ['card'], { min: 1.2 }),
   S('input border vs window', ['background', 'input'], ['background'], { min: 1.35 }),
+  // IDX-588 (WCAG 1.4.11): the edge of a text field is its only visible cue, so it carries 3:1 wherever a field sits.
+  T('text field border on window', 'field-border', ['background'], 'ui'),
+  T('text field border on card', 'field-border', ['card'], 'ui'),
+  T('text field border on sidebar', 'field-border', ['sidebar', 'grain'], 'ui'),
+  T('text field border on popover', 'field-border', pop, 'ui'),
   // Sidebar
   S('sidebar vs window', ['sidebar', 'grain'], ['background']),
   T('sidebar title', 'sidebar-foreground', ['sidebar', 'grain']),
@@ -140,6 +145,13 @@ export const PAIRS: readonly Pair[] = [
   T('focus ring on card', 'ring', ['card'], 'ui'),
   T('focus ring on sidebar', 'ring', ['sidebar', 'grain'], 'ui'),
   T('focus ring on popover', 'ring', pop, 'ui'),
+  // IDX-588: Button's ring was `ring-ring/70` (2.6:1 light, under 3:1 on the sidebar). It is the full ring now, on every surface a button sits on.
+  T('button focus ring (full strength) on the tab in front', 'ring', ['background', 'tab-active'], 'ui'),
+  T('button focus ring (full strength) on error surface', 'ring', ['background', 'error-surface'], 'ui'),
+  T('button focus ring (full strength) on warning surface', 'ring', ['background', 'warning-surface'], 'ui'),
+  T('button focus ring (full strength) on selected sidebar row', 'ring', ['sidebar', 'grain', 'sidebar-row-active'], 'ui'),
+  // A primary button's ring sits one gap outside its fill (ring-offset), so the fill never has to carry it.
+  T('primary button focus ring on window (offset clear of the fill)', 'ring', ['background'], 'ui'),
   T('error text (Bypass) on window', 'error-foreground', ['background']),
   T('error text (Bypass) on sidebar', 'error-foreground', ['sidebar', 'grain']),
   T('success text on card', 'success-foreground', ['card']),
@@ -189,6 +201,10 @@ export const PAIRS: readonly Pair[] = [
   T('diff removed text', 'well-foreground', ['well', 'diff-del-surface']),
   T('diff line no. on added', 'well-muted', ['well', 'diff-add-surface'], 'secondary'),
   T('diff line no. on removed', 'well-muted', ['well', 'diff-del-surface'], 'secondary'),
+  // IDX-588: a deleted-line count reads as "removed", not as "failed": the diff-del hue (not error-foreground) on every surface it sits on.
+  T('diff removed count on window', 'diff-del', ['background']),
+  T('diff removed count on card', 'diff-del', ['card']),
+  T('diff removed count on well', 'diff-del', ['well']),
   T('diff add bar', 'diff-add', ['well'], 'ui'),
   T('diff del bar', 'diff-del', ['well'], 'ui'),
   S('diff added row vs well', ['well', 'diff-add-surface'], ['well'], { min: 1.15 }),
