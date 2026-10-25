@@ -37,13 +37,14 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Chats with no project now sit above Open projects, with their own fold, so a long project list no longer pushes them off the screen.',
     ],
     fixed: [
-      'On an empty chat, "Start in the Claude terminal instead" now looks like a link (underlined, readable colour, focus ring), so it is clear you can click it.',
+      'The failing line on a long output now quotes the real error (the compiler, test or git message), not just "Exit code 1", and a closed work row counts retried calls as well as failed ones.',
       'A chat that was waiting on your answer when IDX closed keeps its request after a restart, also when it was the chat in front: it shows the stopped card (Resume and allow) instead of the request being closed as denied.',
       'Opening, closing, reordering or moving a project tab is saved the moment you do it, so a crash right afterwards no longer loses it. Resizing and moving a window are still saved a moment later.',
       'Opening a chat with no project no longer collapses the project you were in: it stays as This project and no project changes its fold.',
       'A Cursor chat now offers Bypass and Accept edits in its Mode menu, next to Ask first and Plan only. Auto and Don\'t ask show dimmed with the reason.',
       'A Grok chat no longer stays on Working after its reply is done. Stop always brings a chat back to idle, and a chat that says Working while nothing is running is set back to idle on its own.',
       'Test runs no longer leave hidden copies of the app running in the background after a failure.',
+      'On an empty chat, "Start in the Claude terminal instead" now looks like a link (underlined, readable colour, focus ring), so it is clear you can click it.',
     ],
   },
   {

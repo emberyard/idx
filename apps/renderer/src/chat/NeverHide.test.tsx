@@ -47,12 +47,12 @@ describe('never-hide rules (ticket 248)', () => {
     act(() => store.setState((s) => ({ messages: { s1: [...s.messages.s1!, makeMessage({ id: 'a9', sessionId: 's1', role: 'assistant', parts: [use('t3', 'Bash', { command: 'pwd' })], ts: 9 })] } })));
     expect(row()).toHaveAttribute('aria-expanded', 'true');
   });
-  it('a failure that a later identical step fixed reads "failed, fixed" and muted, not red', () => {
+  it('a failure that a later identical step fixed reads "retried" and muted, not red', () => {
     const msgs = [user, asst([use('t1', 'Bash', { command: 'pnpm test' }), use('t2', 'Bash', { command: 'pnpm test' })]), res('t1', 'Exit code 1\nx', true), res('t2', 'ok'),
       makeMessage({ id: 'turn:1', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 5000, toolCount: 2 }], ts: 6 })];
     renderWithIdx(<Transcript sessionId="s1" />, { state: state(msgs) });
     const row = screen.getByRole('button', { name: /^Worked for/ });
-    expect(row).toHaveTextContent('2 steps · 1 failed, fixed');
+    expect(row).toHaveTextContent('2 steps · 1 retried');
     expect(row.querySelector('[data-failed-count="fixed"]')).not.toHaveClass('text-error-foreground');
   });
   it('a failed subagent shows its error on the closed header', () => {
