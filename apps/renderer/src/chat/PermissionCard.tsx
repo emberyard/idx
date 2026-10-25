@@ -85,7 +85,7 @@ export function ReasonBox({ label, placeholder, submitLabel, onSubmit, onClose, 
       <label htmlFor={id} className="text-xs text-muted-foreground">{label}</label>
       <textarea id={id} ref={ref} rows={2} value={text} maxLength={PERMISSION_ANSWER.messageMaxChars} placeholder={placeholder}
         onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown}
-        className="w-full resize-y rounded-lg border border-input bg-background px-2.5 py-2 text-sm text-foreground shadow-xs placeholder:text-subtle-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+        className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 text-sm text-foreground shadow-xs placeholder:text-subtle-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
       <div className="flex gap-2">
         <Button size="sm" onClick={send} disabled={!allowEmpty && text.trim() === ''}>{submitLabel} <Kbd keys="enter" tone="on-primary" /></Button>
         <Button size="sm" variant="ghost" onClick={onClose}>Cancel <Kbd keys="esc" /></Button>
@@ -376,7 +376,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
                     onFocus={() => { if (!p.other) pickOther(qi, false); }}
                     onChange={(e) => { const v = e.target.value; update(qi, (x) => ({ ...x, otherText: v, other: true, labels: q.multiSelect ? x.labels : [] })); }}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
-                    className="h-control-sm min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm placeholder:text-subtle-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+                    className="h-control-sm min-w-0 flex-1 rounded-md border border-field-border bg-background px-2 text-sm placeholder:text-subtle-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
                   {qi === current ? <Kbd keys={String(q.options.length + 1)} /> : null}
                 </label>
               </div>

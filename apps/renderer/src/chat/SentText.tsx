@@ -31,7 +31,7 @@ function PastedBlock({ block, index, total, muted }: { block: SentBlock; index: 
         <button type="button" aria-expanded={open} aria-controls={open ? panel : undefined}
           aria-label={`${name}, ${PASTE_CHIP.label(block.lines)}: ${open ? PASTE_CHIP.hide : PASTE_CHIP.show}`}
           onClick={() => setOpen(!open)}
-          className="flex h-control-sm min-w-0 flex-1 items-center gap-1.5 rounded-lg pl-2 text-left text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/70">
+          className="flex h-control-sm min-w-0 flex-1 items-center gap-1.5 rounded-lg pl-2 text-left text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {open ? <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
           <ClipboardList aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
           <span className="shrink-0 font-medium">{PASTE_CHIP.label(block.lines)}</span>

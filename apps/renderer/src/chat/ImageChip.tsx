@@ -64,7 +64,7 @@ export function ImageChip({ path, name, showName = false, failed, source, onRemo
         <span className="min-w-0 truncate font-medium text-foreground">{name}</span>
         <span className="min-w-0 truncate text-error-foreground">{error}</span>
         <button type="button" disabled={busy} onClick={() => void retry()}
-          className="inline-flex h-control-xs shrink-0 items-center gap-1 rounded-md px-2 text-muted-foreground outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/70 disabled:opacity-(--idx-effect-disabled-opacity)">
+          className="inline-flex h-control-xs shrink-0 items-center gap-1 rounded-md px-2 text-muted-foreground outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-(--idx-effect-disabled-opacity)">
           <RotateCw aria-hidden className="size-icon-sm" />Retry
         </button>
         {onRemove ? <IconButton label={`Remove ${name}`} size="xs" variant="ghost-muted" onClick={onRemove}><X /></IconButton> : null}
@@ -76,7 +76,7 @@ export function ImageChip({ path, name, showName = false, failed, source, onRemo
   return (
     <div className="flex min-w-0 items-center gap-1">
       <button type="button" aria-label={`Preview ${name}`} title={label} onClick={() => setOpen(true)}
-        className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-card p-1 pr-2.5 text-left text-xs outline-none transition-quick hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring/70">
+        className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-card p-1 pr-2.5 text-left text-xs outline-none transition-quick hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring">
         <img src={nonce > 0 ? `${fileUrl(shown)}?r=${nonce}` : fileUrl(shown)} alt={showName ? '' : name} data-image-chip=""
           onLoad={(e) => setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
           onError={() => setError(IMAGE_LOAD_FAILED)}

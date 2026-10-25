@@ -24,7 +24,7 @@ const n = (l: number, c = 0.005, a?: number) => oklch(l, c, NH, a);
 export const COLOR_ROLES = [
   'background', 'foreground', 'foreground-strong', 'card', 'popover',
   'primary', 'primary-foreground', 'primary-hover', 'secondary', 'muted', 'muted-foreground', 'subtle-foreground',
-  'hover', 'message', 'border', 'input', 'ring', 'selection',
+  'hover', 'message', 'border', 'input', 'field-border', 'ring', 'selection',
   'error', 'error-foreground', 'error-surface', 'error-contrast', 'success', 'success-foreground', 'success-surface',
   'warning', 'warning-foreground', 'warning-surface', 'warning-border', 'info', 'info-foreground', 'info-surface',
   'sidebar', 'sidebar-foreground', 'sidebar-muted-foreground', 'sidebar-subtle-foreground', 'sidebar-border',
@@ -103,6 +103,8 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     secondary: n(0.3, 0.02, 0.045), muted: n(0.3, 0.02, 0.06), 'muted-foreground': n(0.5, 0.012), 'subtle-foreground': n(0.52, 0.012),
     hover: n(0.3, 0.02, 0.065), message: n(0.935, 0.011),
     border: n(0.87, 0.012), input: n(0.82, 0.013),
+    /* IDX-588: the edge of a text field is the only cue that it is one (WCAG 1.4.11): 3:1 on the window, cards and the sidebar. */
+    'field-border': n(0.62, 0.012),
     ring: oklch(0.55, 0.075, FOCUS_HUE), selection: oklch(0.62, 0.07, FOCUS_HUE, 0.24),
     error: oklch(0.55, 0.2, 22), 'error-foreground': oklch(0.5, 0.19, 22), 'error-surface': tint('error', 8),
     'error-contrast': '#ffffff',
@@ -136,6 +138,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.8, 0.011), 'subtle-foreground': n(0.73, 0.011),
     hover: n(0.95, 0.01, 0.07), message: n(0.33, 0.0065),
     border: n(0.95, 0.01, 0.11), input: n(0.95, 0.01, 0.16),
+    'field-border': n(0.95, 0.01, 0.46),
     ring: oklch(0.72, 0.07, FOCUS_HUE), selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
     error: oklch(0.56, 0.19, 22), 'error-foreground': oklch(0.78, 0.12, 18), 'error-surface': tint('error', 14),
     'error-contrast': '#ffffff',

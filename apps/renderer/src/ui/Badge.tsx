@@ -11,5 +11,5 @@ const tones: Record<BadgeTone, string> = {
   info: 'bg-info-surface text-info-foreground',
 };
 export function Badge({ tone = 'neutral', children }: { tone?: BadgeTone; children: ReactNode }) {
-  return <span className={cn('inline-flex h-badge items-center rounded-sm px-1.5 text-2xs font-medium', tones[tone])}>{children}</span>;
+  return <span data-badge className={cn('inline-flex h-badge items-center rounded-sm px-1.5 text-2xs font-medium', tones[tone])}>{children}</span>;
 }

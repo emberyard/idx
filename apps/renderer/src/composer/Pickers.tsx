@@ -223,7 +223,7 @@ export function ModePicker() {
             {info.dangerous ? <ShieldOff /> : <ShieldCheck />}<ChipLabel>{GLOSSARY.chip.mode(info.label, mode)}</ChipLabel><ChevronDown />
           </Button>
         )} />
-      <BypassConfirm open={confirming} scope="in this project" onCancel={() => setConfirming(false)}
+      <BypassConfirm open={confirming} scope="thisProject" onCancel={() => setConfirming(false)}
         onConfirm={() => { setConfirming(false); if (projectId) confirmBypass(projectId); void actions.setMode('bypass'); }} />
     </>
   );
