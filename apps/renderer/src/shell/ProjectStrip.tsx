@@ -233,8 +233,8 @@ export function ProjectStrip() {
             </span>
             ) : tabEl}
             {/* ticket 415: Close sits at the far end, a clear gap (PROJECT_CLOSE.gap) away from the icon (the drag handle) and the tab menu, with a
-                real hit target (PROJECT_CLOSE.hit). It shows on hover, keyboard focus and for the tab in front; the space is always reserved, so
-                nothing shifts. Pointer only (tabIndex -1): keyboard users close from the tab's menu (context-menu key) or with ⌘W. */}
+                real hit target (PROJECT_CLOSE.hit). It shows on hover, keyboard focus and for the tab in front; the tab in front keeps its slot; an inactive tab
+                overlays the × on its hover pill (ticket 425), so nothing shifts. Pointer only (tabIndex -1): keyboard users close from the tab's menu (context-menu key) or with ⌘W. */}
             <button type="button" tabIndex={-1} aria-label={`Close ${projectLabel(p)}`} title="Close project (chats keep running; Undo in the notice)" data-strip-close={id}
               style={id === activeId ? { width: PROJECT_CLOSE.hit, height: PROJECT_CLOSE.hit, marginLeft: PROJECT_CLOSE.gap } : { width: PROJECT_CLOSE.hit, height: PROJECT_CLOSE.hit }}
               onClick={(e) => { e.stopPropagation(); actions.closeProject(id); }}
