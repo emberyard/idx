@@ -1,4 +1,4 @@
-import { SIDEBAR_NAV } from '#config';
+import { CHAT_LIST, type ChatListSort, SIDEBAR_NAV } from '#config';
 
 /**
  * ticket 66 project-first navigation, per window, persisted with the layout. `expanded`: projects open in place in the
@@ -9,9 +9,9 @@ import { SIDEBAR_NAV } from '#config';
 export interface ManualOrder { projects: string[]; chats: Record<string, string[]> }
 /** ticket 383: how this window orders its projects (tab strip and sidebar alike); null = not chosen (manual once you moved one, else recent). */
 export type ProjectSort = (typeof SIDEBAR_NAV.projectSorts)[number];
-export interface NavState { expanded: string[]; quickOpen: boolean; quickAll: boolean; homeSort: HomeSort; homeFilter: string; /** ticket 249: the Other projects fold (open unless the user closed it). */ otherOpen: boolean; order: ManualOrder; projectSort: ProjectSort | null; /** ticket 415: this window already moved to "the sidebar lists open projects only" (a layout saved before has no flag: its sidebar-only projects stay open once). */ sidebarOpenOnly: boolean }
+export interface NavState { expanded: string[]; quickOpen: boolean; quickAll: boolean; homeSort: HomeSort; homeFilter: string; /** ticket 249: the Other projects fold (open unless the user closed it). */ otherOpen: boolean; order: ManualOrder; projectSort: ProjectSort | null; /** ticket 563: how this window orders chats under a project: Recent (default) or Manual; null = not chosen (manual for a project whose chats you moved, else recent). */ chatSort: ChatListSort | null; /** ticket 415: this window already moved to "the sidebar lists open projects only" (a layout saved before has no flag: its sidebar-only projects stay open once). */ sidebarOpenOnly: boolean }
 export type HomeSort = 'recent' | 'name' | 'status';
-export const DEFAULT_NAV: NavState = Object.freeze({ expanded: [], quickOpen: false, quickAll: false, homeSort: 'recent', homeFilter: '', otherOpen: true, order: Object.freeze({ projects: [], chats: {} }) as ManualOrder, projectSort: null, sidebarOpenOnly: true }) as NavState;
+export const DEFAULT_NAV: NavState = Object.freeze({ expanded: [], quickOpen: false, quickAll: false, homeSort: 'recent', homeFilter: '', otherOpen: true, order: Object.freeze({ projects: [], chats: {} }) as ManualOrder, projectSort: null, chatSort: null, sidebarOpenOnly: true }) as NavState;
 /** A saved `nav` (loose layout JSON) → a NavState; anything malformed falls back to the default. */
 export function navFromSaved(raw: unknown): NavState {
   if (!raw || typeof raw !== 'object') return DEFAULT_NAV;
@@ -25,6 +25,7 @@ export function navFromSaved(raw: unknown): NavState {
     otherOpen: r.otherOpen !== false,
     order: orderFromSaved(r.order),
     projectSort: (SIDEBAR_NAV.projectSorts as readonly unknown[]).includes(r.projectSort) ? (r.projectSort as ProjectSort) : null,
+    chatSort: (CHAT_LIST.sorts as readonly unknown[]).includes(r.chatSort) ? (r.chatSort as ChatListSort) : null,
     sidebarOpenOnly: r.sidebarOpenOnly === true,
   };
 }
@@ -47,3 +48,10 @@ export function orderFromSaved(raw: unknown): ManualOrder {
 /** ticket 383: the order in effect: the one chosen, else manual once a project was moved by hand, else most recent activity. */
 export const effectiveProjectSort = (nav: Pick<NavState, 'projectSort' | 'order'>): ProjectSort =>
   nav.projectSort ?? (nav.order.projects.length > 0 ? 'manual' : 'recent');
+
+/** ticket 563: the chat order in effect for one list (`bucket` = a project id, or 'quick'): the one chosen, else manual where you moved a chat by hand, else most recent activity. */
+export const effectiveChatSort = (nav: Pick<NavState, 'chatSort' | 'order'>, bucket: string): ChatListSort =>
+  nav.chatSort ?? ((nav.order.chats[bucket]?.length ?? 0) > 0 ? 'manual' : CHAT_LIST.defaultSort);
+/** ticket 563: the chat order to show as chosen in a menu (no list in mind): the one chosen, else manual once any list was moved by hand, else recent. */
+export const chatSortChoice = (nav: Pick<NavState, 'chatSort' | 'order'>): ChatListSort =>
+  nav.chatSort ?? (Object.values(nav.order.chats).some((l) => l.length > 0) ? 'manual' : CHAT_LIST.defaultSort);

@@ -1,4 +1,4 @@
-import { TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_WIDTH, CHAT_WIDTH_IDS, type ChatWidthId, DEFAULT_TRUST_LEVEL, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, RUN_SHELL, NEW_CHAT_CLI, resolveAttachErrors, type StartCliId, type AgentChoice } from '#config';
+import { TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_WIDTH, CHAT_WIDTH_IDS, type ChatWidthId, DEFAULT_TRUST_LEVEL, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, RUN_SHELL, NEW_CHAT_CLI, resolveAttachErrors, resolveChatListOlderDays, resolveChatListPerProject, type StartCliId, type AgentChoice } from '#config';
 import { create } from 'zustand';
 import type { EffortId, PermissionMode } from '../host/rpc';
 import { pruneMarks, type TurnMark } from '../store/turnMarks';
@@ -138,6 +138,9 @@ export interface Prefs {
   browserStart: string | null;
   /** ticket 559: console errors "Attach page to chat" adds as text. null = BROWSER_ATTACH.defaultMaxErrors. */
   browserAttachErrors: number | null;
+  /** ticket 563: Settings ▸ General ▸ Sidebar chats: chats shown per project, and days before a chat folds into "N older chats". null = the CHAT_LIST default. */
+  chatListPerProject: number | null;
+  chatListOlderDays: number | null;
 }
 /** ticket 499: a Grok model id and effort level to start new chats on. */
 export interface GrokStart { model: string | null; effort: EffortId | null }
@@ -154,7 +157,7 @@ export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokStartByProject: {}, lastProfileId: null, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
-  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, turnMarks: {},
+  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatListOlderDays: null, turnMarks: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
 const isDisplaySize = (v: unknown): v is DisplaySizeId => typeof v === 'string' && (DISPLAY_SIZE_IDS as readonly string[]).includes(v);
@@ -254,6 +257,8 @@ export function sanitizePrefs(raw: unknown): Prefs {
     runShellCustom: stringList(r.runShellCustom),
     browserSearch: typeof r.browserSearch === 'string' ? r.browserSearch : null,
     browserStart: typeof r.browserStart === 'string' ? r.browserStart : null,
+    chatListPerProject: typeof r.chatListPerProject === 'number' && resolveChatListPerProject(r.chatListPerProject) === r.chatListPerProject ? r.chatListPerProject : null,
+    chatListOlderDays: typeof r.chatListOlderDays === 'number' && resolveChatListOlderDays(r.chatListOlderDays) === r.chatListOlderDays ? r.chatListOlderDays : null,
     browserAttachErrors: typeof r.browserAttachErrors === 'number' && resolveAttachErrors(r.browserAttachErrors) === r.browserAttachErrors ? r.browserAttachErrors : null,
     displaySizeByWindow: isRecord(r.displaySizeByWindow) ? Object.fromEntries(Object.entries(r.displaySizeByWindow).filter((e): e is [string, DisplaySizeId] => isDisplaySize(e[1]))) : {},
   };

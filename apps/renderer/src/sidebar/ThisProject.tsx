@@ -1,20 +1,20 @@
 import { hintSwitch } from '../keys/hints';
-import { DAY_MS, LISTS, RENDERER, SIDEBAR_NAV } from '#config';
+import { RENDERER, SIDEBAR_NAV } from '#config';
 import { Plus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useOpenInEntries } from '../lib/editor';
 import { useNow } from '../lib/useNow';
 import { placeMenu, placeNoun, placeTargets } from '../shell/placeMenu';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { chatSections, projectChats, projectLabel, selectActiveSessionId } from '../store/selectors';
+import { projectChats, projectLabel, selectActiveSessionId } from '../store/selectors';
 import { InlineEdit } from '../ui/InlineEdit';
 import { cn } from '../lib/cn';
 import { RowActions } from './RowActions';
-import { PROJECT_CHATS, PROJECT_CHATS_NESTED, ProjectName, ShowAllChats } from './ProjectRow';
+import { PROJECT_CHATS, PROJECT_CHATS_NESTED, ProjectName } from './ProjectRow';
+import { ChatListTail, useProjectChatList } from './ChatListTail';
 import { SectionLabel } from './marks';
 import { SessionRow } from './SessionRow';
 import type { RowReorder } from './reorder';
-import { useChatOrder } from './useChatOrder';
 
 /**
  * ticket 295 THIS PROJECT: the project in front, always open and visually apart from the rest: its name in the header (the ⋯ is
@@ -30,16 +30,15 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const project = useIdx((s) => s.projects[projectId]);
   const sessions = useIdx((s) => s.sessions);
   const pending = useIdx((s) => s.pendingArchive);
-  const attention = useIdx((s) => s.attention);
   const activeSession = useIdx((s) => (s.activeProjectId === projectId ? selectActiveSessionId(s) : null));
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
   const chats = useMemo(() => projectChats({ sessions, pendingArchive: pending }, projectId), [sessions, pending, projectId]);
-  const sections = useMemo(() => chatSections(chats, { attention }, activeSession, now, { days: LISTS.activeDays, cap: LISTS.sidebarProjectChats, dayMs: DAY_MS }),
-    [chats, attention, activeSession, now]);
+  const list = useProjectChatList(projectId, chats, activeSession, now);
+  const { sections } = list;
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
-  const { pinnedIds, recentIds: order, pinned: pinnedGroup, recent: recentGroup } = useChatOrder(projectId, sections);
+  const { pinnedIds, recentIds: order, pinned: pinnedGroup, recent: recentGroup } = list.order;
   const row = (group: RowReorder) => (id: string) => {
     const x = byId.get(id);
     return x ? <SessionRow key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} reorder={group} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} /> : null;
@@ -79,7 +78,8 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
       <div className={header ? PROJECT_CHATS_NESTED : PROJECT_CHATS}>
         {pinnedIds.map(row(pinnedGroup))}
         {chats.length === 0 ? null : order.map(row(recentGroup))}
-        {chats.length > pinnedIds.length + order.length ? <ShowAllChats projectId={projectId} total={chats.length} nested={header} /> : null}
+        <ChatListTail projectId={projectId} listed={pinnedIds.length + order.length} total={chats.length} moreCount={sections.more.length} older={sections.older} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested={header}
+          renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} />} />
         {/* ticket 382: the one "new chat" line in the sidebar: the last row of the project in front (other projects have a "+" on hover). */}
         <button type="button" data-new-chat-in={projectId} aria-label={SIDEBAR_NAV.copy.newChatNamed(name)} title={newChatTitle}
           onClick={() => void actions.newChatInProject(projectId)}

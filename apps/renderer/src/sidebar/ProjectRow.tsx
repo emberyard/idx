@@ -1,4 +1,4 @@
-import { DAY_MS, LISTS, NEEDS_YOU, SIDEBAR_NAV } from '#config';
+import { CHAT_LIST, NEEDS_YOU, SIDEBAR_NAV } from '#config';
 import { ChevronRight, GripVertical, Pin } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
@@ -9,7 +9,7 @@ import { placeMenu, placeNoun, placeTargets } from '../shell/placeMenu';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { chatSections, projectLabel, projectChats, projectSummary, selectActiveSessionId } from '../store/selectors';
+import { projectLabel, projectChats, projectSummary, selectActiveSessionId } from '../store/selectors';
 import { Badge, StatusGlyph, Truncate } from '../ui';
 import { modeForProject } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
@@ -23,7 +23,7 @@ import { SessionRow } from './SessionRow';
 import type { MoveTo } from './manualOrder';
 import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, reorderDrag, type RowReorder, useReorderTarget } from './reorder';
-import { useChatOrder } from './useChatOrder';
+import { ChatListTail, useProjectChatList } from './ChatListTail';
 
 /**
  * ticket 382 the project line (level 2 of the sidebar: section > project > chat), the same in This project and Other projects: the
@@ -79,12 +79,12 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
-  // ticket 76: pinned chats, then active ones (capped); the rest are in the chat browser. Order never moves under the pointer.
-  const sections = useMemo(() => chatSections(chats, { attention }, activeSession, now, { days: LISTS.activeDays, cap: LISTS.sidebarProjectChats, dayMs: DAY_MS }),
-    [chats, attention, activeSession, now]);
+  // ticket 76 / 563: pinned chats, then the recent ones (capped; See more adds a page), then N older chats and View all. Order never moves under the pointer.
+  const list = useProjectChatList(project.id, chats, activeSession, now);
+  const { sections } = list;
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
   // Pin / Unpin is a deliberate move (applies at once); activity re-sorts wait (stableOrder).
-  const chatOrder = useChatOrder(project.id, sections);
+  const chatOrder = list.order;
   const shown = [...chatOrder.pinnedIds.map((id) => ({ id, group: chatOrder.pinned })), ...chatOrder.recentIds.map((id) => ({ id, group: chatOrder.recent }))].flatMap(({ id, group }) => { const x = byId.get(id); return x ? [{ x, group }] : []; });
   const move = (id: string, to: MoveTo) => { if (reorder) moveInList(actions, reorder.list, reorder.visible, id, to); };
   const target = useReorderTarget(reorder, project.id, move);
@@ -148,7 +148,8 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
             <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} reorder={group}
               onSelect={() => void actions.openChat(project.id, x.id)} />
           ))}
-          {chats.length > shown.length ? <ShowAllChats projectId={project.id} total={chats.length} nested /> : null}
+          <ChatListTail projectId={project.id} listed={shown.length} total={chats.length} moreCount={sections.more.length} older={sections.older} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested
+            renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} onSelect={() => void actions.openChat(project.id, x.id)} />} />
           {chats.length === 0 ? (
             <button type="button" data-new-chat-in={project.id} aria-label={newChat.label} title={SIDEBAR_NAV.copy.newChatIn(placeNoun(project))}
               onClick={newChat.run} className="self-start rounded-md py-1 pl-8.5 pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:text-sidebar-foreground">
@@ -167,7 +168,7 @@ export function ShowAllChats({ projectId, total, nested = false }: { projectId: 
   return (
     <button type="button" data-show-all-chats={projectId ?? 'quick'} onClick={() => actions.openBrowser({ kind: 'chats', projectId })}
       className={cn('self-start rounded-md py-1 pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground', nested ? 'pl-8.5' : 'pl-2.5')}>
-      {total === 1 ? 'All 1 chat' : `All ${total} chats`}
+      {CHAT_LIST.copy.viewAll(total)}
     </button>
   );
 }
