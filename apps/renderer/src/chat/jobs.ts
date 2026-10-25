@@ -26,14 +26,19 @@ const firstLine = (s: string): string => s.split('\n').find((l) => l.trim() !== 
  * first line (the SDK often reports the whole command there).
  */
 export function jobTitle(task: TaskPart, messages: readonly Message[]): string {
-  if (task.toolUseId) {
+  return jobTitleFrom(task, (toolUseId) => {
     for (let i = messages.length - 1; i >= 0; i--) {
-      for (const p of messages[i]!.parts) {
-        if (p.type !== 'tool_use' || p.id !== task.toolUseId) continue;
-        const d = (p.input as { description?: unknown } | null)?.description;
-        if (typeof d === 'string' && d.trim() !== '') return clip(d.trim(), BACKGROUND_WORK.titleMaxChars);
-      }
+      for (const p of messages[i]!.parts) if (p.type === 'tool_use' && p.id === toolUseId) return p.input;
     }
+    return undefined;
+  });
+}
+
+/** `jobTitle` for a caller that already holds the starting call's input (the end-of-turn card reads it from the turn's own steps). */
+export function jobTitleFrom(task: TaskPart, inputOf: (toolUseId: string) => unknown): string {
+  if (task.toolUseId) {
+    const d = (inputOf(task.toolUseId) as { description?: unknown } | null | undefined)?.description;
+    if (typeof d === 'string' && d.trim() !== '') return clip(d.trim(), BACKGROUND_WORK.titleMaxChars);
   }
   return clip(firstLine(task.description) || BACKGROUND_WORK.untitled, BACKGROUND_WORK.titleMaxChars);
 }

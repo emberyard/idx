@@ -1622,6 +1622,50 @@ function chatListNumber(raw: number | null | undefined, def: number, lim: { min:
 export const resolveChatListPerProject = (raw: number | null | undefined): number => chatListNumber(raw, CHAT_LIST.perProject, CHAT_LIST.limits.perProject);
 export const resolveChatListOlderDays = (raw: number | null | undefined): number => chatListNumber(raw, CHAT_LIST.olderDays, CHAT_LIST.limits.olderDays);
 
+/**
+ * IDX-402: the end-of-turn card, one compact summary under a long or busy turn (what changed, what failed, what is still running).
+ * It reads only what the CLI already reported (the changed-files report, tool results, task events); a part with nothing to say is left out,
+ * and nothing is guessed or asked of a model. The thresholds are Settings ▸ General ▸ End-of-turn summary, each with Reset.
+ */
+export const END_OF_TURN = {
+  /** A turn gets the card when it ran at least this many seconds OR took at least this many tool steps (and has something to show). */
+  minSeconds: 120,
+  minSteps: 12,
+  /** Settings accept a whole number from min to max; `minSeconds` is in whole seconds (0 = every turn that has something to show). */
+  limits: { minSeconds: { min: 0, max: 3600 }, minSteps: { min: 0, max: 500 } },
+  /** Files and problems listed before "and N more". */
+  maxFiles: 5,
+  maxProblems: 3,
+  /** A step's label is cut to this many characters. */
+  labelMaxChars: 90,
+  copy: {
+    title: 'Summary of this turn',
+    files: (n: number): string => (n === 1 ? '1 file changed' : `${n} files changed`),
+    filesMore: (n: number): string => `and ${n} more in the list above`,
+    fixed: (n: number): string => (n === 1 ? '1 step failed, then passed on a retry' : `${n} steps failed, then passed on a retry`),
+    failed: (n: number): string => (n === 1 ? '1 step failed and was not retried' : `${n} steps failed and were not retried`),
+    problemsMore: (n: number): string => `and ${n} more in the steps above`,
+    running: (n: number): string => (n === 1 ? '1 job still running' : `${n} jobs still running`),
+    runningMore: (n: number): string => `and ${n} more in the Running list`,
+    settingsTitle: 'End-of-turn summary',
+    minSecondsLabel: 'Summarise turns longer than (seconds)',
+    minSecondsHelp: 'A turn that ran at least this long, or took at least the number of steps below, ends with a short summary of its changes, failures and running jobs. It only repeats what the CLI reported.',
+    minStepsLabel: 'Or with at least this many steps',
+    minStepsHelp: 'Set both to 0 to summarise every turn that has something to show.',
+    invalid: (min: number, max: number): string => `Enter a whole number from ${min} to ${max}.`,
+    reset: 'Reset to default',
+  },
+} as const;
+export interface EndOfTurnLimits { minDurationMs: number; minSteps: number }
+function endOfTurnNumber(raw: number | null | undefined, def: number, lim: { min: number; max: number }): number {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= lim.min && raw <= lim.max ? raw : def;
+}
+export const resolveEndOfTurnSeconds = (raw: number | null | undefined): number => endOfTurnNumber(raw, END_OF_TURN.minSeconds, END_OF_TURN.limits.minSeconds);
+export const resolveEndOfTurnSteps = (raw: number | null | undefined): number => endOfTurnNumber(raw, END_OF_TURN.minSteps, END_OF_TURN.limits.minSteps);
+/** The two thresholds in force, from the two optional Settings values (null = default). */
+export const resolveEndOfTurnLimits = (seconds: number | null | undefined, steps: number | null | undefined): EndOfTurnLimits =>
+  ({ minDurationMs: resolveEndOfTurnSeconds(seconds) * 1000, minSteps: resolveEndOfTurnSteps(steps) });
+
 export const LISTS = {
   /** A project or chat counts as "active" when used within this many days. */
   activeDays: 7,
