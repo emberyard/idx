@@ -120,7 +120,7 @@ function DeleteFilesDialog({ target, onClose, onDone }: { target: RetiredFolder 
     );
   };
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={C.deleteTitle(target.label)} initialFocusRef={cancel} description={C.deleteBody(target.path, size)}>
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} severity="danger" title={C.deleteTitle(target.label)} initialFocusRef={cancel} description={C.deleteBody(target.path, size)}>
       <div className="flex flex-col gap-3 p-4">
         {target.inUse ? <p className="text-xs text-warning-foreground">{C.refusedInUse}</p> : null}
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">

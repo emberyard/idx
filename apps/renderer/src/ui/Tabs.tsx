@@ -1,8 +1,10 @@
-import type { LucideIcon } from 'lucide-react';
+import { Check, type LucideIcon } from 'lucide-react';
 import { type KeyboardEvent, useRef } from 'react';
 import { cn } from '../lib/cn';
 
-export interface TabItem<V extends string> { value: V; label: string; icon?: LucideIcon; /** ticket 257: a small count after the label (Details: open items). */ badge?: number }
+export interface TabItem<V extends string> { value: V; label: string; icon?: LucideIcon; /** ticket 257: a small count after the label (Details: open items). */ badge?: number;
+  /** ticket 586: an option that is risky to pick (Bypass): red outline before it is chosen; chosen = filled red + a check mark, so colour is not the only cue. */
+  danger?: boolean }
 export interface TabsProps<V extends string> {
   label: string;
   items: readonly TabItem<V>[];
@@ -53,12 +55,16 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
             className={cn(
               'inline-flex shrink-0 items-center gap-1.5 font-medium transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon-sm',
               variant === 'segmented'
-                ? cn('h-control-xs rounded-md px-2.5 text-xs', selected ? 'bg-popover text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')
+                ? cn('h-control-xs rounded-md px-2.5 text-xs',
+                  t.danger
+                    ? cn('border border-error', selected ? 'bg-error text-error-contrast' : 'text-error-foreground hover:bg-error-surface')
+                    : selected ? 'bg-popover text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')
                 : cn('h-control-sm rounded-control px-2.5 text-sm', selected ? 'bg-hover text-foreground' : 'text-muted-foreground hover:text-foreground'),
             )}
           >
             {Icon ? <Icon aria-hidden /> : null}
             {iconsOnly ? null : t.label}
+            {t.danger && selected ? <Check aria-hidden data-tab-check /> : null}
             {t.badge ? <span data-tab-badge className="rounded-sm bg-hover px-1 text-2xs tabular-nums text-muted-foreground">{t.badge}</span> : null}
           </button>
         );

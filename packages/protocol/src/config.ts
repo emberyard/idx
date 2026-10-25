@@ -5972,10 +5972,55 @@ export const SAFETY_PREFS = {
   },
 } as const;
 
+/**
+ * IDX-586: one dialog skeleton with a severity. `danger` is for a confirm that loses something: a shield icon, a heavy left
+ * bar, square corners and Cancel as the default focus. `normal` and `important` keep the usual look. `token` is a colour
+ * token name (packages/tokens), `icon` a lucide name the renderer maps, `shape` the corner style.
+ */
+export const DIALOG_SEVERITY = {
+  default: 'normal',
+  levels: {
+    normal: { token: null, icon: null, shape: 'rounded' },
+    important: { token: null, icon: null, shape: 'rounded' },
+    danger: { token: 'error', icon: 'shield-alert', shape: 'square' },
+  },
+} as const satisfies { default: string; levels: Record<string, { token: string | null; icon: string | null; shape: 'rounded' | 'square' }> };
+export type DialogSeverity = keyof typeof DIALOG_SEVERITY.levels;
+
+/**
+ * IDX-586: wording of the destructive confirms. Rule: the title is a verb + what it acts on, the body says what is lost
+ * (and what is not), the confirm button repeats the verb, Cancel is always "Cancel". The same decision reads the same
+ * on every surface that asks it (Bypass is asked from the composer, Settings and the project Trust dialog).
+ */
+export const DANGER_DIALOGS = {
+  cancel: 'Cancel',
+  bypass: {
+    title: (scope: string) => `Turn on ${GLOSSARY.bypass} ${scope}?`,
+    scope: { everyProject: 'for every project', thisProject: 'in this project', newChats: 'for new chats' },
+    body: 'Every command runs and any file can change without asking, so nothing can be stopped before it happens. Use it only in folders you trust.',
+    confirm: `Turn on ${GLOSSARY.bypass}`,
+  },
+  revert: {
+    fileTitle: 'Revert this file?',
+    hunkTitle: 'Revert this change?',
+    fileLost: (path: string) => `${path} goes back to how it was before this turn. Edits made to it in this turn are lost.`,
+    hunkLost: (n: number, path: string) => `Change ${n} in ${path} goes back to how it was before this turn. That change is lost.`,
+    fileSafe: 'If the file changed since this turn, nothing is touched.',
+    hunkSafe: 'If the file changed since this turn (other than changes reverted here), nothing is touched.',
+    confirm: 'Revert',
+  },
+  archiveDelete: {
+    deleteTitle: (name: string) => `Delete “${name}”?`,
+    removeTitle: (name: string) => `Remove “${name}”?`,
+    deleteLost: (path: string) => `Its chats and its folder (${path}) are deleted for good. This can't be undone.`,
+    removeLost: (path: string) => `Its chats leave ${PRODUCT_NAME} for good. Your folder (${path}) is not touched.`,
+    deleteConfirm: 'Delete',
+    removeConfirm: 'Remove',
+  },
+} as const;
+
 export const TRUST = {
   section: 'Trust & permissions',
-  fullRisk: 'Bypass runs every command and edits any file without asking. Use it only in folders you trust.',
-  fullConfirmTitle: 'Turn on Bypass?',
   rememberChoice: 'Remember for this project',
   projectMenuLabel: 'Trust',
   /** The Claude config file with `projects[<folder>].hasTrustDialogAccepted` (under CLAUDE_CONFIG_DIR when set, else home). */

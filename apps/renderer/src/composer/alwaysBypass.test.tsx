@@ -1,3 +1,4 @@
+import { DANGER_DIALOGS } from '#config';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { PermissionMode } from '../host/rpc';
@@ -89,7 +90,7 @@ describe('Always use Bypass (IDX-26)', () => {
     expect(within(group).getByRole('tab', { name: 'Careful' })).toHaveAttribute('aria-selected', 'true');
 
     await user.click(within(group).getByRole('tab', { name: 'Bypass' }));
-    const sheet = screen.getByRole('dialog', { name: /Turn on Bypass\?/ });
+    const sheet = screen.getByRole('dialog', { name: /Turn on Bypass for every project\?/ });
     expect(sheet).toHaveTextContent('without asking');
     expect(sheet).toHaveTextContent('folders you trust');
     expect(within(sheet).getByRole('button', { name: 'Cancel' })).toHaveFocus();
@@ -97,7 +98,7 @@ describe('Always use Bypass (IDX-26)', () => {
     expect(usePrefs.getState().alwaysBypass).toBe(false);
 
     await user.click(within(group).getByRole('tab', { name: 'Bypass' }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Turn on' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: DANGER_DIALOGS.bypass.confirm }));
     expect(usePrefs.getState()).toMatchObject({ alwaysBypass: true, alwaysBypassIntroduced: true });
     expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}')).not.toHaveProperty('alwaysBypass'); // ticket 412: the host holds it, not localStorage
     store.setState((s) => ({ draft: { ...s.draft, mode: modeForProject(s.activeProjectId) } }));

@@ -1,4 +1,4 @@
-import { FOLDS } from '#config';
+import { DANGER_DIALOGS, FOLDS } from '#config';
 import { Check, Code, FileDiff, Undo2 } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import type { FileDiff as FileDiffData } from '../host/rpc';
@@ -215,14 +215,14 @@ function ProjectDiff({ projectId }: { projectId: string }) {
         </AsyncBoundary>
         </FoldScopeContext.Provider>
       </div>
-      <Dialog open={asking !== null} onOpenChange={(o) => { if (!o) setAsking(null); }} title={asking?.hunk === undefined ? 'Revert this file?' : 'Revert this change?'} initialFocusRef={cancelRef}>
+      <Dialog open={asking !== null} onOpenChange={(o) => { if (!o) setAsking(null); }} severity="danger" title={asking?.hunk === undefined ? DANGER_DIALOGS.revert.fileTitle : DANGER_DIALOGS.revert.hunkTitle} initialFocusRef={cancelRef}>
         <div className="flex flex-col gap-1 px-4 pt-1 text-sm text-muted-foreground">
-          <p>{asking?.hunk === undefined ? `${asking?.path ?? ''} goes back to how it was before this turn.` : `Change ${(asking.hunk) + 1} in ${asking.path} goes back to how it was before this turn.`}</p>
-          <p>{asking?.hunk === undefined ? 'If the file changed since this turn, nothing is touched.' : 'If the file changed since this turn (other than changes reverted here), nothing is touched.'}</p>
+          <p>{asking?.hunk === undefined ? DANGER_DIALOGS.revert.fileLost(asking?.path ?? '') : DANGER_DIALOGS.revert.hunkLost(asking.hunk + 1, asking.path)}</p>
+          <p>{asking?.hunk === undefined ? DANGER_DIALOGS.revert.fileSafe : DANGER_DIALOGS.revert.hunkSafe}</p>
         </div>
         <div className="flex justify-end gap-2 p-4">
-          <Button ref={cancelRef} variant="outline" onClick={() => setAsking(null)}>Cancel</Button>
-          <Button variant="destructive" onClick={() => void confirmRevert()}>Revert</Button>
+          <Button ref={cancelRef} variant="outline" onClick={() => setAsking(null)}>{DANGER_DIALOGS.cancel}</Button>
+          <Button variant="destructive" onClick={() => void confirmRevert()}>{DANGER_DIALOGS.revert.confirm}</Button>
         </div>
       </Dialog>
     </div>
