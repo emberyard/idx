@@ -6267,6 +6267,15 @@ export const FOLDS = {
  * REFERENCE (kind + the id the folds already use: the Agent call's tool_use id) resolved against the stored transcript, never a copy.
  * What is open and pinned is remembered per chat (local storage, like folds) and nothing ever opens by itself.
  */
+/**
+ * IDX-405: the closed work row's counts ("Worked for 1m · 5 steps · 1 failed · 2 retried · 2 files"). A failure that a later identical
+ * step then passed is counted as retried, beside (not instead of) the failures nobody fixed.
+ */
+export const WORK_ROW = {
+  failed: (n: number): string => `${n} failed`,
+  retried: (n: number): string => `${n} retried`,
+} as const;
+
 export const DETAILS = {
   /** Local-storage key prefix: `idx.details.<chat id>` holds `{ v: { pinned, preview, active }, at }`. */
   keyPrefix: 'idx.details.',
@@ -6403,6 +6412,20 @@ export const DETAILS = {
   saveNameMaxChars: 40,
   /** A failing line quoted on a chip is cut to this many characters. */
   failingLineMaxChars: 140,
+  /**
+   * IDX-405: lines that only restate that a command ended non-zero (or are a runner's banner or tally), never "the failing line".
+   * `firstFailingLine` takes the first real error line and falls back to one of these only when nothing else says why. Regex sources, case-insensitive.
+   */
+  failingLineSkip: [
+    '^\\s*exit (code|status):? \\d+\\s*$', // Claude's Bash wrapper: "Exit code 1"
+    '^\\s*(command )?(exited|failed) with (exit )?(code|status) \\d+\\.?\\s*$',
+    '^\\s*(npm|pnpm|yarn)?\\s*(ERR!|error|ERROR)\\s+(code|errno|path|syscall|command|Exit status|A complete log|workspace|location|cwd)\\b', // npm / pnpm / yarn wrapper lines
+    '^\\s*ELIFECYCLE\\b',
+    '^\\s*[=_*#-]{3,}.*[=_*#-]{3,}\\s*$', // pytest "=== FAILURES ===" and "___ test_x ___" banners
+    '^\\s*=*\\s*\\d+ (failed|passed|error|errors)\\b.*\\bin \\d', // pytest / jest tally
+    '^\\s*(Test Suites|Tests):\\s', // jest tally
+    '^\\s*Found \\d+ errors?\\b', // tsc tally
+  ] as readonly string[],
   /** Tools whose result is an output item; others use their own kind. */
   outputTools: ['Bash', 'Grep', 'Glob', 'Read', 'WebFetch', 'WebSearch', 'NotebookRead', 'LS', 'BashOutput', 'KillShell', 'TaskOutput'] as readonly string[],
   diffTools: ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'] as readonly string[],

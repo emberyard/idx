@@ -301,7 +301,7 @@ What a restart (update restart, quit, crash, host restart) keeps and what happen
 | Terminal tabs | `layout.terminals` + the terminal store (scrollback, saved launch) | a plain shell with the old output dimmed; a Claude terminal chat resumes its own conversation (`--resume <id>`) the first time its tab is shown (Settings ▸ General); the rest offer Run again |
 | Chat status | `sessions.status`, written on every transition (SQLite is the crash-safe snapshot) | read once at launch BEFORE it is settled |
 | Interrupted mark | `sessions.restart_interrupt` `{at, was: working | waiting}` | set by `RestartService.snapshot` (before the host stops its chats at quit, via RPC `runstate.snapshot` from the shutdown, and again at launch in `settleOrphans`) |
-| Pending approvals / questions | `permissions` rows | asked again on the stopped card (IDX-371), never auto-approved; a chat in front at launch is resumed and its stale request ends as deny |
+| Pending approvals / questions | `permissions` rows | asked again on the stopped card (IDX-371), never auto-approved; eager resume skips every chat with an open request, in front or not (IDX-430), so it is never closed as deny at launch; only the person's click resumes it |
 | Queued messages | `outbox` | handed back to the message box with a reason (IDX-199) |
 | Composer drafts, scroll | per-chat localStorage (Polish A) | restored |
 
@@ -475,3 +475,7 @@ the app bundle stays). Full list, sources and the by-hand commands: `docs/uninst
 ## A chat never stays Working for ever (IDX-561)
 
 A chat's Working state must always have something behind it. Stop returns any chat to idle (`SessionService.interrupt` + `WORKING_WATCHDOG` in config.ts: no process, or a CLI still Working after the grace, ends it), and `sweepWorking` (host timer `startWorkingWatchdog`) sets a Grok / Gemini / Cursor chat idle when its process is gone, paused or idle while the chat says Working. A driver ends a turn from every end signal its CLI gives, not only the request's answer (Grok: `docs/adapters/grok.md` "A turn that never ends"). A new driver needs the same safety: Stop with no answer must still end the turn.
+
+## The failing line and the retried count (IDX-405)
+
+The "Open full output" chip quotes `firstFailingLine` (`apps/renderer/src/details/outputFacts.ts`): the first line that says why a command failed. A bare `Exit code 1`, an npm / pnpm wrapper line (`npm error code ELIFECYCLE`), a pytest banner or a runner's tally never wins over a real error line; one is quoted only when nothing else is there. The patterns are `DETAILS.failingLineSkip` in `packages/protocol/src/config.ts`. The closed work row counts `N failed` (nobody fixed it) and `N retried` (a failed call that the same call later passed) side by side; wording is `WORK_ROW`. Tests use real-looking output from tsc, pytest, npm and git.
