@@ -22,6 +22,7 @@ import { WorkingRules } from './WorkingRules';
 import { FileOpenSettings, LinkSettings } from './LinkSettings';
 import { BrowserSettings } from './BrowserSettings';
 import { ChatListSettings } from './ChatListSettings';
+import { EndOfTurnSettings } from './EndOfTurnSettings';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -367,6 +368,7 @@ function General() {
       <LinkSettings />
       <BrowserSettings />
       <ChatListSettings />
+      <EndOfTurnSettings />
       <AgentProgressLines />
       <ShellModeRow />
       <SandboxCleanup />

@@ -12,7 +12,7 @@ const byUser = (output: string | null): boolean => output !== null && (output.tr
 export const isFailedCall = (call: ToolCall, live: boolean): boolean => stepStatus(call, live) === 'error' && toolUseError(call.output) === null && !byUser(call.output) && !isHookDenied(call);
 
 /** The step's identity for "fixed": the same tool on the same command / file. */
-const callKey = (c: ToolCall): string => `${c.name}|${str(c.input, 'command') ?? str(c.input, 'file_path') ?? str(c.input, 'path') ?? JSON.stringify(c.input ?? null)}`;
+export const callKey = (c: ToolCall): string => `${c.name}|${str(c.input, 'command') ?? str(c.input, 'file_path') ?? str(c.input, 'path') ?? JSON.stringify(c.input ?? null)}`;
 
 export function workCounts(entries: readonly WorkEntry[], live: boolean): WorkCounts {
   let steps = 0; let failed = 0; let fixed = 0;

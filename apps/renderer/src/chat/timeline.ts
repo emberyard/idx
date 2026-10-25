@@ -2,6 +2,8 @@ import { AGENT_ACTIVITY, CHAT_LINKS, INTERRUPT } from '#config';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
 import { classifyUserText } from '@idx/protocol/cli-markup';
 import type { Usage } from './usage';
+import { summariseTurn, summaryDue, type TurnSummary } from './turnSummary';
+import type { EndOfTurnLimits } from '#config';
 import type { Message, Part } from '../host/rpc';
 
 export interface ChangedFile { path: string; add: number; del: number }
@@ -34,6 +36,8 @@ export type TimelineItem =
   | { kind: 'work'; id: string; /** ticket 505: the turn's changed-files card count, when it has one (the row then says the same number). */ fileCount?: number; durationMs: number | null; startedAt: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the turn's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true }
   | { kind: 'text'; id: string; text: string; streaming: boolean; answer?: Answer; /** ticket 380: the files Claude sent this turn (SendUserFile), shown under this text, the last of the turn. */ sent?: ToolCall[] }
   | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean }
+  /** ticket 402: the end-of-turn card, last of a finished turn that left something to say and passed the thresholds (only when `buildTimeline` is given them). */
+  | { kind: 'summary'; id: string; summary: TurnSummary }
   /** ticket 62: a subagent (Agent tool call) with its live task state and its own nested steps. */
   | { kind: 'agent'; id: string; call: ToolCall; task: TaskPart | null; steps: WorkEntry[]; live: boolean }
   /** ticket 62: a quiet system row (background task finished, compaction, hook, limit, info). */
@@ -94,7 +98,7 @@ function workEntries(parts: readonly { part: Part; ts?: number }[], skip: (p: Pa
   return entries;
 }
 
-function foldTurn(turn: Turn, live: boolean, side: Side): TimelineItem[] {
+function foldTurn(turn: Turn, live: boolean, side: Side, summaryLimits?: EndOfTurnLimits): TimelineItem[] {
   const { parts } = turn;
   let lastWork = -1;
   parts.forEach((p, i) => { if (isWork(p.part)) lastWork = i; });
@@ -145,6 +149,16 @@ function foldTurn(turn: Turn, live: boolean, side: Side): TimelineItem[] {
       if (row) row.fileCount = part.files.length;
     }
   });
+  // ticket 402: a finished turn with steps ends with its summary (what changed, what failed, what still runs), from the turn's own data.
+  if (!live && summaryLimits) {
+    const work = items.find((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
+    const filesItem = items.find((i): i is Extract<TimelineItem, { kind: 'files' }> => i.kind === 'files');
+    if (work) {
+      const tasks = parts.flatMap(({ part }) => { const t = part.type === 'tool_use' ? side.tasks.get(part.id) : undefined; return t ? [t] : []; });
+      const summary = summariseTurn({ entries: work.entries, files: filesItem ?? null, tasks, durationMs: work.durationMs });
+      if (summary && summaryDue(summary, summaryLimits)) items.push({ kind: 'summary', id: `${parts[0]?.messageId ?? turn.startedAt}-summary`, summary });
+    }
+  }
   const last = items.at(-1);
   if (live && last?.kind === 'text') last.streaming = true;
   // ticket 380: files Claude sent come under the text that introduces them (the turn's last text); with no text they stay under the work row.
@@ -168,7 +182,7 @@ function foldTurn(turn: Turn, live: boolean, side: Side): TimelineItem[] {
 }
 
 interface Group { prompt: Message | null; startedAt: number; msgs: Message[]; closed: boolean }
-interface Cached { startedAt: number; msgs: readonly Message[]; deps: readonly Message[]; live: boolean; items: TimelineItem[] }
+interface Cached { lim: string; startedAt: number; msgs: readonly Message[]; deps: readonly Message[]; live: boolean; items: TimelineItem[] }
 
 /**
  * Per-turn memo keyed by the turn's first message object. Messages are immutable in the store (an update
@@ -265,18 +279,19 @@ function sideDeps(g: Group, side: Side, taskMsgs: ReadonlyMap<string, Message>):
   return deps;
 }
 
-function groupItems(g: Group, live: boolean, side: Side, taskMsgs: ReadonlyMap<string, Message>, names: ReadonlyMap<string, string>): TimelineItem[] {
+function groupItems(g: Group, live: boolean, side: Side, taskMsgs: ReadonlyMap<string, Message>, names: ReadonlyMap<string, string>, summaryLimits?: EndOfTurnLimits): TimelineItem[] {
   const key = g.prompt ?? g.msgs[0];
   if (!key) return [];
   const deps = sideDeps(g, side, taskMsgs);
+  const lim = summaryLimits ? `${summaryLimits.minDurationMs}|${summaryLimits.minSteps}` : '';
   const hit = turnCache.get(key);
-  if (hit && hit.live === live && hit.startedAt === g.startedAt && sameRefs(hit.msgs, g.msgs) && sameRefs(hit.deps, deps)) return hit.items;
+  if (hit && hit.lim === lim && hit.live === live && hit.startedAt === g.startedAt && sameRefs(hit.msgs, g.msgs) && sameRefs(hit.deps, deps)) return hit.items;
   const turn: Turn = { startedAt: g.startedAt, promptId: g.prompt?.id ?? null, parts: [] };
   for (const m of g.msgs) for (const part of m.parts) turn.parts.push({ part, messageId: m.id, ts: m.ts });
   // The key is the prompt object itself, so a cached prompt item is still current when only the reply changed.
   const prompt = g.prompt ? (hit?.items[0]?.kind === 'user' ? hit.items[0] : userItem(g.prompt, names)) : null;
-  const items = [...(prompt ? [prompt] : []), ...foldTurn(turn, live, side)];
-  turnCache.set(key, { startedAt: g.startedAt, msgs: g.msgs, deps, live, items });
+  const items = [...(prompt ? [prompt] : []), ...foldTurn(turn, live, side, summaryLimits)];
+  turnCache.set(key, { lim, startedAt: g.startedAt, msgs: g.msgs, deps, live, items });
   return items;
 }
 
@@ -324,7 +339,8 @@ function emptySyncMarkers(raw: readonly Message[], read: readonly (Message | nul
   return out;
 }
 
-export function buildTimeline(raw: readonly Message[], working: boolean): TimelineItem[] {
+/** `summaryLimits` (ticket 402): given, a finished turn past them ends with its summary card; left out, no card is built (copy, export, fold-all). */
+export function buildTimeline(raw: readonly Message[], working: boolean, summaryLimits?: EndOfTurnLimits): TimelineItem[] {
   const read = raw.map(readCliRow);
   const hiddenMarkers = emptySyncMarkers(raw, read);
   const messages = read.filter((m): m is Message => m !== null && !hiddenMarkers.has(m.id));
@@ -374,7 +390,7 @@ export function buildTimeline(raw: readonly Message[], working: boolean): Timeli
   const out: TimelineItem[] = [];
   groups.forEach((grp, i) => {
     if ('synced' in grp) out.push(grp.synced);
-    else out.push(...groupItems(grp, i === lastTurn && working, side, taskMsgs, names));
+    else out.push(...groupItems(grp, i === lastTurn && working, side, taskMsgs, names, summaryLimits));
   });
   foldHookNotices(out);
   foldRepeatedBlocks(out);
