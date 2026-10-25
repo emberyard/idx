@@ -88,4 +88,15 @@ describe('live reaper', () => {
     if (alive) { try { process.kill(-pid, 'SIGKILL'); } catch { /* gone */ } }
     expect(alive).toBe(false);
   });
+  it('IDX-567: close() and dropAfterCrash() leave the app group alone (the host outlives its app and the next launch adopts it); only harness exit reaps it', () => {
+    const lib = readFileSync(join(new URL('../../../', import.meta.url).pathname, 'scripts/live/lib.mjs'), 'utf8');
+    const body = lib.slice(lib.indexOf('const close = async'), lib.indexOf('return { app, main, t0'));
+    expect(body).not.toMatch(/guard\.reap(All)?\(/);
+  });
+  it('IDX-567: an exited app whose group still holds an adopted host is reaped by group at harness exit', () => {
+    const { guard, sent } = setup();
+    const app = new FakeChild(700); app.exitCode = 0; guard.track(app);
+    guard.reapAll();
+    expect(sent).toEqual([[-700, 'SIGKILL']]);
+  });
 });
