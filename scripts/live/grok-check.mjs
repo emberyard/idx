@@ -55,9 +55,17 @@ async function menuRows(M, kind) {
   return M.eval(`(async () => { document.querySelector('[data-picker=${kind}]').click(); await new Promise((r) => setTimeout(r, 400));
     const t = [...document.querySelectorAll('[role^=menuitem]')].map((e) => e.innerText.split('\\n')[0].trim()); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return t; })()`);
 }
+// IDX-464: a new chat's composer can still be the previous chat's for a moment (its textarea is on screen, its picker is disabled and
+// locked, and click() on a disabled button does nothing). So never click once and wait: every poll opens the picker only while it is
+// enabled and collapsed, and picks the row once the menu has it. Clicking only a collapsed picker also never toggles an open menu shut.
 async function pick(M, kind, re) {
-  await M.eval(`document.querySelector('[data-picker=${kind}]').click()`);
-  const ok = await until(`${kind} menu row ${re}`, () => M.eval(`(() => { const r = [...document.querySelectorAll('[role^=menuitem]')].find((e) => new RegExp(${JSON.stringify(re)}).test(e.innerText)); if (r) { r.click(); return true; } return false; })()`), 8000);
+  const ok = await until(`${kind} menu row ${re}`, () => M.eval(`(() => {
+    const row = [...document.querySelectorAll('[role^=menuitem]')].find((e) => new RegExp(${JSON.stringify(re)}).test(e.innerText));
+    if (row) { row.click(); return true; }
+    const t = document.querySelector('[data-picker=${kind}]');
+    if (t && !t.disabled && t.getAttribute('aria-expanded') !== 'true') t.click();
+    return false;
+  })()`), 8000);
   await sleep(250);
   return ok;
 }
@@ -141,8 +149,10 @@ try {
   check('499: choosing Medium works', await pick(M, 'effort', '^Medium'));
   const cfg = await until('set_config_option effort', () => events().find((e) => e.event === 'set_config_option' && e.configId === 'reasoning_effort'), 10000);
   check('499: the host sent session/set_config_option {configId: reasoning_effort, value: "medium"} as a plain string (IDX-503)', cfg.value === 'medium' && cfg.shape === 'string', cfg);
-  check('499: the chat keeps the effort', (await host.call('session.list', {})).find((x) => x.id === s.id)?.chatOptions?.effort === 'medium');
-  check('499: the chip reads Medium', (await chip(M, 'effort')) === 'Thinking effort: Medium', await chip(M, 'effort'));
+  // IDX-464: the fake saw the call before the app stored the choice and redrew the chip; wait for that state, then assert it.
+  const settled = await until('effort stored and chip redrawn', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.chatOptions?.effort === 'medium' && (await chip(M, 'effort')) === 'Thinking effort: Medium', 5000).catch(() => false);
+  check('499: the chat keeps the effort', settled || (await host.call('session.list', {})).find((x) => x.id === s.id)?.chatOptions?.effort === 'medium');
+  check('499: the chip reads Medium', settled || (await chip(M, 'effort')) === 'Thinking effort: Medium', await chip(M, 'effort'));
   const promptsBefore = events().filter((e) => e.event === 'prompt').length;
   await host.call('session.send', { id: s.id, input: { text: 'again with effort' } });
   await until('turn with effort', () => events().filter((e) => e.event === 'prompt').length > promptsBefore, 10000);
