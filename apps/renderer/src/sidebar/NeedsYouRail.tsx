@@ -1,7 +1,8 @@
-import { LIST_CAPS, LISTS, NEEDS_YOU, RENDERER, SIDEBAR_NAV } from '#config';
+import { LAYOUT, LIST_CAPS, NEEDS_YOU, RENDERER, SIDEBAR_NAV } from '#config';
 import { X } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import type { AttentionItem } from '../host/rpc';
+import { useMediaQuery } from '../lib/useMediaQuery';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { orderAttention, placeOf } from '../store/selectors';
@@ -20,8 +21,6 @@ const GLYPH: Record<Exclude<AttentionItem['kind'], 'done'>, { kind: GlyphKind; l
   error: { kind: 'error', label: 'Error', fallback: 'Stopped with an error' },
 };
 
-/** ticket 76: the expanded rail scrolls inside this many fixed-height rows. */
-const RAIL_EXPANDED_MAX = LIST_CAPS.railExpandedRows * LISTS.rowPx.compact;
 
 /**
  * ticket 295 NEEDS YOU: every chat waiting on you (approval, question, error) in every project and every quick chat, oldest first,
@@ -44,6 +43,9 @@ function RailList({ items }: { items: AttentionItem[] }) {
   const actions = useActions();
   const now = useNow(RENDERER.ageTickMs);
   const enter = useEnterMotion('rail-in');
+  // ticket 426: a wide window gives each row a second line (project, Stopped), like a chat row; narrower, those words go to the hover text.
+  const wide = useMediaQuery(`(min-width: ${LAYOUT.wide.minWidth}px)`);
+  const rowPx = wide ? NEEDS_YOU.rowPx.two : NEEDS_YOU.rowPx.one;
   // ticket 76: one open rule for every list (focus the window that has it, else here / a new window).
   const open = (a: AttentionItem) => void actions.openChat(a.projectId, a.sessionId);
   const titleOf = useCallback((a: AttentionItem) => (a.kind === 'done' ? '' : a.summary ?? sessions[a.sessionId]?.title ?? GLYPH[a.kind].fallback), [sessions]);
@@ -56,18 +58,30 @@ function RailList({ items }: { items: AttentionItem[] }) {
     const title = titleOf(a);
     // ticket 371: a request whose chat is not running is not live: it says so, and opening it offers Resume and send answer.
     const stopped = isChatStopped({ live, liveKnown, sessions }, a.sessionId) ? stoppedRailLabel(a.kind) : null;
+    const place = placeOf(projects[a.projectId]);
+    const meta = ` · ${stopped ? `${stopped} · ` : ''}${place}`;
+    const full = `${title}${meta}`;
     return (
       // ticket 58: same geometry as a Chats row (padding, gap, age at the right edge); Dismiss overlays the age on hover.
-      <div className="group relative flex h-row-slim items-center rounded-md transition-quick hover:bg-sidebar-row-hover">
-        <button type="button" onClick={() => open(a)} className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pl-2.5 pr-2 text-left">
-          <StatusGlyph kind={g.kind} label={g.label} />
-          <Truncate text={`${title}${stopped ? ` · ${stopped}` : ''} · ${placeOf(projects[a.projectId])}`} className="flex-1 text-sm text-sidebar-foreground" data-stopped={stopped ? '' : undefined}>
-            {title}
-            {stopped ? <span className="text-warning-foreground"> · {stopped}</span> : null}
-            <span className="text-sidebar-muted-foreground"> · {placeOf(projects[a.projectId])}</span>
-          </Truncate>
-          <CliMark session={sessions[a.sessionId]} className="border-sidebar-border text-sidebar-subtle-foreground" />
-          <span className="shrink-0 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0"><Age at={a.since} now={now} what="Waiting since" /></span>
+      <div className="group relative flex items-center rounded-md transition-quick hover:bg-sidebar-row-hover" style={{ height: rowPx }}>
+        <button type="button" onClick={() => open(a)} title={wide ? undefined : full} className="flex h-full min-w-0 flex-1 flex-col justify-center gap-px rounded-md py-1 pl-2.5 pr-2 text-left">
+          <span className="flex min-w-0 items-center gap-2">
+            <StatusGlyph kind={g.kind} label={g.label} />
+            <Truncate text={full} className="flex-1 text-sm text-sidebar-foreground" data-stopped={stopped ? '' : undefined}>
+              {title}
+              {wide ? null : <span className="sr-only">{meta}</span>}
+            </Truncate>
+            <CliMark session={sessions[a.sessionId]} className="border-sidebar-border text-sidebar-subtle-foreground" />
+            <span className="shrink-0 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0"><Age at={a.since} now={now} what="Waiting since" /></span>
+          </span>
+          {wide ? (
+            <span data-preview className="flex min-w-0 pl-5">
+              <Truncate text={meta.slice(3)} className="min-w-0 flex-1 text-xs text-sidebar-subtle-foreground">
+                {stopped ? <span className="text-warning-foreground">{stopped} · </span> : null}
+                {place}
+              </Truncate>
+            </span>
+          ) : null}
         </button>
         {/* Hover reveal is opacity-only (design language §8); keyboard focus reveals it too. */}
         <IconButton
@@ -92,8 +106,8 @@ function RailList({ items }: { items: AttentionItem[] }) {
       </div>
       {list.filterable && list.expanded ? <ListFilter label={NEEDS_YOU.filterChats} value={list.query} onChange={list.setQuery} className="mx-1" /> : null}
       {list.expanded ? (
-        <div className="flex min-h-0 flex-col" style={{ maxHeight: RAIL_EXPANDED_MAX }}>
-          <VirtualList label={NEEDS_YOU.chats} items={list.shown} rowPx={LISTS.rowPx.compact} virtualizeOver={LIST_CAPS.railExpandedRows}
+        <div className="flex min-h-0 flex-col" style={{ maxHeight: LIST_CAPS.railExpandedRows * rowPx }}>
+          <VirtualList label={NEEDS_YOU.chats} items={list.shown} rowPx={rowPx} virtualizeOver={LIST_CAPS.railExpandedRows}
             getKey={(a) => `${a.sessionId}-${a.kind}`} renderRow={row} />
         </div>
       ) : (
