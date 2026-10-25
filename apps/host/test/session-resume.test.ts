@@ -274,6 +274,29 @@ describe('Polish A: one CLI per chat, visible chats first', () => {
     expect(order).not.toContain(mid.id);
   });
 
+  it('IDX-430: a chat with an open request is not eagerly resumed, in front at launch or not; its request stays', async () => {
+    env = makeSessionEnv();
+    const front = await prompted('front');
+    env.lastDriver().requestPermission({ id: 'pf', tool: 'Bash' });
+    const back = await prompted('back');
+    env.lastDriver().requestPermission({ id: 'pb', tool: 'Bash' });
+    const plain = await prompted('plain');
+    await env.sessions.stopAll();
+    const ids = (order: { id: string }[]) => order.map((x) => x.id);
+    expect(ids(env.sessions.resumeOrder(5, [front.id]))).toEqual([plain.id]);
+    const before = env.made.length;
+    const resumed = await env.sessions.resumeRecent(5, undefined, [front.id]);
+    expect(resumed.map((x) => x.id)).toEqual([plain.id]);
+    expect(env.made.length - before).toBe(1);
+    for (const id of [front.id, back.id]) {
+      expect(env.sessions.isLive(id)).toBe(false);
+      expect(env.sessions.messages(id).pendingPermissions).toHaveLength(1);
+    }
+    // The person's click (Resume and allow) still resumes it, as before.
+    await env.sessions.resume(front.id);
+    expect(env.sessions.messages(front.id).pendingPermissions).toEqual([]);
+  });
+
   it('IDX-38: Gemini ACP chats join the resume order; an agy (terminal-only) chat never does', async () => {
     env = makeSessionEnv();
     const c = await prompted('claude');
