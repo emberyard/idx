@@ -217,7 +217,9 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       // IDX-547: a malformed prompt is refused, as the real agent does.
       if (badPrompt(p.prompt)) { log({ event: 'prompt_rejected' }); send({ id: m.id, error: { code: -32602, message: 'Invalid params: prompt must be an array of content blocks' } }); break; }
       const s = sessions.get(p.sessionId);
-      const text = (p.prompt ?? []).map((b) => b?.text ?? '').join('\n');
+      // IDX-547: IDX puts hidden context (Working rules, shell runs) in blocks AHEAD of the user's text; the commands are in the last text block.
+      const textBlocks = (p.prompt ?? []).filter((b) => b?.type === 'text');
+      const text = String(textBlocks.at(-1)?.text ?? '');
       log({ event: 'prompt', blocks: blocksOf(p.prompt), text: text.slice(0, 80), model: s?.model, images: (p.prompt ?? []).filter((b) => b?.type === 'image').length });
       if (text.startsWith('!crash')) process.exit(3);
       const store = readStore(s.chatId);

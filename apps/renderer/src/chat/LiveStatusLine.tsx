@@ -46,11 +46,12 @@ export function LiveStatusLine({ sessionId, items }: { sessionId: string; items:
   const status = useIdx((s) => s.sessions[sessionId]?.status ?? 'idle');
   const connection = useIdx((s) => s.connection);
   const activity = useIdx((s) => s.activity[sessionId]);
+  const usage = useIdx((s) => s.liveUsage[sessionId]);
   const pending = useIdx((s) => (s.permissions[sessionId] ?? EMPTY_PERMISSIONS).length);
   const sending = useIdx((s) => s.sending[sessionId] ?? 0);
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
   const now = Date.now();
-  const input = useMemo<LiveStatusInput>(() => ({ status, connection, items, messages, activity, pending, sending, lastSignalAt: lastSignal(sessionId), now }), [status, connection, items, messages, activity, pending, sending, sessionId, now]);
+  const input = useMemo<LiveStatusInput>(() => ({ status, connection, items, messages, activity, usage, pending, sending, lastSignalAt: lastSignal(sessionId), now }), [status, connection, items, messages, activity, usage, pending, sending, sessionId, now]);
   // Present or not is decided here, from the chat's state; the ticking child only keeps the clock.
   const s = liveStatus(input);
   if (!s || s.kind === 'background') return null;

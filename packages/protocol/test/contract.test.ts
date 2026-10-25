@@ -8,7 +8,7 @@ const SPEC_METHODS = [
   'project.list', 'project.create', 'project.createSandbox', 'project.promote', 'project.archive', 'project.open',
   'session.list', 'session.create', 'session.resume', 'session.fork', 'session.rewindPlan', 'session.rewind', 'session.send', 'session.interrupt',
   'session.cancelQueued', 'session.reorderQueued', 'session.takeReturned', 'session.returnToChat', 'session.transcript', 'session.keepChatBranch', 'session.startOver', 'session.setPhoneAccess', 'session.phoneState', 'session.terminalChats', 'session.importTerminal', 'claude.defaults',
-  'diagnostics.info', 'metrics.week', 'metrics.record',
+  'diagnostics.info', 'db.status', 'db.backupNow', 'db.setBackupKeep', /* IDX-549 */ 'metrics.week', 'metrics.record', 'usage.status', 'usage.daily', 'usage.event', 'usage.reset', 'usage.export',
   'session.answerPermission', 'session.setModel', 'session.setMode', 'session.rename', 'session.archive',
   'terminal.open', 'terminal.write', 'terminal.resize', 'terminal.close',
   'files.tree', 'files.read', 'files.watch', 'files.watchDirs', 'attention.list', 'attention.dismiss',
@@ -16,7 +16,7 @@ const SPEC_METHODS = [
 ];
 const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'account.status', 'account.consent', 'account.usage', 'account.details', 'account.lastStatus', 'account.diagnose', 'account.info', 'account.setNote', 'account.validateFolder', 'account.sharing', 'account.setSharing', 'account.relinkShare', 'account.revealFolder', 'account.folderState', 'account.retiredFolders', 'account.revealRetired', 'account.deleteFolder', 'account.dismissFolder', 'account.models', 'account.checkEndpoint', 'session.setAccount', 'session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
   'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'rules.get', 'rules.forChat', 'session.setPinned',
-  'session.unarchive', 'project.unarchive', 'archive.takeNotice', 'project.saveAsProject', 'project.delete', 'project.setPinned', 'project.reorderPinned', 'profile.setEnv', 'session.search', 'prompt.history', 'session.revert', 'mcp.status', 'mcp.reconnect', 'mcp.toggle', 'session.setChatOptions', 'session.moveToBackground', 'session.chatOptionsInfo',
+  'session.unarchive', 'project.unarchive', 'archive.takeNotice', 'project.saveAsProject', 'project.delete', 'project.setPinned', 'project.reorderPinned', 'profile.setEnv', 'session.search', 'prompt.history', 'session.revert', 'mcp.status', 'session.contextMap', 'session.cliLoaded', 'mcp.reconnect', 'mcp.toggle', 'session.setChatOptions', 'session.moveToBackground', 'session.chatOptionsInfo',
   'secrets.status', 'secrets.provide', 'secrets.reset', 'claude.check', 'gemini.check', 'grok.check', 'cursor.check', 'shellEnv.status', 'shellEnv.refresh',
   'view.list', 'view.open', 'view.move', 'view.close', 'view.locate',
   'session.continueAfterRestart', 'session.dismissRestart', 'runstate.snapshot', // IDX-422

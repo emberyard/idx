@@ -81,7 +81,7 @@ export class AgyStreamDriver implements SessionDriver {
   #model: string | undefined
   #stale = false
   #turn: Turn | null = null
-  #usage = { input: 0, output: 0 }
+  #usage: { input: number; output: number; cacheRead?: number; thinking?: number } = { input: 0, output: 0 }
   #totalTokens = 0
   #models: ModelOption[] | null = null
   /** A pending "re-run with approvals" card: id → the turn text it retries. */
@@ -459,7 +459,7 @@ export class AgyStreamDriver implements SessionDriver {
     const now = this.#d.now ?? Date.now
     const durationMs = Math.max(0, now() - turn.startedAt)
     const delta = usageDelta(result.usage, this.#usage)
-    if (result.usage) this.#usage = { input: result.usage.input_tokens ?? this.#usage.input, output: (result.usage.output_tokens ?? 0) + (result.usage.thinking_tokens ?? 0) }
+    if (result.usage) this.#usage = { input: result.usage.input_tokens ?? this.#usage.input, output: (result.usage.output_tokens ?? 0) + (result.usage.thinking_tokens ?? 0), ...(typeof result.usage.cache_read_tokens === 'number' ? { cacheRead: result.usage.cache_read_tokens } : {}), ...(typeof result.usage.thinking_tokens === 'number' ? { thinking: result.usage.thinking_tokens } : {}) }
     const changes = turn.changes
     void Promise.all(changes).then((list) => {
       const parts: Part[] = []
@@ -470,7 +470,7 @@ export class AgyStreamDriver implements SessionDriver {
         this.#totalTokens += delta.input + delta.output
         // agy reports no cost; 0 = not reported (the chat omits it).
         // IDX-155: the model agy was started with (absent = its own default; the host fills the chat's model).
-        parts.push({ type: 'usage', inputTokens: delta.input, outputTokens: delta.output, durationMs, costUsd: 0, totalCostUsd: 0, totalTokens: this.#totalTokens, ...(this.#model ? { model: this.#model } : {}) })
+        parts.push({ type: 'usage', inputTokens: delta.input, outputTokens: delta.output, ...(delta.cacheRead === undefined ? {} : { cacheReadTokens: delta.cacheRead }), ...(delta.reasoning === undefined ? {} : { reasoningTokens: delta.reasoning }), durationMs, costUsd: 0, totalCostUsd: 0, totalTokens: this.#totalTokens, ...(this.#model ? { model: this.#model } : {}) })
       }
       if (parts.length > 0) this.events.emit('message', { id: `turn:${this.#id()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     })

@@ -10,6 +10,7 @@ import { toast } from '../ui/Toast';
 import { useCloseConfirm } from '../shell/closeProjectConfirm';
 import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
 import { clearAnswerDraft } from './answerDrafts';
+import { isAdopting } from './adoptEcho';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
 import { agentOf, modeForProject, pickMode, rememberMode } from './modes';
 import { carryOnSwitch } from './cliSwitch';
@@ -730,6 +731,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const key = JSON.stringify(state);
     if (key === lastWindow) return;
     lastWindow = key;
+    if (isAdopting()) return; // ticket 569: main pushed this state; writing it back would return a stale copy
     void preload().persistWindow(state).catch(() => {});
   });
 
@@ -998,7 +1000,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         const chats = { ...s.nav.order.chats, [bucket]: pruned };
         const keys = Object.keys(chats);
         for (const k of keys.slice(0, Math.max(0, keys.length - SIDEBAR_NAV.manualProjectsMax))) delete chats[k];
-        return { nav: { ...s.nav, order: { ...s.nav.order, chats } } };
+        // ticket 563: moving a chat by hand means "my order": chats switch to Manual (Recent is the default).
+        return { nav: { ...s.nav, chatSort: 'manual', order: { ...s.nav.order, chats } } };
       });
     },
     async newChatInProject(projectId) {

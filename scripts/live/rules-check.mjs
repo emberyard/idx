@@ -131,7 +131,9 @@ try {
   for (const t of ['light', 'dark']) { await theme(t); await shot(`settings-working-rules-${t}`); }
   await M.eval(`(() => { const s = window.__idxTest; s.setState({ view: 'chat', activeProjectId: ${JSON.stringify(project.id)}, activeSessionByProject: { ${JSON.stringify(project.id)}: ${JSON.stringify(g.id)} } }); })()`);
   await until('disclosure chip', () => M.eval(`!!document.querySelector('[data-rules-disclosure]')`), 15000);
-  check('chat header shows "IDX rules: on" with a view button', (await M.eval(`document.querySelector('[data-rules-disclosure]').innerText`)).includes('IDX rules: on'));
+  // ticket 547: the header chip is an icon (the words squeezed the chat title on narrow windows): "IDX rules: on" is its tooltip and accessible name.
+  const hdr = await M.eval(`(() => { const c = document.querySelector('[data-rules-disclosure]'); const b = c.querySelector('button'); const t = document.querySelector('button[aria-label^="Rename chat"]'); return { title: c.title, label: b.getAttribute('aria-label'), h: b.getBoundingClientRect().height, titleW: t ? t.getBoundingClientRect().width : null } })()`);
+  check('chat header shows an "IDX rules: on" icon with a view button, the title keeps its room', hdr.title === 'IDX rules: on' && hdr.label.startsWith('IDX rules: on') && hdr.h >= 24 && hdr.titleW >= 40, hdr);
   for (const t of ['light', 'dark']) { await theme(t); await shot(`chat-disclosure-chip-${t}`); }
   await M.eval(`document.querySelector('[data-rules-disclosure] button').click()`);
   await until('disclosure dialog', () => M.eval(`!!document.querySelector('[data-rules-text]')`), 8000);

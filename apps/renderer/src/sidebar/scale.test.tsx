@@ -1,5 +1,5 @@
 import { act, renderHook, screen, within } from '@testing-library/react';
-import { DAY_MS, LISTS } from '#config';
+import { CHAT_LIST, DAY_MS, LISTS } from '#config';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChatsPage, ProjectBrowserList } from '../browse/Browser';
@@ -73,11 +73,13 @@ describe('ticket 76 sections', () => {
     const chats = Array.from({ length: 300 }, (_, i) => makeSession({ id: `c${i}`, projectId: 'p1', lastEventAt: now - i * 60_000, pinned: i === 250 }));
     chats[299] = { ...chats[299]!, status: 'needs_you' };
     const attention = [makeAttention({ sessionId: 'c299', projectId: 'p1', kind: 'permission' })];
-    const out = chatSections(chats, { sessions: Object.fromEntries(chats.map((x) => [x.id, x])), attention }, 'c200', now, { ...opts, cap: LISTS.sidebarProjectChats });
+    const out = chatSections(chats, { sessions: Object.fromEntries(chats.map((x) => [x.id, x])), attention }, 'c200', now, { ...opts, days: 7, cap: CHAT_LIST.perProject });
     expect(out.pinned.map((x) => x.id)).toEqual(['c250']);
-    expect(out.active.length).toBe(LISTS.sidebarProjectChats);
+    expect(out.active.length).toBe(CHAT_LIST.perProject);
     expect(out.active.map((x) => x.id)).toEqual(expect.arrayContaining(['c200', 'c299']));
     expect(out.total).toBe(300);
+    // ticket 563: every chat has a row or a fold: pinned + listed + more + older is all of them.
+    expect(out.pinned.length + out.active.length + out.more.length + out.older.length).toBe(300);
   });
 });
 
@@ -139,7 +141,7 @@ describe('ticket 76 sidebar windows', () => {
     expect(screen.queryByText('project-001')).toBeNull(); // other projects are not listed
     expect(screen.getByRole('button', { name: /^Chats/ })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('button', { name: /New chat in this project/ })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /All 31 chats/ }));
+    await user.click(screen.getByRole('button', { name: /View all 31 chats/ }));
     expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: 'p2' });
     // ticket 112: switching project from a project window is the ⌘K switcher (projects and chats), not a modal list.
     await user.click(screen.getByRole('button', { name: 'Project: project-002. Switch project' }));

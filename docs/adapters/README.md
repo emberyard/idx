@@ -9,6 +9,7 @@ IDX drives five agent CLIs. This page is the index and the CLI by feature table.
 | Antigravity (`agy`) | `packages/adapter-gemini`: terminal host only on consumer plans | none here; `docs/DEVELOPING.md` (Google's FAQ forbids wrapping it) |
 | Grok Build | `packages/adapter-grok`: `grok agent --no-leader stdio` over ACP | [grok.md](grok.md) |
 | Cursor | `packages/adapter-cursor`: `cursor-agent acp` over ACP (`packages/acp`) | [cursor.md](cursor.md) |
+| Usage ledger (all CLIs) | `apps/host/src/usage` | [usage.md](usage.md): what each CLI reports per turn |
 
 ## CLI by feature (as shipped)
 
@@ -29,12 +30,15 @@ IDX drives five agent CLIs. This page is the index and the CLI by feature table.
 | New chat in terminal (⌥⌘T) | yes, with hooks | chat view only, said on the Start card | always | v0.1.40: real TUI, status from terminal output | v0.1.40: real TUI, status from terminal output |
 | Message mid-turn | Send now / Redirect | Send now refused; queued, sent when the turn ends | none | held, sent when the turn ends | held, sent when the turn ends |
 | Context meter | yes | "Not reported by Gemini" | none | yes | "Not reported by Cursor" |
-| Usage and cost | plan meter | none | none | tokens and cost | none reported |
+| Context map (IDX-537: what fills the window) | yes: the SDK's `/context` data, read when opened | "Not reported by Gemini" (unverified, no source) | none (terminal) | total only; `/context` is advertised but its output is not captured yet | "Not reported by Cursor" (unverified, no source) |
+| What the CLI loaded (IDX-239: Details panel) | memory files, hooks, skills, agents, commands (SDK; hooks via the runtime-only `get_hooks_listing`) | slash commands only; memory, hooks, skills, agents "Not reported" (`/memory`, `/extensions`, `/hooks` output not captured) | none (terminal) | slash commands only (`available_commands_update`); the rest "Not reported" | slash commands only; the rest "Not reported" |
+| Usage and cost | plan meter; per-turn row in the usage ledger | none (tokens in the ledger) | none (tokens in the ledger, if reported) | tokens and cost; cache and reasoning in the ledger | none reported over ACP (see [usage.md](usage.md)) |
 | Fork / rewind | yes | dimmed with reason | none | dimmed with reason | dimmed with reason |
 | MCP and skills | yours | yours | yours | lean by default; Settings turns your Claude Code setup on | Cursor's own |
 | Working rules (IDX-547) | system prompt (SDK `appendSystemPrompt`, every launch) | hidden first-message block (no file-free channel: `GEMINI_SYSTEM_MD` replaces the whole prompt) | hidden first-message line (no documented channel) | hidden first-message block (`--rules` is a `grok` flag, not a `grok agent stdio` one) | hidden first-message block (no `session/new` field; `.cursor/rules` is a file in the project) |
 | Missing / signed-out notice | inline | inline | card | inline | inline |
 | Whose turn it is (ticket 502) | exact in the chat view and in a terminal (hooks): Your turn after a reply, approval, question or error; AI working | exact in the chat view; in a terminal only working / quiet, so a quiet one says Not sure | terminal only: working / quiet, so a quiet one says Not sure | exact in the chat view; in a terminal working / quiet (and an approval screen reads as Your turn) | same as Grok |
+| End-of-turn summary card (IDX-402) | files (+/-), failed steps, jobs still running | files and failed steps | files and failed steps | files and failed steps (no worker events yet, so nothing "still running") | failed steps only unless Cursor sent a diff |
 | Mark on chat lists | a small mark on every row, except for the CLI of your default account (`ui/CliMark.tsx`) | same | same | same | same |
 
 Notes on cells: whose turn it is comes from `TURN.signal` / `TURN.cli` in config.ts (one sentence per CLI and cause) and `store/turn.ts`; the "Chat | Terminal" and ⌥⌘T cells come from `docs/adapters/grok.md`, `cursor.md` and the changelog; Fork is from `CLI_FEATURES.claudeOnly`, the mark from `ui/CliMark.tsx`. Not checked this pass: whether the Cursor mode menu lists Auto and Don't ask (U), Gemini print-mode resume (U), the post-reply idle screens of the Grok and Cursor terminals (U, see each note).

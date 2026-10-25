@@ -21,6 +21,8 @@ import { Accounts } from './Accounts';
 import { WorkingRules } from './WorkingRules';
 import { FileOpenSettings, LinkSettings } from './LinkSettings';
 import { BrowserSettings } from './BrowserSettings';
+import { ChatListSettings } from './ChatListSettings';
+import { EndOfTurnSettings } from './EndOfTurnSettings';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -324,6 +326,7 @@ function General() {
       <Row label={CHAT_WIDTH.copy.section} description={CHAT_WIDTH.copy.settingsHint}>
         <Tabs label={CHAT_WIDTH.copy.section} value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
           items={CHAT_WIDTH_IDS.map((id) => ({ value: id, label: CHAT_WIDTH.labels[id] }))} />
+        {prefs.chatWidth !== CHAT_WIDTH.default ? <Button variant="outline" size="sm" onClick={() => prefs.update({ chatWidth: CHAT_WIDTH.default })}>{CHAT_WIDTH.resetLabel}</Button> : null}
       </Row>
       <Row label={DETAIL_LEVEL.copy.section} description={DETAIL_LEVEL.copy.settingsHint}>
         <Tabs label={DETAIL_LEVEL.copy.section} value={prefs.detailLevel} onValueChange={(v) => prefs.update({ detailLevel: v })}
@@ -365,6 +368,8 @@ function General() {
       <FileOpenSettings />
       <LinkSettings />
       <BrowserSettings />
+      <ChatListSettings />
+      <EndOfTurnSettings />
       <AgentProgressLines />
       <ShellModeRow />
       <SandboxCleanup />

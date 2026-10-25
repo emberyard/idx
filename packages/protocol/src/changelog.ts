@@ -24,6 +24,60 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.43', date: '2026-10-24',
+    headlines: ['The context meter can now show what fills a Claude chat\'s context window.', 'Details can show what the CLI loaded: memory files, hooks, skills, agents and commands.'],
+    new: [
+      'A Claude chat\'s working line now shows the tokens used so far in the turn ("20.1k in context · 1.3k written so far"), stepping up as each model call finishes. A CLI that reports usage only at the end of the turn (Grok, Gemini, Cursor) shows nothing until then, and no cost is shown before the turn ends because no CLI sends one.',
+      'Context meter: "What fills it" lists the system prompt, built-in tools, MCP tools, skills, agents, rule files, messages, free space and the compaction reserve of a Claude chat, with tokens and share, and the biggest MCP servers and rule files under their row. It reads the numbers from Claude Code when you open it. Grok shows only its total, and Gemini and Cursor say they do not report a breakdown.',
+      'Details: "What the CLI loaded" lists, for a Claude chat, the memory files, hooks, skills, custom commands, agents and built-in commands it has loaded, with Open in editor and Edit in terminal. Gemini, Grok and Cursor list their slash commands and say "Not reported" for the rest.',
+      'A long or busy turn ends with a short summary card: the files it changed (+/-), the steps that failed (and which of them passed on a retry) and the jobs still running. It only repeats what the CLI reported, so a part with nothing to say is left out, and it makes no extra model call. It folds, and Settings > General > End-of-turn summary sets how long or how many steps a turn needs (with Reset).',
+    ],
+    improved: [
+      'On a 4K or wider window the Auto chat width now uses much more of the screen (up to 1800 px of the chat instead of 1200), so the transcript is no longer a narrow strip; laptop windows are unchanged. Settings > Chat width has a Reset button.',
+      'Sidebar chats are ordered by last activity: the chat you last sent to or got a reply in goes to the top. Each project shows 10, then See more and View all chats; chats not used for more than 2 days fold into one "N older chats" row (nothing is archived). Chats waiting on you always stay visible. Sort chats Recent or Manual from the Open projects menu, and change both numbers in Settings.',
+      'No more buttons that open a new window or tab beside rows, lists and panels, where a stray click used to open one. Open in new window and Pop out are now in the row\'s ⋯ menu (also on right-click), the same keys and ⌘K still work.',
+      'Chats with no project now sit above Open projects, with their own fold, so a long project list no longer pushes them off the screen.',
+    ],
+    fixed: [
+      'Opening two project tabs in quick succession no longer drops the first or second one: a window state pushed from the app is no longer written back as if you had changed it.',
+      'The failing line on a long output now quotes the real error (the compiler, test or git message), not just "Exit code 1", and a closed work row counts retried calls as well as failed ones.',
+      'A chat that was waiting on your answer when IDX closed keeps its request after a restart, also when it was the chat in front: it shows the stopped card (Resume and allow) instead of the request being closed as denied.',
+      'Opening, closing, reordering or moving a project tab is saved the moment you do it, so a crash right afterwards no longer loses it. Resizing and moving a window are still saved a moment later.',
+      'Opening a chat with no project no longer collapses the project you were in: it stays as This project and no project changes its fold.',
+      'A Cursor chat now offers Bypass and Accept edits in its Mode menu, next to Ask first and Plan only. Auto and Don\'t ask show dimmed with the reason.',
+      'A Grok chat no longer stays on Working after its reply is done. Stop always brings a chat back to idle, and a chat that says Working while nothing is running is set back to idle on its own.',
+      'Test runs no longer leave hidden copies of the app running in the background after a failure.',
+      'In the Needs you list the question now has its own line, so "Stopped" and the project name no longer cut it short: on a wide window they sit on a second line, on a narrower one they show when you hover the row.',
+      'On an empty chat, "Start in the Claude terminal instead" now looks like a link (underlined, readable colour, focus ring), so it is clear you can click it.',
+    ],
+  },
+  {
+    version: '0.1.42', date: '2026-10-24',
+    headlines: ['A failed start now has real exits, and New chat no longer reopens it.', 'The Browser panel says why a page failed or came up blank.'],
+    improved: [
+      'One menu builder for every chat menu: the chat header, the sidebar row, the menu bar Chat menu and the command palette now spell and key each action the same way. Actions that cannot apply stay in the list, dimmed, with the reason.',
+      'A chat with no project gets the chat menu in the sidebar, plus Move to a project.',
+      'Cursor models show their options (context, effort, fast) and whether your plan includes them.',
+      'Shell code blocks in a chat have Run and Paste, which send the command to a terminal of the project.',
+      'The Browser panel has a one-row toolbar, an address bar that works like Chrome\'s and a start page you can set.',
+      'The Details header is clearer: Follow shows only when there are sub-agents, the controls carry labels and the count badge is gone.',
+      'The model menu in a new chat shows Grok and Cursor models at once.',
+      'A running sub-agent keeps its live line at every detail level and shows Background and how many steps failed.',
+      'Grok: Return to chat after working in a terminal shows what happened there (your prompts, replies and tool steps).',
+      'The Keychain wording and the report bundle note say exactly what is stored and what is hidden.',
+    ],
+    fixed: [
+      'Cursor: a new terminal chat finds its models. Before, an account that had never run a chat view had no model list and every new terminal chat stopped with "no included model".',
+      'Browser panel: a page that fails to load (no network, refused, timeout, certificate, missing file) or comes up blank explains why, with Try again, Open in default browser, Copy URL and Show the folder.',
+      'Browser panel: a typed path such as /Users/me/notes.html opens as a file instead of a blank page.',
+      'A failed start shows one screen with the reason and exits: Retry, Fix it here, Switch to Chat or Terminal, Choose another CLI, Back, Copy details.',
+      'A CLI that quits right after opening (command not found) counts as a failed start and shows the CLI\'s own last words.',
+      'New chat no longer reopens a failed start; it uses the last CLI, account and mode that worked.',
+      'The tip at the bottom lines up with the message box and no longer covers it.',
+      'Copy session as Markdown works again on terminal chats; it was dimmed by mistake.',
+    ],
+  },
+  {
     version: '0.1.41', date: '2026-10-24',
     headlines: ['A Settings chip in every chat lists each chat setting with its value.', 'Big projects no longer freeze the Files panel or get the host restarted.'],
     new: [

@@ -27,7 +27,7 @@ const sessions = {
 const state = { ...ready, projects, sessions, attention: [makeAttention({ sessionId: 'b2', projectId: 'p2', kind: 'permission' })] };
 
 describe('Projects page (IDX-456)', () => {
-  it('lists every project in one table by recent activity with status, chat count, Open and Open in new window', async () => {
+  it('lists every project in one table by recent activity with status, chat count, Open and a ⋯ menu with Open in new window', async () => {
     const { user, store } = renderWithIdx(<ProjectsPage />, { state });
     const rows = within(screen.getByRole('table', { name: 'Projects' })).getAllByRole('row').filter((r) => r.hasAttribute('data-projects-row'));
     expect(rows.map((r) => r.getAttribute('data-projects-row'))).toEqual(['p1', 'p2', 'p3']);
@@ -35,7 +35,9 @@ describe('Projects page (IDX-456)', () => {
     expect(rows[0]).toHaveTextContent('/code/idx');
     expect(within(rows[1]!).getByLabelText('Needs you')).toBeInTheDocument();
     expect(rows[1]).toHaveTextContent('2');
-    await user.click(within(rows[1]!).getByRole('button', { name: 'Open in new window: website' }));
+    expect(within(rows[1]!).queryByRole('button', { name: /new window/i })).toBeNull(); // ticket 565: it is in the ⋯ menu
+    await user.click(within(rows[1]!).getByRole('button', { name: 'Project actions: website' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Open in new window/ }));
     expect(pm().openPlace).toHaveBeenCalledWith('p2', { newWindow: true });
     await user.click(within(rows[2]!).getByRole('button', { name: 'Open' }));
     await waitFor(() => expect(store.getState().activeProjectId).toBe('p3'));

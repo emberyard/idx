@@ -1,5 +1,5 @@
 import type { IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron';
-import type { BridgeBootstrap, EditorChoice, EditorId, PickFolderOptions, SaveTextResult } from '../../shared/bridge';
+import type { BridgeBootstrap, EditorChoice, EditorId, PickFolderOptions, RecoveryResult, RecoveryRun, SaveTextResult } from '../../shared/bridge';
 import { DISPLAY, resolveSearchTemplate, resolveStartUrl } from '@idx/protocol/config';
 import { IPC } from '../../shared/ipc';
 import type { BrowserManager } from '../browser/browser-manager';
@@ -26,7 +26,7 @@ export interface IpcDeps {
   drag: Pick<DragCoordinator, 'start' | 'drop' | 'end'>;
   /** IDX-7 pop-out / dock back (absent in tests that predate it). */
   views?: Pick<ViewController, 'popOut' | 'dock' | 'dockWindow' | 'focusView'>;
-  browser: Pick<BrowserManager, 'openTab' | 'closeTab' | 'activate' | 'moveTab' | 'state' | 'navigate' | 'back' | 'forward' | 'reload' | 'setPanel' | 'clearPanel' | 'onWindowFront' | 'setTabPanel' | 'projectOf' | 'command' | 'consoleOf' | 'list' | 'setPrefs'>;
+  browser: Pick<BrowserManager, 'openTab' | 'closeTab' | 'activate' | 'moveTab' | 'state' | 'navigate' | 'back' | 'forward' | 'reload' | 'setPanel' | 'clearPanel' | 'onWindowFront' | 'setTabPanel' | 'projectOf' | 'command' | 'consoleOf' | 'selectionOf' | 'list' | 'setPrefs'>;
   /** IDX-65: the view window a browser tab is popped out into (host view rows), if any. */
   browserViewWindow?(tabId: string): Promise<string | undefined>;
   /** IDX-65: verified dev servers of a project (cached scan). */
@@ -66,6 +66,8 @@ export interface IpcDeps {
   permissions?: import('../permissions/fake').PermissionApi;
   /** IDX-51 Remove all IDX data…; defaults to the Electron implementation (loaded on first use). */
   dataRemoval?: DataRemoval;
+  /** IDX-549: the Recovery screen's exits and Settings > Restore… (absent in tests that predate it). */
+  recovery?: { run(action: RecoveryRun, name?: string): Promise<RecoveryResult>; restoreBackup(name: string): Promise<{ ok: true } | { ok: false; cancelled?: true; message: string }> };
   /** Host endpoint (null while booting) + app version for the preload; a refused sender gets null. */
   bootstrap(): BridgeBootstrap;
   isTrusted(url: string): boolean;
@@ -193,6 +195,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.browserReload, async (e, [tabId]) => { await ownTab(e, tabId); d.browser.reload(tabId); });
   handle(IPC.browserCapture, async (e, [tabId]) => { await ownTab(e, tabId); return d.captureTab(tabId); });
   handle(IPC.browserCaptureFull, async (e, [tabId]) => { await ownTab(e, tabId); return d.captureFullTab ? d.captureFullTab(tabId) : null; });
+  handle(IPC.browserSelection, async (e, [tabId]) => { await ownTab(e, tabId); return d.browser.selectionOf(tabId); });
   handle(IPC.browserConsole, async (e, [tabId]) => { await ownTab(e, tabId); return d.browser.consoleOf(tabId); });
   handle(IPC.browserSetTabPanel, async (e, [tabId, rect]) => {
     const windowId = who(e);
@@ -241,6 +244,11 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   }
   const removal = async (): Promise<DataRemoval> =>
     d.dataRemoval ?? (await import('../uninstall/electron-data-removal')).electronDataRemoval(d.log);
+  const recovery = d.recovery;
+  if (recovery) {
+    handle(IPC.recoveryRun, (e, [action, name]) => { who(e); return recovery.run(action, name); });
+    handle(IPC.dbRestore, (e, [name]) => { who(e); return recovery.restoreBackup(name); });
+  }
   handle(IPC.dataPlan, async (e) => { who(e); return (await removal()).plan(); });
   handle(IPC.dataRemoveAll, async (e) => { who(e); return (await removal()).removeAllAndQuit(); });
   // A check from About / Retry is the user's: it runs even when an update is ready, and answers in the status (no dialog).

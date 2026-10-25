@@ -3,14 +3,15 @@
  * (the other is `client.ts`, which translates between this map and the wire).
  * Entity types come straight from the protocol's zod schemas.
  */
-import type { DiagnosticsInfo, MetricsWeek } from '@idx/protocol/observability';
+import type { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '@idx/protocol/observability';
+import type { DbBackupStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult } from '@idx/protocol/schemas';
 export type { RewindMode, RewindPlan, RewindResult };
 export type { ApprovalEntry };
 
 export type {
-  Activity, Attention, Bounds, FileChange, FileDiff, Message, ModelInfo, Part, Permission, PermissionDecision, PermissionMode,
+  Activity, Attention, Bounds, FileChange, FileDiff, LiveUsage, Message, ModelInfo, Part, Permission, PermissionDecision, PermissionMode,
   HostSettings, Profile, Project, Session, SessionStatus, SlashCommand,
 } from '@idx/protocol/schemas';
 import type { View } from '@idx/protocol/schemas';
@@ -18,8 +19,8 @@ export type { View };
 export type { ElicitationRequest, ElicitationAnswer, ChatOptions, EffortId } from '@idx/protocol/schemas';
 import type { ChatOptions, EffortId } from '@idx/protocol/schemas';
 import type { ElicitationAnswer as WireElicitationAnswer } from '@idx/protocol/schemas';
-import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, WorkingRulesState, ChatRules } from '@idx/protocol/schemas';
-export type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, ShellEnvStatus, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject };
+import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, Activity, Attention, ClaudeCheck, LiveUsage, ClaudeDefaults, ContextMap, CliLoaded, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, WorkingRulesState, ChatRules } from '@idx/protocol/schemas';
+export type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, ContextMap, CliLoaded, McpServer, PhoneState, SecretsStatus, SessionSearchHit, ShellEnvStatus, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
 export type PanelLayout = WirePanelLayout & {
@@ -185,6 +186,10 @@ export interface RpcMap {
   'claude.defaults': { params: Empty; result: ClaudeDefaults };
   /** ticket 67: host health and versions (Settings ▸ Diagnostics). */
   'diagnostics.info': { params: Empty; result: DiagnosticsInfo };
+  /** ticket 549: backups of idx.db (Settings > Data). */
+  'db.status': { params: Empty; result: DbBackupStatus };
+  'db.backupNow': { params: Empty; result: { backup: DbBackupStatus['backups'][number] } };
+  'db.setBackupKeep': { params: { keep: number | null }; result: { keep: number } };
   /** ticket 157: the CLI processes running now (Diagnostics ▸ Running now). */
   'processes.list': { params: Empty; result: RunningProcesses };
   /** ticket 157: stop one chat's CLI now; the next message resumes the same conversation. */
@@ -199,6 +204,12 @@ export interface RpcMap {
   'metrics.week': { params: { days?: number }; result: MetricsWeek };
   /** ticket 67: an in-app timing (startup, chat switch). */
   'metrics.record': { params: { timing: TimingName; ms: number }; result: { ok: true } };
+  /** ticket 496: usage ledger state, daily rollup, feature event, reset and JSON export. */
+  'usage.status': { params: Empty; result: UsageStatus };
+  'usage.daily': { params: { days?: number }; result: UsageDailyRow[] };
+  'usage.event': { params: { kind: 'open' | 'switch' | 'terminal' | 'search'; featureId: string; projectId?: string; sessionId?: string }; result: { ok: true } };
+  'usage.reset': { params: Empty; result: { deleted: number } };
+  'usage.export': { params: Empty; result: { path: string; rows: number } };
   /** ticket 62: stop one running task (subagent, background shell, monitor). */
   /** ticket 200: send a running foreground task (or every one) to the background. */
   'session.moveToBackground': { params: { sessionId: string; toolUseId?: string }; result: { moved: boolean } };
@@ -236,6 +247,10 @@ export interface RpcMap {
   /** ticket 201: SDK reconnectMcpServer / toggleMcpServer on a running chat; the fresh list comes back. */
   'mcp.reconnect': { params: { sessionId: string; name: string }; result: { sessionId: string; servers: McpServer[] } };
   'mcp.toggle': { params: { sessionId: string; name: string; enabled: boolean }; result: { sessionId: string; servers: McpServer[] } };
+  /** ticket 537: what fills a chat's context window (Claude: read from the running CLI; others say what they report). */
+  'session.contextMap': { params: { sessionId: string }; result: ContextMap };
+  /** ticket 239: what the CLI loaded for a chat (memory files, hooks, skills, agents, commands). */
+  'session.cliLoaded': { params: { sessionId: string }; result: CliLoaded };
   /** Full-text search over message text in listed sessions (⌘K). */
   'prompt.history': { params: { projectId: string; limit?: number }; result: string[] };
   'session.search': { params: { query: string; limit?: number }; result: SessionSearchHit[] };
@@ -323,7 +338,9 @@ export type SessionEvent =
   /** ticket 232: the chat's CLI process started (live) or ended; `why` names a stop the host chose (idle, over the cap, …). */
   | { sessionId: string; type: 'live'; live: boolean; why?: string | undefined }
   /** ticket 62: transient (retrying, compacting); `none` clears it. */
-  | { sessionId: string; type: 'activity'; activity: Activity };
+  | { sessionId: string; type: 'activity'; activity: Activity }
+  /** ticket 404: tokens the CLI has reported so far for the running turn (absent key = not reported). */
+  | { sessionId: string; type: 'turn_usage'; usage: LiveUsage };
 
 export interface EventMap {
   'session.event': SessionEvent;

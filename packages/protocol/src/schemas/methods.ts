@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL } from '../config.js';
-import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
+import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER } from '../config.js';
+import { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '../observability.js';
+import { DB_SAFETY } from '../config-db-safety.js';
 import {
   RunningProcesses, ReleaseResult,
-  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, TerminalChat, McpServer, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
+  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
   Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
@@ -59,6 +60,18 @@ export interface MethodSpec {
 }
 
 const Empty = z.object({});
+
+/** IDX-549: one backup of idx.db (a file in the backups folder). */
+export const BackupInfoSchema = z.object({
+  name: z.string(), bytes: z.number().int().nonnegative(), createdAt: z.number(),
+  reason: z.enum(['pre-migration', 'daily', 'manual', 'before-restore', 'unknown']),
+  schema: z.number().int().nullable(), usable: z.boolean(),
+});
+export const DbBackupStatus = z.object({
+  dir: z.string(), keep: z.number().int(), keepDefault: z.number().int(), keepMin: z.number().int(), keepMax: z.number().int(),
+  backups: z.array(BackupInfoSchema), asides: z.number().int().nonnegative(), dbBytes: z.number().int().nonnegative(),
+});
+export type DbBackupStatus = z.output<typeof DbBackupStatus>;
 const ById = z.object({ id: Id });
 const ByProjectId = z.object({ id: ProjectId });
 export const Ok = z.object({ ok: z.literal(true) });
@@ -420,6 +433,13 @@ export const methods = {
   'mcp.reconnect': { params: z.object({ sessionId: Id, name: z.string().min(1) }), result: z.object({ sessionId: Id, servers: z.array(McpServer) }) },
   /** ticket 201: SDK `toggleMcpServer`; same result. */
   'mcp.toggle': { params: z.object({ sessionId: Id, name: z.string().min(1), enabled: z.boolean() }), result: z.object({ sessionId: Id, servers: z.array(McpServer) }) },
+  /**
+   * IDX-537: what fills a chat's context window. Claude: read from the running CLI on demand (`getContextUsage` full detail); other CLIs answer
+   * their `level` (CONTEXT_MAP.cli) with no slices. Never starts a process and never sends a prompt.
+   */
+  'session.contextMap': { params: z.object({ sessionId: Id }), result: ContextMap },
+  /** IDX-239: what the CLI loaded for a chat (memory files, hooks, skills, agents, commands). Never starts a process, never sends a prompt. */
+  'session.cliLoaded': { params: z.object({ sessionId: Id }), result: CliLoaded },
   /** IDX-350: the project's earlier prompts, newest first, distinct, across all its chats (Up and Ctrl+R in the message box). */
   'prompt.history': {
     params: z.object({ projectId: ProjectId, limit: z.number().int().positive().max(PROMPT_HISTORY.maxLimit).optional() }),
@@ -523,10 +543,34 @@ export const methods = {
   'claude.defaults': { params: Empty, result: ClaudeDefaults },
   /** IDX-67: host health for Settings ▸ Diagnostics (versions, uptime, memory, running chats). Never content. */
   'diagnostics.info': { params: Empty, result: DiagnosticsInfo },
+  /** IDX-549: backups of idx.db (Settings > Data): the list, the keep count, where they live. */
+  'db.status': { params: Empty, result: DbBackupStatus },
+  /** IDX-549: Back up now. Takes a consistent copy while the app runs; resolves with the new backup. */
+  'db.backupNow': { params: Empty, result: z.object({ backup: BackupInfoSchema }) },
+  /** IDX-549: how many backups to keep; null = Reset to the default. */
+  'db.setBackupKeep': { params: z.object({ keep: z.number().int().min(DB_SAFETY.keep.min).max(DB_SAFETY.keep.max).nullable() }), result: z.object({ keep: z.number().int() }) },
   /** IDX-67: per-day aggregate counters (oldest first) and timing stats for the last `days` days. */
   'metrics.week': { params: z.object({ days: z.number().int().min(1).max(OBSERVABILITY.metrics.retentionDays).optional() }), result: MetricsWeek },
   /** IDX-67: an in-app timing measured outside the host (startup, chat switch). */
   'metrics.record': { params: z.object({ timing: z.enum(OBSERVABILITY.timings), ms: z.number().finite().nonnegative().max(3_600_000) }), result: Ok },
+  /** IDX-496: the usage ledger's state (recording on/off, rows held, since when). */
+  'usage.status': { params: Empty, result: UsageStatus },
+  /** IDX-496: the daily rollup (per CLI x pool x account x model), newest first. */
+  'usage.daily': { params: z.object({ days: z.number().int().min(1).max(USAGE_LEDGER.dailyMaxDays).optional() }), result: z.array(UsageDailyRow) },
+  /** IDX-496: a feature event for frecency and the usage timeline (open, switch, terminal, search). Ids only, never content. */
+  'usage.event': {
+    params: z.object({
+      kind: z.enum(USAGE_LEDGER.kinds).exclude(['turn']),
+      featureId: z.string().max(USAGE_LEDGER.featureIdMaxChars).regex(USAGE_LEDGER.featureIdPattern),
+      projectId: z.string().min(1).optional(),
+      sessionId: z.string().min(1).optional(),
+    }),
+    result: Ok,
+  },
+  /** IDX-496: delete every ledger row. */
+  'usage.reset': { params: Empty, result: z.object({ deleted: z.number().int().nonnegative() }) },
+  /** IDX-496: write every ledger row as JSON to the Downloads folder; returns the file and the row count. */
+  'usage.export': { params: Empty, result: z.object({ path: z.string(), rows: z.number().int().nonnegative() }) },
   /** IDX-157: the CLI processes IDX runs now, with memory and idle time (Settings ▸ Diagnostics ▸ Running now). */
   'processes.list': { params: Empty, result: RunningProcesses },
   /** IDX-157: stop one chat's CLI now (Diagnostics "Stop"); the conversation is kept and the next message resumes it. */

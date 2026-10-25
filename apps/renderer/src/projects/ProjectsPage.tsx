@@ -1,7 +1,8 @@
 import { ACTION_COPY, keysFor, PRODUCT_NAME, PROJECTS_PAGE, RENDERER } from '#config';
-import { ExternalLink, FlaskConical, FolderPlus, Pin, PinOff } from 'lucide-react';
+import { FlaskConical, FolderPlus, Pin, PinOff } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef } from 'react';
-import { ChatBrowserList, ListHeader, OPEN_NEW_WINDOW, shortPath, statusText, useListKeys } from '../browse/Browser';
+import { ProjectRowMenu } from '../browse/RowMenus';
+import { ChatBrowserList, ListHeader, shortPath, statusText, useListKeys } from '../browse/Browser';
 import type { OpenMode } from '../store/actions';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
@@ -53,14 +54,12 @@ function Row({ i, now, where, active, onHover }: { i: ProjectInfo; now: number; 
       <span className={COL.window}><WindowCell where={where} /></span>
       <div className={COL.actions}>
         <Button size="xs" variant="outline" onClick={() => void actions.openChat(i.project.id)}>{where === 'elsewhere' ? 'Focus' : 'Open'}</Button>
-        <Tooltip label={OPEN_NEW_WINDOW} keys={keysFor('palette.openNewWindow')}>
-          <IconButton label={`${OPEN_NEW_WINDOW}: ${name}`} size="xs" variant="ghost-muted" onClick={() => void actions.openProjectWindow(i.project.id)}><ExternalLink /></IconButton>
-        </Tooltip>
         <Tooltip label={i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pinProject}>
           <IconButton label={`${i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}: ${name}`} size="xs" variant="ghost-muted" onClick={() => void actions.pinProject(i.project.id, !i.project.pinned)}>
             {i.project.pinned ? <PinOff /> : <Pin />}
           </IconButton>
         </Tooltip>
+        <ProjectRowMenu project={i.project} />
       </div>
     </div>
   );

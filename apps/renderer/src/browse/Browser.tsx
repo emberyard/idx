@@ -1,6 +1,6 @@
 import { useWaitingChats } from '../store/useWaiting';
 import { ACTION_COPY, DAY_MS, GLOSSARY, keysFor, LISTS, NEEDS_YOU, PROJECTS_PAGE, RENDERER } from '#config';
-import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, Pencil, Pin, PinOff, Search } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, Pencil, Pin, PinOff, Search } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { Project, Session } from '../host/rpc';
 import type { OpenMode } from '../store/actions';
@@ -17,9 +17,7 @@ import { Badge, Button, IconButton, Segmented, StatusGlyph, Tooltip, Truncate, V
 import { InlineEdit } from '../ui/InlineEdit';
 import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
 import { chatSecondary, previewOf } from './chatLabel';
-
-/** ticket 76: every menu and list offers this explicitly. */
-export const OPEN_NEW_WINDOW = ACTION_COPY.openNewWindow;
+import { ChatRowMenu, ProjectRowMenu } from './RowMenus';
 
 type StatusFilter = 'all' | 'waiting' | 'working';
 const STATUS_FILTERS: ReadonlyArray<{ id: StatusFilter; label: string }> = [{ id: 'all', label: 'All' }, { id: 'waiting', label: NEEDS_YOU.label }, { id: 'working', label: 'Working' }];
@@ -104,13 +102,11 @@ function ProjectBrowserRow({ i, now, active, where, onOpen, onHover }: {
       <div className="flex shrink-0 items-center gap-1">
         <Button size="xs" variant="outline" aria-hidden={current || undefined} tabIndex={current ? -1 : undefined} className={cn(current && 'invisible')}
           onClick={() => onOpen('default')}>{where === 'elsewhere' ? 'Focus' : 'Open'}</Button>
-        <Tooltip label={OPEN_NEW_WINDOW} keys={keysFor('palette.openNewWindow')}>
-          <IconButton label={`${OPEN_NEW_WINDOW}: ${name}`} size="xs" variant="ghost-muted" onClick={() => onOpen('newWindow')}><ExternalLink /></IconButton>
-        </Tooltip>
         <Tooltip label={i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pinProject}>
           <IconButton label={`${i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}: ${name}`} size="xs" variant="ghost-muted"
             onClick={() => void actions.pinProject(i.project.id, !i.project.pinned)}>{i.project.pinned ? <PinOff /> : <Pin />}</IconButton>
         </Tooltip>
+        <ProjectRowMenu project={i.project} />
       </div>
     </div>
   );
@@ -222,9 +218,6 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings }: {
       <span className="w-13 shrink-0 text-right text-xs tabular-nums text-subtle-foreground">{formatAge(now - c.lastAt)}</span>
       <div className="flex shrink-0 items-center gap-0.5">
         <Button size="xs" variant="outline" onClick={() => onOpen('default')} disabled={c.archived}>Open</Button>
-        <Tooltip label={OPEN_NEW_WINDOW} keys={keysFor('palette.openNewWindow')}>
-          <IconButton label={`${OPEN_NEW_WINDOW}: ${c.title}`} size="xs" variant="ghost-muted" disabled={c.archived || !c.session} onClick={() => onOpen('newWindow')}><ExternalLink /></IconButton>
-        </Tooltip>
         <Tooltip label={c.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}>
           <IconButton label={`${c.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}: ${c.title}`} size="xs" variant="ghost-muted" disabled={c.archived} onClick={pin}>{c.pinned ? <PinOff /> : <Pin />}</IconButton>
         </Tooltip>
@@ -234,6 +227,7 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings }: {
         <Tooltip label={c.archived ? 'Restore' : 'Archive'}>
           <IconButton label={`${c.archived ? 'Restore' : 'Archive'}: ${c.title}`} size="xs" variant="ghost-muted" onClick={archive}>{c.archived ? <ArchiveRestore /> : <Archive />}</IconButton>
         </Tooltip>
+        {c.archived ? null : c.session ? <ChatRowMenu session={c.session} rename={() => setRenaming(true)} /> : <ProjectRowMenu project={c.project} />}
       </div>
     </div>
   );
@@ -386,7 +380,7 @@ export function ChatsPage() {
         <ChatBrowserList key={projectId ?? 'quick'} projectId={projectId} onDone={() => undefined} autoFocus />
       </div>
       <footer className="flex flex-wrap items-center gap-3 px-1 text-xs text-muted-foreground">
-        <span>↑↓ Move</span><span>↵ Open</span><span>{formatShortcut(keysFor('palette.bringHere'))} Bring here</span><span>{formatShortcut(keysFor('palette.openNewWindow'))} {OPEN_NEW_WINDOW}</span>
+        <span>↑↓ Move</span><span>↵ Open</span><span>{formatShortcut(keysFor('palette.bringHere'))} Bring here</span><span>{formatShortcut(keysFor('palette.openNewWindow'))} {ACTION_COPY.openNewWindow}</span>
         <span>{formatShortcut(keysFor('close.focused'))} Back</span>
       </footer>
     </section>

@@ -256,6 +256,7 @@ export function projectSummary(s: Pick<IdxState, 'sessions' | 'pendingArchive' |
   const lastAt = Math.max(project.lastOpenedAt, project.createdAt, ...chats.map((x) => x.lastEventAt));
   return { project, status: waiting > 0 ? 'waiting' : working ? 'working' : 'idle', waiting, chats: chats.length, lastAt };
 }
+
 /** ticket 66: the sidebar's Projects: every live project (not quick chats), pinned first, then most recently opened (stable). */
 export function sidebarProjects(projects: Record<string, Project>): Project[] {
   return Object.values(projects)
@@ -370,22 +371,39 @@ export function sidebarSections(
   return { pinned, active, total: infos.length };
 }
 
-export interface ChatSections { pinned: Session[]; active: Session[]; total: number }
+export interface ChatSections {
+  pinned: Session[];
+  /** Listed now: the ones that must show (working, waiting on you, in front) plus the newest used within `days`, up to the cap. */
+  active: Session[];
+  /** ticket 563: used within `days` but past the cap: one "See N more" away. */
+  more: Session[];
+  /** ticket 563: not used for more than `days` days (and not working, waiting or in front): one "N older chats" row. */
+  older: Session[];
+  total: number;
+}
 /**
- * ticket 76: a project's chats in the sidebar: pinned chats, then active ones (working, waiting on you, the one in front,
- * or used within `days`), newest first, capped at `cap` (the one in front and waiting chats always listed). The rest are
- * one "Show all N chats…" away in the chat browser.
+ * ticket 76 / 563: a project's chats in the sidebar. Pinned chats, then `active`: the chats that must show (working, waiting on you, the one
+ * in front) and the newest used within `days`, newest first, so that `cap` + `extra` rows show; the chats past that are `more`; the ones untouched
+ * for more than `days` days are `older`. Every chat is in exactly one of pinned / active / more / older, so nothing is ever left without a row.
  */
-export function chatSections(chats: readonly Session[], s: WaitFacts, current: string | null, now: number, opts: { days: number; cap: number; dayMs: number }): ChatSections {
+export function chatSections(chats: readonly Session[], s: WaitFacts, current: string | null, now: number, opts: { days: number; cap: number; dayMs: number; extra?: number }): ChatSections {
   const since = now - opts.days * opts.dayMs;
   const sorted = [...chats].sort((a, b) => b.lastEventAt - a.lastEventAt || b.createdAt - a.createdAt);
   const pinned = sorted.filter((x) => x.pinned);
   const waitingIds = new Set(waitingChats(s).map((w) => w.sessionId));
   const must = (x: Session) => x.id === current || waitingIds.has(x.id) || x.status === 'working';
-  const rest = sorted.filter((x) => !x.pinned && (must(x) || x.lastEventAt >= since || x.createdAt >= since));
-  let room = Math.max(0, opts.cap - rest.filter(must).length);
-  const active = rest.filter((x) => { if (must(x)) return true; if (room > 0) { room--; return true; } return false; });
-  return { pinned, active, total: chats.length };
+  const rest = sorted.filter((x) => !x.pinned);
+  const fresh = (x: Session) => x.lastEventAt >= since || x.createdAt >= since;
+  const listed = rest.filter((x) => must(x) || fresh(x));
+  let room = Math.max(0, opts.cap + (opts.extra ?? 0) - listed.filter(must).length);
+  const active: Session[] = [];
+  const more: Session[] = [];
+  for (const x of listed) {
+    if (must(x)) active.push(x);
+    else if (room > 0) { room--; active.push(x); } else more.push(x);
+  }
+  const older = rest.filter((x) => !must(x) && !fresh(x));
+  return { pinned, active, more, older, total: chats.length };
 }
 
 export type BrowserSort = 'recent' | 'name' | 'status';

@@ -1,4 +1,4 @@
-import { BROWSER_PREFS, resolveSearchTemplate, resolveStartUrl } from '#config';
+import { BROWSER_ATTACH, BROWSER_PREFS, resolveAttachErrors, resolveSearchTemplate, resolveStartUrl } from '#config';
 import { useEffect, useState } from 'react';
 import { preload } from '../host/preload';
 import { usePrefs } from '../theme/prefs';
@@ -12,8 +12,8 @@ export function useBrowserPrefsSync(): void {
   useEffect(() => { preload().browser.setPrefs(search, start); }, [search, start]);
 }
 
-function PrefRow({ label, help, value, placeholder, onCommit, onReset, check, invalid }: {
-  label: string; help: string; value: string | null; placeholder: string; onCommit(v: string): void; onReset(): void; check(v: string): boolean; invalid: string;
+export function PrefRow({ label, help, value, placeholder, onCommit, onReset, check, invalid, resetLabel = BROWSER_PREFS.copy.reset }: {
+  label: string; help: string; value: string | null; placeholder: string; onCommit(v: string): void; onReset(): void; check(v: string): boolean; invalid: string; resetLabel?: string;
 }) {
   const [draft, setDraft] = useState(value ?? '');
   useEffect(() => setDraft(value ?? ''), [value]);
@@ -25,7 +25,7 @@ function PrefRow({ label, help, value, placeholder, onCommit, onReset, check, in
         <div className="flex items-center gap-2">
           <Input aria-label={label} aria-invalid={bad} value={draft} placeholder={placeholder} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
             onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />
-          <Button size="xs" variant="outline" disabled={value === null} onClick={onReset}>{BROWSER_PREFS.copy.reset}</Button>
+          <Button size="xs" variant="outline" disabled={value === null} onClick={onReset}>{resetLabel}</Button>
         </div>
         {bad ? <p role="alert" className="text-xs text-error-foreground">{invalid}</p> : null}
       </div>
@@ -36,15 +36,19 @@ function PrefRow({ label, help, value, placeholder, onCommit, onReset, check, in
 /** Settings ▸ General ▸ Browser: the search address and the new-tab page, each with its default and Reset to default. */
 export function BrowserSettings() {
   const C = BROWSER_PREFS.copy;
+  const A = BROWSER_ATTACH.copy;
   const search = usePrefs((p) => p.browserSearch);
   const start = usePrefs((p) => p.browserStart);
   const update = usePrefs((p) => p.update);
+  const attachErrors = usePrefs((p) => p.browserAttachErrors);
   return (
     <>
       <PrefRow label={C.searchLabel} help={C.searchHelp} value={search} placeholder={BROWSER_PREFS.defaultSearch} invalid={C.invalid}
         check={(v) => resolveSearchTemplate(v) === v.trim()} onCommit={(v) => update({ browserSearch: v === '' || v === BROWSER_PREFS.defaultSearch ? null : v })} onReset={() => update({ browserSearch: null })} />
       <PrefRow label={C.startLabel} help={C.startHelp} value={start} placeholder={BROWSER_PREFS.defaultStart} invalid={C.invalid}
         check={(v) => resolveStartUrl(v) === v.trim()} onCommit={(v) => update({ browserStart: v === BROWSER_PREFS.defaultStart ? null : v })} onReset={() => update({ browserStart: null })} />
+      <PrefRow label={A.settingLabel} help={A.settingHelp} value={attachErrors === null ? null : String(attachErrors)} placeholder={String(BROWSER_ATTACH.defaultMaxErrors)} invalid={A.settingInvalid(BROWSER_ATTACH.maxErrorsLimit)}
+        check={(v) => /^\d+$/.test(v.trim()) && resolveAttachErrors(Number(v)) === Number(v)} onCommit={(v) => update({ browserAttachErrors: v === '' || Number(v) === BROWSER_ATTACH.defaultMaxErrors ? null : Number(v) })} onReset={() => update({ browserAttachErrors: null })} />
     </>
   );
 }

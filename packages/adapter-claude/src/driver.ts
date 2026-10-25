@@ -2,10 +2,13 @@ import { randomUUID, type UUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { ModelInfo, SDKMessage, SDKResultMessage, SDKUserMessage, SlashCommand } from '@anthropic-ai/claude-agent-sdk';
 import { AsyncQueue } from './async-queue.js';
+import type { CliLoaded, ContextMap } from '@idx/protocol/schemas';
 import type { ChatOptionsInfo, EffortId, ClaudeSessionDriver, CommandInfo, McpServerInfo, DriverEvents, DriverMessage, HandoffInfo, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, RemoteControlInfo, ToolImage, ResumeOptions, RewindOutcome, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
 import { CLAUDE_PARITY } from '@idx/protocol/config';
 import { buildUserMessage, type ReadFileFn } from './images.js';
 import { AGENT_ACTIVITY, MCP } from '@idx/protocol/config';
+import { claudeContextMap } from '@idx/protocol/context-map';
+import { claudeCliLoaded } from '@idx/protocol/cli-loaded';
 import { modelExtras } from './model-probe.js';
 import type { MapperEvent } from './mapper.js';
 import { TranscriptMapper } from './mapper.js';
@@ -303,6 +306,35 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     return this.#mcp;
   }
 
+  /**
+   * IDX-537: the data behind `/context` (full detail), read when the map is opened. Null when no process runs or the answer has the wrong shape;
+   * a rejected call (older CLI, closing process) is an error for the caller to show.
+   */
+  async contextMap(): Promise<ContextMap | null> {
+    const live = this.#live;
+    if (!live) return null;
+    return claudeContextMap(await live.q.getContextUsage({ detail: 'full' }), this.sessionId, this.#now());
+  }
+
+  /**
+   * IDX-239: what the running CLI loaded: commands and skills, agents, hooks and the memory files in its window. Null when no process runs. Each
+   * source is asked on its own: one that fails (an older CLI without hooks listing, a closing process) makes only its group "not reported".
+   */
+  async cliLoaded(): Promise<CliLoaded | null> {
+    const live = this.#live;
+    if (!live) return null;
+    const q = live.q;
+    const ok = async <T>(ask: () => Promise<T>): Promise<T | undefined> => { try { return await ask(); } catch { return undefined; } };
+    const [commands, agents, hooks, usage] = await Promise.all([
+      ok(() => q.supportedCommands()),
+      ok(() => q.supportedAgents()),
+      q.getHooksListing ? ok(() => q.getHooksListing!()) : Promise.resolve(undefined),
+      ok(() => q.getContextUsage({ detail: 'full' })),
+    ]);
+    const memoryFiles = usage && typeof usage === 'object' ? (usage as { memoryFiles?: unknown }).memoryFiles : undefined;
+    return claudeCliLoaded({ commands, agents, hooks, memoryFiles }, this.sessionId, this.#now());
+  }
+
   /** ticket 202: effort / fast mode / output style of the running CLI. SDK applyFlagSettings: session-only, nothing is written to a file. */
   async setChatOptions(o: { effort?: EffortId | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<void> {
     const settings: Record<string, unknown> = {};
@@ -471,6 +503,10 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     }
     // IDX-155: the model that answers this turn (main thread only; a subagent may run another model).
     if (msg.type === 'assistant' && msg.parent_tool_use_id === null) { this.#turn.noteModel(msg.message.model); this.#turn.noteCall(msg.message.usage); }
+    if (msg.type === 'stream_event' && msg.parent_tool_use_id === null) {
+      const live = this.#turn.noteStream(msg.event);
+      if (live) this.events.emit('turnUsage', live);
+    }
     for (const ev of this.#mapper.handle(msg)) this.#apply(ev);
   }
 

@@ -1,6 +1,6 @@
 import { useWaitingChats } from '../store/useWaiting';
 import { useFoldRegion } from '../store/foldRegions';
-import { ACTION_COPY, keysFor, PROJECT_CLOSE, RENDERER, SIDEBAR_NAV } from '#config';
+import { ACTION_COPY, CHAT_LIST, keysFor, PROJECT_CLOSE, RENDERER, SIDEBAR_NAV } from '#config';
 import { ChevronsDownUp, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
@@ -12,7 +12,7 @@ import { ProjectRow } from './ProjectRow';
 import { reorderKeys } from './reorder';
 import { sharedProjectOrder } from './projectOrder';
 import { SECTION_HEADER, SectionLabel } from './marks';
-import { effectiveProjectSort, type ProjectSort } from '../store/nav';
+import { chatSortChoice, effectiveProjectSort, type ProjectSort } from '../store/nav';
 
 /**
  * ticket 415 OPEN PROJECTS (was "Other projects"): exactly the projects open in this window, in the SAME order as the project tab strip
@@ -109,11 +109,15 @@ function ClosedRunning({ openIds, currentId }: { openIds: readonly string[]; cur
 /** ticket 109: a project needs no folder of yours: a sandbox is one the app keeps for you (Keep it later to move it out). */
 function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; expandedCount?: number; sort?: ProjectSort }) {
   const actions = useActions();
+  const chatSort = useIdx((s) => chatSortChoice(s.nav));
   const [menuOpen, setMenuOpen] = useState(false);
   const entries = (): MenuEntry[] => [
     // ticket 383: two choices only; the order is one per window, the tab strip follows it.
     { kind: 'item', id: 'sort-recent', label: SIDEBAR_NAV.copy.sortRecent, icon: Clock, checked: sort === 'recent', onSelect: () => actions.setNav({ projectSort: 'recent' }) },
     { kind: 'item', id: 'sort-manual', label: SIDEBAR_NAV.copy.sortManual, icon: GripVertical, checked: sort === 'manual', onSelect: () => actions.setNav({ projectSort: 'manual' }) },
+    // ticket 563: the same two choices for the chats under every project and under Chats; moving a chat by hand switches to Manual.
+    { kind: 'item', id: 'chat-sort-recent', label: CHAT_LIST.copy.sortRecent, icon: Clock, checked: chatSort === 'recent', onSelect: () => actions.setNav({ chatSort: 'recent' }) },
+    { kind: 'item', id: 'chat-sort-manual', label: CHAT_LIST.copy.sortManual, icon: GripVertical, checked: chatSort === 'manual', onSelect: () => actions.setNav({ chatSort: 'manual' }) },
     { kind: 'separator', id: 'sep-sort' },
     { kind: 'item', id: 'collapse-all', label: SIDEBAR_NAV.copy.collapseAll, icon: ChevronsDownUp, disabled: expandedCount === 0, onSelect: () => actions.setNav({ expanded: [] }) },
     { kind: 'item', id: 'expand-all', label: SIDEBAR_NAV.copy.expandAll, icon: ChevronsUpDown, disabled: ids.length === 0 || expandedCount === ids.length, onSelect: () => actions.setNav({ expanded: ids }) },

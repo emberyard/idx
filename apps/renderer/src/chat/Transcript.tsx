@@ -1,5 +1,5 @@
 import { MessageSquareDashed, Sparkles } from 'lucide-react';
-import { HISTORY, SEARCH } from '#config';
+import { HISTORY, SEARCH, resolveEndOfTurnLimits } from '#config';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { cn } from '../lib/cn';
 import { useClient, useIdx, useIdxStore } from '../store/context';
@@ -16,6 +16,7 @@ import { useReadingWidth } from '../lib/readingWidth';
 import { AsyncBoundary, EmptyState, SkeletonList } from '../ui';
 import { paintMatches } from './find';
 import { buildTimeline } from './timeline';
+import { usePrefs } from '../theme/prefs';
 import { TranscriptRow } from './TranscriptRow';
 import { useDelayedFlag, useHistoryPaging } from './useHistoryPaging';
 import { chatSwitchPainted } from '../obs/obs';
@@ -34,7 +35,10 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   // ticket 217: a pending card takes keyboard focus and the 1/2/3 keys only in the focused column.
   const focused = useChatFocused();
   const history = useIdx((s) => (sessionId ? s.history[sessionId] ?? NO_HISTORY : NO_HISTORY));
-  const items = useMemo(() => buildTimeline(messages, working), [messages, working]);
+  // ticket 402: the end-of-turn card for turns past the Settings thresholds.
+  const endSeconds = usePrefs((p) => p.endOfTurnSeconds);
+  const endSteps = usePrefs((p) => p.endOfTurnSteps);
+  const items = useMemo(() => buildTimeline(messages, working, resolveEndOfTurnLimits(endSeconds, endSteps)), [messages, working, endSeconds, endSteps]);
   const logRef = useRef<HTMLDivElement>(null);
   const loadOlder = useCallback(() => { if (sessionId) void loadOlderMessages(client, store, sessionId); }, [client, store, sessionId]);
   useHistoryPaging({ logRef, sessionId, ready: load?.status === 'ready', messages, canLoadOlder: history.hasMore && !history.loadingOlder, loadOlder });

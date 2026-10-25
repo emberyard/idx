@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { classify, TurnTracker } from '../src/turn.js';
 import { errorResult, result } from './fixtures/builders.js';
@@ -34,6 +35,15 @@ describe('turn', () => {
     t.finish(result(), ctx);
     expect(t.finish(result(), ctx).summary).toBeUndefined();
   });
+  it('IDX-496: a REAL result (claude 2.1.295 capture) keeps cache read / write and thinking tokens apart, input stays the whole prompt', () => {
+    const cap = JSON.parse(readFileSync(new URL('./fixtures/claude-2.1.295-result-usage.json', import.meta.url), 'utf8')) as { usage: never; modelUsage: never; total_cost_usd: number };
+    const part = new TurnTracker().finish(result({ usage: cap.usage, modelUsage: cap.modelUsage, total_cost_usd: cap.total_cost_usd }), ctx).summary?.parts[0];
+    expect(part).toMatchObject({ type: 'usage', inputTokens: 2 + 10873 + 55296, outputTokens: 4, cacheReadTokens: 10873, cacheWriteTokens: 55296, reasoningTokens: 0, costUsd: 0.01117 });
+    expect(part).not.toHaveProperty('fastMode'); // speed "standard"
+    // A result that does not carry a cache key leaves it out (never 0).
+    expect(new TurnTracker().finish(result({ usage: { input_tokens: 5, output_tokens: 1 } as never }), ctx).summary?.parts[0]).not.toHaveProperty('cacheReadTokens');
+    expect(new TurnTracker().finish(result({ usage: { input_tokens: 5, output_tokens: 1, speed: 'fast' } as never }), ctx).summary?.parts[0]).toMatchObject({ fastMode: true });
+  });
   it('IDX-101: a reply ending in "?" (plain, bold, after tools) finishes as done, never waiting on you', () => {
     for (const text of ['Shall I continue?', '**Want me to proceed?**  ', 'Which DB should I use?']) {
       const t = new TurnTracker();
@@ -47,7 +57,7 @@ describe('turn', () => {
     const usage = { input_tokens: 1200, output_tokens: 300, cache_read_input_tokens: 5000, cache_creation_input_tokens: 800 } as never;
     const model = (inT: number, outT: number) => ({ m: { inputTokens: inT, outputTokens: outT, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, webSearchRequests: 0, costUSD: 0, contextWindow: 1, maxOutputTokens: 1 } });
     const first = t.finish(result({ usage, total_cost_usd: 0.05, modelUsage: model(7000, 300) }), ctx).summary;
-    expect(first?.parts).toEqual([{ type: 'usage', inputTokens: 7000, outputTokens: 300, durationMs: 192_000, costUsd: 0.05, totalCostUsd: 0.05, totalTokens: 7300, model: 'm' }]);
+    expect(first?.parts).toEqual([{ type: 'usage', inputTokens: 7000, outputTokens: 300, cacheReadTokens: 5000, cacheWriteTokens: 800, durationMs: 192_000, costUsd: 0.05, totalCostUsd: 0.05, totalTokens: 7300, model: 'm' }]);
     const second = t.finish(result({ usage, total_cost_usd: 0.08, modelUsage: model(15000, 700) }), ctx).summary;
     expect(second?.parts[0]).toMatchObject({ type: 'usage', costUsd: 0.03, totalCostUsd: 0.08, totalTokens: 15700 });
     // A result without usage numbers (crash/startup error) adds nothing.
@@ -63,6 +73,23 @@ describe('turn', () => {
     const one = t.finish(result({ usage, num_turns: 1 } as never), ctx).summary?.parts[0];
     expect(one).not.toHaveProperty('calls');
     expect(one).not.toHaveProperty('lastInputTokens');
+  });
+  it('IDX-404: the running figures come only from the stream usage the API sent; output of finished calls adds up, the open call replaces; reset per turn', () => {
+    const t = new TurnTracker();
+    // wrong shapes report nothing (no guess)
+    expect(t.noteStream(undefined)).toBeUndefined();
+    expect(t.noteStream({ type: 'message_start', message: { id: 'm' } })).toBeUndefined();
+    expect(t.noteStream({ type: 'message_delta', usage: { output_tokens: 'many' } })).toBeUndefined();
+    expect(t.noteStream({ type: 'message_delta', usage: { output_tokens: -4 } })).toBeUndefined();
+    expect(t.noteStream({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'x' } })).toBeUndefined();
+    expect(t.noteStream({ type: 'message_start', message: { usage: { input_tokens: 6, cache_read_input_tokens: 20_000, cache_creation_input_tokens: 94 } } })).toEqual({ inputTokens: 20_100 });
+    expect(t.noteStream({ type: 'message_delta', usage: { output_tokens: 120 } })).toEqual({ inputTokens: 20_100, outputTokens: 120 });
+    expect(t.noteStream({ type: 'message_delta', usage: { output_tokens: 150 } })).toEqual({ inputTokens: 20_100, outputTokens: 150 });
+    // the next call: its prompt is the new context, the turn's output keeps what the first call wrote
+    expect(t.noteStream({ type: 'message_start', message: { usage: { input_tokens: 4, cache_read_input_tokens: 21_000 } } })).toEqual({ inputTokens: 21_004, outputTokens: 150 });
+    expect(t.noteStream({ type: 'message_delta', usage: { output_tokens: 30 } })).toEqual({ inputTokens: 21_004, outputTokens: 180 });
+    t.finish(result(), ctx);
+    expect(t.noteStream({ type: 'message_delta', usage: { output_tokens: 7 } })).toEqual({ outputTokens: 7 });
   });
   it('IDX-155: the usage part names the model that answered the turn (main thread), else the busiest in modelUsage', () => {
     const usage = { input_tokens: 10, output_tokens: 5 } as never;

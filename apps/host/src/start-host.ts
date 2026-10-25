@@ -10,7 +10,9 @@ import { startRpcServer, type RpcServer } from '@idx/protocol/rpc/server';
 import { AttentionService } from './attention/attention-service.js';
 import { ClaudeCliService } from './claude/cli-service.js';
 import type { HostDeps, Log } from './context.js';
-import { openDatabase, type Db } from './db/database.js';
+import { migrations, openDatabase, type Db } from './db/database.js';
+import { clearAck, clearProblem } from './db/recovery-files.js';
+import { BackupService, preflightDatabase, problemFromOpenError, recordCleanState } from './db/safety.js';
 import { releaseLock, reserveLock, writeLock } from './lockfile.js';
 import { ProfileService } from './profiles/profile-service.js';
 import { AccountService, type AccountProbe, type AccountServiceDeps, type EnvRun, type FetchFn } from './accounts/account-service.js';
@@ -40,8 +42,9 @@ import { ViewService } from './views/view-service.js';
 
 import { HOST_VERSION } from './version.js';
 import { MetricsService } from './metrics/metrics-service.js';
+import { UsageLedger } from './usage/usage-ledger.js';
 import { ErrorStore } from '@idx/protocol/log-file';
-import { ANTIGRAVITY, APPROVALS, CHAT_PROCESSES, GROK_CLI, OBSERVABILITY, UNITS } from '@idx/protocol/config';
+import { ANTIGRAVITY, APPROVALS, CHAT_PROCESSES, GROK_CLI, OBSERVABILITY, UNITS, USAGE_LEDGER } from '@idx/protocol/config';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
 import { GeminiCliService } from './gemini/gemini-cli-service.js';
@@ -56,6 +59,8 @@ import { SessionStore } from './sessions/session-store.js';
 import type { SessionStoreFns } from '@idx/adapter-claude';
 
 export interface StartHostOptions {
+  /** IDX-549 (tests): when the daily backup check first runs and how often it repeats. */
+  backupTiming?: { firstCheckDelayMs?: number; checkEveryMs?: number } | undefined;
   dataDir?: string | undefined;
   port?: number | undefined;
   /** A registry, or a builder that gets the host's `claude` resolver (IDX-46) for the real Claude driver. */
@@ -107,6 +112,8 @@ export interface StartHostOptions {
   accountRun?: EnvRun | undefined;
   /** IDX-67: where host error records go (main.ts passes the one its last-resort handlers use). */
   errors?: ErrorStore | undefined;
+  /** IDX-496 tests: where usage Export writes (default: the Downloads folder). */
+  usageExportDir?: (() => string) | undefined;
 }
 
 export interface HostContext {
@@ -125,6 +132,7 @@ export interface HostContext {
   readonly geminiCli: GeminiCliService;
   readonly grokCli: GrokCliService;
   readonly metrics: MetricsService;
+  readonly usage: UsageLedger;
   readonly errors: ErrorStore;
 }
 
@@ -168,6 +176,8 @@ export function applyNavMigration(projects: ProjectService, db: Db, log: Log): v
   }
 }
 
+const ok = { ok: true as const };
+
 export async function startHost(options: StartHostOptions = {}): Promise<RunningHost> {
   const paths = options.dataDir ? idxPathsFromRoot(options.dataDir) : idxPaths(homedir());
   const now = options.now ?? Date.now;
@@ -182,11 +192,18 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const errors = options.errors ?? new ErrorStore(join(paths.root, OBSERVABILITY.errors.dir, OBSERVABILITY.errors.file), { version: HOST_VERSION, home: homedir(), now });
   const token = randomBytes(HOST_TOKEN_BYTES).toString('hex');
   try {
+    // IDX-549: apply a requested restore, check the file, and take the backup before a pending migration. Throws DbProblemError
+    // when idx.db must not be opened as it is (the desktop shows the Recovery screen); a zero-byte file is never a clean install.
+    await preflightDatabase(paths.root, { appSchema: migrations.length, now, log, appVersion: HOST_VERSION });
     db = openDatabase(paths.db);
+    clearAck(paths.root);
+    clearProblem(paths.root);
+    recordCleanState(paths.root, migrations.length, now());
   } catch (err) {
     releaseLock(paths.lockfile);
-    throw err;
+    throw problemFromOpenError(paths.root, err, { appSchema: migrations.length, now: now(), appVersion: HOST_VERSION }) ?? err;
   }
+  const backups = new BackupService({ db, dataDir: paths.root, now, log, ...(options.backupTiming ?? {}) });
   try {
     server = await startRpcServer({
       host: HOST_BIND_ADDRESS, port: options.port ?? HOST_PORT, token,
@@ -223,10 +240,15 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const views = new ViewService(deps);
   const metrics = new MetricsService(db, now);
   try { metrics.prune(); } catch (err) { log('metrics prune failed', err); }
-  const windows = new WindowService(deps, views, () => { metrics.count('projectSwitches'); });
+  const windows = new WindowService(deps, views, () => { metrics.count('projectSwitches'); usage.recordEvent('switch', 'project.switch'); });
   const attention = new AttentionService(deps);
   const settings = new SettingsService(deps);
   const rules = new RulesService({ db: deps.db, now: deps.now, settings });
+  const usage = new UsageLedger({
+    db, now, settings, log,
+    account: (id) => ({ kind: profiles.kind(id), metered: profiles.isMetered(id) }),
+    exportDir: options.usageExportDir ?? (() => join(homedir(), USAGE_LEDGER.exportDir)),
+  });
   const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
   const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
   const grokCli = options.grokCli ?? new GrokCliService({ setting: () => settings.get().grokPath, log });
@@ -273,6 +295,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
     ...(options.claudeSessions ? { claudeSessions: options.claudeSessions } : {}),
     metrics,
+    usage,
     accountModels: async (profileId) => (await accounts.models(profileId)).models.map((m) => ({ id: m.value, name: m.displayName })),
     // IDX-515: `cursor-agent models` under the account's own env; the answer is remembered on the account like a chat's list.
     cursorModels: async (profileId) => {
@@ -295,13 +318,17 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
   registerYantraImport(server, { projects, log });
   // IDX-358: Ctrl+G, the message box in the user's editor (files in the data folder only).
   const draftEdit = new DraftEdit(paths.root, log, now);
+  // IDX-549: backups of idx.db (Settings > Data).
+  server.handle('db.status', () => backups.status());
+  server.handle('db.backupNow', async () => ({ backup: await backups.backupNow('manual') }));
+  server.handle('db.setBackupKeep', (p) => ({ keep: backups.setKeep(p.keep) }));
   server.handle('draft.editCreate', (p) => draftEdit.create(p.text));
   server.handle('draft.editRead', (p) => draftEdit.read(p.id));
   server.handle('draft.editDiscard', (p) => { draftEdit.discard(p.id); return { ok: true as const }; });
@@ -311,7 +338,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     deps, server, profiles, accounts, projects, sessions, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.
     ...(options.claudePreflight ? { geminiCli } : {}),
-  }, options.subsystemE));
+  }, { onTerminalOpened: (projectId) => { usage.recordEvent('terminal', 'terminal.open', { projectId }); }, ...options.subsystemE }));
   terminalCount = () => subsystemE.terminals.count;
   // IDX-77: Return to chat closes the terminal tab that holds the chat.
   sessions.setHandoffTerminals({
@@ -330,7 +357,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     drivers.cursor = (sessionId) => new CursorAcpDriver(sessionId, { cursorPath: () => cursorCli.path(), cursorVersion: () => cursorCli.version(), baseEnv: process.env, clientVersion: HOST_VERSION });
   }
 
-  const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, errors };
+  const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, errors };
   try {
     await options.register?.(context);
     writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now() });
@@ -343,6 +370,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   }
 
   // IDX-158: a previous host that died hard left its process groups recorded; stop them before anything starts.
+  backups.start();
   const childRegistry = new ChildRegistry({ path: join(paths.root, CHAT_PROCESSES.childrenFile), log: (m) => log(m) });
   const reapedGroups = childRegistry.start().catch((err: unknown) => { log('child reap failed', err); return []; });
   budget.start(envNumber(CHAT_PROCESSES.envCheckIntervalMs));
@@ -350,6 +378,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const emptyOnce = settings.firstTime('empty-chats-v1');
   void sessions.archiveEmptyChats(undefined, { once: emptyOnce }).then((ids) => { if (ids.length > 0) log(`archived ${ids.length} empty chat(s) (never got a message)`); }, () => undefined); // ticket 176
   sessions.startLifecycle(envNumber(CHAT_PROCESSES.envCheckIntervalMs) ?? CHAT_PROCESSES.checkIntervalMs);
+  sessions.startWorkingWatchdog(); // IDX-561
   void sessions.refreshModelsIfStale();
   // IDX-98: every account's model + mode lists warm in the background, so a new chat's menus are ready before a send.
   void accounts.warm().catch((err: unknown) => { log('account model warm-up failed', err); });
@@ -391,7 +420,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       budget.stop();
       await server.close();
       releaseLock(paths.lockfile);
+      await backups.stop();
       db.close();
+      recordCleanState(paths.root, migrations.length, now());
     },
   };
 }

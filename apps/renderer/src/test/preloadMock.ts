@@ -1,5 +1,6 @@
 import type { EditorId } from '#config';
 import type { BundlePreview, BundleSaveResult, DataPlan, MainDiagnostics, PreparedAttachment } from '@idx/desktop/bridge';
+import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 import { vi } from 'vitest';
 import { setPreloadForTests, type IdxPreload } from '../host/preload';
 
@@ -34,6 +35,8 @@ export function createPreloadMock(): IdxPreload {
     permissions: {
       list: vi.fn(async () => []), grant: vi.fn(async (id: string) => ({ id, status: 'granted' as const })), openPane: vi.fn(async () => true),
     },
+    recovery: { current: null as RecoveryReport | null, onChange: vi.fn((_cb: (r: RecoveryReport | null) => void) => () => {}), run: vi.fn(async (_a: string, _n?: string): Promise<{ ok: true } | { ok: false; message: string }> => ({ ok: true })) },
+    restoreBackup: vi.fn(async (): Promise<{ ok: true } | { ok: false; cancelled?: true; message: string }> => ({ ok: true })),
     resetSavedKeys: vi.fn(async (): Promise<{ ok: true } | { ok: false; message: string }> => ({ ok: true })),
     dataPlan: vi.fn(async (): Promise<DataPlan> => ({
       productName: 'IDX',
@@ -66,7 +69,7 @@ export function createPreloadMock(): IdxPreload {
       forward: vi.fn(), reload: vi.fn(), newTab: vi.fn(), selectTab: vi.fn(), closeTab: vi.fn(), moveTab: vi.fn(),
       onState: vi.fn(() => () => {}),
       capture: vi.fn(async (): Promise<string | null> => null),
-      placeTab: vi.fn(), command: vi.fn(async () => {}), console: vi.fn(async () => []),
+      placeTab: vi.fn(), command: vi.fn(async () => {}), console: vi.fn(async () => []), selection: vi.fn(async () => ''),
       captureFull: vi.fn(async (): Promise<string | null> => null), captureTab: vi.fn(async (): Promise<string | null> => null),
       navigateTab: vi.fn(), setPrefs: vi.fn(), backTab: vi.fn(), forwardTab: vi.fn(), reloadTab: vi.fn(),
       devServers: vi.fn(async () => []), onDevServers: vi.fn(() => () => {}), onUi: vi.fn(() => () => {}),

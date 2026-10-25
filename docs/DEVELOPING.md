@@ -131,6 +131,10 @@ Run it before every commit. CI (`.github/workflows/ci.yml`) runs the same on ubu
 `main` and for pull requests, as parallel jobs (`check`: typecheck, non-renderer tests, build; `renderer-test`: 4
 vitest shards) behind one required wrapper check named `gate` (about 3 min wall-clock, down from about 5.5).
 
+## Tests never start a real CLI (IDX-560)
+
+No unit or e2e test may run a real `claude`, `gemini`, `agy`, `grok` or `cursor-agent`: they time out on a Mac that has them installed and could reach an account. A host test passes `hermeticClis()` (`apps/host/test/helpers.ts`: empty home, no login-shell PATH, nothing executable, every run throws) to `startHost`; a driver test injects `spawn` pointing at a fake. `packages/adapter-gemini/src/fixtures/fake-agy.mjs` refuses wrong shapes on purpose (unknown flag, a flag without its value, half-set stream-json, unknown mode, an input line that is not `{event:'user', message:{content}}`), and a test pins that.
+
 ## Live checks (scratch app, fake CLIs)
 
 Release-time checks that drive a hidden scratch `IDX Dev` (fresh data dir and HOME, fake drivers, CDP only; never your
@@ -139,7 +143,9 @@ data, Keychain or screen). Run `pnpm build` first, then any of them, each as `pn
 
 Display suite in 4 shards (IDX-536): `scripts/live/live-lock.sh display pnpm live:display4 [outDir]` runs `live:display` as four hidden scratch apps at once inside ONE lock (about 24 min down to the slowest shard): shard 1 size matrix (first 3 sizes) + narrow drawer, 2 toast / chat columns / chat width / display size + the last 2 matrix sizes, 3 and 4 the drag sweep (62 sizes, split so both halves cost the same). Each shard has its own temp data dir and HOME, its own free debug-port pair (`livePorts`) and an ephemeral renderer port; the runner makes the per-clone `IDX Dev` copy once, prints one PASS/FAIL table and exits 1 if any shard failed. A single shard alone: `pnpm live:display [outDir] --shard=3/4`. Plain `pnpm live:display` is unchanged (the whole suite in one app). `pnpm live:affected` runs the `display` suite through `live:display4` (`RUN_AS` in `scripts/live/suite-map.mjs`); `display4` is not a suite of its own.
 
-Harness hygiene: a project made over the host RPC (or seeded in the db) is not a tab, so the sidebar does not list it: open it with `openProject(c, id)` / `openAllProjects(c)` from `scripts/live/lib.mjs`. Live runs never use fixed debug ports (IDX-546): every harness takes `const PORTS = await livePorts(['cdp', 'inspector'])` from `scripts/live/lib.mjs` (free ports found by binding, claimed in `/private/tmp/idx-live-ports`, released at exit). A test (`packages/protocol/test/live-ports.test.ts`) fails if a port number is written into a harness. **Slots:** `scripts/live/live-slots.conf` (`SLOTS=6`; env `IDX_LIVE_SLOTS` overrides; `scripts/live/live-lock.sh --status` shows who holds what). **Priority:** `LIVE_PRIORITY=release` (the release regression, `regression.sh` sets it) goes ahead of every normal waiter, FIFO inside a class, never preempting a running suite. A suite that needs the real screen alone declares an exclusive resource: `live-lock.sh --exclusive=screen <label> ...` or `EXCLUSIVE_MAP` in the conf; same-resource suites run one at a time, others are not held up (none today: every run is hidden). `dev-app.ts` takes a lock while it makes the IDX Dev copy, so parallel first launches are safe. Measured 24 Oct on the M2 Ultra under other agents' load: 8 suites in 151 s vs 495 s serial. A scratch `IDX Dev` left running by an earlier run can still make a run fail with `timeout waiting for windows hook`: find it with `ps` and kill the leftover by its exact scratch path (never with a broad `pkill` pattern, which can hit your real IDX). Read the `N/N passed` line of a run, not only its exit code.
+Chat width (IDX-406): Auto is `clamp(chat 736, chat-share 62cqw of the chat column, chat-auto-max)`; `chat-auto-max` is 1800 px (was 1200), so a 3840 or 5120 window gives the transcript 50% or more of the screen (about 30% before) while columns under about 1935 CSS px (every laptop width) are unchanged. `autoReadingWidth(windowPx)` in `apps/renderer/src/lib/readingWidth.ts` is the same calculation in code (tested at 1440, 1920, 2560, 3840, 5120); the cap lives in `packages/tokens/src/tokens.ts`, the longest-line check in `CHAT_WIDTH.autoMaxLineChars`. The default is Auto, and Settings > General > Chat width shows Reset when it is not.
+
+Harness hygiene: a project made over the host RPC (or seeded in the db) is not a tab, so the sidebar does not list it: open it with `openProject(c, id)` / `openAllProjects(c)` from `scripts/live/lib.mjs`. Live runs never use fixed debug ports (IDX-546): every harness takes `const PORTS = await livePorts(['cdp', 'inspector'])` from `scripts/live/lib.mjs` (free ports found by binding, claimed in `/private/tmp/idx-live-ports`, released at exit). A test (`packages/protocol/test/live-ports.test.ts`) fails if a port number is written into a harness. **Slots:** `scripts/live/live-slots.conf` (`SLOTS=6`; env `IDX_LIVE_SLOTS` overrides; `scripts/live/live-lock.sh --status` shows who holds what). **Priority:** `LIVE_PRIORITY=release` (the release regression, `regression.sh` sets it) goes ahead of every normal waiter, FIFO inside a class, never preempting a running suite. A suite that needs the real screen alone declares an exclusive resource: `live-lock.sh --exclusive=screen <label> ...` or `EXCLUSIVE_MAP` in the conf; same-resource suites run one at a time, others are not held up (none today: every run is hidden). `dev-app.ts` takes a lock while it makes the IDX Dev copy, so parallel first launches are safe. Measured 24 Oct on the M2 Ultra under other agents' load: 8 suites in 151 s vs 495 s serial. A scratch `IDX Dev` left running by an earlier run can still make a run fail with `timeout waiting for windows hook`: find it with `ps` and kill the leftover by its exact scratch path (never with a broad `pkill` pattern, which can hit your real IDX). Read the `N/N passed` line of a run, not only its exit code. **No orphans (IDX-435, `scripts/live/reaper.mjs`):** `launch()` spawns the scratch app `detached` (its own process group), puts `IDX_LIVE_RUN=<run id>` in its environment (children inherit it) and tracks its exact pid. The harness process reaps that pid and group on exit, SIGINT, SIGTERM and an uncaught error, even when a test throws before `close()`, `close()` and `dropAfterCrash()` do NOT reap the group (IDX-567: the host outlives its app on purpose and the next `launch()` adopts it, so a relaunch check needs it alive); the group is reaped at harness exit. At exit a final check lists any process still carrying the marker (or the scratch dir), kills it by exact pid / group, prints `FAIL IDX-435 ... outlived it` and makes the run exit 1. Nothing is ever killed by name or pattern. Unit tests with a fake child: `packages/protocol/test/live-reaper.test.ts`.
 
 | Command | What it checks |
 |---|---|
@@ -226,6 +232,8 @@ rows are clearly raised (dark 1.29, light 1.18), light status shapes deepened fr
 and light subtle text a step firmer. New roles: `project-icon`, `sidebar-guide`, `tab-active`. The seven optional project colours keep their
 hues (no purple, none in the red/amber band); light chroma lowered to .13.
 
+Actions in running text (IDX-427): a line that DOES something but sits in a sentence or under a title (the empty chat's "Start in the Claude terminal instead", `NewChatHero`, words in `NEW_CHAT_TERMINAL_LINK`) is a real `<button>` drawn as a link: `text-foreground`, underline with a muted decoration (`decoration-muted-foreground/50`, full on hover), `focus-visible:ring-2`, never the muted-subtitle colour. Muted text stays for things that are not clickable.
+
 Whose turn it is (ticket 502, constants `TURN`, logic `store/turn.ts`, no host change, no DB migration): one answer per chat from the status, the attention items, the restart marker and the person's own marks. `you` = the next move is yours (error, approval, question, a restart cut-off, a finished reply not marked handled); `ai` = working; `idle` = nothing pending; `unknown` = Not sure (a CLI in a terminal that reports no hooks has gone quiet: Gemini, Grok, Cursor and Antigravity; the app judges from the terminal's output and says so). A question asked in plain prose stays "finished": the text is never parsed. Marks (`prefs.turnMarks`, local only, synced across windows): Come back to this = a flag with an optional reminder (`TURN.flag.reminders`), sticky until you write in the chat (a terminal chat holds no messages here, so clear it by hand) or Clear come-back flag; Mark as handled closes a finished reply until something new happens in the chat. The sidebar filter (`sidebar/TurnFilter.tsx`, under New chat / Projects, only while it has something to count) replaces the sections by `TurnList` (chats of that turn across open projects, grouped by project); it is not remembered. Reminders toast once per run (`useTurnReminders`). The three actions are rows in `CHAT_ACTIONS` + builder `add(...)`s (header, sidebar, palette; not the menu bar). Locked by `store/turn.test.ts`, `sidebar/TurnFilter.test.tsx` and `pnpm live:turn`.
 
 Text rules: a meta line never repeats the title (`rowDetail.distinctPreview`, whole words, any case or punctuation); "New
@@ -242,11 +250,11 @@ shared order, minus This project. Closing (tab ×, project menu "Close project",
 nothing is deleted. Other projects open from Projects (⌘0, the top row), ⌘K, **Go to project…** (palette scope `projects`: projects
 only, recent first; the + beside the tabs is the same) or a dropped folder, and join the end of the list in front. A chat working in a
 closed project shows under "Running in closed projects" (`OtherProjects.tsx` `ClosedRunning`); one that needs you stays in Needs you
-(its row reopens the project via `openChat`). Migration: a window saved before the flag `nav.sidebarOpenOnly` keeps every project its
+(its row reopens the project via `openChat`). A Needs you row (IDX-426, `NEEDS_YOU.rowPx`) is the question on line 1; on a `LAYOUT.wide` window line 2 holds "Stopped · project", narrower the same words are the row's hover text and accessible name, never beside the question. Migration: a window saved before the flag `nav.sidebarOpenOnly` keeps every project its
 sidebar listed open, once, with one quiet note (`sidebar/openOnlyMigration.ts`). Empty: "No other project is open…".
 
 Closing safely (IDX-415, constants `PROJECT_CLOSE`): × at the END of the tab (24 px hit target, 6 px gap, away from the icon that drags and
-from the tab's ⌄ menu), visible on hover or for the tab in front, space always reserved; middle-click only on the tab body; "Close project"
+from the tab's ⌄ menu), visible on hover or for the tab in front; the tab in front keeps its slot, an inactive tab reserves none (IDX-425: the × overlays the right end of the hover pill, the label fades under it, no layout shift); middle-click only on the tab body; "Close project"
 in menus is its own group at the end (`placeMenu`), plain not danger. A project with a working or waiting chat asks once (`shell/
 closeProjectConfirm.tsx`, Keep open is the default); otherwise it closes at once with "Closed <name>" + Undo for `undoToastMs` (8 s; Undo
 restores position and front state). ⌘⇧T (reopen closed tab) is the keyboard undo. `actions.closeProject` asks, `closeProjectNow` closes.
@@ -294,11 +302,11 @@ What a restart (update restart, quit, crash, host restart) keeps and what happen
 
 | What | Where it lives | After a restart |
 |---|---|---|
-| Open projects, tab order, front project, the chat in front of each project, chat columns, terminal tabs | `windows` table (`project_ids`, `active_project_id`, `layout`), written 400 ms after a change and flushed on quit | reopens as it was (a crash loses at most the last 400 ms of layout) |
+| Open projects, tab order, front project, the chat in front of each project, chat columns, terminal tabs | `windows` table (`project_ids`, `active_project_id`, `layout`), a tab open / close / reorder or a project moved between windows is written at once (`WindowPersister.scheduleNow`, IDX-431); sizes, positions and other layout are written `WINDOW_SAVE_DEBOUNCE_MS` (400 ms) after a change, and everything is flushed on quit | reopens as it was (a crash loses at most the last 400 ms of size / position / layout, never a tab change) |
 | Terminal tabs | `layout.terminals` + the terminal store (scrollback, saved launch) | a plain shell with the old output dimmed; a Claude terminal chat resumes its own conversation (`--resume <id>`) the first time its tab is shown (Settings ▸ General); the rest offer Run again |
 | Chat status | `sessions.status`, written on every transition (SQLite is the crash-safe snapshot) | read once at launch BEFORE it is settled |
 | Interrupted mark | `sessions.restart_interrupt` `{at, was: working | waiting}` | set by `RestartService.snapshot` (before the host stops its chats at quit, via RPC `runstate.snapshot` from the shutdown, and again at launch in `settleOrphans`) |
-| Pending approvals / questions | `permissions` rows | asked again on the stopped card (IDX-371), never auto-approved; a chat in front at launch is resumed and its stale request ends as deny |
+| Pending approvals / questions | `permissions` rows | asked again on the stopped card (IDX-371), never auto-approved; eager resume skips every chat with an open request, in front or not (IDX-430), so it is never closed as deny at launch; only the person's click resumes it |
 | Queued messages | `outbox` | handed back to the message box with a reason (IDX-199) |
 | Composer drafts, scroll | per-chat localStorage (Polish A) | restored |
 
@@ -353,6 +361,10 @@ IDX_LIVE=1 pnpm --filter @idx/adapter-claude exec vitest run test/live.smoke.tes
 `IDX_LIVE=1 pnpm test` at the root runs every live test. That includes sending a real prompt to Claude with
 your logged-in account, which spends tokens.
 
+## Usage ledger (IDX-496)
+
+`usage_events` (migration v25) holds one row per turn plus feature events, local only, counts and ids, never content. Written by `UsageLedger` from `SessionService` (a finished turn's usage part, idempotent by message id); a write that fails is logged and dropped, never thrown. Settings > Diagnostics > Usage ledger has the switch (`usageTracking`), Export and Reset. Add a feature event with the `usage.event` RPC (dotted `featureId`, no migration). What each CLI reports, and what stays "not reported": `docs/adapters/usage.md`. Migration safety check used for v25: copy `idx.db` with its `-wal` and `-shm` (never open the original), run `migrate` on the copy, compare every table's row count before and after, and compare backfilled rows with the usage parts in the old messages.
+
 ## Profiles, storage, lockfile
 
 - Accounts (Settings ▸ Accounts; stored as `profiles`) are env maps applied to a session's provider process. `personal` = Claude
@@ -363,6 +375,57 @@ your logged-in account, which spends tokens.
 - `<data>/host.json` is the host lockfile, mode `0600`: `{ pid, port, token, version, protocol, startedAt }`.
   Clients connect to `ws://127.0.0.1:<port>/?token=<token>`. Never log the token.
 - The desktop restarts a host that exits or misses three pings in a row (5 s interval, 3 s timeout).
+
+## Context map (IDX-537)
+
+"What fills this chat's context window" in the context meter's popover (`What fills it`, `chat/ContextMapView.tsx`). One RPC, `session.contextMap`, answers a `ContextMap` (`packages/protocol/src/schemas/entities.ts`); everything it says comes from `CONTEXT_MAP` in `config.ts` (labels, per-CLI level and sentence, drawing order, Claude category names). Levels are honest per CLI: Claude `breakdown` (SDK `getContextUsage({ detail: 'full' })`, the data behind `/context`, read **only when the map is opened**, never after a turn; `claudeContextMap` in `packages/protocol/src/context-map.ts` maps it and returns null for a wrong shape), Grok `total` (the meter's number; `/context` output not captured yet, see `docs/adapters/grok.md` "Context map"), Gemini and Cursor `none` ("Not reported", unverified), Antigravity `none` (terminal). A stopped Claude chat answers `waiting`: nothing is started to answer. Rows, not colours: a row per kind with tokens and share; the row `kind` from the CLI (free / buffer / deferred) decides, never the English name; an unknown category keeps the CLI's name under "Other". A new CLI = a `CONTEXT_MAP.cli` row (a test ties the keys to `CLI_FEATURES.clis`). Tests: `packages/protocol/test/context-map.test.ts`, `packages/adapter-claude/test/driver-contextmap.test.ts` (the fake refuses an unknown `detail` and a category without `kind`), `apps/host/test/router.test.ts`, `chat/ContextMapView.test.tsx`. Not run live: no `live:*` suite covers the popover yet; `live:gaps` is the natural home for a Claude section.
+
+## End-of-turn summary card (IDX-402)
+
+A finished turn that ran at least `END_OF_TURN.minDurationMs` (2 min) or took at least `END_OF_TURN.minSteps` (12) tool steps, and left something to say, ends with one collapsible card in the changed-files card's shape (`chat/TurnSummaryCard.tsx`). Both thresholds, the row caps and every word are `END_OF_TURN` in `packages/protocol/src/config.ts`; Settings ▸ General ▸ End-of-turn summary edits the two thresholds (`prefs.endOfTurnSeconds` / `endOfTurnSteps`, null = default, Reset). `buildTimeline(messages, working, limits)` adds the `summary` item only when given the limits (Transcript does; copy, export and fold-all do not), and the per-turn memo is keyed on them.
+
+`summariseTurn` (`chat/turnSummary.ts`) reads only what the CLI already reported, and a part with no data is left out; nothing is guessed and no model is called:
+
+| Part | Source | CLIs |
+|---|---|---|
+| Files changed, +/- | the turn's `files_changed` report (the same data as the changed-files card; no count of edit tool calls) | every CLI that sends one: Claude, Gemini, Grok, Cursor, Antigravity chat view |
+| Failed, then passed on a retry / failed and not retried | tool results with an error, same rule as the work row ("fixed" = the same tool on the same command or file passed later; a call you stopped, a denied permission, a hook block and a call that never ran are not failures) | all CLIs (normalised tool steps) |
+| Still running | the SDK's task events for this turn's tool calls (`status: running`) | Claude only; Grok maps no worker events yet |
+| What is next | **not built**: Claude's SDK `prompt_suggestion` needs the `promptSuggestions` option, which makes the CLI run an extra model call after each turn, and no other CLI reports suggestions | none |
+
+Unit tests with turns shaped like Claude, Gemini, Grok and Cursor: `chat/turnSummary.test.tsx`.
+
+## What the CLI loaded (IDX-239)
+
+A read-only panel in Details ("What the CLI loaded" toggle in the header, `details/CliLoadedView.tsx`): memory files, hooks, skills and custom commands, agents, built-in commands. One RPC, `session.cliLoaded`, answers a `CliLoaded` (`packages/protocol/src/schemas/entities.ts`); all words, caps and the per-CLI sentence are `CLI_LOADED` in `config.ts`. Read on demand when the panel opens or "Read again" is pressed, never after a turn; a stopped Claude chat answers `waiting` (nothing is started, no prompt is sent). A group is `listed` (empty = none) or `notReported`: a source that fails or is absent makes only its group "not reported", never an empty list that reads as "none loaded". Sources (SDK 0.3.302, read in `sdk.d.ts` / `sdk.mjs`): Claude `Query.supportedCommands()` (the `builtin` flag splits the CLI's own commands from skills and custom ones), `Query.supportedAgents()`, `getContextUsage({ detail: 'full' }).memoryFiles` (the files really in the window) and `get_hooks_listing`. The last is in `sdk.mjs` as `getHooksListing()` but NOT on the public `Query` type and its response type is not exported, so it is an optional `QueryRuntimeExtras` member and `cliLoaded` in `packages/protocol/src/cli-loaded.ts` validates the shape; re-check it on every SDK bump (`pnpm check:harness-versions`). Gemini, Grok and Cursor: the commands their ACP session advertised (`available_commands_update`, already kept by each driver); nothing else is reported because no source in `docs/adapters` shows what `/memory`, `/extensions`, `/hooks` print. Antigravity: terminal only, nothing is reported. The host (`sessions/loaded-paths.ts`) gives an item a `path` only when the file exists (`<project>/.claude` then the account's config folder: `skills/<n>/SKILL.md`, `commands/<n>.md`, `agents/<n>.md`); a plugin item has none, so Open in editor never opens a guess. Edit in terminal is the existing Chat | Terminal switch with its one-writer confirm; nothing is typed into the CLI. A new CLI = a `CLI_LOADED.cli` row (a test ties the keys to `CLI_FEATURES.clis`). Tests: `packages/protocol/test/cli-loaded.test.ts`, `packages/adapter-claude/test/driver-cliloaded.test.ts` (the fake refuses an agent without name and description and a hook row without event, source and type), `apps/host/test/loaded-paths.test.ts`, `apps/host/test/router.test.ts`, `details/CliLoadedView.test.tsx`. Not run live: no `live:*` suite covers the panel; `live:details` / `live:gaps` are the natural homes.
+
+## Browser: Attach page to chat (IDX-559)
+
+The paperclip in the Browser panel toolbar is one click: it adds this tab's address, title, console errors, selected text and a screenshot
+to the next chat message. It works for every CLI because the context is plain Markdown text (inserted into the message box like Files ▸
+Mention in chat, `composerInsert`) plus one PNG (the existing `composerAttach` image path). Nothing is sent by itself; the person reads
+and edits the text first.
+
+- The text is `formatPageContext` in `packages/protocol/src/config.ts` (pure, tested in `test/browser-attach.test.ts`): only `error`-level
+  console entries, newest N, identical neighbours folded as `(x3)`, each message / source / the selection cut at `BROWSER_ATTACH` caps, a
+  selection can never close the code fence. All words are `BROWSER_ATTACH.copy` / `.text`.
+- The selection is read by main (`BrowserManager.selectionOf`, IPC `browser:selection`, checked against the window like `capture`) in an
+  isolated world, so a page that replaces `window.getSelection` cannot change it. The console comes from the per-tab buffer
+  (`consoleOf`); there is no network recorder and none was added.
+- Setting: Settings ▸ General ▸ Browser ▸ "Console errors to attach" (`prefs.browserAttachErrors`, null = `BROWSER_ATTACH.defaultMaxErrors`,
+  0 to `maxErrorsLimit`, Reset to default). The two screenshot-only options (visible, full page) moved to the More menu.
+- A failed screenshot still adds the text and says so in a toast. A popped-out tab uses the same store actions as the old screenshot attach (unchanged behaviour, not re-checked live).
+- Not covered by a live suite yet (renderer, desktop and protocol unit tests only); a `live:browsererrors` scenario that clicks it with a
+  fixture page is the follow-up.
+
+## Database backups and recovery (IDX-549)
+
+- **Where backups live:** `<data>/backups/idx-<UTC stamp>-<reason>-v<schema>.db` (on a Mac: `~/Library/Application Support/IDX/backups`, `IDX-dev` for dev builds). Reason is `pre-migration`, `daily`, `manual` or `before-restore`. Owner-only files, one plain database each (no `-wal`).
+- **When:** before any migration (the host asks "is `user_version` below `migrations.length`?", so a new migration needs no change), at most once a day while the host runs (checked at start and hourly, counted from the newest backup of any kind), and on Settings ▸ Data ▸ Back up now. Taken with SQLite's online backup API, written as `.partial`, checked (`integrity_check`, schema version) and only then renamed. Never a raw copy of a live file. A backup that cannot be made before a migration stops the start (Recovery screen, kind `backup-failed`).
+- **Keep:** the newest N (default 7, Settings ▸ Data, Reset). The number lives in `<data>/db-backup.json`, so it is readable before the database opens. Pruning backups beyond N (and our own stale `.partial` files) is the only automatic delete.
+- **Startup check:** `preflightDatabase` (`apps/host/src/db/safety.ts`) runs before `openDatabase`: applies a restore asked for in Settings (`db-restore-request.json`), then opens the file read-only and runs `integrity_check` (`quick_check` above 128 MB). Found: zero-byte, missing after a clean start (`db-marker.json`), not SQLite, damaged, newer schema than the build, much smaller than at the last clean start, not writable, locked. The host then exits with code 78, prints one `db-problem` line and writes `db-problem.json`; the supervisor does not restart it blindly. A zero-byte file is never a clean install.
+- **Recovery screen** (`apps/renderer/src/startfailure/RecoveryScreen.tsx`, built on the shared `StartFailureView` of IDX-531 with its own words from `DB_RECOVERY`, state in `apps/desktop/src/main/recovery.ts`): Restore latest backup, Choose a backup, Start fresh, Open it anyway (warnings only), Retry (only where it can help), Open data folder, Copy details, Quit. Exits are file moves in the data folder (`recovery-files.ts`, no SQLite in the desktop): the file in the way is kept as `idx.db.broken-<time>` or `idx.db.replaced-<time>` together with its `-wal`/`-shm`, never deleted. Wording: `DB_RECOVERY` in `packages/protocol/src/config-db-safety.ts`.
+- **Testing rule:** fault injection runs on COPIES in a scratch data dir (`apps/host/test/db-safety.test.ts`, `startup-exit.test.ts`); never point a test or live run at the real data folder.
 
 ## Where secrets live
 
@@ -426,3 +489,11 @@ the app bundle stays). Full list, sources and the by-hand commands: `docs/uninst
 - Plans, deviations, integration checklists: `docs/superpowers/plans/`
 - Uninstall and every on-disk location: `docs/uninstall.md`
 - Agent rules: `CLAUDE.md`
+
+## A chat never stays Working for ever (IDX-561)
+
+A chat's Working state must always have something behind it. Stop returns any chat to idle (`SessionService.interrupt` + `WORKING_WATCHDOG` in config.ts: no process, or a CLI still Working after the grace, ends it), and `sweepWorking` (host timer `startWorkingWatchdog`) sets a Grok / Gemini / Cursor chat idle when its process is gone, paused or idle while the chat says Working. A driver ends a turn from every end signal its CLI gives, not only the request's answer (Grok: `docs/adapters/grok.md` "A turn that never ends"). A new driver needs the same safety: Stop with no answer must still end the turn.
+
+## The failing line and the retried count (IDX-405)
+
+The "Open full output" chip quotes `firstFailingLine` (`apps/renderer/src/details/outputFacts.ts`): the first line that says why a command failed. A bare `Exit code 1`, an npm / pnpm wrapper line (`npm error code ELIFECYCLE`), a pytest banner or a runner's tally never wins over a real error line; one is quoted only when nothing else is there. The patterns are `DETAILS.failingLineSkip` in `packages/protocol/src/config.ts`. The closed work row counts `N failed` (nobody fixed it) and `N retried` (a failed call that the same call later passed) side by side; wording is `WORK_ROW`. Tests use real-looking output from tsc, pytest, npm and git.

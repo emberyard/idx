@@ -1,7 +1,7 @@
 {
   "name": "idx",
   "private": true,
-  "version": "0.1.41",
+  "version": "0.1.42",
   "license": "UNLICENSED",
   "description": "IDX — per-project, multi-window, chat-first cockpit over Claude Code and Gemini CLI",
   "type": "module",
@@ -67,6 +67,7 @@
     "live:runshell": "node --no-warnings scripts/live/run-shell-check.mjs",
     "live:switchcarry": "node --no-warnings scripts/live/switch-carry-check.mjs",
     "live:newchat": "node --no-warnings scripts/live/new-chat-draft-check.mjs",
+    "live:dbrecovery": "node --no-warnings scripts/live/db-recovery-check.mjs",
     "live:openmode": "node --no-warnings scripts/live/open-mode-check.mjs",
     "live:folderdrop": "node --no-warnings scripts/live/folder-drop-check.mjs",
     "live:whatsnew": "node --no-warnings scripts/live/whatsnew-check.mjs",

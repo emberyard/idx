@@ -1,5 +1,5 @@
 import { RulesDisclosure } from './RulesDisclosure';
-import { CHAT_STOP, type ChatActionId, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, OPEN_MODE, RENDERER, START_OVER, TURN } from '#config';
+import { CHAT_STOP, type ChatActionId, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, OPEN_MODE, RENDERER, START_OVER, TURN, WORKING_RULES } from '#config';
 import { useClosingHelp } from './stopChat';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
@@ -272,6 +272,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         description: `Settings: ${OPEN_MODE.labels[surfaceDefault]}`, onSelect: () => setProjectSurface(project.id, null) } satisfies MenuEntry,
       { kind: 'separator', id: 'sep-surface-end' } satisfies MenuEntry,
     ] : []),
+    ...(rowW !== null && rowW < LAYOUT.headerRulesMinWidth ? [{ kind: 'item', id: 'working-rules', label: WORKING_RULES.disclosure.title, onSelect: () => actions.openSettings('rules') } satisfies MenuEntry] : []),
     { kind: 'item', id: 'closing-help', label: CHAT_STOP.closing.menu, onSelect: () => closingHelp.show() },
     ...pick('copyId', 'copyResume'),
     // Decision D4: the session's folder in any installed editor, config order; Finder is Reveal in Finder.
@@ -341,7 +342,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       <span className={cn('flex shrink-0 items-center gap-0.5', noDrag)}>
         {/* ticket 504: an Antigravity chat is only a terminal (no composer), so its Chat settings (CLI, account, plan, what it leaves to its terminal) sit here. */}
         {agyChat ? <ChatSettingsChip toolbar={false} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} /> : null}
-        <RulesDisclosure sessionId={sessionId} className={chip} />
+        {/* ticket 547: icon only (words = tooltip and accessible name), and only where the title keeps its room; the chat menu has the item below that. */}
+        {rowW === null || rowW >= LAYOUT.headerRulesMinWidth ? <RulesDisclosure sessionId={sessionId} className={chip} compact /> : null}
         <ChecklistChip sessionId={sessionId} />
         <RunningTray sessionId={sessionId} />
         <ContextMeter sessionId={sessionId} />

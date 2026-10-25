@@ -6,6 +6,11 @@ import { idxPathsFromRoot } from '@idx/protocol/config';
 import type { EventName, EventPayload, Session } from '@idx/protocol/schemas';
 import type { HostDeps } from '../src/context.js';
 import { openDatabase, type Db } from '../src/db/database.js';
+import { ClaudeCliService } from '../src/claude/cli-service.js';
+import type { ResolverIo } from '../src/claude/cli-resolver.js';
+import { CursorCliService } from '../src/cursor/cursor-cli-service.js';
+import { GeminiCliService } from '../src/gemini/gemini-cli-service.js';
+import { GrokCliService } from '../src/grok/grok-cli-service.js';
 import { SecretStore } from '../src/secrets/secret-store.js';
 
 export interface TestEnv {
@@ -67,4 +72,22 @@ export function unlockedSecrets(deps: HostDeps, key: Buffer = randomBytes(32)): 
   const secrets = new SecretStore(deps);
   secrets.provide({ key, state: 'keychain' });
   return secrets;
+}
+
+/**
+ * IDX-560: CLI finders that can never reach a real `claude` / `gemini` / `agy` / `grok` / `cursor-agent`: an empty home, no
+ * login-shell PATH, nothing executable, and every version/model probe throws. A test that boots a host without
+ * its own fakes passes these (a Mac with the real CLIs installed otherwise ran them and timed out under load).
+ */
+export function hermeticClis(): { claudeCli: ClaudeCliService; geminiCli: GeminiCliService; grokCli: GrokCliService; cursorCli: CursorCliService } {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'idx-nocli-')));
+  const io: ResolverIo = { isExecutable: async () => false, listDir: async () => [], loginShellPath: async () => ({ path: null, timedOut: false }) };
+  const never = async (file: string): Promise<never> => { throw new Error(`a test tried to run a real CLI: ${file}`); };
+  const base = { setting: () => undefined, env: {}, home, io, run: never };
+  return {
+    claudeCli: new ClaudeCliService(base),
+    geminiCli: new GeminiCliService({ ...base, agyRun: never }),
+    grokCli: new GrokCliService(base),
+    cursorCli: new CursorCliService(base),
+  };
 }

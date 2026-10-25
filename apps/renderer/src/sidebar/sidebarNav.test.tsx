@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -25,10 +25,10 @@ describe('IDX-295 sidebar sections', () => {
     expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
   });
 
-  it('Needs you (any project) comes first, then This project, then Other projects, then Quick chats', () => {
+  it('Needs you (any project) comes first, then This project, then Chats (IDX-564), then Open projects', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })] } });
     const names = [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
-    expect(names).toEqual(['needs-you', 'this-project', 'other-projects', 'quick-chats']);
+    expect(names).toEqual(['needs-you', 'this-project', 'quick-chats', 'other-projects']);
     expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText(/Hero copy/)).toBeInTheDocument();
   });
 
@@ -111,5 +111,26 @@ describe('IDX-249 sidebar folds', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, projects: { ...projects, c1: makeProject({ id: 'c1', name: 'Quick', kind: 'sandbox' }) }, sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'c1', title: 'Quick', status: 'needs_you' }) }, attention: [makeAttention({ sessionId: 'q', projectId: 'c1', kind: 'question', since: now })] } });
     expect(screen.getByRole('button', { name: /^Chats/ })).toHaveAttribute('aria-expanded', 'false');
     expect(document.querySelector('[data-quick-chat="c1"]')).not.toBeNull();
+  });
+
+  it('IDX-564: opening a chat with no project changes no project fold (This project stays, expanded projects stay expanded)', async () => {
+    const quick = { ...state, nav: navFromSaved({ expanded: ['p2'] }), projects: { ...projects, c1: makeProject({ id: 'c1', name: 'Quick', kind: 'sandbox' }) }, sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'c1', title: 'Loose chat', lastEventAt: now }) } };
+    const { user, store } = renderWithIdx(<Sidebar />, { state: quick as never });
+    await user.click(screen.getByRole('button', { name: /^Chats/ }));
+    const before = store.getState().nav.expanded;
+    await user.click(screen.getByText('Loose chat'));
+    expect(store.getState().activeProjectId).toBe('c1');
+    expect(store.getState().nav.expanded).toEqual(before);
+    expect(within(screen.getByRole('region', { name: 'This project' })).getByText('idx')).toBeInTheDocument();
+    expect(document.querySelector('[data-project-row="p2"]')).toHaveAttribute('data-expanded');
+    expect(document.querySelector('[data-project-row="p1"]')).toBeNull(); // still not repeated in Open projects
+  });
+
+  it('IDX-564: This project goes away when its project leaves the window, not before', () => {
+    const { store } = renderWithIdx(<Sidebar />, { state });
+    act(() => store.setState({ activeProjectId: null }));
+    expect(screen.getByRole('region', { name: 'This project' })).toBeInTheDocument();
+    act(() => store.setState({ windowProjectIds: ['p2'] }));
+    expect(screen.queryByRole('region', { name: 'This project' })).toBeNull();
   });
 });

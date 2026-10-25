@@ -388,4 +388,63 @@ export const migrations: readonly string[] = [
   CREATE INDEX sessions_project ON sessions(project_id, last_event_at DESC);
   CREATE INDEX sessions_recent ON sessions(kind, archived, last_event_at DESC);
   `,
+  // v25 (IDX-496 usage ledger): one append-only row per turn and per feature event. Counts, ids and names only; no content.
+  // No foreign keys: a row outlives the chat and project it names (deleting a chat must not delete its usage). Ids are stable
+  // (`turn:<message id>` for a turn) so a re-read or a later sync never double-counts. NULL = the CLI did not report it
+  // (never 0). `kind` + `feature_id` carry the open / switch / terminal / search events frecency and the usage timeline will read.
+  // The backfill copies the usage already stored on past messages; cache splits, pool and ticket were never kept, so they stay NULL.
+  `
+  CREATE TABLE usage_events (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL DEFAULT 'turn',
+    feature_id TEXT,
+    ts INTEGER NOT NULL,
+    day TEXT NOT NULL,
+    cli TEXT,
+    origin TEXT NOT NULL DEFAULT 'chat',
+    model TEXT,
+    requested_model TEXT,
+    account_id TEXT,
+    pool TEXT,
+    metered INTEGER,
+    in_total INTEGER,
+    cache_read INTEGER,
+    cache_write INTEGER,
+    out INTEGER,
+    reasoning INTEGER,
+    calls INTEGER,
+    cost_usd REAL,
+    cost_source TEXT NOT NULL DEFAULT 'none',
+    fast INTEGER,
+    effort TEXT,
+    duration_ms INTEGER,
+    session_id TEXT,
+    project_id TEXT,
+    ticket_key TEXT
+  ) WITHOUT ROWID;
+  CREATE INDEX usage_events_day ON usage_events(day, kind, cli, pool);
+  CREATE INDEX usage_events_feature ON usage_events(feature_id, ts) WHERE feature_id IS NOT NULL;
+  CREATE INDEX usage_events_ticket ON usage_events(ticket_key) WHERE ticket_key IS NOT NULL;
+
+  INSERT OR IGNORE INTO usage_events (id, kind, ts, day, cli, origin, model, requested_model, account_id, in_total, out, calls, cost_usd, cost_source, fast, effort, duration_ms, session_id, project_id)
+  SELECT 'turn:' || m.id, 'turn', m.ts, strftime('%Y-%m-%d', m.ts / 1000, 'unixepoch', 'localtime'), s.kind, 'chat',
+    json_extract(j.value, '$.model'), json_extract(j.value, '$.requestedModel'), json_extract(j.value, '$.profileId'),
+    json_extract(j.value, '$.inputTokens'), json_extract(j.value, '$.outputTokens'), json_extract(j.value, '$.calls'),
+    CASE WHEN json_extract(j.value, '$.costUsd') > 0 THEN json_extract(j.value, '$.costUsd') END,
+    CASE WHEN json_extract(j.value, '$.costUsd') > 0 THEN 'cli' ELSE 'none' END,
+    json_extract(j.value, '$.fastMode'), json_extract(j.value, '$.effort'), json_extract(j.value, '$.durationMs'), m.session_id, s.project_id
+  FROM (SELECT id, session_id, parts, ts FROM messages WHERE json_valid(parts)) m
+  JOIN sessions s ON s.id = m.session_id AND s.kind != 'shell', json_each(m.parts) j
+  WHERE json_extract(j.value, '$.type') = 'usage';
+
+  CREATE VIEW usage_daily AS
+  SELECT day, cli, pool, account_id, model, fast,
+    COUNT(*) AS turns,
+    SUM(in_total) AS in_total, SUM(cache_read) AS cache_read, SUM(cache_write) AS cache_write, SUM(out) AS out, SUM(reasoning) AS reasoning,
+    SUM(CASE WHEN cost_source = 'cli' THEN cost_usd END) AS cost_cli,
+    SUM(CASE WHEN cost_source = 'estimated' THEN cost_usd END) AS cost_estimated,
+    SUM(cost_source = 'none') AS unpriced_turns
+  FROM usage_events WHERE kind = 'turn'
+  GROUP BY day, cli, pool, account_id, model, fast;
+  `,
 ];

@@ -107,7 +107,7 @@ try {
   await W.eval(`document.dispatchEvent(new Event('visibilitychange'))`);
   await sleep(400);
   await clickTab(1); await sleep(400); await clickTab(0);
-  const sw = await until('switch back repainted', async () => { const x = await inspect(W, ID); return x.attached && x.lastRepaint === 'attach' ? x : null; }, 10000);
+  const sw = await until('switch back repainted', async () => { const x = await inspect(W, ID); return x.attached && x.repaints >= c0 + 2 && ['attach', 'shown'].includes(x.lastRepaint) ? x : null; }, 10000); // IDX-569: coming back repaints twice, 'attach' and 'shown', in either order; the last one standing is not the test
   check('focus, page visible and tab switch each repaint the terminal', sw.repaints >= c0 + 2, { before: c0, after: sw.repaints });
   check('screen unchanged after all triggers', (await screen(ID)) === baseline);
 } catch (err) {
