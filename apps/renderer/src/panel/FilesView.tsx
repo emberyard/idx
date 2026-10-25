@@ -1,5 +1,5 @@
 import { ACTION_COPY, FILES_PANEL, FOLDS, keysFor, LAYOUT } from '#config';
-import { AtSign, ChevronLeft, Code, Copy, File, FolderOpen, FolderTree, PictureInPicture2, Search } from 'lucide-react';
+import { AtSign, ChevronLeft, Ellipsis, Code, Copy, File, FolderOpen, FolderTree, PictureInPicture2, Search } from 'lucide-react';
 import { poppedElsewhere } from '../store/selectors';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -29,6 +29,7 @@ export function FilesView({ projectId }: { projectId: string }) {
   const root = useIdx((s) => s.projects[projectId]?.path ?? '');
   const [version, setVersion] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
+  const [popMenu, setPopMenu] = useState(false);
   const tree = useAsync(() => (root ? client.call('files.tree', { root }) : Promise.resolve([])), [root, version]);
 
   // ticket 512: a listing that failed because the host was restarted (Connection closed) loads again by itself once the host is back.
@@ -224,11 +225,10 @@ export function FilesView({ projectId }: { projectId: string }) {
                 <Tooltip label={`Open in ${editor.label}`} side="bottom">
                   <IconButton label={`Open in ${editor.label}`} size="xs" variant="ghost-muted" onClick={() => editor.open(abs)}><Code /></IconButton>
                 </Tooltip>
-                {filePopped ? null : (
-                  <Tooltip label="Pop out to new window" keys={keysFor('view.popOut')} side="bottom">
-                    <IconButton label="Pop out file" size="xs" variant="ghost-muted" onClick={() => void actions.popOut({ kind: 'file', projectId, ref: { path: selected } })}><PictureInPicture2 /></IconButton>
-                  </Tooltip>
-                )}
+                <DropdownMenu label="File actions" align="end" open={popMenu} onOpenChange={setPopMenu}
+                  entries={popMenu ? [{ kind: 'item', id: 'pop-out-file', label: ACTION_COPY.popOut, icon: PictureInPicture2, keys: keysFor('view.popOut'), disabled: filePopped !== null,
+                    onSelect: () => void actions.popOut({ kind: 'file', projectId, ref: { path: selected } }) }] : []}
+                  trigger={(p) => <IconButton {...p} label="File actions" size="xs" variant="ghost-muted"><Ellipsis /></IconButton>} />
               </div>
               {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FilePreview root={root} path={selected} {...(fileTarget?.path === selected && fileTarget.line !== undefined ? { line: fileTarget.line, lineNonce: fileTarget.nonce } : {})} /></div>}
             </>

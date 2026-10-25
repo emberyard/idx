@@ -31,6 +31,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Context meter: "What fills it" lists the system prompt, built-in tools, MCP tools, skills, agents, rule files, messages, free space and the compaction reserve of a Claude chat, with tokens and share, and the biggest MCP servers and rule files under their row. It reads the numbers from Claude Code when you open it. Grok shows only its total, and Gemini and Cursor say they do not report a breakdown.',
     ],
     improved: [
+      'No more buttons that open a new window or tab beside rows, lists and panels, where a stray click used to open one. Open in new window and Pop out are now in the row\'s ⋯ menu (also on right-click), the same keys and ⌘K still work.',
       'Chats with no project now sit above Open projects, with their own fold, so a long project list no longer pushes them off the screen.',
     ],
     fixed: [
