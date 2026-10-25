@@ -429,6 +429,14 @@ export const UsagePart = z.object({
   requestedModel: z.string().min(1).optional(),
   /** IDX-155: the account (profile id) the turn ran on, stamped by the host. Absent on older turns. */
   profileId: z.string().min(1).optional(),
+  /**
+   * IDX-496: the parts of `inputTokens` the CLI reported apart (all optional; absent = the CLI did not say, never 0).
+   * `inputTokens` stays the whole prompt so nothing that shows it changes. Uncached input = inputTokens - cacheReadTokens - cacheWriteTokens.
+   */
+  cacheReadTokens: z.number().int().nonnegative().optional(),
+  cacheWriteTokens: z.number().int().nonnegative().optional(),
+  /** IDX-496: thinking / reasoning tokens when the CLI reports them; counted in `outputTokens` or beside it per CLI (see the adapter docs). */
+  reasoningTokens: z.number().int().nonnegative().optional(),
   /** ticket 202: effort / fast mode / output style the turn ran with (Claude), stamped by the host. */
   effort: EffortId.optional(),
   fastMode: z.boolean().optional(),
@@ -821,6 +829,38 @@ export const McpServer = z.object({
 });
 export type McpServer = z.infer<typeof McpServer>;
 
+/** IDX-537: one row of the context map (a server, a rule file, an agent), as the CLI named it. */
+export const ContextItem = z.object({ name: z.string(), tokens: z.number().int().nonnegative() });
+export type ContextItem = z.infer<typeof ContextItem>;
+/** IDX-537: one slice of the context window. `key` picks the colour and the label (CONTEXT_MAP); `label` is set only for an `other` row the app could not classify. */
+export const ContextSlice = z.object({
+  key: z.enum(['system', 'tools', 'mcp', 'skills', 'agents', 'rules', 'messages', 'other', 'buffer', 'free']),
+  label: z.string().optional(),
+  tokens: z.number().int().nonnegative(),
+  items: z.array(ContextItem).optional(),
+  /** Rows beyond `CONTEXT_MAP.itemsMax`, summed into `moreTokens`. */
+  more: z.number().int().positive().optional(),
+});
+export type ContextSlice = z.infer<typeof ContextSlice>;
+/**
+ * IDX-537: what fills a chat's context window, per CLI. `level` says how much the CLI told us (CONTEXT_MAP.cli): `breakdown` = `slices`
+ * are the CLI's own categories; `total` = only `usedTokens` / `maxTokens`; `none` = nothing. `waiting` = a breakdown CLI whose process is not running.
+ */
+export const ContextMap = z.object({
+  sessionId: Id,
+  cli: z.string(),
+  level: z.enum(['breakdown', 'total', 'none']),
+  waiting: z.boolean().optional(),
+  model: z.string().optional(),
+  usedTokens: z.number().int().nonnegative().optional(),
+  maxTokens: z.number().int().nonnegative().optional(),
+  slices: z.array(ContextSlice),
+  /** Tokens of tool descriptions the CLI keeps out of the window until needed (not part of `usedTokens`). */
+  deferredTokens: z.number().int().nonnegative().optional(),
+  takenAt: Timestamp,
+});
+export type ContextMap = z.infer<typeof ContextMap>;
+
 export const ModelInfo = z.object({
   value: z.string().min(1),
   /** ticket 202: what the CLI says about the model (SDK ModelInfo.supportsEffort / supportedEffortLevels / supportsFastMode). */
@@ -892,6 +932,8 @@ export const HostSettings = z.object({
   approvalCautionWhenAway: z.boolean().optional(),
   /** IDX-191: archive chats that never got a message after they sat idle (Settings > General). Absent = off (IDX-192): a one-time start-up pass already archived the old blank chats. */
   tidyEmptyChats: z.boolean().optional(),
+  /** IDX-496: the local usage ledger records each turn. Absent = on; off records nothing new (saved rows stay until reset). */
+  usageTracking: z.boolean().optional(),
   /** IDX-416: macOS notification + Dock badge/bounce when a chat finishes or needs him while he is not looking at it. Absent = on. */
   notifyAttention: z.boolean().optional(),
   /** IDX-416: the notification plays a sound (macOS Do Not Disturb silences it). Absent = off. */

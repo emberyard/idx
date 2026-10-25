@@ -20,8 +20,8 @@ afterEach(async () => { await env.sessions.stopAll(); env.cleanup(); });
 
 type AnyHandler = (params: unknown, client: { clientId: number }) => unknown;
 
-function wire(claudeCli: ClaudeCliService = new ClaudeCliService({ setting: () => undefined }), shellEnv?: ShellEnvService) {
-  env = makeSessionEnv();
+function wire(claudeCli: ClaudeCliService = new ClaudeCliService({ setting: () => undefined }), shellEnv?: ShellEnvService, envOpts?: Parameters<typeof makeSessionEnv>[0]) {
+  env = makeSessionEnv(envOpts);
   const handlers = new Map<string, AnyHandler>();
   const server = { handle: (m: string, h: AnyHandler) => { handlers.set(m, h); } } as unknown as Pick<RpcServer, 'handle'>;
   registerCoreHandlers(server, { ...env, secrets: env.secrets, windows: new WindowService(env.deps), views: new ViewService(env.deps), settings: new SettingsService(env.deps), claudeCli, geminiCli: new GeminiCliService({ setting: () => undefined }), grokCli: new GrokCliService({ setting: () => undefined }), shellEnv }, { version: '0.0.0-test', now: env.deps.now });
@@ -72,7 +72,7 @@ describe('registerCoreHandlers', () => {
 
   it('registers every method except terminal.*, files.*, yantra.*, trust.*, permissions.* and draft.* (own modules)', () => {
     const { handlers } = wire();
-    const expected = Object.keys(methods).filter((m) => !m.startsWith('terminal.') && !m.startsWith('files.') && !m.startsWith('yantra.') && !m.startsWith('trust.') && !m.startsWith('permissions.') && !m.startsWith('approvals.') && !m.startsWith('draft.')).sort();
+    const expected = Object.keys(methods).filter((m) => !m.startsWith('terminal.') && !m.startsWith('files.') && !m.startsWith('yantra.') && !m.startsWith('trust.') && !m.startsWith('permissions.') && !m.startsWith('approvals.') && !m.startsWith('db.') && !m.startsWith('draft.')).sort();
     expect([...handlers.keys()].sort()).toEqual(expected);
   });
 
@@ -85,6 +85,23 @@ describe('registerCoreHandlers', () => {
     d.mcp = [{ name: 'github', status: 'connected', scope: 'user', toolCount: 4 }];
     expect(await call('mcp.status', {})).toEqual({ sessionId: a.id, servers: [{ name: 'github', status: 'connected', scope: 'user', toolCount: 4 }] });
     expect(await call('mcp.status', { sessionId: 'not-running' })).toMatchObject({ sessionId: a.id });
+  });
+
+  it('IDX-537: session.contextMap asks the running Claude chat; a stopped chat says waiting; other CLIs answer their level and start nothing', async () => {
+    const { call } = wire(undefined, undefined, { gemini: true, grok: true });
+    const a = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    expect(await call('session.contextMap', { sessionId: a.id })).toMatchObject({ cli: 'claude', level: 'breakdown', waiting: true, slices: [] });
+    await env.sessions.send(a.id, { text: 'hi' });
+    const d = env.lastDriver() as unknown as { contextFixture: unknown };
+    d.contextFixture = { sessionId: a.id, cli: 'claude', level: 'breakdown', usedTokens: 10, maxTokens: 100, slices: [{ key: 'messages', tokens: 10 }], takenAt: 1 };
+    const r = await call('session.contextMap', { sessionId: a.id });
+    expect(methods['session.contextMap'].result.parse(r)).toMatchObject({ level: 'breakdown', slices: [{ key: 'messages', tokens: 10 }] });
+    d.contextFixture = null; // the CLI gave nothing usable
+    expect(await call('session.contextMap', { sessionId: a.id })).toMatchObject({ waiting: true });
+    const g = await env.sessions.create({ projectId: env.projectId, kind: 'grok' });
+    expect(await call('session.contextMap', { sessionId: g.id })).toMatchObject({ cli: 'grok', level: 'total', slices: [] });
+    const m = await env.sessions.create({ projectId: env.projectId, kind: 'gemini' });
+    expect(await call('session.contextMap', { sessionId: m.id })).toMatchObject({ cli: 'gemini', level: 'none' });
   });
 
   it('ticket 201: mcp.reconnect and mcp.toggle act on a running chat and return the fresh list; a failure comes back with the CLI reason', async () => {

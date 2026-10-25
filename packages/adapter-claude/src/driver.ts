@@ -2,10 +2,12 @@ import { randomUUID, type UUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { ModelInfo, SDKMessage, SDKResultMessage, SDKUserMessage, SlashCommand } from '@anthropic-ai/claude-agent-sdk';
 import { AsyncQueue } from './async-queue.js';
+import type { ContextMap } from '@idx/protocol/schemas';
 import type { ChatOptionsInfo, EffortId, ClaudeSessionDriver, CommandInfo, McpServerInfo, DriverEvents, DriverMessage, HandoffInfo, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, RemoteControlInfo, ToolImage, ResumeOptions, RewindOutcome, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
 import { CLAUDE_PARITY } from '@idx/protocol/config';
 import { buildUserMessage, type ReadFileFn } from './images.js';
 import { AGENT_ACTIVITY, MCP } from '@idx/protocol/config';
+import { claudeContextMap } from '@idx/protocol/context-map';
 import { modelExtras } from './model-probe.js';
 import type { MapperEvent } from './mapper.js';
 import { TranscriptMapper } from './mapper.js';
@@ -301,6 +303,16 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       }));
     }
     return this.#mcp;
+  }
+
+  /**
+   * IDX-537: the data behind `/context` (full detail), read when the map is opened. Null when no process runs or the answer has the wrong shape;
+   * a rejected call (older CLI, closing process) is an error for the caller to show.
+   */
+  async contextMap(): Promise<ContextMap | null> {
+    const live = this.#live;
+    if (!live) return null;
+    return claudeContextMap(await live.q.getContextUsage({ detail: 'full' }), this.sessionId, this.#now());
   }
 
   /** ticket 202: effort / fast mode / output style of the running CLI. SDK applyFlagSettings: session-only, nothing is written to a file. */

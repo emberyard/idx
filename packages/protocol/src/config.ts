@@ -2841,6 +2841,16 @@ export const GROK_CLI = {
   replayQuietMs: 3000,
   quietHintMs: 20_000,
   quietHint: 'Still waiting on Grok. Stop ends the turn.',
+  /**
+   * IDX-561: Grok announces a finished turn twice before it answers the `session/prompt` request (`turn_completed` and `prompt_complete`,
+   * real capture). If the answer itself never comes, those notices end the turn this long after the first one.
+   */
+  turnEndGraceMs: 2000,
+  /** The two notices (real capture 24 Oct 2026): `_x.ai/session_notification` with update `turn_completed` {prompt_id, stop_reason}, and `_x.ai/session/prompt_complete` {promptId, stopReason}. */
+  turnCompletedMethod: '_x.ai/session_notification',
+  promptCompleteMethod: '_x.ai/session/prompt_complete',
+  /** IDX-561: Stop sends `session/cancel` and waits this long for the turn to end; a Grok that never answers is ended here (chat back to idle). */
+  cancelGraceMs: 5000,
   killGraceMs: 2000,
   stopWaitExtraMs: 1000,
   installUrl: 'https://x.ai/cli/install.sh',
@@ -2920,6 +2930,24 @@ export type GrokErrorCode = keyof typeof GROK_ERRORS;
 /** IDX-458: the IDX permission modes a Grok chat offers. */
 export function grokPermissionModes(): PermissionModeId[] {
   return PERMISSION_MODE_IDS.filter((id) => GROK_CLI.modes.includes(id));
+}
+
+/**
+ * IDX-562: the IDX permission modes a Cursor chat offers. Cursor reports its OWN mode ids (agent / plan / ask), not IDX's, so the
+ * Gemini filter hid Bypass and Accept edits. Ask, Accept edits and Bypass are IDX answering Cursor's permission requests (no CLI
+ * support needed); Plan is Cursor's own mode and is offered when Cursor reports `plan` or reports no modes (2026.01.23: launch flag).
+ * Auto and Don't ask have no Cursor equivalent: `cursorUnavailableModes()` lists them for a dimmed row with the reason.
+ */
+export function cursorPermissionModes(reported: readonly string[] | undefined): PermissionModeId[] {
+  return PERMISSION_MODE_IDS.filter((id) => {
+    const m = CURSOR_CLI.modes[id];
+    if (m.detail !== undefined) return false;
+    return id !== 'plan' || reported === undefined || reported.length === 0 || reported.includes('plan');
+  });
+}
+/** IDX-562: modes Cursor cannot do, each with the reason shown on its dimmed menu row. */
+export function cursorUnavailableModes(): Array<{ id: PermissionModeId; reason: string }> {
+  return PERMISSION_MODE_IDS.flatMap((id) => { const d = CURSOR_CLI.modes[id].detail; return d === undefined ? [] : [{ id, reason: d }]; });
 }
 
 /**
@@ -3264,6 +3292,96 @@ export function resolveStartUrl(raw: string | null | undefined): string {
   return /^https?:\/\/[^\s]+$/i.test(v) && v.length <= BROWSER_PREFS.maxChars ? v : BROWSER_PREFS.defaultStart;
 }
 
+/** IDX-559: "Attach page to chat" (Browser panel). One click adds this tab's URL, console errors, selected text and a screenshot to the next message, as plain text + an image, so every CLI can read it. The error count is editable in Settings ▸ General ▸ Browser (null = the default here). */
+export const BROWSER_ATTACH = {
+  /** Newest console errors included (0 = none). Settings range. */
+  defaultMaxErrors: 10,
+  maxErrorsLimit: 50,
+  /** Longest error message, source address and selected text kept (characters; longer is cut with an ellipsis). */
+  errorChars: 400,
+  sourceChars: 200,
+  selectionChars: 4_000,
+  copy: {
+    action: 'Attach page to chat',
+    actionHelp: "Adds this page's address, console errors, selected text and a screenshot to your next message",
+    shotVisible: 'Attach visible page screenshot only',
+    shotFull: 'Attach full page screenshot only',
+    attached: 'Attached the page to your message',
+    failed: "Couldn't attach the page",
+    shotFailed: "Couldn't capture the page, so the message has no screenshot",
+    settingLabel: 'Console errors to attach',
+    settingHelp: 'How many of the newest console errors "Attach page to chat" adds as text. 0 adds none.',
+    settingInvalid: (max: number) => `Use a whole number from 0 to ${max}`,
+    reset: 'Reset to default',
+  },
+  /** The text block (Markdown, readable by any CLI). */
+  text: {
+    heading: 'Browser page',
+    url: 'Address',
+    title: 'Title',
+    loadError: 'The page did not load',
+    errors: (n: number, shown: number) => (n === shown ? `Console errors (${n})` : `Console errors (newest ${shown} of ${n})`),
+    noErrors: 'Console errors: none',
+    selection: 'Selected text',
+    noSelection: 'Selected text: none',
+    screenshot: 'A screenshot of the page is attached.',
+    repeat: (n: number) => ` (x${n})`,
+    cut: '…',
+  },
+} as const;
+
+export interface PageContextInput {
+  url: string;
+  title: string;
+  /** Console entries, oldest first. Only `error` level ones are used. */
+  console: readonly { level: string; message: string; source: string; line: number }[];
+  selection: string;
+  /** The tab's load failure, if any. */
+  loadError?: string | null;
+  /** 0..maxErrorsLimit; anything else falls back to the default. */
+  maxErrors?: number | null;
+  hasScreenshot: boolean;
+}
+
+export function resolveAttachErrors(raw: number | null | undefined): number {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= BROWSER_ATTACH.maxErrorsLimit ? raw : BROWSER_ATTACH.defaultMaxErrors;
+}
+
+function cutText(v: string, max: number): string {
+  const t = v.replace(/\r\n?/g, '\n');
+  return t.length > max ? `${t.slice(0, max)}${BROWSER_ATTACH.text.cut}` : t;
+}
+
+/** The page context as one Markdown block: address, title, console errors (newest N, repeats folded), selected text. Pure; the screenshot travels as an attachment. */
+export function formatPageContext(i: PageContextInput): string {
+  const T = BROWSER_ATTACH.text;
+  const out: string[] = [`**${T.heading}**`, '', `- ${T.url}: ${i.url}`];
+  if (i.title.trim()) out.push(`- ${T.title}: ${cutText(i.title.trim(), BROWSER_ATTACH.sourceChars).replace(/\n/g, ' ')}`);
+  if (i.loadError) out.push(`- ${T.loadError}: ${cutText(i.loadError, BROWSER_ATTACH.errorChars).replace(/\n/g, ' ')}`);
+  const max = resolveAttachErrors(i.maxErrors);
+  const folded: { text: string; n: number }[] = [];
+  for (const e of i.console) {
+    if (e.level !== 'error') continue;
+    const where = e.source ? ` (${cutText(e.source, BROWSER_ATTACH.sourceChars)}${e.line > 0 ? `:${e.line}` : ''})` : '';
+    const text = `${cutText(e.message, BROWSER_ATTACH.errorChars)}${where}`.replace(/\n/g, ' ');
+    const last = folded[folded.length - 1];
+    if (last && last.text === text) last.n += 1;
+    else folded.push({ text, n: 1 });
+  }
+  const shown = max === 0 ? [] : folded.slice(-max);
+  if (shown.length === 0) out.push(`- ${T.noErrors}`);
+  else {
+    out.push('', `${T.errors(folded.length, shown.length)}:`, '```');
+    for (const f of shown) out.push(`${f.text}${f.n > 1 ? T.repeat(f.n) : ''}`);
+    out.push('```');
+  }
+  const sel = i.selection.trim();
+  if (!sel) out.push(`- ${T.noSelection}`);
+  else out.push('', `${T.selection}:`, '```', cutText(sel, BROWSER_ATTACH.selectionChars).replace(/```/g, "'''"), '```');
+  if (i.hasScreenshot) out.push('', T.screenshot);
+  return out.join('\n');
+}
+
 export const BROWSER_LOAD = {
   /** Wait this long after a page finishes loading before judging it empty (late-rendering apps get a moment). */
   blankCheckDelayMs: 1_200,
@@ -3307,7 +3425,6 @@ export const BROWSER_LOAD = {
   bar: {
     back: 'Back', forward: 'Forward', reload: 'Reload', reloadHint: 'Reload (⇧-click: hard reload)', stop: 'Stop loading', address: 'Address', addressPlaceholder: 'Search or enter address',
     loading: 'Loading the page',
-    attach: 'Attach to chat', attachVisible: 'Attach visible page to chat', attachFull: 'Attach full page to chat',
     developer: 'Developer tools', console: 'Console', consoleCounts: (errors: number, warnings: number) => `${errors} ${errors === 1 ? 'error' : 'errors'}, ${warnings} ${warnings === 1 ? 'warning' : 'warnings'}`,
     device: 'Device toolbar', devtoolsDocked: 'DevTools docked at the bottom', devtoolsWindow: 'DevTools in a separate window', devtoolsClose: 'Close DevTools', network: 'Network',
     more: 'More browser actions', hardReload: 'Hard reload', copyAddress: 'Copy address', openChrome: 'Open in Chrome', popOut: 'Pop out to new window',
@@ -4114,6 +4231,55 @@ export const HISTORY = {
 } as const;
 
 /**
+ * IDX-537: the context map, "what fills this chat's context window", per CLI. ONE honest level per CLI:
+ *  - `breakdown`: the CLI reports its own category list. Claude Code: the SDK's `getContextUsage({ detail: 'full' })`, the data behind `/context`.
+ *    Read on demand (when the map is opened), never after every turn: the cheap `summary` detail feeds the meter.
+ *  - `total`: only a used / window total, no categories. Grok has a local `/context` command over ACP (advertised by `available_commands_update`,
+ *    "Show context window usage and session stats"), but no capture of its output exists yet (docs/adapters/grok.md "Context map"), so IDX parses nothing from it.
+ *  - `none`: the CLI tells the app nothing (Gemini and Cursor: unverified, docs/adapters/README.md; Antigravity is a terminal IDX does not read).
+ * A CLI's category names are matched here (lower-case, trimmed); the English name is only a key, the row's `kind` ('free' | 'buffer' | 'deferred') always wins.
+ * An unknown name is kept as its own row under `other` with the CLI's wording; it is never dropped and never guessed into a slice.
+ */
+export const CONTEXT_MAP = {
+  title: 'What fills the context',
+  /** The button in the context meter's popover. */
+  open: 'What fills it',
+  close: 'Hide the breakdown',
+  loading: 'Reading the breakdown from Claude Code…',
+  /** Slice keys in drawing order, with their labels. */
+  order: ['system', 'tools', 'mcp', 'skills', 'agents', 'rules', 'messages', 'other', 'buffer', 'free'] as const,
+  labels: {
+    system: 'System prompt', tools: 'Built-in tools', mcp: 'MCP tools', skills: 'Skills', agents: 'Custom agents',
+    rules: 'Rule and memory files', messages: 'Messages', other: 'Other', buffer: 'Kept for compaction', free: 'Free space',
+  } as Readonly<Record<'system' | 'tools' | 'mcp' | 'skills' | 'agents' | 'rules' | 'messages' | 'other' | 'buffer' | 'free', string>>,
+  /** Claude Code `/context` category names (lower-case) to a slice. Anything else is `other`. */
+  claudeNames: {
+    'system prompt': 'system', 'system tools': 'tools', 'mcp tools': 'mcp', 'custom agents': 'agents', agents: 'agents',
+    'memory files': 'rules', skills: 'skills', messages: 'messages', 'slash commands': 'other',
+  } as Readonly<Record<string, 'system' | 'tools' | 'mcp' | 'skills' | 'agents' | 'rules' | 'messages' | 'other'>>,
+  /** Rows listed under a slice (largest first); the rest are summed into one "and N more" line. */
+  itemsMax: 8,
+  /** Per CLI: what the app can show, and the sentence that says so. Keys are `CLI_FEATURES.clis` (a test keeps them equal). */
+  cli: {
+    claude: { level: 'breakdown', note: 'Read from Claude Code when you open it (the same numbers as /context).' },
+    grok: { level: 'total', note: `Grok has a /context command, but ${PRODUCT_NAME} has not captured what it prints, so it shows only the total Grok reports after each reply.` },
+    gemini: { level: 'none', note: 'Gemini does not tell the app what fills its context.' },
+    cursor: { level: 'none', note: 'Cursor does not tell the app what fills its context.' },
+    antigravity: { level: 'none', note: 'Antigravity runs in its own terminal; look at its context there.' },
+  } as Readonly<Record<'claude' | 'gemini' | 'grok' | 'cursor' | 'antigravity', { level: 'breakdown' | 'total' | 'none'; note: string }>>,
+  breakdownNotReported: (cli: string): string => `${cli} does not report a breakdown.`,
+  /** Claude, but the chat's process is not running (the SDK answers only a live session). */
+  waiting: 'The breakdown is read from the running chat. Send a message to start it, then open this again.',
+  failed: 'Claude Code did not answer. Try again in a moment.',
+  deferred: (tokens: string): string => `${tokens} more are tool descriptions Claude loads only when needed; they are not in the window now.`,
+  more: (n: number): string => `and ${n} more`,
+  summary: (used: string, max: string, pct: number): string => `${used} of ${max} tokens in context (${pct}%)`,
+  model: (model: string): string => `Model: ${model}`,
+  /** The accessible name of the stacked bar. */
+  barLabel: 'Share of the context window by kind',
+} as const;
+
+/**
  * IDX-62: agent activity (subagents, background tasks, context, compaction, retries, limits, hook messages).
  */
 export const AGENT_ACTIVITY = {
@@ -4379,6 +4545,21 @@ export const LIMIT_REACHED = {
  * opens a small confirm right above the composer (Enter = Stop, Esc = Keep going); ⌘. and the Stop button stop at once.
  * Settings ▸ General ▸ "Stop with a single Esc" (default off) skips the confirm, like the claude CLI.
  */
+/**
+ * IDX-561: a chat can never stay Working for ever. Stop always returns it to idle, and a Working chat whose process is idle, gone or
+ * paused is set back to idle by a sweep. Both only for the CLIs IDX drives over ACP / a terminal (never a Claude turn).
+ */
+export const WORKING_WATCHDOG = {
+  /** After Stop, a chat still Working this long gets its process stopped (conversation kept; the next message resumes it). */
+  stopGraceMs: 8000,
+  /** The sweep sets a Working chat idle when no process is running a turn for it and it has been Working at least this long. */
+  idleGraceMs: 30_000,
+  /** How often the sweep runs. */
+  sweepIntervalMs: 15_000,
+  /** The note in the host log. */
+  logNote: 'was Working with nothing running a turn; set to idle',
+} as const;
+
 export const INTERRUPT = {
   /** A turn that has run for less than this and has not started tool work stops at once on Esc. */
   confirmAfterMs: 3000,
@@ -5506,6 +5687,48 @@ export const OBSERVABILITY = {
 } as const;
 export type TimingName = (typeof OBSERVABILITY.timings)[number];
 
+/**
+ * IDX-496 usage ledger: one append-only row per turn (and per feature event) in the host database. Local only: nothing
+ * here leaves the Mac. Counts, ids and names only, never content. Ids are stable and the rows hold no local paths, so a
+ * later sync can copy them as they are.
+ */
+export const USAGE_LEDGER = {
+  /** Event kinds. `turn` carries tokens; the rest are feature events for frecency (IDX-539) and the usage timeline (IDX-540). */
+  kinds: ['turn', 'open', 'switch', 'terminal', 'search'] as const,
+  /** Where a turn came from: a chat IDX drives, a terminal chat read from disk, or an import. */
+  origins: ['chat', 'terminal', 'import'] as const,
+  /** Cost provenance. Never invented: `none` stores NULL, not 0. */
+  costSources: ['cli', 'estimated', 'none'] as const,
+  /** A feature id is a dotted name (`chat.new`, `palette.open`); anything else is refused. */
+  featureIdPattern: /^[a-z][a-z0-9]*(\.[a-z0-9-]+){0,3}$/,
+  featureIdMaxChars: 60,
+  /** Per-day rollup shown by `usage.daily`. */
+  dailyDefaultDays: 30,
+  dailyMaxDays: 400,
+  /** Rows are kept until the user resets: the point is to derive things later. Export writes to the Downloads folder. */
+  exportDir: 'Downloads',
+  exportFilePrefix: 'IDX-usage',
+  /** The timestamp in the export file name: `2026-10-24T07-19-50` is this many characters of the ISO time. */
+  exportStampChars: 19,
+  strings: {
+    title: 'Usage ledger',
+    blurb: 'One row per turn: model, account, token counts and cost the CLI reported. Stays on this Mac. No prompts, answers or file contents.',
+    switchLabel: 'Record usage',
+    switchOn: 'On. Each turn adds a row.',
+    switchOff: 'Off. Nothing new is recorded; rows already saved stay until you reset.',
+    count: (n: number) => (n === 1 ? '1 row saved' : `${n.toLocaleString('en-US')} rows saved`),
+    since: (day: string) => `since ${day}`,
+    none: 'No rows yet',
+    exportLabel: 'Export…',
+    exported: (path: string) => `Saved to ${path}`,
+    exportFailed: 'Could not export the usage ledger',
+    resetLabel: 'Reset…',
+    resetConfirm: 'Delete every saved usage row? This cannot be undone.',
+    resetDone: 'Usage ledger cleared',
+    notReported: 'Not reported by the CLI',
+  },
+} as const;
+
 // ---------------------------------------------------------------------------------------------------------------
 // ticket 76 (menus): floating menus, keyboard navigation and the flat model picker.
 // ---------------------------------------------------------------------------------------------------------------
@@ -6319,8 +6542,8 @@ export const CLI_SWITCH = {
     gemini: geminiPermissionModes(undefined),
     antigravity: ['ask'] as readonly PermissionModeId[],
     grok: grokPermissionModes(),
-    // Cursor offers the same four as Gemini (Ask first, Accept edits, Plan only, Bypass); its Auto and Don't ask are not real.
-    cursor: geminiPermissionModes(undefined),
+    // Cursor offers Ask first, Accept edits, Plan only and Bypass (IDX-562: done by IDX answering its requests); its Auto and Don't ask are not real.
+    cursor: cursorPermissionModes(undefined),
   } as Readonly<Record<AgentChoice, readonly PermissionModeId[]>>,
   /** The note under the pickers after a switch changed something. Names the CLI and what it uses instead. */
   note: {

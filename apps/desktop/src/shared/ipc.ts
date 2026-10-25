@@ -32,6 +32,7 @@ export const IPC = {
   browserSetTabPanel: 'idx:browser:set-tab-panel',
   browserCommand: 'idx:browser:command',
   browserConsole: 'idx:browser:console',
+  browserSelection: 'idx:browser:selection',
   browserCaptureFull: 'idx:browser:capture-full',
   browserDevServers: 'idx:browser:dev-servers',
   browserSetPrefs: 'idx:browser:set-prefs',
@@ -55,6 +56,10 @@ export const IPC = {
   permOpenPane: 'idx:permissions:open-pane',
   dataPlan: 'idx:data:plan',
   dataRemoveAll: 'idx:data:remove-all',
+  /** IDX-549: a Recovery screen exit (restore, start fresh, open anyway, retry, open folder, quit). */
+  recoveryRun: 'idx:recovery:run',
+  /** IDX-549: Settings > Data > Restore…: the backup is applied by the next start, which main triggers by restarting the app. */
+  dbRestore: 'idx:db:restore',
   updateCheck: 'idx:update:check',
   updateInstall: 'idx:update:install',
   updateSkip: 'idx:update:skip',
@@ -91,4 +96,6 @@ export const IPC = {
   updateStatus: 'idx:update:status',
   viewDocked: 'idx:view:docked',
   obsNotice: 'idx:obs:notice',
+  /** IDX-549: the Recovery screen's report (or null: it is over). */
+  recoveryChanged: 'idx:recovery:changed',
 } as const;

@@ -300,6 +300,9 @@ export class FakeDriver implements SessionDriver {
   chatInfo: { outputStyle?: string; availableOutputStyles: string[]; fastModeState?: 'off' | 'cooldown' | 'on'; fastModeDisabledReason?: string } = { availableOutputStyles: ['default', 'Explanatory'], outputStyle: 'default' };
   async setChatOptions(o: { effort?: string | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<void> { this.record('setChatOptions', o); }
   async chatOptionsInfo() { return this.chatInfo; }
+  /** IDX-537: what contextMap() answers; null = the CLI gave nothing usable. */
+  contextFixture: import('@idx/protocol/schemas').ContextMap | null = null;
+  async contextMap(): Promise<import('@idx/protocol/schemas').ContextMap | null> { this.record('contextMap'); return this.contextFixture; }
   mcpFail: string | null = null;
   async reconnectMcpServer(name: string): Promise<void> {
     this.record('reconnectMcpServer', name);

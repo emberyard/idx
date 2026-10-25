@@ -26,6 +26,9 @@ export interface GrokDeps {
   now?: (() => number) | undefined
   handshakeTimeoutMs?: number | undefined
   replayQuietMs?: number | undefined
+  /** IDX-561 (tests): the grace before a turn Grok announced as finished, or that Stop cancelled, is ended without Grok's answer. */
+  turnEndGraceMs?: number | undefined
+  cancelGraceMs?: number | undefined
   quietHintMs?: number | undefined
   readImage?: ((path: string) => Promise<{ data: string; mimeType: string }>) | undefined
   isFile?: ((path: string) => Promise<boolean>) | undefined
@@ -51,6 +54,8 @@ interface Turn {
   changes: FileChange[]
   interrupted: boolean
   quiet: ReturnType<typeof setTimeout> | undefined
+  /** IDX-561: set when Grok announced the end of this turn (or Stop was pressed) and the `session/prompt` answer has not come yet. */
+  endTimer?: ReturnType<typeof setTimeout> | undefined
   done: Promise<void>
   /** IDX-505: the user message this prompt carries (its id and parts), so a prompt Grok queued can be shown as delivered when it starts. */
   messageId: string
@@ -188,6 +193,19 @@ export class GrokDriver implements SessionDriver {
     turn.interrupted = true
     this.#cancelPermissions()
     this.#conn.notify('session/cancel', { sessionId: this.#acpSessionId })
+    // IDX-561: Grok answers a cancelled prompt with stopReason `cancelled`. If it never does (it had already finished and the answer was lost,
+    // or it is wedged), Stop must still end the turn here: the chat goes back to idle instead of Working for ever.
+    this.#armEnd(turn, this.#d.cancelGraceMs ?? GROK_CLI.cancelGraceMs, 'cancelled')
+  }
+
+  /** IDX-561: end `turn` locally after `ms` if Grok has not answered its `session/prompt` by then (the real answer ends it first and clears this). */
+  #armEnd(turn: Turn, ms: number, stopReason: AcpPromptResult['stopReason']): void {
+    if (turn.endTimer) clearTimeout(turn.endTimer)
+    turn.endTimer = setTimeout(() => {
+      turn.endTimer = undefined
+      if (this.#turn === turn) this.#endTurn(turn, { stopReason }, undefined)
+    }, ms)
+    turn.endTimer.unref?.()
   }
 
   answerPermission(permissionId: string, answer: PermissionAnswer): void {
@@ -486,6 +504,8 @@ export class GrokDriver implements SessionDriver {
 
   #onNotification(method: string, params: Record<string, unknown>): void {
     if (method === GROK_CLI.queueChangedMethod) { this.#onQueueChanged(params); return }
+    if (method === GROK_CLI.turnCompletedMethod) { this.#onTurnEnded(params, (params.update as { stop_reason?: unknown } | undefined)?.stop_reason, (params.update as { sessionUpdate?: unknown } | undefined)?.sessionUpdate === 'turn_completed'); return }
+    if (method === GROK_CLI.promptCompleteMethod) { this.#onTurnEnded(params, params.stopReason, true); return }
     if (method !== 'session/update') return // the other x.ai/* notifications are not used
     const u = params.update as AcpSessionUpdate | undefined
     if (!u || params.sessionId !== this.#acpSessionId) return
@@ -591,6 +611,7 @@ export class GrokDriver implements SessionDriver {
 
   #endTurn(turn: Turn, result: AcpPromptResult | undefined, err: unknown): void {
     if (turn.quiet) clearTimeout(turn.quiet)
+    if (turn.endTimer) clearTimeout(turn.endTimer)
     if (this.#turn !== turn) {
       // IDX-505: a prompt Grok queued was answered before it ever ran (dropped or cancelled): IDX never saw it start, so it goes back to the message box.
       const at = this.#waiting.indexOf(turn)
@@ -617,7 +638,7 @@ export class GrokDriver implements SessionDriver {
       const model = result?._meta?.modelId ?? this.#currentModel ?? this.#model
       // Ticket 499: the effort the turn ran with, as Grok reported it (its own default included), only when the model takes one.
       const effort = this.#modelInfo()?._meta?.supportsReasoningEffort === false ? undefined : asEffort(this.#currentEffort)
-      parts.push({ type: 'usage', ...(effort ? { effort } : {}), ...(tokens.calls !== undefined ? { calls: tokens.calls } : {}), ...(typeof result?._meta?.inputTokens === 'number' && result._meta.inputTokens > 0 ? { lastInputTokens: result._meta.inputTokens } : {}), inputTokens: tokens.input, outputTokens: tokens.output, durationMs, costUsd: cost, totalCostUsd: (this.#totalCost += cost), totalTokens: this.#totalTokens, ...(model ? { model } : {}) })
+      parts.push({ type: 'usage', ...(effort ? { effort } : {}), ...(tokens.calls !== undefined ? { calls: tokens.calls } : {}), ...(typeof result?._meta?.inputTokens === 'number' && result._meta.inputTokens > 0 ? { lastInputTokens: result._meta.inputTokens } : {}), inputTokens: tokens.input, outputTokens: tokens.output, ...(tokens.cacheRead !== undefined ? { cacheReadTokens: tokens.cacheRead } : {}), ...(tokens.reasoning !== undefined ? { reasoningTokens: tokens.reasoning } : {}), durationMs, costUsd: cost, totalCostUsd: (this.#totalCost += cost), totalTokens: this.#totalTokens, ...(model ? { model } : {}) })
     }
     // Context meter: the LAST model call's prompt size (`_meta.inputTokens`), not the turn's aggregate `_meta.usage.inputTokens`
     // (a turn with a tool is two calls: the aggregate counts the whole prompt twice, 52,955 vs 26,585 in the 1.0.67 capture).
@@ -647,6 +668,17 @@ export class GrokDriver implements SessionDriver {
       return
     }
     this.#setStatus('done')
+  }
+
+  /**
+   * IDX-561: Grok says a turn is over (`turn_completed`, `prompt_complete`) just before it answers the request. The answer ends the turn
+   * as before; if it has not come `turnEndGraceMs` later the turn ends from the notice, so a lost answer cannot leave the chat Working.
+   */
+  #onTurnEnded(params: Record<string, unknown>, stopReason: unknown, valid: boolean): void {
+    if (!valid || params.sessionId !== this.#acpSessionId || this.#replaying) return
+    const turn = this.#turn
+    if (!turn || turn.endTimer) return
+    this.#armEnd(turn, this.#d.turnEndGraceMs ?? GROK_CLI.turnEndGraceMs, typeof stopReason === 'string' ? (stopReason as AcpPromptResult['stopReason']) : 'end_turn')
   }
 
   /** IDX-505: Grok started the next queued prompt: its message is delivered now (the host drops it from the waiting line). */

@@ -19,6 +19,7 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'shellEnv.status': null, 'session.terminalChats': [], 'session.phoneState': { status: 'off' }, 'session.cancelQueued': { cancelled: true }, 'session.reorderQueued': { order: [], read: [] }, 'session.takeReturned': [], 'session.transcript': { available: false, messages: [] },
   'account.models': { models: [], source: 'none' }, 'account.usage': [], 'account.details': [],
   'trust.folder': { claude: 'skipped', gemini: 'skipped' }, 'trust.rules': { rules: [] }, 'permissions.macos': { platform: 'darwin', fullDisk: 'unknown' }, 'permissions.openPane': { ok: true }, 'approvals.focus': { ok: true }, 'approvals.log': { entries: [], alwaysAsk: [] },
+  'usage.status': { enabled: true, rows: 0, since: null },
   'yantra.detect': { found: false }, 'yantra.projects': { found: false, projects: [] },
 };
 

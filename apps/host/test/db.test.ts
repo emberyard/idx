@@ -44,6 +44,37 @@ describe('database', () => {
     db.close();
   });
 
+  it('v25 (IDX-496) adds the usage ledger, backfills past turns, and every older row survives', () => {
+    const db = new Database(':memory:');
+    db.pragma('foreign_keys = ON');
+    for (let v = 0; v < 24; v++) { db.exec(migrations[v]!); db.pragma(`user_version = ${v + 1}`); }
+    db.prepare("INSERT INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES ('p', 'p', '/p', 'repo', 1, 1)").run();
+    const chat = (id: string, kind: string): void => { db.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at) VALUES (?, 'p', 'personal', ?, 'T', 'idle', 1, 1, 1)").run(id, kind); };
+    chat('c', 'claude'); chat('sh', 'shell');
+    const ts = new Date(2026, 9, 20, 15).getTime();
+    const msg = (id: string, session: string, parts: unknown): void => { db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run(id, session, 'system', typeof parts === 'string' ? parts : JSON.stringify(parts), ts); };
+    msg('m1', 'c', [{ type: 'worked', durationMs: 1, toolCount: 1 }, { type: 'usage', inputTokens: 1000, outputTokens: 50, durationMs: 900, costUsd: 0.02, totalCostUsd: 0.02, totalTokens: 1050, model: 'opus', requestedModel: 'default', profileId: 'personal', fastMode: true, effort: 'high', calls: 3 }]);
+    msg('m2', 'c', [{ type: 'usage', inputTokens: 10, outputTokens: 2, durationMs: 5, costUsd: 0, totalCostUsd: 0, totalTokens: 12 }]); // unreported cost
+    msg('m3', 'c', [{ type: 'text', text: 'no usage here' }]);
+    msg('m4', 'c', 'this is not json'); // a damaged row must not break the migration
+    msg('m5', 'sh', [{ type: 'usage', inputTokens: 1, outputTokens: 1, durationMs: 1, costUsd: 0, totalCostUsd: 0, totalTokens: 2 }]); // a terminal shell is not a CLI
+    const before = { sessions: db.prepare('SELECT * FROM sessions ORDER BY id').all(), messages: db.prepare('SELECT * FROM messages ORDER BY id').all(), profiles: db.prepare('SELECT * FROM profiles ORDER BY id').all() };
+    expect(migrate(db)).toBe(migrations.length);
+    expect(db.pragma('user_version', { simple: true })).toBe(25);
+    expect({ sessions: db.prepare('SELECT * FROM sessions ORDER BY id').all(), messages: db.prepare('SELECT * FROM messages ORDER BY id').all(), profiles: db.prepare('SELECT * FROM profiles ORDER BY id').all() }).toEqual(before);
+    const rows = db.prepare('SELECT * FROM usage_events ORDER BY id').all() as Array<Record<string, unknown>>;
+    expect(rows.map((r) => r['id'])).toEqual(['turn:m1', 'turn:m2']);
+    expect(rows[0]).toMatchObject({ kind: 'turn', cli: 'claude', origin: 'chat', model: 'opus', requested_model: 'default', account_id: 'personal', in_total: 1000, out: 50, calls: 3, cost_usd: 0.02, cost_source: 'cli', fast: 1, effort: 'high', duration_ms: 900, session_id: 'c', project_id: 'p', day: '2026-10-20', cache_read: null, pool: null });
+    expect(rows[1]).toMatchObject({ cost_usd: null, cost_source: 'none', fast: null });
+    expect(db.prepare('SELECT turns, in_total, unpriced_turns FROM usage_daily ORDER BY in_total DESC').all()).toEqual([{ turns: 1, in_total: 1000, unpriced_turns: 0 }, { turns: 1, in_total: 10, unpriced_turns: 1 }]);
+    // No foreign key: deleting the chat keeps its usage.
+    db.pragma('foreign_keys = ON');
+    db.prepare("DELETE FROM sessions WHERE id = 'c'").run();
+    expect(db.prepare('SELECT count(*) AS n FROM usage_events').get()).toEqual({ n: 2 });
+    expect(db.pragma('foreign_key_check')).toEqual([]);
+    db.close();
+  });
+
   it('creates idx.db and its WAL/SHM files owner-only (0600)', () => {
     const dir = mkdtempSync(join(tmpdir(), 'idx-db-mode-'));
     try {
@@ -92,7 +123,7 @@ describe('database', () => {
     const cols = (t: string): string[] => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
     // IDX-62 (v7), IDX-63 (v8), IDX-68 accounts (v9), IDX-65 browser views (v10), IDX-76 preview (v11), IDX-77 handoff (v12)
     // IDX-110 quick (v13), IDX-174 archive reason (v14) and IDX-180 title source (v15) land, in that order.
-    expect(migrations.length).toBe(24); // ticket 202 adds v21 (chat_options); IDX-422 adds v22 (restart_interrupt); IDX-458 adds v23 (grok kind); IDX-459 adds v24 (cursor kind)
+    expect(migrations.length).toBe(25); // IDX-496 adds v25 (usage_events); ticket 202 adds v21 (chat_options); IDX-422 adds v22 (restart_interrupt); IDX-458 adds v23 (grok kind); IDX-459 adds v24 (cursor kind)
     expect(cols('sessions')).toContain('restart_interrupt'); // IDX-422 (v22)
     expect(cols('profiles')).toContain('note'); // ticket 282 (v20)
     expect(cols('profiles')).toEqual(expect.arrayContaining(['sharing_mode', 'sharing_items'])); // ticket 279 (v19)

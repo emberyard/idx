@@ -15,7 +15,7 @@ import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter
 import { decideTerminalLaunch, transcriptFileState } from './transcript-file.js';
 import { findGrokSessionFile, grokRecordsToMessages, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, type SendingKind } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, type SendingKind } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -41,7 +41,7 @@ import { DeltaBatcher } from './delta-batcher.js';
 import { ModelCache, toModelInfo } from './model-cache.js';
 import { geminiModelName } from '@idx/protocol/model-names';
 import { CommandCache } from './command-cache.js';
-import type { SlashCommand } from '@idx/protocol/schemas';
+import type { ContextMap, SlashCommand } from '@idx/protocol/schemas';
 import type { CommandInfo, ModelOption } from '@idx/protocol/driver';
 
 /** Driver `CommandInfo` → protocol `SlashCommand` (empty hints dropped; the terminal-only flag kept for the menu). */
@@ -55,7 +55,8 @@ import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from '
 import { ShellRuns, shellContextText } from './shell-runs.js';
 import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
-import { OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
+import type { UsageLedger } from '../usage/usage-ledger.js';
+import { CONTEXT_MAP, OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
 
 export interface SessionServiceDeps extends HostDeps {
   readonly drivers: DriverRegistry;
@@ -88,6 +89,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly claudeSessions?: SessionStoreFns | undefined;
   /** IDX-67: per-day aggregate usage counters (never content). Absent in tests that don't check them. */
   readonly metrics?: Pick<MetricsService, 'count' | 'timing'> | undefined;
+  /** IDX-496: the local usage ledger (one row per turn, feature events). Absent in tests that don't check it. */
+  readonly usage?: Pick<UsageLedger, 'recordTurn' | 'recordEvent'> | undefined;
   /**
    * IDX-78: per-account signals from a chat's CLI (usage from rate_limit_events, accountInfo(), the model list),
    * keyed by the chat's account. Absent in tests that don't check them.
@@ -340,6 +343,9 @@ export class SessionService {
   /** IDX-157: chats being stopped for the lifecycle (idle, cap, release): their stop never changes the chat's status. */
   private readonly quietStops = new Set<string>();
   private lifecycleTimer: ReturnType<typeof setInterval> | null = null;
+  /** IDX-561: when each chat last turned Working (the sweep gives a chat that is Working with nothing running a grace), and its sweep timer. */
+  private readonly workingSince = new Map<string, number>();
+  private watchdogTimer: ReturnType<typeof setInterval> | null = null;
   /** IDX-199: queued messages the user withdrew: the driver's `messageRemoved` for them is not a loss. */
   private readonly withdrawn = new Set<string>();
   /** IDX-199: a chat whose held messages are being sent right now (one at a time, in order). */
@@ -431,6 +437,7 @@ export class SessionService {
     this.store.insertSession(session);
     this.graduateIfMany(project.id, session.kind);
     this.deps.metrics?.count(`chats.started.${session.kind}`);
+    this.deps.usage?.recordEvent('open', 'chat.new', { sessionId: session.id, projectId: session.projectId, cli: session.kind });
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
     if (input.deferStart === true) return this.get(session.id);
     try {
@@ -534,6 +541,21 @@ export class SessionService {
       if (driver && isClaude(driver)) return { sessionId: sid, servers: await driver.mcpServers() };
     }
     return { sessionId: null, servers: [] };
+  }
+
+  /**
+   * IDX-537: what fills the chat's context window. Claude: asked of the running CLI now (full detail, never after a turn); a chat whose process is
+   * not running answers `waiting`, nothing is started. The other CLIs answer their level (CONTEXT_MAP.cli) with no slices: Grok's total and the
+   * meter's numbers live in the chat's own `context` part, which the window already has.
+   */
+  async contextMap(id: string): Promise<ContextMap> {
+    const session = this.get(id);
+    const cli = session.kind === 'claude' || session.kind === 'grok' || session.kind === 'cursor' ? session.kind : this.isAntigravity(session) ? 'antigravity' : 'gemini';
+    const base = { sessionId: id, cli, takenAt: Date.now(), slices: [] };
+    if (cli !== 'claude') return { ...base, level: CONTEXT_MAP.cli[cli].level };
+    const driver = this.usableDriver(id);
+    if (!driver || !isClaude(driver)) return { ...base, level: 'breakdown', waiting: true };
+    return (await driver.contextMap()) ?? { ...base, level: 'breakdown', waiting: true };
   }
 
   /** ticket 201: reconnect one MCP server of a running Claude chat; returns the fresh list. */
@@ -649,6 +671,7 @@ export class SessionService {
     const { messageId } = await this.shellRuns.run(id, command);
     this.touch(id);
     this.deps.metrics?.count('shell.run');
+    this.deps.usage?.recordEvent('terminal', 'terminal.run', { sessionId: id, projectId: session.projectId });
     return { messageId };
   }
 
@@ -901,7 +924,67 @@ export class SessionService {
   async interrupt(id: string, redirect = false): Promise<void> {
     const session = this.get(id);
     if (!redirect && session.status === 'working') this.stopRequested.add(id);
-    await this.usableDriver(id)?.interrupt();
+    const driver = this.usableDriver(id);
+    if (!driver) {
+      // IDX-561: Working with no process to cancel (it exited, was stopped, or a terminal's "working" outlived its tab): Stop ends it here.
+      if (!redirect && session.status === 'working' && !session.handoff) this.endStuckWorking(id, 'Stop with no process running');
+      return;
+    }
+    await driver.interrupt();
+    if (!redirect && session.status === 'working' && session.kind !== 'claude' && session.kind !== 'shell') this.armStopGuard(id);
+  }
+
+  /**
+   * IDX-561: Stop always returns the chat to idle. A CLI that still says Working WORKING_WATCHDOG.stopGraceMs after the cancel
+   * (it never answers, or already finished and lost the end) has its process stopped: the conversation is kept and the next message resumes it.
+   */
+  private armStopGuard(id: string): void {
+    const since = this.workingSince.get(id);
+    const t = setTimeout(() => {
+      if (this.get(id).status !== 'working' || this.workingSince.get(id) !== since) return; // it ended, or a newer turn runs
+      this.deps.log(`session ${id}: still Working ${WORKING_WATCHDOG.stopGraceMs} ms after Stop; stopping its CLI`);
+      void this.quietStop(id, 'Stop did not end the turn').catch((err) => this.deps.log(`stop guard for ${id} failed`, err)).finally(() => {
+        this.endStuckWorking(id, 'Stop did not end the turn');
+      });
+    }, WORKING_WATCHDOG.stopGraceMs);
+    t.unref?.();
+  }
+
+  /** IDX-561: the chat is idle now; the turn's "Stopped by you" row is added when the person asked, queued messages go back to the box. */
+  private endStuckWorking(id: string, why: string): void {
+    this.deps.log(`session ${id}: ${why}; idle`);
+    if (this.stopRequested.delete(id)) this.noteStopped(id);
+    this.setStatus(id, 'idle');
+    this.returnQueued(id, SENDING.returned.exited);
+  }
+
+  /** IDX-561: starts the sweep that sets a chat Working with nothing running a turn back to idle (host start). Idempotent. */
+  startWorkingWatchdog(intervalMs: number = WORKING_WATCHDOG.sweepIntervalMs): void {
+    if (this.watchdogTimer) return;
+    this.watchdogTimer = setInterval(() => { this.sweepWorking(); }, intervalMs);
+    this.watchdogTimer.unref?.();
+  }
+
+  /**
+   * IDX-561: a Grok / Gemini / Cursor chat that is Working while its process is gone, paused, or idle itself (and nothing starts it) cannot
+   * stay Working: the turn-end was lost. A chat held by a terminal is skipped (its Working comes from the tab). Returns the chats set to idle.
+   */
+  sweepWorking(): string[] {
+    const now = this.deps.now();
+    const out: string[] = [];
+    for (const s of this.store.listSessions({ includeArchived: false })) {
+      if (s.status !== 'working' || s.handoff || (s.kind !== 'grok' && s.kind !== 'gemini' && s.kind !== 'cursor')) continue;
+      if (this.resuming.has(s.id)) continue;
+      const since = this.workingSince.get(s.id);
+      if (since === undefined) { this.workingSince.set(s.id, now); continue; } // first sight (host start): the grace begins now
+      if (now - since < WORKING_WATCHDOG.idleGraceMs) continue;
+      const entry = this.live.get(s.id);
+      if (entry && !entry.paused && (entry.driver.status === 'working' || entry.driver.status === 'needs_you')) continue;
+      this.deps.log(`session ${s.id}: ${WORKING_WATCHDOG.logNote}`);
+      this.endStuckWorking(s.id, 'sweep');
+      out.push(s.id);
+    }
+    return out;
   }
 
   /** IDX-221: the turn the user stopped is over: say so in the transcript (everything it did stays above). */
@@ -1325,6 +1408,8 @@ export class SessionService {
       this.showSynced(id, [], { count: 0, note: CHAT_SYNC.unseenNote(CHAT_TERMINAL.name[session.kind]!), key: `handoff-${h.since}`, now: this.deps.now() });
     }
     this.followed.delete(id);
+    // IDX-561: the terminal's "working" (read from its output) ends with its tab; nothing runs a turn for the chat until the next send.
+    if (h && this.get(id).status === 'working') this.setStatus(id, 'idle');
     const after = this.get(id);
     if (after.archived || !h) return after;
     const entry = this.live.get(id);
@@ -1809,6 +1894,8 @@ export class SessionService {
     // IDX-422: before anything stops (a stop settles statuses), remember which chats were working or waiting.
     try { this.restart.snapshot({ fromTranscript: false }); } catch (err) { this.deps.log('run-state snapshot failed', err); }
     this.stopLifecycle();
+    if (this.watchdogTimer) clearInterval(this.watchdogTimer);
+    this.watchdogTimer = null;
     for (const id of [...this.followTimers.keys()]) this.stopFollow(id);
     await this.shellRuns.stopSession(); // IDX-357
     await Promise.all([...this.live.keys()].map((id) => this.stop(id)));
@@ -2239,7 +2326,7 @@ export class SessionService {
     const out = m.partial || m.queued ? message : this.store.upsertMessage(message);
     this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
     this.emit(sessionId, { type: 'message', message: out });
-    if (!m.partial && !m.queued) { this.trackTurn(sessionId, out); this.countMessage(sessionId, out); this.noteAnswered(sessionId, out); }
+    if (!m.partial && !m.queued) { this.trackTurn(sessionId, out); this.countMessage(sessionId, out); this.ledgerTurn(sessionId, out); this.noteAnswered(sessionId, out); }
   }
 
   /** IDX-370: a finished assistant reply with real text proves the account works: the plan-limit verdict stored before it no longer stands. */
@@ -2298,6 +2385,15 @@ export class SessionService {
     this.sentAt.delete(sessionId);
     const ms = this.deps.now() - t0;
     if (ms <= OBSERVABILITY.metrics.firstTokenMaxMs) this.deps.metrics.timing('firstToken', ms);
+  }
+
+  /** IDX-496: a finished turn's usage part goes into the ledger (idempotent by message id; counts only). */
+  private ledgerTurn(sessionId: string, message: Message): void {
+    if (!this.deps.usage || message.role === 'user') return;
+    const part = message.parts.find((p) => p.type === 'usage');
+    if (part?.type !== 'usage') return;
+    const session = this.store.getSession(sessionId);
+    if (session) this.deps.usage.recordTurn({ id: session.id, kind: session.kind, projectId: session.projectId, profileId: session.profileId, title: session.title }, message.id, part, message.ts);
   }
 
   /** IDX-67: tool calls by name, and a turn's tokens and cost by model, from a completed message. Names only. */
@@ -2906,6 +3002,7 @@ export class SessionService {
     this.deps.attention.sync(session, this.store.pendingPermissions(id).length > 0, detail.attention);
     // IDX-422: a turn running again (here or in the terminal) ends the interruption mark.
     if (status === 'working' && before.status !== 'working') this.restart.clear(id);
+    if (status === 'working') { if (before.status !== 'working') this.workingSince.set(id, now); } else this.workingSince.delete(id);
     return this.store.getSession(id) ?? session;
   }
 

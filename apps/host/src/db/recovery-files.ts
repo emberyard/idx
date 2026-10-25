@@ -1,0 +1,201 @@
+import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DATA_PERMISSIONS, idxPathsFromRoot } from '@idx/protocol/config';
+import { DB_SAFETY, type BackupInfo, type BackupReason, type DbProblemKind, type RecoveryReport } from '@idx/protocol/config-db-safety';
+
+/**
+ * IDX-549: everything about idx.db and its backups that needs only the file system (no SQLite), so the desktop's main
+ * process can run the Recovery screen's actions when no host is running. The SQLite half (checks, the online backup) is
+ * `safety.ts`. Nothing here deletes data except pruning backups beyond the keep count and our own half-written copies.
+ */
+
+const SIDE_FILES = ['', '-wal', '-shm', '-journal'] as const;
+const NAME_RE = /^idx-(\d{8}T\d{9}Z)-([a-z-]+)-v(\d+)\.db$/;
+
+export const dbFile = (dataDir: string): string => idxPathsFromRoot(dataDir).db;
+export const backupsDir = (dataDir: string): string => join(dataDir, DB_SAFETY.backupDir);
+const control = (dataDir: string, name: string): string => join(dataDir, name);
+
+/** `20261024T071548123Z` (UTC, sorts as text). */
+export function stampOf(ms: number): string {
+  return new Date(ms).toISOString().replace(/[-:]/g, '').replace('.', '');
+}
+
+function parseStamp(stamp: string): number {
+  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z$/.exec(stamp);
+  return m ? Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!, +m[7]!) : 0;
+}
+
+export function backupFileName(now: number, reason: BackupReason, schema: number): string {
+  return `${DB_SAFETY.filePrefix}${stampOf(now)}-${reason}-v${schema}${DB_SAFETY.fileSuffix}`;
+}
+
+export function parseBackupName(name: string): { createdAt: number; reason: BackupReason | 'unknown'; schema: number } | null {
+  const m = NAME_RE.exec(name);
+  if (!m) return null;
+  const reason = (DB_SAFETY.reasons as readonly string[]).includes(m[2]!) ? (m[2] as BackupReason) : 'unknown';
+  return { createdAt: parseStamp(m[1]!), reason, schema: Number(m[3]) };
+}
+
+/** True when the first bytes are the SQLite header (a cheap "is this even a database" test). */
+export function hasSqliteHeader(file: string): boolean {
+  let fd: number | undefined;
+  try {
+    fd = openSync(file, 'r');
+    const buf = Buffer.alloc(DB_SAFETY.sqliteHeader.length);
+    const n = readSync(fd, buf, 0, buf.length, 0);
+    return n === buf.length && buf.toString('latin1') === DB_SAFETY.sqliteHeader;
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) try { closeSync(fd); } catch { /* ignore */ }
+  }
+}
+
+/** Backups, newest first. A half-written `.partial` copy is not listed. */
+export function listBackups(dataDir: string): BackupInfo[] {
+  const dir = backupsDir(dataDir);
+  let names: string[];
+  try { names = readdirSync(dir); } catch { return []; }
+  const out: BackupInfo[] = [];
+  for (const name of names) {
+    const p = parseBackupName(name);
+    if (!p) continue;
+    let bytes = 0;
+    try { bytes = statSync(join(dir, name)).size; } catch { continue; }
+    out.push({ name, bytes, createdAt: p.createdAt, reason: p.reason, schema: p.schema, usable: bytes > 0 && hasSqliteHeader(join(dir, name)) });
+  }
+  return out.sort((a, b) => b.createdAt - a.createdAt || (a.name < b.name ? 1 : -1));
+}
+
+/** Keeps the newest `keep` backups; removes the older ones. The one automatic delete (see the module note). Returns the removed names. */
+export function pruneBackups(dataDir: string, keep: number): string[] {
+  const all = listBackups(dataDir);
+  const gone: string[] = [];
+  for (const b of all.slice(Math.max(1, keep))) {
+    try { rmSync(join(backupsDir(dataDir), b.name), { force: true }); gone.push(b.name); } catch { /* a locked file is pruned next time */ }
+  }
+  return gone;
+}
+
+/** Removes our own half-written copies (a backup that died midway). A copy changed in the last 10 minutes may be in progress and is left. */
+export function removeStalePartials(dataDir: string, now: number): void {
+  const dir = backupsDir(dataDir);
+  let names: string[];
+  try { names = readdirSync(dir); } catch { return; }
+  for (const n of names) {
+    if (!n.endsWith('.partial')) continue;
+    try { if (now - statSync(join(dir, n)).mtimeMs > DB_SAFETY.partialStaleMs) rmSync(join(dir, n), { force: true }); } catch { /* ignore */ }
+  }
+}
+
+/** Files kept aside by earlier recoveries (idx.db.broken-<stamp>, idx.db.replaced-<stamp>), main files only. */
+export function listAsides(dataDir: string): string[] {
+  try {
+    return readdirSync(dataDir).filter((n) => new RegExp(`^idx\\.db\\.(${DB_SAFETY.aside.broken}|${DB_SAFETY.aside.replaced})-[0-9TZ]+(-\\d+)?$`).test(n)).sort();
+  } catch { return []; }
+}
+
+/**
+ * Moves idx.db and its -wal / -shm / -journal out of the way as `idx.db.<kind>-<stamp>[suffix]`. They stay together
+ * (a stale -wal beside a different main file would corrupt it). Returns the main file's new path, or null if there was none.
+ */
+export function moveAside(dataDir: string, kind: 'broken' | 'replaced', now: number): string | null {
+  const db = dbFile(dataDir);
+  let tag = `${kind}-${stampOf(now)}`;
+  for (let i = 2; SIDE_FILES.some((s) => existsSync(`${db}.${tag}${s}`)); i++) tag = `${kind}-${stampOf(now)}-${i}`;
+  let main: string | null = null;
+  const moved: Array<[string, string]> = [];
+  try {
+    for (const s of SIDE_FILES) {
+      if (!existsSync(`${db}${s}`)) continue;
+      renameSync(`${db}${s}`, `${db}.${tag}${s}`);
+      moved.push([`${db}${s}`, `${db}.${tag}${s}`]);
+      if (s === '') main = `${db}.${tag}`;
+    }
+  } catch (err) {
+    for (const [from, to] of moved.reverse()) try { renameSync(to, from); } catch { /* best effort */ }
+    throw err;
+  }
+  return main;
+}
+
+/** Start fresh: the current file is kept aside as idx.db.broken-<time>, and the "has run before" marker goes so an empty folder is a normal first run. */
+export function startFresh(dataDir: string, now: number): { aside: string | null } {
+  const aside = moveAside(dataDir, 'broken', now);
+  rmSync(control(dataDir, DB_SAFETY.files.marker), { force: true });
+  return { aside };
+}
+
+/** Puts a backup in place. The current file is kept aside as idx.db.replaced-<time>; a bad backup name or file changes nothing. */
+export function restoreBackup(dataDir: string, name: string, now: number): { aside: string | null } {
+  if (parseBackupName(name) === null) throw new Error('That is not a backup file name.');
+  const src = join(backupsDir(dataDir), name);
+  if (!existsSync(src)) throw new Error('That backup is no longer in the backups folder.');
+  if (!hasSqliteHeader(src)) throw new Error('That backup is not a readable database.');
+  const db = dbFile(dataDir);
+  const staged = `${db}.restoring`;
+  rmSync(staged, { force: true });
+  copyFileSync(src, staged);
+  chmodSync(staged, DATA_PERMISSIONS.fileMode);
+  let aside: string | null;
+  try {
+    aside = moveAside(dataDir, 'replaced', now);
+    renameSync(staged, db);
+  } catch (err) {
+    rmSync(staged, { force: true });
+    throw err;
+  }
+  rmSync(control(dataDir, DB_SAFETY.files.marker), { force: true });
+  return { aside };
+}
+
+// ---- small control files (all JSON, owner-only) ----
+
+function readJson<T>(file: string): T | null {
+  try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch { return null; }
+}
+function writeJson(file: string, value: unknown): void {
+  mkdirSync(join(file, '..'), { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+  writeFileSync(file, JSON.stringify(value), { mode: DATA_PERMISSIONS.fileMode });
+}
+
+export interface DbMarker { size: number; schema: number; at: number }
+export const readMarker = (dataDir: string): DbMarker | null => readJson<DbMarker>(control(dataDir, DB_SAFETY.files.marker));
+export const writeMarker = (dataDir: string, m: DbMarker): void => { writeJson(control(dataDir, DB_SAFETY.files.marker), m); };
+
+export const readProblem = (dataDir: string): RecoveryReport | null => readJson<RecoveryReport>(control(dataDir, DB_SAFETY.files.problem));
+export const writeProblem = (dataDir: string, r: RecoveryReport): void => { writeJson(control(dataDir, DB_SAFETY.files.problem), r); };
+export const clearProblem = (dataDir: string): void => { rmSync(control(dataDir, DB_SAFETY.files.problem), { force: true }); };
+
+/** "Open it anyway": the person's answer to a warning, good for one start soon after. */
+export const writeAck = (dataDir: string, kind: DbProblemKind, now: number): void => { writeJson(control(dataDir, DB_SAFETY.files.ack), { kind, at: now }); };
+export const hasAck = (dataDir: string, kind: DbProblemKind, now: number): boolean => {
+  const a = readJson<{ kind: string; at: number }>(control(dataDir, DB_SAFETY.files.ack));
+  return a !== null && a.kind === kind && now - a.at >= 0 && now - a.at <= DB_SAFETY.ackTtlMs;
+};
+export const clearAck = (dataDir: string): void => { rmSync(control(dataDir, DB_SAFETY.files.ack), { force: true }); };
+
+/** A restore asked for while the app runs (Settings > Data > Restore…); the host applies it at its next start, before it opens idx.db. */
+export const writeRestoreRequest = (dataDir: string, name: string, now: number): void => { writeJson(control(dataDir, DB_SAFETY.files.restoreRequest), { name, at: now }); };
+export const readRestoreRequest = (dataDir: string): { name: string; at: number } | null => readJson<{ name: string; at: number }>(control(dataDir, DB_SAFETY.files.restoreRequest));
+export const clearRestoreRequest = (dataDir: string): void => { rmSync(control(dataDir, DB_SAFETY.files.restoreRequest), { force: true }); };
+
+/** The number of backups kept: the person's choice (Settings > Data), else the default. Lives beside idx.db so it is readable before the database opens. */
+export function readBackupKeep(dataDir: string): number {
+  const v = readJson<{ keep?: unknown }>(control(dataDir, DB_SAFETY.files.backupSettings))?.keep;
+  return typeof v === 'number' && Number.isInteger(v) ? Math.min(DB_SAFETY.keep.max, Math.max(DB_SAFETY.keep.min, v)) : DB_SAFETY.keep.default;
+}
+/** `null` = Reset to the default. */
+export function writeBackupKeep(dataDir: string, keep: number | null): number {
+  const file = control(dataDir, DB_SAFETY.files.backupSettings);
+  if (keep === null) { rmSync(file, { force: true }); return DB_SAFETY.keep.default; }
+  const n = Math.min(DB_SAFETY.keep.max, Math.max(DB_SAFETY.keep.min, Math.round(keep)));
+  writeJson(file, { keep: n });
+  return n;
+}
+
+/** The report a refused start carries: what is wrong, plus the backups the person can restore. */
+export function buildReport(dataDir: string, f: { kind: DbProblemKind; detail: string; bytes: number; schema: number | null; appSchema: number; now: number; appVersion: string | null }): RecoveryReport {
+  return { kind: f.kind, detail: f.detail, dataDir, file: dbFile(dataDir), bytes: f.bytes, schema: f.schema, appSchema: f.appSchema, at: f.now, appVersion: f.appVersion, backups: listBackups(dataDir) };
+}

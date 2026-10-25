@@ -13,8 +13,14 @@ export interface FailureExit { label: string; onClick: () => void; busy?: boolea
  * Exits come in a fixed order: Retry, Fix it here, Switch, Choose another CLI, Back, Copy details. An exit that does not apply is
  * simply not passed. Enter retries and Esc goes Back, unless a button or menu has the key.
  */
-export function StartFailureView({ kind, message, cliName, retry, fix, fixBody, switchTo, chooseCli, back, details, extra, className }: {
-  kind: StartFailureKind;
+export function StartFailureView({ kind = 'unknown', copy, moreExits, idPrefix = 'start-failure', hideKeys, message, cliName, retry, fix, fixBody, switchTo, chooseCli, back, details, extra, className }: {
+  kind?: StartFailureKind;
+  /** ticket 549: another screen (the database Recovery screen) with its own words reuses this layout; title and reason replace the kind's. */
+  copy?: { title: string; reason: string } | undefined;
+  /** Extra buttons placed after Fix / Switch and before Back. */
+  moreExits?: ReactNode;
+  idPrefix?: string;
+  hideKeys?: boolean;
   /** What the CLI or host reported, shown under "Details". */
   message: string;
   cliName?: string | undefined;
@@ -31,7 +37,7 @@ export function StartFailureView({ kind, message, cliName, retry, fix, fixBody, 
   extra?: ReactNode;
   className?: string | undefined;
 }) {
-  const info = START_FAILURE.kinds[kind];
+  const info = copy ?? START_FAILURE.kinds[kind];
   const C = START_FAILURE.copy;
   const retryRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -46,28 +52,29 @@ export function StartFailureView({ kind, message, cliName, retry, fix, fixBody, 
   };
   const text = details ?? [info.title, info.reason, cliName ? `CLI: ${cliName}` : null, `Reported: ${message}`].filter(Boolean).join('\n');
   return (
-    <div data-testid="start-failure" data-start-failure data-kind={kind} role="alert" tabIndex={-1} onKeyDown={onKeyDown}
+    <div data-testid={idPrefix} data-start-failure data-kind={kind} role="alert" tabIndex={-1} onKeyDown={onKeyDown}
       className={cn('mx-auto flex w-full max-w-prose flex-col items-center gap-3 px-gutter py-6 text-center outline-none', className)}>
       <p className="flex items-center gap-2 text-sm font-medium text-foreground">
         <TriangleAlert aria-hidden className="size-icon shrink-0 text-warning-foreground" />
-        <span data-testid="start-failure-title">{cliName ? `${cliName}: ${info.title}` : info.title}</span>
+        <span data-testid={`${idPrefix}-title`}>{cliName ? `${cliName}: ${info.title}` : info.title}</span>
       </p>
-      <p data-testid="start-failure-reason" className="text-xs text-muted-foreground">{info.reason}</p>
-      {fixBody ? <div data-testid="start-failure-fix-body" className="flex w-full flex-col items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-xs text-muted-foreground">{fixBody}</div> : null}
-      <div data-testid="start-failure-exits" className="flex flex-wrap items-center justify-center gap-2">
+      <p data-testid={`${idPrefix}-reason`} className="text-xs text-muted-foreground">{info.reason}</p>
+      {fixBody ? <div data-testid={`${idPrefix}-fix-body`} className="flex w-full flex-col items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-xs text-muted-foreground">{fixBody}</div> : null}
+      <div data-testid={`${idPrefix}-exits`} className="flex flex-wrap items-center justify-center gap-2">
         <Button ref={retryRef} size="sm" variant="primary" data-exit="retry" disabled={retry.busy} onClick={retry.onClick}>{retry.busy ? C.retrying : retry.label}</Button>
         {fix ? <Button size="sm" variant="outline" data-exit="fix" disabled={fix.busy} onClick={fix.onClick}>{fix.label}</Button> : null}
         {switchTo ? <Button size="sm" variant="outline" data-exit="switch" disabled={switchTo.busy} onClick={switchTo.onClick}>{switchTo.label}</Button> : null}
         {chooseCli}
+        {moreExits}
         {back ? <Button size="sm" variant="ghost" data-exit="back" onClick={back}>{C.back}</Button> : null}
         <Button size="sm" variant="ghost-muted" data-exit="copy" onClick={() => void copyText(text, C.copied)}>{C.copyDetails}</Button>
       </div>
       <details className="max-w-full text-2xs text-muted-foreground">
         <summary className="cursor-pointer select-none">{C.details}</summary>
-        <p data-testid="start-failure-message" className="mt-1 max-w-prose select-text [overflow-wrap:anywhere]">{message}</p>
+        <p data-testid={`${idPrefix}-message`} className="mt-1 max-w-prose select-text [overflow-wrap:anywhere]">{message}</p>
       </details>
       {extra}
-      <p className="text-2xs text-muted-foreground">{back ? C.keys : C.keys.replace(' Esc goes back.', '')}</p>
+      {hideKeys ? null : <p className="text-2xs text-muted-foreground">{back ? C.keys : C.keys.replace(' Esc goes back.', '')}</p>}
     </div>
   );
 }

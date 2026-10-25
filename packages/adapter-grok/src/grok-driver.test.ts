@@ -16,7 +16,7 @@ function make(env: Record<string, string> = {}) {
   const d = new GrokDriver('s1', {
     grokPath: () => FAKE,
     baseEnv: { PATH: process.env.PATH, FAKE_GROK_LOG: logFile, XAI_API_KEY: 'xai-should-not-matter', GROK_TELEMETRY_ENABLED: '1', ...env },
-    handshakeTimeoutMs: 8000, quietHintMs: 60_000,
+    handshakeTimeoutMs: 8000, quietHintMs: 60_000, turnEndGraceMs: 200, cancelGraceMs: 300,
   })
   drivers.push(d)
   const log = () => readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>)
@@ -187,6 +187,64 @@ describe('GrokDriver over the fake CLI', () => {
     await t.d.interrupt()
     await idle
     expect(t.d.status).toBe('idle')
+  })
+
+  describe('IDX-561: a turn whose end is lost cannot keep the chat Working', () => {
+    const settleIdleOrDone = (t: ReturnType<typeof make>) => new Promise<string>((ok, bad) => {
+      const timer = setTimeout(() => bad(new Error(`still ${t.d.status}; saw ${t.statuses.join(',')}`)), 6000)
+      const on = (s: { status: string }) => { if (s.status !== 'working') { clearTimeout(timer); t.d.events.off('status', on); ok(s.status) } }
+      t.d.events.on('status', on)
+    })
+
+    it('the answer to session/prompt is lost: the turn_completed / prompt_complete notices end the turn after the grace', async () => {
+      const t = make({ FAKE_GROK_LOSE_ANSWER: '1' })
+      await t.d.start(t.opts())
+      const ended = settleIdleOrDone(t)
+      await t.d.send({ text: '!lose say hi' })
+      expect(await ended).toBe('done')
+      expect(t.log().some((l) => l.event === 'lost_answer')).toBe(true)
+      expect(t.messages.some((m) => m.role === 'assistant')).toBe(true)
+      // The next message starts a normal turn (nothing is queued behind a ghost).
+      const again = settleIdleOrDone(t)
+      await t.d.send({ text: 'hello again' })
+      expect(await again).toBe('done')
+      expect(t.log().filter((l) => l.event === 'queued')).toEqual([])
+    }, 15_000)
+
+    it('a Grok that answers nothing at all: Stop sends session/cancel and, with no answer, still ends the turn as idle', async () => {
+      const t = make({ FAKE_GROK_LOSE_ALL: '1' })
+      await t.d.start(t.opts())
+      await t.d.send({ text: '!lose wedge' })
+      await new Promise((r) => setTimeout(r, 300))
+      expect(t.d.status).toBe('working')
+      const ended = settleIdleOrDone(t)
+      await t.d.interrupt()
+      expect(await ended).toBe('idle')
+      expect(t.log().some((l) => l.event === 'cancel_ignored')).toBe(true)
+      expect(t.d.status).toBe('idle')
+    }, 15_000)
+
+    it('terminal handoff: stop, session/load of the same id, then a turn whose end is lost still ends', async () => {
+      const first = make()
+      await first.d.start(first.opts())
+      const id = first.d.providerSessionId!
+      await first.d.stop() // the one-writer rule: the chat process is gone while the terminal runs
+      const t = make({ FAKE_GROK_LOSE_ANSWER: '1' })
+      await t.d.resume({ ...t.opts(), providerSessionId: id })
+      const ended = settleIdleOrDone(t)
+      await t.d.send({ text: '!lose after the terminal' })
+      expect(await ended).toBe('done')
+      expect(t.d.status).toBe('done')
+    }, 15_000)
+
+    it('a normal answer arriving inside the grace ends the turn once, with its usage', async () => {
+      const t = make()
+      await t.d.start(t.opts())
+      const ended = settleIdleOrDone(t)
+      await t.d.send({ text: 'plain' })
+      await ended
+      expect(t.messages.filter((m) => m.role === 'system' && m.parts.some((p) => p.type === 'usage'))).toHaveLength(1)
+    })
   })
 
   it('a rate limit becomes a calm error with a code', async () => {
