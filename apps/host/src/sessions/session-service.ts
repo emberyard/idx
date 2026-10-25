@@ -1824,18 +1824,19 @@ export class SessionService {
   /**
    * Polish A: the eager set in launch order. Chats on screen in a restored window (`first`, in window order) go before
    * the most recent ones, whatever their age; then the N most recent fill the rest. Unknown, archived, non-Claude or
-   * never-prompted ids in `first` are skipped (nothing to resume).
+   * never-prompted ids in `first` are skipped (nothing to resume). IDX-430: so is a chat with an open request: resume
+   * expires it as deny, so the card would be lost; it stays as the stopped card (Resume and allow), in front or not.
    */
   resumeOrder(count: number, first: readonly string[] = []): Session[] {
     const seen = new Set<string>();
     const out: Session[] = [];
     for (const id of first) {
       const s = this.store.getSession(id);
-      if (!s || seen.has(id) || s.archived || s.handoff || !eagerResumable(s) || this.meteredQuiet(s) || this.isAntigravity(s)) continue;
+      if (!s || seen.has(id) || s.archived || s.handoff || !eagerResumable(s) || this.meteredQuiet(s) || this.isAntigravity(s) || this.hasOpenRequest(s.id)) continue;
       seen.add(id);
       out.push(s);
     }
-    for (const s of this.store.recentResumable(['claude', 'gemini'], count).filter((x) => !x.handoff && eagerResumable(x) && !this.meteredQuiet(x) && !this.isAntigravity(x))) {
+    for (const s of this.store.recentResumable(['claude', 'gemini'], count).filter((x) => !x.handoff && eagerResumable(x) && !this.meteredQuiet(x) && !this.isAntigravity(x) && !this.hasOpenRequest(x.id))) {
       if (out.length >= Math.max(count, seen.size)) break;
       if (!seen.has(s.id)) { seen.add(s.id); out.push(s); }
     }
@@ -2513,6 +2514,9 @@ export class SessionService {
     // ticket 275: an Antigravity terminal that exited (`done`) is relaunched by Resume, on the user's click only.
     return !entry || entry.paused || entry.driver.status === 'error' || (entry.driver.status === 'done' && this.isAntigravity(id));
   }
+
+  /** IDX-430: an approval or question still waiting for an answer. */
+  private hasOpenRequest(id: string): boolean { return this.store.pendingPermissions(id).length > 0; }
 
   /** Resolves every still-pending permission as `deny` (they died with the old process). Returns whether any existed. */
   private expirePendingPermissions(id: string): boolean {
