@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname } from 'node:path';
 import { APPROVALS, DATA_PERMISSIONS, type ApprovalLevel } from '@idx/protocol/config';
 import { type Judgement, judgeTool, summarizeTool } from '@idx/protocol/approvals';
-import type { HostSettings } from '@idx/protocol/schemas';
+import type { HostSettings, PermissionRisk } from '@idx/protocol/schemas';
 
 /** ticket 179: what happened to one request. `asked` = waiting for the user (a card is showing). */
 export type ApprovalOutcome = 'asked' | 'held' | 'allowed-away' | 'allowed-timeout' | 'you-allowed' | 'you-denied';
@@ -53,6 +53,15 @@ export class ApprovalService {
     const j = judgeTool(tool, input, { cwd, home: this.d.home, resolvePath: this.d.resolvePath });
     return (this.d.settings.get().approvalAlwaysAsk ?? []).includes(j.ruleId)
       ? { level: 'serious', ruleId: j.ruleId, reason: 'You asked to always be asked for this kind' } : j;
+  }
+
+  /** IDX-585: the verdict shown on the card, the rail and the sidebar row. Questions, plans and forms are for the person, not "risky", so they carry none. */
+  riskOf(sessionId: string, permission: { tool: string; input: unknown; isQuestion?: boolean | undefined; elicitation?: unknown }): PermissionRisk | undefined {
+    if (permission.elicitation !== undefined || permission.isQuestion === true || (APPROVALS.contentTools as readonly string[]).includes(permission.tool)) return undefined;
+    const info = this.d.session(sessionId);
+    if (!info) return undefined;
+    const j = this.judge(permission.tool, permission.input, info.cwd);
+    return { level: j.level, reason: j.reason };
   }
 
   /** Called as a request arrives, before the card is sent. Returns when the judge will allow it (for the countdown). */

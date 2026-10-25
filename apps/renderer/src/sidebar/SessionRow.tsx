@@ -30,6 +30,7 @@ import { usePrefs } from '../theme/prefs';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 import { TurnTag } from '../chat/TurnTag';
 import { useTurn } from '../store/useTurn';
+import { glyphOfRisk, worstRisk } from '../chat/risk';
 
 const copy = (text: string, what: string) => {
   void navigator.clipboard?.writeText(text).then(
@@ -85,7 +86,10 @@ export function sessionRowEntries(a: {
  */
 export function SessionRow({ session, active, slim = false, nested = false, now, onSelect, reorder }: { session: Session; active: boolean; slim?: boolean; nested?: boolean; now: number; onSelect: () => void; reorder?: RowReorder }) {
   const unread = useIdx((s) => isUnread(s, session.id));
-  const g = glyphFor(session.status, unread);
+  // ticket 585: a chat waiting on a request shows the shape of its most serious one (the glyph's label stays "Needs you").
+  const worst = useIdx((st) => (session.status === 'needs_you' ? worstRisk(st.permissions[session.id]) : null));
+  const base = glyphFor(session.status, unread);
+  const g = worst ? { ...base, kind: glyphOfRisk(worst) } : base;
   // ticket 502: whose turn it is (the same answer as the chat header).
   const turn = useTurn(session.id, now);
   const models = useIdx((s) => s.models);

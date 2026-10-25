@@ -1,4 +1,4 @@
-import { APPROVALS, PERMISSION_ANSWER, shortcutInfo, STOPPED_ASK } from '#config';
+import { APPROVAL_RISK, approvalRiskLine, APPROVALS, PERMISSION_ANSWER, shortcutInfo, STOPPED_ASK } from '#config';
 import { MessageCircleQuestion, ShieldAlert } from 'lucide-react';
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -15,6 +15,7 @@ import { toolSummary } from './tools';
 import { plural } from '../lib/format';
 import { loadAnswerDraft, type Picked, saveAnswerDraft } from '../store/answerDrafts';
 import { useStoppedChat } from './stoppedAsk';
+import { riskIcon, riskStyle, type RiskLevel } from './risk';
 import { focusCardIfIdle, focusIsIdle, guardKeyboard, refocusCard, useArmed } from './cardFocus';
 
 /*
@@ -94,13 +95,16 @@ export function ReasonBox({ label, placeholder, submitLabel, onSubmit, onClose, 
   );
 }
 
-export function CardShell({ label, tone, icon, title, enter, sessionId, children }: {
+export function CardShell({ label, tone, icon, title, enter, sessionId, risk, children }: {
   label: string; tone: 'warning' | 'neutral'; icon: ReactNode; title: ReactNode; enter: boolean; sessionId?: string; children: ReactNode;
+  /** ticket 585: the judge's level; it replaces `tone` (safe calm, caution amber, serious red). */
+  risk?: RiskLevel | undefined;
 }) {
+  const st = risk ? riskStyle(risk) : null;
   return (
-    <section role="group" aria-label={label} data-permission-card={sessionId} tabIndex={-1}
-      className={cn('transcript-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring', tone === 'warning' ? 'border-warning-border bg-warning-surface' : 'border-border bg-card', enter && 'animate-message-in')}>
-      <header className={cn('flex items-center gap-2 text-sm font-medium', tone === 'warning' ? 'text-warning-foreground' : 'text-foreground')}>
+    <section role="group" aria-label={label} data-permission-card={sessionId} {...(risk ? { 'data-risk': risk } : {})} tabIndex={-1}
+      className={cn('transcript-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring', st ? st.shell : tone === 'warning' ? 'border-warning-border bg-warning-surface' : 'border-border bg-card', enter && 'animate-message-in')}>
+      <header className={cn('flex items-center gap-2 text-sm font-medium', st ? st.head : tone === 'warning' ? 'text-warning-foreground' : 'text-foreground')}>
         {icon}
         <span className="min-w-0">{title}</span>
       </header>
@@ -172,6 +176,13 @@ function AutoAllowNote({ at }: { at: number | undefined }) {
   return <p role="timer" data-auto-allow className="mt-2 text-xs text-muted-foreground">{APPROVALS.copy.countdown(left)}</p>;
 }
 
+/** ticket 585: why the judge graded the request this way, in the level's own colour; nothing without a verdict. */
+export function RiskLine({ permission, className }: { permission: Pick<Permission, 'risk'>; className?: string }) {
+  const r = permission.risk;
+  if (!r) return null;
+  return <p data-risk-reason={r.level} title={APPROVAL_RISK[r.level].hint} className={cn('mt-1 text-sm', riskStyle(r.level).reason, className)}>{approvalRiskLine(r.level, r.reason)}</p>;
+}
+
 function ToolPermissionCard({ permission, active, enter }: { permission: Permission; active: boolean; enter: boolean }) {
   const answer = useAnswer(permission);
   const allowRef = useRef<HTMLButtonElement>(null);
@@ -179,6 +190,9 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
   // ticket 371: a stopped chat cannot take Allow / Deny in place: the same buttons resume it and send the verdict as the next message.
   const { stopped, resuming } = useStoppedChat(permission.sessionId);
   const allowAlways = permission.allowAlways !== false && !stopped;
+  // ticket 585: no verdict (an older host) keeps the card's old amber look and its shield.
+  const risk = permission.risk?.level;
+  const RiskIcon = risk ? riskIcon(risk) : ShieldAlert;
 
   const armed = useArmed(permission.id);
   // ticket 384: the card itself takes focus only when nothing else has it (never the composer, never Allow).
@@ -200,8 +214,9 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
   const agent = useIdx((s) => { const k = s.sessions[permission.sessionId]?.kind; return k === 'gemini' ? 'Gemini' : k === 'grok' ? 'Grok' : k === 'cursor' ? 'Cursor' : 'Claude'; });
   const title = permission.title && permission.title.trim() !== toolSummary(permission.tool, permission.input).trim() ? permission.title : `Allow ${name}?`;
   return (
-    <CardShell label="Permission request" tone="warning" enter={enter} sessionId={permission.sessionId} icon={<ShieldAlert aria-hidden className="size-icon" />}
-      title={title}>
+    <CardShell label="Permission request" tone="warning" enter={enter} sessionId={permission.sessionId} risk={risk}
+      icon={<RiskIcon aria-hidden className={cn('size-icon', risk && riskStyle(risk).icon)} />} title={title}>
+      <RiskLine permission={permission} />
       {note ? <p className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
       <PermissionBody permission={permission} />
       <div className="mt-3 flex flex-wrap gap-2">

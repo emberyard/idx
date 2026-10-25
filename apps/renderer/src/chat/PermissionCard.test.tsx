@@ -305,3 +305,47 @@ describe('a new approval card never steals the keyboard (ticket 384)', () => {
     } finally { vi.useRealTimers(); }
   });
 });
+
+// IDX-585: the host's verdict reaches the card; "Delete build folder?" no longer looks like "Run pnpm test?".
+describe('risk level on the card', () => {
+  const withRisk = (level: 'safe' | 'caution' | 'serious', reason: string) => makePermission({ id: `r-${level}`, sessionId: 's1', tool: 'Bash', input: { command: 'x' }, risk: { level, reason } });
+  it('a serious request shows its reason and the danger treatment', () => {
+    renderWithIdx(<PermissionCard permission={withRisk('serious', 'Deletes the whole project folder')} active />);
+    const card = screen.getByRole('group', { name: 'Permission request' });
+    expect(card).toHaveAttribute('data-risk', 'serious');
+    expect(card.className).toMatch(/border-error/);
+    expect(card.className).toMatch(/bg-error-surface/);
+    expect(card.className).not.toMatch(/warning/);
+    const line = within(card).getByText('High risk: Deletes the whole project folder');
+    expect(line).toHaveAttribute('data-risk-reason', 'serious');
+    expect(line.className).toMatch(/text-error-foreground/);
+  });
+  it('safe is calm and caution is amber, each with its reason; neither is red', () => {
+    const { unmount } = renderWithIdx(<PermissionCard permission={withRisk('safe', 'Runs a project script')} active />);
+    let card = screen.getByRole('group', { name: 'Permission request' });
+    expect(card).toHaveAttribute('data-risk', 'safe');
+    expect(card.className).not.toMatch(/error|warning/);
+    expect(card).toHaveTextContent('Low risk: Runs a project script');
+    unmount();
+    renderWithIdx(<PermissionCard permission={withRisk('caution', 'Sends commits to a remote')} active />);
+    card = screen.getByRole('group', { name: 'Permission request' });
+    expect(card.className).toMatch(/warning/);
+    expect(card.className).not.toMatch(/error/);
+    expect(card).toHaveTextContent('Check this: Sends commits to a remote');
+  });
+  it('the three levels render three different cards', () => {
+    const html = (l: 'safe' | 'caution' | 'serious') => { const r = renderWithIdx(<PermissionCard permission={withRisk(l, 'why')} active />); const h = r.container.innerHTML; r.unmount(); return h; };
+    expect(new Set([html('safe'), html('caution'), html('serious')]).size).toBe(3);
+  });
+  it('a request with no verdict keeps the old amber card and no reason line', () => {
+    renderWithIdx(<PermissionCard permission={perm} active />);
+    const card = screen.getByRole('group', { name: 'Permission request' });
+    expect(card.className).toMatch(/border-warning-border/);
+    expect(card.querySelector('[data-risk-reason]')).toBeNull();
+  });
+  it('a serious card still answers only by the safe keys and arming (keys unchanged)', () => {
+    const { client } = renderWithIdx(<PermissionCard permission={withRisk('serious', 'x')} active />);
+    fireEvent.keyDown(window, { key: '1' });
+    expect(decisions(client.calls)).toEqual([]);
+  });
+});

@@ -131,3 +131,25 @@ describe('smart approvals (ticket 179)', () => {
     expect(make().entries()[0]).toMatchObject({ id: 'p1', ruleId: 'sudo' });
   });
 });
+
+describe('riskOf (IDX-585)', () => {
+  it('returns the judge level and reason for a tool request', () => {
+    const a = make();
+    expect(a.riskOf('s1', { tool: 'Bash', input: safe })?.level).toBe('safe');
+    const s = a.riskOf('s1', { tool: 'Bash', input: serious });
+    expect(s?.level).toBe('serious');
+    expect(s?.reason).toMatch(/\S/);
+  });
+  it('has no verdict for a question, a plan, a form or an unknown chat', () => {
+    const a = make();
+    expect(a.riskOf('s1', { tool: 'AskUserQuestion', input: {} })).toBeUndefined();
+    expect(a.riskOf('s1', { tool: 'ExitPlanMode', input: {} })).toBeUndefined();
+    expect(a.riskOf('s1', { tool: 'Bash', input: safe, isQuestion: true })).toBeUndefined();
+    expect(a.riskOf('s1', { tool: 'mcp__x__ask', input: {}, elicitation: {} })).toBeUndefined();
+  });
+  it('an "always ask" kind is graded serious, with its own reason', () => {
+    const id = make().judge('Bash', safe, '/Users/me/proj').ruleId;
+    settings = { approvalAlwaysAsk: [id] };
+    expect(make().riskOf('s1', { tool: 'Bash', input: safe })).toEqual({ level: 'serious', reason: 'You asked to always be asked for this kind' });
+  });
+});

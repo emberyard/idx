@@ -120,7 +120,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     'scrollbar-thumb': n(0.82, 0.01), 'scrollbar-thumb-hover': n(0.7, 0.01),
     /* IDX-424: a step deeper than before (3.1-3.4:1 on the sidebar was the floor); now every shape clears ~3.6:1. */
     'status-working': oklch(0.55, 0.11, 215), 'status-approval': oklch(0.6, 0.15, 58),
-    'status-input': oklch(0.6, 0.15, 58), 'status-plan': oklch(0.56, 0.09, 180),
+    'status-input': oklch(0.5, 0.17, 255), 'status-plan': oklch(0.56, 0.09, 180),
     'status-done': oklch(0.56, 0.11, 152), 'status-error': oklch(0.57, 0.19, 18), 'status-idle': n(0.66, 0.01),
     /* Near-white well, a hair lighter than the ivory page (claude.ai: #fcfcfb); its hairline carries the edge. */
     well: n(0.99, 0.004),
@@ -153,7 +153,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     'sidebar-guide': n(0.95, 0.01, 0.12), 'tab-active': n(0.315), 'project-icon': n(0.72, 0.02),
     'scrollbar-thumb': n(1, 0, 0.12), 'scrollbar-thumb-hover': n(1, 0, 0.2),
     'status-working': oklch(0.78, 0.11, 205), 'status-approval': oklch(0.8, 0.14, 68),
-    'status-input': oklch(0.8, 0.14, 68), 'status-plan': oklch(0.78, 0.08, 175),
+    'status-input': oklch(0.7, 0.14, 255), 'status-plan': oklch(0.78, 0.08, 175),
     'status-done': oklch(0.75, 0.1, 152), 'status-error': oklch(0.7, 0.16, 18), 'status-idle': n(0.6, 0.01),
     well: n(0.18),
     ...onWellDark,

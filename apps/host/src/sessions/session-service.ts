@@ -20,7 +20,7 @@ import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
 import type {
-  AttentionKind, ChatOptions, EffortId, ElicitationAnswer, FileDiff, Message, ModelInfo, Permission, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
+  AttentionKind, ChatOptions, EffortId, ElicitationAnswer, FileDiff, Message, ModelInfo, Permission, PermissionRisk, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
   SessionStatus, UserInput, ReturnedMessage, ShellPart,
   SessionSearchHit, McpServer, ClaudeDefaults, HostSettings, PhoneState, TerminalChat, RewindMode, RewindPlan, RewindResult,
 } from '@idx/protocol/schemas';
@@ -112,7 +112,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-157: idle stop (ms; 0 = never) and the live cap, read at each check (Settings may change the first). */
   readonly lifecycle?: ChatLifecycleSettings | undefined;
   /** ticket 190: smart approvals (judge, timeout, away). Absent in tests that don't check them. */
-  readonly approvals?: Pick<ApprovalService, 'plan' | 'resolved'> | undefined;
+  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf'>>) | undefined;
 }
 
 /** IDX-77: one read-back. `markerKey` groups a handoff's turns under one marker; `minQuietMs` skips a store mid-write. */
@@ -620,7 +620,7 @@ export class SessionService {
     const own = isSendingKind(this.get(id).kind) && SEND_MODE[this.get(id).kind as SendingKind] === 'native-queue';
     const waiting = opts.beforeTs === undefined && opts.beforeId === undefined
       ? this.store.outboxQueued(id).map((e, i) => (own && e.heldBy === 'cli' ? { ...this.queuedMessage(e), queuePosition: i } : this.queuedMessage(e))) : [];
-    return { messages: [...page, ...waiting], pendingPermissions: this.store.pendingPermissions(id) };
+    return { messages: [...page, ...waiting], pendingPermissions: this.store.pendingPermissions(id).map((p) => this.withRisk(p)) };
   }
 
   /**
@@ -2482,9 +2482,16 @@ export class SessionService {
     let plan: { autoAllowAt?: number } = {};
     // IDX-234: an MCP elicitation is never judged, timed out or auto-answered: only the person answers it.
     try { if (permission.elicitation === undefined) plan = this.deps.approvals?.plan(sessionId, permission) ?? {}; } catch (err) { this.deps.log(`approvals plan failed for ${sessionId}`, err); }
-    this.emit(sessionId, { type: 'permission', permission: plan.autoAllowAt === undefined ? permission : { ...permission, autoAllowAt: plan.autoAllowAt } });
+    const risk = this.riskOf(permission);
+    this.emit(sessionId, { type: 'permission', permission: { ...permission, ...(risk ? { risk } : {}), ...(plan.autoAllowAt === undefined ? {} : { autoAllowAt: plan.autoAllowAt }) } });
     this.setStatus(sessionId, 'needs_you', { attention: 'permission' });
   }
+
+  /** IDX-585: the judge's verdict for a request, never a failure for the card. */
+  private riskOf(p: Permission): PermissionRisk | undefined {
+    try { return this.deps.approvals?.riskOf?.(p.sessionId, p); } catch (err) { this.deps.log(`approvals risk failed for ${p.sessionId}`, err); return undefined; }
+  }
+  private withRisk(p: Permission): Permission { const risk = this.riskOf(p); return risk ? { ...p, risk } : p; }
 
   /** Resolves a pending row once; returns the stored permission (resolved or not). */
   private onPermissionResolved(sessionId: string, permissionId: string, resolution: PermissionResolution): Permission | undefined {

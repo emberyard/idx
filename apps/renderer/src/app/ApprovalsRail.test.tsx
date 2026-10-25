@@ -36,3 +36,30 @@ it('a chat with several requests is one waiting chat, headed by its newest reque
   const asks = [...rail.querySelectorAll('[data-rail-request]')].map((n) => n.getAttribute('data-rail-request'));
   expect(asks).toEqual(['new', 'old']);
 });
+
+// IDX-585: the rail shows the host's verdict too.
+it('a serious request is red with its reason and an octagon; a caution one stays amber', () => {
+  const permissions = {
+    q: [makePermission({ id: 'rm', sessionId: 'q', ts: 9, title: 'Delete build folder?', risk: { level: 'serious', reason: 'Deletes the whole project folder' } }),
+      makePermission({ id: 'ci', sessionId: 'q', ts: 1, title: 'Run pnpm test?', risk: { level: 'safe', reason: 'Runs a project script' } })],
+  };
+  renderWithIdx(<ApprovalsRail projectId="p1" />, { state: { ...ready, attention: [], permissions } });
+  const rail = screen.getByTestId('approvals-rail');
+  const chat = rail.querySelector('[data-rail-chat]')!;
+  expect(chat).toHaveAttribute('data-risk', 'serious');
+  expect(chat.className).toMatch(/border-error/);
+  expect(chat.querySelector('[data-glyph="approval-serious"]')).not.toBeNull();
+  expect(rail.querySelector('[data-rail-request="rm"]')).toHaveTextContent('High risk: Deletes the whole project folder');
+  expect(rail.querySelector('[data-rail-request="ci"]')).toHaveTextContent('Low risk: Runs a project script');
+});
+it('without a verdict the rail keeps its amber look', () => {
+  renderWithIdx(<ApprovalsRail projectId="p1" />, { state: { ...ready, attention: [], permissions: { q: [makePermission({ id: 'x', sessionId: 'q' })] } } });
+  const chat = screen.getByTestId('approvals-rail').querySelector('[data-rail-chat]')!;
+  expect(chat.className).toMatch(/border-warning-border/);
+  expect(chat.querySelector('[data-glyph="approval"]')).not.toBeNull();
+});
+it('the sidebar row takes the glyph of the most serious waiting request', () => {
+  const permissions = { q: [makePermission({ id: 'rm', sessionId: 'q', risk: { level: 'serious', reason: 'x' } })] };
+  renderWithIdx(<Sidebar />, { state: { ...ready, attention: [], permissions } });
+  expect(document.querySelector('[data-glyph="approval-serious"]')).not.toBeNull();
+});

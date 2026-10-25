@@ -80,7 +80,7 @@ describe('forced-colors and prefers-contrast', () => {
   it('forced-colors: status shapes and badges are redrawn in system colours, never dropped', () => {
     const b = block('forced-colors: active');
     expect(b).toMatch(/\[data-glyph-shape\][^}]*forced-color-adjust: none/);
-    expect(b).toMatch(/\[data-glyph-shape="dot"\], \[data-glyph-shape="diamond"\]\s*\{[^}]*background-color: CanvasText/);
+    expect(b).toMatch(/\[data-glyph-shape="dot"\], \[data-glyph-shape="diamond"\], \[data-glyph-shape="square"\]\s*\{[^}]*background-color: CanvasText/);
     expect(b).toMatch(/\[data-glyph-shape="ring"\][^}]*border-top-color: transparent/);
     expect(b).toMatch(/\[data-badge\], \[data-mode-badge\]\s*\{[^}]*border:[^;}]*CanvasText/);
   });
@@ -97,7 +97,7 @@ describe('forced-colors and prefers-contrast', () => {
       shapes[kind] = container.querySelector('[data-glyph-shape]')?.getAttribute('data-glyph-shape') ?? (container.querySelector('svg') ? 'icon' : null);
       unmount();
     }
-    expect(shapes).toEqual({ idle: 'dot', working: 'ring', approval: 'diamond', input: 'diamond', plan: 'diamond', done: 'icon', error: 'icon' });
+    expect(shapes).toEqual({ idle: 'dot', working: 'ring', approval: 'icon', input: 'square', plan: 'diamond', done: 'icon', error: 'icon' });
     const { container } = render(<StatusGlyph kind="idle" label="stopped" hollow />);
     expect(container.querySelector('[data-glyph-shape]')!.getAttribute('data-glyph-shape')).toBe('hollow');
   });

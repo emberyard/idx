@@ -91,7 +91,7 @@
 @media (forced-colors: active) {
   :focus-visible { outline: var(--idx-size-focus-ring) solid Highlight; outline-offset: var(--idx-size-focus-offset); }
   [data-glyph-shape] { forced-color-adjust: none; border-color: CanvasText; }
-  [data-glyph-shape="dot"], [data-glyph-shape="diamond"] { background-color: CanvasText; }
+  [data-glyph-shape="dot"], [data-glyph-shape="diamond"], [data-glyph-shape="square"] { background-color: CanvasText; }
   [data-glyph-shape="ring"] { background-color: transparent; border-top-color: transparent; }
   [data-glyph-shape="hollow"] { background-color: transparent; }
   [data-badge], [data-mode-badge] { border: var(--idx-size-hairline) solid CanvasText; }
