@@ -694,6 +694,14 @@ export const Activity = z.discriminatedUnion('kind', [
 ]);
 export type Activity = z.infer<typeof Activity>;
 
+/**
+ * IDX-404: what the CLI has reported so far of the turn that is running, for the live line. Every key is optional: absent = the CLI did not say
+ * (never 0, never a guess). `inputTokens` = the prompt of the newest model call (the context in use); `outputTokens` = written so far in the turn.
+ * Cost is not here: no CLI streams one mid-turn.
+ */
+export const LiveUsage = z.object({ inputTokens: z.number().int().nonnegative().optional(), outputTokens: z.number().int().nonnegative().optional() });
+export type LiveUsage = z.infer<typeof LiveUsage>;
+
 export const UserInput = z.object({
   text: z.string(),
   images: z.array(z.string().min(1)).optional(),

@@ -2,6 +2,7 @@ import { act, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIVE_STATUS } from '#config';
 import type { Activity, Message, SessionStatus } from '../host/rpc';
+import { applySessionEvent } from '../store/reduce';
 import { noteSignals } from '../store/liveSignal';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -19,6 +20,27 @@ function input(messages: Message[], o: Partial<LiveStatusInput> = {}): LiveStatu
   const status = o.status ?? 'working';
   return { status, connection: 'open', items: buildTimeline(messages, status === 'working'), messages, activity: undefined as Activity | undefined, pending: 0, sending: 0, lastSignalAt: undefined, now: T + 42_000, ...o };
 }
+
+describe('ticket 404 live usage on the working line', () => {
+  const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
+  it('says only what the CLI reported, after the clock; nothing for a CLI that reported none', () => {
+    const s = liveStatus(input(msgs, { usage: { inputTokens: 20_100, outputTokens: 1_250 } }))!;
+    expect(liveStatusText(s, 'normal', T + 43_000)).toBe('Working · Bash npm test · 42s · 20.1k in context · 1.3k written so far');
+    expect(liveStatusText(liveStatus(input(msgs, { usage: { outputTokens: 830 } }))!, 'normal', T + 43_000)).toBe('Working · Bash npm test · 42s · 830 written so far');
+    for (const usage of [undefined, {}, { inputTokens: 0, outputTokens: 0 }]) expect(liveStatus(input(msgs, { usage }))!.usage).toBeUndefined();
+    expect(liveStatusText(liveStatus(input(msgs))!, 'normal', T + 43_000)).toBe('Working · Bash npm test · 42s');
+  });
+  it('is not shown before the model answered, or while waiting on the person', () => {
+    expect(liveStatus(input([prompt], { usage: { outputTokens: 5 } }))!.usage).toBeUndefined();
+    expect(liveStatus(input(msgs, { status: 'needs_you', usage: { outputTokens: 5 } }))!.usage).toBeUndefined();
+  });
+  it('the line follows the store: shown from the host event, gone when the chat stops working', () => {
+    const { store } = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: { activeProjectId: 'p1', connection: 'open' as const, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) }, messages: { s1: msgs }, liveUsage: { s1: { inputTokens: 900, outputTokens: 12 } } } });
+    expect(screen.getByTestId('live-status').textContent).toContain('900 in context · 12 written so far');
+    act(() => { store.setState((s) => applySessionEvent(s, { sessionId: 's1', type: 'status', status: 'idle' } as never)); });
+    expect(store.getState().liveUsage.s1).toBeUndefined();
+  });
+});
 
 describe('ticket 347 liveStatus: what the chat is doing now', () => {
   it('sent, before any word from the model', () => {
