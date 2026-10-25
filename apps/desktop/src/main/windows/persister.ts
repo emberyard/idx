@@ -27,6 +27,16 @@ export class WindowPersister {
     this.timer = setTimeout(() => { this.timer = null; void this.flush(); }, this.debounceMs);
   }
 
+  /**
+   * IDX-431: a structural change (tab open / close / reorder, a project moved between windows) is written at once,
+   * not after the debounce: a crash in that window would lose it. Sizes and positions keep `schedule`.
+   */
+  scheduleNow(id: string, snapshot: () => SavedWindow | undefined): void {
+    if (!this.armed) return;
+    this.pending.set(id, snapshot);
+    void this.flush();
+  }
+
   /** Forget a pending save (the window is being unregistered). */
   cancel(id: string): void {
     this.pending.delete(id);
