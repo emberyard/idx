@@ -945,6 +945,7 @@ try {
   if (run) log('app output tail:', run.output().slice(-1500));
 } finally {
   if (run) await run.close();
+  killLeftovers(DIR); // IDX-569: the host outlives its app on purpose, so its fake CLIs outlive the run unless the suite ends them (IDX-435 fails the run on them)
 }
 writeFileSync(join(OUT, 'display-check.json'), JSON.stringify({ list }, null, 2));
 const passed = list.filter((r) => r.ok).length;
