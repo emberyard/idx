@@ -193,8 +193,8 @@ export function ProjectStrip() {
               'inline-flex h-control-sm min-w-(--tab-min) max-w-sidebar shrink items-center gap-1.5 rounded-control pl-2.5 text-sm font-medium transition-quick',
               // The tab in front ends where its ⌄ begins (no overlap, so its focus ring stays whole).
               // ticket 424: the surface (hover, and the raised tab in front) belongs to the whole tab item, × included, so the strip reads as even pills.
-              id === activeId ? 'pr-1.5 text-foreground-strong' : // IDX-425: an inactive tab reserves no room for its ×; the × overlays the pill's right end on hover, so the label fades out under it.
-              'pr-2.5 text-muted-foreground hover:text-foreground group-hover/tab:[mask-image:linear-gradient(to_right,#000_calc(100%-var(--close-hit)),transparent_calc(100%-var(--close-hit)+0.5rem))]',
+              // ticket 425: an inactive tab reserves no room for its ×; the × overlays the pill's right end on hover, so the label fades out under it.
+              id === activeId ? 'pr-1.5 text-foreground-strong' : 'pr-2.5 text-muted-foreground hover:text-foreground group-hover/tab:[mask-image:linear-gradient(to_right,#000_calc(100%-var(--close-hit)),transparent_calc(100%-var(--close-hit)+0.5rem))]',
             )}
           >
             <PlaceIcon project={p} className="size-icon-sm shrink-0 text-muted-foreground" />
