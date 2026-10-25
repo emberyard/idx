@@ -72,6 +72,11 @@ describe('ticket 314: the strip above the composer', () => {
     setUsage(weekly(at));
     const banner = screen.getByTestId('limit-banner');
     expect(screen.getByTestId('limit-title')).toHaveTextContent(`Weekly limit reached on Personal · resets ${whenText(at)}`);
+    // IDX-589: an IMPORTANT-level surface: starts with who must act, then what happens next; warning tokens, a dashed edge, never red
+    expect(screen.getByTestId('limit-title')).toHaveTextContent(new RegExp(`^${C.lead}`));
+    expect(screen.getByTestId('limit-next')).toHaveTextContent(C.next(whenText(at)));
+    expect(screen.getByTestId('limit-banner').className).toMatch(/border-dashed.*border-warning-border.*bg-warning-surface/);
+    expect(screen.getByTestId('limit-banner').className).not.toMatch(/error|destructive|red/);
     expect(banner.className).not.toMatch(/error/);
     expect(banner).toHaveAttribute('role', 'status');
   });

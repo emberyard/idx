@@ -94,7 +94,7 @@ try {
     // a genuine rejection
     await ev(a, { status: 'rejected', rateLimitType: 'seven_day', utilization: 1, resetsAt: 2 * 86400 });
     const s1 = await until('strip', strip, 6000).catch(() => null);
-    check('364: a genuine weekly rejection shows the strip, the hint and the red chip together', /^Weekly limit reached on .+ · resets .+/.test(s1 ?? '') && /Limit reached\. You can still send/.test(await placeholder()) && (await chip())?.tone === 'reached', [s1, await chip()]);
+    check('364: a genuine weekly rejection shows the strip, the hint and the red chip together', /^Action needed from you: Weekly limit reached on .+ · resets .+/.test(s1 ?? '') && /Limit reached\. You can still send/.test(await placeholder()) && (await chip())?.tone === 'reached', [s1, await chip()]);
     const last = (await diag())[0]?.last;
     check('364: Diagnostics has the raw last event for the account', last?.status === 'rejected' && last?.type === 'seven_day' && last?.percent === 100 && last?.resetsAt > Date.now(), last);
     // sending stays possible and a newer allowed event clears the strip at once
@@ -114,7 +114,7 @@ try {
     const c = await chat(w.id);
     await openChat(b.id);
     await ev(b, { status: 'rejected', rateLimitType: 'five_hour', resetsAt: 4 });
-    check('364: a rejection shows on the account that reported it', /^Session limit reached on /.test((await until('strip', strip, 6000).catch(() => null)) ?? ''), await strip());
+    check('364: a rejection shows on the account that reported it', /^Action needed from you: Session limit reached on /.test((await until('strip', strip, 6000).catch(() => null)) ?? ''), await strip());
     await openChat(c.id);
     check('364: ...and not in a chat on another account', await stripGone() && (await chip()) === null, [await strip(), await chip()]);
     await openChat(b.id);

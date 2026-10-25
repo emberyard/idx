@@ -22,6 +22,7 @@ import { WorkingRules } from './WorkingRules';
 import { FileOpenSettings, LinkSettings } from './LinkSettings';
 import { BrowserSettings } from './BrowserSettings';
 import { ChatListSettings } from './ChatListSettings';
+import { SettingsReset } from './SettingsReset';
 import { EndOfTurnSettings } from './EndOfTurnSettings';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -481,7 +482,10 @@ export function SettingsView() {
   return (
     <div className="@container min-h-0 flex-1 overflow-y-auto">
       <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} className={cn('mx-auto flex w-full flex-col gap-4 px-gutter py-8', width)}>
-        <h1 className="text-xl font-semibold">{TITLES[section]}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-xl font-semibold">{TITLES[section]}</h1>
+          <SettingsReset section={section} title={TITLES[section]} />
+        </div>
         <StackContext.Provider value={stack}><Body /></StackContext.Provider>
       </div>
     </div>
