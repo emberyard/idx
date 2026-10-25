@@ -263,7 +263,7 @@ function DefaultMode() {
           <Button {...p} variant="outline" size="sm" aria-label={`Default permission mode: ${current.label}`}
             className={cn(current.dangerous && 'text-error-foreground [&_svg]:text-error-foreground')}>{current.label}<ChevronDown /></Button>
         )} />
-      <BypassConfirm open={confirming} scope="by default" onCancel={() => setConfirming(false)}
+      <BypassConfirm open={confirming} scope="newChats" onCancel={() => setConfirming(false)}
         onConfirm={() => { setConfirming(false); prefs.update({ defaultMode: 'bypass' }); }} />
     </Row>
   );

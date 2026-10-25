@@ -1,7 +1,8 @@
-import { TRUST, TRUST_LEVEL_IDS, TRUST_LEVELS, type TrustLevelId } from '#config';
-import { X } from 'lucide-react';
+import { TRUST_LEVEL_IDS, TRUST_LEVELS, type TrustLevelId } from '#config';
+import { ShieldAlert, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
+import { BypassConfirm } from '../composer/BypassConfirm';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { globalTrust, modeForProject, projectTrust, setGlobalTrust, setProjectTrust } from '../store/modes';
@@ -16,22 +17,9 @@ export const trustLine = (level: TrustLevelId | null): string => {
   return `${l.summary} Claude runs in ${l.claude}; Gemini in ${l.gemini}.`;
 };
 
-/** The one confirm before Bypass (the first time, per Settings and per project). */
-export function FullAccessConfirm({ open, onCancel, onConfirm, scope }: { open: boolean; onCancel(): void; onConfirm(): void; scope: string }) {
-  const cancel = useRef<HTMLButtonElement>(null);
-  return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) onCancel(); }} title={`${TRUST.fullConfirmTitle} ${scope}`} description={TRUST.fullRisk} initialFocusRef={cancel}>
-      <div className="flex justify-end gap-2 p-4">
-        <Button ref={cancel} variant="outline" onClick={onCancel}>Cancel</Button>
-        <Button variant="destructive" onClick={onConfirm}>Turn on</Button>
-      </div>
-    </Dialog>
-  );
-}
-
 /** Careful | Balanced | Bypass (plus Custom when the current mode is none of them). */
 function LevelTabs({ label, value, onChange }: { label: string; value: TrustLevelId | null; onChange(l: TrustLevelId): void }) {
-  const items = [...TRUST_LEVEL_IDS.map((id) => ({ value: id as TrustLevelId | 'custom', label: TRUST_LEVELS[id].label })), ...(value === null ? [{ value: 'custom' as const, label: 'Custom' }] : [])];
+  const items = [...TRUST_LEVEL_IDS.map((id) => ({ value: id as TrustLevelId | 'custom', label: TRUST_LEVELS[id].label, ...(id === 'full' ? { icon: ShieldAlert, danger: true } : {}) })), ...(value === null ? [{ value: 'custom' as const, label: 'Custom' }] : [])];
   return <Tabs label={label} value={value ?? 'custom'} onValueChange={(v) => { if (v !== 'custom') onChange(v); }} items={items} />;
 }
 
@@ -47,7 +35,7 @@ export function TrustLevelRow() {
   return (
     <Row label="Trust level" description={trustLine(level)}>
       <LevelTabs label="Trust level" value={level} onChange={choose} />
-      <FullAccessConfirm open={confirming} scope="for every project?" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); setGlobalTrust('full'); }} />
+      <BypassConfirm open={confirming} scope="everyProject" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); setGlobalTrust('full'); }} />
     </Row>
   );
 }
@@ -83,7 +71,7 @@ export function ProjectTrustDialog() {
           <Button ref={done} variant="outline" onClick={close}>Done</Button>
         </div>
       </Dialog>
-      <FullAccessConfirm open={confirming} scope="in this project?" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); setProjectTrust(projectId, 'full'); }} />
+      <BypassConfirm open={confirming} scope="thisProject" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); setProjectTrust(projectId, 'full'); }} />
     </>
   );
 }

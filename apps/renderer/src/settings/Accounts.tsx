@@ -483,7 +483,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           </div>
         </div>
       ) : null}
-      <Dialog open={removing} onOpenChange={setRemoving} title={ACCOUNTS.folder.copy.removeTitle(account.label)} initialFocusRef={cancelRemove}
+      <Dialog open={removing} onOpenChange={setRemoving} severity="danger" title={ACCOUNTS.folder.copy.removeTitle(account.label)} initialFocusRef={cancelRemove}
         description={ACCOUNTS.folder.copy.removeBody}>
         <div className="flex justify-end gap-2 p-4">
           <Button ref={cancelRemove} variant="outline" onClick={() => setRemoving(false)}>Cancel</Button>

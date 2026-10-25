@@ -56,7 +56,7 @@ export function ResetSavedKeys({ onReset }: { onReset(): void }) {
   return (
     <div className="flex justify-end py-3">
       <Button size="sm" variant="outline" onClick={() => setOpen(true)}>{SECRETS.copy.resetLabel}</Button>
-      <Dialog open={open} onOpenChange={setOpen} title={SECRETS.copy.resetTitle} description={SECRETS.copy.resetBody} initialFocusRef={cancel}>
+      <Dialog open={open} onOpenChange={setOpen} severity="danger" title={SECRETS.copy.resetTitle} description={SECRETS.copy.resetBody} initialFocusRef={cancel}>
         <div className="flex justify-end gap-2 p-4">
           <Button ref={cancel} variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
           <Button variant="destructive" onClick={() => void confirm()}>{SECRETS.copy.resetConfirm}</Button>
