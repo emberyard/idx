@@ -1,6 +1,6 @@
 import { AGENT_ACTIVITY, LIVE_STATUS, type DetailLevelId } from '#config';
-import type { Activity, Message, SessionStatus } from '../host/rpc';
-import { formatDuration } from '../lib/format';
+import type { Activity, LiveUsage, Message, SessionStatus } from '../host/rpc';
+import { formatDuration, formatTokens } from '../lib/format';
 import { toolSummary } from './tools';
 import { bashHeadline } from './toolSteps';
 import { agentFailedCount, agentResultLine } from '../details/agentFacts';
@@ -21,6 +21,8 @@ export interface LiveStatusInput {
   items: readonly TimelineItem[];
   messages: readonly Message[];
   activity: Activity | undefined;
+  /** ticket 404: tokens the CLI has reported so far for this turn (absent = it reported none). */
+  usage?: LiveUsage | undefined;
   /** Cards waiting for the person (approvals, questions). */
   pending: number;
   /** Sends in flight (the message has left the box, the host has not confirmed it). */
@@ -42,6 +44,8 @@ export interface LiveStatus {
   stepShort?: string | undefined;
   /** When this step began; the line shows the time since. */
   since: number | null;
+  /** ticket 404: "12.4k in context · 830 written so far", only the parts the CLI reported; undefined when none. */
+  usage?: string | undefined;
   /** "2 messages queued" and other quiet extras. */
   extra: string[];
   /** The agent is working (Stop makes sense); false for a wait on the person and for background tasks. */
@@ -91,7 +95,23 @@ export function runningTasks(messages: readonly Message[]): TaskPart[] {
   return out;
 }
 
+/** ticket 404: the CLI's own running figures as words; undefined when it reported nothing (no 0, no guess). */
+export function liveUsageText(u: LiveUsage | undefined): string | undefined {
+  if (!u) return undefined;
+  const parts = [
+    u.inputTokens !== undefined && u.inputTokens > 0 ? LIVE_STATUS.copy.liveIn(formatTokens(u.inputTokens)) : undefined,
+    u.outputTokens !== undefined && u.outputTokens > 0 ? LIVE_STATUS.copy.liveOut(formatTokens(u.outputTokens)) : undefined,
+  ].filter((p): p is string => p !== undefined);
+  return parts.length > 0 ? parts.join(' · ') : undefined;
+}
+
 export function liveStatus(i: LiveStatusInput): LiveStatus | null {
+  const s = liveStatusBase(i);
+  const usage = s !== null && s.stoppable && s.kind !== 'sent' ? liveUsageText(i.usage) : undefined;
+  return usage === undefined || s === null ? s : { ...s, usage };
+}
+
+function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
   const working = i.status === 'working';
   const queued = i.items.filter((x) => x.kind === 'user' && x.queued === true).length;
   const extra = queued > 0 ? [LIVE_STATUS.copy.queued(queued)] : [];
@@ -150,6 +170,7 @@ export function liveStatusText(s: LiveStatus, level: DetailLevelId, now: number,
   const parts: string[] = s.sentence && step ? [] : [s.label];
   if (step) parts.push(step);
   if (withClock && s.since !== null) parts.push(formatDuration(Math.max(0, now - s.since)));
+  if (s.usage) parts.push(s.usage);
   parts.push(...s.extra);
   return parts.join(' · ');
 }

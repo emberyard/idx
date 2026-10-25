@@ -74,6 +74,23 @@ describe('turn', () => {
     expect(one).not.toHaveProperty('calls');
     expect(one).not.toHaveProperty('lastInputTokens');
   });
+  it('IDX-404: the running figures come only from the stream usage the API sent; output of finished calls adds up, the open call replaces; reset per turn', () => {
+    const t = new TurnTracker();
+    // wrong shapes report nothing (no guess)
+    expect(t.noteStream(undefined)).toBeUndefined();
+    expect(t.noteStream({ type: 'message_start', message: { id: 'm' } })).toBeUndefined();
+    expect(t.noteStream({ type: 'message_delta', usage: { output_tokens: 'many' } })).toBeUndefined();
+    expect(t.noteStream({ type: 'message_delta', usage: { output_tokens: -4 } })).toBeUndefined();
+    expect(t.noteStream({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'x' } })).toBeUndefined();
+    expect(t.noteStream({ type: 'message_start', message: { usage: { input_tokens: 6, cache_read_input_tokens: 20_000, cache_creation_input_tokens: 94 } } })).toEqual({ inputTokens: 20_100 });
+    expect(t.noteStream({ type: 'message_delta', usage: { output_tokens: 120 } })).toEqual({ inputTokens: 20_100, outputTokens: 120 });
+    expect(t.noteStream({ type: 'message_delta', usage: { output_tokens: 150 } })).toEqual({ inputTokens: 20_100, outputTokens: 150 });
+    // the next call: its prompt is the new context, the turn's output keeps what the first call wrote
+    expect(t.noteStream({ type: 'message_start', message: { usage: { input_tokens: 4, cache_read_input_tokens: 21_000 } } })).toEqual({ inputTokens: 21_004, outputTokens: 150 });
+    expect(t.noteStream({ type: 'message_delta', usage: { output_tokens: 30 } })).toEqual({ inputTokens: 21_004, outputTokens: 180 });
+    t.finish(result(), ctx);
+    expect(t.noteStream({ type: 'message_delta', usage: { output_tokens: 7 } })).toEqual({ outputTokens: 7 });
+  });
   it('IDX-155: the usage part names the model that answered the turn (main thread), else the busiest in modelUsage', () => {
     const usage = { input_tokens: 10, output_tokens: 5 } as never;
     const mu = (out: Record<string, number>) => Object.fromEntries(Object.entries(out).map(([id, o]) => [id, { inputTokens: 1, outputTokens: o, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, webSearchRequests: 0, costUSD: 0, contextWindow: 1, maxOutputTokens: 1 }]));

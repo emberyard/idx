@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, Id, Message, Permission, PhoneState, Project, ReturnedMessage, SecretsStatus, Session, SessionStatus, View } from './entities.js';
+import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, Id, LiveUsage, Message, Permission, PhoneState, Project, ReturnedMessage, SecretsStatus, Session, SessionStatus, View } from './entities.js';
 
 /**
  * Payload of `session.event`. `message` is an upsert keyed by message id (streaming re-sends);
@@ -24,6 +24,8 @@ export const SessionEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('live'), live: z.boolean(), why: z.string().optional() }),
   /** IDX-62: transient activity of a working chat (retrying, compacting); never persisted. */
   z.object({ type: z.literal('activity'), activity: Activity }),
+  /** IDX-404: tokens the CLI has reported so far for the running turn; never persisted, cleared when the chat stops working. */
+  z.object({ type: z.literal('turn_usage'), usage: LiveUsage }),
 ]);
 export type SessionEvent = z.infer<typeof SessionEvent>;
 

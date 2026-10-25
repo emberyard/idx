@@ -1,5 +1,6 @@
 import type { SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { DriverMessage, FileChange, Part, StatusEvent } from '@idx/protocol/driver';
+import type { LiveUsage } from '@idx/protocol/schemas';
 import { aggregate, changeFor, isFileTool } from './files-changed.js';
 import type { MapperEvent } from './mapper.js';
 
@@ -40,6 +41,42 @@ export class TurnTracker {
     if (!u || typeof u !== 'object') return;
     const total = n(u['input_tokens']) + n(u['cache_read_input_tokens']) + n(u['cache_creation_input_tokens']);
     if (total > 0) this.#lastInput = total;
+  }
+
+  /** IDX-404: output tokens of the turn's finished model calls, the open call's own running figure, and the newest call's prompt size. */
+  #liveDone = 0;
+  #liveOpen = 0;
+  #liveIn: number | undefined;
+
+  /**
+   * IDX-404: the API's own stream usage for a MAIN-thread model call: `message_start.message.usage` carries the prompt, `message_delta.usage.output_tokens`
+   * the output so far of that call (cumulative, so it replaces, never adds). Returns the turn's running figures when they changed, else undefined.
+   * Nothing is estimated: a key the stream did not carry stays absent. Cost is never streamed, so there is none here.
+   */
+  noteStream(ev: unknown): LiveUsage | undefined {
+    const e = ev as { type?: unknown; message?: { usage?: unknown }; usage?: unknown } | null;
+    if (!e || typeof e !== 'object') return undefined;
+    if (e.type === 'message_start') {
+      this.#liveDone += this.#liveOpen;
+      this.#liveOpen = 0;
+      const u = e.message?.usage as Partial<Record<string, unknown>> | undefined;
+      const total = u && typeof u === 'object' ? n(u['input_tokens']) + n(u['cache_read_input_tokens']) + n(u['cache_creation_input_tokens']) : 0;
+      if (total === 0) return undefined;
+      this.#liveIn = total;
+      return this.#liveSnapshot();
+    }
+    if (e.type === 'message_delta') {
+      const out = (e.usage as { output_tokens?: unknown } | undefined)?.output_tokens;
+      if (typeof out !== 'number' || !Number.isFinite(out) || out < 0) return undefined;
+      this.#liveOpen = Math.floor(out);
+      return this.#liveSnapshot();
+    }
+    return undefined;
+  }
+
+  #liveSnapshot(): LiveUsage {
+    const out = this.#liveDone + this.#liveOpen;
+    return { ...(this.#liveIn === undefined ? {} : { inputTokens: this.#liveIn }), ...(out > 0 ? { outputTokens: out } : {}) };
   }
 
   /** IDX-155: a main-thread assistant message's `message.model` (synthetic error replies are not a model). */
@@ -128,6 +165,9 @@ export class TurnTracker {
     this.#assistantError = undefined;
     this.#model = undefined;
     this.#lastInput = undefined;
+    this.#liveDone = 0;
+    this.#liveOpen = 0;
+    this.#liveIn = undefined;
     const summary: DriverMessage | undefined = parts.length > 0
       ? { id: ctx.summaryId, sessionId: ctx.sessionId, role: 'system', parts, ts: ctx.now }
       : undefined;
