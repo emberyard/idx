@@ -212,11 +212,12 @@ export async function launch(dir, ports, extraEnv = {}) {
     if (app.exitCode === null && app.signalCode === null) app.kill('SIGTERM');
     for (let i = 0; i < 20 && app.exitCode === null && app.signalCode === null; i++) await sleep(250);
     if (app.exitCode === null && app.signalCode === null) app.kill('SIGKILL');
-    guard.reap(app); // whatever the app left in its group (host, crashpad, helpers)
+    // IDX-567: no group reap here. The host outlives its app on purpose (the next launch adopts it: relaunch and restart checks depend on that), so killing the
+    // group now broke every close-then-boot harness (stale host.json). Whatever the app left in its group is reaped at harness exit (reapAll + final check).
     server.close();
   };
   /** ticket 199: after the app is SIGKILLed on purpose (a crash test), free the page server and the inspector socket without close()'s graceful quit. */
-  const dropAfterCrash = () => { main.close(); guard.reap(app); server.close(); };
+  const dropAfterCrash = () => { main.close(); server.close(); }; // IDX-567: the group is reaped at harness exit; a surviving host is what the relaunch adopts
   return { app, main, t0, output: () => out, close, ports, screenGuard, dropAfterCrash };
 }
 
