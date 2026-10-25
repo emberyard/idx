@@ -4,6 +4,8 @@ import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { NeedsYouRail } from './NeedsYouRail';
 import { markMotionSettled } from '../ui';
+import { NEEDS_YOU } from '#config';
+import { mockMatchMedia } from '../test/media';
 
 it('renders nothing at all when nothing waits on you: no header, no empty line', () => {
   const { container } = renderWithIdx(<NeedsYouRail />);
@@ -136,4 +138,38 @@ it('ticket 76: 400 waiting chats render a bounded rail, "Show all" windows them,
   expect(screen.getByRole('list', { name: 'Chats that need you' })).toHaveAttribute('data-total', '1');
   await user.click(screen.getByText('Chat 399'));
   expect(store.getState().activeSessionByProject.p2).toBe('s399');
+});
+
+const stoppedState = (title: string) => {
+  const now = Date.now();
+  return {
+    liveKnown: true,
+    live: {},
+    projects: { p2: makeProject({ id: 'p2', name: 'site', kind: 'repo' }) },
+    sessions: { s1: makeSession({ id: 's1', projectId: 'p2', title: 'x' }) },
+    attention: [{ ...makeAttention({ sessionId: 's1', projectId: 'p2', kind: 'question', since: now }), summary: title }],
+  };
+};
+
+it('IDX-426 narrow: the question is alone on its line; Stopped and the project are the hover text and the accessible name', () => {
+  mockMatchMedia(() => false);
+  renderWithIdx(<NeedsYouRail />, { state: stoppedState('Run npm publish?') });
+  const row = screen.getAllByRole('button').find((b) => !b.getAttribute('aria-label')?.startsWith('Dismiss'))!;
+  expect(row.querySelector('[data-preview]')).toBeNull();
+  expect(row).toHaveAttribute('title', 'Run npm publish? · Stopped · question waiting · site');
+  expect(row).toHaveTextContent('Run npm publish?');
+  expect(row).toHaveTextContent('Stopped · question waiting · site');
+  expect(row.parentElement).toHaveStyle({ height: `${NEEDS_YOU.rowPx.one}px` });
+});
+
+it('IDX-426 wide: the question is line 1 on its own; Stopped · project is line 2; the row is two lines tall', () => {
+  mockMatchMedia(() => true);
+  renderWithIdx(<NeedsYouRail />, { state: stoppedState('Run npm publish?') });
+  const row = screen.getAllByRole('button').find((b) => !b.getAttribute('aria-label')?.startsWith('Dismiss'))!;
+  const line2 = row.querySelector('[data-preview]')!;
+  expect(line2).toHaveTextContent('Stopped · question waiting · site');
+  expect(row.querySelector('[data-stopped]')).toHaveTextContent(/^Run npm publish\?$/);
+  expect(row).not.toHaveAttribute('title');
+  expect(row.parentElement).toHaveStyle({ height: `${NEEDS_YOU.rowPx.two}px` });
+  expect(screen.getByRole('button', { name: 'Dismiss x' })).toBeInTheDocument();
 });
