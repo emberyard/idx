@@ -24,15 +24,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
-    version: '0.1.43', date: '2026-10-24',
+    version: '0.1.43', date: '2026-10-26',
     headlines: ['The context meter can now show what fills a Claude chat\'s context window.', 'Details can show what the CLI loaded: memory files, hooks, skills, agents and commands.'],
     new: [
+      'Each chat says whose turn it is: Your turn, AI working, Nothing pending, or Not sure (terminal chats of CLIs without hooks say Not sure once output stops; IDX never guesses from the text). A filter under New chat lists those chats across open projects, and "Come back to this" flags a chat, with an optional reminder, until you reply or clear it.',
+      'IDX now backs up its own database: before an update that changes it, once a day, and on Settings > Data > Backups > Back up now (7 kept by default, with Reset). If the database is damaged at start, a recovery screen offers restore, start fresh, open anyway, retry and open folder; files are moved aside, never deleted.',
+      'Browser panel: the paperclip is one click "Attach page to chat". It adds the page address and title, the newest console errors, any selected text and a screenshot to your next message; it never sends by itself. Settings > General > Browser sets how many errors.',
+      'Settings > Working rules: standing rules IDX hands to every chat on any CLI, with Parallel thinking on by default. They ask the model; they cannot force it. Project, then user, then built-in settings win in that order, each with Reset.',
+      'Settings > Diagnostics > Usage ledger: a local record of each turn\'s usage (counts only, nothing is sent anywhere). One switch turns it off, Export saves it as JSON, Reset clears it. A number the CLI does not report is left blank, not zero.',
       'A Claude chat\'s working line now shows the tokens used so far in the turn ("20.1k in context · 1.3k written so far"), stepping up as each model call finishes. A CLI that reports usage only at the end of the turn (Grok, Gemini, Cursor) shows nothing until then, and no cost is shown before the turn ends because no CLI sends one.',
       'Context meter: "What fills it" lists the system prompt, built-in tools, MCP tools, skills, agents, rule files, messages, free space and the compaction reserve of a Claude chat, with tokens and share, and the biggest MCP servers and rule files under their row. It reads the numbers from Claude Code when you open it. Grok shows only its total, and Gemini and Cursor say they do not report a breakdown.',
       'Details: "What the CLI loaded" lists, for a Claude chat, the memory files, hooks, skills, custom commands, agents and built-in commands it has loaded, with Open in editor and Edit in terminal. Gemini, Grok and Cursor list their slash commands and say "Not reported" for the rest.',
       'A long or busy turn ends with a short summary card: the files it changed (+/-), the steps that failed (and which of them passed on a retry) and the jobs still running. It only repeats what the CLI reported, so a part with nothing to say is left out, and it makes no extra model call. It folds, and Settings > General > End-of-turn summary sets how long or how many steps a turn needs (with Reset).',
     ],
     improved: [
+      'One answer to "is a chat waiting for you": the sidebar, project tabs, Projects page, Needs you list, window title and the chat filter now count the same chats, and a dismissed error clears.',
+      'Shortcut hints (for example ⌘1-9, ⌘P) keep returning after you switch with the mouse, after 5, 15 and 40 clicks. "Don\'t remind me about this" mutes one for good, and you can undo it in Settings > Shortcuts.',
+      'Inactive project tabs no longer keep an empty slot for the close x, so labels sit closer and nothing jumps on hover.',
       'Dates in the sidebar (chats with the same name) and on the Archive page now read the same way: "Today 08:01", "Yesterday 22:10", "Mon 14:20", "12 Oct", "12 Oct 2025".',
       'On a 4K or wider window the Auto chat width now uses much more of the screen (up to 1800 px of the chat instead of 1200), so the transcript is no longer a narrow strip; laptop windows are unchanged. Settings > Chat width has a Reset button.',
       'Sidebar chats are ordered by last activity: the chat you last sent to or got a reply in goes to the top. Each project shows 10, then See more and View all chats; chats not used for more than 2 days fold into one "N older chats" row (nothing is archived). Chats waiting on you always stay visible. Sort chats Recent or Manual from the Open projects menu, and change both numbers in Settings.',
