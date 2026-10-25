@@ -66,7 +66,7 @@ function RailList({ items }: { items: WaitingChat[] }) {
         <button type="button" onClick={() => open(a)} title={wide ? undefined : full} className="flex h-full min-w-0 flex-1 flex-col justify-center gap-px rounded-md py-1 pl-2.5 pr-2 text-left">
           <span className="flex min-w-0 items-center gap-2">
             <StatusGlyph kind={g.kind} label={g.label} />
-            <Truncate text={full} className="flex-1 text-sm text-sidebar-foreground" data-stopped={stopped ? '' : undefined}>
+            <Truncate text={full} className="relative flex-1 text-sm text-sidebar-foreground" data-stopped={stopped ? '' : undefined}>
               {title}
               {wide ? null : <span className="sr-only">{meta}</span>}
             </Truncate>
