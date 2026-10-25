@@ -17,15 +17,23 @@ export const isStackFrame = (line: string): boolean => FRAME.test(line);
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
-/** The first line that says something failed, trimmed and cut for a chip; null when none does. */
+const SKIP = DETAILS.failingLineSkip.map((src) => new RegExp(src, 'i'));
+const restatesExit = (line: string): boolean => SKIP.some((re) => re.test(line));
+
+/**
+ * The first line that says why something failed, trimmed and cut for a chip; null when none does. ticket 405: a bare "Exit code 1", an npm
+ * wrapper line or a runner banner/tally never wins over a real error line; one of them is returned only when nothing else says why.
+ */
 export function firstFailingLine(text: string | null | undefined): string | null {
+  let fallback: string | null = null;
   for (const raw of (text ?? '').split('\n')) {
-    if (isFailingLine(raw)) {
-      const line = raw.replace(/\s+/g, ' ').trim();
-      if (line) return clip(line, DETAILS.failingLineMaxChars);
-    }
+    if (!isFailingLine(raw)) continue;
+    const line = raw.replace(/\s+/g, ' ').trim();
+    if (!line) continue;
+    if (!restatesExit(line)) return clip(line, DETAILS.failingLineMaxChars);
+    fallback ??= clip(line, DETAILS.failingLineMaxChars);
   }
-  return null;
+  return fallback;
 }
 
 export interface OutputFacts { lines: number; chars: number; exit: number | null; failing: string | null; failed: boolean }

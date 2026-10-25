@@ -50,3 +50,29 @@ describe('ticket 261: output facts', () => {
     expect(saveName(call('WebFetch', 'x', { input: {} }))).toBe('webfetch-WebFetch.txt');
   });
 });
+
+describe('IDX-405: the failing line is the real error, not "Exit code 1"', () => {
+  const bash = (out: string) => outputFacts(call('Bash', out, { isError: true }));
+  it('tsc: the compiler message, not the exit line or npm wrapper', () => {
+    const out = ['Exit code 2', '> app@1.0.0 build', '> tsc -p .', "src/a.ts(3,5): error TS2322: Type 'string' is not assignable to type 'number'.", 'Found 1 error in src/a.ts:3', 'npm error code ELIFECYCLE', 'npm error command failed'].join('\n');
+    expect(bash(out).failing).toBe("src/a.ts(3,5): error TS2322: Type 'string' is not assignable to type 'number'.");
+  });
+  it('pytest: the assertion, not the FAILURES banner or the tally', () => {
+    const out = ['Exit code 1', '=================== FAILURES ===================', '_________________ test_add _________________', '    def test_add():', '>       assert add(1, 2) == 4', 'E       assert 3 == 4', '=========== 1 failed, 2 passed in 0.12s ============'].join('\n');
+    expect(bash(out).failing).toBe('E assert 3 == 4');
+  });
+  it('npm: the script error above the wrapper lines (old and new npm)', () => {
+    const old = ['Exit code 1', 'sh: 1: vitest: not found', 'npm ERR! code ELIFECYCLE', 'npm ERR! errno 127', 'npm ERR! Exit status 127'].join('\n');
+    expect(bash(old).failing).toBe('sh: 1: vitest: not found');
+    const neo = ['Exit code 1', 'npm error code E404', 'npm error 404 Not Found - GET https://registry.npmjs.org/nope', 'npm error A complete log of this run can be found in: /x/_logs/1.log'].join('\n');
+    expect(bash(neo).failing).toBe('npm error 404 Not Found - GET https://registry.npmjs.org/nope');
+  });
+  it('git: the fatal / error line', () => {
+    expect(bash('Exit code 128\nfatal: not a git repository (or any of the parent directories): .git').failing).toBe('fatal: not a git repository (or any of the parent directories): .git');
+    expect(bash("Exit code 1\nerror: failed to push some refs to 'origin'\nhint: Updates were rejected").failing).toBe("error: failed to push some refs to 'origin'");
+  });
+  it('a bare exit-code line is still quoted when nothing else says why', () => {
+    expect(bash('Exit code 1\n').failing).toBe('Exit code 1');
+    expect(firstFailingLine('npm ERR! Exit status 1')).toBe('npm ERR! Exit status 1');
+  });
+});
