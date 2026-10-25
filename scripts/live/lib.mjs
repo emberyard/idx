@@ -7,7 +7,7 @@ import { createServer as createNetServer } from 'node:net';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MARKER_ENV, runGuard } from './reaper.mjs';
+import { LAUNCH_ENV, MARKER_ENV, runGuard } from './reaper.mjs';
 
 export const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const DESKTOP = join(ROOT, 'apps/desktop');
@@ -170,6 +170,8 @@ export async function launch(dir, ports, extraEnv = {}) {
   // IDX-435: the app carries this run's marker and is reaped by exact pid, and its marked children by the exit sweep, even when the harness throws. Not `detached` (IDX-569): a setsid'd app could not spawn its terminals (posix_spawnp failed in live:terminals).
   const guard = runGuard(dir);
   env[MARKER_ENV] = guard.runId;
+  const launchTag = `${guard.runId}.${(guard.launches = (guard.launches ?? 0) + 1)}`;
+  env[LAUNCH_ENV] = launchTag;
   const t0 = Date.now();
   const app = guard.track(spawn(exec, ['.', '--use-mock-keychain', `--remote-debugging-port=${ports.cdp}`, `--inspect=${ports.inspector}`], { cwd: DESKTOP, env, stdio: ['ignore', 'pipe', 'pipe'] }), { detached: false });
   let out = '';
@@ -212,11 +214,12 @@ export async function launch(dir, ports, extraEnv = {}) {
     if (app.exitCode === null && app.signalCode === null) app.kill('SIGTERM');
     for (let i = 0; i < 20 && app.exitCode === null && app.signalCode === null; i++) await sleep(250);
     if (app.exitCode === null && app.signalCode === null) app.kill('SIGKILL');
-    guard.reap(app); // whatever the app left in its group (host, crashpad, helpers)
+    guard.reap(app);
+    guard.sweepLaunch(launchTag, { graceMs: 4000, dir }); // IDX-569: the app is not a group leader any more; its helpers and crashpad leave within seconds, stragglers carrying THIS launch's tag are killed by exact pid
     server.close();
   };
   /** ticket 199: after the app is SIGKILLed on purpose (a crash test), free the page server and the inspector socket without close()'s graceful quit. */
-  const dropAfterCrash = () => { main.close(); guard.reap(app); server.close(); };
+  const dropAfterCrash = () => { main.close(); guard.reap(app); guard.sweepLaunch(launchTag, { graceMs: 1500, dir }); server.close(); };
   return { app, main, t0, output: () => out, close, ports, screenGuard, dropAfterCrash };
 }
 

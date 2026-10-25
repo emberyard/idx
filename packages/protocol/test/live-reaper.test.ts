@@ -69,6 +69,16 @@ describe('live reaper', () => {
     expect(sleeps).toEqual([250, 250]);
   });
 
+  it('IDX-569: a launch sweep kills only the rows of that launch (not .10 for .1, not another app of the run)', () => {
+    const { guard, sent } = setup([
+      { pid: 11, pgid: 11, command: 'helper IDX_LIVE_RUN=r1 IDX_LIVE_LAUNCH=r1.1 A=b' },
+      { pid: 12, pgid: 12, command: 'helper IDX_LIVE_RUN=r1 IDX_LIVE_LAUNCH=r1.1' },
+      { pid: 13, pgid: 13, command: 'helper IDX_LIVE_RUN=r1 IDX_LIVE_LAUNCH=r1.10' },
+      { pid: 14, pgid: 14, command: 'helper IDX_LIVE_RUN=r1 IDX_LIVE_LAUNCH=r1.2' },
+    ]);
+    expect(guard.sweepLaunch('r1.1', { graceMs: 0 }).map((r: { pid: number }) => r.pid)).toEqual([11, 12]);
+    expect(sent).toEqual([[11, 'SIGKILL'], [12, 'SIGKILL']]);
+  });
   it('a harness that throws before close() still leaves no app behind, and exits 1', () => {
     const script = `
       import { spawn } from 'node:child_process';

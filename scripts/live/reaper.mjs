@@ -7,6 +7,8 @@
 import { execFileSync } from 'node:child_process';
 
 export const MARKER_ENV = 'IDX_LIVE_RUN';
+/** Per launch (IDX-569): lets a closing app sweep its own helpers without touching another app of the same harness. */
+export const LAUNCH_ENV = 'IDX_LIVE_LAUNCH';
 
 /** `ps -axeww -o pid=,pgid=,command=` (BSD `e` appends the environment, on macOS and procps alike) -> rows. */
 export function parsePs(text) {
@@ -48,6 +50,16 @@ export function createGuard(deps) {
     reapAll() { return tracked.flatMap(reap); },
     /** Rows still carrying this run's marker. crashpad handlers leave by themselves a moment after their app: killed, not reported. */
     leftovers() { return rows().filter(mine); },
+    /** IDX-569: after one app quit: waits (up to `graceMs`) for rows carrying its launch tag to leave on their own, then kills the rest by exact pid. Not reported. */
+    sweepLaunch(tag, { graceMs = 3000, dir } = {}) {
+      const has = (r) => r.pid !== selfPid && new RegExp(`${LAUNCH_ENV}=${tag.replace(/[.]/g, '\\.')}(\\s|$)`).test(r.command) && !/<defunct>/.test(r.command);
+      const inDir = (r) => typeof dir === 'string' && dir.length > 8 && r.pid !== selfPid && r.command.includes(dir) && !/<defunct>/.test(r.command); // the fake CLIs of this app's scratch dir (their env is scrubbed)
+      const mineRow = (r) => has(r) || inDir(r);
+      let left = rows().filter(mineRow);
+      for (let waited = 0; left.length > 0 && waited < graceMs; waited += 250) { sleepMs(250); left = rows().filter(mineRow); }
+      for (const r of left) if (safe(r.pid)) send(r.pid, 'SIGKILL');
+      return left;
+    },
     /** Waits (up to `graceMs`), kills what is left by exact pid / group, and returns the rows that outlived the run. */
     finalCheck({ graceMs = 3000 } = {}) {
       let left = this.leftovers();
