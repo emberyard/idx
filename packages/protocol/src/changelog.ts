@@ -39,6 +39,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Chats with no project now sit above Open projects, with their own fold, so a long project list no longer pushes them off the screen.',
     ],
     fixed: [
+      'Opening two project tabs in quick succession no longer drops the first or second one: a window state pushed from the app is no longer written back as if you had changed it.',
       'The failing line on a long output now quotes the real error (the compiler, test or git message), not just "Exit code 1", and a closed work row counts retried calls as well as failed ones.',
       'A chat that was waiting on your answer when IDX closed keeps its request after a restart, also when it was the chat in front: it shows the stopped card (Resume and allow) instead of the request being closed as denied.',
       'Opening, closing, reordering or moving a project tab is saved the moment you do it, so a crash right afterwards no longer loses it. Resizing and moving a window are still saved a moment later.',
