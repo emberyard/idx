@@ -43,6 +43,7 @@ import { ViewService } from './views/view-service.js';
 import { HOST_VERSION } from './version.js';
 import { MetricsService } from './metrics/metrics-service.js';
 import { UsageLedger } from './usage/usage-ledger.js';
+import { SafetyPrefsService } from './safety/safety-prefs.js';
 import { ErrorStore } from '@idx/protocol/log-file';
 import { ANTIGRAVITY, APPROVALS, CHAT_PROCESSES, GROK_CLI, OBSERVABILITY, UNITS, USAGE_LEDGER } from '@idx/protocol/config';
 import { describeError } from '@idx/protocol/observability';
@@ -249,6 +250,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     account: (id) => ({ kind: profiles.kind(id), metered: profiles.isMetered(id) }),
     exportDir: options.usageExportDir ?? (() => join(homedir(), USAGE_LEDGER.exportDir)),
   });
+  const safety = new SafetyPrefsService({ db, now, changed: (snap) => deps.broadcast('safety.changed', snap) });
   const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
   const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
   const grokCli = options.grokCli ?? new GrokCliService({ setting: () => settings.get().grokPath, log });
@@ -318,7 +320,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, safety, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.

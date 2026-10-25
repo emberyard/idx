@@ -20,6 +20,7 @@ import type { WindowService } from './windows/window-service.js';
 import type { ViewService } from './views/view-service.js';
 import type { MetricsService } from './metrics/metrics-service.js';
 import type { UsageLedger } from './usage/usage-ledger.js';
+import type { SafetyPrefsService } from './safety/safety-prefs.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
 
@@ -44,6 +45,8 @@ export interface HostServices {
   metrics?: MetricsService | undefined;
   /** IDX-496 (optional so older test wiring keeps compiling; startHost always passes it). */
   usage?: UsageLedger | undefined;
+  /** IDX-412 (optional so older test wiring keeps compiling; startHost always passes it). */
+  safety?: SafetyPrefsService | undefined;
   /** The login-shell env merged into the host's (absent in tests that do not manage it). */
   shellEnv?: ShellEnvService | undefined;
 }
@@ -72,6 +75,11 @@ export function registerCoreHandlers(
     };
   });
   server.handle('metrics.week', (p) => s.metrics?.week(p.days) ?? { days: [], timings: {} });
+  // IDX-412: the safety prefs. Without the service (old test wiring) the RPC is a Conflict, never a made-up answer.
+  const safety = (): SafetyPrefsService => { if (!s.safety) throw new RpcError(RpcErrorCode.Conflict, 'Safety settings are not available'); return s.safety; };
+  server.handle('safety.get', () => safety().get());
+  server.handle('safety.set', (p) => safety().set(p));
+  server.handle('safety.import', (p) => safety().import(p));
   // IDX-496: the usage ledger (local only; counts, ids and names).
   server.handle('usage.status', () => s.usage?.status() ?? { enabled: false, rows: 0, since: null });
   server.handle('usage.daily', (p) => s.usage?.daily(p.days) ?? []);

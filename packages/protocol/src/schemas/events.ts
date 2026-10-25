@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, Id, LiveUsage, Message, Permission, PhoneState, Project, ReturnedMessage, SecretsStatus, Session, SessionStatus, View } from './entities.js';
+import { SafetyPrefsSnapshot } from './safety.js';
 
 /**
  * Payload of `session.event`. `message` is an upsert keyed by message id (streaming re-sends);
@@ -55,6 +56,8 @@ export const events = {
   'secrets.changed': SecretsStatus,
   /** IDX-78: an account's usage changed (Claude reported a rate_limit_event). */
   'account.usage': AccountUsage,
+  /** IDX-412: a safety pref changed (any window); every window takes the new answer. */
+  'safety.changed': SafetyPrefsSnapshot,
 } as const satisfies Record<string, z.ZodType>;
 
 export type EventName = keyof typeof events;

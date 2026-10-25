@@ -1,7 +1,8 @@
-import { TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_WIDTH, CHAT_WIDTH_IDS, type ChatWidthId, DEFAULT_TRUST_LEVEL, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, RUN_SHELL, NEW_CHAT_CLI, resolveAttachErrors, resolveChatListOlderDays, resolveChatListPerProject, type StartCliId, type AgentChoice } from '#config';
+import { TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_WIDTH, CHAT_WIDTH_IDS, type ChatWidthId, DEFAULT_TRUST_LEVEL, SAFETY_PREFS, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, RUN_SHELL, NEW_CHAT_CLI, resolveAttachErrors, resolveChatListOlderDays, resolveChatListPerProject, type StartCliId, type AgentChoice } from '#config';
 import { create } from 'zustand';
 import type { EffortId, PermissionMode } from '../host/rpc';
 import { pruneMarks, type TurnMark } from '../store/turnMarks';
+import type { SafetyPrefsPatch as SafetyPatch } from '@idx/protocol/schemas';
 
 /** ticket 231: Auto / Narrow / Medium / Wide / Full (older builds stored normal | wide | full: see `CHAT_WIDTH.legacy`). */
 export type ChatWidth = ChatWidthId;
@@ -279,6 +280,71 @@ const stringList = (v: unknown, allowed?: readonly string[]): string[] =>
 
 const trueMap = (v: unknown): Record<string, true> => (isRecord(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => x === true).map(([k]) => [k, true as const])) : {});
 
+/**
+ * ticket 412: the safety prefs are held by the host database (`safety.get` / `safety.set`), not by localStorage. This window's
+ * copy is in memory; until the host answers it is the most careful one (Careful, Bypass off, nothing confirmed).
+ */
+export const SAFETY_KEYS = ['trustByProject', 'bypassConfirmed', 'alwaysBypass', 'alwaysBypassIntroduced', 'defaultMode'] as const;
+export type SafetyKey = (typeof SAFETY_KEYS)[number];
+export type SafetyPrefs = Pick<Prefs, SafetyKey>;
+export const cautiousSafety = (): SafetyPrefs => ({ trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false, defaultMode: trustLevelMode(SAFETY_PREFS.unreachableLevel) });
+const pickSafety = (p: Prefs): SafetyPrefs => ({ trustByProject: p.trustByProject, bypassConfirmed: p.bypassConfirmed, alwaysBypass: p.alwaysBypass, alwaysBypassIntroduced: p.alwaysBypassIntroduced, defaultMode: p.defaultMode });
+const omitSafety = (p: Prefs): Record<string, unknown> => { const o: Record<string, unknown> = { ...p }; for (const k of SAFETY_KEYS) delete o[k]; return o; };
+
+/** What an older build left in localStorage for these keys (sanitised; only keys that were really stored). */
+export function readLegacySafety(): Partial<SafetyPrefs> {
+  try {
+    const raw = localStorage.getItem(RENDERER.storage.prefs);
+    if (raw === null) return {};
+    const json: unknown = JSON.parse(raw);
+    if (!isRecord(json)) return {};
+    const clean = sanitizePrefs(json);
+    const out: Partial<SafetyPrefs> = {};
+    for (const k of SAFETY_KEYS) if (k in json) (out as Record<string, unknown>)[k] = clean[k];
+    return out;
+  } catch { return {}; }
+}
+/** After the host holds the values: drop them from localStorage so the host stays the single source. */
+export function clearLegacySafety(): void {
+  try {
+    const raw = localStorage.getItem(RENDERER.storage.prefs);
+    if (raw === null) return;
+    const json: unknown = JSON.parse(raw);
+    if (!isRecord(json)) return;
+    const next: Record<string, unknown> = { ...json };
+    for (const k of SAFETY_KEYS) delete next[k];
+    localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(next));
+  } catch { /* blocked: nothing to clear */ }
+  legacyCleared = true;
+}
+let legacyCleared = false;
+
+/** The host change that turns `before` into `after`, key by key (a removed key is `null` / `false`). Null when nothing safety-related changed. */
+export function safetyPatch(before: SafetyPrefs, after: Partial<SafetyPrefs>): SafetyPatch | null {
+  const out: SafetyPatch = {};
+  if (after.trustByProject && !same(after.trustByProject, before.trustByProject)) {
+    const m: Record<string, TrustLevelId | null> = {};
+    for (const k of Object.keys(before.trustByProject)) if (!(k in after.trustByProject)) m[k] = null;
+    for (const [k, v] of Object.entries(after.trustByProject)) if (before.trustByProject[k] !== v) m[k] = v;
+    out.trustByProject = m;
+  }
+  if (after.bypassConfirmed && !same(after.bypassConfirmed, before.bypassConfirmed)) {
+    const m: Record<string, boolean> = {};
+    for (const k of Object.keys(before.bypassConfirmed)) if (!(k in after.bypassConfirmed)) m[k] = false;
+    for (const k of Object.keys(after.bypassConfirmed)) if (!before.bypassConfirmed[k]) m[k] = true;
+    out.bypassConfirmed = m;
+  }
+  for (const k of ['alwaysBypass', 'alwaysBypassIntroduced'] as const) if (after[k] !== undefined && after[k] !== before[k]) out[k] = after[k];
+  if (after.defaultMode !== undefined && after.defaultMode !== before.defaultMode) out.defaultMode = after.defaultMode;
+  return Object.keys(out).length === 0 ? null : out;
+}
+
+/** The host connection registers here (store/safetyPrefs.ts); without one (tests, no host yet) a change stays in this window's memory. */
+let safetySink: ((patch: SafetyPatch) => void) | null = null;
+export function setSafetySink(sink: ((patch: SafetyPatch) => void) | null): void { safetySink = sink; }
+
+const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
+
 function readStored(): Prefs | null {
   try {
     const raw = localStorage.getItem(RENDERER.storage.prefs);
@@ -288,10 +354,9 @@ function readStored(): Prefs | null {
   }
 }
 function load(): Prefs {
-  return readStored() ?? DEFAULT_PREFS;
+  return { ...(readStored() ?? DEFAULT_PREFS), ...cautiousSafety() };
 }
 
-const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * ticket 386 (audit S6): windows share one stored blob, so a write must carry only what THIS window changed.
@@ -315,21 +380,38 @@ export function mergePrefs(base: Prefs, patch: Partial<Prefs>, fresh: Prefs): Pr
   return sanitizePrefs(out);
 }
 
+/** The blob this window writes: everything except the safety prefs (the host holds those). Until the import has cleared them, an older build's stored values stay untouched so the import can still read them. */
+function blobFor(next: Prefs): Record<string, unknown> {
+  const out = omitSafety(next);
+  if (!legacyCleared) {
+    try {
+      const raw: unknown = JSON.parse(localStorage.getItem(RENDERER.storage.prefs) ?? 'null');
+      if (isRecord(raw)) for (const k of SAFETY_KEYS) if (k in raw) out[k] = raw[k];
+    } catch { /* unreadable: nothing to keep */ }
+  }
+  return out;
+}
+
 export const usePrefs = create<Prefs & { update(p: Partial<Prefs>): void }>((set, get) => ({
   ...load(),
   update(p) {
-    const base = sanitizePrefs(get());
-    const next = mergePrefs(base, p, readStored() ?? base);
-    try { localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(next)); } catch { /* quota or blocked: keep it in memory */ }
+    const cur = get();
+    const base = sanitizePrefs(cur);
+    const safety: SafetyPrefs = { ...pickSafety(cur), ...pickDefined(p) };
+    const patch = safetyPatch(pickSafety(cur), pickDefined(p));
+    const next = { ...mergePrefs(base, p, readStored() ?? base), ...safety };
+    try { localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(blobFor(next))); } catch { /* quota or blocked: keep it in memory */ }
     set(next);
+    if (patch && safetySink) safetySink(patch);
   },
 }));
+const pickDefined = (p: Partial<Prefs>): Partial<SafetyPrefs> => { const o: Record<string, unknown> = {}; for (const k of SAFETY_KEYS) if (p[k] !== undefined) o[k] = p[k]; return o as Partial<SafetyPrefs>; };
 
-/** ticket 386: another window wrote the prefs; take its values so this window never writes from a stale copy. */
+/** ticket 386: another window wrote the prefs; take its values so this window never writes from a stale copy. The safety prefs are not in that blob (ticket 412): they arrive as `safety.changed`. */
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
     if (e.key !== RENDERER.storage.prefs || e.newValue === null) return;
-    try { usePrefs.setState(sanitizePrefs(JSON.parse(e.newValue))); } catch { /* ignore a malformed write */ }
+    try { usePrefs.setState({ ...sanitizePrefs(JSON.parse(e.newValue)), ...pickSafety(usePrefs.getState()) }); } catch { /* ignore a malformed write */ }
   });
 }
 

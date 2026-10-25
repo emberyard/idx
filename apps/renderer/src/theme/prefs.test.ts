@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PREFS, mergePrefs, rememberSurface, resolveSurface, sanitizePrefs, setProjectSurface, surfaceForProject, usePrefs } from './prefs';
+import { DEFAULT_PREFS, SAFETY_KEYS, cautiousSafety, clearLegacySafety, mergePrefs, readLegacySafety, safetyPatch, rememberSurface, resolveSurface, sanitizePrefs, setProjectSurface, surfaceForProject, usePrefs } from './prefs';
 
 it('updates and persists prefs', () => {
   expect(usePrefs.getState().chatWidth).toBe(DEFAULT_PREFS.chatWidth);
@@ -82,21 +82,20 @@ describe('open mode: Same as last time (IDX-293)', () => {
 
 describe('cross-window prefs (IDX-386, audit S6)', () => {
   const stored = () => JSON.parse(localStorage.getItem('idx.prefs') ?? '{}');
-  it('a stale window changing chat width does not undo a trust level another window set', () => {
+  it('a stale window changing chat width does not undo another window\'s chat width pick for a different project', () => {
     localStorage.clear();
     usePrefs.setState({ ...DEFAULT_PREFS });
-    localStorage.setItem('idx.prefs', JSON.stringify({ ...DEFAULT_PREFS, trustByProject: { p1: 'careful' }, bypassConfirmed: { p1: true } }));
+    localStorage.setItem('idx.prefs', JSON.stringify({ ...DEFAULT_PREFS, chatWidthByProject: { p1: 'wide' } }));
     usePrefs.getState().update({ chatWidth: 'full' });
     expect(stored().chatWidth).toBe('full');
-    expect(stored().trustByProject).toEqual({ p1: 'careful' });
-    expect(stored().bypassConfirmed).toEqual({ p1: true });
+    expect(stored().chatWidthByProject).toEqual({ p1: 'wide' });
   });
   it('map fields merge per key: both windows adding different projects keeps both', () => {
     localStorage.clear();
     usePrefs.setState({ ...DEFAULT_PREFS });
-    localStorage.setItem('idx.prefs', JSON.stringify({ ...DEFAULT_PREFS, trustByProject: { b: 'full' } }));
-    usePrefs.getState().update({ trustByProject: { a: 'careful' } });
-    expect(stored().trustByProject).toEqual({ a: 'careful', b: 'full' });
+    localStorage.setItem('idx.prefs', JSON.stringify({ ...DEFAULT_PREFS, chatWidthByProject: { b: 'full' } }));
+    usePrefs.getState().update({ chatWidthByProject: { a: 'narrow' } });
+    expect(stored().chatWidthByProject).toEqual({ a: 'narrow', b: 'full' });
   });
   it('removing a key in this window removes only that key', () => {
     const base = { ...DEFAULT_PREFS, chatSurfaceByProject: { a: 'chat', b: 'terminal' } as const };
@@ -112,16 +111,40 @@ describe('cross-window prefs (IDX-386, audit S6)', () => {
   it('a storage event from another window is taken, so the next write starts from it', () => {
     localStorage.clear();
     usePrefs.setState({ ...DEFAULT_PREFS });
-    const next = { ...DEFAULT_PREFS, alwaysBypass: true, trustByProject: { p9: 'full' } };
+    const next = { ...DEFAULT_PREFS, chatWidth: 'wide' };
     localStorage.setItem('idx.prefs', JSON.stringify(next));
     window.dispatchEvent(new StorageEvent('storage', { key: 'idx.prefs', newValue: JSON.stringify(next) }));
-    expect(usePrefs.getState().alwaysBypass).toBe(true);
-    expect(usePrefs.getState().trustByProject).toEqual({ p9: 'full' });
+    expect(usePrefs.getState().chatWidth).toBe('wide');
   });
-  it("emptied site data does not lose this window's memory on the next write", () => {
+  it('a storage event never changes the safety prefs: only the host does (ticket 412)', () => {
+    localStorage.clear();
+    usePrefs.setState({ ...DEFAULT_PREFS, ...cautiousSafety() });
+    const evil = { ...DEFAULT_PREFS, alwaysBypass: true, trustByProject: { p9: 'full' }, bypassConfirmed: { p9: true } };
+    window.dispatchEvent(new StorageEvent('storage', { key: 'idx.prefs', newValue: JSON.stringify(evil) }));
+    expect(usePrefs.getState()).toMatchObject({ alwaysBypass: false, trustByProject: {}, bypassConfirmed: {} });
+  });
+  it('safety prefs are never written to localStorage once the host holds them, and clearing site data loses nothing', () => {
     localStorage.clear();
     usePrefs.setState({ ...DEFAULT_PREFS, trustByProject: { p1: 'careful' } });
+    clearLegacySafety();
     usePrefs.getState().update({ chatWidth: 'wide' });
-    expect(stored().trustByProject).toEqual({ p1: 'careful' });
+    for (const k of SAFETY_KEYS) expect(stored()).not.toHaveProperty(k);
+    expect(usePrefs.getState().trustByProject).toEqual({ p1: 'careful' }); // memory is the host's copy, not storage
+  });
+  it('before the import, an older build\'s stored safety values survive other writes so the import can read them', () => {
+    localStorage.setItem('idx.prefs', JSON.stringify({ ...DEFAULT_PREFS, trustByProject: { p1: 'careful' }, alwaysBypass: true }));
+    usePrefs.setState({ ...DEFAULT_PREFS, ...cautiousSafety() });
+    usePrefs.getState().update({ chatWidth: 'wide' });
+    expect(readLegacySafety()).toMatchObject({ trustByProject: { p1: 'careful' }, alwaysBypass: true });
+  });
+  it('a pref change is turned into a key-by-key host patch', () => {
+    const before = { ...cautiousSafety(), trustByProject: { a: 'full', b: 'careful' } as const, bypassConfirmed: { a: true } as const };
+    expect(safetyPatch(before, { trustByProject: { b: 'balanced', c: 'full' } })).toEqual({ trustByProject: { a: null, b: 'balanced', c: 'full' } });
+    expect(safetyPatch(before, { bypassConfirmed: { b: true } })).toEqual({ bypassConfirmed: { a: false, b: true } });
+    expect(safetyPatch(before, { alwaysBypass: false })).toBeNull();
+    expect(safetyPatch(before, { alwaysBypass: true, defaultMode: 'plan' })).toEqual({ alwaysBypass: true, defaultMode: 'plan' });
+  });
+  it('the store starts at the most careful values until the host answers', () => {
+    expect(cautiousSafety()).toEqual({ trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false, defaultMode: 'ask' });
   });
 });

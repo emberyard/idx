@@ -99,7 +99,7 @@ describe('Always use Bypass (IDX-26)', () => {
     await user.click(within(group).getByRole('tab', { name: 'Bypass' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Turn on' }));
     expect(usePrefs.getState()).toMatchObject({ alwaysBypass: true, alwaysBypassIntroduced: true });
-    expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}')).toMatchObject({ alwaysBypass: true });
+    expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}')).not.toHaveProperty('alwaysBypass'); // ticket 412: the host holds it, not localStorage
     store.setState((s) => ({ draft: { ...s.draft, mode: modeForProject(s.activeProjectId) } }));
     expect(store.getState().draft.mode).toBe('bypass');
 
@@ -136,7 +136,8 @@ describe('Trust levels (ticket 169)', () => {
     setProjectTrust('p1', 'careful');
     expect(modeForProject('p1')).toBe('ask');
     expect(modeForProject('p2')).toBe('bypass');
-    expect(sanitizePrefs(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}')).trustByProject).toEqual({ p1: 'careful' });
+    expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}')).not.toHaveProperty('trustByProject'); // ticket 412: the host holds it
+    expect(usePrefs.getState().trustByProject).toEqual({ p1: 'careful' });
     expect(usePrefs.getState().modeByProject.p1).toBeUndefined(); // a deliberate project pick replaces the old memory
     setProjectTrust('p1', null);
     expect(modeForProject('p1')).toBe('bypass');

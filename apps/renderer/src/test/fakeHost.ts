@@ -1,3 +1,4 @@
+import { methods, type SafetyPrefsSnapshot } from '@idx/protocol/schemas';
 import type { ConnectionStatus, EventMap, HostClient, RpcMap } from '../host/rpc';
 
 type Handlers = {
@@ -23,7 +24,29 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'yantra.detect': { found: false }, 'yantra.projects': { found: false, projects: [] },
 };
 
+/**
+ * ticket 412: an in-memory stand-in for the host's safety prefs. It runs the REAL protocol schemas on every call, so a wrong
+ * shape (an unknown level, a stray key, a non-boolean) throws like the host would, and it applies the same key-by-key rules
+ * and the same "imported once, host wins" rule as `SafetyPrefsService`.
+ */
+export function fakeSafety(initial: Partial<SafetyPrefsSnapshot> = {}): Handlers & { snapshot(): SafetyPrefsSnapshot } {
+  const st: SafetyPrefsSnapshot = { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false, defaultMode: null, imported: true, ...initial };
+  const apply = (p: Record<string, unknown>, overwrite: boolean): void => {
+    for (const [k, v] of Object.entries((p['trustByProject'] ?? {}) as Record<string, string | null>)) { if (v === null) delete st.trustByProject[k]; else if (overwrite || !(k in st.trustByProject)) st.trustByProject[k] = v as never; }
+    for (const [k, v] of Object.entries((p['bypassConfirmed'] ?? {}) as Record<string, boolean>)) { if (!v) delete st.bypassConfirmed[k]; else if (overwrite || !(k in st.bypassConfirmed)) st.bypassConfirmed[k] = true; }
+    for (const k of ['alwaysBypass', 'alwaysBypassIntroduced'] as const) if (p[k] !== undefined && (overwrite || !st[k])) st[k] = p[k] as boolean;
+    if (p['defaultMode'] !== undefined && (overwrite || st.defaultMode === null)) st.defaultMode = p['defaultMode'] as never;
+  };
+  return {
+    snapshot: () => structuredClone(st),
+    'safety.get': () => structuredClone(st),
+    'safety.set': (params) => { apply(methods['safety.set'].params.parse(params), true); return structuredClone(st); },
+    'safety.import': (params) => { if (!st.imported) { apply(methods['safety.import'].params.parse(params), false); st.imported = true; } else methods['safety.import'].params.parse(params); return structuredClone(st); },
+  };
+}
+
 export function createFakeHost(handlers: Handlers = {}): FakeHost {
+  handlers = { ...fakeSafety(), ...handlers };
   const listeners = new Map<string, Set<(p: unknown) => void>>();
   const statusListeners = new Set<(s: ConnectionStatus) => void>();
   const host: FakeHost = {

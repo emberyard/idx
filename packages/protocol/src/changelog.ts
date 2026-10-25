@@ -42,6 +42,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A Cursor chat now offers Bypass and Accept edits in its Mode menu, next to Ask first and Plan only. Auto and Don\'t ask show dimmed with the reason.',
       'A Grok chat no longer stays on Working after its reply is done. Stop always brings a chat back to idle, and a chat that says Working while nothing is running is set back to idle on its own.',
       'Test runs no longer leave hidden copies of the app running in the background after a failure.',
+      'Trust levels, Always use Bypass and the Bypass confirmations are now kept in IDX\'s own database, so clearing site data no longer wipes them and every window sees the same answer. Your existing choices are carried over once on the first start. If IDX cannot read them it uses the most careful settings and tells you.',
     ],
   },
   {

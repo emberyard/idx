@@ -6,6 +6,7 @@
 import type { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '@idx/protocol/observability';
 import type { DbBackupStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
+import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from '@idx/protocol/schemas';
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult } from '@idx/protocol/schemas';
 export type { RewindMode, RewindPlan, RewindResult };
 export type { ApprovalEntry };
@@ -204,6 +205,10 @@ export interface RpcMap {
   'metrics.week': { params: { days?: number }; result: MetricsWeek };
   /** ticket 67: an in-app timing (startup, chat switch). */
   'metrics.record': { params: { timing: TimingName; ms: number }; result: { ok: true } };
+  /** ticket 412: the safety prefs the host holds (Trust levels, Bypass, confirmations): read, change key by key, one-time import. */
+  'safety.get': { params: Empty; result: SafetyPrefsSnapshot };
+  'safety.set': { params: SafetyPrefsPatch; result: SafetyPrefsSnapshot };
+  'safety.import': { params: SafetyPrefsLegacy; result: SafetyPrefsSnapshot };
   /** ticket 496: usage ledger state, daily rollup, feature event, reset and JSON export. */
   'usage.status': { params: Empty; result: UsageStatus };
   'usage.daily': { params: { days?: number }; result: UsageDailyRow[] };
@@ -358,6 +363,7 @@ export interface EventMap {
   'view.changed': { view: View; removed: boolean };
   'secrets.changed': SecretsStatus;
   'account.usage': AccountUsage;
+  'safety.changed': SafetyPrefsSnapshot;
 }
 
 export interface HostClient {
