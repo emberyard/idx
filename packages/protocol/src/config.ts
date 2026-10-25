@@ -6683,6 +6683,11 @@ export const TERMINAL_START = {
  * lines, or "No conversation found"). The terminal says so in one calm line with one way out: a fresh provider session id
  * for the same chat. Earlier history is not carried because the CLI has none.
  */
+/** IDX-427: the line under an empty chat's title that runs the same chat as the real CLI. It is an action, so it is drawn as a link. */
+export const NEW_CHAT_TERMINAL_LINK = {
+  copy: { start: 'Start in the Claude terminal instead', open: 'Open in the Claude terminal instead' },
+} as const;
+
 export const START_OVER = {
   /** Characters at the end of a terminal's output that are checked for the CLI's refusal (it prints one short line). */
   tailChars: 800,

@@ -46,6 +46,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A Grok chat no longer stays on Working after its reply is done. Stop always brings a chat back to idle, and a chat that says Working while nothing is running is set back to idle on its own.',
       'Test runs no longer leave hidden copies of the app running in the background after a failure.',
       'In the Needs you list the question now has its own line, so "Stopped" and the project name no longer cut it short: on a wide window they sit on a second line, on a narrower one they show when you hover the row.',
+      'On an empty chat, "Start in the Claude terminal instead" now looks like a link (underlined, readable colour, focus ring), so it is clear you can click it.',
     ],
   },
   {
