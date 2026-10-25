@@ -273,6 +273,10 @@ glides back. Reduced motion: 0 ms, no pulse. The OS drag image stays the ghost t
 (`DragCoordinator`) are untouched. Geometry is the pure `planReorder`. Locked by `lib/liveReorder.test.ts` and `pnpm live:openprojects`
 (checks 4, 4b to 4e: no neighbour motion in the sidebar, one line, no pick-up shift, fast-token glide, cancel, no flicker frame).
 
+### Times and ages (IDX-389, IDX-411)
+
+Two formatters, never a third. An *age* ("5m", "3mo", "2y"; `formatAge` / `relativeAge`, `AGE_LABELS`) says how long ago. A *when* (`compactTime(ts, now)` in `apps/renderer/src/lib/format.ts`, words in `COMPACT_TIME`) says "Today 08:01", "Yesterday 22:10", "Mon 14:20" (within `LIST_CAPS.weekdayWithinDays`), "12 Oct", "12 Oct 2025". The sidebar secondary line of same-titled chats and the Archive date column both use `compactTime`; the Archive cell's hover text keeps the full local date and time.
+
 ## Attention path of a terminal chat (IDX-416)
 
 How IDX learns a terminal chat needs him, and where it shows. Claude: the `claude` in the tab gets `--settings claude-hooks.json`

@@ -1,4 +1,4 @@
-import { AGE_LABELS, RENDERER, UNITS } from '#config';
+import { AGE_LABELS, COMPACT_TIME, DAY_MS, LIST_CAPS, RENDERER, UNITS } from '#config';
 
 export function formatDuration(ms: number): string {
   const { secondMs, secondsPerMinute: perMin, minutesPerHour: perHour } = UNITS;
@@ -40,6 +40,24 @@ export function formatAge(ms: number): string {
   if (d < AGE_LABELS.monthDays) return `${d}d`;
   if (d < AGE_LABELS.yearDays) return `${Math.floor(d / AGE_LABELS.monthDays)}mo`;
   return `${Math.floor(d / AGE_LABELS.yearDays)}y`;
+}
+
+const pad = (n: number): string => String(n).padStart(2, '0');
+const startOfDay = (ts: number): number => { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); };
+
+/**
+ * ticket 411, the one "when" format (sidebar secondary line, Archive dates): "Today 08:01", "Yesterday 22:10", "Mon 14:20"
+ * (within LIST_CAPS.weekdayWithinDays), "12 Oct" (this year), "12 Oct 2025" (older). Local time; a future time reads as today.
+ */
+export function compactTime(ts: number, now: number): string {
+  const d = new Date(ts);
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const days = Math.round((startOfDay(now) - startOfDay(ts)) / DAY_MS);
+  if (days <= 0) return `${COMPACT_TIME.today} ${hm}`;
+  if (days === 1) return `${COMPACT_TIME.yesterday} ${hm}`;
+  if (days < LIST_CAPS.weekdayWithinDays) return `${COMPACT_TIME.weekdays[d.getDay()]} ${hm}`;
+  const dm = `${d.getDate()} ${COMPACT_TIME.months[d.getMonth()]}`;
+  return d.getFullYear() === new Date(now).getFullYear() ? dm : `${dm} ${d.getFullYear()}`;
 }
 
 const GLYPH: Record<string, string> = { mod: '⌘', shift: '⇧', alt: '⌥', ctrl: '⌃', enter: '↵', up: '↑', down: '↓', left: '←', right: '→', esc: 'Esc', tab: '⇥', plus: '+', backspace: '⌫' };

@@ -1,4 +1,5 @@
-import { DAY_MS, LIST_CAPS, LISTS } from '#config';
+import { LIST_CAPS, LISTS } from '#config';
+import { compactTime } from '../lib/format';
 import type { Message, Session } from '../host/rpc';
 import { sessionLabel } from './selectors';
 
@@ -29,23 +30,6 @@ export function chatPreview(session: Pick<Session, 'preview'>, messages?: readon
   const first = messages?.find((m) => m.role === 'user' && m.parts.some((p) => p.type === 'text' && p.text.trim()));
   const text = first?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' ') ?? '';
   return cut(collapse(text), LISTS.previewChars);
-}
-
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
-const pad = (n: number): string => String(n).padStart(2, '0');
-const startOfDay = (ts: number): number => { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); };
-
-/** "Today 08:01", "Yesterday 22:10", "Mon 14:20" (this week), "12 Oct" (this year), "12 Oct 2025" (older). Local time. */
-export function compactTime(ts: number, now: number): string {
-  const d = new Date(ts);
-  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  const days = Math.round((startOfDay(now) - startOfDay(ts)) / DAY_MS);
-  if (days <= 0) return `Today ${hm}`;
-  if (days === 1) return `Yesterday ${hm}`;
-  if (days < LIST_CAPS.weekdayWithinDays) return `${WEEKDAYS[d.getDay()]} ${hm}`;
-  const dm = `${d.getDate()} ${MONTHS[d.getMonth()]}`;
-  return d.getFullYear() === new Date(now).getFullYear() ? dm : `${dm} ${d.getFullYear()}`;
 }
 
 /** A preview worth showing under `title`: non-empty and not just the title again. */

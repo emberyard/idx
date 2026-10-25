@@ -33,6 +33,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A long or busy turn ends with a short summary card: the files it changed (+/-), the steps that failed (and which of them passed on a retry) and the jobs still running. It only repeats what the CLI reported, so a part with nothing to say is left out, and it makes no extra model call. It folds, and Settings > General > End-of-turn summary sets how long or how many steps a turn needs (with Reset).',
     ],
     improved: [
+      'Dates in the sidebar (chats with the same name) and on the Archive page now read the same way: "Today 08:01", "Yesterday 22:10", "Mon 14:20", "12 Oct", "12 Oct 2025".',
       'On a 4K or wider window the Auto chat width now uses much more of the screen (up to 1800 px of the chat instead of 1200), so the transcript is no longer a narrow strip; laptop windows are unchanged. Settings > Chat width has a Reset button.',
       'Sidebar chats are ordered by last activity: the chat you last sent to or got a reply in goes to the top. Each project shows 10, then See more and View all chats; chats not used for more than 2 days fold into one "N older chats" row (nothing is archived). Chats waiting on you always stay visible. Sort chats Recent or Manual from the Open projects menu, and change both numbers in Settings.',
       'No more buttons that open a new window or tab beside rows, lists and panels, where a stray click used to open one. Open in new window and Pop out are now in the row\'s ⋯ menu (also on right-click), the same keys and ⌘K still work.',

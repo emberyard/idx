@@ -1,5 +1,6 @@
 import type { Session } from '../host/rpc';
-import { chatPreview, chatSecondary as secondaryOf, compactTime } from '../store/chatTitles';
+import { compactTime } from '../lib/format';
+import { chatPreview, chatSecondary as secondaryOf } from '../store/chatTitles';
 
 /** A chat's preview (first user message, from the host's `preview`). */
 export const previewOf = (x: Session | undefined): string => (x ? chatPreview(x) : '');
