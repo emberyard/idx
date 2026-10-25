@@ -138,8 +138,9 @@ try {
 
   // 2. closing
   const closeBtn = (id) => `[data-strip-close="${id}"]`;
-  const cb = await C.eval(`(() => { const b = document.querySelector('${closeBtn(ids.website)}'); const t = b?.parentElement?.querySelector('[role=tab]'); const rb = b?.getBoundingClientRect(); const rt = t?.getBoundingClientRect(); const ic = t?.querySelector('svg')?.getBoundingClientRect(); return b ? { w: rb.width, h: rb.height, gap: rb.left - rt.right, fromIcon: rb.left - ic.right } : null; })()`);
-  check('2 the close button has a 24 px hit target and a gap from the tab body, far from the icon', !!cb && cb.w >= 24 && cb.h >= 24 && cb.gap >= 4 && cb.fromIcon >= 24, cb);
+  const cb = await C.eval(`(() => { const b = document.querySelector('${closeBtn(ids.website)}'); const t = b?.parentElement?.querySelector('[role=tab]'); const rb = b?.getBoundingClientRect(); const rt = t?.getBoundingClientRect(); const ic = t?.querySelector('svg')?.getBoundingClientRect(); return b ? { w: rb.width, h: rb.height, end: rt.right - rb.right, fromIcon: rb.left - ic.right } : null; })()`);
+  // IDX-425 (#356): an inactive tab reserves no slot for the x; it overlays the tab's right end (hit target kept at 24 px, far from the icon).
+  check('2 the close button has a 24 px hit target at the tab\'s far right end, far from the icon', !!cb && cb.w >= 24 && cb.h >= 24 && cb.end >= -1 && cb.end <= 6 && cb.fromIcon >= 24, cb);
   const posBefore = (await winIds(C)).indexOf(ids.website);
   await clickBtn(C, closeBtn(ids.website), '.');
   await C.eval(`document.querySelector('${closeBtn(ids.website)}')?.click()`).catch(() => undefined);
