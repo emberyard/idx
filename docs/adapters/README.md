@@ -31,6 +31,7 @@ IDX drives five agent CLIs. This page is the index and the CLI by feature table.
 | Message mid-turn | Send now / Redirect | Send now refused; queued, sent when the turn ends | none | held, sent when the turn ends | held, sent when the turn ends |
 | Context meter | yes | "Not reported by Gemini" | none | yes | "Not reported by Cursor" |
 | Context map (IDX-537: what fills the window) | yes: the SDK's `/context` data, read when opened | "Not reported by Gemini" (unverified, no source) | none (terminal) | total only; `/context` is advertised but its output is not captured yet | "Not reported by Cursor" (unverified, no source) |
+| What the CLI loaded (IDX-239: Details panel) | memory files, hooks, skills, agents, commands (SDK; hooks via the runtime-only `get_hooks_listing`) | slash commands only; memory, hooks, skills, agents "Not reported" (`/memory`, `/extensions`, `/hooks` output not captured) | none (terminal) | slash commands only (`available_commands_update`); the rest "Not reported" | slash commands only; the rest "Not reported" |
 | Usage and cost | plan meter; per-turn row in the usage ledger | none (tokens in the ledger) | none (tokens in the ledger, if reported) | tokens and cost; cache and reasoning in the ledger | none reported over ACP (see [usage.md](usage.md)) |
 | Fork / rewind | yes | dimmed with reason | none | dimmed with reason | dimmed with reason |
 | MCP and skills | yours | yours | yours | lean by default; Settings turns your Claude Code setup on | Cursor's own |

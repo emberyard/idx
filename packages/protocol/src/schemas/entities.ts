@@ -869,6 +869,41 @@ export const ContextMap = z.object({
 });
 export type ContextMap = z.infer<typeof ContextMap>;
 
+/**
+ * IDX-239: what a CLI loaded for a chat. A group is `listed` (the CLI said; an empty list means none) or `notReported` (the CLI did not say:
+ * never shown as "none"). `path` is set only for a file that exists on disk, so "Open in editor" never opens a guess.
+ */
+export const LoadedKind = z.enum(['memory', 'hooks', 'skills', 'agents', 'commands']);
+export type LoadedKind = z.infer<typeof LoadedKind>;
+export const LoadedItem = z.object({
+  name: z.string(),
+  /** One line: what it does, or a hook's command. */
+  detail: z.string().optional(),
+  path: z.string().optional(),
+  scope: z.enum(['user', 'project', 'plugin', 'builtin', 'other']).optional(),
+  /** The CLI's own words for where it came from (a hook's source label, a plugin's name). */
+  source: z.string().optional(),
+  disabled: z.boolean().optional(),
+});
+export type LoadedItem = z.infer<typeof LoadedItem>;
+export const LoadedGroup = z.object({
+  kind: LoadedKind,
+  status: z.enum(['listed', 'notReported']),
+  items: z.array(LoadedItem),
+  /** Rows beyond `CLI_LOADED.itemsMax`. */
+  more: z.number().int().positive().optional(),
+});
+export type LoadedGroup = z.infer<typeof LoadedGroup>;
+export const CliLoaded = z.object({
+  sessionId: Id,
+  cli: z.string(),
+  /** A CLI that only answers from a running process whose process is not running. */
+  waiting: z.boolean().optional(),
+  groups: z.array(LoadedGroup),
+  takenAt: Timestamp,
+});
+export type CliLoaded = z.infer<typeof CliLoaded>;
+
 export const ModelInfo = z.object({
   value: z.string().min(1),
   /** ticket 202: what the CLI says about the model (SDK ModelInfo.supportsEffort / supportedEffortLevels / supportsFastMode). */

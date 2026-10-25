@@ -32,6 +32,10 @@ export interface Fixture {
   context?: { totalTokens: number; maxTokens: number; percentage: number };
   /** IDX-537: the answer to getContextUsage({ detail: 'full' }); the fake refuses a category without a `kind` (the SDK always sends one). Absent = the summary `context`. */
   contextFull?: { categories: { name: string; tokens: number; kind?: string }[] } & Record<string, unknown>;
+  /** IDX-239: supportedAgents() answer. The fake refuses an agent without name and description (the SDK type requires both). */
+  agents?: { name: string; description: string; model?: string }[];
+  /** IDX-239: the get_hooks_listing answer; 'missing' removes the method (a CLI/SDK without it). The fake refuses a hook row without event, source and type. */
+  hooksListing?: { events?: unknown[]; hooks: Record<string, unknown>[] } | 'missing';
   initError?: string;
   steps: FixtureStep[];
 }
@@ -131,6 +135,21 @@ export class FakeQuery implements QueryHandle {
   setModel(...args: Parameters<QueryHandle['setModel']>): Promise<void> { this.calls.push({ method: 'setModel', args }); return Promise.resolve(); }
   supportedModels(): Promise<ModelInfo[]> { return Promise.resolve(this.#fixture.models ?? []); }
   supportedCommands(): Promise<SlashCommand[]> { return Promise.resolve(this.#fixture.commands ?? []); }
+  supportedAgents(): Promise<NonNullable<Fixture['agents']>> {
+    this.calls.push({ method: 'supportedAgents', args: [] });
+    for (const a of this.#fixture.agents ?? []) if (typeof a.name !== 'string' || typeof a.description !== 'string') return Promise.reject(new Error('supportedAgents: an agent needs name and description'));
+    return Promise.resolve(this.#fixture.agents ?? []);
+  }
+  /** IDX-239: a runtime-only control request in the real SDK; absent when the fixture says 'missing'. */
+  get getHooksListing(): (() => Promise<unknown>) | undefined {
+    const l = this.#fixture.hooksListing;
+    if (l === 'missing') return undefined;
+    return () => {
+      this.calls.push({ method: 'getHooksListing', args: [] });
+      for (const h of l?.hooks ?? []) if (typeof h.event !== 'string' || typeof h.source !== 'string' || typeof h.type !== 'string') return Promise.reject(new Error('get_hooks_listing: a hook row needs event, source and type'));
+      return Promise.resolve({ events: l?.events ?? [], hooks: l?.hooks ?? [], eventCatalog: [] });
+    };
+  }
   mcpServerStatus(): Promise<McpServerStatus[]> { return Promise.resolve(this.#fixture.mcp ?? []); }
   rewindFiles(...args: Parameters<QueryHandle['rewindFiles']>): Promise<RewindFilesResult> {
     this.calls.push({ method: 'rewindFiles', args });

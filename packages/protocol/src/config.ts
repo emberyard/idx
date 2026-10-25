@@ -4287,6 +4287,60 @@ export const CONTEXT_MAP = {
 } as const;
 
 /**
+ * IDX-239: "What the CLI loaded", one read-only panel per chat in Details. Every word and number of it is here.
+ * Honest per CLI (`cli`): Claude lists memory files, hooks, skills, agents and commands from the running CLI; Gemini, Grok and Cursor list the slash
+ * commands their ACP session advertised (`available_commands_update`) and nothing else; Antigravity is a terminal. A kind a CLI does not report
+ * says "Not reported by <CLI>", never an empty list that looks like "none loaded".
+ */
+export const CLI_LOADED = {
+  title: 'What the CLI loaded',
+  /** The button in the Details header. */
+  open: 'What the CLI loaded',
+  close: 'Back to items',
+  hint: (cli: string): string => `Read-only. What ${cli} read for this chat: memory files, hooks, skills, agents and commands.`,
+  loading: (cli: string): string => `Asking ${cli} what it loaded…`,
+  /** Claude, but the chat's process is not running: nothing is started to answer. */
+  waiting: 'This is read from the running chat. Send a message to start it, then open this again.',
+  failed: 'The CLI did not answer. Try again in a moment.',
+  reload: 'Read again',
+  /** Kinds in drawing order, with their headings and the sentence for an empty list. */
+  order: ['memory', 'hooks', 'skills', 'agents', 'commands'] as const,
+  labels: {
+    memory: 'Memory files', hooks: 'Hooks', skills: 'Skills and custom commands', agents: 'Agents', commands: 'Built-in commands',
+  } as Readonly<Record<'memory' | 'hooks' | 'skills' | 'agents' | 'commands', string>>,
+  empty: {
+    memory: 'No memory file was loaded.', hooks: 'No hooks are set up.', skills: 'No skills or custom commands.', agents: 'No agents.', commands: 'No commands.',
+  } as Readonly<Record<'memory' | 'hooks' | 'skills' | 'agents' | 'commands', string>>,
+  notReported: (cli: string): string => `Not reported by ${cli}.`,
+  /** Rows shown per kind before "and N more"; the rest are only counted. */
+  itemsMax: 40,
+  more: (n: number): string => `and ${n} more`,
+  count: (n: number): string => (n === 1 ? '1 item' : `${n} items`),
+  /** Row actions. Open uses the editor the user chose (`OPEN_IN`); "Edit in terminal" switches the chat to its terminal, where the CLI's own command edits it. */
+  openInEditor: (editor: string): string => `Open in ${editor}`,
+  editInTerminal: 'Edit in terminal',
+  /** What the terminal command is, per CLI and kind, shown as the hover text of "Edit in terminal" (nothing is typed for the user). */
+  editHint: {
+    memory: 'Switches this chat to its terminal. There, /memory edits memory files.',
+    hooks: 'Switches this chat to its terminal. There, /hooks shows hooks; hooks are edited in the settings file.',
+    skills: 'Switches this chat to its terminal. Skills and custom commands are files; open the file to edit it.',
+    agents: 'Switches this chat to its terminal. There, /agents edits agents.',
+    commands: 'Built-in commands cannot be edited.',
+  } as Readonly<Record<'memory' | 'hooks' | 'skills' | 'agents' | 'commands', string>>,
+  /** Where an item came from, in words, when the CLI says (a hook's source label is the CLI's own). */
+  scope: { user: 'Your account', project: 'This project', plugin: 'Plugin', builtin: 'Built in', other: 'Other' } as Readonly<Record<'user' | 'project' | 'plugin' | 'builtin' | 'other', string>>,
+  disabledHook: 'Not running in this mode',
+  /** Per CLI: what the panel can show, and the sentence that says so. Keys are `CLI_FEATURES.clis` (a test keeps them equal). */
+  cli: {
+    claude: { level: 'full', note: 'Read from Claude Code when you open it: memory files, hooks, skills, agents and commands.' },
+    gemini: { level: 'commands', note: 'Gemini lists its slash commands. Memory files (GEMINI.md), extensions and hooks are shown by /memory, /extensions and /hooks in its terminal; the app has not captured what they print.' },
+    grok: { level: 'commands', note: 'Grok lists its slash commands. It does not tell the app which rules files, skills or hooks it loaded.' },
+    cursor: { level: 'commands', note: 'Cursor lists its slash commands. It does not tell the app which rules, skills or hooks it loaded.' },
+    antigravity: { level: 'none', note: 'Antigravity runs in its own terminal; look at what it loaded there.' },
+  } as Readonly<Record<'claude' | 'gemini' | 'grok' | 'cursor' | 'antigravity', { level: 'full' | 'commands' | 'none'; note: string }>>,
+} as const;
+
+/**
  * IDX-62: agent activity (subagents, background tasks, context, compaction, retries, limits, hook messages).
  */
 export const AGENT_ACTIVITY = {

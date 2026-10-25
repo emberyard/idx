@@ -41,7 +41,9 @@ import { DeltaBatcher } from './delta-batcher.js';
 import { ModelCache, toModelInfo } from './model-cache.js';
 import { geminiModelName } from '@idx/protocol/model-names';
 import { CommandCache } from './command-cache.js';
-import type { ContextMap, SlashCommand } from '@idx/protocol/schemas';
+import type { CliLoaded, ContextMap, SlashCommand } from '@idx/protocol/schemas';
+import { commandsOnlyLoaded } from '@idx/protocol/cli-loaded';
+import { locateLoaded } from './loaded-paths.js';
 import type { CommandInfo, ModelOption } from '@idx/protocol/driver';
 
 /** Driver `CommandInfo` → protocol `SlashCommand` (empty hints dropped; the terminal-only flag kept for the menu). */
@@ -556,6 +558,27 @@ export class SessionService {
     const driver = this.usableDriver(id);
     if (!driver || !isClaude(driver)) return { ...base, level: 'breakdown', waiting: true };
     return (await driver.contextMap()) ?? { ...base, level: 'breakdown', waiting: true };
+  }
+
+  /**
+   * IDX-239: what the CLI loaded for this chat. Claude: asked of the running CLI now (a chat whose process is not running answers `waiting`;
+   * nothing is started), then each item is given the file it came from when that file exists. Gemini, Grok and Cursor: the slash commands their
+   * session advertised, the rest "not reported". Antigravity (terminal): nothing is reported. Never sends a prompt.
+   */
+  async cliLoaded(id: string): Promise<CliLoaded> {
+    const session = this.get(id);
+    const cli = session.kind === 'claude' || session.kind === 'grok' || session.kind === 'cursor' ? session.kind : this.isAntigravity(session) ? 'antigravity' : 'gemini';
+    const now = Date.now();
+    const driver = this.usableDriver(id);
+    if (cli === 'claude') {
+      const waiting: CliLoaded = { sessionId: id, cli, takenAt: now, groups: [], waiting: true };
+      if (!driver || !isClaude(driver)) return waiting;
+      const loaded = await driver.cliLoaded();
+      if (!loaded) return waiting;
+      return locateLoaded(loaded, { project: this.deps.projects.get(session.projectId).path, config: await this.claudeConfigDir(session) });
+    }
+    const commands = cli !== 'antigravity' && driver && hasCatalog(driver) ? await driver.supportedCommands() : null;
+    return commandsOnlyLoaded(commands, id, cli, now);
   }
 
   /** ticket 201: reconnect one MCP server of a running Claude chat; returns the fresh list. */
