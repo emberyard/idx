@@ -5,7 +5,7 @@
  */
 import type { EventEmitter } from 'node:events';
 import type { PermissionModeId } from './config.js';
-import type { ContextMap } from './schemas/entities.js';
+import type { CliLoaded, ContextMap } from './schemas/entities.js';
 
 export type SessionStatus = 'idle' | 'working' | 'needs_you' | 'done' | 'error';
 export type AttentionKind = 'permission' | 'question' | 'done' | 'error';
@@ -331,6 +331,8 @@ export interface ClaudeSessionDriver extends SessionDriver {
    * answered something unusable. On demand only: it is not called after a turn.
    */
   contextMap(): Promise<ContextMap | null>;
+  /** IDX-239: what the running CLI loaded (memory files, hooks, skills, agents, commands). Null when no process runs; on demand only. */
+  cliLoaded(): Promise<CliLoaded | null>;
   /** ticket 202: change effort / fast mode / output style of the running CLI (SDK applyFlagSettings: session only, no file written). `null` clears one back to the CLI default. */
   setChatOptions(o: { effort?: EffortId | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<void>;
   /** ticket 202: what the CLI reports about them; empty until it has started. */

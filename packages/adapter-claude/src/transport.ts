@@ -3,7 +3,7 @@ import type { Options, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnO
 import { spawnGroup } from '@idx/protocol/proc';
 
 export type QueryHandle = AsyncIterable<SDKMessage> &
-  Pick<Query, 'interrupt' | 'setPermissionMode' | 'setModel' | 'supportedModels' | 'supportedCommands' | 'mcpServerStatus' | 'reconnectMcpServer' | 'toggleMcpServer' | 'applyFlagSettings' | 'backgroundTasks' | 'rewindFiles' | 'initializationResult' | 'close' | 'stopTask' | 'getContextUsage'> & Partial<Pick<Query, 'accountInfo'>> &
+  Pick<Query, 'interrupt' | 'setPermissionMode' | 'setModel' | 'supportedModels' | 'supportedCommands' | 'mcpServerStatus' | 'reconnectMcpServer' | 'toggleMcpServer' | 'applyFlagSettings' | 'backgroundTasks' | 'rewindFiles' | 'initializationResult' | 'close' | 'stopTask' | 'getContextUsage' | 'supportedAgents'> & Partial<Pick<Query, 'accountInfo'>> &
   QueryRuntimeExtras;
 
 /**
@@ -14,6 +14,8 @@ export type QueryHandle = AsyncIterable<SDKMessage> &
  */
 export interface QueryRuntimeExtras {
   cancelAsyncMessage?: ((messageUuid: string) => Promise<boolean>) | undefined;
+  /** IDX-239: control request `get_hooks_listing` (what /hooks shows). In 0.3.302 `sdk.mjs` and `core.mjs` but not in `sdk.d.ts`, so the answer is `unknown` and validated by the mapper. */
+  getHooksListing?: (() => Promise<unknown>) | undefined;
   enableRemoteControl?: ((enabled: boolean, name?: string) => Promise<{ session_url?: unknown } | null | undefined>) | undefined;
 }
 

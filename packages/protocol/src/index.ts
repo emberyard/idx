@@ -5,6 +5,7 @@ export * from './rpc/index.js';
 export * from './config-desktop.js';
 export * from './working-rules.js';
 export * from './context-map.js';
+export * from './cli-loaded.js';
 export * from './config-start-failure.js';
 export * from './config-db-safety.js';
 // Names declared by both the zod schemas and the driver contract (structurally identical).
