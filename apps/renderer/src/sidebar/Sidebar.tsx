@@ -3,7 +3,7 @@ import { openShortcutsGuide } from '../keys/guideStore';
 import { hintShortcut } from '../keys/hints';
 import { GLOSSARY, keysFor, SHORTCUT_LEARNING, SIDEBAR_NAV } from '#config';
 import { Archive, ChevronDown, Keyboard, LayoutList, Settings, SquarePen } from 'lucide-react';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
 import { cn } from '../lib/cn';
 import { formatShortcut } from '../lib/format';
@@ -39,14 +39,20 @@ function NavItem({ icon, label, keys, current, onClick, count }: { icon: ReactNo
 
 /**
  * ticket 295 sidebar (design: Confluence: How it works > Sidebar navigation). Top to bottom: New chat and Projects (ticket 456; Home is gone), NEEDS YOU
- * (only when a chat in any project waits), THIS PROJECT (the one in front: pinned and recent chats, New chat), OTHER PROJECTS
- * (one closed line each, a fold; "Projects" when none is in front), QUICK CHATS (a fold), then Archived, Settings and Shortcuts.
+ * (only when a chat in any project waits), THIS PROJECT (the one in front: pinned and recent chats, New chat), CHATS (no project, a fold;
+ * ticket 564: above the projects), OPEN PROJECTS (one closed line each, a fold), then Archived, Settings and Shortcuts.
  * A project's own window (ticket 76) swaps New chat / Projects for a switcher (the project's name opens the project browser) and
  * has no Other projects: one project, one window. Rows never move under the pointer (stableOrder.ts).
  */
 export function Sidebar() {
   const focused = useIdx(focusedProjectId);
-  const current = useIdx(thisProjectId);
+  const inFront = useIdx(thisProjectId);
+  // ticket 564: a chat with no project (or New chat) has no project in front, but it must not rearrange the projects: the one that was in
+  // front stays "This project" (open, same fold state for everyone else) until another project takes its place or it leaves the window.
+  const [last, setLast] = useState<string | null>(inFront);
+  if (inFront && inFront !== last) setLast(inFront);
+  const stillHere = useIdx((s) => last !== null && s.windowProjectIds.includes(last) && isListedProject(s.projects[last]));
+  const current = inFront ?? (stillHere ? last : null);
   const onProjects = useIdx((s) => s.view === 'projects');
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
   const turnFiltered = useTurnFilter((t) => t.filter !== 'all');
@@ -81,9 +87,10 @@ export function Sidebar() {
             {/* ticket 424: sections are told apart by a hairline and the same rhythm, never by colour. */}
             <div className="flex flex-col gap-2 [&>*+*]:border-t [&>*+*]:border-sidebar-border [&>*+*]:pt-2">
               {current ? <ThisProject projectId={current} header={!focused} /> : null}
+              {/* ticket 564: Chats (no project) sit above Open projects with their own fold, so a long project list never pushes them off the screen. */}
+              <ChatsList />
               {focused ? null : <OtherProjects currentId={current} />}
             </div>
-            <div className="mt-3 border-t border-sidebar-border pt-2"><ChatsList /></div>
           </div>
         </div>
         <WindowsTip />
