@@ -1,4 +1,6 @@
-import { CHAT_WIDTH, type ChatWidthId } from '#config';
+import { CHAT_WIDTH, LAYOUT, type ChatWidthId } from '#config';
+import { size } from '@idx/tokens';
+import { autoSize, scaleOf } from '../display/displayScale';
 import { preload } from '../host/preload';
 import { useIdx } from '../store/context';
 import { type ChatWidth, usePrefs } from '../theme/prefs';
@@ -17,6 +19,21 @@ import { toast } from '../ui/Toast';
 export const READING_WIDTH: Readonly<Record<ChatWidth, string>> = {
   auto: 'max-w-chat-auto', narrow: 'max-w-chat', medium: 'max-w-chat-fluid', wide: 'max-w-chat-wide', full: 'max-w-none',
 };
+
+const px = (v: string): number => Number.parseFloat(v);
+
+/**
+ * The Auto reading column in CSS px for a window `windowPx` wide (real px) at Display size Auto: the same `clamp(chat, chat-share
+ * of the chat column, chat-auto-max)` the CSS draws (`container-chat-auto`), with the column = the window in CSS px (after the
+ * Display size zoom) minus the sidebar. Returns the width and the share of the real window it covers.
+ */
+export function autoReadingWidth(windowPx: number): { cssPx: number; share: number } {
+  const zoom = scaleOf(autoSize(windowPx));
+  const css = windowPx / zoom;
+  const column = css - (css >= LAYOUT.wide.minWidth ? LAYOUT.wide.sidebarDefault : LAYOUT.sidebar.default);
+  const cssPx = Math.min(px(size['chat-auto-max']), Math.max(px(size.chat), (px(size['chat-share']) / 100) * column));
+  return { cssPx, share: (cssPx * zoom) / windowPx };
+}
 
 /** Where the width in force came from: this window's own pick, the project's remembered one, or the Settings default. */
 export type ChatWidthSource = 'window' | 'project' | 'default';
