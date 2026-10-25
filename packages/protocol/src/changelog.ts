@@ -45,6 +45,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A Grok chat no longer stays on Working after its reply is done. Stop always brings a chat back to idle, and a chat that says Working while nothing is running is set back to idle on its own.',
       'Test runs no longer leave hidden copies of the app running in the background after a failure.',
       'Trust levels, Always use Bypass and the Bypass confirmations are now kept in IDX\'s own database, so clearing site data no longer wipes them and every window sees the same answer. Your existing choices are carried over once on the first start. If IDX cannot read them it uses the most careful settings and tells you.',
+      'In the Needs you list the question now has its own line, so "Stopped" and the project name no longer cut it short: on a wide window they sit on a second line, on a narrower one they show when you hover the row.',
     ],
   },
   {
