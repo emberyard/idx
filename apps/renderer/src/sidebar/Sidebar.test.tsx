@@ -74,26 +74,30 @@ describe('Sidebar (ticket 66): project-first', () => {
     expect(store.getState().activeSessionByProject.p1).toBe('b');
   });
 
-  it('every project and chat row has a visible Open in new window action', async () => {
+  it('ticket 565: no row has an Open in new window / Pop out button; the action is in the row menu', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state: { ...base, nav: { ...DEFAULT_NAV, expanded: ['p1'], quickOpen: true } } });
-    const projectRow = screen.getByRole('button', { name: /^website/ }).closest('[data-menu-open], .group')!;
-    await user.click(within(projectRow as HTMLElement).getByRole('button', { name: 'Open in new window' }));
+    expect(screen.queryAllByRole('button', { name: /new window|pop out/i })).toHaveLength(0);
+    const projectRow = screen.getByRole('button', { name: /^website/ }).closest('.group')!;
+    await user.click(within(projectRow as HTMLElement).getByRole('button', { name: 'Project actions' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Open in new window/ }));
     // ticket 415: an open project (a tab here) moves into its own window.
     expect(pm().moveProject).toHaveBeenCalledWith('p2', expect.objectContaining({ kind: 'new-window' }));
     const chat = screen.getByRole('button', { name: /Fix login/ }).parentElement!;
-    await user.click(within(chat).getByRole('button', { name: 'Pop out to new window' })); // ticket 529: a chat pops out; a project opens in a new window
+    await user.click(within(chat).getByRole('button', { name: 'Chat actions' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Pop out to new window/ })); // ticket 529: a chat pops out (the chat-actions builder)
     expect(pm().views.popOut).toHaveBeenCalledWith({ kind: 'session', projectId: 'p1', ref: { sessionId: 'a' } });
     const quick = screen.getByRole('button', { name: /Quick one/ }).parentElement!;
-    await user.click(within(quick).getByRole('button', { name: 'Open in new window' }));
-    // ticket 113: a quick chat is a place: its own project window, like any project.
-    await waitFor(() => expect(pm().openPlace).toHaveBeenCalledWith('c1', { newWindow: true }));
+    await user.click(within(quick).getByRole('button', { name: 'Chat actions' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Pop out to new window/ }));
+    expect(pm().views.popOut).toHaveBeenCalledWith({ kind: 'session', projectId: 'c1', ref: { sessionId: 'q' } });
   });
 
   it('ticket 415: Open in new window on an open project moves it into its own window', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state: base });
     vi.mocked(pm().moveProject).mockClear();
     const projectRow = screen.getByRole('button', { name: /^idx/ }).closest('.group')!;
-    await user.click(within(projectRow as HTMLElement).getByRole('button', { name: 'Open in new window' }));
+    await user.click(within(projectRow as HTMLElement).getByRole('button', { name: 'Project actions' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Open in new window/ }));
     await waitFor(() => expect(pm().moveProject).toHaveBeenCalledWith('p1', expect.objectContaining({ kind: 'new-window' })));
   });
 

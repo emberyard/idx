@@ -18,6 +18,18 @@ Captured 24 Oct 2026 in an empty scratch dir with a bundled model, or taken from
 
 Cursor usage exists in print mode only. IDX drives Cursor over ACP, so Cursor turns have no token row; the ledger still records the chat open and every feature event.
 
+## Live figures while a turn runs (IDX-404)
+
+The working line (`LiveStatusLine`) shows `N in context · N written so far` after the clock, only for the parts the CLI has reported; nothing is estimated and a missing figure is never 0. Driver event `turnUsage` -> session event `turn_usage` -> `liveUsage[sessionId]` in the renderer store (never persisted, dropped when the chat leaves `working`). Words: `LIVE_STATUS.copy.liveIn / liveOut`.
+
+| CLI | Mid-turn figures | Source |
+|---|---|---|
+| Claude | prompt of the newest model call, output so far (finished calls added up) | main-thread `stream_event`: `message_start.message.usage`, `message_delta.usage.output_tokens` (cumulative per call). The SDK passes the API's stream through (`includePartialMessages`); the shapes are the documented API ones, not yet confirmed by a live capture. Steps up per model call, not per word |
+| Grok | none | usage arrives only in the prompt result (`_meta`), at the end of the turn (grok.md ▸ Usage) |
+| Gemini, Cursor | none | nothing reported mid-turn (table above) |
+
+No cost mid-turn for any CLI: Claude's `total_cost_usd` and Grok's `costUsdTicks` arrive in the result only. Subagent calls (`parent_tool_use_id` set) are left out.
+
 ## Row meaning
 
 - `in_total` is the whole prompt as the CLI counts it; `cache_read` / `cache_write` are the parts reported apart. Uncached input = `in_total - cache_read - cache_write` where both exist.

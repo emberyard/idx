@@ -1820,6 +1820,13 @@ export const LIVE_STATUS = {
     quiet: (ago: string): string => `No output for ${ago}, still working`,
     stop: 'Stop',
     stopTitle: 'Stop this turn',
+    /**
+     * IDX-404: what the CLI has reported so far of the running turn, after the clock. Each part appears only when the CLI said it; nothing is
+     * guessed, so a CLI that streams no usage (Grok, Gemini, Cursor report once, when the turn ends) shows no figure at all. Claude's figures
+     * step up as each model call finishes, not word by word. No cost: no CLI streams one before the turn ends.
+     */
+    liveIn: (tokens: string): string => `${tokens} in context`,
+    liveOut: (tokens: string): string => `${tokens} written so far`,
   },
 } as const;
 

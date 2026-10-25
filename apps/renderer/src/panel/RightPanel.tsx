@@ -1,11 +1,11 @@
-import { FileDiff, FolderTree, Globe, Maximize2, Minimize2, PanelRight, PictureInPicture2, SquareTerminal, X } from 'lucide-react';
+import { Ellipsis, FileDiff, FolderTree, Globe, Maximize2, Minimize2, PanelRight, PictureInPicture2, SquareTerminal, X } from 'lucide-react';
 import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
-import { DETAILS, keysFor, LAYOUT } from '#config';
-import { type ReactNode, useRef } from 'react';
+import { ACTION_COPY, DETAILS, keysFor, LAYOUT } from '#config';
+import { type ReactNode, useRef, useState } from 'react';
 import { useElementWidth } from '../lib/useElementWidth';
 import type { PanelTab } from '../host/rpc';
 import { useActions, useIdx } from '../store/context';
-import { IconButton, Tabs, Tooltip } from '../ui';
+import { DropdownMenu, IconButton, Tabs, Tooltip } from '../ui';
 
 const TABS = [
   { value: 'files', label: 'Files', icon: FolderTree },
@@ -23,6 +23,7 @@ export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
   const projectId = useIdx((s) => s.activeProjectId);
   const sessionId = useIdx(selectActiveSessionId);
   const diffPopped = useIdx((s) => (s.activeProjectId ? poppedElsewhere(s, { kind: 'diff', projectId: s.activeProjectId, ref: {} }) !== null : false));
+  const [diffMenu, setDiffMenu] = useState(false);
   const header = useRef<HTMLDivElement>(null);
   // a narrow panel steps down instead of clipping the last label off its edge: every label, then the selected tab's only
   // (ticket 218), then icons only. The thresholds count the buttons on the right (the Diff tab has one more).
@@ -34,10 +35,11 @@ export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
       <div ref={header} data-icon-tabs={iconOnly === true || undefined} className="flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-2">
         <Tabs label="Panel" variant="underline" idBase="panel" items={TABS} value={tab} iconOnly={iconOnly} onValueChange={(t) => actions.openPanel(t)} />
         <div className="flex-1" />
-        {tab === 'diff' && projectId && !diffPopped ? (
-          <Tooltip label="Pop out to new window" keys={keysFor('view.popOut')}>
-            <IconButton label="Pop out diff" size="sm" variant="ghost-muted" onClick={() => void actions.popOut({ kind: 'diff', projectId, ref: sessionId ? { sessionId } : {} })}><PictureInPicture2 /></IconButton>
-          </Tooltip>
+        {/* ticket 565: pop out is a menu entry, not a button beside Maximize and Close (a stray click opened a window). */}
+        {tab === 'diff' && projectId ? (
+          <DropdownMenu label="Diff actions" align="end" open={diffMenu} onOpenChange={setDiffMenu}
+            entries={diffMenu ? [{ kind: 'item', id: 'pop-out-diff', label: ACTION_COPY.popOut, icon: PictureInPicture2, keys: keysFor('view.popOut'), disabled: diffPopped, onSelect: () => void actions.popOut({ kind: 'diff', projectId, ref: sessionId ? { sessionId } : {} }) }] : []}
+            trigger={(p) => <IconButton {...p} label="Diff actions" size="sm" variant="ghost-muted"><Ellipsis /></IconButton>} />
         ) : null}
         <Tooltip label={maximized ? 'Restore panel' : 'Maximize panel'} keys={keysFor('panel.maximize')}>
           <IconButton label={maximized ? 'Restore panel' : 'Maximize panel'} size="sm" variant="ghost-muted" onClick={() => actions.toggleMaximizePanel()}>

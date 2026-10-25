@@ -5,7 +5,7 @@
  */
 import type { EventEmitter } from 'node:events';
 import type { PermissionModeId } from './config.js';
-import type { CliLoaded, ContextMap } from './schemas/entities.js';
+import type { CliLoaded, ContextMap, LiveUsage } from './schemas/entities.js';
 
 export type SessionStatus = 'idle' | 'working' | 'needs_you' | 'done' | 'error';
 export type AttentionKind = 'permission' | 'question' | 'done' | 'error';
@@ -242,6 +242,8 @@ export type DriverEvents = {
   messageRemoved: [{ id: string }];
   /** IDX-62: transient activity (retrying, compacting, cleared). Optional: drivers that know none never emit it. */
   activity: [ActivityShape];
+  /** IDX-404: tokens reported so far for the running turn (Claude: the API's message_start / message_delta usage). Optional: a CLI that streams none never emits it. */
+  turnUsage: [LiveUsage];
   /** IDX-78: the CLI's own usage report (Claude `rate_limit_event.rate_limit_info`, passed as received). Optional. */
   usage: [unknown];
   /** IDX-78: the CLI's account (Claude SDK `accountInfo()`: email, organization, subscriptionType…; never a token). Optional. */
