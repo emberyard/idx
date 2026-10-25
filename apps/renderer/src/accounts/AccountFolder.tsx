@@ -133,7 +133,7 @@ function DeleteFilesDialog({ target, onClose, onDone }: { target: RetiredFolder 
             <span>{C.deleteAdopted}</span>
           </label>
         ) : null}
-        {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
+        {error ? <p role="alert" className="text-xs text-error-foreground">{error}</p> : null}
         <div className="flex justify-end gap-2">
           <Button ref={cancel} variant="outline" onClick={onClose}>Cancel</Button>
           <Button variant="destructive" disabled={!ready} onClick={go}>{C.deleteConfirm}</Button>

@@ -73,7 +73,7 @@ function FileSection({ file, path, abs, mode, target, reverted, onRevert }: File
           {file.kind === undefined || file.kind === 'text' ? (
             <>
               <span className="text-success-foreground tabular-nums">+{file.add}</span>
-              <span className="text-error-foreground tabular-nums">−{file.del}</span>
+              <span className="text-diff-del tabular-nums">−{file.del}</span>
             </>
           ) : null}
         </button>
@@ -239,7 +239,7 @@ function DiffEnd({ files }: { files: readonly { add: number; del: number }[] }) 
       <p>
         End of changes · {plural(files.length, 'file')} ·{' '}
         <span className="tabular-nums text-success-foreground">+{add}</span>{' '}
-        <span className="tabular-nums text-error-foreground">−{del}</span>
+        <span className="tabular-nums text-diff-del">−{del}</span>
       </p>
     </div>
   );

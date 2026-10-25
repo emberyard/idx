@@ -96,7 +96,7 @@ function TitleEditor({ initial, onDone, className }: { initial: string; onDone: 
   return (
     <input ref={ref} aria-label="Chat title" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={onKeyDown}
       onBlur={() => finish(value)}
-      className={cn('h-control-xs min-w-0 flex-1 rounded-md border border-input bg-background px-1.5 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/24', className)} />
+      className={cn('h-control-xs min-w-0 flex-1 rounded-md border border-field-border bg-background px-1.5 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)} />
   );
 }
 
