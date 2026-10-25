@@ -237,7 +237,12 @@ export async function rendererFor(ports, windowId, ms = 15000) {
 /** Host JSON-RPC over its WebSocket (port + token from the scratch lockfile). */
 export async function hostRpc(dir) {
   const lock = await until('host lockfile', () => {
-    try { return JSON.parse(readFileSync(join(dir, 'data', 'host.json'), 'utf8')); } catch { return null; }
+    try {
+      const l = JSON.parse(readFileSync(join(dir, 'data', 'host.json'), 'utf8'));
+      // IDX-569: after the app is SIGKILLed on purpose the old host.json stays on disk until the new host rewrites it; a lockfile whose host is dead is not an answer yet.
+      try { process.kill(l.pid, 0); } catch (e) { if (e?.code === 'ESRCH') return null; }
+      return l;
+    } catch { return null; }
   });
   const ws = new WebSocket(`ws://127.0.0.1:${lock.port}/?token=${encodeURIComponent(lock.token)}`);
   await new Promise((r, j) => { ws.addEventListener('open', r); ws.addEventListener('error', j); });

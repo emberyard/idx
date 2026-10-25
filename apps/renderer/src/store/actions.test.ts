@@ -4,6 +4,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeAttention, makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { createActions } from './actions';
+import { adoptFromMain } from './adoptEcho';
 import { DEFAULT_SIZES } from '../shell/layout';
 import { createIdxStore } from './store';
 import { stripOrder } from './selectors';
@@ -364,6 +365,14 @@ describe('actions', () => {
     store.setState({ windowProjectIds: ['p9'], activeProjectId: 'p9' });
     expect(pm().persistWindow).not.toHaveBeenCalled();
     expect(host.calls).toHaveLength(0);
+  });
+  it('IDX-569: a window state main pushed is not written back, a real change after it is', () => {
+    const { store } = setup('idle');
+    vi.mocked(pm().persistWindow).mockClear();
+    adoptFromMain(() => store.setState({ windowProjectIds: ['p1', 'p2'], activeProjectId: 'p2' }));
+    expect(pm().persistWindow).not.toHaveBeenCalled();
+    store.setState({ activeProjectId: 'p1' });
+    expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({ projectIds: ['p1', 'p2'], activeProjectId: 'p1' }));
   });
   it('opens terminal tabs locally, with a claude handoff launch when given a session', async () => {
     const { host, store, actions } = setup('idle');
