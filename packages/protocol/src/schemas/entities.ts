@@ -606,6 +606,9 @@ export const ElicitationAnswer = z.object({
   content: z.record(z.string(), ElicitationValue).optional(),
 });
 export type ElicitationAnswer = z.infer<typeof ElicitationAnswer>;
+/** IDX-585: the host judge's verdict on a tool request (`judgeTool`): shown on the card, the Needs-you rail and the sidebar row. Absent for questions, plans and MCP forms. */
+export const PermissionRisk = z.object({ level: z.enum(['safe', 'caution', 'serious']), reason: z.string() });
+export type PermissionRisk = z.infer<typeof PermissionRisk>;
 export const Permission = z.object({
   /** IDX-234: set for an MCP elicitation card. */
   elicitation: ElicitationRequest.optional(),
@@ -628,6 +631,8 @@ export const Permission = z.object({
   isQuestion: z.boolean().optional(),
   /** ticket 190: when the judge will allow this request itself (a SAFE one, after the timeout); absent = it waits for the user. Not stored. */
   autoAllowAt: Timestamp.optional(),
+  /** IDX-585: how risky the judge thinks this is, with the reason. Computed by the host when the request is sent or read back; not stored. */
+  risk: PermissionRisk.optional(),
 });
 export type Permission = z.infer<typeof Permission>;
 

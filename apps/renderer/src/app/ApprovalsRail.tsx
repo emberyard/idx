@@ -1,4 +1,4 @@
-import { CHECKLIST, ELICITATION, LAYOUT, NEEDS_YOU, RENDERER, STOPPED_ASK } from '#config';
+import { APPROVAL_RISK, CHECKLIST, ELICITATION, LAYOUT, NEEDS_YOU, RENDERER, STOPPED_ASK } from '#config';
 import { MessageCircleQuestion, ShieldAlert } from 'lucide-react';
 import { useMemo } from 'react';
 import type { Permission, Session } from '../host/rpc';
@@ -15,6 +15,8 @@ import { projectSessions, sessionLabel } from '../store/selectors';
 import { Badge, Button, DropdownMenu, type MenuEntry, StatusGlyph, Truncate } from '../ui';
 import { cn } from '../lib/cn';
 import { CliMark } from '../ui/CliMark';
+import { glyphOfRisk, levelOf, riskIcon, riskStyle, worstRisk } from '../chat/risk';
+import { RiskLine } from '../chat/PermissionCard';
 
 /** A request the rail can answer in place: a plain tool permission. Questions and plans need their chat's full card. */
 const answerable = (p: Permission): boolean => p.elicitation === undefined && p.isQuestion !== true && p.tool !== 'AskUserQuestion' && p.tool !== 'ExitPlanMode';
@@ -106,14 +108,18 @@ function WorkingRow({ session }: { session: Session }) {
 function WaitingChat({ entry, now }: { entry: RailEntry; now: number }) {
   const actions = useActions();
   const { session, requests } = entry;
+  // ticket 585: the chat's row takes the look of its most serious request; with no verdict it keeps the amber one.
+  const worst = worstRisk(requests);
+  const st = worst ? riskStyle(worst) : null;
   return (
-    <section aria-label={`${NEEDS_YOU.label}: ${sessionLabel(session)}`} data-rail-chat={session.id} className="flex flex-col gap-2 rounded-xl border border-warning-border bg-warning-surface p-3">
+    <section aria-label={`${NEEDS_YOU.label}: ${sessionLabel(session)}`} data-rail-chat={session.id} {...(worst ? { 'data-risk': worst } : {})}
+      className={cn('flex flex-col gap-2 rounded-xl p-3', st ? st.rail : 'border border-warning-border bg-warning-surface')}>
       <button type="button" onClick={() => actions.showChat(session.id)} aria-label={`Show ${sessionLabel(session)}`}
         className="flex min-w-0 items-center gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <StatusGlyph kind="approval" label={NEEDS_YOU.label} />
-        <Truncate text={sessionLabel(session)} className="min-w-0 flex-1 text-sm font-medium text-warning-foreground" />
-        <CliMark session={session} className="border-warning-border text-warning-foreground" />
-        <span className="shrink-0 text-xs tabular-nums text-warning-foreground">{formatAge(now - entry.since)}</span>
+        <StatusGlyph kind={worst ? glyphOfRisk(worst) : 'approval'} label={NEEDS_YOU.label} {...(worst ? { title: APPROVAL_RISK[worst].hint } : {})} />
+        <Truncate text={sessionLabel(session)} className={cn('min-w-0 flex-1 text-sm font-medium', st ? st.head : 'text-warning-foreground')} />
+        <CliMark session={session} className={cn(worst === 'serious' ? 'border-error text-error-foreground' : 'border-warning-border text-warning-foreground')} />
+        <span className={cn('shrink-0 text-xs tabular-nums', st ? st.icon : 'text-warning-foreground')}>{formatAge(now - entry.since)}</span>
       </button>
       {/* Newest request first. A chat waiting on an error or a prompt in its terminal has no request to answer here. */}
       {requests.length > 0 ? requests.map((p) => <RailRequest key={p.id} permission={p} />) : (
@@ -130,12 +136,14 @@ function RailRequest({ permission }: { permission: Permission }) {
   const actions = useActions();
   const can = answerable(permission);
   const { stopped, resuming } = useStoppedChat(permission.sessionId);
-  const Icon = can ? ShieldAlert : MessageCircleQuestion;
+  const Icon = !can ? MessageCircleQuestion : permission.risk ? riskIcon(permission.risk.level) : ShieldAlert;
+  const iconTone = permission.risk && can ? riskStyle(levelOf(permission)).icon : 'text-warning-foreground';
   const summary = permission.elicitation ? permission.elicitation.message : toolSummary(permission.tool, permission.input);
   const title = permission.elicitation ? ELICITATION.copy.needsYou(permission.elicitation.serverName) : permission.title ?? (can ? `Allow ${permission.displayName ?? permission.tool}?` : permission.tool === 'ExitPlanMode' ? 'A plan to approve' : 'A question for you');
   return (
     <div role="group" aria-label={title} data-rail-request={permission.id} className="flex flex-col gap-1.5">
-      <p className="flex min-w-0 items-center gap-1.5 text-sm text-foreground"><Icon aria-hidden className="size-icon-sm shrink-0 text-warning-foreground" /><span className="min-w-0 truncate">{title}</span></p>
+      <p className="flex min-w-0 items-center gap-1.5 text-sm text-foreground"><Icon aria-hidden className={cn('size-icon-sm shrink-0', iconTone)} /><span className="min-w-0 truncate">{title}</span></p>
+      {can ? <RiskLine permission={permission} className="mt-0 text-xs" /> : null}
       {summary ? <p className="line-clamp-3 font-mono text-code-inline wrap-anywhere text-muted-foreground" title={summary}>{summary}</p> : null}
       {can ? (
         // Same two buttons, same order, in every row (the chat card: Allow once, then Deny).

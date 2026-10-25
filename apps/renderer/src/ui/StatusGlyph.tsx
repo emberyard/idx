@@ -1,12 +1,14 @@
 import { STATUS_HINTS } from '#config';
 import { Check, X } from 'lucide-react';
-export type GlyphKind = 'working' | 'approval' | 'input' | 'plan' | 'done' | 'error' | 'idle';
+export type GlyphKind = 'working' | 'approval' | 'approval-safe' | 'approval-serious' | 'input' | 'plan' | 'done' | 'error' | 'idle';
 
 /**
  * ticket 382 visual language: status is told by SHAPE (and motion), colour only backs it up, so two glyphs never differ by hue alone.
  *   idle      small filled dot (neutral)          done   check mark
  *   working   spinning open ring (static arc when motion is reduced)
- *   approval / input / plan   filled diamond: something waits for you
+ *   approval  filled triangle (ticket 585: a request to allow; CAUTION)   approval-safe  open triangle (low risk)
+ *   approval-serious  filled octagon with a bar, in the danger colour (never a normal item)
+ *   input     filled rounded square (a question for you)   plan  filled diamond (a plan to approve)
  *   error     cross
  *   stopped   (`hollow`, ticket 232) an empty ring: the chat's process is not running
  * Every glyph sits in the same `icon-status` box so rows line up whatever the state.
@@ -14,12 +16,31 @@ export type GlyphKind = 'working' | 'approval' | 'input' | 'plan' | 'done' | 'er
 const shape: Record<GlyphKind, string> = {
   idle: 'size-1.5 rounded-full bg-status-idle',
   working: 'size-2.5 rounded-full border-2 border-status-working border-t-transparent animate-spin',
-  approval: 'size-2 rotate-45 bg-status-approval',
-  input: 'size-2 rotate-45 bg-status-input',
+  approval: '',
+  'approval-safe': '',
+  'approval-serious': '',
+  input: 'size-2 rounded-xs bg-status-input',
   plan: 'size-2 rotate-45 bg-status-plan',
   done: '',
   error: '',
 };
+
+/** ticket 585: the three approval shapes are SVG so they differ in outline, not just colour. */
+const TRIANGLE = '12,2 22,21 2,21';
+const OCTAGON = '8,2 16,2 22,8 22,16 16,22 8,22 2,16 2,8';
+function ApprovalShape({ kind }: { kind: 'approval' | 'approval-safe' | 'approval-serious' }) {
+  if (kind === 'approval-serious') {
+    return (
+      <svg aria-hidden viewBox="0 0 24 24" className="size-icon-status text-status-error"><polygon points={OCTAGON} fill="currentColor" />
+        <rect x="10.5" y="6" width="3" height="8" rx="1" className="fill-background" /><rect x="10.5" y="16" width="3" height="3" rx="1.5" className="fill-background" /></svg>
+    );
+  }
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className="size-icon-status text-status-approval">
+      {kind === 'approval' ? <polygon points={TRIANGLE} fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /> : <polygon points={TRIANGLE} fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />}
+    </svg>
+  );
+}
 
 /** ticket 230: a glyph alone says nothing, so the hover title says what it means (STATUS_HINTS) unless the caller gives its own. */
 export function StatusGlyph({ kind, label, hollow = false, title }: { kind: GlyphKind; label: string; hollow?: boolean; title?: string }) {
@@ -27,7 +48,8 @@ export function StatusGlyph({ kind, label, hollow = false, title }: { kind: Glyp
     ? <span className="size-2 rounded-full border border-status-idle" />
     : kind === 'done' ? <Check aria-hidden strokeWidth={3} className="size-icon-status text-status-done" />
       : kind === 'error' ? <X aria-hidden strokeWidth={3} className="size-icon-status text-status-error" />
-        : <span className={shape[kind]} />;
+        : kind === 'approval' || kind === 'approval-safe' || kind === 'approval-serious' ? <ApprovalShape kind={kind} />
+          : <span className={shape[kind]} />;
   return (
     <span role="img" aria-label={label} title={title ?? STATUS_HINTS[kind]} data-glyph={hollow ? 'stopped' : kind} {...(hollow ? { 'data-stopped': true } : {})}
       className="inline-flex size-icon-status shrink-0 items-center justify-center">

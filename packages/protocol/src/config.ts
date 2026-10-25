@@ -913,6 +913,8 @@ export const menuBarLabel = (label: string): string =>
 export const STATUS_HINTS = {
   working: 'Working: the agent is busy on a reply',
   approval: 'Needs you: waiting for your approval or an answer',
+  'approval-safe': 'Needs you: a low-risk request is waiting for your approval',
+  'approval-serious': 'Needs you: a high-risk request is waiting. It always waits for you',
   input: 'Needs you: waiting for your answer',
   plan: 'Plan ready: waiting for you to approve it',
   done: 'Finished: the last turn is done',
@@ -6153,6 +6155,20 @@ export type PermissionId = (typeof PERMISSIONS.defs)[number]['id'];
 
 export const APPROVAL_LEVELS = ['safe', 'caution', 'serious'] as const;
 export type ApprovalLevel = (typeof APPROVAL_LEVELS)[number];
+
+/**
+ * IDX-585: how a request's risk level (the host judge's `Permission.risk`) looks on the permission card, the Needs-you rail and
+ * the sidebar row. One row per level; the renderer maps `tone` to its colour classes (`chat/risk.ts`), never anywhere else.
+ * `glyph` is the sidebar/rail status glyph (its SHAPE differs per level, so colour is never the only cue), `icon` the card icon.
+ * Red (`danger`) is only for serious: the same colour family as a failed chat, never used for safe or caution.
+ */
+export const APPROVAL_RISK = {
+  safe: { label: 'Low risk', hint: 'Low risk: stays inside your project', icon: 'shield-check', glyph: 'approval-safe', tone: 'calm' },
+  caution: { label: 'Check this', hint: 'Check this: it changes something or reaches outside', icon: 'shield-alert', glyph: 'approval', tone: 'warning' },
+  serious: { label: 'High risk', hint: 'High risk: it can delete, publish, spend or touch secrets. It always waits for you', icon: 'octagon-alert', glyph: 'approval-serious', tone: 'danger' },
+} as const satisfies Record<'safe' | 'caution' | 'serious', { label: string; hint: string; icon: string; glyph: string; tone: 'calm' | 'warning' | 'danger' }>;
+/** The reason line under the title: "<label>: <why>". */
+export const approvalRiskLine = (level: keyof typeof APPROVAL_RISK, reason: string): string => `${APPROVAL_RISK[level].label}: ${reason}`;
 
 export const APPROVALS = {
   section: 'Approvals',

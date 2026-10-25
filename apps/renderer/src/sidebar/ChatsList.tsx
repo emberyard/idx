@@ -29,6 +29,7 @@ import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, reorderDrag, reorderKeys, type RowReorder, useReorderTarget } from './reorder';
 import { useStableOrder } from './stableOrder';
 import { glyphFor } from './status';
+import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { Age, SECTION_HEADER, SectionLabel } from './marks';
 import { distinctPreview } from './rowDetail';
 
@@ -53,7 +54,10 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const raw = chatSecondary({ title, session: row.session, lastAt: row.lastAt }, now, duplicate);
   // ticket 382 one repeated-preview rule: never the title again.
   const secondary = raw ? distinctPreview(title, raw) : '';
-  const g = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? glyphFor('working') : glyphFor(row.session?.status ?? 'idle', busy === 'done');
+  // ticket 585: the glyph of a waiting chat takes the shape of its most serious request.
+  const worst = useIdx((st) => (busy === 'needs_you' && row.session ? worstRisk(st.permissions[row.session.id]) : null));
+  const base = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? glyphFor('working') : glyphFor(row.session?.status ?? 'idle', busy === 'done');
+  const g = worst ? { ...base, kind: glyphOfRisk(worst) } : base;
   // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
   const limitTip = useLimitTip(row.session?.profileId, row.session?.model);
   if (renaming) {

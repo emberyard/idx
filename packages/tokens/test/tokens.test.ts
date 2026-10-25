@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { contrast, oklchToSrgb, parseColor, srgbToOklch, toHex } from '../src/color.ts';
 import { paint, resolveToken } from '../src/contrast.ts';
+import { cie76 } from './cie76.ts';
 import { ansi, ANSI_NAMES, COLOR_ROLES, colors, ease, FOCUS_HUE, motion, NO_PURPLE, PROJECT_ACCENT_HUES, radius, size, text, windowBackground } from '../src/tokens.ts';
 
 describe('colour conversion', () => {
@@ -191,4 +192,31 @@ describe('project accents (IDX-379: clearly colours, not grey)', () => {
       }
     });
   }
+});
+
+/**
+ * IDX-585: the waiting-on-you statuses must be told apart by people with colour-blindness too, so approval, input and plan
+ * (and the neighbours they sit beside) keep a CIE76 distance of at least 11 (below about 11 two colours are hard to tell apart),
+ * and the three differ by SHAPE as well (StatusGlyph.test.tsx). Before this, approval and input were the same hex.
+ */
+describe('status colour distance (IDX-585, CIE76)', () => {
+  const SET = ['status-working', 'status-approval', 'status-input', 'status-plan', 'status-done', 'status-error'] as const;
+  const MIN_DELTA = 11;
+  for (const t of ['light', 'dark'] as const) {
+    it(`${t}: approval and input are not the same hex`, () => {
+      expect(colors[t]['status-approval']).not.toBe(colors[t]['status-input']);
+    });
+    it(`${t}: every pair of the six status colours is at least ${MIN_DELTA} apart`, () => {
+      const table: string[] = [];
+      for (let i = 0; i < SET.length; i++) for (let j = i + 1; j < SET.length; j++) {
+        const d = cie76(colors[t][SET[i]!], colors[t][SET[j]!]);
+        table.push(`${SET[i]} / ${SET[j]}: ${d.toFixed(1)}`);
+        expect(d, `${t} ${SET[i]} vs ${SET[j]}\n${table.join('\n')}`).toBeGreaterThanOrEqual(MIN_DELTA);
+      }
+    });
+  }
+  it('the measure itself: identical colours are 0 apart, black and white about 100', () => {
+    expect(cie76('oklch(0.6 0.15 58)', 'oklch(0.6 0.15 58)')).toBe(0);
+    expect(cie76('oklch(0 0 0)', 'oklch(1 0 0)')).toBeGreaterThan(95);
+  });
 });
