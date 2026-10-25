@@ -1,4 +1,4 @@
-import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, geminiPermissionModes, grokPermissionModes, permissionModeInfo, permissionModeDescription } from '#config';
+import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, geminiPermissionModes, cursorPermissionModes, cursorUnavailableModes, grokPermissionModes, permissionModeInfo, permissionModeDescription } from '#config';
 import { ChevronDown, Cpu, Plus, ShieldCheck, ShieldOff, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
@@ -165,7 +165,7 @@ export const FROM_CLAUDE_SETTINGS = 'from Claude Code settings';
 export function useAllowedModes(): readonly string[] {
   const { gemini, grok, cursor } = useChatAgent();
   const agentModes = useIdx((s) => s.agentModes);
-  return useMemo(() => (grok ? grokPermissionModes() : gemini || cursor ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id)), [gemini, grok, cursor, agentModes]);
+  return useMemo(() => (grok ? grokPermissionModes() : cursor ? cursorPermissionModes(agentModes ?? undefined) : gemini ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id)), [gemini, grok, cursor, agentModes]);
 }
 
 /** Order, labels and one-line descriptions come from config (sourced from the SDK's PermissionMode docs). */
@@ -179,7 +179,7 @@ export function ModePicker() {
   const claudeMode = useClaudeDefaults((d) => d.defaults?.permissionMode ?? null);
   const alwaysBypass = usePrefs((p) => p.alwaysBypass);
   const rememberChoice = usePrefs((p) => p.rememberModeChoice);
-  const { agent: chatAgent } = useChatAgent();
+  const { agent: chatAgent, cursor } = useChatAgent();
   const agent = chatAgent; // ticket 471: every CLI has its own mode memory (Cursor no longer shares Gemini's)
   const rememberOn = usePrefs((p) => p.rememberModeChoice);
   // ticket 330: where a blank composer's mode came from (read when the mode or the memory changes).
@@ -208,6 +208,10 @@ export function ModePicker() {
             kind: 'item', id: m.id, label: m.label, description: m.id === fromSettings ? `${permissionModeDescription(m.id, chatAgent)} · ${FROM_CLAUDE_SETTINGS}` : permissionModeDescription(m.id, chatAgent),
             checked: m.id === mode, destructive: m.dangerous, onSelect: () => choose(m.id),
           })),
+          // ticket 562: a mode Cursor cannot do stays in the list, dimmed, with the reason (never faked).
+          ...(cursor ? cursorUnavailableModes().map((u): MenuEntry => ({
+            kind: 'item', id: u.id, label: permissionModeInfo(u.id).label, description: u.reason, disabled: true, onSelect: () => undefined,
+          })) : []),
           // ticket 169: on = a pick also becomes the project's default for new chats; off = this chat only.
           ...(projectId && !alwaysBypass ? [
             { kind: 'separator', id: 'remember-sep' } as MenuEntry,

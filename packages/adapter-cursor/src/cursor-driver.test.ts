@@ -170,6 +170,21 @@ describe('CursorAcpDriver against the fake cursor-agent', () => {
     await until('done again', () => ed.d.status === 'done')
   })
 
+  it('IDX-562: switching Ask to Bypass on a running chat applies to the next request, with no restart and no --force', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d, 'ask')
+    await d.send({ text: '!permission ls' })
+    await until('card', () => ev.permissions.length === 1)
+    d.answerPermission(ev.permissions[0]!.id, { decision: 'allow' })
+    await until('done', () => d.status === 'done')
+    await d.setMode('bypass')
+    await d.send({ text: '!permission ls' })
+    await until('done again', () => d.status === 'done' && s.log().filter((l) => l.event === 'permission_answer').length === 2)
+    expect(ev.permissions).toHaveLength(1) // the second request was answered by IDX, no card
+    expect(s.log().filter((l) => l.event === 'start')).toHaveLength(1)
+  })
+
   it('Plan starts the CLI with --mode plan; switching it on a running chat says it applies to a new chat', async () => {
     const s = setup()
     const { d, ev } = s.make()
