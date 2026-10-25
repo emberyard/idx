@@ -36,13 +36,6 @@ export function isProjectBusy(s: IdxState, projectId: string): 'needs_you' | 'wo
 /** ticket 416: a chat whose last reply has not been looked at (the host keeps a `done` attention item until it has). */
 export const isUnread = (s: Pick<IdxState, 'attention'>, sessionId: string): boolean => s.attention.some((a) => a.sessionId === sessionId && a.kind === 'done');
 
-/** ticket 416: chats that wait on you (the selector's rule) or finished unread, one count per chat; `projectIds` limits it to a window's projects. */
-export function attentionCount(s: WaitFacts, projectIds?: readonly string[]): number {
-  const ids = new Set(waitingChats(s, projectIds).map((w) => w.sessionId));
-  for (const a of s.attention) if (a.kind === 'done' && (!projectIds || projectIds.includes(a.projectId))) ids.add(a.sessionId);
-  return ids.size;
-}
-
 // ---- ticket 108/110: one kind of place. A project is a folder with chats; a sandbox is a project whose folder the app owns. ----
 
 /**
@@ -161,8 +154,9 @@ export function homeProjects(projects: Record<string, Project>, limit: number): 
  * titles and numbers duplicates.
  */
 export function windowTitle(s: Pick<IdxState, 'activeProjectId' | 'activeSessionByProject' | 'projects' | 'sessions'> & Partial<Pick<IdxState, 'permissions' | 'pendingArchive'>> & { windowProjectIds?: readonly string[]; attention?: IdxState['attention'] }, productName: string): string {
-  // ticket 416: "(2) alpha": chats of this window waiting on you or finished unread, visible in the Dock's window list and Mission Control.
-  const waiting = s.attention ? attentionCount({ ...s, attention: s.attention }, s.windowProjectIds) : 0;
+  // ticket 416 / ticket 577: "(2) alpha": the chats waiting on you, visible in the Dock's window list and Mission Control. The same number as the
+  // sidebar's Needs you rail (ticket 410: every project, one chat once, no scope by window, a finished unread reply is not waiting).
+  const waiting = s.attention ? waitingCount({ ...s, attention: s.attention }) : 0;
   const base = waiting > 0 ? `(${waiting}) ${windowTitleOf(s, productName)}` : windowTitleOf(s, productName);
   // ticket 165: a window of several projects reads "A + 2 more" (the active one first, the rest are tabs).
   const others = (s.windowProjectIds ?? []).filter((id) => id !== s.activeProjectId && s.projects[id] && !s.projects[id]!.archived && !isQuickChat(s.projects[id])).length;

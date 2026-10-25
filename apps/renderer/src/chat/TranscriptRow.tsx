@@ -257,7 +257,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
     case 'files':
       return <FilesChangedCard sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} />;
     case 'summary':
-      return <TurnSummaryCard sessionId={sessionId} id={item.id} summary={item.summary} />;
+      return <TurnSummaryCard id={item.id} summary={item.summary} />;
     case 'agent':
       return <SubagentCard item={item} sessionId={sessionId} />;
     case 'notice':

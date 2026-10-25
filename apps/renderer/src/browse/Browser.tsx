@@ -13,7 +13,7 @@ import { glyphFor } from '../sidebar/status';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { browseProjects, type BrowserSort, type ChatRow, chatTitle, projectInfos, type ProjectInfo, projectLabel, sessionLabel, sidebarChats } from '../store/selectors';
-import { Badge, Button, IconButton, Segmented, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle } from '../ui';
+import { Badge, Button, IconButton, Segmented, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle, WaitingMark } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
 import { chatSecondary, previewOf } from './chatLabel';
@@ -83,7 +83,7 @@ function ProjectBrowserRow({ i, now, active, where, onOpen, onHover }: {
     <div role="option" aria-selected={active} data-browser-project={i.project.id} data-active={active || undefined} onMouseEnter={onHover}
       className="group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-hover">
       <span className="flex size-icon shrink-0 items-center justify-center">
-        {glyph ? <StatusGlyph kind={glyph.kind} label={glyph.label} /> : <PlaceIcon project={i.project} className="size-icon text-muted-foreground" />}
+        {i.status === 'waiting' ? <WaitingMark count={i.waiting} label={statusText(i)} /> : glyph ? <StatusGlyph kind={glyph.kind} label={glyph.label} /> : <PlaceIcon project={i.project} className="size-icon text-muted-foreground" />}
       </span>
       <button type="button" tabIndex={-1} onClick={(e) => onOpen(e.metaKey ? 'newWindow' : e.altKey ? 'bringHere' : 'default')} className="flex min-w-0 flex-1 flex-col gap-0.5 text-left outline-none">
         <span className="flex min-w-0 items-center gap-1.5">

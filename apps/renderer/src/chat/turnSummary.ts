@@ -1,6 +1,6 @@
 import { END_OF_TURN, type EndOfTurnLimits } from '#config';
 import { jobTitleFrom } from './jobs';
-import type { ChangedFile, TaskPart, ToolCall, WorkEntry } from './timeline';
+import type { TaskPart, ToolCall, WorkEntry } from './timeline';
 import { bashTitle, failureReason, firstLine, toolSummary, toolTitle } from './toolSteps';
 import { callKey, isFailedCall } from './workSummary';
 
@@ -9,13 +9,12 @@ export interface ProblemStep { id: string; label: string; reason: string | null 
 export interface RunningJob { id: string; title: string }
 
 /**
- * ticket 402: what a finished turn leaves, from data the CLI already reported and nothing else: the changed-files report (every line is a
- * file the CLI named, with its own +/-), tool steps that failed (and whether the same step later passed), tasks the SDK says still run.
+ * ticket 402: what a finished turn leaves, from data the CLI already reported and nothing else: tool steps that failed (and whether the same step later passed), tasks the SDK says still run.
+ * ticket 577: the files are NOT here: the turn's own changed-files card sits right above and lists each file once.
  * A part with nothing to say is null / empty, and the card leaves it out. No model call and no guess ("next steps" are not here:
  * no CLI reports them without an extra model call; see docs/adapters/usage.md).
  */
 export interface TurnSummary {
-  files: { count: number; add: number; del: number; shown: ChangedFile[]; messageId: string; diff: boolean } | null;
   /** Failed, then the same step passed on a retry. */
   fixed: ProblemStep[];
   /** Failed and nothing later ran the same step again. */
@@ -37,14 +36,12 @@ export function stepLabel(call: ToolCall): string {
 
 export interface SummaryInput {
   entries: readonly WorkEntry[];
-  /** The turn's own `files_changed` report, if its CLI sent one. */
-  files: { messageId: string; files: ChangedFile[]; diff: boolean } | null;
   /** The tasks the SDK linked to this turn's tool calls (any status). */
   tasks: readonly TaskPart[];
   durationMs: number | null;
 }
 
-export function summariseTurn({ entries, files, tasks, durationMs }: SummaryInput): TurnSummary | null {
+export function summariseTurn({ entries, tasks, durationMs }: SummaryInput): TurnSummary | null {
   const calls = entries.flatMap((e) => (e.kind === 'tool' ? [e.call] : []));
   const fixed: ProblemStep[] = []; const failed: ProblemStep[] = [];
   const seenFixed = new Set<string>(); const seenFailed = new Set<string>();
@@ -59,11 +56,8 @@ export function summariseTurn({ entries, files, tasks, durationMs }: SummaryInpu
   });
   const inputOf = (id: string): unknown => calls.find((c) => c.id === id)?.input;
   const running = tasks.filter((t) => t.status === 'running').map((t) => ({ id: t.taskId, title: jobTitleFrom(t, inputOf) }));
-  const fileSummary = files && files.files.length > 0
-    ? { count: files.files.length, add: files.files.reduce((n, f) => n + f.add, 0), del: files.files.reduce((n, f) => n + f.del, 0), shown: files.files.slice(0, END_OF_TURN.maxFiles), messageId: files.messageId, diff: files.diff }
-    : null;
-  if (!fileSummary && fixed.length === 0 && failed.length === 0 && running.length === 0) return null;
-  return { files: fileSummary, fixed, failed, running, steps: calls.length, durationMs };
+  if (fixed.length === 0 && failed.length === 0 && running.length === 0) return null;
+  return { fixed, failed, running, steps: calls.length, durationMs };
 }
 
 /** The card shows for a turn that ran long enough or took enough steps (Settings ▸ General ▸ End-of-turn summary). */

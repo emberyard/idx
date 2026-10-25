@@ -9,8 +9,7 @@ import { TurnSummaryCard } from './TurnSummaryCard';
 import { summariseTurn, summaryDue } from './turnSummary';
 
 const call = (o: Partial<ToolCall> & Pick<ToolCall, 'id' | 'name'>): WorkEntry => ({ kind: 'tool', call: { input: {}, output: 'ok', isError: false, ...o } });
-const files = (list: Array<[string, number, number]>) => ({ messageId: 'a9', diff: true, files: list.map(([path, add, del]) => ({ path, add, del })) });
-const none = { entries: [] as WorkEntry[], files: null, tasks: [], durationMs: null };
+const none = { entries: [] as WorkEntry[], tasks: [], durationMs: null };
 
 /* Turns shaped like what each driver hands the renderer: Claude's Bash/Edit with the SDK's task events, Gemini's ACP titles with raw input,
    Grok and Cursor over ACP (a failed terminal call carries the tool's own text; Cursor reports no usage, files only when it sent a diff). */
@@ -23,11 +22,10 @@ describe('summariseTurn: real-looking turns from several CLIs', () => {
         call({ id: 'b2', name: 'Bash', input: { command: 'pnpm test', description: 'Run the unit tests' }, output: '12 passed' }),
         call({ id: 'b3', name: 'Bash', input: { command: 'pnpm dev', description: 'Start the dev server', run_in_background: true }, output: 'Command running in background' }),
       ],
-      files: files([['/p/src/greet.ts', 4, 1], ['/p/src/greet.test.ts', 6, 0], ['/p/README.md', 2, 0]]),
       tasks: [{ type: 'task', taskId: 'k1', toolUseId: 'b3', taskType: 'local_bash', description: 'pnpm dev', status: 'running', background: true, startedAt: 1 }],
       durationMs: 190_000,
     })!;
-    expect(s.files).toMatchObject({ count: 3, add: 12, del: 1 });
+    expect(s).not.toHaveProperty('files');
     expect(s.fixed.map((p) => p.label)).toEqual(['Run the unit tests']);
     expect(s.fixed[0]!.reason).toMatch(/Exit code 1|expected "hi"/);
     expect(s.failed).toEqual([]);
@@ -42,7 +40,6 @@ describe('summariseTurn: real-looking turns from several CLIs', () => {
         call({ id: 'g1', name: 'WriteFile', input: { file_path: '/p/a.txt' } }),
         call({ id: 'g2', name: 'run_shell_command', input: { command: 'npm run build' }, output: 'sh: tsc: command not found', isError: true }),
       ],
-      files: files([['/p/a.txt', 1, 0]]),
       durationMs: 45_000,
     })!;
     expect(s.failed).toHaveLength(1);
@@ -51,12 +48,8 @@ describe('summariseTurn: real-looking turns from several CLIs', () => {
     expect(s.running).toEqual([]);
   });
 
-  it('Grok (ACP): a turn that only edited files has the files part and nothing else', () => {
-    const s = summariseTurn({ ...none, entries: [call({ id: 'x1', name: 'Edit file', input: {} })], files: files([['/p/a.txt', 1, 0]]), durationMs: 5000 })!;
-    expect(s.files).toMatchObject({ count: 1, add: 1, del: 0 });
-    expect(s.fixed).toEqual([]);
-    expect(s.failed).toEqual([]);
-    expect(s.running).toEqual([]);
+  it('Grok (ACP): a turn that only edited files has no summary (its changed-files card already lists them once)', () => {
+    expect(summariseTurn({ ...none, entries: [call({ id: 'x1', name: 'Edit file', input: {} })], durationMs: 5000 })).toBeNull();
   });
 
   it('Cursor (ACP, no diff report): only failures are known; no file part is invented from tool names', () => {
@@ -65,7 +58,6 @@ describe('summariseTurn: real-looking turns from several CLIs', () => {
       entries: [call({ id: 'c1', name: 'Edit', input: { path: '/p/x.ts' } }), call({ id: 'c2', name: 'Terminal', input: {}, output: 'lint failed: 3 errors', isError: true })],
       durationMs: 70_000,
     })!;
-    expect(s.files).toBeNull();
     expect(s.failed.map((p) => p.reason)).toEqual(['lint failed: 3 errors']);
   });
 
@@ -97,7 +89,7 @@ describe('summariseTurn: real-looking turns from several CLIs', () => {
 });
 
 describe('threshold (END_OF_TURN)', () => {
-  const s = { files: null, fixed: [], failed: [], running: [], steps: 3, durationMs: 60_000 };
+  const s = { fixed: [], failed: [], running: [], steps: 3, durationMs: 60_000 };
   it('defaults: 2 minutes or 12 steps', () => {
     const lim = resolveEndOfTurnLimits(null, null);
     expect(lim).toEqual({ minDurationMs: END_OF_TURN.minSeconds * 1000, minSteps: END_OF_TURN.minSteps });
@@ -126,6 +118,10 @@ describe('buildTimeline: the summary item', () => {
   it('is last in a long finished turn, and absent without limits, below them, or while the turn is live', () => {
     const long = resolveEndOfTurnLimits(null, null);
     expect(kinds(turn(200_000), long)).toEqual(['user', 'work', 'text', 'files', 'summary']);
+    // IDX-577: each changed file is listed once: the files card has it, the summary after it carries none.
+    const items = buildTimeline(turn(200_000), false, long);
+    expect(items.filter((i) => i.kind === 'files')).toHaveLength(1);
+    expect(items.find((i) => i.kind === 'summary')).not.toHaveProperty('summary.files');
     expect(kinds(turn(200_000))).toEqual(['user', 'work', 'text', 'files']);
     expect(kinds(turn(10_000), long)).toEqual(['user', 'work', 'text', 'files']);
     expect(buildTimeline(turn(200_000), true, long).map((i) => i.kind)).not.toContain('summary');
@@ -146,28 +142,26 @@ describe('TurnSummaryCard', () => {
       call({ id: 'b2', name: 'Bash', input: { command: 'pnpm test' }, output: 'Error: x', isError: true }),
       call({ id: 'b3', name: 'Bash', input: { command: 'pnpm test' }, output: 'ok' }),
     ],
-    files: files([['/p/a.ts', 1, 0], ['/p/b.ts', 1, 0], ['/p/c.ts', 1, 0], ['/p/d.ts', 1, 0], ['/p/e.ts', 1, 0], ['/p/f.ts', 3, 2]]),
     tasks: [{ type: 'task', taskId: 'k', toolUseId: 'zz', taskType: 'local_bash', description: 'tail -f log', status: 'running', background: true, startedAt: 1 }],
     durationMs: 200_000,
   })!;
-  it('shows only the parts that have data, files capped with "and N more"', () => {
-    renderWithIdx(<TurnSummaryCard sessionId="s1" id="m-summary" summary={summary} />, { state });
+  it('shows only the parts that have data, and never the files (the changed-files card lists each once)', () => {
+    renderWithIdx(<TurnSummaryCard id="m-summary" summary={summary} />, { state });
     const card = screen.getByRole('region', { name: END_OF_TURN.copy.title });
-    expect(within(card).getByText(END_OF_TURN.copy.files(6))).toBeInTheDocument();
-    expect(card.querySelectorAll('[data-summary-file]')).toHaveLength(END_OF_TURN.maxFiles);
-    expect(within(card).getByText(END_OF_TURN.copy.filesMore(1))).toBeInTheDocument();
+    expect(card.querySelector('[data-summary-part="files"]')).toBeNull();
+    expect(card.querySelector('[data-summary-file]')).toBeNull();
     expect(card.querySelector('[data-summary-part="failed"]')).toHaveTextContent('pnpm build');
     expect(card.querySelector('[data-summary-part="fixed"]')).toHaveTextContent('pnpm test');
     expect(card.querySelector('[data-running-job="k"]')).toHaveTextContent('tail -f log');
   });
   it('folds from its header', async () => {
-    const { user } = renderWithIdx(<TurnSummaryCard sessionId="s1" id="m-summary" summary={summary} />, { state });
+    const { user } = renderWithIdx(<TurnSummaryCard id="m-summary" summary={summary} />, { state });
     await user.click(screen.getByRole('button', { name: END_OF_TURN.copy.title }));
     expect(document.querySelector('[data-summary-part]')).toBeNull();
   });
   it('leaves out parts with nothing to say', () => {
     const only = summariseTurn({ ...none, entries: [call({ id: 'g', name: 'Bash', input: { command: 'x' }, output: 'boom', isError: true })] })!;
-    renderWithIdx(<TurnSummaryCard sessionId="s1" id="m2-summary" summary={only} />, { state });
+    renderWithIdx(<TurnSummaryCard id="m2-summary" summary={only} />, { state });
     expect(document.querySelector('[data-summary-part="files"]')).toBeNull();
     expect(document.querySelector('[data-summary-part="running"]')).toBeNull();
     expect(document.querySelector('[data-summary-part="failed"]')).not.toBeNull();
