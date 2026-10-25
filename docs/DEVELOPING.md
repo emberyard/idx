@@ -303,7 +303,7 @@ What a restart (update restart, quit, crash, host restart) keeps and what happen
 | Terminal tabs | `layout.terminals` + the terminal store (scrollback, saved launch) | a plain shell with the old output dimmed; a Claude terminal chat resumes its own conversation (`--resume <id>`) the first time its tab is shown (Settings ▸ General); the rest offer Run again |
 | Chat status | `sessions.status`, written on every transition (SQLite is the crash-safe snapshot) | read once at launch BEFORE it is settled |
 | Interrupted mark | `sessions.restart_interrupt` `{at, was: working | waiting}` | set by `RestartService.snapshot` (before the host stops its chats at quit, via RPC `runstate.snapshot` from the shutdown, and again at launch in `settleOrphans`) |
-| Pending approvals / questions | `permissions` rows | asked again on the stopped card (IDX-371), never auto-approved; a chat in front at launch is resumed and its stale request ends as deny |
+| Pending approvals / questions | `permissions` rows | asked again on the stopped card (IDX-371), never auto-approved; eager resume skips every chat with an open request, in front or not (IDX-430), so it is never closed as deny at launch; only the person's click resumes it |
 | Queued messages | `outbox` | handed back to the message box with a reason (IDX-199) |
 | Composer drafts, scroll | per-chat localStorage (Polish A) | restored |
 
