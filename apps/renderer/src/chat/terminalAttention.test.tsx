@@ -4,7 +4,7 @@ import type { ViewportState } from '../terminal/terminal-registry.js';
 import type { TerminalRegistry } from '../terminal/terminal-registry.js';
 import { TerminalRegistryProvider } from '../terminal/TerminalRegistryContext.js';
 import { glyphFor } from '../sidebar/status';
-import { attentionCount, isProjectBusy, isUnread, windowTitle } from '../store/selectors';
+import { isProjectBusy, isUnread, windowTitle } from '../store/selectors';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { useMarkSeen } from '../app/useMarkSeen';
@@ -73,8 +73,7 @@ describe('ticket 416 terminal attention', () => {
     expect(isUnread(s, 's1')).toBe(true);
     expect(isProjectBusy(s as never, 'p1')).toBe('done');
     expect(isProjectBusy(s as never, 'p2')).toBe('needs_you');
-    expect(attentionCount(s)).toBe(2);
-    expect(attentionCount(s, ['p1'])).toBe(1);
+    // IDX-577: the title counts what waits (p2's permission), the same as the sidebar rail, in any window; an unread finished reply is not waiting.
     expect(windowTitle(s as never, 'App')).toBe('(1) alpha');
     expect(windowTitle({ ...s, attention: [] } as never, 'App')).toBe('alpha');
   });

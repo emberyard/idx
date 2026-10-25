@@ -9,8 +9,9 @@ import { cn } from '../lib/cn';
 import { useOpenInEntries } from '../lib/editor';
 import { isContextMenuKey } from '../lib/dom';
 import { useActions, useIdx, useIdxStore } from '../store/context';
+import { waitingCount } from '../store/needsYou';
 import { isProjectBusy, projectLabel, stripProjectIds } from '../store/selectors';
-import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncate } from '../ui';
+import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncate, WaitingMark } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { TabOverflowMenu } from '../ui/TabOverflow';
 import { indexFromPointer, PROJECT_MIME } from './drag';
@@ -27,6 +28,8 @@ export function ProjectStrip() {
   const manual = useIdx((s) => s.nav.order.projects);
   const ordered = useMemo(() => sharedProjectOrder(stripProjectIds(ids, projects), projects, { projectSort: sort, order: { projects: manual, chats: {} } }), [ids, projects, sort, manual]);
   const busy = useIdx((s) => ordered.map((id) => isProjectBusy(s, id)).join(','));
+  // ticket 577: the tab's diamond carries the number of chats waiting on you (the shared selector, ticket 410).
+  const waits = useIdx((s) => ordered.map((id) => waitingCount(s, [id])).join(','));
   const actions = useActions();
   const openIn = useOpenInEntries();
   const store = useIdxStore();
@@ -42,6 +45,7 @@ export function ProjectStrip() {
     refocus.current = null;
   }, [renaming]);
   const busyList = busy.split(',');
+  const waitsList = waits.split(',');
   const list = useRef<HTMLDivElement>(null);
   const orderedRef = useRef(ordered);
   orderedRef.current = ordered;
@@ -199,7 +203,7 @@ export function ProjectStrip() {
           >
             <PlaceIcon project={p} className="size-icon-sm shrink-0 text-muted-foreground" />
             <Truncate text={projectLabel(p)} data-tab-label />
-            {b === 'needs_you' ? <StatusGlyph kind="approval" label="Needs you" /> : null}
+            {b === 'needs_you' ? <WaitingMark count={Number(waitsList[i]) || 1} /> : null}
             {b === 'working' ? <StatusGlyph kind="working" label="Working" /> : null}
             {b === 'done' ? <StatusGlyph kind="done" label="Finished" /> : null}
           </button>

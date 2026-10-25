@@ -33,6 +33,12 @@ describe('sidebar windows tip (ticket 204)', () => {
     expect(screen.getByText(/pops out a chat or terminal/)).toBeInTheDocument();
     expect(localStorage.getItem(RENDERER.storage.windowsTipCollapsed)).toBe('open');
   });
+  it('IDX-577: at 1440x900 the tip is one title line, so it never takes the lower sidebar rows', () => {
+    setHeight(900);
+    render(<WindowsTip />);
+    expect(screen.getByRole('button', { name: /Use more than one window/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(/pops out a chat or terminal/)).toBeNull();
+  });
   it('Dismiss still removes the card for good', async () => {
     const user = userEvent.setup();
     render(<WindowsTip />);

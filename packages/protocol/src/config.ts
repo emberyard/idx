@@ -1010,8 +1010,12 @@ export const LAYOUT = {
   paletteFooter: { newWindow: 380, more: 540, bringHere: 640 },
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
   settingsSplitMinWidth: 560,
-  /** IDX-204: the sidebar's windows tip card starts collapsed to its title in a window shorter than this (the user's own choice wins). */
-  windowsTipMinHeight: 720,
+  /**
+   * IDX-204: the sidebar's windows tip card starts collapsed to its title in a window shorter than this (the user's own choice wins).
+   * IDX-577: raised from 720 to 1200: open, the card took about 130 px of a 1440x900 sidebar and the lower rows sat under it; it now opens by default
+   * only where the chat list keeps its room, and is one title line everywhere else.
+   */
+  windowsTipMinHeight: 1200,
   /**
    * IDX-18: window size. The minimum width is a half-screen window on a 1440-wide display and fits the chat column
    * beside a minimum right panel (`mainMin + rightPanel.min`); the first-launch size is `defaultFraction` of the
@@ -1646,15 +1650,12 @@ export const END_OF_TURN = {
   minSteps: 12,
   /** Settings accept a whole number from min to max; `minSeconds` is in whole seconds (0 = every turn that has something to show). */
   limits: { minSeconds: { min: 0, max: 3600 }, minSteps: { min: 0, max: 500 } },
-  /** Files and problems listed before "and N more". */
-  maxFiles: 5,
+  /** Problems listed before "and N more". */
   maxProblems: 3,
   /** A step's label is cut to this many characters. */
   labelMaxChars: 90,
   copy: {
     title: 'Summary of this turn',
-    files: (n: number): string => (n === 1 ? '1 file changed' : `${n} files changed`),
-    filesMore: (n: number): string => `and ${n} more in the list above`,
     fixed: (n: number): string => (n === 1 ? '1 step failed, then passed on a retry' : `${n} steps failed, then passed on a retry`),
     failed: (n: number): string => (n === 1 ? '1 step failed and was not retried' : `${n} steps failed and were not retried`),
     problemsMore: (n: number): string => `and ${n} more in the steps above`,

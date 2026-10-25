@@ -227,6 +227,8 @@ apart by hue alone and nothing repeats on every row. Design page: Confluence IDX
 | Hierarchy (layers) | type + weight + indent + hairlines, never hue | IDX-424: section header (`group-label`: 12 px uppercase, tracked .05em, `sidebar-subtle-foreground`; sections divided by a `sidebar-border` hairline and one rhythm) > project row (icon in `project-icon` + semibold name in `foreground-strong`, chevron slot) > chat row (normal weight, `sidebar-foreground`, indented so its glyph sits under the project icon, hanging from a `sidebar-guide` hairline that drops from the chevron column: `PROJECT_CHATS_NESTED`). |
 | Selection / hover / focus | raised surface / quiet fill / focus ring | IDX-424: one language in the sidebar AND the header: selected = raised surface (`sidebar-row-active` + `shadow-xs` in the sidebar; `tab-active` + `shadow-xs` + hairline ring for the tab in front) with `foreground-strong` text; hover = `sidebar-row-hover` / `hover` over the whole item (a tab's × included); focus = the ring. Never colour on the text. A hairline (`data-strip-divider`) separates New chat (an action) from the project tabs. |
 
+A diamond always carries its number (IDX-577): `WaitingMark` (`ui/StatusGlyph.tsx`) draws the diamond plus the count of chats waiting (`waitingCount`, ticket 410) on project tabs, the Projects page and the project browser; a count of 0 draws nothing, never a bare diamond. The chat header's Chat | Terminal switch is `flex-nowrap shrink-0` (the shared `Segmented` wraps by default; two lines made the header taller than its row at narrow widths), and the sidebar's windows tip starts as one title line unless the window is at least `LAYOUT.windowsTipMinHeight` (1200) tall.
+
 Palette (IDX-424, measured in `packages/tokens/src/contrast.ts`, both themes): sidebar hover was 1.06:1 in dark (now 1.09), selected
 rows are clearly raised (dark 1.29, light 1.18), light status shapes deepened from 3.1-3.4:1 to 3.5-3.9:1 on the sidebar, dark muted text
 and light subtle text a step firmer. New roles: `project-icon`, `sidebar-guide`, `tab-active`. The seven optional project colours keep their
@@ -292,7 +294,8 @@ Stop for an interrupt). Gemini CLI / agy have no injectable hooks: `OutputIdle` 
 |---|---|
 | Sidebar row, Needs you rail + count, project tab | status = shape; a finished reply keeps the check (row and tab) until the chat has been in front of a focused window for `seenAfterMs` (`useMarkSeen` dismisses the `done` attention item) |
 | Everything that counts "waiting for you" | ticket 410: ONE definition, `apps/renderer/src/store/needsYou.ts` (`waitingChats`, `waitingCount`, `waitingByProject`, `nextWaiting`, hook `useWaitingChats`). A chat waits when it is live and listed (not archived, not mid-Undo, not a shell) and has an urgent attention item (permission, question, error) or a pending request in the store. A bare `status` never counts (the host derives attention from it, so a leftover status is a dismissed error). `done` never waits. The unit is the chat; its requests are listed newest first. Sidebar rail, project row badge, project tabs, Projects page, project browser, approvals rail and its sheet, window title, chat lists and the pop-out window all read it; `store/needsYouSites.test.ts` fails when another file counts on its own (allow-list with a reason). Words: `NEEDS_YOU` in config.ts |
-| Dock badge, window title `(N) name` | chats that need you + finished unread, one per chat |
+| Window title `(N) name` | IDX-577: `waitingCount` over every project (the sidebar rail's number), never scoped to the window and never adding finished-unread chats |
+| Dock badge | chats that need you + finished unread, one per chat |
 | macOS notification | only when he is NOT looking: window unfocused, or another chat/project in front (`windows.viewing()`); one cooldown per chat and kind; silent unless Settings ▸ General sound is on (Do Not Disturb silences it); setting `notifyAttention` (default on) |
 | Dock bounce | once, for something that needs you; never for a finished reply |
 | In the terminal | edge pulse once (`attn-flash`) when the chat starts waiting / finishes; chip "Claude is waiting for you" only while scrolled up |
@@ -394,7 +397,7 @@ A finished turn that ran at least `END_OF_TURN.minDurationMs` (2 min) or took at
 
 | Part | Source | CLIs |
 |---|---|---|
-| Files changed, +/- | the turn's `files_changed` report (the same data as the changed-files card; no count of edit tool calls) | every CLI that sends one: Claude, Gemini, Grok, Cursor, Antigravity chat view |
+| Files changed, +/- | **not in the card (IDX-577)**: the changed-files card just above lists each file once (and the work row's count reads the same report); the summary only adds what that card cannot | - |
 | Failed, then passed on a retry / failed and not retried | tool results with an error, same rule as the work row ("fixed" = the same tool on the same command or file passed later; a call you stopped, a denied permission, a hook block and a call that never ran are not failures) | all CLIs (normalised tool steps) |
 | Still running | the SDK's task events for this turn's tool calls (`status: running`) | Claude only; Grok maps no worker events yet |
 | What is next | **not built**: Claude's SDK `prompt_suggestion` needs the `promptSuggestions` option, which makes the CLI run an extra model call after each turn, and no other CLI reports suggestions | none |

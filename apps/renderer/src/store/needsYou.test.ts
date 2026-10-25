@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeAttention, makePermission, makeProject, makeSession } from '../test/fixtures';
-import { isProjectBusy, projectInfos, projectSummary, attentionCount, windowTitle } from './selectors';
+import { isProjectBusy, projectInfos, projectSummary, windowTitle } from './selectors';
 import { nextWaiting, waitingByProject, waitingChats, waitingCount } from './needsYou';
 
 // IDX-410: these tests pin the ONE definition of "waiting for you"; every surface reads it.
@@ -72,8 +72,9 @@ describe('every surface agrees (sidebar badge, tab, Projects page, rail, window 
     expect(Object.fromEntries(waitingByProject(state))).toEqual({ p1: 1, p2: 1 });
     expect(isProjectBusy(state as never, 'p1')).toBe('needs_you');
     expect(isProjectBusy(state as never, 'p2')).toBe('needs_you');
-    // the window title also counts the unread finished reply (ticket 416): 2 waiting + 1 unread
-    expect(attentionCount(state)).toBe(3);
-    expect(windowTitle({ ...state, activeProjectId: 'p1', activeSessionByProject: {}, windowProjectIds: ['p1', 'p2'] }, 'App')).toMatch(/^\(3\) alpha/);
+    // IDX-577: the window title is the same number as the rail (a finished unread reply is not waiting), whatever projects the window holds.
+    const title = (ids: string[]) => windowTitle({ ...state, activeProjectId: 'p1', activeSessionByProject: {}, windowProjectIds: ids }, 'App');
+    expect(title(['p1', 'p2'])).toMatch(/^\(2\) alpha/);
+    expect(title(['p1'])).toMatch(/^\(2\) alpha/);
   });
 });
