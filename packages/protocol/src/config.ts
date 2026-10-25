@@ -1622,6 +1622,50 @@ function chatListNumber(raw: number | null | undefined, def: number, lim: { min:
 export const resolveChatListPerProject = (raw: number | null | undefined): number => chatListNumber(raw, CHAT_LIST.perProject, CHAT_LIST.limits.perProject);
 export const resolveChatListOlderDays = (raw: number | null | undefined): number => chatListNumber(raw, CHAT_LIST.olderDays, CHAT_LIST.limits.olderDays);
 
+/**
+ * IDX-402: the end-of-turn card, one compact summary under a long or busy turn (what changed, what failed, what is still running).
+ * It reads only what the CLI already reported (the changed-files report, tool results, task events); a part with nothing to say is left out,
+ * and nothing is guessed or asked of a model. The thresholds are Settings ▸ General ▸ End-of-turn summary, each with Reset.
+ */
+export const END_OF_TURN = {
+  /** A turn gets the card when it ran at least this many seconds OR took at least this many tool steps (and has something to show). */
+  minSeconds: 120,
+  minSteps: 12,
+  /** Settings accept a whole number from min to max; `minSeconds` is in whole seconds (0 = every turn that has something to show). */
+  limits: { minSeconds: { min: 0, max: 3600 }, minSteps: { min: 0, max: 500 } },
+  /** Files and problems listed before "and N more". */
+  maxFiles: 5,
+  maxProblems: 3,
+  /** A step's label is cut to this many characters. */
+  labelMaxChars: 90,
+  copy: {
+    title: 'Summary of this turn',
+    files: (n: number): string => (n === 1 ? '1 file changed' : `${n} files changed`),
+    filesMore: (n: number): string => `and ${n} more in the list above`,
+    fixed: (n: number): string => (n === 1 ? '1 step failed, then passed on a retry' : `${n} steps failed, then passed on a retry`),
+    failed: (n: number): string => (n === 1 ? '1 step failed and was not retried' : `${n} steps failed and were not retried`),
+    problemsMore: (n: number): string => `and ${n} more in the steps above`,
+    running: (n: number): string => (n === 1 ? '1 job still running' : `${n} jobs still running`),
+    runningMore: (n: number): string => `and ${n} more in the Running list`,
+    settingsTitle: 'End-of-turn summary',
+    minSecondsLabel: 'Summarise turns longer than (seconds)',
+    minSecondsHelp: 'A turn that ran at least this long, or took at least the number of steps below, ends with a short summary of its changes, failures and running jobs. It only repeats what the CLI reported.',
+    minStepsLabel: 'Or with at least this many steps',
+    minStepsHelp: 'Set both to 0 to summarise every turn that has something to show.',
+    invalid: (min: number, max: number): string => `Enter a whole number from ${min} to ${max}.`,
+    reset: 'Reset to default',
+  },
+} as const;
+export interface EndOfTurnLimits { minDurationMs: number; minSteps: number }
+function endOfTurnNumber(raw: number | null | undefined, def: number, lim: { min: number; max: number }): number {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= lim.min && raw <= lim.max ? raw : def;
+}
+export const resolveEndOfTurnSeconds = (raw: number | null | undefined): number => endOfTurnNumber(raw, END_OF_TURN.minSeconds, END_OF_TURN.limits.minSeconds);
+export const resolveEndOfTurnSteps = (raw: number | null | undefined): number => endOfTurnNumber(raw, END_OF_TURN.minSteps, END_OF_TURN.limits.minSteps);
+/** The two thresholds in force, from the two optional Settings values (null = default). */
+export const resolveEndOfTurnLimits = (seconds: number | null | undefined, steps: number | null | undefined): EndOfTurnLimits =>
+  ({ minDurationMs: resolveEndOfTurnSeconds(seconds) * 1000, minSteps: resolveEndOfTurnSteps(steps) });
+
 export const LISTS = {
   /** A project or chat counts as "active" when used within this many days. */
   activeDays: 7,
@@ -6177,7 +6221,7 @@ export const APPROVALS = {
  * IDX-231 Chat width: how much of the chat column the transcript, the composer, tool blocks, tables and code use (they all share
  * one reading column, so their edges line up). Five choices, named like Confluence's page widths:
  *   Auto    the default. Same as Medium until the column is about 1550 px wide, then it keeps widening to `chat-auto-max`
- *           (1200 px, about 170 characters of 15 px text per line as measured, the longest line Auto ever makes). Picks from the window and
+ *           (1800 px since IDX-406, was 1200; about 255 characters of 15 px text per line, the longest line Auto ever makes). Picks from the window and
  *           from Display size (a 3840 window at 150% has 2560 CSS px), so a 4K window uses more of the screen without setup.
  *   Narrow  736 px (`chat`), a fixed reading column.
  *   Medium  what Normal was: 62% of the column, 736 to 960 px.
@@ -6203,8 +6247,10 @@ export const CHAT_WIDTH = {
   } as Readonly<Record<ChatWidthId, string>>,
   /** Stored by older builds: `normal` was the default, with Medium's look. */
   legacy: { normal: 'auto' } as Readonly<Record<string, ChatWidthId>>,
-  /** The most characters a line of answer text may reach in Auto (15 px text at the 1200 px cap measures about 170); live:display checks it. */
-  autoMaxLineChars: 175,
+  /** The most characters a line of answer text may reach in Auto (15 px text at the 1800 px cap measures about 255); live:display checks it. */
+  autoMaxLineChars: 260,
+  /** IDX-406: Reset in Settings puts the width back to `default`. */
+  resetLabel: 'Reset',
   copy: {
     section: 'Chat width',
     settingsHint: 'How much of the window the chat uses. Auto follows the window; Narrow, Medium, Wide and Full pin it. A project or a window can have its own (the width button in the chat header).',
@@ -6661,6 +6707,11 @@ export const TERMINAL_START = {
  * lines, or "No conversation found"). The terminal says so in one calm line with one way out: a fresh provider session id
  * for the same chat. Earlier history is not carried because the CLI has none.
  */
+/** IDX-427: the line under an empty chat's title that runs the same chat as the real CLI. It is an action, so it is drawn as a link. */
+export const NEW_CHAT_TERMINAL_LINK = {
+  copy: { start: 'Start in the Claude terminal instead', open: 'Open in the Claude terminal instead' },
+} as const;
+
 export const START_OVER = {
   /** Characters at the end of a terminal's output that are checked for the CLI's refusal (it prints one short line). */
   tailChars: 800,

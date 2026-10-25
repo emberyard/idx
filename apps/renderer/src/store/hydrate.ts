@@ -14,6 +14,7 @@ import { preferredModel } from '../composer/modelPrefs';
 import { profileForProject, sortProfiles } from './profiles';
 import { createSessionEventQueue } from './eventQueue';
 import { noteSignals } from './liveSignal';
+import { adoptFromMain } from './adoptEcho';
 import { applyProjectChanged, applySessionEvents, applyWindowChanged } from './reduce';
 import { failed, navFromSaved, type History, type IdxState, type IdxStore, LOADING, READY } from './store';
 import { columnsFromSaved } from './columns';
@@ -256,7 +257,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     })),
     client.on('window.changed', ({ window }) => {
       if (window.kind !== 'view') set((s) => ({ openByWindow: { ...s.openByWindow, [window.id]: [...window.projectIds] } }));
-      set(applyWindowChanged(get(), window));
+      adoptFromMain(() => set(applyWindowChanged(get(), window)));
       for (const id of get().windowProjectIds) if (!get().sessionsLoad[id]) void loadSessions(client, store, id);
     }),
   ];

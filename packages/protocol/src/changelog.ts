@@ -30,13 +30,16 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A Claude chat\'s working line now shows the tokens used so far in the turn ("20.1k in context · 1.3k written so far"), stepping up as each model call finishes. A CLI that reports usage only at the end of the turn (Grok, Gemini, Cursor) shows nothing until then, and no cost is shown before the turn ends because no CLI sends one.',
       'Context meter: "What fills it" lists the system prompt, built-in tools, MCP tools, skills, agents, rule files, messages, free space and the compaction reserve of a Claude chat, with tokens and share, and the biggest MCP servers and rule files under their row. It reads the numbers from Claude Code when you open it. Grok shows only its total, and Gemini and Cursor say they do not report a breakdown.',
       'Details: "What the CLI loaded" lists, for a Claude chat, the memory files, hooks, skills, custom commands, agents and built-in commands it has loaded, with Open in editor and Edit in terminal. Gemini, Grok and Cursor list their slash commands and say "Not reported" for the rest.',
+      'A long or busy turn ends with a short summary card: the files it changed (+/-), the steps that failed (and which of them passed on a retry) and the jobs still running. It only repeats what the CLI reported, so a part with nothing to say is left out, and it makes no extra model call. It folds, and Settings > General > End-of-turn summary sets how long or how many steps a turn needs (with Reset).',
     ],
     improved: [
+      'On a 4K or wider window the Auto chat width now uses much more of the screen (up to 1800 px of the chat instead of 1200), so the transcript is no longer a narrow strip; laptop windows are unchanged. Settings > Chat width has a Reset button.',
       'Sidebar chats are ordered by last activity: the chat you last sent to or got a reply in goes to the top. Each project shows 10, then See more and View all chats; chats not used for more than 2 days fold into one "N older chats" row (nothing is archived). Chats waiting on you always stay visible. Sort chats Recent or Manual from the Open projects menu, and change both numbers in Settings.',
       'No more buttons that open a new window or tab beside rows, lists and panels, where a stray click used to open one. Open in new window and Pop out are now in the row\'s ⋯ menu (also on right-click), the same keys and ⌘K still work.',
       'Chats with no project now sit above Open projects, with their own fold, so a long project list no longer pushes them off the screen.',
     ],
     fixed: [
+      'Opening two project tabs in quick succession no longer drops the first or second one: a window state pushed from the app is no longer written back as if you had changed it.',
       'The failing line on a long output now quotes the real error (the compiler, test or git message), not just "Exit code 1", and a closed work row counts retried calls as well as failed ones.',
       'A chat that was waiting on your answer when IDX closed keeps its request after a restart, also when it was the chat in front: it shows the stopped card (Resume and allow) instead of the request being closed as denied.',
       'Opening, closing, reordering or moving a project tab is saved the moment you do it, so a crash right afterwards no longer loses it. Resizing and moving a window are still saved a moment later.',
@@ -46,6 +49,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Test runs no longer leave hidden copies of the app running in the background after a failure.',
       'Trust levels, Always use Bypass and the Bypass confirmations are now kept in IDX\'s own database, so clearing site data no longer wipes them and every window sees the same answer. Your existing choices are carried over once on the first start. If IDX cannot read them it uses the most careful settings and tells you.',
       'In the Needs you list the question now has its own line, so "Stopped" and the project name no longer cut it short: on a wide window they sit on a second line, on a narrower one they show when you hover the row.',
+      'On an empty chat, "Start in the Claude terminal instead" now looks like a link (underlined, readable colour, focus ring), so it is clear you can click it.',
     ],
   },
   {

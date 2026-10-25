@@ -167,11 +167,11 @@ export async function launch(dir, ports, extraEnv = {}) {
     NODE_OPTIONS: `--require ${JSON.stringify(join(ROOT, 'scripts/live/stealth.cjs'))}`, // quoted: the path may have spaces
     ...extraEnv,
   };
-  // IDX-435: the app leads its own process group (`detached`), carries this run's marker, and is reaped by exact pid / group even when the harness throws.
+  // IDX-435: the app carries this run's marker and is reaped by exact pid, and its marked children by the exit sweep, even when the harness throws. Not `detached` (IDX-569): a setsid'd app could not spawn its terminals (posix_spawnp failed in live:terminals).
   const guard = runGuard(dir);
   env[MARKER_ENV] = guard.runId;
   const t0 = Date.now();
-  const app = guard.track(spawn(exec, ['.', '--use-mock-keychain', `--remote-debugging-port=${ports.cdp}`, `--inspect=${ports.inspector}`], { cwd: DESKTOP, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true }));
+  const app = guard.track(spawn(exec, ['.', '--use-mock-keychain', `--remote-debugging-port=${ports.cdp}`, `--inspect=${ports.inspector}`], { cwd: DESKTOP, env, stdio: ['ignore', 'pipe', 'pipe'] }), { detached: false });
   let out = '';
   app.stdout.on('data', (b) => { out += b; });
   app.stderr.on('data', (b) => { out += b; });
@@ -212,11 +212,12 @@ export async function launch(dir, ports, extraEnv = {}) {
     if (app.exitCode === null && app.signalCode === null) app.kill('SIGTERM');
     for (let i = 0; i < 20 && app.exitCode === null && app.signalCode === null; i++) await sleep(250);
     if (app.exitCode === null && app.signalCode === null) app.kill('SIGKILL');
-    guard.reap(app); // whatever the app left in its group (host, crashpad, helpers)
+    // IDX-567: no group reap here. The host outlives its app on purpose (the next launch adopts it: relaunch and restart checks depend on that), so killing the
+    // group now broke every close-then-boot harness (stale host.json). Whatever the app left in its group is reaped at harness exit (reapAll + final check).
     server.close();
   };
   /** ticket 199: after the app is SIGKILLed on purpose (a crash test), free the page server and the inspector socket without close()'s graceful quit. */
-  const dropAfterCrash = () => { main.close(); guard.reap(app); server.close(); };
+  const dropAfterCrash = () => { main.close(); server.close(); }; // IDX-567: the group is reaped at harness exit; a surviving host is what the relaunch adopts
   return { app, main, t0, output: () => out, close, ports, screenGuard, dropAfterCrash };
 }
 
@@ -237,7 +238,12 @@ export async function rendererFor(ports, windowId, ms = 15000) {
 /** Host JSON-RPC over its WebSocket (port + token from the scratch lockfile). */
 export async function hostRpc(dir) {
   const lock = await until('host lockfile', () => {
-    try { return JSON.parse(readFileSync(join(dir, 'data', 'host.json'), 'utf8')); } catch { return null; }
+    try {
+      const l = JSON.parse(readFileSync(join(dir, 'data', 'host.json'), 'utf8'));
+      // IDX-569: after the app is SIGKILLed on purpose the old host.json stays on disk until the new host rewrites it; a lockfile whose host is dead is not an answer yet.
+      try { process.kill(l.pid, 0); } catch (e) { if (e?.code === 'ESRCH') return null; }
+      return l;
+    } catch { return null; }
   });
   const ws = new WebSocket(`ws://127.0.0.1:${lock.port}/?token=${encodeURIComponent(lock.token)}`);
   await new Promise((r, j) => { ws.addEventListener('open', r); ws.addEventListener('error', j); });

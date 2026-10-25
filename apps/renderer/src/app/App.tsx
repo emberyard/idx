@@ -29,6 +29,7 @@ import { WindowDrop } from '../shell/WindowDrop';
 import { Sidebar } from '../sidebar/Sidebar';
 import { IdxProvider, useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { hydrate, loadSessions, refresh } from '../store/hydrate';
+import { adoptFromMain } from '../store/adoptEcho';
 import { adoptWindowState } from '../store/reduce';
 import { projectLabel, windowTitle } from '../store/selectors';
 import { useMarkSeen } from './useMarkSeen';
@@ -97,7 +98,7 @@ function useDesktopSignals() {
     });
     // Main moved a project in/out of this window (drag, "Move to window") or restored it.
     const offWindow = preload().onWindowState((w) => {
-      store.setState(adoptWindowState(store.getState(), w));
+      adoptFromMain(() => store.setState(adoptWindowState(store.getState(), w)));
       for (const id of w.projectIds) if (!store.getState().sessionsLoad[id]) void loadSessions(client, store, id);
     });
     // ticket 7: a popped-out view came home to this window: bring its session / tab forward.

@@ -19,7 +19,7 @@
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-termattn-'));
 mkdirSync(OUT, { recursive: true });
@@ -303,6 +303,7 @@ try {
 } finally {
   try { host?.close(); } catch { /* gone */ }
   await run?.close().catch(() => {});
+  killLeftovers(DIR); // IDX-569: a hard-stopped host leaves its terminal CLIs; the orphan check (IDX-435) fails the run on them
 }
 const failed = list.filter((c) => !c.ok);
 log(`${list.length - failed.length}/${list.length} passed`);
