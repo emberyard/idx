@@ -31,13 +31,14 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const sessions = useIdx((s) => s.sessions);
   const pending = useIdx((s) => s.pendingArchive);
   const attention = useIdx((s) => s.attention);
+  const permissions = useIdx((s) => s.permissions);
   const activeSession = useIdx((s) => (s.activeProjectId === projectId ? selectActiveSessionId(s) : null));
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
   const chats = useMemo(() => projectChats({ sessions, pendingArchive: pending }, projectId), [sessions, pending, projectId]);
-  const sections = useMemo(() => chatSections(chats, { attention }, activeSession, now, { days: LISTS.activeDays, cap: LISTS.sidebarProjectChats, dayMs: DAY_MS }),
-    [chats, attention, activeSession, now]);
+  const sections = useMemo(() => chatSections(chats, { sessions, attention, permissions, pendingArchive: pending }, activeSession, now, { days: LISTS.activeDays, cap: LISTS.sidebarProjectChats, dayMs: DAY_MS }),
+    [chats, sessions, attention, permissions, pending, activeSession, now]);
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
   const { pinnedIds, recentIds: order, pinned: pinnedGroup, recent: recentGroup } = useChatOrder(projectId, sections);
   const row = (group: RowReorder) => (id: string) => {

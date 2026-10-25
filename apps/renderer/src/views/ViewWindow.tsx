@@ -1,3 +1,4 @@
+import { useWaitingChats } from '../store/useWaiting';
 import { keysFor, RENDERER } from '#config';
 import { ArrowDownToLine, PictureInPicture2 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
@@ -86,7 +87,7 @@ export function ViewWindow() {
   const title = useIdx((s) => (view ? viewWindowTitle(s, view, productName()) : productName()));
   useEffect(() => { document.title = title; }, [title]);
   const status = useIdx((s) => (view?.kind === 'session' ? s.sessions[view.ref.sessionId ?? '']?.status : undefined));
-  const waiting = useIdx((s) => (view?.kind === 'session' ? s.attention.some((a) => a.sessionId === view.ref.sessionId && a.kind !== 'done') : false));
+  const waiting = useWaitingChats().some((w) => view?.kind === 'session' && w.sessionId === view.ref.sessionId);
   const working = useIdx((s) => { const id = selectActiveSessionId(s); return id ? s.sessions[id]?.status === 'working' : false; });
   useShortcuts({
     'view.dockBack': () => void actions.dockBack(),

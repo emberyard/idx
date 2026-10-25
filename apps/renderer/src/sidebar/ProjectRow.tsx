@@ -74,14 +74,15 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   const sessions = useIdx((s) => s.sessions);
   const pending = useIdx((s) => s.pendingArchive);
   const attention = useIdx((s) => s.attention);
-  const summary = useMemo(() => projectSummary({ sessions, pendingArchive: pending, attention }, project), [sessions, pending, attention, project]);
+  const permissions = useIdx((s) => s.permissions);
+  const summary = useMemo(() => projectSummary({ sessions, pendingArchive: pending, attention, permissions }, project), [sessions, pending, attention, permissions, project]);
   const chats = useMemo(() => (expanded ? projectChats({ sessions, pendingArchive: pending }, project.id) : []), [expanded, sessions, pending, project.id]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
   // ticket 76: pinned chats, then active ones (capped); the rest are in the chat browser. Order never moves under the pointer.
-  const sections = useMemo(() => chatSections(chats, { attention }, activeSession, now, { days: LISTS.activeDays, cap: LISTS.sidebarProjectChats, dayMs: DAY_MS }),
-    [chats, attention, activeSession, now]);
+  const sections = useMemo(() => chatSections(chats, { sessions, attention, permissions, pendingArchive: pending }, activeSession, now, { days: LISTS.activeDays, cap: LISTS.sidebarProjectChats, dayMs: DAY_MS }),
+    [chats, sessions, attention, permissions, pending, activeSession, now]);
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
   // Pin / Unpin is a deliberate move (applies at once); activity re-sorts wait (stableOrder).
   const chatOrder = useChatOrder(project.id, sections);

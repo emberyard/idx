@@ -87,13 +87,14 @@ function ProjectsTable() {
   const sessions = useIdx((s) => s.sessions);
   const pendingArchive = useIdx((s) => s.pendingArchive);
   const attention = useIdx((s) => s.attention);
+  const permissions = useIdx((s) => s.permissions);
   const here = useIdx((s) => s.windowProjectIds);
   const myId = useIdx((s) => s.windowId);
   const openByWindow = useIdx((s) => s.openByWindow);
   const load = useIdx((s) => s.recentLoad);
   const query = useIdx((s) => s.nav.homeFilter);
   const sort: BrowserSort = useIdx((s) => s.nav.homeSort);
-  const infos = useMemo(() => projectInfos({ projects, sessions, pendingArchive, attention }), [projects, sessions, pendingArchive, attention]);
+  const infos = useMemo(() => projectInfos({ projects, sessions, pendingArchive, attention, permissions }), [projects, sessions, pendingArchive, attention, permissions]);
   const list = useMemo(() => browseProjects(infos, query, sort), [infos, query, sort]);
   const elsewhere = useMemo(() => new Set(Object.entries(openByWindow).filter(([w]) => w !== myId).flatMap(([, ids]) => ids)), [openByWindow, myId]);
   const handle = useRef<VirtualListHandle>(null);

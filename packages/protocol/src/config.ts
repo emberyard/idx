@@ -1607,6 +1607,10 @@ export const NEEDS_YOU = {
   chats: 'Chats that need you',
   filterChats: 'Filter chats that need you',
   nothing: 'Nothing needs you.',
+  /** IDX-410: what a waiting chat is waiting on when there is no request text to show (one line per cause). */
+  cause: { permission: 'Waiting for permission', question: 'Asked you a question', error: 'Stopped with an error' },
+  /** IDX-410: the rail's button for a chat that waits with no request it can answer in place. */
+  openChat: 'Open chat',
   dockAll: 'All that need you…',
   nextChat: 'Next chat that needs you',
   jumpToNext: 'Jump to the next chat that needs you',

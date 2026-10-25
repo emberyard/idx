@@ -3,7 +3,7 @@ import { LISTS } from '#config';
 import { describe, expect, it, vi } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { createFakeHost } from '../test/fakeHost';
-import { makeProject, makeSession } from '../test/fixtures';
+import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { DEFAULT_NAV } from '../store/nav';
 import { Sidebar } from './Sidebar';
@@ -22,11 +22,12 @@ const sessions = {
   c: makeSession({ id: 'c', projectId: 'p2', title: 'Hero copy', lastEventAt: now - 5000, status: 'needs_you' }),
   q: makeSession({ id: 'q', projectId: 'c1', title: 'Quick one', lastEventAt: now - 2000 }),
 };
-const base = { ...ready, projects, sessions, activeProjectId: null, windowProjectIds: ['p1', 'p2'] as string[] };
+// ticket 410: a chat waits on you when the host holds an attention item for it (the host derives one from needs_you).
+const base = { ...ready, projects, sessions, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })], activeProjectId: null, windowProjectIds: ['p1', 'p2'] as string[] };
 
 describe('Sidebar (ticket 66): project-first', () => {
   it('New chat and Projects first (no Home), then every project (not quick chats), then a collapsed Quick chats section; no status groups', () => {
-    renderWithIdx(<Sidebar />, { state: base });
+    renderWithIdx(<Sidebar />, { state: { ...base, attention: [] } });
     expect(screen.getAllByRole('button', { name: /^New chat/ })[0]).toHaveAttribute('aria-current', 'true');
     expect(screen.getByRole('button', { name: /^Projects/ })).not.toHaveAttribute('aria-current');
     expect(screen.queryByRole('button', { name: /Home/ })).toBeNull();

@@ -1,3 +1,4 @@
+import { useWaitingChats } from '../store/useWaiting';
 import { hintSwitch } from '../keys/hints';
 import { GLOSSARY, LISTS, RENDERER, STATUS_HINTS } from '#config';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -6,7 +7,7 @@ import { isContextMenuKey } from '../lib/dom';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
-import { type ChatRow, chatTitle, isProjectBusy, isSandbox, isWaitingOnYou, sidebarChats } from '../store/selectors';
+import { type ChatRow, chatTitle, isProjectBusy, isSandbox, sidebarChats } from '../store/selectors';
 import { FolderInput } from 'lucide-react';
 import { useLimitTip } from '../accounts/limit';
 import { Badge, Fold, StatusGlyph, Truncate } from '../ui';
@@ -111,7 +112,7 @@ export function ChatsList() {
   const hidden = useIdx((s) => s.pendingArchive);
   const activeId = useIdx((s) => s.activeProjectId);
   const open = useIdx((s) => s.nav.quickOpen);
-  const attention = useIdx((s) => s.attention);
+  const waitingAll = useWaitingChats();
   const actions = useActions();
   const client = useClient();
   const store = useIdxStore();
@@ -126,9 +127,8 @@ export function ChatsList() {
     const by = new Map(all.map((r) => [r.project.id, r]));
     return applyManualOrder(all.map((r) => r.project.id), manual).flatMap((id) => { const r = by.get(id); return r ? [r] : []; });
   }, [projects, sessions, hidden, manualKey]); // eslint-disable-line react-hooks/exhaustive-deps -- `manualKey` is `manual` by value
-  // ticket 371: "waiting" is exactly what the Needs you rail lists (the same attention items), so the two counts always agree. (A chat whose
-  // status said needs_you with no attention item used to be counted here and not there.)
-  const urgent = useMemo(() => new Set(attention.filter(isWaitingOnYou).map((a) => a.projectId)), [attention]);
+  // ticket 410: "waiting" is the one selector's list (`store/needsYou.ts`), the same chats the Needs you rail lists.
+  const urgent = useMemo(() => new Set(waitingAll.map((w) => w.projectId)), [waitingAll]);
   const waiting = rows.filter((r) => urgent.has(r.project.id)).length;
   const max = LISTS.sidebarQuickChats;
   // ticket 76: the newest up to the cap; the one in front and waiting ones always listed. Everything else is one

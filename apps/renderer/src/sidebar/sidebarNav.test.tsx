@@ -17,11 +17,11 @@ const sessions = {
   b: makeSession({ id: 'b', projectId: 'p1', title: 'Pinned chat', pinned: true, lastEventAt: now - 9000 }),
   c: makeSession({ id: 'c', projectId: 'p2', title: 'Hero copy', lastEventAt: now - 5000, status: 'needs_you' }),
 };
-const state = { ...ready, projects, sessions, activeProjectId: 'p1', windowProjectIds: ['p1', 'p2'], activeSessionByProject: { p1: 'a' } };
+const state = { ...ready, projects, sessions, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })], activeProjectId: 'p1', windowProjectIds: ['p1', 'p2'], activeSessionByProject: { p1: 'a' } };
 
 describe('IDX-295 sidebar sections', () => {
   it('no Needs you section while nothing waits', () => {
-    renderWithIdx(<Sidebar />, { state });
+    renderWithIdx(<Sidebar />, { state: { ...state, attention: [] } });
     expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
   });
 

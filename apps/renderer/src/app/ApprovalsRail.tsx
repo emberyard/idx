@@ -2,6 +2,8 @@ import { CHECKLIST, ELICITATION, LAYOUT, NEEDS_YOU, RENDERER, STOPPED_ASK } from
 import { MessageCircleQuestion, ShieldAlert } from 'lucide-react';
 import { useMemo } from 'react';
 import type { Permission, Session } from '../host/rpc';
+import type { WaitingChat } from '../store/needsYou';
+import { useWaitingChats } from '../store/useWaiting';
 import { toolSummary } from '../chat/tools';
 import { useStoppedChat } from '../chat/stoppedAsk';
 import { chatTasks } from '../chat/timeline';
@@ -17,27 +19,24 @@ import { CliMark } from '../ui/CliMark';
 /** A request the rail can answer in place: a plain tool permission. Questions and plans need their chat's full card. */
 const answerable = (p: Permission): boolean => p.elicitation === undefined && p.isQuestion !== true && p.tool !== 'AskUserQuestion' && p.tool !== 'ExitPlanMode';
 
-export interface RailEntry { session: Session; permissions: Permission[] }
+/** ticket 410: a rail entry is a waiting chat from the one selector (`store/needsYou.ts`): `requests` newest first, empty for an error or a terminal prompt. */
+export type RailEntry = WaitingChat;
 
-/** The project's chats waiting on you (oldest request first), and the ones busy right now. */
+/** The project's chats waiting on you (the sidebar's list, oldest first), and the ones busy right now. */
 export function useRailEntries(projectId: string | null): { waiting: RailEntry[]; working: Session[] } {
   const sessions = useIdx((s) => s.sessions);
-  const permissions = useIdx((s) => s.permissions);
   const hidden = useIdx((s) => s.pendingArchive);
+  const waiting = useWaitingChats(projectId ? [projectId] : []);
   return useMemo(() => {
     const mine = projectId ? projectSessions(sessions, projectId).filter((x) => !x.archived && !hidden[x.id]) : [];
-    const waiting = mine
-      .map((session) => ({ session, permissions: permissions[session.id] ?? [] }))
-      .filter((e) => e.permissions.length > 0)
-      .sort((a, b) => (a.permissions[0]?.ts ?? 0) - (b.permissions[0]?.ts ?? 0));
-    const waitingIds = new Set(waiting.map((e) => e.session.id));
+    const waitingIds = new Set(waiting.map((e) => e.sessionId));
     const working = mine.filter((x) => x.status === 'working' && !waitingIds.has(x.id)).sort((a, b) => b.lastEventAt - a.lastEventAt);
     return { waiting, working };
-  }, [projectId, sessions, permissions, hidden]);
+  }, [projectId, sessions, hidden, waiting]);
 }
 
-/** How many requests wait on you in this project's chats (the sheet button's badge). */
-export const railCount = (waiting: readonly RailEntry[]): number => waiting.reduce((n, e) => n + e.permissions.length, 0);
+/** How many chats wait on you in this project: the same number the sidebar and the tab show (the sheet button's badge). */
+export const railCount = (waiting: readonly RailEntry[]): number => waiting.length;
 
 /**
  * ticket 217: the approvals and activity rail beside the chat columns (`LAYOUT.columns.railWidth`). Every request waiting in
@@ -106,7 +105,7 @@ function WorkingRow({ session }: { session: Session }) {
 
 function WaitingChat({ entry, now }: { entry: RailEntry; now: number }) {
   const actions = useActions();
-  const { session, permissions } = entry;
+  const { session, requests } = entry;
   return (
     <section aria-label={`${NEEDS_YOU.label}: ${sessionLabel(session)}`} data-rail-chat={session.id} className="flex flex-col gap-2 rounded-xl border border-warning-border bg-warning-surface p-3">
       <button type="button" onClick={() => actions.showChat(session.id)} aria-label={`Show ${sessionLabel(session)}`}
@@ -114,9 +113,15 @@ function WaitingChat({ entry, now }: { entry: RailEntry; now: number }) {
         <StatusGlyph kind="approval" label={NEEDS_YOU.label} />
         <Truncate text={sessionLabel(session)} className="min-w-0 flex-1 text-sm font-medium text-warning-foreground" />
         <CliMark session={session} className="border-warning-border text-warning-foreground" />
-        <span className="shrink-0 text-xs tabular-nums text-warning-foreground">{formatAge(now - (permissions[0]?.ts ?? now))}</span>
+        <span className="shrink-0 text-xs tabular-nums text-warning-foreground">{formatAge(now - entry.since)}</span>
       </button>
-      {permissions.map((p) => <RailRequest key={p.id} permission={p} />)}
+      {/* Newest request first. A chat waiting on an error or a prompt in its terminal has no request to answer here. */}
+      {requests.length > 0 ? requests.map((p) => <RailRequest key={p.id} permission={p} />) : (
+        <div className="flex flex-col gap-1.5">
+          <p className="min-w-0 truncate text-sm text-foreground">{entry.attention?.summary ?? NEEDS_YOU.cause[entry.cause]}</p>
+          <div className="flex"><Button size="sm" variant="outline" onClick={() => actions.showChat(session.id)}>{NEEDS_YOU.openChat}</Button></div>
+        </div>
+      )}
     </section>
   );
 }
@@ -155,9 +160,9 @@ export function NeedsYouSheet({ projectId, className }: { projectId: string; cla
   const actions = useActions();
   const total = railCount(waiting);
   if (total === 0) return null;
-  const entries: MenuEntry[] = waiting.flatMap((e): MenuEntry[] => e.permissions.slice(0, 1).map((p) => ({
+  const entries: MenuEntry[] = waiting.flatMap((e): MenuEntry[] => (e.requests.length > 0 ? e.requests.slice(0, 1) : [undefined]).map((p) => ({
     kind: 'item', id: e.session.id, label: sessionLabel(e.session), icon: ShieldAlert,
-    description: `${p.elicitation ? ELICITATION.copy.needsYou(p.elicitation.serverName) : p.title ?? `Allow ${p.displayName ?? p.tool}?`}${e.permissions.length > 1 ? ` (+${e.permissions.length - 1})` : ''}`,
+    description: p ? `${p.elicitation ? ELICITATION.copy.needsYou(p.elicitation.serverName) : p.title ?? `Allow ${p.displayName ?? p.tool}?`}${e.requests.length > 1 ? ` (+${e.requests.length - 1})` : ''}` : e.attention?.summary ?? NEEDS_YOU.cause[e.cause],
     onSelect: () => actions.showChat(e.session.id),
   })));
   return (

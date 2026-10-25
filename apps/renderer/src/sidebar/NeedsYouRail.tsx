@@ -1,10 +1,11 @@
 import { LIST_CAPS, LISTS, NEEDS_YOU, RENDERER, SIDEBAR_NAV } from '#config';
 import { X } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
-import type { AttentionItem } from '../host/rpc';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
-import { orderAttention, placeOf } from '../store/selectors';
+import { placeOf } from '../store/selectors';
+import type { WaitCause, WaitingChat } from '../store/needsYou';
+import { useWaitingChats } from '../store/useWaiting';
 import { isChatStopped, stoppedRailLabel } from '../chat/stoppedAsk';
 import { Badge, type GlyphKind, IconButton, StatusGlyph, Truncate, useEnterMotion } from '../ui';
 import { cn } from '../lib/cn';
@@ -13,11 +14,11 @@ import { VirtualList } from '../ui/VirtualList';
 import { CliMark } from '../ui/CliMark';
 import { Age, SectionLabel } from './marks';
 
-/** The rail holds only what waits on you; finished sessions live in the sidebar's Idle / Settled groups. */
-const GLYPH: Record<Exclude<AttentionItem['kind'], 'done'>, { kind: GlyphKind; label: string; fallback: string }> = {
-  permission: { kind: 'approval', label: 'Permission request', fallback: 'Waiting for permission' },
-  question: { kind: 'input', label: 'Question', fallback: 'Asked you a question' },
-  error: { kind: 'error', label: 'Error', fallback: 'Stopped with an error' },
+/** The rail holds only what waits on you (ticket 410: the one selector's list, one row per chat); finished sessions live in the sidebar's chat lists. */
+const GLYPH: Record<WaitCause, { kind: GlyphKind; label: string }> = {
+  permission: { kind: 'approval', label: 'Permission request' },
+  question: { kind: 'input', label: 'Question' },
+  error: { kind: 'error', label: 'Error' },
 };
 
 /** ticket 76: the expanded rail scrolls inside this many fixed-height rows. */
@@ -28,15 +29,14 @@ const RAIL_EXPANDED_MAX = LIST_CAPS.railExpandedRows * LISTS.rowPx.compact;
  * each row opens that chat. Only there when something waits. (The chat also keeps its own dot in its project's list.)
  */
 export function NeedsYouRail() {
-  const attention = useIdx((s) => s.attention);
-  const items = useMemo(() => orderAttention(attention), [attention]);
+  const items = useWaitingChats();
   // Nothing waiting = nothing rendered. The rail drops in (token motion) when the first item arrives, never at launch
   // or when Settings ▸ back re-mounts it (ticket 61 gate).
   if (items.length === 0) return null;
   return <RailList items={items} />;
 }
 
-function RailList({ items }: { items: AttentionItem[] }) {
+function RailList({ items }: { items: WaitingChat[] }) {
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const live = useIdx((s) => s.live);
@@ -45,17 +45,16 @@ function RailList({ items }: { items: AttentionItem[] }) {
   const now = useNow(RENDERER.ageTickMs);
   const enter = useEnterMotion('rail-in');
   // ticket 76: one open rule for every list (focus the window that has it, else here / a new window).
-  const open = (a: AttentionItem) => void actions.openChat(a.projectId, a.sessionId);
-  const titleOf = useCallback((a: AttentionItem) => (a.kind === 'done' ? '' : a.summary ?? sessions[a.sessionId]?.title ?? GLYPH[a.kind].fallback), [sessions]);
-  const text = useCallback((a: AttentionItem) => `${titleOf(a)} ${placeOf(projects[a.projectId])}`, [titleOf, projects]);
+  const open = (a: WaitingChat) => void actions.openChat(a.projectId, a.sessionId);
+  const titleOf = useCallback((a: WaitingChat) => a.attention?.summary ?? a.session.title ?? NEEDS_YOU.cause[a.cause], []);
+  const text = useCallback((a: WaitingChat) => `${titleOf(a)} ${placeOf(projects[a.projectId])}`, [titleOf, projects]);
   // ticket 76: hundreds waiting = the first few, "Show all N", and a filter; expanded, the rail scrolls in a fixed window.
   const list = useCappedList(items, { cap: LIST_CAPS.railRows, text });
-  const row = (a: AttentionItem) => {
-    if (a.kind === 'done') return null;
-    const g = GLYPH[a.kind];
+  const row = (a: WaitingChat) => {
+    const g = GLYPH[a.cause];
     const title = titleOf(a);
     // ticket 371: a request whose chat is not running is not live: it says so, and opening it offers Resume and send answer.
-    const stopped = isChatStopped({ live, liveKnown, sessions }, a.sessionId) ? stoppedRailLabel(a.kind) : null;
+    const stopped = isChatStopped({ live, liveKnown, sessions }, a.sessionId) ? stoppedRailLabel(a.cause) : null;
     return (
       // ticket 58: same geometry as a Chats row (padding, gap, age at the right edge); Dismiss overlays the age on hover.
       <div className="group relative flex h-row-slim items-center rounded-md transition-quick hover:bg-sidebar-row-hover">
@@ -69,8 +68,9 @@ function RailList({ items }: { items: AttentionItem[] }) {
           <CliMark session={sessions[a.sessionId]} className="border-sidebar-border text-sidebar-subtle-foreground" />
           <span className="shrink-0 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0"><Age at={a.since} now={now} what="Waiting since" /></span>
         </button>
-        {/* Hover reveal is opacity-only (design language §8); keyboard focus reveals it too. */}
-        <IconButton
+        {/* Hover reveal is opacity-only (design language §8); keyboard focus reveals it too. A chat with a request pending
+            is answered, not dismissed (dismissing would change nothing: the request still waits). */}
+        {a.requests.length === 0 ? <IconButton
           label={`Dismiss ${sessions[a.sessionId]?.title ?? title}`}
           size="xs"
           variant="ghost-muted"
@@ -78,7 +78,7 @@ function RailList({ items }: { items: AttentionItem[] }) {
           onClick={() => void actions.dismissAttention(a.sessionId)}
         >
           <X />
-        </IconButton>
+        </IconButton> : null}
       </div>
     );
   };
@@ -94,10 +94,10 @@ function RailList({ items }: { items: AttentionItem[] }) {
       {list.expanded ? (
         <div className="flex min-h-0 flex-col" style={{ maxHeight: RAIL_EXPANDED_MAX }}>
           <VirtualList label={NEEDS_YOU.chats} items={list.shown} rowPx={LISTS.rowPx.compact} virtualizeOver={LIST_CAPS.railExpandedRows}
-            getKey={(a) => `${a.sessionId}-${a.kind}`} renderRow={row} />
+            getKey={(a) => a.sessionId} renderRow={row} />
         </div>
       ) : (
-        list.shown.map((a) => <div key={`${a.sessionId}-${a.kind}`}>{row(a)}</div>)
+        list.shown.map((a) => <div key={a.sessionId}>{row(a)}</div>)
       )}
       <ShowAllButton list={list} noun="waiting" />
     </section>

@@ -9,7 +9,8 @@ import { openWhatsNew } from '../shell/WhatsNew';
 import { openYantraPicker } from '../yantra-import/YantraPicker';
 import { preload } from '../host/preload';
 import { adjacentChat, visibleChatIds } from '../sidebar/chatOrder';
-import { isWaitingOnYou, selectActiveSessionId, stripOrder } from '../store/selectors';
+import { waitingCount } from '../store/needsYou';
+import { selectActiveSessionId, stripOrder } from '../store/selectors';
 import { useOverlayStore } from '../ui/overlay';
 import { paneOf } from '../store/closeFocused';
 import { resetDisplaySize, stepDisplaySize } from '../display/useDisplaySize';
@@ -105,7 +106,7 @@ export function useGlobalShortcuts() {
     if (hadFocus) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-reorder-id="${CSS.escape(t.id)}"] button`)?.focus());
   };
   // ticket 183: no shortcut tip while a chat is waiting on you.
-  useEffect(() => setHintAttentionProbe(() => store.getState().attention.some(isWaitingOnYou)), [store]);
+  useEffect(() => setHintAttentionProbe(() => waitingCount(store.getState()) > 0), [store]);
   // App menu ▸ About is not a key: it opens Settings ▸ About.
   useEffect(() => preload().onMenuCommand((c) => {
     // ticket 529: Chat menu ▸ Retry last answer / Rewind… / Stop chat: the same action the other menus offer; dimmed there, here a quiet note with the reason.

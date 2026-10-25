@@ -196,7 +196,7 @@ describe('actions', () => {
     const { host, store, actions } = setup('idle');
     await actions.answerPermission('s1', 'perm1', 'always');
     expect(host.calls[0]).toEqual({ method: 'session.answerPermission', params: { sessionId: 's1', permissionId: 'perm1', decision: 'always' } });
-    store.setState({ attention: [makeAttention({ sessionId: 's9', projectId: 'p1' })] });
+    store.setState((s) => ({ sessions: { ...s.sessions, s9: makeSession({ id: 's9', projectId: 'p1' }) }, attention: [makeAttention({ sessionId: 's9', projectId: 'p1' })] }));
     actions.jumpToNextAttention();
     await vi.waitFor(() => expect(store.getState().activeSessionByProject.p1).toBe('s9'));
   });
