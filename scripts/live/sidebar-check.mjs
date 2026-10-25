@@ -170,7 +170,7 @@ try {
     log(`shots in ${OUT}`);
   } else {
     // 1. sections
-    check('sections in order: This project, Open projects, Chats (no Needs you while nothing waits)', JSON.stringify(await sections(C)) === JSON.stringify(['this-project', 'other-projects', 'quick-chats']), await sections(C));
+    check('sections in order: This project, Chats, Open projects (IDX-564; no Needs you while nothing waits)', JSON.stringify(await sections(C)) === JSON.stringify(['this-project', 'quick-chats', 'other-projects']), await sections(C));
     check('This project lists the front project\'s chats, the pinned one first', JSON.stringify(await chatsOf(C, `chats:${ids.alpha}:pinned`)) === '["00000000-0000-4000-8000-000000000002"]' && (await chatsOf(C, `chats:${ids.alpha}:recent`))[0] === '00000000-0000-4000-8000-000000000001', await chatsOf(C, `chats:${ids.alpha}:recent`));
     const others = await C.eval(`[...document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]')].map((e) => e.getAttribute('data-project-row'))`);
     check('Open projects: the open projects but the one in front, the pinned one first, all collapsed', others.length >= 3 && others[0] === ids.gamma && !others.includes(ids.alpha) && (await C.eval(`!document.querySelector('[data-project-row][data-expanded]')`)), others);
