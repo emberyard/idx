@@ -170,7 +170,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:newchat` | ticket 423: a new chat (chat or Claude terminal) creates no session, row or process until the first send / Start; abandon and relaunch leave nothing |
 | `live:draft` | a new chat is a draft until the first send; the chips' model reaches the CLI |
 | `live:lifecycle` | chat CLIs start on send, stop when idle, no orphans, memory budget |
-| `live:terminals` | 120 terminals across 3 windows: hooks, paste, flood, relaunch, SIGKILL relaunch |
+| `live:terminals` | 120 terminals across 3 windows: hooks, paste, flood, relaunch, SIGKILL relaunch. IDX-572: the harness types each chat's first prompt only after the fake claude logs `ready` (raw mode on) and waits for the `turn`; typing right after `start` lost the prompt in about 1 run of 3, so that chat had no conversation and correctly relaunched as `mode:new` (not an app bug: the host resumes every chat that has a conversation). Run it alone: three at once exhaust process spawns (`posix_spawnp failed`) |
 | `live:scatter` | terminal/TUI size and visibility |
 | `live:titles` | short chat names, CLI title upgrade, rename always wins |
 | `live:archive` | archive, toast, Archive page, restore in place |
