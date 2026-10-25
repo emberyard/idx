@@ -9,12 +9,12 @@
    "licenseText": "© Anthropic PBC. All rights reserved. Use is subject to the Legal Agreements outlined here: https://code.claude.com/docs/en/legal-and-compliance."
   },
   {
-   "name": "@anthropic-ai/claude-agent-sdk-linux-x64",
+   "name": "@anthropic-ai/claude-agent-sdk-darwin-arm64",
    "version": "0.3.302",
    "license": "Proprietary",
    "repository": "",
    "licenseText": "© Anthropic PBC. All rights reserved. Use is subject to the Legal Agreements outlined here: https://code.claude.com/docs/en/legal-and-compliance.",
-   "platform": "linux-x64"
+   "platform": "darwin-arm64"
   },
   {
    "name": "@anthropic-ai/sdk",
