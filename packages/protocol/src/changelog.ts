@@ -33,6 +33,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Chats with no project now sit above Open projects, with their own fold, so a long project list no longer pushes them off the screen.',
     ],
     fixed: [
+      'Opening, closing, reordering or moving a project tab is saved the moment you do it, so a crash right afterwards no longer loses it. Resizing and moving a window are still saved a moment later.',
       'Opening a chat with no project no longer collapses the project you were in: it stays as This project and no project changes its fold.',
       'A Cursor chat now offers Bypass and Accept edits in its Mode menu, next to Ask first and Plan only. Auto and Don\'t ask show dimmed with the reason.',
       'A Grok chat no longer stays on Working after its reply is done. Stop always brings a chat back to idle, and a chat that says Working while nothing is running is set back to idle on its own.',
