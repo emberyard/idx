@@ -319,13 +319,13 @@ export class WindowManager {
     } else {
       this.model.attachProject(to, projectId, opts.index);
       target = to;
-      this.afterChange(to);
+      this.afterChange(to, true);
     }
     this.emit({ type: 'project-moved', projectId, from, to: target });
     // The source keeps its other tabs; with none left it stays open as an empty window ("Open a project"), unlocked.
     this.dropStaleLock(from);
     if (detached.sourceEmpty) this.model.patch(from, { layout: { ...layoutObj(this.model.get(from)?.layout), emptyHome: true } });
-    this.afterChange(from);
+    this.afterChange(from, true);
     this.focus(target);
     return { ok: true, windowId: target };
   }
@@ -351,7 +351,7 @@ export class WindowManager {
     }
     const r = this.model.patch(windowId, patch);
     this.dropStaleLock(windowId);
-    this.schedule(windowId);
+    this.schedule(windowId, patch.projectIds !== undefined); // IDX-431: tab open / close / reorder is written at once
     return r ? toState(r) : undefined;
   }
 
@@ -581,14 +581,15 @@ export class WindowManager {
     void this.d.persister.saveNow({ ...r, projectIds: [], activeProjectId: null, layout: markClosed(r.layout) });
   }
 
-  private afterChange(windowId: string): void {
-    this.schedule(windowId);
+  private afterChange(windowId: string, structural = false): void {
+    this.schedule(windowId, structural);
     const r = this.model.get(windowId);
     if (r) this.send(windowId, IPC.windowState, toState(r));
   }
 
-  private schedule(windowId: string): void {
-    this.d.persister.schedule(windowId, () => this.model.get(windowId));
+  private schedule(windowId: string, structural = false): void {
+    if (structural) this.d.persister.scheduleNow(windowId, () => this.model.get(windowId));
+    else this.d.persister.schedule(windowId, () => this.model.get(windowId));
   }
 
   /** User-closed windows (projectIds: []) were just skipped by restore; drop their records so they don't pile up. */

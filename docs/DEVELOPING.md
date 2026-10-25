@@ -297,7 +297,7 @@ What a restart (update restart, quit, crash, host restart) keeps and what happen
 
 | What | Where it lives | After a restart |
 |---|---|---|
-| Open projects, tab order, front project, the chat in front of each project, chat columns, terminal tabs | `windows` table (`project_ids`, `active_project_id`, `layout`), written 400 ms after a change and flushed on quit | reopens as it was (a crash loses at most the last 400 ms of layout) |
+| Open projects, tab order, front project, the chat in front of each project, chat columns, terminal tabs | `windows` table (`project_ids`, `active_project_id`, `layout`), a tab open / close / reorder or a project moved between windows is written at once (`WindowPersister.scheduleNow`, IDX-431); sizes, positions and other layout are written `WINDOW_SAVE_DEBOUNCE_MS` (400 ms) after a change, and everything is flushed on quit | reopens as it was (a crash loses at most the last 400 ms of size / position / layout, never a tab change) |
 | Terminal tabs | `layout.terminals` + the terminal store (scrollback, saved launch) | a plain shell with the old output dimmed; a Claude terminal chat resumes its own conversation (`--resume <id>`) the first time its tab is shown (Settings ▸ General); the rest offer Run again |
 | Chat status | `sessions.status`, written on every transition (SQLite is the crash-safe snapshot) | read once at launch BEFORE it is settled |
 | Interrupted mark | `sessions.restart_interrupt` `{at, was: working | waiting}` | set by `RestartService.snapshot` (before the host stops its chats at quit, via RPC `runstate.snapshot` from the shutdown, and again at launch in `settleOrphans`) |

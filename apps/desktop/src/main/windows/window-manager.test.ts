@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WINDOW_CASCADE_PX } from '@idx/protocol/config-desktop';
 import { IPC } from '../../shared/ipc';
 import type { ProjectSummary } from '../host/host-api';
@@ -33,7 +33,7 @@ const win = (id: string, projectIds: string[], active: string | null = projectId
   ({ id, bounds: BOUNDS, projectIds, activeProjectId: active, layout: null });
 const proj = (id: string, archived = false): ProjectSummary => ({ id, name: id.toUpperCase(), archived });
 
-function setup(saved: SavedWindow[], projects: ProjectSummary[]) {
+function setup(saved: SavedWindow[], projects: ProjectSummary[], debounceMs = 0) {
   const calls: string[] = [];
   const host = {
     windowList: vi.fn(async () => { calls.push('list'); return saved; }),
@@ -41,7 +41,7 @@ function setup(saved: SavedWindow[], projects: ProjectSummary[]) {
     windowRegister: vi.fn(async (w: SavedWindow) => { calls.push(`register:${w.id}`); }),
     windowUnregister: vi.fn(async (id: string) => { calls.push(`unregister:${id}`); }),
   };
-  const persister = new WindowPersister(async (w) => { calls.push(`save:${w.id}:${w.projectIds.join(',')}`); }, 0, () => {});
+  const persister = new WindowPersister(async (w) => { calls.push(`save:${w.id}:${w.projectIds.join(',')}`); }, debounceMs, () => {});
   const created: FakeHandle[] = [];
   const factory: WindowFactory = {
     create: (id, b) => { const h = new FakeHandle(id, b, persister.isArmed); created.push(h); return h; },
@@ -461,5 +461,43 @@ describe('IDX-165 placement: windows are containers, the lock is opt-in, one pro
     expect(wm.defaultOpener()).toBe('w1');
     handle(pw).focusedFlag = true;
     expect(wm.defaultOpener()).toBe(pw);
+  });
+});
+
+describe('IDX-431: structural layout changes are written at once, sizes debounce', () => {
+  afterEach(() => { vi.useRealTimers(); });
+  const armed = async () => {
+    vi.useFakeTimers();
+    const s = setup([win('w1', ['p1', 'p2'], 'p1'), win('w2', ['p3'])], [proj('p1'), proj('p2'), proj('p3')], 400);
+    await s.wm.restore();
+    s.calls.length = 0;
+    return s;
+  };
+
+  it('a tab reorder / open / close (projectIds) saves with no wait', async () => {
+    const { wm, calls } = await armed();
+    wm.update('w1', { projectIds: ['p2', 'p1'] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toEqual(['save:w1:p2,p1']);
+  });
+
+  it('moving a project to another window saves both windows with no wait', async () => {
+    const { wm, calls } = await armed();
+    wm.moveProject('p2', 'w2');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls.filter((c) => c.startsWith('save:')).sort()).toEqual(['save:w1:p1', 'save:w2:p3,p2']);
+  });
+
+  it('a resize still waits for the debounce', async () => {
+    const { wm, calls, handle } = await armed();
+    handle('w1').setBounds({ x: 5, y: 5, width: 900, height: 600 });
+    handle('w1').fire('bounds-changed');
+    await vi.advanceTimersByTimeAsync(399);
+    expect(calls).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(calls).toEqual(['save:w1:p1,p2']);
+    wm.update('w1', { activeProjectId: 'p2' }); // not structural: debounced too
+    await vi.advanceTimersByTimeAsync(399);
+    expect(calls).toHaveLength(1);
   });
 });
