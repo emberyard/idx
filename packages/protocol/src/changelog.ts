@@ -30,9 +30,14 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A Claude chat\'s working line now shows the tokens used so far in the turn ("20.1k in context · 1.3k written so far"), stepping up as each model call finishes. A CLI that reports usage only at the end of the turn (Grok, Gemini, Cursor) shows nothing until then, and no cost is shown before the turn ends because no CLI sends one.',
       'Context meter: "What fills it" lists the system prompt, built-in tools, MCP tools, skills, agents, rule files, messages, free space and the compaction reserve of a Claude chat, with tokens and share, and the biggest MCP servers and rule files under their row. It reads the numbers from Claude Code when you open it. Grok shows only its total, and Gemini and Cursor say they do not report a breakdown.',
     ],
+    improved: [
+      'Chats with no project now sit above Open projects, with their own fold, so a long project list no longer pushes them off the screen.',
+    ],
     fixed: [
+      'Opening a chat with no project no longer collapses the project you were in: it stays as This project and no project changes its fold.',
       'A Cursor chat now offers Bypass and Accept edits in its Mode menu, next to Ask first and Plan only. Auto and Don\'t ask show dimmed with the reason.',
       'A Grok chat no longer stays on Working after its reply is done. Stop always brings a chat back to idle, and a chat that says Working while nothing is running is set back to idle on its own.',
+      'Test runs no longer leave hidden copies of the app running in the background after a failure.',
     ],
   },
   {

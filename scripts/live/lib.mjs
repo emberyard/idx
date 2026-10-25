@@ -7,6 +7,7 @@ import { createServer as createNetServer } from 'node:net';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MARKER_ENV, runGuard } from './reaper.mjs';
 
 export const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const DESKTOP = join(ROOT, 'apps/desktop');
@@ -166,13 +167,16 @@ export async function launch(dir, ports, extraEnv = {}) {
     NODE_OPTIONS: `--require ${JSON.stringify(join(ROOT, 'scripts/live/stealth.cjs'))}`, // quoted: the path may have spaces
     ...extraEnv,
   };
+  // IDX-435: the app leads its own process group (`detached`), carries this run's marker, and is reaped by exact pid / group even when the harness throws.
+  const guard = runGuard(dir);
+  env[MARKER_ENV] = guard.runId;
   const t0 = Date.now();
-  const app = spawn(exec, ['.', '--use-mock-keychain', `--remote-debugging-port=${ports.cdp}`, `--inspect=${ports.inspector}`], { cwd: DESKTOP, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const app = guard.track(spawn(exec, ['.', '--use-mock-keychain', `--remote-debugging-port=${ports.cdp}`, `--inspect=${ports.inspector}`], { cwd: DESKTOP, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true }));
   let out = '';
   app.stdout.on('data', (b) => { out += b; });
   app.stderr.on('data', (b) => { out += b; });
   const target = await until('main inspector', async () => (await json(`http://127.0.0.1:${ports.inspector}/json/list`))[0])
-    .catch((err) => { app.kill('SIGKILL'); server.close(); throw new Error(`${err.message}\napp output: ${out.slice(-1500)}`); });
+    .catch((err) => { guard.reap(app); server.close(); throw new Error(`${err.message}\napp output: ${out.slice(-1500)}`); });
   const main = await Cdp.open(target.webSocketDebuggerUrl);
   await until('windows hook', () => main.eval('typeof globalThis.__idxWindows === "object"'));
   /**
@@ -208,10 +212,11 @@ export async function launch(dir, ports, extraEnv = {}) {
     if (app.exitCode === null && app.signalCode === null) app.kill('SIGTERM');
     for (let i = 0; i < 20 && app.exitCode === null && app.signalCode === null; i++) await sleep(250);
     if (app.exitCode === null && app.signalCode === null) app.kill('SIGKILL');
+    guard.reap(app); // whatever the app left in its group (host, crashpad, helpers)
     server.close();
   };
   /** ticket 199: after the app is SIGKILLed on purpose (a crash test), free the page server and the inspector socket without close()'s graceful quit. */
-  const dropAfterCrash = () => { main.close(); server.close(); };
+  const dropAfterCrash = () => { main.close(); guard.reap(app); server.close(); };
   return { app, main, t0, output: () => out, close, ports, screenGuard, dropAfterCrash };
 }
 
