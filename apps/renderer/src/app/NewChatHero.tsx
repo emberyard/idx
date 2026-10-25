@@ -1,9 +1,11 @@
-import { PRODUCT_NAME, START_OVER } from '#config';
+import { NEW_CHAT_TERMINAL_LINK, PRODUCT_NAME, START_OVER } from '#config';
 import type { Project } from '../host/rpc';
 import { isQuickChat, isSandbox, projectLabel } from '../store/selectors';
 import { useChatSessionId } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
-import { Button } from '../ui';
+
+/** A text link, like the other in-text actions: underlined, token colour, focus ring (ticket 427). */
+const LINK_CLASS = 'mt-1 inline-flex h-control-sm items-center rounded-sm px-1 text-sm text-foreground underline decoration-muted-foreground/50 underline-offset-2 transition-quick hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70';
 
 /**
  * Title over the centred composer of an empty chat. A quick chat's folder name is generated, so it is never shown.
@@ -25,9 +27,9 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
       {existing ? <p className="text-sm text-muted-foreground">{START_OVER.copy.emptyChatHint}</p> : quick ? <p className="text-sm text-muted-foreground">No project needed. Move it to a project any time.</p>
         : isSandbox(project) ? <p className="text-sm text-muted-foreground">A sandbox: {PRODUCT_NAME} keeps its folder. Move it to a project to put it somewhere of yours.</p> : null}
       {draftClaude ? (
-        <Button size="sm" variant="ghost-muted" onClick={() => void actions.startClaudeTerminal()}>Start in the Claude terminal instead</Button>
+        <button type="button" className={LINK_CLASS} onClick={() => void actions.startClaudeTerminal()}>{NEW_CHAT_TERMINAL_LINK.copy.start}</button>
       ) : blankClaude ? (
-        <Button size="sm" variant="ghost-muted" onClick={() => void actions.openChatTerminal(blankClaude)}>Open in the Claude terminal instead</Button>
+        <button type="button" className={LINK_CLASS} onClick={() => void actions.openChatTerminal(blankClaude)}>{NEW_CHAT_TERMINAL_LINK.copy.open}</button>
       ) : null}
     </div>
   );

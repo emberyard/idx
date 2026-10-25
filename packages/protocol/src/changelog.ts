@@ -37,6 +37,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Chats with no project now sit above Open projects, with their own fold, so a long project list no longer pushes them off the screen.',
     ],
     fixed: [
+      'On an empty chat, "Start in the Claude terminal instead" now looks like a link (underlined, readable colour, focus ring), so it is clear you can click it.',
       'Opening, closing, reordering or moving a project tab is saved the moment you do it, so a crash right afterwards no longer loses it. Resizing and moving a window are still saved a moment later.',
       'Opening a chat with no project no longer collapses the project you were in: it stays as This project and no project changes its fold.',
       'A Cursor chat now offers Bypass and Accept edits in its Mode menu, next to Ask first and Plan only. Auto and Don\'t ask show dimmed with the reason.',
