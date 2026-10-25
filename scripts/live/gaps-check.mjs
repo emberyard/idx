@@ -93,7 +93,7 @@ try {
   check('198: a reached limit says so, in red', !!reached && (await M.eval(`document.querySelector('[data-testid=plan-usage]').dataset.tone`)) === 'reached' && (await M.eval(`getComputedStyle(document.querySelector('[data-testid=plan-usage]')).color`)) !== (await M.eval(`getComputedStyle(document.body).color`)));
   // ticket 314: the reached-limit strip, the quiet hint in the message box, the next steps (all the user's own press), the sidebar tooltip.
   const strip = await until('limit strip', () => q('[data-testid=limit-banner]'), 6000).catch(() => null);
-  check('314: the strip says which limit, which account and when it resets', /^Session limit reached on .+ · resets .+/.test(strip ?? ''), strip);
+  check('314: the strip says which limit, which account and when it resets', /^Action needed from you: Session limit reached on .+ · resets .+/.test(strip ?? ''), strip);
   check('314: calm: no error colour on the strip', await M.eval(`!/error/.test(document.querySelector('[data-testid=limit-banner]')?.className ?? 'error')`));
   check('314: the message box still takes text and shows the quiet hint', await M.eval(`(() => { const b = document.querySelector('form[aria-label=Composer] textarea'); return !!b && !b.disabled && /Limit reached\\. You can still send/.test(b.placeholder); })()`));
   check('314: Wait and Open usage settings are offered; no Switch (only one sign-in exists)', await M.eval(`!!document.querySelector('[data-testid=limit-wait]') && !!document.querySelector('[data-testid=limit-usage]') && ![...document.querySelectorAll('[data-testid=limit-banner] button')].some((b) => /Switch account/.test(b.innerText))`));

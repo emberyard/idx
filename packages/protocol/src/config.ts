@@ -4693,7 +4693,11 @@ export const LIMIT_REACHED = {
   /** Claude's own page for plan usage (claude.ai Settings > Usage); opened through the open-links rules. */
   usageUrl: 'https://claude.ai/settings/usage',
   copy: {
+    /** IDX-589: the banner is an IMPORTANT-level surface (warning tokens, never red): it starts with who must act, then names the limit, the account and the reset. */
+    lead: 'Action needed from you:',
     title: (window: string, account: string, resets: string | null) => `${window} limit reached on ${account}${resets ? ` · resets ${resets}` : ''}`,
+    /** IDX-589: what happens next, in words, under the title. */
+    next: (resets: string | null) => `Sending still works, but Claude answers with its own limit message${resets ? ' until the limit resets' : ' until you switch account or the limit resets'}.`,
     /** Placeholder of the message box while the limit is reached. */
     hint: 'Limit reached. You can still send: Claude will answer with its own limit message.',
     switchAccount: 'Switch account for this chat',
@@ -6946,3 +6950,96 @@ export const WORKING_RULES = {
   ],
 } as const;
 export type WorkingRuleId = (typeof WORKING_RULES.rules)[number]['id'];
+
+/**
+ * IDX-589: "Reset <section> to default" in Settings. One button per Settings section, shown only when something in that section differs
+ * from its default. The renderer compares the current values with `DEFAULT_PREFS` (which is built from the DEFAULT_* constants and config
+ * tables above), lists in a confirm what goes back to what, and writes the defaults. `keys` are the preference keys that are compared and
+ * restored together; `alsoRestore` keys go back with them but never make the entry "changed" on their own. Two pseudo keys exist: `theme`
+ * (Appearance, default `system`) and `mutedShortcuts` (the shortcut hints the person muted, default none).
+ */
+export interface SettingsResetEntry {
+  readonly keys: readonly string[];
+  readonly alsoRestore?: readonly string[];
+  readonly label: string;
+  /** The value in words, from the current values (or the defaults) of `keys`. */
+  readonly show: (v: Readonly<Record<string, unknown>>) => string;
+}
+const resetOnOff = (key: string) => (v: Readonly<Record<string, unknown>>): string => (v[key] === false ? 'Off' : v[key] ? 'On' : 'Off');
+const resetNumber = (key: string, fallback: number) => (v: Readonly<Record<string, unknown>>): string => (typeof v[key] === 'number' ? String(v[key]) : `Default (${fallback})`);
+const resetText = (key: string) => (v: Readonly<Record<string, unknown>>): string => (typeof v[key] === 'string' && v[key] !== '' ? String(v[key]) : 'Default');
+const resetLabel = (key: string, labels: Readonly<Record<string, string>>) => (v: Readonly<Record<string, unknown>>): string => labels[String(v[key])] ?? String(v[key]);
+export const SETTINGS_RESET = {
+  /** The Settings sections that get a Reset (the ids are `SettingsSection`s). */
+  sections: {
+    general: [
+      { keys: ['newChatCli'], label: NEW_CHAT_CLI.label, show: (v) => (v.newChatCli === 'last' ? NEW_CHAT_CLI.lastLabel : (AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[String(v.newChatCli)] ?? String(v.newChatCli)) },
+      { keys: ['chatSurface'], alsoRestore: ['chatSurfaceChosen'], label: OPEN_MODE.copy.section, show: resetLabel('chatSurface', OPEN_MODE.labels) },
+      { keys: ['autoResumeClaude'], label: 'Claude terminals after a restart', show: (v) => (v.autoResumeClaude ? 'Resume' : 'Ask') },
+      { keys: ['terminalScrollback'], label: TERMINAL.scrollbackCopy.label, show: (v) => Number(v.terminalScrollback).toLocaleString('en-US') },
+      { keys: ['terminalCopyOnSelect'], label: TERMINAL_COPY_ON_SELECT.label, show: resetOnOff('terminalCopyOnSelect') },
+      { keys: ['runShellEnabled', 'runShellConfirmAll', 'runShellOff', 'runShellCustom'], label: RUN_SHELL.settings.section,
+        show: (v) => `${v.runShellEnabled === false ? 'Off' : 'On'}${v.runShellConfirmAll ? ', ask every time' : ''}${Array.isArray(v.runShellOff) && v.runShellOff.length > 0 ? `, ${v.runShellOff.length} kind(s) not asked` : ''}${Array.isArray(v.runShellCustom) && v.runShellCustom.length > 0 ? `, ${v.runShellCustom.length} own word(s)` : ''}` },
+      { keys: ['chatWidth'], label: CHAT_WIDTH.copy.section, show: resetLabel('chatWidth', CHAT_WIDTH.labels) },
+      { keys: ['detailLevel'], label: DETAIL_LEVEL.copy.section, show: resetLabel('detailLevel', DETAIL_LEVEL.labels) },
+      { keys: ['chatColumns'], label: 'Chat columns', show: resetOnOff('chatColumns') },
+      { keys: ['showProjectTabs'], label: SIDEBAR_NAV.copy.showTabs, show: resetOnOff('showProjectTabs') },
+      { keys: ['stopWithSingleEsc'], label: INTERRUPT.setting.label, show: resetOnOff('stopWithSingleEsc') },
+      { keys: ['sessionHeader'], label: 'Chat header', show: (v) => (v.sessionHeader ? 'Show' : 'Hide') },
+      { keys: ['showShortcutHints'], label: SHORTCUT_LEARNING.copy.hintsLabel, show: resetOnOff('showShortcutHints') },
+      { keys: ['editor'], label: 'Open files in', show: (v) => (v.editor === null || v.editor === undefined ? 'Automatic' : String(v.editor)) },
+      { keys: ['linkMode'], label: OPEN_LINKS.copy.setting, show: resetLabel('linkMode', OPEN_LINKS.labels) },
+      { keys: ['fileOpen'], label: FILE_OPEN.copy.setting, show: resetLabel('fileOpen', FILE_OPEN.labels) },
+      { keys: ['browserSearch'], label: BROWSER_PREFS.copy.searchLabel, show: resetText('browserSearch') },
+      { keys: ['browserStart'], label: BROWSER_PREFS.copy.startLabel, show: (v) => (v.browserStart === null ? 'Default' : v.browserStart === '' ? 'Built-in start page' : String(v.browserStart)) },
+      { keys: ['browserAttachErrors'], label: BROWSER_ATTACH.copy.settingLabel, show: resetNumber('browserAttachErrors', BROWSER_ATTACH.defaultMaxErrors) },
+      { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
+      { keys: ['chatListOlderDays'], label: CHAT_LIST.copy.olderLabel, show: resetNumber('chatListOlderDays', CHAT_LIST.olderDays) },
+      { keys: ['endOfTurnSeconds'], label: END_OF_TURN.copy.minSecondsLabel, show: resetNumber('endOfTurnSeconds', END_OF_TURN.minSeconds) },
+      { keys: ['endOfTurnSteps'], label: END_OF_TURN.copy.minStepsLabel, show: resetNumber('endOfTurnSteps', END_OF_TURN.minSteps) },
+      { keys: ['grokStart'], label: GROK_START.modelLabel, show: (v) => { const g = v.grokStart as { model: string | null; effort: string | null } | undefined; return g && (g.model || g.effort) ? [g.model, g.effort].filter(Boolean).join(' · ') : GROK_START.cliDefault; } },
+    ],
+    permissions: [
+      { keys: ['rememberModeChoice'], label: MODE_MEMORY.label, show: resetOnOff('rememberModeChoice') },
+      { keys: ['defaultMode'], label: 'Default permission mode', show: (v) => String(v.defaultMode) },
+      { keys: ['alwaysBypass'], label: 'Always use Bypass', show: resetOnOff('alwaysBypass') },
+    ],
+    appearance: [
+      { keys: ['theme'], label: 'Color scheme', show: (v) => String(v.theme) },
+      { keys: ['displaySize'], label: 'Display size, everywhere', show: resetLabel('displaySize', DISPLAY.labels) },
+      { keys: ['displaySizeByWindow'], label: DISPLAY.copy.thisWindow, show: (v) => { const n = Object.keys((v.displaySizeByWindow as Record<string, unknown>) ?? {}).length; return n === 0 ? DISPLAY.copy.sameEverywhere : `${n} window(s) with their own size`; } },
+    ],
+    shortcuts: [
+      { keys: ['mutedShortcuts'], label: SHORTCUT_LEARNING.copy.mutedTitle, show: (v) => { const n = Array.isArray(v.mutedShortcuts) ? v.mutedShortcuts.length : 0; return n === 0 ? SHORTCUT_LEARNING.copy.mutedNone : `${n} muted`; } },
+    ],
+  } as Readonly<Record<string, readonly SettingsResetEntry[]>>,
+  /**
+   * What a section Reset NEVER touches, whatever the section. The code reads only the keys listed above, so none of these can be reached;
+   * a unit test checks that no entry names one. Said here so a new entry is not added by mistake.
+   */
+  excluded: {
+    prefs: ['trustByProject', 'bypassConfirmed', 'alwaysBypassIntroduced', 'modeByProject', 'defaultAccountByProject', 'profileByProject', 'defaultProfileId', 'geminiSignIn', 'newChatCliByProject', 'chatSurfaceByProject', 'chatWidthByProject', 'chatWidthByWindow', 'grokStartByProject', 'accentByProject', 'linkSites', 'turnMarks', 'permissionsIntroSeen', 'permissionsSeenGranted', 'permissionsDriftHidden'] as readonly string[],
+    /** Sections with no Reset, and why. */
+    sections: {
+      profiles: 'Accounts: sign-in, folders and credentials are never reset here.',
+      connections: 'Connections: servers and stored credentials are never reset here.',
+      rules: 'Working rules: each rule has its own Reset.',
+      archive: 'Archive: the clean-up period is stored by the host and has its own choices.',
+      data: 'Data: these are removal actions, not preferences.',
+      diagnostics: 'Diagnostics: nothing here has a default to go back to.',
+      about: 'About: nothing to reset.',
+    } as Readonly<Record<string, string>>,
+    /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
+    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'usageTracking', 'CLI paths'] as readonly string[],
+  },
+  copy: {
+    button: (section: string) => `Reset ${section} to default`,
+    title: (section: string) => `Reset ${section} to default?`,
+    intro: (n: number) => `${n === 1 ? 'This setting goes' : `These ${n} settings go`} back to the default:`,
+    change: (from: string, to: string) => `${from} → ${to}`,
+    kept: 'Not changed: sign-in and accounts, trust levels set per project, saved keys, and every choice you made for one project or window.',
+    confirm: 'Reset to default',
+    cancel: 'Cancel',
+    done: (n: number) => `${n} setting${n === 1 ? '' : 's'} back to the default`,
+  },
+} as const;

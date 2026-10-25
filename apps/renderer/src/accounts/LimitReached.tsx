@@ -1,5 +1,5 @@
 import { LIMIT_REACHED } from '#config';
-import { BellRing, ExternalLink, Gauge, X } from 'lucide-react';
+import { BellRing, ExternalLink, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
@@ -43,10 +43,14 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
   const cancel = (): void => { marks.clear(rkey); void preload().cancelReminder(rkey); };
   return (
     <div className={cn('mx-auto w-full px-gutter pb-1', width)}>
-      <div role="status" data-testid="limit-banner" data-limit="rejected"
-        className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-muted px-3 py-1.5 text-sm text-foreground/90">
-        <Gauge aria-hidden className="size-icon shrink-0 text-muted-foreground" />
-        <span data-testid="limit-title" className="min-w-0 flex-1 basis-48">{C.title(reach.name, accountName, resets)}</span>
+      {/* ticket 589: IMPORTANT level: warning tint, warning icon, dashed left edge. Red is only for danger, so never an error token here. */}
+      <div role="status" data-testid="limit-banner" data-limit="rejected" data-level="important"
+        className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-l-sm rounded-r-lg border-l-2 border-dashed border-warning-border bg-warning-surface px-3 py-1.5 text-sm text-foreground">
+        <TriangleAlert aria-hidden className="size-icon shrink-0 text-warning-foreground" />
+        <span className="flex min-w-0 flex-1 basis-48 flex-col">
+          <span data-testid="limit-title"><span className="font-medium text-warning-foreground">{C.lead}</span> {C.title(reach.name, accountName, resets)}</span>
+          <span data-testid="limit-next" className="text-xs text-muted-foreground">{C.next(resets)}</span>
+        </span>
         <span className="flex flex-wrap items-center gap-1">
           <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly />
           {reach.resetsAt !== undefined ? (
