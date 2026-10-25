@@ -185,7 +185,6 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         ) : null}
       </button>
       <RowActions label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"
-        onOpenWindow={popOut} openWindowLabel={ACTION_COPY.popOut}
         entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [] })} />
       {handoff.dialog}
     </div>

@@ -86,7 +86,9 @@ describe('one window per view (ticket 7)', () => {
       <TerminalRegistryProvider registry={createLazyRegistry(untypedClient(client))}><TerminalPanel projectId="p1" /></TerminalRegistryProvider>,
       { client, state: { ...base(), terminals: { p1: [{ id: 't1', launch: { type: 'claude-handoff', sessionId: 's1', remoteControl: false } }] } } },
     );
-    await user.click(screen.getByRole('button', { name: 'Pop out terminal' }));
+    expect(screen.queryByRole('button', { name: /pop out/i })).toBeNull(); // ticket 565: pop out is a menu entry
+    await user.click(screen.getByRole('button', { name: 'Terminal actions' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Pop out to new window/ }));
     expect(getPreloadMock().views.popOut).toHaveBeenCalledWith({ kind: 'terminal', projectId: 'p1', ref: { terminalId: 't1', launch: { type: 'claude-handoff', sessionId: 's1', remoteControl: false } } });
   });
 

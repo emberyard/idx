@@ -62,7 +62,8 @@ describe('restore (IDX-25)', () => {
     expect(screen.queryAllByRole('tab', { name: /idx/ })).toHaveLength(0);
     // ticket 456: Projects lists every project with its chat count in one table.
     expect(await screen.findByRole('table', { name: 'Projects' })).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: 'Open in new window: idx' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Project actions: idx' })).toBeInTheDocument(); // ticket 565: Open in new window is in this menu, not a button
+    expect(screen.queryByRole('button', { name: /Open in new window/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /All projects…/ })).toBeNull();
   });
   it('App: a window with projects shows its project, not Home', async () => {
