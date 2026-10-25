@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { Button } from './Button';
+import { Check } from 'lucide-react';
 import { MENUS } from '#config';
 import { DropdownMenu, type MenuEntry, typeaheadMatch } from './DropdownMenu';
 
@@ -172,4 +173,81 @@ it('a submenu row opens its targets in place; ← and Back return; choosing a ta
   expect(screen.queryByRole('menu')).toBeNull();
   await user.click(screen.getByRole('button', { name: 'More' }));
   expect(labels()).toEqual(['Copy path', 'Open in']); // reopened at the top level
+});
+
+// IDX-587: screen-reader model, danger rows, dimmed rows.
+const open = async (entries: MenuEntry[]) => {
+  const user = userEvent.setup();
+  render(<DropdownMenu label="M" entries={entries} trigger={(p) => <Button {...p}>Open</Button>} />);
+  await user.click(screen.getByRole('button', { name: 'Open' }));
+  return user;
+};
+const noop = vi.fn();
+
+it('keeps focus on the menu and aria-activedescendant follows the arrow keys', async () => {
+  const user = await open([
+    { kind: 'item', id: 'a', label: 'Alpha', onSelect: noop },
+    { kind: 'item', id: 'b', label: 'Beta', onSelect: noop },
+    { kind: 'item', id: 'c', label: 'Gamma', onSelect: noop },
+  ]);
+  const menu = screen.getByRole('menu');
+  const current = () => document.getElementById(menu.getAttribute('aria-activedescendant') ?? '')?.textContent;
+  expect(menu).toHaveFocus();
+  expect(current()).toBe('Alpha');
+  await user.keyboard('{ArrowDown}');
+  expect(menu).toHaveFocus();
+  expect(current()).toBe('Beta');
+  await user.keyboard('{End}');
+  expect(current()).toBe('Gamma');
+  await user.keyboard('{Home}');
+  expect(current()).toBe('Alpha');
+  await user.keyboard('g');
+  expect(current()).toBe('Gamma');
+  const ids = screen.getAllByRole('menuitem').map((i) => i.id);
+  expect(new Set(ids).size).toBe(3);
+  expect(ids.every((i) => i !== '')).toBe(true);
+});
+
+it('points aria-describedby at the item description', async () => {
+  await open([{ kind: 'item', id: 'a', label: 'Alpha', description: 'Why it matters', onSelect: noop }, { kind: 'item', id: 'b', label: 'Beta', onSelect: noop }]);
+  const [a, b] = screen.getAllByRole('menuitem');
+  expect(document.getElementById(a!.getAttribute('aria-describedby')!)).toHaveTextContent('Why it matters');
+  expect(b).not.toHaveAttribute('aria-describedby');
+});
+
+it('a danger row has a separator above it, a shield in the danger colour and keeps its hint', async () => {
+  await open([
+    { kind: 'item', id: 'a', label: 'Plain', icon: Check, onSelect: noop },
+    { kind: 'item', id: 'd1', label: 'Danger', icon: Check, destructive: true, description: 'Cannot be undone', onSelect: noop },
+    { kind: 'item', id: 'd2', label: 'Danger two', destructive: true, onSelect: noop },
+  ]);
+  const items = screen.getAllByRole('menuitem');
+  expect(items[1]!.previousElementSibling).toHaveAttribute('role', 'separator');
+  expect(items[2]!.previousElementSibling).toBe(items[1]); // grouped danger rows share one separator
+  expect(screen.getAllByRole('separator')).toHaveLength(1);
+  expect(items[1]!.className).toContain('[&_svg]:text-error-foreground');
+  expect(items[1]!.querySelector('svg')).toHaveClass('lucide-shield-alert');
+  expect(items[0]!.querySelector('svg')).not.toHaveClass('lucide-shield-alert');
+  expect(items[1]).toHaveTextContent('Cannot be undone');
+});
+
+it('a danger row first in the menu or after a separator gets no extra separator', async () => {
+  await open([
+    { kind: 'item', id: 'd', label: 'Danger', destructive: true, onSelect: noop },
+    { kind: 'separator', id: 's' },
+    { kind: 'item', id: 'e', label: 'Other', destructive: true, onSelect: noop },
+  ]);
+  expect(screen.getAllByRole('separator')).toHaveLength(1);
+});
+
+it('a dimmed row dims the label and icon, not the reason', async () => {
+  await open([{ kind: 'item', id: 'a', label: 'Alpha', icon: Check, disabled: true, description: 'Nothing to do yet', onSelect: noop }, { kind: 'item', id: 'b', label: 'Beta', onSelect: noop }]);
+  const row = screen.getAllByRole('menuitem')[0]!;
+  expect(row).toHaveAttribute('aria-disabled', 'true');
+  expect(row.className).not.toContain('opacity');
+  expect(screen.getByText('Alpha').className).toContain('opacity');
+  expect(row.querySelector('svg')!.getAttribute('class')).toContain('opacity');
+  const reason = screen.getByText('Nothing to do yet');
+  expect(reason.closest('[class*="opacity"]')).toBeNull();
+  expect(reason.className).toContain('text-muted-foreground');
 });

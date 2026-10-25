@@ -156,7 +156,7 @@ describe('ticket 98: a new chat shows the chosen agent’s real models and modes
     'account.models': async (p: { id: string }) => (p.id === 'gemini' ? gemini() : { models: claudeList, source: 'cli' as const }),
     'session.models': () => [],
   });
-  const modeLabels = () => screen.getAllByRole('menuitemcheckbox').map((e) => e.firstElementChild?.firstElementChild?.textContent);
+  const modeLabels = () => screen.getAllByRole('menuitemcheckbox').map((e) => e.querySelector('.truncate')?.textContent);
 
   it('Gemini picked on a blank composer: its models and only its modes; switching to Claude swaps both at once', async () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(), state: draftState('personal', 'fam-b', 'auto') });

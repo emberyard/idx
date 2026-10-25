@@ -1,4 +1,4 @@
-import { DANGER_DIALOGS, PERMISSION_MODES } from '#config';
+import { DANGER_DIALOGS, MENU_DANGER, PERMISSION_MODES } from '#config';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createActions } from '../store/actions';
@@ -23,7 +23,7 @@ describe('permission mode picker (IDX-12)', () => {
     const { user } = renderWithIdx(<ModePicker />, { state: state() });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     const items = screen.getAllByRole('menuitemcheckbox');
-    expect(items.map((i) => i.textContent)).toEqual(PERMISSION_MODES.map((m) => `${m.label}${m.description}`));
+    expect(items.map((i) => i.textContent)).toEqual(PERMISSION_MODES.map((m) => `${m.label}${m.description}${m.dangerous ? `. ${MENU_DANGER.bypass}` : ''}`));
     expect(items.map((i) => within(i).getByText(PERMISSION_MODES[items.indexOf(i)]!.label).textContent))
       .toEqual(['Ask first', 'Accept edits', 'Auto', "Don't ask", 'Plan only', 'Bypass']);
     expect(items[5]).toHaveClass('text-error-foreground');

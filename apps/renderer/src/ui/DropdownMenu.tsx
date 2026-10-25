@@ -1,11 +1,12 @@
 import { MENUS } from '#config';
 import type { LucideIcon } from 'lucide-react';
-import { Check, ChevronLeft, ChevronRight, LoaderCircle, X } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, ChevronLeft, ChevronRight, LoaderCircle, ShieldAlert, X } from 'lucide-react';
+import { type KeyboardEvent, type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { Badge } from './Badge';
 import { useFloating } from './floating';
 import { InlineCode } from './InlineCode';
+import { optionDomId } from './Listbox';
 import { hintShortcut } from '../keys/hints';
 import { Kbd } from './Kbd';
 import { useOverlayRegistration } from './overlay';
@@ -84,6 +85,12 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   const shown = useMemo<MenuEntry[]>(() => (sub
     ? [{ kind: 'item', id: '__back', label: sub.label, icon: ChevronLeft, keepOpen: true, onSelect: () => setSub(null) }, { kind: 'separator', id: '__back-sep' }, ...sub.entries]
     : entries), [sub, entries]);
+  // ticket 587: a destructive row after a plain row gets a separator above it (grouped danger rows share one).
+  const rows = useMemo<MenuEntry[]>(() => shown.flatMap((e, i): MenuEntry[] => {
+    const prev = shown[i - 1];
+    return e.kind === 'item' && e.destructive && prev?.kind === 'item' && !prev.destructive ? [{ kind: 'separator', id: `${e.id}-danger-sep` }, e] : [e];
+  }), [shown]);
+  const menuId = useId();
   const items = shown.filter((e): e is Extract<MenuEntry, { kind: 'item' }> => e.kind === 'item' && !e.disabled);
   const [active, setActive] = useState(0);
   useOverlayRegistration(open);
@@ -179,12 +186,15 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
             data-closing={closing || undefined}
             aria-hidden={closing || undefined}
             aria-label={label}
+            id={menuId}
             tabIndex={-1}
+            // ticket 587: focus stays on this container; the screen reader follows the active row (same model as the listboxes).
+            aria-activedescendant={items[active] ? optionDomId(menuId, items[active].id) : undefined}
             onKeyDown={onKeyDown}
             style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(--idx-size-menu-max), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
             className="glass app-no-drag fixed z-50 min-w-menu-min animate-popup-in overflow-y-auto overscroll-contain rounded-lg border border-border p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out"
           >
-            {shown.map((e) => {
+            {rows.map((e) => {
               if (e.kind === 'separator') return <div key={e.id} role="separator" className="my-1 h-px bg-border" />;
               if (e.kind === 'label') {
                 return (
@@ -194,10 +204,15 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                 );
               }
               const idx = items.indexOf(e);
-              const Icon = e.icon;
+              // ticket 587: a destructive row carries a shield in the danger colour in place of its own icon.
+              const Icon = e.destructive ? ShieldAlert : e.icon;
+              const domId = optionDomId(menuId, e.id);
+              const dim = e.disabled && 'opacity-(--idx-effect-disabled-opacity)';
               return (
                 <div
                   key={e.id}
+                  id={domId}
+                  aria-describedby={e.description ? `${domId}-desc` : undefined}
                   role={e.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
                   aria-checked={e.checked}
                   aria-disabled={e.disabled || undefined}
@@ -206,16 +221,16 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                   onClick={() => { if (!e.disabled) choose(e); }}
                   className={cn(
                     'flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 transition-quick',
-                    'data-[active]:bg-hover [&_svg]:size-icon [&_svg]:text-muted-foreground',
-                    e.destructive && 'text-error-foreground',
-                    e.disabled && 'opacity-(--idx-effect-disabled-opacity)',
+                    'data-[active]:bg-hover [&_svg]:size-icon',
+                    e.destructive ? 'text-error-foreground [&_svg]:text-error-foreground' : '[&_svg]:text-muted-foreground',
                   )}
                 >
-                  {Icon ? <Icon aria-hidden /> : anyIcon ? <span aria-hidden className="size-icon shrink-0" /> : null}
+                  {Icon ? <Icon aria-hidden className={cn(dim)} /> : anyIcon ? <span aria-hidden className="size-icon shrink-0" /> : null}
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="flex min-w-0 items-center gap-1.5"><span className="truncate">{e.label}</span>{e.tag ? <Badge>{e.tag}</Badge> : null}</span>
+                    <span className="flex min-w-0 items-center gap-1.5"><span className={cn('truncate', dim)}>{e.label}</span>{e.tag ? <Badge>{e.tag}</Badge> : null}</span>
                     {/* ticket 82: a long description wraps inside the capped menu width instead of pushing the menu off-screen. */}
-                    {e.description ? <span className="text-xs text-pretty text-muted-foreground"><InlineCode text={e.description} /></span> : null}
+                    {/* ticket 587: only the label and icon dim; the reason keeps normal muted contrast (the whole-row opacity made it 2.78:1). */}
+                    {e.description ? <span id={`${domId}-desc`} className="text-xs text-pretty text-muted-foreground"><InlineCode text={e.description} /></span> : null}
                   </span>
                   {e.checked ? <Check aria-hidden /> : null}
                   {e.submenu ? <ChevronRight aria-hidden /> : null}

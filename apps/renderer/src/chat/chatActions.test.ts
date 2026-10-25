@@ -1,4 +1,4 @@
-import { CHAT_ACTIONS, CHAT_ACTION_SURFACES, CLI_FEATURES, keysFor, TURN } from '#config';
+import { CHAT_ACTIONS, CHAT_ACTION_SURFACES, CHAT_STOP, CLI_FEATURES, MENU_DANGER, keysFor, TURN } from '#config';
 import { describe, expect, it, vi } from 'vitest';
 import { buildChatActions, type ChatActionOps, type ChatFacts, chatMenuEntries } from './chatActions';
 
@@ -120,6 +120,22 @@ describe('chat actions builder (ticket 529)', () => {
     const entries = chatMenuEntries(list, ['archive', 'nope' as never, 'fork']);
     expect(entries.map((e) => e.id)).toEqual(['archive', 'fork']);
     expect(entries[1]).toMatchObject({ label: 'Fork chat', disabled: true, description: CHAT_ACTIONS.reasons.nothingToFork, keys: keysFor('session.fork') });
+  });
+  it('IDX-587 Retry, Rewind, Stop and Archive are danger rows with a consequence line; the same label on every surface', () => {
+    const f = facts({ lastPromptId: 'p1', hasMessages: true, live: true, started: true });
+    const want = { retry: MENU_DANGER.retry, rewind: MENU_DANGER.rewind, stop: MENU_DANGER.stop, archive: MENU_DANGER.archive } as const;
+    for (const surface of ['header', 'sidebar', 'palette', 'menubar'] as const) {
+      for (const [id, hint] of Object.entries(want) as [keyof typeof want, string][]) {
+        const a = get(surface, f)(id);
+        if (!a) continue;
+        expect(a, `${surface} ${id}`).toMatchObject({ destructive: true, description: hint, label: CHAT_ACTIONS[id].label });
+      }
+    }
+    const entries = chatMenuEntries(buildChatActions('header', f, ops()), ['fork', 'archive']);
+    expect(entries[0]).not.toHaveProperty('destructive');
+    expect(entries[1]).toMatchObject({ destructive: true, description: MENU_DANGER.archive });
+    // a dimmed danger row says why instead of the consequence
+    expect(get('header', facts({ live: false }))('stop')).toMatchObject({ disabled: true, description: CHAT_STOP.copy.menuAlready });
   });
   it('IDX-541 Run last shell command: on the header, palette and menu bar (with its key), not the sidebar; dimmed with the reason when the answer has no shell block', () => {
     for (const surface of ['header', 'palette', 'menubar'] as const) {
