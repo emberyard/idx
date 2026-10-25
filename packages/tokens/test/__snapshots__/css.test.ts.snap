@@ -20,6 +20,7 @@ exports[`toCss > is stable 1`] = `
   --idx-message: oklch(0.935 0.011 85);
   --idx-border: oklch(0.87 0.012 85);
   --idx-input: oklch(0.82 0.013 85);
+  --idx-field-border: oklch(0.62 0.012 85);
   --idx-ring: oklch(0.55 0.075 240);
   --idx-selection: oklch(0.62 0.07 240 / 0.24);
   --idx-error: oklch(0.55 0.2 22);
@@ -148,6 +149,7 @@ exports[`toCss > is stable 1`] = `
   --idx-message: oklch(0.33 0.0065 85);
   --idx-border: oklch(0.95 0.01 85 / 0.11);
   --idx-input: oklch(0.95 0.01 85 / 0.16);
+  --idx-field-border: oklch(0.95 0.01 85 / 0.46);
   --idx-ring: oklch(0.72 0.07 240);
   --idx-selection: oklch(0.62 0.07 240 / 0.38);
   --idx-error: oklch(0.56 0.19 22);
@@ -277,6 +279,7 @@ exports[`toCss > is stable 1`] = `
     --idx-message: oklch(0.33 0.0065 85);
     --idx-border: oklch(0.95 0.01 85 / 0.11);
     --idx-input: oklch(0.95 0.01 85 / 0.16);
+    --idx-field-border: oklch(0.95 0.01 85 / 0.46);
     --idx-ring: oklch(0.72 0.07 240);
     --idx-selection: oklch(0.62 0.07 240 / 0.38);
     --idx-error: oklch(0.56 0.19 22);
@@ -541,6 +544,7 @@ exports[`toCss > is stable 1`] = `
   --color-message: var(--idx-message);
   --color-border: var(--idx-border);
   --color-input: var(--idx-input);
+  --color-field-border: var(--idx-field-border);
   --color-ring: var(--idx-ring);
   --color-selection: var(--idx-selection);
   --color-error: var(--idx-error);

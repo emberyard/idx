@@ -1,4 +1,6 @@
-import { type ReactNode, type RefObject, useEffect, useId, useRef } from 'react';
+import { DIALOG_SEVERITY, type DialogSeverity } from '#config';
+import { ShieldAlert } from 'lucide-react';
+import { type ReactNode, type RefObject, useEffect, useId, useMemo, useRef } from 'react';
 import { cn } from '../lib/cn';
 import { useFocusTrap } from './focus';
 import { useOverlayRegistration } from './overlay';
@@ -14,15 +16,26 @@ export interface DialogProps {
   placement?: 'center' | 'top';
   className?: string;
   initialFocusRef?: RefObject<HTMLElement | null>;
+  /** ticket 586: `danger` = a confirm that loses something (shield, heavy bar, square corners, Cancel focused first). */
+  severity?: DialogSeverity;
   children: ReactNode;
 }
 
-export function Dialog({ open, onOpenChange, title, hideTitle = false, description, placement = 'center', className, initialFocusRef, children }: DialogProps) {
+/** Tailwind needs whole class names, so the colour token and shape of DIALOG_SEVERITY are looked up here. */
+const BAR: Record<string, string> = { error: 'bg-error' };
+const SHAPE: Record<string, string> = { rounded: 'rounded-2xl', square: 'rounded-none' };
+/** A danger dialog without its own initial focus starts on the button marked `data-dialog-cancel`. */
+export const DIALOG_CANCEL_ATTR = 'data-dialog-cancel';
+
+export function Dialog({ open, onOpenChange, title, hideTitle = false, description, placement = 'center', className, initialFocusRef, severity = DIALOG_SEVERITY.default, children }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const level = DIALOG_SEVERITY.levels[severity];
+  const danger = severity === 'danger';
+  const cancelFocus = useMemo<RefObject<HTMLElement | null>>(() => ({ get current() { return ref.current?.querySelector<HTMLElement>(`[${DIALOG_CANCEL_ATTR}]`) ?? null; } }), []);
   const titleId = useId();
   const descId = useId();
   useOverlayRegistration(open);
-  useFocusTrap(ref, open, initialFocusRef);
+  useFocusTrap(ref, open, initialFocusRef ?? (danger ? cancelFocus : undefined));
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -55,9 +68,14 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
           aria-labelledby={titleId}
           aria-describedby={description ? descId : undefined}
           tabIndex={-1}
-          className={cn('glass flex max-h-full w-full max-w-dialog flex-col overflow-y-auto overscroll-contain animate-popup-in rounded-2xl in-data-[closing]:animate-popup-out border border-border text-foreground shadow-dialog outline-none', className)}
+          data-severity={severity}
+          className={cn('glass relative flex max-h-full w-full max-w-dialog flex-col overflow-y-auto overscroll-contain animate-popup-in in-data-[closing]:animate-popup-out border border-border text-foreground shadow-dialog outline-none', SHAPE[level.shape], className)}
         >
-          <h2 id={titleId} className={hideTitle ? 'sr-only' : 'shrink-0 px-4 pt-4 text-base font-semibold'}>{title}</h2>
+          {level.token ? <span aria-hidden data-dialog-bar className={cn('absolute inset-y-0 left-0 w-1.5', BAR[level.token])} /> : null}
+          <h2 id={titleId} className={hideTitle ? 'sr-only' : cn('shrink-0 px-4 pt-4 text-base font-semibold', level.icon && 'flex items-center gap-2')}>
+            {level.icon && !hideTitle ? <ShieldAlert aria-hidden data-dialog-icon className="size-icon shrink-0 text-error-foreground" /> : null}
+            {title}
+          </h2>
           {description ? <p id={descId} className="shrink-0 px-4 pt-1 text-sm text-muted-foreground">{description}</p> : null}
           {children}
         </div>

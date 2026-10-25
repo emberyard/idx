@@ -1,4 +1,4 @@
-import { MENU_DANGER, PERMISSION_MODES } from '#config';
+import { DANGER_DIALOGS, MENU_DANGER, PERMISSION_MODES } from '#config';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createActions } from '../store/actions';
@@ -7,7 +7,6 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { usePrefs, sanitizePrefs, DEFAULT_PREFS } from '../theme/prefs';
-import { BYPASS_WARNING } from './BypassConfirm';
 import { ModePicker } from './Pickers';
 
 const state = (sessionMode?: 'ask' | 'bypass') => ({
@@ -44,8 +43,8 @@ describe('permission mode picker (IDX-12)', () => {
     const { user, client, store } = renderWithIdx(<ModePicker />, { state: state() });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Bypass/ }));
-    const dialog = screen.getByRole('dialog', { name: 'Bypass permissions in this project?' });
-    expect(dialog).toHaveTextContent(BYPASS_WARNING);
+    const dialog = screen.getByRole('dialog', { name: DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject) });
+    expect(dialog).toHaveTextContent(DANGER_DIALOGS.bypass.body);
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus();
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(client.calls.some((c) => c.method === 'session.setMode')).toBe(false);
@@ -53,7 +52,7 @@ describe('permission mode picker (IDX-12)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Bypass/ }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Bypass' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: DANGER_DIALOGS.bypass.confirm }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'bypass' } });
     expect(usePrefs.getState().bypassConfirmed).toEqual({ p1: true });
 

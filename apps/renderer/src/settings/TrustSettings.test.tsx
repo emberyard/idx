@@ -1,10 +1,11 @@
+import { DANGER_DIALOGS } from '#config';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
-import { AllowRules, ProjectTrustDialog, TrustEffects, useTrustDialog } from './TrustSettings';
+import { AllowRules, ProjectTrustDialog, TrustEffects, TrustLevelRow, useTrustDialog } from './TrustSettings';
 
 describe('Always allowed rules (ticket 169)', () => {
   it('lists the rules per project and removes one', async () => {
@@ -44,9 +45,39 @@ describe('Project Trust dialog', () => {
     await user.click(await screen.findByRole('tab', { name: 'Careful' }));
     expect(usePrefs.getState().trustByProject).toEqual({ p1: 'careful' });
     await user.click(screen.getByRole('tab', { name: 'Bypass' }));
-    await user.click(within(screen.getByRole('dialog', { name: /Turn on Bypass/ })).getByRole('button', { name: 'Turn on' }));
+    await user.click(within(screen.getByRole('dialog', { name: /Turn on Bypass/ })).getByRole('button', { name: DANGER_DIALOGS.bypass.confirm }));
     expect(usePrefs.getState().trustByProject).toEqual({ p1: 'full' });
     await user.click(screen.getByRole('button', { name: 'Follow Settings' }));
     expect(usePrefs.getState().trustByProject).toEqual({});
+  });
+});
+
+describe('Trust level tabs (ticket 586)', () => {
+  it('Bypass shows a shield and a red outline before it is picked; picked it also shows a check', async () => {
+    usePrefs.getState().update({ alwaysBypass: true, alwaysBypassIntroduced: true });
+    usePrefs.getState().update({ alwaysBypass: false });
+    const { user } = renderWithIdx(<TrustLevelRow />);
+    const tab = screen.getByRole('tab', { name: 'Bypass' });
+    expect(tab).toHaveAttribute('aria-selected', 'false');
+    expect(tab.querySelector('svg')).not.toBeNull();
+    expect(tab).toHaveClass('border-error');
+    expect(tab.querySelector('[data-tab-check]')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Careful' })).not.toHaveClass('border-error');
+    await user.click(tab);
+    const picked = screen.getByRole('tab', { name: 'Bypass' });
+    expect(picked).toHaveAttribute('aria-selected', 'true');
+    expect(picked).toHaveClass('bg-error');
+    expect(picked.querySelector('[data-tab-check]')).not.toBeNull();
+  });
+
+  it('the backdrop of the Bypass confirm cancels it and changes nothing', async () => {
+    usePrefs.getState().update({ alwaysBypass: false, alwaysBypassIntroduced: false });
+    const { user } = renderWithIdx(<TrustLevelRow />);
+    await user.click(screen.getByRole('tab', { name: 'Bypass' }));
+    const dialog = screen.getByRole('dialog', { name: 'Turn on Bypass for every project?' });
+    expect(dialog).toHaveAttribute('data-severity', 'danger');
+    await user.click(dialog.parentElement!);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(usePrefs.getState().alwaysBypass).toBe(false);
   });
 });

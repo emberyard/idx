@@ -51,3 +51,5 @@ export { END_OF_TURN, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, resolveEnd
 export type { EndOfTurnLimits } from '@idx/protocol/config';
 export type { ChatListSort } from '@idx/protocol/config';
 export { SAFETY_PREFS } from '@idx/protocol/config';
+export { DIALOG_SEVERITY, DANGER_DIALOGS } from '@idx/protocol/config';
+export type { DialogSeverity } from '@idx/protocol/config';
