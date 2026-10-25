@@ -5,6 +5,7 @@ import { untypedClient } from '../host/client';
 import type { View } from '../host/rpc';
 import { TerminalPanel } from '../panel/TerminalPanel';
 import { hydrate } from '../store/hydrate';
+import { adoptWindowState } from '../store/reduce';
 import { myViews, poppedElsewhere, poppedSession, viewWindowTitle } from '../store/selectors';
 import { createIdxStore } from '../store/store';
 import { createLazyRegistry, TerminalRegistryProvider } from '../terminal';
@@ -208,7 +209,7 @@ describe('the view window (ticket 7)', () => {
     expect(document.querySelector('[data-new-chat-page]')).toBeNull();
   });
 
-  it('IDX-86: a project window still adopts its own record (moves in and out keep working)', async () => {
+  it('IDX-86: a project window adopts its own record when main pushes it (moves in and out keep working); the host echo is ignored (ticket 568)', async () => {
     const client = createFakeHost({
       'project.list': () => [makeProject({ id: 'p1', kind: 'repo' }), makeProject({ id: 'p2', kind: 'repo' })],
       'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p1', 'p2'], activeProjectId: 'p1', layout: {} } as never],
@@ -216,6 +217,9 @@ describe('the view window (ticket 7)', () => {
     const store = createIdxStore('w1');
     const off = await hydrate(client, store);
     client.emit('window.changed', { window: { id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p2'], activeProjectId: 'p2', layout: {} } } as never);
+    expect(store.getState().windowProjectIds).toEqual(['p1', 'p2']);
+    const rec = { projectIds: ['p2'], activeProjectId: 'p2', layout: {} };
+    store.setState(adoptWindowState(store.getState(), rec));
     expect(store.getState().windowProjectIds).toEqual(['p2']);
     expect(store.getState().activeProjectId).toBe('p2');
     off();

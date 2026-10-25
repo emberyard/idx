@@ -335,8 +335,16 @@ export class WindowManager {
     if (r) this.model.patch(windowId, { layout: cleanLayout(r) });
   }
 
-  update(windowId: string, patch: WindowPatch): WindowState | undefined {
+  /**
+   * `origin` 'renderer' (the IPC from the window itself): the window already holds what it sent, so main pushes the state back ONLY
+   * when it changed something (a project pulled in from another window, the lock role). 'main' (open-in-this-window, the Dock,
+   * a notification): the window knows nothing yet, so main pushes the state. IDX-568: the host's `window.changed` echo of our own
+   * write used to be the only thing telling the window; now that tab changes are written at once, that echo can arrive after the
+   * window already moved on and put it back, so the renderer ignores it for its own window.
+   */
+  update(windowId: string, patch: WindowPatch, origin: 'renderer' | 'main' = 'renderer'): WindowState | undefined {
     if (!this.handles.has(windowId)) return undefined;
+    const sent = { projectIds: patch.projectIds, dedicated: (layoutObj(patch.layout) as Record<string, unknown>)[DEDICATED_KEY] ?? null };
     // IDX-7: a view window never claims projects (its renderer shows one project's view, it does not own it).
     if (this.isView(windowId)) patch = patch.layout === undefined ? {} : { layout: patch.layout };
     for (const p of patch.projectIds ?? []) {
@@ -352,7 +360,9 @@ export class WindowManager {
     const r = this.model.patch(windowId, patch);
     this.dropStaleLock(windowId);
     this.schedule(windowId, patch.projectIds !== undefined); // IDX-431: tab open / close / reorder is written at once
-    return r ? toState(r) : undefined;
+    const state = r ? toState(r) : undefined;
+    if (state && (origin === 'main' || this.differsFromSent(state, sent))) this.send(windowId, IPC.windowState, state);
+    return state;
   }
 
   getState(windowId: string): WindowState | undefined {
@@ -579,6 +589,11 @@ export class WindowManager {
     }
     // User close: persist with no projects and the closed mark so restore skips it (planRestore logs the reason).
     void this.d.persister.saveNow({ ...r, projectIds: [], activeProjectId: null, layout: markClosed(r.layout) });
+  }
+
+  private differsFromSent(state: WindowState, sent: { projectIds: readonly string[] | undefined; dedicated: unknown }): boolean {
+    if (sent.projectIds !== undefined && (sent.projectIds.length !== state.projectIds.length || sent.projectIds.some((p, i) => p !== state.projectIds[i]))) return true;
+    return ((layoutObj(state.layout) as Record<string, unknown>)[DEDICATED_KEY] ?? null) !== sent.dedicated;
   }
 
   private afterChange(windowId: string, structural = false): void {

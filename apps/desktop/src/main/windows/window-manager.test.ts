@@ -501,3 +501,29 @@ describe('IDX-431: structural layout changes are written at once, sizes debounce
     expect(calls).toHaveLength(1);
   });
 });
+
+describe('IDX-568: who tells the window about a change', () => {
+  const states = (h: FakeHandle) => h.sent.filter(([c]) => c === IPC.windowState);
+  it('an update from the window itself is not pushed back (it already holds it; a late push would undo its next change)', async () => {
+    const { wm, handle } = setup([win('w1', ['p1'])], [proj('p1'), proj('p2')]);
+    await wm.restore();
+    const before = states(handle('w1')).length;
+    wm.update('w1', { projectIds: ['p1', 'p2'], activeProjectId: 'p2' });
+    expect(states(handle('w1')).length).toBe(before);
+  });
+  it('an update main makes on its own (open here, Dock, notification) is pushed to the window', async () => {
+    const { wm, handle } = setup([win('w1', ['p1'])], [proj('p1'), proj('p2')]);
+    await wm.restore();
+    const before = states(handle('w1')).length;
+    wm.update('w1', { projectIds: ['p1', 'p2'], activeProjectId: 'p2' }, 'main');
+    expect(states(handle('w1')).length).toBe(before + 1);
+    expect(states(handle('w1')).at(-1)?.[1]).toMatchObject({ projectIds: ['p1', 'p2'], activeProjectId: 'p2' });
+  });
+  it('a renderer update that main changes (a project pulled in from another window) is pushed back', async () => {
+    const { wm, handle } = setup([win('w1', ['p1']), win('w2', ['p2'])], [proj('p1'), proj('p2')]);
+    await wm.restore();
+    wm.update('w1', { projectIds: ['p1', 'p2'] });
+    expect(states(handle('w1')).length).toBeGreaterThan(0);
+    expect(wm.getState('w2')?.projectIds).toEqual([]);
+  });
+});

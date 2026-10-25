@@ -318,6 +318,14 @@ export function activeChats(s: { windowProjectIds: readonly string[]; activeSess
   return out;
 }
 
+/** ticket 568: stores whose window record is being set from a push by main right now: that change is not written back. */
+const fromMain = new WeakSet<object>();
+/** Adopts a window record main pushed (IPC window state) without writing it straight back to main. */
+export function adoptWindowFromMain(store: IdxStore, patch: Partial<ReturnType<IdxStore['getState']>>): void {
+  fromMain.add(store);
+  try { store.setState(patch); } finally { fromMain.delete(store); }
+}
+
 export function createActions(client: HostClient, store: IdxStore): Actions {
   const { getState: get, setState: set } = store;
   const fail = (title: string) => (e: unknown) => {
@@ -721,6 +729,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
   });
   let lastWindow = JSON.stringify(windowState(get()));
+  // ticket 568: what main just pushed is already main's record; writing it straight back only races main's next change (a stale copy can undo it).
   const unsubLayout = store.subscribe((s) => {
     if (s.boot.status !== 'ready') return; // hydrate sets these from the host; don't echo partial state
     if (s.windowKind === 'view') return; // ticket 7: a view window owns no strip or layout (main keeps only its bounds)
@@ -729,6 +738,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const key = JSON.stringify(state);
     if (key === lastWindow) return;
     lastWindow = key;
+    if (fromMain.has(store)) return; // ticket 568: main pushed this record; it already holds it
     void preload().persistWindow(state).catch(() => {});
   });
 

@@ -255,7 +255,9 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     })),
     client.on('window.changed', ({ window }) => {
       if (window.kind !== 'view') set((s) => ({ openByWindow: { ...s.openByWindow, [window.id]: [...window.projectIds] } }));
-      set(applyWindowChanged(get(), window));
+      // ticket 568: main pushes this window's own record over IPC (window.state) and the window already holds what it wrote; the host's echo of a
+      // write can land after the window moved on, so adopting it put tabs back. Other windows' records are only tracked in openByWindow above.
+      if (window.id !== get().windowId) set(applyWindowChanged(get(), window));
       for (const id of get().windowProjectIds) if (!get().sessionsLoad[id]) void loadSessions(client, store, id);
     }),
   ];

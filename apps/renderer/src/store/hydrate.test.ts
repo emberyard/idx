@@ -66,7 +66,7 @@ it('refresh re-syncs without touching boot', async () => {
   expect(store.getState().sessions.fresh).toBeDefined();
 });
 
-it('applies window.changed for this window: a project moved out disappears from the strip', async () => {
+it('window.changed of another window only updates openByWindow; this window\'s own echo is ignored (ticket 568: main pushes its record over IPC, a late echo would undo a newer change)', async () => {
   const host = createFakeHost({
     'project.list': () => [makeProject({ id: 'p1', kind: 'repo' }), makeProject({ id: 'p2', kind: 'repo' })],
     'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p1', 'p2'], activeProjectId: 'p2',
@@ -79,8 +79,9 @@ it('applies window.changed for this window: a project moved out disappears from 
   host.emit('window.changed', win(['p9'], 'w2'));
   expect(store.getState().windowProjectIds).toEqual(['p1', 'p2']);
   host.emit('window.changed', win(['p1']));
-  expect(store.getState().windowProjectIds).toEqual(['p1']);
-  expect(store.getState().activeProjectId).toBe('p1');
+  expect(store.getState().windowProjectIds).toEqual(['p1', 'p2']);
+  expect(store.getState().activeProjectId).toBe('p2');
+  expect(store.getState().openByWindow.w1).toEqual(['p1']);
 });
 
 it('ticket 89: this window\'s own project archived elsewhere closes the project window; a main window just updates', async () => {

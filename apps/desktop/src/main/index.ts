@@ -254,7 +254,7 @@ async function main(): Promise<void> {
       place: (projectId: string, from: string, mode: 'default' | 'newWindow' | 'bringHere') => windows.openPlace(projectId, from, { mode }),
       move: (projectId: string, to: string, unlock = false) => windows.moveProject(projectId, to, unlock ? { unlock: true } : {}),
       setLocked: (id: string, on: boolean) => windows.setLocked(id, on),
-      adopt: (id: string, projectId: string) => { const st = windows.getState(id); if (st && !st.projectIds.includes(projectId)) windows.update(id, { projectIds: [...st.projectIds, projectId], activeProjectId: projectId }); },
+      adopt: (id: string, projectId: string) => { const st = windows.getState(id); if (st && !st.projectIds.includes(projectId)) windows.update(id, { projectIds: [...st.projectIds, projectId], activeProjectId: projectId }, 'main'); },
       placement: () => windows.list(),
       views: () => host.viewList(),
       close: (id: string) => { factory.browserWindow(id)?.close(); },
@@ -481,7 +481,7 @@ async function main(): Promise<void> {
     const r = windows.openPlace(projectId, from, { sessionId });
     if (!r.here) return; // focused where it was (session sent), or a new window that opens on the chat
     const state = windows.getState(r.windowId);
-    if (state && !state.projectIds.includes(projectId)) windows.update(r.windowId, { projectIds: [...state.projectIds, projectId], activeProjectId: projectId });
+    if (state && !state.projectIds.includes(projectId)) windows.update(r.windowId, { projectIds: [...state.projectIds, projectId], activeProjectId: projectId }, 'main');
     windows.focus(r.windowId);
     windows.send(r.windowId, IPC.focusSession, { projectId, sessionId });
   };
@@ -493,7 +493,7 @@ async function main(): Promise<void> {
     const r = windows.openPlace(projectId, from, { newWindow });
     if (!r.here) return;
     const state = windows.getState(r.windowId);
-    if (state && !state.projectIds.includes(projectId)) windows.update(r.windowId, { projectIds: [...state.projectIds, projectId], activeProjectId: projectId });
+    if (state && !state.projectIds.includes(projectId)) windows.update(r.windowId, { projectIds: [...state.projectIds, projectId], activeProjectId: projectId }, 'main');
     else windows.focusProject(projectId);
     windows.focus(r.windowId);
   };

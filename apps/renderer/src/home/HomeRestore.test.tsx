@@ -47,6 +47,19 @@ describe('restore (IDX-25)', () => {
     expect(applyWindowChanged(s, { id: 'w1', projectIds: ['p1', 'p2'], activeProjectId: null } as never)).toEqual({ windowProjectIds: ['p1', 'p2'], activeProjectId: null });
     expect(applyWindowChanged(s, { id: 'w1', projectIds: ['p1', 'p2'], activeProjectId: 'gone' } as never).activeProjectId).toBe('p1');
   });
+  it('IDX-568: the host echo of this window\'s own write is not adopted (it can land after the window moved on); another window\'s record only updates openByWindow', async () => {
+    const store = createIdxStore('w1');
+    const h = host(win(['p1'], 'p1'));
+    await hydrate(h, store);
+    store.setState({ windowProjectIds: ['p1', 'p2'], activeProjectId: 'p2' }); // the window moved ahead of the write
+    h.emit('window.changed', { window: { id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p1'], activeProjectId: 'p1', layout: {} } as never });
+    expect(store.getState().windowProjectIds).toEqual(['p1', 'p2']);
+    expect(store.getState().activeProjectId).toBe('p2');
+    expect(store.getState().openByWindow.w1).toEqual(['p1']);
+    h.emit('window.changed', { window: { id: 'w2', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p9'], activeProjectId: 'p9', layout: {} } as never });
+    expect(store.getState().windowProjectIds).toEqual(['p1', 'p2']);
+    expect(store.getState().openByWindow.w2).toEqual(['p9']);
+  });
   it('a window with projects restores them as before, with its active tab', async () => {
     const store = createIdxStore('w1');
     await hydrate(host(win(['p1', 'p2'], 'p2')), store);

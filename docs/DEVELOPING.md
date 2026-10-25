@@ -293,6 +293,8 @@ Locked by `terminal-claude.test.ts`, `output-idle.test.ts`, `notifier*.test.ts`,
 
 ## Restart and resume (IDX-422)
 
+Who tells a window its record changed (IDX-568): a change the window made itself is not pushed back, and the host's `window.changed` echo of it is ignored by that window (written at once, the echo can land after the window moved on and undo it). Main pushes the record over IPC (`windowState`) only when main made the change (open in this window, Dock, notification, a project moved in) or altered what the window sent. A record main pushed is adopted without being written straight back (`adoptWindowFromMain`).
+
 What a restart (update restart, quit, crash, host restart) keeps and what happens to work that was cut off.
 
 | What | Where it lives | After a restart |

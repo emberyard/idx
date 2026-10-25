@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeAttention, makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
-import { createActions } from './actions';
+import { adoptWindowFromMain, createActions } from './actions';
 import { DEFAULT_SIZES } from '../shell/layout';
 import { createIdxStore } from './store';
 import { stripOrder } from './selectors';
@@ -247,6 +247,15 @@ describe('actions', () => {
     expect(pm().persistWindow).toHaveBeenLastCalledWith({
       projectIds: ['p1'], activeProjectId: 'p1', layout: expect.objectContaining({ sidebarOpen: true, rightPanel: { open: true, tab: 'diff' }, sizes: DEFAULT_SIZES, drawer: CLOSED_DRAWER }),
     });
+  });
+  it('IDX-568: a window record main pushed is adopted without being written straight back; the next local change still is', () => {
+    const { store, actions } = setup('idle');
+    vi.mocked(pm().persistWindow).mockClear();
+    adoptWindowFromMain(store, { windowProjectIds: ['p1', 'p9'], activeProjectId: 'p9' });
+    expect(store.getState().windowProjectIds).toEqual(['p1', 'p9']);
+    expect(pm().persistWindow).not.toHaveBeenCalled();
+    actions.openPanel('diff');
+    expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({ projectIds: ['p1', 'p9'], activeProjectId: 'p9' }));
   });
   it('opening a project persists the full window state (strip + active project) for restore', async () => {
     const { host, actions } = setup('idle');
