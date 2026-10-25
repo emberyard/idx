@@ -27,6 +27,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     version: '0.1.43', date: '2026-10-24',
     headlines: ['The context meter can now show what fills a Claude chat\'s context window.'],
     new: [
+      'A Claude chat\'s working line now shows the tokens used so far in the turn ("20.1k in context · 1.3k written so far"), stepping up as each model call finishes. A CLI that reports usage only at the end of the turn (Grok, Gemini, Cursor) shows nothing until then, and no cost is shown before the turn ends because no CLI sends one.',
       'Context meter: "What fills it" lists the system prompt, built-in tools, MCP tools, skills, agents, rule files, messages, free space and the compaction reserve of a Claude chat, with tokens and share, and the biggest MCP servers and rule files under their row. It reads the numbers from Claude Code when you open it. Grok shows only its total, and Gemini and Cursor say they do not report a breakdown.',
     ],
     improved: [

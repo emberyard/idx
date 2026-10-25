@@ -1,4 +1,4 @@
-import type { Activity, ChatOptions, Message, ModelInfo, Permission, Profile, Project, Session, View as PoppedView } from '../host/rpc';
+import type { Activity, ChatOptions, LiveUsage, Message, ModelInfo, Permission, Profile, Project, Session, View as PoppedView } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, PhoneState, TerminalLaunch } from '../host/rpc';
 import { LAYOUT, type AgentChoice } from '#config';
@@ -98,6 +98,8 @@ export interface IdxState {
   permissions: Record<string, Permission[]>;
   /** ticket 62: what a working chat is doing that no message shows (retrying, compacting). Never persisted. */
   activity: Record<string, Activity>;
+  /** ticket 404: tokens the CLI has reported so far for a working chat's turn. Never persisted; gone when the chat stops working. */
+  liveUsage: Record<string, LiveUsage>;
   attention: AttentionItem[];
   profiles: Profile[];
   /** Last model list the host served (live session or its cache); names models in the picker and sidebar. */
@@ -225,6 +227,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     history: {},
     permissions: {},
     activity: {},
+    liveUsage: {},
     attention: [],
     profiles: [],
     models: [],
