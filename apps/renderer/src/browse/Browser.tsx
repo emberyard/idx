@@ -1,3 +1,4 @@
+import { useWaitingChats } from '../store/useWaiting';
 import { ACTION_COPY, DAY_MS, GLOSSARY, keysFor, LISTS, NEEDS_YOU, PROJECTS_PAGE, RENDERER } from '#config';
 import { Archive, ArchiveRestore, ArrowLeft, Pencil, Pin, PinOff, Search } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -123,6 +124,7 @@ export function ProjectBrowserList({ onDone, autoFocus = false, className, persi
   const sessions = useIdx((s) => s.sessions);
   const pendingArchive = useIdx((s) => s.pendingArchive);
   const attention = useIdx((s) => s.attention);
+  const permissions = useIdx((s) => s.permissions);
   const here = useIdx((s) => s.windowProjectIds);
   const myId = useIdx((s) => s.windowId);
   const openByWindow = useIdx((s) => s.openByWindow);
@@ -134,7 +136,7 @@ export function ProjectBrowserList({ onDone, autoFocus = false, className, persi
   const sort = persist ? savedSort : localSort;
   const setQuery = (q: string) => (persist ? actions.setNav({ homeFilter: q }) : setLocalQuery(q));
   const setSort = (v: BrowserSort) => (persist ? actions.setNav({ homeSort: v }) : setLocalSort(v));
-  const infos = useMemo(() => projectInfos({ projects, sessions, pendingArchive, attention }), [projects, sessions, pendingArchive, attention]);
+  const infos = useMemo(() => projectInfos({ projects, sessions, pendingArchive, attention, permissions }), [projects, sessions, pendingArchive, attention, permissions]);
   const list = useMemo(() => browseProjects(infos, query, sort), [infos, query, sort]);
   const elsewhere = useMemo(() => new Set(Object.entries(openByWindow).filter(([w]) => w !== myId).flatMap(([, ids]) => ids)), [openByWindow, myId]);
   const handle = useRef<VirtualListHandle>(null);
@@ -243,6 +245,8 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const pendingArchive = useIdx((s) => s.pendingArchive);
+  const waitingAll = useWaitingChats();
+  const waitingIds = useMemo(() => new Set(waitingAll.map((w) => w.sessionId)), [waitingAll]);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<BrowserSort>('recent');
   const [archived, setArchived] = useState(false);
@@ -292,13 +296,13 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
   const all = archived ? archivedRows ?? [] : live;
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const byStatus = status === 'all' ? all : all.filter((c) => (status === 'working' ? c.session?.status === 'working' : c.session?.status === 'needs_you' || c.session?.status === 'error'));
+    const byStatus = status === 'all' ? all : all.filter((c) => (status === 'working' ? c.session?.status === 'working' : (c.session !== undefined && waitingIds.has(c.session.id))));
     const hit = q ? byStatus.filter((c) => c.title.toLowerCase().includes(q) || previewOf(c.session).toLowerCase().includes(q)) : [...byStatus];
-    const rank = (c: ChatItem) => (c.session?.status === 'needs_you' || c.session?.status === 'error' ? 0 : c.session?.status === 'working' ? 1 : 2);
+    const rank = (c: ChatItem) => ((c.session !== undefined && waitingIds.has(c.session.id)) ? 0 : c.session?.status === 'working' ? 1 : 2);
     return hit.sort(sort === 'name' ? (a, b) => a.title.localeCompare(b.title) || b.lastAt - a.lastAt
       : sort === 'status' ? (a, b) => rank(a) - rank(b) || b.lastAt - a.lastAt
       : (a, b) => Number(b.pinned) - Number(a.pinned) || b.lastAt - a.lastAt);
-  }, [all, query, sort, status]);
+  }, [all, query, sort, status, waitingIds]);
   const siblings = useMemo(() => { const m = new Map<string, number>(); for (const c of all) m.set(c.title, (m.get(c.title) ?? 0) + 1); return m; }, [all]);
 
   const open = (idx: number, mode: OpenMode) => {

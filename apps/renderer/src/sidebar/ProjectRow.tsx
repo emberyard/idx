@@ -74,7 +74,8 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   const sessions = useIdx((s) => s.sessions);
   const pending = useIdx((s) => s.pendingArchive);
   const attention = useIdx((s) => s.attention);
-  const summary = useMemo(() => projectSummary({ sessions, pendingArchive: pending, attention }, project), [sessions, pending, attention, project]);
+  const permissions = useIdx((s) => s.permissions);
+  const summary = useMemo(() => projectSummary({ sessions, pendingArchive: pending, attention, permissions }, project), [sessions, pending, attention, permissions, project]);
   const chats = useMemo(() => (expanded ? projectChats({ sessions, pendingArchive: pending }, project.id) : []), [expanded, sessions, pending, project.id]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);

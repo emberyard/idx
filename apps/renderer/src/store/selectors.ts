@@ -1,16 +1,16 @@
-import { DEFAULT_SESSION_TITLE, GLOSSARY, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX, URGENT_ATTENTION_KINDS, WINDOW_TITLE } from '#config';
+import { DEFAULT_SESSION_TITLE, GLOSSARY, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX, WINDOW_TITLE } from '#config';
 import type { Project, Session, View } from '../host/rpc';
 import type { AttentionItem } from '../host/rpc';
 import type { IdxState } from './store';
+import { type WaitFacts, waitingByProject, waitingCount, waitingChats } from './needsYou';
 
-export interface SessionGroups { needsYou: Session[]; working: Session[]; idle: Session[]; settled: Session[] }
+export interface SessionGroups { working: Session[]; idle: Session[]; settled: Session[] }
 
 export function groupSessions(list: readonly Session[], now: number, settleAfterMs: number): SessionGroups {
-  const g: SessionGroups = { needsYou: [], working: [], idle: [], settled: [] };
+  const g: SessionGroups = { working: [], idle: [], settled: [] };
   for (const s of list) {
     if (s.archived) continue;
-    if (s.status === 'needs_you' || s.status === 'error') g.needsYou.push(s);
-    else if (s.status === 'working') g.working.push(s);
+    if (s.status === 'working') g.working.push(s);
     else if (s.pinned || now - s.lastEventAt < settleAfterMs) g.idle.push(s);
     else g.settled.push(s);
   }
@@ -19,27 +19,15 @@ export function groupSessions(list: readonly Session[], now: number, settleAfter
   return g;
 }
 
-const URGENT: ReadonlySet<string> = new Set(URGENT_ATTENTION_KINDS);
-export const isWaitingOnYou = (a: AttentionItem): boolean => URGENT.has(a.kind);
-/** Only permission / question / error wait on you; a finished session never does. Oldest first. */
-export function orderAttention(items: readonly AttentionItem[]): AttentionItem[] {
-  return items.filter(isWaitingOnYou).sort((a, b) => a.since - b.since);
-}
-export function nextAttention(items: readonly AttentionItem[], currentSessionId: string | null): AttentionItem | null {
-  const ordered = orderAttention(items);
-  if (ordered.length === 0) return null;
-  const i = ordered.findIndex((a) => a.sessionId === currentSessionId);
-  return ordered[(i + 1) % ordered.length] ?? null;
-}
-
 export const selectActiveSessionId = (s: IdxState): string | null =>
   s.activeProjectId ? s.activeSessionByProject[s.activeProjectId] ?? null : null;
 
 export const projectSessions = (sessions: Record<string, Session>, projectId: string): Session[] =>
   Object.values(sessions).filter((x) => x.projectId === projectId);
 
+// ticket 410: "waiting on you" is counted in `./needsYou` only (the selector); nothing here decides it.
 export function isProjectBusy(s: IdxState, projectId: string): 'needs_you' | 'working' | 'done' | null {
-  if (s.attention.some((a) => a.projectId === projectId && URGENT.has(a.kind))) return 'needs_you';
+  if (waitingCount(s, [projectId]) > 0) return 'needs_you';
   if (Object.values(s.sessions).some((x) => x.projectId === projectId && x.status === 'working')) return 'working';
   // ticket 416: a finished reply nobody has looked at yet (the host's `done` attention item).
   return s.attention.some((a) => a.projectId === projectId && a.kind === 'done') ? 'done' : null;
@@ -48,9 +36,11 @@ export function isProjectBusy(s: IdxState, projectId: string): 'needs_you' | 'wo
 /** ticket 416: a chat whose last reply has not been looked at (the host keeps a `done` attention item until it has). */
 export const isUnread = (s: Pick<IdxState, 'attention'>, sessionId: string): boolean => s.attention.some((a) => a.sessionId === sessionId && a.kind === 'done');
 
-/** ticket 416: chats that need you or finished unread, one count per chat; `projectIds` limits it to a window's projects. */
-export function attentionCount(s: Pick<IdxState, 'attention'>, projectIds?: readonly string[]): number {
-  return new Set(s.attention.filter((a) => !projectIds || projectIds.includes(a.projectId)).map((a) => a.sessionId)).size;
+/** ticket 416: chats that wait on you (the selector's rule) or finished unread, one count per chat; `projectIds` limits it to a window's projects. */
+export function attentionCount(s: WaitFacts, projectIds?: readonly string[]): number {
+  const ids = new Set(waitingChats(s, projectIds).map((w) => w.sessionId));
+  for (const a of s.attention) if (a.kind === 'done' && (!projectIds || projectIds.includes(a.projectId))) ids.add(a.sessionId);
+  return ids.size;
 }
 
 // ---- ticket 108/110: one kind of place. A project is a folder with chats; a sandbox is a project whose folder the app owns. ----
@@ -170,9 +160,9 @@ export function homeProjects(projects: Record<string, Project>, limit: number): 
  * nothing open the product name. Never "Untitled…": an unnamed place falls back to its chat's title. Main cuts long
  * titles and numbers duplicates.
  */
-export function windowTitle(s: Pick<IdxState, 'activeProjectId' | 'activeSessionByProject' | 'projects' | 'sessions'> & { windowProjectIds?: readonly string[]; attention?: IdxState['attention'] }, productName: string): string {
+export function windowTitle(s: Pick<IdxState, 'activeProjectId' | 'activeSessionByProject' | 'projects' | 'sessions'> & Partial<Pick<IdxState, 'permissions' | 'pendingArchive'>> & { windowProjectIds?: readonly string[]; attention?: IdxState['attention'] }, productName: string): string {
   // ticket 416: "(2) alpha": chats of this window waiting on you or finished unread, visible in the Dock's window list and Mission Control.
-  const waiting = s.attention ? attentionCount({ attention: s.attention }, s.windowProjectIds) : 0;
+  const waiting = s.attention ? attentionCount({ ...s, attention: s.attention }, s.windowProjectIds) : 0;
   const base = waiting > 0 ? `(${waiting}) ${windowTitleOf(s, productName)}` : windowTitleOf(s, productName);
   // ticket 165: a window of several projects reads "A + 2 more" (the active one first, the rest are tabs).
   const others = (s.windowProjectIds ?? []).filter((id) => id !== s.activeProjectId && s.projects[id] && !s.projects[id]!.archived && !isQuickChat(s.projects[id])).length;
@@ -259,18 +249,12 @@ export interface ProjectSummary {
   lastAt: number;
 }
 /** ticket 66: a project's live status for the sidebar and the projects home. */
-export function projectSummary(s: Pick<IdxState, 'sessions' | 'pendingArchive' | 'attention'>, project: Project): ProjectSummary {
+export function projectSummary(s: Pick<IdxState, 'sessions' | 'pendingArchive' | 'attention'> & Partial<Pick<IdxState, 'permissions'>>, project: Project): ProjectSummary {
   const chats = projectChats(s, project.id);
-  const ids = new Set(chats.map((x) => x.id));
-  const waiting = new Set(s.attention.filter((a) => a.projectId === project.id && URGENT.has(a.kind) && ids.has(a.sessionId)).map((a) => a.sessionId));
-  for (const x of chats) if (x.status === 'needs_you' || x.status === 'error') waiting.add(x.id);
+  const waiting = waitingCount(s, [project.id]);
   const working = chats.some((x) => x.status === 'working');
   const lastAt = Math.max(project.lastOpenedAt, project.createdAt, ...chats.map((x) => x.lastEventAt));
-  return { project, status: waiting.size > 0 ? 'waiting' : working ? 'working' : 'idle', waiting: waiting.size, chats: chats.length, lastAt };
-}
-/** True for a chat waiting on you: its status, or an urgent attention item for it. */
-export function chatWaiting(s: Pick<IdxState, 'attention'>, x: Session): boolean {
-  return x.status === 'needs_you' || x.status === 'error' || s.attention.some((a) => a.sessionId === x.id && URGENT.has(a.kind));
+  return { project, status: waiting > 0 ? 'waiting' : working ? 'working' : 'idle', waiting, chats: chats.length, lastAt };
 }
 
 /** ticket 66: the sidebar's Projects: every live project (not quick chats), pinned first, then most recently opened (stable). */
@@ -284,7 +268,7 @@ export function sidebarProjects(projects: Record<string, Project>): Project[] {
  * ticket 66: the projects home's list: every live project with its status, filtered by name or path (case-insensitive) and
  * sorted by recent activity (newest first) or by name.
  */
-export function homeProjectList(s: Pick<IdxState, 'projects' | 'sessions' | 'pendingArchive' | 'attention'>, filter: string, sort: 'recent' | 'name'): ProjectSummary[] {
+export function homeProjectList(s: Pick<IdxState, 'projects' | 'sessions' | 'pendingArchive' | 'attention'> & Partial<Pick<IdxState, 'permissions'>>, filter: string, sort: 'recent' | 'name'): ProjectSummary[] {
   const q = filter.trim().toLowerCase();
   return sidebarProjects(s.projects)
     .filter((p) => !q || projectLabel(p).toLowerCase().includes(q) || p.path.toLowerCase().includes(q))
@@ -336,19 +320,15 @@ export const activityOf = (p: Project, chats: readonly Session[] | undefined): n
 
 export interface ProjectInfo { project: Project; status: ProjectStatus; waiting: number; chats: number; activity: number; lastAt: number }
 /** projectSummary for many projects at once (one pass over sessions + attention). */
-export function projectInfos(s: Pick<IdxState, 'projects' | 'sessions' | 'pendingArchive' | 'attention'>, filter: (p: Project) => boolean = isListedProject): ProjectInfo[] {
+export function projectInfos(s: Pick<IdxState, 'projects' | 'sessions' | 'pendingArchive' | 'attention'> & Partial<Pick<IdxState, 'permissions'>>, filter: (p: Project) => boolean = isListedProject): ProjectInfo[] {
   const by = chatsByProject(s);
-  const urgentBySession = new Set(s.attention.filter((a) => URGENT.has(a.kind)).map((a) => a.sessionId));
+  const waitingIn = waitingByProject(s);
   const out: ProjectInfo[] = [];
   for (const p of Object.values(s.projects)) {
     if (!filter(p)) continue;
     const chats = by.get(p.id) ?? [];
-    let waiting = 0;
-    let working = false;
-    for (const x of chats) {
-      if (x.status === 'needs_you' || x.status === 'error' || urgentBySession.has(x.id)) waiting++;
-      if (x.status === 'working') working = true;
-    }
+    const waiting = waitingIn.get(p.id) ?? 0;
+    const working = chats.some((x) => x.status === 'working');
     const activity = activityOf(p, chats);
     out.push({ project: p, status: waiting > 0 ? 'waiting' : working ? 'working' : 'idle', waiting, chats: chats.length, activity, lastAt: Math.max(activity, p.lastOpenedAt) });
   }
@@ -406,11 +386,12 @@ export interface ChatSections {
  * in front) and the newest used within `days`, newest first, so that `cap` + `extra` rows show; the chats past that are `more`; the ones untouched
  * for more than `days` days are `older`. Every chat is in exactly one of pinned / active / more / older, so nothing is ever left without a row.
  */
-export function chatSections(chats: readonly Session[], s: Pick<IdxState, 'attention'>, current: string | null, now: number, opts: { days: number; cap: number; dayMs: number; extra?: number }): ChatSections {
+export function chatSections(chats: readonly Session[], s: WaitFacts, current: string | null, now: number, opts: { days: number; cap: number; dayMs: number; extra?: number }): ChatSections {
   const since = now - opts.days * opts.dayMs;
   const sorted = [...chats].sort((a, b) => b.lastEventAt - a.lastEventAt || b.createdAt - a.createdAt);
   const pinned = sorted.filter((x) => x.pinned);
-  const must = (x: Session) => x.id === current || chatWaiting(s, x) || x.status === 'working';
+  const waitingIds = new Set(waitingChats(s).map((w) => w.sessionId));
+  const must = (x: Session) => x.id === current || waitingIds.has(x.id) || x.status === 'working';
   const rest = sorted.filter((x) => !x.pinned);
   const fresh = (x: Session) => x.lastEventAt >= since || x.createdAt >= since;
   const listed = rest.filter((x) => must(x) || fresh(x));

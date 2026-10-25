@@ -72,7 +72,8 @@ describe('ticket 76 sections', () => {
   it('a project with 300 chats lists pinned + at most the cap, keeping the one in front and waiting ones', () => {
     const chats = Array.from({ length: 300 }, (_, i) => makeSession({ id: `c${i}`, projectId: 'p1', lastEventAt: now - i * 60_000, pinned: i === 250 }));
     chats[299] = { ...chats[299]!, status: 'needs_you' };
-    const out = chatSections(chats, { attention: [] }, 'c200', now, { ...opts, days: 7, cap: CHAT_LIST.perProject });
+    const attention = [makeAttention({ sessionId: 'c299', projectId: 'p1', kind: 'permission' })];
+    const out = chatSections(chats, { sessions: Object.fromEntries(chats.map((x) => [x.id, x])), attention }, 'c200', now, { ...opts, days: 7, cap: CHAT_LIST.perProject });
     expect(out.pinned.map((x) => x.id)).toEqual(['c250']);
     expect(out.active.length).toBe(CHAT_LIST.perProject);
     expect(out.active.map((x) => x.id)).toEqual(expect.arrayContaining(['c200', 'c299']));
@@ -165,7 +166,7 @@ describe('ticket 112 All chats page (in the window, never a modal)', () => {
       s.sessions[`x${i}`] = makeSession({ id: `x${i}`, projectId: 'p1', title: i % 2 ? `Thread ${i}` : 'hi', lastEventAt: now - i * 1000,
         ...(i === 7 ? { status: 'needs_you' as const } : i === 9 ? { status: 'working' as const } : {}) });
     }
-    return s;
+    return { ...s, attention: [makeAttention({ sessionId: 'x7', projectId: 'p1', kind: 'permission' })] };
   };
   it('lists hundreds virtualised; search, status filter; ↵ opens and leaves the page; Esc on an empty search goes back', async () => {
     const { user, store } = renderWithIdx(<ChatsPage />, { state: { ...ready, ...big(), view: 'chats', chatsFor: 'p1', windowProjectIds: ['p1'], activeProjectId: 'p1' } });

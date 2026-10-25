@@ -68,6 +68,7 @@ describe('ticket 416 terminal attention', () => {
       projects: { p1: makeProject({ id: 'p1', name: 'alpha', kind: 'repo' }), p2: makeProject({ id: 'p2', name: 'beta', kind: 'repo' }) },
       sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'done' }), s2: makeSession({ id: 's2', projectId: 'p2', status: 'done' }) },
       attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'done' }), makeAttention({ sessionId: 's2', projectId: 'p2', kind: 'permission' })],
+      permissions: {}, pendingArchive: {},
     };
     expect(isUnread(s, 's1')).toBe(true);
     expect(isProjectBusy(s as never, 'p1')).toBe('done');

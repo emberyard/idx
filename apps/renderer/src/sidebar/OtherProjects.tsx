@@ -1,3 +1,4 @@
+import { useWaitingChats } from '../store/useWaiting';
 import { useFoldRegion } from '../store/foldRegions';
 import { ACTION_COPY, CHAT_LIST, keysFor, PROJECT_CLOSE, RENDERER, SIDEBAR_NAV } from '#config';
 import { ChevronsDownUp, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical } from 'lucide-react';
@@ -24,7 +25,7 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   const actions = useActions();
   const now = useNow(RENDERER.ageTickMs);
   const projects = useIdx((s) => s.projects);
-  const attention = useIdx((s) => s.attention);
+  const waitingAll = useWaitingChats();
   const here = useIdx((s) => s.windowProjectIds);
   const sort = useIdx((s) => effectiveProjectSort(s.nav));
   const sortChoice = useIdx((s) => s.nav.projectSort);
@@ -41,7 +42,7 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   const expanded = useIdx((s) => s.nav.expanded);
   const ids = ordered;
   useFoldRegion('sidebar', { expand: () => actions.setNav({ expanded: ids }), collapse: () => actions.setNav({ expanded: [] }) });
-  const waiting = useMemo(() => new Set(attention.filter((a) => a.kind !== 'done' && a.projectId !== currentId).map((a) => a.sessionId)).size, [attention, currentId]);
+  const waiting = useMemo(() => waitingAll.filter((w) => w.projectId !== currentId).length, [waitingAll, currentId]);
   return (
     <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" className="flex flex-col gap-0.5">
       <Fold id="other-projects" defaultOpen title={SIDEBAR_NAV.copy.otherProjectsHint} memory={{ value: open, set: (v) => actions.setNav({ otherOpen: v }) }}

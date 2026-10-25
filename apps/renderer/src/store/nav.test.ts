@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { layoutFromWire, layoutToWire } from '../host/client';
 import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
+import { makeAttention, makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { createActions } from './actions';
 import { hydrate } from './hydrate';
 import { DEFAULT_NAV, navFromSaved } from './nav';
@@ -137,7 +137,7 @@ describe('ticket 66: selectors', () => {
     b3: makeSession({ id: 'b3', projectId: 'b', lastEventAt: 400, kind: 'shell' }),
     b4: makeSession({ id: 'b4', projectId: 'b', lastEventAt: 400, archived: true }),
   };
-  const s = { projects, sessions, pendingArchive: {}, attention: [] };
+  const s = { projects, sessions, pendingArchive: {}, attention: [makeAttention({ sessionId: 'b2', projectId: 'b', kind: 'permission' })] };
   it('summarises status, waiting count, chat count (no terminals, no archived) and last activity', () => {
     expect(projectSummary(s, projects.b)).toMatchObject({ status: 'waiting', waiting: 1, chats: 2, lastAt: now });
     expect(projectSummary(s, projects.a)).toMatchObject({ status: 'idle', waiting: 0, chats: 1, lastAt: 200 });

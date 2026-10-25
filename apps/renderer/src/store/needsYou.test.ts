@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { makeAttention, makePermission, makeProject, makeSession } from '../test/fixtures';
+import { isProjectBusy, projectInfos, projectSummary, attentionCount, windowTitle } from './selectors';
+import { nextWaiting, waitingByProject, waitingChats, waitingCount } from './needsYou';
+
+// IDX-410: these tests pin the ONE definition of "waiting for you"; every surface reads it.
+const base = {
+  projects: { p1: makeProject({ id: 'p1', name: 'alpha', kind: 'repo' }), p2: makeProject({ id: 'p2', name: 'beta', kind: 'repo' }) },
+  sessions: {
+    a: makeSession({ id: 'a', projectId: 'p1', status: 'needs_you' }),
+    b: makeSession({ id: 'b', projectId: 'p1', status: 'error' }),
+    c: makeSession({ id: 'c', projectId: 'p2', status: 'needs_you' }),
+    d: makeSession({ id: 'd', projectId: 'p2', status: 'done' }),
+  },
+  pendingArchive: {},
+  permissions: {},
+};
+
+describe('what waits on you', () => {
+  it('an urgent attention item (permission, question, error) on a listed chat', () => {
+    const attention = [makeAttention({ sessionId: 'a', projectId: 'p1', kind: 'permission', since: 3 }), makeAttention({ sessionId: 'b', projectId: 'p1', kind: 'error', since: 1 }), makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'question', since: 2 })];
+    expect(waitingChats({ ...base, attention }).map((w) => [w.sessionId, w.cause])).toEqual([['b', 'error'], ['c', 'question'], ['a', 'permission']]);
+  });
+  it('a pending request counts even before the host reports attention', () => {
+    const permissions = { a: [makePermission({ id: 'r1', sessionId: 'a', ts: 5 })] };
+    expect(waitingChats({ ...base, attention: [], permissions }).map((w) => w.sessionId)).toEqual(['a']);
+  });
+  it('a status with no item behind it never counts: a dismissed error clears from the count', () => {
+    const state = { ...base, attention: [makeAttention({ sessionId: 'b', projectId: 'p1', kind: 'error' })] };
+    expect(waitingCount(state)).toBe(1);
+    expect(waitingCount({ ...state, attention: [] })).toBe(0); // dismissed: status stays 'error', the count does not
+  });
+  it('a finished reply (done) never waits on you', () => {
+    expect(waitingCount({ ...base, attention: [makeAttention({ sessionId: 'd', projectId: 'p2', kind: 'done' })] })).toBe(0);
+  });
+  it('archived, mid-Undo and shell chats never count', () => {
+    const sessions = { ...base.sessions, x: makeSession({ id: 'x', projectId: 'p1', archived: true }), y: makeSession({ id: 'y', projectId: 'p1' }), z: makeSession({ id: 'z', projectId: 'p1', kind: 'shell' }) };
+    const attention = ['x', 'y', 'z'].map((id) => makeAttention({ sessionId: id, projectId: 'p1', kind: 'permission' }));
+    expect(waitingCount({ ...base, sessions, attention, pendingArchive: { y: true } })).toBe(0);
+  });
+  it('an item for a chat the app does not know cannot be opened, so it is not counted', () => {
+    expect(waitingCount({ ...base, attention: [makeAttention({ sessionId: 'ghost', projectId: 'p1', kind: 'permission' })] })).toBe(0);
+  });
+  it('the unit is the chat: three requests and an item in one chat are one', () => {
+    const permissions = { a: [1, 2, 3].map((n) => makePermission({ id: `r${n}`, sessionId: 'a', ts: n })) };
+    const state = { ...base, permissions, attention: [makeAttention({ sessionId: 'a', projectId: 'p1', kind: 'permission' })] };
+    expect(waitingCount(state)).toBe(1);
+    expect(waitingChats(state)[0]!.requests.map((r) => r.id)).toEqual(['r3', 'r2', 'r1']); // newest request first
+  });
+  it('cycles oldest first and wraps; nothing waiting = null', () => {
+    const attention = [makeAttention({ sessionId: 'a', projectId: 'p1', kind: 'permission', since: 3 }), makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'question', since: 2 })];
+    expect(nextWaiting({ ...base, attention }, null)?.sessionId).toBe('c');
+    expect(nextWaiting({ ...base, attention }, 'c')?.sessionId).toBe('a');
+    expect(nextWaiting({ ...base, attention }, 'a')?.sessionId).toBe('c');
+    expect(nextWaiting({ ...base, attention: [] }, null)).toBeNull();
+  });
+});
+
+describe('every surface agrees (sidebar badge, tab, Projects page, rail, window title)', () => {
+  it('shows the same number and the same chats everywhere, with a status-only leftover in the mix', () => {
+    const attention = [
+      makeAttention({ sessionId: 'a', projectId: 'p1', kind: 'permission' }),
+      makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'question' }),
+      makeAttention({ sessionId: 'd', projectId: 'p2', kind: 'done' }),
+    ];
+    const state = { ...base, attention, permissions: { a: [makePermission({ id: 'r1', sessionId: 'a' })] } };
+    // 'b' is status 'error' with its item dismissed: nowhere.
+    expect(waitingCount(state)).toBe(2);
+    expect(projectSummary(state, base.projects.p1).waiting).toBe(1);
+    expect(projectSummary(state, base.projects.p2).waiting).toBe(1);
+    expect(projectInfos(state).map((i) => [i.project.id, i.waiting]).sort()).toEqual([['p1', 1], ['p2', 1]]);
+    expect(Object.fromEntries(waitingByProject(state))).toEqual({ p1: 1, p2: 1 });
+    expect(isProjectBusy(state as never, 'p1')).toBe('needs_you');
+    expect(isProjectBusy(state as never, 'p2')).toBe('needs_you');
+    // the window title also counts the unread finished reply (ticket 416): 2 waiting + 1 unread
+    expect(attentionCount(state)).toBe(3);
+    expect(windowTitle({ ...state, activeProjectId: 'p1', activeSessionByProject: {}, windowProjectIds: ['p1', 'p2'] }, 'App')).toMatch(/^\(3\) alpha/);
+  });
+});

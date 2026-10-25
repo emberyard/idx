@@ -26,12 +26,15 @@ export function useChatListLimits(): { cap: number; olderDays: number } {
  * in the order to show (Recent by default, or your manual order), and the state of the rows after them (See more, N older chats).
  */
 export function useProjectChatList(projectId: string, chats: readonly Session[], activeSession: string | null, now: number) {
+  const sessions = useIdx((s) => s.sessions);
   const attention = useIdx((s) => s.attention);
+  const permissions = useIdx((s) => s.permissions);
+  const pendingArchive = useIdx((s) => s.pendingArchive);
   const { cap, olderDays } = useChatListLimits();
   const [extra, setExtra] = useState(0);
   const [olderOpen, setOlderOpen] = useState(false);
-  const sections = useMemo(() => chatSections(chats, { attention }, activeSession, now, { days: olderDays, cap, extra, dayMs: DAY_MS }),
-    [chats, attention, activeSession, now, olderDays, cap, extra]);
+  const sections = useMemo(() => chatSections(chats, { sessions, attention, permissions, pendingArchive }, activeSession, now, { days: olderDays, cap, extra, dayMs: DAY_MS }),
+    [chats, sessions, attention, permissions, pendingArchive, activeSession, now, olderDays, cap, extra]);
   const sort = useIdx((s) => effectiveChatSort(s.nav, projectId));
   const order = useChatOrder(projectId, sections, sort);
   return { sections, order, cap, extra, setExtra, olderOpen, setOlderOpen };

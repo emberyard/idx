@@ -1,0 +1,14 @@
+import { useMemo } from 'react';
+import { useIdx } from './context';
+import { type WaitingChat, waitingChats } from './needsYou';
+
+/** ticket 410: the chats waiting on you (oldest first), for any component. Same rule as every other surface (`./needsYou`). */
+export function useWaitingChats(projectIds?: readonly string[]): WaitingChat[] {
+  const sessions = useIdx((s) => s.sessions);
+  const attention = useIdx((s) => s.attention);
+  const permissions = useIdx((s) => s.permissions);
+  const pendingArchive = useIdx((s) => s.pendingArchive);
+  const key = projectIds?.join('\n');
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is `projectIds` by value
+  return useMemo(() => waitingChats({ sessions, attention, permissions, pendingArchive }, projectIds), [sessions, attention, permissions, pendingArchive, key]);
+}

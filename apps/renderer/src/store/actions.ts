@@ -23,7 +23,8 @@ import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOpti
 import { closePanelTab, type CloseStep, type FocusPane, nextClose } from './closeFocused';
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
-import { byPinRank, closesOnArchive, focusedProjectId, isListedProject, isQuickChat, isSandbox, nextAttention, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
+import { nextWaiting } from './needsYou';
+import { byPinRank, closesOnArchive, focusedProjectId, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
 import type { BrowserSpec, ClosedEntry, DiffTarget, Draft, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
@@ -1888,7 +1889,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       set((s) => ({ terminals: { ...s.terminals, [projectId]: (s.terminals[projectId] ?? []).filter((t) => t.id !== terminalId) } }));
     },
     jumpToNextAttention() {
-      const next = nextAttention(get().attention, selectActiveSessionId(get()));
+      const next = nextWaiting(get(), selectActiveSessionId(get()));
       if (!next) return;
       // ticket 76: the chat waiting on you may live in another window: same open rule as everywhere else.
       void (async () => {

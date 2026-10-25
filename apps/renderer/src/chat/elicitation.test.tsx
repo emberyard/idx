@@ -136,7 +136,7 @@ describe('ticket 234: the elicitation card', () => {
 describe('ticket 234: in the Needs-you rail', () => {
   it('an elicitation is listed with who asks, never with Allow once, and opens its chat to answer', () => {
     const session = makeSession({ id: 's1', status: 'needs_you' });
-    renderWithIdx(<RailBody waiting={[{ session, permissions: [formPerm()] }]} working={[]} />, { state: { sessions: { s1: session } } });
+    renderWithIdx(<RailBody waiting={[{ session, sessionId: 's1', projectId: session.projectId, cause: 'question', since: 0, requests: [formPerm()], attention: undefined }]} working={[]} />, { state: { sessions: { s1: session } } });
     const row = document.querySelector('[data-rail-request="el1"]') as HTMLElement;
     expect(row).toHaveTextContent('github is asking for input');
     expect(row).toHaveTextContent('Open an issue');

@@ -28,7 +28,7 @@ const rows = (): string[] => [...document.querySelectorAll('[data-this-project] 
 
 describe('IDX-563 chat list sections (pure)', () => {
   it('every chat is in exactly one of pinned / listed / more / older; the cap and the age fold hold', () => {
-    const out = chatSections(Object.values(many()), { attention: [] }, null, now, opts);
+    const out = chatSections(Object.values(many()), { sessions: many(), attention: [] }, null, now, opts);
     expect(out.active.map((x) => x.id)).toEqual(Array.from({ length: 10 }, (_, i) => `c${i}`)); // newest first, 10 per project
     expect(out.more.map((x) => x.id)).toEqual(['c10', 'c11', 'c12', 'c13']);
     expect(out.older.map((x) => x.id)).toEqual(['c14', 'c15', 'c16', 'c17', 'c18', 'c19']); // untouched for more than 2 days
@@ -38,14 +38,14 @@ describe('IDX-563 chat list sections (pure)', () => {
     const s = many();
     s.c19 = { ...s.c19!, status: 'working' };
     const attention = [makeAttention({ sessionId: 'c18', projectId: 'p1', kind: 'question', since: now })];
-    const out = chatSections(Object.values(s), { attention }, 'c17', now, opts);
+    const out = chatSections(Object.values(s), { sessions: s, attention }, 'c17', now, opts);
     expect(out.active.map((x) => x.id)).toEqual(expect.arrayContaining(['c19', 'c18', 'c17']));
     expect(out.older.map((x) => x.id)).not.toContain('c19');
   });
   it('pinned chats are never capped or folded', () => {
     const s = many();
     s.c19 = { ...s.c19!, pinned: true };
-    expect(chatSections(Object.values(s), { attention: [] }, null, now, opts).pinned.map((x) => x.id)).toEqual(['c19']);
+    expect(chatSections(Object.values(s), { sessions: s, attention: [] }, null, now, opts).pinned.map((x) => x.id)).toEqual(['c19']);
   });
   it('the numbers come from CHAT_LIST; junk and out-of-range settings fall back to the default', () => {
     expect(resolveChatListPerProject(null)).toBe(CHAT_LIST.perProject);
