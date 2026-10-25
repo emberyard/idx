@@ -988,6 +988,11 @@ export const LAYOUT = {
    * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
    */
   headerPhoneLabelMinWidth: 640,
+  /**
+   * IDX-547: the chat header shows the Working rules icon from this header width up (px); below it the title keeps its room (a Gemini chat
+   * had its title squeezed to 8-13 px at 1280 wide with the icon) and the chat menu carries a "Working rules" item instead.
+   */
+  headerRulesMinWidth: 1100,
   /** IDX-218: a command palette footer shows Move, Open and Close always, and each of these hints from this width up (it wrapped them). */
   paletteFooter: { newWindow: 380, more: 540, bringHere: 640 },
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */

@@ -39,6 +39,16 @@ describe('Chat disclosure (IDX-547)', () => {
     expect(screen.queryByRole('button', { name: new RegExp(D.view) })).toBeNull();
   });
 
+  it('compact (a narrow header): icon only, no visible words, still opens the text, button at least the minimum target', async () => {
+    const client = host({ channel: 'system-prompt', enabled: true, sent: { at: 1, text: 'SENT PACK', ruleIds: ['a'] }, pending: '' });
+    const { user, container } = renderWithIdx(<RulesDisclosure sessionId="s1" compact />, { client });
+    const btn = await screen.findByRole('button', { name: new RegExp(D.view) });
+    expect(container.querySelector('[data-rules-disclosure]')?.textContent).toBe('');
+    expect(btn.className).toMatch(/h-control-xs/);
+    await user.click(btn);
+    expect(within(await screen.findByRole('dialog', { name: D.title })).getByText('SENT PACK')).toBeInTheDocument();
+  });
+
   it('is hidden when the chat has no channel', async () => {
     const client = host({ channel: 'none', enabled: false, pending: '' });
     const { container } = renderWithIdx(<RulesDisclosure sessionId="s1" />, { client });

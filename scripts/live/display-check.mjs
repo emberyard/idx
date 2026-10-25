@@ -414,7 +414,7 @@ try {
             a2.small += smallN > 0 ? 1 : 0; a2.targets += tgt > 0 ? 1 : 0; a2.low += low > 0 ? 1 : 0; a2.clipped += m.clipped.length ? 1 : 0; a2.page += m.page ? 1 : 0; a2.menus += bad; a2.layout += layout.length ? 1 : 0;
             const ok = smallN === 0 && tgt === 0 && low === 0 && m.clipped.length === 0 && !m.page && bad === 0 && layout.length === 0;
             const matrixCheck = STRICT ? check : (name, good, detail) => { if (good) check(name, good, detail); else log('WARN', name, JSON.stringify(detail ?? '').slice(0, 300)); };
-            matrixCheck(`${id} ${screen}: text >= ${MIN_TEXT_PX}px, targets >= ${MIN_TARGET_PX}px, contrast, no clipping, layout audit, menus anchored`, ok, ok ? undefined : { smallChars: smallN, targets: tgt, lowContrastChars: low, clipped: m.clipped.slice(0, 2), page: m.page, menus: bad, layout: layout.slice(0, 3) });
+            matrixCheck(`${id} ${screen}: text >= ${MIN_TEXT_PX}px, targets >= ${MIN_TARGET_PX}px, contrast, no clipping, layout audit, menus anchored`, ok, ok ? undefined : { smallChars: smallN, targets: tgt, ...(tgt ? { targetNames: Object.entries(m.targets).slice(0, 3).map(([k, v]) => `${k} ${v.size}`) } : {}), lowContrastChars: low, clipped: m.clipped.slice(0, 2), page: m.page, menus: bad, layout: layout.slice(0, 3) });
             if (opt?.card) matrixCheck(`${id} ${screen}: a real approval card is on screen`, await cardUp());
           }
           await key('Escape');
