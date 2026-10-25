@@ -25,9 +25,10 @@ export interface ChangelogEntry {
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     version: '0.1.43', date: '2026-10-24',
-    headlines: ['The context meter can now show what fills a Claude chat\'s context window.'],
+    headlines: ['The context meter can now show what fills a Claude chat\'s context window.', 'Details can show what the CLI loaded: memory files, hooks, skills, agents and commands.'],
     new: [
       'Context meter: "What fills it" lists the system prompt, built-in tools, MCP tools, skills, agents, rule files, messages, free space and the compaction reserve of a Claude chat, with tokens and share, and the biggest MCP servers and rule files under their row. It reads the numbers from Claude Code when you open it. Grok shows only its total, and Gemini and Cursor say they do not report a breakdown.',
+      'Details: "What the CLI loaded" lists, for a Claude chat, the memory files, hooks, skills, custom commands, agents and built-in commands it has loaded, with Open in editor and Edit in terminal. Gemini, Grok and Cursor list their slash commands and say "Not reported" for the rest.',
     ],
     fixed: [
       'A Cursor chat now offers Bypass and Accept edits in its Mode menu, next to Ask first and Plan only. Auto and Don\'t ask show dimmed with the reason.',
