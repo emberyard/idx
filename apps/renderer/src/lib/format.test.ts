@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAge, formatDuration, formatShortcut, plural, pluralWord } from './format';
+import { compactTime, formatAge, formatDuration, formatShortcut, plural, pluralWord } from './format';
 
 it('formats durations like the transcript fold', () => {
   expect(formatDuration(11_000)).toBe('11s');
@@ -45,5 +45,30 @@ describe('plural (ticket 76)', () => {
   it('pluralWord', () => {
     expect(pluralWord('project')).toBe('projects');
     expect(pluralWord('box')).toBe('boxes');
+  });
+});
+
+describe('IDX-411 compactTime', () => {
+  const at = (y: number, mo: number, d: number, h: number, mi: number) => new Date(y, mo, d, h, mi).getTime();
+  const NOW = at(2026, 9, 13, 10, 0); // Tue 13 Oct 2026 10:00 local
+  it('today, yesterday, this week, this year, older', () => {
+    expect(compactTime(at(2026, 9, 13, 8, 1), NOW)).toBe('Today 08:01');
+    expect(compactTime(at(2026, 9, 12, 22, 10), NOW)).toBe('Yesterday 22:10');
+    expect(compactTime(at(2026, 9, 9, 14, 20), NOW)).toBe('Fri 14:20');
+    expect(compactTime(at(2026, 9, 1, 9, 0), NOW)).toBe('1 Oct');
+    expect(compactTime(at(2025, 9, 12, 9, 0), NOW)).toBe('12 Oct 2025');
+  });
+  it('week edge: 6 days is a weekday, 7 days is a date', () => {
+    expect(compactTime(at(2026, 9, 7, 9, 5), NOW)).toBe('Wed 09:05');
+    expect(compactTime(at(2026, 9, 6, 9, 5), NOW)).toBe('6 Oct');
+  });
+  it('a time later today (clock skew) reads as today; midnight is 00:00', () => {
+    expect(compactTime(at(2026, 9, 13, 23, 59), NOW)).toBe('Today 23:59');
+    expect(compactTime(at(2026, 9, 13, 0, 0), NOW)).toBe('Today 00:00');
+  });
+  it('year boundary: late December seen in January is a dated older entry', () => {
+    const jan = at(2027, 0, 2, 10, 0);
+    expect(compactTime(at(2026, 11, 20, 9, 0), jan)).toBe('20 Dec 2026');
+    expect(compactTime(at(2026, 11, 31, 23, 0), jan)).toBe('Thu 23:00');
   });
 });

@@ -1,20 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { LISTS } from '#config';
 import { makeMessage, makeSession } from '../test/fixtures';
-import { chatPreview, chatSecondary, compactTime, distinctChatLabel } from './chatTitles';
+import { chatPreview, chatSecondary, distinctChatLabel } from './chatTitles';
 
 const at = (y: number, mo: number, d: number, h: number, mi: number) => new Date(y, mo, d, h, mi).getTime();
 const NOW = at(2026, 9, 13, 10, 0); // Tue 13 Oct 2026 10:00 local
 
 describe('ticket 76 chat titles', () => {
-  it('compactTime: today, yesterday, this week, this year, older', () => {
-    expect(compactTime(at(2026, 9, 13, 8, 1), NOW)).toBe('Today 08:01');
-    expect(compactTime(at(2026, 9, 12, 22, 10), NOW)).toBe('Yesterday 22:10');
-    expect(compactTime(at(2026, 9, 9, 14, 20), NOW)).toBe('Fri 14:20');
-    expect(compactTime(at(2026, 9, 1, 9, 0), NOW)).toBe('1 Oct');
-    expect(compactTime(at(2025, 9, 12, 9, 0), NOW)).toBe('12 Oct 2025');
-  });
-
   it('chatPreview: stored preview first, else the first user message, collapsed and cut', () => {
     expect(chatPreview({ preview: '  fix   the\nbug ' })).toBe('fix the bug');
     const messages = [

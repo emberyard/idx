@@ -3,7 +3,7 @@ import { Archive as ArchiveIcon, ArrowDown, ArrowLeft, ArrowUp, Ellipsis, Messag
 import { type CSSProperties, useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
 import { cn } from '../lib/cn';
-import { relativeAge } from '../lib/format';
+import { compactTime } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useActions, useIdxStore } from '../store/context';
@@ -21,7 +21,7 @@ const TABLE_RESPONSIVE = '[grid-template-columns:auto_minmax(0,1fr)_auto] @2xl:[
 const HIDE_BELOW: Record<ArchiveSortKey | 'actions', string> = { name: '', kind: 'hidden @4xl:block', project: 'hidden @2xl:block', archived: 'hidden @2xl:block', by: 'hidden @4xl:block', actions: '' };
 const rowClass = 'col-span-full grid min-h-row-slim grid-cols-subgrid items-center gap-x-4 border-b border-border px-4 py-1 last:border-b-0';
 const COLUMNS: readonly ArchiveSortKey[] = ['name', 'kind', 'project', 'archived', 'by'];
-const dateOf = (e: ArchiveEntry) => new Date(e.archivedAt ?? e.lastAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const dateOf = (e: ArchiveEntry) => new Date(e.archivedAt ?? e.lastAt).toLocaleString();
 const entryText = (e: ArchiveEntry) => `${e.title} ${e.where}`;
 
 /**
@@ -147,7 +147,7 @@ function Row({ e, picked, toggle, now, idleDays, busy, onRestore, onDelete }: {
       </span>
       <span role="cell" className={cn('text-xs text-muted-foreground', HIDE_BELOW.kind)}>{ARCHIVE_PAGE.kind[e.group]}</span>
       <span role="cell" className={cn('truncate text-xs text-muted-foreground', HIDE_BELOW.project)} title={e.where}>{e.where}</span>
-      <span role="cell" className={cn('whitespace-nowrap text-xs text-muted-foreground tabular-nums', HIDE_BELOW.archived)} title={dateOf(e)}>{relativeAge(now - (e.archivedAt ?? e.lastAt))} · {dateOf(e)}</span>
+      <span role="cell" className={cn('whitespace-nowrap text-xs text-muted-foreground tabular-nums', HIDE_BELOW.archived)} title={dateOf(e)}>{compactTime(e.archivedAt ?? e.lastAt, now)}</span>
       <span role="cell" className={cn('whitespace-nowrap text-xs text-muted-foreground', HIDE_BELOW.by)}>{reasonText(e, idleDays)}</span>
       <span role="cell" className="flex items-center justify-end gap-1">
         <Button size="sm" variant="outline" disabled={busy} aria-label={`Restore ${e.title}`} onClick={onRestore}>Restore</Button>

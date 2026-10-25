@@ -196,6 +196,17 @@ export const UNITS = {
 } as const;
 export const DAY_MS = UNITS.hoursPerDay * UNITS.minutesPerHour * UNITS.minuteMs;
 /** ticket 389 (audit N10, K8): list ages switch from days to months at this many days (and to years at a 365-day year); a reset time shows its date past this many days ahead. */
+/**
+ * IDX-411: the one compact clock/date format (`compactTime` in apps/renderer/src/lib/format.ts) for a chat's secondary line
+ * in the sidebar and the Archive page's date column. Ages ("5m", "3mo") stay `AGE_LABELS`; this is for "when".
+ * A day within `LIST_CAPS.weekdayWithinDays` reads "Mon 14:20".
+ */
+export const COMPACT_TIME = {
+  today: 'Today',
+  yesterday: 'Yesterday',
+  weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+  months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+} as const;
 export const AGE_LABELS = { monthDays: 30, yearDays: 365, resetDateAfterDays: 6 } as const;
 /** Highest TCP port; a host lockfile naming a port above it is corrupt. */
 export const MAX_TCP_PORT = 65_535;
