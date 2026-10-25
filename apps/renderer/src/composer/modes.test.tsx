@@ -91,3 +91,22 @@ describe('per-project mode memory', () => {
     expect(sanitizePrefs('junk')).toEqual(DEFAULT_PREFS);
   });
 });
+
+describe('Cursor permission mode picker (IDX-562)', () => {
+  const cursorState = () => ({
+    ...state(),
+    sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'cur', kind: 'cursor' }) },
+    profiles: [makeProfile({ id: 'cur', provider: 'cursor' })],
+    agentModes: ['agent', 'plan', 'ask'],
+  });
+  it('offers Bypass and Accept edits next to Ask and Plan, and shows Auto / Don\'t ask dimmed with the reason', async () => {
+    const { user } = renderWithIdx(<ModePicker />, { state: cursorState() });
+    await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
+    const items = screen.getAllByRole('menuitemcheckbox');
+    const live = items.filter((i) => i.getAttribute('aria-disabled') !== 'true').map((i) => i.textContent ?? '');
+    for (const label of ['Ask first', 'Accept edits', 'Plan only', 'Bypass']) expect(live.some((t) => t.startsWith(label))).toBe(true);
+    const dimmed = screen.getAllByRole('menuitem').filter((i) => i.getAttribute('aria-disabled') === 'true');
+    expect(dimmed.map((i) => i.textContent ?? '').join('|')).toMatch(/Auto.*no classifier mode/);
+    expect(dimmed.map((i) => i.textContent ?? '').join('|')).toMatch(/Don't ask.*no deny-unless-allowed/);
+  });
+});

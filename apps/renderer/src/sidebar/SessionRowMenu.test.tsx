@@ -54,9 +54,9 @@ describe('sidebar session row menu', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     const dots = screen.getAllByRole('button', { name: 'Chat actions' });
     expect(dots).toHaveLength(2);
-    // ticket 66: ⋯ and Open in new window fade in together (their wrapper carries the opacity-only reveal).
+    // ticket 66: the ⋯ fades in with its wrapper (opacity-only reveal). ticket 565: no Pop out button beside it, that action is in the menu.
     expect(dots[0]!.parentElement).toHaveClass('opacity-0');
-    expect(within(dots[0]!.parentElement!).getByRole('button', { name: 'Pop out to new window' })).toBeInTheDocument();
+    expect(within(dots[0]!.parentElement!).queryByRole('button', { name: /pop out|new window/i })).toBeNull();
     expect(dots[0]).toHaveAttribute('aria-haspopup', 'menu');
     const names = (m: HTMLElement) => within(m).getAllByRole('menuitem').map((i) => i.textContent).filter((t) => !t?.startsWith('Move ')); // Move to top / up / down (ticket 298) are tested in reorder.test
     const a = names(openVia('hover', 'Fix login'));

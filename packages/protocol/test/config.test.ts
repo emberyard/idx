@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   APP_ID, DATA_DIR_NAME, PRODUCT_NAME, EAGER_RESUME_COUNT, appIdentity, runtimeFlavor, HOST_BIND_ADDRESS, HOST_PORT,
-  idxPaths, idxPathsFromRoot, hostUrl, URGENT_ATTENTION_KINDS,
+  idxPaths, idxPathsFromRoot, hostUrl, URGENT_ATTENTION_KINDS, cursorPermissionModes, cursorUnavailableModes,
 } from '../src/config.js';
 import { AttentionKind } from '../src/schemas/entities.js';
 
@@ -85,5 +85,18 @@ describe('app identity per build flavour (IDX-41)', () => {
     expect(runtimeFlavor({ isPackaged: true, bundleId: APP_ID })).toBe('prod');
     expect(runtimeFlavor({ isPackaged: true, bundleId: `${APP_ID}.dev` })).toBe('dev');
     expect(runtimeFlavor({ isPackaged: true, bundleId: undefined })).toBe('prod');
+  });
+});
+
+describe('IDX-562 Cursor permission modes', () => {
+  it('offers Bypass and Accept edits whatever mode ids Cursor reports (agent / plan / ask are its own, not IDX ids)', () => {
+    expect(cursorPermissionModes(['agent', 'plan', 'ask'])).toEqual(['ask', 'accept-edits', 'plan', 'bypass']);
+    expect(cursorPermissionModes(undefined)).toEqual(['ask', 'accept-edits', 'plan', 'bypass']);
+    expect(cursorPermissionModes([])).toEqual(['ask', 'accept-edits', 'plan', 'bypass']); // 2026.01.23 reports none: Plan is a launch flag
+  });
+  it('drops Plan only when Cursor reports modes without plan; never offers Auto or Don\'t ask', () => {
+    expect(cursorPermissionModes(['agent', 'ask'])).toEqual(['ask', 'accept-edits', 'bypass']);
+    expect(cursorUnavailableModes().map((u) => u.id)).toEqual(['auto', 'dont-ask']);
+    expect(cursorUnavailableModes().every((u) => u.reason.length > 0)).toBe(true);
   });
 });

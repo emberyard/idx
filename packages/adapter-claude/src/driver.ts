@@ -483,6 +483,10 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     }
     // IDX-155: the model that answers this turn (main thread only; a subagent may run another model).
     if (msg.type === 'assistant' && msg.parent_tool_use_id === null) { this.#turn.noteModel(msg.message.model); this.#turn.noteCall(msg.message.usage); }
+    if (msg.type === 'stream_event' && msg.parent_tool_use_id === null) {
+      const live = this.#turn.noteStream(msg.event);
+      if (live) this.events.emit('turnUsage', live);
+    }
     for (const ev of this.#mapper.handle(msg)) this.#apply(ev);
   }
 

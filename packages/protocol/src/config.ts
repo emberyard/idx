@@ -1825,6 +1825,13 @@ export const LIVE_STATUS = {
     quiet: (ago: string): string => `No output for ${ago}, still working`,
     stop: 'Stop',
     stopTitle: 'Stop this turn',
+    /**
+     * IDX-404: what the CLI has reported so far of the running turn, after the clock. Each part appears only when the CLI said it; nothing is
+     * guessed, so a CLI that streams no usage (Grok, Gemini, Cursor report once, when the turn ends) shows no figure at all. Claude's figures
+     * step up as each model call finishes, not word by word. No cost: no CLI streams one before the turn ends.
+     */
+    liveIn: (tokens: string): string => `${tokens} in context`,
+    liveOut: (tokens: string): string => `${tokens} written so far`,
   },
 } as const;
 
@@ -2935,6 +2942,24 @@ export type GrokErrorCode = keyof typeof GROK_ERRORS;
 /** IDX-458: the IDX permission modes a Grok chat offers. */
 export function grokPermissionModes(): PermissionModeId[] {
   return PERMISSION_MODE_IDS.filter((id) => GROK_CLI.modes.includes(id));
+}
+
+/**
+ * IDX-562: the IDX permission modes a Cursor chat offers. Cursor reports its OWN mode ids (agent / plan / ask), not IDX's, so the
+ * Gemini filter hid Bypass and Accept edits. Ask, Accept edits and Bypass are IDX answering Cursor's permission requests (no CLI
+ * support needed); Plan is Cursor's own mode and is offered when Cursor reports `plan` or reports no modes (2026.01.23: launch flag).
+ * Auto and Don't ask have no Cursor equivalent: `cursorUnavailableModes()` lists them for a dimmed row with the reason.
+ */
+export function cursorPermissionModes(reported: readonly string[] | undefined): PermissionModeId[] {
+  return PERMISSION_MODE_IDS.filter((id) => {
+    const m = CURSOR_CLI.modes[id];
+    if (m.detail !== undefined) return false;
+    return id !== 'plan' || reported === undefined || reported.length === 0 || reported.includes('plan');
+  });
+}
+/** IDX-562: modes Cursor cannot do, each with the reason shown on its dimmed menu row. */
+export function cursorUnavailableModes(): Array<{ id: PermissionModeId; reason: string }> {
+  return PERMISSION_MODE_IDS.flatMap((id) => { const d = CURSOR_CLI.modes[id].detail; return d === undefined ? [] : [{ id, reason: d }]; });
 }
 
 /**
@@ -6529,8 +6554,8 @@ export const CLI_SWITCH = {
     gemini: geminiPermissionModes(undefined),
     antigravity: ['ask'] as readonly PermissionModeId[],
     grok: grokPermissionModes(),
-    // Cursor offers the same four as Gemini (Ask first, Accept edits, Plan only, Bypass); its Auto and Don't ask are not real.
-    cursor: geminiPermissionModes(undefined),
+    // Cursor offers Ask first, Accept edits, Plan only and Bypass (IDX-562: done by IDX answering its requests); its Auto and Don't ask are not real.
+    cursor: cursorPermissionModes(undefined),
   } as Readonly<Record<AgentChoice, readonly PermissionModeId[]>>,
   /** The note under the pickers after a switch changed something. Names the CLI and what it uses instead. */
   note: {

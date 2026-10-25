@@ -83,7 +83,7 @@ describe('ticket 62 timeline', () => {
 
 describe('ticket 62 store', () => {
   it('keeps activity per chat and clears it when the chat stops working', () => {
-    const base = { activity: {}, sessions: { s1: makeSession({ id: 's1', status: 'working' }) } } as never;
+    const base = { activity: {}, liveUsage: {}, sessions: { s1: makeSession({ id: 's1', status: 'working' }) } } as never;
     const a = applySessionEvent(base, { sessionId: 's1', type: 'activity', activity: { kind: 'retry', attempt: 2, maxRetries: 5, delayMs: 100 } });
     expect(a.activity).toEqual({ s1: { kind: 'retry', attempt: 2, maxRetries: 5, delayMs: 100 } });
     const b = applySessionEvent({ ...(base as object), ...a } as never, { sessionId: 's1', type: 'status', status: 'done' });

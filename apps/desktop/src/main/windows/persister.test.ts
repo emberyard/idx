@@ -58,4 +58,37 @@ describe('WindowPersister', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(save).not.toHaveBeenCalled();
   });
+
+  it('scheduleNow writes a structural change at once (IDX-431), before any debounce', async () => {
+    const save = vi.fn(async (_w: SavedWindow) => {});
+    const p = new WindowPersister(save, 400, () => {});
+    p.arm();
+    p.scheduleNow('w1', () => w('w1', ['a', 'b']));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(save.mock.calls.map(([x]) => x.projectIds)).toEqual([['a', 'b']]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('scheduleNow is dropped before arm()', async () => {
+    const save = vi.fn(async (_w: SavedWindow) => {});
+    const p = new WindowPersister(save, 400, () => {});
+    p.scheduleNow('w1', () => w('w1'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('size changes still debounce after a structural write', async () => {
+    const save = vi.fn(async (_w: SavedWindow) => {});
+    const p = new WindowPersister(save, 400, () => {});
+    p.arm();
+    p.scheduleNow('w1', () => w('w1'));
+    await vi.advanceTimersByTimeAsync(0);
+    save.mockClear();
+    p.schedule('w1', () => w('w1'));
+    await vi.advanceTimersByTimeAsync(399);
+    expect(save).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
 });

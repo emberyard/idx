@@ -12,6 +12,10 @@ import { usePrefs } from '../theme/prefs';
 import { DetailsView } from './DetailsView';
 import { detailsMemory } from './detailsMemory';
 
+// The Markdown preview is a lazy chunk; until it lands the text shows as a plain fallback with no heading. Load it first so a cold import never races findBy's timeout (IDX-428).
+const { preloadMarkdown } = await import('../chat/LazyMarkdown');
+await preloadMarkdown();
+
 const ROOT = '/Users/r/site';
 const use = (id: string, name: string, input: Record<string, unknown>): Part => ({ type: 'tool_use', id, name, input });
 const res = (id: string, output: string, isError = false): Part => ({ type: 'tool_result', id, output, isError });

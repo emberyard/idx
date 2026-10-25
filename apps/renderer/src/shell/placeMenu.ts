@@ -19,8 +19,8 @@ import { swatchIcon } from './swatch';
 export const placeNoun = (p: Pick<Project, 'kind'> | undefined): 'project' | 'sandbox' => (isSandbox(p) ? 'sandbox' : 'project');
 
 export interface PlaceMenuOptions {
-  /** Starts an inline rename where the menu was opened. */
-  rename(): void;
+  /** Starts an inline rename where the menu was opened. A list with no inline rename (the Projects page, the project browser) leaves it out. */
+  rename?: (() => void) | undefined;
   /** ticket 298: Move to top / up / down for the group this row sits in (the sidebar's lists; none elsewhere). */
   move?: MenuEntry[] | undefined;
   /** D4 "Open in" entries for the folder (Finder and installed editors). */
@@ -67,7 +67,7 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
       ? { kind: 'item', id: 'unpin', label: ACTION_COPY.unpin, icon: PinOff, onSelect: () => void actions.pinProject(p.id, false) }
       : { kind: 'item', id: 'pin', label: ACTION_COPY.pinProject, icon: Pin, ...(isSandbox(p) && p.quick !== false ? { description: 'Lists it under Projects' } : {}), onSelect: () => void actions.pinProject(p.id, true) },
     ...(o.move ?? []),
-    { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, onSelect: o.rename },
+    ...(o.rename ? [{ kind: 'item' as const, id: 'rename', label: 'Rename…', icon: Pencil, onSelect: o.rename }] : []),
     colourEntry(p),
     startCliEntry(p),
     grokStartEntry(p),

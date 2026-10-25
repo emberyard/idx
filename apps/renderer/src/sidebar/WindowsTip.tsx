@@ -49,7 +49,7 @@ export function WindowsTip() {
       </button>
       {collapsed ? null : (
         <ul id="windows-tip-body" className="flex flex-col gap-0.5 px-3 pb-2.5">
-          <li>Hover a project or chat: Open in new window, or drag it out</li>
+          <li>Row menu (⋯) or right-click: Open in new window. Or drag a row out</li>
           <li>{formatShortcut(keysFor('view.popOut'))} pops out a chat or terminal</li>
           <li>{formatShortcut(keysFor('view.dockBack'))} docks it back</li>
         </ul>

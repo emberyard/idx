@@ -2294,6 +2294,7 @@ export class SessionService {
       // IDX-209: a Diagnostics line for every osascript attempt (never the command itself: it may hold private text).
       on('automationAttempt', (e) => { this.deps.log(PERMISSIONS.automationGuard.diagnosticsLine(e.blocked)); }),
       on('activity', (activity) => { this.emit(sessionId, { type: 'activity', activity }); }),
+      on('turnUsage', (usage) => { this.emit(sessionId, { type: 'turn_usage', usage }); }),
       // IDX-78: the chat's account learns its usage / plan from this CLI (never polled).
       on('usage', (info) => { this.deps.accountSignals?.usage(this.get(sessionId).profileId, info); }),
       on('account', (info) => { this.deps.accountSignals?.account(this.get(sessionId).profileId, info); }),
