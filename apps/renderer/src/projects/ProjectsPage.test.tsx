@@ -35,6 +35,8 @@ describe('Projects page (IDX-456)', () => {
     expect(rows[0]).toHaveTextContent('/code/idx');
     expect(within(rows[1]!).getByLabelText('Needs you')).toBeInTheDocument();
     expect(rows[1]).toHaveTextContent('2');
+    // IDX-577: the diamond carries the number of chats waiting on this project (here one: the attention item), never a bare diamond.
+    expect(within(rows[1]!).getByLabelText('Needs you').parentElement).toHaveTextContent('1');
     expect(within(rows[1]!).queryByRole('button', { name: /new window/i })).toBeNull(); // ticket 565: it is in the ⋯ menu
     await user.click(within(rows[1]!).getByRole('button', { name: 'Project actions: website' }));
     await user.click(screen.getByRole('menuitem', { name: /^Open in new window/ }));

@@ -1,4 +1,5 @@
-import { STATUS_HINTS } from '#config';
+import { NEEDS_YOU, STATUS_HINTS } from '#config';
+import { Badge } from './Badge';
 import { Check, X } from 'lucide-react';
 export type GlyphKind = 'working' | 'approval' | 'input' | 'plan' | 'done' | 'error' | 'idle';
 
@@ -32,6 +33,21 @@ export function StatusGlyph({ kind, label, hollow = false, title }: { kind: Glyp
     <span role="img" aria-label={label} title={title ?? STATUS_HINTS[kind]} data-glyph={hollow ? 'stopped' : kind} {...(hollow ? { 'data-stopped': true } : {})}
       className="inline-flex size-icon-status shrink-0 items-center justify-center">
       {inner}
+    </span>
+  );
+}
+
+/**
+ * ticket 577: a diamond that says something waits must also say how many (ticket 410: one count per waiting chat). Tabs, the Projects
+ * page and the project browser show the diamond with the number beside it; a count of 0 shows nothing, never a bare diamond.
+ */
+export function WaitingMark({ count, label }: { count: number; label?: string }) {
+  if (count <= 0) return null;
+  const text = label ?? NEEDS_YOU.count(count);
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1">
+      <StatusGlyph kind="approval" label={text} />
+      <Badge tone="warning">{count}</Badge>
     </span>
   );
 }

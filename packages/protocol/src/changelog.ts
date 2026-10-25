@@ -24,6 +24,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // NEXT: not released yet. Feature and fix PRs add their lines here; the release PR sets the date and bumps the version.
+    version: '0.1.44', date: '2026-10-26',
+    headlines: ['Small layout and count fixes: no overlap in a narrow chat header, one count for what waits on you.'],
+    improved: [
+      'The window title count, the sidebar Needs you list, the project tabs and the Projects page now agree: the number in the title is the number of chats waiting on you, in every project (a finished reply you have not read no longer adds to it).',
+      'A project tab, the Projects page and the project browser show how many chats wait on you next to the diamond, never a diamond alone.',
+      'The end-of-turn summary no longer repeats the changed files; the changed-files card above it lists each file once.',
+      'The "Use more than one window" tip in the sidebar starts as one line unless the window is very tall, so it no longer covers the lower chats.',
+    ],
+    fixed: [
+      'In a narrow window the Chat | Terminal switch in the chat header no longer breaks onto two lines and covers the start of the conversation; the chat title gives way instead.',
+    ],
+  },
+  {
     version: '0.1.43', date: '2026-10-26',
     headlines: ['The context meter can now show what fills a Claude chat\'s context window.', 'Details can show what the CLI loaded: memory files, hooks, skills, agents and commands.'],
     new: [

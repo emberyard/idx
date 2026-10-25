@@ -149,13 +149,12 @@ function foldTurn(turn: Turn, live: boolean, side: Side, summaryLimits?: EndOfTu
       if (row) row.fileCount = part.files.length;
     }
   });
-  // ticket 402: a finished turn with steps ends with its summary (what changed, what failed, what still runs), from the turn's own data.
+  // ticket 402: a finished turn with steps ends with its summary (what failed, what still runs; the files are the card above, ticket 577), from the turn's own data.
   if (!live && summaryLimits) {
     const work = items.find((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
-    const filesItem = items.find((i): i is Extract<TimelineItem, { kind: 'files' }> => i.kind === 'files');
     if (work) {
       const tasks = parts.flatMap(({ part }) => { const t = part.type === 'tool_use' ? side.tasks.get(part.id) : undefined; return t ? [t] : []; });
-      const summary = summariseTurn({ entries: work.entries, files: filesItem ?? null, tasks, durationMs: work.durationMs });
+      const summary = summariseTurn({ entries: work.entries, tasks, durationMs: work.durationMs });
       if (summary && summaryDue(summary, summaryLimits)) items.push({ kind: 'summary', id: `${parts[0]?.messageId ?? turn.startedAt}-summary`, summary });
     }
   }

@@ -38,6 +38,12 @@ describe('IDX-156: Gemini chat header', () => {
     expect(within(header).queryByTestId('account-chip')).toBeNull();
     expect(within(header).getByRole('radiogroup', { name: 'Show this chat as' })).toBeInTheDocument();
   });
+  it('IDX-577: the Chat | Terminal switch never wraps onto two lines (it made the header taller than its row, over the transcript, in a narrow window) and keeps its size while the title gives way', () => {
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: gem }, profiles } });
+    const group = within(screen.getByRole('banner', { name: 'Chat' })).getByRole('radiogroup', { name: 'Show this chat as' });
+    expect(group).toHaveClass('flex-nowrap', 'shrink-0');
+    expect(group).not.toHaveClass('flex-wrap');
+  });
 });
 
 describe('SessionHeader', () => {

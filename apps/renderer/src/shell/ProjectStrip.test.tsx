@@ -2,7 +2,7 @@ import { getPreloadMock as pm } from '../test/preloadMock';
 import { createEvent, fireEvent, waitFor, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { installResizeObserver } from '../test/resizeObserver';
-import { makeProject, makeSession } from '../test/fixtures';
+import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { ProjectStrip } from './ProjectStrip';
 import { PROJECT_CLOSE } from '#config';
@@ -23,6 +23,14 @@ it('renders project tabs with active state and a busy glyph', () => {
   expect(screen.getByRole('tablist', { name: 'Projects' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: /idx/ })).toHaveAttribute('aria-selected', 'true');
   expect(screen.getByRole('img', { name: 'Working' })).toBeInTheDocument();
+});
+it('IDX-577: a tab whose project has chats waiting on you shows the number beside the diamond, never a bare diamond', () => {
+  renderWithIdx(<ProjectStrip />, { state: { ...state, sessions: {
+    a: makeSession({ id: 'a', projectId: 'p2', status: 'needs_you' as const }), b: makeSession({ id: 'b', projectId: 'p2', status: 'needs_you' as const }),
+  }, attention: [makeAttention({ sessionId: 'a', projectId: 'p2', kind: 'permission' }), makeAttention({ sessionId: 'b', projectId: 'p2', kind: 'question' })] } });
+  const tab = screen.getByRole('tab', { name: /sandbox-7/ });
+  expect(within(tab).getByRole('img', { name: '2 need you' })).toBeInTheDocument();
+  expect(within(tab).getByText('2')).toBeInTheDocument();
 });
 it('switches project on click', async () => {
   const { user, client } = renderWithIdx(<ProjectStrip />, { state });
