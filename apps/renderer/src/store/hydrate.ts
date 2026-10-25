@@ -1,4 +1,5 @@
 import { startAccountMetaFeed } from '../accounts/meta';
+import { startSafetyFeed } from './safetyPrefs';
 import { CHAT_STOP, HISTORY, SEARCH } from '#config';
 import { toast } from '../ui/Toast';
 import { draftMemory } from './restoreMemory';
@@ -273,6 +274,9 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
   const defaults = syncClaudeDefaults(client, store);
   // ticket 78: each account's last known plan + usage (chat header, composer, Settings, Diagnostics).
   offs.push(startAccountMetaFeed(client));
+  // ticket 412: the safety prefs come from the host; a new chat's mode is picked only after the first answer (or its failure: the most careful values).
+  const safety = startSafetyFeed(client);
+  offs.push(safety.off);
   set({ boot: LOADING });
   try {
     const [projects, windows, attention, rawProfiles] = await Promise.all([
@@ -281,6 +285,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       client.call('attention.list', {}),
       client.call('profile.list', {}),
     ]);
+    await safety.ready;
     const profiles = sortProfiles(rawProfiles);
     const me = windows.find((w) => w.id === get().windowId);
     // project.list omits archived projects (e.g. sandboxes the host's idle cleanup archived): drop them from the strip.

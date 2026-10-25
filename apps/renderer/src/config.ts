@@ -50,3 +50,4 @@ export { CHAT_LIST, resolveChatListPerProject, resolveChatListOlderDays } from '
 export { END_OF_TURN, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, resolveEndOfTurnLimits } from '@idx/protocol/config';
 export type { EndOfTurnLimits } from '@idx/protocol/config';
 export type { ChatListSort } from '@idx/protocol/config';
+export { SAFETY_PREFS } from '@idx/protocol/config';

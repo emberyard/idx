@@ -23,6 +23,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'session.stopTask', 'session.runShell', 'session.stopShell', 'draft.editCreate', 'draft.editRead', 'draft.editDiscard', 'terminal.rerun', 'terminal.foreground', 'terminal.clear',
   // IDX-114 (temporary): Pick projects from Yantra.
   'yantra.detect', 'yantra.projects', 'yantra.add',
+  'safety.get', 'safety.set', 'safety.import', // IDX-412
   'trust.folder', 'trust.rules', 'trust.removeRule', 'permissions.macos', 'permissions.openPane',
   'approvals.focus', 'approvals.log', 'approvals.alwaysAsk',
   // IDX-157: chat process lifecycle.

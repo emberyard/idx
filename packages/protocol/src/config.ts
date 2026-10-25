@@ -5945,6 +5945,28 @@ export function trustLevelOfMode(mode: PermissionModeId): TrustLevelId | null {
   return TRUST_LEVEL_IDS.find((l) => TRUST_LEVELS[l].mode === mode) ?? null;
 }
 
+/**
+ * IDX-412 (audit S6 remainder): the safety prefs (a project's Trust level, the default level, Always use Bypass and the
+ * Bypass confirmations) live in the host database (`safety_prefs`, migration v26), so clearing site data cannot wipe them
+ * and every window reads the same answer. The renderer reads them through `safety.get`; until the host answers (or when it
+ * cannot) it shows the most careful values, never the last ones it remembers. Values from an older build's localStorage are
+ * imported once (`safety.import`), then the host is the single source.
+ */
+export const SAFETY_PREFS = {
+  /** What the renderer assumes while the host has not answered: Careful, Bypass off, nothing confirmed. */
+  unreachableLevel: 'careful' as TrustLevelId,
+  /** A project id or key longer than this is refused (the stored copy is untrusted). */
+  idMaxChars: 300,
+  /** At most this many projects per map in one call. */
+  maxEntries: 5000,
+  /** The row kinds the table accepts (the migration's CHECK uses the same list). */
+  kinds: ['trust', 'bypassConfirmed', 'alwaysBypass', 'alwaysBypassIntroduced', 'defaultMode', 'imported'] as const,
+  copy: {
+    unreachable: `${PRODUCT_NAME} could not read your safety settings, so it is using the most careful ones for now: Careful, Bypass off, every Bypass asks again. Nothing was changed.`,
+    saveFailed: `${PRODUCT_NAME} could not save that safety setting. It was not changed.`,
+  },
+} as const;
+
 export const TRUST = {
   section: 'Trust & permissions',
   fullRisk: 'Bypass runs every command and edits any file without asking. Use it only in folders you trust.',

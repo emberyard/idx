@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
@@ -60,7 +60,7 @@ describe('database', () => {
     msg('m5', 'sh', [{ type: 'usage', inputTokens: 1, outputTokens: 1, durationMs: 1, costUsd: 0, totalCostUsd: 0, totalTokens: 2 }]); // a terminal shell is not a CLI
     const before = { sessions: db.prepare('SELECT * FROM sessions ORDER BY id').all(), messages: db.prepare('SELECT * FROM messages ORDER BY id').all(), profiles: db.prepare('SELECT * FROM profiles ORDER BY id').all() };
     expect(migrate(db)).toBe(migrations.length);
-    expect(db.pragma('user_version', { simple: true })).toBe(25);
+    expect(db.pragma('user_version', { simple: true })).toBe(migrations.length);
     expect({ sessions: db.prepare('SELECT * FROM sessions ORDER BY id').all(), messages: db.prepare('SELECT * FROM messages ORDER BY id').all(), profiles: db.prepare('SELECT * FROM profiles ORDER BY id').all() }).toEqual(before);
     const rows = db.prepare('SELECT * FROM usage_events ORDER BY id').all() as Array<Record<string, unknown>>;
     expect(rows.map((r) => r['id'])).toEqual(['turn:m1', 'turn:m2']);
@@ -73,6 +73,44 @@ describe('database', () => {
     expect(db.prepare('SELECT count(*) AS n FROM usage_events').get()).toEqual({ n: 2 });
     expect(db.pragma('foreign_key_check')).toEqual([]);
     db.close();
+  });
+
+  it('v26 (IDX-412) adds safety_prefs on a COPY of a v25 database: every table keeps its rows, the original is untouched', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idx-db-v26-'));
+    try {
+      const original = join(dir, 'idx.db');
+      const seed = new Database(original);
+      seed.pragma('journal_mode = DELETE');
+      for (let v = 0; v < 25; v++) { seed.exec(migrations[v]!); seed.pragma(`user_version = ${v + 1}`); }
+      seed.prepare("INSERT INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES ('p', 'p', '/p', 'repo', 1, 1)").run();
+      seed.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at) VALUES ('c', 'p', 'personal', 'claude', 'T', 'idle', 1, 1, 1)").run();
+      seed.prepare("INSERT INTO settings (key, value) VALUES ('usageTracking', 'true')").run();
+      seed.close();
+      const copy = join(dir, 'copy.db');
+      copyFileSync(original, copy);
+      const tables = (d: Database.Database): string[] => (d.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
+      const rowsOf = (d: Database.Database, names: string[]): Record<string, unknown[]> => Object.fromEntries(names.map((n) => [n, d.prepare(`SELECT * FROM "${n}"`).all()]));
+      const db = new Database(copy);
+      const oldTables = tables(db);
+      const before = rowsOf(db, oldTables);
+      expect(db.pragma('user_version', { simple: true })).toBe(25);
+      expect(migrate(db)).toBe(migrations.length);
+      expect(db.pragma('user_version', { simple: true })).toBe(26);
+      expect(tables(db)).toEqual([...oldTables, 'safety_prefs'].sort());
+      expect(rowsOf(db, oldTables)).toEqual(before);
+      expect(db.prepare('SELECT count(*) AS n FROM safety_prefs').get()).toEqual({ n: 0 });
+      expect(db.pragma('foreign_key_list(safety_prefs)')).toEqual([]);
+      expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
+      // the table refuses a kind it does not know and a second row for the same fact
+      expect(() => db.prepare("INSERT INTO safety_prefs (kind, subject, value, updated_at) VALUES ('nope', '', 'x', 1)").run()).toThrow();
+      db.prepare("INSERT INTO safety_prefs (kind, subject, value, updated_at) VALUES ('trust', 'p', 'careful', 1)").run();
+      expect(() => db.prepare("INSERT INTO safety_prefs (kind, subject, value, updated_at) VALUES ('trust', 'p', 'full', 2)").run()).toThrow();
+      db.close();
+      const untouched = new Database(original, { readonly: true });
+      expect(untouched.pragma('user_version', { simple: true })).toBe(25);
+      expect(tables(untouched)).toEqual(oldTables);
+      untouched.close();
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
   it('creates idx.db and its WAL/SHM files owner-only (0600)', () => {
@@ -123,7 +161,7 @@ describe('database', () => {
     const cols = (t: string): string[] => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
     // IDX-62 (v7), IDX-63 (v8), IDX-68 accounts (v9), IDX-65 browser views (v10), IDX-76 preview (v11), IDX-77 handoff (v12)
     // IDX-110 quick (v13), IDX-174 archive reason (v14) and IDX-180 title source (v15) land, in that order.
-    expect(migrations.length).toBe(25); // IDX-496 adds v25 (usage_events); ticket 202 adds v21 (chat_options); IDX-422 adds v22 (restart_interrupt); IDX-458 adds v23 (grok kind); IDX-459 adds v24 (cursor kind)
+    expect(migrations.length).toBe(26); // IDX-412 adds v26 (safety_prefs); IDX-496 adds v25 (usage_events); ticket 202 adds v21 (chat_options); IDX-422 adds v22 (restart_interrupt); IDX-458 adds v23 (grok kind); IDX-459 adds v24 (cursor kind)
     expect(cols('sessions')).toContain('restart_interrupt'); // IDX-422 (v22)
     expect(cols('profiles')).toContain('note'); // ticket 282 (v20)
     expect(cols('profiles')).toEqual(expect.arrayContaining(['sharing_mode', 'sharing_items'])); // ticket 279 (v19)

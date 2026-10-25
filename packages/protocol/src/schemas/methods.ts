@@ -9,6 +9,7 @@ import {
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
+import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
 export const SessionSearchHit = z.object({
@@ -567,6 +568,12 @@ export const methods = {
     }),
     result: Ok,
   },
+  /** IDX-412: the safety prefs (Trust levels, Always use Bypass, Bypass confirmations) held by the host. */
+  'safety.get': { params: Empty, result: SafetyPrefsSnapshot },
+  /** IDX-412: change some of them, key by key; returns the full answer. Other windows get `safety.changed`. */
+  'safety.set': { params: SafetyPrefsPatch, result: SafetyPrefsSnapshot },
+  /** IDX-412: the one-time import of an older build's localStorage values. Host values win; a second call changes nothing. */
+  'safety.import': { params: SafetyPrefsLegacy, result: SafetyPrefsSnapshot },
   /** IDX-496: delete every ledger row. */
   'usage.reset': { params: Empty, result: z.object({ deleted: z.number().int().nonnegative() }) },
   /** IDX-496: write every ledger row as JSON to the Downloads folder; returns the file and the row count. */

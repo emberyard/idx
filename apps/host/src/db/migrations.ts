@@ -447,4 +447,18 @@ export const migrations: readonly string[] = [
   FROM usage_events WHERE kind = 'turn'
   GROUP BY day, cli, pool, account_id, model, fast;
   `,
+  // v26 (IDX-412, audit S6): the safety prefs move from the renderer's localStorage into the host database, so clearing site data
+  // cannot wipe a Trust level or a Bypass confirmation and every window reads one answer. Additive: one new table, nothing
+  // existing is touched. No foreign keys (a project id may outlive its project row; a stale row is harmless and a missing one
+  // only means "ask again"). `kind` is one of: trust (subject = project id, value = level), bypassConfirmed (subject = project id),
+  // alwaysBypass / alwaysBypassIntroduced ('1' | '0'), defaultMode (a permission mode id), imported (the one-time localStorage import is done).
+  `
+  CREATE TABLE safety_prefs (
+    kind TEXT NOT NULL CHECK (kind IN ('trust', 'bypassConfirmed', 'alwaysBypass', 'alwaysBypassIntroduced', 'defaultMode', 'imported')),
+    subject TEXT NOT NULL DEFAULT '',
+    value TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (kind, subject)
+  ) WITHOUT ROWID;
+  `,
 ];
