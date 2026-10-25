@@ -14,7 +14,7 @@ function Counts({ add, del }: { add: number; del: number }) {
   return (
     <>
       <span className="text-success-foreground tabular-nums">+{add}</span>
-      <span className="text-error-foreground tabular-nums">−{del}</span>
+      <span className="text-diff-del tabular-nums">−{del}</span>
     </>
   );
 }

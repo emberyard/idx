@@ -129,7 +129,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
                   liveReorder.begin({ items: () => [...document.querySelectorAll<HTMLElement>('[data-queued]')].filter((q) => q.dataset.queuedSession === sessionId), ids: (q) => q.dataset.queuedId ?? '', draggedId: item.id, axis: 'y' });
                 }}
                 onDragEnd={() => setDrop(null)}
-                className="flex size-control-xs cursor-grab items-center justify-center rounded-md text-muted-foreground transition-quick hover:bg-hover hover:text-foreground active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70 disabled:opacity-50">
+                className="flex size-control-xs cursor-grab items-center justify-center rounded-md text-muted-foreground transition-quick hover:bg-hover hover:text-foreground active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
                 <GripVertical aria-hidden className="size-icon-sm" />
               </button>
             </Tooltip>

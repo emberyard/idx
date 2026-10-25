@@ -81,7 +81,7 @@ export function DiffItemView({ call, chat }: { call: ToolCall; chat?: string | u
   return (
     <div data-testid="diff-view" className="flex min-w-0 flex-col gap-3 p-3">
       <Header title={rel} facts={facts}
-        status={counts ? <span data-counts className="tabular-nums"><span className="text-success-foreground">+{counts.add}</span>{counts.del > 0 ? <span className="ml-1 text-error-foreground">−{counts.del}</span> : null}</span> : null} />
+        status={counts ? <span data-counts className="tabular-nums"><span className="text-success-foreground">+{counts.add}</span>{counts.del > 0 ? <span className="ml-1 text-diff-del">−{counts.del}</span> : null}</span> : null} />
       <div className="flex flex-wrap items-center gap-1.5">
         {path ? <Button size="xs" variant="ghost-muted" onClick={() => editor.open(path)}><Code />{DETAILS.copy.diff.openEditor}</Button> : null}
         {path ? <Button size="xs" variant="ghost-muted" onClick={() => void copyText(path, 'the path')}><Copy />{DETAILS.copy.diff.copyPath}</Button> : null}

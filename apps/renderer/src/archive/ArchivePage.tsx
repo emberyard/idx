@@ -73,7 +73,7 @@ export function ArchivePage() {
         </header>
         <p className="px-1 text-xs text-muted-foreground">Archived items are hidden, never deleted. Restore puts one back where it was.</p>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex h-control-sm min-w-0 flex-1 items-center gap-1.5 rounded-md border border-input bg-background px-2">
+          <label className="flex h-control-sm min-w-0 flex-1 items-center gap-1.5 rounded-md border border-field-border bg-background px-2">
             <Search aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
             <input type="search" aria-label="Search the archive" placeholder="Search the archive" value={query} autoFocus
               onChange={(e) => setQuery(e.target.value)}

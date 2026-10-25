@@ -102,7 +102,7 @@ export function useRunShell(code: string, lang: string | undefined, wanted: bool
   };
 }
 
-const HEADER_BTN = 'inline-flex h-control-xs shrink-0 items-center gap-1 rounded-md px-1.5 text-well-muted transition-quick hover:bg-well-border hover:text-well-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70 disabled:opacity-(--idx-effect-disabled-opacity)';
+const HEADER_BTN = 'inline-flex h-control-xs shrink-0 items-center gap-1 rounded-md px-1.5 text-well-muted transition-quick hover:bg-well-border hover:text-well-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-(--idx-effect-disabled-opacity)';
 
 /** In the block's header: the note, Run, and the menu with Paste without running. */
 export function RunButtons({ run }: { run: RunShell }) {
@@ -112,7 +112,7 @@ export function RunButtons({ run }: { run: RunShell }) {
         <span data-run-note className="mr-1 flex min-w-0 items-center gap-1.5 truncate text-well-muted" role="status">
           <span className="truncate">{run.note.run ? C.sentRun(run.note.name) : C.sentPaste(run.note.name)}</span>
           <button type="button" data-run-show aria-label={C.showAria(run.note.name)} onClick={run.show}
-            className="rounded-sm px-1 text-well-foreground underline decoration-well-muted underline-offset-2 hover:decoration-well-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70">{C.show}</button>
+            className="rounded-sm px-1 text-well-foreground underline decoration-well-muted underline-offset-2 hover:decoration-well-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{C.show}</button>
         </span>
       ) : null}
       <Tooltip label={C.runHint}>

@@ -39,7 +39,7 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
         return (
           <button key={o.value} ref={(el) => { refs.current[o.value] = el; }} type="button" role="radio" aria-checked={on}
             tabIndex={o.value === tabStop ? 0 : -1} title={o.hint} aria-disabled={o.disabled || undefined} onClick={() => { if (!o.disabled) onValueChange(o.value); }}
-            className={cn('rounded-sm px-2 whitespace-nowrap transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70',
+            className={cn('rounded-sm px-2 whitespace-nowrap transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               size === 'xs' ? 'h-control-xs text-xs' : 'h-control-sm text-sm',
               on ? 'bg-popover font-medium text-foreground shadow-xs' : o.disabled ? 'cursor-not-allowed text-muted-foreground opacity-(--idx-effect-disabled-opacity)' : 'text-muted-foreground hover:bg-hover hover:text-foreground')}>
             {o.label}
