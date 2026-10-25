@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { LISTS } from '#config';
+import { CHAT_LIST } from '#config';
 import { describe, expect, it, vi } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { createFakeHost } from '../test/fakeHost';
@@ -116,7 +116,7 @@ describe('Sidebar (ticket 66): Quick chats', () => {
   const many = () => {
     const ps: Record<string, ReturnType<typeof makeProject>> = {};
     const ss: Record<string, ReturnType<typeof makeSession>> = {};
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 12; i++) {
       ps[`c${i}`] = makeProject({ id: `c${i}`, name: `Chat ${i}`, kind: 'sandbox', lastOpenedAt: 0, createdAt: 0 });
       ss[`s${i}`] = makeSession({ id: `s${i}`, projectId: `c${i}`, title: `Chat ${i}`, lastEventAt: now - i * 1000 });
     }
@@ -128,8 +128,9 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     await user.click(screen.getByRole('button', { name: /^Chats/ }));
     expect(store.getState().nav.quickOpen).toBe(true);
     const rows = () => within(screen.getByRole('list', { name: 'Chats' })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'));
-    expect(rows()).toEqual(['c0', 'c1', 'c2', 'c3', 'c4', 'c5'].slice(0, LISTS.sidebarQuickChats));
-    await user.click(screen.getByRole('button', { name: 'All 6 chats' }));
+    expect(rows()).toEqual(Array.from({ length: 12 }, (_, i) => `c${i}`).slice(0, CHAT_LIST.perProject));
+    expect(screen.getByRole('button', { name: 'See 2 more' })).toBeInTheDocument(); // ticket 563
+    await user.click(screen.getByRole('button', { name: 'View all 12 chats' }));
     expect(store.getState()).toMatchObject({ view: 'projects', projectsTab: 'noProject' }); // ticket 456: the Chats with no project tab
   });
 
@@ -145,7 +146,7 @@ describe('Sidebar (ticket 66): Quick chats', () => {
   it('untitled chats read "New chat", never "New session"', () => {
     renderWithIdx(<Sidebar />, { state: { ...ready, windowProjectIds: ['p1'], nav: { ...DEFAULT_NAV, quickOpen: true, expanded: ['p1'] },
       projects: { c1: makeProject({ id: 'c1', name: 'chat-abc234', kind: 'sandbox' }), p1: projects.p1 },
-      sessions: { q: makeSession({ id: 'q', projectId: 'c1', title: 'New session' }), a: makeSession({ id: 'a', projectId: 'p1', title: 'New session', lastEventAt: now }) } } });
+      sessions: { q: makeSession({ id: 'q', projectId: 'c1', title: 'New session', lastEventAt: now }), a: makeSession({ id: 'a', projectId: 'p1', title: 'New session', lastEventAt: now }) } } });
     expect(screen.queryByText('New session')).toBeNull();
     expect(screen.getAllByText('New chat').length).toBeGreaterThanOrEqual(3); // the nav item, the quick chat and the project's chat
   });

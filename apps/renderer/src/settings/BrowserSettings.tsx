@@ -12,8 +12,8 @@ export function useBrowserPrefsSync(): void {
   useEffect(() => { preload().browser.setPrefs(search, start); }, [search, start]);
 }
 
-function PrefRow({ label, help, value, placeholder, onCommit, onReset, check, invalid }: {
-  label: string; help: string; value: string | null; placeholder: string; onCommit(v: string): void; onReset(): void; check(v: string): boolean; invalid: string;
+export function PrefRow({ label, help, value, placeholder, onCommit, onReset, check, invalid, resetLabel = BROWSER_PREFS.copy.reset }: {
+  label: string; help: string; value: string | null; placeholder: string; onCommit(v: string): void; onReset(): void; check(v: string): boolean; invalid: string; resetLabel?: string;
 }) {
   const [draft, setDraft] = useState(value ?? '');
   useEffect(() => setDraft(value ?? ''), [value]);
@@ -25,7 +25,7 @@ function PrefRow({ label, help, value, placeholder, onCommit, onReset, check, in
         <div className="flex items-center gap-2">
           <Input aria-label={label} aria-invalid={bad} value={draft} placeholder={placeholder} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
             onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />
-          <Button size="xs" variant="outline" disabled={value === null} onClick={onReset}>{BROWSER_PREFS.copy.reset}</Button>
+          <Button size="xs" variant="outline" disabled={value === null} onClick={onReset}>{resetLabel}</Button>
         </div>
         {bad ? <p role="alert" className="text-xs text-error-foreground">{invalid}</p> : null}
       </div>

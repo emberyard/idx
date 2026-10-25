@@ -1574,13 +1574,54 @@ export const PROJECTS_PAGE = {
   inAria: 'Where the chat goes',
 } as const;
 
+/**
+ * IDX-563 the chats listed under a project (and under Chats, the ones with no project) in the sidebar. Order: pinned first, then the chat
+ * last sent to or last answered in comes first (Recent, the default; Manual keeps the order you set by dragging or Move to top, IDX-298).
+ * `perProject` rows are shown, then "See more" adds `pageSize` more, then "View all N chats" opens the full list in the chat browser.
+ * A chat not touched for more than `olderDays` days folds into one "N older chats" row; nothing is archived or hidden without that row, and a
+ * chat that works, waits on you, or is in front is always listed. The two numbers are the defaults; Settings ▸ General ▸ Sidebar chats
+ * changes them (blank = the default, Reset puts the default back).
+ */
+export const CHAT_LIST = {
+  perProject: 10,
+  olderDays: 2,
+  /** How many more rows one "See more" adds. */
+  pageSize: 10,
+  /** Settings accept a whole number from min to max; anything else falls back to the default. */
+  limits: { perProject: { min: 3, max: 100 }, olderDays: { min: 1, max: 365 } },
+  sorts: ['recent', 'manual'] as const,
+  defaultSort: 'recent',
+  copy: {
+    /** `n` = how many this click adds (never more than are left). */
+    seeMore: (n: number) => `See ${n} more`,
+    olderRow: (n: number) => (n === 1 ? '1 older chat' : `${n} older chats`),
+    olderHint: (days: number) => `Not used for more than ${days === 1 ? 'a day' : `${days} days`}. Nothing is archived. Click to show or hide them.`,
+    viewAll: (n: number) => (n === 1 ? 'View all 1 chat' : `View all ${n} chats`),
+    sortRecent: 'Chats: Recent first',
+    sortManual: 'Chats: Manual (your order)',
+    settingsTitle: 'Sidebar chats',
+    perProjectLabel: 'Chats shown per project',
+    perProjectHelp: 'How many chats a project lists in the sidebar before See more and View all. Pinned chats, chats that work or wait on you, and the one in front are always listed.',
+    olderLabel: 'Fold chats not used for (days)',
+    olderHelp: 'A chat not used for longer than this folds into one older chats row. Nothing is archived or deleted.',
+    invalid: (min: number, max: number) => `Enter a whole number from ${min} to ${max}.`,
+    reset: 'Reset to default',
+  },
+} as const;
+
+export type ChatListSort = (typeof CHAT_LIST.sorts)[number];
+
+function chatListNumber(raw: number | null | undefined, def: number, lim: { min: number; max: number }): number {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= lim.min && raw <= lim.max ? raw : def;
+}
+export const resolveChatListPerProject = (raw: number | null | undefined): number => chatListNumber(raw, CHAT_LIST.perProject, CHAT_LIST.limits.perProject);
+export const resolveChatListOlderDays = (raw: number | null | undefined): number => chatListNumber(raw, CHAT_LIST.olderDays, CHAT_LIST.limits.olderDays);
+
 export const LISTS = {
   /** A project or chat counts as "active" when used within this many days. */
   activeDays: 7,
   /** Sidebar caps before "All projects…" / "Show all N chats…". Pinned rows are never capped. */
   sidebarActiveProjects: 12,
-  sidebarProjectChats: 8,
-  sidebarQuickChats: 5,
   /**
    * Stable order: the sidebar never re-sorts under the pointer. A re-sort waits for genuinely new activity, then for
    * this long with the pointer out of the sidebar and no key or click in it.

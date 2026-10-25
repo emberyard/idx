@@ -1,4 +1,6 @@
-import { DAY_MS, LISTS } from '#config';
+import { DAY_MS } from '#config';
+import { effectiveChatSort } from '../store/nav';
+import { chatListLimits } from './ChatListTail';
 import type { IdxState } from '../store/store';
 import { chatSections, projectChats, selectActiveSessionId } from '../store/selectors';
 import { applyManualOrder } from './manualOrder';
@@ -13,8 +15,10 @@ import { applyManualOrder } from './manualOrder';
 export function visibleChatIds(st: IdxState, projectId: string, now: number): string[] {
   const chats = projectChats(st, projectId);
   const current = st.activeProjectId === projectId ? selectActiveSessionId(st) : null;
-  const sections = chatSections(chats, st, current, now, { days: LISTS.activeDays, cap: LISTS.sidebarProjectChats, dayMs: DAY_MS });
-  const manual = st.nav.order.chats[projectId];
+  const { cap, olderDays } = chatListLimits();
+  const sections = chatSections(chats, st, current, now, { days: olderDays, cap, dayMs: DAY_MS });
+  // ticket 563: Recent ignores the hand-set order, Manual applies it (the same rule as the sidebar list).
+  const manual = effectiveChatSort(st.nav, projectId) === 'manual' ? st.nav.order.chats[projectId] : undefined;
   return [...applyManualOrder(sections.pinned.map((x) => x.id), manual), ...applyManualOrder(sections.active.map((x) => x.id), manual)];
 }
 

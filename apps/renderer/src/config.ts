@@ -45,3 +45,5 @@ export { RESTART_RESUME } from '@idx/protocol/config';
 export { projectSlotKeys } from '@idx/protocol/config';
 export { TURN } from '@idx/protocol/config';
 export type { TurnId, TurnCause, TurnSignal } from '@idx/protocol/config';
+export { CHAT_LIST, resolveChatListPerProject, resolveChatListOlderDays } from '@idx/protocol/config';
+export type { ChatListSort } from '@idx/protocol/config';

@@ -1,5 +1,5 @@
 import { hintSwitch } from '../keys/hints';
-import { GLOSSARY, LISTS, RENDERER, STATUS_HINTS } from '#config';
+import { DAY_MS, GLOSSARY, RENDERER, STATUS_HINTS } from '#config';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
@@ -17,6 +17,8 @@ import { useOpenInEntries } from '../lib/editor';
 import { PROJECT_MIME } from '../shell/drag';
 import { placeMenu, placeTargets } from '../shell/placeMenu';
 import { ShowAllChats } from './ProjectRow';
+import { ChatListTail, useChatListLimits } from './ChatListTail';
+import { effectiveChatSort } from '../store/nav';
 import { RowActions, disarmDrag, pressToDrag } from './RowActions';
 import { sessionRowEntries } from './SessionRow';
 import { useChatActionOps } from '../chat/useChatActionOps';
@@ -117,9 +119,15 @@ export function ChatsList() {
   const now = useNow(RENDERER.ageTickMs);
   // Chats outside this window's strip were never loaded: one cross-project list (shared with Home).
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
-  const manual = useIdx((s) => s.nav.order.chats.quick);
-  const manualKey = manual ? manual.join('\n') : '';
-  // ticket 298: the quick chats you moved come first, then the rest newest first.
+  const sort = useIdx((s) => effectiveChatSort(s.nav, 'quick'));
+  const set = useIdx((s) => s.nav.order.chats.quick);
+  // ticket 563: Recent (default) = the chat last sent to or answered in is first; Manual = the order you set. Switching shows at once.
+  const manual = sort === 'manual' ? set : undefined;
+  const manualKey = `${sort}:${manual ? manual.join('\n') : ''}`;
+  const { cap, olderDays } = useChatListLimits();
+  const [extra, setExtra] = useState(0);
+  const [olderOpen, setOlderOpen] = useState(false);
+  // ticket 298: the quick chats you moved come first (Manual), then the rest newest first.
   const rows = useMemo(() => {
     const all = sidebarChats({ projects, sessions, pendingArchive: hidden });
     const by = new Map(all.map((r) => [r.project.id, r]));
@@ -129,15 +137,19 @@ export function ChatsList() {
   // status said needs_you with no attention item used to be counted here and not there.)
   const urgent = useMemo(() => new Set(attention.filter(isWaitingOnYou).map((a) => a.projectId)), [attention]);
   const waiting = rows.filter((r) => urgent.has(r.project.id)).length;
-  const max = LISTS.sidebarQuickChats;
-  // ticket 76: the newest up to the cap; the one in front and waiting ones always listed. Everything else is one
-  // "Show all N…" away. Order never moves under the pointer. (ticket 110: a pinned quick chat is a sandbox project.)
-  const wanted = useMemo(() => {
+  // ticket 76 / 563: the newest up to the cap (See more adds a page); the one in front and waiting ones always listed; chats not used for more than
+  // `olderDays` days are one "N older chats" row; the rest is "View all". Order never moves under the pointer. (ticket 110: a pinned quick chat is a sandbox project.)
+  const { wanted, moreCount, older } = useMemo(() => {
     const must = (r: ChatRow) => urgent.has(r.project.id) || r.project.id === activeId;
-    if (!open) return rows.filter(must).map((r) => r.project.id);
-    let room = max;
-    return rows.filter((r) => must(r) || (room-- > 0)).map((r) => r.project.id);
-  }, [rows, urgent, activeId, open, max]);
+    const since = now - olderDays * DAY_MS;
+    const fresh = (r: ChatRow) => r.lastAt >= since;
+    const listed = rows.filter((r) => must(r) || fresh(r));
+    const olderRows = rows.filter((r) => !must(r) && !fresh(r));
+    if (!open) return { wanted: rows.filter(must).map((r) => r.project.id), moreCount: 0, older: [] as ChatRow[] };
+    let room = Math.max(0, cap + extra - listed.filter(must).length);
+    const ids = listed.filter((r) => must(r) || room-- > 0).map((r) => r.project.id);
+    return { wanted: ids, moreCount: listed.length - ids.length, older: olderRows };
+  }, [rows, urgent, activeId, open, cap, extra, olderDays, now]);
   const order = useStableOrder(wanted, manualKey);
   const byId = useMemo(() => new Map(rows.map((r) => [r.project.id, r])), [rows]);
   const shown = order.flatMap((id) => { const r = byId.get(id); return r ? [r] : []; });
@@ -162,7 +174,12 @@ export function ChatsList() {
             ))}
           </ul>
         ) : null}
-        {rows.length > shown.length ? <ShowAllChats projectId={null} total={rows.length} /> : null}
+        {open ? (
+          <ChatListTail projectId={null} listed={shown.length} total={rows.length} moreCount={moreCount} older={older} extra={extra} setExtra={setExtra} olderOpen={olderOpen} setOlderOpen={setOlderOpen} cap={cap}
+            renderRow={(row) => <ul key={row.project.id} aria-label={GLOSSARY.chats} className="flex flex-col gap-px">
+              <ChatRowView row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} onOpen={() => void actions.openChat(row.project.id)} />
+            </ul>} />
+        ) : rows.length > shown.length ? <ShowAllChats projectId={null} total={rows.length} /> : null}
       </Fold>
       {/* A quick chat waiting on you stays listed while the fold is closed. */}
       {!open && shown.length > 0 ? (

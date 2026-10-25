@@ -997,7 +997,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         const chats = { ...s.nav.order.chats, [bucket]: pruned };
         const keys = Object.keys(chats);
         for (const k of keys.slice(0, Math.max(0, keys.length - SIDEBAR_NAV.manualProjectsMax))) delete chats[k];
-        return { nav: { ...s.nav, order: { ...s.nav.order, chats } } };
+        // ticket 563: moving a chat by hand means "my order": chats switch to Manual (Recent is the default).
+        return { nav: { ...s.nav, chatSort: 'manual', order: { ...s.nav.order, chats } } };
       });
     },
     async newChatInProject(projectId) {
