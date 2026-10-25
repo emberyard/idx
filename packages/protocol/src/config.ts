@@ -899,6 +899,17 @@ export const CHAT_ACTIONS = {
 } as const satisfies Record<string, unknown>;
 export type ChatActionId = Exclude<keyof typeof CHAT_ACTIONS, 'reasons'>;
 type ChatActionRow = { readonly label: string; readonly shortcut?: string; readonly command?: string; readonly on: readonly ChatActionSurface[] };
+/**
+ * IDX-587: the one-line consequence under a danger row in a menu (what changes, and whether it can be undone). A danger row also gets a
+ * separator above it, a shield in the danger colour and `aria-describedby` on this line. Chat actions read these in `buildChatActions`.
+ */
+export const MENU_DANGER = {
+  bypass: 'Nothing asks first, and what runs cannot be taken back. Switch mode to stop',
+  archive: 'Leaves the sidebar. Undo: Archive page, Restore',
+  rewind: 'Goes back to an earlier point. Restored files are not un-restored',
+  retry: 'Asks the last prompt again. Files it changes stay changed',
+  stop: 'Ends its process and frees memory. Stays in the list; sending resumes it',
+} as const;
 /** Native menu commands of the keyless chat actions (Chat menu). */
 export type ChatMenuCommand = Extract<(typeof CHAT_ACTIONS)[ChatActionId], { command: string }>['command'];
 /** The row of an action, typed. */
@@ -4094,7 +4105,7 @@ export const CHAT_STOP = {
   autoReasons: ['idle', 'over the cap'] as readonly string[],
   copy: {
     menu: CHAT_ACTIONS.stop.label,
-    menuHint: 'Frees memory, keeps it in the list',
+    menuHint: MENU_DANGER.stop,
     menuAlready: 'Already stopped',
     stoppedTitle: 'Stopped to free memory, resumes when you send a message',
     stoppedLabel: 'stopped',

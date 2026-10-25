@@ -1,4 +1,4 @@
-import { CHAT_ACTIONS, CHAT_STOP, CLI_FEATURES, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
+import { CHAT_ACTIONS, CHAT_STOP, CLI_FEATURES, MENU_DANGER, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
 import { Archive, ArrowDownToLine, CheckCheck, Columns2, Copy, Flag, FlagOff, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
 import type { MenuEntry } from '../ui';
 import type { Message } from '../host/rpc';
@@ -97,7 +97,12 @@ export interface ChatAction {
   run(): void;
   /** A header action that opens a list (Copy session as Markdown). */
   submenu?: MenuEntry[];
+  /** ticket 587: changes or ends something; its menu row is a danger row (separator above, shield, consequence line). */
+  destructive?: true;
 }
+
+/** The actions that are danger rows, with the line that says what changes and whether it can be undone. */
+const DANGER: Partial<Record<ChatActionId, string>> = { retry: MENU_DANGER.retry, rewind: MENU_DANGER.rewind, stop: MENU_DANGER.stop, archive: MENU_DANGER.archive };
 
 const ICON: Partial<Record<ChatActionId, LucideIcon>> = {
   rename: Pencil, pin: Pin, unpin: PinOff, fork: GitFork, retry: RefreshCw, rewind: Rewind, stop: PowerOff, archive: Archive,
@@ -138,7 +143,7 @@ export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: 
     const row = CHAT_ACTIONS[id] as { label: string; shortcut?: ShortcutId; on: readonly ChatActionSurface[] };
     if (!row.on.includes(surface)) return;
     const disabled = o.disabled === true;
-    const description = disabled ? o.reason : o.hint;
+    const description = disabled ? o.reason : (o.hint ?? DANGER[id]);
     out.push({
       id, entryId: ENTRY_ID[id] ?? id, label: row.label, disabled, run: disabled ? () => undefined : run,
       ...(ICON[id] ? { icon: ICON[id] } : {}),
@@ -146,6 +151,7 @@ export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: 
       ...(description ? { description } : {}),
       ...(disabled && o.reason ? { reason: o.reason } : {}),
       ...(o.submenu ? { submenu: o.submenu } : {}),
+      ...(DANGER[id] ? { destructive: true as const } : {}),
     });
   };
   add('rename', ops.rename);
@@ -169,7 +175,7 @@ export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: 
   const rewindReason = where ?? (!f.hasMessages ? R.nothingToRewind : undefined);
   add('rewind', ops.rewind, { disabled: rewindReason !== undefined, ...(rewindReason ? { reason: rewindReason } : {}) });
   // ticket 232: frees this chat's memory and keeps it in the list; a busy chat asks first.
-  add('stop', ops.stop, { disabled: !f.live, hint: CHAT_STOP.copy.menuHint, ...(f.live ? {} : { reason: CHAT_STOP.copy.menuAlready }) });
+  add('stop', ops.stop, { disabled: !f.live, ...(f.live ? {} : { reason: CHAT_STOP.copy.menuAlready }) });
   add('archive', ops.archive);
   // ticket 7: one window per chat. In its window or popped out: Dock back; else Pop out.
   if (f.inViewWindow || f.poppedViewId !== null) {
@@ -202,7 +208,7 @@ export function chatMenuEntries(actions: readonly ChatAction[], ids: readonly Ch
     const submenu = extra[id] ?? a.submenu;
     return [{
       kind: 'item', id: a.entryId, label: a.label, ...(a.icon ? { icon: a.icon } : {}), ...(a.keys ? { keys: a.keys } : {}),
-      ...(a.disabled ? { disabled: true } : {}), ...(a.description ? { description: a.description } : {}),
+      ...(a.disabled ? { disabled: true } : {}), ...(a.destructive ? { destructive: true } : {}), ...(a.description ? { description: a.description } : {}),
       ...(submenu ? { submenu } : {}), onSelect: submenu ? () => undefined : a.run,
     }];
   });
