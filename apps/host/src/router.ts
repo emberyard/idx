@@ -277,6 +277,7 @@ export function registerCoreHandlers(
   server.handle('session.revert', (p) => s.sessions.revert(p.sessionId, p.messageId, p.path, p.hunk));
   server.handle('mcp.status', (p) => s.sessions.mcpStatus(p.sessionId));
   server.handle('session.contextMap', (p) => s.sessions.contextMap(p.sessionId));
+  server.handle('session.cliLoaded', (p) => s.sessions.cliLoaded(p.sessionId));
   server.handle('mcp.reconnect', (p) => s.sessions.mcpReconnect(p.sessionId, p.name));
   server.handle('mcp.toggle', (p) => s.sessions.mcpToggle(p.sessionId, p.name, p.enabled));
   server.handle('prompt.history', (p) => s.sessions.promptHistory(p.projectId, p.limit));

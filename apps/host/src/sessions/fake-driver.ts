@@ -303,6 +303,9 @@ export class FakeDriver implements SessionDriver {
   /** IDX-537: what contextMap() answers; null = the CLI gave nothing usable. */
   contextFixture: import('@idx/protocol/schemas').ContextMap | null = null;
   async contextMap(): Promise<import('@idx/protocol/schemas').ContextMap | null> { this.record('contextMap'); return this.contextFixture; }
+  /** IDX-239: what cliLoaded() answers; null = the CLI gave nothing. */
+  loadedFixture: import('@idx/protocol/schemas').CliLoaded | null = null;
+  async cliLoaded(): Promise<import('@idx/protocol/schemas').CliLoaded | null> { this.record('cliLoaded'); return this.loadedFixture; }
   mcpFail: string | null = null;
   async reconnectMcpServer(name: string): Promise<void> {
     this.record('reconnectMcpServer', name);

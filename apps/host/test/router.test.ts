@@ -87,6 +87,24 @@ describe('registerCoreHandlers', () => {
     expect(await call('mcp.status', { sessionId: 'not-running' })).toMatchObject({ sessionId: a.id });
   });
 
+  it('IDX-239: session.cliLoaded asks the running Claude chat (stopped = waiting), lists ACP commands for Gemini and reports nothing else', async () => {
+    const { call } = wire(undefined, undefined, { gemini: true, grok: true });
+    const a = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    expect(await call('session.cliLoaded', { sessionId: a.id })).toMatchObject({ cli: 'claude', waiting: true, groups: [] });
+    await env.sessions.send(a.id, { text: 'hi' });
+    const d = env.lastDriver() as unknown as { loadedFixture: unknown };
+    d.loadedFixture = { sessionId: a.id, cli: 'claude', takenAt: 1, groups: [{ kind: 'memory', status: 'listed', items: [{ name: 'CLAUDE.md', path: '/nowhere/CLAUDE.md' }] }] };
+    const r = await call('session.cliLoaded', { sessionId: a.id });
+    expect(methods['session.cliLoaded'].result.parse(r)).toMatchObject({ cli: 'claude', groups: [{ kind: 'memory', items: [{ name: 'CLAUDE.md' }] }] });
+    d.loadedFixture = null;
+    expect(await call('session.cliLoaded', { sessionId: a.id })).toMatchObject({ waiting: true });
+    const g = await env.sessions.create({ projectId: env.projectId, kind: 'grok' });
+    const rg = await call('session.cliLoaded', { sessionId: g.id }) as { cli: string; groups: { kind: string; status: string }[] };
+    expect(rg.cli).toBe('grok');
+    expect(rg.groups.filter((x) => x.status === 'listed').map((x) => x.kind)).toEqual(['commands']);
+    expect(rg.groups.filter((x) => x.kind !== 'commands').every((x) => x.status === 'notReported')).toBe(true);
+  });
+
   it('IDX-537: session.contextMap asks the running Claude chat; a stopped chat says waiting; other CLIs answer their level and start nothing', async () => {
     const { call } = wire(undefined, undefined, { gemini: true, grok: true });
     const a = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });

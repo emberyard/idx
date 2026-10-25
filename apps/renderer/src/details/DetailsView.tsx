@@ -1,6 +1,6 @@
-import { DETAILS, keysFor, shortcutInfo } from '#config';
-import { ArrowLeft, ArrowRight, Bot, FileText, ChevronLeft, ChevronRight, Copy, PanelRight, Pin, PinOff, Radio, Square, X } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useMemo } from 'react';
+import { CLI_LOADED, DETAILS, keysFor, shortcutInfo } from '#config';
+import { ArrowLeft, ArrowRight, Bot, FileText, ChevronLeft, ChevronRight, Copy, Layers, PanelRight, Pin, PinOff, Radio, Square, X } from 'lucide-react';
+import { type KeyboardEvent, useEffect, useMemo, useState } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
 import { DetailLevelContext, useChatDetailLevel } from '../chat/detailLevel';
 import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
@@ -22,6 +22,7 @@ import { type ItemRef, itemKey, sameItem } from './itemRef';
 import { agentItemsOf, agentRef, itemsOfKind, resolveItem, useChatTimeline, type Resolved } from './useChatItems';
 import { DiffItemView, OutputView, PlanView, TodosView } from './ItemViews';
 import { FileView } from './FileView';
+import { CliLoadedView } from './CliLoadedView';
 import { toolIcon } from '../chat/tools';
 import { projectRelative } from '../chat/paths';
 import { str, toolSummary, toolTitle } from '../chat/toolSteps';
@@ -157,6 +158,9 @@ export function DetailsView({ projectId }: { projectId: string }) {
   const timeline = useChatTimeline(chat);
   const { level } = useChatDetailLevel(chat);
   const { details, open, closeItem, dismiss, go } = useDetails(chat);
+  // ticket 239: "What the CLI loaded" replaces the body while it is on; per chat in front, off again when the chat changes.
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const showLoaded = chat !== null && loadedFor === chat;
   // ticket 268: Follow agent. The running sub-agent that started last; the content switches to it, nothing else moves.
   const running = useMemo(() => agentItemsOf(timeline).filter((a) => agentState(a).state.glyph === 'working').at(-1), [timeline]);
   const runningId = running?.call.id ?? null;
@@ -219,6 +223,10 @@ export function DetailsView({ projectId }: { projectId: string }) {
             </Tooltip>
           </>
         ) : null}
+        <Tooltip label={CLI_LOADED.title}>
+          <Button size="xs" variant="ghost-muted" aria-label={CLI_LOADED.open} aria-pressed={showLoaded} data-testid="cli-loaded-toggle"
+            className={cn(showLoaded && 'bg-hover text-foreground')} onClick={() => setLoadedFor(showLoaded ? null : chat)}><Layers />{showLoaded ? CLI_LOADED.close : CLI_LOADED.open}</Button>
+        </Tooltip>
         {hasAgents ? (
           <Tooltip label={DETAILS.copy.followHint} keys={keysFor('details.follow')}>
             <Button size="xs" variant="ghost-muted" aria-label={DETAILS.copy.follow} aria-pressed={details.follow} data-follow={details.follow || undefined}
@@ -245,7 +253,8 @@ export function DetailsView({ projectId }: { projectId: string }) {
           <DetailLevelContext.Provider value={level}>
             <ProjectRootContext.Provider value={project?.path ?? ''}>
               <ChatLinksProvider projectId={projectId} root={project?.path ?? ''}>
-                {!active ? <EmptyState icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />
+                {showLoaded ? <CliLoadedView sessionId={chat} />
+                  : !active ? <EmptyState icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />
                   : resolved ? <ItemBody resolved={resolved} chat={chat} root={project?.path ?? ''} timeline={timeline} />
                   : <EmptyState icon={PanelRight} title={DETAILS.copy.gone} description={DETAILS.copy.goneHint} />}
               </ChatLinksProvider>
