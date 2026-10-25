@@ -238,12 +238,29 @@ it('ticket 415: the × sits at the tab end with its own hit target and gap, away
   renderWithIdx(<ProjectStrip />, { state });
   const close = screen.getByRole('button', { name: 'Close idx' });
   expect(close.style.width).toBe(`${PROJECT_CLOSE.hit}px`);
-  expect(close.style.marginLeft).toBe(`${PROJECT_CLOSE.gap}px`);
+  expect(close.style.marginLeft).toBe(`${PROJECT_CLOSE.gap}px`); // the tab in front keeps its slot
   const tab = screen.getByRole('tab', { name: /idx/ });
   expect(tab.contains(close)).toBe(false);
   expect(tab.querySelector('[data-place-icon], svg')).not.toBeNull();
   // The inactive tab's × is hidden until hover or focus, but keeps its space.
   expect(screen.getByRole('button', { name: 'Close sandbox-7' }).className).toContain('invisible');
+});
+it('IDX-425: an inactive tab reserves no width for its ×: it overlays the hover pill (absolute, no margin), keeps the 24 px hit target and stays clear of the icon', () => {
+  renderWithIdx(<ProjectStrip />, { state });
+  const close = screen.getByRole('button', { name: 'Close sandbox-7' });
+  expect(close.className).toContain('absolute');
+  expect(close.className).toContain('right-0');
+  expect(close.style.marginLeft).toBe('');
+  expect(close.style.width).toBe(`${PROJECT_CLOSE.hit}px`);
+  expect(close.style.height).toBe(`${PROJECT_CLOSE.hit}px`);
+  // Hover only toggles visibility (never display/width), so nothing shifts; the × is the far-end sibling, not inside the icon/drag body.
+  expect(close.className).toContain('group-hover/tab:visible');
+  expect(close.className).not.toMatch(/group-hover\/tab:(hidden|block|inline|w-|ml-|mr-)/);
+  const tab = screen.getByRole('tab', { name: /sandbox-7/ });
+  expect(tab.contains(close)).toBe(false);
+  expect(tab.className).toContain('pr-2.5');
+  // The tab in front still reserves its slot.
+  expect(screen.getByRole('button', { name: 'Close idx' }).className).not.toContain('absolute');
 });
 
 describe('ticket 90: "N more" menu for tabs out of view', () => {

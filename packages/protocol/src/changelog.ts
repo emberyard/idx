@@ -34,6 +34,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     ],
     improved: [
       'Dates in the sidebar (chats with the same name) and on the Archive page now read the same way: "Today 08:01", "Yesterday 22:10", "Mon 14:20", "12 Oct", "12 Oct 2025".',
+      'On a 4K or wider window the Auto chat width now uses much more of the screen (up to 1800 px of the chat instead of 1200), so the transcript is no longer a narrow strip; laptop windows are unchanged. Settings > Chat width has a Reset button.',
       'Sidebar chats are ordered by last activity: the chat you last sent to or got a reply in goes to the top. Each project shows 10, then See more and View all chats; chats not used for more than 2 days fold into one "N older chats" row (nothing is archived). Chats waiting on you always stay visible. Sort chats Recent or Manual from the Open projects menu, and change both numbers in Settings.',
       'No more buttons that open a new window or tab beside rows, lists and panels, where a stray click used to open one. Open in new window and Pop out are now in the row\'s ⋯ menu (also on right-click), the same keys and ⌘K still work.',
       'Chats with no project now sit above Open projects, with their own fold, so a long project list no longer pushes them off the screen.',

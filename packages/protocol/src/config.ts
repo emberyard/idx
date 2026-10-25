@@ -6210,7 +6210,7 @@ export const APPROVALS = {
  * IDX-231 Chat width: how much of the chat column the transcript, the composer, tool blocks, tables and code use (they all share
  * one reading column, so their edges line up). Five choices, named like Confluence's page widths:
  *   Auto    the default. Same as Medium until the column is about 1550 px wide, then it keeps widening to `chat-auto-max`
- *           (1200 px, about 170 characters of 15 px text per line as measured, the longest line Auto ever makes). Picks from the window and
+ *           (1800 px since IDX-406, was 1200; about 255 characters of 15 px text per line, the longest line Auto ever makes). Picks from the window and
  *           from Display size (a 3840 window at 150% has 2560 CSS px), so a 4K window uses more of the screen without setup.
  *   Narrow  736 px (`chat`), a fixed reading column.
  *   Medium  what Normal was: 62% of the column, 736 to 960 px.
@@ -6236,8 +6236,10 @@ export const CHAT_WIDTH = {
   } as Readonly<Record<ChatWidthId, string>>,
   /** Stored by older builds: `normal` was the default, with Medium's look. */
   legacy: { normal: 'auto' } as Readonly<Record<string, ChatWidthId>>,
-  /** The most characters a line of answer text may reach in Auto (15 px text at the 1200 px cap measures about 170); live:display checks it. */
-  autoMaxLineChars: 175,
+  /** The most characters a line of answer text may reach in Auto (15 px text at the 1800 px cap measures about 255); live:display checks it. */
+  autoMaxLineChars: 260,
+  /** IDX-406: Reset in Settings puts the width back to `default`. */
+  resetLabel: 'Reset',
   copy: {
     section: 'Chat width',
     settingsHint: 'How much of the window the chat uses. Auto follows the window; Narrow, Medium, Wide and Full pin it. A project or a window can have its own (the width button in the chat header).',
