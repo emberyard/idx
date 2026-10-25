@@ -1656,6 +1656,12 @@ export const NEEDS_YOU = {
   dockAll: 'All that need you…',
   nextChat: 'Next chat that needs you',
   jumpToNext: 'Jump to the next chat that needs you',
+  /**
+   * IDX-426: a rail row is the question on line 1 (never shortened for a status word); on wide windows (LAYOUT.wide, like a chat row's
+   * second line, ticket 217) line 2 holds "Stopped · project". Narrower, line 2 is left out and the same words stay in the hover text
+   * and the accessible name. Row heights (px) for the virtual list: one line / two lines.
+   */
+  rowPx: { one: LISTS.rowPx.compact, two: 52 },
 } as const;
 
 /**

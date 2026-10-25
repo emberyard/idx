@@ -248,7 +248,7 @@ shared order, minus This project. Closing (tab ×, project menu "Close project",
 nothing is deleted. Other projects open from Projects (⌘0, the top row), ⌘K, **Go to project…** (palette scope `projects`: projects
 only, recent first; the + beside the tabs is the same) or a dropped folder, and join the end of the list in front. A chat working in a
 closed project shows under "Running in closed projects" (`OtherProjects.tsx` `ClosedRunning`); one that needs you stays in Needs you
-(its row reopens the project via `openChat`). Migration: a window saved before the flag `nav.sidebarOpenOnly` keeps every project its
+(its row reopens the project via `openChat`). A Needs you row (IDX-426, `NEEDS_YOU.rowPx`) is the question on line 1; on a `LAYOUT.wide` window line 2 holds "Stopped · project", narrower the same words are the row's hover text and accessible name, never beside the question. Migration: a window saved before the flag `nav.sidebarOpenOnly` keeps every project its
 sidebar listed open, once, with one quiet note (`sidebar/openOnlyMigration.ts`). Empty: "No other project is open…".
 
 Closing safely (IDX-415, constants `PROJECT_CLOSE`): × at the END of the tab (24 px hit target, 6 px gap, away from the icon that drags and
