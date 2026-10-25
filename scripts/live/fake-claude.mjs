@@ -161,3 +161,5 @@ process.stdin.on('data', (d) => {
   }
 });
 process.on('SIGHUP', () => { log({ event: 'hup' }); process.exit(129); });
+// IDX-572: keys sent before this point (raw mode on, reader attached) can be dropped by the tty, like a person typing before the real TUI is up. A harness that types waits for this.
+log({ event: 'ready' });

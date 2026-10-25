@@ -120,7 +120,12 @@ try {
       if (k === 0) check(`new Claude terminal chat (${w.project.name}): claude --settings … --session-id <id> in the project folder, hooks on`,
         start.mode === 'new' && start.cwd === w.project.path && start.hooks && start.args.includes('--session-id'), start);
       expected[w.id].claude.push({ sessionId: sid, terminalId: tid, providerSessionId: start.sessionId });
-      await host.call('terminal.write', { terminalId: tid, data: `hello from ${w.project.name} ${k}\r` });
+      // IDX-572: type only once the fake TUI reads keys (`ready`), then wait until the prompt became a conversation turn. Typing right after
+      // `start` lost the prompt in about 1 run of 3 (tty still cooked), so the chat had no conversation and rightly relaunched as a new one.
+      await until(`fake claude ready for ${tid}`, () => fakeLog().find((e) => e.event === 'ready' && e.terminalId === tid), 20000);
+      const hello = `hello from ${w.project.name} ${k}`;
+      await host.call('terminal.write', { terminalId: tid, data: `${hello}\r` });
+      await until(`prompt reached the conversation of ${tid}`, () => fakeLog().find((e) => e.event === 'turn' && e.terminalId === tid && hello.startsWith(e.prompt)), 20000);
     }
     for (let k = 0; k < TABS - CLAUDES; k++) {
       const tid = `term-scale-${w.project.name}-${k}`;
