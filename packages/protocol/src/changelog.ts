@@ -32,6 +32,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     fixed: [
       'A Cursor chat now offers Bypass and Accept edits in its Mode menu, next to Ask first and Plan only. Auto and Don\'t ask show dimmed with the reason.',
       'A Grok chat no longer stays on Working after its reply is done. Stop always brings a chat back to idle, and a chat that says Working while nothing is running is set back to idle on its own.',
+      'Test runs no longer leave hidden copies of the app running in the background after a failure.',
     ],
   },
   {
