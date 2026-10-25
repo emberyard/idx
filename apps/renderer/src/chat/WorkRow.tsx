@@ -1,4 +1,5 @@
 import { Brain } from 'lucide-react';
+import { WORK_ROW } from '#config';
 import { useTurnModelLabel } from '../composer/models';
 import { cn } from '../lib/cn';
 import { formatDuration, plural } from '../lib/format';
@@ -45,7 +46,7 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
   const modelLabel = useTurnModelLabel(item.usage);
   const { steps, failed, fixed, files: counted } = workCounts(item.entries, item.live);
   const files = item.fileCount ?? counted;
-  // ticket 246: the closed row says what is inside: "Worked for 1m 34s · 5 steps · 1 failed · 2 files".
+  // ticket 246: the closed row says what is inside: "Worked for 1m 34s · 5 steps · 1 failed · 2 retried · 2 files".
   const head = item.live
     ? `Working for ${formatDuration(now - item.startedAt)}`
     : thoughtOnly ? (item.durationMs !== null ? `Thought for ${formatDuration(item.durationMs)}` : 'Thought')
@@ -59,8 +60,8 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
         <span data-work-label className={cn(item.live ? 'min-w-0 truncate animate-pulse-status' : 'min-w-0 truncate')}>
           {head}
           {steps > 0 ? ` \u00b7 ${plural(steps, 'step')}` : null}
-          {failed > 0 ? <span data-failed-count className="text-error-foreground">{` \u00b7 ${failed} failed`}</span> : null}
-          {failed === 0 && fixed > 0 ? <span data-failed-count="fixed">{` \u00b7 ${fixed} failed, fixed`}</span> : null}
+          {failed > 0 ? <span data-failed-count className="text-error-foreground">{` \u00b7 ${WORK_ROW.failed(failed)}`}</span> : null}
+          {fixed > 0 ? <span data-failed-count="fixed">{` \u00b7 ${WORK_ROW.retried(fixed)}`}</span> : null}
           {files > 0 ? ` \u00b7 ${plural(files, 'file')}` : null}
         </span>
         {/* ticket 361: the running step is named by the live status line at the bottom of the chat; not repeated here. */}
