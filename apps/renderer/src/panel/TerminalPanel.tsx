@@ -1,11 +1,11 @@
-import { Bot, PictureInPicture2, Plus, RefreshCw, SquareTerminal, X } from 'lucide-react';
+import { Bot, Ellipsis, PictureInPicture2, Plus, RefreshCw, SquareTerminal, X } from 'lucide-react';
 import type { View } from '../host/rpc';
 import { poppedElsewhere, projectLabel } from '../store/selectors';
 import { useShallow } from 'zustand/react/shallow';
 import type { IdxState } from '../store/store';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
-import { GEMINI_CLI, keysFor, LIST_CAPS, RENDERER, TERMINAL } from '#config';
+import { ACTION_COPY, GEMINI_CLI, keysFor, LIST_CAPS, RENDERER, TERMINAL } from '#config';
 import { splitTabs, TabOverflowMenu } from '../ui/TabOverflow';
 import { cn } from '../lib/cn';
 import { basename } from '../lib/fileUrl';
@@ -14,7 +14,7 @@ import { type PanelCloseResult, registerPanelCloser } from '../store/closeFocuse
 import { Dialog } from '../ui/Dialog';
 import { EMPTY_TERMINALS, type TerminalTab } from '../store/store';
 import { TerminalView, useTerminalRegistry } from '../terminal';
-import { Button, EmptyState, IconButton, Tooltip } from '../ui';
+import { Button, DropdownMenu, EmptyState, IconButton, Tooltip } from '../ui';
 import { usePrefs } from '../theme/prefs';
 
 /** ticket 541: the newest "Show" request this window has applied (a panel mounted later does not jump to an old one). */
@@ -56,6 +56,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   const registry = useTerminalRegistry();
   const autoResume = usePrefs((p) => p.autoResumeClaude);
   const [active, setActive] = useState<string | null>(null);
+  const [termMenu, setTermMenu] = useState(false);
   // ticket 541: "Show" on a Run / Paste note selects the tab that got the text.
   const select = useIdx((s) => s.terminalSelect);
   useEffect(() => {
@@ -145,13 +146,12 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
             <IconButton label={TERMINAL.recovery.copy.label} size="xs" variant="ghost-muted" onClick={() => registry.redraw(currentTab.id)}><RefreshCw /></IconButton>
           </Tooltip>
         ) : null}
+        {/* ticket 565: pop out is a menu entry, not a button next to Redraw (a stray click opened a window). */}
         {currentTab && !popped[currentTab.id] ? (
-          <Tooltip label="Pop out to new window" keys={keysFor('view.popOut')}>
-            <IconButton label="Pop out terminal" size="xs" variant="ghost-muted"
-              onClick={() => void actions.popOut({ kind: 'terminal', projectId, ref: { terminalId: currentTab.id, ...(currentTab.launch ? { launch: currentTab.launch } : {}) } })}>
-              <PictureInPicture2 />
-            </IconButton>
-          </Tooltip>
+          <DropdownMenu label="Terminal actions" align="end" open={termMenu} onOpenChange={setTermMenu}
+            entries={termMenu ? [{ kind: 'item', id: 'pop-out-terminal', label: ACTION_COPY.popOut, icon: PictureInPicture2, keys: keysFor('view.popOut'),
+              onSelect: () => void actions.popOut({ kind: 'terminal', projectId, ref: { terminalId: currentTab.id, ...(currentTab.launch ? { launch: currentTab.launch } : {}) } }) }] : []}
+            trigger={(p) => <IconButton {...p} label="Terminal actions" size="xs" variant="ghost-muted"><Ellipsis /></IconButton>} />
         ) : null}
       </div>
       <div className="relative min-h-0 flex-1">

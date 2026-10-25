@@ -53,7 +53,6 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const g = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? glyphFor('working') : glyphFor(row.session?.status ?? 'idle', busy === 'done');
   // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
   const limitTip = useLimitTip(row.session?.profileId, row.session?.model);
-  const openWindow = () => void actions.openProjectWindow(row.project.id);
   if (renaming) {
     return (
       <li className="flex min-h-row-slim items-center px-1">
@@ -84,7 +83,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
         </span>
       </button>
       <RowActions label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"
-        onOpenWindow={openWindow} entries={() => {
+        entries={() => {
           const order = reorder ? moveEntries(reorder.visible, row.project.id, (to) => move(row.project.id, to)) : [];
           // ticket 529: a chat with no project gets the chat menu (the one chat-actions builder), never the project menu (Archive project, Discard sandbox).
           if (row.session) {
