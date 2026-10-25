@@ -45,7 +45,7 @@ function RailList({ items }: { items: AttentionItem[] }) {
   const enter = useEnterMotion('rail-in');
   // ticket 426: a wide window gives each row a second line (project, Stopped), like a chat row; narrower, those words go to the hover text.
   const wide = useMediaQuery(`(min-width: ${LAYOUT.wide.minWidth}px)`);
-  const rowPx = wide ? NEEDS_YOU.rowPx.two : NEEDS_YOU.rowPx.one;
+  const rowH = wide ? NEEDS_YOU.rowPx.two : NEEDS_YOU.rowPx.one;
   // ticket 76: one open rule for every list (focus the window that has it, else here / a new window).
   const open = (a: AttentionItem) => void actions.openChat(a.projectId, a.sessionId);
   const titleOf = useCallback((a: AttentionItem) => (a.kind === 'done' ? '' : a.summary ?? sessions[a.sessionId]?.title ?? GLYPH[a.kind].fallback), [sessions]);
@@ -63,7 +63,7 @@ function RailList({ items }: { items: AttentionItem[] }) {
     const full = `${title}${meta}`;
     return (
       // ticket 58: same geometry as a Chats row (padding, gap, age at the right edge); Dismiss overlays the age on hover.
-      <div className="group relative flex items-center rounded-md transition-quick hover:bg-sidebar-row-hover" style={{ height: rowPx }}>
+      <div className="group relative flex items-center rounded-md transition-quick hover:bg-sidebar-row-hover" style={{ height: rowH }}>
         <button type="button" onClick={() => open(a)} title={wide ? undefined : full} className="flex h-full min-w-0 flex-1 flex-col justify-center gap-px rounded-md py-1 pl-2.5 pr-2 text-left">
           <span className="flex min-w-0 items-center gap-2">
             <StatusGlyph kind={g.kind} label={g.label} />
@@ -106,8 +106,8 @@ function RailList({ items }: { items: AttentionItem[] }) {
       </div>
       {list.filterable && list.expanded ? <ListFilter label={NEEDS_YOU.filterChats} value={list.query} onChange={list.setQuery} className="mx-1" /> : null}
       {list.expanded ? (
-        <div className="flex min-h-0 flex-col" style={{ maxHeight: LIST_CAPS.railExpandedRows * rowPx }}>
-          <VirtualList label={NEEDS_YOU.chats} items={list.shown} rowPx={rowPx} virtualizeOver={LIST_CAPS.railExpandedRows}
+        <div className="flex min-h-0 flex-col" style={{ maxHeight: LIST_CAPS.railExpandedRows * rowH }}>
+          <VirtualList label={NEEDS_YOU.chats} items={list.shown} rowPx={rowH} virtualizeOver={LIST_CAPS.railExpandedRows}
             getKey={(a) => `${a.sessionId}-${a.kind}`} renderRow={row} />
         </div>
       ) : (
