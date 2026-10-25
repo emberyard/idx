@@ -341,7 +341,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       <span className={cn('flex shrink-0 items-center gap-0.5', noDrag)}>
         {/* ticket 504: an Antigravity chat is only a terminal (no composer), so its Chat settings (CLI, account, plan, what it leaves to its terminal) sit here. */}
         {agyChat ? <ChatSettingsChip toolbar={false} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} /> : null}
-        <RulesDisclosure sessionId={sessionId} className={chip} />
+        <RulesDisclosure sessionId={sessionId} className={chip} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />
         <ChecklistChip sessionId={sessionId} />
         <RunningTray sessionId={sessionId} />
         <ContextMeter sessionId={sessionId} />
