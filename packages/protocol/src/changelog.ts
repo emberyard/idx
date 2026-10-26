@@ -32,6 +32,11 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'The Projects and Chats browser search box tells screen readers which row is highlighted, while typing keeps working.',
       'The line under a reply says "cost not measured" when the CLI gave no cost, never $0 or free. Time comes from the app\'s own clock.',
       'The "Expected vs actual" working rule now asks the chat for an expectation only. It no longer writes an actual time or cost itself; it says "not measured" unless a figure was supplied. The rule is still editable in Settings, with Reset to default.',
+      'Hover a button and its tooltip shows its shortcut key, so you can find a key without opening the Shortcuts panel.',
+      'Each sidebar chat row says what the chat is about (from your first and latest message), which CLI runs it, and why it waits on you ("Your turn · approval"). A coloured edge marks the cause, and Chats can be sorted with Your turn first. Settings > General > Sidebar chats turns the line off or sets its length. In a narrow window rows stay one line, without the about line.',
+    ],
+    fixed: [
+      'A sidebar row waiting on you no longer pushes its time and mode label off the edge in a wide window: the cause text shortens instead.',
     ],
   },
   {
