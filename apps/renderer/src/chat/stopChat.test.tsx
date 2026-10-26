@@ -26,7 +26,7 @@ const state = (live: Record<string, true>) => ({
     c: makeSession({ id: 'c', projectId: 'p1', title: 'Fresh one', status: 'idle', lastEventAt: now - 2000 }),
   },
 });
-const rowDots = (title: string) => within(screen.getByRole('button', { name: new RegExp(title) })).getByRole('img');
+const rowDots = (title: string) => within(screen.getByRole('button', { name: new RegExp(title) })).getAllByRole('img')[0]!;
 const openMenu = (title: string) => {
   const row = screen.getByRole('button', { name: new RegExp(title) });
   fireEvent.contextMenu(row);

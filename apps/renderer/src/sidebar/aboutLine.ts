@@ -1,0 +1,85 @@
+import { CHAT_IDENTITY } from '#config';
+import type { Message, Session } from '../host/rpc';
+
+/*
+ * ticket 599: the "about line" of a chat row: what the chat is about, cut from the first and the latest message the person wrote. Rules only:
+ * no model, no network, no cost. Wording and numbers are in `CHAT_IDENTITY` (config.ts).
+ */
+
+const SLASH = /^\s*\/[A-Za-z][\w:-]*(?=\s|$)/;
+const wordsOf = (t: string): string[] => t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+/** A message cut down to one plain line: code blocks gone, a leading slash command gone (its arguments stay), markdown and links plain. */
+export function cleanAsk(raw: string): string {
+  return raw
+    .replace(/```[\s\S]*?(```|$)/g, ' ')
+    .replace(SLASH, ' ')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^[#>\-*+\d.\s|]+/gm, ' ')
+    .replace(/[*_~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** A reply ("ok", "yes thanks", "go ahead") is not a topic. */
+export function isAck(text: string): boolean {
+  const w = wordsOf(text);
+  return w.length > 0 && w.length <= CHAT_IDENTITY.ackMaxWords && w.every((x) => CHAT_IDENTITY.ack.includes(x));
+}
+
+/** Cut `text` to `max` characters (code points, so any script): at the end of the first sentence when it fits, else at a word, with an ellipsis. */
+export function cutLine(text: string, max: number): string {
+  const chars = Array.from(text);
+  if (chars.length <= max) return text;
+  for (let i = 0; i < max && i < chars.length; i++) {
+    const c = chars[i]!;
+    if (!CHAT_IDENTITY.sentenceEnds.includes(c)) continue;
+    const next = chars[i + 1];
+    if (c === '.' && next !== undefined && next !== ' ') continue;
+    if (i >= 8) return chars.slice(0, i).join('').trimEnd();
+    break;
+  }
+  const head = chars.slice(0, max - 1).join('');
+  const sp = head.lastIndexOf(' ');
+  const cutAt = sp > head.length * 0.6 ? head.slice(0, sp) : head;
+  return `${cutAt.trimEnd()}${CHAT_IDENTITY.ellipsis}`;
+}
+
+const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' ');
+
+/** What the person asked, oldest first: replies, empty messages and code-only messages left out. Unloaded chats fall back to the first prompt the host keeps. */
+export function asksOf(session: Pick<Session, 'preview' | 'titleFull'>, messages: readonly Message[] | undefined): string[] {
+  const out: string[] = [];
+  for (const m of messages ?? []) {
+    if (m.role !== 'user' || m.queued) continue;
+    const t = cleanAsk(textOf(m));
+    if (t && !isAck(t)) out.push(t);
+  }
+  if (out.length === 0) {
+    const t = cleanAsk(session.preview ?? session.titleFull ?? '');
+    if (t && !isAck(t)) out.push(t);
+  }
+  return out;
+}
+
+/** The about line: the first ask alone, or "first → latest" when the chat moved on; '' when there is nothing to say. */
+export function aboutLine(session: Pick<Session, 'preview' | 'titleFull'>, messages: readonly Message[] | undefined, max: number): string {
+  const asks = asksOf(session, messages);
+  const first = asks[0];
+  if (first === undefined) return '';
+  const last = asks[asks.length - 1]!;
+  if (asks.length < 2 || last.toLowerCase() === first.toLowerCase()) return cutLine(first, max);
+  const j = CHAT_IDENTITY.joiner;
+  const head = Math.max(6, Math.floor(max * CHAT_IDENTITY.firstShare));
+  const a = cutLine(first, head);
+  return `${a}${j}${cutLine(last, Math.max(6, max - Array.from(a).length - j.length))}`;
+}
+
+/**
+ * Where the line goes. A chat whose title is only its first message (`auto-local`, or not yet classified) gives line 1 to the about line.
+ * A name you gave it, a title the CLI made, and a pinned chat keep line 1; the about line then sits beneath.
+ */
+export function aboutPlacement(session: Pick<Session, 'titleSource' | 'pinned'>): 'title' | 'beneath' {
+  return session.pinned || session.titleSource === 'user' || session.titleSource === 'cli' ? 'beneath' : 'title';
+}
