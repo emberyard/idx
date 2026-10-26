@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createFixture, cleanFixture } from '../huge-fixture.mjs';
 import { ROOT, log, sleep, until } from './lib.mjs';
+import { MARKER_ENV, TAG_ENV, runGuard } from './reaper.mjs';
 
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
 const baselineIdx = process.argv.indexOf('--baseline');
@@ -44,10 +45,12 @@ try {
   fixture = createFixture({ dirs: folders });
   log(`fixture ${fixture.root}: ${fixture.folders} folders in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 
-  child = spawn('/bin/sh', ['-c', `ulimit -n ${ulimit}; exec "$0" "$@"`, process.execPath, hostMain], {
-    env: { HOME: join(run, 'home'), PATH: '/usr/bin:/bin:/usr/sbin:/sbin', IDX_DATA_DIR: dataDir, IDX_FAKE_DRIVER: '1', IDX_INSECURE_SECRETS: '1', IDX_BUILD_FLAVOR: 'dev' },
+  // IDX-491: like the app launcher: the host is tracked by exact pid and marked, so a throw, a signal or a SIGKILL of this harness (watchdog) still ends it.
+  const guard = runGuard(run);
+  child = guard.track(spawn('/bin/sh', ['-c', `ulimit -n ${ulimit}; exec "$0" "$@"`, process.execPath, hostMain], {
+    env: { [MARKER_ENV]: guard.runId, ...(process.env[TAG_ENV] ? { [TAG_ENV]: process.env[TAG_ENV] } : {}), HOME: join(run, 'home'), PATH: '/usr/bin:/bin:/usr/sbin:/sbin', IDX_DATA_DIR: dataDir, IDX_FAKE_DRIVER: '1', IDX_INSECURE_SECRETS: '1', IDX_BUILD_FLAVOR: 'dev' },
     stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  }), { detached: false });
   let out = ''; child.stdout.on('data', (b) => { out += b; }); child.stderr.on('data', (b) => { out += b; });
   const lock = await until('host lockfile', () => { try { return JSON.parse(readFileSync(join(dataDir, 'host.json'), 'utf8')); } catch { return null; } }, 30_000);
   const ws = new WebSocket(`ws://127.0.0.1:${lock.port}/?token=${encodeURIComponent(lock.token)}`);

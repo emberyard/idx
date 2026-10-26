@@ -146,7 +146,8 @@ try {
   const before = await inspect(W, 'scat-alt');
   const n = await redraws();
   check('Redraw terminal (⌘K command) reaches the terminals on screen', n >= 1, { redrawn: n });
-  await verify(W, 'after Redraw terminal: the TUI repainted itself, whole', 'scat-alt', 'alt');
+  // IDX-491: the repaint is the fake TUI answering SIGWINCH; with two full live runs and other agents on the Mac it took longer than 4 s once (row 8 of a half-painted frame). Still a wait for the whole screen, just a budget that matches a loaded machine.
+  await verify(W, 'after Redraw terminal: the TUI repainted itself, whole', 'scat-alt', 'alt', 20000);
   const after = await inspect(W, 'scat-alt');
   check('Redraw terminal keeps the size (xterm == PTY) and the alternate screen', after.cols === before.cols && after.rows === before.rows && after.hostCols === after.cols && after.alt, { before: [before.cols, before.rows], after: [after.cols, after.rows] });
   if (ghost) log('--ghost: inline TUI without clear-on-resize left ghosts by design; not asserted');

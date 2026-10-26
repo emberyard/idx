@@ -125,14 +125,21 @@ export function PermissionsCenter() {
 export function AutomationGuardRow() {
   const client = useClient();
   const settings = useAsync(() => client.call('settings.get', {}), [client]);
-  const on = settings.data?.agentsControlMacApps ?? false;
+  // ticket 434: the box shows what was just chosen, not what the last fetch said. It used to refetch after every save and be disabled while the
+  // fetch ran, so a second click in that window was dropped (or toggled a stale value) and the setting stayed on.
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const on = chosen ?? settings.data?.agentsControlMacApps ?? false;
   const G = PERMISSIONS.automationGuard;
   return (
     <div className="rounded-xl border border-border bg-card" data-automation-guard>
       <Row label={G.label} description={G.help}>
-        <Check aria-label={G.label} checked={on} disabled={settings.status !== 'ready'}
+        <Check aria-label={G.label} checked={on} disabled={settings.data === null}
           onChange={(e) => {
-            void client.call('settings.set', { agentsControlMacApps: e.target.checked }).then(settings.retry, (err: unknown) => {
+            const next = e.target.checked;
+            setChosen(next);
+            void client.call('settings.set', { agentsControlMacApps: next }).catch((err: unknown) => {
+              setChosen(null);
+              settings.retry();
               toast({ title: "Setting wasn't saved", description: errorMessage(err), tone: 'error' });
             });
           }} />

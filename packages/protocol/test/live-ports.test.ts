@@ -1,6 +1,6 @@
 // IDX-546: live suites run side by side, so no harness may carry a fixed debug port, and the slot lock must really run N at once.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -53,6 +53,17 @@ describe('livePorts', () => {
     const got = Number(execFileSync(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, IDX_LIVE_PORT_CLAIMS_DIR: claims }, encoding: 'utf8' }));
     taken.close();
     expect(got).toBe(port + 1);
+    rmSync(claims, { recursive: true, force: true });
+  });
+});
+
+describe('livePorts claim race (IDX-491)', () => {
+  it('a claim dir whose owner file is not written yet is skipped, not a crash', () => {
+    const claims = mkdtempSync(join(tmpdir(), 'idx-ports-'));
+    mkdirSync(join(claims, '24000')); // another run between mkdir and writing its owner
+    const script = `import { livePorts } from ${JSON.stringify(join(LIVE, 'lib.mjs'))}; console.log((await livePorts(['cdp'], { min: 24000, max: 24001 })).cdp);`;
+    const got = Number(execFileSync(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, IDX_LIVE_PORT_CLAIMS_DIR: claims }, encoding: 'utf8' }));
+    expect(got).toBe(24001);
     rmSync(claims, { recursive: true, force: true });
   });
 });
