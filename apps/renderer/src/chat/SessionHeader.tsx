@@ -230,7 +230,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
     })) : [];
     const pick = (...ids: ChatActionId[]) => chatMenuEntries(acts, ids, { copyMarkdown: sessionCopyEntries({ client, store, sessionId, title }, agyChat, copyTools) });
     return [
-    ...pick('rename', 'pin', 'comeBack', 'clearComeBack', 'markHandled', 'fork', 'retry', 'rewind', 'stop'),
+    ...pick('rename', 'pin', 'comeBack', 'clearComeBack', 'markHandled', 'snooze', 'clearSnooze', 'expect', 'fork', 'retry', 'rewind', 'stop'),
     // ticket 375: a chat the CLI cannot open gets a fresh provider session id; only offered while nothing has been said in it
     // (a chat with history shows the same action in its terminal when the CLI actually refuses it).
     ...(session.kind === 'claude' && started ? [{ kind: 'item', id: 'start-over', label: START_OVER.copy.action, icon: RotateCcw, disabled: !nothingSaid || live, description: nothingSaid && !live ? START_OVER.copy.menuHint : START_OVER.copy.menuNotEmpty, onSelect: () => void actions.startChatOver(sessionId).catch(() => undefined) } satisfies MenuEntry] : []),

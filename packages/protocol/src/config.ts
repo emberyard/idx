@@ -877,6 +877,10 @@ export const CHAT_ACTIONS = {
   copyTranscript: { label: 'Copy transcript', shortcut: 'session.copyTranscript', on: ['header', 'palette', 'menubar'] },
   copyMarkdown: { label: 'Copy session as Markdown', shortcut: 'session.copyMarkdown', on: ['header', 'palette', 'menubar'] },
   runShell: { label: 'Run last shell command', shortcut: 'shell.runLast', on: ['header', 'palette', 'menubar'] },
+  /** ticket 514: Watch alerts for one chat: snooze them, or say what to expect of the chat (time or cost) so Over can be judged. */
+  snooze: { label: 'Snooze Watch alerts', on: ['header', 'sidebar'] },
+  clearSnooze: { label: 'Stop snoozing Watch alerts', on: ['header', 'sidebar'] },
+  expect: { label: 'Expect this to take or cost', on: ['header', 'sidebar'] },
   copyId: { label: 'Copy chat ID', on: ['header', 'sidebar'] },
   copyResume: { label: 'Copy resume command', on: ['header', 'sidebar'] },
   /** IDX-502: whose turn it is. Come back to this = a flag with an optional reminder; Mark as handled = close out a finished reply. */
@@ -2784,6 +2788,107 @@ export const TURN = {
     timerSlackMs: 50,
   },
 } as const;
+
+/**
+ * ticket 514: the Observer, rules only (no model, no network, no spend). From what the app already holds per chat (turn state, the time
+ * the host last said anything, the error flags on tool results, the person's own expectation) it finds four kinds of problem and
+ * shows them in the Watch list and as a quiet mark on the chat row. A figure the app did not measure is "not measured", never a guess.
+ * The app sees only what a CLI reports: a long silent step and a hang look alike, and the words say so. Pure logic: `store/observer.ts`.
+ */
+export type ObserverRuleId = 'stuck' | 'waiting' | 'loop' | 'over';
+const observerLimits = (min: number, max: number) => ({ min, max }) as const;
+export const OBSERVER = {
+  /** Order in Settings and the tie-break in the Watch list. */
+  ids: ['stuck', 'loop', 'over', 'waiting'] as readonly ObserverRuleId[],
+  rules: {
+    stuck: {
+      word: 'Stuck', label: 'Working, but silent',
+      help: 'A chat that is working and has reported nothing for this long. A long silent step looks the same as a hang, so this says "no output", not why.',
+      unit: 'minutes', defaultValue: 10, limits: observerLimits(1, 240),
+      /** Also uses the Dock and a macOS notification (the existing attention path). */
+      alerts: true,
+    },
+    loop: {
+      word: 'Failing', label: 'Same failures again and again',
+      help: 'A turn whose last tool steps all failed, this many in a row, with no success in between.',
+      unit: 'failed steps in a row', defaultValue: 3, limits: observerLimits(2, 20),
+      alerts: true,
+    },
+    over: {
+      word: 'Over', label: 'Over what you expected',
+      help: 'A chat that has run longer, or spent more, than the figure you gave it (chat menu: Expect this to take). Without a figure of yours there is nothing to be over. Cost counts only where the CLI reports it.',
+      unit: '', defaultValue: 0, limits: observerLimits(0, 0),
+      alerts: false,
+    },
+    waiting: {
+      word: 'Waiting', label: 'Waiting on you for long',
+      help: 'A chat whose next move has been yours for this long (a request, a question, an error, or a finished reply).',
+      unit: 'minutes', defaultValue: 60, limits: observerLimits(5, 1440),
+      alerts: false,
+    },
+  } as Readonly<Record<ObserverRuleId, { word: string; label: string; help: string; unit: string; defaultValue: number; limits: { min: number; max: number }; alerts: boolean }>>,
+  /** Which causes of "Your turn" count as waiting (an error is also counted by the failure rule when it repeats). */
+  waitingCauses: ['approval', 'question', 'error', 'interrupted', 'finished'] as readonly TurnCause[],
+  /** Silence is measured from the later of the host's last word and the moment the app last woke up (a Mac asleep says nothing). */
+  wakeGapMs: 120_000,
+  /** The rules run at least this often, and this long after the last change of the store (a streamed word does not run them each time). */
+  tickMs: 15_000,
+  settleMs: 1_000,
+  /** The newest tool results looked at for the failure rule, and the messages scanned to find them. */
+  scanMessages: 200,
+  /** OS alerts (Stuck, Failing): one per chat per this long, and never while the person is looking at that chat. */
+  alertCooldownMs: 600_000,
+  /** The local notification is set this far ahead (the path takes a future time). */
+  alertDelayMs: 1_000,
+  /** The Watch list shows this many lines before "and N more". */
+  listMax: 8,
+  /** Snooze for one chat (all of its alerts). */
+  snooze: [
+    { id: 'half', label: 'Snooze 30 minutes', ms: 1_800_000 },
+    { id: 'two', label: 'Snooze 2 hours', ms: 7_200_000 },
+    { id: 'eight', label: 'Snooze 8 hours', ms: 28_800_000 },
+  ] as ReadonlyArray<{ id: string; label: string; ms: number }>,
+  /** What the person can expect of a chat; the clock starts when they say it. */
+  expect: {
+    minutes: [15, 30, 60, 120, 240] as readonly number[],
+    usd: [1, 5, 10, 25] as readonly number[],
+    /** Kept per chat, newest this many. */
+    max: 100,
+  },
+  /** The most snoozes kept (expired ones are dropped first). */
+  snoozeMax: 200,
+  copy: {
+    heading: 'Watch',
+    aria: 'Chats that need a look',
+    empty: 'Nothing to watch.',
+    more: (n: number): string => `and ${n} more`,
+    markAria: (word: string, age: string): string => `${word} for ${age}`,
+    jump: 'Open this chat',
+    snoozed: (until: string): string => `Snoozed until ${until}`,
+    snoozeClear: 'Stop snoozing',
+    expectClear: 'Clear what I expect',
+    expectTime: (minutes: number): string => (minutes >= 60 && minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`),
+    expectCost: (usd: number): string => `under about $${usd}`,
+    notMeasured: 'not measured',
+    /** One sentence per rule. `who` is the CLI's name. */
+    stuck: (who: string, age: string): string => `${who} is working but has reported nothing for ${age}. A long silent step looks the same as a hang, so ${PRODUCT_NAME} can say it is silent, not why.`,
+    loop: (who: string, n: number): string => `The last ${n} steps ${who} ran all failed, one after another.`,
+    overTime: (taken: string, expected: string): string => `Running for ${taken}; you expected ${expected}.`,
+    overCost: (spent: string, expected: string): string => `About ${spent} so far (the CLI's estimate, not a bill); you expected ${expected}.`,
+    overCostUnknown: 'You set a cost to expect, but this CLI does not report cost: cost not measured.',
+    waiting: (cause: string, age: string): string => `Your turn (${cause}) for ${age}.`,
+    alertTitle: { stuck: 'Silent for a while', loop: 'Failing repeatedly' } as Readonly<Record<string, string>>,
+    settingsTitle: 'Watch alerts',
+    on: 'On', off: 'Off',
+    reset: 'Reset to default',
+    invalid: (min: number, max: number): string => `Enter a whole number from ${min} to ${max}.`,
+    settingsNote: `Rules only: nothing here calls a model or the network. ${PRODUCT_NAME} sees what each CLI reports and the time between reports. Stuck and Failing can also use the Dock and a macOS notification when you are not looking at that chat.`,
+  },
+} as const;
+export const resolveObserverLimit = (id: ObserverRuleId, raw: number | null | undefined): number => {
+  const r = OBSERVER.rules[id];
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= r.limits.min && raw <= r.limits.max ? raw : r.defaultValue;
+};
 
 /**
  * About and licences (IDX-33). The three sentences are verbatim from the terms pass (Confluence 224723366,
@@ -7150,6 +7255,13 @@ export const SETTINGS_RESET = {
       { keys: ['chatListOlderDays'], label: CHAT_LIST.copy.olderLabel, show: resetNumber('chatListOlderDays', CHAT_LIST.olderDays) },
       { keys: ['endOfTurnSeconds'], label: END_OF_TURN.copy.minSecondsLabel, show: resetNumber('endOfTurnSeconds', END_OF_TURN.minSeconds) },
       { keys: ['endOfTurnSteps'], label: END_OF_TURN.copy.minStepsLabel, show: resetNumber('endOfTurnSteps', END_OF_TURN.minSteps) },
+      { keys: ['observerOff', 'observerLimits'], label: OBSERVER.copy.settingsTitle,
+        show: (v) => OBSERVER.ids.map((id) => {
+          const r = OBSERVER.rules[id];
+          const off = Array.isArray(v.observerOff) && v.observerOff.includes(id);
+          const lim = (v.observerLimits as Record<string, number> | undefined)?.[id];
+          return `${r.word} ${off ? OBSERVER.copy.off : OBSERVER.copy.on}${r.unit && !off ? ` (${resolveObserverLimit(id, lim)} ${r.unit})` : ''}`;
+        }).join(', ') },
       { keys: ['grokStart'], label: GROK_START.modelLabel, show: (v) => { const g = v.grokStart as { model: string | null; effort: string | null } | undefined; return g && (g.model || g.effort) ? [g.model, g.effort].filter(Boolean).join(' · ') : GROK_START.cliDefault; } },
     ],
     permissions: [
@@ -7171,7 +7283,7 @@ export const SETTINGS_RESET = {
    * a unit test checks that no entry names one. Said here so a new entry is not added by mistake.
    */
   excluded: {
-    prefs: ['trustByProject', 'bypassConfirmed', 'alwaysBypassIntroduced', 'modeByProject', 'defaultAccountByProject', 'profileByProject', 'defaultProfileId', 'geminiSignIn', 'newChatCliByProject', 'chatSurfaceByProject', 'chatWidthByProject', 'chatWidthByWindow', 'grokStartByProject', 'accentByProject', 'linkSites', 'turnMarks', 'permissionsIntroSeen', 'permissionsSeenGranted', 'permissionsDriftHidden'] as readonly string[],
+    prefs: ['trustByProject', 'bypassConfirmed', 'alwaysBypassIntroduced', 'modeByProject', 'defaultAccountByProject', 'profileByProject', 'defaultProfileId', 'geminiSignIn', 'newChatCliByProject', 'chatSurfaceByProject', 'chatWidthByProject', 'chatWidthByWindow', 'grokStartByProject', 'accentByProject', 'linkSites', 'turnMarks', 'observerSnooze', 'observerExpect', 'permissionsIntroSeen', 'permissionsSeenGranted', 'permissionsDriftHidden'] as readonly string[],
     /** Sections with no Reset, and why. */
     sections: {
       profiles: 'Accounts: sign-in, folders and credentials are never reset here.',
