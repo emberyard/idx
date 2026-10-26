@@ -1,4 +1,4 @@
-import { TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_WIDTH, CHAT_WIDTH_IDS, type ChatWidthId, DEFAULT_TRUST_LEVEL, SAFETY_PREFS, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, RUN_SHELL, NEW_CHAT_CLI, resolveAttachErrors, resolveChatListOlderDays, resolveChatListPerProject, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, type StartCliId, type AgentChoice } from '#config';
+import { TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_WIDTH, CHAT_WIDTH_IDS, type ChatWidthId, DEFAULT_TRUST_LEVEL, SAFETY_PREFS, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, RUN_SHELL, NEW_CHAT_CLI, SHORTCUT_LEARNING, resolveAttachErrors, resolveChatListOlderDays, resolveChatListPerProject, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, type StartCliId, type AgentChoice } from '#config';
 import { create } from 'zustand';
 import type { EffortId, PermissionMode } from '../host/rpc';
 import { pruneMarks, type TurnMark } from '../store/turnMarks';
@@ -92,6 +92,8 @@ export interface Prefs {
   autoResumeClaude: boolean;
   /** ticket 167: Settings ▸ General ▸ Show shortcut hints (a quiet once-a-day tip when a button or menu has a key). */
   showShortcutHints: boolean;
+  /** ticket 602: Relentless (default) or Normal pacing of the shortcut hints. */
+  shortcutHintMode: 'normal' | 'relentless';
   /** ticket 169: a project's own Trust level (project menu ▸ Trust). Beats Always use Bypass and the remembered mode; absent = follow Settings. */
   trustByProject: Record<string, TrustLevelId>;
   /** ticket 169: the mode picker's "Remember for this project" checkbox. */
@@ -160,7 +162,7 @@ const parseGrokStart = (v: unknown): GrokStart => { const p = parseGrokPin(v); r
 export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokStartByProject: {}, lastProfileId: null, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
-  chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
+  chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
   displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatListOlderDays: null, endOfTurnSeconds: null, endOfTurnSteps: null, turnMarks: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
@@ -239,6 +241,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     lastSurfaceByProject: isRecord(r.lastSurfaceByProject) ? Object.fromEntries(Object.entries(r.lastSurfaceByProject).filter((e): e is [string, ChatSurface] => isSurface(e[1]))) : {},
     autoResumeClaude: r.autoResumeClaude !== false,
     showShortcutHints: r.showShortcutHints !== false,
+    shortcutHintMode: (SHORTCUT_LEARNING.hints.modeIds as readonly unknown[]).includes(r.shortcutHintMode) ? (r.shortcutHintMode as 'normal' | 'relentless') : SHORTCUT_LEARNING.hints.defaultMode,
     trustByProject: isRecord(r.trustByProject) ? Object.fromEntries(Object.entries(r.trustByProject).filter((e): e is [string, TrustLevelId] => isTrust(e[1]))) : {},
     rememberModeChoice: r.rememberModeChoice !== false,
     permissionsIntroSeen: r.permissionsIntroSeen === true,

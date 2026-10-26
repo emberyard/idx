@@ -18,7 +18,7 @@ beforeEach(() => {
   useLearn.setState({ state: EMPTY_LEARN });
   useToasts.setState({ items: [] });
   useShortcutsGuide.setState({ open: false, focus: null });
-  usePrefs.setState({ showShortcutHints: true });
+  usePrefs.setState({ showShortcutHints: true, shortcutHintMode: 'normal' });
 });
 
 describe('shortcut hints (IDX-183)', () => {
@@ -31,6 +31,18 @@ describe('shortcut hints (IDX-183)', () => {
     for (let i = 3; i < 7; i++) expect(hintShortcut('mod+w', 'Close', t0 + 3_000_000 + i * 1_000_000)).toBe(false);
     expect(tips()).toEqual(['Tip: Close the focused tab, panel or window with ⌘W']);
     expect(useToasts.getState().items[0]?.placement).toBe('bottom');
+  });
+  it('IDX-602: Relentless keeps tipping a learned key every 3 clicks, in one session, with a longer toast, until Don\'t remind me', () => {
+    usePrefs.setState({ shortcutHintMode: 'relentless' });
+    recordKeyUse('close.focused', t0);
+    recordKeyUse('close.focused', t0 + 1_000);
+    const R = SHORTCUT_LEARNING.hints.modes.relentless;
+    let shown = 0;
+    for (let i = 1; i <= 9; i++) if (hintShortcut('mod+w', 'Close', t0 + i * R.cooldownMs)) shown++;
+    expect(shown).toBe(3);
+    expect(useToasts.getState().items.at(-1)?.durationMs).toBe(R.dismissMs);
+    act(() => useToasts.getState().items.at(-1)?.action?.onClick());
+    for (let i = 10; i <= 30; i++) expect(hintShortcut('mod+w', 'Close', t0 + i * R.cooldownMs)).toBe(false);
   });
   it('two keyboard uses mark it learned: no tip at all afterwards', () => {
     recordKeyUse('close.focused', t0);
