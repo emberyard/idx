@@ -7261,6 +7261,9 @@ export const INTEL_POINTERS = {
   rootManifestName: 'root.json',
   rootStubName: 'ROOT.md',
   charsPerToken: 4,
+  /** A new project file is readable by others, like any file of a project; an existing file keeps its own permission bits (`permBits`). */
+  projectFileMode: 0o644,
+  permBits: 0o777,
   /** An existing AGENTS.md larger than this is left alone (reported as blocked). */
   maxExistingBytes: 262144,
   block: {

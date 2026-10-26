@@ -190,7 +190,7 @@ export class IntelService {
 
   private writeProject(path: string, p: FilePlan): void {
     if (p.action === 'create') {
-      writeFileSync(path, p.after, { flag: 'wx', mode: 0o644 }); // 'wx': never replaces a file that appeared meanwhile
+      writeFileSync(path, p.after, { flag: 'wx', mode: P.projectFileMode }); // 'wx': never replaces a file that appeared meanwhile
       return;
     }
     this.replaceFile(path, p.after);
@@ -198,7 +198,7 @@ export class IntelService {
 
   /** Same-folder temp file then rename, keeping the file's permission bits. */
   private replaceFile(path: string, text: string): void {
-    const mode = existsSync(path) ? statSync(path).mode & 0o777 : 0o644;
+    const mode = existsSync(path) ? statSync(path).mode & P.permBits : P.projectFileMode;
     const tmp = join(dirname(path), `.${P.file}.${process.pid}.${this.deps.now()}.tmp`);
     writeFileSync(tmp, text, { flag: 'wx', mode });
     renameSync(tmp, path);
