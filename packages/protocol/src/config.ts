@@ -1469,6 +1469,13 @@ export const LIVE_REORDER = {
 } as const;
 
 /**
+ * IDX-600 a project tab is draggable, and Chromium turns a press into a drag after about 4 px of pointer travel (measured with CDP mouse
+ * events: 2 px clicks, 4 px fires dragstart and dragend and no click). A trackpad press wobbles that much, so a tab took two to four tries.
+ * A drag that never travels `clickSlopPx` (screen px) from where it started is the click it was meant to be.
+ */
+export const TAB_DRAG = { clickSlopPx: 12 } as const;
+
+/**
  * IDX-415 closing a project must be hard to do by mistake and easy to take back. The close button sits at the end of the tab, a clear
  * gap away from the icon (the drag handle) and the tab's own menu, and only shows on hover, keyboard focus or for the tab in front.
  */

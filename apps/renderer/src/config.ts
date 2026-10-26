@@ -19,7 +19,7 @@ export { CHANGELOG, CHANGELOG_SECTIONS, changelogEntry, changelogUpTo } from '@i
 export type { ChangelogEntry } from '@idx/protocol/changelog';
 export type { AccountKindInfo, AccountKindId, AgentChoice, EarlyModel, AccountCapabilities, CapabilityCell, CapabilityId, CapabilityState, UsageStyle } from '@idx/protocol/config';
 export { DATA_REMOVAL, DOCK_MENU } from '@idx/protocol/config-desktop';
-export { SIDEBAR_NAV, LIVE_REORDER, PROJECT_CLOSE, NEEDS_YOU, FILE_OPEN, SENT_FILES, AGE_LABELS, COMPACT_TIME } from '@idx/protocol/config';
+export { SIDEBAR_NAV, LIVE_REORDER, PROJECT_CLOSE, TAB_DRAG, NEEDS_YOU, FILE_OPEN, SENT_FILES, AGE_LABELS, COMPACT_TIME } from '@idx/protocol/config';
 export { FOLDER_DROP, ACTION_COPY, CHAT_ACTIONS, MENU_DANGER, CHAT_ACTION_SURFACES, menuBarLabel } from '@idx/protocol/config';
 export type { ChatActionId, ChatActionSurface, ChatMenuCommand } from '@idx/protocol/config';
 export { CLI_MARK } from '@idx/protocol/config';
