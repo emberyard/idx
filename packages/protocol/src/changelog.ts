@@ -27,7 +27,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     version: '0.1.44', date: '2026-10-26',
     headlines: ['Every approval now shows how risky it is (safe, caution or serious) and why.', 'Dangerous actions look the same everywhere, and Bypass says so before you pick it.'],
     new: [
-      'Each approval shows a risk level: safe, caution or serious, with the reason ("High risk: Deletes the whole project folder"). It appears on the approval card, in the Needs you list and on the sidebar row. A serious request is red; the shapes also differ (approval triangle, serious octagon, question square, plan diamond), so colour is never the only cue.',
+      'Each approval shows a risk level: safe, caution or serious, with the reason ("High risk: Deletes the whole project folder"). It appears on the approval card, in the Needs you list, on the sidebar row and on the project tab badge. A serious request is red; the shapes also differ (approval triangle, serious octagon, question square, plan diamond), so colour is never the only cue.',
       'Settings: General, Trust & permissions, Appearance and Shortcuts each get "Reset to default". It shows only when something differs, lists each setting as now to default, and changes nothing until you confirm. Sign-in, connections, per-project choices and Bypass confirmations are never reset.',
     ],
     improved: [
