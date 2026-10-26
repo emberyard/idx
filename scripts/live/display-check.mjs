@@ -214,7 +214,7 @@ const SIDEBAR_EDGE = `(() => {
     const r = row.getBoundingClientRect(); if (r.width === 0) continue;
     for (const t of row.querySelectorAll('.tabular-nums')) {
       const b = t.getBoundingClientRect(); if (b.width === 0 || getComputedStyle(t).opacity === '0') continue;
-      if (b.right > Math.min(edge, r.right) + 0.5 || t.scrollWidth > t.clientWidth + 1) out.push('time cut: "' + t.textContent.trim().slice(0, 12) + '" in ' + (row.textContent || '').trim().slice(0, 24));
+      if (b.right > Math.min(edge, r.right) + 0.5 || t.scrollWidth > t.clientWidth + 1) out.push('time cut: "' + t.textContent.trim().slice(0, 12) + '" in ' + (row.textContent || '').trim().slice(0, 24) + ' (right ' + Math.round(b.right) + ' vs row ' + Math.round(r.right) + ' / edge ' + Math.round(edge) + ', scroll ' + t.scrollWidth + '/' + t.clientWidth + ')');
     }
   }
   return [...new Set(out)];
