@@ -83,6 +83,11 @@ export function runGuard(dir) {
     guard.reapAll();
     let left = [];
     try { left = guard.finalCheck(); } catch { /* ps unavailable: nothing to report */ }
+    // IDX-591: the host outliving its app is by design (IDX-567: the next launch adopts it), so one still alive at harness exit is killed (the call above)
+    // and noted, not a failure. Anything else carrying the marker is.
+    const hosts = left.filter((r) => /@idx\/host\/dist\/main\.js/.test(r.command));
+    if (hosts.length > 0) console.error(`note IDX-591: reaped ${hosts.length} host process(es) that outlived their app (pid ${hosts.map((r) => r.pid).join(', ')})`);
+    left = left.filter((r) => !hosts.includes(r));
     if (left.length > 0) {
       console.error(`FAIL IDX-435: ${left.length} process(es) of this run outlived it (marker ${MARKER_ENV}=${runId}); killed by pid:`);
       for (const r of left) console.error(`  pid ${r.pid} pgid ${r.pgid}: ${r.command.replace(/\s+\w+=\S*/g, '').slice(0, 140)}`);
