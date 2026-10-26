@@ -9,6 +9,7 @@ import { runLastShell } from './RunShell';
 import { lastAnswerMarkdown } from './transcriptMarkdown';
 import { useStopChat } from './stopChat';
 import { useTurnMarks } from '../store/useTurn';
+import { useObserverMarks } from '../store/useObserverMarks';
 
 /**
  * ticket 529: what the chat actions DO, once, for every surface (header, sidebar row, palette, menu bar). A surface adds only what is
@@ -21,6 +22,7 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
   const stopChat = useStopChat();
   const store = useIdxStore();
   const marks = useTurnMarks();
+  const watch = useObserverMarks();
   const { confirm } = handoff;
   return useCallback((sessionId, own) => {
     const session = () => store.getState().sessions[sessionId];
@@ -45,9 +47,15 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
       comeBack: (reminderId) => marks.flag(sessionId, reminderId),
       clearComeBack: () => marks.clear(sessionId),
       markHandled: () => marks.handled(sessionId),
+      // ticket 514: Watch alerts of this chat.
+      snooze: (id) => watch.snooze(sessionId, id),
+      clearSnooze: () => watch.clearSnooze(sessionId),
+      expectTime: (minutes) => watch.expect(sessionId, { minutes }),
+      expectCost: (usd) => watch.expect(sessionId, { usd }),
+      clearExpect: () => watch.clearExpect(sessionId),
       // ticket 541: ⌥⌘R / the menus: Run the last shell block of the last answer in a project terminal.
       runShell: () => runLastShell(session()?.projectId ?? null, lastAnswerMarkdown(store.getState().messages[sessionId] ?? [])),
       ...own,
     };
-  }, [actions, confirm, marks, sa, stopChat, store]);
+  }, [actions, confirm, marks, watch, sa, stopChat, store]);
 }

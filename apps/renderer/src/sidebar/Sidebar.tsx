@@ -21,6 +21,8 @@ import { ThisProject } from './ThisProject';
 import { WindowsTip } from './WindowsTip';
 import { TurnFilter } from './TurnFilter';
 import { TurnList } from './TurnList';
+import { ObserverEngine } from './ObserverEngine';
+import { WatchList } from './WatchList';
 import { useTurnFilter } from './turnFilterStore';
 import { useOpenOnlyMigration } from './openOnlyMigration';
 import { UpdateFooter } from '../shell/UpdateFooter';
@@ -78,6 +80,8 @@ export function Sidebar() {
           </div>
         )}
         <TurnFilter />
+        <ObserverEngine />
+        <WatchList />
         <NeedsYouRail />
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}

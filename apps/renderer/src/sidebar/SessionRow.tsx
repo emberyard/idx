@@ -29,6 +29,7 @@ import { agentOf, modeForProject } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 import { TurnTag } from '../chat/TurnTag';
+import { ObserverMark } from './ObserverMark';
 import { useTurn } from '../store/useTurn';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { aboutLine, aboutPlacement } from './aboutLine';
@@ -51,7 +52,7 @@ function sessionMenu(acts: ChatAction[], inFront: boolean, order: MenuEntry[], e
   return [
     // ticket 217: on a wide window, beside the chat in focus (the window's keys follow the new column).
     ...pick('openColumn').flatMap((e) => [e, { kind: 'separator', id: 'sep-column' } satisfies MenuEntry]),
-    ...pick('rename', 'pin', 'comeBack', 'clearComeBack', 'markHandled'),
+    ...pick('rename', 'pin', 'comeBack', 'clearComeBack', 'markHandled', 'snooze', 'clearSnooze', 'expect'),
     ...(order.length > 0 ? [{ kind: 'separator', id: 'sep-move' } satisfies MenuEntry, ...order, { kind: 'separator', id: 'sep-chat' } satisfies MenuEntry] : []),
     // Fork is dimmed with its reason when it cannot apply; Retry and Rewind act on the transcript in front, so only that row has them.
     ...pick('fork', ...(inFront ? (['retry', 'rewind'] as const) : [])),
@@ -193,11 +194,11 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
           {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
-          {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
           {/* ticket 609: the turn tag is its own shrinking item (its cause text truncates first); the trail after it never shrinks, so the mark, the mode chip and the time can never overlap or be cut. Under a 16rem sidebar the tag is left out (the glyph, rail and tooltip say it) and the chip drops its icon, so the three fixed parts fit at the narrowest splitter. */}
           {slim || !turn ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0"><TurnTag info={turn} variant="row" now={now} /></span>}
           {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
           <span data-row-trail className="flex shrink-0 items-center justify-end gap-1 @3xs:gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+            {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
             {mode ? <ModeBadge info={mode} /> : null}
             {/* ticket 609: one place for the CLI mark on every row: in the trail, right before the time. */}
             <CliMark session={session} always={aboutOn && !slim} className="border-sidebar-border text-sidebar-subtle-foreground" />
