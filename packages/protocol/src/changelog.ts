@@ -24,10 +24,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
-    // NEXT: not released yet. Feature and fix PRs add their lines here; the release PR sets the date and bumps the version.
     version: '0.1.44', date: '2026-10-26',
-    headlines: ['Small layout and count fixes: no overlap in a narrow chat header, one count for what waits on you.'],
+    headlines: ['Every approval now shows how risky it is (safe, caution or serious) and why.', 'Dangerous actions look the same everywhere, and Bypass says so before you pick it.'],
+    new: [
+      'Each approval shows a risk level: safe, caution or serious, with the reason ("High risk: Deletes the whole project folder"). It appears on the approval card, in the Needs you list and on the sidebar row. A serious request is red; the shapes also differ (approval triangle, serious octagon, question square, plan diamond), so colour is never the only cue.',
+      'Settings: General, Trust & permissions, Appearance and Shortcuts each get "Reset to default". It shows only when something differs, lists each setting as now to default, and changes nothing until you confirm. Sign-in, connections, per-project choices and Bypass confirmations are never reset.',
+    ],
     improved: [
+      'One look for every dangerous confirmation (shield, heavy edge, Cancel focused first), and one wording for turning on Bypass. The Bypass choice in Trust level shows its danger before you pick it.',
+      'Dangerous menu rows (Bypass, Archive, Rewind, Retry, Stop chat, Discard sandbox) sit apart from the plain ones with a shield and one line on what happens. Screen readers follow the highlighted menu row, and the reason on a dimmed item is easy to read.',
+      'Keyboard focus rings are full strength, and input borders are easier to see. Deleted lines in a diff no longer share the colour of a failure. Windows high-contrast and increased-contrast settings are respected.',
+      'The limit-reached banner now starts with who must act, says what happens next, and uses a warning tint, never red.',
       'The window title count, the sidebar Needs you list, the project tabs and the Projects page now agree: the number in the title is the number of chats waiting on you, in every project (a finished reply you have not read no longer adds to it).',
       'A project tab, the Projects page and the project browser show how many chats wait on you next to the diamond, never a diamond alone.',
       'The end-of-turn summary no longer repeats the changed files; the changed-files card above it lists each file once.',
