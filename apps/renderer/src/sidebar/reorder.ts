@@ -1,4 +1,5 @@
 import { type DragEvent, useCallback } from 'react';
+import { dragSlop } from '../lib/clickSlop';
 import { liveReorder } from '../lib/liveReorder';
 import type { Actions } from '../store/actions';
 import type { MoveTo } from './manualOrder';
@@ -74,8 +75,10 @@ export function useReorderTarget(r: RowReorder | undefined, id: string, move: (m
     if (!r || !dragging || dragging.list !== r.list) return;
     e.preventDefault();
     const moved = dragging.id;
+    const wobble = !dragSlop.far(); // ticket 603: a press that only wobbled is a click, not a reorder
     const live = liveReorder.moved() ? liveReorder.result() : null;
     dragging = null;
+    if (wobble) return;
     if (live) { move(moved, live); return; }
     // The live reorder did not run (a quick drop, no layout): the row under the pointer decides, above or below its middle.
     if (moved === id) return;

@@ -337,7 +337,8 @@ describe('ticket 341: reorder browser tabs', () => {
     renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(three()));
     const dt = transfer();
-    fireEvent(chip('t1'), Object.assign(createEvent.dragStart(chip('t1')), { dataTransfer: dt }));
+    fireEvent(chip('t1'), Object.assign(new MouseEvent('dragstart', { bubbles: true, cancelable: true, screenX: 10, screenY: 40 }), { dataTransfer: dt }));
+    fireEvent(chip('t1'), new MouseEvent('drag', { bubbles: true, screenX: 400, screenY: 40 })); // IDX-603: a real drag travels past the click slop
     place(chip('t3'));
     fireEvent(chip('t3'), at(createEvent.dragOver(chip('t3')), 170, dt));
     expect(chip('t3')).toHaveAttribute('data-drop', 'after');
@@ -453,5 +454,21 @@ describe('ticket 524: failed, refused and empty loads', () => {
       await userEvent.type(address, `${typed}{Enter}`);
       expect(pm().browser.navigateTab).toHaveBeenLastCalledWith('t1', typed);
     }
+  });
+});
+
+describe('IDX-603: a press that wobbles on a browser tab still selects it', () => {
+  const chip = (id: string) => document.querySelector(`[data-browser-tab="${id}"]`) as HTMLElement;
+  const dt = { types: [] as string[], setData() {}, getData: () => '', effectAllowed: 'all', dropEffect: 'none' };
+  const ev = (type: string, screenX: number) => Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, screenX, screenY: 40 }), { dataTransfer: dt });
+  const two = () => state([tab({ id: 't1', title: 'One', active: false }), tab({ id: 't2', title: 'Two', active: true })]);
+  it('a 5 px wobble selects the tab; a real drag does not', () => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(two()));
+    fireEvent(chip('t1'), ev('dragstart', 300)); fireEvent(chip('t1'), ev('drag', 305)); fireEvent(chip('t1'), ev('dragend', 305));
+    expect(pm().browser.selectTab).toHaveBeenCalledWith('p1', 't1');
+    vi.mocked(pm().browser.selectTab).mockClear();
+    fireEvent(chip('t1'), ev('dragstart', 300)); fireEvent(chip('t1'), ev('drag', 400)); fireEvent(chip('t1'), ev('dragend', 400));
+    expect(pm().browser.selectTab).not.toHaveBeenCalled();
   });
 });
