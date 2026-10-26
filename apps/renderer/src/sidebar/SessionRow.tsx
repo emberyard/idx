@@ -129,7 +129,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const interrupted = session.restartInterrupt !== undefined && (g.kind === 'idle' || g.kind === 'done');
   // ticket 217: a wide window (the sidebar is wider too) gives each chat a second line: what it is doing, or how it ended.
   const wide = useMediaQuery(`(min-width: ${LAYOUT.wide.minWidth}px)`);
-  // IDX-608: the about line follows the wide-window rule of the preview below: a window under the wide threshold keeps one-line rows (no about line there).
+  // ticket 608: the about line follows the wide-window rule of the preview below: a window under the wide threshold keeps one-line rows (no about line there).
   const about = useIdx((s) => (aboutOn && wide && !slim ? aboutLine(session, s.messages[session.id], aboutChars) : ''));
   // ticket 531: a chat whose start failed says so in its row (the failure screen has the exits); Remove is in the row menu (Archive).
   const failedStart = useFailedStarts((s) => s.bySession[session.id]);
