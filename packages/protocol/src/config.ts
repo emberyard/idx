@@ -1639,9 +1639,11 @@ export const CHAT_LIST = {
   pageSize: 10,
   /** Settings accept a whole number from min to max; anything else falls back to the default. */
   limits: { perProject: { min: 3, max: 100 }, olderDays: { min: 1, max: 365 } },
-  sorts: ['recent', 'manual'] as const,
+  /** IDX-599: `turn` = chats waiting on you first (see CHAT_IDENTITY.turnOrder), then the rest by recency. */
+  sorts: ['recent', 'manual', 'turn'] as const,
   defaultSort: 'recent',
   copy: {
+    sortTurn: 'Chats: Your turn first',
     /** `n` = how many this click adds (never more than are left). */
     seeMore: (n: number) => `See ${n} more`,
     olderRow: (n: number) => (n === 1 ? '1 older chat' : `${n} older chats`),
@@ -1666,6 +1668,51 @@ function chatListNumber(raw: number | null | undefined, def: number, lim: { min:
 }
 export const resolveChatListPerProject = (raw: number | null | undefined): number => chatListNumber(raw, CHAT_LIST.perProject, CHAT_LIST.limits.perProject);
 export const resolveChatListOlderDays = (raw: number | null | undefined): number => chatListNumber(raw, CHAT_LIST.olderDays, CHAT_LIST.limits.olderDays);
+
+/**
+ * IDX-599 chat identity: with many chats open every row looked alike. A row says what the chat is about (the "about line": cut from the
+ * first and the latest message you wrote, by rules, no model, no network, no cost), which CLI it runs (two-letter mark and name), and
+ * whose turn it is with the cause (approval, question, error, finished) on a rail at the row's left edge. The words stay readable when
+ * colour is not (shape + word + accessible name). A name you gave the chat, a CLI-made title and a pinned chat keep line 1; the about line
+ * then sits beneath. Settings ▸ General ▸ Sidebar chats: the line on or off and its length, each with its default and Reset.
+ */
+export const CHAT_IDENTITY = {
+  /** The about line is cut to this many characters (Settings changes it; blank = this default). */
+  aboutChars: 72,
+  limits: { aboutChars: { min: 24, max: 200 } },
+  /** Between the first ask and the latest one when they differ. */
+  joiner: ' → ',
+  /** The first ask may take this share of the line when both are shown. */
+  firstShare: 0.4,
+  /** A message of at most `ackMaxWords` words, all from `ack`, is a reply, not a topic ("ok", "yes thanks", "go ahead"). Lower case. */
+  ack: ['ok', 'okay', 'k', 'yes', 'yep', 'yeah', 'y', 'no', 'nope', 'n', 'thanks', 'thank', 'you', 'thx', 'sure', 'continue', 'go', 'on', 'ahead', 'proceed', 'do', 'it', 'please', 'again', 'retry', 'next', 'done', 'good', 'great', 'fine', 'cool', 'hi', 'hello', 'hey'] as readonly string[],
+  ackMaxWords: 3,
+  /** Characters that end a sentence; the line is cut at the first one when the text is longer than the line. */
+  sentenceEnds: '.!?\n。！？',
+  /** Ellipsis added to a cut line. */
+  ellipsis: '…',
+  /** Rank of a Your turn cause in the "Your turn first" order; causes not listed come last among the Your turn chats. */
+  turnOrder: ['approval', 'question', 'error', 'interrupted', 'finished'] as readonly string[],
+  /** The word after "Your turn" on a row (a cause not listed shows no word). */
+  cause: { approval: 'approval', question: 'question', error: 'error', finished: 'finished', interrupted: 'cut off' } as Readonly<Partial<Record<TurnCause, string>>>,
+  causeJoin: ' · ',
+  copy: {
+    /** Accessible name of the cause word: "Your turn, approval". */
+    turnAria: (turn: string, cause: string | undefined): string => (cause ? `${turn}, ${cause}` : turn),
+    /** The row's line for what the chat is about (tooltip lead). */
+    aboutTitle: 'About this chat',
+    settingsLabel: 'Show what each chat is about',
+    settingsHelp: 'A line cut from your first and latest message tells chats apart. Made on this Mac from your own words, no AI and no cost. A name you gave a chat, a pinned chat and a title the CLI made keep their place on line 1.',
+    lengthLabel: 'About line length (characters)',
+    lengthHelp: 'How much of your words the line shows before it is cut.',
+    invalid: (min: number, max: number) => `Enter a whole number from ${min} to ${max}.`,
+    reset: 'Reset to default',
+    on: 'On',
+    off: 'Off',
+  },
+} as const;
+export const resolveAboutChars = (raw: number | null | undefined): number =>
+  typeof raw === 'number' && Number.isInteger(raw) && raw >= CHAT_IDENTITY.limits.aboutChars.min && raw <= CHAT_IDENTITY.limits.aboutChars.max ? raw : CHAT_IDENTITY.aboutChars;
 
 /**
  * IDX-402: the end-of-turn card, one compact summary under a long or busy turn (what changed, what failed, what is still running).

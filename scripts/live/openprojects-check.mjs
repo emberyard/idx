@@ -79,7 +79,9 @@ const dragOpen = (C, fromSel, itemsSel, axis, pts) => C.eval(`(async () => {
   const rects = () => [...document.querySelectorAll(${JSON.stringify(itemsSel)})].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; });
   const before = rects();
   window.__dt = new DataTransfer();
-  from.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: window.__dt }));
+  // IDX-600/603: a drag shorter than TAB_DRAG.clickSlopPx (12 screen px) is a click, so the synthetic drag reports real screen coordinates and travels past it
+  window.__scr = { x: 1000, y: 500 };
+  from.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: window.__dt, screenX: 1000, screenY: 500 }));
   const r = from.getBoundingClientRect(); const pts = ${JSON.stringify(pts)};
   const fire = (x, y) => (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: window.__dt }));
   const x0 = r.left + r.width / 2, y0 = r.top + r.height / 2;
@@ -87,7 +89,7 @@ const dragOpen = (C, fromSel, itemsSel, axis, pts) => C.eval(`(async () => {
   await new Promise((res) => setTimeout(res, 50));
   const pick = rects(); // nothing may have moved or resized at pick-up
   const pickShift = Math.max(0, ...before.flatMap((b, i) => b.map((v, k) => Math.abs(v - (pick[i]?.[k] ?? 1e9)))));
-  for (const [dx, dy] of pts) { fire(x0 + dx, y0 + dy); await new Promise((res) => setTimeout(res, 60)); }
+  for (const [dx, dy] of pts) { fire(x0 + dx, y0 + dy); window.__scr = { x: 1000 + dx, y: 500 + dy }; from.dispatchEvent(new DragEvent('drag', { bubbles: true, dataTransfer: window.__dt, screenX: window.__scr.x, screenY: window.__scr.y })); await new Promise((res) => setTimeout(res, 60)); }
   await new Promise((res) => setTimeout(res, 260)); // the slide
   const items = [...document.querySelectorAll(${JSON.stringify(itemsSel)})];
   const lines = [...document.querySelectorAll('[data-live-line]')].filter((e) => e.style.display !== 'none');
@@ -114,7 +116,7 @@ const flicker = async (C) => { await until('flicker sampler', () => C.eval(`wind
 const dragDrop = (C, x, y) => C.eval(`(() => {
   const el = document.elementFromPoint(${x}, ${y}) ?? document.body;
   el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientX: ${x}, clientY: ${y}, dataTransfer: window.__dt }));
-  document.querySelector('[data-live-dragged]')?.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: window.__dt }));
+  document.querySelector('[data-live-dragged]')?.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: window.__dt, screenX: window.__scr?.x ?? 0, screenY: window.__scr?.y ?? 0 }));
   window.dispatchEvent(new Event('dragend'));
 })()`);
 

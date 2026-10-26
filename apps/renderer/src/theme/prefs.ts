@@ -1,4 +1,4 @@
-import { TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_WIDTH, CHAT_WIDTH_IDS, type ChatWidthId, DEFAULT_TRUST_LEVEL, SAFETY_PREFS, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, RUN_SHELL, NEW_CHAT_CLI, SHORTCUT_LEARNING, resolveAttachErrors, resolveChatListOlderDays, resolveChatListPerProject, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, type StartCliId, type AgentChoice } from '#config';
+import { TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_WIDTH, CHAT_WIDTH_IDS, type ChatWidthId, DEFAULT_TRUST_LEVEL, SAFETY_PREFS, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, RUN_SHELL, NEW_CHAT_CLI, SHORTCUT_LEARNING, resolveAboutChars, resolveAttachErrors, resolveChatListOlderDays, resolveChatListPerProject, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, type StartCliId, type AgentChoice } from '#config';
 import { create } from 'zustand';
 import type { EffortId, PermissionMode } from '../host/rpc';
 import { pruneMarks, type TurnMark } from '../store/turnMarks';
@@ -144,6 +144,9 @@ export interface Prefs {
   /** ticket 563: Settings ▸ General ▸ Sidebar chats: chats shown per project, and days before a chat folds into "N older chats". null = the CHAT_LIST default. */
   chatListPerProject: number | null;
   chatListOlderDays: number | null;
+  /** ticket 599: Settings ▸ General ▸ Sidebar chats: the about line on a chat row (null = on, the CHAT_IDENTITY default) and its length (null = CHAT_IDENTITY.aboutChars). */
+  chatAboutLine: boolean | null;
+  chatAboutChars: number | null;
   /** ticket 402: Settings ▸ General ▸ End-of-turn summary: seconds and steps before a turn ends with a summary card. null = the END_OF_TURN default. */
   endOfTurnSeconds: number | null;
   endOfTurnSteps: number | null;
@@ -163,7 +166,7 @@ export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokStartByProject: {}, lastProfileId: null, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
-  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatListOlderDays: null, endOfTurnSeconds: null, endOfTurnSteps: null, turnMarks: {},
+  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatListOlderDays: null, chatAboutLine: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, turnMarks: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
 const isDisplaySize = (v: unknown): v is DisplaySizeId => typeof v === 'string' && (DISPLAY_SIZE_IDS as readonly string[]).includes(v);
@@ -266,6 +269,8 @@ export function sanitizePrefs(raw: unknown): Prefs {
     browserStart: typeof r.browserStart === 'string' ? r.browserStart : null,
     chatListPerProject: typeof r.chatListPerProject === 'number' && resolveChatListPerProject(r.chatListPerProject) === r.chatListPerProject ? r.chatListPerProject : null,
     chatListOlderDays: typeof r.chatListOlderDays === 'number' && resolveChatListOlderDays(r.chatListOlderDays) === r.chatListOlderDays ? r.chatListOlderDays : null,
+    chatAboutLine: typeof r.chatAboutLine === 'boolean' ? r.chatAboutLine : null,
+    chatAboutChars: typeof r.chatAboutChars === 'number' && resolveAboutChars(r.chatAboutChars) === r.chatAboutChars ? r.chatAboutChars : null,
     endOfTurnSeconds: typeof r.endOfTurnSeconds === 'number' && resolveEndOfTurnSeconds(r.endOfTurnSeconds) === r.endOfTurnSeconds ? r.endOfTurnSeconds : null,
     endOfTurnSteps: typeof r.endOfTurnSteps === 'number' && resolveEndOfTurnSteps(r.endOfTurnSteps) === r.endOfTurnSteps ? r.endOfTurnSteps : null,
     browserAttachErrors: typeof r.browserAttachErrors === 'number' && resolveAttachErrors(r.browserAttachErrors) === r.browserAttachErrors ? r.browserAttachErrors : null,

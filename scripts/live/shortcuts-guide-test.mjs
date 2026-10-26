@@ -125,12 +125,12 @@ try {
   const press = async (btn, n) => { for (let i = 0; i < n; i++) { await click(c, `document.querySelector('button[aria-label="${btn}"]')`); await sleep(600); } };
   const keys = async (k, code, vk, n) => { for (let i = 0; i < n; i++) { await key(c, k, code, vk, META); await sleep(600); } };
 
-  // 5a. learned: 2 clicks, 2 key presses (⌘J), then 4 more clicks: no tip, though 3 clicks would have given one (IDX-498: the 5th would)
+  // 5a. learned: 2 clicks, 2 key presses (⌘J), then 2 more clicks: counted, no tip yet. IDX-602 Relentless (the default): a learned key comes back on the 3rd click after learning (tested for project.switch in 5e), never silently stops
   await press('Toggle right panel', 2);
   await keys('j', 'KeyJ', 74, 2);
-  await press('Toggle right panel', 4);
+  await press('Toggle right panel', 2);
   let st = await state();
-  check('⌘J: 6 clicks + 2 key presses counted, marked learned, no tip yet', st.clicks?.['panel.toggle'] === 6 && st.since?.['panel.toggle'] === 4 && st.keys?.['panel.toggle'] === 2 && st.learned?.['panel.toggle'] === true && (await tips()).length === 0, JSON.stringify(st));
+  check('⌘J: 4 clicks + 2 key presses counted, marked learned, 2 clicks since, no tip yet', st.clicks?.['panel.toggle'] === 4 && st.since?.['panel.toggle'] === 2 && st.keys?.['panel.toggle'] === 2 && st.learned?.['panel.toggle'] === true && (await tips()).length === 0, JSON.stringify(st));
 
   // 5b. a click-first user: 2 clicks quiet, 3rd shows one tip with the key, 5 more clicks no more
   await press('Toggle sidebar', 2);
@@ -142,7 +142,7 @@ try {
   const noFocus = await c.eval(`!document.querySelector('[data-toast-region="bottom"]')?.contains(document.activeElement)`);
   check('the tip does not take focus', noFocus);
   await press('Toggle sidebar', 5);
-  check('more clicks do not repeat it', (await tips()).length === 1, await tips());
+  check('IDX-602 Relentless: 5 more clicks inside the 60 s cooldown do not stack a second tip (8 clicks counted; the next hint is due on the next click after the cooldown)', (await tips()).length === 1 && (await state()).clicks?.['sidebar.toggle'] === 8, JSON.stringify([await tips(), (await state()).clicks]));
 
   // 5c. guide: Learn these next lists the clicked action; the learned one shows its tick
   await key(c, '/', 'Slash', 191, META);
@@ -306,11 +306,11 @@ try {
   st = await state();
   check('⌘1 and ⌘2 mark project.switch learned', st.learned?.['project.switch'] === true, JSON.stringify(st.learned));
   check('learned does not mute it', st.muted?.['project.switch'] !== true);
-  // same session: never a second tip for the same action, however many clicks, but they are counted
+  // IDX-602 Relentless: inside the 60 s cooldown a second tip does not stack, however many clicks, but the clicks are counted
   await c.eval(`window.__tips = []; true`);
   for (let i = 0; i < 6; i++) await switchOther();
   st = await state();
-  check('still clicking after learned: counted, but no second tip in the same session', (st.since?.['project.switch'] ?? 0) >= 5 && !(await tips()).some((t) => t.startsWith('Still clicking')), JSON.stringify(st.since) + ' ' + JSON.stringify(await tips()));
+  check('still clicking after learned: counted, but no second tip inside the cooldown', (st.since?.['project.switch'] ?? 0) >= 5 && !(await tips()).some((t) => t.startsWith('Still clicking')), JSON.stringify(st.since) + ' ' + JSON.stringify(await tips()));
   // a new session (relaunch, cooldown cleared): the next click brings the reminder
   await c.eval(`(() => { const s = JSON.parse(localStorage.getItem('idx.shortcuts.learning')); s.lastShownAt = 0; localStorage.setItem('idx.shortcuts.learning', JSON.stringify(s)); return true; })()`);
   c.close(); await run.close(); run = undefined;
@@ -327,6 +327,13 @@ try {
   const t4 = await tips();
   check('a new session: the learned shortcut is hinted again as a reminder', t4.length === 1 && t4[0].startsWith('Still clicking?') && t4[0].includes('⌘'), t4);
   await c.shot(join(OUT, 'hint-switch-again-1440.png'));
+  // IDX-602 Relentless: no once-per-session limit. After the 60 s cooldown, 3 more clicks bring the same hint again in the SAME session.
+  log('waiting 62 s for the Relentless cooldown (deliberate, stated wait)');
+  await sleep(62000);
+  await c.eval(`window.__tips = []; true`);
+  await switchOther(); await switchOther(); await switchOther();
+  const t5 = await tips();
+  check('IDX-602 Relentless: after the cooldown the same shortcut is hinted again in the same session (3 clicks later)', t5.length === 1 && t5[0].startsWith('Still clicking?') && t5[0].includes('⌘'), t5);
   check("the reminder offers Don't remind me about this", await c.eval(`[...document.querySelectorAll('[data-toast-region="bottom"] button')].some((b) => b.textContent === "Don't remind me about this")`));
   await click(c, `[...document.querySelectorAll('[data-toast-region="bottom"] button')].find((b) => b.textContent === "Don't remind me about this")`);
   await sleep(300);

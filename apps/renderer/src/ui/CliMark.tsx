@@ -23,12 +23,12 @@ export function defaultAgent(profiles: readonly Profile[], defaultProfileId: str
  * `className`), same size and place in every list, never shrinks (the title gives way). Renders nothing for the default CLI, so a list of the
  * default CLI is unchanged. The tooltip and accessible name say the CLI in words.
  */
-export function CliMark({ session, className }: { session: Pick<Session, 'kind' | 'profileId'> | undefined; className?: string }) {
+export function CliMark({ session, className, always = false }: { session: Pick<Session, 'kind' | 'profileId'> | undefined; className?: string; /** ticket 599: also mark the default CLI (a row that names the CLI of every chat). */ always?: boolean }) {
   const profiles = useIdx((s) => s.profiles);
   const defaultId = usePrefs((s) => s.defaultProfileId);
   if (!session) return null;
   const agent = agentOfSession(session, profiles);
-  if (!agent || agent === defaultAgent(profiles, defaultId)) return null;
+  if (!agent || (!always && agent === defaultAgent(profiles, defaultId))) return null;
   const label = CLI_MARK.copy.label(CLI_MARK.names[agent]);
   return (
     <span data-cli-mark={agent} role="img" aria-label={label} title={label}

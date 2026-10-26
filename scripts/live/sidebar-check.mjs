@@ -243,11 +243,12 @@ try {
     await C.eval(`(() => {
       const from = document.querySelector('[data-chat-row="00000000-0000-4000-8000-000000000003"]'); const onto = document.querySelector('[data-chat-row="00000000-0000-4000-8000-000000000001"]');
       const dt = new DataTransfer();
-      from.querySelector('button').dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+      from.querySelector('button').dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt, screenX: 1000, screenY: 500 }));
+      from.querySelector('button').dispatchEvent(new DragEvent('drag', { bubbles: true, dataTransfer: dt, screenX: 1040, screenY: 540 })); // IDX-600/603: 40 px of travel is past clickSlopPx (12): a drag, not a click
       const b = onto.getBoundingClientRect();
       onto.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientY: b.bottom - 2, dataTransfer: dt }));
       onto.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientY: b.bottom - 2, dataTransfer: dt }));
-      from.querySelector('button').dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+      from.querySelector('button').dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt, screenX: 1040, screenY: 540 }));
     })()`);
     const afterDrag = await until('dragged', async () => { const o = await chatsOf(C, `chats:${ids.alpha}:recent`); return o.indexOf('00000000-0000-4000-8000-000000000003') > o.indexOf('00000000-0000-4000-8000-000000000001') ? o : null; }, 4000).catch(() => null);
     check('dragging a chat onto the lower half of another puts it after it', !!afterDrag, afterDrag);
@@ -280,11 +281,12 @@ try {
       const from = document.querySelector('[data-project-row="${fromId}"] [data-project-open]'); const onto = document.querySelector('[data-reorder-id="${ontoId}"]');
       if (!from || !onto) return false;
       const dt = new DataTransfer();
-      from.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+      from.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt, screenX: 1000, screenY: 500 }));
+      from.dispatchEvent(new DragEvent('drag', { bubbles: true, dataTransfer: dt, screenX: 1040, screenY: 540 })); // IDX-600/603: 40 px of travel is past clickSlopPx (12): a drag, not a click
       const b = onto.getBoundingClientRect(); const y = b.top + 2;
       onto.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientY: y, dataTransfer: dt }));
       onto.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientY: y, dataTransfer: dt }));
-      from.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+      from.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt, screenX: 1040, screenY: 540 }));
       return true;
     })()`);
     // Drag within the projects that are both open as tabs and listed in Other projects, so the shared order is visible in both places.
@@ -305,18 +307,40 @@ try {
         const from = tabFor('${mover}'); const onto = tabFor('${strip0[0]}');
         if (!from || !onto) return false;
         const dt = new DataTransfer(); dt.setData('application/x-idx-project', '${mover}');
-        from.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+        from.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt, screenX: 1000, screenY: 500 }));
+        from.dispatchEvent(new DragEvent('drag', { bubbles: true, dataTransfer: dt, screenX: 1040, screenY: 540 })); // IDX-600/603: 40 px of travel is past clickSlopPx (12): a drag, not a click
         const b = onto.getBoundingClientRect();
         const list = onto.closest('[role=tablist]');
         list.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientX: b.left + 2, clientY: b.top + 4, dataTransfer: dt }));
         list.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientX: b.left + 2, clientY: b.top + 4, dataTransfer: dt }));
-        from.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+        from.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt, screenX: 1040, screenY: 540 }));
         return true;
       })()`);
       const moved = await until('strip drag', async () => { const st = await stripIds(C); return st.indexOf(mover) < st.indexOf(strip0[0]) ? st : null; }, 5000).catch(() => null);
       check('4c dragging a tab in the strip reorders it', !!moved, { before: strip0, after: await stripIds(C) });
       check('4c ... and the sidebar follows the strip', !!(await until('same order 2', sameOrder, 4000).catch(() => null)), { strip: await stripIds(C), side: await sideIds(C) });
     } else check('4c at least two tabs to drag', false, strip0);
+    // 4d. (IDX-600/603) a press that wobbles under clickSlopPx (12 screen px) is a click: the tab comes to the front and NOTHING is reordered, even if the drop lands on another tab
+    {
+      const order0 = await stripIds(C);
+      const front0 = await T(C, `return s.getState().activeProjectId`);
+      const target = order0.find((id) => id !== front0 && id !== ids.gamma) ?? order0.find((id) => id !== front0);
+      const other = order0.find((id) => id !== target);
+      await C.eval(`(() => {
+        ${TAB_FOR}
+        const from = tabFor('${target}'); const onto = tabFor('${other}');
+        const dt = new DataTransfer(); dt.setData('application/x-idx-project', '${target}');
+        from.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt, screenX: 1000, screenY: 500 }));
+        from.dispatchEvent(new DragEvent('drag', { bubbles: true, dataTransfer: dt, screenX: 1005, screenY: 503 })); // 5.8 px: under the 12 px slop
+        const b = onto.getBoundingClientRect(); const list = onto.closest('[role=tablist]');
+        list.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientX: b.left + 2, clientY: b.top + 4, dataTransfer: dt }));
+        list.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientX: b.left + 2, clientY: b.top + 4, dataTransfer: dt }));
+        from.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt, screenX: 1005, screenY: 503 }));
+      })()`);
+      const fronted = await until('wobble click', () => T(C, `return s.getState().activeProjectId === ${JSON.stringify(target)}`), 4000).catch(() => false);
+      check('4d a tab press that wobbles under 12 px still activates it (it is a click)', !!fronted, { target, front0, now: await T(C, `return s.getState().activeProjectId`) });
+      check('4d ... and the tab order is untouched', JSON.stringify(await stripIds(C)) === JSON.stringify(order0), { before: order0, after: await stripIds(C) });
+    }
     const orderBefore = { strip: await stripIds(C), side: await sideIds(C) };
 
     const sideBefore = await chatsOf(C, `chats:${ids.alpha}:recent`);

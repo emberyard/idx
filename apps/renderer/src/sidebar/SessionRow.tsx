@@ -1,4 +1,4 @@
-import { ACTION_COPY, CHAT_STOP, type ChatActionId, LAYOUT, LISTS, RESTART_RESUME, STATUS_HINTS } from '#config';
+import { ACTION_COPY, CHAT_IDENTITY, CHAT_STOP, type ChatActionId, LAYOUT, LISTS, RESTART_RESUME, resolveAboutChars, STATUS_HINTS } from '#config';
 import { useLimitTip } from '../accounts/limit';
 import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
@@ -31,6 +31,12 @@ import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 import { TurnTag } from '../chat/TurnTag';
 import { useTurn } from '../store/useTurn';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
+import { aboutLine, aboutPlacement } from './aboutLine';
+
+/** ticket 599: the colour of the rail at a row's left edge, by cause. A word and a shape say the same, so colour is never the only channel. */
+const RAIL: Readonly<Record<string, string>> = {
+  approval: 'bg-warning-foreground', interrupted: 'bg-warning-foreground', question: 'bg-primary', error: 'bg-error-foreground', finished: 'bg-success-foreground', working: 'bg-muted-foreground/50',
+};
 
 const copy = (text: string, what: string) => {
   void navigator.clipboard?.writeText(text).then(
@@ -92,6 +98,10 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const g = worst ? { ...base, kind: glyphOfRisk(worst) } : base;
   // ticket 502: whose turn it is (the same answer as the chat header).
   const turn = useTurn(session.id, now);
+  // ticket 599: what the chat is about, cut from the first and latest message you wrote (rules only). Off in Settings = the row as before.
+  const aboutOn = usePrefs((p) => p.chatAboutLine !== false);
+  const aboutChars = usePrefs((p) => resolveAboutChars(p.chatAboutChars));
+  const placement = aboutPlacement(session);
   const models = useIdx((s) => s.models);
   const profileModel = useIdx((s) => s.profiles.find((p) => p.id === session.profileId)?.model ?? null);
   const projectModel = usePreferredModel(session.projectId);
@@ -119,6 +129,8 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const interrupted = session.restartInterrupt !== undefined && (g.kind === 'idle' || g.kind === 'done');
   // ticket 217: a wide window (the sidebar is wider too) gives each chat a second line: what it is doing, or how it ended.
   const wide = useMediaQuery(`(min-width: ${LAYOUT.wide.minWidth}px)`);
+  // ticket 608: the about line follows the wide-window rule of the preview below: a window under the wide threshold keeps one-line rows (no about line there).
+  const about = useIdx((s) => (aboutOn && wide && !slim ? aboutLine(session, s.messages[session.id], aboutChars) : ''));
   // ticket 531: a chat whose start failed says so in its row (the failure screen has the exits); Remove is in the row menu (Archive).
   const failedStart = useFailedStarts((s) => s.bySession[session.id]);
   const preview = useIdx((s) => (wide && !slim ? (failedStart ? `${START_FAILURE.copy.sidebarState}: ${START_FAILURE.kinds[failedStart.kind].title}` : previewLine(session, s.messages[session.id], s.permissions[session.id], LISTS.previewChars)) : ''));
@@ -144,12 +156,17 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
     );
   }
   const popOut = () => (poppedViewId ? void preload().views.focus(poppedViewId) : void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId: session.id } }));
-  const title = sessionLabel(session);
+  // ticket 599: an auto title gives line 1 to the about line; a name you gave, a CLI title and a pinned chat keep it (the line goes beneath).
+  const named = sessionLabel(session);
+  const title = about && placement === 'title' ? about : named;
   // ticket 382 one repeated-preview rule: the meta line never repeats the title.
   const said = preview ? distinctPreview(title, preview) : '';
-  const meta = [...detail.map((d) => d.text), said].filter(Boolean);
+  const beneath = about && placement === 'beneath' ? distinctPreview(title, about) : '';
+  const meta = [...detail.map((d) => d.text), beneath, said].filter(Boolean);
+  const rail = slim ? undefined : turn ? (turn.turn === 'you' ? turn.cause : turn.turn === 'ai' ? 'working' : undefined) : undefined;
   return (
     <div className={cn('group relative', DROP_LINE)} data-menu-open={menuOpen || undefined} data-chat-row={session.id} {...target}>
+      {rail && RAIL[rail] ? <span aria-hidden data-turn-rail={rail} className={cn('pointer-events-none absolute inset-y-1 left-0 w-0.5 rounded-full', RAIL[rail])} /> : null}
       <button
         type="button"
         aria-current={active || undefined}
@@ -169,17 +186,17 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
       >
         <span className="flex min-w-0 items-center gap-2">
           <StatusGlyph kind={g.kind} label={interrupted ? `${g.label}, ${RESTART_RESUME.copy.glyphLabel}` : stopped ? `${g.label}, ${CHAT_STOP.copy.stoppedLabel}` : g.label} hollow={stopped || interrupted} {...(interrupted || stopped || limitTip ? { title: [interrupted ? RESTART_RESUME.copy.glyphTitle : stopped ? CHAT_STOP.copy.stoppedTitle : STATUS_HINTS[g.kind], limitTip].filter(Boolean).join(' · ') } : {})} />
-          <Truncate text={title} full={session.titleFull} className={cn('text-sm', slim ? 'text-sidebar-muted-foreground' : active ? 'text-foreground-strong' : 'text-sidebar-foreground')} />
-          <CliMark session={session} className="border-sidebar-border text-sidebar-subtle-foreground" />
+          <Truncate text={title} full={about && placement === 'title' ? undefined : session.titleFull} className={cn('text-sm', slim ? 'text-sidebar-muted-foreground' : active ? 'text-foreground-strong' : 'text-sidebar-foreground')} />
+          <CliMark session={session} always={aboutOn && !slim} className="border-sidebar-border text-sidebar-subtle-foreground" />
           {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
           {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
-          <span className="ml-auto flex shrink-0 items-center justify-end gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+          <span data-row-trail className="ml-auto flex min-w-0 shrink-[4] items-center justify-end gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
             {slim ? null : <TurnTag info={turn} variant="row" now={now} />}
             {mode ? <ModeBadge info={mode} /> : null}
             {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
-            <Age at={session.lastEventAt} now={now} />
+            <span className="shrink-0"><Age at={session.lastEventAt} now={now} /></span>
           </span>
         </span>
         {meta.length > 0 ? (

@@ -229,7 +229,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
               <Favicon tab={t} />
               <button type="button" role="tab" data-tab-id={t.id} aria-selected={t.active} onClick={() => api.selectTab(projectId, t.id)}
                 className="max-w-browser-tab-max truncate">{browserTabLabel(t)}</button>
-              <Tooltip label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())}><IconButton label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} size="xs" variant="ghost-muted" onClick={() => api.closeTab(projectId, t.id)}><X /></IconButton></Tooltip>
+              <Tooltip label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} {...(t.active ? { keys: keysFor('close.focused') } : {})}><IconButton label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} size="xs" variant="ghost-muted" onClick={() => api.closeTab(projectId, t.id)}><X /></IconButton></Tooltip>
             </div>
           ))}
           <TabOverflowMenu label={bar.moreTabs} tabs={tabStrip.overflow.map((t) => ({ id: t.id, label: browserTabLabel(t) }))} onSelect={(id) => api.selectTab(projectId, id)} />

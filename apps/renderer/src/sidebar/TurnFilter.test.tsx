@@ -41,9 +41,9 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
   it('a row says Your turn after a reply, AI working while it works, and nothing when nothing is pending', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     const row = (name: RegExp) => screen.getByRole('button', { name });
-    expect(within(row(/Fix login/)).getByText(TURN.label.you)).toBeInTheDocument();
+    expect(within(row(/Fix login/)).getByText(new RegExp(`^${TURN.label.you}`))).toBeInTheDocument();
     expect(within(row(/Write docs/)).getByText(TURN.label.ai)).toBeInTheDocument();
-    expect(within(row(/Old idea/)).queryByText(TURN.label.you)).toBeNull();
+    expect(within(row(/Old idea/)).queryByText(new RegExp(`^${TURN.label.you}`))).toBeNull();
     expect(row(/Fix login/).querySelector('[data-turn-tag="you"]')).toHaveAttribute('title', expect.stringContaining(TURN.cli.claude.finished));
   });
 
@@ -112,10 +112,10 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
     expect(usePrefs.getState().turnMarks.i).toBeUndefined();
     fireEvent.contextMenu(screen.getByRole('button', { name: /Fix login/ }));
     await user.click(screen.getByRole('menuitem', { name: TURN.flag.handled }));
-    expect(within(screen.getByRole('button', { name: /Fix login/ })).queryByText(TURN.label.you)).toBeNull();
+    expect(within(screen.getByRole('button', { name: /Fix login/ })).queryByText(new RegExp(`^${TURN.label.you}`))).toBeNull();
     act(() => store.setState((s) => ({ sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'working' } } })));
     act(() => store.setState((s) => ({ sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'done', lastEventAt: Date.now() + 1000 } } })));
-    expect(within(screen.getByRole('button', { name: /Fix login/ })).getByText(TURN.label.you)).toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: /Fix login/ })).getByText(new RegExp(`^${TURN.label.you}`))).toBeInTheDocument();
   });
 
   it('Mark as handled is dimmed with the reason while nothing is waiting, or while a request must be answered first', () => {
