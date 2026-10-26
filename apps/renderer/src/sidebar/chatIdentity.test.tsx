@@ -1,5 +1,5 @@
 import { CHAT_IDENTITY, CHAT_LIST, LAYOUT, TURN } from '#config';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_NAV, navFromSaved } from '../store/nav';
 import { makeAttention, makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -105,15 +105,28 @@ describe('chat identity row (ticket 599)', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     const r = rowOf(/rerun the corpus dedupe/);
     const trail = r.querySelector('[data-row-trail]')!;
-    // IDX-609: no min-w-0 on the trail, so it can shrink (the cause text truncates) but never below its fixed parts (mark, mode chip, time).
+    // ticket 609: the trail (mark, mode chip, time) never shrinks; the turn tag is its own shrinking item before it.
+    expect(trail.className).toMatch(/(^|\s)shrink-0(\s|$)/);
     expect(trail.className).not.toMatch(/(^|\s)min-w-0(\s|$)/);
-    expect(trail.className).not.toMatch(/(^|\s)shrink-0(\s|$)/);
+    expect(trail.querySelector('[data-turn-tag]')).toBeNull();
     expect(trail.querySelector('[data-cli-mark]')).not.toBeNull();
     expect(trail.querySelector('[data-cli-mark]')!.compareDocumentPosition(trail.querySelector('[data-age]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(r.querySelector('[data-turn-tag]')?.className).toContain('min-w-0');
     expect(r.querySelector('[data-turn-tag]')).toHaveAttribute('title');
     expect(r.querySelector('[data-turn-cause-word] .truncate')).toHaveTextContent(`${TURN.label.you}${CHAT_IDENTITY.causeJoin}approval`);
     expect(r.querySelector('[data-age]')?.parentElement?.className).toContain('shrink-0');
+  });
+  it('ticket 614: a mouse press marks the row (no focus ring for the mouse), a key press clears it; the rail is a thin hairline; a finished tag is quiet', () => {
+    renderWithIdx(<Sidebar />, { state: state() });
+    const r = rowOf(/rerun the corpus dedupe/);
+    fireEvent.pointerDown(r);
+    expect(r).toHaveAttribute('data-pointer');
+    fireEvent.keyDown(r, { key: 'ArrowDown' });
+    expect(r).not.toHaveAttribute('data-pointer');
+    const rail = document.querySelector('[data-turn-rail]');
+    if (rail) expect(rail.className).toContain('w-px');
+    const fin = document.querySelector('[data-turn-cause="finished"] [data-turn-cause-word]');
+    if (fin) expect(fin.className).toContain('text-muted-foreground');
   });
   it('the row is a real button: keyboard focus works and its name carries the line', () => {
     renderWithIdx(<Sidebar />, { state: state() });

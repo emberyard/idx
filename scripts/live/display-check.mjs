@@ -515,6 +515,7 @@ try {
         await M.eval(`window.__idxTest.actions.resize('sidebar', ${sw})`); await sleep(500);
         const found = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-cli-mark]').length`);
         const bad = await M.eval(SIDEBAR_EDGE);
+        if (flag('--shots')) { const sc = await M.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: sw + 20, height: h, scale: 1 } }).catch(() => null); if (sc) writeFileSync(join(OUT, `sidebar-rows-${w}x${h}-${sw}.png`), Buffer.from(sc.data, 'base64')); }
         check(`sidebar rows ${w}x${h} at ${sw}px: CLI mark, mode chip and time never overlap or stick out; marks always in the trail before the time; no raw model id`, found >= 3 && bad.length === 0, { marks: found, bad: bad.slice(0, 4) });
       }
       await M.eval(`window.__idxTest.actions.resize('sidebar', ${sbw.default})`);

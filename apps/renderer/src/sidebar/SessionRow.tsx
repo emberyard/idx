@@ -166,7 +166,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const rail = slim ? undefined : turn ? (turn.turn === 'you' ? turn.cause : turn.turn === 'ai' ? 'working' : undefined) : undefined;
   return (
     <div className={cn('group relative', DROP_LINE)} data-menu-open={menuOpen || undefined} data-chat-row={session.id} {...target}>
-      {rail && RAIL[rail] ? <span aria-hidden data-turn-rail={rail} className={cn('pointer-events-none absolute inset-y-1 left-0 w-0.5 rounded-full', RAIL[rail])} /> : null}
+      {rail && RAIL[rail] ? <span aria-hidden data-turn-rail={rail} className={cn('pointer-events-none absolute inset-y-1.5 left-0 w-px rounded-full opacity-60', RAIL[rail])} /> : null}
       <button
         type="button"
         aria-current={active || undefined}
@@ -176,7 +176,10 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         // ticket 66: drag the chat out of the window to open it in its own window.
         {...dragOutProps(title, popOut, canColumn ? session.id : undefined, reorder ? { list: reorder.list, id: session.id } : undefined)}
         onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
-        onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
+        // ticket 614: a mouse click selects with the quiet background only; the focus ring is for the keyboard.
+        onPointerDown={(e) => e.currentTarget.setAttribute('data-pointer', '')}
+        onBlur={(e) => e.currentTarget.removeAttribute('data-pointer')}
+        onKeyDown={(e) => { e.currentTarget.removeAttribute('data-pointer'); if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
         className={cn(
           'flex min-h-control-sm w-full flex-col justify-center gap-px rounded-md py-1 pr-2 text-left transition-quick',
           nested ? 'pl-8.5' : 'pl-2.5',
@@ -191,10 +194,13 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
           {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
-          <span data-row-trail className="ml-auto flex shrink-[4] items-center justify-end gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
-            {slim ? null : <TurnTag info={turn} variant="row" now={now} />}
+          <span aria-hidden className="min-w-0 flex-1" />
+          {/* ticket 609: the turn tag is its own shrinking item (its cause text truncates first); the trail after it never shrinks, so the mark, the mode chip and the time can never overlap or be cut. Under a 16rem sidebar the tag is left out (the glyph, rail and tooltip say it) and the chip drops its icon, so the three fixed parts fit at the narrowest splitter. */}
+          {slim || !turn ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0"><TurnTag info={turn} variant="row" now={now} /></span>}
+          {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
+          <span data-row-trail className="flex shrink-0 items-center justify-end gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
             {mode ? <ModeBadge info={mode} /> : null}
-            {/* ticket 609: one place for the CLI mark on every row, in the trail just before the time (never after a short title, never over the time); the trail has no min-w-0, so it never gets narrower than its fixed parts (mark, mode chip, time); only the cause text truncates and the title gives way. */}
+            {/* ticket 609: one place for the CLI mark on every row: in the trail, right before the time. */}
             <CliMark session={session} always={aboutOn && !slim} className="border-sidebar-border text-sidebar-subtle-foreground" />
             {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
             <span className="shrink-0"><Age at={session.lastEventAt} now={now} /></span>
