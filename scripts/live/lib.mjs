@@ -7,12 +7,14 @@ import { createServer as createNetServer } from 'node:net';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MARKER_ENV, runGuard } from './reaper.mjs';
+import { MARKER_ENV, TAG_ENV, runGuard } from './reaper.mjs';
 
 export const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const DESKTOP = join(ROOT, 'apps/desktop');
 const DIST = join(ROOT, 'apps/renderer/dist');
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// IDX-491: a cold Electron start under load (other live runs, builds) took more than the 20 s default of `until`: live:switch failed at step "start", live:newchat/permissions at 'main inspector' / 'windows hook'.
+export const LAUNCH_MS = Number(process.env.IDX_LIVE_LAUNCH_MS ?? 90000);
 export const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
 /**
@@ -51,7 +53,7 @@ export async function until(what, fn, ms = 20000, every = 250) {
   const end = Date.now() + ms;
   let last;
   while (Date.now() < end) {
-    try { last = await fn(); if (last) return last; } catch (e) { last = String(e); }
+    try { last = await fn(); if (last) return last; } catch (e) { if (e?.fatal) throw e; last = String(e); } // IDX-491: `fatal` = waiting longer cannot help
     await sleep(every);
   }
   throw new Error(`timeout waiting for ${what}: ${JSON.stringify(last)?.slice(0, 300)}`);
@@ -170,15 +172,18 @@ export async function launch(dir, ports, extraEnv = {}) {
   // IDX-435: the app carries this run's marker and is reaped by exact pid, and its marked children by the exit sweep, even when the harness throws. Not `detached` (IDX-569): a setsid'd app could not spawn its terminals (posix_spawnp failed in live:terminals).
   const guard = runGuard(dir);
   env[MARKER_ENV] = guard.runId;
+  if (process.env[TAG_ENV]) env[TAG_ENV] = process.env[TAG_ENV]; // IDX-491: the lock's tag follows the app (the env above is built, not inherited)
   const t0 = Date.now();
   const app = guard.track(spawn(exec, ['.', '--use-mock-keychain', `--remote-debugging-port=${ports.cdp}`, `--inspect=${ports.inspector}`], { cwd: DESKTOP, env, stdio: ['ignore', 'pipe', 'pipe'] }), { detached: false });
   let out = '';
   app.stdout.on('data', (b) => { out += b; });
   app.stderr.on('data', (b) => { out += b; });
-  const target = await until('main inspector', async () => (await json(`http://127.0.0.1:${ports.inspector}/json/list`))[0])
+  // IDX-491: wait on the condition (the inspector answers) for as long as a loaded Mac needs, but stop at once if the app has already exited: a dead app never answers.
+  const exited = () => app.exitCode !== null || app.signalCode !== null;
+  const target = await until('main inspector', async () => { if (exited()) throw Object.assign(new Error(`the app exited before its inspector answered (code ${app.exitCode}, signal ${app.signalCode})`), { fatal: true }); return (await json(`http://127.0.0.1:${ports.inspector}/json/list`))[0]; }, LAUNCH_MS)
     .catch((err) => { guard.reap(app); server.close(); throw new Error(`${err.message}\napp output: ${out.slice(-1500)}`); });
   const main = await Cdp.open(target.webSocketDebuggerUrl);
-  await until('windows hook', () => main.eval('typeof globalThis.__idxWindows === "object"'));
+  await until('windows hook', () => main.eval('typeof globalThis.__idxWindows === "object"'), LAUNCH_MS);
   /**
    * ticket 222: nothing of a scratch run may reach the user's screen. Native dialogs are stubbed (stealth.cjs) and recorded;
    * `screenGuard()` returns what leaked: any native dialog not listed in `allow` (a substring of its message), and any window

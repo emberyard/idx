@@ -7,9 +7,11 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const REAPER = join(new URL('../../../', import.meta.url).pathname, 'scripts/live/reaper.mjs');
-const { createGuard, parsePs, MARKER_ENV } = (await import(/* @vite-ignore */ REAPER)) as {
-  createGuard: (d: Record<string, unknown>) => any; parsePs: (t: string) => { pid: number; pgid: number; command: string }[]; MARKER_ENV: string;
+const { createGuard, parsePs, MARKER_ENV, TAG_ENV, taggedRows, sweepTag, watchHarness } = (await import(/* @vite-ignore */ REAPER)) as {
+  createGuard: (d: Record<string, unknown>) => any; parsePs: (t: string) => { pid: number; pgid: number; command: string }[]; MARKER_ENV: string; TAG_ENV: string;
+  taggedRows: (rows: Row[], tag: string, self?: number[]) => Row[]; sweepTag: (tag: string, d: Record<string, unknown>) => Row[]; watchHarness: (pid: number, runId: string, d: Record<string, unknown>) => number[];
 };
+type Row = { pid: number; pgid: number; command: string };
 
 class FakeChild extends EventEmitter {
   exitCode: number | null = null; signalCode: string | null = null;
@@ -111,4 +113,70 @@ describe('IDX-591: the process listing shows the run marker', () => {
       expect(row?.command).toContain('IDX_LIVE_RUN=ps-args-test-591');
     } finally { child.kill('SIGKILL'); }
   });
+});
+
+describe('IDX-491: tag sweep and watchdog', () => {
+  const T = TAG_ENV;
+  const table: Row[] = [
+    { pid: 800, pgid: 800, command: `/x/Electron . ${T}=lock-1-9 HOME=/h` },
+    { pid: 801, pgid: 800, command: `host main.js ${T}=lock-1-9` },
+    { pid: 802, pgid: 802, command: `/x/Electron . ${T}=lock-1-99 HOME=/h` }, // a longer tag that starts the same: another run
+    { pid: 803, pgid: 803, command: '/Applications/Real.app/Real' }, // the real app and the runners: no tag
+    { pid: 804, pgid: 804, command: `ps -axww -E ${T}=lock-1-9` },
+    { pid: 805, pgid: 805, command: `gone <defunct> ${T}=lock-1-9` },
+    { pid: 100, pgid: 100, command: `sweeper ${T}=lock-1-9` },
+  ];
+  it('matches the whole tag only, never itself, a zombie or the process listing', () => {
+    expect(taggedRows(table, 'lock-1-9', [100]).map((r) => r.pid)).toEqual([800, 801]);
+    expect(taggedRows(table, '', [100])).toEqual([]);
+  });
+  it('sweep kills survivors by exact pid only (no group, no name), returns them, and passes when none', () => {
+    const sent: [number, string][] = [];
+    const left = sweepTag('lock-1-9', { rows: () => table, kill: (p: number, s: string) => sent.push([p, s]), selfPids: [100], graceMs: 0 });
+    expect(left.map((r) => r.pid)).toEqual([800, 801]);
+    expect(sent).toEqual([[800, 'SIGKILL'], [801, 'SIGKILL']]);
+    const none: [number, string][] = [];
+    expect(sweepTag('nobody-0-0', { rows: () => table, kill: (p: number, s: string) => none.push([p, s]), selfPids: [100], graceMs: 0 })).toEqual([]);
+    expect(none).toEqual([]);
+  });
+  it('sweep waits for stragglers to leave by themselves and does not report a crashpad handler', () => {
+    let n = 0;
+    const rows = () => (++n < 3 ? [{ pid: 9, pgid: 9, command: `x ${T}=t-1-1` }] : [{ pid: 10, pgid: 10, command: `crashpad_handler ${T}=t-1-1` }]);
+    expect(sweepTag('t-1-1', { rows, kill: () => {}, sleepMs: () => {}, graceMs: 3000 })).toEqual([]);
+  });
+  it('the watchdog does nothing while the harness lives and kills only the dead run\'s marked pids (never a group) once it is gone', () => {
+    let aliveFor = 3; const sent: [number, string][] = [];
+    const rows = () => [
+      { pid: 900, pgid: 50, command: `Electron ${MARKER_ENV}=runA` }, { pid: 901, pgid: 50, command: `host ${MARKER_ENV}=runA` },
+      { pid: 902, pgid: 50, command: `Electron ${MARKER_ENV}=runB` }, { pid: 903, pgid: 50, command: 'Real app' },
+    ];
+    const killed = watchHarness(77, 'runA', { alive: () => aliveFor-- > 0, rows, kill: (p: number, s: string) => sent.push([p, s]), sleepMs: () => {}, selfPids: [] });
+    expect(aliveFor).toBeLessThan(0);
+    expect(new Set(killed)).toEqual(new Set([900, 901]));
+    expect(sent.every(([p, sig]) => p > 0 && sig === 'SIGKILL')).toBe(true);
+    expect(sent.some(([p]) => [902, 903].includes(p))).toBe(false);
+  });
+  it('the watchdog gives up after its cap when the harness never dies', () => {
+    let t = 0;
+    expect(watchHarness(77, 'r', { alive: () => true, rows: () => [], kill: () => {}, sleepMs: () => { t += 1000; }, now: () => t, capMs: 5000 })).toEqual([]);
+  });
+  it('a harness killed with SIGKILL (no handlers run) still leaves nothing: the watchdog reaps its marked app', async () => {
+    const script = `
+      import { spawn } from 'node:child_process';
+      import { runGuard, MARKER_ENV } from ${JSON.stringify(REAPER)};
+      const guard = runGuard('/nonexistent-scratch-491');
+      const app = guard.track(spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], { stdio: 'ignore', env: { ...process.env, [MARKER_ENV]: guard.runId } }), { detached: false });
+      console.log(app.pid);
+      setTimeout(() => {}, 120000);
+    `;
+    const harness = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const appPid = await new Promise<number>((r) => harness.stdout.once('data', (b) => r(Number(String(b).trim()))));
+    const isAlive = () => { try { process.kill(appPid, 0); } catch { return false; } return true; };
+    try {
+      expect(isAlive()).toBe(true);
+      harness.kill('SIGKILL');
+      for (let i = 0; i < 100 && isAlive(); i++) await new Promise((r) => setTimeout(r, 100));
+      expect(isAlive()).toBe(false);
+    } finally { try { process.kill(appPid, 'SIGKILL'); } catch { /* gone */ } }
+  }, 20000);
 });

@@ -62,7 +62,7 @@ const NAMES = {};
 const newChatIn = async (id) => {
   if (await plus(id)) return true;
   await clickButton(M, `^Expand ${NAMES[id]}$`);
-  if (await until('plus', () => plus(id), 3000).catch(() => false)) return true;
+  if (await until('plus', () => plus(id), 10000).catch(() => false)) return true;
   await key('t', 'KeyT', 84, META); // the sidebar plus is not shown for every layout; ⌘T is the same action
   return true;
 };
@@ -71,6 +71,16 @@ const key = async (k, code, vk, modifiers) => {
   await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers });
 };
 const META = 4; const ALT = 1;
+/**
+ * IDX-576: "open another project" is proven by the project in front, never by the view alone. The old wait was "the view is a composer" (chat) or
+ * "the view is no longer the Start card" (terminal): the first is already true on the project we leave, the second can only be seen in passing, so under
+ * load the check passed or failed on whether a poll caught a transient frame. Now: wait until the active project is `id`, then until its view has settled.
+ */
+const openDraftIn = async (id) => {
+  await newChatIn(id);
+  await until(`project ${NAMES[id]} in front`, () => M.eval(`window.__idxTest.getState().activeProjectId === ${JSON.stringify(id)}`), 15000);
+  return until('draft view settled', async () => { const v = await view(); return v === 'none' ? null : v; }, 15000);
+};
 /** Nothing exists anywhere: host sessions, sidebar rows, fake-CLI starts. */
 const nothing = async (label, base) => {
   await sleep(1200);
@@ -122,7 +132,7 @@ try {
   await nothing('plus (chat)', base);
   await key('t', 'KeyT', 84, META);
   await nothing('⌘T (chat)', base);
-  check('abandon: open another project', (await newChatIn(beta.id)) && (await until('beta composer', async () => (await view()) === 'composer', 8000).catch(() => false)) === true);
+  check('abandon: open another project', (await openDraftIn(beta.id).catch(() => null)) === 'composer');
   await nothing('abandoned chat draft', base);
 
   // 3. first message creates exactly one
@@ -156,7 +166,7 @@ try {
   await key('t', 'KeyT', 84, META | ALT);
   check('⌥⌘T shows the Start card', (await view()) === 'terminal-draft');
   await nothing('⌥⌘T (terminal)', b2);
-  check('abandon: open another project', (await newChatIn(beta.id)) && (await until('beta view', async () => (await view()) !== 'terminal-draft', 8000).catch(() => false)) === true);
+  check('abandon: open another project', ['composer', 'terminal-draft'].includes(await openDraftIn(beta.id).catch(() => null)));
   await nothing('abandoned terminal draft', b2);
   await newChatIn(alpha.id);
   await until('terminal draft again', async () => (await view()) === 'terminal-draft', 8000);

@@ -4,9 +4,13 @@
 // uncaught error. At the end of the run `finalCheck()` lists anything still carrying the marker (or the scratch dir) and fails
 // the run loudly. Nothing here ever kills by name or pattern: only tracked pids / groups, or rows that carry this run's marker.
 // Everything that touches the OS (ps, kill, liveness) is injected, so the tests use a fake child and a fake process table.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 export const MARKER_ENV = 'IDX_LIVE_RUN';
+// IDX-491: the second, coarser tag. live-lock.sh exports IDX_LIVE_TAG=<label>-<pid>-<time> for the whole queued run (every shard and relaunch below it),
+// the launcher passes it on to the scratch app, and the lock's post-run check lists anything that still carries it (see sweepTag / sweep.mjs).
+export const TAG_ENV = 'IDX_LIVE_TAG';
 
 /** `ps` rows with the environment appended (see PS_ARGS) -> rows. */
 export function parsePs(text) {
@@ -74,6 +78,12 @@ export function runGuard(dir) {
     runId, dirs: [dir], rows: psRows, kill: (pid, sig) => process.kill(pid, sig), selfPid: process.pid, selfPgid,
     sleepMs: (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
   });
+  // IDX-491: a harness that is SIGKILLed runs none of the handlers below; a detached watcher (watchdog.mjs) then kills what carries this run's marker, by exact pid.
+  // Its environment has neither the marker nor the tag, so it never matches itself and the lock's post-run check never counts it.
+  try {
+    const { [MARKER_ENV]: _m, [TAG_ENV]: _t, ...cleanEnv } = process.env;
+    spawn(process.execPath, [fileURLToPath(new URL('./watchdog.mjs', import.meta.url)), String(process.pid), runId], { detached: true, stdio: 'ignore', env: cleanEnv }).unref();
+  } catch { /* no watcher: the exit handlers still run */ }
   const bail = (code) => () => { guard.reapAll(); process.exit(code); };
   // IDX-591: SIGHUP too (the terminal or the shell that ran the harness went away): without it the app and its host were left orphaned at ppid 1. SIGKILL cannot be caught.
   process.once('SIGINT', bail(130)); process.once('SIGTERM', bail(143)); process.once('SIGHUP', bail(129));
@@ -96,4 +106,55 @@ export function runGuard(dir) {
   });
   shared = guard;
   return guard;
+}
+
+/**
+ * IDX-491: rows carrying `tag` in their environment, never this process, its parent, or a zombie. Pure (rows are passed in).
+ * The tag value is matched whole (`IDX_LIVE_TAG=<tag>` followed by a space or the end), so tag `a-1` never matches `a-12`.
+ */
+export function taggedRows(rows, tag, selfPids = []) {
+  if (!tag) return [];
+  const re = new RegExp(`(^|\\s)${TAG_ENV}=${tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`);
+  return rows.filter((r) => !selfPids.includes(r.pid) && re.test(r.command) && !/<defunct>/.test(r.command) && !/^ps\s/.test(r.command));
+}
+
+/**
+ * The post-run check: waits up to `graceMs` for rows with `tag` to leave by themselves, then SIGKILLs the survivors BY EXACT PID (never a group, never a name)
+ * and returns them (crashpad handlers leave by themselves a moment after their app: killed, not reported). deps: { rows(), kill(pid, signal), selfPids, sleepMs }.
+ */
+export function sweepTag(tag, { rows, kill, selfPids = [], sleepMs = () => {}, graceMs = 4000 }) {
+  let left = taggedRows(rows(), tag, selfPids);
+  for (let waited = 0; left.length > 0 && waited < graceMs; waited += 250) { sleepMs(250); left = taggedRows(rows(), tag, selfPids); }
+  for (const r of left) { if (Number.isInteger(r.pid) && r.pid > 1 && !selfPids.includes(r.pid)) { try { kill(r.pid, 'SIGKILL'); } catch { /* gone */ } } }
+  return left.filter((r) => !/crashpad[-_]handler/.test(r.command));
+}
+
+/** The real-OS wiring of sweepTag (used by sweep.mjs and tests). */
+export function sweepTagNow(tag, opts = {}) {
+  return sweepTag(tag, {
+    rows: psRows, kill: (pid, sig) => process.kill(pid, sig), selfPids: [process.pid, process.ppid],
+    sleepMs: (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms), ...opts,
+  });
+}
+
+/**
+ * The harness died without running its exit handlers (SIGKILL from a tool timeout, a crash of node itself): one detached watcher per harness notices (kill -0 on
+ * the harness pid, every `everyMs`) and kills what still carries the run marker, by exact pid. Pure core: deps { alive(pid), rows(), kill, sleepMs, now() }.
+ * Returns the pids it killed. Never runs while the harness is alive; gives up after `capMs`.
+ */
+export function watchHarness(harnessPid, runId, { alive, rows, kill, sleepMs, now = Date.now, everyMs = 1000, capMs = 8 * 3600 * 1000, selfPids = [] }) {
+  const t0 = now();
+  while (alive(harnessPid)) {
+    if (now() - t0 > capMs) return [];
+    sleepMs(everyMs);
+  }
+  const killed = [];
+  for (let pass = 0; pass < 2; pass++) {
+    for (const r of rows()) {
+      if (selfPids.includes(r.pid) || !r.command.includes(`${MARKER_ENV}=${runId}`) || /<defunct>/.test(r.command) || !(r.pid > 1)) continue;
+      try { kill(r.pid, 'SIGKILL'); killed.push(r.pid); } catch { /* gone */ }
+    }
+    if (pass === 0) sleepMs(2000); // a host that was mid-spawn when the harness died shows up on the second pass
+  }
+  return killed;
 }

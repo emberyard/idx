@@ -85,6 +85,15 @@ done
 rm -f "$QUEUE/$ticket"   # my slot is taken: the next in line may go
 export IDX_LIVE_SLOT="$slot"
 echo "[live-lock] $label running in slot $slot/$SLOTS after ${SECONDS}s ($(date +%H:%M:%S))" >&2
+# IDX-491: every process this run starts (the harness, the scratch apps, their hosts and terminals) inherits this tag. After the command, and also when the lock is
+# interrupted, anything still carrying it is listed, killed BY EXACT PID (never by name or pattern, so the real app and other runs are untouched) and fails the run.
+IDX_LIVE_TAG="${label}-$$-$(date +%s)"; export IDX_LIVE_TAG
+sweep() { node "$HERE/sweep.mjs" --tag "$IDX_LIVE_TAG" --kill 1>&2; }
+SWEPT=""
+trap 'cleanup; [ -n "$SWEPT" ] || { sweep; }' EXIT
+trap 'exit 130' INT; trap 'exit 143' TERM
 "$@"; rc=$?
+if sweep; then :; else echo "[live-lock] FAIL IDX-491: $label left processes carrying $IDX_LIVE_TAG behind (listed above, killed by pid)" >&2; [ "$rc" = 0 ] && rc=1; fi
+SWEPT=1
 echo "[live-lock] $label done rc=$rc ($(date +%H:%M:%S))" >&2
 exit $rc

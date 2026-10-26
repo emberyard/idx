@@ -53,6 +53,22 @@ describe('Settings ▸ Mac permissions (IDX-209)', () => {
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ agentsControlMacApps: true });
   });
 
+  it('Automation guard: a second click right after the first still turns it off (IDX-434)', async () => {
+    fakeMac();
+    let stored = false;
+    const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, agentsControlMacApps: stored }), 'settings.set': (p) => { stored = (p as { agentsControlMacApps: boolean }).agentsControlMacApps; return { sandboxCleanupDays: 0, agentsControlMacApps: stored }; } });
+    const { user } = renderWithIdx(<PermissionsCenter />, { client });
+    const box = await screen.findByRole('checkbox', { name: PERMISSIONS.automationGuard.label });
+    await waitFor(() => expect(box).not.toBeDisabled());
+    await user.click(box);
+    expect(box).toBeChecked();
+    expect(box).not.toBeDisabled();
+    await user.click(box);
+    expect(box).not.toBeChecked();
+    await waitFor(() => expect(stored).toBe(false));
+    expect(client.calls.filter((c) => c.method === 'settings.set').map((c) => c.params)).toEqual([{ agentsControlMacApps: true }, { agentsControlMacApps: false }]);
+  });
+
   it('Set up all recommended explains each step before its prompt, is skippable, and finishes', async () => {
     const mac = fakeMac();
     const { user } = renderWithIdx(<PermissionsCenter />);

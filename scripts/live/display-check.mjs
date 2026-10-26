@@ -62,6 +62,8 @@ const ENV = {
 const SHARD_ARG = args.find((a) => a.startsWith('--shard='))?.slice(8);
 const [SHARD_I, SHARD_N] = SHARD_ARG ? SHARD_ARG.split('/').map(Number) : [0, 0];
 if (SHARD_ARG && (SHARD_N !== 4 || !(SHARD_I >= 1 && SHARD_I <= 4))) { console.error(`bad --shard=${SHARD_ARG}: use 1/4 .. 4/4`); process.exit(2); }
+// IDX-491: the whole suite in one app takes about 24 minutes (162 + 174 matrix/column checks and a 62-size drag sweep, one window at a time); callers with a 10 minute tool timeout killed it and read that as a failure.
+if (!SHARD_I && !args.some((x) => /^--(quick|matrix-only|sizes=|screens=)/.test(x))) console.log('note IDX-491: unsharded display run, about 24 min. Use `scripts/live/live-lock.sh display pnpm live:display4` (about 7 min under load) and run it in the background.');
 const stepT0 = { name: 'start', at: Date.now() };
 const step = (name) => { if (SHARD_I) log(`step "${stepT0.name}" took ${Math.round((Date.now() - stepT0.at) / 1000)}s`); stepT0.name = name; stepT0.at = Date.now(); libStep(name); };
 const PORTS = await livePorts(['cdp', 'inspector']); // IDX-546: free ports per run (and per shard)
