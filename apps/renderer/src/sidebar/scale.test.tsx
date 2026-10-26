@@ -109,6 +109,20 @@ describe('ticket 76 project browser (500 projects)', () => {
     await user.keyboard('{Enter}');
     expect(pm().openPlace).toHaveBeenCalledWith('p490', {});
   });
+  it('IDX-601: the search box points at the highlighted row (aria-activedescendant) and follows the arrow keys', async () => {
+    const s = seed(5, 0);
+    const { user } = renderWithIdx(<ProjectBrowserList />, { state: { ...ready, ...s } });
+    const box = screen.getByRole('searchbox', { name: 'Search projects' });
+    const list = screen.getByRole('listbox', { name: 'Projects' });
+    expect(box.getAttribute('aria-controls')).toBe(list.id);
+    const current = () => document.getElementById(box.getAttribute('aria-activedescendant') ?? '');
+    expect(current()?.getAttribute('role')).toBe('option');
+    expect(current()?.getAttribute('aria-selected')).toBe('true');
+    const first = current();
+    await user.type(box, '{ArrowDown}');
+    expect(current()).not.toBe(first);
+    expect(current()?.getAttribute('aria-selected')).toBe('true');
+  });
   it('a project open in another window offers Focus', () => {
     const s = seed(3, 3);
     renderWithIdx(<ProjectBrowserList />, { state: { ...ready, ...s, windowId: 'w1', openByWindow: { w1: [], w2: ['p1'] } } });
