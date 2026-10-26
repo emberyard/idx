@@ -1,4 +1,4 @@
-import { CHAT_ACTIONS, CHAT_STOP, CLI_FEATURES, MENU_DANGER, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
+import { CHAT_ACTIONS, CHAT_STOP, CLI_FEATURES, MENU_DANGER, OBSERVER, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
 import { Archive, ArrowDownToLine, CheckCheck, Columns2, Copy, Flag, FlagOff, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
 import type { MenuEntry } from '../ui';
 import type { Message } from '../host/rpc';
@@ -10,6 +10,7 @@ import { isAntigravity } from '../store/profiles';
 import { chatTerminalToggle, type ChatTerminalToggle } from './chatTerminalToggle';
 import { buildTimeline } from './timeline';
 import { turnFor } from '../store/turn';
+import { measuredCost } from '../store/observer';
 import { usePrefs } from '../theme/prefs';
 import { lastAnswerMarkdown } from './transcriptMarkdown';
 import { lastShellBlock } from './shellRun';
@@ -48,6 +49,10 @@ export interface ChatFacts {
   hasResume: boolean;
   /** ticket 502: whose turn it is: flagged to come back to, and whether the next move is the person's (and why). */
   flagged: boolean;
+  /** ticket 514: Watch alerts are snoozed, the person gave an expectation, the CLI reports cost for this chat. */
+  snoozed?: boolean;
+  expecting?: boolean;
+  reportsCost?: boolean;
   turn: 'you' | 'ai' | 'idle' | 'unknown' | null;
   turnCause: string | null;
 }
@@ -79,6 +84,12 @@ export interface ChatActionOps {
   comeBack?(reminderId: string): void;
   clearComeBack?(): void;
   markHandled?(): void;
+  /** ticket 514: Watch alerts of this chat: snooze for `OBSERVER.snooze[].id`, stop snoozing; say what to expect (minutes or dollars), clear it. */
+  snooze?(id: string): void;
+  clearSnooze?(): void;
+  expectTime?(minutes: number): void;
+  expectCost?(usd: number): void;
+  clearExpect?(): void;
 }
 
 export interface ChatAction {
@@ -129,6 +140,7 @@ export function chatFacts(st: IdxState, sessionId: string, o: { inFront: boolean
     working: session.status === 'working', inFront: o.inFront, inViewWindow, poppedViewId: poppedSession(st, session.projectId, sessionId)?.id ?? null,
     chatTerm: chatTerminalTab(st, session.projectId, sessionId) !== undefined, toggle: chatTerminalToggle({ kind: session.kind, providerSessionId: session.providerSessionId, status: session.status, handedOff: session.handoff !== undefined }, { inViewWindow }),
     hasMessages: messages.length > 0, lastPromptId: lastAnswer?.promptId ?? null, hasAnswer: lastAnswer !== undefined, hasShellBlock: o.inFront && lastShellBlock(lastAnswerMarkdown(messages) ?? '') !== null, hasResume: o.resume !== null,
+    snoozed: (usePrefs.getState().observerSnooze[sessionId] ?? 0) > Date.now(), expecting: usePrefs.getState().observerExpect[sessionId] !== undefined, reportsCost: measuredCost(messages) !== null,
     flagged: turn?.flagged === true, turn: turn?.turn ?? null, turnCause: turn?.cause ?? null,
   };
 }
@@ -163,6 +175,24 @@ export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: 
     else add('comeBack', () => comeBack('none'), { submenu: TURN.flag.reminders.map((r) => ({ kind: 'item', id: `come-back-${r.id}`, label: r.label, onSelect: () => comeBack(r.id) } satisfies MenuEntry)) });
     const handledReason = f.turn === 'you' ? (f.turnCause === 'finished' ? undefined : R.answerFirst) : R.notWaiting;
     add('markHandled', markHandled, { disabled: handledReason !== undefined, ...(handledReason ? { reason: handledReason } : {}) });
+  }
+  // ticket 514: Watch alerts for this chat.
+  if (ops.snooze && ops.clearSnooze) {
+    const { snooze, clearSnooze } = ops;
+    if (f.snoozed) add('clearSnooze', clearSnooze);
+    else add('snooze', () => snooze(OBSERVER.snooze[0]!.id), { submenu: OBSERVER.snooze.map((x) => ({ kind: 'item', id: `snooze-${x.id}`, label: x.label, onSelect: () => snooze(x.id) } satisfies MenuEntry)) });
+  }
+  // One row: time choices, then cost choices (dimmed with the reason when the CLI reports no cost), then Clear.
+  if (ops.expectTime && ops.expectCost && ops.clearExpect) {
+    const { expectTime, expectCost, clearExpect } = ops;
+    const noCost = f.reportsCost === false;
+    const entries: MenuEntry[] = [
+      ...OBSERVER.expect.minutes.map((m): MenuEntry => ({ kind: 'item', id: `expect-${m}`, label: OBSERVER.copy.expectTime(m), onSelect: () => expectTime(m) })),
+      { kind: 'separator', id: 'expect-sep' },
+      ...OBSERVER.expect.usd.map((u): MenuEntry => ({ kind: 'item', id: `expect-usd-${u}`, label: OBSERVER.copy.expectCost(u), disabled: noCost, ...(noCost ? { description: OBSERVER.copy.overCostUnknown } : {}), onSelect: () => expectCost(u) })),
+      ...(f.expecting ? [{ kind: 'separator', id: 'expect-sep2' } satisfies MenuEntry, { kind: 'item', id: 'expect-clear', label: OBSERVER.copy.expectClear, onSelect: clearExpect } satisfies MenuEntry] : []),
+    ];
+    add('expect', () => expectTime(OBSERVER.expect.minutes[1]!), { submenu: entries });
   }
   // Fork is Claude-only (the host forks Claude history); ticket 473: other CLIs keep the row, dimmed with the reason.
   const fork = f.cli === null ? { reason: CLI_FEATURES.unavailable } : featureState(f.cli, 'fork');
