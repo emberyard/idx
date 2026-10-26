@@ -1223,6 +1223,16 @@ export const TURN_USAGE = {
   explain: 'In context: the size of the last request, the figure the context meter uses. Processed: every request of this multi-step turn added up (each one re-sends the conversation).',
 } as const;
 
+/**
+ * IDX-594: measured actuals. The APP measures a turn's time (its own clock, turn start to end) and cost (only where the CLI reports it);
+ * the model never writes an actual. A cost the CLI did not report is "not measured", never zero or free.
+ */
+export const TURN_ACTUALS = {
+  costNotMeasured: 'cost not measured',
+  timeNotMeasured: 'time not measured',
+  explain: 'Time is measured by IDX from turn start to turn end. Cost is shown only where the CLI reports it; "not measured" means it did not.',
+} as const;
+
 export const SEND_MODE = { claude: 'steer', gemini: 'host-hold', grok: 'native-queue', cursor: 'host-hold' } as const satisfies Record<keyof typeof MODELS.providerLabel, 'steer' | 'native-queue' | 'host-hold'>;
 export type SendingKind = keyof typeof SEND_MODE;
 /** The copy for any chat kind; a kind with no chat sending of its own (a terminal) reads like Claude. */
@@ -7001,10 +7011,12 @@ export const WORKING_RULES = {
       defaultOn: true,
       text: [
         'Before any task, state the expected time (agent time, your reviewer\'s time, clock finish) and expected cost (tokens or quota share, money, which pot).',
-        '- After it, state the actual time and cost.',
-        '- For a gap over about 25%, say in one plain line what happened and why.',
+        '- State the expectation only. Never write an actual time or cost yourself: you have no clock and cannot see the bill.',
+        '- The app measures each turn\'s time and cost and shows them under your reply. Quote a figure only if the user or a tool output gave it to you, with its source.',
+        '- If no measured figure was supplied, write "not measured". Never guess, round up to a plausible number, or write zero or free.',
+        '- For a gap over about 25% between your expectation and a supplied actual, say in one plain line what happened and why.',
         '- Estimate from measured actuals, not gut.',
-        '- Final summaries carry an expected vs actual table.',
+        '- Final summaries carry an expected vs actual table; the actual column holds supplied figures or "not measured".',
       ].join('\n'),
     },
     {
