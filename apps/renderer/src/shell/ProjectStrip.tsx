@@ -4,7 +4,7 @@ import { dragSlop } from '../lib/clickSlop';
 import { liveReorder } from '../lib/liveReorder';
 import { moveTab, sharedProjectOrder } from '../sidebar/projectOrder';
 import { ChevronDown, Plus, X } from 'lucide-react';
-import { type CSSProperties, type DragEvent, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type WheelEvent } from 'react';
+import { type DragEvent, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type WheelEvent } from 'react';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
 import { useOpenInEntries } from '../lib/editor';
@@ -206,10 +206,9 @@ export function ProjectStrip() {
             className={cn(
               // Tabs ellipsize down to `strip-tab-min`, then the strip scrolls; never a mid-word cut.
               'inline-flex h-control-sm min-w-(--tab-min) max-w-sidebar shrink items-center gap-1.5 rounded-control pl-2.5 text-sm font-medium transition-quick',
-              // The tab in front ends where its ⌄ begins (no overlap, so its focus ring stays whole).
-              // ticket 424: the surface (hover, and the raised tab in front) belongs to the whole tab item, × included, so the strip reads as even pills.
-              // ticket 425: an inactive tab reserves no room for its ×; the × overlays the pill's right end on hover, so the label fades out under it.
-              id === activeId ? 'pr-1.5 text-foreground-strong' : 'pr-2.5 text-muted-foreground hover:text-foreground group-hover/tab:[mask-image:linear-gradient(to_right,#000_calc(100%-var(--close-hit)),transparent_calc(100%-var(--close-hit)+0.5rem))]',
+              // ticket 611: every tab has the same box. The menu button and the close button live in a reserved end slot (the item's right padding),
+              // positioned over it, so a tab never changes width or moves its neighbours when it takes or loses focus.
+              id === activeId ? 'pr-2.5 text-foreground-strong' : 'pr-2.5 text-muted-foreground hover:text-foreground',
             )}
           >
             <PlaceIcon project={p} className="size-icon-sm shrink-0 text-muted-foreground" />
@@ -233,28 +232,26 @@ export function ProjectStrip() {
                 }}
               />
             ) : (
-            // Polish A: × replaces the leading icon on hover (no width change); middle-click closes too.
-            // ticket 82: no min-w-0 here or on the front tab's span: their automatic minimum is the tab's own minimum
-            // (strip-tab-min), so a crowded strip scrolls instead of letting tabs overlap each other and the +.
-            <div role="presentation" data-strip-item={id} style={{ '--close-hit': `${PROJECT_CLOSE.hit}px` } as CSSProperties} className={cn('group/tab relative flex shrink items-center rounded-control transition-quick', id === activeId ? 'bg-tab-active shadow-xs ring-1 ring-border' : 'hover:bg-hover')}>
+            // ticket 611: the item reserves PROJECT_CLOSE.endSlot px at its right end for every tab; the menu button (front tab only) and the × sit
+            // over that slot, so focus changes toggle visibility only, never width. Middle-click closes too.
+            <div role="presentation" data-strip-item={id} style={{ paddingRight: PROJECT_CLOSE.endSlot }} className={cn('group/tab relative flex shrink items-center rounded-control transition-quick', id === activeId ? 'bg-tab-active shadow-xs ring-1 ring-border' : 'hover:bg-hover')}>
+            {tabEl}
             {id === activeId ? (
-            // The tab in front carries a visible menu (ticket 61): Open in new window, Rename, Reveal… (right-click still works).
-            <span className="inline-flex shrink items-center rounded-control">
-              {tabEl}
+              // The tab in front carries a visible menu (ticket 61): Open in new window, Rename, Reveal… (right-click still works).
               <IconButton label={`${projectLabel(p)}: project actions`} size="xs" variant="ghost-muted" aria-haspopup="menu" aria-expanded={menuFor === id}
-                className="mr-0.5 shrink-0" onClick={(e) => void openMenu(id, e.currentTarget.parentElement ?? e.currentTarget)}>
+                data-strip-menu={id} style={{ right: PROJECT_CLOSE.hit + PROJECT_CLOSE.gap }}
+                className="absolute top-1/2 -translate-y-1/2 shrink-0" onClick={(e) => void openMenu(id, e.currentTarget.closest<HTMLElement>('[data-strip-item]') ?? e.currentTarget)}>
                 <ChevronDown />
               </IconButton>
-            </span>
-            ) : tabEl}
-            {/* ticket 415: Close sits at the far end, a clear gap (PROJECT_CLOSE.gap) away from the icon (the drag handle) and the tab menu, with a
-                real hit target (PROJECT_CLOSE.hit). It shows on hover, keyboard focus and for the tab in front; the tab in front keeps its slot; an inactive tab
-                overlays the × on its hover pill (ticket 425), so nothing shifts. Pointer only (tabIndex -1): keyboard users close from the tab's menu (context-menu key) or with ⌘W. */}
+            ) : null}
+            {/* ticket 415: Close has a real hit target (PROJECT_CLOSE.hit), a clear gap (PROJECT_CLOSE.gap) from the menu button. It shows on hover, keyboard
+                focus and for the tab in front, always inside the reserved end slot (ticket 611), so nothing shifts. Pointer only (tabIndex -1): keyboard users
+                close from the tab's menu (context-menu key) or with ⌘W. */}
             <button type="button" tabIndex={-1} aria-label={`Close ${projectLabel(p)}`} title="Close project (chats keep running; Undo in the notice)" data-strip-close={id}
-              style={id === activeId ? { width: PROJECT_CLOSE.hit, height: PROJECT_CLOSE.hit, marginLeft: PROJECT_CLOSE.gap } : { width: PROJECT_CLOSE.hit, height: PROJECT_CLOSE.hit }}
+              style={{ width: PROJECT_CLOSE.hit, height: PROJECT_CLOSE.hit }}
               onClick={(e) => { e.stopPropagation(); actions.closeProject(id); }}
-              className={cn('inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground transition-quick hover:bg-hover hover:text-foreground [&_svg]:size-icon-sm',
-                id === activeId ? 'visible' : 'invisible absolute right-0 top-1/2 -translate-y-1/2 group-hover/tab:visible focus-visible:visible')}>
+              className={cn('absolute right-0 top-1/2 inline-flex shrink-0 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-quick hover:bg-hover hover:text-foreground [&_svg]:size-icon-sm',
+                id === activeId ? 'visible' : 'invisible group-hover/tab:visible focus-visible:visible')}>
               <X aria-hidden />
             </button>
             </div>
