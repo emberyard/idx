@@ -1,6 +1,6 @@
 // IDX-435: a live run reaps the scratch app it launched even when the harness throws, kills only exact pids / groups it owns,
 // and fails loudly when anything carrying its marker outlives it. Fake child + fake process table; one real throw-before-close run.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
@@ -98,5 +98,17 @@ describe('live reaper', () => {
     const app = new FakeChild(700); app.exitCode = 0; guard.track(app);
     guard.reapAll();
     expect(sent).toEqual([[-700, 'SIGKILL']]);
+  });
+});
+
+describe('IDX-591: the process listing shows the run marker', () => {
+  it('a live child that carries the marker in its environment is found by the listing (the macOS -axeww -o form did not show it)', async () => {
+    const { psRows } = (await import(/* @vite-ignore */ REAPER)) as { psRows: () => { pid: number; command: string }[] };
+    const child = spawn(process.execPath, ['-e', 'setTimeout(()=>{},20000)'], { env: { ...process.env, IDX_LIVE_RUN: 'ps-args-test-591' }, stdio: 'ignore' });
+    try {
+      await new Promise((r) => setTimeout(r, 300));
+      const row = psRows().find((r) => r.pid === child.pid);
+      expect(row?.command).toContain('IDX_LIVE_RUN=ps-args-test-591');
+    } finally { child.kill('SIGKILL'); }
   });
 });

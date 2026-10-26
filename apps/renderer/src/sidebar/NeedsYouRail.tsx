@@ -7,6 +7,7 @@ import { useActions, useIdx } from '../store/context';
 import { placeOf } from '../store/selectors';
 import type { WaitCause, WaitingChat } from '../store/needsYou';
 import { useWaitingChats } from '../store/useWaiting';
+import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { isChatStopped, stoppedRailLabel } from '../chat/stoppedAsk';
 import { Badge, type GlyphKind, IconButton, StatusGlyph, Truncate, useEnterMotion } from '../ui';
 import { cn } from '../lib/cn';
@@ -54,6 +55,9 @@ function RailList({ items }: { items: WaitingChat[] }) {
   const list = useCappedList(items, { cap: LIST_CAPS.railRows, text });
   const row = (a: WaitingChat) => {
     const g = GLYPH[a.cause];
+    // ticket 591: a request's chat takes the shape of its most serious request (the label stays "Permission request"); no verdict = the plain approval shape.
+    const worst = a.cause === 'permission' ? worstRisk(a.requests) : null;
+    const kind = worst ? glyphOfRisk(worst) : g.kind;
     const title = titleOf(a);
     // ticket 371: a request whose chat is not running is not live: it says so, and opening it offers Resume and send answer.
     const stopped = isChatStopped({ live, liveKnown, sessions }, a.sessionId) ? stoppedRailLabel(a.cause) : null;
@@ -65,7 +69,7 @@ function RailList({ items }: { items: WaitingChat[] }) {
       <div className="group relative flex items-center rounded-md transition-quick hover:bg-sidebar-row-hover" style={{ height: rowH }}>
         <button type="button" onClick={() => open(a)} title={wide ? undefined : full} className="flex h-full min-w-0 flex-1 flex-col justify-center gap-px rounded-md py-1 pl-2.5 pr-2 text-left">
           <span className="flex min-w-0 items-center gap-2">
-            <StatusGlyph kind={g.kind} label={g.label} />
+            <StatusGlyph kind={kind} label={g.label} />
             <Truncate text={full} className="relative flex-1 text-sm text-sidebar-foreground" data-stopped={stopped ? '' : undefined}>
               {title}
               {wide ? null : <span className="sr-only">{meta}</span>}

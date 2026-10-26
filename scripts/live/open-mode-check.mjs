@@ -16,6 +16,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DANGER_DIALOGS } from '../../packages/protocol/src/config.ts';
 import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-openmode-'));
@@ -157,7 +158,7 @@ try {
   await sleep(400);
   check('gamma: pick Bypass in the composer', await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find((e) => /^Bypass/.test(e.innerText.trim())); if (r) r.click(); return !!r; })()`));
   await sleep(400);
-  check('gamma: the in-app Bypass confirm appears and is accepted', await until('bypass confirm', () => M.eval(`(() => { const d = document.querySelector('[role=dialog]'); const b = d && [...d.querySelectorAll('button')].find((x) => x.innerText.trim() === 'Bypass'); if (b) b.click(); return !!b; })()`), 6000).catch(() => false));
+  check('gamma: the in-app Bypass confirm appears and is accepted', await until('bypass confirm', () => M.eval(`(() => { const d = document.querySelector('[role=dialog]'); const b = d && [...d.querySelectorAll('button')].find((x) => x.innerText.trim() === ${JSON.stringify(DANGER_DIALOGS.bypass.confirm)}); if (b) b.click(); return !!b; })()`), 6000).catch(() => false));
   await until('chip says Bypass', async () => (await modeChip())?.label === 'Mode: Bypass', 6000);
   await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
   await M.send('Input.insertText', { text: 'hello gamma' });

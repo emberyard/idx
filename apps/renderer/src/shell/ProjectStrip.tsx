@@ -9,7 +9,8 @@ import { cn } from '../lib/cn';
 import { useOpenInEntries } from '../lib/editor';
 import { isContextMenuKey } from '../lib/dom';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { waitingCount } from '../store/needsYou';
+import { waitingChats, waitingCount } from '../store/needsYou';
+import { glyphOfRisk, type RiskLevel, worstRisk } from '../chat/risk';
 import { isProjectBusy, projectLabel, stripProjectIds } from '../store/selectors';
 import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncate, WaitingMark } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
@@ -30,6 +31,8 @@ export function ProjectStrip() {
   const busy = useIdx((s) => ordered.map((id) => isProjectBusy(s, id)).join(','));
   // ticket 577: the tab's diamond carries the number of chats waiting on you (the shared selector, ticket 410).
   const waits = useIdx((s) => ordered.map((id) => waitingCount(s, [id])).join(','));
+  // ticket 591: a tab's badge takes the shape of the most serious request waiting in that project (same helper as the sidebar rows).
+  const risks = useIdx((s) => ordered.map((id) => worstRisk(waitingChats(s, [id]).flatMap((w) => w.requests)) ?? '').join(','));
   const actions = useActions();
   const openIn = useOpenInEntries();
   const store = useIdxStore();
@@ -46,6 +49,7 @@ export function ProjectStrip() {
   }, [renaming]);
   const busyList = busy.split(',');
   const waitsList = waits.split(',');
+  const risksList = risks.split(',');
   const list = useRef<HTMLDivElement>(null);
   const orderedRef = useRef(ordered);
   orderedRef.current = ordered;
@@ -203,7 +207,7 @@ export function ProjectStrip() {
           >
             <PlaceIcon project={p} className="size-icon-sm shrink-0 text-muted-foreground" />
             <Truncate text={projectLabel(p)} data-tab-label />
-            {b === 'needs_you' ? <WaitingMark count={Number(waitsList[i]) || 1} /> : null}
+            {b === 'needs_you' ? <WaitingMark count={Number(waitsList[i]) || 1} glyph={risksList[i] ? glyphOfRisk(risksList[i] as RiskLevel) : 'approval'} /> : null}
             {b === 'working' ? <StatusGlyph kind="working" label="Working" /> : null}
             {b === 'done' ? <StatusGlyph kind="done" label="Finished" /> : null}
           </button>
