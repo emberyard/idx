@@ -38,7 +38,7 @@ export function ProjectStrip() {
   const store = useIdxStore();
   const tabs = useRef<Record<string, HTMLElement | null>>({});
   const menuAnchor = useRef<HTMLElement | null>(null);
-  // IDX-600: the drag in progress (where it began, and whether it ever travelled past the click slop). A press that wobbled into a
+  // ticket 600: the drag in progress (where it began, and whether it ever travelled past the click slop). A press that wobbled into a
   // 4 px drag fires dragstart/dragend and no click, so such a drag is treated as the click it was meant to be.
   const dragging = useRef<{ x: number; y: number; far: boolean } | null>(null);
   const noteDrag = (e: DragEvent) => {
@@ -211,7 +211,7 @@ export function ProjectStrip() {
               const d = dragging.current;
               dragging.current = null;
               preload().drag.end();
-              if (d && !d.far) activate(id, i); // IDX-600: it never really moved: this was a click
+              if (d && !d.far) activate(id, i); // ticket 600: it never really moved: this was a click
             }}
             className={cn(
               // Tabs ellipsize down to `strip-tab-min`, then the strip scrolls; never a mid-word cut.
