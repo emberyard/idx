@@ -46,7 +46,7 @@ export { RESTART_RESUME } from '@idx/protocol/config';
 export { projectSlotKeys } from '@idx/protocol/config';
 export { TURN } from '@idx/protocol/config';
 export type { TurnId, TurnCause, TurnSignal } from '@idx/protocol/config';
-export { CHAT_LIST, resolveChatListPerProject, resolveChatListOlderDays } from '@idx/protocol/config';
+export { CHAT_IDENTITY, CHAT_LIST, resolveAboutChars, resolveChatListPerProject, resolveChatListOlderDays } from '@idx/protocol/config';
 export { END_OF_TURN, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, resolveEndOfTurnLimits } from '@idx/protocol/config';
 export type { EndOfTurnLimits } from '@idx/protocol/config';
 export type { ChatListSort } from '@idx/protocol/config';

@@ -5,6 +5,8 @@ import type { ChatSections } from '../store/selectors';
 import { applyManualOrder } from './manualOrder';
 import { reorderKeys, type RowReorder } from './reorder';
 import { useStableOrder } from './stableOrder';
+import { usePrefs } from '../theme/prefs';
+import { sortByTurn, turnRanks } from './turnSort';
 
 /**
  * ticket 298 / 563: one project's pinned and recent chats in the order to show: Recent (default) = recency, Manual = the ones the user moved first (their manual list, kept per
@@ -15,8 +17,16 @@ export function useChatOrder(projectId: string, sections: ChatSections, sort: Ch
   const set = useIdx((s) => s.nav.order.chats[projectId]);
   const manual = sort === 'manual' ? set : undefined;
   const key = `${sort}:${manual ? manual.join('\n') : ''}`;
+  // ticket 599: "Your turn first" ranks the recent chats by whose turn it is; pinned chats keep their place.
+  const sessions = useIdx((s) => s.sessions);
+  const attention = useIdx((s) => s.attention);
+  const profiles = useIdx((s) => s.profiles);
+  const marks = usePrefs((p) => p.turnMarks);
   const pinnedIds = useStableOrder(useMemo(() => applyManualOrder(sections.pinned.map((x) => x.id), manual), [sections.pinned, key]), key); // eslint-disable-line react-hooks/exhaustive-deps -- `key` is `manual` by value
-  const recentIds = useStableOrder(useMemo(() => applyManualOrder(sections.active.map((x) => x.id), manual), [sections.active, key]), key); // eslint-disable-line react-hooks/exhaustive-deps
+  const recentIds = useStableOrder(useMemo(() => {
+    const ids = applyManualOrder(sections.active.map((x) => x.id), manual);
+    return sort === 'turn' ? sortByTurn(ids, turnRanks(ids, { sessions, attention, profiles }, marks)) : ids;
+  }, [sections.active, key, sort, sessions, attention, profiles, marks]), key); // eslint-disable-line react-hooks/exhaustive-deps
   return {
     pinnedIds, recentIds,
     pinned: { list: reorderKeys.chats(projectId, 'pinned'), visible: pinnedIds },

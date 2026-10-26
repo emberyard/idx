@@ -1,4 +1,4 @@
-import { TURN } from '#config';
+import { CHAT_IDENTITY, TURN } from '#config';
 import { Bell, Flag } from 'lucide-react';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
@@ -31,10 +31,12 @@ export function TurnTag({ info, variant, now, className, compact = false }: { in
   if (!shown && !info.flagged) return null;
   const title = turnTitle(info, now);
   const Flagged = info.reminderDue ? Bell : Flag;
+  // ticket 599: on a row, "Your turn" says why (approval, question, error, finished); a narrow sidebar keeps the short word.
+  const cause = variant === 'row' && info.turn === 'you' ? CHAT_IDENTITY.cause[info.cause] : undefined;
   return (
     <span data-turn-tag={info.turn} data-turn-cause={info.cause} data-turn-flagged={info.flagged || undefined} title={title} className={cn('inline-flex shrink-0 items-center gap-1', className)}>
       {shown ? (
-        <span role="img" aria-label={TURN.label[info.turn]} className={cn('inline-flex h-badge items-center whitespace-nowrap rounded-sm px-1 text-2xs font-medium', TONE[info.turn])}>{variant === 'row' ? (<><span className="@3xs:hidden">{TURN.short[info.turn]}</span><span className="hidden @3xs:inline">{TURN.label[info.turn]}</span></>) : compact ? TURN.short[info.turn] : TURN.label[info.turn]}</span>
+        <span role="img" aria-label={CHAT_IDENTITY.copy.turnAria(TURN.label[info.turn], cause)} data-turn-cause-word={cause} className={cn('inline-flex h-badge items-center whitespace-nowrap rounded-sm px-1 text-2xs font-medium', TONE[info.turn])}>{variant === 'row' ? (<><span className="@3xs:hidden">{TURN.short[info.turn]}</span><span className="hidden @3xs:inline">{TURN.label[info.turn]}{cause ? `${CHAT_IDENTITY.causeJoin}${cause}` : ''}</span></>) : compact ? TURN.short[info.turn] : TURN.label[info.turn]}</span>
       ) : null}
       {info.flagged ? (
         <span role="img" aria-label={info.reminderDue ? TURN.flag.due : TURN.flag.label} data-turn-flag className={cn('inline-flex items-center gap-0.5 text-2xs font-medium', info.reminderDue ? 'text-warning-foreground' : 'text-muted-foreground')}>
