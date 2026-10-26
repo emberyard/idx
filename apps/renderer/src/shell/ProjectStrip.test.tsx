@@ -2,7 +2,7 @@ import { getPreloadMock as pm } from '../test/preloadMock';
 import { createEvent, fireEvent, waitFor, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { installResizeObserver } from '../test/resizeObserver';
-import { makeAttention, makeProject, makeSession } from '../test/fixtures';
+import { makeAttention, makePermission, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { ProjectStrip } from './ProjectStrip';
 import { PROJECT_CLOSE } from '#config';
@@ -31,6 +31,17 @@ it('IDX-577: a tab whose project has chats waiting on you shows the number besid
   const tab = screen.getByRole('tab', { name: /sandbox-7/ });
   expect(within(tab).getByRole('img', { name: '2 need you' })).toBeInTheDocument();
   expect(within(tab).getByText('2')).toBeInTheDocument();
+});
+it('ticket 591: the tab badge takes the shape of the most serious waiting request in that project', () => {
+  const cases = [['safe', 'approval-safe'], ['caution', 'approval'], ['serious', 'approval-serious']] as const;
+  for (const [level, glyph] of cases) {
+    const { unmount } = renderWithIdx(<ProjectStrip />, { state: { ...state,
+      sessions: { a: makeSession({ id: 'a', projectId: 'p2', status: 'needs_you' as const }) },
+      attention: [makeAttention({ sessionId: 'a', projectId: 'p2', kind: 'permission' })],
+      permissions: { a: [makePermission({ id: 'x', sessionId: 'a', risk: { level, reason: 'r' } })] } } });
+    expect(within(screen.getByRole('tab', { name: /sandbox-7/ })).getByRole('img', { name: '1 needs you' }), level).toHaveAttribute('data-glyph', glyph);
+    unmount();
+  }
 });
 it('switches project on click', async () => {
   const { user, client } = renderWithIdx(<ProjectStrip />, { state });
