@@ -1,5 +1,5 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { createEvent, fireEvent, waitFor, screen, within } from '@testing-library/react';
+import { act, createEvent, fireEvent, waitFor, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { installResizeObserver } from '../test/resizeObserver';
 import { makeAttention, makePermission, makeProject, makeSession } from '../test/fixtures';
@@ -288,33 +288,52 @@ it('Polish A: the × closes the tab without archiving it; middle-click does too 
   expect(store.getState().windowProjectIds).toEqual([]);
   expect(store.getState().closedTabs.map((e) => (e.kind === 'tab' ? e.projectId : null))).toEqual(['p2', 'p1']);
 });
-it('ticket 415: the × sits at the tab end with its own hit target and gap, away from the icon (the drag handle); the tab body is the only middle-click area', () => {
+it('ticket 415: the × has its own hit target and gap from the menu button, away from the icon (the drag handle); the tab body is the only middle-click area', () => {
   renderWithIdx(<ProjectStrip />, { state });
   const close = screen.getByRole('button', { name: 'Close idx' });
   expect(close.style.width).toBe(`${PROJECT_CLOSE.hit}px`);
-  expect(close.style.marginLeft).toBe(`${PROJECT_CLOSE.gap}px`); // the tab in front keeps its slot
   const tab = screen.getByRole('tab', { name: /idx/ });
   expect(tab.contains(close)).toBe(false);
   expect(tab.querySelector('[data-place-icon], svg')).not.toBeNull();
-  // The inactive tab's × is hidden until hover or focus, but keeps its space.
+  // The inactive tab's × is hidden until hover or focus.
   expect(screen.getByRole('button', { name: 'Close sandbox-7' }).className).toContain('invisible');
 });
-it('IDX-425: an inactive tab reserves no width for its ×: it overlays the hover pill (absolute, no margin), keeps the 24 px hit target and stays clear of the icon', () => {
+it('IDX-611: every tab has the same box: the same end slot and body padding active or not; the menu button and × sit over the slot and only visibility differs', () => {
   renderWithIdx(<ProjectStrip />, { state });
-  const close = screen.getByRole('button', { name: 'Close sandbox-7' });
-  expect(close.className).toContain('absolute');
-  expect(close.className).toContain('right-0');
-  expect(close.style.marginLeft).toBe('');
-  expect(close.style.width).toBe(`${PROJECT_CLOSE.hit}px`);
-  expect(close.style.height).toBe(`${PROJECT_CLOSE.hit}px`);
-  // Hover only toggles visibility (never display/width), so nothing shifts; the × is the far-end sibling, not inside the icon/drag body.
-  expect(close.className).toContain('group-hover/tab:visible');
-  expect(close.className).not.toMatch(/group-hover\/tab:(hidden|block|inline|w-|ml-|mr-)/);
-  const tab = screen.getByRole('tab', { name: /sandbox-7/ });
-  expect(tab.contains(close)).toBe(false);
-  expect(tab.className).toContain('pr-2.5');
-  // The tab in front still reserves its slot.
-  expect(screen.getByRole('button', { name: 'Close idx' }).className).not.toContain('absolute');
+  expect(PROJECT_CLOSE.endSlot).toBe(PROJECT_CLOSE.hit + PROJECT_CLOSE.gap + PROJECT_CLOSE.menuHit);
+  const items = [...document.querySelectorAll<HTMLElement>('[data-strip-item]')];
+  expect(items.length).toBeGreaterThan(1);
+  for (const it of items) expect(it.style.paddingRight).toBe(`${PROJECT_CLOSE.endSlot}px`);
+  const front = screen.getByRole('tab', { name: /idx/ });
+  const back = screen.getByRole('tab', { name: /sandbox-7/ });
+  const box = (el: HTMLElement) => el.className.split(' ').filter((c) => /^(p[lrxy]?-|min-w|max-w|gap-|size-|w-|h-|shrink|inline-flex)/.test(c)).sort().join(' ');
+  expect(box(front)).toBe(box(back));
+  const closeFront = screen.getByRole('button', { name: 'Close idx' });
+  const closeBack = screen.getByRole('button', { name: 'Close sandbox-7' });
+  for (const c of [closeFront, closeBack]) {
+    expect(c.className).toContain('absolute');
+    expect(c.className).toContain('right-0');
+    expect(c.style.marginLeft).toBe('');
+    expect(c.style.width).toBe(`${PROJECT_CLOSE.hit}px`);
+    expect(c.style.height).toBe(`${PROJECT_CLOSE.hit}px`);
+    expect(c.className).not.toMatch(/group-hover\/tab:(hidden|block|inline|w-|ml-|mr-)/);
+  }
+  expect(closeBack.className).toContain('group-hover/tab:visible');
+  // The menu button: only the front tab has one, absolutely placed, so it takes no width; it keeps its label and menu popup.
+  const menu = screen.getByRole('button', { name: 'idx: project actions' });
+  expect(menu.className).toContain('absolute');
+  expect(menu.getAttribute('aria-haspopup')).toBe('menu');
+  expect(menu.style.right).toBe(`${PROJECT_CLOSE.hit + PROJECT_CLOSE.gap}px`);
+  expect(screen.queryByRole('button', { name: 'sandbox-7: project actions' })).toBeNull();
+  expect(front.contains(menu)).toBe(false);
+});
+it('IDX-611: bringing another tab to the front changes no tab box (same classes and padding on each item before and after)', async () => {
+  const { store } = renderWithIdx(<ProjectStrip />, { state });
+  const snap = () => [...document.querySelectorAll<HTMLElement>('[data-strip-item]')].map((it) => [it.dataset.stripItem, it.style.paddingRight, it.querySelector<HTMLElement>('[role=tab]')!.className.replace(/text-\S+|hover:\S+/g, '').replace(/\s+/g, ' ').trim()]);
+  const before = snap();
+  await act(async () => { store.setState({ activeProjectId: 'p2' }); });
+  expect(screen.getByRole('tab', { name: /sandbox-7/ }).getAttribute('aria-selected')).toBe('true');
+  expect(snap()).toEqual(before);
 });
 
 describe('ticket 90: "N more" menu for tabs out of view', () => {

@@ -273,7 +273,7 @@ closed project shows under "Running in closed projects" (`OtherProjects.tsx` `Cl
 sidebar listed open, once, with one quiet note (`sidebar/openOnlyMigration.ts`). Empty: "No other project is open…".
 
 Closing safely (IDX-415, constants `PROJECT_CLOSE`): × at the END of the tab (24 px hit target, 6 px gap, away from the icon that drags and
-from the tab's ⌄ menu), visible on hover or for the tab in front; the tab in front keeps its slot, an inactive tab reserves none (IDX-425: the × overlays the right end of the hover pill, the label fades under it, no layout shift); middle-click only on the tab body; "Close project"
+from the tab's ⌄ menu), visible on hover or for the tab in front; IDX-611: every tab reserves the same end slot (`PROJECT_CLOSE.endSlot` = × + gap + menu button), and the ⌄ (front tab only) and the × sit over it, so a tab never changes width or shifts its neighbours or the + when focus changes (replaces IDX-425's overlay on the label; locked by `ProjectStrip.test.tsx` and `live:openprojects` 2a); middle-click only on the tab body; "Close project"
 in menus is its own group at the end (`placeMenu`), plain not danger. A project with a working or waiting chat asks once (`shell/
 closeProjectConfirm.tsx`, Keep open is the default); otherwise it closes at once with "Closed <name>" + Undo for `undoToastMs` (8 s; Undo
 restores position and front state). ⌘⇧T (reopen closed tab) is the keyboard undo. `actions.closeProject` asks, `closeProjectNow` closes.
@@ -401,6 +401,14 @@ Safety prefs (ticket 412, audit S6, migration v26 `safety_prefs`, standing): a p
 - `<data>/host.json` is the host lockfile, mode `0600`: `{ pid, port, token, version, protocol, startedAt }`.
   Clients connect to `ws://127.0.0.1:<port>/?token=<token>`. Never log the token.
 - The desktop restarts a host that exits or misses three pings in a row (5 s interval, 3 s timeout).
+
+## Referral manifest (IDX-485)
+
+A manifest lists pointers (where docs, decisions, rules and tests live), never their content, so any CLI started in a project can find shared context on its own and read only what it needs. Two levels: one root manifest (owner level, lists the projects that opted in) and one per project. Types, the reader and the defaults are in `packages/protocol/src/intel-manifest.ts`; kinds, privacy tags, limits and the default pointers (first existing candidate path wins) are the `INTEL_MANIFEST` table in config.ts.
+
+- Privacy tag on every pointer: `shareable` (any CLI may be told), `claude-only` (written for one CLI's own folders), `private` (never leaves the owner). `shareablePointers()` is the only filter a generator may use.
+- `readIntelManifest(textOrObject)` never throws. It rejects a wrong shape, extra keys, an unknown or newer `version`, text over `limits.bytesMax`, a duplicate id, a non-https URL and any file path that is absolute, has `..`, starts with `~`, has a backslash or a control character. Tests: `packages/protocol/test/intel-manifest.test.ts`.
+- A new kind, tag or limit is one edit in the table; a new default pointer is one more `projectPointers` entry. Nothing personal ships: `rootPointers` is empty and the owner adds their own.
 
 ## Context map (IDX-537)
 

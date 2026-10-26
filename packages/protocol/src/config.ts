@@ -1493,6 +1493,10 @@ export const PROJECT_CLOSE = {
   /** Close button hit target (square, px) and the gap (px) between it and the tab body / menu button. */
   hit: 24,
   gap: 6,
+  /** Width (px) of the menu button; with `hit` and `gap` it makes the end slot every tab reserves. */
+  menuHit: 24,
+  /** IDX-611: end slot reserved on EVERY tab (menu button + gap + close), so focus never changes a tab's width. */
+  endSlot: 24 + 6 + 24,
   /** The "Closed <name>. Undo" toast stays this long (ms). */
   undoToastMs: 8000,
   /** The one-time "open projects only" note stays this long (ms). */
@@ -7193,3 +7197,46 @@ export const SETTINGS_RESET = {
     done: (n: number) => `${n} setting${n === 1 ? '' : 's'} back to the default`,
   },
 } as const;
+
+/**
+ * Ticket 485: the referral manifest. A manifest lists pointers (where docs, decisions, rules and tests live), never their content, so
+ * any CLI started in a project can find shared context on its own and read only what it needs. One root manifest (owner level) and
+ * one per project. Every pointer carries a privacy tag: only `shareable` pointers are ever handed to another CLI. The reader in
+ * `intel-manifest.ts` is driven by this table, so a new kind, tag or limit is a one-line change here.
+ */
+export const INTEL_MANIFEST = {
+  version: 1,
+  /** Schema names, one per manifest level. */
+  schemas: { root: 'intel-root', project: 'intel-project' },
+  kinds: ['docs', 'decisions', 'rules', 'tests', 'tickets', 'memory', 'harness', 'ci', 'other'],
+  /** shareable: any CLI may be told about it. claude-only: written for one CLI's own folders, kept out of shared files. private: never leaves the machine's owner (personal memory, accounts, secrets). */
+  tags: ['shareable', 'claude-only', 'private'],
+  tagLabel: { shareable: 'Shareable', 'claude-only': 'Claude only', private: 'Private' },
+  refTypes: ['file', 'url', 'ask'],
+  limits: { bytesMax: 65536, pointersMax: 40, projectsMax: 200, idMax: 48, titleMax: 80, noteMax: 240, refMax: 300, nameMax: 120 },
+  /** The tag a pointer gets when its entry does not say. */
+  defaultTag: 'shareable',
+  /**
+   * Default pointers of a project manifest. The first candidate that exists (a path relative to the project folder; a trailing slash
+   * means a folder) becomes the pointer; none existing = no pointer. Nothing here is specific to one project.
+   */
+  projectPointers: [
+    { id: 'overview', kind: 'docs', title: 'Project overview', note: 'What this project is and how to run it.', tag: 'shareable', candidates: ['README.md', 'readme.md', 'README'] },
+    { id: 'agent-rules', kind: 'rules', title: 'Agent rules', note: 'Rules the maintainers wrote for coding agents.', tag: 'shareable', candidates: ['CLAUDE.md'] },
+    { id: 'developing', kind: 'docs', title: 'Developer guide', note: 'Setup, build, test and release steps.', tag: 'shareable', candidates: ['docs/DEVELOPING.md', 'DEVELOPING.md', 'docs/CONTRIBUTING.md', 'CONTRIBUTING.md'] },
+    { id: 'docs', kind: 'docs', title: 'Docs folder', note: 'Longer design and reference notes.', tag: 'shareable', candidates: ['docs/', 'doc/'] },
+    { id: 'decisions', kind: 'decisions', title: 'Decisions', note: 'Why things are the way they are.', tag: 'shareable', candidates: ['docs/decisions/', 'docs/adr/', 'docs/adrs/', 'decisions/', 'adr/'] },
+    { id: 'tests', kind: 'tests', title: 'Tests', note: 'Where the tests live.', tag: 'shareable', candidates: ['tests/', 'test/', '__tests__/'] },
+    { id: 'ci', kind: 'ci', title: 'CI workflows', note: 'What runs before a change can merge.', tag: 'shareable', candidates: ['.github/workflows/'] },
+    { id: 'claude-rules', kind: 'rules', title: 'Claude Code rules and skills', note: 'Written for Claude Code only.', tag: 'claude-only', candidates: ['.claude/rules/', '.claude/skills/'] },
+  ],
+  /** Pointers of the root manifest (owner level). Empty by default: the owner adds their own; nothing personal ships. */
+  rootPointers: [],
+  copy: {
+    askId: 'ask',
+    askTitle: 'Anything not listed',
+    askText: 'If you need context that is not listed here, ask the user in the chat. Do not guess.',
+  },
+} as const;
+export type IntelKind = (typeof INTEL_MANIFEST.kinds)[number];
+export type IntelTag = (typeof INTEL_MANIFEST.tags)[number];

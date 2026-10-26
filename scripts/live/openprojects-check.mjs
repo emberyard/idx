@@ -140,8 +140,8 @@ try {
 
   // 2. closing
   const closeBtn = (id) => `[data-strip-close="${id}"]`;
-  const cb = await C.eval(`(() => { const b = document.querySelector('${closeBtn(ids.website)}'); const t = b?.parentElement?.querySelector('[role=tab]'); const rb = b?.getBoundingClientRect(); const rt = t?.getBoundingClientRect(); const ic = t?.querySelector('svg')?.getBoundingClientRect(); return b ? { w: rb.width, h: rb.height, end: rt.right - rb.right, fromIcon: rb.left - ic.right } : null; })()`);
-  // IDX-425 (#356): an inactive tab reserves no slot for the x; it overlays the tab's right end (hit target kept at 24 px, far from the icon).
+  const cb = await C.eval(`(() => { const b = document.querySelector('${closeBtn(ids.website)}'); const t = b?.parentElement?.querySelector('[role=tab]'); const rb = b?.getBoundingClientRect(); const rt = b?.parentElement?.getBoundingClientRect(); const ic = t?.querySelector('svg')?.getBoundingClientRect(); return b ? { w: rb.width, h: rb.height, end: rt.right - rb.right, fromIcon: rb.left - ic.right } : null; })()`);
+  // IDX-611: every tab reserves the same end slot; the x sits at the item's far right end (hit target kept at 24 px, far from the icon).
   check('2 the close button has a 24 px hit target at the tab\'s far right end, far from the icon', !!cb && cb.w >= 24 && cb.h >= 24 && cb.end >= -1 && cb.end <= 6 && cb.fromIcon >= 24, cb);
   const posBefore = (await winIds(C)).indexOf(ids.website);
   await clickBtn(C, closeBtn(ids.website), '.');
@@ -152,6 +152,36 @@ try {
   check('2 nothing was deleted: the project\'s chats are still there', (await T(C, `return Object.values(s.getState().sessions).filter((x) => x.projectId === ${JSON.stringify(ids.website)}).length`)) === 6);
   await clickBtn(C, 'button', '^Undo$');
   check('2 Undo puts the project back in its place', await until('undo', async () => (await winIds(C)).indexOf(ids.website) === posBefore && (await sideIds(C)).includes(ids.website), 5000).catch(() => false), await winIds(C));
+
+  // 2a. IDX-611: a tab never changes width or moves anything when focus changes (menu button and x live in a slot every tab reserves)
+  const geo = () => C.eval(`(() => { const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.left * 10) / 10, Math.round(b.width * 10) / 10]; }; const it = [...document.querySelectorAll('[data-strip-item]')].map((e) => [e.dataset.stripItem, ...r(e)]); const plus = document.querySelector('button[aria-label="Open a project"]'); return { it, plus: plus ? r(plus) : null, scroll: document.querySelector('[data-strip-item]')?.parentElement?.scrollLeft ?? 0 }; })()`);
+  const sameGeo = (a, b) => a.it.length === b.it.length && a.it.every((x, i) => x[0] === b.it[i][0] && Math.abs(x[2] - b.it[i][2]) <= 0.5 && Math.abs(x[1] - b.it[i][1]) <= 0.5) && Math.abs((a.plus?.[0] ?? 0) - (b.plus?.[0] ?? 0)) <= 0.5 && a.scroll === b.scroll;
+  for (const w of [1440, 900, 520]) {
+    await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:900})`);
+    await C.send('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(500);
+    const order0 = await stripIds(C);
+    let ok = true; const seen = [];
+    for (const id of [order0[1], order0[2], order0[0]]) {
+      await T(C, `return s.actions.openProject(${JSON.stringify(id)})`);
+      await sleep(350);
+      const g = await geo();
+      seen.push(g);
+      // the four-tab strip at rest: widths of every item identical whichever tab is in front
+      if (seen.length > 1 && !sameGeo({ ...seen[0], scroll: 0, it: seen[0].it.map((x) => [x[0], 0, x[2]]) }, { ...g, scroll: 0, it: g.it.map((x) => [x[0], 0, x[2]]) })) ok = false;
+    }
+    check(`2a at ${w} px wide every tab keeps its width and the + keeps its place when another tab comes to the front (x positions compared at scroll 0 where the strip fits)`, ok, { w, widths: seen.map((g) => g.it.map((x) => x[2])), plus: seen.map((g) => g.plus?.[0]) });
+  }
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
+  await C.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
+  await sleep(400);
+  await T(C, `return s.actions.openProject(${JSON.stringify(ids.idx)})`);
+  await sleep(300);
+  { // left edges at 1440: nothing moves when the front tab changes
+    const a = await geo(); await T(C, `return s.actions.openProject(${JSON.stringify(a.it[1][0])})`); await sleep(350); const b = await geo();
+    check('2a at 1440 no tab and not the + moved sideways when focus changed (x and width, whole strip)', sameGeo(a, b), { a, b });
+    await T(C, `return s.actions.openProject(${JSON.stringify(ids.idx)})`); await sleep(300);
+  }
 
   // 2b. a project with a working chat asks once
   await T(C, `const st = s.getState(); const x = Object.values(st.sessions).find((q) => q.projectId === ${JSON.stringify(ids.notes)}); s.setState({ sessions: { ...st.sessions, [x.id]: { ...x, status: 'working' } } }); return x.id`);
