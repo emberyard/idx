@@ -4,7 +4,7 @@ import type { Message, Part } from '../host/rpc';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { formatTokens, formatUsd } from '../lib/format';
-import { latestUsage, usageLine } from './usage';
+import { costText, latestUsage, usageLine } from './usage';
 import { buildTimeline } from './timeline';
 import { WorkRow } from './WorkRow';
 import { SessionHeader } from './SessionHeader';
@@ -103,5 +103,20 @@ describe('IDX-505: one footer rule for every CLI', () => {
     expect(usageLine(u({ inputTokens: 362_400, calls: 36, lastInputTokens: 112_000 }))).toBe('112k in context · 362.4k processed · 300 out · 43s');
     // a CLI that reports no last call still never calls the sum "in"
     expect(usageLine(u({ inputTokens: 362_400, calls: 36 }))).toBe('362.4k processed · 300 out · 43s');
+  });
+});
+
+describe('IDX-594: measured actuals in the footer, never an invented or zero cost', () => {
+  const u = (o: Record<string, unknown> = {}) => ({ type: 'usage', inputTokens: 7000, outputTokens: 300, durationMs: 163_000, costUsd: 0, totalCostUsd: 0, totalTokens: 7300, ...o }) as Extract<Part, { type: 'usage' }>;
+  it('time is the app-measured duration (2m 43s), and a cost the CLI did not report says "cost not measured", not $0', () => {
+    expect(usageLine(u())).toBe('7k in · 300 out · 2m 43s · cost not measured');
+    expect(usageLine(u(), { metered: true })).toBe('7k in · 300 out · 2m 43s · cost not measured');
+    expect(usageLine(u())).not.toMatch(/\$0|free/i);
+  });
+  it('a reported cost shows as before (metered only; a plan shows no dollars and no "not measured")', () => {
+    expect(usageLine(u({ costUsd: 0.05, totalCostUsd: 0.05 }), { metered: true })).toBe('7k in · 300 out · 2m 43s · ≈ $0.05');
+    expect(usageLine(u({ costUsd: 0.05, totalCostUsd: 0.05 }))).toBe('7k in · 300 out · 2m 43s');
+    expect(costText(u({ costUsd: 0.05, totalCostUsd: 0.05 }), false)).toBe('');
+    expect(costText(u(), undefined)).toBe('cost not measured');
   });
 });

@@ -24,6 +24,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.45', date: '2026-10-26',
+    headlines: ['Each reply\'s time is measured by the app, and the cost shows "cost not measured" when the CLI reports none.'],
+    improved: [
+      'The line under a reply says "cost not measured" when the CLI gave no cost, never $0 or free. Time comes from the app\'s own clock.',
+      'The "Expected vs actual" working rule now asks the chat for an expectation only. It no longer writes an actual time or cost itself; it says "not measured" unless a figure was supplied. The rule is still editable in Settings, with Reset to default.',
+    ],
+  },
+  {
     version: '0.1.44', date: '2026-10-26',
     headlines: ['Every approval now shows how risky it is (safe, caution or serious) and why.', 'Dangerous actions look the same everywhere, and Bypass says so before you pick it.'],
     new: [
