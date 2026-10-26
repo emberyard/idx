@@ -1493,6 +1493,10 @@ export const PROJECT_CLOSE = {
   /** Close button hit target (square, px) and the gap (px) between it and the tab body / menu button. */
   hit: 24,
   gap: 6,
+  /** Width (px) of the menu button; with `hit` and `gap` it makes the end slot every tab reserves. */
+  menuHit: 24,
+  /** IDX-611: end slot reserved on EVERY tab (menu button + gap + close), so focus never changes a tab's width. */
+  endSlot: 24 + 6 + 24,
   /** The "Closed <name>. Undo" toast stays this long (ms). */
   undoToastMs: 8000,
   /** The one-time "open projects only" note stays this long (ms). */

@@ -273,7 +273,7 @@ closed project shows under "Running in closed projects" (`OtherProjects.tsx` `Cl
 sidebar listed open, once, with one quiet note (`sidebar/openOnlyMigration.ts`). Empty: "No other project is open…".
 
 Closing safely (IDX-415, constants `PROJECT_CLOSE`): × at the END of the tab (24 px hit target, 6 px gap, away from the icon that drags and
-from the tab's ⌄ menu), visible on hover or for the tab in front; the tab in front keeps its slot, an inactive tab reserves none (IDX-425: the × overlays the right end of the hover pill, the label fades under it, no layout shift); middle-click only on the tab body; "Close project"
+from the tab's ⌄ menu), visible on hover or for the tab in front; IDX-611: every tab reserves the same end slot (`PROJECT_CLOSE.endSlot` = × + gap + menu button), and the ⌄ (front tab only) and the × sit over it, so a tab never changes width or shifts its neighbours or the + when focus changes (replaces IDX-425's overlay on the label; locked by `ProjectStrip.test.tsx` and `live:openprojects` 2a); middle-click only on the tab body; "Close project"
 in menus is its own group at the end (`placeMenu`), plain not danger. A project with a working or waiting chat asks once (`shell/
 closeProjectConfirm.tsx`, Keep open is the default); otherwise it closes at once with "Closed <name>" + Undo for `undoToastMs` (8 s; Undo
 restores position and front state). ⌘⇧T (reopen closed tab) is the keyboard undo. `actions.closeProject` asks, `closeProjectNow` closes.
