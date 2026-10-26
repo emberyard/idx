@@ -4,7 +4,7 @@
 import { spawn, execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MARKER_ENV, TAG_ENV, runGuard } from './reaper.mjs';
@@ -116,7 +116,10 @@ export async function livePorts(names = ['cdp', 'inspector'], { min = 20000, max
       const port = min + Math.floor(Math.random() * (max - min + 1));
       const dir = join(PORT_CLAIMS, String(port));
       try { mkdirSync(dir); } catch {
-        const owner = Number(readFileSync(join(dir, 'owner'), 'utf8').trim());
+        // IDX-491: another run has made the dir but not yet written its owner file (two runs starting in the same instant: live:switch died with ENOENT here).
+        // A claim with no owner yet is taken; one that stays ownerless for 5 s was abandoned and is reused.
+        let owner = 0;
+        try { owner = Number(readFileSync(join(dir, 'owner'), 'utf8').trim()); } catch { if (Date.now() - (statSync(dir, { throwIfNoEntry: false })?.mtimeMs ?? 0) < 5000) continue; }
         if (owner && alive(owner)) continue;
         rmSync(dir, { recursive: true, force: true }); try { mkdirSync(dir); } catch { continue; }
       }
