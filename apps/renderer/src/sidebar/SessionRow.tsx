@@ -101,7 +101,6 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   // ticket 599: what the chat is about, cut from the first and latest message you wrote (rules only). Off in Settings = the row as before.
   const aboutOn = usePrefs((p) => p.chatAboutLine !== false);
   const aboutChars = usePrefs((p) => resolveAboutChars(p.chatAboutChars));
-  const about = useIdx((s) => (aboutOn && !slim ? aboutLine(session, s.messages[session.id], aboutChars) : ''));
   const placement = aboutPlacement(session);
   const models = useIdx((s) => s.models);
   const profileModel = useIdx((s) => s.profiles.find((p) => p.id === session.profileId)?.model ?? null);
@@ -130,6 +129,8 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const interrupted = session.restartInterrupt !== undefined && (g.kind === 'idle' || g.kind === 'done');
   // ticket 217: a wide window (the sidebar is wider too) gives each chat a second line: what it is doing, or how it ended.
   const wide = useMediaQuery(`(min-width: ${LAYOUT.wide.minWidth}px)`);
+  // ticket 608: the about line follows the wide-window rule of the preview below: a window under the wide threshold keeps one-line rows (no about line there).
+  const about = useIdx((s) => (aboutOn && wide && !slim ? aboutLine(session, s.messages[session.id], aboutChars) : ''));
   // ticket 531: a chat whose start failed says so in its row (the failure screen has the exits); Remove is in the row menu (Archive).
   const failedStart = useFailedStarts((s) => s.bySession[session.id]);
   const preview = useIdx((s) => (wide && !slim ? (failedStart ? `${START_FAILURE.copy.sidebarState}: ${START_FAILURE.kinds[failedStart.kind].title}` : previewLine(session, s.messages[session.id], s.permissions[session.id], LISTS.previewChars)) : ''));
@@ -191,11 +192,11 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
           {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
-          <span className="ml-auto flex shrink-0 items-center justify-end gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+          <span data-row-trail className="ml-auto flex min-w-0 shrink-[4] items-center justify-end gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
             {slim ? null : <TurnTag info={turn} variant="row" now={now} />}
             {mode ? <ModeBadge info={mode} /> : null}
             {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
-            <Age at={session.lastEventAt} now={now} />
+            <span className="shrink-0"><Age at={session.lastEventAt} now={now} /></span>
           </span>
         </span>
         {meta.length > 0 ? (
