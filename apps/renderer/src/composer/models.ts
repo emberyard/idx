@@ -235,6 +235,16 @@ export function modelLabel(model: string | null | undefined, models: readonly Mo
   return geminiModelName(model)?.label ?? (/^[a-z]+$/.test(model) ? `${model[0]!.toUpperCase()}${model.slice(1)}` : model);
 }
 
+/**
+ * ticket 610: true while a model id has no friendly name yet: not the default or Auto alias, not in the cached list, not a Gemini id with a known
+ * name, not a bare alias word. `modelLabel` can only echo such an id; a sidebar row shows no model text for it until the list arrives.
+ */
+export function isUnresolvedModelId(model: string | null | undefined, models: readonly ModelInfo[]): boolean {
+  if (!model || model === MODELS.defaultAlias || model === MODELS.autoAlias) return false;
+  if (models.some((m) => m.value === model || (!isDefaultModel(m) && m.resolvedModel === model))) return false;
+  return geminiModelName(model) === null && !/^[a-z]+$/.test(model);
+}
+
 const NO_MODELS: readonly ModelInfo[] = [];
 /**
  * ticket 155/166: the model a turn really ran on, by name; when the chat asked for something else it says so quietly:

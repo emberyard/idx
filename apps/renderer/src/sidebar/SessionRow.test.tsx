@@ -49,9 +49,15 @@ describe('rowDetail (IDX-15): only what is not the default', () => {
     expect(rowDetail(makeSession(), { ...ctx, profileModel: 'fam-b' })).toEqual([]);
     expect(rowDetail(makeSession(), { ...ctx, profileModel: 'fam-b', projectModel: 'fam-a' })).toEqual(['Fam B 4.6']);
   });
-  it('with no cached list a picked alias shows as-is; the default says nothing', () => {
-    expect(rowDetail(makeSession({ model: 'fam-b' }), { ...ctx, models: [] })).toEqual(['fam-b']);
+  it('with no cached list a picked id shows nothing (never raw); the default says nothing', () => {
+    // ticket 610: an id with no name yet is not shown raw; the row stays silent until the list names it.
+    expect(rowDetail(makeSession({ model: 'fam-b' }), { ...ctx, models: [] })).toEqual([]);
     expect(rowDetail(makeSession(), { ...ctx, models: [] })).toEqual([]);
+  });
+  it('ticket 610: the friendly name appears once the list names the id', () => {
+    const raw = 'vendor-model-9.9-fast';
+    expect(rowDetail(makeSession({ kind: 'grok', model: raw }), { ...ctx, models: [] })).toEqual([]);
+    expect(rowDetail(makeSession({ kind: 'grok', model: raw }), { ...ctx, models: [{ value: raw, displayName: 'Vendor Nine Fast', description: '' }] })).toEqual(['Vendor Nine Fast']);
   });
   it('the mode is never part of the detail line (IDX-382: it is the one mode badge)', () => {
     expect(rowDetail(makeSession({ permissionMode: 'plan' }), ctx)).toEqual([]);
@@ -92,7 +98,7 @@ describe('SessionRow (IDX-15)', () => {
   it('a default session is one line: status dot, title, relative time; no second line', () => {
     const b = row({});
     expect(screen.getByRole('img', { name: 'Nothing running' })).toBeInTheDocument();
-    expect(b).toHaveTextContent(/^Row\s*(Cl)?\s*now$/);
+    expect(b).toHaveTextContent(/^Row\s*(Cc)?\s*now$/);
     expect(b.querySelector('[data-preview]')).toBeNull();
     expect(b).not.toHaveTextContent('Claude');
     expect(b).not.toHaveTextContent('ask');
