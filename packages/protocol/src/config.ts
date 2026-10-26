@@ -7289,13 +7289,14 @@ export const SETTINGS_RESET = {
       profiles: 'Accounts: sign-in, folders and credentials are never reset here.',
       connections: 'Connections: servers and stored credentials are never reset here.',
       rules: 'Working rules: each rule has its own Reset.',
+      context: 'Shared context: it has its own "turn off and remove everything added" button, which only takes back files the app wrote.',
       archive: 'Archive: the clean-up period is stored by the host and has its own choices.',
       data: 'Data: these are removal actions, not preferences.',
       diagnostics: 'Diagnostics: nothing here has a default to go back to.',
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
-    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'usageTracking', 'CLI paths'] as readonly string[],
+    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'CLI paths'] as readonly string[],
   },
   copy: {
     button: (section: string) => `Reset ${section} to default`,
@@ -7351,3 +7352,68 @@ export const INTEL_MANIFEST = {
 } as const;
 export type IntelKind = (typeof INTEL_MANIFEST.kinds)[number];
 export type IntelTag = (typeof INTEL_MANIFEST.tags)[number];
+
+/**
+ * Ticket 487: the opt-in pointer files. Off by default. When a person turns it on for one project, a short delimited block of pointers
+ * is added to that project's AGENTS.md (a new file when there is none, an appended block when there is one; never an overwrite), and
+ * the manifests go in the app's own data folder. Nothing is ever written into another CLI's own settings or folders. Removal takes out
+ * only the block and the data files the app added. The wording of the block and the Settings page is here; the generator reads it.
+ */
+export const INTEL_POINTERS = {
+  section: 'Shared context',
+  intro: 'Lets any CLI started in a project find its docs, decisions and tests on its own. Off by default. It writes a short block of pointers (no content) into that project\'s AGENTS.md, only for projects you choose, only after you have seen exactly what will be written.',
+  masterLabel: 'Write context pointers into projects',
+  masterHelp: 'Off: nothing is written anywhere. On: each project below still needs your own click, after a preview.',
+  /** The project file the block goes into; and the markers that delimit it. Removal looks for these two lines only. */
+  file: 'AGENTS.md',
+  markers: { begin: '<!-- app-context:begin -->', end: '<!-- app-context:end -->' },
+  /** Folder (inside the app's data folder) holding the manifests and the root stub. */
+  dataDir: 'intel',
+  projectManifestDir: 'projects',
+  rootManifestName: 'root.json',
+  rootStubName: 'ROOT.md',
+  charsPerToken: 4,
+  /** A new project file is readable by others, like any file of a project; an existing file keeps its own permission bits (`permBits`). */
+  projectFileMode: 0o644,
+  permBits: 0o777,
+  /** An existing AGENTS.md larger than this is left alone (reported as blocked). */
+  maxExistingBytes: 262144,
+  block: {
+    heading: '## Shared context',
+    intro: (product: string): string => `Added by ${product} from its Settings. Pointers only: read what you need, when you need it. Remove this block from Settings, or delete the lines between the two markers.`,
+    indexLine: (path: string): string => `- Machine-readable index of this list: \`${path}\``,
+    ownerLine: (path: string): string => `- Owner-level index (all opted-in projects): \`${path}\``,
+  },
+  rootStub: {
+    title: '# Shared context: projects',
+    intro: (product: string): string => `Written by ${product} from its Settings. Each project below opted in; its manifest lists pointers, not content.`,
+    projectLine: (name: string, folder: string, manifest: string): string => `- ${name}: \`${folder}\` (index: \`${manifest}\`)`,
+    none: 'No project has opted in.',
+  },
+  actionLabel: { create: 'Create AGENTS.md', append: 'Add a block to the end of AGENTS.md', update: 'Replace the block added before', unchanged: 'Already up to date', blocked: 'Not written' },
+  dataActionLabel: { create: 'Create', append: 'Create', update: 'Update', unchanged: 'Already up to date', blocked: 'Not written' },
+  ui: {
+    previewButton: 'Preview and write',
+    previewTitle: (name: string): string => `Write context pointers for ${name}?`,
+    previewIntro: 'Exactly this will be written. Nothing else is touched.',
+    writeButton: 'Write',
+    cancel: 'Cancel',
+    removeButton: 'Remove',
+    removeTitle: (name: string): string => `Remove context pointers from ${name}?`,
+    removeIntro: 'Removes only what was added: the block between the two markers (the file too, if the app created it and nothing else is in it) and this project\'s manifest.',
+    writtenCreated: 'AGENTS.md created by the app',
+    writtenAppended: 'Block added to your AGENTS.md',
+    notWritten: 'Nothing written',
+    tokens: (n: number): string => `about ${n} tokens`,
+    resetButton: 'Turn off and remove everything added',
+    resetTitle: 'Turn off and remove everything added?',
+    resetIntro: (n: number): string => (n === 0 ? 'Nothing has been written yet. The switch goes back to Off.' : `The switch goes back to Off and the pointers are removed from ${n} project${n === 1 ? '' : 's'}. Your own text in those files stays.`),
+    offHint: 'Turn the switch on to choose projects.',
+    noProjects: 'No projects yet.',
+    removedDone: 'Pointers removed',
+    writtenDone: 'Pointers written',
+    failed: "Couldn't update the project",
+    noDiff: 'No change to this file.',
+    where: { project: 'In the project', data: 'In the app\'s data folder' },
+  },
+} as const;
