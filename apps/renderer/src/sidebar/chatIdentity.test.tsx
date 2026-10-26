@@ -1,8 +1,9 @@
-import { CHAT_IDENTITY, CHAT_LIST, TURN } from '#config';
+import { CHAT_IDENTITY, CHAT_LIST, LAYOUT, TURN } from '#config';
 import { screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_NAV, navFromSaved } from '../store/nav';
 import { makeAttention, makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
+import { mockMatchMedia } from '../test/media';
 import { renderWithIdx } from '../test/render';
 import { sanitizePrefs, usePrefs } from '../theme/prefs';
 import { ChatListSettings } from '../settings/ChatListSettings';
@@ -39,6 +40,7 @@ const rowOf = (re: RegExp) => screen.getByRole('button', { name: re });
 const ids = () => [...document.querySelectorAll('[data-chat-row]')].map((n) => n.getAttribute('data-chat-row'));
 
 beforeEach(() => {
+  mockMatchMedia(() => true); // a wide window: the about line shows (IDX-608: a narrow one keeps one-line rows)
   localStorage.clear();
   usePrefs.setState({ turnMarks: {}, chatAboutLine: null, chatAboutChars: null });
   useTurnFilter.setState({ filter: 'all' });
@@ -91,6 +93,24 @@ describe('chat identity row (ticket 599)', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     const tag = within(rowOf(/rerun the corpus dedupe/)).getByRole('img', { name: /Your turn, approval/ });
     expect(tag.querySelector('.\\@3xs\\:hidden')).toHaveTextContent(TURN.short.you);
+  });
+  it('IDX-608: a window under the wide threshold keeps one-line rows: no about line, the CLI mark stays', () => {
+    mockMatchMedia((q) => !q.includes(`${LAYOUT.wide.minWidth}px`));
+    renderWithIdx(<Sidebar />, { state: state() });
+    expect(screen.queryByRole('button', { name: /fix the sidebar overflow/ })).toBeNull();
+    expect(document.querySelectorAll('[data-chat-row] [data-preview]').length).toBe(0);
+    expect(document.querySelector('[data-cli-mark="grok"]')).not.toBeNull();
+  });
+  it('IDX-608: the time and the mode key always fit: the cause text truncates (with the full sentence as its title), the trail can shrink, the age never does', () => {
+    renderWithIdx(<Sidebar />, { state: state() });
+    const r = rowOf(/rerun the corpus dedupe/);
+    const trail = r.querySelector('[data-row-trail]')!;
+    expect(trail.className).toContain('min-w-0');
+    expect(trail.className).not.toMatch(/(^|\s)shrink-0(\s|$)/);
+    expect(r.querySelector('[data-turn-tag]')?.className).toContain('min-w-0');
+    expect(r.querySelector('[data-turn-tag]')).toHaveAttribute('title');
+    expect(r.querySelector('[data-turn-cause-word] .truncate')).toHaveTextContent(`${TURN.label.you}${CHAT_IDENTITY.causeJoin}approval`);
+    expect(r.querySelector('[data-age]')?.parentElement?.className).toContain('shrink-0');
   });
   it('the row is a real button: keyboard focus works and its name carries the line', () => {
     renderWithIdx(<Sidebar />, { state: state() });
