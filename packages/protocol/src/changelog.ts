@@ -25,8 +25,11 @@ export interface ChangelogEntry {
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     version: '0.1.45', date: '2026-10-26',
-    headlines: ['Each reply\'s time is measured by the app, and the cost shows "cost not measured" when the CLI reports none.'],
+    headlines: ['A click on a tab or row is no longer lost when your finger wobbles.', 'Each reply\'s time is measured by the app, and the cost shows "cost not measured" when the CLI reports none.'],
     improved: [
+      'Project tabs, sidebar project and chat rows and browser tabs keep their click when the press moves a few pixels (a trackpad wobble). Real drags still work and a small wobble no longer reorders anything.',
+      'Shortcut hints are now relentless by default: a hint every few clicks, up to one a minute, until you choose "Don\'t remind me about this". Settings > General > Hint style switches back to Normal, with Reset to default. Two more tooltips show their key (Copy answer, Run shell command).',
+      'The Projects and Chats browser search box tells screen readers which row is highlighted, while typing keeps working.',
       'The line under a reply says "cost not measured" when the CLI gave no cost, never $0 or free. Time comes from the app\'s own clock.',
       'The "Expected vs actual" working rule now asks the chat for an expectation only. It no longer writes an actual time or cost itself; it says "not measured" unless a figure was supplied. The rule is still editable in Settings, with Reset to default.',
     ],
