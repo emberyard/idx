@@ -24,6 +24,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.46', date: '2026-10-26',
+    headlines: ['Chat rows no longer overlap, and the model shows its plain name.', 'A new Watch list shows chats that are stuck, failing, over time or waiting too long.'],
+    new: [
+      'Watch list: the sidebar lists chats that need a look, one line each (Stuck, Failing, Over, Waiting), and the chat row carries the same quiet mark. Each rule has its own switch and limit in Settings, and a click on a line opens the chat.',
+      'Shared context pointers (opt-in, off by default): IDX can write short pointer files into a project so every CLI finds the same shared context, after a preview, per project. Settings > Shared context.',
+    ],
+    improved: [
+      'Chat rows no longer overlap, and a chat shows the model\'s plain name instead of its raw id.',
+      'The New chat row and the highlights in the sidebar are quieter.',
+      'The tab strip no longer shifts when focus changes: every tab keeps a reserved spot at its end, so tabs are about 54 px wider.',
+      'Tabs and rows no longer show a drag grip.',
+    ],
+  },
+  {
     version: '0.1.45', date: '2026-10-26',
     headlines: ['A click on a tab or row is no longer lost when your finger wobbles.', 'Each reply\'s time is measured by the app, and the cost shows "cost not measured" when the CLI reports none.'],
     improved: [

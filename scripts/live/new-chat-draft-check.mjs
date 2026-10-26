@@ -156,7 +156,8 @@ try {
   await key('t', 'KeyT', 84, META | ALT);
   check('⌥⌘T shows the Start card', (await view()) === 'terminal-draft');
   await nothing('⌥⌘T (terminal)', b2);
-  check('abandon: open another project', (await newChatIn(beta.id)) && (await until('beta view', async () => (await view()) !== 'terminal-draft', 8000).catch(() => false)) === true);
+  // ticket 616: the Terminal surface is the setting for every project, so beta shows its own Start card; the old wait for "not the Start card" only passed when it caught the blank frame of the switch. Leaving alpha means beta is in front.
+  check('abandon: open another project', (await newChatIn(beta.id)) && (await until('beta in front', async () => (await M.eval(`window.__idxTest.getState().activeProjectId`)) === beta.id, 8000).catch(() => false)) === true && (await until('beta Start card', async () => (await view()) === 'terminal-draft', 8000).catch(() => false)) === true);
   await nothing('abandoned terminal draft', b2);
   await newChatIn(alpha.id);
   await until('terminal draft again', async () => (await view()) === 'terminal-draft', 8000);
