@@ -25,7 +25,7 @@ export function WatchList() {
     <section aria-label={C.aria} data-watch-list={rows.length} className="flex flex-col gap-px px-2 pt-1.5">
       <h2 className="px-1.5 text-2xs font-medium text-sidebar-subtle-foreground">{C.heading} <span className="tabular-nums">{rows.length}</span></h2>
       {shown.map(({ f, s }) => {
-        const age = formatAge(Math.max(0, now - f.from));
+        const age = formatAge(Math.max(0, Math.max(now, f.since) - f.from));
         const where = placeOf(projects[s.projectId]);
         return (
           <button key={s.id} type="button" data-watch-row={s.id} data-watch-rule={f.rule} title={`${f.text} ${C.jump}.`} aria-label={`${C.markAria(OBSERVER.rules[f.rule].word, age)}: ${sessionLabel(s)}, ${where}`}
