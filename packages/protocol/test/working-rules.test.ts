@@ -57,6 +57,23 @@ describe('IDX-547 working rules: the pack', () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const r of WORKING_RULES.rules) expect(r.text.length).toBeLessThan(900);
   });
+  it('IDX-594: Expected vs actual states the expectation only; the model never writes an actual and says "not measured" without one', () => {
+    const r = WORKING_RULES.rules.find((x) => x.id === 'expected-vs-actual')!;
+    expect(r.text).toContain('Never write an actual time or cost yourself');
+    expect(r.text).toContain('not measured');
+    expect(r.text).toMatch(/app measures/);
+    expect(r.text).not.toMatch(/After it, state the actual/);
+    expect(r.defaultOn).toBe(true);
+  });
+  it('IDX-594: the rule stays editable with default + Reset (an edit wins; blank text returns the default)', () => {
+    const edited = byId('expected-vs-actual', { user: { 'expected-vs-actual': { text: 'my words' } } });
+    expect(edited.text).toBe('my words');
+    expect(edited.edited).toBe(true);
+    expect(edited.defaultText).toContain('not measured');
+    const reset = byId('expected-vs-actual', { user: { 'expected-vs-actual': { text: '  ' } } });
+    expect(reset.text).toBe(reset.defaultText);
+    expect(reset.edited).toBe(false);
+  });
   it('the shipped markdown default file is the table, word for word', () => {
     if (process.env.UPDATE_RULES_MD) writeFileSync(mdPath, renderDefaultMarkdown());
     expect(readFileSync(mdPath, 'utf8')).toBe(renderDefaultMarkdown());

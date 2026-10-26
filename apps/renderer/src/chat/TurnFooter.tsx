@@ -1,7 +1,7 @@
 import { useTurnModelLabel } from '../composer/models';
 import { cn } from '../lib/cn';
 import type { Usage } from './usage';
-import { TURN_USAGE } from '#config';
+import { TURN_ACTUALS, TURN_USAGE } from '#config';
 import { isMultiCall, usageBriefLine, usageLine, useMetered } from './usage';
 
 /**
@@ -15,7 +15,7 @@ export function TurnFooter({ sessionId, usage, sameModel = false, omitTime = fal
   const modelLabel = useTurnModelLabel(usage);
   const full = usageLine(usage, { metered, modelLabel }); // the tooltip always holds the whole line, time included
   return (
-    <span data-testid="answer-usage" data-same-model={sameModel || undefined} title={isMultiCall(usage) ? `${full}\n${TURN_USAGE.explain}` : full} className={cn('text-xs tabular-nums text-muted-foreground', className)}>
+    <span data-testid="answer-usage" data-same-model={sameModel || undefined} title={`${full}${isMultiCall(usage) ? `\n${TURN_USAGE.explain}` : ''}\n${TURN_ACTUALS.explain}`} className={cn('text-xs tabular-nums text-muted-foreground', className)}>
       {sameModel ? usageBriefLine(usage, { metered, omitTime }) : usageLine(usage, { metered, modelLabel, omitTime })}
     </span>
   );

@@ -1,4 +1,4 @@
-import { CHAT_OPTIONS, TURN_USAGE } from '#config';
+import { CHAT_OPTIONS, TURN_ACTUALS, TURN_USAGE } from '#config';
 import type { Message, Part } from '../host/rpc';
 import { formatDuration, formatTokens, formatUsd } from '../lib/format';
 import { useIdx } from '../store/context';
@@ -31,9 +31,19 @@ export function inputText(u: Pick<Usage, 'inputTokens' | 'calls' | 'lastInputTok
 /** True when the footer's input figure is the multi-step kind (its tooltip then explains the two numbers). */
 export const isMultiCall = (u: Pick<Usage, 'calls'>): boolean => (u.calls ?? 1) > 1;
 
+/**
+ * ticket 594: the cost part of a footer. A reported cost shows as "≈ $…" on a metered account only (ticket 147); a cost the CLI did not
+ * report says "cost not measured" and is never shown as zero or free. Empty when a cost is known but the account is not metered.
+ */
+export function costText(u: Pick<Usage, 'costUsd' | 'totalCostUsd'>, metered: boolean | undefined): string {
+  if (!hasCost(u)) return TURN_ACTUALS.costNotMeasured;
+  return metered === true ? `≈ ${formatUsd(u.costUsd)}` : '';
+}
+
 export function usageLine(u: Usage, opts: { metered?: boolean | undefined; modelLabel?: string | undefined; omitTime?: boolean | undefined } = {}): string {
   const base = `${inputText(u)} · ${formatTokens(u.outputTokens)} out${opts.omitTime ? '' : ` · ${formatDuration(u.durationMs)}`}`;
-  const line = opts.metered === true && hasCost(u) ? `${base} · ≈ ${formatUsd(u.costUsd)}` : base;
+  const cost = costText(u, opts.metered);
+  const line = cost ? `${base} · ${cost}` : base;
   const head = [opts.modelLabel, optionsText(u)].filter(Boolean).join(' · ');
   return head ? `${head} · ${line}` : line;
 }
@@ -41,7 +51,8 @@ export function usageLine(u: Usage, opts: { metered?: boolean | undefined; model
 /** ticket 187: the quiet repeat of a footer whose model is the same as the one before: "35 out · 2s" (cost still shown when metered). */
 export function usageBriefLine(u: Usage, opts: { metered?: boolean | undefined; omitTime?: boolean | undefined } = {}): string {
   const base = `${formatTokens(u.outputTokens)} out${opts.omitTime ? '' : ` · ${formatDuration(u.durationMs)}`}`;
-  return opts.metered === true && hasCost(u) ? `${base} · ≈ ${formatUsd(u.costUsd)}` : base;
+  const cost = costText(u, opts.metered);
+  return cost ? `${base} · ${cost}` : base;
 }
 
 export interface ModelUse { model: string; replies: number; ms: number; inputTokens: number; outputTokens: number; costUsd: number }
