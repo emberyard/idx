@@ -24,6 +24,7 @@ import { BrowserSettings } from './BrowserSettings';
 import { ChatListSettings } from './ChatListSettings';
 import { SettingsReset } from './SettingsReset';
 import { EndOfTurnSettings } from './EndOfTurnSettings';
+import { ObserverSettings } from './ObserverSettings';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -376,6 +377,7 @@ function General() {
       <BrowserSettings />
       <ChatListSettings />
       <EndOfTurnSettings />
+      <ObserverSettings />
       <AgentProgressLines />
       <ShellModeRow />
       <SandboxCleanup />

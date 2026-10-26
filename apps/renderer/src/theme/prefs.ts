@@ -2,6 +2,7 @@ import { TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FI
 import { create } from 'zustand';
 import type { EffortId, PermissionMode } from '../host/rpc';
 import { pruneMarks, type TurnMark } from '../store/turnMarks';
+import { parseExpectations, parseObserverLimits, parseObserverOff, pruneSnoozes, type Expectation } from '../store/observerPrefs';
 import type { SafetyPrefsPatch as SafetyPatch } from '@idx/protocol/schemas';
 
 /** ticket 231: Auto / Narrow / Medium / Wide / Full (older builds stored normal | wide | full: see `CHAT_WIDTH.legacy`). */
@@ -128,6 +129,12 @@ export interface Prefs {
   showProjectTabs: boolean;
   /** ticket 502: what the person marked per chat: "Come back to this" (with an optional reminder) and "Mark as handled". Local only. */
   turnMarks: Record<string, TurnMark>;
+  /** ticket 514: Settings ▸ General ▸ Watch alerts: the rules turned off (ids), and the thresholds changed from their defaults. */
+  observerOff: string[];
+  observerLimits: Record<string, number>;
+  /** ticket 514: per chat, snoozed until (ms) and what the person expects of it. Local only; never reset with a section. */
+  observerSnooze: Record<string, number>;
+  observerExpect: Record<string, Expectation>;
   /** ticket 541: Settings ▸ General ▸ Run shell commands from chat: Run / Paste on shell blocks in an answer (on by default). */
   runShellEnabled: boolean;
   /** ticket 541: ask before every Run, not only for risky text. */
@@ -166,7 +173,7 @@ export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokStartByProject: {}, lastProfileId: null, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
-  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatListOlderDays: null, chatAboutLine: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, turnMarks: {},
+  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatListOlderDays: null, chatAboutLine: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, turnMarks: {}, observerOff: [], observerLimits: {}, observerSnooze: {}, observerExpect: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
 const isDisplaySize = (v: unknown): v is DisplaySizeId => typeof v === 'string' && (DISPLAY_SIZE_IDS as readonly string[]).includes(v);
@@ -261,6 +268,10 @@ export function sanitizePrefs(raw: unknown): Prefs {
     linkSites: linkSites(r.linkSites),
     showProjectTabs: r.showProjectTabs !== false,
     turnMarks: turnMarks(r.turnMarks),
+    observerOff: parseObserverOff(r.observerOff),
+    observerLimits: parseObserverLimits(r.observerLimits),
+    observerSnooze: pruneSnoozes(r.observerSnooze, Date.now()),
+    observerExpect: parseExpectations(r.observerExpect),
     runShellEnabled: r.runShellEnabled !== false,
     runShellConfirmAll: r.runShellConfirmAll === true,
     runShellOff: stringList(r.runShellOff, RUN_SHELL.risky.map((k) => k.id)),

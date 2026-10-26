@@ -29,6 +29,7 @@ import { agentOf, modeForProject } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 import { TurnTag } from '../chat/TurnTag';
+import { ObserverMark } from './ObserverMark';
 import { useTurn } from '../store/useTurn';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { aboutLine, aboutPlacement } from './aboutLine';
@@ -51,7 +52,7 @@ function sessionMenu(acts: ChatAction[], inFront: boolean, order: MenuEntry[], e
   return [
     // ticket 217: on a wide window, beside the chat in focus (the window's keys follow the new column).
     ...pick('openColumn').flatMap((e) => [e, { kind: 'separator', id: 'sep-column' } satisfies MenuEntry]),
-    ...pick('rename', 'pin', 'comeBack', 'clearComeBack', 'markHandled'),
+    ...pick('rename', 'pin', 'comeBack', 'clearComeBack', 'markHandled', 'snooze', 'clearSnooze', 'expect'),
     ...(order.length > 0 ? [{ kind: 'separator', id: 'sep-move' } satisfies MenuEntry, ...order, { kind: 'separator', id: 'sep-chat' } satisfies MenuEntry] : []),
     // Fork is dimmed with its reason when it cannot apply; Retry and Rewind act on the transcript in front, so only that row has them.
     ...pick('fork', ...(inFront ? (['retry', 'rewind'] as const) : [])),
@@ -194,6 +195,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
           <span data-row-trail className="ml-auto flex min-w-0 shrink-[4] items-center justify-end gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
             {slim ? null : <TurnTag info={turn} variant="row" now={now} />}
+            {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
             {mode ? <ModeBadge info={mode} /> : null}
             {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
             <span className="shrink-0"><Age at={session.lastEventAt} now={now} /></span>
