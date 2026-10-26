@@ -877,6 +877,10 @@ export const CHAT_ACTIONS = {
   copyTranscript: { label: 'Copy transcript', shortcut: 'session.copyTranscript', on: ['header', 'palette', 'menubar'] },
   copyMarkdown: { label: 'Copy session as Markdown', shortcut: 'session.copyMarkdown', on: ['header', 'palette', 'menubar'] },
   runShell: { label: 'Run last shell command', shortcut: 'shell.runLast', on: ['header', 'palette', 'menubar'] },
+  /** ticket 514: Watch alerts for one chat: snooze them, or say what to expect of the chat (time or cost) so Over can be judged. */
+  snooze: { label: 'Snooze Watch alerts', on: ['header', 'sidebar'] },
+  clearSnooze: { label: 'Stop snoozing Watch alerts', on: ['header', 'sidebar'] },
+  expect: { label: 'Expect this to take or cost', on: ['header', 'sidebar'] },
   copyId: { label: 'Copy chat ID', on: ['header', 'sidebar'] },
   copyResume: { label: 'Copy resume command', on: ['header', 'sidebar'] },
   /** IDX-502: whose turn it is. Come back to this = a flag with an optional reminder; Mark as handled = close out a finished reply. */
@@ -2784,6 +2788,107 @@ export const TURN = {
     timerSlackMs: 50,
   },
 } as const;
+
+/**
+ * ticket 514: the Observer, rules only (no model, no network, no spend). From what the app already holds per chat (turn state, the time
+ * the host last said anything, the error flags on tool results, the person's own expectation) it finds four kinds of problem and
+ * shows them in the Watch list and as a quiet mark on the chat row. A figure the app did not measure is "not measured", never a guess.
+ * The app sees only what a CLI reports: a long silent step and a hang look alike, and the words say so. Pure logic: `store/observer.ts`.
+ */
+export type ObserverRuleId = 'stuck' | 'waiting' | 'loop' | 'over';
+const observerLimits = (min: number, max: number) => ({ min, max }) as const;
+export const OBSERVER = {
+  /** Order in Settings and the tie-break in the Watch list. */
+  ids: ['stuck', 'loop', 'over', 'waiting'] as readonly ObserverRuleId[],
+  rules: {
+    stuck: {
+      word: 'Stuck', label: 'Working, but silent',
+      help: 'A chat that is working and has reported nothing for this long. A long silent step looks the same as a hang, so this says "no output", not why.',
+      unit: 'minutes', defaultValue: 10, limits: observerLimits(1, 240),
+      /** Also uses the Dock and a macOS notification (the existing attention path). */
+      alerts: true,
+    },
+    loop: {
+      word: 'Failing', label: 'Same failures again and again',
+      help: 'A turn whose last tool steps all failed, this many in a row, with no success in between.',
+      unit: 'failed steps in a row', defaultValue: 3, limits: observerLimits(2, 20),
+      alerts: true,
+    },
+    over: {
+      word: 'Over', label: 'Over what you expected',
+      help: 'A chat that has run longer, or spent more, than the figure you gave it (chat menu: Expect this to take). Without a figure of yours there is nothing to be over. Cost counts only where the CLI reports it.',
+      unit: '', defaultValue: 0, limits: observerLimits(0, 0),
+      alerts: false,
+    },
+    waiting: {
+      word: 'Waiting', label: 'Waiting on you for long',
+      help: 'A chat whose next move has been yours for this long (a request, a question, an error, or a finished reply).',
+      unit: 'minutes', defaultValue: 60, limits: observerLimits(5, 1440),
+      alerts: false,
+    },
+  } as Readonly<Record<ObserverRuleId, { word: string; label: string; help: string; unit: string; defaultValue: number; limits: { min: number; max: number }; alerts: boolean }>>,
+  /** Which causes of "Your turn" count as waiting (an error is also counted by the failure rule when it repeats). */
+  waitingCauses: ['approval', 'question', 'error', 'interrupted', 'finished'] as readonly TurnCause[],
+  /** Silence is measured from the later of the host's last word and the moment the app last woke up (a Mac asleep says nothing). */
+  wakeGapMs: 120_000,
+  /** The rules run at least this often, and this long after the last change of the store (a streamed word does not run them each time). */
+  tickMs: 15_000,
+  settleMs: 1_000,
+  /** The newest tool results looked at for the failure rule, and the messages scanned to find them. */
+  scanMessages: 200,
+  /** OS alerts (Stuck, Failing): one per chat per this long, and never while the person is looking at that chat. */
+  alertCooldownMs: 600_000,
+  /** The local notification is set this far ahead (the path takes a future time). */
+  alertDelayMs: 1_000,
+  /** The Watch list shows this many lines before "and N more". */
+  listMax: 8,
+  /** Snooze for one chat (all of its alerts). */
+  snooze: [
+    { id: 'half', label: 'Snooze 30 minutes', ms: 1_800_000 },
+    { id: 'two', label: 'Snooze 2 hours', ms: 7_200_000 },
+    { id: 'eight', label: 'Snooze 8 hours', ms: 28_800_000 },
+  ] as ReadonlyArray<{ id: string; label: string; ms: number }>,
+  /** What the person can expect of a chat; the clock starts when they say it. */
+  expect: {
+    minutes: [15, 30, 60, 120, 240] as readonly number[],
+    usd: [1, 5, 10, 25] as readonly number[],
+    /** Kept per chat, newest this many. */
+    max: 100,
+  },
+  /** The most snoozes kept (expired ones are dropped first). */
+  snoozeMax: 200,
+  copy: {
+    heading: 'Watch',
+    aria: 'Chats that need a look',
+    empty: 'Nothing to watch.',
+    more: (n: number): string => `and ${n} more`,
+    markAria: (word: string, age: string): string => `${word} for ${age}`,
+    jump: 'Open this chat',
+    snoozed: (until: string): string => `Snoozed until ${until}`,
+    snoozeClear: 'Stop snoozing',
+    expectClear: 'Clear what I expect',
+    expectTime: (minutes: number): string => (minutes >= 60 && minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`),
+    expectCost: (usd: number): string => `under about $${usd}`,
+    notMeasured: 'not measured',
+    /** One sentence per rule. `who` is the CLI's name. */
+    stuck: (who: string, age: string): string => `${who} is working but has reported nothing for ${age}. A long silent step looks the same as a hang, so ${PRODUCT_NAME} can say it is silent, not why.`,
+    loop: (who: string, n: number): string => `The last ${n} steps ${who} ran all failed, one after another.`,
+    overTime: (taken: string, expected: string): string => `Running for ${taken}; you expected ${expected}.`,
+    overCost: (spent: string, expected: string): string => `About ${spent} so far (the CLI's estimate, not a bill); you expected ${expected}.`,
+    overCostUnknown: 'You set a cost to expect, but this CLI does not report cost: cost not measured.',
+    waiting: (cause: string, age: string): string => `Your turn (${cause}) for ${age}.`,
+    alertTitle: { stuck: 'Silent for a while', loop: 'Failing repeatedly' } as Readonly<Record<string, string>>,
+    settingsTitle: 'Watch alerts',
+    on: 'On', off: 'Off',
+    reset: 'Reset to default',
+    invalid: (min: number, max: number): string => `Enter a whole number from ${min} to ${max}.`,
+    settingsNote: `Rules only: nothing here calls a model or the network. ${PRODUCT_NAME} sees what each CLI reports and the time between reports. Stuck and Failing can also use the Dock and a macOS notification when you are not looking at that chat.`,
+  },
+} as const;
+export const resolveObserverLimit = (id: ObserverRuleId, raw: number | null | undefined): number => {
+  const r = OBSERVER.rules[id];
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= r.limits.min && raw <= r.limits.max ? raw : r.defaultValue;
+};
 
 /**
  * About and licences (IDX-33). The three sentences are verbatim from the terms pass (Confluence 224723366,
@@ -5117,8 +5222,9 @@ export const BILLED_MODEL_CONFIRM = {
  * five CLIs. A two-letter monochrome mark (no brand colours), the plain name for the tooltip and the accessible label. Shown
  * only for a CLI other than the user's default, so a list of the default CLI looks as it did before.
  */
+/** IDX-609: marks never use I, l, 1, O or 0 (in the system font a capital I and a lower-case l look alike: 'Cl' read as 'CI'); a test pins it. */
 export const CLI_MARK = {
-  marks: { claude: 'Cl', gemini: 'Ge', antigravity: 'Ag', grok: 'Gk', cursor: 'Cu' } as Record<AgentChoice, string>,
+  marks: { claude: 'Cc', gemini: 'Ge', antigravity: 'Ag', grok: 'Gk', cursor: 'Cu' } as Record<AgentChoice, string>,
   names: { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor' } as Record<AgentChoice, string>,
   copy: { label: (name: string): string => `Runs on ${name}` },
   /** The CLI assumed as the default when Settings names no default account. */
@@ -7150,6 +7256,13 @@ export const SETTINGS_RESET = {
       { keys: ['chatListOlderDays'], label: CHAT_LIST.copy.olderLabel, show: resetNumber('chatListOlderDays', CHAT_LIST.olderDays) },
       { keys: ['endOfTurnSeconds'], label: END_OF_TURN.copy.minSecondsLabel, show: resetNumber('endOfTurnSeconds', END_OF_TURN.minSeconds) },
       { keys: ['endOfTurnSteps'], label: END_OF_TURN.copy.minStepsLabel, show: resetNumber('endOfTurnSteps', END_OF_TURN.minSteps) },
+      { keys: ['observerOff', 'observerLimits'], label: OBSERVER.copy.settingsTitle,
+        show: (v) => OBSERVER.ids.map((id) => {
+          const r = OBSERVER.rules[id];
+          const off = Array.isArray(v.observerOff) && v.observerOff.includes(id);
+          const lim = (v.observerLimits as Record<string, number> | undefined)?.[id];
+          return `${r.word} ${off ? OBSERVER.copy.off : OBSERVER.copy.on}${r.unit && !off ? ` (${resolveObserverLimit(id, lim)} ${r.unit})` : ''}`;
+        }).join(', ') },
       { keys: ['grokStart'], label: GROK_START.modelLabel, show: (v) => { const g = v.grokStart as { model: string | null; effort: string | null } | undefined; return g && (g.model || g.effort) ? [g.model, g.effort].filter(Boolean).join(' · ') : GROK_START.cliDefault; } },
     ],
     permissions: [
@@ -7171,19 +7284,20 @@ export const SETTINGS_RESET = {
    * a unit test checks that no entry names one. Said here so a new entry is not added by mistake.
    */
   excluded: {
-    prefs: ['trustByProject', 'bypassConfirmed', 'alwaysBypassIntroduced', 'modeByProject', 'defaultAccountByProject', 'profileByProject', 'defaultProfileId', 'geminiSignIn', 'newChatCliByProject', 'chatSurfaceByProject', 'chatWidthByProject', 'chatWidthByWindow', 'grokStartByProject', 'accentByProject', 'linkSites', 'turnMarks', 'permissionsIntroSeen', 'permissionsSeenGranted', 'permissionsDriftHidden'] as readonly string[],
+    prefs: ['trustByProject', 'bypassConfirmed', 'alwaysBypassIntroduced', 'modeByProject', 'defaultAccountByProject', 'profileByProject', 'defaultProfileId', 'geminiSignIn', 'newChatCliByProject', 'chatSurfaceByProject', 'chatWidthByProject', 'chatWidthByWindow', 'grokStartByProject', 'accentByProject', 'linkSites', 'turnMarks', 'observerSnooze', 'observerExpect', 'permissionsIntroSeen', 'permissionsSeenGranted', 'permissionsDriftHidden'] as readonly string[],
     /** Sections with no Reset, and why. */
     sections: {
       profiles: 'Accounts: sign-in, folders and credentials are never reset here.',
       connections: 'Connections: servers and stored credentials are never reset here.',
       rules: 'Working rules: each rule has its own Reset.',
+      context: 'Shared context: it has its own "turn off and remove everything added" button, which only takes back files the app wrote.',
       archive: 'Archive: the clean-up period is stored by the host and has its own choices.',
       data: 'Data: these are removal actions, not preferences.',
       diagnostics: 'Diagnostics: nothing here has a default to go back to.',
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
-    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'usageTracking', 'CLI paths'] as readonly string[],
+    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'CLI paths'] as readonly string[],
   },
   copy: {
     button: (section: string) => `Reset ${section} to default`,
@@ -7194,5 +7308,113 @@ export const SETTINGS_RESET = {
     confirm: 'Reset to default',
     cancel: 'Cancel',
     done: (n: number) => `${n} setting${n === 1 ? '' : 's'} back to the default`,
+  },
+} as const;
+
+/**
+ * Ticket 485: the referral manifest. A manifest lists pointers (where docs, decisions, rules and tests live), never their content, so
+ * any CLI started in a project can find shared context on its own and read only what it needs. One root manifest (owner level) and
+ * one per project. Every pointer carries a privacy tag: only `shareable` pointers are ever handed to another CLI. The reader in
+ * `intel-manifest.ts` is driven by this table, so a new kind, tag or limit is a one-line change here.
+ */
+export const INTEL_MANIFEST = {
+  version: 1,
+  /** Schema names, one per manifest level. */
+  schemas: { root: 'intel-root', project: 'intel-project' },
+  kinds: ['docs', 'decisions', 'rules', 'tests', 'tickets', 'memory', 'harness', 'ci', 'other'],
+  /** shareable: any CLI may be told about it. claude-only: written for one CLI's own folders, kept out of shared files. private: never leaves the machine's owner (personal memory, accounts, secrets). */
+  tags: ['shareable', 'claude-only', 'private'],
+  tagLabel: { shareable: 'Shareable', 'claude-only': 'Claude only', private: 'Private' },
+  refTypes: ['file', 'url', 'ask'],
+  limits: { bytesMax: 65536, pointersMax: 40, projectsMax: 200, idMax: 48, titleMax: 80, noteMax: 240, refMax: 300, nameMax: 120 },
+  /** The tag a pointer gets when its entry does not say. */
+  defaultTag: 'shareable',
+  /**
+   * Default pointers of a project manifest. The first candidate that exists (a path relative to the project folder; a trailing slash
+   * means a folder) becomes the pointer; none existing = no pointer. Nothing here is specific to one project.
+   */
+  projectPointers: [
+    { id: 'overview', kind: 'docs', title: 'Project overview', note: 'What this project is and how to run it.', tag: 'shareable', candidates: ['README.md', 'readme.md', 'README'] },
+    { id: 'agent-rules', kind: 'rules', title: 'Agent rules', note: 'Rules the maintainers wrote for coding agents.', tag: 'shareable', candidates: ['CLAUDE.md'] },
+    { id: 'developing', kind: 'docs', title: 'Developer guide', note: 'Setup, build, test and release steps.', tag: 'shareable', candidates: ['docs/DEVELOPING.md', 'DEVELOPING.md', 'docs/CONTRIBUTING.md', 'CONTRIBUTING.md'] },
+    { id: 'docs', kind: 'docs', title: 'Docs folder', note: 'Longer design and reference notes.', tag: 'shareable', candidates: ['docs/', 'doc/'] },
+    { id: 'decisions', kind: 'decisions', title: 'Decisions', note: 'Why things are the way they are.', tag: 'shareable', candidates: ['docs/decisions/', 'docs/adr/', 'docs/adrs/', 'decisions/', 'adr/'] },
+    { id: 'tests', kind: 'tests', title: 'Tests', note: 'Where the tests live.', tag: 'shareable', candidates: ['tests/', 'test/', '__tests__/'] },
+    { id: 'ci', kind: 'ci', title: 'CI workflows', note: 'What runs before a change can merge.', tag: 'shareable', candidates: ['.github/workflows/'] },
+    { id: 'claude-rules', kind: 'rules', title: 'Claude Code rules and skills', note: 'Written for Claude Code only.', tag: 'claude-only', candidates: ['.claude/rules/', '.claude/skills/'] },
+  ],
+  /** Pointers of the root manifest (owner level). Empty by default: the owner adds their own; nothing personal ships. */
+  rootPointers: [],
+  copy: {
+    askId: 'ask',
+    askTitle: 'Anything not listed',
+    askText: 'If you need context that is not listed here, ask the user in the chat. Do not guess.',
+  },
+} as const;
+export type IntelKind = (typeof INTEL_MANIFEST.kinds)[number];
+export type IntelTag = (typeof INTEL_MANIFEST.tags)[number];
+
+/**
+ * Ticket 487: the opt-in pointer files. Off by default. When a person turns it on for one project, a short delimited block of pointers
+ * is added to that project's AGENTS.md (a new file when there is none, an appended block when there is one; never an overwrite), and
+ * the manifests go in the app's own data folder. Nothing is ever written into another CLI's own settings or folders. Removal takes out
+ * only the block and the data files the app added. The wording of the block and the Settings page is here; the generator reads it.
+ */
+export const INTEL_POINTERS = {
+  section: 'Shared context',
+  intro: 'Lets any CLI started in a project find its docs, decisions and tests on its own. Off by default. It writes a short block of pointers (no content) into that project\'s AGENTS.md, only for projects you choose, only after you have seen exactly what will be written.',
+  masterLabel: 'Write context pointers into projects',
+  masterHelp: 'Off: nothing is written anywhere. On: each project below still needs your own click, after a preview.',
+  /** The project file the block goes into; and the markers that delimit it. Removal looks for these two lines only. */
+  file: 'AGENTS.md',
+  markers: { begin: '<!-- app-context:begin -->', end: '<!-- app-context:end -->' },
+  /** Folder (inside the app's data folder) holding the manifests and the root stub. */
+  dataDir: 'intel',
+  projectManifestDir: 'projects',
+  rootManifestName: 'root.json',
+  rootStubName: 'ROOT.md',
+  charsPerToken: 4,
+  /** A new project file is readable by others, like any file of a project; an existing file keeps its own permission bits (`permBits`). */
+  projectFileMode: 0o644,
+  permBits: 0o777,
+  /** An existing AGENTS.md larger than this is left alone (reported as blocked). */
+  maxExistingBytes: 262144,
+  block: {
+    heading: '## Shared context',
+    intro: (product: string): string => `Added by ${product} from its Settings. Pointers only: read what you need, when you need it. Remove this block from Settings, or delete the lines between the two markers.`,
+    indexLine: (path: string): string => `- Machine-readable index of this list: \`${path}\``,
+    ownerLine: (path: string): string => `- Owner-level index (all opted-in projects): \`${path}\``,
+  },
+  rootStub: {
+    title: '# Shared context: projects',
+    intro: (product: string): string => `Written by ${product} from its Settings. Each project below opted in; its manifest lists pointers, not content.`,
+    projectLine: (name: string, folder: string, manifest: string): string => `- ${name}: \`${folder}\` (index: \`${manifest}\`)`,
+    none: 'No project has opted in.',
+  },
+  actionLabel: { create: 'Create AGENTS.md', append: 'Add a block to the end of AGENTS.md', update: 'Replace the block added before', unchanged: 'Already up to date', blocked: 'Not written' },
+  dataActionLabel: { create: 'Create', append: 'Create', update: 'Update', unchanged: 'Already up to date', blocked: 'Not written' },
+  ui: {
+    previewButton: 'Preview and write',
+    previewTitle: (name: string): string => `Write context pointers for ${name}?`,
+    previewIntro: 'Exactly this will be written. Nothing else is touched.',
+    writeButton: 'Write',
+    cancel: 'Cancel',
+    removeButton: 'Remove',
+    removeTitle: (name: string): string => `Remove context pointers from ${name}?`,
+    removeIntro: 'Removes only what was added: the block between the two markers (the file too, if the app created it and nothing else is in it) and this project\'s manifest.',
+    writtenCreated: 'AGENTS.md created by the app',
+    writtenAppended: 'Block added to your AGENTS.md',
+    notWritten: 'Nothing written',
+    tokens: (n: number): string => `about ${n} tokens`,
+    resetButton: 'Turn off and remove everything added',
+    resetTitle: 'Turn off and remove everything added?',
+    resetIntro: (n: number): string => (n === 0 ? 'Nothing has been written yet. The switch goes back to Off.' : `The switch goes back to Off and the pointers are removed from ${n} project${n === 1 ? '' : 's'}. Your own text in those files stays.`),
+    offHint: 'Turn the switch on to choose projects.',
+    noProjects: 'No projects yet.',
+    removedDone: 'Pointers removed',
+    writtenDone: 'Pointers written',
+    failed: "Couldn't update the project",
+    noDiff: 'No change to this file.',
+    where: { project: 'In the project', data: 'In the app\'s data folder' },
   },
 } as const;

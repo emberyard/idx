@@ -13,6 +13,9 @@ export function turnTitle(info: TurnInfo, now: number): string {
   ].filter(Boolean).join(' ');
 }
 
+/** ticket 614: a finished reply is not urgent, so on a row it reads as quiet as the AI tag (the word stays; the accent is kept for approvals, questions and errors). */
+const TONE_QUIET = 'bg-hover text-muted-foreground';
+
 const TONE: Record<TurnInfo['turn'], string> = {
   you: 'bg-primary/12 text-primary',
   ai: 'bg-hover text-muted-foreground',
@@ -36,7 +39,7 @@ export function TurnTag({ info, variant, now, className, compact = false }: { in
   return (
     <span data-turn-tag={info.turn} data-turn-cause={info.cause} data-turn-flagged={info.flagged || undefined} title={title} className={cn('inline-flex items-center gap-1', variant === 'row' ? 'min-w-0' : 'shrink-0', className)}>
       {shown ? (
-        <span role="img" aria-label={CHAT_IDENTITY.copy.turnAria(TURN.label[info.turn], cause)} data-turn-cause-word={cause} className={cn('inline-flex h-badge items-center whitespace-nowrap rounded-sm px-1 text-2xs font-medium', variant === 'row' && 'min-w-0 max-w-full', TONE[info.turn])}>{variant === 'row' ? (<><span className="@3xs:hidden">{TURN.short[info.turn]}</span><span className="hidden min-w-0 truncate @3xs:block">{TURN.label[info.turn]}{cause ? `${CHAT_IDENTITY.causeJoin}${cause}` : ''}</span></>) : compact ? TURN.short[info.turn] : TURN.label[info.turn]}</span>
+        <span role="img" aria-label={CHAT_IDENTITY.copy.turnAria(TURN.label[info.turn], cause)} data-turn-cause-word={cause} className={cn('inline-flex h-badge items-center whitespace-nowrap rounded-sm px-1 text-2xs font-medium', variant === 'row' && 'min-w-0 max-w-full', variant === 'row' && info.turn === 'you' && info.cause === 'finished' ? TONE_QUIET : TONE[info.turn])}>{variant === 'row' ? (<><span className="@3xs:hidden">{TURN.short[info.turn]}</span><span className="hidden min-w-0 truncate @3xs:block">{TURN.label[info.turn]}{cause ? `${CHAT_IDENTITY.causeJoin}${cause}` : ''}</span></>) : compact ? TURN.short[info.turn] : TURN.label[info.turn]}</span>
       ) : null}
       {info.flagged ? (
         <span role="img" aria-label={info.reminderDue ? TURN.flag.due : TURN.flag.label} data-turn-flag className={cn('inline-flex items-center gap-0.5 text-2xs font-medium', info.reminderDue ? 'text-warning-foreground' : 'text-muted-foreground')}>

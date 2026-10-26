@@ -23,7 +23,7 @@ export { SIDEBAR_NAV, LIVE_REORDER, PROJECT_CLOSE, TAB_DRAG, NEEDS_YOU, FILE_OPE
 export { FOLDER_DROP, ACTION_COPY, CHAT_ACTIONS, MENU_DANGER, CHAT_ACTION_SURFACES, menuBarLabel } from '@idx/protocol/config';
 export type { ChatActionId, ChatActionSurface, ChatMenuCommand } from '@idx/protocol/config';
 export { CLI_MARK } from '@idx/protocol/config';
-export { CLI_FEATURES, CHAT_SETTINGS, RUN_SHELL, WORKING_RULES, WORK_ROW } from '@idx/protocol/config';
+export { CLI_FEATURES, CHAT_SETTINGS, INTEL_POINTERS, RUN_SHELL, WORKING_RULES, WORK_ROW } from '@idx/protocol/config';
 export type { FileOpenMode } from '@idx/protocol/config';
 export { TERMINAL, TERMINAL_COPY_ON_SELECT, TERMINAL_MENU, OBSERVABILITY, DISPLAY, DISPLAY_SIZE_IDS, CHAT_WIDTH, CHAT_WIDTH_IDS, FOLDS, CODE_FOLD, DETAILS, OPEN_MODE, MODE_MEMORY, WHATS_NEW, DETAIL_LEVEL, DETAIL_LEVEL_IDS } from '@idx/protocol/config';
 export type { DisplaySizeId, ChatWidthId, DetailLevelId, OpenModeId } from '@idx/protocol/config';
@@ -45,7 +45,8 @@ export { TASKS_CHIP } from '@idx/protocol/config';
 export { RESTART_RESUME } from '@idx/protocol/config';
 export { projectSlotKeys } from '@idx/protocol/config';
 export { TURN } from '@idx/protocol/config';
-export type { TurnId, TurnCause, TurnSignal } from '@idx/protocol/config';
+export type { TurnId, TurnCause, TurnSignal, ObserverRuleId } from '@idx/protocol/config';
+export { OBSERVER, resolveObserverLimit } from '@idx/protocol/config';
 export { CHAT_IDENTITY, CHAT_LIST, resolveAboutChars, resolveChatListPerProject, resolveChatListOlderDays } from '@idx/protocol/config';
 export { END_OF_TURN, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, resolveEndOfTurnLimits } from '@idx/protocol/config';
 export type { EndOfTurnLimits } from '@idx/protocol/config';
