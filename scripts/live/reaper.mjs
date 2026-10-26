@@ -8,13 +8,16 @@ import { execFileSync } from 'node:child_process';
 
 export const MARKER_ENV = 'IDX_LIVE_RUN';
 
-/** `ps -axeww -o pid=,pgid=,command=` (BSD `e` appends the environment, on macOS and procps alike) -> rows. */
+/** `ps` rows with the environment appended (see PS_ARGS) -> rows. */
 export function parsePs(text) {
   return String(text).split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean)
     .map((m) => ({ pid: Number(m[1]), pgid: Number(m[2]), command: m[3] }));
 }
 
-export const psRows = () => parsePs(execFileSync('ps', ['-axeww', '-o', 'pid=,pgid=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
+// IDX-591: on macOS `-axeww -o command=` does NOT append the environment (only `ps eww -p <pid>` does), so the run marker was never seen and a host
+// that outlived its app (own group, command line without the scratch dir) was missed at the end of the run. `-E` is the macOS spelling that works with `-o`.
+export const PS_ARGS = process.platform === 'darwin' ? ['-axww', '-E', '-o', 'pid=,pgid=,command='] : ['-axeww', '-o', 'pid=,pgid=,command='];
+export const psRows = () => parsePs(execFileSync('ps', PS_ARGS, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
 
 const gone = (child) => (child.exitCode !== null && child.exitCode !== undefined) || (child.signalCode !== null && child.signalCode !== undefined);
 
@@ -72,7 +75,8 @@ export function runGuard(dir) {
     sleepMs: (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
   });
   const bail = (code) => () => { guard.reapAll(); process.exit(code); };
-  process.once('SIGINT', bail(130)); process.once('SIGTERM', bail(143));
+  // IDX-591: SIGHUP too (the terminal or the shell that ran the harness went away): without it the app and its host were left orphaned at ppid 1. SIGKILL cannot be caught.
+  process.once('SIGINT', bail(130)); process.once('SIGTERM', bail(143)); process.once('SIGHUP', bail(129));
   process.on('uncaughtException', (err) => { console.error('FAIL uncaught error in the harness:', err?.stack ?? err); guard.reapAll(); process.exit(1); });
   process.on('unhandledRejection', (err) => { console.error('FAIL unhandled rejection in the harness:', err?.stack ?? err); guard.reapAll(); process.exit(1); });
   process.on('exit', () => {

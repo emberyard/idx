@@ -10,8 +10,8 @@
 //   2. Pre-trust: trust.folder on the Balanced and Full projects writes hasTrustDialogAccepted into the SCRATCH
 //      .claude.json (other keys kept, backup made) and TRUST_FOLDER into the scratch trustedFolders.json; the Careful
 //      project is never trusted, so its fake CLI would show the trust dialog (trusted:false) while the other two would not.
-//   3. The real ~/.claude.json was not touched (mtime compared, read-only stat) and no backup appeared beside it.
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+//   3. Nothing this run wrote (its scratch folder paths) reached the real ~/.claude.json or its backup (read-only content check).
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -37,11 +37,11 @@ const stateFile = join(HOME, '.claude.json');
 const seed = { numStartups: 3, theme: 'dark', projects: { '/elsewhere': { allowedTools: ['Bash(ls:*)'], hasTrustDialogAccepted: false } } };
 writeFileSync(stateFile, JSON.stringify(seed, null, 2));
 const realState = join(homedir(), '.claude.json');
-const realBefore = existsSync(realState) ? statSync(realState).mtimeMs : null; // read-only stat, nothing is opened
-// IDX-219: the user's real IDX leaves its own `.idx-backup` there whenever it pre-trusts a folder, so "no backup" would fail on any
-// machine that runs IDX. What must hold is that THIS run neither created nor rewrote it: compare its mtime (null = absent) before/after.
-const backupMtime = () => (existsSync(realState + '.idx-backup') ? statSync(realState + '.idx-backup').mtimeMs : null);
-const realBackupBefore = backupMtime();
+// IDX-591: the real ~/.claude.json is rewritten by any running Claude session, so its mtime says nothing about THIS run (it made the check flaky).
+// What this run can prove is a content check: nothing it wrote (its unique scratch DIR, which holds every folder it trusts) may appear in the real
+// file or in the `.idx-backup` beside it. Read-only; an absent file reads as ''.
+const realText = (f) => { try { return existsSync(f) ? readFileSync(f, 'utf8') : ''; } catch { return ''; } };
+const leaked = () => ({ state: realText(realState).includes(DIR), backup: realText(realState + '.idx-backup').includes(DIR) });
 
 let run;
 let host;
@@ -107,8 +107,8 @@ try {
   check('Open in terminal: claude starts with --permission-mode bypassPermissions (the live mode), not the user default', !!tstart && tstart.args.join(' ').includes('--permission-mode bypassPermissions'), tstart?.args);
 
   // 3. the real files were not touched
-  const realAfter = existsSync(realState) ? statSync(realState).mtimeMs : null;
-  check('the real ~/.claude.json was not touched and got no backup', realBefore === realAfter && backupMtime() === realBackupBefore, { realBefore, realAfter, backupBefore: realBackupBefore, backupAfter: backupMtime() });
+  const lk = leaked();
+  check('nothing this run trusted or wrote reached the real ~/.claude.json or its backup', !lk.state && !lk.backup, lk);
 } catch (err) {
   check('run completed', false, String(err?.stack ?? err));
 } finally {

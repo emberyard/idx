@@ -1,6 +1,6 @@
 import { act, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
-import { makeAttention, makeProject, makeSession } from '../test/fixtures';
+import { makeAttention, makePermission, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { NeedsYouRail } from './NeedsYouRail';
 import { markMotionSettled } from '../ui';
@@ -172,4 +172,30 @@ it('IDX-426 wide: the question is line 1 on its own; Stopped · project is line 
   expect(row).not.toHaveAttribute('title');
   expect(row.parentElement).toHaveStyle({ height: `${NEEDS_YOU.rowPx.two}px` });
   expect(screen.getByRole('button', { name: 'Dismiss x' })).toBeInTheDocument();
+});
+
+it('ticket 591: each risk level shows its own glyph on the rail row, and no verdict keeps the plain approval shape', () => {
+  const cases = [['safe', 'approval-safe'], ['caution', 'approval'], ['serious', 'approval-serious']] as const;
+  for (const [level, glyph] of cases) {
+    const { unmount } = renderWithIdx(<NeedsYouRail />, {
+      state: {
+        projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }) },
+        sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Ask me' }) },
+        attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'permission', since: Date.now() })],
+        permissions: { s1: [makePermission({ id: 'x', sessionId: 's1', risk: { level, reason: 'r' } })] },
+      },
+    });
+    const g = screen.getByRole('img', { name: 'Permission request' });
+    expect(g, level).toHaveAttribute('data-glyph', glyph);
+    unmount();
+  }
+  renderWithIdx(<NeedsYouRail />, {
+    state: {
+      projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }) },
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Ask me' }) },
+      attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'permission', since: Date.now() })],
+      permissions: { s1: [makePermission({ id: 'x', sessionId: 's1' })] },
+    },
+  });
+  expect(screen.getByRole('img', { name: 'Permission request' })).toHaveAttribute('data-glyph', 'approval');
 });
