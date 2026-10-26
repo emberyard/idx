@@ -1,3 +1,4 @@
+import type { IntelService } from './intel/intel-service.js';
 import type { RulesService } from './rules/rules-service.js';
 import { ACCOUNTS, CURSOR_CLI, PROTOCOL_VERSION, UNITS } from '@idx/protocol/config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
@@ -35,6 +36,8 @@ export interface HostServices {
   settings: SettingsService;
   /** IDX-547 (optional so older test wiring keeps compiling; startHost always passes it). */
   rules?: RulesService | undefined;
+  /** Ticket 487 (optional so older test wiring keeps compiling; startHost always passes it). */
+  intel?: IntelService | undefined;
   secrets: SecretStore;
   claudeCli: ClaudeCliService;
   geminiCli: GeminiCliService;
@@ -325,6 +328,11 @@ export function registerCoreHandlers(
     const session = s.sessions.get(p.sessionId);
     return s.rules.forChat(session.id, session.kind, session.projectId);
   });
+  // Ticket 487: opt-in context pointer files (preview, write for one project, take back).
+  const intel = (): IntelService => { if (!s.intel) throw new Error('Context pointers are not available'); return s.intel; };
+  server.handle('intel.preview', (p) => intel().preview(p.projectId));
+  server.handle('intel.apply', (p) => intel().apply(p.projectId));
+  server.handle('intel.remove', (p) => intel().remove(p.projectId));
   server.handle('settings.get', () => s.settings.get());
   server.handle('settings.set', (p) => {
     const next = s.settings.set(p);

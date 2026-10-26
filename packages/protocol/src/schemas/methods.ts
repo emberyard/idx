@@ -5,7 +5,7 @@ import { DB_SAFETY } from '../config-db-safety.js';
 import {
   RunningProcesses, ReleaseResult,
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
-  Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
+  IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
@@ -528,6 +528,12 @@ export const methods = {
   'rules.get': { params: z.object({ projectId: Id.optional() }), result: WorkingRulesState },
   /** IDX-547: what a chat got (system prompt or hidden first message) or will get; shown by "IDX rules: on (view)". */
   'rules.forChat': { params: z.object({ sessionId: Id }), result: ChatRules },
+  /** Ticket 487: what writing context pointers into a project would do (nothing is written). */
+  'intel.preview': { params: z.object({ projectId: Id }), result: IntelPreview },
+  /** Ticket 487: writes the pointer block and manifests for one project; only while the master switch is on. */
+  'intel.apply': { params: z.object({ projectId: Id }), result: IntelPreview },
+  /** Ticket 487: takes back what the app added: one project, or all of them when `projectId` is left out. */
+  'intel.remove': { params: z.object({ projectId: Id.optional() }), result: IntelRemoveResult },
   /** IDX-47 pre-flight. `ignoreSetting` = Settings ▸ Detect (where would IDX find it on its own?). */
   'claude.check': { params: z.object({ ignoreSetting: z.boolean().optional() }), result: ClaudeCheck },
   /** IDX-38: Gemini pre-flight; `profileId` picks whose env (GEMINI_API_KEY) counts, default the first Gemini profile. */

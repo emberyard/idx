@@ -29,6 +29,7 @@ import { ApprovalService } from './approvals/approval-service.js';
 import { realpathSync } from 'node:fs';
 import { SessionService } from './sessions/session-service.js';
 import { SettingsService } from './settings/settings-service.js';
+import { IntelService } from './intel/intel-service.js';
 import { RulesService } from './rules/rules-service.js';
 import { registerSubsystemE, subsystemEContextFrom, type SubsystemE, type SubsystemEContext } from './subsystem-e.js';
 import { WindowService } from './windows/window-service.js';
@@ -245,6 +246,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const attention = new AttentionService(deps);
   const settings = new SettingsService(deps);
   const rules = new RulesService({ db: deps.db, now: deps.now, settings });
+  const intel = new IntelService({ paths: deps.paths, now: deps.now, log: deps.log, settings, projects });
   const usage = new UsageLedger({
     db, now, settings, log,
     account: (id) => ({ kind: profiles.kind(id), metered: profiles.isMetered(id) }),
@@ -320,7 +322,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, safety, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, safety, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.

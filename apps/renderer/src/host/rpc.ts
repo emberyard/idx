@@ -4,7 +4,7 @@
  * Entity types come straight from the protocol's zod schemas.
  */
 import type { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '@idx/protocol/observability';
-import type { DbBackupStatus } from '@idx/protocol/schemas';
+import type { DbBackupStatus, IntelPreview, IntelRemoveResult } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
 import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from '@idx/protocol/schemas';
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult } from '@idx/protocol/schemas';
@@ -129,6 +129,10 @@ export interface RpcMap {
   'rules.get': { params: { projectId?: string }; result: WorkingRulesState };
   /** ticket 547: what a chat got (or will get) and by which channel. */
   'rules.forChat': { params: { sessionId: string }; result: ChatRules };
+  /** ticket 487: preview, write and take back the context pointer files. */
+  'intel.preview': { params: { projectId: string }; result: IntelPreview };
+  'intel.apply': { params: { projectId: string }; result: IntelPreview };
+  'intel.remove': { params: { projectId?: string }; result: IntelRemoveResult };
   'settings.set': { params: Partial<HostSettings>; result: HostSettings };
   /** ticket 47 pre-flight (Home, Settings ▸ Claude Code). `ignoreSetting` = Detect. */
   'claude.check': { params: { ignoreSetting?: boolean }; result: ClaudeCheck };

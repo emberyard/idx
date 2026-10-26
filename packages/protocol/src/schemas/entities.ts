@@ -1006,6 +1006,16 @@ export const HostSettings = z.object({
   workingRules: z.record(z.string().max(64), WorkingRuleOverride).optional(),
   /** IDX-547: per-project layer (project id -> rule id -> override); wins over the user's layer. */
   workingRulesByProject: z.record(z.string().max(64), z.record(z.string().max(64), WorkingRuleOverride)).optional(),
+  /** Ticket 487: master switch for writing context pointers into projects. Absent = off. */
+  intelFilesEnabled: z.boolean().optional(),
+  /** Ticket 487: what the app added per project (project id -> record); removal reads this and nothing else. */
+  intelFiles: z.record(z.string().max(64), z.object({
+    /** The file in the project folder that got the block. */
+    file: z.string().max(64),
+    /** true: the app created the file; false: the block was appended to the person's own file. */
+    created: z.boolean(),
+    at: z.number(),
+  })).optional(),
 });
 export type HostSettings = z.infer<typeof HostSettings>;
 
@@ -1187,3 +1197,32 @@ export const ChatRules = z.object({
   pending: z.string(),
 });
 export type ChatRules = z.infer<typeof ChatRules>;
+
+/** Ticket 487: one file a write would touch, with the exact lines that go out and come in. */
+export const IntelFilePlan = z.object({
+  where: z.enum(['project', 'data']),
+  /** `AGENTS.md` for the project file; the full path for a file in the app's data folder. */
+  path: z.string(),
+  action: z.enum(['create', 'append', 'update', 'unchanged', 'blocked']),
+  reason: z.string().optional(),
+  removed: z.array(z.string()),
+  added: z.array(z.string()),
+  /** Rough size of the text this file would add. */
+  tokens: z.number(),
+});
+export type IntelFilePlan = z.infer<typeof IntelFilePlan>;
+export const IntelPreview = z.object({
+  projectId: z.string(),
+  name: z.string(),
+  files: z.array(IntelFilePlan),
+  /** Nothing can be written: the project file is blocked. */
+  blocked: z.boolean(),
+});
+export type IntelPreview = z.infer<typeof IntelPreview>;
+export const IntelRemoveResult = z.object({
+  /** Projects that were cleaned. */
+  projects: z.array(z.string()),
+  /** Notes the person should see (a file kept because it holds their own text; a marker that could not be paired). */
+  notes: z.array(z.string()),
+});
+export type IntelRemoveResult = z.infer<typeof IntelRemoveResult>;

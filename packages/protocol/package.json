@@ -24,6 +24,7 @@
     "./model-names": { "@idx/source": "./src/model-names.ts", "types": "./dist/model-names.d.ts", "default": "./dist/model-names.js" },
     "./working-rules": { "@idx/source": "./src/working-rules.ts", "types": "./dist/working-rules.d.ts", "default": "./dist/working-rules.js" },
     "./intel-manifest": { "@idx/source": "./src/intel-manifest.ts", "types": "./dist/intel-manifest.d.ts", "default": "./dist/intel-manifest.js" },
+    "./intel-render": { "@idx/source": "./src/intel-render.ts", "types": "./dist/intel-render.d.ts", "default": "./dist/intel-render.js" },
     "./zip": { "@idx/source": "./src/zip.ts", "types": "./dist/zip.d.ts", "default": "./dist/zip.js" },
     "./proc": { "@idx/source": "./src/proc.ts", "types": "./dist/proc.d.ts", "default": "./dist/proc.js" }
   },

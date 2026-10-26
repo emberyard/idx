@@ -6,6 +6,7 @@ export * from './config-desktop.js';
 export * from './working-rules.js';
 export * from './context-map.js';
 export * from './intel-manifest.js';
+export * from './intel-render.js';
 export * from './cli-loaded.js';
 export * from './config-start-failure.js';
 export * from './config-db-safety.js';
