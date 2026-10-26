@@ -29,16 +29,16 @@ const turn = (u: Part, tools: boolean): Message[] => [
 
 describe('ticket 155 model per turn: footer', () => {
   it('usageLine leads with the model name only when one is given', () => {
-    expect(usageLine(usage(), { modelLabel: 'Gemini 4 Argon' })).toBe('Gemini 4 Argon · 21.8k in · 13 out · 6s');
-    expect(usageLine(usage())).toBe('21.8k in · 13 out · 6s');
-    expect(usageLine(usage(), {})).toBe('21.8k in · 13 out · 6s');
+    expect(usageLine(usage(), { modelLabel: 'Gemini 4 Argon' })).toBe('Gemini 4 Argon · 21.8k in · 13 out · 6s · cost not measured');
+    expect(usageLine(usage())).toBe('21.8k in · 13 out · 6s · cost not measured');
+    expect(usageLine(usage(), {})).toBe('21.8k in · 13 out · 6s · cost not measured');
   });
 
   it('a Gemini turn reads by its id shape; the Worked row title carries it (no store needed)', () => {
     const items = buildTimeline(turn(usage({ model: 'gemini-4-argon' }), true), false);
     const work = items.find((i) => i.kind === 'work') as Extract<typeof items[number], { kind: 'work' }>;
     render(<WorkRow item={work} now={0} />);
-    expect(screen.getByRole('button', { name: /Worked for 6s/ })).toHaveAttribute('title', 'Gemini 4 Argon · 21.8k in · 13 out · 6s');
+    expect(screen.getByRole('button', { name: /Worked for 6s/ })).toHaveAttribute('title', 'Gemini 4 Argon · 21.8k in · 13 out · 6s · cost not measured');
   });
 
   it('a Claude turn names its resolved id from the chat list; a turn without a model has no prefix', () => {
@@ -51,7 +51,7 @@ describe('ticket 155 model per turn: footer', () => {
     unmount();
     const plain = answerOf(buildTimeline(turn(usage(), false), false));
     renderWithIdx(<AnswerActions sessionId="s1" answer={plain!} latest />, { state });
-    expect(screen.getByTestId('answer-usage')).toHaveTextContent(/^21\.8k in · 13 out · 6s$/);
+    expect(screen.getByTestId('answer-usage')).toHaveTextContent(/^21\.8k in · 13 out · 6s · cost not measured$/);
   });
 });
 

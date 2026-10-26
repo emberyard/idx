@@ -41,10 +41,10 @@ describe('ticket 187: a footer on every reply', () => {
   it('the first footer is full ("Auto → Vendor Big 2 · …"); the same model right after is brief; a change names the model again', () => {
     renderWithIdx(<Transcript sessionId="s1" />, state(msgs));
     const t = screen.getAllByTestId('answer-usage').map((f) => f.textContent);
-    expect(t[0]).toBe('Auto → Vendor Big 2 · 21.6k in · 35 out · 2s');
-    expect(t[1]).toBe('35 out'); // this turn has a "Thought for 2s" row: the time is said there, once (ticket 230)
-    expect(t[2]).toBe("Auto → Vendor Small 1 · 21.6k in · 35 out"); // model changed (tool-only turn, footer under its work row)
-    expect(t[3]).toBe('35 out · 2s'); // text-only turn: no work row, so the footer keeps the time
+    expect(t[0]).toBe('Auto → Vendor Big 2 · 21.6k in · 35 out · 2s · cost not measured');
+    expect(t[1]).toBe('35 out · cost not measured'); // this turn has a "Thought for 2s" row: the time is said there, once (ticket 230)
+    expect(t[2]).toBe("Auto → Vendor Small 1 · 21.6k in · 35 out · cost not measured"); // model changed (tool-only turn, footer under its work row)
+    expect(t[3]).toBe('35 out · 2s · cost not measured'); // text-only turn: no work row, so the footer keeps the time
     expect(screen.getAllByTestId('answer-usage')[1]!.getAttribute('title')).toContain('Vendor Big 2'); // the title keeps the full line
   });
   it('the timeline marks a tool-only turn\'s work row for a footer, and an answer with its usage even after a Thought', () => {

@@ -41,10 +41,12 @@ Not done until output shows it works.
 
 <!-- id: expected-vs-actual; default: on -->
 Before any task, state the expected time (agent time, your reviewer's time, clock finish) and expected cost (tokens or quota share, money, which pot).
-- After it, state the actual time and cost.
-- For a gap over about 25%, say in one plain line what happened and why.
+- State the expectation only. Never write an actual time or cost yourself: you have no clock and cannot see the bill.
+- The app measures each turn's time and cost and shows them under your reply. Quote a figure only if the user or a tool output gave it to you, with its source.
+- If no measured figure was supplied, write "not measured". Never guess, round up to a plausible number, or write zero or free.
+- For a gap over about 25% between your expectation and a supplied actual, say in one plain line what happened and why.
 - Estimate from measured actuals, not gut.
-- Final summaries carry an expected vs actual table.
+- Final summaries carry an expected vs actual table; the actual column holds supplied figures or "not measured".
 
 ## Answer every question asked
 

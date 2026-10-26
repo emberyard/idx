@@ -136,9 +136,9 @@ describe('ticket 202: fast mode and output style in the chat menu', () => {
 describe('ticket 202: the per-turn record', () => {
   const u = (extra: Record<string, unknown>) => ({ type: 'usage', inputTokens: 1000, outputTokens: 50, durationMs: 2000, costUsd: 0, totalCostUsd: 0, totalTokens: 1, ...extra }) as Extract<Part, { type: 'usage' }>;
   it('says the effort, fast mode and style the turn ran with, only when chosen', () => {
-    expect(usageLine(u({ effort: 'high', fastMode: true, outputStyle: 'Explanatory' }), { modelLabel: 'Opus' })).toBe('Opus · High effort · Fast · Explanatory style · 1k in · 50 out · 2s');
-    expect(usageLine(u({}), { modelLabel: 'Opus' })).toBe('Opus · 1k in · 50 out · 2s');
-    expect(usageLine(u({ effort: 'xhigh' }), {})).toBe('Extra high effort · 1k in · 50 out · 2s');
+    expect(usageLine(u({ effort: 'high', fastMode: true, outputStyle: 'Explanatory' }), { modelLabel: 'Opus' })).toBe('Opus · High effort · Fast · Explanatory style · 1k in · 50 out · 2s · cost not measured');
+    expect(usageLine(u({}), { modelLabel: 'Opus' })).toBe('Opus · 1k in · 50 out · 2s · cost not measured');
+    expect(usageLine(u({ effort: 'xhigh' }), {})).toBe('Extra high effort · 1k in · 50 out · 2s · cost not measured');
   });
 });
 
@@ -197,7 +197,7 @@ describe('ticket 499: Grok effort chip (levels come from what Grok advertised)',
   });
 
   it('a Grok turn shows the effort it ran with', () => {
-    expect(usageLine({ type: 'usage', inputTokens: 1000, outputTokens: 50, durationMs: 2000, costUsd: 0, totalCostUsd: 0, totalTokens: 1, effort: 'xhigh' } as never, { modelLabel: 'Grok A' })).toBe('Grok A · Extra high effort · 1k in · 50 out · 2s');
+    expect(usageLine({ type: 'usage', inputTokens: 1000, outputTokens: 50, durationMs: 2000, costUsd: 0, totalCostUsd: 0, totalTokens: 1, effort: 'xhigh' } as never, { modelLabel: 'Grok A' })).toBe('Grok A · Extra high effort · 1k in · 50 out · 2s · cost not measured');
   });
 });
 
