@@ -15,3 +15,15 @@ describe('ProjectName mode badge (IDX-408)', () => {
     usePrefs.setState({ ...DEFAULT_PREFS });
   });
 });
+
+describe('ProjectName has no drag grip (IDX-612)', () => {
+  it('renders the icon only: no grip element, no hover swap classes', () => {
+    const project = makeProject({ id: 'p2', name: 'Beta' });
+    const { container } = renderWithIdx(<ProjectName project={project} />, { state: { projects: { p2: project } } });
+    expect(container.querySelector('[data-grip]')).toBeNull();
+    expect(container.querySelector('svg.lucide-grip-vertical')).toBeNull();
+    const icon = container.querySelector('svg');
+    expect(icon).toBeTruthy();
+    expect(container.innerHTML).not.toMatch(/group-hover:(in)?visible/);
+  });
+});

@@ -177,6 +177,9 @@ try {
     // IDX-382: a closed line is the project's icon (identity) + name + time; a status glyph (labelled, with hover text) only while something happens.
     const line = await C.eval(`(() => { const e = document.querySelector('[data-project-row="${ids.beta}"]'); const g = e.querySelector('[data-glyph]'); return { icon: !!e.querySelector('[data-project-open] svg[data-kind]'), glyph: g ? { label: g.getAttribute('aria-label'), title: g.title } : null, age: e.querySelector('[data-age]')?.title }; })()`);
     check('a closed line has its project icon and a "Last activity" time; a glyph only with a label and hover text', line.icon && /^Last activity/.test(line.age ?? '') && (!line.glyph || (!!line.glyph.label && !!line.glyph.title)), line);
+    // IDX-612: no drag grip on any project row (the whole row drags); the icon is visible and has no hover-swap class.
+    const grip = await C.eval(`(() => { const rows = [...document.querySelectorAll('[data-project-row]')]; return { rows: rows.length, grips: document.querySelectorAll('nav[aria-label=Sidebar] [data-grip]').length, swap: rows.filter((r) => /group-hover:(in)?visible/.test(r.querySelector('[data-project-open]')?.innerHTML ?? '')).length }; })()`);
+    check('IDX-612 no drag grip on project rows and the icon never swaps on hover', grip.rows >= 3 && grip.grips === 0 && grip.swap === 0, grip);
 
     // 1b. IDX-382 visual language rules on the real sidebar: every chat row starts with a labelled status glyph; no meta line repeats its
     // title; a mode badge only on a chat whose mode differs from its project's (the seeded Bypass chat), never "Mode:" text; one "New chat"
