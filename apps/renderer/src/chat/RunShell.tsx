@@ -1,4 +1,4 @@
-import { RUN_SHELL } from '#config';
+import { RUN_SHELL, keysFor } from '#config';
 import { ChevronDown, Play } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
@@ -115,7 +115,7 @@ export function RunButtons({ run }: { run: RunShell }) {
             className="rounded-sm px-1 text-well-foreground underline decoration-well-muted underline-offset-2 hover:decoration-well-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{C.show}</button>
         </span>
       ) : null}
-      <Tooltip label={C.runHint}>
+      <Tooltip label={C.runHint} keys={keysFor('shell.runLast')}>
         <button type="button" data-run-shell aria-label={C.runAria} disabled={run.busy} onClick={run.run} className={HEADER_BTN}>
           <Play className="size-icon-sm" aria-hidden />{C.run}
         </button>

@@ -3857,21 +3857,27 @@ export const SHORTCUT_LEARNING = {
   hints: {
     /** localStorage: per-shortcut click / key / shown counts, learned and muted ids. Local only, never sent anywhere. */
     stateKey: 'idx.shortcuts.learning',
-    /** Click-path uses at which a hint is due: the first at 3, then at growing gaps. One entry per hint. */
+    /** Click-path uses at which the first hints are due: the first at 3, then at growing gaps. One entry per hint. After the last one the re-hint gaps of the mode apply. There is no cap: only "Don't remind me about this" stops a shortcut (ticket 602). */
     clickThresholds: [3, 8, 20, 50],
-    /** Never more than this many hints for one shortcut (also capped by `clickThresholds`). */
-    maxPerShortcut: 4,
-    /** At most one hint in this window, across all shortcuts. */
-    cooldownMs: 600_000,
     /**
      * Keyboard uses after which a shortcut counts as learned. IDX-498: learned is a progress mark, not a mute. If the user keeps
      * clicking, the hint comes back after `resurfaceAfterClicks[0]` further clicks, then [1], then [2]; past the end the last gap repeats.
-     * The same applies once the first `clickThresholds` hints are used up. Only "Don't remind me about this" stops it for good.
+     * The same applies once the `clickThresholds` hints are used up.
      */
     learnedAfterKeyUses: 2,
-    resurfaceAfterClicks: [5, 15, 40],
-    /** The hint toast stays this long. */
-    dismissMs: 6_000,
+    /**
+     * ticket 602: the two pacing modes (Settings ▸ General ▸ Hint style). `default` is Relentless for now (Rahul, 26 Oct: keep showing the key, again and again, until he marks it).
+     * - cooldownMs: at most one hint in this window, across all shortcuts. Normal 10 min; Relentless 60 s (a hint is a 12 s toast, so at worst one every minute, and only after a click on a control that has a key).
+     * - dismissMs: how long the toast stays. Normal 6 s; Relentless 12 s, long enough to read the key and reach "Don't remind me about this".
+     * - resurfaceAfterClicks: further clicks before the hint returns. Normal 5, 15, then 40 (the last repeats); Relentless 3, then 3 forever (a few clicks and the key is shown again).
+     * - oncePerSession: Normal shows a shortcut once per app session; Relentless has no such limit.
+     */
+    modes: {
+      normal: { cooldownMs: 600_000, dismissMs: 6_000, resurfaceAfterClicks: [5, 15, 40], oncePerSession: true },
+      relentless: { cooldownMs: 60_000, dismissMs: 12_000, resurfaceAfterClicks: [3], oncePerSession: false },
+    } as Readonly<Record<'normal' | 'relentless', { cooldownMs: number; dismissMs: number; resurfaceAfterClicks: readonly number[]; oncePerSession: boolean }>>,
+    modeIds: ['relentless', 'normal'] as readonly ('normal' | 'relentless')[],
+    defaultMode: 'relentless' as 'normal' | 'relentless',
     /** No hint within this long of the last key typed in a text field. */
     typingQuietMs: 3_000,
     /** The same use reported twice inside this window (menu + key, two mounted handlers) counts once. */
@@ -3895,7 +3901,11 @@ export const SHORTCUT_LEARNING = {
     noNotes: 'No notes yet',
     reportConflict: 'Report conflict',
     hintsLabel: 'Show shortcut hints',
-    hintsDescription: 'A quiet tip once you have used a button or menu that has a key a few times. Stops for a key you have learned.',
+    hintsDescription: "A tip when you keep using a button or menu that has a key. It keeps coming back for as long as you click, even for a key you have learned, until you choose \"Don't remind me about this\" on that tip.",
+    modeLabel: 'Hint style',
+    modeDescription: 'Relentless shows the key again after every few clicks, at most once a minute, and the tip stays longer. Normal is quieter: a shortcut at most once per session, 10 minutes apart.',
+    modeLabels: { relentless: 'Relentless', normal: 'Normal' } as Readonly<Record<'normal' | 'relentless', string>>,
+    modeReset: 'Reset',
     openGuide: 'Open the shortcuts guide',
     tip: (what: string, keys: string) => `Tip: ${what} with ${keys}`,
     /** IDX-498: the hint again, for an action already learned or hinted that the user still does with the mouse. */
@@ -7059,6 +7069,7 @@ export const SETTINGS_RESET = {
       { keys: ['stopWithSingleEsc'], label: INTERRUPT.setting.label, show: resetOnOff('stopWithSingleEsc') },
       { keys: ['sessionHeader'], label: 'Chat header', show: (v) => (v.sessionHeader ? 'Show' : 'Hide') },
       { keys: ['showShortcutHints'], label: SHORTCUT_LEARNING.copy.hintsLabel, show: resetOnOff('showShortcutHints') },
+      { keys: ['shortcutHintMode'], label: SHORTCUT_LEARNING.copy.modeLabel, show: resetLabel('shortcutHintMode', SHORTCUT_LEARNING.copy.modeLabels) },
       { keys: ['editor'], label: 'Open files in', show: (v) => (v.editor === null || v.editor === undefined ? 'Automatic' : String(v.editor)) },
       { keys: ['linkMode'], label: OPEN_LINKS.copy.setting, show: resetLabel('linkMode', OPEN_LINKS.labels) },
       { keys: ['fileOpen'], label: FILE_OPEN.copy.setting, show: resetLabel('fileOpen', FILE_OPEN.labels) },

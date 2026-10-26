@@ -2,10 +2,12 @@ import { projectSlotKeys, SHORTCUT_LEARNING, type ShortcutId, shortcutInfo, keys
 import { formatShortcut } from '../lib/format';
 import { usePrefs } from '../theme/prefs';
 import { toast, useToasts } from '../ui/Toast';
-import { idForCombo, recordClick, recordKey, resetLearn, setMuted } from './hintEngine';
+import { idForCombo, recordClick, soft, recordKey, resetLearn, setMuted } from './hintEngine';
 import { useLearn } from './learnStore';
 
 const H = SHORTCUT_LEARNING.hints;
+/** ticket 602: the pacing the user chose in Settings (Relentless by default). */
+const pacing = () => H.modes[usePrefs.getState().shortcutHintMode];
 
 /** Only chords are worth a tip: a bare Esc or Enter is not something to learn. */
 export const isHintable = (keys: string): boolean => keys.includes('+') && !keys.includes('…');
@@ -36,7 +38,7 @@ function fresh(kind: 'click' | 'key', id: ShortcutId, now: number): boolean {
   return prev === undefined || now < prev || now - prev >= H.dedupeMs;
 }
 
-/** ticket 498: shortcuts hinted in this app session. None gets a second hint before the app restarts. */
+/** ticket 498: shortcuts hinted in this app session. In Normal none gets a second hint before the app restarts; Relentless ignores this (ticket 602). */
 const sessionShown = new Set<ShortcutId>();
 /** Test hook: a new app session. */
 export const resetHintSession = (): void => { sessionShown.clear(); };
@@ -50,7 +52,7 @@ export function muteShortcut(id: ShortcutId, muted = true): void {
 }
 export function turnOffAllHints(): void {
   usePrefs.getState().update({ showShortcutHints: false });
-  toast({ title: SHORTCUT_LEARNING.copy.allOffDone, durationMs: H.dismissMs });
+  toast({ title: SHORTCUT_LEARNING.copy.allOffDone, durationMs: H.modes.normal.dismissMs });
 }
 export function resetShortcutHints(): void {
   useLearn.getState().set(resetLearn());
@@ -63,14 +65,14 @@ function showHint(id: ShortcutId, keys: string, again: boolean): void {
   const toastId = toast({
     title: (again ? C.tipAgain : C.tip)(shortcutInfo(id).label, formatShortcut(keys)),
     placement: 'bottom',
-    durationMs: H.dismissMs,
+    durationMs: pacing().dismissMs,
     action: { label: C.dontShowAgain, onClick: () => muteShortcut(id) },
     secondaryAction: { label: C.turnOffAll, onClick: turnOffAllHints },
   });
   // Esc dismisses it without taking focus; the key still does its normal job elsewhere.
   const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') { useToasts.getState().dismiss(toastId); closeHint(); } };
   window.addEventListener('keydown', onKey, true);
-  const timer = window.setTimeout(closeHint, H.dismissMs);
+  const timer = window.setTimeout(closeHint, pacing().dismissMs);
   hintToast = { id: toastId, off: () => { window.removeEventListener('keydown', onKey, true); window.clearTimeout(timer); } };
 }
 
@@ -89,8 +91,8 @@ export function hintShortcut(keys: string | undefined, _what?: string, now: numb
 export function hintFor(id: ShortcutId, keys: string, now: number = Date.now()): boolean {
   if (!fresh('click', id, now)) return false;
   const l = useLearn.getState();
-  const again = (l.state.learned[id] ?? false) || (l.state.shown[id] ?? 0) >= Math.min(H.maxPerShortcut, H.clickThresholds.length);
-  const { state, hint } = recordClick(l.state, id, { enabled: usePrefs.getState().showShortcutHints, busy: busy(now), now, sessionShown });
+  const again = soft(l.state, id);
+  const { state, hint } = recordClick(l.state, id, { enabled: usePrefs.getState().showShortcutHints, busy: busy(now), now, mode: usePrefs.getState().shortcutHintMode, sessionShown });
   l.set(state);
   if (hint) { sessionShown.add(id); showHint(id, keys, again); }
   return hint;

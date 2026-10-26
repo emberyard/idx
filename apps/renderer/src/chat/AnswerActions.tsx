@@ -30,7 +30,7 @@ export function AnswerActions({ sessionId, answer, latest }: { sessionId: string
         data-latest={latest || undefined}
         className={cn('flex shrink-0 items-center gap-0.5 transition-quick',
           !latest && 'opacity-0 group-hover/answer:opacity-100 focus-within:opacity-100')}>
-        <Tooltip side="bottom" label={copied ? 'Copied' : 'Copy this answer (Markdown)'}>
+        <Tooltip side="bottom" label={copied ? 'Copied' : 'Copy this answer (Markdown)'} keys={keysFor('answer.copy')}>
           <IconButton label="Copy answer" size="sm" variant="ghost-muted" onClick={copy} onBlur={() => setCopied(false)}>
             {copied ? <Check /> : <Copy />}
           </IconButton>

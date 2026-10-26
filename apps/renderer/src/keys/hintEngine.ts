@@ -1,6 +1,7 @@
 import { SHORTCUT_LEARNING, SHORTCUTS, type ShortcutId } from '#config';
 
 const H = SHORTCUT_LEARNING.hints;
+export type HintMode = keyof typeof SHORTCUT_LEARNING.hints.modes;
 const KNOWN: ReadonlySet<string> = new Set(SHORTCUTS.map((s) => s.id));
 
 /** Per-shortcut learning state (ticket 183). Plain JSON; the caller persists it. */
@@ -30,7 +31,9 @@ export interface HintContext {
   /** Typing in a text field, or a chat is waiting on the user: not a moment for a tip. */
   busy: boolean;
   now: number;
-  /** ticket 498: shortcuts already hinted in this app session; none gets a second hint in one session. */
+  /** ticket 602: pacing (cooldown, gaps, once per session). */
+  mode: HintMode;
+  /** ticket 498: shortcuts already hinted in this app session; in Normal none gets a second hint in one session. */
   sessionShown?: ReadonlySet<ShortcutId>;
 }
 
@@ -55,22 +58,20 @@ export function sanitizeLearn(raw: unknown): LearnState {
 const omit = (m: Partial<Record<ShortcutId, number>>, id: ShortcutId): Partial<Record<ShortcutId, number>> => { const o = { ...m }; delete o[id]; return o; };
 const bump = (m: Partial<Record<ShortcutId, number>>, id: ShortcutId): Partial<Record<ShortcutId, number>> => ({ ...m, [id]: (m[id] ?? 0) + 1 });
 
-/** Hints this shortcut may still get. */
-const budget = (): number => Math.min(H.maxPerShortcut, H.clickThresholds.length);
-
-/** Past the first hints, or learned: the hint now comes back on further clicks (ticket 498). */
-const soft = (st: LearnState, id: ShortcutId): boolean => st.learned[id] === true || (st.shown[id] ?? 0) >= budget();
-/** Clicks (since learned / the last re-hint) after which the hint returns: 5, then 15, then 40, then 40 again. */
-export function resurfaceGap(resurfaced: number): number {
-  const g = H.resurfaceAfterClicks;
+/** Past the first hints, or learned: the hint now comes back on further clicks (ticket 498). There is no cap on how often (ticket 602); only mute stops it. */
+export const soft = (st: LearnState, id: ShortcutId): boolean => st.learned[id] === true || (st.shown[id] ?? 0) >= H.clickThresholds.length;
+/** Clicks (since learned / the last re-hint) after which the hint returns: Normal 5, 15, 40, 40 again; Relentless 3 every time. */
+export function resurfaceGap(resurfaced: number, mode: HintMode = H.defaultMode): number {
+  const g = H.modes[mode].resurfaceAfterClicks;
   return g[Math.min(resurfaced, g.length - 1)] ?? 0;
 }
 
 /** True when the next hint for `id` is due now: threshold (or re-hint gap) reached, not muted, calm moment, cooldown over, not yet hinted this session. */
 export function hintDue(st: LearnState, id: ShortcutId, ctx: HintContext): boolean {
-  if (!ctx.enabled || ctx.busy || st.muted[id] || ctx.sessionShown?.has(id)) return false;
-  if (!(st.lastShownAt === 0 || ctx.now - st.lastShownAt >= H.cooldownMs)) return false;
-  if (soft(st, id)) return (st.since[id] ?? 0) >= resurfaceGap(st.resurfaced[id] ?? 0);
+  const M = H.modes[ctx.mode];
+  if (!ctx.enabled || ctx.busy || st.muted[id] || (M.oncePerSession && ctx.sessionShown?.has(id))) return false;
+  if (!(st.lastShownAt === 0 || ctx.now - st.lastShownAt >= M.cooldownMs)) return false;
+  if (soft(st, id)) return (st.since[id] ?? 0) >= resurfaceGap(st.resurfaced[id] ?? 0, ctx.mode);
   const need = H.clickThresholds[st.shown[id] ?? 0];
   return need !== undefined && (st.clicks[id] ?? 0) >= need;
 }

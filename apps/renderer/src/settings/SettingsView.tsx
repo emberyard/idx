@@ -356,6 +356,11 @@ function General() {
         <Tabs label={SHORTCUT_LEARNING.copy.hintsLabel} value={prefs.showShortcutHints ? 'on' : 'off'} onValueChange={(v) => prefs.update({ showShortcutHints: v === 'on' })}
           items={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
       </Row>
+      <Row label={SHORTCUT_LEARNING.copy.modeLabel} description={SHORTCUT_LEARNING.copy.modeDescription}>
+        <Tabs label={SHORTCUT_LEARNING.copy.modeLabel} value={prefs.shortcutHintMode} onValueChange={(v) => prefs.update({ shortcutHintMode: v as 'normal' | 'relentless' })}
+          items={SHORTCUT_LEARNING.hints.modeIds.map((id) => ({ value: id, label: SHORTCUT_LEARNING.copy.modeLabels[id] }))} />
+        {prefs.shortcutHintMode !== SHORTCUT_LEARNING.hints.defaultMode ? <Button variant="outline" size="sm" onClick={() => prefs.update({ shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode })}>{SHORTCUT_LEARNING.copy.modeReset}</Button> : null}
+      </Row>
       <Row label={SHORTCUT_LEARNING.copy.resetHints} description={SHORTCUT_LEARNING.copy.resetHintsDescription}>
         <Button size="sm" variant="outline" onClick={resetShortcutHints}>{SHORTCUT_LEARNING.copy.resetHints}</Button>
       </Row>
