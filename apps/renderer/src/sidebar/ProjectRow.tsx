@@ -1,5 +1,5 @@
 import { CHAT_LIST, NEEDS_YOU, SIDEBAR_NAV } from '#config';
-import { ChevronRight, GripVertical, Pin } from 'lucide-react';
+import { ChevronRight, Pin } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
@@ -29,18 +29,17 @@ import { ChatListTail, useProjectChatList } from './ChatListTail';
 /**
  * ticket 382 the project line (level 2 of the sidebar: section > project > chat), the same in This project and Other projects: the
  * project's icon in its own accent (the only place the accent shows), the name in semibold, the mode badge only when the project
- * starts chats in a mode other than New chat does. `grip` (ticket 383): a movable row shows a grip in place of its icon while hovered.
+ * starts chats in a mode other than New chat does. The icon never changes on hover: the whole row drags, so there is no grip; keyboard reorder is the Move entries in the project menu.
  */
-export function ProjectName({ project, grip = false }: { project: Project; grip?: boolean }) {
+export function ProjectName({ project }: { project: Project }) {
   // Select the two primitive mode ids, never the badge object: a selector that returns a new object each call loops forever as soon as a badge exists.
   const projectMode = usePrefs(() => modeForProject(project.id));
   const newChatMode = usePrefs(() => modeForProject(null));
   const mode = modeBadge(projectMode, newChatMode);
   return (
     <>
-      <span className="relative flex size-icon shrink-0 items-center justify-center">
-        <PlaceIcon project={project} className={cn('size-icon', grip && 'group-hover:invisible')} />
-        {grip ? <GripVertical aria-hidden data-grip className="invisible absolute size-icon text-sidebar-muted-foreground group-hover:visible" /> : null}
+      <span className="flex size-icon shrink-0 items-center justify-center">
+        <PlaceIcon project={project} className="size-icon" />
       </span>
       <Truncate text={projectLabel(project)} className="min-w-0 text-sm font-semibold text-foreground-strong" />
       <SandboxBadge project={project} />
@@ -133,7 +132,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
               else if (e.key === 'ArrowLeft' && expanded) { e.preventDefault(); actions.toggleExpanded(project.id, false); }
             }}
             className="flex min-h-control-sm min-w-0 flex-1 items-center gap-2 py-1 pr-2 text-left">
-            <ProjectName project={project} grip={reorder !== undefined} />
+            <ProjectName project={project} />
             <span className="ml-auto flex shrink-0 items-center justify-end gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
               {dot ? <StatusGlyph kind={dot.kind} label={dot.label} /> : null}
               {summary.waiting > 0 ? <Badge tone="warning"><span aria-label={NEEDS_YOU.count(summary.waiting)} title={NEEDS_YOU.count(summary.waiting)}>{summary.waiting}</span></Badge> : null}
