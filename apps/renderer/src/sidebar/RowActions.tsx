@@ -3,6 +3,7 @@ import type { DragEvent, MouseEvent, Ref } from 'react';
 import { cn } from '../lib/cn';
 import { CHAT_DRAG_MIME } from '../store/columns';
 import { reorderDrag } from './reorder';
+import { dragSlop } from '../lib/clickSlop';
 import { DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
 
 export const OPEN_NEW_COLUMN = 'Open in new column';
@@ -72,6 +73,7 @@ export function dragOutProps(title: string, onOut: () => void, chatId?: string, 
     ...pressToDrag,
     onDragStart: (e: DragEvent) => {
       left = false;
+      dragSlop.begin(e);
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', title);
       // ticket 217: dropped on the chat area of a wide window, the chat opens in a new column.
@@ -80,7 +82,9 @@ export function dragOutProps(title: string, onOut: () => void, chatId?: string, 
       document.addEventListener('dragleave', onLeave);
       document.addEventListener('dragenter', onEnter);
     },
+    onDrag: (e: DragEvent) => dragSlop.note(e),
     onDragEnd: (e: DragEvent) => {
+      const wasClick = dragSlop.end(e);
       disarm(e);
       reorderDrag.end();
       document.removeEventListener('dragleave', onLeave);
@@ -88,6 +92,7 @@ export function dragOutProps(title: string, onOut: () => void, chatId?: string, 
       const outside = e.screenX < window.screenX || e.screenY < window.screenY
         || e.screenX > window.screenX + window.outerWidth || e.screenY > window.screenY + window.outerHeight;
       if (e.dataTransfer.dropEffect === 'none' && (left || outside)) onOut();
+      else if (wasClick) (e.currentTarget as HTMLElement).click(); // ticket 603: a wobbling press is a click
     },
   };
 }

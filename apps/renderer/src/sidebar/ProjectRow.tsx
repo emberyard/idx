@@ -19,6 +19,7 @@ import { glyphFor } from './status';
 import { InlineEdit } from '../ui/InlineEdit';
 import { PROJECT_MIME } from '../shell/drag';
 import { RowActions, disarmDrag, pressToDrag } from './RowActions';
+import { dragEndAsClick, dragSlop } from '../lib/clickSlop';
 import { SessionRow } from './SessionRow';
 import type { MoveTo } from './manualOrder';
 import { moveEntries } from './moveEntries';
@@ -121,8 +122,9 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
           <button type="button" data-project-open aria-current={active || undefined} onClick={open}
             title={`${projectLabel(project)}: click to open, drag to reorder`}
             {...pressToDrag}
-            onDragStart={(e) => { e.dataTransfer.setData(PROJECT_MIME, project.id); e.dataTransfer.effectAllowed = 'move'; if (reorder) reorderDrag.start(reorder.list, project.id); preload().drag.start(project.id); }}
-            onDragEnd={(e) => { disarmDrag(e); reorderDrag.end(); preload().drag.end(); }}
+            onDragStart={(e) => { e.dataTransfer.setData(PROJECT_MIME, project.id); e.dataTransfer.effectAllowed = 'move'; dragSlop.begin(e); if (reorder) reorderDrag.start(reorder.list, project.id); preload().drag.start(project.id); }}
+            onDrag={(e) => dragSlop.note(e)}
+            onDragEnd={(e) => { disarmDrag(e); reorderDrag.end(); preload().drag.end(); dragEndAsClick(e); }}
             onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
             onKeyDown={(e) => {
               if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); return; }

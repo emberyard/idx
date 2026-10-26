@@ -21,6 +21,7 @@ import { ShowAllChats } from './ProjectRow';
 import { ChatListTail, useChatListLimits } from './ChatListTail';
 import { effectiveChatSort } from '../store/nav';
 import { RowActions, disarmDrag, pressToDrag } from './RowActions';
+import { dragEndAsClick, dragSlop } from '../lib/clickSlop';
 import { sessionRowEntries } from './SessionRow';
 import { useChatActionOps } from '../chat/useChatActionOps';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
@@ -75,8 +76,9 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
     <li className={cn('group relative', DROP_LINE)} data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} {...target}>
       <button type="button" aria-current={active || undefined} onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }} onDoubleClick={() => setRenaming(true)}
         {...pressToDrag}
-        onDragStart={(e) => { e.dataTransfer.setData(PROJECT_MIME, row.project.id); e.dataTransfer.effectAllowed = 'move'; if (reorder) reorderDrag.start(reorder.list, row.project.id); preload().drag.start(row.project.id); }}
-        onDragEnd={(e) => { disarmDrag(e); reorderDrag.end(); preload().drag.end(); }}
+        onDragStart={(e) => { e.dataTransfer.setData(PROJECT_MIME, row.project.id); e.dataTransfer.effectAllowed = 'move'; dragSlop.begin(e); if (reorder) reorderDrag.start(reorder.list, row.project.id); preload().drag.start(row.project.id); }}
+        onDrag={(e) => dragSlop.note(e)}
+        onDragEnd={(e) => { disarmDrag(e); reorderDrag.end(); preload().drag.end(); dragEndAsClick(e); }}
         onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
         onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
         className={cn('flex min-h-control-sm w-full items-center gap-2 rounded-md py-1 pl-2.5 pr-2 text-left transition-quick',

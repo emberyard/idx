@@ -1,5 +1,6 @@
 import { hintSwitch } from '../keys/hints';
-import { keysFor, PROJECT_CLOSE, SIDEBAR_NAV, TAB_DRAG } from '#config';
+import { keysFor, PROJECT_CLOSE, SIDEBAR_NAV } from '#config';
+import { dragSlop } from '../lib/clickSlop';
 import { liveReorder } from '../lib/liveReorder';
 import { moveTab, sharedProjectOrder } from '../sidebar/projectOrder';
 import { ChevronDown, Plus, X } from 'lucide-react';
@@ -38,14 +39,6 @@ export function ProjectStrip() {
   const store = useIdxStore();
   const tabs = useRef<Record<string, HTMLElement | null>>({});
   const menuAnchor = useRef<HTMLElement | null>(null);
-  // ticket 600: the drag in progress (where it began, and whether it ever travelled past the click slop). A press that wobbled into a
-  // 4 px drag fires dragstart/dragend and no click, so such a drag is treated as the click it was meant to be.
-  const dragging = useRef<{ x: number; y: number; far: boolean } | null>(null);
-  const noteDrag = (e: DragEvent) => {
-    const d = dragging.current;
-    if (!d || (e.screenX === 0 && e.screenY === 0)) return; // the last drag event of a drag reports 0,0
-    if (Math.hypot(e.screenX - d.x, e.screenY - d.y) >= TAB_DRAG.clickSlopPx) d.far = true;
-  };
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   // After an inline rename the tab takes focus back (keyboard users stay on the strip).
@@ -139,7 +132,7 @@ export function ProjectStrip() {
     const target = ordered[at];
     // ticket 383: a tab of this window dropped here is a reorder: the same move as the sidebar's, so both keep one order.
     const dragged = e.dataTransfer.getData(PROJECT_MIME);
-    if (dragged && ordered.includes(dragged) && (dragging.current?.far ?? true)) moveTab(actions, ordered, projects, dragged, at);
+    if (dragged && ordered.includes(dragged) && dragSlop.far()) moveTab(actions, ordered, projects, dragged, at);
     preload().drag.drop(target === undefined ? ids.length : ids.indexOf(target));
   };
 
@@ -198,20 +191,17 @@ export function ProjectStrip() {
             onContextMenu={(e) => { e.preventDefault(); void openMenu(id, e.currentTarget); }}
             onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); void openMenu(id, e.currentTarget); } }}
             onDragStart={(e) => {
-              dragging.current = { x: e.screenX, y: e.screenY, far: false };
+              dragSlop.begin(e); // ticket 600 / ticket 603: a press that wobbled into a drag is the click it was meant to be
               e.dataTransfer.setData(PROJECT_MIME, id);
               e.dataTransfer.effectAllowed = 'move';
               preload().drag.start(id);
               // ticket 415 / ticket 421: the other tabs glide aside (fast token) while this one is dragged (the browser's drag image is the lifted tab).
               liveReorder.begin({ items: () => [...(list.current?.querySelectorAll<HTMLElement>('[data-strip-item]') ?? [])], ids: (el) => el.dataset.stripItem ?? '', draggedId: id, axis: 'x', glide: 'fast' });
             }}
-            onDrag={noteDrag}
+            onDrag={(e) => dragSlop.note(e)}
             onDragEnd={(e) => {
-              noteDrag(e);
-              const d = dragging.current;
-              dragging.current = null;
               preload().drag.end();
-              if (d && !d.far) activate(id, i); // ticket 600: it never really moved: this was a click
+              if (dragSlop.end(e)) activate(id, i); // ticket 600: it never really moved: this was a click
             }}
             className={cn(
               // Tabs ellipsize down to `strip-tab-min`, then the strip scrolls; never a mid-word cut.

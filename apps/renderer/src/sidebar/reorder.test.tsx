@@ -30,10 +30,13 @@ const state = () => ({
 });
 const rows = (list: string) => [...document.querySelectorAll<HTMLElement>('[data-reorder-list]')].filter((e) => e.dataset.reorderList === list).map((e) => e.dataset.reorderId);
 const dataTransfer = () => ({ data: {} as Record<string, string>, types: [] as string[], effectAllowed: 'all', dropEffect: 'none', setData(k: string, v: string) { this.data[k] = v; this.types.push(k); }, getData(k: string) { return this.data[k] ?? ''; } });
+/** A drag event that carries the pointer's screen position (jsdom has no DragEvent: a MouseEvent with a dataTransfer). */
+const dnd = (el: Element, type: string, screenX: number, dt: unknown) => fireEvent(el, Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, screenX, screenY: 40 }), { dataTransfer: dt }));
 const drag = (from: HTMLElement, onto: HTMLElement, y: number) => {
   const dt = dataTransfer();
   fireEvent.mouseDown(from.querySelector('button')!);
-  fireEvent(from.querySelector('button')!, Object.assign(createEvent.dragStart(from.querySelector('button')!), { dataTransfer: dt }));
+  dnd(from.querySelector('button')!, 'dragstart', 100, dt);
+  dnd(from.querySelector('button')!, 'drag', 220, dt); // IDX-603: a real drag travels past the click slop
   onto.getBoundingClientRect = () => ({ top: 0, height: 40, left: 0, width: 100, bottom: 40, right: 100, x: 0, y: 0, toJSON: () => ({}) });
   fireEvent(onto, Object.assign(createEvent.dragOver(onto, { clientY: y }), { dataTransfer: dt }));
   fireEvent(onto, Object.assign(createEvent.drop(onto, { clientY: y }), { dataTransfer: dt }));
@@ -112,5 +115,55 @@ describe('ticket 298 reordering', () => {
 
   it('the new keys do not collide with another shortcut or a macOS one', () => {
     for (const id of ['sidebar.moveUp', 'sidebar.moveDown', 'tab.moveLeft', 'tab.moveRight'] as const) expect(shortcutCollisions(id), id).toEqual([]);
+  });
+});
+
+describe('IDX-603: a press that wobbles on a sidebar row is a click, not a lost drag', () => {
+  // Real Chromium turns a press on a draggable element into a drag after about 4 px and fires no click (measured in IDX-600).
+  const wobble = (btn: HTMLElement, dx: number, onto?: HTMLElement) => {
+    const dt = dataTransfer();
+    fireEvent.mouseDown(btn);
+    dnd(btn, 'dragstart', 300, dt);
+    dnd(btn, 'drag', 300 + dx, dt);
+    if (onto) {
+      onto.getBoundingClientRect = () => ({ top: 0, height: 40, left: 0, width: 100, bottom: 40, right: 100, x: 0, y: 0, toJSON: () => ({}) });
+      fireEvent(onto, Object.assign(createEvent.dragOver(onto, { clientY: 30 }), { dataTransfer: dt }));
+      fireEvent(onto, Object.assign(createEvent.drop(onto, { clientY: 30 }), { dataTransfer: dt }));
+    }
+    dnd(btn, 'dragend', 300 + dx, dt);
+  };
+  /** The client calls a fresh sidebar makes while `act` runs (hydration calls before it are left out). */
+  const callsDuring = (act: () => void) => {
+    const { client } = renderWithIdx(<Sidebar />, { state: state() });
+    const before = client.calls.length;
+    act();
+    const calls = client.calls.slice(before).map((c) => c.method);
+    document.body.innerHTML = '';
+    return calls;
+  };
+  const chat = () => document.querySelector('[data-chat-row="b"] button') as HTMLElement;
+  const project = () => document.querySelector('[data-project-row="p2"] [data-project-open]') as HTMLElement;
+
+  it('a chat row opens when the press wobbled 5 px; a real drag does not open it', () => {
+    const plain = callsDuring(() => fireEvent.click(chat()));
+    expect(plain.length).toBeGreaterThan(0);
+    expect(callsDuring(() => wobble(chat(), 5))).toEqual(plain);
+    expect(callsDuring(() => wobble(chat(), 90))).toEqual([]);
+  });
+
+  it('a project row opens when the press wobbled 5 px; a real drag does not open it', () => {
+    const plain = callsDuring(() => fireEvent.click(project()));
+    expect(plain).toContain('project.open');
+    expect(callsDuring(() => wobble(project(), 5))).toEqual(plain);
+    expect(callsDuring(() => wobble(project(), 90))).not.toContain('project.open');
+  });
+
+  it('a wobble released over a neighbouring row does not rewrite the order', () => {
+    const { store } = renderWithIdx(<Sidebar />, { state: state() });
+    const a = document.querySelector('[data-chat-row="a"]') as HTMLElement;
+    const c = document.querySelector('[data-chat-row="c"]') as HTMLElement;
+    wobble(a.querySelector('button')!, 5, c);
+    expect(rows('chats:p1:recent')).toEqual(['a', 'b', 'c']);
+    expect(store.getState().nav.order.chats.p1).toBeUndefined();
   });
 });
