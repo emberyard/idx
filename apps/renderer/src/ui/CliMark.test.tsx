@@ -32,6 +32,10 @@ describe('CLI identity mark (IDX-474)', () => {
     expect(new Set(Object.values(CLI_MARK.marks)).size).toBe(5);
   });
 
+  it('IDX-609: no mark uses a letter that reads as another in the system font (I, l, 1, O, 0)', () => {
+    for (const m of Object.values(CLI_MARK.marks)) expect(m).not.toMatch(/[Il1O0]/);
+  });
+
   it('resolves the CLI from the account (Antigravity is a Gemini-family account), else the kind; a shell chat has none', () => {
     expect(agentOfSession(makeSession({ profileId: 'agy', kind: 'gemini' }), profiles)).toBe('antigravity');
     expect(agentOfSession(makeSession({ profileId: 'gem', kind: 'gemini' }), profiles)).toBe('gemini');
@@ -72,10 +76,11 @@ describe('CLI mark in every list (IDX-474)', () => {
     const row = screen.getByRole('button', { name: new RegExp(title.slice(0, 20)) });
     const mark = within(row).getByRole('img', { name: 'Runs on Grok' });
     expect(mark.className).toContain('shrink-0');
-    const line = mark.parentElement!;
+    // ticket 609: one place on every row: in the trail, right before the time, after the title.
+    const line = mark.closest('[data-row-trail]')!.parentElement!;
     const titleEl = line.querySelector('[class*="truncate"], [data-truncate]') ?? line.children[1]!;
     expect(titleEl.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(row.querySelector('time')).not.toBeNull();
+    expect(mark.compareDocumentPosition(row.querySelector('time')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row).toHaveTextContent(title);
   });
 

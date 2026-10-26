@@ -153,6 +153,19 @@ const FOCUS_AUDIT = `(() => {
     if (before === after) out.push(name(e));
   }
   st.remove(); prev?.focus?.();
+  // IDX-609: the CLI mark, the mode chip and the time never overlap or stick out, the mark sits in the trail right before the time on EVERY row, and no row shows a raw model id.
+  for (const row of nav.querySelectorAll('[data-chat-row] > button')) {
+    const r = row.getBoundingClientRect(); if (r.width === 0) continue;
+    const label = (row.textContent || '').trim().slice(0, 24);
+    const parts = [...row.querySelectorAll('[data-row-trail] > [data-cli-mark], [data-row-trail] [data-mode-badge], [data-row-trail] [data-age]')].filter((e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e.closest('[data-row-trail]')).opacity !== '0');
+    for (const e of parts) { const b = e.getBoundingClientRect(); if (b.right > Math.min(edge, r.right) + 0.5 || b.left < r.left - 0.5) out.push('mark/chip/time sticks out: ' + e.tagName + ' in ' + label); }
+    for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) { const a = parts[i].getBoundingClientRect(); const b = parts[j].getBoundingClientRect(); if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5) out.push('overlap: ' + (parts[i].dataset.cliMark ? 'mark' : parts[i].dataset.modeBadge ? 'chip' : 'time') + ' x ' + (parts[j].dataset.cliMark ? 'mark' : parts[j].dataset.modeBadge ? 'chip' : 'time') + ' in ' + label); }
+    const mark = row.querySelector('[data-cli-mark]'); const age = row.querySelector('[data-age]');
+    if (mark && !mark.closest('[data-row-trail]')) out.push('mark outside the trail in ' + label);
+    if (mark && age) { const m = mark.getBoundingClientRect(); const g = age.getBoundingClientRect(); if (m.right > g.left + 0.5) out.push('mark after the time in ' + label); }
+    const title = row.querySelector('span.truncate'); const t = title && title.getBoundingClientRect(); if (mark && t && t.right > mark.getBoundingClientRect().left + 0.5) out.push('title runs under the mark in ' + label);
+    if (/grok-\d/.test(row.textContent || '')) out.push('raw model id in ' + label);
+  }
   return [...new Set(out)];
 })()`;
 
@@ -271,6 +284,13 @@ try {
   const TITLES = ['Fix flaky archive test', 'Draft release notes', 'Why is the terminal restore slow', 'Add keyboard shortcut for panels', 'Review the permissions copy', 'Estimate display work', 'Rename project dialog', 'Tidy settings headers'];
   TITLES.forEach((t, i) => sess(`chat-m${i}`, main.id, i % 3 === 2 ? 'gemini' : 'claude', t, i === 1 ? 'working' : i === 4 ? 'needs_you' : 'idle', 300_000 + i * 600_000));
   projects.slice(1).forEach((p, pi) => { for (let i = 0; i < 1 + (pi % 4); i++) sess(`chat-p${pi}-${i}`, p.id, i % 2 ? 'gemini' : 'claude', ['Landing page copy', 'Investigate slow query', 'Bump dependencies', 'Write migration', 'Explain this stack trace'][(pi + i) % 5], 'idle', 900_000 + pi * 1_800_000 + i * 300_000); });
+  // IDX-609: rows that carry every part of the trail: a Grok and a Cursor chat (CLI mark), a user-named chat, and a Bypass chat (mode chip), with a short and a very long title each.
+  sess('chat-grok', main.id, 'grok', 'Hi', 'idle', 90_000);
+  sess('chat-cursor', main.id, 'cursor', 'A deliberately very long auto title that has to give way to the mark, the mode chip and the time', 'idle', 36_000_000);
+  sess('chat-bypass', main.id, 'claude', 'Short', 'idle', 100_000);
+  db.prepare("UPDATE sessions SET permission_mode = 'bypass' WHERE id = 'chat-bypass'").run();
+  db.prepare("UPDATE sessions SET title_source = 'user', title = 'universal-work' WHERE id = 'chat-gemini'").run();
+  db.prepare("UPDATE sessions SET model = 'grok-4.7-build-fast' WHERE id = 'chat-grok'").run();
   const ins = db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)');
   for (const r of msgs('chat-claude', now - 5_000_000)) ins.run(...r);
   let ts = now - 4_000_000;
@@ -484,6 +504,22 @@ try {
     await reset();
   }
 
+  step('sidebar row marks');
+  // IDX-609: at the narrowest, default and widest sidebar (the splitter's min, default and max), on a wide window (two-line rows with the about line) and a laptop one, the CLI mark, the mode chip and the time never collide or stick out.
+  if (SHARD_I === 0 || SHARD_I === 2) {
+    const sbw = LAYOUT.sidebar;
+    for (const [w, h] of [[2560, 1440], [1440, 900]]) {
+      await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900);
+      await reset();
+      for (const sw of [sbw.min, sbw.default, sbw.max]) {
+        await M.eval(`window.__idxTest.actions.resize('sidebar', ${sw})`); await sleep(500);
+        const found = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-cli-mark]').length`);
+        const bad = await M.eval(SIDEBAR_EDGE);
+        check(`sidebar rows ${w}x${h} at ${sw}px: CLI mark, mode chip and time never overlap or stick out; marks always in the trail before the time; no raw model id`, found >= 3 && bad.length === 0, { marks: found, bad: bad.slice(0, 4) });
+      }
+      await M.eval(`window.__idxTest.actions.resize('sidebar', ${sbw.default})`);
+    }
+  }
   step('chat columns');
   // Chat columns (ticket 217): 1, 2 and 3 columns of one project, two live sessions at once, Claude and Gemini together, keys,
   // focus, menus, approvals, remembered per window, and the width plan. Wide windows only keep columns that stay >= LAYOUT.columns.minWidth.

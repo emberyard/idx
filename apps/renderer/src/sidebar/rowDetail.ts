@@ -1,6 +1,6 @@
 import { GLOSSARY, MODELS, type PermissionModeId, permissionModeInfo } from '#config';
 import type { Message, ModelInfo, Permission, Session } from '../host/rpc';
-import { modelLabel } from '../composer/models';
+import { isUnresolvedModelId, modelLabel } from '../composer/models';
 
 export interface RowDetailContext {
   /** The host's cached model list (runtime, never hardcoded). */
@@ -30,7 +30,8 @@ export function rowDetail(session: Session, ctx: RowDetailContext): RowPart[] {
   const expected = ctx.projectModel ?? ctx.profileModel ?? MODELS.defaultAlias;
   const effective = session.model ?? ctx.profileModel ?? MODELS.defaultAlias;
   const label = modelLabel(effective, ctx.models);
-  if (label !== MODELS.unknownLabel && label !== modelLabel(expected, ctx.models)) out.push({ text: label, danger: false });
+  // ticket 610: a raw id ('grok-4.7-build-fast') is never row text. Until the list names it the row says nothing about the model, so the line does not change when the list arrives.
+  if (!isUnresolvedModelId(effective, ctx.models) && label !== MODELS.unknownLabel && label !== modelLabel(expected, ctx.models)) out.push({ text: label, danger: false });
   // ticket 474: the five CLIs are named by the CliMark after the title (tooltip and accessible name), no longer repeated in this line.
   // A plain terminal (`shell`) is not one of them, so it keeps its word.
   if (session.kind === 'shell') out.push({ text: 'Shell', danger: false, hint: 'Agent for this chat' });

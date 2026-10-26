@@ -66,7 +66,7 @@ describe('chat identity row (ticket 599)', () => {
   it('every chat names its CLI with a two-letter mark, the default CLI too', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     expect(within(rowOf(/rerun the corpus dedupe/)).getByRole('img', { name: /Grok/ })).toHaveTextContent('Gk');
-    expect(within(rowOf(/summarise the release notes/)).getByRole('img', { name: /Claude/ })).toHaveTextContent('Cl');
+    expect(within(rowOf(/summarise the release notes/)).getByRole('img', { name: /Claude/ })).toHaveTextContent('Cc');
   });
   it('Your turn names its cause in words and in the accessible name; a shape and a word, never colour alone', () => {
     renderWithIdx(<Sidebar />, { state: state() });
@@ -105,8 +105,11 @@ describe('chat identity row (ticket 599)', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     const r = rowOf(/rerun the corpus dedupe/);
     const trail = r.querySelector('[data-row-trail]')!;
-    expect(trail.className).toContain('min-w-0');
+    // IDX-609: no min-w-0 on the trail, so it can shrink (the cause text truncates) but never below its fixed parts (mark, mode chip, time).
+    expect(trail.className).not.toMatch(/(^|\s)min-w-0(\s|$)/);
     expect(trail.className).not.toMatch(/(^|\s)shrink-0(\s|$)/);
+    expect(trail.querySelector('[data-cli-mark]')).not.toBeNull();
+    expect(trail.querySelector('[data-cli-mark]')!.compareDocumentPosition(trail.querySelector('[data-age]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(r.querySelector('[data-turn-tag]')?.className).toContain('min-w-0');
     expect(r.querySelector('[data-turn-tag]')).toHaveAttribute('title');
     expect(r.querySelector('[data-turn-cause-word] .truncate')).toHaveTextContent(`${TURN.label.you}${CHAT_IDENTITY.causeJoin}approval`);

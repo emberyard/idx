@@ -187,14 +187,15 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         <span className="flex min-w-0 items-center gap-2">
           <StatusGlyph kind={g.kind} label={interrupted ? `${g.label}, ${RESTART_RESUME.copy.glyphLabel}` : stopped ? `${g.label}, ${CHAT_STOP.copy.stoppedLabel}` : g.label} hollow={stopped || interrupted} {...(interrupted || stopped || limitTip ? { title: [interrupted ? RESTART_RESUME.copy.glyphTitle : stopped ? CHAT_STOP.copy.stoppedTitle : STATUS_HINTS[g.kind], limitTip].filter(Boolean).join(' · ') } : {})} />
           <Truncate text={title} full={about && placement === 'title' ? undefined : session.titleFull} className={cn('text-sm', slim ? 'text-sidebar-muted-foreground' : active ? 'text-foreground-strong' : 'text-sidebar-foreground')} />
-          <CliMark session={session} always={aboutOn && !slim} className="border-sidebar-border text-sidebar-subtle-foreground" />
           {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
           {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
-          <span data-row-trail className="ml-auto flex min-w-0 shrink-[4] items-center justify-end gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+          <span data-row-trail className="ml-auto flex shrink-[4] items-center justify-end gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
             {slim ? null : <TurnTag info={turn} variant="row" now={now} />}
             {mode ? <ModeBadge info={mode} /> : null}
+            {/* ticket 609: one place for the CLI mark on every row, in the trail just before the time (never after a short title, never over the time); the trail has no min-w-0, so it never gets narrower than its fixed parts (mark, mode chip, time); only the cause text truncates and the title gives way. */}
+            <CliMark session={session} always={aboutOn && !slim} className="border-sidebar-border text-sidebar-subtle-foreground" />
             {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
             <span className="shrink-0"><Age at={session.lastEventAt} now={now} /></span>
           </span>

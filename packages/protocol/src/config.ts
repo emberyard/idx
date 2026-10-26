@@ -5113,8 +5113,9 @@ export const BILLED_MODEL_CONFIRM = {
  * five CLIs. A two-letter monochrome mark (no brand colours), the plain name for the tooltip and the accessible label. Shown
  * only for a CLI other than the user's default, so a list of the default CLI looks as it did before.
  */
+/** IDX-609: marks never use I, l, 1, O or 0 (in the system font a capital I and a lower-case l look alike: 'Cl' read as 'CI'); a test pins it. */
 export const CLI_MARK = {
-  marks: { claude: 'Cl', gemini: 'Ge', antigravity: 'Ag', grok: 'Gk', cursor: 'Cu' } as Record<AgentChoice, string>,
+  marks: { claude: 'Cc', gemini: 'Ge', antigravity: 'Ag', grok: 'Gk', cursor: 'Cu' } as Record<AgentChoice, string>,
   names: { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor' } as Record<AgentChoice, string>,
   copy: { label: (name: string): string => `Runs on ${name}` },
   /** The CLI assumed as the default when Settings names no default account. */
