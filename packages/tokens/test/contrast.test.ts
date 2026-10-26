@@ -65,3 +65,17 @@ describe('every token exists in both themes', () => {
     expect(Object.keys(colors.light).sort()).toEqual(Object.keys(colors.dark).sort());
   });
 });
+
+describe('IDX-601: focus ring contrast (WCAG 1.4.11, 3:1 against every adjacent surface)', () => {
+  const surfaces = [['background'], ['card'], ['sidebar', 'grain'], ['background', 'tab-active'], ['sidebar', 'grain', 'sidebar-row-active'], ['background', 'hover']] as const;
+  for (const theme of ['light', 'dark'] as const) {
+    for (const layers of surfaces) {
+      it(`${theme}: ring on ${layers.join(' + ')} is at least 3:1`, () => {
+        const ring = resolveToken(theme, 'ring');
+        expect(ring.a).toBe(1); // a translucent ring would make the ratio depend on what is behind it
+        const bg = paint(theme, layers);
+        expect(contrast(over(ring, bg), bg)).toBeGreaterThanOrEqual(3);
+      });
+    }
+  }
+});

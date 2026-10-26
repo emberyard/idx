@@ -1,7 +1,7 @@
 import { useWaitingChats } from '../store/useWaiting';
 import { ACTION_COPY, DAY_MS, GLOSSARY, keysFor, LISTS, NEEDS_YOU, PROJECTS_PAGE, RENDERER } from '#config';
 import { Archive, ArchiveRestore, ArrowLeft, Pencil, Pin, PinOff, Search } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Project, Session } from '../host/rpc';
 import type { OpenMode } from '../store/actions';
 import { cn } from '../lib/cn';
@@ -36,7 +36,9 @@ export function statusText(i: Pick<ProjectInfo, 'status' | 'waiting'>): string {
 }
 
 /** Search box + sort radios shared by both browsers. ↑/↓/↵/⌘↵ are handled by the caller's onKeyDown. */
-export function ListHeader({ label, query, setQuery, sort, setSort, onKeyDown, extra, autoFocus, count }: {
+export function ListHeader({ label, query, setQuery, sort, setSort, onKeyDown, extra, autoFocus, count, listId, activeDomId }: {
+  /** ticket 601: the listbox this search box drives and its highlighted row's DOM id (focus stays in the box: aria-activedescendant). */
+  listId?: string; activeDomId?: string;
   label: string; query: string; setQuery(q: string): void; sort: BrowserSort; setSort(s: BrowserSort): void;
   onKeyDown(e: KeyboardEvent<HTMLInputElement>): void; extra?: ReactNode; autoFocus?: boolean; count: number;
 }) {
@@ -44,7 +46,7 @@ export function ListHeader({ label, query, setQuery, sort, setSort, onKeyDown, e
     <div className="flex flex-wrap items-center gap-2 px-3 py-2">
       <label className="relative flex min-w-48 flex-1 basis-48 items-center">
         <Search aria-hidden className="pointer-events-none absolute left-2 size-icon-sm text-subtle-foreground" />
-        <input type="search" aria-label={`Search ${label}`} placeholder={`Search ${label}`} value={query} autoFocus={autoFocus}
+        <input type="search" aria-controls={count > 0 ? listId : undefined} aria-activedescendant={count > 0 ? activeDomId : undefined} aria-autocomplete="list" aria-label={`Search ${label}`} placeholder={`Search ${label}`} value={query} autoFocus={autoFocus}
           onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} data-browser-search
           className="h-control-sm w-full rounded-md border border-field-border bg-background pl-7 pr-2 text-sm text-foreground transition-quick placeholder:text-subtle-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
       </label>
@@ -71,8 +73,8 @@ export function useListKeys(count: number, list: React.RefObject<VirtualListHand
   return { active, setActive, onKeyDown };
 }
 
-function ProjectBrowserRow({ i, now, active, where, onOpen, onHover }: {
-  i: ProjectInfo; now: number; active: boolean; where: 'here' | 'elsewhere' | null; onOpen(mode: OpenMode): void; onHover(): void;
+function ProjectBrowserRow({ i, now, active, where, onOpen, onHover, domId }: {
+  domId: string; i: ProjectInfo; now: number; active: boolean; where: 'here' | 'elsewhere' | null; onOpen(mode: OpenMode): void; onHover(): void;
 }) {
   const actions = useActions();
   const glyph = i.status === 'waiting' ? { kind: 'approval' as const, label: statusText(i) } : i.status === 'working' ? glyphFor('working') : null;
@@ -80,7 +82,7 @@ function ProjectBrowserRow({ i, now, active, where, onOpen, onHover }: {
   // ticket 82: the project already in front of this window needs no Open (↵ and a click on the row still go to it).
   const current = useIdx((s) => s.activeProjectId === i.project.id && where === 'here');
   return (
-    <div role="option" aria-selected={active} data-browser-project={i.project.id} data-active={active || undefined} onMouseEnter={onHover}
+    <div id={domId} role="option" aria-selected={active} data-browser-project={i.project.id} data-active={active || undefined} onMouseEnter={onHover}
       className="group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-hover">
       <span className="flex size-icon shrink-0 items-center justify-center">
         {i.status === 'waiting' ? <WaitingMark count={i.waiting} label={statusText(i)} /> : glyph ? <StatusGlyph kind={glyph.kind} label={glyph.label} /> : <PlaceIcon project={i.project} className="size-icon text-muted-foreground" />}
@@ -147,18 +149,20 @@ export function ProjectBrowserList({ onDone, autoFocus = false, className, persi
     void (mode === 'newWindow' ? actions.openProjectWindow(p.id) : mode === 'bringHere' ? actions.bringProjectHere(p.id) : actions.openChat(p.id));
   };
   const keys = useListKeys(list.length, handle, open);
+  const listId = useId();
+  const rowId = (idx: number) => `${listId}-row-${list[idx]?.project.id ?? idx}`;
   return (
     <div className={cn('@container flex min-h-0 flex-col', className)} data-project-browser>
       <ListHeader label="projects" query={query} setQuery={setQuery} sort={sort} setSort={setSort}
         onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery(''); return; } keys.onKeyDown(e); }}
-        autoFocus={autoFocus} count={list.length} />
+        autoFocus={autoFocus} count={list.length} listId={listId} activeDomId={rowId(keys.active)} />
       {list.length === 0 ? (
         <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{infos.length === 0 ? PROJECTS_PAGE.empty : ACTION_COPY.noMatch('projects', query)}</p>
       ) : (
-        <VirtualList handle={handle} items={list} rowPx={LISTS.rowPx.project} role="listbox" label="Projects" className="px-1 pb-1"
+        <VirtualList handle={handle} items={list} rowPx={LISTS.rowPx.project} id={listId} role="listbox" label="Projects" className="px-1 pb-1"
           getKey={(i) => i.project.id}
           renderRow={(i, idx) => (
-            <ProjectBrowserRow i={i} now={now} active={idx === keys.active} onHover={() => keys.setActive(idx)}
+            <ProjectBrowserRow domId={rowId(idx)} i={i} now={now} active={idx === keys.active} onHover={() => keys.setActive(idx)}
               where={here.includes(i.project.id) ? 'here' : elsewhere.has(i.project.id) ? 'elsewhere' : null}
               onOpen={(nw) => open(idx, nw)} />
           )} />
@@ -173,8 +177,8 @@ interface ChatItem { id: string; projectId: string; session: Session | undefined
 
 const agentOf = (x: Session | undefined): string => (x?.kind === 'gemini' ? 'Gemini' : x?.kind === 'grok' ? 'Grok' : x?.kind === 'cursor' ? 'Cursor' : 'Claude');
 
-function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings }: {
-  c: ChatItem; now: number; active: boolean; onOpen(mode: OpenMode): void; onHover(): void; quick: boolean; siblings: ReadonlyMap<string, number>;
+function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings, domId }: {
+  domId: string; c: ChatItem; now: number; active: boolean; onOpen(mode: OpenMode): void; onHover(): void; quick: boolean; siblings: ReadonlyMap<string, number>;
 }) {
   const actions = useActions();
   const client = useClient();
@@ -204,7 +208,7 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings }: {
     else if (c.session) void actions.setPinned(c.session.id, !c.pinned);
   };
   return (
-    <div role="option" aria-selected={active} data-browser-chat={c.id} data-active={active || undefined} onMouseEnter={onHover}
+    <div id={domId} role="option" aria-selected={active} data-browser-chat={c.id} data-active={active || undefined} onMouseEnter={onHover}
       className={cn('group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-hover', c.archived && 'opacity-(--idx-effect-disabled-opacity)')}>
       <span className="flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind={g.kind} label={g.label} /></span>
       <button type="button" tabIndex={-1} onClick={(e) => onOpen(e.metaKey ? 'newWindow' : e.altKey ? 'bringHere' : 'default')} className="flex min-w-0 flex-1 flex-col gap-0.5 text-left outline-none">
@@ -314,11 +318,13 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
     else void actions.openChat(c.projectId, quick ? undefined : c.session?.id);
   };
   const keys = useListKeys(list.length, handle, open);
+  const listId = useId();
+  const rowId = (idx: number) => `${listId}-row-${list[idx]?.id ?? idx}`;
   const label = 'chats';
   return (
     <div className="@container flex min-h-0 flex-1 flex-col" data-chat-browser={projectId ?? 'quick'}>
       <ListHeader label={label} query={query} setQuery={setQuery} sort={sort} setSort={setSort}
-        onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); return; } keys.onKeyDown(e); }} autoFocus={autoFocus} count={list.length}
+        onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); return; } keys.onKeyDown(e); }} autoFocus={autoFocus} count={list.length} listId={listId} activeDomId={rowId(keys.active)}
         extra={(<>
           <Segmented label="Show" value={status} onValueChange={setStatus} options={STATUS_FILTERS.map((o) => ({ value: o.id, label: o.label }))} />
           <button type="button" aria-pressed={archived} onClick={() => setArchived(!archived)}
@@ -336,10 +342,10 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
           {archived && archivedRows === null ? 'Loading…' : query.trim() ? ACTION_COPY.noMatch(label, query) : archived ? `No archived ${label}.` : projectId === null ? PROJECTS_PAGE.noChatsEmpty : `No ${label} yet.`}
         </p>
       ) : (
-        <VirtualList handle={handle} items={list} rowPx={LISTS.rowPx.chat} role="listbox" label={GLOSSARY.chats} className="min-h-0 flex-1 px-1 pb-1"
+        <VirtualList handle={handle} items={list} rowPx={LISTS.rowPx.chat} id={listId} role="listbox" label={GLOSSARY.chats} className="min-h-0 flex-1 px-1 pb-1"
           getKey={(c) => c.id}
           renderRow={(c, idx) => (
-            <ChatBrowserRow c={c} now={now} quick={quick} siblings={siblings} active={idx === keys.active} onHover={() => keys.setActive(idx)} onOpen={(nw) => open(idx, nw)} />
+            <ChatBrowserRow domId={rowId(idx)} c={c} now={now} quick={quick} siblings={siblings} active={idx === keys.active} onHover={() => keys.setActive(idx)} onOpen={(nw) => open(idx, nw)} />
           )} />
       )}
     </div>
