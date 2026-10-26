@@ -57,6 +57,41 @@ it('dragging a tab hands the drag to main (start → end; main decides tear-off)
   fireEvent.dragEnd(tab, { dataTransfer: dt, screenX: -500, screenY: -500 });
   expect(pm().drag.end).toHaveBeenCalled();
 });
+describe('IDX-600: one click on a project tab switches to it, even if the pointer wobbles', () => {
+  // Real Chromium (measured with CDP mouse events): a draggable button loses its click as soon as the pointer moves about 4 px between
+  // press and release; it fires dragstart and dragend instead. A trackpad press wobbles by that much, so a tab took two to four tries.
+  const dt = { setData() {}, getData: () => 'p2', types: ['application/x-idx-project'], effectAllowed: '', dropEffect: 'none' };
+  // jsdom has no DragEvent, so build a MouseEvent (it carries screenX / screenY) and give it the dataTransfer.
+  const dnd = (el: Element, type: string, screenX: number) => fireEvent(el, Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, screenX, screenY: 40, clientX: screenX }), { dataTransfer: dt }));
+  const wobble = (tab: HTMLElement, dx: number) => {
+    dnd(tab, 'dragstart', 300);
+    dnd(tab, 'drag', 300 + dx);
+    dnd(tab, 'dragend', 300 + dx);
+  };
+  const opened = (client: { calls: Array<{ method: string; params?: unknown }> }) => client.calls.filter((c) => c.method === 'project.open');
+  it('a press that turned into a 5 px drag still switches to the tab', () => {
+    const { client } = renderWithIdx(<ProjectStrip />, { state });
+    wobble(screen.getByRole('tab', { name: /sandbox-7/ }), 5);
+    expect(opened(client)).toHaveLength(1);
+  });
+  it('a real drag (past the slop) reorders and does not switch', () => {
+    const { client } = renderWithIdx(<ProjectStrip />, { state });
+    wobble(screen.getByRole('tab', { name: /sandbox-7/ }), 80);
+    expect(opened(client)).toHaveLength(0);
+  });
+  it('a wobble released over the strip does not rewrite the tab order', () => {
+    const { client, store } = renderWithIdx(<ProjectStrip />, { state });
+    const tab = screen.getByRole('tab', { name: /sandbox-7/ });
+    dnd(tab, 'dragstart', 300);
+    dnd(tab, 'drag', 303);
+    dnd(screen.getByRole('tablist', { name: 'Projects' }), 'drop', 303);
+    dnd(tab, 'dragend', 303);
+    expect(pm().drag.drop).toHaveBeenCalled();
+    expect(store.getState().nav.order.projects).toEqual([]); // no manual order was written
+    expect(store.getState().nav.projectSort).toBeNull();
+    expect(opened(client)).toHaveLength(1);
+  });
+});
 it('drop on the strip reports the insertion index to main', () => {
   renderWithIdx(<ProjectStrip />, { state });
   const strip = screen.getByRole('tablist', { name: 'Projects' });
