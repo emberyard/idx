@@ -249,7 +249,7 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
       {note ? <p data-note className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
       {!steps || risk === 'serious' ? <RiskLine permission={permission} className={danger ? '' : 'text-attn-needs-foreground font-normal'} /> : null}
       {steps && command ? <CommandSteps command={command} d={steps} /> : <PermissionBody permission={permission} />}
-      {bypass && cli === 'grok' ? <p data-bypass-note className="mt-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.bypassNote(agent)}</p> : null}
+      {bypass ? <p data-bypass-note className="mt-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.bypassNote(agent)}</p> : null}
       <div className="mt-3 flex flex-wrap gap-2">
         <Button ref={allowRef} size="sm" disabled={resuming} onClick={guardKeyboard(armed, () => answer('allow'))}>{stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : 'Allow once'} <Kbd keys={KEYS.allow} tone="on-primary" /></Button>
         {allowAlways ? (
