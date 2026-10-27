@@ -24,19 +24,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
-    version: '0.1.49', date: '2026-10-27',
-    headlines: ['When Grok wakes itself up (a timer, a loop, a background job), its new messages now appear in the open chat as they happen.'],
-    fixed: [
-      'Grok turns that start on their own, such as a timer or a background task finishing, now show in the chat within a few seconds. Before, they only appeared after your next message, as one "Updated from terminal" batch, and Grok was restarted, which cancelled its timers.',
-    ],
-  },
-  {
     // NEXT: not released yet. Feature and fix PRs add their lines here; the release PR sets the date and bumps the version.
-    version: '0.1.49', date: '2026-10-27',
+    version: '0.1.50', date: '2026-10-27',
     headlines: ['Working indicators turn smoothly and no longer look stuck.'],
     improved: [
       'One calm loader everywhere a chat is working: a faint ring with a short arc that turns smoothly. In the sidebar it stays still and breathes slowly. With reduced motion it breathes instead of turning, so it never looks frozen.',
       'Pulsing labels, loading placeholders and the page loading line fade smoothly instead of in steps.',
+    ],
+  },
+  {
+    version: '0.1.49', date: '2026-10-27',
+    headlines: ['When Grok wakes itself up (a timer, a loop, a background job), its new messages now appear in the open chat as they happen.'],
+    fixed: [
+      'Grok turns that start on their own, such as a timer or a background task finishing, now show in the chat within a few seconds. Before, they only appeared after your next message, as one "Updated from terminal" batch, and Grok was restarted, which cancelled its timers.',
     ],
   },
   {
