@@ -6,7 +6,11 @@ import type { SavedWindow, ViewKind, ViewRecord, ViewSpec } from '../windows/typ
 import type { HostEndpoint } from './supervisor';
 
 export type AttentionKind = 'permission' | 'question' | 'done' | 'error';
-export interface AttentionItem { sessionId: string; projectId: string; kind: AttentionKind; since: string | number }
+export interface AttentionItem {
+  sessionId: string; projectId: string; kind: AttentionKind; since: string | number;
+  /** IDX-403: the item's own line ("Background job failed: pull2.py"), when the host gave one. */
+  summary?: string | undefined;
+}
 export interface ProjectSummary {
   id: string; name: string; archived: boolean; path?: string;
   /** IDX-159 (Dock menu): Pinned and Recent. Absent when the host sent none. */
@@ -125,7 +129,9 @@ function toAttention(raw: unknown): AttentionItem | null {
   const { sessionId, projectId, kind, since } = raw;
   if (typeof sessionId !== 'string' || typeof projectId !== 'string' || typeof kind !== 'string' || !KINDS.has(kind)) return null;
   if (typeof since !== 'string' && typeof since !== 'number') return null;
-  return { sessionId, projectId, kind: kind as AttentionKind, since };
+  // IDX-403: the item's own line (a failed background job), when the host gave one.
+  const summary = typeof raw['summary'] === 'string' && raw['summary'].trim() !== '' ? raw['summary'] : undefined;
+  return { sessionId, projectId, kind: kind as AttentionKind, since, ...(summary === undefined ? {} : { summary }) };
 }
 
 function toProject(raw: unknown): ProjectSummary | null {

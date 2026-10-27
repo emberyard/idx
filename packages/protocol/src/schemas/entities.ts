@@ -495,6 +495,12 @@ export const TaskPart = z.object({
   outputFile: z.string().optional(),
   error: z.string().optional(),
   parentTaskId: z.string().optional(),
+  /** IDX-398: a job a shell command left running (`… &`); IDX found it in the command and watches its process, the agent does not track it. */
+  detached: z.boolean().optional(),
+  /** IDX-398: the detached job's process id (printed by the call, or matched by command and start time). */
+  pid: z.number().int().positive().optional(),
+  /** IDX-398: it ended but its exit code cannot be known (not IDX's child process). */
+  exitUnknown: z.boolean().optional(),
 });
 export type TaskPart = z.infer<typeof TaskPart>;
 /**

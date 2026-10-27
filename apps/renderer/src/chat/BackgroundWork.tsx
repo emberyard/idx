@@ -1,6 +1,6 @@
-import { AGENT_ACTIVITY, BACKGROUND_WORK, RENDERER, STOP_CONFIRM } from '#config';
+import { AGENT_ACTIVITY, BACKGROUND_JOBS, BACKGROUND_WORK, RENDERER, STOP_CONFIRM } from '#config';
 import { Bot, FileText, PanelRight, Square, SquareTerminal, Eye, Layers, type LucideIcon } from 'lucide-react';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
 import { formatDuration } from '../lib/format';
 import { useEditor } from '../lib/editor';
@@ -10,11 +10,31 @@ import { EMPTY_MESSAGES } from '../store/store';
 import { IconButton, StopConfirm, useStopConfirm } from '../ui';
 import { useDetails } from '../details/useDetails';
 import { outputFileOf } from './ChatStatus';
-import { jobPercent, jobTitle, runningWork } from './jobs';
+import { jobTitle, parseProgress, runningWork } from './jobs';
 import { setFootInView } from './footInView';
 import type { TaskPart } from './timeline';
 
-const jobIcon = (t: TaskPart): LucideIcon => (t.taskType === 'local_agent' ? Bot : t.taskType === 'local_bash' ? SquareTerminal : t.taskType.includes('monitor') ? Eye : Layers);
+const jobIcon = (t: TaskPart): LucideIcon => (t.taskType === 'local_agent' ? Bot : t.taskType === 'local_bash' || t.detached ? SquareTerminal : t.taskType.includes('monitor') ? Eye : Layers);
+
+/**
+ * ticket 399: the last lines of a running shell job's output, asked of the host every `tailPollMs` while its row is on screen (the host finds
+ * and reads the file; nothing is read here). Sub-agents have no output file (their Details view is their output). Empty until there is some.
+ */
+function useJobTail(sessionId: string, task: TaskPart): string[] {
+  const actions = useActions();
+  const [lines, setLines] = useState<string[]>([]);
+  const running = task.status === 'running';
+  const shell = task.taskType !== 'local_agent';
+  useEffect(() => {
+    if (!running || !shell) return undefined;
+    let alive = true;
+    const pull = (): void => { void actions.jobTail(sessionId, task.taskId).then((l) => { if (alive) setLines((prev) => (prev.length === l.length && prev.every((x, i) => x === l[i]) ? prev : l)); }); };
+    pull();
+    const t = window.setInterval(pull, BACKGROUND_JOBS.tailPollMs);
+    return () => { alive = false; window.clearInterval(t); };
+  }, [actions, sessionId, task.taskId, running, shell]);
+  return lines;
+}
 
 function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: string; messages: readonly Message[]; now: number }) {
   const actions = useActions();
@@ -24,18 +44,29 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
   const Icon = jobIcon(task);
   const title = jobTitle(task, messages);
   const file = outputFileOf(task, messages);
-  const percent = jobPercent(task.summary);
+  const tail = useJobTail(sessionId, task);
+  // The job's own output when the host can read it; else the SDK's one reported line.
+  const shownLines = tail.length > 0 ? tail : task.summary ? [task.summary] : [];
+  const progress = parseProgress(shownLines);
+  const percent = progress.percent;
   const stop = useStopConfirm();
+  // A detached job without a pid cannot be stopped from here (there is no process to signal).
+  const stoppable = !task.detached || task.pid !== undefined;
+  const hover = `${BACKGROUND_WORK.commandHover(task.description)}${task.detached ? `\n${BACKGROUND_WORK.detachedNote}` : ''}`;
   return (
-    <li data-bg-job={task.taskId} className="flex min-w-0 items-start gap-2 px-2 py-1.5">
+    <li data-bg-job={task.taskId} data-bg-detached={task.detached ? '' : undefined} className="flex min-w-0 items-start gap-2 px-2 py-1.5">
       <Icon aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 truncate text-foreground/90" title={task.description}>{title}</span>
-          <span className="shrink-0 tabular-nums text-muted-foreground">{formatDuration(Math.max(0, now - task.startedAt))}</span>
+          <span data-bg-name className="min-w-0 truncate text-foreground/90" title={hover}>{title}</span>
+          <span data-bg-meta className="shrink-0 tabular-nums text-muted-foreground">
+            {formatDuration(Math.max(0, now - task.startedAt))}
+            {progress.done !== null && progress.total !== null ? ` · ${BACKGROUND_WORK.counted(progress.done, progress.total)}` : ''}
+            {progress.eta ? ` · ${BACKGROUND_WORK.eta(progress.eta)}` : ''}
+          </span>
         </span>
-        {/* The job's own last reported line (the SDK's progress), only when it has reported one (ticket 632: no empty-output line); never a made-up bar. */}
-        {task.summary ? <span data-bg-line className="min-w-0 truncate text-muted-foreground" title={task.summary}>{task.summary}</span> : null}
+        {/* ticket 399: the last lines of the job's own output (quiet, static), else its last reported line; nothing when it has none (ticket 632). */}
+        {shownLines.map((l, i) => <span key={i} data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="min-w-0 truncate font-mono text-muted-foreground" title={l}>{l}</span>)}
         {percent !== null ? (
           <div role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-1 overflow-hidden rounded-full bg-hover">
             <div className="h-full rounded-full bg-status-working" style={{ width: `${percent}%` }} />
@@ -47,7 +78,7 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
         {/* ticket 632: a sub-agent's output is its Details view (the same one its card in the thread opens). */}
         {agent && task.toolUseId ? <IconButton label={`${BACKGROUND_WORK.openAgent}: ${title}`} size="xs" variant="ghost-muted" onClick={() => details.open({ kind: 'agent', id: task.toolUseId! })}><PanelRight /></IconButton> : null}
         {file ? <IconButton label={`${BACKGROUND_WORK.openOutput}: ${title}`} size="xs" variant="ghost-muted" onClick={() => editor.open(file)}><FileText /></IconButton> : null}
-        <IconButton ref={stop.trigger} label={`${BACKGROUND_WORK.stop} ${title}`} size="xs" variant="ghost-muted" aria-expanded={stop.asking} onClick={stop.ask}><Square /></IconButton>
+        {stoppable ? <IconButton ref={stop.trigger} label={`${BACKGROUND_WORK.stop} ${title}`} size="xs" variant="ghost-muted" aria-expanded={stop.asking} onClick={stop.ask}><Square /></IconButton> : null}
       </div>
     </li>
   );

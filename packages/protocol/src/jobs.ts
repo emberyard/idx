@@ -1,0 +1,245 @@
+/**
+ * IDX-398 / IDX-399: background jobs a person would want to see, from the shell commands agents run. Pure (no Node, no DOM):
+ * the host detects and watches detached jobs with it, the renderer names jobs and reads their progress with it.
+ *
+ * - `plainCommand`: a job's plain name from its command line ("python3 pull2.py", not "cd /a && nohup python3 /a/pull2.py > log 2>&1 &").
+ * - `detectDetached`: the part of a shell command that keeps running after the call returns (`… &`, `nohup … &`), its log file and pid.
+ * - `tailLines`: the last lines of a job's output as a terminal shows them (carriage-return progress collapsed, colour codes dropped).
+ * - `parseProgress`: percent, ETA and an n/m count from a progress line (rclone, ffmpeg, npm, pytest, curl, plain "12/50").
+ */
+import { BACKGROUND_JOBS } from './config.js';
+
+/** A command line without its heredoc bodies (`<<EOF … EOF`): they are data, not commands. */
+function dropHeredocs(line: string): string {
+  const out: string[] = [];
+  let end: string | null = null;
+  for (const l of line.split('\n')) {
+    if (end !== null) { if (l.trim() === end) end = null; continue; }
+    out.push(l);
+    const m = /<<-?\s*['"]?([A-Za-z_][\w]*)['"]?/.exec(l);
+    if (m) end = m[1]!;
+  }
+  return out.join('\n');
+}
+
+/** Split a shell line on `&&`, `||`, `;` and newlines that are outside quotes. A lone `&` is kept inside its part (see `splitBackground`). */
+export function chainParts(line: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let q: string | null = null;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i]!;
+    if (q) { cur += c; if (c === q && line[i - 1] !== '\\') q = null; continue; }
+    if (c === '"' || c === "'") { q = c; cur += c; continue; }
+    if (c === ';' || c === '\n' || ((c === '&' || c === '|') && line[i + 1] === c)) { out.push(cur); cur = ''; if (c === '&' || c === '|') i++; continue; }
+    cur += c;
+  }
+  out.push(cur);
+  return out.map((x) => x.trim()).filter((x) => x !== '');
+}
+
+/**
+ * One chain part split on lone `&` (outside quotes, not part of `&&`, `>&`, `&>` or `2>&1`): every piece but the last was sent to the
+ * background. `a > log 2>&1 & echo $!` -> background ['a > log 2>&1'], rest 'echo $!'.
+ */
+export function splitBackground(part: string): { background: string[]; rest: string } {
+  const pieces: string[] = [];
+  let cur = '';
+  let q: string | null = null;
+  for (let i = 0; i < part.length; i++) {
+    const c = part[i]!;
+    if (q) { cur += c; if (c === q && part[i - 1] !== '\\') q = null; continue; }
+    if (c === '"' || c === "'") { q = c; cur += c; continue; }
+    const lone = c === '&' && part[i + 1] !== '&' && part[i + 1] !== '>' && part[i - 1] !== '>' && part[i - 1] !== '&';
+    if (lone) { pieces.push(cur); cur = ''; continue; }
+    cur += c;
+  }
+  return { background: pieces.map((x) => x.trim()).filter((x) => x !== ''), rest: cur.trim() };
+}
+
+/** Whitespace tokens, a quoted stretch kept together (quotes kept, as written). */
+function tokens(s: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let q: string | null = null;
+  for (const c of s) {
+    if (q) { cur += c; if (c === q) q = null; continue; }
+    if (c === '"' || c === "'") { q = c; cur += c; continue; }
+    if (/\s/.test(c)) { if (cur !== '') out.push(cur); cur = ''; continue; }
+    cur += c;
+  }
+  if (cur !== '') out.push(cur);
+  return out;
+}
+const unquote = (t: string): string => t.replace(/^(["'])(.*)\1$/, '$2');
+
+/** A path token cut to its base name (`/a/b/pull2.py` -> `pull2.py`, `~/x/` -> `x`); anything else is left alone. */
+function baseName(tok: string): string {
+  const raw = unquote(tok);
+  if (!/^(?:\/|~\/|\.{1,2}\/)/.test(raw)) return tok;
+  const parts = raw.split('/').filter((x) => x !== '');
+  return parts.length > 0 ? parts[parts.length - 1]! : tok;
+}
+
+const REDIRECT = /^(\d*|&)(>>?|<)(&?\d*)$/;
+const REDIRECT_JOINED = /^(\d*|&)(>>?|<)&?(.+)$/;
+
+interface Parsed { words: string[]; redirects: { op: string; target: string }[] }
+/** A simple command's words without wrappers (nohup, env, VAR=x, setsid, time, exec, caffeinate) and its redirections. */
+function parseSimple(cmd: string): Parsed {
+  // A heredoc body is not part of the command.
+  const head = cmd.split('\n')[0]!.replace(/<<-?\s*['"]?\w+['"]?.*$/, '').trim();
+  const toks = tokens(head);
+  const words: string[] = [];
+  const redirects: { op: string; target: string }[] = [];
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i]!;
+    if (t === '&') continue;
+    const bare = REDIRECT.exec(t);
+    if (bare) {
+      // `2>&1` style (a descriptor, no file) or `> file` (the file is the next token).
+      if (bare[3] !== '' && bare[3] !== '&') continue;
+      const target = toks[i + 1];
+      if (target !== undefined) { redirects.push({ op: bare[2]!, target: unquote(target) }); i++; }
+      continue;
+    }
+    const joined = REDIRECT_JOINED.exec(t);
+    if (joined && !/^\d+$/.test(joined[3]!)) { redirects.push({ op: joined[2]!, target: unquote(joined[3]!) }); continue; }
+    words.push(t);
+  }
+  // Wrappers that only change how the real command runs.
+  for (;;) {
+    const w = words[0];
+    if (w === undefined) break;
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w)) { words.shift(); continue; }
+    if ((BACKGROUND_JOBS.wrappers as readonly string[]).includes(w)) {
+      words.shift();
+      // Their own flags (`caffeinate -i`, `env -i`, `nice -n 10`).
+      while (words[0]?.startsWith('-')) { const f = words.shift()!; if (f === '-n' && /^-?\d+$/.test(words[0] ?? '')) words.shift(); }
+      continue;
+    }
+    break;
+  }
+  return { words, redirects };
+}
+
+/** The pieces a job may be named from: trivial helpers (`echo $!`, `disown`, `wait`, `sleep 1`) never name one. */
+const isTrivial = (part: string): boolean => /^(echo\s+\$!|disown\b.*|wait\b.*|sleep\s+[\d.]+\s*|true|:)$/.test(part.trim());
+
+/**
+ * ticket 632 / IDX-398: a job's plain name from a command line: its main command (the LAST meaningful one of a chain), without wrappers,
+ * redirections or `&`, paths cut to base names ("python3 pull2.py"). A command that is only a redirection keeps it ("cat > pull2.py").
+ * Text that is not a command comes back as it is.
+ */
+export function plainCommand(line: string): string {
+  const parts = chainParts(dropHeredocs(line)).flatMap((p) => { const s = splitBackground(p); return [...s.background, ...(s.rest ? [s.rest] : [])]; });
+  const main = [...parts].reverse().find((p) => !isTrivial(p)) ?? parts.at(-1) ?? line;
+  const { words, redirects } = parseSimple(main);
+  if (words.length === 0) return main.trim();
+  const named = words.map(baseName);
+  // `cat > pull2.py` writes a file: the file is its name. A program's log redirection never names it (`./up.sh > up.log` is `up.sh`).
+  if (named.length === 1 && redirects.length > 0 && /^(cat|echo|printf|tee)$/.test(named[0]!)) {
+    const r = redirects.find((x) => x.op !== '<' && x.target !== '/dev/null');
+    if (r) return `${named[0]} ${r.op} ${baseName(r.target)}`;
+  }
+  return named.join(' ');
+}
+
+export interface DetachedJob {
+  /** The command that was sent to the background (as written). */
+  command: string;
+  /** Where its output goes (`> file`, `>> file`, `&> file`), as written; absent for /dev/null or no redirection. */
+  logPath?: string | undefined;
+  /** The pid the call printed (`echo $!`, `[1] 123`, `PID: 123`), when it did. */
+  pid?: number | undefined;
+  /** The folder a `cd` earlier in the same command moved to (as written); relative paths of the job start there. */
+  dir?: string | undefined;
+}
+
+/**
+ * IDX-398: the jobs a shell command left running after it returned: each `… &` piece (with or without nohup / setsid / disown) that the
+ * same command does not `wait` for. `output` is what the call printed (the pid, when it was echoed). Empty when nothing was detached.
+ */
+export function detectDetached(command: string, output = ''): DetachedJob[] {
+  const parts = chainParts(dropHeredocs(command));
+  // A command that waits for what it started is not leaving anything running.
+  if (parts.some((p) => { const s = splitBackground(p); return [...s.background, s.rest].some((x) => /^wait\b/.test(x.trim())); })) return [];
+  let dir: string | undefined;
+  const pieces: { piece: string; dir: string | undefined }[] = [];
+  for (const p of parts) {
+    const cd = /^cd\s+(.+)$/.exec(p.trim());
+    if (cd) { const to = tokens(cd[1]!)[0]; if (to) dir = dir && !/^[/~]/.test(unquote(to)) ? `${dir}/${unquote(to)}` : unquote(to); continue; }
+    for (const piece of splitBackground(p).background) pieces.push({ piece, dir });
+  }
+  // A pid printed by the call: `echo $!` gives a bare number line; shells with job control print `[1] 123`.
+  const pids = [...output.matchAll(/^\s*(?:\[\d+\]\s+)?(\d{2,7})\s*$/gm), ...output.matchAll(/\bpid[:= ]+(\d{2,7})\b/gi)].map((m) => Number(m[1]));
+  const out: DetachedJob[] = [];
+  pieces.forEach(({ piece, dir: at }, i) => {
+    const { words, redirects } = parseSimple(piece);
+    if (words.length === 0 || /^sleep$/.test(words[0]!) && words.length <= 2) return;
+    const log = [...redirects].reverse().find((r) => r.op !== '<' && r.target !== '/dev/null' && !/^&?\d+$/.test(r.target));
+    const pid = pieces.length === 1 ? pids[0] : pids[i];
+    out.push({ command: piece, ...(log ? { logPath: log.target } : {}), ...(pid !== undefined ? { pid } : {}), ...(at ? { dir: at } : {}) });
+  });
+  return out;
+}
+
+// eslint-disable-next-line no-control-regex
+const ANSI = /\u001b\[[0-9;?]*[A-Za-z]|\u001b\][^\u0007]*\u0007|\u001b[()][A-Za-z0-9]/g;
+
+/**
+ * IDX-399: the last `n` lines of a job's output the way a terminal shows them: a line redrawn with `\r` (progress bars) keeps only its last
+ * drawing, colour codes and blank lines are dropped, each line is cut to `maxChars`.
+ */
+export function tailLines(text: string, n: number = BACKGROUND_JOBS.tailLines, maxChars: number = BACKGROUND_JOBS.tailLineMaxChars): string[] {
+  const out: string[] = [];
+  const lines = text.replace(ANSI, '').split('\n');
+  for (let i = lines.length - 1; i >= 0 && out.length < n; i--) {
+    const segs = lines[i]!.split('\r').map((s) => s.trimEnd());
+    const shown = [...segs].reverse().find((s) => s.trim() !== '');
+    if (shown === undefined) continue;
+    // eslint-disable-next-line no-control-regex
+    const clean = shown.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '');
+    out.unshift(clean.length > maxChars ? `${clean.slice(0, maxChars - 1)}…` : clean);
+  }
+  return out;
+}
+
+export interface JobProgress {
+  /** 0 to 100, from "15%" or from an n/m count. */
+  percent: number | null;
+  /** As the job wrote it ("3m12s", "0:01:23"). */
+  eta: string | null;
+  /** "12/50" style counters. */
+  done: number | null;
+  total: number | null;
+}
+
+/** IDX-399: what a progress line says, newest line first (`lines` oldest first, as `tailLines` returns them). Unknown parts are null. */
+export function parseProgress(lines: readonly string[] | string | undefined): JobProgress {
+  const list = typeof lines === 'string' ? [lines] : [...(lines ?? [])];
+  const out: JobProgress = { percent: null, eta: null, done: null, total: null };
+  for (let i = list.length - 1; i >= 0; i--) {
+    const line = list[i]!;
+    if (out.percent === null) {
+      const m = /(?:^|[^\d.])(\d{1,3}(?:\.\d+)?)\s?%/.exec(line);
+      const n = m ? Number(m[1]) : NaN;
+      if (n >= 0 && n <= 100) out.percent = Math.round(n);
+    }
+    if (out.eta === null) {
+      const m = /\bETA[:\s]+(\d[\dhms:.]*(?:\s\d+[hms])*)/i.exec(line) ?? /\b(\d+(?:[hms]\s?\d*)+[hms]?|\d+:\d{2}(?::\d{2})?)\s+(?:left|remaining)\b/i.exec(line);
+      if (m && m[1]!.trim() !== '-' && m[1]!.trim() !== '') out.eta = m[1]!.trim().replace(/[.,]$/, '');
+    }
+    if (out.done === null) {
+      // "12/50", "[12/50]", "12 of 50" (not dates "10/27/2026", not fractions inside paths or sizes like "1.2 GiB / 8 GiB").
+      const m = /(?:^|[\s[(])(\d{1,9})\s?(?:\/|of)\s?(\d{1,9})(?=$|[\s\]),:])(?!\s?\/)/.exec(line);
+      if (m) {
+        const d = Number(m[1]); const t = Number(m[2]);
+        if (t > 0 && d <= t) { out.done = d; out.total = t; }
+      }
+    }
+    if (out.percent !== null && out.eta !== null && out.done !== null) break;
+  }
+  if (out.percent === null && out.done !== null && out.total !== null) out.percent = Math.round((out.done / out.total) * 100);
+  return out;
+}

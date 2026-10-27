@@ -55,10 +55,12 @@ import { procContext, type ChildKind } from '@idx/protocol/proc';
 import { pickStops, type ChatLifecycleSettings, type LiveChatState } from './chat-lifecycle.js';
 import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from './session-store.js';
 import { ShellRuns, shellContextText } from './shell-runs.js';
+import { BackgroundJobs } from './background-jobs.js';
+import { plainCommand } from '@idx/protocol/jobs';
 import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
-import { CONTEXT_MAP, OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
+import { BACKGROUND_JOBS, CONTEXT_MAP, OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
 
 export interface SessionServiceDeps extends HostDeps {
   readonly drivers: DriverRegistry;
@@ -359,6 +361,8 @@ export class SessionService {
   private readonly shellRuns: ShellRuns;
   /** IDX-422: the interrupted-by-restart mark: set at quit / launch, Continue, auto-continue. */
   readonly restart: RestartService;
+  /** IDX-398 / IDX-399 / IDX-403: detached shell jobs, job output tails, and attention when a background job ends. */
+  readonly jobs: BackgroundJobs;
 
   constructor(private readonly deps: SessionServiceDeps) {
     this.store = new SessionStore(deps.db);
@@ -391,6 +395,21 @@ export class SessionService {
       isAntigravity: (s) => this.isAntigravity(s),
       meteredQuiet: (s) => this.meteredQuiet(s),
       isGeminiTerminal: (s) => hooklessKind(s.kind) && s.handoff !== undefined && !this.isAntigravity(s), // IDX-468: Grok and Cursor terminals have no Claude hooks either
+    });
+    this.jobs = new BackgroundJobs({
+      now: () => deps.now(),
+      put: (sessionId, message) => { this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) }); },
+      folder: (sessionId) => { const s = this.store.getSession(sessionId); return s ? deps.projects.get(s.projectId).path : undefined; },
+      getMessage: (id) => this.store.getMessage(id),
+      recentMessages: (sessionId) => this.store.listMessages(sessionId, { limit: MESSAGE_PAGE_SIZE }),
+      onEnded: (sessionId, task, outcome) => {
+        const s = this.store.getSession(sessionId);
+        if (!s || s.archived) return;
+        // IDX-403: a failed job needs the person (error); a finished one is only the quiet New reply mark.
+        if (outcome === 'failed') this.deps.attention.raise(s, 'error', BACKGROUND_JOBS.copy.failed(plainCommand(task.description.split('\n')[0] ?? '') || task.taskType));
+        else if (outcome === 'completed' || outcome === 'ended') this.deps.attention.raise(s, 'done');
+      },
+      log: (msg) => deps.log(msg),
     });
     this.modelCache = new ModelCache(join(deps.paths.root, MODELS.cacheFile), deps.now);
     this.commandCache = new CommandCache(join(deps.paths.root, COMPOSER.commandCacheFile));
@@ -1020,9 +1039,17 @@ export class SessionService {
   /** IDX-62: stop one task (subagent, background shell, monitor) of a running Claude chat. */
   async stopTask(id: string, taskId: string): Promise<void> {
     this.get(id);
+    // IDX-398: a detached job is IDX's to stop (its process), any CLI, live or not.
+    if (this.jobs.stop(id, taskId)) return;
     const driver = this.requireLive(id);
     if (!isClaude(driver)) throw conflict('Only Claude chats run tasks');
     await driver.stopTask(taskId);
+  }
+
+  /** IDX-399: the last lines of a running background job's output (the host finds and reads the file; see BackgroundJobs.tail). */
+  jobTail(id: string, taskId: string): { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable' } {
+    this.get(id);
+    return this.jobs.tail(id, taskId);
   }
 
   /** ticket 200: send the running foreground task (or all of them) to the background, like Ctrl+B in the terminal. */
@@ -1869,6 +1896,8 @@ export class SessionService {
     }
     // IDX-357: a `!` command that was still running when the host went away did not finish.
     for (const m of this.store.stopStaleShellRuns('IDX closed while it ran', this.deps.now())) this.emit(m.sessionId, { type: 'message', message: m });
+    // IDX-398: detached jobs outlive the CLI and IDX: the ones still marked running are watched again (gone ones end now).
+    this.jobs.adopt(this.store.runningJobMessages());
     return ids;
   }
 
@@ -1942,6 +1971,7 @@ export class SessionService {
   stopLifecycle(): void {
     if (this.lifecycleTimer) clearInterval(this.lifecycleTimer);
     this.lifecycleTimer = null;
+    this.jobs.dispose();
   }
 
   /** IDX-275: an Antigravity chat has no prompt to name it from (IDX never reads the terminal): folder name and time instead. */
@@ -2351,7 +2381,7 @@ export class SessionService {
     const out = m.partial || m.queued ? message : this.store.upsertMessage(message);
     this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
     this.emit(sessionId, { type: 'message', message: out });
-    if (!m.partial && !m.queued) { this.trackTurn(sessionId, out); this.countMessage(sessionId, out); this.ledgerTurn(sessionId, out); this.noteAnswered(sessionId, out); }
+    if (!m.partial && !m.queued) { this.trackTurn(sessionId, out); this.countMessage(sessionId, out); this.ledgerTurn(sessionId, out); this.noteAnswered(sessionId, out); this.jobs.observe(sessionId, out); }
   }
 
   /** IDX-370: a finished assistant reply with real text proves the account works: the plan-limit verdict stored before it no longer stands. */

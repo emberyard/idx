@@ -40,7 +40,7 @@ const VISUAL = ['layout', 'menus', 'colour', 'consistency'];
 const VISUAL_D = [...VISUAL, 'display'];
 const CHAT_VIEW = ['transcript', 'folds', 'status', 'details', 'links', 'chatlinks', 'newchat', 'menus', 'consistency', 'runshell', 'turn'];
 const COMPOSER = ['draft', 'chatkeys', 'shell', 'sendnow', 'attach', 'sentfiles', 'newchat', 'switchcarry', 'menus'];
-const SESSIONS = ['lifecycle', 'sendnow', 'stopchat', 'stopped', 'startover', 'titles', 'status', 'transcript', 'draft', 'gaps', 'rewind', 'restart', 'switchcarry'];
+const SESSIONS = ['bgjobs', 'lifecycle', 'sendnow', 'stopchat', 'stopped', 'startover', 'titles', 'status', 'transcript', 'draft', 'gaps', 'rewind', 'restart', 'switchcarry'];
 const TERMINAL = ['terminals', 'scatter', 'termrecovery', 'termstart', 'termattn', 'termcopy', 'termfind', 'newbyfocus', 'startfail', 'runshell'];
 const PERMS = ['trust', 'approvals', 'permissions'];
 
@@ -60,6 +60,8 @@ export const ROWS = [
   { id: 'protocol-working-rules', suites: ['rules', 'grok', 'draft'], note: 'IDX-547 Working rules pack: resolution + shipped default', globs: ['packages/protocol/src/working-rules.ts', 'packages/protocol/rules/**'] },
   { id: 'protocol-config', suites: 'full', consumers: true, globs: ['packages/protocol/src/config.ts', 'packages/protocol/src/config-desktop.ts'],
     note: 'constants files: the suites of the files that read the CHANGED constants (compared old vs new); full if that cannot be told' },
+  { id: 'background-jobs', suites: ['bgjobs', 'gaps', 'status'], note: 'IDX-398/399/403 detached jobs, job output tail, the Background work card',
+    globs: ['packages/protocol/src/jobs.ts', 'apps/host/src/sessions/background-jobs.ts', 'apps/renderer/src/chat/BackgroundWork.tsx', 'apps/renderer/src/chat/jobs.ts', 'scripts/live/bgjobs-check.mjs', 'scripts/live/fake-claude-bgjobs.mjs'] },
   { id: 'protocol', suites: 'full', note: 'wire types, RPC and config are read by every suite', globs: ['packages/protocol/**'] },
   { id: 'host-core', suites: 'full', globs: ['apps/host/src/*.ts', 'apps/host/src/db/**', 'apps/host/src/util/**', 'apps/host/src/settings/**'] },
   { id: 'desktop-core', suites: 'full', note: 'desktop main entry, ipc, preload, shared, build config; only the leaf folders below are narrower', globs: ['apps/desktop/electron*', 'apps/desktop/build/**', 'apps/desktop/scripts/**', 'apps/desktop/src/preload/**', 'apps/desktop/src/shared/**'] },
@@ -70,7 +72,7 @@ export const ROWS = [
 
   // ---- desktop main, leaf folders ----
   { id: 'desktop-menu', suites: ['menus', 'shortcuts', 'dock'], globs: ['apps/desktop/src/main/menu/**'] },
-  { id: 'desktop-attention', suites: ['dock', 'termattn', 'status', 'attnsurfaces'], globs: ['apps/desktop/src/main/attention/**'] },
+  { id: 'desktop-attention', suites: ['dock', 'termattn', 'status', 'attnsurfaces', 'bgjobs'], globs: ['apps/desktop/src/main/attention/**'] },
   { id: 'desktop-windows', suites: ['switch', 'dock', 'openprojects', 'restart', 'newbyfocus'], globs: ['apps/desktop/src/main/windows/**'] },
   { id: 'desktop-browser', suites: ['browsererrors', 'links', 'fileopen', 'newbyfocus', 'openmode'], globs: ['apps/desktop/src/main/browser/**'] },
   { id: 'desktop-permissions', suites: ['permissions'], globs: ['apps/desktop/src/main/permissions/**'] },
@@ -83,7 +85,7 @@ export const ROWS = [
   { id: 'host-rules', suites: ['rules', 'grok', 'draft'], note: 'IDX-547 Working rules service', globs: ['apps/host/src/rules/**'] },
   { id: 'host-accounts', suites: ['accounts', 'acctui', 'switchcarry'], globs: ['apps/host/src/accounts/**', 'apps/host/src/profiles/**'] },
   { id: 'host-perms', suites: PERMS, globs: ['apps/host/src/approvals/**', 'apps/host/src/trust/**'] },
-  { id: 'host-attention', suites: ['termattn', 'dock', 'status', 'attnsurfaces'], globs: ['apps/host/src/attention/**'] },
+  { id: 'host-attention', suites: ['termattn', 'dock', 'status', 'attnsurfaces', 'bgjobs'], globs: ['apps/host/src/attention/**'] },
   { id: 'host-claude', suites: ['gaps', 'limits', 'accounts', 'draft', 'startover'], globs: ['apps/host/src/claude/**'] },
   { id: 'host-composer', suites: ['draft', 'newchat', 'chatkeys'], globs: ['apps/host/src/composer/**'] },
   { id: 'host-cursor', suites: ['cursor', 'switchcarry', 'termstart'], globs: ['apps/host/src/cursor/**'] },

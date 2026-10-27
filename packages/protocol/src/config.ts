@@ -2142,6 +2142,55 @@ export const BACKGROUND_WORK = {
   more: (n: number): string => `and ${n} more in Background jobs (chat menu)`,
   /** A sub-agent row opens it in Details (its output lives there, not in a file). */
   openAgent: 'Open in Details',
+  /** IDX-398: the state word of a detached job that ended (its exit code is not known). */
+  ended: 'Ended',
+  /** IDX-399: the job's raw command, shown on hover over its name (the name is the plain one). */
+  commandHover: (command: string): string => `Command: ${command}`,
+  /** IDX-398: hover note on a job IDX found in the command itself (the agent does not track it). */
+  detachedNote: `Started with & in a shell command. The agent does not track it; ${PRODUCT_NAME} checks its process.`,
+  /** IDX-399: estimated time left, as the job wrote it. */
+  eta: (eta: string): string => `ETA ${eta}`,
+  /** IDX-399: "12 of 50", from a 12/50 counter in the job's output. */
+  counted: (done: number, total: number): string => `${done} of ${total}`,
+} as const;
+
+/**
+ * IDX-398 / IDX-399 / IDX-403: background jobs beyond the SDK's own task events. Detached shell jobs (`… &`, `nohup … &`) are found in the
+ * agent's shell calls and watched by pid; a job's output file is tailed on request (the last few lines, read by the host).
+ */
+export const BACKGROUND_JOBS = {
+  /** Tool names (all CLIs, after their own mapping) whose input `command` is a shell command line. */
+  shellTools: ['Bash', 'run_shell_command', 'run_terminal_command', 'shell'] as readonly string[],
+  /** Words that only change how the real command runs; a job is named after what follows them. */
+  wrappers: ['nohup', 'setsid', 'exec', 'time', 'caffeinate', 'env', 'nice', 'disown', 'command', 'builtin'] as readonly string[],
+  /** `ps` (process list) call: time limit and output cap; `etime` units ([days-]hours:minutes:seconds) in ms, largest first. */
+  psTimeoutMs: 5000,
+  psMaxBytes: 8 * 1024 * 1024,
+  etimeUnitsMs: [86_400_000, 3_600_000, 60_000, 1000] as readonly number[],
+  /** How often the host checks whether a detached job's process is still alive (only while one runs). */
+  pollMs: 3000,
+  /** A detached job whose pid was not printed: a process started this close to the call (ms) with the same command is taken as it. */
+  matchWindowMs: 15_000,
+  /** The task type of a detached job (the SDK's own types are local_bash, monitor, local_agent…). */
+  taskType: 'detached_shell',
+  /** Message id prefix of a detached job's row (not `task:`: the CLI exiting does not end a job it detached). */
+  messagePrefix: 'job:',
+  /** Lines of output shown under a running job. */
+  tailLines: 3,
+  tailLineMaxChars: 200,
+  /** Bytes read from the end of the output file per tail (enough for 3 lines of a chatty job). */
+  tailBytes: 16_384,
+  /** How often the open Background work card asks for a running job's tail. */
+  tailPollMs: 2000,
+  copy: {
+    /** IDX-398: the quiet row when a detached job's process is gone. Its exit code cannot be known (it is not IDX's child). */
+    ended: (name: string): string => `Background job ended: ${name}`,
+    endedDetail: 'Exit code not reported: the job was started with & in a shell command, so only its end can be seen.',
+    /** IDX-403: the Needs you line and the notification when a background job fails. */
+    failed: (name: string): string => `Background job failed: ${name}`,
+    /** IDX-398: Stop on a detached job ends its process (SIGTERM), like Stop on any other job. */
+    stoppedByYou: 'Stopped by you',
+  },
 } as const;
 
 /** IDX-632: Stop on a sub-agent card or a Background work row asks first, inline. */

@@ -364,6 +364,15 @@ export const methods = {
   'session.moveToBackground': { params: z.object({ id: Id, toolUseId: z.string().min(1).optional() }), result: z.object({ moved: z.boolean() }) },
   'session.stopTask': { params: z.object({ id: Id, taskId: Id }), result: Ok },
   /**
+   * IDX-399: the last lines of a running background job's output. The host finds the file itself (the SDK's output file, or the log a
+   * detached job writes to) and reads only a file in the project or a scratch folder; `lines` is empty when there is nothing to show yet.
+   * `reason` says why there is none: `no_file` (the job reports no output file), `refused` (outside the allowed places), `unreadable`.
+   */
+  'session.jobTail': {
+    params: z.object({ id: Id, taskId: Id }),
+    result: z.object({ lines: z.array(z.string()), reason: z.enum(['no_file', 'refused', 'unreadable']).optional() }),
+  },
+  /**
    * Maps to the driver contract's `PermissionAnswer`. `message`: a deny's reason (Claude reads it). `answers`:
    * AskUserQuestion answers keyed by question text. `mode`: an allow that also switches the chat's permission mode
    * (plan approval: "Approve and auto-accept edits" → accept-edits, "Approve and ask for each edit" → ask).

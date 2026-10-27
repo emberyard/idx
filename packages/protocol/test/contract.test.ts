@@ -20,7 +20,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'secrets.status', 'secrets.provide', 'secrets.reset', 'claude.check', 'gemini.check', 'grok.check', 'cursor.check', 'shellEnv.status', 'shellEnv.refresh',
   'view.list', 'view.open', 'view.move', 'view.close', 'view.locate',
   'session.continueAfterRestart', 'session.dismissRestart', 'runstate.snapshot', // IDX-422
-  'session.stopTask', 'session.runShell', 'session.stopShell', 'draft.editCreate', 'draft.editRead', 'draft.editDiscard', 'terminal.rerun', 'terminal.foreground', 'terminal.clear',
+  'session.stopTask', 'session.jobTail', 'session.runShell', 'session.stopShell', 'draft.editCreate', 'draft.editRead', 'draft.editDiscard', 'terminal.rerun', 'terminal.foreground', 'terminal.clear',
   // IDX-114 (temporary): Pick projects from Yantra.
   'yantra.detect', 'yantra.projects', 'yantra.add',
   'safety.get', 'safety.set', 'safety.import', // IDX-412

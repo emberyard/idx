@@ -50,12 +50,13 @@ describe('HostConnection', () => {
 
   it('maps attention.list and project.list', async () => {
     const c = fakeClient({
-      'attention.list': [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: 5 }, { kind: 'bogus' }],
+      'attention.list': [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: 5 }, { kind: 'bogus' }, { sessionId: 's2', projectId: 'p1', kind: 'error', since: 6, summary: 'Background job failed: up.sh' }],
       'project.list': [{ id: 'p1', name: 'One', archived: false, path: '/code/one' }, { id: 'p2', name: 'Two' }],
     });
     const host = new HostConnection(() => c, 1000);
     host.connect(EP);
-    expect(await host.attentionList()).toEqual([{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: 5 }]);
+    // IDX-403: an item's own line comes through (a failed background job says so in its notification).
+    expect(await host.attentionList()).toEqual([{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: 5 }, { sessionId: 's2', projectId: 'p1', kind: 'error', since: 6, summary: 'Background job failed: up.sh' }]);
     expect(await host.projectList()).toEqual([{ id: 'p1', name: 'One', archived: false, path: '/code/one' }, { id: 'p2', name: 'Two', archived: false }]);
   });
 

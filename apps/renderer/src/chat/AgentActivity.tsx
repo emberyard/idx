@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, HOOK_BLOCK, LIMIT_REACHED, QUIET_WORK, RENDERER, REWIND } from '#config';
+import { AGENT_ACTIVITY, BACKGROUND_WORK, HOOK_BLOCK, LIMIT_REACHED, QUIET_WORK, RENDERER, REWIND } from '#config';
 import { Bot, Check, CircleAlert, CircleCheck, CircleStop, Gauge, Info, type LucideIcon, Minimize2, RotateCw, Rewind, Square, Webhook, Copy } from 'lucide-react';
 import { memo, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -22,7 +22,8 @@ export function taskState(task: TaskPart | null, live: boolean, isError = false,
   const status = task?.status ?? (live ? 'running' : isError ? 'failed' : 'completed');
   switch (status) {
     case 'running': return { glyph: 'working', label: 'Working' };
-    case 'completed': return { glyph: 'done', label: 'Done' };
+    // ticket 398: a detached job's end is seen, not its exit code: "Ended", a calm grey dot, never a success check.
+    case 'completed': return task?.exitUnknown ? { glyph: 'idle', label: BACKGROUND_WORK.ended } : { glyph: 'done', label: 'Done' };
     case 'failed': return { glyph: 'error', label: 'Failed' };
     case 'stopped': return { glyph: 'idle', label: 'Stopped' };
   }

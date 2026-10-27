@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeMessage, makeSession } from '../test/fixtures';
+import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { BackgroundWork } from './BackgroundWork';
 import { backgroundJobs, jobPercent, jobTitle, runningWork } from './jobs';
@@ -24,7 +25,7 @@ describe('ticket 393: Background work', () => {
   });
   it('ticket 632: a job with no description is named from the LAST command of its chain, paths cut to base names; the full command stays in the hover title', () => {
     const named = (description: string) => jobTitle(task({ toolUseId: undefined, description }), []);
-    expect(named('cd /Users/someone/work && cat > pull2.py <<EOF')).toBe('cat > pull2.py <<EOF');
+    expect(named('cd /Users/someone/work && cat > pull2.py <<EOF')).toBe('cat > pull2.py');
     expect(named('cd /Users/someone/work && python3 /Users/someone/work/pull2.py')).toBe('python3 pull2.py');
     expect(named('export A=1; python3 ~/scripts/run.py --all')).toBe('python3 run.py --all');
     expect(named('make build && echo "a && b"')).toBe('echo "a && b"');
@@ -74,6 +75,34 @@ describe('ticket 393: Background work', () => {
     await user.click(stopBtn);
     await user.click(within(up).getByRole('button', { name: 'Stop' }));
     expect(client.calls.find((c) => c.method === 'session.stopTask')?.params).toMatchObject({ sessionId: 's1', taskId: 'a' });
+  });
+  it('ticket 399: the row shows the last 3 lines of the job output (asked of the host, never read here), its percent, n of m and ETA; the raw command only on hover', async () => {
+    const asked: unknown[] = [];
+    const s = state([task({ summary: 'old SDK line' })]);
+    const client = createFakeHost();
+    client.handlers['session.jobTail'] = (p: unknown) => { asked.push(p); return { lines: ['copied a.mov', 'copied b.mov', 'Transferred 12/50, 24%, ETA 3m10s'] }; };
+    renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s, client });
+    const row = await waitFor(() => { const r = screen.getByTestId('background-work').querySelector('[data-bg-job="a"]') as HTMLElement; expect(r.querySelectorAll('[data-bg-tail]').length).toBe(3); return r; });
+    expect([...row.querySelectorAll('[data-bg-tail]')].map((e) => e.textContent)).toEqual(['copied a.mov', 'copied b.mov', 'Transferred 12/50, 24%, ETA 3m10s']);
+    expect(row).not.toHaveTextContent('old SDK line');
+    expect(within(row).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '24');
+    expect(row.querySelector('[data-bg-meta]')).toHaveTextContent('12 of 50 · ETA 3m10s');
+    expect(row.querySelector('[data-bg-name]')).toHaveAttribute('title', 'Command: npm run dev');
+    expect(asked[0]).toEqual({ sessionId: 's1', taskId: 'a' });
+  });
+  it('ticket 398: a detached job (found in the command) reads as a shell job with the note on hover; no Stop without a pid', () => {
+    const s = state([
+      task({ taskId: 'detached-x-0', toolUseId: 'tx', taskType: 'detached_shell', detached: true, pid: 4242, description: 'nohup python3 /w/pull2.py > up.log 2>&1' }),
+      task({ taskId: 'detached-y-0', toolUseId: 'ty', taskType: 'detached_shell', detached: true, description: 'serve.sh' }),
+    ], []);
+    renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s });
+    const x = screen.getByTestId('background-work').querySelector('[data-bg-job="detached-x-0"]') as HTMLElement;
+    expect(x).toHaveAttribute('data-bg-detached');
+    expect(x.querySelector('[data-bg-name]')).toHaveTextContent('python3 pull2.py');
+    expect(x.querySelector('[data-bg-name]')?.getAttribute('title')).toMatch(/^Command: nohup python3 \/w\/pull2.py > up.log 2>&1\nStarted with & in a shell command/);
+    expect(within(x).getByRole('button', { name: /Stop python3 pull2.py/ })).toBeInTheDocument();
+    const y = screen.getByTestId('background-work').querySelector('[data-bg-job="detached-y-0"]') as HTMLElement;
+    expect(within(y).queryByRole('button', { name: /Stop/ })).toBeNull();
   });
   it('ticket 632: runningWork is the one count: shells, monitors and sub-agents left running; a sub-agent row opens Details', () => {
     const s = state([task(), task({ taskId: 'c', toolUseId: 'toolu_C', taskType: 'local_agent', description: 'Review the diff' }), task({ taskId: 'd', status: 'completed' }), task({ taskId: 'e', background: false })], undefined, 'working');
