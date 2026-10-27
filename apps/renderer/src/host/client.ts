@@ -184,6 +184,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'session.keepChatBranch': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },
   'session.takeReturned': { params: (p: { sessionId?: string }) => (p.sessionId ? { id: p.sessionId } : {}) },
   'session.cancelQueued': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },
+  'session.promoteQueued': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },
   'session.takeQueued': { params: (p: { sessionId: string; then: 'redirect' | 'stop' }) => ({ id: p.sessionId, then: p.then }) },
   'session.reorderQueued': { params: (p: { sessionId: string; order: string[] }) => ({ id: p.sessionId, order: p.order }) },
   'session.setPhoneAccess': { params: (p: { sessionId: string; enabled: boolean }) => ({ id: p.sessionId, enabled: p.enabled }) },

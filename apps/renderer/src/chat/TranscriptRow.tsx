@@ -1,6 +1,6 @@
 import { CHAT_SYNC, RENDERER, REWIND, SENDING, sendingCopyFor } from '#config';
 import { ArrowDown, ArrowUp, GripVertical, Rewind } from 'lucide-react';
-import { memo, useMemo, useState } from 'react';
+import { memo, useContext, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
 import { Button, IconButton, Tooltip } from '../ui';
@@ -25,7 +25,11 @@ import type { TimelineItem } from './timeline';
 import { useMetered } from './usage';
 import { SentCalls } from './SentFiles';
 import { WorkRow } from './WorkRow';
-import { plural } from '../lib/format';
+import { formatDuration, plural } from '../lib/format';
+import { EMPTY_MESSAGES } from '../store/store';
+import { lastSignal } from '../store/liveSignal';
+import { LiveItemsContext } from './liveItems';
+import { isStatusQuestion, queueWait, type QueueWait } from './liveStatus';
 
 type WorkItem = Extract<TimelineItem, { kind: 'work' }>;
 
@@ -65,11 +69,30 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   const waitingCard = useIdx((s) => (s.permissions[sessionId]?.length ?? 0) > 0);
   const kind = useIdx((s) => s.sessions[sessionId]?.kind);
   const words = sendingCopyFor(kind);
+  // ticket 689: a message sent with Send into a steering agent (Claude) is read only when the running step ends. Say which step, for how long,
+  // and (after a while) offer Send now on the message itself, which moves that step to the background instead of stopping it.
+  const items = useContext(LiveItemsContext);
+  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
+  const queuedAt = useMemo(() => messages.find((m) => m.id === item.id)?.ts, [messages, item.id]);
+  const steering = words.mode === 'steer' && item.heldBy !== 'host' && !waitingCard;
+  const wait = useMemo<QueueWait | null>(() => (steering ? queueWait(items, messages) : null), [steering, items, messages]);
+  const statusAsk = steering && isStatusQuestion(item.text);
+  // A queued row is rare and short-lived; its clock ticks like the live status line's.
+  const now = useNow(RENDERER.clockTickMs);
+  const waitingStep = wait?.step != null && item.queuedAs !== 'now' ? wait.step : null;
   const state = item.heldBy === 'host' ? words.state.held
     : waitingCard ? SENDING.state.waitingCard
     : words.mode === 'native-queue' ? words.state.queued(item.queuePosition)
     : item.queuedAs === 'now' ? words.state.sentNow
+    : waitingStep !== null ? SENDING.state.waitingStep(waitingStep, wait?.since != null ? formatDuration(now - wait.since) : null)
     : words.state.sent;
+  // Shown after SENDING.queuedNow.afterMs of waiting; before that it holds its place (invisible) so nothing moves when it appears.
+  const nowOffered = waitingStep !== null;
+  const nowDue = nowOffered && queuedAt !== undefined && now - queuedAt >= SENDING.queuedNow.afterMs;
+  const sendNow = () => {
+    setBusy(true);
+    void actions.promoteQueued(sessionId, item.id).finally(() => setBusy(false));
+  };
   const withdraw = (edit: boolean) => {
     setBusy(true);
     void actions.withdrawQueued(sessionId, item.id, edit).finally(() => setBusy(false));
@@ -137,7 +160,11 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
             <IconButton label={SENDING.queue.moveLater} size="xs" variant="ghost-muted" disabled={busy || !later} onClick={() => move('later')}><ArrowDown /></IconButton>
           </span>
         ) : null}
-        <span data-queued-state className="min-w-0 px-1">{reorder ? `${SENDING.queue.position(at + 1, total)} · ${state}` : state}</span>
+        <span data-queued-state className="min-w-0 px-1 tabular-nums" title={waitingStep !== null ? SENDING.state.waitingStepHint : undefined}>{reorder ? `${SENDING.queue.position(at + 1, total)} · ${state}` : state}</span>
+        {nowOffered ? (
+          <Button size="xs" variant="ghost-muted" data-queued-now={nowDue ? 'shown' : 'held'} aria-hidden={nowDue ? undefined : true} tabIndex={nowDue ? undefined : -1}
+            className={cn(!nowDue && 'invisible')} disabled={busy || !nowDue} title={SENDING.queuedNow.title} onClick={sendNow}>{SENDING.queuedNow.label}</Button>
+        ) : null}
         {words.withdrawable || item.heldBy === 'host' ? (
           <>
             <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(true)}>Edit</Button>
@@ -145,7 +172,38 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
           </>
         ) : null}
       </div>
+      {statusAsk && wait !== null ? <StatusAnswer wait={wait} now={now} sessionId={sessionId} /> : null}
     </div>
+  );
+}
+
+/**
+ * ticket 689: a queued "status?" gets an answer at once, from the app's own live step list: the step that runs and for how long, the turn so far,
+ * sub-agents and background jobs, and when the agent last said anything. It never interrupts; the message still goes to the agent.
+ */
+function StatusAnswer({ wait, now, sessionId }: { wait: QueueWait; now: number; sessionId: string }) {
+  const c = SENDING.statusCard;
+  const last = lastSignal(sessionId);
+  const rows: Array<[string, string]> = [
+    [c.step, wait.step !== null ? (wait.since !== null ? `${wait.step} · ${formatDuration(now - wait.since)}` : wait.step) : c.none],
+    ...(wait.turnSince !== null ? [[c.turn, c.turnValue(formatDuration(now - wait.turnSince), wait.steps)] as [string, string]] : []),
+    ...(wait.agents > 0 ? [[c.agents, String(wait.agents)] as [string, string]] : []),
+    ...(wait.background > 0 ? [[c.background, String(wait.background)] as [string, string]] : []),
+    ...(last !== undefined ? [[c.lastOutput, c.lastOutputValue(formatDuration(now - last))] as [string, string]] : []),
+  ];
+  return (
+    <section data-status-answer aria-label={c.title} className="flex w-full max-w-bubble-max flex-col gap-1.5 rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
+      <h3 className="font-medium text-foreground">{c.title}</h3>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 tabular-nums">
+        {rows.map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt>{k}</dt>
+            <dd data-status-row={k} className="min-w-0 truncate text-foreground/90" title={v}>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <p>{c.note}</p>
+    </section>
   );
 }
 

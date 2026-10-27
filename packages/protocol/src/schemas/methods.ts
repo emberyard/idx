@@ -352,6 +352,8 @@ export const methods = {
   /** IDX-199: messages that never reached an agent (crash, quit): handed back once, then forgotten. One chat (`id`) or all. */
   'session.takeReturned': { params: z.object({ id: Id.optional() }), result: z.array(z.object({ sessionId: Id, messages: z.array(ReturnedMessage) })) },
   'session.cancelQueued': { params: z.object({ id: Id, messageId: Id }), result: z.object({ cancelled: z.boolean() }) },
+  /** IDX-689: Send now on one message already queued with Send. `now`: it goes as Send now (`messageId` = its id now); `read`: the agent took it meanwhile. */
+  'session.promoteQueued': { params: z.object({ id: Id, messageId: Id }), result: z.object({ state: z.enum(['now', 'read']), messageId: Id }) },
   /**
    * IDX-665: take back every message still queued for the chat, in order. `redirect` (Esc): sent again at once as ONE message that replaces the
    * running turn (never labelled a stop). `stop` (Stop confirmed): the turn stops and the messages come back (`returned`) for the message box.

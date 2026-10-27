@@ -412,7 +412,11 @@ export const CLAUDE_PARITY = {
   defaultThinkingDisplay: 'summarized',
   /** Delivery priority of a message sent while a turn runs: folded into that turn at the next tool boundary (terminal Enter). */
   queuedPriority: 'next',
-  /** IDX-199 Send now: the CLI cuts the reply being written and runs the message next (SDK `priority: 'now'`, verified against the binary). */
+  /**
+   * IDX-199/689 Send now (SDK `priority: 'now'` with `origin: { kind: 'human' }`, docs read 28 Oct 2026, CLI 2.1.286+): a running shell
+   * command, sub-agent or MCP call moves to the background (still running) and the message is read in the same turn; while Claude is only
+   * writing, the reply is cut and the message runs next. 'next' (Send) waits until the running tool calls finish.
+   */
   sendNowPriority: 'now',
   /** CLI idle while IDX still counts a sent message as waiting: after this long it was dropped (never stuck "Working"). */
   idleGraceMs: 3000,
@@ -425,18 +429,47 @@ export const CLAUDE_PARITY = {
  * transcript and the Shortcuts guide. Verified 2026-10-15 against the real `claude` binary (Agent SDK 0.3.296) behind a local
  * fake API: `next` waits for the running tool and is read in the SAME turn; `now` cuts the reply being written at once (a
  * running tool finishes first, a pending approval is dismissed, never approved); an interrupt kills the running tool.
+ * IDX-689 (docs read 28 Oct 2026, CLI 2.1.286+): every message now carries `origin: { kind: 'human' }`, and with it `now` moves a running
+ * shell command, sub-agent or MCP call to the background (it keeps running) and Claude reads the message in the same turn.
  * Gemini CLI 0.64.0 ACP: a second `session/prompt` aborts the running one (`pendingPrompt?.abort()`), so it has no mid-turn input.
  */
 export const SENDING = {
   names: { send: 'Send', sendNow: 'Send now', redirect: 'Redirect' },
   /** One plain line per behaviour that does not depend on the agent (tooltips, the Shortcuts guide). Per-agent wording: `sendingCopy(kind)`. */
   explain: {
-    sendNow: 'Cuts the reply being written and sends this next. A running tool finishes first.',
+    sendNow: 'Sends this now. A running command or agent moves to the background and keeps running; a reply being written is cut.',
     redirect: 'Stops the turn, including a running tool, and sends this.',
   },
   /** The one state line that does not depend on the agent. */
   state: {
     waitingCard: 'Waiting for your answer on the card · the agent reads it right after',
+    /** IDX-689: what a message queued with Send waits for, said plainly (Claude reads it only when the running step ends). */
+    waitingStep: (step: string, time: string | null) => `Waiting for the current step: ${step}${time ? ` · ${time}` : ''}`,
+    waitingStepHint: 'Send now moves that step to the background (it keeps running).',
+  },
+  /**
+   * IDX-689: Send now on a queued message. The button shows once it has waited this long behind a running step (before that the ⌃↵ hint
+   * is enough); it sits in the row that is already there, so nothing moves.
+   */
+  queuedNow: {
+    afterMs: 30_000,
+    label: 'Send now',
+    title: 'Send this now: the running step moves to the background and keeps running. Nothing is stopped.',
+    read: 'The agent already read it.',
+    failed: "Couldn't send it now",
+  },
+  /** IDX-689: the instant local answer to a queued "status?" message, read from the live step list; the message still goes to the agent. */
+  statusCard: {
+    title: `Live status (from ${PRODUCT_NAME}, not the agent)`,
+    step: 'Current step',
+    turn: 'This turn',
+    turnValue: (time: string, steps: number) => `${time} · ${steps} ${steps === 1 ? 'step' : 'steps'}`,
+    agents: 'Sub-agents working',
+    background: 'Background jobs',
+    lastOutput: 'Last output',
+    lastOutputValue: (ago: string) => `${ago} ago`,
+    none: 'Thinking or writing (no step running)',
+    note: 'Your message still goes to the agent at its next step.',
   },
   /**
    * ticket 340: managing the line of queued messages. Never reordered by itself: only by the person (buttons, the handle's keys, drag), and
@@ -454,6 +487,7 @@ export const SENDING = {
     mixed: 'These messages are held in different places, so their order cannot be changed.',
     unsupported: 'This agent cannot change the order of queued messages.',
     busy: 'The next message is being sent right now. Try again in a moment.',
+    gone: 'That message is no longer waiting.',
   },
   /** The choice offered when a message is typed while an approval or a question is waiting. */
   blocked: {
@@ -2623,6 +2657,14 @@ export const LIVE_STATUS = {
   signalAfterMs: 15_000,
   /** From this long without output the line says so plainly and offers Stop beside it. */
   quietHintMs: 90_000,
+  /**
+   * IDX-689: a queued message that only asks how it is going gets an instant answer from IDX's own live step list (no interrupt; the
+   * message still goes to the agent). Short messages only, so a real instruction that mentions "status" is never taken for one.
+   */
+  statusQuestion: {
+    maxChars: 80,
+    patterns: [/^(status|progress|eta)\b/, /^(any )?updates?\s*\?*$/, /\b(status|eta|progress)\s*(and|&|\/|,)?\s*(eta|status|progress)?\s*\?/, /\bhow (long|far|much longer)\b/, /\bwhere('s| is| are)? (you|your|the) time\b/, /\bwhat('s| are) you (doing|up to|working on)\b/, /\bstill (working|running|going)\s*\?/],
+  },
   copy: {
     sent: 'Sent \u00b7 waiting for the model',
     thinking: 'Thinking',

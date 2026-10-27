@@ -7,6 +7,7 @@ import { loadMessages, loadOlderMessages } from '../store/hydrate';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS, NO_HISTORY } from '../store/store';
 import { BackgroundWork } from './BackgroundWork';
 import { LiveStatusLine } from './LiveStatusLine';
+import { LiveItemsContext } from './liveItems';
 import { PermissionCard } from './PermissionCard';
 import { ChatLinksProvider } from './ChatLinks';
 import { ProjectRootContext } from './ToolStep';
@@ -108,7 +109,9 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       <ChatLinksProvider projectId={project?.id ?? null} root={project?.path ?? ''}>
       <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-8 pt-6 [overflow-anchor:none]', width)}>
         <h2 className="sr-only">Transcript</h2>
-        {items.map((item) => <TranscriptRow key={item.id} item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />)}
+        <LiveItemsContext.Provider value={items}>
+          {items.map((item) => <TranscriptRow key={item.id} item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />)}
+        </LiveItemsContext.Provider>
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}
         <OutgoingRows outKey={sessionId} sessionId={sessionId} />
         <BackgroundWork sessionId={sessionId} />

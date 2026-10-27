@@ -180,6 +180,7 @@ export interface RpcMap {
   'session.startOver': { params: { sessionId: string }; result: Session };
   /** ticket 63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = it was already delivered. */
   'session.cancelQueued': { params: { sessionId: string; messageId: string }; result: { cancelled: boolean } };
+  'session.promoteQueued': { params: { sessionId: string; messageId: string }; result: { state: 'now' | 'read'; messageId: string } };
   /** ticket 665: take back every queued message; `redirect` sends them again at once as one message, `stop` stops the turn and returns them. */
   'session.takeQueued': { params: { sessionId: string; then: 'redirect' | 'stop' }; result: { count: number; returned: Array<{ text: string; images: string[] }> } };
   'session.reorderQueued': { params: { sessionId: string; order: string[] }; result: { order: string[]; read: string[] } };

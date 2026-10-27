@@ -17,7 +17,7 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'window.list': [], 'view.list': [], 'profile.list': [], 'host.version': { version: '0.0.0-test' },
   'settings.get': { sandboxCleanupDays: 0 }, 'session.search': [], 'prompt.history': [], 'secrets.status': { state: 'keychain', sealed: false, keyRequested: false },
   'claude.defaults': { permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true },
-  'shellEnv.status': null, 'session.terminalChats': [], 'session.phoneState': { status: 'off' }, 'session.cancelQueued': { cancelled: true }, 'session.reorderQueued': { order: [], read: [] }, 'session.takeReturned': [], 'session.transcript': { available: false, messages: [] },
+  'shellEnv.status': null, 'session.terminalChats': [], 'session.phoneState': { status: 'off' }, 'session.cancelQueued': { cancelled: true }, 'session.promoteQueued': { state: 'now', messageId: 'promoted' }, 'session.reorderQueued': { order: [], read: [] }, 'session.takeReturned': [], 'session.transcript': { available: false, messages: [] },
   'account.models': { models: [], source: 'none' }, 'account.usage': [], 'account.details': [],
   'otherFiles.ask': { asks: [] }, 'otherFiles.decide': { outcome: 'skipped' }, 'otherFiles.list': { entries: [] }, 'trust.rules': { rules: [] }, 'permissions.macos': { platform: 'darwin', fullDisk: 'unknown' }, 'permissions.openPane': { ok: true }, 'approvals.focus': { ok: true }, 'approvals.log': { entries: [], alwaysAsk: [] },
   'usage.status': { enabled: true, rows: 0, since: null },

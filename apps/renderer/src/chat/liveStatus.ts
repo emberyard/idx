@@ -188,3 +188,50 @@ export function quietLevel(s: LiveStatus): 'none' | 'age' | 'quiet' {
   if (s.quietMs >= LIVE_STATUS.quietHintMs) return 'quiet';
   return s.quietMs >= LIVE_STATUS.signalAfterMs ? 'age' : 'none';
 }
+
+/**
+ * ticket 689: what a message queued with Send is waiting for, from the same live step list the status line reads. Claude reads such a message
+ * only when the running tool calls finish, so a long shell command or a sub-agent in the foreground holds it. `step` is null when nothing
+ * like that runs (Claude is thinking or writing: the message is read within moments).
+ */
+export interface QueueWait {
+  /** The running step that holds the message: Claude's description of a command, or "Bash npm test", or "Waiting for 2 agents". */
+  step: string | null;
+  /** When that step began. */
+  since: number | null;
+  /** Sub-agents of this turn still working, and background jobs running beside it. */
+  agents: number;
+  background: number;
+  /** Steps the live turn has run so far, and when the turn began. */
+  steps: number;
+  turnSince: number | null;
+}
+
+export function queueWait(items: readonly TimelineItem[], messages: readonly Message[]): QueueWait {
+  const work = items.filter((x): x is Extract<TimelineItem, { kind: 'work' }> => x.kind === 'work' && x.live);
+  const steps = work.reduce((n, w) => n + w.entries.filter((e) => e.kind === 'tool').length, 0);
+  const turnSince = work.length > 0 ? Math.min(...work.map((w) => w.startedAt)) : null;
+  const agents = liveAgents(items).length;
+  const background = runningTasks(messages).filter((t) => t.background && t.taskType !== 'local_agent').length; // sub-agents are counted above
+  const base = { agents, background, steps, turnSince };
+  const calls = runningCalls(items);
+  if (calls.length > 0) {
+    const call = [...calls].sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0)).at(-1)!;
+    const description = call.name === 'Bash' && typeof (call.input as { description?: unknown } | null)?.description === 'string' ? ((call.input as { description: string }).description).trim() : '';
+    const detail = call.name === 'Bash' ? bashHeadline(call.input) : toolSummary(call.name, call.input).trim();
+    return { ...base, step: description || (detail ? `${call.name} ${detail}` : call.name), since: call.startedAt ?? null };
+  }
+  const fg = liveAgents(items).filter((a) => a.call.output === null);
+  if (fg.length > 0) {
+    const started = fg.map((a) => a.call.startedAt ?? a.task?.startedAt).filter((x): x is number => x !== undefined);
+    return { ...base, step: LIVE_STATUS.copy.agents(fg.length), since: started.length > 0 ? Math.min(...started) : null };
+  }
+  return { ...base, step: null, since: null };
+}
+
+/** ticket 689: a queued message that only asks how it is going ("status and eta??", "progress?", "where is your time being spent?"). */
+export function isStatusQuestion(text: string): boolean {
+  const t = text.trim().toLowerCase();
+  if (t.length === 0 || t.length > LIVE_STATUS.statusQuestion.maxChars) return false;
+  return LIVE_STATUS.statusQuestion.patterns.some((p) => p.test(t));
+}

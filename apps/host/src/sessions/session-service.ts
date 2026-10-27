@@ -168,6 +168,9 @@ type PhoneDriver = SessionDriver & { setRemoteControl(enabled: boolean, name?: s
 const canQueue = (d: SessionDriver): d is QueueDriver => typeof (d as Partial<QueueDriver>).cancelQueued === 'function';
 type ReorderDriver = SessionDriver & { reorderQueued(order: readonly string[]): Promise<{ order: string[]; read: string[] }> };
 const canReorder = (d: SessionDriver): d is ReorderDriver => typeof (d as Partial<ReorderDriver>).reorderQueued === 'function';
+/** IDX-689: Send now on a message already queued with Send (Claude: withdrawn and pushed again as 'now'). */
+type PromoteDriver = SessionDriver & { promoteQueued(messageId: string): Promise<{ id: string } | 'read' | null> };
+const canPromote = (d: SessionDriver): d is PromoteDriver => typeof (d as Partial<PromoteDriver>).promoteQueued === 'function';
 const canPhone = (d: SessionDriver): d is PhoneDriver => typeof (d as Partial<PhoneDriver>).setRemoteControl === 'function';
 
 export interface CreateSessionInput {
@@ -869,6 +872,30 @@ export class SessionService {
   }
 
   /**
+   * IDX-689: Send now on one message already queued with Send. Claude reads a 'next' message only when the running tool calls finish (one
+   * long shell command = minutes); as 'now' the CLI moves that step to the background (it keeps running) and reads the message in the same
+   * turn. Nothing is stopped, so no confirm. `read`: the agent took it meanwhile. An agent that cannot steer refuses, like Send now does.
+   */
+  async promoteQueued(id: string, messageId: string): Promise<{ state: 'now' | 'read'; messageId: string }> {
+    const session = this.get(id);
+    const held = this.store.outboxGet(messageId);
+    if (held?.heldBy === 'host' && isSendingKind(session.kind)) throw conflict(sendingCopy(session.kind).nowRefused);
+    const driver = this.usableDriver(id);
+    if (!driver || !canPromote(driver)) throw conflict(isSendingKind(session.kind) ? sendingCopy(session.kind).nowRefused : SENDING.queue.unsupported);
+    this.withdrawn.add(messageId);
+    try {
+      const r = await driver.promoteQueued(messageId);
+      if (r === null) throw conflict(SENDING.queue.gone);
+      if (r === 'read') return { state: 'read', messageId };
+      // The new row came with its own `message` event (outbox row included); the old one goes.
+      if (r.id !== messageId) this.store.outboxRemove(messageId);
+      return { state: 'now', messageId: r.id };
+    } finally {
+      this.withdrawn.delete(messageId);
+    }
+  }
+
+  /**
    * IDX-665: every message still queued for this chat, taken back in order (a message the agent already took stays with it). `redirect` (Esc
    * with messages queued): they go again at once as ONE message that replaces the running turn; a redirect is not a stop, so no "Stopped by
    * you". `stop` (Stop confirmed): the turn stops for real and the messages are returned for the message box, so nothing runs after the Stop.
@@ -896,7 +923,10 @@ export class SessionService {
     const text = returned.map((r) => r.text).filter((t) => t.trim().length > 0).join(INTERRUPT.combineSeparator);
     const images = returned.flatMap((r) => r.images);
     const busy = this.get(id).status === 'working' || this.get(id).status === 'needs_you';
-    await this.send(id, { text, ...(images.length > 0 ? { images } : {}), ...(busy ? { delivery: 'redirect' as const } : {}) });
+    // IDX-689: an agent that steers (Claude) takes them as Send now: a running shell command or sub-agent moves to the background instead of
+    // being killed by a redirect (an 8-minute install was lost that way). One that cannot steer still redirects.
+    const delivery = this.usableDriver(id)?.midTurnInput === true ? 'now' as const : 'redirect' as const;
+    await this.send(id, { text, ...(images.length > 0 ? { images } : {}), ...(busy ? { delivery } : {}) });
     return { count: taken.length, returned: [] };
   }
 

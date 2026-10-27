@@ -260,6 +260,7 @@ export function registerCoreHandlers(
   server.handle('session.startOver', (p) => s.sessions.startOver(p.id));
   server.handle('session.takeQueued', (p) => s.sessions.takeQueued(p.id, p.then));
   server.handle('session.cancelQueued', (p) => s.sessions.cancelQueued(p.id, p.messageId));
+  server.handle('session.promoteQueued', (p) => s.sessions.promoteQueued(p.id, p.messageId));
   server.handle('session.reorderQueued', (p) => s.sessions.reorderQueued(p.id, p.order));
   server.handle('session.takeReturned', (p) => s.sessions.takeReturned(p.id));
   server.handle('session.setPhoneAccess', (p) => s.sessions.setPhoneAccess(p.id, p.enabled));

@@ -175,8 +175,9 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     // interrupted that turn, so its message starts the next one instead and is not shown as queued.
     // After a Stop/redirect the interrupted turn is ending: this message starts the next turn, it is not folded in.
     const queued = this.#turnActive && input.redirect !== true && !this.#interrupted;
-    // IDX-199 Send now: the CLI cuts the reply being written and takes this next (a running tool finishes first, an open approval
-    // is dismissed, never approved). 'next' (Send) waits for the next step instead and is read in the same turn.
+    // IDX-199/689 Send now ('now' + human origin, CLI 2.1.286+): a running shell command or sub-agent moves to the background (it keeps
+    // running) and Claude reads this in the same turn; while Claude is only writing, the reply is cut and this runs next. An open approval
+    // is dismissed, never approved. 'next' (Send) waits until the running tool calls finish and is read in the same turn.
     const sendNow = queued && input.now === true;
     for (const notice of this.#deferredNotices.splice(0)) this.events.emit('message', { ...notice, ts: this.#now() });
     const msg: DriverMessage = { id, sessionId: this.sessionId, role: 'user', parts, ts: this.#now(), ...(queued ? { queued: true, queuedAs: sendNow ? 'now' as const : 'next' as const } : {}) };
@@ -243,6 +244,33 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     }
     this.#settleIfQuiet();
     return { order: [...this.#undelivered].filter(([, e]) => e.queued).map(([id]) => id), read };
+  }
+
+  /**
+   * IDX-689: Send now on a message already queued with Send. A 'next' message is read only when the running tool calls finish, so one long
+   * shell command keeps it waiting for minutes. It is withdrawn and pushed again as 'now' (same words and payload, new id, like a reorder):
+   * the CLI moves the running shell command / sub-agent to the background and reads it in the same turn (it is not stopped). Returns the new
+   * id, `read` when the CLI took the message meanwhile (nothing changes), or null when it is not a queued message of this chat.
+   */
+  async promoteQueued(messageId: string): Promise<{ id: string } | 'read' | null> {
+    const live = this.#requireLive('send a queued message now');
+    const entry = this.#undelivered.get(messageId);
+    if (entry === undefined || !entry.queued || entry.sdk === undefined) return null;
+    if (entry.priority === CLAUDE_PARITY.sendNowPriority) return { id: messageId };
+    if (live.q.cancelAsyncMessage === undefined) throw new DriverStateError('This Claude Code version cannot send a queued message now');
+    const cancelled = await live.q.cancelAsyncMessage(messageId);
+    if (!cancelled || !this.#undelivered.has(messageId)) return 'read';
+    this.#undelivered.delete(messageId);
+    this.#pendingCheckpoints = this.#pendingCheckpoints.filter((p) => p !== messageId);
+    this.events.emit('messageRemoved', { id: messageId });
+    const id = this.#newId();
+    const priority = CLAUDE_PARITY.sendNowPriority;
+    const message: DriverMessage = { ...entry.message, id, ts: this.#now(), queued: true, queuedAs: 'now' };
+    this.events.emit('message', message);
+    this.#pendingCheckpoints.push(id);
+    this.#undelivered.set(id, { message, queued: true, sdk: { ...entry.sdk, uuid: id }, priority });
+    live.input.push({ ...entry.sdk, uuid: id, priority });
+    return { id };
   }
 
   /** IDX-63: Remote Control for this chat (SDK runtime `enableRemoteControl`, the request the IDE extensions send). */

@@ -8,6 +8,10 @@
 // anything else answers at once. Ticket 347 adds `!agents` (three parallel sub-agents that start together, show a progress line and
 // end at 3, 6 and 9 s; then the parent answers) and `!bg` (a background shell that starts, the turn answers and ends at once, and the shell
 // runs on for $FAKE_BG_MS, default 8000, then reports done). Every step is appended to $FAKE_CLAUDE_LOG. Never signs in, never calls a model.
+// IDX-689: a 'now' message that says the person typed it (`origin: { kind: 'human' }`) while a shell command runs moves that command to the
+// background (it keeps running and reports when done) and is read in the SAME turn, as the Agent SDK docs describe for CLI 2.1.286+ (read
+// 28 Oct 2026; documented, not measured here). Without that origin the 2026-10-15 measured order above stands. `!kokoro` is Rahul's 28 Oct
+// chat: a background researcher sub-agent, then ONE long shell command ($FAKE_TOOL_MS) with Claude's description of it.
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -74,18 +78,16 @@ function startTurn(m) {
     next();
   };
   t.finish = end;
-  if (prompt.startsWith('!long')) {
-    t.phase = 'tool'; t.toolId = `toolu_${randomUUID()}`;
-    assistant([{ type: 'text', text: 'Running the long step.' }, { type: 'tool_use', id: t.toolId, name: 'Bash', input: { command: 'sleep 6', description: 'long step' } }]);
-    t.timer = setTimeout(() => {
-      // The tool finished. Messages sent with 'now' cut the turn here (the running tool was NOT killed); 'next' ones are read now, in this same turn.
-      toolResult(t.toolId, 'long step done'); log({ event: 'tool', how: 'finished' });
-      const cut = inbox.findIndex((x) => x.priority === 'now');
-      if (cut >= 0) { end('cut'); return; }
-      for (const x of inbox.splice(0).filter((y) => y.priority !== 'later')) { replay({ uuid: x.uuid, message: x.message }); t.folded.push(text(x.message?.content)); }
-      assistant([{ type: 'text', text: `done; read ${t.folded.length} message(s) mid-turn` }]);
-      end('done', 'done');
-    }, Number(/^!long:(\d+)/.exec(prompt)?.[1] ?? TOOL_MS)); // `!long:100000` runs that many ms (ticket 347: the no-output hint)
+  if (prompt.startsWith('!kokoro')) {
+    const [, toolMs, bgMs] = /^!kokoro(?::(\d+))?(?::(\d+))?/.exec(prompt) ?? []; // `!kokoro:45000:90000`: the shell command's and the sub-agent's ms
+    const ag = { id: `toolu_${randomUUID()}`, task: 'bg-research' };
+    assistant([{ type: 'text', text: 'Researching in the background while I set up TTS.' }, { type: 'tool_use', id: ag.id, name: 'Agent', input: { description: 'Research animated explainer styles', subagent_type: 'researcher', prompt: 'look', run_in_background: true } }]);
+    send({ type: 'system', subtype: 'task_started', task_id: ag.task, tool_use_id: ag.id, description: 'Research animated explainer styles', task_type: 'local_agent', subagent_type: 'researcher', is_backgrounded: true, uuid: randomUUID(), session_id: sessionId });
+    toolResult(ag.id, 'Async agent launched successfully. The agent is working in the background.');
+    setTimeout(() => { send({ type: 'system', subtype: 'task_notification', task_id: ag.task, tool_use_id: ag.id, status: 'completed', summary: 'research done', uuid: randomUUID(), session_id: sessionId }); log({ event: 'bg-done', task: ag.task }); }, Number(bgMs ?? process.env.FAKE_BG_MS ?? 8000));
+    longTool(t, end, 'python3 -m venv .venv && .venv/bin/pip install kokoro soundfile && .venv/bin/python tts_test.py', 'Install local Kokoro TTS into a venv and retry the test line', Number(toolMs ?? TOOL_MS));
+  } else if (prompt.startsWith('!long')) {
+    longTool(t, end, 'sleep 6', 'long step', Number(/^!long:(\d+)/.exec(prompt)?.[1] ?? TOOL_MS)); // `!long:100000` runs that many ms (ticket 347: the no-output hint)
   } else if (prompt.startsWith('!agents')) {
     t.phase = 'tool';
     const ids = ['one', 'two', 'three'].map((n) => ({ n, id: `toolu_ag_${n}`, task: `ag-${n}` }));
@@ -151,6 +153,35 @@ function startTurn(m) {
   }
 }
 
+/** One long foreground shell command. When it ends: 'now' messages cut the turn there (nothing killed); 'next' ones are read in this turn. */
+function longTool(t, end, command, description, ms) {
+  t.phase = 'tool'; t.toolId = `toolu_${randomUUID()}`; t.dueAt = Date.now() + ms; t.description = description;
+  assistant([{ type: 'text', text: 'Running the long step.' }, { type: 'tool_use', id: t.toolId, name: 'Bash', input: { command, description } }]);
+  t.timer = setTimeout(() => {
+    toolResult(t.toolId, 'long step done'); log({ event: 'tool', how: 'finished' });
+    const cut = inbox.findIndex((x) => x.priority === 'now');
+    if (cut >= 0) { end('cut'); return; }
+    for (const x of inbox.splice(0).filter((y) => y.priority !== 'later')) { replay({ uuid: x.uuid, message: x.message }); t.folded.push(text(x.message?.content)); }
+    assistant([{ type: 'text', text: `done; read ${t.folded.length} message(s) mid-turn` }]);
+    end('done', 'done');
+  }, ms);
+}
+
+/** IDX-689: Send now from the person while a shell command runs: the command goes to the background (still running) and the message is read now. */
+function backgroundTool(t) {
+  clearTimeout(t.timer);
+  const task = `bg-${t.toolId.slice(-8)}`;
+  send({ type: 'system', subtype: 'task_started', task_id: task, tool_use_id: t.toolId, description: t.description ?? 'long step', task_type: 'local_bash', is_backgrounded: true, uuid: randomUUID(), session_id: sessionId });
+  toolResult(t.toolId, `Command was moved to the background with ID: ${task}. It keeps running; you will be told when it finishes.`);
+  log({ event: 'now', phase: 'tool', backgrounded: true });
+  log({ event: 'tool', how: 'backgrounded' });
+  const left = Math.max(500, (t.dueAt ?? Date.now()) - Date.now());
+  setTimeout(() => { send({ type: 'system', subtype: 'task_notification', task_id: task, tool_use_id: t.toolId, status: 'completed', summary: 'long step done', uuid: randomUUID(), session_id: sessionId }); log({ event: 'bg-done', task }); }, left);
+  for (const x of inbox.splice(0).filter((y) => y.priority !== 'later')) { replay({ uuid: x.uuid, message: x.message }); t.folded.push(text(x.message?.content)); }
+  assistant([{ type: 'text', text: `moved the step to the background; read ${t.folded.length} message(s) now` }]);
+  t.finish('done', 'answered');
+}
+
 /** The turn is over: run whatever is waiting as the next turn(s); idle when nothing is. */
 function next() {
   const m = inbox.shift();
@@ -162,6 +193,7 @@ function next() {
 function cutNow() {
   const t = turn;
   if (!t) return;
+  if (t.phase === 'tool' && t.dueAt !== undefined && inbox.some((x) => x.priority === 'now' && x.human)) { backgroundTool(t); return; } // IDX-689
   if (t.phase === 'tool') { log({ event: 'now', phase: 'tool', waitsForTool: true }); return; } // lets the running tool finish, then cuts (see above)
   if (t.phase === 'stream') { assistant([{ type: 'text', text: 'a long wri' }]); log({ event: 'now', phase: 'stream', cut: true }); t.finish('cut'); return; }
   if (t.phase === 'ask') {
@@ -202,9 +234,9 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   }
   if (m.type !== 'user') return;
   const priority = m.priority ?? 'next';
-  log({ event: 'user', uuid: m.uuid, priority: m.priority ?? null, text: text(m.message?.content).slice(0, 60), turnRunning: !!turn });
+  log({ event: 'user', uuid: m.uuid, priority: m.priority ?? null, origin: m.origin?.kind ?? null, text: text(m.message?.content).slice(0, 60), turnRunning: !!turn });
   if (!turn) { startTurn(m); return; }
-  inbox.push({ uuid: m.uuid, priority, message: m.message });
+  inbox.push({ uuid: m.uuid, priority, message: m.message, human: m.origin?.kind === 'human' });
   if (priority === 'now') cutNow();
 }).on('close', () => { log({ event: 'eof' }); process.exit(0); });
 process.on('SIGTERM', () => { log({ event: 'sigterm' }); process.exit(143); });
