@@ -7,9 +7,11 @@
 // written inside the sandbox project and one loopback site is served. Checks:
 //   1 opening a report that is already open goes to its tab (no duplicate) and reads the file again (a rewritten title shows);
 //     a chat link to the same site twice = one tab.
-//   2 tabs are named by title / file name, files carry a page icon; the strip ends in "All tabs N".
+//   2 (with IDX-658) the reports are listed beside the page by title, not in the tab row; Sites mode: the tab row shows the sites,
+//     named by title with a site icon.
 //   3 Cmd+Shift+A (from the panel and from inside the page) opens the searchable list; typing filters; Enter goes to the tab.
-//   4 right-click a tab, Close other tabs: one left, a toast offers Undo; Undo brings every tab back and keeps you on yours.
+//   4 right-click a site tab, Close other tabs: the other sites close (reports stay), a toast offers Undo; Undo brings them back
+//     and keeps you on yours.
 //   5 Close all tabs (list footer) leaves the start page; Reopen closed tab (Cmd+Shift+T) brings the newest back.
 //   6 the address of a file shows its folder relative to the project and its full file name at a 503 px panel; no "Local file" chip.
 // Pictures (Dark, 1440x900) go to outDir. Every wait is bounded; the run is capped by the stall watch. Exit 0 only when all pass.
@@ -93,10 +95,17 @@ try {
 
   step('strip');
   await sleep(500);
-  const strip = await M.eval(`(() => ({ tabs: [...document.querySelectorAll('[data-browser-tab]')].map((t) => ({ name: t.querySelector('[role=tab]').innerText, kind: t.querySelector('[data-tab-kind]')?.dataset.tabKind, title: t.title })), all: document.querySelector('[data-all-tabs]')?.innerText ?? null }))()`);
-  check('2 tabs are named by their titles; file tabs carry a page icon, the site a site icon', strip.tabs.every((t) => t.name && !/^file:|%2F/.test(t.name)) && strip.tabs.some((t) => t.kind === 'file') && strip.tabs.some((t) => t.kind === 'site'), strip);
-  check('2 a file tab\'s hover text is its full path', strip.tabs.filter((t) => t.kind === 'file').every((t) => t.title.startsWith(proj.path)), strip.tabs.map((t) => t.title));
-  check('2 the strip ends in "All tabs 11"', strip.all === 'All tabs 11', strip.all);
+  // IDX-658: the report in front puts the panel in Reports mode: the reports are a list beside the page, named by their titles.
+  await M.eval(`document.querySelector('[data-testid=browser-reports] button[aria-label="Show reports list"]')?.click()`); // narrow panel: the list starts as a rail
+  await until('list open', () => M.eval(`!!document.querySelector('[role=list][aria-label=Reports]')`), WAIT).catch(() => {});
+  const listed = await M.eval(`(() => ({ rows: [...document.querySelectorAll('[role=list][aria-label=Reports] [role=listitem] button[title] span.truncate')].map((r) => r.innerText), stripFiles: [...document.querySelectorAll('[data-browser-tab] [data-tab-kind=file]')].length }))()`);
+  check('2 the reports are listed beside the page by their titles, not in the tab row', listed.rows.length === 10 && TITLES.slice(3).every((t) => listed.rows.includes(t)) && listed.stripFiles === 0, listed);
+  await M.shot(join(OUT, '2-reports.png'));
+  const siteTab = (await tabs()).find((t) => t.url.startsWith(SITE));
+  await M.eval(`window.idx.browser.activate(${JSON.stringify(siteTab.id)})`);
+  await until('sites row', () => M.eval(`document.querySelectorAll('[data-browser-tab]').length >= 1`), 5000).catch(() => {});
+  const strip = await M.eval(`(() => ({ tabs: [...document.querySelectorAll('[data-browser-tab]')].map((t) => ({ name: t.querySelector('[role=tab]').innerText, kind: t.querySelector('[data-tab-kind]')?.dataset.tabKind, title: t.title })) }))()`);
+  check('2 Sites mode: the tab row shows the site, named by its title, with a site icon', strip.tabs.length === 1 && strip.tabs[0].name === 'Dev app' && strip.tabs[0].kind === 'site', strip);
   await M.shot(join(OUT, '2-strip.png'));
 
   step('picker');
@@ -115,7 +124,7 @@ try {
   await until('gpu active', async () => (await activeTab())?.title === 'GPU cost ledger', 5000).catch(() => {});
   check('3 Enter goes to that tab and closes the list', (await activeTab())?.title === 'GPU cost ledger' && !(await picker()), await activeTab());
   // The panel must know the new front tab first (main only forwards keys of the tab in front).
-  await until('panel shows gpu tab', () => M.eval(`[...document.querySelectorAll('[role=tab][aria-selected=true]')].some((t) => t.innerText === 'GPU cost ledger')`), 5000).catch(() => {});
+  await until('panel shows gpu tab', () => M.eval(`!!document.querySelector('[data-report][data-active]')?.innerText.includes('GPU cost ledger')`), 5000).catch(() => {});
   // The same key with the page itself focused: main takes it before the page (its before-input-event, as Chromium sends it) and tells the panel.
   await run.main.eval(`(() => { const { webContents } = process.mainModule.require('electron'); const w = webContents.getAllWebContents().find((w) => w.getURL().includes('gpu-cost-ledger')); w.emit('before-input-event', { preventDefault() {} }, { type: 'keyDown', key: 'A', code: 'KeyA', meta: true, shift: true, alt: false, control: false }); return true; })()`);
   await until('picker open (page key)', async () => !!(await picker()), 5000).catch(() => {});
@@ -124,6 +133,12 @@ try {
   await until('picker closed', async () => !(await picker()), 5000).catch(() => {});
 
   step('close others');
+  // IDX-658: the tab row holds the sites, so open three more and act on them; the ten reports stay open (they are the Reports list).
+  for (let n = 1; n <= 3; n += 1) { await open(`${SITE}?n=${n}`); await sleep(150); }
+  await until('14 tabs', async () => (await tabs()).length === 14, WAIT);
+  await until('sites row of 4', () => M.eval(`document.querySelectorAll('[data-browser-tab]').length === 4`), 5000).catch(() => {});
+  await M.eval(`window.idx.browser.activate(${JSON.stringify(siteTab.id)})`); // the first site: it has tabs to its right
+  await until('first site in front', async () => (await activeTab())?.id === siteTab.id, 5000).catch(() => {});
   const before = (await activeTab()).id;
   await M.eval(`document.querySelector('[data-browser-tab="${before}"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 1000, clientY: 150 }))`);
   await until('tab menu', () => M.eval(`!!document.querySelector('[role=menu]')`), 5000);
@@ -131,12 +146,13 @@ try {
   check('4 the tab menu: Close tab, Close other tabs, Close tabs to the right, Close all tabs', ['Close tab', 'Close other tabs', 'Close tabs to the right', 'Close all tabs'].every((w) => menuRows.includes(w)), menuRows);
   await M.shot(join(OUT, '4-tab-menu.png'));
   await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((m) => m.innerText.startsWith('Close other tabs')).click()`);
-  await until('one left', async () => (await tabs()).length === 1, 5000).catch(() => {});
+  await until('sites closed', async () => (await tabs()).length === 11, 5000).catch(() => {});
   const toastText = await M.eval(`[...document.querySelectorAll('[data-toast-region] [role=status]')].map((t) => t.innerText).join(' | ')`);
-  check('4 Close other tabs leaves only yours and says so with Undo', (await tabs()).length === 1 && /Closed 10 tabs/.test(toastText) && /Undo/.test(toastText), { n: (await tabs()).length, toastText });
+  const left = await tabs();
+  check('4 Close other tabs closes the other sites only (reports stay) and says so with Undo', left.length === 11 && left.filter((t) => t.url.startsWith(SITE)).length === 1 && /Closed 3 tabs/.test(toastText) && /Undo/.test(toastText), { n: left.length, toastText });
   await M.eval(`[...document.querySelectorAll('[data-toast-region] button')].find((b) => b.innerText === 'Undo').click()`);
-  await until('all back', async () => (await tabs()).length === 11, WAIT).catch(() => {});
-  check('4 Undo brings every tab back and keeps you on yours', (await tabs()).length === 11 && (await activeTab())?.id === before, { n: (await tabs()).length, active: await activeTab() });
+  await until('all back', async () => (await tabs()).length === 14, WAIT).catch(() => {});
+  check('4 Undo brings every tab back and keeps you on yours', (await tabs()).length === 14 && (await activeTab())?.id === before, { n: (await tabs()).length, active: await activeTab() });
 
   step('close all');
   await key('a', 'KeyA', 65, META | SHIFT);

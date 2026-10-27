@@ -244,6 +244,8 @@ export const size = {
   'tab-picker': '400px',
   /** Transcript find bar (⌘F): the query field and the "n of m" counter. */
   'find-input': '200px', 'find-count': '72px',
+  /** IDX-658: the Browser panel's Reports list beside the page (open), and its folded rail. */
+  'reports-list': '232px', 'reports-rail': '36px',
   /** IDX-76 project / chat browser: dialog width and the list's height (the list virtualises inside it). */
   browser: '720px',
   /**
