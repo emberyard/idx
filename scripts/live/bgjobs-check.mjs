@@ -10,6 +10,7 @@
 //      in front: the quiet New reply mark (host `done`), NOT Needs you, and no notification ("Notify when a chat finishes" is off).
 //   B  the same job exiting 1: Needs you (error) with "Background job failed: python3 pull2.py --all" in the rail, and one notification
 //      saying that line.
+//      IDX-686: a later send that finishes a normal turn clears that item.
 //   C  "Notify when a chat finishes" on: a job that finishes notifies once ("Finished"), still not Needs you.
 //   D  a detached job (`nohup node upload.mjs > upload.log 2>&1 & echo $!`, no SDK task at all): listed in Background work, its log tailed,
 //      the "Started with &" note on hover; when its process is gone it reads "Background job ended … Exit code not reported", quiet mark.
@@ -112,7 +113,8 @@ try {
     check('B: one notification, with the failure line (not "Stopped with an error")', n.length === 1 && /Background job failed: python3 pull2\.py --all/.test(n[0]?.body ?? ''), n);
     await host.call('session.send', { id: b.id, input: { text: 'ok, carry on' } });
     await calm(b);
-    check('B: a later turn does not clear the failure (only the person does)', (await attn(b))?.kind === 'error', await attn(b));
+    const afterTurn = await until('error cleared', async () => { const x = await attn(b); return x?.kind === 'error' ? null : (x ?? { kind: null }); }, 8000).catch(() => null);
+    check('B: IDX-686 a later turn that ends well clears the failure item (the chat shows no error; the failure stays in its transcript)', afterTurn !== null && afterTurn.kind !== 'error' && (await needsRow(b)) == null, { afterTurn, now: await attn(b) });
     // IDX-644: the chat that started it keeps a trace: its Background work card shows the job as failed, with its last lines.
     await openChat(b.id);
     const fr = await until('failed row in its own chat', async () => { const r = await row(id); return r && r.tail.length > 0 ? r : null; }, 12000).catch(() => null);
