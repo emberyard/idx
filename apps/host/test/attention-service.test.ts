@@ -120,6 +120,20 @@ describe('IDX-403 AttentionService.raise (background jobs)', () => {
     expect(attention.list()).toEqual([]);
   });
 
+  it('IDX-686: clearing the failed-job item is broadcast, so the sidebar, Needs you and phone alerts drop the error at once', () => {
+    env = makeTestEnv();
+    seedProject(env.deps.db);
+    seedSession('s1');
+    const attention = new AttentionService(env.deps);
+    const s = { id: 's1', projectId: 'p1', status: 'idle' as const };
+    attention.raise(s, 'error', 'Background job failed: cat > cf.py');
+    attention.sync({ ...s, status: 'working' }, false);
+    attention.sync({ ...s, status: 'done' }, false);
+    const last = env.eventsOf('attention.changed').at(-1)!;
+    expect(last.items.some((a) => a.kind === 'error')).toBe(false);
+    expect(last.items).toMatchObject([{ sessionId: 's1', kind: 'done' }]);
+  });
+
   it('IDX-686: a job that fails during a running turn is not cleared by that same turn; a failed turn does not clear it', () => {
     env = makeTestEnv();
     seedProject(env.deps.db);
