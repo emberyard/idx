@@ -5,7 +5,7 @@ import { formatDuration } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useIdx } from '../store/context';
 import { lastSignal } from '../store/liveSignal';
-import { useSessionActions } from '../store/sessionActions';
+import { useAskStop } from '../composer/useRequestStop';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
 import { Button, StatusGlyph } from '../ui';
 import { useDetailLevelInForce } from './detailLevel';
@@ -21,7 +21,7 @@ import type { TimelineItem } from './timeline';
 function Line({ sessionId, input }: { sessionId: string; input: LiveStatusInput }) {
   const now = useNow(RENDERER.clockTickMs);
   const level = useDetailLevelInForce();
-  const sa = useSessionActions();
+  const askStop = useAskStop();
   const s: LiveStatus | null = liveStatus({ ...input, now, lastSignalAt: lastSignal(sessionId) });
   // ticket 393: jobs left running are the Background work list's to show (names, clocks, progress); the line would only repeat it.
   if (!s || s.kind === 'background') return null;
@@ -36,7 +36,7 @@ function Line({ sessionId, input }: { sessionId: string; input: LiveStatusInput 
       {quiet === 'quiet' && s.quietMs !== null ? <span aria-hidden data-live-quiet className="shrink-0 tabular-nums text-foreground">{`· ${LIVE_STATUS.copy.quiet(formatDuration(s.quietMs))}`}</span> : null}
       <span role="status" aria-live="polite" className="sr-only">{quiet === 'quiet' && s.quietMs !== null ? `${spoken}. ${LIVE_STATUS.copy.quiet(formatDuration(s.quietMs))}` : spoken}</span>
       {s.stoppable && quiet !== 'none' ? (
-        <Button size="xs" variant="ghost-muted" className="ml-auto shrink-0" title={LIVE_STATUS.copy.stopTitle} onClick={() => void sa.stopTurn(sessionId, 'send')}><Square />{LIVE_STATUS.copy.stop}</Button>
+        <Button size="xs" variant="ghost-muted" className="ml-auto shrink-0" title={LIVE_STATUS.copy.stopTitle} onClick={() => askStop(sessionId)}><Square />{LIVE_STATUS.copy.stop}</Button>
       ) : null}
     </div>
   );

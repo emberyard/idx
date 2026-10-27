@@ -46,10 +46,15 @@ export interface SessionActions {
   /** Sends the user prompt `promptId` again, text and images, as a new turn. */
   retryPrompt(sessionId: string, promptId: string): Promise<boolean>;
   /**
-   * ticket 221: stop the running turn of `sessionId`. Messages queued meanwhile run next (like the claude CLI), unless
-   * `queued` is 'keep-in-box': they are taken back into that chat's message box first, so nothing is lost or sent.
+   * ticket 221 / ticket 665: stop the running turn of `sessionId` (only ever after "Stop this turn?" was confirmed, or the single-Esc setting).
+   * A stop is a real stop: messages queued meanwhile come back into that chat's message box instead of running next.
    */
-  stopTurn(sessionId: string, queued?: 'send' | 'keep-in-box'): Promise<void>;
+  stopTurn(sessionId: string): Promise<void>;
+  /**
+   * ticket 665: Esc with messages queued: they are sent now, all together as one message, in place of the running turn (a redirect, not a
+   * stop). Resolves to how many were sent (0 = nothing was waiting any more).
+   */
+  sendQueuedNow(sessionId: string): Promise<number>;
   /** ticket 221: after a stop, carry on in the same session with a plain "Continue". */
   continueTurn(sessionId: string): Promise<boolean>;
   /** ticket 422: Continue on a chat "Interrupted by restart": the host sends the restart note once. */
@@ -93,18 +98,25 @@ export function createSessionActions(client: HostClient, store: IdxStore, action
         return false;
       });
     },
-    async stopTurn(sessionId, queued = 'send') {
-      if (queued === 'keep-in-box') {
-        const waiting = queuedMessages(get().messages[sessionId] ?? []);
-        const words = (m: Message) => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
-        const back: string[] = [];
-        // Only what was really taken back goes into the box; a message the turn already took stays with Claude.
-        for (const m of waiting) if (await actions.withdrawQueued(sessionId, m.id, false) && words(m)) back.push(words(m));
-        if (back.length > 0) store.setState((s) => ({ composerPut: { key: sessionId, text: back.join('\n'), nonce: (s.composerPut?.nonce ?? 0) + 1 } }));
+    async stopTurn(sessionId) {
+      const fail = (e: unknown) => { toast({ title: "Couldn't stop", description: e instanceof Error ? e.message : String(e), tone: 'error' }); };
+      if (queuedMessages(get().messages[sessionId] ?? []).length === 0) {
+        await client.call('session.interrupt', { sessionId }).catch(fail);
+        return;
       }
-      await client.call('session.interrupt', { sessionId }).catch((e: unknown) => {
-        toast({ title: "Couldn't stop", description: e instanceof Error ? e.message : String(e), tone: 'error' });
+      // The host takes every queued message back (from any CLI, Grok's own queue included) and then stops the turn.
+      const r = await client.call('session.takeQueued', { sessionId, then: 'stop' }).catch((e: unknown) => { fail(e); return null; });
+      const back = (r?.returned ?? []).map((m) => m.text).filter((t) => t.trim().length > 0);
+      if (back.length > 0) store.setState((s) => ({ composerPut: { key: sessionId, text: back.join('\n'), nonce: (s.composerPut?.nonce ?? 0) + 1 } }));
+    },
+    async sendQueuedNow(sessionId) {
+      const r = await client.call('session.takeQueued', { sessionId, then: 'redirect' }).catch((e: unknown) => {
+        toast({ title: INTERRUPT.copy.sendQueuedFailed, description: e instanceof Error ? e.message : String(e), tone: 'error' });
+        return null;
       });
+      const n = r?.count ?? 0;
+      if (n > 1) toast({ title: INTERRUPT.copy.sentQueued(n) });
+      return n;
     },
     async continueAfterRestart(sessionId) {
       return client.call('session.continueAfterRestart', { sessionId }).then((r) => r?.sent === true, (e: unknown) => {

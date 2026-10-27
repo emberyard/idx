@@ -189,6 +189,53 @@ describe('GrokDriver over the fake CLI', () => {
     expect(t.messages.some((m) => m.queued === true)).toBe(false)
   })
 
+  it('IDX-665 takeQueued + Redirect: 2 queued prompts and the running one are cancelled, ONE combined prompt runs; the taken ones never show as turns', async () => {
+    const t = make()
+    await t.d.start(t.opts())
+    await t.d.send({ text: '!slow first' })
+    const second = await t.d.send({ text: '!slow second' })
+    const third = await t.d.send({ text: '!slow third' })
+    await vi.waitFor(() => expect(t.log().filter((l) => l.event === 'queued')).toHaveLength(2))
+    expect(t.d.takeQueued()).toEqual([second.messageId, third.messageId])
+    const done = t.settle('done')
+    const r = await t.d.send({ text: 'second\n\n---\nthird', redirect: true })
+    await done
+    // Grok ran each taken prompt for an instant (it was in its queue) and IDX cancelled it at once; then the combined one ran.
+    expect(t.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!slow first', '!slow second', '!slow third', 'second\n\n---\nthird'])
+    const delivered = t.messages.filter((m) => m.role === 'user' && m.queued !== true).map((m) => m.id)
+    expect(delivered).not.toContain(second.messageId)
+    expect(delivered).not.toContain(third.messageId)
+    expect(delivered.at(-1)).toBe(r.messageId)
+    // a taken prompt is never announced as waiting again (the host would show it, and hold it, a second time)
+    const lastTaken = Math.max(...t.messages.map((m, i) => (m.id === second.messageId || m.id === third.messageId ? i : -1)))
+    expect(lastTaken).toBeLessThan(t.messages.findIndex((m) => m.id === r.messageId))
+    const announcedAfterTake = t.messages.slice(t.messages.findIndex((m) => m.id === third.messageId && m.queuePosition === 1) + 1).filter((m) => (m.id === second.messageId || m.id === third.messageId) && m.queued === true)
+    expect(announcedAfterTake).toEqual([])
+    expect(t.d.status).toBe('done')
+    expect(t.failures).toEqual([])
+  })
+
+  it('IDX-665: after a combined redirect and a Stop, the next turn is not cancelled by anything left over', async () => {
+    const t = make()
+    await t.d.start(t.opts())
+    await t.d.send({ text: '!slow head' })
+    for (const x of ['!slow c-one', '!slow c-two']) await t.d.send({ text: x })
+    await vi.waitFor(() => expect(t.log().filter((l) => l.event === 'queued')).toHaveLength(2))
+    t.d.takeQueued()
+    await t.d.send({ text: '!slow combined', redirect: true })
+    await new Promise((r) => setTimeout(r, 300))
+    const idle = t.settle('idle')
+    await t.d.interrupt()
+    await idle
+    const cancelsBefore = t.log().filter((l) => l.event === 'cancel').length
+    await t.d.send({ text: '!slow head2' })
+    await t.d.send({ text: 'x' })
+    await new Promise((r) => setTimeout(r, 600))
+    expect(t.log().filter((l) => l.event === 'cancel').slice(cancelsBefore)).toEqual([])
+    expect(t.d.status).toBe('working')
+    expect(t.log().filter((l) => l.event === 'prompt').at(-1)?.text).toBe('!slow head2')
+  })
+
   it('IDX-505: the CLI going away drops what it queued and reports once (the host hands the messages back)', async () => {
     const t = make()
     await t.d.start(t.opts())

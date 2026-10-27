@@ -65,7 +65,11 @@ it('Stop shows only while the active session runs a turn, with ⌘. as its hint'
   const opt = await search(user, 'stop the running');
   expect(opt).toHaveTextContent('⌘.');
   await user.keyboard('{Enter}');
-  expect(client.calls.some((c) => c.method === 'session.interrupt')).toBe(true);
+  // IDX-665: it asks "Stop this turn?" first, like every other Stop.
+  expect(client.calls.some((c) => c.method === 'session.interrupt')).toBe(false);
+  const { useStopConfirm } = await import('../composer/stopState');
+  expect(useStopConfirm.getState().sessionId).toBe('s9');
+  useStopConfirm.getState().close();
 });
 it('Attach latest screenshot runs the composer’s ⌘⇧V handler', async () => {
   const handler = vi.fn();

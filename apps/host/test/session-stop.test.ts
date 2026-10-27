@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { WORKING_WATCHDOG } from '@idx/protocol/config';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
 let env: SessionEnv;
-afterEach(async () => { await env.sessions.stopAll(); env.cleanup(); });
+afterEach(async () => { vi.useRealTimers(); await env.sessions.stopAll(); env.cleanup(); });
 
 const stoppedRows = (id: string) => env.sessions.messages(id).messages.filter((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped'));
 
@@ -44,4 +45,65 @@ describe('IDX-221: a turn the user stopped says so, once', () => {
     const users = env.sessions.messages(s.id).messages.filter((m) => m.role === 'user' && !m.queued);
     expect(users).toHaveLength(2);
   });
+});
+
+describe('IDX-665: no phantom "Stopped by you"; Esc sends the queue as one message', () => {
+  const users = (id: string) => env.sessions.messages(id).messages.filter((m) => m.role === 'user' && !m.queued);
+  const queued = (id: string) => env.sessions.messages(id).messages.filter((m) => m.role === 'user' && m.queued);
+  const text = (m: { parts: Array<{ type: string; text?: string }> }) => m.parts.map((p) => p.text ?? '').join('');
+
+  it('Grok-like CLI: Stop ends the turn and the CLI starts its next queued prompt; the Stop guard does not kill that turn later', async () => {
+    env = makeSessionEnv({ holdPrefix: '!hold', grok: true });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'grok' });
+    await env.sessions.send(s.id, { text: '!hold one' });
+    await env.sessions.send(s.id, { text: 'queued two' });
+    const driver = env.lastDriver();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await env.sessions.interrupt(s.id); // the 27 Oct sequence: cancel, then Grok runs "queued two" at once, never leaving Working
+    expect(env.sessions.get(s.id).status).toBe('working');
+    expect(users(s.id).map(text)).toEqual(['!hold one', 'queued two']);
+    // The stopped turn has its row, placed before the prompt that started after it.
+    const all = env.sessions.messages(s.id).messages;
+    const stopAt = all.findIndex((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped'));
+    const twoAt = all.findIndex((m) => m.role === 'user' && text(m) === 'queued two');
+    expect(stopAt).toBeGreaterThan(-1);
+    expect(stopAt).toBeLessThan(twoAt);
+    // WORKING_WATCHDOG.stopGraceMs later the guard sees Working: a NEW prompt runs, so it must not stop the CLI (it did on 27 Oct).
+    vi.advanceTimersByTime(WORKING_WATCHDOG.stopGraceMs + 1000);
+    await Promise.resolve();
+    expect(env.sessions.get(s.id).status).toBe('working');
+    expect(driver.calls.map((c) => c.method)).not.toContain("stop");
+    expect(driver.calls.filter((c) => c.method === 'interrupt')).toHaveLength(1);
+    expect(stoppedRows(s.id)).toHaveLength(1);
+    vi.useRealTimers();
+  });
+
+  for (const kind of ['claude', 'gemini', 'grok'] as const) {
+    it(`${kind}: 3 queued + takeQueued(redirect) = ONE combined message, in order, no "Stopped by you"`, async () => {
+      env = makeSessionEnv({ holdPrefix: '!hold', gemini: true, grok: true });
+      const s = await env.sessions.create({ projectId: env.projectId, kind });
+      await env.sessions.send(s.id, { text: '!hold one' });
+      for (const t of ['a', 'b', 'c']) await env.sessions.send(s.id, { text: t });
+      expect(queued(s.id)).toHaveLength(3);
+      const r = await env.sessions.takeQueued(s.id, 'redirect');
+      expect(r.count).toBe(3);
+      expect(queued(s.id)).toHaveLength(0);
+      const sent = users(s.id).map(text);
+      expect(sent.at(-1)).toBe(['a', 'b', 'c'].join('\n\n---\n\n'));
+      expect(sent.filter((t) => t === 'a' || t === 'b' || t === 'c')).toEqual([]);
+      expect(stoppedRows(s.id)).toHaveLength(0);
+    });
+    it(`${kind}: takeQueued(stop) stops for real and hands the queued messages back; nothing runs after the Stop`, async () => {
+      env = makeSessionEnv({ holdPrefix: '!hold', gemini: true, grok: true });
+      const s = await env.sessions.create({ projectId: env.projectId, kind });
+      await env.sessions.send(s.id, { text: '!hold one' });
+      await env.sessions.send(s.id, { text: 'x' });
+      await env.sessions.send(s.id, { text: 'y' });
+      const r = await env.sessions.takeQueued(s.id, 'stop');
+      expect(r.returned.map((m) => m.text)).toEqual(['x', 'y']);
+      expect(env.sessions.get(s.id).status).toBe('idle');
+      expect(users(s.id).map(text)).toEqual(['!hold one']);
+      expect(stoppedRows(s.id)).toHaveLength(1);
+    });
+  }
 });

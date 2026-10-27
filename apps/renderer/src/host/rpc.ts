@@ -179,6 +179,8 @@ export interface RpcMap {
   'session.startOver': { params: { sessionId: string }; result: Session };
   /** ticket 63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = it was already delivered. */
   'session.cancelQueued': { params: { sessionId: string; messageId: string }; result: { cancelled: boolean } };
+  /** ticket 665: take back every queued message; `redirect` sends them again at once as one message, `stop` stops the turn and returns them. */
+  'session.takeQueued': { params: { sessionId: string; then: 'redirect' | 'stop' }; result: { count: number; returned: Array<{ text: string; images: string[] }> } };
   'session.reorderQueued': { params: { sessionId: string; order: string[] }; result: { order: string[]; read: string[] } };
   /** ticket 199: messages that never reached an agent (crash, quit, refused), handed back once. One chat, or all. */
   'session.takeReturned': { params: { sessionId?: string }; result: Array<{ sessionId: string; messages: ReturnedMessage[] }> };

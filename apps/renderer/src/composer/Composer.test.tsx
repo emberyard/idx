@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { act, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { useStopConfirm } from './stopState';
+import { resetEscRepeat } from './useRequestStop';
 import { SENDING } from '#config';
 import { makeMessage, makePermission, makeProject, makeSession, textPart } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
@@ -20,6 +22,8 @@ const state = (status: 'idle' | 'working', extra = {}) => ({
 // The model picker loads the chat's catalogue (account.models, then session.models); these tests are about turn control.
 const methods = (calls: { method: string }[]) => calls.map((c) => c.method).filter((m) => m !== 'session.models' && m !== 'account.models' && m !== 'prompt.history');
 
+
+afterEach(() => { resetEscRepeat(); useStopConfirm.getState().close(); });
 describe('Composer', () => {
   it('with the chat header hidden, the context meter and Running tray sit by the composer (ticket 62 fallback)', () => {
     const ctx = makeMessage({ id: 'context:r', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 144_000, maxTokens: 200_000, percentage: 72 }] }); // ticket 632: the chip shows from 70% up
@@ -85,9 +89,12 @@ describe('Composer', () => {
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'stop{Meta>}{Enter}{/Meta}');
     expect(methods(client.calls)).toEqual(['session.interrupt', 'session.send']);
   });
-  it('Stop button interrupts when empty and working', async () => {
+  it('IDX-665: the Stop button asks first; Enter stops', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
     await user.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(methods(client.calls)).toEqual([]);
+    expect(screen.getByTestId('stop-confirm')).toBeInTheDocument();
+    await user.keyboard('{Enter}');
     expect(methods(client.calls)).toEqual(['session.interrupt']);
   });
   it('IDX-221: Esc in the composer asks first (Enter stops); Esc with the @ menu open only closes the menu', async () => {
@@ -105,7 +112,7 @@ describe('Composer', () => {
   it('the Stop tooltip names both keys', async () => {
     const { user } = renderWithIdx(<Composer />, { state: state('working') });
     await user.hover(screen.getByRole('button', { name: 'Stop' }));
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Stop (⌘.) · Esc asks first');
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Stop (⌘.) · asks first');
   });
   it('Stop stays visible while you type during a turn, beside Send now and Send buttons', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
@@ -114,7 +121,8 @@ describe('Composer', () => {
     await user.click(screen.getByRole('button', { name: 'Send' }));
     expect(methods(client.calls)).toEqual(['session.send']);
     await user.click(screen.getByRole('button', { name: 'Stop' }));
-    expect(methods(client.calls)).toEqual(['session.send', 'session.interrupt']);
+    expect(methods(client.calls)).toEqual(['session.send']);
+    expect(screen.getByTestId('stop-confirm')).toBeInTheDocument();
   });
   it('recalls the previous prompt with ↑', async () => {
     const { user } = renderWithIdx(<Composer />, { state: state('idle') });
