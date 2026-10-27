@@ -80,7 +80,7 @@ describe('AttentionService', () => {
 
 
 describe('IDX-403 AttentionService.raise (background jobs)', () => {
-  it('a failed job is an error with its line that outlives later turns; only a request replaces it; Dismiss ends it', () => {
+  it('a failed job is an error with its line that holds until a request replaces it, a later turn ends well, or Dismiss', () => {
     env = makeTestEnv();
     seedProject(env.deps.db);
     seedSession('s1');
@@ -88,10 +88,9 @@ describe('IDX-403 AttentionService.raise (background jobs)', () => {
     const s = { id: 's1', projectId: 'p1', status: 'idle' as const };
     attention.raise(s, 'error', 'Background job failed: python3 pull2.py');
     expect(attention.list()).toEqual([{ sessionId: 's1', projectId: 'p1', kind: 'error', since: 1000, summary: 'Background job failed: python3 pull2.py' }]);
-    // The agent goes on by itself (working), then finishes (done): the failure still needs the person.
-    attention.sync({ ...s, status: 'working' }, false);
-    attention.sync({ ...s, status: 'done' }, false);
-    expect(attention.list()[0]).toMatchObject({ kind: 'error', summary: 'Background job failed: python3 pull2.py' });
+    // No new turn has run: a status re-sync does not clear it.
+    attention.sync({ ...s, status: 'idle' }, false);
+    expect(attention.list()[0]).toMatchObject({ kind: 'error' });
     attention.sync({ ...s, status: 'needs_you' }, true);
     expect(attention.list()).toEqual([{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: 1000 }]);
     attention.raise({ ...s, status: 'idle' }, 'error', 'Background job failed: x');
@@ -100,6 +99,41 @@ describe('IDX-403 AttentionService.raise (background jobs)', () => {
     attention.raise(s, 'error', 'Background job failed: y');
     attention.dismiss('s1');
     expect(attention.list()).toEqual([]);
+  });
+
+  it('IDX-686: a later turn that ends well (send -> working -> done/idle) clears the failed-job item', () => {
+    env = makeTestEnv();
+    seedProject(env.deps.db);
+    seedSession('s1');
+    const attention = new AttentionService(env.deps);
+    const s = { id: 's1', projectId: 'p1', status: 'idle' as const };
+    attention.raise(s, 'error', 'Background job failed: cat > cf.py');
+    attention.sync({ ...s, status: 'working' }, false);
+    expect(attention.list()[0]).toMatchObject({ kind: 'error' }); // mid-turn: still shown
+    attention.sync({ ...s, status: 'done' }, false);
+    expect(attention.list()).toMatchObject([{ kind: 'done' }]); // the turn's own New reply mark; no error, no summary
+    expect(attention.list()[0]!.summary).toBeUndefined();
+    // Same via idle.
+    attention.raise({ ...s, status: 'idle' }, 'error', 'Background job failed: again');
+    attention.sync({ ...s, status: 'working' }, false);
+    attention.sync({ ...s, status: 'idle' }, false);
+    expect(attention.list()).toEqual([]);
+  });
+
+  it('IDX-686: a job that fails during a running turn is not cleared by that same turn; a failed turn does not clear it', () => {
+    env = makeTestEnv();
+    seedProject(env.deps.db);
+    seedSession('s1');
+    const attention = new AttentionService(env.deps);
+    const s = { id: 's1', projectId: 'p1' };
+    attention.raise({ ...s, status: 'working' }, 'error', 'Background job failed: a');
+    attention.sync({ ...s, status: 'working' }, false);
+    attention.sync({ ...s, status: 'done' }, false);
+    expect(attention.list()[0]).toMatchObject({ kind: 'error', summary: 'Background job failed: a' });
+    // A next turn that itself fails keeps an error item, but not the job's line.
+    attention.sync({ ...s, status: 'working' }, false);
+    attention.sync({ ...s, status: 'error' }, false, 'error');
+    expect(attention.list()[0]).toMatchObject({ kind: 'error', summary: 'Background job failed: a' });
   });
 
   it('a finished job is only the quiet done mark: never over another item, never while the chat works', () => {
