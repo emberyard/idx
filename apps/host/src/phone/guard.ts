@@ -3,6 +3,7 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 export type GuardResult = { ok: true; params: unknown } | { ok: false; message: string };
 
 const ALLOWED = new Set<string>(PHONE_REMOTE.methods);
+const DEVICE_SCOPED = new Set<string>(PHONE_REMOTE.deviceScoped);
 const KINDS = new Set<string>(PHONE_REMOTE.kinds);
 const MODES = new Set<string>(PHONE_REMOTE.modes);
 
@@ -26,6 +27,8 @@ export interface GuardContext {
   folders: () => Promise<readonly string[]>;
   /** The account a new chat would run on (`undefined` id = the default account). */
   account?: ((id: string | undefined) => GuardAccount | null) | undefined;
+  /** IDX-624 S2: the paired phone making the call (from its cookie, never from params) and its checked page Origin. */
+  caller?: { deviceId: string; origin: string | undefined } | undefined;
 }
 
 /**
@@ -36,6 +39,12 @@ export interface GuardContext {
 export async function guardCall(method: string, raw: unknown, ctx: GuardContext): Promise<GuardResult> {
   if (!ALLOWED.has(method)) return refuse(GUARD_COPY.method);
   const p = record(raw);
+  // A phone's own alerts: always the calling phone (a `deviceId` in the params is replaced), never another one.
+  if (DEVICE_SCOPED.has(method)) {
+    if (!ctx.caller) return refuse(GUARD_COPY.method);
+    const { deviceId: _ignored, origin: _origin, ...rest } = p;
+    return { ok: true, params: { ...rest, deviceId: ctx.caller.deviceId, ...(method === 'phone.alerts.subscribe' && ctx.caller.origin ? { origin: ctx.caller.origin } : {}) } };
+  }
   switch (method) {
     case 'session.create': {
       if (typeof p.kind !== 'string' || !KINDS.has(p.kind)) return refuse(GUARD_COPY.kind);

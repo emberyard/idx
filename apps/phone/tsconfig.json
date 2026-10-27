@@ -12,5 +12,6 @@
     "allowImportingTsExtensions": true,
     "customConditions": ["@idx/source"]
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "vite.config.ts"],
+  "exclude": ["src/sw.ts"]
 }

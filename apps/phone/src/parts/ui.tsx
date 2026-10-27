@@ -28,6 +28,12 @@ export function StatusTag({ status }: { status: Session['status'] }) {
   return <span className={`tag tag-${status}`}>{word}</span>;
 }
 
+/** IDX-624 S2: a chat row's mark: its state in words, or "New reply" (dot + word) for a finished reply nobody has read. */
+export function ChatTag({ status, unread }: { status: Session['status']; unread: boolean }) {
+  if (statusWord(status) || !unread) return <StatusTag status={status} />;
+  return <><span className="unread-dot" aria-hidden /><span className="tag tag-new" data-testid="chat-unread">{A.newReply}</span></>;
+}
+
 export function ago(ms: number, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - ms) / 1000));
   if (s < 60) return `${s}s`;

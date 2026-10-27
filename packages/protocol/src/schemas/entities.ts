@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES } from '../config.js';
+import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES } from '../config.js';
 
 export const Id = z.string().min(1);
 /**
@@ -365,6 +365,37 @@ export const PhoneState = z.object({
 });
 export type PhoneState = z.infer<typeof PhoneState>;
 
+/** IDX-624 S2: one kind of phone alert (a permission or question waiting, a finished reply, an error, a stopped turn). */
+export const PhoneAlertKind = z.enum(PHONE_REMOTE.push.kinds);
+export type PhoneAlertKind = z.infer<typeof PhoneAlertKind>;
+/** IDX-624 S2: how alerts reach a phone (a subscription is stored per phone and channel). */
+export const PhonePushChannel = z.enum(PHONE_REMOTE.push.channels);
+export type PhonePushChannel = z.infer<typeof PhonePushChannel>;
+export const PhoneAlertKinds = z.object({ approval: z.boolean(), finished: z.boolean(), failed: z.boolean(), stopped: z.boolean() });
+export type PhoneAlertKinds = z.infer<typeof PhoneAlertKinds>;
+/** IDX-624 S2: a phone's alerts as Settings and the phone show them (every value has a default; `custom` = something differs from it). */
+export const PhoneAlertState = z.object({
+  /** Any channel has a subscription. */
+  subscribed: z.boolean(),
+  channels: z.array(PhonePushChannel),
+  enabled: z.boolean(),
+  kinds: PhoneAlertKinds,
+  custom: z.boolean(),
+  /** The last delivery problem: `gone` (the phone dropped the subscription) or the push service's HTTP status. */
+  problem: z.union([z.literal('gone'), z.number().int()]).optional(),
+  lastSentAt: Timestamp.optional(),
+});
+export type PhoneAlertState = z.infer<typeof PhoneAlertState>;
+/** What `phone.alerts.*` answer: the state plus the VAPID public key (base64url) a phone subscribes with. */
+export const PhoneAlerts = PhoneAlertState.extend({ deviceId: Id, publicKey: z.string().min(1) });
+export type PhoneAlerts = z.infer<typeof PhoneAlerts>;
+/** IDX-624 S2: `PushSubscription.toJSON()` from the phone (p256dh = 65-byte P-256 point, auth = 16 bytes, both base64url). */
+export const PhonePushSubscription = z.object({
+  endpoint: z.string().min(1).max(PHONE_REMOTE.push.maxEndpointChars),
+  expirationTime: z.number().nullable().optional(),
+  keys: z.object({ p256dh: z.string().regex(/^[A-Za-z0-9_-]{86,88}$/), auth: z.string().regex(/^[A-Za-z0-9_-]{22,24}$/) }),
+});
+export type PhonePushSubscription = z.infer<typeof PhonePushSubscription>;
 /** IDX-624: a paired phone (the token itself never leaves the host; only its hash is stored). */
 export const PhoneDevice = z.object({
   id: Id,
@@ -375,8 +406,12 @@ export const PhoneDevice = z.object({
   lastVia: z.enum(['tailscale', 'lan']).optional(),
   /** Phone sockets open now. */
   connected: z.number().int().nonnegative(),
+  /** IDX-624 S2: this phone's alert settings (defaults filled in) and whether it has a push subscription. */
+  alerts: PhoneAlertState.optional(),
 });
 export type PhoneDevice = z.infer<typeof PhoneDevice>;
+
+
 /** IDX-624: read-only Tailscale facts (IDX never installs, signs in or changes it). */
 export const PhoneTailscale = z.object({
   installed: z.boolean(),

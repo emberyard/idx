@@ -9,6 +9,12 @@
 // Drives the real phone app: pairing by the QR address (code in the fragment), Home (Needs you, Projects), a project's chats,
 // New chat (agent, mode, first message), an approval answered from the phone, Stop, New project from a folder and New sandbox,
 // Remove on the Mac (the phone shows "not paired"), the off switch, and a layout audit at 375, 390 and 430 wide.
+// S2 (alerts, unread, wake-up): the service worker registers; Turn on alerts subscribes (PushManager is stubbed in the page, so no
+// real push service is ever called) and alerts go to a LOCAL FAKE push service (fake-push.mjs: checks the VAPID JWT, decrypts the
+// aes128gcm body, refuses wrong shapes); test alert; approval / finished / stopped alerts carry only project, chat name and state;
+// per-kind switch off; a push delivered through the real service worker shows a notification; a tap (the worker's open path,
+// reached over CDP) opens that chat; New reply marks on Home and the project, cleared by reading the chat; the phone asleep
+// (page frozen) while the gateway restarts reconnects on wake and shows what it missed; Remove deletes the subscription.
 // Screenshots (PNG, 3x) go to outDir. Exit 0 only when every check passes.
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -16,6 +22,7 @@ import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Cdp, hostRpc, killLeftovers, launch, livePorts, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { makeReceiver, startFakePush } from './fake-push.mjs';
 
 const DIR = mkdtempSync(join(tmpdir(), 'idx-phone-scratch-'));
 const OUT = process.argv[2] ?? join(DIR, 'shots');
@@ -27,7 +34,9 @@ const { list, check } = results();
 let run;
 let chrome;
 let P;
+let pushSvc;
 const consoleLines = [];
+const receiver = makeReceiver();
 
 const shot = async (name) => {
   const r = await P.send('Page.captureScreenshot', { format: 'png' });
@@ -59,7 +68,8 @@ const audit = () => P.eval(`(() => {
 try {
   if (!existsSync(join(process.cwd(), 'apps/phone/dist/index.html')) && !existsSync(new URL('../../apps/phone/dist/index.html', import.meta.url))) throw new Error('build first: pnpm build (apps/phone/dist missing)');
   if (!existsSync(CHROME)) throw new Error(`needs Google Chrome at ${CHROME} (run headless; never shown)`);
-  run = await launch(DIR, PORTS, { IDX_PHONE_LOOPBACK_PAIRING: '1' });
+  pushSvc = await startFakePush(receiver);
+  run = await launch(DIR, PORTS, { IDX_PHONE_LOOPBACK_PAIRING: '1', IDX_PHONE_PUSH_TEST_ORIGIN: pushSvc.origin });
   const host = await hostRpc(DIR);
 
   // Projects: alpha is a project; beta and gamma sit next to it (the phone may add them).
@@ -108,6 +118,22 @@ try {
   await P.send('Network.enable');
   await P.send('Network.setUserAgentOverride', { userAgent: IPHONE_UA, platform: 'iPhone' });
   await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  // S2: alerts may be shown (scratch profile), and the page's PushManager hands back a subscription to the LOCAL fake push service.
+  await P.send('Browser.grantPermissions', { origin: base, permissions: ['notifications'] });
+  const fakeSub = { endpoint: pushSvc.endpoint('phone-1'), keys: { p256dh: receiver.p256dh, auth: receiver.auth } };
+  await P.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+    const SUB = ${JSON.stringify(fakeSub)}; let current = null;
+    const make = () => ({ endpoint: SUB.endpoint, expirationTime: null, options: { applicationServerKey: null },
+      toJSON: () => ({ endpoint: SUB.endpoint, expirationTime: null, keys: SUB.keys }), unsubscribe: async () => { current = null; return true; } });
+    if (window.PushManager) {
+      PushManager.prototype.subscribe = async function (o) {
+        if (!o || o.userVisibleOnly !== true || !o.applicationServerKey || new Uint8Array(o.applicationServerKey).length !== 65) throw new Error('bad subscribe options');
+        current = make(); return current;
+      };
+      PushManager.prototype.getSubscription = async function () { return current; };
+    }
+    if (window.Notification) Notification.requestPermission = async () => 'granted';
+  })();` });
 
   await P.send('Page.navigate', { url: `${base}/pair` });
   await until('pair page', () => has('#code'), 15000);
@@ -170,6 +196,112 @@ try {
   const stopped = await until('stopped', async () => { const all = await host.call('session.list', {}); return all.find((x) => x.id === sid)?.status !== 'working'; }, 20000).catch(() => false);
   check('Stop on the phone stops the turn', !!stopped);
 
+  // S2. Alerts: the service worker, Turn on alerts, a test alert, chat alerts (names and state only), switches, a tap.
+  await P.send('Page.navigate', { url: `${base}/#/` });
+  await until('alerts link', () => has('[data-testid=open-alerts]'), 10000);
+  await tap('[data-testid=open-alerts]');
+  await until('alerts screen', () => has('[data-testid=alerts-on]'), 15000);
+  const swOk = await until('service worker active', () => P.eval(`navigator.serviceWorker.getRegistration('/').then((r) => !!r?.active)`), 15000).catch(() => false);
+  check('S2: the service worker registers at /sw.js (scope /)', !!swOk, swOk ? undefined : await P.eval(`navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(() => 'registered now', (e) => String(e)).then((r) => r + ' | secure=' + isSecureContext + ' | ' + typeof PushManager)`).catch((e) => String(e)));
+  await shot('s2-1-alerts-off');
+  await tap('[data-testid=alerts-on]');
+  const devAlerts = await until('subscribed on the Mac', async () => { const d = (await host.call('phone.status', {})).devices[0]; return d?.alerts?.subscribed ? d.alerts : null; }, 15000).catch(() => null);
+  check('S2: Turn on alerts subscribes this phone on the Mac (defaults: on, every kind)', !!devAlerts && devAlerts.enabled && Object.values(devAlerts.kinds).every(Boolean) && !devAlerts.custom, devAlerts);
+  await until('test button', () => has('[data-testid=alerts-test]'), 10000);
+  await shot('s2-2-alerts-on');
+  await tap('[data-testid=alerts-test]');
+  const testPush = await until('test alert at the fake push service', () => pushSvc.pushes.find((x) => x.payload.kind === 'test'), 15000).catch(() => null);
+  check('S2: Send a test alert reaches the (fake) push service, signed (VAPID) and encrypted (aes128gcm)', !!testPush && testPush.claims.aud === pushSvc.origin && testPush.claims.sub === base && testPush.headers['content-encoding'] === 'aes128gcm', testPush?.claims);
+  check('S2: the fake push service refused nothing', pushSvc.refused.length === 0, pushSvc.refused);
+
+  // An approval in a chat the phone is not looking at: an alert with the project, the chat name and the state, never the message.
+  const secret = 'ZEBRA-7734-secret';
+  const sA = await host.call('session.create', { projectId: alpha.id, kind: 'claude', title: 'Deploy check' });
+  await host.call('session.send', { id: sA.id, input: { text: `!permission echo ${secret}` } });
+  const appr = await until('approval alert', () => pushSvc.pushes.find((x) => x.payload.kind === 'approval' && x.payload.sessionId === sA.id), 15000).catch(() => null);
+  check('S2: a chat waiting for approval alerts the phone: "alpha" / "<chat> · Waiting for you"', !!appr && appr.payload.title === 'alpha' && /Waiting for you$/.test(appr.payload.body) && appr.headers.urgency === 'high', appr?.payload);
+  check('S2: no alert holds message text', !JSON.stringify(pushSvc.pushes).includes(secret) && !JSON.stringify(pushSvc.pushes).includes('please run the tests'));
+  // Answer it on the Mac: the turn finishes -> "Finished".
+  const pendA = (await host.call('session.messages', { id: sA.id })).pendingPermissions[0];
+  if (pendA) await host.call('session.answerPermission', { id: sA.id, permissionId: pendA.id, decision: 'allow' });
+  const fin = await until('finished alert', () => pushSvc.pushes.find((x) => x.payload.kind === 'finished' && x.payload.sessionId === sA.id), 15000).catch(() => null);
+  check('S2: a finished chat alerts the phone ("Finished")', !!fin && /Finished$/.test(fin.payload.body), fin?.payload);
+
+  // A real push through the service worker shows a notification (what iOS requires of every push).
+  await P.send('ServiceWorker.enable');
+  const regs = await until('sw registration id', async () => (await (await fetch(`http://127.0.0.1:${PORTS.chrome}/json/list`)).json()).find((t) => t.type === 'service_worker' && t.url === `${base}/sw.js`), 10000).catch(() => null);
+  let swCdp = null;
+  if (regs) swCdp = await Cdp.open(regs.webSocketDebuggerUrl);
+  if (swCdp) {
+    await swCdp.send('Runtime.enable').catch(() => undefined);
+    // Warm-up: the worker can show a notification at all (then it is closed, so it cannot stand in for the real one below).
+    log('sw warm-up:', await swCdp.eval(`self.registration.showNotification('probe', { tag: 'probe' }).then(() => self.registration.getNotifications({ tag: 'probe' })).then((n) => { n.forEach((x) => x.close()); return 'ok'; }, (e) => String(e))`).catch((e) => String(e)));
+    // The worker's own push handler, with a decrypted payload like the host's.
+    await swCdp.eval(`self.dispatchEvent(Object.assign(new Event('push'), { data: { json: () => (${JSON.stringify(fin?.payload ?? { title: 'alpha', body: 'x', url: '/', tag: 't' })}) }, waitUntil: (p) => p }))`).catch((e) => consoleLines.push(`sw push: ${e.message}`));
+    const shown = await until('notification shown', () => P.eval(`navigator.serviceWorker.getRegistration('/').then((r) => r.getNotifications()).then((n) => n.map((x) => x.title + ' | ' + x.body))`).then((n) => (n.length ? n : null)), 10000).catch((e) => { log('notifications:', String(e)); return null; });
+    check('S2: a push makes the service worker show a notification (title = project, body = chat · state)', !!shown && shown.some((t) => t.startsWith('alpha | ')), shown);
+    // A tap: the worker focuses the app and tells it which chat (headless Chrome cannot click a notification; this is the same path).
+    await P.send('Page.navigate', { url: `${base}/#/` });
+    await until('home again', () => has('[data-testid=projects]'), 10000);
+    await swCdp.eval(`__idxOpen(${JSON.stringify(`/#/c/${encodeURIComponent(sA.id)}`)})`);
+    const opened = await until('chat from tap', async () => (await P.eval('location.hash')) === `#/c/${encodeURIComponent(sA.id)}`, 10000).catch(() => false);
+    check('S2: tapping an alert opens that chat', !!opened, await P.eval('location.hash'));
+    swCdp.close();
+  } else check('S2: the service worker is reachable over CDP', false);
+
+  // Per-kind switch on the phone: "finished" off -> no finished alert; Reset puts it back.
+  await P.send('Page.navigate', { url: `${base}/#/alerts` });
+  await until('kind switch', () => has('[data-testid=alerts-kind-finished]'), 10000);
+  await tap('[data-testid=alerts-kind-finished]');
+  await until('finished off on the Mac', async () => (await host.call('phone.status', {})).devices[0]?.alerts?.kinds.finished === false, 10000);
+  await until('reset shown', () => has('[data-testid=alerts-reset]'), 10000);
+  check('S2: a switched-off kind shows Reset', true);
+  const before2 = pushSvc.pushes.length;
+  const sB = await host.call('session.create', { projectId: alpha.id, kind: 'claude', title: 'Quiet one' });
+  await host.call('session.send', { id: sB.id, input: { text: 'hello' } });
+  await until('B done', async () => (await host.call('session.list', {})).find((x) => x.id === sB.id)?.status === 'done', 15000);
+  await sleep(800);
+  check('S2: with "A chat finished" off, a finished chat sends no alert', pushSvc.pushes.slice(before2).every((x) => x.payload.kind !== 'finished'), pushSvc.pushes.slice(before2).map((x) => x.payload.kind));
+  await tap('[data-testid=alerts-reset]');
+  await until('reset on the Mac', async () => (await host.call('phone.status', {})).devices[0]?.alerts?.custom === false, 10000);
+
+  // Stopped on the Mac -> "Stopped".
+  await host.call('session.send', { id: sB.id, input: { text: '!hold long job' } });
+  await until('B working', async () => (await host.call('session.list', {})).find((x) => x.id === sB.id)?.status === 'working', 15000);
+  await host.call('session.interrupt', { id: sB.id });
+  const stopA = await until('stopped alert', () => pushSvc.pushes.find((x) => x.payload.kind === 'stopped' && x.payload.sessionId === sB.id), 15000).catch(() => null);
+  check('S2: a chat stopped on the Mac alerts the phone ("Stopped")', !!stopA && /Stopped$/.test(stopA.payload.body), stopA?.payload);
+
+  // Unread: B finished while nobody read it -> New reply on the project row and the chat row; reading it clears it everywhere.
+  await host.call('session.send', { id: sB.id, input: { text: 'one more' } });
+  await until('B done again', async () => (await host.call('attention.list', {})).some((a) => a.sessionId === sB.id && a.kind === 'done'), 15000);
+  await P.send('Page.navigate', { url: `${base}/#/` });
+  const projUnread = await until('project unread', () => P.eval(`document.querySelector('[data-testid=project-unread]')?.innerText ?? null`), 10000).catch(() => null);
+  check('S2: Home shows the project has a new reply', !!projUnread && /new/.test(projUnread), projUnread);
+  await shot('s2-3-home-unread');
+  await P.send('Page.navigate', { url: `${base}/#/p/${encodeURIComponent(alpha.id)}` });
+  const chatUnread = await until('chat unread', () => has('[data-testid=chat-unread]'), 10000).catch(() => false);
+  check('S2: the chat row says New reply', !!chatUnread);
+  await shot('s2-4-project-unread');
+  await P.send('Page.navigate', { url: `${base}/#/c/${encodeURIComponent(sB.id)}` });
+  const cleared = await until('read clears', async () => !(await host.call('attention.list', {})).some((a) => a.sessionId === sB.id && a.kind === 'done'), 10000).catch(() => false);
+  check('S2: opening the chat on the phone marks it read on the Mac too', !!cleared);
+
+  // Asleep: the page is frozen while the gateway restarts (every socket dropped) and a reply lands; on wake it reconnects and shows it.
+  await until('chat loaded', () => has('[data-testid=thread]'), 10000);
+  await P.send('Page.setWebLifecycleState', { state: 'frozen' });
+  await host.call('phone.configure', { enabled: false });
+  await host.call('phone.configure', { enabled: true, port: PORTS.phone });
+  await host.call('session.send', { id: sB.id, input: { text: 'while you slept' } });
+  await sleep(1500);
+  await P.send('Page.setWebLifecycleState', { state: 'active' });
+  await P.eval(`document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('pageshow')); true`);
+  const woke = await until('reconnected with the missed reply', () => P.eval(`!document.querySelector('[data-testid=phone-offline]') && document.body.innerText.includes('while you slept')`), 20000).catch(() => false);
+  check('S2: after the phone sleeps through a dropped connection, it reconnects on wake and shows what it missed', !!woke);
+  await shot('s2-5-after-wake');
+  const devNow = (await host.call('phone.status', {})).devices[0];
+  check('S2: the reconnected phone is listed as connected again', devNow?.connected > 0, devNow?.connected);
+
   // 5. New project from a folder next to alpha, and a new sandbox.
   await P.send('Page.navigate', { url: `${base}/#/new-project` });
   await until('folders', () => P.eval(`document.querySelectorAll('[data-testid=folders] button').length >= 2`), 15000);
@@ -217,6 +349,12 @@ try {
   C.close();
   const dev = (await host.call('phone.status', {})).devices[0];
   await host.call('phone.revoke', { deviceId: dev.id });
+  const afterRevoke = pushSvc.pushes.length;
+  await host.call('phone.alerts.get', { deviceId: dev.id }).then(() => check('S2: Remove deletes the phone\'s alerts and push subscription', false), () => check('S2: Remove deletes the phone\'s alerts and push subscription', true));
+  const sC = await host.call('session.create', { projectId: alpha.id, kind: 'claude' });
+  await host.call('session.send', { id: sC.id, input: { text: 'after removal' } });
+  await sleep(1200);
+  check('S2: a removed phone gets no alert', pushSvc.pushes.length === afterRevoke, pushSvc.pushes.slice(afterRevoke).map((x) => x.payload.kind));
   await until('unpaired banner', () => has('[data-testid=phone-unpaired]'), 20000);
   check('Remove on the Mac: the phone shows it is not paired any more', true);
   await shot('10-unpaired');
@@ -236,6 +374,7 @@ try {
   if (consoleLines.length) log('browser console:', consoleLines.slice(-15).join('\n'));
 } finally {
   P?.close();
+  await pushSvc?.close().catch(() => undefined);
   if (chrome?.pid) { try { process.kill(-chrome.pid, 'SIGKILL'); } catch { /* gone */ } }
   await run?.close().catch(() => undefined);
   await sleep(500);

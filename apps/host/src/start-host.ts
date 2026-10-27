@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
-  DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, HOST_BIND_ADDRESS, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION,
+  DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, DEFAULT_SESSION_TITLE, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, ENV_PHONE_PUSH_TEST_ORIGIN, HOST_BIND_ADDRESS, PHONE_REMOTE, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION,
   idxPaths, idxPathsFromRoot, hostUrl, type IdxPaths,
 } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
@@ -26,6 +26,7 @@ import { registerCoreHandlers } from './router.js';
 import { registerYantraImport } from './yantra-import/index.js';
 import { DraftEdit } from './composer/draft-edit.js';
 import { PhoneService } from './phone/phone-service.js';
+import type { PushTransport } from './phone/web-push.js';
 import type { PhoneTailscale } from '@idx/protocol/schemas';
 import { registerTrust } from './trust/index.js';
 import { ApprovalService } from './approvals/approval-service.js';
@@ -122,6 +123,8 @@ export interface StartHostOptions {
   /** IDX-624 tests: the phone app folder (null = none) and Tailscale facts without running the CLI. */
   phoneDir?: string | null | undefined;
   phoneTailscale?: ((port: number) => Promise<PhoneTailscale>) | undefined;
+  /** IDX-624 S2 tests: a fake push service (no real Apple / Google call). */
+  phonePushTransport?: PushTransport | undefined;
 }
 
 export interface HostContext {
@@ -227,7 +230,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     throw err;
   }
 
-  const deps: HostDeps = { db, paths, now, log, broadcast: (event, payload) => server.broadcast(event, payload) };
+  // IDX-624 S2: phone alerts watch the same broadcasts the windows get (set once the phone service exists).
+  let broadcastTap: ((event: string, payload: unknown) => void) | null = null;
+  const deps: HostDeps = { db, paths, now, log, broadcast: (event, payload) => { server.broadcast(event, payload); broadcastTap?.(event, payload); } };
   const insecure = options.insecureSecrets ?? process.env[ENV_INSECURE_SECRETS] === '1';
   if (insecure) log(`${ENV_INSECURE_SECRETS}: profile secrets use a key file next to the database, not the keychain`);
   let profilesRef: ProfileService | null = null;
@@ -352,12 +357,35 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     account: (id) => { try { const p = profiles.get(id ?? DEFAULT_PROFILE_ID); return { provider: p.provider, kind: p.kind, metered: p.metered }; } catch { return null; } },
     onAnswer: (permissionId, decision) => approvals.answeredFromPhone(permissionId, decision),
     ...(options.phoneTailscale ? { tailscale: options.phoneTailscale } : {}),
+    push: {
+      initialAttention: attention.list(),
+      // Only the project and the chat name: never message text, tool output or paths.
+      describe: (sessionId) => {
+        try {
+          const s = sessions.get(sessionId);
+          if (s.archived || s.kind === 'shell') return null;
+          const p = projects.get(s.projectId);
+          return { project: p.quick ? PHONE_REMOTE.push.copy.noProject : p.name, chat: s.title || DEFAULT_SESSION_TITLE };
+        } catch {
+          return null;
+        }
+      },
+      badge: () => attention.list().length,
+      ...(options.phonePushTransport ? { transport: options.phonePushTransport } : {}),
+      testOrigin: process.env[ENV_PHONE_PUSH_TEST_ORIGIN] || undefined,
+    },
   });
+  broadcastTap = (event, payload) => phone.push.observe(event, payload);
   server.handle('phone.status', () => phone.status(true));
   server.handle('phone.configure', (p) => phone.configure(p));
   server.handle('phone.startPairing', (p) => phone.startPairing(p.via));
   server.handle('phone.revoke', (p) => phone.revoke(p.deviceId));
   server.handle('phone.folders', () => phone.folders());
+  server.handle('phone.alerts.get', (p) => phone.push.get(p.deviceId));
+  server.handle('phone.alerts.set', (p) => phone.alertsChanged(phone.push.set(p.deviceId, p)));
+  server.handle('phone.alerts.subscribe', (p) => phone.alertsChanged(phone.push.subscribe(p.deviceId, p.channel, p.subscription, p.origin)));
+  server.handle('phone.alerts.unsubscribe', (p) => phone.alertsChanged(phone.push.unsubscribe(p.deviceId, p.channel)));
+  server.handle('phone.alerts.test', async (p) => phone.alertsChanged(await phone.push.test(p.deviceId)));
   // IDX-169/170: folder pre-trust for the CLIs, Always-allow rules, macOS permission guide.
   registerTrust(server, { projects, log, dataDir: paths.root, now, approvals: { setFocus: (w, f, s) => approvals.setFocus(w, f, s), entries: () => approvals.entries(), settings } });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({

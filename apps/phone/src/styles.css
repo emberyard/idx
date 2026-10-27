@@ -128,3 +128,10 @@ a { color: inherit; text-decoration: none; }
 .composer { border-top: var(--line); background: var(--idx-background); padding: calc(var(--s) * 2) var(--pad-x-right) calc(var(--s) * 2 + env(safe-area-inset-bottom)) var(--pad-x-left); }
 .composer-row { display: flex; align-items: flex-end; gap: calc(var(--s) * 2); }
 .composer textarea { flex: 1; min-height: var(--idx-size-phone-touch); max-height: var(--idx-size-phone-panel-max); padding: calc(var(--s) * 2.5) calc(var(--s) * 3); border-radius: var(--idx-radius-3xl); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); background: var(--idx-input); resize: none; field-sizing: content; }
+
+/* IDX-624 S2: unread replies and the Alerts screen. */
+.tag-new { color: var(--idx-primary); border-color: currentColor; }
+.unread-dot { flex: none; width: var(--idx-size-phone-dot); height: var(--idx-size-phone-dot); border-radius: var(--idx-size-phone-round); background: var(--idx-primary); }
+.toggle { cursor: pointer; }
+.row-label { overflow-wrap: anywhere; }
+.toggle input { flex: none; width: calc(var(--s) * 6); height: calc(var(--s) * 6); margin: 0; accent-color: var(--idx-primary); }

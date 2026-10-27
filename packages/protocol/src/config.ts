@@ -223,6 +223,11 @@ export const ENV_PHONE_DIR = 'IDX_PHONE_DIR';
  * so a hidden live run can pair a headless browser without Tailscale and without listening on the network. The app never sets it.
  */
 export const ENV_PHONE_LOOPBACK_PAIRING = 'IDX_PHONE_LOOPBACK_PAIRING';
+/**
+ * IDX-624 S2, tests only: one extra push-service origin (`http://127.0.0.1:<port>`) a phone subscription may point at, so a hidden
+ * live run delivers alerts to a local fake push service instead of Apple's or Google's. The app never sets it.
+ */
+export const ENV_PHONE_PUSH_TEST_ORIGIN = 'IDX_PHONE_PUSH_TEST_ORIGIN';
 export const ENV_FAKE_DRIVER = 'IDX_FAKE_DRIVER';
 /** IDX-227: with the fake driver, every prompt is a real file checkpoint and `edit <file>` snapshots the old bytes (the live:rewind harness). */
 export const ENV_FAKE_CHECKPOINTS = 'IDX_FAKE_CHECKPOINTS';
@@ -645,7 +650,7 @@ export const PHONE_REMOTE = {
   /** Per device: a token bucket of RPC calls, connections at once, and the largest frame accepted. */
   limits: { callsPerSecond: 20, burst: 60, connectionsPerDevice: 4, maxFrameBytes: 1_000_000, lastSeenWriteMs: 60_000, preAuthTimeoutMs: 10_000, heartbeatMs: 30_000 },
   /** The only app files served without a paired device: the Home Screen icon and manifest (no data; fetched without cookies). */
-  publicFiles: ['/icon.png', '/manifest.webmanifest'] as const,
+  publicFiles: ['/icon.png', '/manifest.webmanifest', '/sw.js'] as const,
   /** The pairing POST body (code + name) is tiny; anything bigger is refused. */
   pairBodyMaxBytes: 4096,
   /** HTTP status for a request whose Host or Origin is not this Mac (DNS rebinding): 421 Misdirected Request. */
@@ -666,7 +671,10 @@ export const PHONE_REMOTE = {
     'host.ping', 'host.version', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',
     'session.create', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss',
     'project.create', 'project.createSandbox', 'phone.folders',
+    'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
   ] as const,
+  /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
+  deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test'] as const,
   /** Host events a phone receives. */
   events: ['session.event', 'attention.changed', 'project.changed', 'project.removed'] as const,
   /** Chat kinds a phone may start (Antigravity is terminal-only; plain shells are not chats). */
@@ -676,6 +684,70 @@ export const PHONE_REMOTE = {
   defaultMode: 'ask',
   /** New project from a folder: the subfolders of the folders that hold the user's projects (never the whole disk). */
   folders: { maxParents: 8, maxFolders: 80 },
+  /**
+   * IDX-624 S2: alerts on a paired phone (Web Push, RFC 8030 / 8291 aes128gcm / 8292 VAPID; read 27 Oct 2026: webkit.org/blog/13878,
+   * developer.apple.com "Sending web push notifications in web apps and browsers"). iOS 16.4+ Home Screen web apps only, HTTPS only (the
+   * Tailscale address), and every push must show a notification (Safari revokes push otherwise), so the service worker always does.
+   * The text is the project, the chat name and the state: never message content, tool output or paths.
+   */
+  push: {
+    /** approval = a permission or a question waits; finished = a reply is done; failed = stopped with an error; stopped = a turn ended before it finished. */
+    kinds: ['approval', 'finished', 'failed', 'stopped'] as const,
+    /** How an alert reaches a phone. One sender per channel (`apps/host/src/phone/push-channels.ts`); native apps add `apns` / `fcm`. */
+    channels: ['webpush'] as const,
+    /** Defaults (Reset goes back to these): alerts on, every kind on. */
+    defaults: { enabled: true, kinds: { approval: true, finished: true, failed: true, stopped: true } },
+    /** Seconds a push service keeps an alert for a phone that is off; urgency per kind (RFC 8030 §5.3). */
+    ttlSec: 4 * 60 * 60,
+    urgency: { approval: 'high', failed: 'high', finished: 'normal', stopped: 'normal', test: 'high' } as Readonly<Record<string, string>>,
+    /** VAPID JWT lifetime (at most 24 h) and how long one is reused per push service (Apple: refresh at most once an hour). */
+    jwtTtlSec: 12 * 60 * 60,
+    jwtReuseMs: 60 * 60_000,
+    /** One alert per chat and kind at most this often. */
+    cooldownMs: 30_000,
+    /** A stop asked for from the phone itself does not alert that phone's owner again within this time. */
+    ownStopQuietMs: 60_000,
+    /** RFC 8291 / RFC 8292 byte sizes: an uncompressed P-256 point (0x04 || x || y), one coordinate, the auth secret, the salt, the IKM, the content key, the nonce; RFC 8030 Topic length. */
+    crypto: { pointBytes: 65, coordBytes: 32, authBytes: 16, saltBytes: 16, ikmBytes: 32, cekBytes: 16, nonceBytes: 12, topicChars: 32 },
+    /** A push service accepted the alert (2xx). */
+    accepted: { min: 200, max: 299 },
+    /** RFC 8291 record size, and the most plaintext an alert may hold (push services take 4096 bytes in all). */
+    recordSize: 4096,
+    maxPayloadBytes: 3000,
+    /** Names in an alert are cut to this many characters. */
+    maxNameChars: 80,
+    sendTimeoutMs: 10_000,
+    /** VAPID `sub` when a phone's page origin is unknown (Apple wants a URL or mailto; the phone's https origin is used when known). */
+    fallbackSubject: 'https://localhost.invalid',
+    /** A subscription may only point at a known push service (https, host ends with one of these), never anywhere else. */
+    endpointHosts: ['.push.apple.com', 'fcm.googleapis.com', '.push.services.mozilla.com', '.notify.windows.com'] as const,
+    maxEndpointChars: 2048,
+    /** Push service answers that mean the subscription is gone (it is dropped; the phone must turn alerts on again). */
+    goneStatuses: [404, 410] as readonly number[],
+    /** Characters of a push service's error body kept for Settings (Apple puts the reason there). */
+    errorBodyChars: 200,
+    /** Where tapping an alert opens: the chat, by id. */
+    chatUrl: (sessionId: string): string => `/#/c/${encodeURIComponent(sessionId)}`,
+    copy: {
+      /** The alert's second line: the chat name, then its state. */
+      state: { approval: 'Waiting for you', finished: 'Finished', failed: 'Stopped with an error', stopped: 'Stopped' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped', string>>,
+      /** The alert's first line for a chat with no project. */
+      noProject: 'Chats',
+      testBody: 'Alerts work on this phone.',
+      /** Settings ▸ Phone and the phone's Alerts screen. */
+      title: 'Alerts',
+      help: 'Your phone shows an alert when a chat needs you. An alert says only the project, the chat name and what happened, never what was written.',
+      enabled: 'Alerts on this phone',
+      kindLabel: { approval: 'Waiting for your approval or answer', finished: 'A chat finished', failed: 'A chat stopped with an error', stopped: 'A chat was stopped' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped', string>>,
+      reset: 'Reset alerts to default',
+      subscribed: 'Alerts are set up on this phone.',
+      notSubscribed: 'Alerts are not set up yet. On the phone, open Alerts and tap Turn on alerts.',
+      gone: 'The phone stopped accepting alerts. On the phone, open Alerts and turn them on again.',
+      failed: (status: number): string => `The last alert was not delivered (push service answered ${status}).`,
+      lastSent: 'Last alert',
+      endpoint: 'This is not a push service this Mac sends alerts to.',
+    },
+  },
   tailscale: {
     /** Read-only checks; IDX never installs, signs in or changes Tailscale. */
     cliPaths: ['/Applications/Tailscale.app/Contents/MacOS/Tailscale', '/opt/homebrew/bin/tailscale', '/usr/local/bin/tailscale'],
@@ -803,6 +875,22 @@ export const PHONE_REMOTE = {
     pageSize: 80,
     gitFolder: 'git',
     formOnMac: 'This asks for a form. Answer it on your Mac.',
+    /** IDX-624 S2: unread replies and the Alerts screen. */
+    newReply: 'New reply',
+    unreadCount: (n: number): string => `${n} new`,
+    alerts: 'Alerts',
+    alertsOn: 'Turn on alerts',
+    alertsTurningOn: 'Turning on…',
+    alertsOff: 'Turn off alerts on this phone',
+    alertsTest: 'Send a test alert',
+    alertsTestSent: 'Test alert sent.',
+    alertsDenied: 'Alerts are blocked for this app. Allow them in the iPhone Settings > Notifications, then try again.',
+    alertsNeedHomeScreen: 'Alerts work only in the app on your Home Screen: tap Share, then Add to Home Screen, and open it from there.',
+    alertsNeedHttps: 'Alerts need the secure Tailscale address. Pair this phone through Tailscale to get them.',
+    alertsUnsupported: 'This browser cannot show alerts. Use Safari on iOS 16.4 or later, from the Home Screen.',
+    alertsReset: 'Reset to default',
+    /** When the page comes back (the phone woke up), the socket must answer a ping this fast, or it is replaced. */
+    resumePingMs: 2500,
     /** One line per tool step: the verb, then the file, command or query. Unknown tools show their own name. */
     steps: {
       Bash: 'Ran', Read: 'Read', Edit: 'Edited', MultiEdit: 'Edited', Write: 'Wrote', NotebookEdit: 'Edited', Grep: 'Searched for', Glob: 'Listed',

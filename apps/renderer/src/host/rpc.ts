@@ -4,7 +4,7 @@
  * Entity types come straight from the protocol's zod schemas.
  */
 import type { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '@idx/protocol/observability';
-import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
+import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
 import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from '@idx/protocol/schemas';
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult } from '@idx/protocol/schemas';
@@ -193,6 +193,9 @@ export interface RpcMap {
   'phone.configure': { params: { enabled?: boolean; lan?: boolean; port?: number }; result: PhoneRemoteStatus };
   'phone.startPairing': { params: { via: 'tailscale' | 'lan' }; result: PhonePairing };
   'phone.revoke': { params: { deviceId: string }; result: PhoneRemoteStatus };
+  /** ticket 624 S2: one phone's alerts (on/off, each kind, Reset) and a test alert. */
+  'phone.alerts.set': { params: { deviceId: string; enabled?: boolean; kinds?: Partial<PhoneAlertKinds>; reset?: true }; result: PhoneAlerts };
+  'phone.alerts.test': { params: { deviceId: string }; result: { sent: boolean; status: number } };
   'session.measured': { params: { sessionId: string }; result: ChatMeasured };
   /** ticket 63: Claude Code conversations (usually started in a terminal) the app could open; newest first. */
   'session.terminalChats': { params: { projectId?: string; limit?: number; recentOnly?: boolean }; result: TerminalChat[] };

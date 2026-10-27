@@ -123,3 +123,21 @@ export function needsYou(s: Pick<PhoneState, 'attention' | 'sessions' | 'project
 export function chatsOf(s: Pick<PhoneState, 'sessions'>, projectId: string): Session[] {
   return Object.values(s.sessions).filter((x) => x.projectId === projectId && !x.archived && x.kind !== 'shell').sort((a, b) => b.lastEventAt - a.lastEventAt);
 }
+
+/**
+ * IDX-624 S2: chats with a finished reply nobody has read yet: the host's `done` attention item, the same one the Mac shows as the
+ * New reply mark. Opening the chat on the phone (or on the Mac) clears it everywhere.
+ */
+export function unreadIds(s: Pick<PhoneState, 'attention' | 'sessions'>): Set<string> {
+  const out = new Set<string>();
+  for (const a of s.attention) {
+    const x = s.sessions[a.sessionId];
+    if (a.kind === 'done' && x && !x.archived) out.add(a.sessionId);
+  }
+  return out;
+}
+
+/** The Home Screen badge: chats that need you plus unread replies (one per chat). */
+export function badgeCount(s: Pick<PhoneState, 'attention' | 'sessions' | 'projects'>): number {
+  return needsYou(s).length + unreadIds(s).size;
+}

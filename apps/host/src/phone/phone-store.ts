@@ -5,10 +5,24 @@ import type { Db } from '../db/database.js';
 
 const CONFIG_KEY = 'phone:config';
 const DEVICES_KEY = 'phone:devices';
+const VAPID_KEY = 'phone:vapid';
 
 const Config = z.object({ enabled: z.boolean(), lan: z.boolean(), port: z.number().int().min(PHONE_REMOTE.portRange.min).max(PHONE_REMOTE.portRange.max) });
 export type PhoneConfig = z.infer<typeof Config>;
 const DEFAULT_CONFIG: PhoneConfig = { enabled: false, lan: false, port: PHONE_REMOTE.defaultPort };
+
+const Kinds = z.object({ approval: z.boolean(), finished: z.boolean(), failed: z.boolean(), stopped: z.boolean() }).partial();
+/** IDX-624 S2: a phone's alerts. Absent values are the defaults (`PHONE_REMOTE.push.defaults`); Reset removes them. */
+const StoredAlerts = z.object({
+  enabled: z.boolean().optional(),
+  kinds: Kinds.optional(),
+  /** One subscription per channel (webpush now; apns / fcm later), each in its channel's own shape (checked by that channel). */
+  subscriptions: z.record(z.string(), z.unknown()).optional(),
+  problem: z.union([z.literal('gone'), z.number().int()]).optional(),
+  lastSentAt: z.number().optional(),
+});
+export type StoredAlerts = z.infer<typeof StoredAlerts>;
+const Vapid = z.object({ publicKey: z.string().min(1), privateKey: z.string().min(1) });
 
 const StoredDevice = z.object({
   id: z.string().min(1),
@@ -17,6 +31,7 @@ const StoredDevice = z.object({
   pairedAt: z.number(),
   lastSeenAt: z.number().optional(),
   lastVia: z.enum(['tailscale', 'lan']).optional(),
+  alerts: StoredAlerts.optional(),
 });
 export type StoredDevice = z.infer<typeof StoredDevice>;
 
@@ -87,6 +102,27 @@ export class PhoneStore {
     this.write(DEVICES_KEY, devices);
   }
 
+  /** IDX-624 S2: change one device's alerts (null = no such device, e.g. removed meanwhile). */
+  updateAlerts(id: string, change: (a: StoredAlerts) => StoredAlerts): StoredDevice | null {
+    const devices = this.devices();
+    const i = devices.findIndex((d) => d.id === id);
+    if (i < 0) return null;
+    const next = { ...devices[i]!, alerts: StoredAlerts.parse(change(devices[i]!.alerts ?? {})) };
+    devices[i] = next;
+    this.write(DEVICES_KEY, devices);
+    return next;
+  }
+
+  /** IDX-624 S2: the VAPID key pair, made once on first use and kept in this database (owner-only data folder). */
+  vapid(make: () => { publicKey: string; privateKey: string }, valid: (k: { publicKey: string; privateKey: string }) => boolean): { publicKey: string; privateKey: string } {
+    const have = this.read(VAPID_KEY, Vapid.nullable(), null);
+    if (have && valid(have)) return have;
+    const fresh = make();
+    this.write(VAPID_KEY, fresh);
+    return fresh;
+  }
+
+  /** Removing a phone removes everything kept for it, its push subscription included (one row). */
   remove(id: string): boolean {
     const devices = this.devices();
     const next = devices.filter((d) => d.id !== id);

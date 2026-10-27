@@ -22,7 +22,8 @@ export interface GatewayDeps {
   staticDir: string | null;
   /** The host's own RPC socket, with its token (loopback only). */
   upstreamUrl: () => string;
-  guard: (method: string, params: unknown) => Promise<GuardResult>;
+  /** `caller` = the paired phone making the call and its checked page Origin (device-scoped methods act on that phone only). */
+  guard: (method: string, params: unknown, caller: { deviceId: string; origin: string | undefined }) => Promise<GuardResult>;
   now: () => number;
   log: Log;
   /** A phone paired, connected or left (or pairing locked). */
@@ -36,6 +37,8 @@ export interface GatewayDeps {
   onUnknownHost?: ((host: string) => void) | undefined;
   /** A phone answered a request (before it is forwarded): the approvals log says "from phone". */
   onAnswer?: ((permissionId: string, decision: string) => void) | undefined;
+  /** IDX-624 S2: a phone stopped a chat (its own stop does not alert it as "Stopped"). */
+  onStop?: ((sessionId: string) => void) | undefined;
 }
 
 export interface Gateway {
@@ -269,14 +272,15 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     if (!device) return reject(socket, '401 Unauthorized');
     if ((sockets.get(device.id)?.size ?? 0) >= PHONE_REMOTE.limits.connectionsPerDevice) return reject(socket, '429 Too Many Requests');
     const via = viaOf(req);
+    const origin = header(req, 'origin');
     wss.handleUpgrade(req, socket, head, (ws) => {
       // Removed while the upgrade was in flight: the socket never starts.
       if (!stillPaired(device.id)) return void ws.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
-      onPhone(ws, device, via);
+      onPhone(ws, device, via, origin);
     });
   });
 
-  function onPhone(ws: WebSocket, device: StoredDevice, via: Via): void {
+  function onPhone(ws: WebSocket, device: StoredDevice, via: Via, origin: string | undefined): void {
     const set = sockets.get(device.id) ?? new Set<WebSocket>();
     sockets.set(device.id, set);
     set.add(ws);
@@ -320,11 +324,15 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       if (!stillPaired(device.id)) return void ws.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
       if (!bucket.take()) return toPhone(encodeError(id, new RpcError(RpcErrorCode.Forbidden, 'Too many requests. Slow down.')));
       touch(device, via);
-      void deps.guard(method, params).then((g) => {
+      void deps.guard(method, params, { deviceId: device.id, origin }).then((g) => {
         if (!g.ok) return toPhone(encodeError(id, new RpcError(RpcErrorCode.Forbidden, g.message)));
         if (method === 'session.answerPermission') {
           const a = g.params as { permissionId?: unknown; decision?: unknown };
           if (typeof a.permissionId === 'string' && typeof a.decision === 'string') deps.onAnswer?.(a.permissionId, a.decision);
+        }
+        if (method === 'session.interrupt') {
+          const a = g.params as { id?: unknown };
+          if (typeof a.id === 'string') deps.onStop?.(a.id);
         }
         toHost(encodeRequest(id, method, g.params));
       }, (err: unknown) => {

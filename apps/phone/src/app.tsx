@@ -1,7 +1,9 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { Connection } from './connection';
-import { onProject, onProjectRemoved, onSessionEvent, setChat, setHome, usePhone } from './store';
+import { listenForAlertTaps, registerServiceWorker, setBadge } from './alerts';
+import { badgeCount, onProject, onProjectRemoved, onSessionEvent, setChat, setHome, usePhone } from './store';
+import { AlertsScreen } from './screens/Alerts';
 import { Home } from './screens/Home';
 import { ProjectScreen } from './screens/Project';
 import { ChatScreen } from './screens/Chat';
@@ -20,7 +22,8 @@ export type Route =
   | { name: 'project'; id: string }
   | { name: 'chat'; id: string }
   | { name: 'new-chat'; projectId: string }
-  | { name: 'new-project' };
+  | { name: 'new-project' }
+  | { name: 'alerts' };
 
 export function parseRoute(hash: string): Route {
   const [, a, b] = hash.replace(/^#/, '').split('/');
@@ -28,6 +31,7 @@ export function parseRoute(hash: string): Route {
   if (a === 'c' && b) return { name: 'chat', id: decodeURIComponent(b) };
   if (a === 'new-chat' && b) return { name: 'new-chat', projectId: decodeURIComponent(b) };
   if (a === 'new-project') return { name: 'new-project' };
+  if (a === 'alerts') return { name: 'alerts' };
   return { name: 'home' };
 }
 
@@ -37,6 +41,7 @@ export function hrefOf(r: Route): string {
     case 'chat': return `#/c/${encodeURIComponent(r.id)}`;
     case 'new-chat': return `#/new-chat/${encodeURIComponent(r.projectId)}`;
     case 'new-project': return '#/new-project';
+    case 'alerts': return '#/alerts';
     default: return '#/';
   }
 }
@@ -61,7 +66,7 @@ export async function loadHome(conn: Connection): Promise<void> {
 }
 
 export async function loadChat(conn: Connection, id: string): Promise<void> {
-  const { messages, pendingPermissions } = await conn.call('session.messages', { id, limit: 80 });
+  const { messages, pendingPermissions } = await conn.call('session.messages', { id, limit: PHONE_REMOTE.app.pageSize });
   setChat(id, messages, pendingPermissions);
 }
 
@@ -93,11 +98,26 @@ export function App({ conn }: { conn: Connection }) {
       conn.on('project.changed', (p) => onProject(p.project)),
       conn.on('project.removed', (p) => onProjectRemoved(p.id)),
     ];
-    const visible = () => { if (document.visibilityState === 'visible') conn.retryNow(); };
-    document.addEventListener('visibilitychange', visible);
+    // IDX-624 S2: waking up (visible again, back from the bfcache, network back) checks the socket and replaces a frozen one.
+    const wake = () => { if (document.visibilityState === 'visible') void conn.resume(); };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('pageshow', wake);
+    window.addEventListener('online', wake);
+    const offTaps = listenForAlertTaps((hash) => { if (window.location.hash !== hash) window.location.hash = hash; });
+    void registerServiceWorker();
     conn.start();
-    return () => { for (const off of offs) off(); document.removeEventListener('visibilitychange', visible); conn.stop(); };
+    return () => {
+      for (const off of offs) off();
+      offTaps();
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('pageshow', wake);
+      window.removeEventListener('online', wake);
+      conn.stop();
+    };
   }, [conn]);
+  // The Home Screen icon's number follows what needs you and the unread replies.
+  const badge = usePhone((s) => badgeCount(s));
+  useEffect(() => { setBadge(badge); }, [badge]);
 
   return (
     <ConnContext.Provider value={conn}>
@@ -106,6 +126,7 @@ export function App({ conn }: { conn: Connection }) {
         : route.name === 'chat' ? <ChatScreen key={route.id} id={route.id} />
           : route.name === 'new-chat' ? <NewChat projectId={route.projectId} />
             : route.name === 'new-project' ? <NewProject />
+              : route.name === 'alerts' ? <AlertsScreen />
               : <Home />}
     </ConnContext.Provider>
   );

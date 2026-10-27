@@ -1,7 +1,7 @@
 import { Copy, Smartphone } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { PHONE_REMOTE, UNITS } from '#config';
-import type { PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
+import type { PhoneAlertKind, PhoneAlerts, PhoneDevice, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import { preload } from '../host/preload';
 import { formatAge } from '../lib/format';
 import { errorMessage, useAsync } from '../lib/useAsync';
@@ -10,6 +10,7 @@ import { Button, Dialog, Switch, toast } from '../ui';
 import { Card, Row } from './parts';
 
 const C = PHONE_REMOTE.copy;
+const AL = PHONE_REMOTE.push.copy;
 
 const copy = (text: string): void => {
   void navigator.clipboard?.writeText(text).then(() => toast({ title: C.copied }), () => toast({ title: C.copyFailed, tone: 'error' }));
@@ -29,6 +30,55 @@ export function PairingQr({ matrix, label }: { matrix: boolean[][]; label: strin
       className="size-phone-qr rounded-md bg-[var(--qr-paper)]" shapeRendering="crispEdges">
       <path d={d} className="fill-[var(--qr-ink)]" />
     </svg>
+  );
+}
+
+function alertLine(d: PhoneDevice): string {
+  const a = d.alerts;
+  if (!a) return AL.notSubscribed;
+  if (a.problem === 'gone') return AL.gone;
+  if (typeof a.problem === 'number') return AL.failed(a.problem);
+  if (!a.subscribed) return AL.notSubscribed;
+  return a.lastSentAt ? `${AL.subscribed} ${AL.lastSent} ${formatAge(Date.now() - a.lastSentAt)}.` : AL.subscribed;
+}
+
+/**
+ * ticket 624 S2: one phone's alerts: on/off, each kind, Reset (only while something differs from the default) and a test alert.
+ * The phone itself turns alerts on (its permission); here they can be switched off per phone and per kind.
+ */
+function PhoneAlertsRows({ device, onChange }: { device: PhoneDevice; onChange: (a: PhoneAlerts) => void }) {
+  const client = useClient();
+  const [busy, setBusy] = useState(false);
+  const a = device.alerts;
+  if (!a) return null;
+  const set = async (patch: { enabled?: boolean; kinds?: Partial<Record<PhoneAlertKind, boolean>>; reset?: true }) => {
+    setBusy(true);
+    try { onChange(await client.call('phone.alerts.set', { deviceId: device.id, ...patch })); } catch (e) { toast({ title: AL.title, description: errorMessage(e), tone: 'error' }); }
+    setBusy(false);
+  };
+  const test = async () => {
+    setBusy(true);
+    try {
+      const r = await client.call('phone.alerts.test', { deviceId: device.id });
+      toast(r.sent ? { title: PHONE_REMOTE.app.alertsTestSent } : { title: AL.title, description: r.status ? AL.failed(r.status) : AL.notSubscribed, tone: 'warning' });
+    } catch (e) { toast({ title: AL.title, description: errorMessage(e), tone: 'error' }); }
+    setBusy(false);
+  };
+  return (
+    <div className="flex flex-col pl-4" data-testid="phone-alerts" data-device={device.id}>
+      <Row compact label={AL.enabled} description={alertLine(device)}>
+        <div className="flex items-center gap-2">
+          {a.custom ? <Button size="xs" variant="outline" disabled={busy} data-testid="phone-alerts-reset" onClick={() => void set({ reset: true })}>{AL.reset}</Button> : null}
+          {a.subscribed ? <Button size="xs" variant="outline" disabled={busy} data-testid="phone-alerts-test" onClick={() => void test()}>{PHONE_REMOTE.app.alertsTest}</Button> : null}
+          <Switch aria-label={`${AL.enabled}: ${device.name}`} checked={a.enabled} disabled={busy} onChange={(e) => void set({ enabled: e.target.checked })} />
+        </div>
+      </Row>
+      {a.enabled ? PHONE_REMOTE.push.kinds.map((k) => (
+        <Row key={k} compact label={AL.kindLabel[k]}>
+          <Switch aria-label={`${AL.kindLabel[k]}: ${device.name}`} data-testid={`phone-alerts-${k}`} checked={a.kinds[k]} disabled={busy} onChange={(e) => void set({ kinds: { [k]: e.target.checked } })} />
+        </Row>
+      )) : null}
+    </div>
   );
 }
 
@@ -149,14 +199,18 @@ export function PhoneSettings() {
 
       <Card>
         <Row label={C.devicesTitle} description={s.devices.length === 0 ? C.noDevices : undefined}><span /></Row>
+        {s.devices.length > 0 ? <p className="px-4 pb-2 text-xs text-muted-foreground">{AL.help}</p> : null}
         {s.devices.map((d) => (
-          <Row key={d.id} compact label={d.name}
+          <div key={d.id}>
+          <Row compact label={d.name}
             description={`${C.pairedAt} ${formatAge(Date.now() - d.pairedAt)} · ${C.lastSeen} ${d.lastSeenAt ? formatAge(Date.now() - d.lastSeenAt) : C.never}${d.lastVia ? ` · ${d.lastVia === 'tailscale' ? C.viaTailscale : C.viaLan}` : ''}`}>
             <div className="flex items-center gap-2">
               {d.connected > 0 ? <Smartphone aria-label={C.connected} className="size-icon text-success" /> : null}
               <Button size="xs" variant="outline" data-testid="phone-revoke" onClick={() => setRemoving({ id: d.id, name: d.name })}>{C.revoke}</Button>
             </div>
           </Row>
+          <PhoneAlertsRows device={d} onChange={(a) => setStatus((prev) => (prev ? { ...prev, devices: prev.devices.map((x) => (x.id === d.id ? { ...x, alerts: { subscribed: a.subscribed, channels: a.channels, enabled: a.enabled, kinds: a.kinds, custom: a.custom, ...(a.problem !== undefined ? { problem: a.problem } : {}), ...(a.lastSentAt !== undefined ? { lastSentAt: a.lastSentAt } : {}) } } : x)) } : prev))} />
+          </div>
         ))}
       </Card>
 

@@ -24,6 +24,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // NEXT: not released yet. Feature and fix PRs add their lines here; the release PR sets the date and bumps the version.
+    version: '0.1.52', date: '2026-10-27',
+    headlines: ['Your phone can alert you when a chat needs you, finishes, fails or is stopped.'],
+    new: [
+      'Phone alerts: on the phone app, open Alerts and turn them on. An alert names only the project, the chat and what happened, never what was written; tapping it opens that chat. Switch each kind off on the phone or in Settings > Phone, and Reset puts the defaults back. Needs the Tailscale address and the app on the Home Screen (iOS 16.4 or later).',
+    ],
+    improved: [
+      'Phone app: chats with a reply you have not read say "New reply", and their project shows how many; reading one on the phone marks it read on the Mac too. After the phone sleeps, the app reconnects at once and shows what it missed.',
+    ],
+  },
+  {
     version: '0.1.51', date: '2026-10-27',
     headlines: ['Use your chats from your phone: turn it on in Settings > Phone.', 'Your message appears the moment you press Enter, and Browser tabs can sit down the side.'],
     new: [
