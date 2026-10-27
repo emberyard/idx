@@ -65,8 +65,11 @@ const dock = () => run.main.eval('JSON.stringify(globalThis.__idxDock ?? { badge
 let C;
 const surfaces = () => C.eval(`(() => ({
   title: document.title,
-  marked: [...document.querySelectorAll('[data-strip-tab]')].filter((t) => t.querySelector('[data-glyph]')).map((t) => t.getAttribute('data-strip-tab')),
-  tabGlyphs: [...document.querySelectorAll('[data-strip-tab] [data-glyph]')].map((g) => g.getAttribute('data-glyph')),
+  // IDX-652: a tab may also carry the new-reply roll-up (the chat row's ink dot, never a spinner, check or count); it is read on its own.
+  marked: [...document.querySelectorAll('[data-strip-tab]')].filter((t) => t.querySelector('[data-glyph]:not([data-glyph="unread"])')).map((t) => t.getAttribute('data-strip-tab')),
+  tabGlyphs: [...document.querySelectorAll('[data-strip-tab] [data-glyph]:not([data-glyph="unread"])')].map((g) => g.getAttribute('data-glyph')),
+  dots: [...document.querySelectorAll('[data-strip-tab] [data-rollup="new_reply"] [data-glyph="unread"]')].length,
+  strayDots: [...document.querySelectorAll('[data-strip-tab] [data-glyph="unread"]')].filter((g) => !g.closest('[data-rollup="new_reply"]')).length,
 }))()`);
 const lastBadge = async () => (await dock()).badge.at(-1) ?? '';
 
@@ -90,6 +93,7 @@ try {
   const n1 = await notes();
   check('1 calm: Dock badge empty (45 finished replies never count)', (d1.badge.at(-1) ?? '') === '', d1.badge.slice(-5));
   check('1 calm: title has no "(N)"', !/^\(\d+\)/.test(s1.title), s1.title);
+  check('1 calm (IDX-652): the 45 unread replies roll up as the ink dot on their tabs, nothing else', s1.dots > 0 && s1.strayDots === 0, { dots: s1.dots, stray: s1.strayDots });
   check('1 calm: no tab marked (no spinner, no check, no count)', s1.tabGlyphs.length === 0, s1);
   check('1 calm: no notification, no Dock bounce at launch', n1.length === 0 && d1.bounce.length === 0, { n1, bounce: d1.bounce });
 
