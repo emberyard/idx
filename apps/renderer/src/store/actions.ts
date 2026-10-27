@@ -1,4 +1,4 @@
-import { PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, SIDEBAR_NAV, START_OVER, STOPPED_ASK } from '#config';
+import { PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import type { ChatOptions, EffortId, Permission, Profile, Project, RewindMode, RewindResult, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
@@ -29,14 +29,16 @@ import { byPinRank, closesOnArchive, focusedProjectId, isListedProject, isQuickC
 import type { ResizablePart } from '../shell/layout';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
 import type { BrowserSpec, ClosedEntry, DiffTarget, Draft, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
+import { addOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, type Outgoing } from './outgoing';
 
 /** ticket 199: 'queue' = Send mid-turn (folded in at the next step), 'now' = Send now (cuts the reply being written), 'redirect' = stop, then send. */
 export type SendMode = 'send' | 'queue' | 'now' | 'redirect';
 /**
  * ticket 46: whether a prompt left the composer. When it did not, the composer puts it back (a prompt is never lost);
  * `cliMissing` = the host found no Claude Code (or, Gemini parity, no Gemini CLI), shown inline with install / set-path actions instead of a toast.
+ * ticket 663: `kept` = the message's bubble stays in the chat, marked not sent, with Retry and Edit (so the composer does not take it back too).
  */
-export type SendResult = { sent: true } | { sent: false; cliMissing: boolean; error?: string };
+export type SendResult = { sent: true } | { sent: false; cliMissing: boolean; error?: string; kept?: boolean };
 /** ticket 165: how an open is placed: default (focus if open, else a tab here), newWindow (⌘↵ / ⌘-click), bringHere (⌥↵ / ⌥-click). */
 export type OpenMode = 'default' | 'newWindow' | 'bringHere';
 
@@ -209,6 +211,10 @@ export interface Actions {
    */
   startNewChatHere(projectId: string): Promise<void>;
   send(input: { text: string; attachments: AttachmentRef[]; mode: SendMode }): Promise<SendResult>;
+  /** ticket 663: send a bubble that did not go again (its chat, or the draft it was typed in). */
+  retryOutgoing(key: string, id: string): Promise<SendResult>;
+  /** ticket 663: a bubble that did not go back into the message box (text and files); the bubble goes. */
+  editOutgoing(key: string, id: string): void;
   interrupt(): Promise<void>;
   /**
    * ticket 63: withdraw a queued message (sent mid-turn, not yet delivered). `edit` puts its text back into that chat's
@@ -325,6 +331,13 @@ export function activeChats(s: { windowProjectIds: readonly string[]; activeSess
 
 export function createActions(client: HostClient, store: IdxStore): Actions {
   const { getState: get, setState: set } = store;
+  // ticket 663: bubbles that did not go come back after a reload; every change to them is kept.
+  {
+    const kept = loadFailedOutgoing(get().windowId);
+    if (Object.keys(kept).length > 0) set((s) => ({ outgoing: { ...kept, ...s.outgoing } }));
+    let last = get().outgoing;
+    store.subscribe((s) => { if (s.outgoing !== last) { last = s.outgoing; saveFailedOutgoing(s.windowId, s.outgoing); } });
+  }
   const fail = (title: string) => (e: unknown) => {
     toast({ title, description: e instanceof Error ? e.message : String(e), tone: 'error' });
   };
@@ -351,9 +364,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const message = cli === 'gemini' ? GEMINI_CLI.notFoundMessage : cli === 'grok' ? GROK_CLI.notFoundMessage : cli === 'cursor' ? CURSOR_CLI.notFoundMessage : CLAUDE_CLI.notFoundMessage;
     if (inSend === 0) toast({ title: message, ...(detail ? { description: detail } : {}), tone: 'warning' });
   };
-  const notSent = (): SendResult => ({
+  const notSent = (kept = false): SendResult => ({
     sent: false, cliMissing: cliNotFound(lastFailure) !== null,
     ...(lastFailure instanceof Error ? { error: lastFailure.message } : {}),
+    ...(kept ? { kept: true } : {}),
   });
 
   /**
@@ -677,6 +691,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     }
   };
 
+  /** ticket 663: a draft's first send in flight, per draft key: a second Enter meanwhile goes to the same new chat, never a second one. */
+  const creating = new Map<string, Promise<Session | null>>();
+  /** ticket 663: the CLI's name for a chat (or the draft's account) on the "Starting <CLI>…" line. */
+  const cliName = (sessionId: string | null): string => {
+    const s = get();
+    const kind = sessionId ? s.sessions[sessionId]?.kind : s.profiles.find((p) => p.id === s.draft.profileId)?.provider;
+    return sendingCopyFor(kind).name;
+  };
+
   const sendInner = async (text: string, attachments: AttachmentRef[], mode: SendMode): Promise<SendResult> => {
     let sessionId = selectActiveSessionId(get());
     // ticket 110: a quick chat is one conversation until you add another; with its view closed (⌘W), typing continues it.
@@ -685,13 +708,49 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const only = projectChats(get(), front)[0];
       if (only) { selectSession(front, only.id); sessionId = only.id; }
     }
+    // ticket 663: the bubble is on screen before anything is asked of the host (which may have to start the CLI first).
+    const key = sessionId ?? front ?? '';
+    const s0 = get();
+    const out: Outgoing = {
+      id: uid('out'), text, attachments, mode, at: Date.now(), state: 'sending', cli: cliName(sessionId),
+      starting: sessionId === null || (s0.liveKnown && !s0.live[sessionId]),
+    };
+    set((s) => ({ outgoing: addOutgoing(s.outgoing, key, out) }));
+    return deliver(key, sessionId, out);
+  };
+
+  /** ticket 663: takes one bubble to the host: creates the chat first for a draft, then sends. A failure keeps the bubble (Retry, Edit). */
+  const deliver = async (key: string, sessionIdIn: string | null, out: Outgoing): Promise<SendResult> => {
+    let sessionId = sessionIdIn;
+    const failed = (at: string): SendResult => {
+      // ticket 46: a CLI that is missing or signed out is fixed from the notice over the message box, so the text goes back there (no bubble).
+      const text = lastFailure instanceof Error ? lastFailure.message : '';
+      if (cliNotFound(lastFailure) || text.includes(GROK_ERRORS.not_signed_in) || text.includes(CURSOR_CLI.signedOutLead)) {
+        set((s) => ({ outgoing: removeOutgoing(s.outgoing, at, out.id) }));
+        return notSent();
+      }
+      set((s) => ({ outgoing: patchOutgoing(s.outgoing, at, out.id, { state: 'failed', error: text || undefined }) }));
+      return notSent(true);
+    };
     if (!sessionId) {
       // On Home (no project in front) the first message starts a sandbox chat; in a project, a session.
-      const created = get().activeProjectId ? await createSession({ as: 'chat' }) : await startChat(text);
-      if (!created) return notSent();
+      let pending = creating.get(key);
+      if (!pending) {
+        pending = (get().activeProjectId ? createSession({ as: 'chat' }) : startChat(out.text)).finally(() => creating.delete(key));
+        creating.set(key, pending);
+      }
+      const created = await pending;
+      if (!created) return failed(key);
+      set((s) => ({ outgoing: moveOutgoing(s.outgoing, key, created.id, out.id) }));
       sessionId = created.id;
     }
+    const sent = await sendTo(sessionId, out.text, out.attachments, out.mode);
+    if (!sent.sent) return failed(sessionId);
+    set((s) => ({ outgoing: removeOutgoing(s.outgoing, sessionId, out.id) }));
+    return sent;
+  };
 
+  const sendTo = async (sessionId: string, text: string, attachments: AttachmentRef[], mode: SendMode): Promise<SendResult> => {
     const status = get().sessions[sessionId]?.status;
     const working = status === 'working';
     // ticket 199: a chat waiting on an approval or a question is mid-turn too: the agent holds the message until it is answered.
@@ -1585,6 +1644,33 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       } finally {
         inSend -= 1;
       }
+    },
+    async retryOutgoing(key, id) {
+      const out = get().outgoing[key]?.find((o) => o.id === id);
+      if (!out || out.state !== 'failed') return { sent: false, cliMissing: false };
+      const isChat = get().sessions[key] !== undefined;
+      const again: Outgoing = { ...out, state: 'sending', error: undefined, at: Date.now(), starting: !isChat || (get().liveKnown && !get().live[key]) };
+      set((s) => ({ outgoing: patchOutgoing(s.outgoing, key, id, again) }));
+      lastFailure = null;
+      inSend += 1;
+      try {
+        const r = await deliver(key, isChat ? key : null, again);
+        // A missing or signed-out CLI took the bubble away: its text goes to the message box, where the fix is offered (never lost).
+        if (!r.sent && r.kept !== true) set((s) => ({ composerPut: { key, text: out.text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
+        return r;
+      } finally {
+        inSend -= 1;
+      }
+    },
+    editOutgoing(key, id) {
+      const out = get().outgoing[key]?.find((o) => o.id === id);
+      if (!out) return;
+      set((s) => ({
+        outgoing: removeOutgoing(s.outgoing, key, id),
+        composerPut: { key, text: out.text, nonce: (s.composerPut?.nonce ?? 0) + 1 },
+        composerFocus: s.composerFocus + 1,
+        ...(out.attachments.length > 0 ? { composerAttach: { paths: out.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
+      }));
     },
     interrupt: withSession((sessionId) => client.call('session.interrupt', { sessionId }).catch(fail("Couldn't stop"))),
     async returnToChat(sessionId) {

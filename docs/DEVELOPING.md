@@ -206,6 +206,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:termmem` | prints memory with N full terminal tabs at a scrollback size (measurement, not part of the release gate) |
 | `live:termperf` | prints flood, key-echo and resize timings for the terminal (measurement, not part of the release gate) |
 | `live:sendnow` | Send / Send now / Redirect for Claude and Gemini |
+| `live:latency` | Enter to bubble, New chat (button, ⌘T, ⌘N), first send, send to a running and a stopped chat for Claude, Gemini, Grok, Cursor; Open Antigravity; a refused send keeps its bubble with Retry. `--measure` prints the table only; `--realdb=<copy>` also times a real database's busiest chat (IDX-663) |
 | `live:stopchat` | Stop chat and the Esc stop question |
 | `live:sidebar` | sidebar navigation: this project vs others, Needs you, collapse, move keys. IDX-607: synthetic drags report screen coordinates and travel 40 px (past `TAB_DRAG.clickSlopPx` 12, else the app treats the drag as a click and ignores the drop); a 5.8 px wobble on a strip tab must still activate it and reorder nothing |
 | `live:calm` | IDX-617 calm sidebar: seeds 13 projects, 120 chats, 45 old finished ones; nothing amber, Your turn 0, rows never move after 5 clicks plus activity, the front project shown once, one approval = one amber place, bulk park preview / park / Undo, 4K audit; saves 3840x2160 pictures to the out dir |
