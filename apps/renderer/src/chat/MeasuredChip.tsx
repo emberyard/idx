@@ -4,6 +4,7 @@ import { MODELS, TURN_ACTUALS } from '#config';
 import type { ChatMeasured, Message } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useClient, useIdx } from '../store/context';
+import { useMetered } from './usage';
 
 /** The id of the newest turn summary loaded for a chat (a `worked` / `usage` row): it changes once per finished turn. */
 export function lastSummaryId(messages: readonly Message[] | undefined): string {
@@ -24,6 +25,7 @@ export function MeasuredChip({ sessionId, className }: { sessionId: string; clas
   const client = useClient();
   const turnKey = useIdx((s) => lastSummaryId(s.messages[sessionId]));
   const kind = useIdx((s) => s.sessions[sessionId]?.kind);
+  const metered = useMetered(sessionId); // ticket 693 / ticket 147: a dollar figure only for an account billed per token
   const [m, setM] = useState<ChatMeasured | null>(null);
   useEffect(() => {
     if (turnKey === '') { setM(null); return; }
@@ -34,7 +36,7 @@ export function MeasuredChip({ sessionId, className }: { sessionId: string; clas
   if (!m || m.turns === 0) return null;
   const cli = kind !== undefined && Object.hasOwn(MODELS.providerLabel, kind) ? MODELS.providerLabel[kind as keyof typeof MODELS.providerLabel] : undefined;
   return (
-    <span data-testid="chat-measured" className={cn('tabular-nums', className)} title={measuredTitle(m, cli)}>
+    <span data-testid="chat-measured" className={cn('tabular-nums', className)} title={measuredTitle(m, cli, { metered })}>
       {TURN_ACTUALS.measured.chip(measuredDuration(m.ms))}
     </span>
   );

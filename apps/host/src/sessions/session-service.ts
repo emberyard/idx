@@ -757,23 +757,25 @@ export class SessionService {
     return { text: shellContextText(runs, runs[0]?.cwd ?? ''), commit: () => { mark('sent'); } };
   }
 
-  /**
-   * IDX-662: the hidden line with IDX's own figures for the turns that ended since the person last wrote, plus the chat so far, so the
-   * agent can state real actuals (the Working rules' Expected vs actual asks it to). Nothing when no turn ended since, or the agent
-   * cannot take context.
-   */
   /** IDX-662: the chat's measured totals over every stored turn (the header shows them). */
   measured(id: string): ChatMeasure {
     this.get(id);
     return chatMeasure(this.store.turnSummaries(id).summaries.map((r) => ({ role: 'system', parts: r.parts })));
   }
 
+  /**
+   * IDX-693 (was IDX-662): a hidden calibration line with IDX's own figures for the turns that ended since the person last wrote, only
+   * when they were a real task (`TURN_ACTUALS.measured.calibrationMinMs`), cost only for a metered account, and phrased so the agent does
+   * not report it: IDX shows actuals itself. Nothing when the agent cannot take context.
+   */
   private measuredLine(id: string, driver: SessionDriver): string | undefined {
     if (driver.acceptsContext !== true) return undefined;
     const { summaries, lastUserTs } = this.store.turnSummaries(id);
     if (lastUserTs === undefined) return undefined;
     const since = summaries.filter((r) => r.ts > lastUserTs).map((r) => turnMeasure({ role: 'system', parts: r.parts })).filter((t): t is TurnMeasure => t !== null);
-    const text = measuredContext(since, chatMeasure(summaries.map((r) => ({ role: 'system', parts: r.parts }))));
+    let metered = false;
+    try { metered = this.deps.profiles.isMetered(this.get(id).profileId); } catch { /* unknown account = not metered: no dollar figure */ }
+    const text = measuredContext(since, { metered });
     return text === '' ? undefined : text;
   }
 

@@ -4,8 +4,8 @@ import type { Part } from './schemas/index.js';
 /**
  * IDX-662: what IDX itself measured for a chat's turns, from the turn summaries the drivers write (`worked` + `usage` parts). Time is
  * IDX's own clock (turn start to end); steps are the turn's tool calls; tokens and cost only where the CLI reported them. A figure that
- * was not reported is absent, never 0. The host hands it to the chat with the next message (`measuredContext`) and the chat header shows
- * the per-chat total (`measuredTitle`), so neither the agent nor the person ever has to write "not measured".
+ * was not reported is absent, never 0. IDX owns actuals (IDX-693): the turn's Worked line and the chat header (`measuredTitle`) show them;
+ * the agent gets only a calibration line after a real task (`measuredContext`) and is told not to report it.
  */
 export interface TurnMeasure {
   ms: number;
@@ -100,26 +100,69 @@ export function measureFigures(t: { ms: number; steps: number; outTokens?: numbe
   ].join(', ');
 }
 
+/** IDX-693 / ticket 147: a dollar figure only for an account billed per token; on a plan it is a list-price estimate, not a charge. */
+const priced = <T extends { costUsd?: number | undefined }>(t: T, metered: boolean): T => (metered ? t : { ...t, costUsd: undefined });
+
 /**
- * The hidden line the chat receives with its next message: the turns that ended since the person last wrote (newest = "last turn"),
- * and the chat so far. Empty when no turn has ended since (nothing new to say). Wrapped like the other hidden context (`system-reminder`).
+ * IDX-693: the hidden calibration line the chat receives with its next message, only after a real task: the turns that ended since the
+ * person last wrote, summed, when they took at least `calibrationMinMs`. Empty otherwise (a quick reply hands the agent nothing to narrate).
+ * Cost only for a metered account. It tells the agent the person already sees these figures and not to report them. Wrapped like the
+ * other hidden context (`system-reminder`).
  */
-export function measuredContext(since: readonly TurnMeasure[], chat: ChatMeasure): string {
-  if (since.length === 0 || chat.turns === 0) return '';
+export function measuredContext(since: readonly TurnMeasure[], opts: { metered: boolean }): string {
+  if (since.length === 0) return '';
   const c = TURN_ACTUALS.measured;
   const lastTurn = sumMeasures(since);
-  const head = since.length === 1 ? c.lastTurn(measureFigures(lastTurn)) : c.lastTurns(since.length, measureFigures(lastTurn));
-  const total = c.chatSoFar(measureFigures(chat), chat.turns);
-  const missing = chat.costUsd === undefined ? ` ${c.noCost}` : '';
-  return `<${c.tag}>\n${c.prefix} ${head}; ${total}.${missing} ${c.use}\n</${c.tag}>`;
+  if (lastTurn.ms < c.calibrationMinMs) return '';
+  const figures = measureFigures(priced(lastTurn, opts.metered));
+  const head = since.length === 1 ? c.lastTurn(figures) : c.lastTurns(since.length, figures);
+  return `<${c.tag}>\n${c.prefix} ${head}. ${c.use}\n</${c.tag}>`;
 }
 
-/** The chat header's hover text for the per-chat total: IDX's clock first, the CLI's own figure beside it when there is one. */
-export function measuredTitle(chat: ChatMeasure, cliName?: string): string {
+/**
+ * The chat header's hover text for the per-chat total: IDX's clock first, the CLI's own figure beside it when there is one. A dollar
+ * figure only when `metered` (ticket 147).
+ */
+export function measuredTitle(measure: ChatMeasure, cliName?: string, opts: { metered?: boolean | undefined } = {}): string {
   const c = TURN_ACTUALS.measured;
+  const metered = opts.metered === true;
+  const chat = priced(measure, metered);
   const lines = [c.titleChat(measureFigures(chat), chat.turns)];
-  if (chat.last) lines.push(c.titleLast(measureFigures(chat.last)));
+  if (chat.last) lines.push(c.titleLast(measureFigures(priced(chat.last, metered))));
   if (chat.cliMs !== undefined && cliName) lines.push(c.titleCli(cliName, measuredDuration(chat.cliMs)));
   lines.push(c.titleExplain);
   return lines.join('\n');
 }
+
+/** IDX-693: an expectation the agent wrote for its turn, in its own words, with the time range it names. */
+export interface Expectation { loMs: number; hiMs: number; label: string }
+
+const UNIT_MS: ReadonlyArray<readonly [RegExp, number]> = [
+  [/^h/i, 3_600_000],
+  [/^m/i, 60_000],
+  [/^s/i, 1_000],
+];
+const DURATION = /(?:(?:~|≈|about|around|roughly|approximately|approx\.?|under|up to)\s*)?(\d+(?:\.\d+)?)(?:\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?))?\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b/i;
+
+/**
+ * IDX-693: the first "Expected …" line of a reply ("Expected: about 8 minutes of agent time", "**Expected this turn:** 3–4 min") and the
+ * first duration in it. Only a line that starts with "Expected" counts, so "I expected 3 files" is never read as a time. Null when there
+ * is none.
+ */
+export function parseExpectation(text: string): Expectation | null {
+  for (const raw of text.split('\n')) {
+    const line = raw.replace(/^[\s>*_#-]+/, '');
+    if (!/^expected\b/i.test(line)) continue;
+    const m = DURATION.exec(line);
+    if (!m) continue;
+    const unit = UNIT_MS.find(([re]) => re.test(m[3]!))?.[1] ?? 0;
+    const a = Number(m[1]) * unit;
+    const b = m[2] !== undefined ? Number(m[2]) * unit : a;
+    if (!(a > 0)) continue;
+    return { loMs: Math.min(a, b), hiMs: Math.max(a, b), label: m[0].trim() };
+  }
+  return null;
+}
+
+/** IDX-693: more than `TURN_ACTUALS.expected.overRatio` above the expectation's upper end. */
+export const overExpectation = (e: Expectation, actualMs: number): boolean => actualMs > e.hiMs * TURN_ACTUALS.expected.overRatio;

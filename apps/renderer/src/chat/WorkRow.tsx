@@ -1,8 +1,9 @@
 import { Brain } from 'lucide-react';
-import { WORK_ROW } from '#config';
+import { TURN_ACTUALS, WORK_ROW } from '#config';
 import { useTurnModelLabel } from '../composer/models';
 import { cn } from '../lib/cn';
-import { formatDuration, plural } from '../lib/format';
+import { formatDuration, formatUsd, plural } from '../lib/format';
+import { usePrefs } from '../theme/prefs';
 import type { TimelineItem, WorkEntry } from './timeline';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { SentFiles } from './SentFiles';
@@ -46,6 +47,11 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
   const modelLabel = useTurnModelLabel(item.usage);
   const { steps, failed, fixed, files: counted } = workCounts(item.entries, item.live);
   const files = item.fileCount ?? counted;
+  // ticket 693: the app owns actuals. The turn's cost sits on its last Worked line for an account billed per token (ticket 147: on a plan a
+  // dollar figure reads like a bill), unless the token line under answers (which already says it) is on: one place per fact.
+  const footerOn = usePrefs((p) => p.showTurnUsage);
+  const cost = item.turnEnd && metered && !footerOn && item.usage && item.usage.costUsd > 0 ? `≈ ${formatUsd(item.usage.costUsd)}` : null;
+  const exp = item.live ? undefined : item.expected;
   // ticket 246: the closed row says what is inside: "Worked for 1m 34s · 5 steps · 1 failed · 2 retried · 2 files".
   // ticket 661: in a turn the agent narrates, each row is one run of steps between its sentences and times only that run.
   const head = item.live
@@ -64,6 +70,13 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
           {failed > 0 ? <span data-failed-count className="text-error-foreground">{` \u00b7 ${WORK_ROW.failed(failed)}`}</span> : null}
           {fixed > 0 ? <span data-failed-count="fixed">{` \u00b7 ${WORK_ROW.retried(fixed)}`}</span> : null}
           {files > 0 ? ` \u00b7 ${plural(files, 'file')}` : null}
+          {cost ? <span data-turn-cost>{` \u00b7 ${cost}`}</span> : null}
+          {exp ? (
+            <span data-expected={exp.over ? 'over' : 'within'} title={TURN_ACTUALS.expected.title(exp.label, formatDuration(exp.actualMs), exp.over)}
+              className={exp.over ? 'text-warning-foreground' : undefined}>
+              {` \u00b7 ${TURN_ACTUALS.expected.note(exp.label)}${exp.over ? ` (${TURN_ACTUALS.expected.over})` : ''}`}
+            </span>
+          ) : null}
         </span>
         {/* ticket 361: the running step is named by the live status line at the bottom of the chat; not repeated here. */}
       </button>

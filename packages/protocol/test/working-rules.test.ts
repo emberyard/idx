@@ -8,16 +8,16 @@ const mdPath = fileURLToPath(new URL('../rules/working-rules.default.md', import
 const byId = (id: string, input = {}) => resolveRules(input).find((r) => r.id === id)!;
 
 describe('IDX-547 working rules: resolution layers', () => {
-  it('built-in: parallel thinking, expected vs actual, answer every question and bounded waits are on; the three suggestions are off', () => {
+  it('built-in: parallel thinking, verify before done, no unverified claims, expected vs actual, answer every question and bounded waits are on; the two suggestions are off', () => {
     const on = resolveRules().filter((r) => r.on).map((r) => r.id);
-    expect(on).toEqual(['parallel-thinking', 'expected-vs-actual', 'answer-every-question', 'bounded-waits']);
-    expect(resolveRules()).toHaveLength(7);
+    expect(on).toEqual(['parallel-thinking', 'verify-before-done', 'no-unverified-claims', 'expected-vs-actual', 'answer-every-question', 'bounded-waits']);
+    expect(resolveRules()).toHaveLength(8);
     expect(resolveRules().every((r) => r.source === 'built-in' && !r.edited)).toBe(true);
   });
   it('user layer beats built-in, project layer beats user, per rule', () => {
-    const user = { 'verify-before-done': { on: true }, 'parallel-thinking': { on: false, text: 'user text' } };
+    const user = { 'capture-real-behaviour': { on: true }, 'parallel-thinking': { on: false, text: 'user text' } };
     const project = { 'parallel-thinking': { on: true } };
-    expect(byId('verify-before-done', { user, project })).toMatchObject({ on: true, source: 'user' });
+    expect(byId('capture-real-behaviour', { user, project })).toMatchObject({ on: true, source: 'user' });
     // project says on, user's text still applies (a layer only overrides what it says)
     expect(byId('parallel-thinking', { user, project })).toMatchObject({ on: true, text: 'user text', source: 'project', edited: true });
     expect(byId('wall-clock-first', { user, project })).toMatchObject({ on: false, source: 'built-in' });
@@ -37,15 +37,16 @@ describe('IDX-547 working rules: resolution layers', () => {
 
 describe('IDX-547 working rules: the pack', () => {
   it('contains the header and only enabled rules, in table order, with their exact text', () => {
-    const { text, ruleIds } = composePack({ user: { 'verify-before-done': { on: true } } });
-    expect(ruleIds).toEqual(['parallel-thinking', 'verify-before-done', 'expected-vs-actual', 'answer-every-question', 'bounded-waits']);
+    const { text, ruleIds } = composePack({ user: { 'capture-real-behaviour': { on: true } } });
+    expect(ruleIds).toEqual(['parallel-thinking', 'capture-real-behaviour', 'verify-before-done', 'no-unverified-claims', 'expected-vs-actual', 'answer-every-question', 'bounded-waits']);
     expect(text.startsWith(WORKING_RULES.packHeader)).toBe(true);
     expect(text).toContain(`## ${WORKING_RULES.rules[0]!.title}\n${WORKING_RULES.rules[0]!.text}`);
     expect(text).not.toContain('Human wall-clock first');
   });
   it('master switch off, or every rule off, sends nothing', () => {
     expect(composePack({ enabled: false })).toEqual({ text: '', ruleIds: [] });
-    expect(composePack({ user: { 'parallel-thinking': { on: false }, 'expected-vs-actual': { on: false }, 'answer-every-question': { on: false }, 'bounded-waits': { on: false } } })).toEqual({ text: '', ruleIds: [] });
+    const off = Object.fromEntries(WORKING_RULES.rules.map((r) => [r.id, { on: false }]));
+    expect(composePack({ user: off })).toEqual({ text: '', ruleIds: [] });
   });
   it("parallel thinking carries Rahul's clarified intent and stays about ten lines", () => {
     const t = WORKING_RULES.rules[0]!.text;
@@ -57,21 +58,29 @@ describe('IDX-547 working rules: the pack', () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const r of WORKING_RULES.rules) expect(r.text.length).toBeLessThan(900);
   });
-  it('IDX-662: Expected vs actual asks for expectations up front and takes actuals from the figures IDX supplies; never "not measured"', () => {
+  it('IDX-693: Expected vs actual asks for an expectation only on tasks over ~2 minutes; IDX owns the actuals; never a line about the previous turn', () => {
     const r = WORKING_RULES.rules.find((x) => x.id === 'expected-vs-actual')!;
-    expect(r.text).toMatch(/^Before a task, state the expected time/);
-    expect(r.text).toContain(`${PRODUCT_NAME} measured`);
-    expect(r.text).toContain('never written as "not measured"');
-    expect(r.text).toMatch(/left out/);
-    expect(r.text).not.toMatch(/write "not measured"|or "not measured"\./);
+    expect(r.text).toMatch(/^Only for a task likely to take more than about 2 minutes/);
+    expect(r.text).toContain('A quick answer gets no expectation.');
+    expect(r.text).toContain(`${PRODUCT_NAME} measures the actual time, steps and cost and shows them to the user itself. Do not report them.`);
+    expect(r.text).toContain('Never mention measured figures unless the user asks, or a real task ran more than 25% over your expectation');
+    expect(r.text).toContain('Never write a line about the previous turn');
+    // The IDX-662 wording that made agents narrate meta numbers is gone.
+    for (const gone of ['use the figures', 'Final summaries carry', 'not measured', 'hands you with the next message']) expect(r.text).not.toContain(gone);
     expect(r.text.split('\n').length).toBeLessThanOrEqual(5);
     expect(r.defaultOn).toBe(true);
+  });
+  it('IDX-693: No unverified claims is on by default and names what may never be claimed unseen; Verify before done is on too', () => {
+    const r = WORKING_RULES.rules.find((x) => x.id === 'no-unverified-claims')!;
+    expect(r.defaultOn).toBe(true);
+    for (const needle of ['number', 'file', 'tool result', 'test result', 'price', 'version', '"done"', 'this turn\'s output', '"not checked"', 'Never invent an earlier estimate', 'not money spent']) expect(r.text).toContain(needle);
+    expect(WORKING_RULES.rules.find((x) => x.id === 'verify-before-done')!.defaultOn).toBe(true);
   });
   it('IDX-594: the rule stays editable with default + Reset (an edit wins; blank text returns the default)', () => {
     const edited = byId('expected-vs-actual', { user: { 'expected-vs-actual': { text: 'my words' } } });
     expect(edited.text).toBe('my words');
     expect(edited.edited).toBe(true);
-    expect(edited.defaultText).toContain(`${PRODUCT_NAME} measured`);
+    expect(edited.defaultText).toContain(`${PRODUCT_NAME} measures the actual`);
     const reset = byId('expected-vs-actual', { user: { 'expected-vs-actual': { text: '  ' } } });
     expect(reset.text).toBe(reset.defaultText);
     expect(reset.edited).toBe(false);
