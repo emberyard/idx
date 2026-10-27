@@ -93,8 +93,9 @@ try {
     await sleep(900);
     const m = await C.eval(`(() => { const t = document.querySelector('[role=table]'); const p = document.querySelector('[data-archive-page]'); if (!t || !p) return null;
       const rows = [...document.querySelectorAll('[data-archive-row]')]; const pr = p.parentElement.getBoundingClientRect(); const tr = t.getBoundingClientRect();
-      return { pane: Math.round(pr.width), table: Math.round(tr.width), maxRow: Math.max(...rows.map((r) => Math.round(r.getBoundingClientRect().height))), hasRestore: rows.every((r) => !!r.querySelector('button[aria-label^=Restore]')), hasMore: rows.every((r) => !!r.querySelector('button[aria-label^="More for"]')) }; })()`);
-    check(`${w}: rows are one line and every row has Restore and ⋯`, !!m && m.maxRow <= 48 && m.hasRestore && m.hasMore, m);
+      return { pane: Math.round(pr.width), table: Math.round(tr.width), maxRow: Math.max(...rows.map((r) => Math.round(r.getBoundingClientRect().height))), hasRestore: rows.every((r) => !!r.querySelector('button[aria-label^=Restore]')), chatMenus: rows.filter((r) => r.dataset.archiveKind === 'session').filter((r) => !!r.querySelector('button[aria-label^="More for"]')).length, noDelete: !/Delete/.test(p.textContent ?? '') }; })()`);
+    check(`${w}: rows are one line and every row has Restore`, !!m && m.maxRow <= 48 && m.hasRestore, m);
+    check(`${w}: IDX-655 no chat row has ⋯ or Delete…`, !!m && m.chatMenus === 0 && m.noDelete, m);
     check(`${w}: the table fills the pane (>= 90%)`, !!m && m.table >= m.pane * 0.9, m);
     if (process.env.IDX_ARCHIVE_SHOTS) { mkdirSync(process.env.IDX_ARCHIVE_SHOTS, { recursive: true }); { const r = await C.send('Page.captureScreenshot', { format: 'jpeg', quality: 85 }); writeFileSync(join(process.env.IDX_ARCHIVE_SHOTS, `archive-${w}.jpg`), Buffer.from(r.data, 'base64')); } }
   }

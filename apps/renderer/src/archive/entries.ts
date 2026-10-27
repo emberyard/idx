@@ -95,8 +95,7 @@ export function sortArchive(entries: readonly ArchiveEntry[], sort: ArchiveSort,
   });
 }
 
-/** Delete… (after its confirm) is for projects and sandboxes; every other row says why not. */
-export function deleteBlocker(e: Pick<ArchiveEntry, 'kind' | 'group'>): 'chat' | 'quickChat' | null {
-  if (e.kind === 'session') return 'chat';
-  return e.group === 'Chats' ? 'quickChat' : null;
+/** ticket 655: chats are never deleted (archive only). Delete… (after its confirm) is for project and sandbox rows only. */
+export function canDelete(e: Pick<ArchiveEntry, 'kind' | 'group'>): boolean {
+  return e.kind === 'project' && e.group !== 'Chats';
 }

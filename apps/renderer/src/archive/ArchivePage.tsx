@@ -11,7 +11,7 @@ import { isSandbox, projectLabel } from '../store/selectors';
 import { AsyncBoundary, Button, Dialog, EmptyState, IconButton, SkeletonList, Tooltip } from '../ui';
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { ShowAllButton, useCappedList } from '../ui/ListControls';
-import { type ArchiveEntry, type ArchiveSort, type ArchiveSortKey, DEFAULT_ARCHIVE_SORT, deleteBlocker, matchesArchive, reasonText, sortArchive } from './entries';
+import { type ArchiveEntry, type ArchiveSort, type ArchiveSortKey, DEFAULT_ARCHIVE_SORT, canDelete, matchesArchive, reasonText, sortArchive } from './entries';
 import { useArchive, useArchiveOps } from './useArchive';
 
 /** One grid for the whole table (rows are subgrids), so every row's columns line up; Name takes the free width. */
@@ -28,6 +28,7 @@ const entryText = (e: ArchiveEntry) => `${e.title} ${e.where}`;
  * ticket 174, ticket 455: the Archive, a full in-window page (never a modal). Everything archived is hidden, never deleted, and lives
  * here as one-line rows (Name, Kind, Project, Archived, by) you can sort and search. Restore (one or many) puts it back in its
  * project and lists; Delete… (in the row's ⋯ menu; projects and sandboxes only, after a confirm) is the only way anything is deleted.
+ * ticket 655: a chat row has no ⋯ and no Delete…: chats are never deleted, only archived.
  */
 export function ArchivePage() {
   const actions = useActions();
@@ -71,7 +72,7 @@ export function ArchivePage() {
             <span className="font-normal text-muted-foreground tabular-nums">{all.length > 0 ? `· ${all.length}` : ''}</span>
           </h1>
         </header>
-        <p className="px-1 text-xs text-muted-foreground">Archived items are hidden, never deleted. Restore puts one back where it was.</p>
+        <p className="px-1 text-xs text-muted-foreground">{ARCHIVE_PAGE.intro}</p>
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex h-control-sm min-w-0 flex-1 items-center gap-1.5 rounded-md border border-field-border bg-background px-2">
             <Search aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
@@ -125,19 +126,18 @@ export function ArchivePage() {
   );
 }
 
-/** One line per entry. Restore is always there; ⋯ always holds Delete…, which says why when it cannot run. */
+/** One line per entry. Restore is always there; ⋯ (Delete…) only on project and sandbox rows (ticket 655: chats are never deleted). */
 function Row({ e, picked, toggle, now, idleDays, busy, onRestore, onDelete }: {
   e: ArchiveEntry; picked: boolean; toggle(key: string): void; now: number; idleDays: number; busy: boolean; onRestore(): void; onDelete(p: Project): void;
 }) {
-  const blocker = deleteBlocker(e);
-  const entries: MenuEntry[] = [{
-    kind: 'item', id: 'delete', label: ARCHIVE_PAGE.delete, destructive: true, disabled: blocker !== null || !e.project,
-    ...(blocker ? { description: ARCHIVE_PAGE.deleteBlocked[blocker] } : {}),
-    onSelect: () => { if (e.project && !blocker) onDelete(e.project); },
-  }];
+  const deletable = canDelete(e) && !!e.project;
+  const entries: MenuEntry[] = deletable ? [{
+    kind: 'item', id: 'delete', label: ARCHIVE_PAGE.delete, destructive: true,
+    onSelect: () => { if (e.project) onDelete(e.project); },
+  }] : [];
   const label = ARCHIVE_PAGE.menuLabel(e.title);
   return (
-    <div role="row" className={rowClass} data-archive-row={e.key}>
+    <div role="row" className={rowClass} data-archive-row={e.key} data-archive-kind={e.kind}>
       <span role="cell" className="flex items-center">
         <input type="checkbox" className="accent-primary" aria-label={`Select ${e.title}`} checked={picked} onChange={() => toggle(e.key)} />
       </span>
@@ -151,8 +151,10 @@ function Row({ e, picked, toggle, now, idleDays, busy, onRestore, onDelete }: {
       <span role="cell" className={cn('whitespace-nowrap text-xs text-muted-foreground', HIDE_BELOW.by)}>{reasonText(e, idleDays)}</span>
       <span role="cell" className="flex items-center justify-end gap-1">
         <Button size="sm" variant="outline" disabled={busy} aria-label={`Restore ${e.title}`} onClick={onRestore}>Restore</Button>
-        <DropdownMenu label={label} align="end" entries={entries}
-          trigger={(p) => <IconButton {...p} label={label} size="sm" variant="ghost-muted"><Ellipsis /></IconButton>} />
+        {deletable ? (
+          <DropdownMenu label={label} align="end" entries={entries}
+            trigger={(p) => <IconButton {...p} label={label} size="sm" variant="ghost-muted"><Ellipsis /></IconButton>} />
+        ) : <span aria-hidden className="size-control-sm shrink-0" />}
       </span>
     </div>
   );
