@@ -57,7 +57,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const move = (id: string, to: MoveTo) => { if (reorder) moveInList(actions, reorder.list, reorder.visible, id, to); };
   const target = useReorderTarget(reorder, row.project.id, move);
   // ticket 76: many quick chats are all "hi": a preview or a time tells them apart.
-  const raw = chatSecondary({ title, session: row.session, lastAt: row.lastAt }, now, duplicate);
+  const raw = chatSecondary({ title, session: row.session, lastAt: row.activity ?? row.lastAt }, now, duplicate);
   // ticket 382 one repeated-preview rule: never the title again.
   const secondary = raw ? distinctPreview(title, raw) : '';
   // ticket 585: the glyph of a waiting chat takes the shape of its most serious request.
@@ -93,7 +93,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
         <Truncate text={title} full={row.session?.titleFull} className="min-w-0 shrink text-sm text-sidebar-foreground" />
         {secondary ? <span data-chat-secondary className="min-w-0 flex-1 truncate text-xs text-sidebar-subtle-foreground">{secondary}</span> : null}
         <span className="ml-auto flex shrink-0 items-center justify-end gap-1 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
-          <Age at={row.lastAt} now={now} />
+          <Age at={row.activity ?? row.lastAt} now={now} />
         </span>
       </button>
       <RowActions label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"

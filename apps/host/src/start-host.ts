@@ -355,6 +355,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     staticDir: options.phoneDir !== undefined ? options.phoneDir : (process.env[ENV_PHONE_DIR] || fileURLToPath(new URL('../../phone/dist', import.meta.url))),
     loopbackPairing: process.env[ENV_PHONE_LOOPBACK_PAIRING] === '1',
     account: (id) => { try { const p = profiles.get(id ?? DEFAULT_PROFILE_ID); return { provider: p.provider, kind: p.kind, metered: p.metered }; } catch { return null; } },
+    bypass: {
+      facts: () => safety.get(),
+      confirm: (projectId) => { safety.set({ bypassConfirmed: { [projectId]: true } }); },
+      projectOf: (sessionId) => { try { return sessions.get(sessionId).projectId; } catch { return null; } },
+    },
     onAnswer: (permissionId, decision) => approvals.answeredFromPhone(permissionId, decision),
     ...(options.phoneTailscale ? { tailscale: options.phoneTailscale } : {}),
     push: {

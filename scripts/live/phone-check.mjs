@@ -7,7 +7,7 @@
 // (390x844, touch, mobile Safari user agent). Nothing reaches the screen, no real CLI, no Tailscale, no network: the gateway
 // listens on 127.0.0.1 only and the test-only IDX_PHONE_LOOPBACK_PAIRING hands out a loopback pairing address.
 // Drives the real phone app: pairing by the QR address (code in the fragment), Home (Needs you, Projects), a project's chats,
-// New chat (agent, mode, first message), an approval answered from the phone, Stop, New project from a folder and New sandbox,
+// New chat (agent, mode incl. Bypass with its confirmation, first message), switching a chat to Bypass, an approval answered from the phone, Stop, New project from a folder and New sandbox,
 // Remove on the Mac (the phone shows "not paired"), the off switch, and a layout audit at 375, 390 and 430 wide.
 // S2 (alerts, unread, wake-up): the service worker registers; Turn on alerts subscribes (PushManager is stubbed in the page, so no
 // real push service is ever called) and alerts go to a LOCAL FAKE push service (fake-push.mjs: checks the VAPID JWT, decrypts the
@@ -156,7 +156,14 @@ try {
   await until('project screen', () => has('[data-testid=new-chat]'), 10000);
   await tap('[data-testid=new-chat]');
   await until('new chat', () => has('[data-testid=first-message]'), 10000);
-  check('New chat offers the agent and only safe modes', await P.eval(`(() => { const t = document.body.innerText; return /Claude/.test(t) && /Ask first/.test(t) && /Accept edits/.test(t) && /Plan only/.test(t) && !/Bypass/.test(t); })()`));
+  check('New chat offers the agent and the phone modes (Bypass included, Auto and Don\'t ask stay on the Mac)', await P.eval(`(() => { const t = document.body.innerText; return /Claude/.test(t) && /Ask first/.test(t) && /Accept edits/.test(t) && /Plan only/.test(t) && /Bypass/.test(t) && !document.querySelector('[data-testid=mode-auto], [data-testid=mode-dont-ask]'); })()`));
+  // IDX-679: Bypass asks first (the desktop's wording); Cancel keeps the mode.
+  await tap('[data-testid=mode-bypass]');
+  await until('bypass confirmation', () => has('[data-testid=bypass-confirm]'), 5000);
+  check('choosing Bypass shows the confirmation in the desktop wording', /Turn on Bypass in this project\?/.test(await text()) && /nothing can be stopped before it happens/.test(await text()));
+  await shot('2a-bypass-confirm');
+  await tap('[data-testid=bypass-cancel]');
+  check('Cancel leaves the mode on Ask first', await P.eval(`document.querySelector('[data-testid=mode-ask]').getAttribute('aria-pressed') === 'true'`));
   await type('[data-testid=first-message]', '!permission please run the tests');
   await shot('2-new-chat');
   await tap('[data-testid=start-chat]');
@@ -195,6 +202,18 @@ try {
   const sid = decodeURIComponent(chatHash.split('/').pop());
   const stopped = await until('stopped', async () => { const all = await host.call('session.list', {}); return all.find((x) => x.id === sid)?.status !== 'working'; }, 20000).catch(() => false);
   check('Stop on the phone stops the turn', !!stopped);
+
+  // IDX-679: switch this chat to Bypass from the phone: the confirmation, then the host runs the chat in Bypass and the badge shows.
+  await tap('[data-testid=mode-button]');
+  await until('mode picker', () => has('[data-testid=mode-picker]'), 5000);
+  await tap('[data-testid=mode-bypass]');
+  await until('bypass confirmation (chat)', () => has('[data-testid=bypass-confirm]'), 5000);
+  await tap('[data-testid=bypass-ok]');
+  const bypassed = await until('chat in Bypass', async () => (await host.call('session.list', {})).find((x) => x.id === sid)?.permissionMode === 'bypass', 10000).catch(() => false);
+  check('switching to Bypass from the phone changes the chat on the Mac', !!bypassed);
+  check('the confirmation is remembered for the project, as on the desktop', Object.keys((await host.call('safety.get', {})).bypassConfirmed).length === 1);
+  check('the chat shows the red Bypass badge', await until('badge', () => P.eval(`/! Bypass/.test(document.querySelector('[data-testid=mode-badge]')?.textContent ?? '')`), 5000).catch(() => false));
+  await shot('6a-bypass-chat');
 
   // S2. Alerts: the service worker, Turn on alerts, a test alert, chat alerts (names and state only), switches, a tap.
   await P.send('Page.navigate', { url: `${base}/#/` });
