@@ -113,8 +113,9 @@ try {
   const a1 = await attention();
   check('1 finished: host status done + a done attention item', a1.some((a) => a.sessionId === A.id && a.kind === 'done'), a1);
   check('1 finished: the row shows Finished (unread)', s.row.includes('unread'), s);
-  // IDX-636: a finished reply is quiet everywhere but its own row: no tab mark, no notification (opt-in only), no badge, no count in the title.
-  check('1 finished: the project tab stays neutral (no Finished glyph)', s.tab.length === 0, s);
+  // IDX-636: a finished reply is quiet everywhere but its own row: no notification (opt-in only), no badge, no count in the title.
+  // IDX-652: the project tab carries only the new-reply dot ('unread'); never a Finished / needs-you glyph for a finished chat.
+  check('1 finished: the project tab carries only the new-reply dot (no Finished glyph)', s.tab.length === 1 && s.tab[0] === 'unread', s);
   let nn = await notes();
   check('1 finished: no notification by default (Notify when a chat finishes is off)', nn.length === n0, nn.slice(n0));
   const dk = await dock();
