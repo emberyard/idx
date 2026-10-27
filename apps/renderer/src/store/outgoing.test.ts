@@ -1,0 +1,159 @@
+import { SEND_LATENCY } from '#config';
+import { describe, expect, it } from 'vitest';
+import { createFakeHost } from '../test/fakeHost';
+import { makeMessage, makeProfile, makeSession, textPart } from '../test/fixtures';
+import { createActions } from './actions';
+import { addOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, visibleOutgoing, type Outgoing } from './outgoing';
+import { createIdxStore } from './store';
+
+const out = (o: Partial<Outgoing> = {}): Outgoing => ({ id: 'o1', text: 'hello', attachments: [], mode: 'send', at: 1_000_000, state: 'sending', cli: 'Claude', starting: false, ...o });
+const user = (id: string, text: string, ts: number, extra = {}) => makeMessage({ id, sessionId: 's1', role: 'user', parts: [textPart(text)], ts, ...extra });
+
+describe('ticket 663: the window\'s own copy of a sent message', () => {
+  it('add, patch, move and remove keep the other keys and copies', () => {
+    let m = addOutgoing({}, 'p1', out());
+    m = addOutgoing(m, 'p1', out({ id: 'o2', text: 'second' }));
+    m = patchOutgoing(m, 'p1', 'o2', { state: 'failed', error: 'no' });
+    expect(m['p1']!.map((o) => [o.id, o.state])).toEqual([['o1', 'sending'], ['o2', 'failed']]);
+    m = moveOutgoing(m, 'p1', 's1', 'o1');
+    expect(m['s1']!.map((o) => o.id)).toEqual(['o1']);
+    expect(m['p1']!.map((o) => o.id)).toEqual(['o2']);
+    m = removeOutgoing(m, 'p1', 'o2');
+    expect(Object.keys(m)).toEqual(['s1']);
+    expect(removeOutgoing(m, 'nope', 'x')).toBe(m);
+  });
+
+  it('a copy hides once the host row with its text arrives (a queued row counts); a failed copy never hides; one row answers one copy', () => {
+    const list = [out(), out({ id: 'o2', text: 'hello' }), out({ id: 'o3', text: 'later', state: 'failed' })];
+    expect(visibleOutgoing(list, []).map((o) => o.id)).toEqual(['o1', 'o2', 'o3']);
+    const one = visibleOutgoing(list, [user('u1', 'hello', 1_000_050)]);
+    expect(one.map((o) => o.id)).toEqual(['o2', 'o3']);
+    const two = visibleOutgoing(list, [user('u1', 'hello', 1_000_050), user('u2', 'hello', 1_000_060, { queued: true })]);
+    expect(two.map((o) => o.id)).toEqual(['o3']);
+  });
+
+  it('an old row with the same words is not the echo (sent again later)', () => {
+    expect(visibleOutgoing([out()], [user('u0', 'hello', 1_000_000 - SEND_LATENCY.echoSkewMs - 1)]).map((o) => o.id)).toEqual(['o1']);
+  });
+});
+
+const deferred = <T,>() => { let resolve!: (v: T) => void; let reject!: (e: unknown) => void; const promise = new Promise<T>((r, j) => { resolve = r; reject = j; }); return { promise, resolve, reject }; };
+
+describe('ticket 663: Enter shows the bubble before the host answers', () => {
+  const setup = (live: boolean) => {
+    const store = createIdxStore('w1', {
+      activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle', kind: 'gemini' }) },
+      live: live ? { s1: true } : {}, liveKnown: true,
+    });
+    const host = createFakeHost();
+    return { store, host, actions: createActions(host, store) };
+  };
+
+  it('the copy is in the store synchronously, says the CLI starts when its process is not running, and goes once the host took it', async () => {
+    const { store, host, actions } = setup(false);
+    const gate = deferred<void>();
+    host.handlers['session.send'] = () => gate.promise;
+    const sending = actions.send({ text: 'hi there', attachments: [], mode: 'send' });
+    const now = store.getState().outgoing['s1'];
+    expect(now).toHaveLength(1);
+    expect(now![0]).toMatchObject({ text: 'hi there', state: 'sending', starting: true, cli: 'Gemini' });
+    gate.resolve();
+    expect(await sending).toEqual({ sent: true });
+    expect(store.getState().outgoing['s1']).toBeUndefined();
+  });
+
+  it('a running chat is "Sending", not "Starting"', () => {
+    const { store, host, actions } = setup(true);
+    host.handlers['session.send'] = () => new Promise(() => undefined);
+    void actions.send({ text: 'x', attachments: [], mode: 'send' });
+    expect(store.getState().outgoing['s1']![0]!.starting).toBe(false);
+  });
+
+  it('a refused send keeps the bubble (failed, with the reason) and tells the composer it is kept; Retry sends it again', async () => {
+    const { store, host, actions } = setup(true);
+    host.handlers['session.send'] = () => { throw new Error('Session is archived'); };
+    const r = await actions.send({ text: 'keep me', attachments: [{ path: '/tmp/a.png', kind: 'image' }], mode: 'send' });
+    expect(r).toMatchObject({ sent: false, kept: true, error: 'Session is archived' });
+    const [o] = store.getState().outgoing['s1']!;
+    expect(o).toMatchObject({ state: 'failed', error: 'Session is archived', text: 'keep me' });
+    host.handlers['session.send'] = () => undefined;
+    expect(await actions.retryOutgoing('s1', o!.id)).toEqual({ sent: true });
+    expect(store.getState().outgoing['s1']).toBeUndefined();
+    expect(host.calls.filter((c) => c.method === 'session.send').at(-1)!.params).toEqual({ sessionId: 's1', text: 'keep me', attachments: [{ path: '/tmp/a.png', kind: 'image' }] });
+  });
+
+  it('Edit puts the text and the files back in the message box and drops the bubble', async () => {
+    const { store, host, actions } = setup(true);
+    host.handlers['session.send'] = () => { throw new Error('no'); };
+    await actions.send({ text: 'fix me', attachments: [{ path: '/tmp/b.png', kind: 'image' }], mode: 'send' });
+    const [o] = store.getState().outgoing['s1']!;
+    actions.editOutgoing('s1', o!.id);
+    const s = store.getState();
+    expect(s.outgoing['s1']).toBeUndefined();
+    expect(s.composerPut).toMatchObject({ key: 's1', text: 'fix me' });
+    expect(s.composerAttach).toMatchObject({ paths: ['/tmp/b.png'] });
+  });
+});
+
+describe('ticket 663: a New chat\'s first send', () => {
+  const setup = () => {
+    const store = createIdxStore('w1', {
+      activeProjectId: 'p1', activeSessionByProject: { p1: null }, view: 'chat',
+      profiles: [makeProfile({ id: 'personal', provider: 'claude' })],
+      draft: { ...createIdxStore('w0').getState().draft, profileId: 'personal', mode: 'ask' },
+    });
+    const host = createFakeHost();
+    return { store, host, actions: createActions(host, store) };
+  };
+
+  it('the bubble shows under the draft at once, moves to the new chat, and a second Enter meanwhile joins that chat (one session.create)', async () => {
+    const { store, host, actions } = setup();
+    const gate = deferred<ReturnType<typeof makeSession>>();
+    host.handlers['session.create'] = () => gate.promise;
+    host.handlers['session.send'] = () => undefined;
+    const first = actions.send({ text: 'one', attachments: [], mode: 'send' });
+    expect(store.getState().outgoing['p1']).toMatchObject([{ text: 'one', starting: true, cli: 'Claude' }]);
+    const second = actions.send({ text: 'two', attachments: [], mode: 'send' });
+    expect(store.getState().outgoing['p1']!.map((o) => o.text)).toEqual(['one', 'two']);
+    gate.resolve(makeSession({ id: 'new1', projectId: 'p1', status: 'idle' }));
+    expect(await first).toEqual({ sent: true });
+    expect(await second).toEqual({ sent: true });
+    expect(host.calls.filter((c) => c.method === 'session.create')).toHaveLength(1);
+    expect(host.calls.filter((c) => c.method === 'session.send').map((c) => (c.params as { sessionId: string; text: string }))).toEqual([
+      expect.objectContaining({ sessionId: 'new1', text: 'one' }), expect.objectContaining({ sessionId: 'new1', text: 'two' }),
+    ]);
+    expect(store.getState().outgoing['p1']).toBeUndefined();
+    expect(store.getState().outgoing['new1']).toBeUndefined();
+  });
+
+  it('a chat that could not be created keeps the bubble under the draft, failed; Retry creates it then', async () => {
+    const { store, host, actions } = setup();
+    host.handlers['session.create'] = () => { throw new Error('Claude Code is not installed'); };
+    const r = await actions.send({ text: 'start', attachments: [], mode: 'send' });
+    expect(r).toMatchObject({ sent: false, kept: true });
+    const [o] = store.getState().outgoing['p1']!;
+    expect(o!.state).toBe('failed');
+    host.handlers['session.create'] = () => makeSession({ id: 'new2', projectId: 'p1', status: 'idle' });
+    host.handlers['session.send'] = () => undefined;
+    expect(await actions.retryOutgoing('p1', o!.id)).toEqual({ sent: true });
+    expect(store.getState().outgoing['p1']).toBeUndefined();
+    expect(store.getState().activeSessionByProject['p1']).toBe('new2');
+  });
+});
+
+describe('ticket 663: a bubble that did not go survives a reload', () => {
+  it('failed bubbles are saved per window and come back in a new store; sending ones are not saved', async () => {
+    const store = createIdxStore('w9', { activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) } });
+    const host = createFakeHost();
+    host.handlers['session.send'] = () => { throw new Error('offline'); };
+    const actions = createActions(host, store);
+    await actions.send({ text: 'do not lose me', attachments: [], mode: 'send' });
+    expect(loadFailedOutgoing('w9')['s1']).toMatchObject([{ text: 'do not lose me', state: 'failed' }]);
+    const again = createIdxStore('w9');
+    createActions(createFakeHost(), again);
+    expect(again.getState().outgoing['s1']).toMatchObject([{ text: 'do not lose me', state: 'failed' }]);
+    expect(loadFailedOutgoing('other')).toEqual({});
+    actions.editOutgoing('s1', store.getState().outgoing['s1']![0]!.id);
+    expect(loadFailedOutgoing('w9')).toEqual({});
+  });
+});

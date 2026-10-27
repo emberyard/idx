@@ -18,6 +18,7 @@ import { paintMatches } from './find';
 import { buildTimeline } from './timeline';
 import { usePrefs } from '../theme/prefs';
 import { TranscriptRow } from './TranscriptRow';
+import { OutgoingRows, useHasOutgoing } from './OutgoingRows';
 import { useDelayedFlag, useHistoryPaging } from './useHistoryPaging';
 import { chatSwitchPainted } from '../obs/obs';
 import { useChatFocused } from '../store/chatScope';
@@ -29,6 +30,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const load = useIdx((s) => (sessionId ? s.messagesLoad[sessionId] : undefined));
   const pending = useIdx((s) => (sessionId ? s.permissions[sessionId] ?? EMPTY_PERMISSIONS : EMPTY_PERMISSIONS));
+  const sendingOut = useHasOutgoing(sessionId ?? '');
   const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
   const width = useReadingWidth();
   const { level } = useChatDetailLevel(sessionId);
@@ -87,7 +89,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     <AsyncBoundary
       status={load?.status ?? 'idle'}
       error={load?.error}
-      isEmpty={messages.length === 0 && pending.length === 0}
+      isEmpty={messages.length === 0 && pending.length === 0 && !sendingOut}
       onRetry={() => void loadMessages(client, store, sessionId)}
       errorTitle="This chat didn't load"
       compact={false}
@@ -107,6 +109,8 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-8 pt-6 [overflow-anchor:none]', width)}>
         <h2 className="sr-only">Transcript</h2>
         {items.map((item) => <TranscriptRow key={item.id} item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />)}
+        {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}
+        <OutgoingRows outKey={sessionId} sessionId={sessionId} />
         <BackgroundWork sessionId={sessionId} />
         <LiveStatusLine sessionId={sessionId} items={items} />
         {pending.map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}

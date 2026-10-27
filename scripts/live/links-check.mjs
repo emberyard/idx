@@ -130,10 +130,10 @@ try {
   await sleep(800);
   const strip = await M.eval(`(() => {
     const tabs = [...document.querySelectorAll('[data-browser-tab]')].map((e) => { const r = e.getBoundingClientRect(); const x = e.querySelector('[data-tab-close]'); const xr = x?.getBoundingClientRect(); return { w: r.width, left: r.left, right: r.right, xRight: xr?.right ?? null, xVisible: x ? getComputedStyle(x).visibility === 'visible' : null, active: !!e.querySelector('[aria-selected=true]') }; });
-    const more = [...document.querySelectorAll('[role=tablist] button')].find((b) => /more$/.test(b.innerText.trim()))?.innerText.trim() ?? null;
+    const more = [...document.querySelectorAll('[role=tablist] button')].find((b) => /more$|^All tabs/.test(b.innerText.trim()))?.innerText.trim() ?? null;
     return { tabs, more };
   })()`);
-  check('1c tabs: with 10 tabs each tab in the strip keeps at least 96 px (the rest are in "N more")', strip.tabs.length >= 1 && strip.tabs.length < 10 && strip.tabs.every((t) => t.w >= 95.5) && !!strip.more, strip);
+  check('1c tabs: with 10 tabs each tab in the strip keeps at least 96 px (the rest are in "All tabs N")', strip.tabs.length >= 1 && strip.tabs.length < 10 && strip.tabs.every((t) => t.w >= 95.5) && !!strip.more, strip);
   check('1c tabs: only the tab in front shows its ×', strip.tabs.filter((t) => t.xVisible).length === 1 && strip.tabs.find((t) => t.xVisible)?.active === true, strip.tabs.map((t) => [t.active, t.xVisible]));
   check('1c tabs: a gap of at least 4 px between a tab\'s × and the next tab', strip.tabs.every((t, i) => i === 0 || t.left - (strip.tabs[i - 1].xRight ?? strip.tabs[i - 1].right) >= 4), strip.tabs.map((t) => [t.left, t.xRight]));
   await M.shot(join(OUT, 'links-many-tabs.png'));

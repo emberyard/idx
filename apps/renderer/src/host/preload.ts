@@ -151,6 +151,8 @@ export interface IdxPreload {
     forward(projectId: string): void;
     reload(projectId: string): void;
     newTab(projectId: string, url?: string): void;
+    /** ticket 659: like newTab, and says which tab it opened (or reused); null when it failed. */
+    openTab(projectId: string, url?: string): Promise<string | null>;
     selectTab(projectId: string, tabId: string): void;
     closeTab(projectId: string, tabId: string): void;
     /** ticket 341: move a tab in this project's strip (one place left / right, or next to another of its tabs). */
@@ -316,6 +318,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       forward: (p) => onActive(p, b.browser.forward),
       reload: (p) => onActive(p, b.browser.reload),
       newTab: (projectId, url) => void b.browser.open(projectId, url),
+      openTab: (projectId, url) => b.browser.open(projectId, url).catch(() => null),
       selectTab: (_p, tabId) => void b.browser.activate(tabId),
       closeTab: (_p, tabId) => void b.browser.close(tabId),
       moveTab: (_p, tabId, to) => void b.browser.move(tabId, to),

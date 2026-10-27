@@ -471,6 +471,32 @@ export const SENDING = {
   waitingPlaceholder: 'Answer the request above, or type a message for the agent to read after',
 } as const;
 
+/**
+ * IDX-663: a sent message is on screen at once. Measured before (27 Oct 2026, live:latency, fake CLIs held 1.5 s like a real start): the
+ * bubble waited for the CLI to start, 1.6 to 3.3 s on a new chat's first send and on a send to a stopped chat (every CLI); New chat itself
+ * was already under 40 ms. Now the window shows its own copy of the message at once and the host's row replaces it; the CLI starts behind
+ * it. A send that fails keeps its bubble, marked, with Retry and Edit, so nothing is lost.
+ */
+export const SEND_LATENCY = {
+  /** The target from key or click to the first visual (live:latency asserts the median, and 3x for any one send). */
+  firstVisualMs: 100,
+  /** The calm "Starting <CLI>…" line under the bubble shows only when the host has not taken it after this long (no flicker on a quick send). */
+  startingAfterMs: 400,
+  /** A host row stamped this much earlier than the window's copy is not that copy's row. */
+  echoSkewMs: 10_000,
+  copy: {
+    sending: 'Sending…',
+    starting: (cli: string) => `Starting ${cli}…`,
+    /** Open Antigravity: the chat view comes when its terminal has started; until then the Start card says so at once. */
+    startingAntigravity: 'Starting Antigravity in a terminal…',
+    failed: 'Not sent',
+    retry: 'Retry',
+    retryHint: 'Send it again',
+    edit: 'Edit',
+    editHint: 'Put it back in the message box',
+  },
+} as const;
+
 /** IDX-63: terminal chats (Claude Code conversations IDX did not start) offered for import. */
 /**
  * IDX-77: one writer per chat between the chat view and a terminal, and reading back what a terminal wrote.
@@ -4375,6 +4401,12 @@ export const BROWSER_LOAD = {
     closedMany: (n: number) => `Closed ${n} ${n === 1 ? 'tab' : 'tabs'}`,
     undo: 'Undo',
     fileHelp: 'A file on this Mac',
+    /** IDX-659: site tabs as a list down the side (remembered per project). */
+    sideTabs: 'Show tabs on the side',
+    topTabs: 'Show tabs on top',
+    sideList: 'Site tabs',
+    /** IDX-659: per-project Browser layout memory (side tabs, full width), a per-viewer convenience in localStorage. */
+    layoutStorageKey: 'idx.browser.layout.v1',
   },
   start: {
     project: 'In this project', projectPage: 'index.html', projectPageHelp: 'The page at the top of this project',
