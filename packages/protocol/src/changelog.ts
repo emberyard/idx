@@ -24,6 +24,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // NEXT (not yet released)
+    version: '0.1.55', date: '2026-10-28',
+    headlines: ['Agents no longer narrate the time and cost of the last reply, and are told never to claim a number, result or "done" they did not see.'],
+    improved: [
+      'The app shows the time of each turn itself; when the agent said what it expected ("Expected: about 8 minutes"), the Worked line sets that against the real time and marks a turn that ran well over.',
+      'On an account billed per token, the Worked line also shows the turn\'s cost. On a plan no dollar figure is shown or handed to the agent: it is not a charge.',
+      'New working rule, on by default: No unverified claims. Verify before done is now on by default too.',
+    ],
+    fixed: [
+      'Agents wrote lines like "Last turn was 8s and about $0.08" on quick answers, and once compared against an estimate that was never made. The hidden timing note now reaches the agent only after a real task and tells it not to report it.',
+    ],
+  },
+  {
     version: '0.1.54', date: '2026-10-28',
     headlines: ['A message you send while Claude runs one long step no longer waits unseen: it says what it waits for, and Send now gets it read at once.'],
     improved: [
