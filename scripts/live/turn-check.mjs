@@ -147,7 +147,7 @@ try {
   await choice(C, 'you');
   await until('turn list', () => C.eval(`!!document.querySelector('[data-turn-list=you]')`), 5000);
   const listed = await C.eval(`[...document.querySelectorAll('[data-turn-list] [data-chat-row]')].map((r) => r.dataset.chatRow).sort()`);
-  check('Your turn lists those chats in place of the sections', JSON.stringify(listed) === JSON.stringify([CHATS.claudeAsk]) && (await C.eval(`getComputedStyle(document.querySelector('[data-sidebar-section=this-project]').parentElement.parentElement).display`)) === 'none', listed);
+  check('Your turn lists those chats in place of the sections', JSON.stringify(listed) === JSON.stringify([CHATS.claudeAsk]) && (await C.eval(`document.querySelector('[data-sidebar-section=this-project]').getClientRects().length === 0`)) /* IDX-617: hidden however deep the section wrapper is */, listed);
   await choice(C, 'you');
   check('the same choice again shows every chat again', await until('back', () => C.eval(`!document.querySelector('[data-turn-list]')`), 4000).catch(() => false));
 
