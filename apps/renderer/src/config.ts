@@ -55,6 +55,7 @@ export type { TurnId, TurnCause, TurnSignal, ObserverRuleId } from '@idx/protoco
 export { OBSERVER, observerRuleOn, resolveObserverLimit } from '@idx/protocol/config';
 export { CHAT_IDENTITY, CHAT_LIST, resolveAboutChars, resolveChatListPerProject } from '@idx/protocol/config';
 export { END_OF_TURN, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, resolveEndOfTurnLimits } from '@idx/protocol/config';
+export { STUCK_JOBS, resolveStuckMinutes } from '@idx/protocol/config';
 export type { EndOfTurnLimits } from '@idx/protocol/config';
 export type { ChatListSort } from '@idx/protocol/config';
 export { SAFETY_PREFS } from '@idx/protocol/config';

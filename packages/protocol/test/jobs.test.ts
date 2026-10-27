@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectDetached, parseProgress, plainCommand, splitBackground, tailLines } from '../src/jobs.js';
+import { detectDetached, detectStuck, parseProgress, plainCommand, selfMatchingPgrep, splitBackground, tailLines } from '../src/jobs.js';
 
 describe('IDX-398 plainCommand: a job is named by its main command', () => {
   it('drops cd, wrappers, redirections and &; keeps the script', () => {
@@ -55,5 +55,39 @@ describe('IDX-399 tailLines and parseProgress', () => {
     expect(parseProgress(['old 10%', 'new 40% · 2:05 remaining'])).toMatchObject({ percent: 40, eta: '2:05' });
     expect(parseProgress(['date 10/27/2026'])).toMatchObject({ done: null });
     expect(parseProgress(undefined).percent).toBeNull();
+  });
+});
+
+describe('IDX-687: Possibly stuck', () => {
+  const loop = 'until ! pgrep -f "release-watch.sh 0.1.50"; do sleep 15; done';
+  const MIN = 60_000;
+  const base = { command: 'npm run dev', startedAt: 0, capMinutes: 30 };
+  it('flags a polling loop whose pgrep -f pattern matches its own command line', () => {
+    expect(selfMatchingPgrep(loop)).toBe('release-watch.sh 0.1.50');
+    expect(selfMatchingPgrep("while pgrep -lf 'deploy-wait' >/dev/null; do sleep 5; done")).toBe('deploy-wait');
+    expect(detectStuck({ ...base, command: loop, now: 1000 })?.kind).toBe('self-match');
+  });
+  it('does not flag loops that cannot match themselves', () => {
+    expect(selfMatchingPgrep('until ! pgrep -f "[r]elease-watch.sh"; do sleep 15; done')).toBeNull();
+    expect(selfMatchingPgrep('until ! kill -0 4242 2>/dev/null; do sleep 15; done')).toBeNull();
+    expect(selfMatchingPgrep('until ! pgrep release-watch; do sleep 15; done')).toBeNull();
+    expect(selfMatchingPgrep('pgrep -f "release-watch.sh" || echo none')).toBeNull();
+    expect(selfMatchingPgrep('until ! pgrep -x -f "release-watch.sh"; do sleep 1; done')).toBeNull();
+    expect(selfMatchingPgrep('until ! pgrep -f "$PAT"; do sleep 1; done')).toBeNull();
+  });
+  it('a pgrep option that takes a value is not read as the pattern', () => {
+    expect(selfMatchingPgrep('until ! pgrep -u rahul -f "x-wait"; do sleep 1; done')).toBe('x-wait');
+    expect(selfMatchingPgrep('until ! pgrep -u rahul -f "[x]-wait"; do sleep 1; done')).toBeNull();
+  });
+  it('flags a job silent past the cap, counted from the later of start and last output change', () => {
+    expect(detectStuck({ ...base, now: 31 * MIN })?.kind).toBe('idle');
+    expect(detectStuck({ ...base, now: 29 * MIN })).toBeNull();
+    expect(detectStuck({ ...base, now: 40 * MIN, outputChangedAt: 20 * MIN })).toBeNull();
+    expect(detectStuck({ ...base, now: 51 * MIN, outputChangedAt: 20 * MIN })?.reason).toMatch(/No new output for 31m/);
+    expect(detectStuck({ ...base, now: 90 * MIN, capMinutes: 120 })).toBeNull();
+  });
+  it('a healthy job (recent output, plain command) is not flagged', () => {
+    expect(detectStuck({ ...base, command: 'pytest -x', now: 5 * MIN, outputChangedAt: 4 * MIN })).toBeNull();
+    expect(detectStuck({ ...base, command: 'until curl -sf localhost:3000; do sleep 2; done', now: 5 * MIN })).toBeNull();
   });
 });

@@ -29,6 +29,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     headlines: ['You can start a chat in Bypass from your phone, or switch one to Bypass.', 'A failed background job no longer leaves a chat stuck on a red error, and chats read in the order of their times.'],
     new: [
       'Phone app: start a chat in Bypass or switch a chat to it, with the same question you get on the Mac the first time in a project. A Bypass chat shows the red Bypass mark in the list and in the chat. New chats from the phone start in the mode that project uses on the Mac.',
+      'Background work marks a job "Possibly stuck" with a one-line reason when it has had no new output for 30 minutes (Settings > General changes this), or when it waits for a process matching its own command line, which can never end. Stop asks first; nothing is stopped for you.',
+      'Working rules gain "Bounded waits": agents wait on a PID or a capped background run, never pgrep -f their own command, and give every wait loop a cap.',
     ],
     fixed: [
       'A failed background job no longer leaves the chat marked Error, in the sidebar, Needs you and on your phone, after you send again and the chat finishes a normal turn. The failure stays in the chat as history.',

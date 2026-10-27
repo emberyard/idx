@@ -53,3 +53,10 @@ List every question and request in the user's last message.
 - Answer each one explicitly, first, before status or next steps.
 - If one cannot be answered, say so and what would settle it.
 - Never drop a question silently; re-surface open questions.
+
+## Bounded waits
+
+<!-- id: bounded-waits; default: on -->
+Wait on a PID (kill -0) or a background run with a time cap.
+- Never pgrep -f a string that also appears in your own command: the loop matches itself and never ends.
+- Every wait loop has a cap (a deadline or a maximum count), then reports and exits.

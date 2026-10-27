@@ -8,10 +8,10 @@ const mdPath = fileURLToPath(new URL('../rules/working-rules.default.md', import
 const byId = (id: string, input = {}) => resolveRules(input).find((r) => r.id === id)!;
 
 describe('IDX-547 working rules: resolution layers', () => {
-  it('built-in: parallel thinking, expected vs actual and answer every question are on; the three suggestions are off', () => {
+  it('built-in: parallel thinking, expected vs actual, answer every question and bounded waits are on; the three suggestions are off', () => {
     const on = resolveRules().filter((r) => r.on).map((r) => r.id);
-    expect(on).toEqual(['parallel-thinking', 'expected-vs-actual', 'answer-every-question']);
-    expect(resolveRules()).toHaveLength(6);
+    expect(on).toEqual(['parallel-thinking', 'expected-vs-actual', 'answer-every-question', 'bounded-waits']);
+    expect(resolveRules()).toHaveLength(7);
     expect(resolveRules().every((r) => r.source === 'built-in' && !r.edited)).toBe(true);
   });
   it('user layer beats built-in, project layer beats user, per rule', () => {
@@ -38,14 +38,14 @@ describe('IDX-547 working rules: resolution layers', () => {
 describe('IDX-547 working rules: the pack', () => {
   it('contains the header and only enabled rules, in table order, with their exact text', () => {
     const { text, ruleIds } = composePack({ user: { 'verify-before-done': { on: true } } });
-    expect(ruleIds).toEqual(['parallel-thinking', 'verify-before-done', 'expected-vs-actual', 'answer-every-question']);
+    expect(ruleIds).toEqual(['parallel-thinking', 'verify-before-done', 'expected-vs-actual', 'answer-every-question', 'bounded-waits']);
     expect(text.startsWith(WORKING_RULES.packHeader)).toBe(true);
     expect(text).toContain(`## ${WORKING_RULES.rules[0]!.title}\n${WORKING_RULES.rules[0]!.text}`);
     expect(text).not.toContain('Human wall-clock first');
   });
   it('master switch off, or every rule off, sends nothing', () => {
     expect(composePack({ enabled: false })).toEqual({ text: '', ruleIds: [] });
-    expect(composePack({ user: { 'parallel-thinking': { on: false }, 'expected-vs-actual': { on: false }, 'answer-every-question': { on: false } } })).toEqual({ text: '', ruleIds: [] });
+    expect(composePack({ user: { 'parallel-thinking': { on: false }, 'expected-vs-actual': { on: false }, 'answer-every-question': { on: false }, 'bounded-waits': { on: false } } })).toEqual({ text: '', ruleIds: [] });
   });
   it("parallel thinking carries Rahul's clarified intent and stays about ten lines", () => {
     const t = WORKING_RULES.rules[0]!.text;
