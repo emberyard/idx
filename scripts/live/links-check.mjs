@@ -94,6 +94,9 @@ try {
   // 1b. reorder the Browser panel's tabs (ticket 341): only on request, kept by main per project
   const tabsMain = () => run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).tabs.map((t) => t.id)`);
   const tabsDom = () => M.eval(`[...document.querySelectorAll('[data-browser-tab]')].map((e) => e.dataset.browserTab)`);
+  // IDX-659 added a side-tabs button to the tab row (24 px): at the default 503 px panel three tabs no longer fit and the strip shows "N more" by design. Widen the window for this block so the three tabs sit in the strip.
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1800,height:960})`);
+  await sleep(600);
   await M.eval(`window.idx.browser.open(${JSON.stringify(proj.id)}, ${JSON.stringify(`${FIX}/page?b=2`)})`);
   await M.eval(`window.idx.browser.open(${JSON.stringify(proj.id)}, ${JSON.stringify(`${FIX}/page?c=3`)})`);
   await until('three tabs', async () => (await tabsMain()).length === 3 && (await tabsDom()).length === 3, 10000);
@@ -116,6 +119,8 @@ try {
   check('1b tabs: the first tab cannot move left (nothing changes)', JSON.stringify(await tabsMain()) === JSON.stringify(after1b), await tabsMain());
   for (const id of after1b.filter((x) => x !== ta)) await M.eval(`window.idx.browser.close(${JSON.stringify(id)})`);
   await until('one tab again', async () => (await tabsMain()).length === 1, 6000);
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`);
+  await sleep(600);
 
   // 1c. IDX-631: Recent keeps no query string or token (in main and on disk); many tabs keep a readable width and only the
   // tab in front shows its ×; a shortcut tip with the Browser page open never covers the composer or runs under the page.

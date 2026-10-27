@@ -260,13 +260,11 @@ try {
     await until('queued bubble', async () => c.eval(`!!document.querySelector('[data-queued]')`), 8000).catch(() => null);
     await c.eval(`${box}.focus(); true`);
     await key(c, 'Escape', 'Escape', 27);
-    await until('confirm 4', async () => (await focusInfo()).confirm, 3000);
-    const title = await c.eval(`document.querySelector('[data-testid="stop-confirm"]')?.textContent ?? ''`);
-    check('(Esc) with a message queued the confirm says it will send it, and shows Stop only with its key', title.includes('queued message') && title.includes('Stop only') && title.includes('S'), title);
-    await realChar('s', 'KeyS', 83);
-    const back = await until('queued back in box', async () => c.eval(`${box}.value.includes('then this one')`), 8000).catch(() => false);
+    // IDX-665: Esc with messages queued sends them all now as ONE message, with no question and no stop (it used to open the confirm with S = Stop only).
+    await sleep(800);
     f = await focusInfo();
-    check('(Esc) S = Stop only: the queued message goes back into the box and nothing else runs', back && f.box && !f.confirm, f);
+    const sentNow = await until('queued sent', async () => c.eval(`!document.querySelector('[data-queued]') && document.body.innerText.includes('then this one')`), 8000).catch(() => false);
+    check('(Esc) with a message queued it is sent at once as one message: no confirm, the queue is empty, the text is in the chat and not back in the box', sentNow && !f.confirm && !String(f.value ?? '').includes('then this one'), f);
   }
   // 5e. (IDX-498) mouse switching counts. A second project, then the strip tabs. Fresh relaunch with the cooldown cleared.
   const hostB = await hostRpc(DIR);
