@@ -25,6 +25,14 @@ export interface ChangelogEntry {
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     // NEXT: not released yet. Feature and fix PRs add their lines here; the release PR sets the date and bumps the version.
+    version: '0.1.49', date: '2026-10-27',
+    headlines: ['Working indicators turn smoothly and no longer look stuck.'],
+    improved: [
+      'One calm loader everywhere a chat is working: a faint ring with a short arc that turns smoothly. In the sidebar it stays still and breathes slowly. With reduced motion it breathes instead of turning, so it never looks frozen.',
+      'Pulsing labels, loading placeholders and the page loading line fade smoothly instead of in steps.',
+    ],
+  },
+  {
     version: '0.1.48', date: '2026-10-27',
     headlines: ['The question about Claude Code\'s and Gemini CLI\'s own files no longer covers the Browser or Settings, and a failed background job stays in its chat.'],
     improved: [
