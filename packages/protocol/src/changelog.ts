@@ -26,7 +26,10 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     // NEXT: not released yet. Feature and fix PRs add their lines here; the release PR sets the date and bumps the version.
     version: '0.1.50', date: '2026-10-27',
-    headlines: ['Working indicators turn smoothly and no longer look stuck.'],
+    headlines: ['Working indicators turn smoothly and no longer look stuck.', 'A project you are not looking at shows a dot when one of its chats has a reply you have not read.'],
+    new: [
+      'A reply you have not read now also shows its dot on the project: on the project tab, on a folded project in the sidebar, and on a folded sidebar section. If a chat there needs you, that wins instead. The dot goes away when you open the chat.',
+    ],
     improved: [
       'One calm loader everywhere a chat is working: a faint ring with a short arc that turns smoothly. In the sidebar it stays still and breathes slowly. With reduced motion it breathes instead of turning, so it never looks frozen.',
       'Pulsing labels, loading placeholders and the page loading line fade smoothly instead of in steps.',
