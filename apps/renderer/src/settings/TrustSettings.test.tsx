@@ -24,17 +24,18 @@ describe('Always allowed rules (ticket 169)', () => {
 
 describe('Pre-trust (ticket 170)', () => {
   const state = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } };
-  it('asks the host to trust the folder when the project is not on Careful, once', async () => {
+  it('asks the host what it WOULD change when the project is not on Careful, once; it never asks the host to write', async () => {
     usePrefs.getState().update({ defaultMode: 'accept-edits' });
     const { client } = renderWithIdx(<TrustEffects />, { state });
-    await waitFor(() => expect(client.calls.filter((c) => c.method === 'trust.folder')).toHaveLength(1));
-    expect(client.calls.find((c) => c.method === 'trust.folder')?.params).toEqual({ projectId: 'p1' });
+    await waitFor(() => expect(client.calls.filter((c) => c.method === 'otherFiles.ask')).toHaveLength(1));
+    expect(client.calls.find((c) => c.method === 'otherFiles.ask')?.params).toEqual({ projectId: 'p1' });
+    expect(client.calls.some((c) => c.method === 'otherFiles.decide')).toBe(false);
   });
   it('does nothing on Careful', async () => {
     usePrefs.getState().update({ defaultMode: 'ask' });
     const { client } = renderWithIdx(<TrustEffects />, { state });
     await act(async () => {});
-    expect(client.calls.some((c) => c.method === 'trust.folder')).toBe(false);
+    expect(client.calls.some((c) => c.method.startsWith('otherFiles.'))).toBe(false);
   });
 });
 
