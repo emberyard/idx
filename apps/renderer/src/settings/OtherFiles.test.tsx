@@ -23,6 +23,10 @@ describe('Quiet files: the question (ticket 623)', () => {
     const dlg = await screen.findByRole('region', { name: C.askTitle('Claude Code') });
     expect(within(dlg).getByText('/h/.claude.json')).toBeInTheDocument();
     expect(within(dlg).getByText(/hasTrustDialogAccepted": true/)).toBeInTheDocument();
+    // IDX-642: the lines wrap; a sideways scroll hid the changed key behind the long folder path.
+    const diff = dlg.querySelector('[data-other-file-diff]');
+    expect(diff?.className).toContain('whitespace-pre-wrap');
+    expect(diff?.className).not.toContain('overflow-x-auto');
     await user.click(within(dlg).getByRole('button', { name: C.once }));
     expect(client.calls.find((c) => c.method === 'otherFiles.decide')?.params).toEqual({ projectId: 'p1', cli: 'claude', choice: 'once' });
     expect(await screen.findByRole('region', { name: C.askTitle('Gemini CLI') })).toBeInTheDocument();
