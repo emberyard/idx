@@ -254,10 +254,16 @@ try {
   const t1 = await chat();
   await openChat(t1.id);
   await send(t1, '!task');
-  const badge = await until('running badge', () => q('[data-testid=running-badge]'), 15000).catch(() => null);
-  check('200: a running task shows in the header tray badge', !!badge && /Running · 1/.test(badge), badge);
-  await M.eval(`document.querySelector('[data-testid=running-badge]').click()`);
+  // IDX-632 (H2/H3): a task the turn waits on is the live line's step, not counted as running work (no header chip for it); the chat
+  // menu's "Background jobs…" opens the same list, where it sits under "Part of this turn" and can still go to the background.
+  await until('task started', () => M.eval(`!!document.querySelector('[data-testid=live-status]')`), 15000).catch(() => null);
+  await sleep(1500);
+  check('200: a waited-on task gets no header chip (one count: work left running)', (await q('[data-testid=running-badge]')) === null, await q('[data-testid=running-badge]'));
+  await M.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
+  await sleep(300);
+  check('200: the chat menu offers Background jobs…', await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('Background jobs')); if (r) r.click(); return !!r; })()`));
   await until('tray', () => M.eval(`!!document.querySelector('[role=dialog][aria-label="Jobs and sub-agents of this chat"] [data-task=bg1]')`), 5000);
+  check('200: listed under "Part of this turn"', await M.eval(`/Part of this turn/.test(document.querySelector('[role=dialog][aria-label="Jobs and sub-agents of this chat"]')?.innerText ?? '')`));
   check('200: the foreground task offers "Move to the background"', await M.eval(`!![...document.querySelectorAll('[data-task=bg1] button')].find((b) => /to the background/.test(b.getAttribute('aria-label') ?? ''))`));
   await M.eval(`[...document.querySelectorAll('[data-task=bg1] button')].find((b) => /to the background/.test(b.getAttribute('aria-label') ?? '')).click()`);
   check('200: the CLI got background_tasks for that tool call', !!(await until('bg request', () => clog().find((e) => e.event === 'background_tasks' && e.toolUseId === 'toolu_bg1'), 8000).catch(() => null)));

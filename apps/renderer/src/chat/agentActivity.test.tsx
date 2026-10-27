@@ -6,6 +6,7 @@ import { applySessionEvent } from '../store/reduce';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { ContextMeter, LimitBanner, outputFileOf, RunningTray } from './ChatStatus';
+import { setFootInView } from './footInView';
 import { buildTimeline, chatTasks, latestContext, type TaskPart } from './timeline';
 import { Transcript } from './Transcript';
 
@@ -149,10 +150,10 @@ describe('ticket 62 rendering', () => {
     const bg = task({ taskId: 'b1', toolUseId: 'toolu_B', taskType: 'local_bash', subagentType: undefined, description: 'npm test', background: true, outputFile: '/tmp/b1.output' });
     const msgs = [...subagentTurn(task({ status: 'completed', durationMs: 4200 })),
       makeMessage({ id: 'task:b1', role: 'system', parts: [bg], ts: 9 }),
-      makeMessage({ id: 'context:r', role: 'system', parts: [{ type: 'context', usedTokens: 124_000, maxTokens: 200_000, percentage: 62 }], ts: 10 })];
+      makeMessage({ id: 'context:r', role: 'system', parts: [{ type: 'context', usedTokens: 144_000, maxTokens: 200_000, percentage: 72 }], ts: 10 })];
     const { user, client } = renderWithIdx(<><RunningTray sessionId="s1" /><ContextMeter sessionId="s1" /></>, { state: chatState(msgs) });
     await user.click(screen.getByTestId('running-badge'));
-    expect(screen.getByTestId('running-badge')).toHaveTextContent('Running · 1');
+    expect(screen.getByTestId('running-badge')).toHaveTextContent('1 running');
     const tray = screen.getByRole('dialog', { name: 'Jobs and sub-agents of this chat' });
     const row = tray.querySelector('[data-task="b1"]') as HTMLElement;
     expect(row).toHaveTextContent('npm test');
@@ -162,11 +163,31 @@ describe('ticket 62 rendering', () => {
     expect(client.calls.find((c) => c.method === 'session.stopTask')?.params).toEqual({ sessionId: 's1', taskId: 'b1' });
     expect(tray.querySelector('[data-task="a2f"]')).toHaveTextContent('4s');
     await user.keyboard('{Escape}');
-    expect(screen.getByTestId('context-meter')).toHaveTextContent('62% context');
+    expect(screen.getByTestId('context-meter')).toHaveTextContent('72% context');
     await user.click(screen.getByTestId('context-meter'));
     await user.click(screen.getByRole('button', { name: 'Compact now' }));
     await act(async () => { await Promise.resolve(); });
     expect(client.calls.some((c) => c.method === 'session.send' && (c.params as { text: string }).text === '/compact')).toBe(true);
+  });
+
+  it('ticket 632: below the warn level the context chip is hidden; its panel still opens from elsewhere (the chat menu)', async () => {
+    const msgs = [makeMessage({ id: 'context:r', role: 'system', parts: [{ type: 'context', usedTokens: 40_000, maxTokens: 200_000, percentage: 20 }], ts: 10 })];
+    const { unmount } = renderWithIdx(<ContextMeter sessionId="s1" />, { state: chatState(msgs) });
+    expect(screen.queryByTestId('context-meter')).toBeNull();
+    unmount();
+    renderWithIdx(<ContextMeter sessionId="s1" open anchor={{ current: document.body }} />, { state: chatState(msgs) });
+    expect(screen.getByRole('dialog', { name: 'Context window' })).toHaveTextContent('40k of 200k tokens in context');
+  });
+
+  it('ticket 632: the running chip hides while the Background work list is on screen (one place for the count)', () => {
+    const bg = task({ taskId: 'b1', toolUseId: 'toolu_B', taskType: 'local_bash', subagentType: undefined, description: 'npm test', background: true });
+    const msgs = [makeMessage({ id: 'task:b1', role: 'system', parts: [bg], ts: 9 })];
+    renderWithIdx(<RunningTray sessionId="s1" />, { state: chatState(msgs) });
+    expect(screen.getByTestId('running-badge')).toHaveTextContent('1 running');
+    act(() => setFootInView('s1', true));
+    expect(screen.queryByTestId('running-badge')).toBeNull();
+    act(() => setFootInView('s1', null));
+    expect(screen.getByTestId('running-badge')).toBeInTheDocument();
   });
 
   it('limit banner shows a block with its reset time, and not once the window has reset', () => {
@@ -186,8 +207,9 @@ describe('Running tray wording (design review, 13 Oct)', () => {
     const same = task({ taskId: 'b1', toolUseId: 'toolu_B', taskType: 'local_bash', subagentType: undefined, description: 'Sleep 20 seconds', background: true, status: 'completed', summary: 'Background command "Sleep 20 seconds" completed (exit code 0)' });
     const other = task({ taskId: 'b2', toolUseId: 'toolu_C', taskType: 'local_bash', subagentType: undefined, description: 'npm test', background: true, status: 'completed', summary: '42 tests passed' });
     const msgs = [makeMessage({ id: 'task:b1', role: 'system', parts: [same], ts: 1 }), makeMessage({ id: 'task:b2', role: 'system', parts: [other], ts: 2 })];
-    const { user } = renderWithIdx(<RunningTray sessionId="s1" />, { state: chatState(msgs) });
-    await user.click(screen.getByTestId('running-badge'));
+    // ticket 632 (H3): finished jobs only: no chip; the chat menu opens the same tray (here: opened through its props, anchored elsewhere).
+    renderWithIdx(<RunningTray sessionId="s1" open anchor={{ current: document.body }} />, { state: chatState(msgs) });
+    expect(screen.queryByTestId('running-badge')).toBeNull();
     const tray = screen.getByRole('dialog', { name: 'Jobs and sub-agents of this chat' });
     expect(tray).not.toHaveTextContent('Background command "Sleep 20 seconds" completed');
     expect(tray).toHaveTextContent('42 tests passed');

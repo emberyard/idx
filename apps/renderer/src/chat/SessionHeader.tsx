@@ -1,9 +1,9 @@
-import { RulesDisclosure } from './RulesDisclosure';
-import { CHAT_STOP, type ChatActionId, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, OPEN_MODE, RENDERER, START_OVER, TURN, WORKING_RULES } from '#config';
+import { RulesDialog, useChatRules } from './RulesDisclosure';
+import { CHAT_SETTINGS, CHAT_STOP, CLI_FEATURES, type ChatActionId, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, OPEN_MODE, RENDERER, START_OVER, TASKS_CHIP, TURN, WORKING_RULES } from '#config';
 import { useClosingHelp } from './stopChat';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, ChevronDown, ChevronsDownUp, Copy, Ellipsis, GitFork, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, Smartphone, ShieldAlert, SquareTerminal, X } from 'lucide-react';
+import { Archive, ArrowDownToLine, ChevronDown, ChevronsDownUp, Copy, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
@@ -45,7 +45,7 @@ import type { PhoneState } from '../host/rpc';
 
 /**
  * ticket 63: phone access (Claude Code Remote Control) of the chat in front. Quiet chip: on = opens the claude.ai/code
- * link; connecting = dimmed; error = warning tone, the reason in its tooltip. Off shows the one-click "Continue on phone" button instead.
+ * link; connecting = dimmed; error = warning tone, the reason in its tooltip. Off shows nothing (ticket 632: the chat menu's "Allow phone access" turns it on).
  */
 function PhoneChip({ phone, className }: { phone: PhoneState | undefined; className?: string | undefined }) {
   if (!phone || phone.status === 'off') return null;
@@ -62,19 +62,11 @@ function PhoneChip({ phone, className }: { phone: PhoneState | undefined; classN
   );
 }
 
-/** Phone access is off by default: one click turns it on for this chat (the menu's "Allow phone access" does the same). */
-function PhoneConnect({ onConnect, className, iconOnly = false, disabledReason }: { onConnect: () => void; className?: string | undefined; iconOnly?: boolean; disabledReason?: string | undefined }) {
-  return (
-    <button type="button" data-testid="phone-connect" title={disabledReason ?? 'Open this chat in the Claude app on your phone'} aria-label="Continue on phone" disabled={disabledReason !== undefined} onClick={onConnect}
-      className={cn(chip, 'shrink-0 transition-quick hover:bg-hover hover:text-foreground disabled:pointer-events-auto disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
-      <Smartphone aria-hidden />{iconOnly ? null : 'Continue on phone'}
-    </button>
-  );
-}
 import { ChecklistChip, ContextMeter, RunningTray } from './ChatStatus';
-import { chatCli, standardEntry } from './cliFeatures';
+import { chatCli, featureState, standardEntry } from './cliFeatures';
 import { NeedsYouSheet } from '../app/ApprovalsRail';
-import { ChatWidthButton, useChatWidthEntries } from './ChatWidthMenu';
+import { useChatWidthEntries } from './ChatWidthMenu';
+import { chatTasks, latestContext } from './timeline';
 import { useDetailLevelEntries } from './DetailLevelMenu';
 
 const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
@@ -186,9 +178,16 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   }, [startedId, enabled, client, store]);
   // ticket 161: the element that opened the Chat menu (the title chevron); the ⋯ button anchors itself as the menu's trigger.
   const menuAnchor = useRef<HTMLElement | null>(null);
+  // ticket 632 (H3): finished jobs have no header chip; "Background jobs…" in the chat menu opens the same list under the ⋯ button.
+  const [jobsOpen, setJobsOpen] = useState(false);
+  const [contextOpen, setContextOpen] = useState(false);
+  const moreRef = useRef<HTMLSpanElement>(null);
+  // ticket 632 (H6): the working rules are a chat menu item (the header icon is gone); its dialog shows the text sent.
+  const rules = useChatRules(enabled && sessionId ? sessionId : null);
+  const [rulesOpen, setRulesOpen] = useState(false);
   // ⌘⇧E (shortcut table): rename lives where the title is, so it works while this row is shown.
   useShortcuts({ 'session.rename': () => { if (sessionId) setEditing(true); } }, focused);
-  // ticket 218: a crowded header gives up its chips in order (Continue on phone's label) so the title keeps room.
+  // ticket 218: a crowded header gives up its chips in order so the title keeps room.
   const rowRef = useRef<HTMLElement>(null);
   const rowRaw = useElementWidth(rowRef);
   // ticket 217: a column header also holds the close button and the Needs you badge: its chips give way sooner.
@@ -222,6 +221,13 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const terminalId = chatTerm?.id ?? (agyChat && sessionId ? `${GEMINI.terminalIdPrefix}${sessionId}` : null);
   // ticket 529: the common chat actions come from the one builder (chatActions.ts); this menu adds only its own: Start over, the
   // copy submenus, width, detail level, the Claude-only settings and the open-in targets.
+  const contextEntry = (): MenuEntry => {
+    const ctx = latestContext(store.getState().messages[sessionId] ?? EMPTY_MESSAGES);
+    const support = cli ? featureState(cli, 'context') : null;
+    const reason = support && !support.supported ? support.reason : !ctx || ctx.maxTokens === 0 ? CLI_FEATURES.contextWaiting : null;
+    return { kind: 'item', id: 'context', label: CLI_FEATURES.contextMenu, icon: Gauge, disabled: reason !== null,
+      description: reason ?? CHAT_SETTINGS.contextValue(Math.round(ctx!.percentage), formatTokens(ctx!.usedTokens), formatTokens(ctx!.maxTokens)), onSelect: () => setContextOpen(true) };
+  };
   const buildEntries = (): MenuEntry[] => {
     const facts = chatFacts(store.getState(), sessionId, { inFront: true, resume });
     const acts = facts ? buildChatActions('header', facts, makeOps(sessionId, {
@@ -260,19 +266,26 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
     // ticket 529: "Open in terminal" (a second way to hand the chat to its CLI) is gone: Show terminal above is the Chat | Terminal switch as a menu action.
     // ticket 115 / ticket 293: how new chats open in this project: the effective rule and where it comes from, then the project's own choice.
     // Claude only (the rule is per project and per Claude chat): the header's Chat | Terminal itself is offered by every CLI that can resume (ticket 468); a terminal-only CLI (Antigravity) never offers the chat view.
+    // ticket 632: the four choices live one level down (one row here, the effective rule as its description), so the menu no longer opens
+    // scrolled down to the checked choice and Rename, Pin and Stop are on screen at 1440x900.
     ...(session.kind === 'claude' && project ? [
       { kind: 'separator', id: 'sep-surface' } satisfies MenuEntry,
-      { kind: 'label', id: 'surface-effective', label: OPEN_MODE.copy.effective(resolvedSurface, resolvedSource) } satisfies MenuEntry,
-      ...(OPEN_MODE.ids.map((v) => ({
-        kind: 'item', id: `surface-${v}`, label: OPEN_MODE.copy.always[v],
-        checked: projectMode === v,
-        onSelect: () => setProjectSurface(project.id, v),
-      } satisfies MenuEntry))),
-      { kind: 'item', id: 'surface-follow', label: OPEN_MODE.copy.followSettings, checked: projectMode === undefined,
-        description: `Settings: ${OPEN_MODE.labels[surfaceDefault]}`, onSelect: () => setProjectSurface(project.id, null) } satisfies MenuEntry,
+      { kind: 'item', id: 'surface', label: OPEN_MODE.copy.menuSection, icon: SquareTerminal, description: OPEN_MODE.copy.effective(resolvedSurface, resolvedSource), onSelect: () => undefined, submenu: [
+        ...(OPEN_MODE.ids.map((v) => ({
+          kind: 'item', id: `surface-${v}`, label: OPEN_MODE.copy.always[v],
+          checked: projectMode === v,
+          onSelect: () => setProjectSurface(project.id, v),
+        } satisfies MenuEntry))),
+        { kind: 'item', id: 'surface-follow', label: OPEN_MODE.copy.followSettings, checked: projectMode === undefined,
+          description: `Settings: ${OPEN_MODE.labels[surfaceDefault]}`, onSelect: () => setProjectSurface(project.id, null) } satisfies MenuEntry,
+      ] } satisfies MenuEntry,
       { kind: 'separator', id: 'sep-surface-end' } satisfies MenuEntry,
     ] : []),
-    ...(rowW !== null && rowW < LAYOUT.headerRulesMinWidth ? [{ kind: 'item', id: 'working-rules', label: WORKING_RULES.disclosure.title, onSelect: () => actions.openSettings('rules') } satisfies MenuEntry] : []),
+    // ticket 632 (H4): the context panel (figure, map, Compact now) is always reachable here; dimmed with the reason while there is no figure (ticket 473).
+    ...(cli ? [contextEntry()] : []),
+    ...(chatTasks(store.getState().messages[sessionId] ?? EMPTY_MESSAGES).length > 0 ? [{ kind: 'item', id: 'background-jobs', label: TASKS_CHIP.menu, icon: Layers, onSelect: () => setJobsOpen(true) } satisfies MenuEntry] : []),
+    ...(rules && rules.channel !== 'none' ? [{ kind: 'item', id: 'working-rules', label: WORKING_RULES.disclosure.title, icon: ScrollText,
+      description: rules.enabled ? WORKING_RULES.disclosure.on : WORKING_RULES.disclosure.off, onSelect: () => { if (rules.enabled) setRulesOpen(true); else actions.openSettings('rules'); } } satisfies MenuEntry] : []),
     { kind: 'item', id: 'closing-help', label: CHAT_STOP.closing.menu, onSelect: () => closingHelp.show() },
     ...pick('copyId', 'copyResume'),
     // Decision D4: the session's folder in any installed editor, config order; Finder is Reveal in Finder.
@@ -305,7 +318,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
           </IconButton>
         )}
       </div>
-      {rowW !== null && rowW < TURN.headerHideBelow ? null : <TurnTag info={turn} variant="header" now={turnNow} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />}
+      {rowW !== null && rowW < TURN.headerHideBelow ? null : <TurnTag info={turn} variant="header" column={multi && !focused} now={turnNow} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />}
       {multi && !focused && pendingHere > 0 ? (
         // Icon and count only: a column header is crowded, and the title must keep its room.
         <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} className={cn(chip, 'shrink-0 gap-0.5 bg-warning-surface px-1 tabular-nums text-warning-foreground')} title="This chat is waiting on you">
@@ -336,24 +349,25 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
             } else if (v === 'chat' && chatTerm) void actions.returnToChat(sessionId);
           }} />
       ) : null}
+      {/* ticket 632 (H5): only while phone access is on (or connecting / failed); turning it on is the chat menu's "Allow phone access". */}
       <PhoneChip phone={phone} className={noDrag} />
-      {session.kind === 'claude' && started && !session.handedOff && (!phone || phone.status === 'off')
-        ? <PhoneConnect disabledReason={phoneCap.enabled ? undefined : phoneCap.note} className={noDrag} iconOnly={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} onConnect={() => void actions.setPhoneAccess(sessionId, true)} /> : null}
       {/* ticket 62: background tasks / subagents of this chat, and how full its context window is. */}
       <span className={cn('flex shrink-0 items-center gap-0.5', noDrag)}>
         {/* ticket 504: an Antigravity chat is only a terminal (no composer), so its Chat settings (CLI, account, plan, what it leaves to its terminal) sit here. */}
         {agyChat ? <ChatSettingsChip toolbar={false} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} /> : null}
-        {/* ticket 547: icon only (words = tooltip and accessible name), and only where the title keeps its room; the chat menu has the item below that. */}
-        {rowW === null || rowW >= LAYOUT.headerRulesMinWidth ? <RulesDisclosure sessionId={sessionId} className={chip} compact /> : null}
+        {/* ticket 632 (W1): at rest the header holds the title, Chat | Terminal and ⋯. These show only while they have something to say:
+            the agent's checklist, work left running (while its list at the foot is out of view), a context past the warn level. */}
         <ChecklistChip sessionId={sessionId} />
-        <RunningTray sessionId={sessionId} />
-        <ContextMeter sessionId={sessionId} />
+        <RunningTray sessionId={sessionId} open={jobsOpen} onOpenChange={setJobsOpen} anchor={moreRef} />
+        <ContextMeter sessionId={sessionId} open={contextOpen} onOpenChange={setContextOpen} anchor={moreRef} />
       </span>
-      {/* ticket 231: the chat width, one click from where it is read. Hidden headers carry it in the message box's toolbar instead. */}
-      <ChatWidthButton className={noDrag} />
+      {/* ticket 632 (H7): no width button here: ⌃⌘W and the chat menu's Chat width set it (a hidden header puts the button in the composer). */}
       {/* ticket 58: no model / mode chips here — the composer right below shows (and changes) both. */}
-      <DropdownMenu label="Chat" align="end" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen} onOpenChange={setMenuOpen}
-        trigger={(p) => <Button {...p} aria-label="More chat actions" size="xs" variant="ghost-muted" className={cn('size-control-xs px-0', noDrag)}><Ellipsis /></Button>} />
+      <span ref={moreRef} className="inline-flex shrink-0">
+        <DropdownMenu label="Chat" align="end" openOn="first" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen} onOpenChange={setMenuOpen}
+          trigger={(p) => <Button {...p} aria-label="More chat actions" size="xs" variant="ghost-muted" className={cn('size-control-xs px-0', noDrag)}><Ellipsis /></Button>} />
+      </span>
+      {rules && rules.channel !== 'none' && rulesOpen ? <RulesDialog rules={rules} open onOpenChange={setRulesOpen} /> : null}
       {/* No room for the approvals rail: its list is a button in the focused column's header. */}
       {multi && focused && scope && !scope.rail ? <NeedsYouSheet projectId={session.projectId} /> : null}
       {/* Far end, away from the chat menu: closing a column never touches the chat (it keeps running). */}

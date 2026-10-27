@@ -54,12 +54,18 @@ export interface DropdownMenuProps {
   onOpenChange?: (open: boolean) => void;
   side?: 'top' | 'bottom';
   align?: 'start' | 'end';
+  /**
+   * ticket 632: where the keyboard cursor (and so the scroll) starts. `checked` (default) suits a picker (the current model, mode…);
+   * an action menu whose checked rows are settings far down (the chat menu) opens on its first row, so it never opens scrolled.
+   * A submenu always opens on its checked row.
+   */
+  openOn?: 'checked' | 'first';
 }
 
 /** ticket 143: the menu open right now (its close), app-wide. */
 const openMenu: { current: (() => void) | null } = { current: null };
 
-export function DropdownMenu({ label, entries, trigger, anchorRef, open: openProp, onOpenChange, side = 'bottom', align = 'start' }: DropdownMenuProps) {
+export function DropdownMenu({ label, entries, trigger, anchorRef, open: openProp, onOpenChange, side = 'bottom', align = 'start', openOn = 'checked' }: DropdownMenuProps) {
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
   const setOpen = useCallback((o: boolean) => {
@@ -96,7 +102,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   useOverlayRegistration(open);
   const itemKey = items.map((i) => i.id).join('\n');
   // Opens on the checked item when there is one (the current model, mode…), else the first.
-  const initial = Math.max(sub ? 1 : 0, items.findIndex((i) => i.checked));
+  const initial = !sub && openOn === 'first' ? 0 : Math.max(sub ? 1 : 0, items.findIndex((i) => i.checked));
   useEffect(() => { setActive(initial); }, [itemKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const typeahead = useRef({ text: '', at: 0 });
   // ticket 162: in a menu where rows have icons, a row without one keeps the icon column, so labels line up.

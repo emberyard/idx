@@ -119,7 +119,7 @@ try {
   await send(bgw, '!bg start');
   const s3 = await watch(bgw, async (x) => x.status !== 'working' && x.extra === null && x.t > 3000, 30000, strip);
   const bgSamples = s3.filter((x) => x.extra !== null);
-  check('3 after the turn the chat is idle and the Background work list says 1 job is running', bgSamples.length > 2 && ['idle', 'done'].includes(bgSamples.at(-1).status) && /Background work.*1 job running/.test(bgSamples.at(-1).extra.header) && /npm run dev/.test(bgSamples.at(-1).extra.text), bgSamples.at(-1));
+  check('3 after the turn the chat is idle and the Background work list says 1 running (IDX-632: the header chip\'s words)', bgSamples.length > 2 && ['idle', 'done'].includes(bgSamples.at(-1).status) && /Background work.*1 running/.test(bgSamples.at(-1).extra.header) && /npm run dev/.test(bgSamples.at(-1).extra.text), bgSamples.at(-1));
   check('3 the live line does not repeat it', bgSamples.every((x) => x.line === null || x.line.kind !== 'background'), bgSamples.find((x) => x.line?.kind === 'background'));
   check('3 the list goes when the background task ends', (await strip()) === null && (await line()) === null);
 

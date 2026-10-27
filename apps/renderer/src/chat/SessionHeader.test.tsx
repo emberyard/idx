@@ -5,6 +5,7 @@ import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '..
 import { renderWithIdx } from '../test/render';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { SessionHeader } from './SessionHeader';
+import { ChatWidthButton } from './ChatWidthMenu';
 
 type Handler = (p: Record<string, unknown>) => unknown;
 const s1 = makeSession({ id: 's1', projectId: 'p1', title: 'Add farewell', providerSessionId: 'prov-1', model: 'opus-x', permissionMode: 'plan' });
@@ -108,13 +109,42 @@ describe('SessionHeader', () => {
     const { user, client } = setup();
     const menu = await openMenu(user);
     expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent?.split(/(?<=[a-z])(?=[A-Z])/)[0])).toEqual([
-      'Rename chat⌘⇧E', 'Pin chat', 'Done with this', 'Come back to this', 'Mark as handled', 'Snooze Watch alerts', 'Expect this to take or cost', 'Fork chat', 'Retry last answer', 'Rewind…Goes back to an earlier point. Restored files are not un-restored', 'Stop chat', 'Start this chat over', 'Archive chat', 'Copy transcript⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Copy last answer⌘⇧C', 'Run last shell command', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Pop out to new window⌘⌥N', 'Show terminal', 'Output style', 'Tool servers (MCP)…Reconnect and turn on or off work while the chat is running. Send a message to start it.', 'Continue on phone via terminal', 'What closing means…', 'Copy chat ID', 'Copy resume command', 'Open in',
+      'Rename chat⌘⇧E', 'Pin chat', 'Done with this', 'Come back to this', 'Mark as handled', 'Snooze Watch alerts', 'Expect this to take or cost', 'Fork chat', 'Retry last answer', 'Rewind…Goes back to an earlier point. Restored files are not un-restored', 'Stop chat', 'Start this chat over', 'Archive chat', 'Copy transcript⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Copy last answer⌘⇧C', 'Run last shell command', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Pop out to new window⌘⌥N', 'Show terminal', 'Output style', 'Tool servers (MCP)…Reconnect and turn on or off work while the chat is running. Send a message to start it.', 'Continue on phone via terminal', 'New chats here', 'Context window…Shown after the first reply.', 'What closing means…', 'Copy chat ID', 'Copy resume command', 'Open in',
     ]);
     const pin = within(menu).getByRole('menuitem', { name: /Pin/ });
     expect(pin).not.toHaveAttribute('aria-disabled');
     await user.click(pin);
     expect(client.calls).toContainEqual({ method: 'session.setPinned', params: { sessionId: 's1', pinned: true } });
     expect(within(await openMenu(user)).getByRole('menuitem', { name: /Unpin/ })).toBeInTheDocument();
+  });
+  it('ticket 632: opens on its first row (Rename), never scrolled to a checked setting further down', async () => {
+    const { user } = setup();
+    const menu = await openMenu(user);
+    expect(within(menu).getAllByRole('menuitem')[0]).toHaveAttribute('data-active');
+  });
+  it('ticket 632 (W1): at rest the header holds the title, Chat | Terminal and ⋯ only', async () => {
+    setup();
+    const header = screen.getByRole('banner', { name: 'Chat' });
+    for (const id of ['chat-width-button', 'phone-connect', 'running-badge', 'context-meter']) expect(within(header).queryByTestId(id)).toBeNull();
+    expect(header.querySelector('[data-rules-disclosure]')).toBeNull();
+    expect(header.querySelector('[data-turn-tag]')).toBeNull();
+    expect(within(header).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Rename chat: Add farewell', 'Chat menu', 'More chat actions']);
+  });
+  it('ticket 632 (H3/H6): "Background jobs…" opens the jobs list; the working rules row opens the text that was sent', async () => {
+    const done = { type: 'task', taskId: 't1', toolUseId: 'toolu_1', taskType: 'local_bash', description: 'npm test', status: 'completed', background: true, startedAt: 1 };
+    const withTask = { ...state, messages: { s1: [...state.messages.s1, makeMessage({ id: 'task:t1', sessionId: 's1', role: 'system', parts: [done as never] })] } };
+    const r = renderWithIdx(<SessionHeader />, { state: withTask });
+    (r.client.handlers as Record<string, Handler>)['rules.forChat'] = () => ({ channel: 'system-prompt', enabled: true, sent: { at: 1, text: 'SENT PACK', ruleIds: ['a'] }, pending: '' });
+    expect(screen.queryByTestId('running-badge')).toBeNull(); // finished only: no chip
+    let menu = await openMenu(r.user);
+    await r.user.click(within(menu).getByRole('menuitem', { name: /^Background jobs/ }));
+    expect(screen.getByRole('dialog', { name: 'Jobs and sub-agents of this chat' })).toHaveTextContent('npm test');
+    await r.user.keyboard('{Escape}');
+    r.unmount();
+    const r2 = renderWithIdx(<SessionHeader />, { state, client: r.client });
+    menu = await openMenu(r2.user);
+    await r2.user.click(await within(menu).findByRole('menuitem', { name: /^Working rules sent to this chat/ }));
+    expect(await screen.findByText('SENT PACK')).toBeInTheDocument();
   });
   it('ticket 113: the chat menu is the same in a folder, a sandbox and a quick chat (no strip-only items)', async () => {
     const { user, store } = setup();
@@ -166,9 +196,11 @@ describe('SessionHeader', () => {
 
 describe('ticket 231: chat width control', () => {
   const reset = () => usePrefs.getState().update({ chatWidth: 'auto', chatWidthByProject: {}, chatWidthByWindow: {} });
-  it('the header has a width button; picking Full applies at once and is remembered for the project', async () => {
+  // ticket 632 (H7): the header has no width button (⌃⌘W and the chat menu set it); the button lives in the composer when the header is hidden.
+  const setupButton = () => renderWithIdx(<ChatWidthButton />, { state });
+  it('the width button: picking Full applies at once and is remembered for the project', async () => {
     reset();
-    const { user } = setup();
+    const { user } = setupButton();
     const btn = screen.getByTestId('chat-width-button');
     expect(btn).toHaveAttribute('aria-haspopup', 'menu');
     expect(btn).toHaveAttribute('data-width', 'auto');
@@ -183,7 +215,7 @@ describe('ticket 231: chat width control', () => {
   });
   it('Only this window keeps a pick out of the project; Use the Settings default clears picks', async () => {
     reset();
-    const { user } = setup();
+    const { user } = setupButton();
     await user.click(screen.getByTestId('chat-width-button'));
     await user.click(within(screen.getByRole('menu', { name: 'Chat width' })).getByRole('menuitemcheckbox', { name: /Only this window/ }));
     expect(Object.values(usePrefs.getState().chatWidthByWindow)).toEqual(['auto']);
@@ -212,17 +244,24 @@ describe('IDX-293: how new chats open (chat menu)', () => {
   it('says what happens and why, and offers Always Chat / Always Terminal / Same as last time / Follow Settings', async () => {
     usePrefs.getState().update({ ...DEFAULT_PREFS });
     const { user } = setup();
+    // ticket 632: one row in the chat menu (the effective rule is its description); the four choices are one level down.
+    const sub = async () => { const m = await openMenu(user); await user.click(within(m).getByRole('menuitem', { name: /^New chats here/ })); return m; };
     let menu = await openMenu(user);
     expect(within(menu).getByText('Opens as Chat \u00b7 same as last time (none yet in this project)')).toBeInTheDocument();
+    await user.click(within(menu).getByRole('menuitem', { name: /^New chats here/ }));
     expect(surfaceItems(menu).map((x) => x[0]).filter((t) => t !== 'Allow phone access' && !t?.startsWith('Fast mode')).map((t) => t?.replace(/Settings: .*/, ''))).toEqual(['Always Chat', 'Always Terminal', 'Same as last time', 'Follow Settings']);
     await user.click(within(menu).getByRole('menuitemcheckbox', { name: 'Always Terminal' }));
     expect(usePrefs.getState().chatSurfaceByProject).toEqual({ p1: 'terminal' });
     menu = await openMenu(user);
     expect(within(menu).getByText('Opens as Terminal \u00b7 always, set for this project')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    menu = await sub();
     await user.click(within(menu).getByRole('menuitemcheckbox', { name: 'Same as last time' }));
     usePrefs.getState().update({ lastSurfaceByProject: { p1: 'terminal' } });
     menu = await openMenu(user);
     expect(within(menu).getByText('Opens as Terminal \u00b7 same as last time in this project')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    menu = await sub();
     await user.click(within(menu).getByRole('menuitemcheckbox', { name: /Follow Settings/ }));
     expect(usePrefs.getState().chatSurfaceByProject).toEqual({});
     usePrefs.getState().update({ ...DEFAULT_PREFS });

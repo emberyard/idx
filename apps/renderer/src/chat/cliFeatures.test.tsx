@@ -81,14 +81,15 @@ describe('ticket 473: every CLI shows the same controls in the same place (matri
         expect(await screen.findByRole('tooltip')).toHaveTextContent(CLI_FEATURES.effort[cli]!);
       });
 
-      it('Context meter: present; says "Not reported by <CLI>" where the CLI reports nothing', async () => {
-        render(cli);
-        const meter = await screen.findByTestId('context-meter');
+      // ticket 632 (H4): the header chip shows only from the warn level up; the context keeps its place as a chat menu row, dimmed with the reason.
+      it('Context window: always a chat menu row; dimmed with the reason where the CLI reports nothing (or nothing yet)', async () => {
+        const { user } = render(cli);
+        expect(screen.queryByTestId('context-meter')).toBeNull();
+        await user.click(await screen.findByRole('button', { name: 'More chat actions' }));
+        const row = within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitem', { name: new RegExp(`^${CLI_FEATURES.contextMenu}`) });
         const want = featureState(cli, 'context');
-        if (want.supported) { expect(meter).toHaveAttribute('aria-disabled', 'true'); expect(meter).toHaveAccessibleDescription(CLI_FEATURES.contextWaiting); return; }
-        expect(meter).toHaveTextContent(CLI_FEATURES.contextNotReported(CLI_FEATURES.names[cli]));
-        expect(meter).toHaveAttribute('aria-disabled', 'true');
-        expect(meter).toHaveAccessibleDescription(want.reason);
+        expect(row).toHaveAttribute('aria-disabled', 'true');
+        expect(row.textContent).toContain(want.supported ? CLI_FEATURES.contextWaiting : want.reason);
       });
 
       it('chat menu: Fork, Fast mode, Output style, MCP and phone rows are all there, dimmed with the reason where unsupported', async () => {

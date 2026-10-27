@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { PhoneState } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
@@ -30,10 +30,14 @@ describe('ticket 63: phone access in the chat header', () => {
     expect(store.getState().phone.s1).toEqual({ status: 'off' });
     expect(screen.queryByTestId('phone-chip')).toBeNull();
   });
-  it('off: a one-click "Continue on phone" button turns it on for this chat; not shown before the first reply', async () => {
+  // ticket 632 (H5): off shows nothing in the header; the chat menu's "Allow phone access" turns it on, then the chip appears.
+  it('off: nothing in the header; the menu item turns it on for this chat and the chip appears', async () => {
     const client = createFakeHost({ 'session.phoneState': () => ({ status: 'off' }), 'session.setPhoneAccess': () => ({ status: 'on', url: 'https://claude.ai/code/abc' }) });
     const { user } = renderWithIdx(<SessionHeader />, { client, state: state() });
-    await user.click(await screen.findByTestId('phone-connect'));
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'session.phoneState')).toBe(true));
+    expect(screen.queryByTestId('phone-connect')).toBeNull();
+    expect(screen.queryByTestId('phone-chip')).toBeNull();
+    await user.click(await phoneItem(user));
     expect(client.calls).toContainEqual({ method: 'session.setPhoneAccess', params: { sessionId: 's1', enabled: true } });
     expect(await screen.findByTestId('phone-chip')).toHaveTextContent('Phone on');
     expect(screen.queryByTestId('phone-connect')).toBeNull();

@@ -818,19 +818,22 @@ try {
     const logW = () => M.eval(`Math.round(document.querySelector('[role=log]')?.getBoundingClientRect().width ?? -1)`);
     const availW = () => M.eval(`(() => { const l = document.querySelector('[role=log]'); const sc = l?.closest('[data-transcript-scroller]'); return sc ? sc.clientWidth : -1; })()`);
     const prefsNow = () => M.eval(`(() => { const p = window.__idxTest.prefs.getState(); return JSON.stringify({ chatWidth: p.chatWidth, byProject: p.chatWidthByProject, byWindow: p.chatWidthByWindow }); })()`).then(JSON.parse);
-    const btnState = () => M.eval(`document.querySelector('[data-testid=chat-width-button]')?.getAttribute('data-width') ?? null`);
+    // ticket 632 (H7): the header has no width button; the width in force is read off the transcript (READING_WIDTH classes) and set from
+    // the chat menu's Chat width list (the same entries the old button had), ⌃⌘W and ⌘K.
+    const btnState = () => M.eval(`(() => { const c = document.querySelector('[role=log]')?.className ?? ''; return /max-w-chat-auto/.test(c) ? 'auto' : /max-w-chat-fluid/.test(c) ? 'medium' : /max-w-chat-wide/.test(c) ? 'wide' : /max-w-none/.test(c) ? 'full' : /max-w-chat(?![-\\w])/.test(c) ? 'narrow' : null; })()`);
     const pick = async (label) => {
-      await M.eval(`document.querySelector('[data-testid=chat-width-button]')?.click()`); await sleep(350);
+      await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(350);
+      await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => /^Chat width/.test(x.innerText.trim()))?.click()`); await sleep(300);
       const r = await M.eval(`(() => { const mi = [...document.querySelectorAll('[role=menu] [role=menuitemcheckbox], [role=menu] [role=menuitem]')].find((x) => new RegExp('^' + ${JSON.stringify(label)}).test(x.innerText.trim())); mi?.click(); return !!mi; })()`);
       await sleep(350); return r;
     };
-    check('width control: the header has a width button with the current width', (await btnState()) === 'auto', await btnState());
+    check('width control: no width button in the chat header (ticket 632); the transcript is at Auto', !(await M.eval(`!!document.querySelector('header[aria-label=Chat] [data-testid=chat-width-button]')`)) && (await btnState()) === 'auto', await btnState());
     const menuOfW = async (sel) => { await M.eval(`document.querySelector(${JSON.stringify(sel)})?.click()`); await sleep(400); const r = await M.eval(`(() => { const m = document.querySelector('[role=menu]'); const t = document.querySelector(${JSON.stringify(sel)}); if (!m || !t) return null; const a = m.getBoundingClientRect(); const b = t.getBoundingClientRect(); return { inside: a.left >= -1 && a.right <= innerWidth + 1 && a.top >= 0 && a.bottom <= innerHeight + 1, near: Math.abs(a.top - b.bottom) < 80 || Math.abs(a.bottom - b.top) < 80, overlapX: a.left < b.right && a.right > b.left }; })()`); await M.eval(`document.querySelector('[role=menu]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(400); return r; };
-    const mw = await menuOfW('[data-testid=chat-width-button]');
-    check('width control: its menu opens inside the window next to the button', !!mw && mw.inside && mw.near && mw.overlapX, mw);
+    const mw = await menuOfW('button[aria-label="More chat actions"]');
+    check('width control: the chat menu opens inside the window next to its button', !!mw && mw.inside && mw.near && mw.overlapX, mw);
     await key('Escape'); await sleep(200);
     await pick('Full');
-    check('width control: choosing Full at the header applies at once (the transcript is the whole column)', Math.abs((await logW()) - (await availW())) <= 1 && (await btnState()) === 'full', { log: await logW(), avail: await availW() });
+    check('width control: choosing Full in the chat menu applies at once (the transcript is the whole column)', Math.abs((await logW()) - (await availW())) <= 1 && (await btnState()) === 'full', { log: await logW(), avail: await availW() });
     let pf = await prefsNow();
     check('width control: the pick is remembered for this project only; the Settings default is untouched', pf.chatWidth === 'auto' && pf.byProject[main.id] === 'full' && Object.keys(pf.byWindow).length === 0, pf);
     await key('w', 'metaKey: true, ctrlKey: true,'); await sleep(500);
@@ -857,7 +860,7 @@ try {
     check('width memory: another project follows the Settings default (Auto), not this project\'s pick', activeNow === projects[1].id && /max-w-chat-auto/.test(await slabClass()) && other.byProject[main.id] === 'wide', { active: activeNow, cls: await slabClass(), other });
     await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(main.id)}, 'chat-claude')`); await sleep(700);
     await M.eval(`location.reload()`); await sleep(3500);
-    await until('chat after reload', () => M.eval(`!!document.querySelector('[data-testid=chat-width-button]') || document.querySelectorAll('[data-project-row]').length >= 1`), 20000).catch(() => undefined);
+    await until('chat after reload', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]') || document.querySelectorAll('[data-project-row]').length >= 1`), 20000).catch(() => undefined);
     await openChat('chat-claude'); await sleep(500);
     check('width memory: the project\'s width survives a reload (Wide)', (await btnState()) === 'wide', { state: await btnState(), prefs: await prefsNow() });
     // window override: Only this window beats the project; Use the Settings default clears both
