@@ -65,7 +65,8 @@ try {
       update: t(document.querySelector('[data-testid=update-footer]')) || null,
     };
   })()`);
-  const expandAll = () => M.eval(`(() => { const w = document.querySelector('[data-work-label]')?.closest('button'); if (w && w.getAttribute('aria-expanded') === 'false') w.click(); return true; })()`);
+  // IDX-661: a turn the agent narrates has one steps row per run between its sentences: open every one, not only the first.
+  const expandAll = () => M.eval(`(() => { for (const l of document.querySelectorAll('[data-work-label]')) { const w = l.closest('button'); if (w && w.getAttribute('aria-expanded') === 'false') w.click(); } return true; })()`);
   const openSteps = () => M.eval(`[...document.querySelectorAll('[data-tool-step]')].forEach((s) => { const b = s.querySelector('button[aria-expanded=false]'); if (b && !/^(Edit|Read)$/.test(s.getAttribute('data-tool-step'))) b.click(); })`);
   const shots = async (tag) => {
     for (const theme of ['dark', 'light']) {
