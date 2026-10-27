@@ -461,4 +461,13 @@ export const migrations: readonly string[] = [
     PRIMARY KEY (kind, subject)
   ) WITHOUT ROWID;
   `,
+  // v27 (IDX-653): when a chat last had real activity: a message you sent or a reply with text (never a status change, a click, a read or a
+  // tool step). The sidebar's Activity order reads it, so a chat moves only when something was said in it. Additive; backfilled from the newest
+  // stored user / assistant message with text, else the chat's creation time.
+  `
+  ALTER TABLE sessions ADD COLUMN last_activity_at INTEGER;
+  UPDATE sessions SET last_activity_at = COALESCE(
+    (SELECT MAX(m.ts) FROM messages m WHERE m.session_id = sessions.id AND m.role IN ('user', 'assistant') AND m.parts LIKE '%"type":"text"%'),
+    created_at);
+  `,
 ];

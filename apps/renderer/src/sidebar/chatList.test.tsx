@@ -103,26 +103,44 @@ describe('IDX-563 sidebar chat list', () => {
     expect(screen.getByRole('button', { name: CHAT_LIST.copy.parkedRow(1) })).toBeInTheDocument();
   });
 
-  it('Newest first (default): a reply never moves a row; Recent is opt-in; Manual keeps your order', () => {
+  it('Newest created never moves a row on a reply; Latest activity puts the chat with the newest reply first; Manual keeps your order', () => {
     const s = many();
     const { store } = renderWithIdx(<Sidebar />, { state: state(s, { nav: navFromSaved({ order: { chats: { p1: ['c3', 'c1'] } } }) }) });
     // chats were moved by hand before: that project is Manual until you choose another
     expect(rows().slice(0, 3)).toEqual(['c3', 'c1', 'c0']);
     act(() => store.setState((st) => ({ nav: { ...st.nav, chatSort: 'created' } })));
     expect(rows().slice(0, 3)).toEqual(['c0', 'c1', 'c2']);
-    act(() => store.setState((st) => ({ sessions: { ...st.sessions, c5: { ...st.sessions.c5!, lastEventAt: now + 1000 } } })));
+    act(() => store.setState((st) => ({ sessions: { ...st.sessions, c5: { ...st.sessions.c5!, lastEventAt: now + 1000, lastActivityAt: now + 1000 } } })));
     expect(visibleChatIds(store.getState(), 'p1', now + 2000).slice(0, 6)).toEqual(['c0', 'c1', 'c2', 'c3', 'c4', 'c5']);
     act(() => store.setState((st) => ({ nav: { ...st.nav, chatSort: 'recent' } })));
     expect(visibleChatIds(store.getState(), 'p1', now + 2000)[0]).toBe('c5');
   });
 
-  it('Newest first is the default for a project with no hand-set order', () => {
+  it('ticket 653: Latest activity is the default: a status change or a click (lastEventAt) never moves a row; a message sent or a reply (lastActivityAt) does', () => {
     const { store } = renderWithIdx(<Sidebar />, { state: state() });
     expect(store.getState().nav.chatSort).toBeNull();
-    expect(effectiveChatSort(store.getState().nav, 'p1')).toBe('created');
+    expect(effectiveChatSort(store.getState().nav, 'p1')).toBe('recent');
     expect(visibleChatIds(store.getState(), 'p1', now).slice(0, 3)).toEqual(['c0', 'c1', 'c2']);
     act(() => store.setState((st) => ({ sessions: { ...st.sessions, c7: { ...st.sessions.c7!, lastEventAt: now + 5000 } } })));
     expect(visibleChatIds(store.getState(), 'p1', now + 6000)[0]).toBe('c0');
+    act(() => store.setState((st) => ({ sessions: { ...st.sessions, c7: { ...st.sessions.c7!, lastActivityAt: now + 5000 } } })));
+    expect(visibleChatIds(store.getState(), 'p1', now + 6000)[0]).toBe('c7');
+    // a busy old chat past the cap is listed (the cap is picked by activity too)
+    act(() => store.setState((st) => ({ sessions: { ...st.sessions, c19: { ...st.sessions.c19!, lastActivityAt: now + 9000 } } })));
+    expect(visibleChatIds(store.getState(), 'p1', now + 9500)[0]).toBe('c19');
+  });
+
+  it('ticket 653: Settings ▸ Chat order sets the default for every window (Newest created / Latest activity, Reset); a window menu choice still wins', async () => {
+    usePrefs.getState().update({ chatOrder: null });
+    const view = renderWithIdx(<><Sidebar /><ChatListSettings /></>, { state: state() });
+    await view.user.click(screen.getByRole('radio', { name: CHAT_LIST.copy.orderChoices.created }));
+    expect(usePrefs.getState().chatOrder).toBe('created');
+    expect(effectiveChatSort(view.store.getState().nav, 'p1', usePrefs.getState().chatOrder)).toBe('created');
+    act(() => view.store.setState((st) => ({ nav: { ...st.nav, chatSort: 'turn' } })));
+    expect(effectiveChatSort(view.store.getState().nav, 'p1', usePrefs.getState().chatOrder)).toBe('turn');
+    const reset = within(screen.getByRole('radiogroup', { name: CHAT_LIST.copy.orderLabel }).parentElement!).getByRole('button', { name: CHAT_LIST.copy.reset });
+    await view.user.click(reset);
+    expect(usePrefs.getState().chatOrder).toBeNull();
   });
 
   it('the Open projects menu offers Newest first, Recent and Manual for chats, and Park chats not used for; a choice is remembered in nav', async () => {
@@ -130,7 +148,7 @@ describe('IDX-563 sidebar chat list', () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...state(), projects: { p1: project, p2: other }, windowProjectIds: ['p1', 'p2'] } });
     await user.click(screen.getByRole('button', { name: 'Project list options' }));
     const menu = screen.getByRole('menu');
-    expect(within(menu).getByRole('menuitemcheckbox', { name: CHAT_LIST.copy.sortCreated })).toBeChecked();
+    expect(within(menu).getByRole('menuitemcheckbox', { name: CHAT_LIST.copy.sortRecent })).toBeChecked(); // ticket 653: Latest activity is the default
     expect(within(menu).getByRole('menuitem', { name: CHAT_LIST.copy.parkBulk })).toBeInTheDocument();
     await user.click(within(menu).getByRole('menuitemcheckbox', { name: CHAT_LIST.copy.sortManual }));
     expect(store.getState().nav.chatSort).toBe('manual');
@@ -157,7 +175,7 @@ describe('IDX-563 sidebar chat list', () => {
   it('IDX-298 still works: moving a chat by hand (drag, Move up, Move to top) switches to Manual and keeps that order; the choice survives a relaunch', () => {
     const store = createIdxStore('w1', state());
     const actions = createActions(createFakeHost({}), store);
-    expect(effectiveChatSort(store.getState().nav, 'p1')).toBe('created');
+    expect(effectiveChatSort(store.getState().nav, 'p1')).toBe('recent');
     actions.moveManual({ kind: 'chats', projectId: 'p1' }, ['c0', 'c1', 'c2'], 'c2', 'top');
     expect(store.getState().nav.chatSort).toBe('manual');
     expect(visibleChatIds(store.getState(), 'p1', now).slice(0, 3)).toEqual(['c2', 'c0', 'c1']);

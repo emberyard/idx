@@ -194,6 +194,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:colour` | project colour: clear accents in both themes, choose / Automatic in the project menu, same colour on tab, the Projects page and ⌘K, remembered after a relaunch |
 | `live:sentfiles` | sent files under the answer text: readable thumbnails with name and size, file cards, calm missing state, Retry tip below the row |
 | `live:folderdrop` | a Finder folder dropped anywhere in the window opens as a project; message-box drop still attaches; missed drop never replaces the app |
+| `live:activitysort` | IDX-653 Latest activity order: three chats with replies list newest first; clicking chats (their CLI starts, status changes) never reorders past the idle delay; a reply landing while the pointer or keyboard focus is in the sidebar moves nothing (sampled every 150 ms); leaving applies the order after `LISTS.resortIdleMs` and the moved rows slide |
 | `live:chatworking` | chat working-state audit: human step titles, Command button, failure reasons, background-work strip, status line in words, Running / Finished chip |
 | `live:startover` | a chat the CLI cannot open ("Session ID is already in use"): opens fresh or Start this chat over, empty chat wording |
 | `live:links` | open links either way: Browser panel, other browser, sign-in links, remembered sites |

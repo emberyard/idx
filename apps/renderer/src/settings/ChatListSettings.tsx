@@ -1,7 +1,7 @@
 import { CHAT_IDENTITY, CHAT_LIST, resolveAboutChars, resolveChatListPerProject } from '#config';
 import { usePrefs } from '../theme/prefs';
 import { PrefRow } from './BrowserSettings';
-import { Button, Switch } from '../ui';
+import { Button, Segmented, Switch } from '../ui';
 import { Row } from './parts';
 
 const whole = (v: string, resolve: (n: number) => number): boolean => /^\d+$/.test(v.trim()) && resolve(Number(v)) === Number(v);
@@ -11,6 +11,7 @@ export function ChatListSettings() {
   const C = CHAT_LIST.copy;
   const perProject = usePrefs((p) => p.chatListPerProject);
   const aboutLine = usePrefs((p) => p.chatAboutLine);
+  const chatOrder = usePrefs((p) => p.chatOrder);
   const aboutChars = usePrefs((p) => p.chatAboutChars);
   const update = usePrefs((p) => p.update);
   const I = CHAT_IDENTITY.copy;
@@ -20,6 +21,14 @@ export function ChatListSettings() {
     <>
       <PrefRow label={C.perProjectLabel} help={C.perProjectHelp} value={perProject === null ? null : String(perProject)} placeholder={String(CHAT_LIST.perProject)} invalid={C.invalid(pp.min, pp.max)} resetLabel={C.reset}
         check={(v) => whole(v, resolveChatListPerProject)} onCommit={(v) => update({ chatListPerProject: v === '' || Number(v) === CHAT_LIST.perProject ? null : Number(v) })} onReset={() => update({ chatListPerProject: null })} />
+      {/* ticket 653: the chat order every window starts with (Latest activity by default); Reset goes back to it. */}
+      <Row label={C.orderLabel} description={C.orderHelp}>
+        <div className="flex items-center gap-2">
+          <Button size="xs" variant="outline" disabled={chatOrder === null} onClick={() => update({ chatOrder: null })}>{C.reset}</Button>
+          <Segmented label={C.orderLabel} value={chatOrder ?? CHAT_LIST.defaultSort} onValueChange={(v) => update({ chatOrder: v === CHAT_LIST.defaultSort ? null : v })}
+            options={CHAT_LIST.settingsSorts.map((v) => ({ value: v, label: C.orderChoices[v] }))} />
+        </div>
+      </Row>
       {/* ticket 599 */}
       <Row label={I.settingsLabel} description={I.settingsHelp}>
         <div className="flex items-center gap-2">
