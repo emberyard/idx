@@ -435,13 +435,14 @@ describe('ticket 76: many browser tabs', () => {
     const file = (id: string, path: string, title = '', active = false) => tab({ id, url: `file://${path}`, title, active });
 
     it('a file tab is named by its title, else its file name; it has a page icon and the full path as hover text', () => {
+      // ticket 658: HTML files are Reports (the list beside the page), so the tab row here shows other local files and sites.
       renderWithIdx(<BrowserView projectId="p1" />);
-      act(() => push(state([file('a', '/Users/me/proj/research/swap-test/report.html', 'Swap test', true), file('b', '/Users/me/proj/notes/plan.html'), tab({ id: 's', url: 'http://localhost:5173/', title: '', active: false })])));
+      act(() => push(state([file('a', '/Users/me/proj/research/swap-test/chart.svg', 'Swap test', true), file('b', '/Users/me/proj/notes/plan.pdf'), file('r', '/Users/me/proj/r/report.html', 'Report'), tab({ id: 's', url: 'http://localhost:5173/', title: '', active: false })])));
       const tabs = [...screen.getByRole('tablist', { name: 'Browser tabs' }).querySelectorAll('[data-browser-tab]')] as HTMLElement[];
-      expect(tabs.map((t) => t.querySelector('[role=tab]')!.textContent)).toEqual(['Swap test', 'plan.html', 'localhost:5173']);
+      expect(tabs.map((t) => t.querySelector('[role=tab]')!.textContent)).toEqual(['Swap test', 'plan.pdf', 'localhost:5173']);
       expect(tabs[0]!.querySelector('[data-tab-kind=file]')).not.toBeNull();
       expect(tabs[2]!.querySelector('[data-tab-kind=site]')).not.toBeNull();
-      expect(tabs[1]!.title).toBe('/Users/me/proj/notes/plan.html');
+      expect(tabs[1]!.title).toBe('/Users/me/proj/notes/plan.pdf');
     });
 
     it('the address shows the folder relative to the project and the file name, never the word chip; focus shows the full address', async () => {

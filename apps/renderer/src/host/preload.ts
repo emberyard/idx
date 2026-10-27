@@ -6,7 +6,7 @@
 // ---------- Bridge (subsystem C) ----------
 import type {
   BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport,
-  BrowserCommand, BrowserSnapshot, PathInfo, BrowserTab as BridgeTab, BrowserTabMove, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
+  BrowserCommand, BrowserReport, BrowserSnapshot, PathInfo, BrowserTab as BridgeTab, BrowserTabMove, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
 } from '@idx/desktop/bridge';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 import type { RecoveryResult, RecoveryRun } from '@idx/desktop/bridge';
@@ -15,7 +15,7 @@ import { layoutFromWire, layoutToWire } from './client';
 import type { PanelLayout, RendererLayout } from './rpc';
 
 export type { PermissionState, PathInfo };
-export type { BrowserCommand, BrowserSnapshot, BrowserUiRequest, ConsoleEntry, DevServer, DeviceMode, DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport };
+export type { BrowserCommand, BrowserReport, BrowserSnapshot, BrowserUiRequest, ConsoleEntry, DevServer, DeviceMode, DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport };
 
 // ---------- Renderer-facing contract ----------
 export interface Bounds { x: number; y: number; width: number; height: number }
@@ -176,6 +176,10 @@ export interface IdxPreload {
     /** ticket 638: the start page's "Clear recent". */
     clearRecent(projectId: string): void;
     onDevServers(projectId: string, cb: (servers: DevServer[]) => void): () => void;
+    /** ticket 658: the project's Reports list (local HTML files it opened), live, and "Remove from list". */
+    reports(projectId: string): Promise<BrowserReport[]>;
+    onReports(projectId: string, cb: (reports: BrowserReport[]) => void): () => void;
+    removeReport(projectId: string, path: string): void;
     onUi(cb: (e: BrowserUiRequest) => void): () => void;
   };
   /** ticket 67: local diagnostics, error reports, the Report bundle. Nothing leaves the Mac. */
@@ -335,6 +339,9 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       devServers: (projectId) => b.browser.devServers(projectId).catch(() => []),
       clearRecent: (projectId) => quiet(b.browser.clearRecent(projectId)),
       onDevServers: (projectId, cb) => b.browser.onDevServers((e) => { if (e.projectId === projectId) cb(e.servers); }),
+      reports: (projectId) => b.browser.reports(projectId).catch(() => []),
+      onReports: (projectId, cb) => b.browser.onReports((e) => { if (e.projectId === projectId) cb(e.reports); }),
+      removeReport: (projectId, path) => quiet(b.browser.removeReport(projectId, path)),
       onUi: (cb) => b.browser.onUi(cb),
     },
     obs: {
