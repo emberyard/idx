@@ -4,7 +4,7 @@
 // asks for Bash but not Edit, default/anything else asks for both. An ask is a real `can_use_tool` control request; the
 // outcome (asked / ran without asking, with the mode in force) goes to $FAKE_CLAUDE_LOG. At start it also logs whether
 // $HOME/.claude.json (or $CLAUDE_CONFIG_DIR/.claude.json) marks its cwd `hasTrustDialogAccepted` (the TUI would show its
-// trust dialog when not). Prompts: `!bash` (ls, safe), `!caution` (node build.js), `!sudo` (serious) and `!edit` run that tool; anything else is a plain reply. Never signs in.
+// trust dialog when not). Prompts: `!cmd <command>` (that command, IDX-660), `!bash` (ls, safe), `!caution` (node build.js), `!sudo` (serious) and `!edit` run that tool; anything else is a plain reply. Never signs in.
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -28,11 +28,14 @@ log({ event: 'start', sessionId, cwd, mode, trusted, args: argv });
 
 const send = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 const waiting = new Map();
-const ask = (tool, input) => new Promise((resolve) => {
+const ask = (tool, input, suggestions) => new Promise((resolve) => {
   const id = randomUUID();
   waiting.set(id, resolve);
-  send({ type: 'control_request', request_id: id, request: { subtype: 'can_use_tool', tool_name: tool, input, tool_use_id: `tu_${id}` } });
+  send({ type: 'control_request', request_id: id, request: { subtype: 'can_use_tool', tool_name: tool, input, tool_use_id: `tu_${id}`, ...(suggestions ? { permission_suggestions: suggestions } : {}) } });
 });
+// IDX-660: the SDK's PermissionResult shape; anything else is logged as a bad answer (the harness fails on it).
+const goodAnswer = (a) => (a?.behavior === 'allow' && typeof a.updatedInput === 'object' && a.updatedInput !== null && (a.updatedPermissions === undefined || Array.isArray(a.updatedPermissions)))
+  || (a?.behavior === 'deny' && typeof a.message === 'string');
 const text = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((b) => (b?.type === 'text' ? b.text : '')).join('') : '');
 let inited = false;
 
@@ -54,13 +57,17 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     send({ type: 'system', subtype: 'init', session_id: sessionId, model: 'default', permissionMode: mode, claude_code_version: '2.1.295', slash_commands: [], tools: [], mcp_servers: [], cwd, apiKeySource: 'none', output_style: 'default', uuid: randomUUID() });
   }
   const prompt = String(text(m.message?.content).trim()).replace(/^(?:<system-reminder>[\s\S]*?<\/system-reminder>\s*)+/, '') /* IDX-662: hidden context ahead of the message */;
-  const tool = /^!(bash|sudo|caution)/.test(prompt) ? 'Bash' : prompt.startsWith('!edit') ? 'Edit' : null;
-  const command = prompt.startsWith('!sudo') ? 'sudo rm -rf /tmp/x' : prompt.startsWith('!caution') ? 'node build.js' : 'ls';
+  // IDX-660: `!cmd <command>` asks for that exact shell command, with the CLI's own "always" rule offer (first word + sub-command).
+  const custom = prompt.startsWith('!cmd ') ? prompt.slice(5).trim() : null;
+  const tool = custom !== null || /^!(bash|sudo|caution)/.test(prompt) ? 'Bash' : prompt.startsWith('!edit') ? 'Edit' : null;
+  const command = custom ?? (prompt.startsWith('!sudo') ? 'sudo rm -rf /tmp/x' : prompt.startsWith('!caution') ? 'node build.js' : 'ls');
   if (tool) {
     const asks = mode !== 'bypassPermissions' && !(mode === 'acceptEdits' && tool === 'Edit');
     if (asks) {
-      const answer = await ask(tool, tool === 'Bash' ? { command } : { file_path: join(cwd, 'a.txt'), old_string: 'a', new_string: 'b' });
-      log({ event: 'asked', tool, command, mode, behavior: answer.behavior ?? 'cancelled' });
+      const suggestions = custom !== null ? [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: `${custom.split(/\s+/).slice(0, 3).join(' ')}:*` }], behavior: 'allow', destination: 'localSettings' }] : undefined;
+      const answer = await ask(tool, tool === 'Bash' ? { command, description: custom !== null ? 'Check the instance' : undefined } : { file_path: join(cwd, 'a.txt'), old_string: 'a', new_string: 'b' }, suggestions);
+      if (!goodAnswer(answer)) { log({ event: 'bad_answer', answer }); process.stderr.write(`fake-claude-perm: wrong answer shape ${JSON.stringify(answer)}\n`); }
+      log({ event: 'asked', tool, command, mode, behavior: answer.behavior ?? 'cancelled', updatedPermissions: answer.updatedPermissions });
     } else log({ event: 'ran', tool, mode });
   }
   const reply = `fake reply to: ${prompt.slice(0, 40)}`;

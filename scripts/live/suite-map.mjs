@@ -42,7 +42,7 @@ const CHAT_VIEW = ['transcript', 'loaders', 'folds', 'status', 'details', 'links
 const COMPOSER = ['draft', 'chatkeys', 'shell', 'sendnow', 'attach', 'sentfiles', 'newchat', 'switchcarry', 'menus'];
 const SESSIONS = ['bgjobs', 'lifecycle', 'sendnow', 'stopchat', 'stopped', 'startover', 'titles', 'status', 'transcript', 'draft', 'gaps', 'rewind', 'restart', 'switchcarry'];
 const TERMINAL = ['terminals', 'scatter', 'termrecovery', 'termstart', 'termattn', 'termcopy', 'termfind', 'newbyfocus', 'startfail', 'runshell'];
-const PERMS = ['trust', 'approvals', 'permissions'];
+const PERMS = ['trust', 'approvals', 'permissions', 'approvalcard'];
 
 /** @type {{ id: string, globs: string[], suites: string[] | 'full' | 'none', note?: string }[]} */
 export const ROWS = [
@@ -62,6 +62,7 @@ export const ROWS = [
     note: 'constants files: the suites of the files that read the CHANGED constants (compared old vs new); full if that cannot be told' },
   { id: 'background-jobs', suites: ['bgjobs', 'gaps', 'status'], note: 'IDX-398/399/403 detached jobs, job output tail, the Background work card',
     globs: ['packages/protocol/src/jobs.ts', 'apps/host/src/sessions/background-jobs.ts', 'apps/renderer/src/chat/BackgroundWork.tsx', 'apps/renderer/src/chat/jobs.ts', 'scripts/live/bgjobs-check.mjs', 'scripts/live/fake-claude-bgjobs.mjs'] },
+  { id: 'approval-card', suites: ['approvalcard', 'approvals', 'stopped'], note: 'IDX-660 tool approval card: steps, tags, Always allow scope', globs: ['packages/protocol/src/command-steps.ts', 'packages/protocol/src/config-approval-card.ts', 'apps/renderer/src/chat/PermissionCard.tsx', 'apps/renderer/src/chat/CommandSteps.tsx'] },
   { id: 'protocol', suites: 'full', note: 'wire types, RPC and config are read by every suite', globs: ['packages/protocol/**'] },
   { id: 'host-core', suites: 'full', globs: ['apps/host/src/*.ts', 'apps/host/src/db/**', 'apps/host/src/util/**', 'apps/host/src/settings/**'] },
   { id: 'desktop-core', suites: 'full', note: 'desktop main entry, ipc, preload, shared, build config; only the leaf folders below are narrower', globs: ['apps/desktop/electron*', 'apps/desktop/build/**', 'apps/desktop/scripts/**', 'apps/desktop/src/preload/**', 'apps/desktop/src/shared/**'] },
@@ -74,7 +75,7 @@ export const ROWS = [
   { id: 'desktop-menu', suites: ['menus', 'shortcuts', 'dock'], globs: ['apps/desktop/src/main/menu/**'] },
   { id: 'desktop-attention', suites: ['dock', 'termattn', 'status', 'attnsurfaces', 'bgjobs'], globs: ['apps/desktop/src/main/attention/**'] },
   { id: 'desktop-windows', suites: ['switch', 'dock', 'openprojects', 'restart', 'newbyfocus'], globs: ['apps/desktop/src/main/windows/**'] },
-  { id: 'desktop-browser', suites: ['browsererrors', 'browseroverlay', 'links', 'fileopen', 'newbyfocus', 'openmode'], globs: ['apps/desktop/src/main/browser/**'] },
+  { id: 'desktop-browser', suites: ['browsererrors', 'browseroverlay', 'browsertabs', 'reports', 'links', 'fileopen', 'newbyfocus', 'openmode'], globs: ['apps/desktop/src/main/browser/**'] },
   { id: 'desktop-permissions', suites: ['permissions'], globs: ['apps/desktop/src/main/permissions/**'] },
   { id: 'desktop-updater', suites: ['whatsnew'], globs: ['apps/desktop/src/main/updater/**'] },
   { id: 'desktop-attachments', suites: ['attach', 'sentfiles', 'folderdrop'], globs: ['apps/desktop/src/main/shell/**'] },
@@ -104,9 +105,9 @@ export const ROWS = [
 
   // ---- adapters ----
   { id: 'adapter-claude', suites: ['transcript', 'sendnow', 'gaps', 'stopchat', 'stopped', 'startover', 'rewind', 'status', 'draft', 'titles', 'lifecycle', ...PERMS], globs: ['packages/adapter-claude/**'] },
-  { id: 'adapter-gemini', suites: ['switchcarry', 'draft', 'lifecycle'], globs: ['packages/adapter-gemini/**'] },
-  { id: 'adapter-cursor', suites: ['cursor', 'switchcarry', 'termstart'], globs: ['packages/adapter-cursor/**'] },
-  { id: 'adapter-grok', suites: ['grok', 'switchcarry', 'termstart'], globs: ['packages/adapter-grok/**'] },
+  { id: 'adapter-gemini', suites: ['switchcarry', 'draft', 'lifecycle', 'approvalcard'], globs: ['packages/adapter-gemini/**'] },
+  { id: 'adapter-cursor', suites: ['cursor', 'switchcarry', 'termstart', 'approvalcard'], globs: ['packages/adapter-cursor/**'] },
+  { id: 'adapter-grok', suites: ['grok', 'switchcarry', 'termstart', 'approvalcard'], globs: ['packages/adapter-grok/**'] },
   { id: 'acp', suites: ['grok', 'cursor'], globs: ['packages/acp/**'] },
   { id: 'tokens', suites: VISUAL_D, globs: ['packages/tokens/**'] },
   { id: 'salvage-pty', suites: TERMINAL, globs: ['packages/salvage/**'] },
@@ -121,7 +122,7 @@ export const ROWS = [
   { id: 'r-gemini', suites: ['switchcarry', 'draft'], globs: ['apps/renderer/src/gemini/**'] },
   { id: 'r-grok', suites: ['grok', 'termstart'], globs: ['apps/renderer/src/grok/**'] },
   { id: 'r-archive', suites: ['archive'], globs: ['apps/renderer/src/archive/**'] },
-  { id: 'r-browser', suites: ['browsererrors', 'browseroverlay', 'links', 'fileopen', 'newbyfocus', 'openmode'], globs: ['apps/renderer/src/browse/**', 'apps/renderer/src/panel/**'] },
+  { id: 'r-browser', suites: ['browsererrors', 'browseroverlay', 'browsertabs', 'reports', 'links', 'fileopen', 'newbyfocus', 'openmode'], globs: ['apps/renderer/src/browse/**', 'apps/renderer/src/panel/**'] },
   { id: 'r-details', suites: ['details', 'fileopen', 'sentfiles'], globs: ['apps/renderer/src/details/**'] },
   { id: 'r-display', suites: ['display', 'layout'], globs: ['apps/renderer/src/display/**'] },
   { id: 'r-files', suites: ['fileopen', 'chatlinks', 'hugefiles', 'details', 'folderdrop'], globs: ['apps/renderer/src/files/**'] },

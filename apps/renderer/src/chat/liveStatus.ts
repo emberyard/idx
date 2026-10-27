@@ -1,5 +1,6 @@
 import { AGENT_ACTIVITY, LIVE_STATUS, type DetailLevelId } from '#config';
-import type { Activity, LiveUsage, Message, SessionStatus } from '../host/rpc';
+import type { Activity, LiveUsage, Message, Permission, SessionStatus } from '../host/rpc';
+import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import { formatDuration, formatTokens } from '../lib/format';
 import { toolSummary } from './tools';
 import { bashHeadline } from './toolSteps';
@@ -11,6 +12,10 @@ import { chatTasks, type TaskPart, type TimelineItem, type ToolCall } from './ti
  * the tasks, the connection). Null means nothing is happening: the line is simply not there. It never keeps a clock of its own that
  * could outlive the work: when the state says idle, there is no status.
  */
+/** ticket 660: a tool approval, as opposed to a question, a plan or a form. */
+export const isToolApproval = (p: Pick<Permission, 'tool' | 'isQuestion' | 'elicitation'>): boolean =>
+  p.elicitation === undefined && p.isQuestion !== true && p.tool !== 'AskUserQuestion' && p.tool !== 'ExitPlanMode';
+
 export type LiveKind =
   | 'sent' | 'thinking' | 'tool' | 'writing' | 'agents' | 'working' | 'waiting-you' | 'retrying' | 'compacting' | 'background' | 'reconnecting';
 
@@ -25,6 +30,8 @@ export interface LiveStatusInput {
   usage?: LiveUsage | undefined;
   /** Cards waiting for the person (approvals, questions). */
   pending: number;
+  /** ticket 660: one of them is a tool approval (not a question, plan or form): the line says "Needs your OK to continue". */
+  approval?: boolean | undefined;
   /** Sends in flight (the message has left the box, the host has not confirmed it). */
   sending: number;
   /** When the host last said anything about this chat (undefined = not since this window opened). */
@@ -125,7 +132,7 @@ function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
     return { ...base, kind: 'reconnecting', label: LIVE_STATUS.copy.reconnecting, step: LIVE_STATUS.copy.reconnectingDetail, stoppable: false, quietMs: null };
   }
   if (i.status === 'needs_you' || (i.pending > 0 && working)) {
-    return { ...base, kind: 'waiting-you', label: LIVE_STATUS.copy.waitingYou, stoppable: false, quietMs: null, since: i.lastSignalAt ?? null };
+    return { ...base, kind: 'waiting-you', label: i.approval === true ? APPROVAL_CARD.copy.waiting : LIVE_STATUS.copy.waitingYou, stoppable: false, quietMs: null, since: i.lastSignalAt ?? null };
   }
   if (working) {
     if (i.activity?.kind === 'retry') return { ...base, kind: 'retrying', label: LIVE_STATUS.copy.retrying(i.activity.attempt, i.activity.maxRetries), step: i.activity.error ? i.activity.error.replaceAll('_', ' ') : undefined, since: i.lastSignalAt ?? null };

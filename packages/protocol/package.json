@@ -18,6 +18,8 @@
     "./config-desktop": { "@idx/source": "./src/config-desktop.ts", "types": "./dist/config-desktop.d.ts", "default": "./dist/config-desktop.js" },
     "./config-db-safety": { "@idx/source": "./src/config-db-safety.ts", "types": "./dist/config-db-safety.d.ts", "default": "./dist/config-db-safety.js" },
     "./config-start-failure": { "@idx/source": "./src/config-start-failure.ts", "types": "./dist/config-start-failure.d.ts", "default": "./dist/config-start-failure.js" },
+    "./config-approval-card": { "@idx/source": "./src/config-approval-card.ts", "types": "./dist/config-approval-card.d.ts", "default": "./dist/config-approval-card.js" },
+    "./command-steps": { "@idx/source": "./src/command-steps.ts", "types": "./dist/command-steps.d.ts", "default": "./dist/command-steps.js" },
     "./observability": { "@idx/source": "./src/observability.ts", "types": "./dist/observability.d.ts", "default": "./dist/observability.js" },
     "./log-file": { "@idx/source": "./src/log-file.ts", "types": "./dist/log-file.d.ts", "default": "./dist/log-file.js" },
     "./cli-markup": { "@idx/source": "./src/cli-markup.ts", "types": "./dist/cli-markup.d.ts", "default": "./dist/cli-markup.js" },

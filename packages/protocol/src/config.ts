@@ -4142,6 +4142,25 @@ export const BROWSER_LOAD = {
     device: 'Device toolbar', devtoolsDocked: 'DevTools docked at the bottom', devtoolsWindow: 'DevTools in a separate window', devtoolsClose: 'Close DevTools', network: 'Network',
     more: 'More browser actions', hardReload: 'Hard reload', copyAddress: 'Copy link', openChrome: 'Open in Chrome', popOut: 'Pop out to new window',
     closeTab: (name: string) => `Close ${name}`, newTab: 'New tab', tabs: 'Browser tabs', moreTabs: 'More browser tabs',
+    /** IDX-657: the short label beside the paperclip (the tooltip keeps BROWSER_ATTACH.copy.actionHelp). */
+    attachShort: 'Attach',
+  },
+  /** IDX-657: the "All tabs" picker, the tab right-click menu and closing many tabs. Wording only. */
+  tabs: {
+    allTabs: (n: number) => `All tabs ${n}`,
+    allTabsLabel: 'All browser tabs',
+    search: 'Search tabs',
+    noMatch: 'No tab matches',
+    reports: 'Reports',
+    sites: 'Sites',
+    closeTab: 'Close tab',
+    closeOthers: 'Close other tabs',
+    closeRight: 'Close tabs to the right',
+    closeAll: 'Close all tabs',
+    reopen: 'Reopen closed tab',
+    closedMany: (n: number) => `Closed ${n} ${n === 1 ? 'tab' : 'tabs'}`,
+    undo: 'Undo',
+    fileHelp: 'A file on this Mac',
   },
   start: {
     project: 'In this project', projectPage: 'index.html', projectPageHelp: 'The page at the top of this project',
@@ -4334,6 +4353,8 @@ export const SHORTCUTS = [
   { id: 'browser.address', keys: ['mod+l'], label: 'Focus the address field', scope: 'browser' },
   { id: 'browser.back', keys: ['mod+['], label: 'Back', scope: 'browser' },
   { id: 'browser.forward', keys: ['mod+]'], label: 'Forward', scope: 'browser' },
+  // IDX-657: every tab of this project's Browser in one searchable list (Chrome's tab search key).
+  { id: 'browser.allTabs', keys: ['mod+shift+a'], label: 'Search all Browser tabs', scope: 'browser' },
   // IDX-315: find in the terminal's scrollback. The native Find menu item (⌘F) sends find-in-transcript; with the focus in a terminal it opens this instead of the transcript find.
   { id: 'terminal.find', keys: ['mod+f'], label: 'Find in the terminal (whole scrollback)', scope: 'terminal' },
   // IDX-294: a focused link (Tab to it). Enter opens it the way Settings > General > Open links in says; ⌘↵ the other way.
@@ -4393,7 +4414,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'find.next': G('chat'), 'find.prev': G('chat'), 'find.close': G('chat'),
   'browser.find': G('browser', true), 'browser.zoomIn': G('browser', true), 'browser.zoomOut': G('browser', true), 'browser.zoomReset': G('browser', true),
   'browser.reload': G('browser', true), 'browser.hardReload': G('browser', true), 'browser.devtools': G('browser', true), 'browser.device': G('browser'),
-  'browser.address': G('browser', true), 'browser.back': G('browser', true), 'browser.forward': G('browser', true),
+  'browser.address': G('browser', true), 'browser.back': G('browser', true), 'browser.forward': G('browser', true), 'browser.allTabs': G('browser'),
   'link.open': G('chat'), 'link.otherWay': G('chat'), 'terminal.find': G('terminal', true),
   'details.open': G('chat'), 'details.next': G('files'), 'details.prev': G('files'), 'details.closeItem': G('files'), 'details.dismiss': G('files'),
   'details.back': G('files'), 'details.forward': G('files'), 'details.follow': G('files'),
@@ -6947,6 +6968,8 @@ export const APPROVALS = {
   scratchRoots: ['/tmp/', '/private/tmp/', '/var/folders/', '/private/var/folders/'],
   cliScratchDirs: ['.claude', '.gemini'],
   /** Commands that only read; their path arguments are checked for credentials. */
+  /** IDX-660: commands that only check a path exists (never read its bytes), so a secret's path alone is not a read. */
+  existenceOnlyCommands: ['test', '['],
   readCommands: ['ls', 'cat', 'head', 'tail', 'wc', 'grep', 'rg', 'egrep', 'fgrep', 'sort', 'uniq', 'diff', 'echo', 'printf', 'pwd', 'which', 'type', 'stat', 'file', 'du', 'df', 'date', 'whoami', 'uname', 'tree', 'jq', 'cut', 'tr', 'basename', 'dirname', 'realpath', 'readlink', 'cd', 'true', 'false', 'test', '[', 'export', 'set', 'unset', 'sleep', 'id', 'hostname', 'less', 'more', 'column', 'comm', 'paste', 'nl', 'od', 'hexdump', 'xxd', 'md5', 'shasum', 'sha256sum', 'cksum', 'seq', 'expr', 'bc', 'ps', 'lsof', 'pgrep', 'fd', 'ag', 'exa', 'eza', 'bat'],
   /** `<runner> <script>` that only builds, tests, lints or formats inside the project. */
   devRunners: ['npm', 'pnpm', 'yarn', 'bun', 'npx', 'cargo', 'go', 'make', 'swift', 'xcodebuild', 'gradle', 'mvn', 'pytest', 'vitest', 'jest', 'tsc', 'eslint', 'prettier', 'ruff', 'black', 'mypy', 'tsx', 'turbo', 'nx', 'biome', 'oxlint', 'rustfmt', 'playwright', 'maestro'],
@@ -6959,8 +6982,8 @@ export const APPROVALS = {
     scutil: 'system.settings', networksetup: 'system.settings', systemsetup: 'system.settings', pmset: 'system.settings', csrutil: 'system.settings', spctl: 'system.settings',
     osascript: 'system.settings', shutdown: 'system.settings', reboot: 'system.settings', kill: 'system.settings', killall: 'system.settings', pkill: 'system.settings', crontab: 'system.settings', chflags: 'system.settings',
     security: 'keychain', gpg: 'keychain', ssh: 'ssh', scp: 'ssh', sftp: 'ssh', 'ssh-add': 'ssh', 'ssh-keygen': 'ssh',
-    aws: 'cloud.spend', gcloud: 'cloud.spend', az: 'cloud.spend', doctl: 'cloud.spend', fly: 'cloud.spend', flyctl: 'cloud.spend', modal: 'cloud.spend', terraform: 'cloud.spend', pulumi: 'cloud.spend',
-    stripe: 'cloud.spend', kubectl: 'cloud.spend', helm: 'cloud.spend', vercel: 'publish', netlify: 'publish', wrangler: 'publish', firebase: 'publish', heroku: 'publish', mail: 'send', sendmail: 'send',
+    // IDX-660: cloud CLIs (aws, gcloud, az, kubectl, terraform, …) are judged by their verb (`CLOUD_CLIS` / `cloudAction`), not here.
+    vercel: 'publish', netlify: 'publish', wrangler: 'publish', firebase: 'publish', heroku: 'publish', mail: 'send', sendmail: 'send',
   } as Readonly<Record<string, string>>,
   /** `<cmd> <sub>` pairs that publish or send. */
   publishPairs: ['npm publish', 'pnpm publish', 'yarn publish', 'cargo publish', 'docker push', 'gh release', 'gh pr merge', 'gh issue comment', 'gh pr comment', 'gh api', 'twine upload', 'gh repo delete', 'gh repo create', 'gh workflow run', 'gh pr create', 'gh issue create'],
@@ -7902,5 +7925,50 @@ export const INTEL_POINTERS = {
     failed: "Couldn't update the project",
     noDiff: 'No change to this file.',
     where: { project: 'In the project', data: 'In the app\'s data folder' },
+  },
+} as const;
+
+/**
+ * IDX-658 (IDX-523 option B): the Browser panel's Reports list. Local HTML files a project opened in its Browser are listed once
+ * each, named by the page's <title> (else the file name), grouped by folder, newest change first, searchable. A report open in a
+ * tab whose file changed on disk since it loaded gets a calm (info, never amber) dot that reloads it in one click. Sites (every
+ * other tab) keep the short tab row. The list is per project and survives a restart (its own file under the data dir).
+ */
+export const BROWSER_REPORTS = {
+  /** The list's file under the data dir (separate from browser-state.json). */
+  stateFile: 'browser-reports.json',
+  saveDebounceMs: 400,
+  /** How often main re-reads each listed file's change time (one stat per file; titles re-read only when a file changed). */
+  pollMs: 2_000,
+  /** Reports kept per project (the oldest change drops off). */
+  maxPerProject: 200,
+  /** Bytes read from the top of a file to find its <title>. */
+  titleReadBytes: 65_536,
+  titleMaxChars: 200,
+  /** File endings that make a local file a report. */
+  extensions: ['.html', '.htm'] as readonly string[],
+  /** A file changed this long after its tab loaded counts as changed (file-system time stamps are coarse). */
+  changedSlackMs: 500,
+  /** Below this panel width (CSS px) the list starts folded to a thin rail; wider, it starts open beside the page. */
+  openFromPanelPx: 760,
+  copy: {
+    modeLabel: 'Show reports or sites',
+    reports: (n: number) => (n > 0 ? `Reports ${n}` : 'Reports'),
+    sites: (n: number) => (n > 0 ? `Sites ${n}` : 'Sites'),
+    listLabel: 'Reports',
+    search: 'Search reports',
+    noMatch: 'No report matches',
+    emptyTitle: 'No reports yet',
+    emptyBody: 'HTML files you open in this project are listed here by title, newest first.',
+    projectRoot: 'Project folder',
+    changed: 'Changed on disk',
+    reload: 'Reload',
+    changedHelp: 'Changed on disk since it loaded. Click to reload.',
+    gone: 'Moved or deleted',
+    remove: 'Remove from list',
+    removeHelp: 'Removes it from this list and closes its tab. The file stays.',
+    showList: 'Show reports list',
+    hideList: 'Hide reports list',
+    changedCount: (n: number) => `${n} changed on disk`,
   },
 } as const;

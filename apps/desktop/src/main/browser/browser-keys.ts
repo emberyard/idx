@@ -6,12 +6,12 @@ export interface KeyInput { type: string; key: string; code?: string; meta: bool
 /** Browser keys main handles while the page has focus, plus the IDX-7 pop-out / dock-back keys and IDX-53 ⌘W. */
 export type BrowserKeyAction =
   | 'find' | 'zoomIn' | 'zoomOut' | 'zoomReset' | 'reload' | 'hardReload' | 'devtools' | 'device' | 'address' | 'back' | 'forward'
-  | 'popOut' | 'dockBack' | 'close' | 'newTab';
+  | 'popOut' | 'dockBack' | 'close' | 'newTab' | 'allTabs';
 
 const ACTIONS: ReadonlyArray<[ShortcutId, BrowserKeyAction]> = [
   ['browser.find', 'find'], ['browser.zoomIn', 'zoomIn'], ['browser.zoomOut', 'zoomOut'], ['browser.zoomReset', 'zoomReset'],
   ['browser.hardReload', 'hardReload'], ['browser.reload', 'reload'], ['browser.devtools', 'devtools'], ['browser.device', 'device'],
-  ['browser.address', 'address'], ['browser.back', 'back'], ['browser.forward', 'forward'],
+  ['browser.address', 'address'], ['browser.back', 'back'], ['browser.forward', 'forward'], ['browser.allTabs', 'allTabs'],
   ['view.popOut', 'popOut'], ['view.dockBack', 'dockBack'],
   // IDX-53: ⌘W in the page closes that tab (main tells the panel; a popped-out tab's window closes).
   ['close.focused', 'close'],
