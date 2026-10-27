@@ -18,7 +18,7 @@ const models = [
 ];
 const ctx = { models, projectModel: null, profileModel: null };
 const row = (o: Parameters<typeof makeSession>[0]) => {
-  renderWithIdx(<SessionRow session={makeSession({ title: 'Row', lastEventAt: Date.now(), ...o })} active={false} now={Date.now()} onSelect={() => {}} />, {
+  renderWithIdx(<SessionRow session={makeSession({ title: 'Row', lastEventAt: Date.now(), lastActivityAt: Date.now(), ...o })} active={false} now={Date.now()} onSelect={() => {}} />, {
     state: { models, profiles: [makeProfile({ id: 'personal' })] },
   });
   return screen.getByRole('button', { name: /Row/ });

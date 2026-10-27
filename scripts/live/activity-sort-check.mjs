@@ -49,6 +49,9 @@ try {
   const tab = await until('project tab', () => M.eval(`(() => { const t = [...document.querySelectorAll('[role=tab]')].find((x) => /sorting/.test(x.textContent)); t?.click(); return !!t; })()`), 15000);
   void tab;
   const order = async () => (await M.eval(`[...document.querySelectorAll('[data-sidebar-section="this-project"] [data-chat-row]')].map((r) => r.getAttribute('data-chat-row'))`)).map((id) => name[id] ?? '?').join('');
+  /** IDX-688: the time each row shows (its <time datetime>), top-down. One activity time drives both the label and the order, so these never rise. */
+  const shownTimes = () => M.eval(`[...document.querySelectorAll('[data-sidebar-section="this-project"] [data-chat-row]')].map((r) => Date.parse(r.querySelector('[data-age]')?.getAttribute('datetime') ?? ''))`);
+  const newestFirst = (t) => t.length > 0 && t.every((x, i) => Number.isFinite(x) && (i === 0 || t[i - 1] >= x));
   const reply = async (s, text = 'hello') => {
     const before = (await host.call('session.list', { projectId: project.id })).find((x) => x.id === s.id)?.lastActivityAt ?? 0;
     await host.call('session.send', { id: s.id, input: { text, attachments: [] } });
@@ -67,6 +70,9 @@ try {
   facts.start = await order();
   check('Latest activity (default): the chat with the newest reply is first (C, B, A)', facts.start === 'CBA', facts.start);
 
+  facts.timesStart = await shownTimes();
+  check('the time on each row reads newest to oldest top-down (label and order share one time)', newestFirst(facts.timesStart), facts.timesStart);
+
   // 1. clicks never reorder
   for (const s of [A, B]) {
     const p = await box(`[data-sidebar-section="this-project"] [data-chat-row="${s.id}"] button`);
@@ -78,6 +84,8 @@ try {
   await M.eval(`document.activeElement?.blur?.()`);
   facts.clicks = await watch(RESORT_MS + 2500);
   check('clicking chats (they open, their CLI starts) never reorders, past the idle re-sort delay', facts.clicks.length === 1 && facts.clicks[0] === 'CBA', facts.clicks);
+  facts.timesAfterClicks = await shownTimes();
+  check('clicking chats does not change any row time (still newest to oldest, same values)', JSON.stringify(facts.timesAfterClicks) === JSON.stringify(facts.timesStart), { before: facts.timesStart, after: facts.timesAfterClicks });
 
   // 2. pointer in the sidebar freezes the order; leaving applies it, with a slide
   const inside = await box('[data-sidebar-section="this-project"] h2');
@@ -107,6 +115,8 @@ try {
   await until('re-sorted after focus leaves', async () => (await order()) === 'BAC', RESORT_MS + 4000).catch(() => undefined);
   facts.afterBlur = await order();
   check('after focus leaves the sidebar, the new order applies (B first)', facts.afterBlur === 'BAC', facts.afterBlur);
+  facts.timesEnd = await shownTimes();
+  check('after the re-sorts the times still read newest to oldest', newestFirst(facts.timesEnd), facts.timesEnd);
   await M.shot(join(OUT, 'activity-sort-final.png'));
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));

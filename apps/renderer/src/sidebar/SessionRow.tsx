@@ -2,7 +2,7 @@ import { ACTION_COPY, ATTENTION_STATE, CHAT_IDENTITY, CHAT_STOP, CLI_MARK, type 
 import { useLimitTip } from '../accounts/limit';
 import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
-import { isUnread, poppedSession, sessionLabel } from '../store/selectors';
+import { activityAt, isUnread, poppedSession, sessionLabel } from '../store/selectors';
 import { dragOutProps, OPEN_NEW_COLUMN, RowActions } from './RowActions';
 import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, type RowReorder, useReorderTarget } from './reorder';
@@ -206,7 +206,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
             {/* ticket 609: one place for the CLI mark on every row: in the trail, right before the time. */}
             {showCli ? <CliMark session={session} always={aboutOn && !slim} className="border-sidebar-border text-sidebar-subtle-foreground" /> : null}
             {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
-            <span className="shrink-0"><Age at={session.lastEventAt} now={now} /></span>
+            <span className="shrink-0"><Age at={activityAt(session)} now={now} /></span>
           </span>
         </span>
         {meta.length > 0 && showMeta ? (

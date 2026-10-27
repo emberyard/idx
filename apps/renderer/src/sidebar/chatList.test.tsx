@@ -186,3 +186,33 @@ describe('IDX-563 sidebar chat list', () => {
     expect(DEFAULT_NAV.chatSort).toBeNull();
   });
 });
+
+describe('IDX-688 one activity time drives both the label and the order', () => {
+  // The bug: the label read lastEventAt (bumped by every status change / tool step) while the order read lastActivityAt, so the times looked shuffled.
+  const mixed = () => Object.fromEntries([
+    chat(0, 0, { lastActivityAt: now - 15 * 3_600_000, lastEventAt: now - 60_000 }),
+    chat(1, 0, { lastActivityAt: now - 60_000, lastEventAt: now - 20 * 3_600_000 }),
+    chat(2, 0, { lastActivityAt: now - 2 * DAY_MS, lastEventAt: now }),
+    chat(3, 0, { lastActivityAt: now - 10 * 3_600_000, lastEventAt: now - 3 * DAY_MS }),
+    chat(4, 0, { lastActivityAt: now - 3_600_000 }),
+  ].map((c) => [c.id, c]));
+  const ageOf = (id: string) => new Date(document.querySelector(`[data-this-project] [data-chat-row="${id}"] [data-age]`)!.getAttribute('datetime')!).getTime();
+
+  it('each row shows its activity time and the rows read newest to oldest top-down', () => {
+    const s = mixed();
+    renderWithIdx(<Sidebar />, { state: state(s) });
+    expect(rows()).toEqual(['c1', 'c4', 'c3', 'c0', 'c2']);
+    expect(rows().map(ageOf)).toEqual(rows().map((id) => s[id]!.lastActivityAt));
+    const shown = rows().map(ageOf);
+    expect([...shown].sort((a, b) => b - a)).toEqual(shown);
+  });
+
+  it('clicking a row does not move it or change any label', async () => {
+    const s = mixed();
+    const { user } = renderWithIdx(<Sidebar />, { state: state(s) });
+    const before = rows(); const labels = before.map(ageOf);
+    await user.click(within(document.querySelector('[data-this-project] [data-chat-row="c2"]') as HTMLElement).getAllByRole('button')[0]!);
+    expect(rows()).toEqual(before);
+    expect(rows().map(ageOf)).toEqual(labels);
+  });
+});

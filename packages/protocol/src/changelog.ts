@@ -24,6 +24,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // NEXT: not released yet. Feature and fix PRs add their lines here; the release PR sets the date and bumps the version.
+    version: '0.1.53', date: '2026-10-28',
+    headlines: ['Chats in the sidebar now read in the order of their times.'],
+    fixed: [
+      'The time beside each chat, and beside each project, is now the time of its last message or reply, the same time the list is sorted by. Before, the label also counted status changes and opening, so the times looked out of order. Clicking never changes a time or moves a row.',
+    ],
+  },
+  {
     version: '0.1.52', date: '2026-10-27',
     headlines: ['Your phone can alert you when a chat needs you, finishes, fails or is stopped.'],
     new: [
