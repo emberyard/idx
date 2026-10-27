@@ -1,29 +1,34 @@
 import { QUIET_FILES, type QuietFileChoice } from '#config';
-import { X } from 'lucide-react';
-import { useId } from 'react';
+import { ShieldQuestion, X } from 'lucide-react';
+import { useId, useState } from 'react';
 import { create } from 'zustand';
 import type { OtherFileAsk, OtherFileChange } from '../host/rpc';
 import { useAsync } from '../lib/useAsync';
+import { cn } from '../lib/cn';
+import { useReadingWidth } from '../lib/readingWidth';
 import { useClient, useIdx } from '../store/context';
 import { Button, IconButton, toast } from '../ui';
 
 /**
  * ticket 623 Quiet files. The app never edits Claude Code's or Gemini CLI's own files on its own: the host says what it would change
  * (`otherFiles.ask`, nothing written) and this asks, one file per CLI per project, showing the exact change. Closing the
- * question without an answer leaves the file alone and asks again next time the app starts.
+ * question without an answer leaves the file alone, keeps it answerable in Settings, and asks again next time the app starts.
  */
 const C = QUIET_FILES.copy;
 const keyOf = (a: { projectId: string; cli: string }) => `${a.projectId}\u0000${a.cli}`;
 
 export const useOtherFileAsks = create<{
   asks: OtherFileAsk[];
-  /** Asked and closed without an answer in this window: not asked again until the app starts again. */
+  /** Asked and closed without an answer in this window: not shown in the chat again until the app starts again. */
   dismissed: Set<string>;
+  /** ticket 643: the questions closed with Not now, still answerable from Settings > Files changed. */
+  later: OtherFileAsk[];
   offer(asks: OtherFileAsk[]): void;
   drop(a: OtherFileAsk, dismissed: boolean): void;
 }>((set) => ({
   asks: [],
   dismissed: new Set(),
+  later: [],
   offer: (asks) => set((s) => {
     const have = new Set(s.asks.map(keyOf));
     return { asks: [...s.asks, ...asks.filter((a) => !have.has(keyOf(a)) && !s.dismissed.has(keyOf(a)))] };
@@ -31,36 +36,26 @@ export const useOtherFileAsks = create<{
   drop: (a, dismissed) => set((s) => ({
     asks: s.asks.filter((x) => keyOf(x) !== keyOf(a)),
     dismissed: dismissed ? new Set([...s.dismissed, keyOf(a)]) : s.dismissed,
+    later: dismissed ? [...s.later.filter((x) => keyOf(x) !== keyOf(a)), a] : s.later.filter((x) => keyOf(x) !== keyOf(a)),
   })),
 }));
 
-/**
- * The question: the file, the exact lines before and after, and Allow once / Always for this project / Don't. A quiet card where
- * notices appear (not a modal): it never blocks the window or takes focus, and nothing is written while it waits. Not now
- * closes it without an answer.
- */
-export function OtherFileAskDialog() {
+/** Sends an answer: the question leaves the chat and Settings at once; a failure says the file was not changed. */
+function useAnswer() {
   const client = useClient();
-  const ask = useOtherFileAsks((s) => s.asks[0]);
   const drop = useOtherFileAsks((s) => s.drop);
-  const project = useIdx((s) => (ask ? s.projects[ask.projectId] : undefined));
-  const titleId = useId();
-  if (!ask) return null;
-  const cli = QUIET_FILES.cliName[ask.cli];
-  const name = project?.name ?? ask.projectId;
-  const answer = (choice: QuietFileChoice) => {
+  return (ask: OtherFileAsk, choice: QuietFileChoice) => {
     drop(ask, false);
     void client.call('otherFiles.decide', { projectId: ask.projectId, cli: ask.cli, choice }).then((r) => {
       if (r.outcome === 'error') toast({ title: C.decideFailed, description: C.notChanged, tone: 'error' });
     }, (e: unknown) => toast({ title: C.decideFailed, description: e instanceof Error ? e.message : String(e), tone: 'error' }));
   };
+}
+
+/** The question's detail: why, the file, the exact lines before and after (wrapped, ticket 642), and the backup note. */
+function AskDetail({ ask, cli, name }: { ask: OtherFileAsk; cli: string; name: string }) {
   return (
-    <section role="region" aria-labelledby={titleId} data-other-file-ask={ask.cli}
-      className="glass fixed right-3 top-[calc(var(--idx-size-topbar)+var(--idx-size-row-slim))] z-40 mt-3 flex w-[min(28rem,calc(100vw-1.5rem))] flex-col gap-3 rounded-xl border border-border p-3 text-xs shadow-menu">
-      <div className="flex items-start gap-2">
-        <h2 id={titleId} className="min-w-0 flex-1 text-sm font-medium">{C.askTitle(cli)}</h2>
-        <IconButton size="xs" label={C.notNow} data-other-file-choice="later" onClick={() => drop(ask, true)}><X /></IconButton>
-      </div>
+    <div data-other-file-detail className="flex min-w-0 flex-col gap-2">
       <p className="text-muted-foreground">{C.askBody(cli, name)}</p>
       <div className="flex flex-col gap-1">
         <span className="text-muted-foreground">{C.askFile}</span>
@@ -68,19 +63,91 @@ export function OtherFileAskDialog() {
       </div>
       <div className="flex flex-col gap-1">
         <span className="text-muted-foreground">{C.askChange}</span>
-        {/* ticket 642: each line wraps. A line is "projects › <long path> › key: value", so a sideways scroll hid the one part that changes. */}
+        {/* ticket 642: the lines wrap (no sideways scroll), so the changed key is visible after a long folder path. */}
         <pre data-other-file-diff className="max-h-48 overflow-y-auto whitespace-pre-wrap break-all rounded-md bg-muted px-2 py-1.5 font-mono leading-relaxed">
           {ask.before.map((l, i) => <div key={`b${i}`} className="text-error">- {l}</div>)}
           {ask.after.map((l, i) => <div key={`a${i}`} className="text-success">+ {l}</div>)}
         </pre>
       </div>
       <p className="text-muted-foreground">{C.askBackup}</p>
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button size="sm" variant="ghost" data-other-file-choice="never" onClick={() => answer('never')}>{C.never}</Button>
-        <Button size="sm" variant="outline" data-other-file-choice="always" onClick={() => answer('always')}>{C.always}</Button>
-        <Button size="sm" data-other-file-choice="once" onClick={() => answer('once')}>{C.once}</Button>
-      </div>
-    </section>
+    </div>
+  );
+}
+
+function AskAnswers({ ask, answer }: { ask: OtherFileAsk; answer: (a: OtherFileAsk, c: QuietFileChoice) => void }) {
+  return (
+    <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+      <Button size="sm" variant="ghost" data-other-file-choice="never" onClick={() => answer(ask, 'never')}>{C.never}</Button>
+      <Button size="sm" variant="outline" data-other-file-choice="always" onClick={() => answer(ask, 'always')}>{C.always}</Button>
+      <Button size="sm" data-other-file-choice="once" onClick={() => answer(ask, 'once')}>{C.once}</Button>
+    </div>
+  );
+}
+
+/**
+ * ticket 643: the question, inline in the chat area of the project it concerns, in the page flow between the transcript and the message box,
+ * so it never covers the Browser tabs, the address bar, Settings or anything else (it was a fixed card at the top right). One slim row:
+ * the question, Show change, the three answers and Not now; Show change opens the file and the exact lines in place. Not modal, never
+ * takes focus, nothing is written while it waits. Not now moves it to Settings > Files changed, where it can still be answered.
+ */
+export function OtherFileAskBar({ projectId }: { projectId: string | null }) {
+  const ask = useOtherFileAsks((s) => (projectId ? s.asks.find((a) => a.projectId === projectId) : undefined));
+  const drop = useOtherFileAsks((s) => s.drop);
+  const answer = useAnswer();
+  const project = useIdx((s) => (ask ? s.projects[ask.projectId] : undefined));
+  const [open, setOpen] = useState(false);
+  const width = useReadingWidth();
+  const titleId = useId();
+  const detailId = useId();
+  if (!ask) return null;
+  const cli = QUIET_FILES.cliName[ask.cli];
+  const name = project?.name ?? ask.projectId;
+  return (
+    <div className={cn('mx-auto w-full px-gutter pb-2', width)}>
+      <section role="region" aria-labelledby={titleId} data-other-file-ask={ask.cli} data-other-file-inline=""
+        className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs">
+        <div className="flex min-w-0 items-center gap-2">
+          <ShieldQuestion aria-hidden className="size-icon shrink-0 text-muted-foreground" />
+          <h2 id={titleId} className="min-w-0 flex-1 text-sm font-medium">{C.askTitle(cli)}</h2>
+          <IconButton size="xs" label={C.notNow} data-other-file-choice="later" onClick={() => drop(ask, true)}><X /></IconButton>
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <Button size="sm" variant="ghost" data-other-file-details aria-expanded={open} aria-controls={detailId} onClick={() => setOpen((v) => !v)}>
+            {open ? C.hideChange : C.showChange}
+          </Button>
+          <AskAnswers ask={ask} answer={answer} />
+        </div>
+        {open ? <div id={detailId}><AskDetail ask={ask} cli={cli} name={name} /></div> : null}
+      </section>
+    </div>
+  );
+}
+
+/** ticket 643: Settings > Files changed: the questions still open (in a chat, or closed with Not now), each answerable here. */
+function OpenAsks() {
+  const asks = useOtherFileAsks((s) => s.asks);
+  const later = useOtherFileAsks((s) => s.later);
+  const projects = useIdx((s) => s.projects);
+  const answer = useAnswer();
+  const all = [...asks, ...later.filter((l) => !asks.some((a) => keyOf(a) === keyOf(l)))];
+  if (all.length === 0) return null;
+  return (
+    <div data-other-file-open className="border-b border-border">
+      <p className="px-4 pt-3 text-xs font-medium text-muted-foreground">{C.waiting}</p>
+      <ul>
+        {all.map((a) => {
+          const cli = QUIET_FILES.cliName[a.cli];
+          const name = projects[a.projectId]?.name ?? a.projectId;
+          return (
+            <li key={keyOf(a)} data-other-file-pending={a.cli} className="flex flex-col gap-2 border-b border-border px-4 py-3 text-xs last:border-b-0">
+              <span className="text-sm">{C.trustMark(cli, name)}</span>
+              <AskDetail ask={a} cli={cli} name={name} />
+              <AskAnswers ask={a} answer={answer} />
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -103,6 +170,7 @@ export function FilesChanged() {
   return (
     <div className="rounded-xl border border-border bg-card" data-files-changed>
       <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground">{C.sectionHelp}</p>
+      <OpenAsks />
       {list.status === 'loading' && entries.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">{C.loading}</p> : null}
       {list.status === 'ready' && entries.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">{C.empty}</p> : null}
       {list.status === 'error' ? <p className="px-4 py-3 text-sm text-muted-foreground">{C.readError}</p> : null}

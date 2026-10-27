@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { makeMessage, makeSession } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
-import { BackgroundWork } from './BackgroundWork';
-import { backgroundJobs, jobPercent, jobTitle, runningWork } from './jobs';
+import { BackgroundWork, useDismissedJobs } from './BackgroundWork';
+import { backgroundJobs, failedJobs, jobPercent, jobTitle, runningWork } from './jobs';
 import type { TaskPart } from './timeline';
 
 const task = (o: Partial<TaskPart> = {}): TaskPart => ({
@@ -115,5 +115,36 @@ describe('ticket 393: Background work', () => {
   it('is not there when nothing runs', () => {
     renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([task({ status: 'completed' })]) });
     expect(screen.queryByTestId('background-work')).toBeNull();
+  });
+  it('IDX-644: a failed job stays in its own chat as a failed row with its last lines, next to the running count, until dismissed', async () => {
+    useDismissedJobs.setState({ ids: [] });
+    const s = state([task({ status: 'failed', endedAt: Date.now() - 120_000, error: 'exit code 1' }), task({ taskId: 'b', toolUseId: 'toolu_B', description: 'Encode 720p proxies' })]);
+    expect(failedJobs(s.messages.s1).map((t) => t.taskId)).toEqual(['a']);
+    const client = createFakeHost();
+    const asked: unknown[] = [];
+    client.handlers['session.jobTail'] = (p: unknown) => { asked.push(p); return { lines: ['Traceback (most recent call last):', 'KeyError: channel_id'] }; };
+    const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s, client });
+    const strip = screen.getByTestId('background-work');
+    expect(strip.querySelector('[data-bg-header]')).toHaveTextContent('1 running');
+    expect(strip.querySelector('[data-bg-failed-count]')).toHaveTextContent('1 failed');
+    const row = strip.querySelector('[data-bg-job="a"]') as HTMLElement;
+    expect(row).toHaveAttribute('data-bg-failed');
+    expect(row.querySelector('[data-bg-state]')).toHaveTextContent('Failed');
+    expect(row).toHaveTextContent('Upload the raw files');
+    expect(row.querySelector('[data-bg-meta]')).toHaveTextContent('ended 2m ago');
+    await waitFor(() => expect([...row.querySelectorAll('[data-bg-tail]')].map((e) => e.textContent)).toEqual(['Traceback (most recent call last):', 'KeyError: channel_id']));
+    expect(asked.filter((p) => (p as { taskId: string }).taskId === 'a')).toHaveLength(1); // read once: a failed job's output does not change
+    await user.click(within(row).getByRole('button', { name: 'Dismiss: Upload the raw files' }));
+    expect(strip.querySelector('[data-bg-job="a"]')).toBeNull();
+    expect(screen.getByTestId('background-work').querySelector('[data-bg-failed-count]')).toBeNull();
+    expect(useDismissedJobs.getState().ids).toEqual(['a']);
+  });
+  it('IDX-644: with nothing running, a failed job alone still shows the card; its error line stands in when there is no output file', () => {
+    useDismissedJobs.setState({ ids: [] });
+    renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([task({ status: 'failed', endedAt: Date.now(), error: 'exit code 2' }), task({ taskId: 'z', status: 'completed' })]) });
+    const strip = screen.getByTestId('background-work');
+    expect(strip.querySelector('[data-bg-header]')).not.toHaveTextContent('running');
+    expect(strip.querySelector('[data-bg-job="a"] [data-bg-line]')).toHaveTextContent('exit code 2');
+    expect(strip.querySelector('[data-bg-job="z"]')).toBeNull();
   });
 });

@@ -75,9 +75,46 @@ try {
   const projBefore = snapshot(balanced.path);
   await openProject(M, balanced.project.id);
   await M.eval(`window.__idxTest.setState({ activeProjectId: ${JSON.stringify(balanced.project.id)} })`);
+  // IDX-643: the question lives in the project's chat area (inline above the message box), so open the project's chat view.
+  await M.eval(`window.__idxTest.actions.openProject(${JSON.stringify(balanced.project.id)})`).catch(() => null);
+  await M.eval(`window.__idxTest.getState().view === 'chat' || window.__idxTest.setState({ view: 'chat' })`).catch(() => null);
   const asked = await until('IDX asks before touching Claude Code\'s file', () => M.eval(`document.querySelector('[data-other-file-ask]')?.getAttribute('data-other-file-ask') ?? null`), 20000).catch(() => null);
   check('opening a Balanced project ASKS (Claude Code first) instead of writing', asked === 'claude', asked);
+  // IDX-643: the question is inline (a slim row in the chat flow); Show change opens the file and the exact lines in place.
+  await M.eval(`document.querySelector('[data-other-file-ask] [data-other-file-details]')?.click()`);
+  await sleep(300);
   const dlgText = await M.eval(`document.querySelector('[data-other-file-ask]')?.innerText ?? ''`);
+  // IDX-643: it never covers working UI. With the Browser panel open, at 1440x900 and 3840x2160: not fixed/absolute, and no visible
+  // control, tab, field or the Browser panel's toolbar outside it intersects its box.
+  await M.eval(`window.__idxTest.actions.openPanel('browser')`).catch(() => null);
+  await until('browser panel open', () => M.eval(`window.__idxTest.getState().rightPanel?.tab === 'browser' || null`), 10000).catch(() => null);
+  const overlapAt = async (w, h) => {
+    await M.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+    await sleep(800);
+    return M.eval(`(() => {
+      const ask = document.querySelector('[data-other-file-ask]');
+      if (!ask) return { missing: true };
+      const pos = [ask, ask.parentElement].map((e) => getComputedStyle(e).position);
+      const a = ask.getBoundingClientRect();
+      const hit = (r) => r.width > 0 && r.height > 0 && r.left < a.right - 1 && r.right > a.left + 1 && r.top < a.bottom - 1 && r.bottom > a.top + 1;
+      const over = [];
+      for (const el of document.querySelectorAll('button, input, textarea, [role=tab], [role=tablist], [contenteditable=true]')) {
+        if (ask.contains(el) || el.contains(ask)) continue;
+        const cs = getComputedStyle(el);
+        if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+        if (hit(el.getBoundingClientRect())) over.push((el.getAttribute('aria-label') || el.innerText || el.tagName).slice(0, 40));
+      }
+      const browser = document.querySelector('#panel-tab-browser');
+      return { pos, over, browserTab: !!browser, ask: [Math.round(a.left), Math.round(a.top), Math.round(a.width), Math.round(a.height)], vw: innerWidth };
+    })()`);
+  };
+  for (const [w, h] of [[1440, 900], [3840, 2160]]) {
+    const o = await overlapAt(w, h);
+    if (process.env.TRUST_SHOTS) { mkdirSync(process.env.TRUST_SHOTS, { recursive: true }); const r = await M.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(process.env.TRUST_SHOTS, `ask-inline-${w}.png`), Buffer.from(r.data, 'base64')); }
+    check(`IDX-643: at ${w}x${h} the question sits in the page flow and covers nothing (Browser panel open)`, !o.missing && o.browserTab && o.pos.every((p) => p !== 'fixed' && p !== 'absolute') && o.over.length === 0, o);
+  }
+  await M.send('Emulation.clearDeviceMetricsOverride').catch(() => null);
+  await sleep(300);
   check('the question is not a modal (the window stays usable)', !(await M.eval(`!!document.querySelector('[role=dialog]')`)));
   check('the question shows the file and the exact change', dlgText.includes(stateFile) && dlgText.includes('"hasTrustDialogAccepted": true') && dlgText.includes(QUIET_FILES.copy.once), dlgText.slice(0, 400));
   const pre = await host.call('session.create', { projectId: balanced.project.id, kind: 'claude', profileId: 'personal', permissionMode: TRUST_LEVELS.balanced.mode });

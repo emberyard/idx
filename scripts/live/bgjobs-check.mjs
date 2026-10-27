@@ -113,6 +113,14 @@ try {
     await host.call('session.send', { id: b.id, input: { text: 'ok, carry on' } });
     await calm(b);
     check('B: a later turn does not clear the failure (only the person does)', (await attn(b))?.kind === 'error', await attn(b));
+    // IDX-644: the chat that started it keeps a trace: its Background work card shows the job as failed, with its last lines.
+    await openChat(b.id);
+    const fr = await until('failed row in its own chat', async () => { const r = await row(id); return r && r.tail.length > 0 ? r : null; }, 12000).catch(() => null);
+    const failedRow = await M.eval(`(() => { const r = document.querySelector('[data-testid=background-work] [data-bg-job="${id}"]'); return r ? { failed: r.hasAttribute('data-bg-failed'), state: r.querySelector('[data-bg-state]')?.textContent ?? null, count: document.querySelector('[data-testid=background-work] [data-bg-failed-count]')?.textContent ?? null } : null; })()`);
+    check('B: IDX-644 its own chat shows the job row as Failed, with its last lines and "1 failed"', !!fr && failedRow?.failed === true && failedRow.state === 'Failed' && failedRow.count === '1 failed' && fr.name === 'python3 pull2.py --all' && fr.tail.length >= 1 && fr.tail.length <= 3, { fr, failedRow });
+    await M.eval(`document.querySelector('[data-testid=background-work] [data-bg-job="${id}"] [data-bg-dismiss]')?.click()`);
+    await sleep(400);
+    check('B: IDX-644 Dismiss removes the failed row', (await row(id)) === null);
     await host.call('attention.dismiss', { sessionId: b.id });
   });
 

@@ -33,6 +33,7 @@ import { RewindPanel } from '../rewind/RewindPanel';
 import { useRewind } from '../rewind/rewindStore';
 import { FindBar } from '../chat/FindBar';
 import { ErrorBoundary } from './ErrorBoundary';
+import { OtherFileAskBar } from '../settings/OtherFiles';
 import { NewChatHero } from './NewChatHero';
 import { markWorking } from '../startfailure/failedStarts';
 import { TerminalDraftStart, useIsTerminalDraft } from './TerminalDraftStart';
@@ -115,6 +116,8 @@ export function ChatView() {
   useEffect(() => () => { if (useRewind.getState().sessionId === sessionId) useRewind.getState().close(); }, [sessionId]);
   // ticket 456 New chat page: no project in front of this window. The composer alone, with an "In:" row; the cursor waits in the composer.
   const home = !projectId;
+  // ticket 643: with chat columns only the focused column asks (one question on screen, not one per column).
+  const askHere = !!projectId && (focused || !multi);
   useEffect(() => { if (home) actions.focusComposer(); }, [home, actions]);
   const centred = home || empty;
   // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow.
@@ -156,6 +159,7 @@ export function ChatView() {
     return (
       <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
         {inViewWindow ? null : <SessionHeader />}
+        {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
         <AntigravityChat projectId={projectId} sessionId={sessionId} />
       </div>
     );
@@ -164,6 +168,7 @@ export function ChatView() {
     return (
       <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
         {inViewWindow ? null : <SessionHeader />}
+        {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
         <ChatTerminal projectId={projectId} tab={chatTerm} />
       </div>
     );
@@ -195,6 +200,8 @@ export function ChatView() {
       </div>
       {!centred && sessionId ? <RewindPanel sessionId={sessionId} boundary={chatRoot} /> : null}
       {!centred && sessionId ? <LimitBanner sessionId={sessionId} /> : null}
+      {/* ticket 643: the quiet-files question sits in the flow above the message box of a chat in its project, never over other UI. */}
+      {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
       <div ref={composerSlot} data-testid="composer-slot">
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>

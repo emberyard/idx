@@ -39,7 +39,6 @@ import { modeForProject } from '../store/modes';
 import { FocusReporter } from '../settings/ApprovalSettings';
 import { DriftBanner, PermissionsIntro, PermissionsWatcher } from '../settings/Permissions';
 import { ProjectTrustDialog, TrustEffects } from '../settings/TrustSettings';
-import { OtherFileAskDialog } from '../settings/OtherFiles';
 import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import { useBrowserPrefsSync } from '../settings/BrowserSettings';
@@ -226,7 +225,6 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <PermissionsIntro />
       <DriftBanner />
       <TrustEffects />
-      <OtherFileAskDialog />
       <FocusReporter />
       <ToastViewport />
       <WhatsNewCard />

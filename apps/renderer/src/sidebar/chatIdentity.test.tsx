@@ -73,7 +73,8 @@ describe('chat identity row (ticket 599)', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     const tag = (re: RegExp, cause: string) => {
       const el = within(rowOf(re)).getByRole('img', { name: CHAT_IDENTITY.copy.turnAria(TURN.label.you, cause) });
-      expect(el).toHaveTextContent(`${TURN.label.you}${CHAT_IDENTITY.causeJoin}${cause}`);
+      // IDX-645: the row shows the cause word alone; "Your turn" stays in the accessible name and the tooltip.
+      expect(el.textContent).toBe(cause);
     };
     tag(/rerun the corpus dedupe/, 'approval');
     tag(/summarise the release notes/, 'error');
@@ -91,10 +92,15 @@ describe('chat identity row (ticket 599)', () => {
     expect(rail('a')).toBeNull(); // working: the spinner says it
     expect(rail('b')).toBeNull();
   });
-  it('a narrow sidebar keeps the short word (the full label and cause show from a wider one)', () => {
+  it('IDX-645: the row tag is the cause word alone, coloured from ATTENTION_VISUAL, so the title keeps its room', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     const tag = within(rowOf(/rerun the corpus dedupe/)).getByRole('img', { name: /Your turn, approval/ });
-    expect(tag.querySelector('.\\@3xs\\:hidden')).toHaveTextContent(TURN.short.you);
+    expect(tag.textContent).toBe('approval');
+    expect(tag.textContent).not.toContain(TURN.label.you);
+    expect(tag.className).toContain('text-attn-needs-foreground');
+    const err = within(rowOf(/summarise the release notes/)).getByRole('img', { name: /Your turn, error/ });
+    expect(err.className).toContain('text-attn-error-foreground');
+    expect(tag.closest('[data-turn-tag]')?.getAttribute('title')).toContain(TURN.lead.you);
   });
   it('IDX-608: a window under the wide threshold keeps one-line rows: no about line, the CLI mark stays', () => {
     mockMatchMedia((q) => !q.includes(`${LAYOUT.wide.minWidth}px`));
@@ -115,7 +121,7 @@ describe('chat identity row (ticket 599)', () => {
     expect(trail.querySelector('[data-cli-mark]')!.compareDocumentPosition(trail.querySelector('[data-age]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(r.querySelector('[data-turn-tag]')?.className).toContain('min-w-0');
     expect(r.querySelector('[data-turn-tag]')).toHaveAttribute('title');
-    expect(r.querySelector('[data-turn-cause-word] .truncate')).toHaveTextContent(`${TURN.label.you}${CHAT_IDENTITY.causeJoin}approval`);
+    expect(r.querySelector('[data-turn-cause-word] .truncate')).toHaveTextContent('approval');
     expect(r.querySelector('[data-age]')?.parentElement?.className).toContain('shrink-0');
   });
   it('ticket 614: a mouse press marks the row (no focus ring for the mouse), a key press clears it; the rail is a thin hairline; a finished tag is quiet', () => {
