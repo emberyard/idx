@@ -109,7 +109,7 @@ describe('chat menus agree (ticket 529)', () => {
     const input = screen.getByRole('textbox', { name: 'Search projects, chats and commands' });
     const found: string[] = [];
     for (const id of ACTION_IDS.filter((x) => ROW[x]!.on.includes('palette'))) {
-      if (id === 'unpin' || id === 'dockBack' || id === 'showChat' || id === 'clearComeBack') continue; // the other state of pin / pop out / show terminal
+      if (id === 'unpin' || id === 'dockBack' || id === 'showChat' || id === 'clearComeBack' || id === 'unpark') continue; // the other state of pin / pop out / show terminal / come back / park
       await user.clear(input);
       await user.type(input, ROW[id]!.label);
       const options = screen.getAllByRole('option').map((o) => o.textContent ?? '');

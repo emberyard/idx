@@ -11,6 +11,7 @@ import type { TurnMark } from './turnMarks';
 export interface ObserverPrefs {
   turnMarks: Readonly<Record<string, TurnMark>>;
   observerOff: readonly string[];
+  observerOn: readonly string[];
   observerLimits: Readonly<Record<string, number>>;
   observerSnooze: Readonly<Record<string, number>>;
   observerExpect: Readonly<Record<string, Expectation>>;
@@ -47,7 +48,7 @@ export function observeAll(st: State, prefs: ObserverPrefs, now: number, awakeSi
       failures: watching ? failuresOf(messages) : { run: 0, times: [] },
       totalCostUsd: prefs.observerExpect[session.id]?.usd !== undefined ? measuredCost(messages) : null,
       expect: prefs.observerExpect[session.id],
-      off: prefs.observerOff, limits: prefs.observerLimits, snoozedUntil: prefs.observerSnooze[session.id],
+      off: prefs.observerOff, on: prefs.observerOn, limits: prefs.observerLimits, snoozedUntil: prefs.observerSnooze[session.id],
     });
     if (findings.length > 0) out.set(session.id, findings);
   }

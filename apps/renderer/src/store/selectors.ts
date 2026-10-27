@@ -367,28 +367,32 @@ export function sidebarSections(
 
 export interface ChatSections {
   pinned: Session[];
-  /** Listed now: the ones that must show (working, waiting on you, in front) plus the newest used within `days`, up to the cap. */
+  /** Listed now: the ones that must show (working, waiting on you, in front, or kept), then the newest-created up to the cap. Newest-created first. */
   active: Session[];
-  /** ticket 563: used within `days` but past the cap: one "See N more" away. */
+  /** ticket 563: past the cap: one "See N more" away. */
   more: Session[];
-  /** ticket 563: not used for more than `days` days (and not working, waiting or in front): one "N older chats" row. */
-  older: Session[];
+  /** ticket 617: the chats the person parked ("Done with this"), newest-created first: one "N parked" row. */
+  parked: Session[];
   total: number;
 }
+/** ticket 617: the one stable key of a chat list: creation time, newest first (id breaks a tie). Nothing after creation moves a row. */
+export const byCreated = (a: Pick<Session, 'createdAt' | 'id'>, b: Pick<Session, 'createdAt' | 'id'>): number => b.createdAt - a.createdAt || a.id.localeCompare(b.id);
 /**
- * ticket 76 / 563: a project's chats in the sidebar. Pinned chats, then `active`: the chats that must show (working, waiting on you, the one
- * in front) and the newest used within `days`, newest first, so that `cap` + `extra` rows show; the chats past that are `more`; the ones untouched
- * for more than `days` days are `older`. Every chat is in exactly one of pinned / active / more / older, so nothing is ever left without a row.
+ * ticket 76 / 563 / ticket 617: a project's chats in the sidebar. Pinned chats, then `active`: the chats that must show (working, waiting on you, the
+ * one in front, or `keep`: listed earlier in this window's life) and the newest-created, so that `cap` + `extra` rows show; the chats past that are
+ * `more`; the parked ones are `parked` (a parked chat that works or waits on you is not parked: it is in `active`; the one in front stays in
+ * `parked`, so a click there never moves it). Every chat is in exactly one group, so nothing is ever left without a row. Age plays no part.
  */
-export function chatSections(chats: readonly Session[], s: WaitFacts, current: string | null, now: number, opts: { days: number; cap: number; dayMs: number; extra?: number }): ChatSections {
-  const since = now - opts.days * opts.dayMs;
-  const sorted = [...chats].sort((a, b) => b.lastEventAt - a.lastEventAt || b.createdAt - a.createdAt);
-  const pinned = sorted.filter((x) => x.pinned);
+export function chatSections(chats: readonly Session[], s: WaitFacts, current: string | null, opts: { cap: number; extra?: number; parked?: Readonly<Record<string, number>>; keep?: ReadonlySet<string> }): ChatSections {
+  const sorted = [...chats].sort(byCreated);
   const waitingIds = new Set(waitingChats(s).map((w) => w.sessionId));
-  const must = (x: Session) => x.id === current || waitingIds.has(x.id) || x.status === 'working';
+  const calls = (x: Session) => waitingIds.has(x.id) || x.status === 'working';
+  const isParked = (x: Session) => opts.parked?.[x.id] !== undefined && !calls(x);
+  const pinned = sorted.filter((x) => x.pinned);
   const rest = sorted.filter((x) => !x.pinned);
-  const fresh = (x: Session) => x.lastEventAt >= since || x.createdAt >= since;
-  const listed = rest.filter((x) => must(x) || fresh(x));
+  const parked = rest.filter(isParked);
+  const listed = rest.filter((x) => !isParked(x));
+  const must = (x: Session) => x.id === current || calls(x) || opts.keep?.has(x.id) === true;
   let room = Math.max(0, opts.cap + (opts.extra ?? 0) - listed.filter(must).length);
   const active: Session[] = [];
   const more: Session[] = [];
@@ -396,8 +400,7 @@ export function chatSections(chats: readonly Session[], s: WaitFacts, current: s
     if (must(x)) active.push(x);
     else if (room > 0) { room--; active.push(x); } else more.push(x);
   }
-  const older = rest.filter((x) => !must(x) && !fresh(x));
-  return { pinned, active, more, older, total: chats.length };
+  return { pinned, active, more, parked, total: chats.length };
 }
 
 export type BrowserSort = 'recent' | 'name' | 'status';

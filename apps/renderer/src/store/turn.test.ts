@@ -2,7 +2,7 @@ import { type AgentChoice, CLI_MARK, TURN } from '#config';
 import { describe, expect, it } from 'vitest';
 import { sanitizePrefs } from '../theme/prefs';
 import { makeMessage, textPart } from '../test/fixtures';
-import { flagActive, inTerminal, lastUserAt, matchesTurnFilter, pruneMarks, reminderAt, turnCounts, turnOf, type TurnFacts } from './turn';
+import { flagActive, inTerminal, isBlocker, lastUserAt, matchesTurnFilter, pruneMarks, reminderAt, turnCounts, turnOf, type TurnFacts } from './turn';
 
 const NOW = 1_760_000_100_000;
 const facts = (over: Omit<Partial<TurnFacts>, 'session'> & { session?: Partial<TurnFacts['session']> } = {}): TurnFacts => ({
@@ -91,8 +91,11 @@ describe('whose turn it is (IDX-502)', () => {
       { info: turnOf(facts({ session: { status: 'done' } }))! }, { info: turnOf(facts({ session: { status: 'working' } }))! },
       { info: turnOf(facts({ mark: { flagAt: NOW } }))! }, { info: turnOf(facts({ session: { status: 'error' } }))! },
     ];
-    expect(turnCounts(list)).toEqual({ you: 2, ai: 1, flagged: 1 });
-    expect(list.filter((x) => matchesTurnFilter(x.info, 'you'))).toHaveLength(2);
+    // ticket 617: only a blocker (approval, question, error) counts as Your turn; a finished reply does not.
+    expect(turnCounts(list)).toEqual({ you: 1, ai: 1, flagged: 1 });
+    expect(list.filter((x) => matchesTurnFilter(x.info, 'you'))).toHaveLength(1);
+    expect(isBlocker(list[0]!.info)).toBe(false);
+    expect(isBlocker(list[3]!.info)).toBe(true);
     expect(list.filter((x) => matchesTurnFilter(x.info, 'flagged'))).toHaveLength(1);
     expect(list.filter((x) => matchesTurnFilter(x.info, 'all'))).toHaveLength(4);
   });

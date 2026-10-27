@@ -1,6 +1,6 @@
 import { act, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import { CHAT_LIST, DAY_MS, resolveChatListOlderDays, resolveChatListPerProject } from '#config';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { CHAT_LIST, DAY_MS, resolveChatListPerProject } from '#config';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { createFakeHost } from '../test/fakeHost';
@@ -12,12 +12,13 @@ import { usePrefs } from '../theme/prefs';
 import { ChatListSettings } from '../settings/ChatListSettings';
 import { Sidebar } from './Sidebar';
 import { visibleChatIds } from './chatOrder';
+import { resetKept } from './listKeep';
 
 const now = Date.now();
 const ready = { recentLoad: { status: 'ready' as const, error: null } };
-const opts = { days: CHAT_LIST.olderDays, cap: CHAT_LIST.perProject, dayMs: DAY_MS };
+const opts = { cap: CHAT_LIST.perProject };
 const chat = (i: number, ago: number, extra: object = {}) => makeSession({ id: `c${i}`, projectId: 'p1', title: `Chat ${i}`, lastEventAt: now - ago, createdAt: now - ago - 1000, ...extra });
-/** 14 chats used today (c0 newest), 6 untouched for 3 days (c14..c19). */
+/** 14 chats used today (c0 newest), 6 untouched for 3 days (c14..c19). Created in the same order (c0 newest). */
 const many = () => Object.fromEntries([
   ...Array.from({ length: 14 }, (_, i) => chat(i, (i + 1) * 60_000)),
   ...Array.from({ length: 6 }, (_, i) => chat(14 + i, 3 * DAY_MS + i * 60_000)),
@@ -26,95 +27,117 @@ const project = makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/
 const state = (sessions = many(), extra: object = {}) => ({ ...ready, projects: { p1: project }, sessions, activeProjectId: 'p1', windowProjectIds: ['p1'], sessionsLoad: { p1: { status: 'ready' as const, error: null } }, ...extra });
 const rows = (): string[] => [...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!);
 
-describe('IDX-563 chat list sections (pure)', () => {
-  it('every chat is in exactly one of pinned / listed / more / older; the cap and the age fold hold', () => {
-    const out = chatSections(Object.values(many()), { sessions: many(), attention: [] }, null, now, opts);
-    expect(out.active.map((x) => x.id)).toEqual(Array.from({ length: 10 }, (_, i) => `c${i}`)); // newest first, 10 per project
-    expect(out.more.map((x) => x.id)).toEqual(['c10', 'c11', 'c12', 'c13']);
-    expect(out.older.map((x) => x.id)).toEqual(['c14', 'c15', 'c16', 'c17', 'c18', 'c19']); // untouched for more than 2 days
-    expect(out.pinned.length + out.active.length + out.more.length + out.older.length).toBe(20);
+beforeEach(() => { resetKept(); usePrefs.getState().update({ parked: {}, chatListPerProject: null }); });
+
+describe('IDX-563 / ticket 617 chat list sections (pure)', () => {
+  it('every chat is in exactly one of pinned / listed / more / parked; the cap holds and age plays no part', () => {
+    const out = chatSections(Object.values(many()), { sessions: many(), attention: [] }, null, opts);
+    expect(out.active.map((x) => x.id)).toEqual(Array.from({ length: 10 }, (_, i) => `c${i}`)); // newest-created first, 10 per project
+    expect(out.more.map((x) => x.id)).toEqual(['c10', 'c11', 'c12', 'c13', 'c14', 'c15', 'c16', 'c17', 'c18', 'c19']); // old ones are not folded by age
+    expect(out.parked).toEqual([]);
+    expect(out.pinned.length + out.active.length + out.more.length + out.parked.length).toBe(20);
   });
-  it('a chat that works, waits on you or is in front is always listed, even when old and past the cap', () => {
+  it('ticket 617: the order is creation time; activity, a click or a resumed CLI never moves a row', () => {
+    const s = many();
+    const before = chatSections(Object.values(s), { sessions: s, attention: [] }, null, opts).active.map((x) => x.id);
+    s.c7 = { ...s.c7!, lastEventAt: now + 60_000, status: 'idle' }; // a resumed CLI bumps lastEventAt
+    s.c2 = { ...s.c2!, lastEventAt: now + 90_000 }; // a new message
+    expect(chatSections(Object.values(s), { sessions: s, attention: [] }, 'c7', opts).active.map((x) => x.id)).toEqual(before);
+  });
+  it('a chat that works, waits on you or is in front is always listed, even when old and past the cap; one kept stays', () => {
     const s = many();
     s.c19 = { ...s.c19!, status: 'working' };
     const attention = [makeAttention({ sessionId: 'c18', projectId: 'p1', kind: 'question', since: now })];
-    const out = chatSections(Object.values(s), { sessions: s, attention }, 'c17', now, opts);
+    const out = chatSections(Object.values(s), { sessions: s, attention }, 'c17', opts);
     expect(out.active.map((x) => x.id)).toEqual(expect.arrayContaining(['c19', 'c18', 'c17']));
-    expect(out.older.map((x) => x.id)).not.toContain('c19');
+    const kept = chatSections(Object.values(many()), { sessions: many(), attention: [] }, null, { ...opts, keep: new Set(['c16']) });
+    expect(kept.active.map((x) => x.id)).toContain('c16');
+  });
+  it('ticket 617: a parked chat folds into parked; one that waits on you or works is listed again; the one in front stays in the fold', () => {
+    const s = many();
+    const parked = { c1: 1, c2: 1, c3: 1 };
+    s.c2 = { ...s.c2!, status: 'working' };
+    const attention = [makeAttention({ sessionId: 'c3', projectId: 'p1', kind: 'permission', since: now })];
+    const out = chatSections(Object.values(s), { sessions: s, attention }, null, { ...opts, parked });
+    expect(out.parked.map((x) => x.id)).toEqual(['c1']);
+    expect(out.active.map((x) => x.id)).toEqual(expect.arrayContaining(['c2', 'c3']));
+    expect(chatSections(Object.values(many()), { sessions: many(), attention: [] }, 'c1', { ...opts, parked }).parked.map((x) => x.id)).toEqual(['c1', 'c2', 'c3']);
   });
   it('pinned chats are never capped or folded', () => {
     const s = many();
     s.c19 = { ...s.c19!, pinned: true };
-    expect(chatSections(Object.values(s), { sessions: s, attention: [] }, null, now, opts).pinned.map((x) => x.id)).toEqual(['c19']);
+    expect(chatSections(Object.values(s), { sessions: s, attention: [] }, null, { ...opts, parked: { c19: 1 } }).pinned.map((x) => x.id)).toEqual(['c19']);
   });
-  it('the numbers come from CHAT_LIST; junk and out-of-range settings fall back to the default', () => {
+  it('the number comes from CHAT_LIST; junk and out-of-range settings fall back to the default', () => {
     expect(resolveChatListPerProject(null)).toBe(CHAT_LIST.perProject);
     expect(resolveChatListPerProject(1)).toBe(CHAT_LIST.perProject);
     expect(resolveChatListPerProject(25)).toBe(25);
-    expect(resolveChatListOlderDays(0)).toBe(CHAT_LIST.olderDays);
-    expect(resolveChatListOlderDays(7.5)).toBe(CHAT_LIST.olderDays);
-    expect(resolveChatListOlderDays(7)).toBe(7);
   });
 });
 
 describe('IDX-563 sidebar chat list', () => {
-  it('shows 10, then See more, then N older chats (folded, never archived), then View all', async () => {
+  it('shows 10, then See more, then N parked chats (folded, never archived), then View all', async () => {
+    usePrefs.getState().update({ parked: { c14: 1, c15: 1, c16: 1, c17: 1, c18: 1, c19: 1 } });
     const { user, store } = renderWithIdx(<Sidebar />, { state: state() });
     expect(rows()).toEqual(Array.from({ length: 10 }, (_, i) => `c${i}`));
     await user.click(screen.getByRole('button', { name: 'See 4 more' }));
     expect(rows()).toEqual(Array.from({ length: 14 }, (_, i) => `c${i}`));
     expect(screen.queryByRole('button', { name: /See .* more/ })).toBeNull();
-    const older = screen.getByRole('button', { name: '6 older chats' });
-    expect(older).toHaveAttribute('aria-expanded', 'false');
+    const parked = screen.getByRole('button', { name: CHAT_LIST.copy.parkedRow(6) });
+    expect(parked).toHaveAttribute('aria-expanded', 'false');
     expect(rows()).not.toContain('c14');
-    await user.click(older);
+    await user.click(parked);
     expect(rows().slice(14)).toEqual(['c14', 'c15', 'c16', 'c17', 'c18', 'c19']);
     expect(screen.queryByRole('button', { name: /View all/ })).toBeNull(); // everything has a row now
-    await user.click(older);
+    await user.click(parked);
     await user.click(screen.getByRole('button', { name: 'View all 20 chats' }));
     expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: 'p1' });
   });
 
-  it('a chat waiting on you stays listed even when it is old', () => {
+  it('a parked chat waiting on you is listed again', () => {
+    usePrefs.getState().update({ parked: { c18: 1, c19: 1 } });
     const s = many();
     s.c19 = { ...s.c19!, status: 'needs_you' };
     renderWithIdx(<Sidebar />, { state: state(s, { attention: [makeAttention({ sessionId: 'c19', projectId: 'p1', kind: 'question', since: now })] }) });
     expect(rows()).toContain('c19');
-    expect(screen.getByRole('button', { name: '5 older chats' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: CHAT_LIST.copy.parkedRow(1) })).toBeInTheDocument();
   });
 
-  it('Recent (default): the chat last sent to or answered in goes to the top; Manual keeps your order; moving a chat by hand switches to Manual', async () => {
+  it('Newest first (default): a reply never moves a row; Recent is opt-in; Manual keeps your order', () => {
     const s = many();
     const { store } = renderWithIdx(<Sidebar />, { state: state(s, { nav: navFromSaved({ order: { chats: { p1: ['c3', 'c1'] } } }) }) });
-    // chats were moved by hand before: that project is Manual until you choose Recent
+    // chats were moved by hand before: that project is Manual until you choose another
     expect(rows().slice(0, 3)).toEqual(['c3', 'c1', 'c0']);
-    act(() => store.setState((st) => ({ nav: { ...st.nav, chatSort: 'recent' } })));
+    act(() => store.setState((st) => ({ nav: { ...st.nav, chatSort: 'created' } })));
     expect(rows().slice(0, 3)).toEqual(['c0', 'c1', 'c2']);
-    // a reply lands in c5: it leads
     act(() => store.setState((st) => ({ sessions: { ...st.sessions, c5: { ...st.sessions.c5!, lastEventAt: now + 1000 } } })));
+    expect(visibleChatIds(store.getState(), 'p1', now + 2000).slice(0, 6)).toEqual(['c0', 'c1', 'c2', 'c3', 'c4', 'c5']);
+    act(() => store.setState((st) => ({ nav: { ...st.nav, chatSort: 'recent' } })));
     expect(visibleChatIds(store.getState(), 'p1', now + 2000)[0]).toBe('c5');
   });
 
-  it('Recent is the default for a project with no hand-set order', () => {
+  it('Newest first is the default for a project with no hand-set order', () => {
     const { store } = renderWithIdx(<Sidebar />, { state: state() });
     expect(store.getState().nav.chatSort).toBeNull();
+    expect(effectiveChatSort(store.getState().nav, 'p1')).toBe('created');
     expect(visibleChatIds(store.getState(), 'p1', now).slice(0, 3)).toEqual(['c0', 'c1', 'c2']);
     act(() => store.setState((st) => ({ sessions: { ...st.sessions, c7: { ...st.sessions.c7!, lastEventAt: now + 5000 } } })));
-    expect(visibleChatIds(store.getState(), 'p1', now + 6000)[0]).toBe('c7');
+    expect(visibleChatIds(store.getState(), 'p1', now + 6000)[0]).toBe('c0');
   });
 
-  it('the Open projects menu offers Recent and Manual for chats; choosing one is remembered in nav', async () => {
+  it('the Open projects menu offers Newest first, Recent and Manual for chats, and Park chats not used for; a choice is remembered in nav', async () => {
     const other = makeProject({ id: 'p2', name: 'web', kind: 'repo', path: '/code/web' });
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...state(), projects: { p1: project, p2: other }, windowProjectIds: ['p1', 'p2'] } });
     await user.click(screen.getByRole('button', { name: 'Project list options' }));
     const menu = screen.getByRole('menu');
-    expect(within(menu).getByRole('menuitemcheckbox', { name: CHAT_LIST.copy.sortRecent })).toBeChecked();
+    expect(within(menu).getByRole('menuitemcheckbox', { name: CHAT_LIST.copy.sortCreated })).toBeChecked();
+    expect(within(menu).getByRole('menuitem', { name: CHAT_LIST.copy.parkBulk })).toBeInTheDocument();
     await user.click(within(menu).getByRole('menuitemcheckbox', { name: CHAT_LIST.copy.sortManual }));
     expect(store.getState().nav.chatSort).toBe('manual');
   });
 
   it('Settings ▸ Sidebar chats: the cap changes the list, blank or Reset puts the default back', async () => {
-    usePrefs.getState().update({ chatListPerProject: null, chatListOlderDays: null });
+    usePrefs.getState().update({ chatListPerProject: null });
     const view = renderWithIdx(<><Sidebar /><ChatListSettings /></>, { state: state() });
     const input = screen.getByRole('textbox', { name: CHAT_LIST.copy.perProjectLabel });
     await view.user.clear(input);
@@ -134,7 +157,7 @@ describe('IDX-563 sidebar chat list', () => {
   it('IDX-298 still works: moving a chat by hand (drag, Move up, Move to top) switches to Manual and keeps that order; the choice survives a relaunch', () => {
     const store = createIdxStore('w1', state());
     const actions = createActions(createFakeHost({}), store);
-    expect(effectiveChatSort(store.getState().nav, 'p1')).toBe('recent');
+    expect(effectiveChatSort(store.getState().nav, 'p1')).toBe('created');
     actions.moveManual({ kind: 'chats', projectId: 'p1' }, ['c0', 'c1', 'c2'], 'c2', 'top');
     expect(store.getState().nav.chatSort).toBe('manual');
     expect(visibleChatIds(store.getState(), 'p1', now).slice(0, 3)).toEqual(['c2', 'c0', 'c1']);

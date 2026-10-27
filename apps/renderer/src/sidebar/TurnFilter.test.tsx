@@ -3,6 +3,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SessionHeader } from '../chat/SessionHeader';
 import { DEFAULT_NAV } from '../store/nav';
+import { turnFor } from '../store/turn';
 import { makeAttention, makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
@@ -38,19 +39,22 @@ beforeEach(() => {
 });
 
 describe('whose turn it is: sidebar (IDX-502)', () => {
-  it('a row says Your turn after a reply, AI working while it works, and nothing when nothing is pending', () => {
-    renderWithIdx(<Sidebar />, { state: state() });
-    const row = (name: RegExp) => screen.getByRole('button', { name });
-    expect(within(row(/Fix login/)).getByText(new RegExp(`^${TURN.label.you}`))).toBeInTheDocument();
-    expect(within(row(/Write docs/)).getByText(TURN.label.ai)).toBeInTheDocument();
-    expect(within(row(/Old idea/)).queryByText(new RegExp(`^${TURN.label.you}`))).toBeNull();
-    expect(row(/Fix login/).querySelector('[data-turn-tag="you"]')).toHaveAttribute('title', expect.stringContaining(TURN.cli.claude.finished));
+  it('ticket 617: a row says Your turn only while the chat is blocked on you; a finished reply, a working chat and an idle one say nothing there', () => {
+    const st = state();
+    renderWithIdx(<Sidebar />, { state: { ...st, sessions: { ...st.sessions, i: { ...st.sessions.i!, status: 'needs_you', providerSessionId: 'p' } }, attention: [makeAttention({ sessionId: 'i', projectId: 'p1', kind: 'question' })] } });
+    const row = (name: RegExp) => screen.getAllByRole('button', { name }).find((b) => b.parentElement?.hasAttribute('data-chat-row'))!;
+    expect(within(row(/Fix login/)).queryByText(new RegExp(`^${TURN.label.you}`))).toBeNull();
+    expect(row(/Fix login/).parentElement!.querySelector('[data-turn-rail]')).toBeNull();
+    expect(within(row(/Write docs/)).queryByText(TURN.label.ai)).toBeNull();
+    expect(within(row(/Old idea/)).getByText(new RegExp(`^${TURN.label.you}`))).toBeInTheDocument();
+    expect(row(/Old idea/).parentElement!.querySelector('[data-turn-rail]')).toHaveAttribute('data-turn-rail', 'question');
   });
 
   it('the filter shows the counts, replaces the sections by the chats of that turn, and goes back', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state: state() });
     const group = screen.getByRole('group', { name: TURN.filter.aria });
-    expect(within(group).getByRole('button', { name: /Your turn/ })).toHaveTextContent('1');
+    expect(within(group).getByRole('button', { name: /Your turn/ })).toHaveTextContent('0'); // ticket 617: a finished reply is not Your turn
+    expect(within(group).getByRole('button', { name: /Your turn/ })).toBeDisabled();
     expect(within(group).getByRole('button', { name: /AI working/ })).toHaveTextContent('1');
     expect(within(group).getByRole('button', { name: /Come back/ })).toBeDisabled(); // nothing flagged
     await user.click(within(group).getByRole('button', { name: /AI working/ }));
@@ -64,10 +68,11 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
   });
 
   it('the sections come back by themselves when the last chat of the chosen turn is answered', async () => {
-    const { user, store } = renderWithIdx(<Sidebar />, { state: state() });
+    const st = state();
+    const { user, store } = renderWithIdx(<Sidebar />, { state: { ...st, sessions: { ...st.sessions, a: { ...st.sessions.a!, status: 'needs_you' } }, attention: [makeAttention({ sessionId: 'a', projectId: 'p1', kind: 'permission' })] } });
     await user.click(within(screen.getByRole('group', { name: TURN.filter.aria })).getByRole('button', { name: /Your turn/ }));
     expect(useTurnFilter.getState().filter).toBe('you');
-    act(() => store.setState((s) => ({ sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'working' } } })));
+    act(() => store.setState((s) => ({ attention: [], sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'working' } } })));
     expect(useTurnFilter.getState().filter).toBe('all');
   });
 
@@ -112,10 +117,11 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
     expect(usePrefs.getState().turnMarks.i).toBeUndefined();
     fireEvent.contextMenu(screen.getByRole('button', { name: /Fix login/ }));
     await user.click(screen.getByRole('menuitem', { name: TURN.flag.handled }));
-    expect(within(screen.getByRole('button', { name: /Fix login/ })).queryByText(new RegExp(`^${TURN.label.you}`))).toBeNull();
+    const causeOf = () => turnFor(store.getState(), store.getState().sessions.a!, usePrefs.getState().turnMarks, Date.now())?.cause;
+    expect(causeOf()).toBe('handled');
     act(() => store.setState((s) => ({ sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'working' } } })));
     act(() => store.setState((s) => ({ sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'done', lastEventAt: Date.now() + 1000 } } })));
-    expect(within(screen.getByRole('button', { name: /Fix login/ })).getByText(new RegExp(`^${TURN.label.you}`))).toBeInTheDocument();
+    expect(causeOf()).toBe('finished');
   });
 
   it('Mark as handled is dimmed with the reason while nothing is waiting, or while a request must be answered first', () => {

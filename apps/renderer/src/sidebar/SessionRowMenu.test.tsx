@@ -34,7 +34,7 @@ describe('sidebar session row menu', () => {
       c: makeSession({ id: 'c', projectId: 'p1', kind: 'gemini', title: 'Fresh gem', lastEventAt: now - 2000 }),
     } } });
     const names = (m: HTMLElement) => within(m).getAllByRole('menuitem').map((i) => i.textContent).filter((t) => !t?.startsWith('Move ')); // Move to top / up / down (ticket 298) are tested in reorder.test
-    expect(names(openVia('hover', 'Gem chat'))).toEqual(['Rename chat⌘⇧E', 'Pin chat', 'Come back to this', 'Mark as handledNothing is waiting on you here', 'Snooze Watch alerts', 'Expect this to take or cost', 'Fork chatFork works in Claude chats only; Gemini chats cannot be forked.⌘⇧D', 'Retry last answerNothing to retry yet', 'Rewind…Nothing to rewind yet', 'Copy chat ID', 'Copy resume command', 'Show terminalThe gemini CLI in a terminal (same conversation)', 'Pop out to new window⌘⌥N', 'Stop chatAlready stopped', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫']);
+    expect(names(openVia('hover', 'Gem chat'))).toEqual(['Rename chat⌘⇧E', 'Pin chat', 'Done with this', 'Come back to this', 'Mark as handledNothing is waiting on you here', 'Snooze Watch alerts', 'Expect this to take or cost', 'Fork chatFork works in Claude chats only; Gemini chats cannot be forked.⌘⇧D', 'Retry last answerNothing to retry yet', 'Rewind…Nothing to rewind yet', 'Copy chat ID', 'Copy resume command', 'Show terminalThe gemini CLI in a terminal (same conversation)', 'Pop out to new window⌘⌥N', 'Stop chatAlready stopped', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫']);
     await user.click(screen.getByRole('menuitem', { name: 'Copy resume command' }));
     expect(await navigator.clipboard.readText()).toBe('gemini --resume 1f2e-uuid');
     openVia('hover', 'Gem chat');
@@ -47,7 +47,7 @@ describe('sidebar session row menu', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Copy resume command' }));
     expect(await navigator.clipboard.readText()).toBe('agy --conversation 9a9a');
     // Not started yet: nothing to resume or hand off.
-    expect(names(openVia('hover', 'Fresh gem'))).toEqual(['Rename chat', 'Pin chat', 'Come back to this', 'Mark as handledNothing is waiting on you here', 'Snooze Watch alerts', 'Expect this to take or cost', 'Fork chatFork works in Claude chats only; Gemini chats cannot be forked.', 'Copy chat ID', 'Show terminalAfter the first reply', 'Pop out to new window', 'Stop chatAlready stopped', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore']);
+    expect(names(openVia('hover', 'Fresh gem'))).toEqual(['Rename chat', 'Pin chat', 'Done with this', 'Come back to this', 'Mark as handledNothing is waiting on you here', 'Snooze Watch alerts', 'Expect this to take or cost', 'Fork chatFork works in Claude chats only; Gemini chats cannot be forked.', 'Copy chat ID', 'Show terminalAfter the first reply', 'Pop out to new window', 'Stop chatAlready stopped', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore']);
   });
 
   it('a hover ⋯ (opacity-only reveal) and right-click open the same menu', () => {
@@ -63,7 +63,7 @@ describe('sidebar session row menu', () => {
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     const b = names(openVia('right-click', 'Fix login'));
     expect(a).toEqual(b);
-    expect(a).toEqual(['Rename chat⌘⇧E', 'Pin chat', 'Come back to this', 'Mark as handledNothing is waiting on you here', 'Snooze Watch alerts', 'Expect this to take or cost', 'Fork chatCopy into a new chat⌘⇧D', 'Retry last answerNothing to retry yet', 'Rewind…Nothing to rewind yet', 'Copy chat ID', 'Copy resume command', 'Show terminalThe claude CLI in a terminal (same conversation)', 'Pop out to new window⌘⌥N', 'Stop chatAlready stopped', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫']);
+    expect(a).toEqual(['Rename chat⌘⇧E', 'Pin chat', 'Done with this', 'Come back to this', 'Mark as handledNothing is waiting on you here', 'Snooze Watch alerts', 'Expect this to take or cost', 'Fork chatCopy into a new chat⌘⇧D', 'Retry last answerNothing to retry yet', 'Rewind…Nothing to rewind yet', 'Copy chat ID', 'Copy resume command', 'Show terminalThe claude CLI in a terminal (same conversation)', 'Pop out to new window⌘⌥N', 'Stop chatAlready stopped', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫']);
   });
   it('is fully keyboard operable: arrows + Enter pick, Esc closes back to ⋯', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: state() });

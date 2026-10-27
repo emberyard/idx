@@ -56,6 +56,8 @@
   ::-webkit-scrollbar-thumb:hover { background: var(--idx-scrollbar-thumb-hover); }
   :focus-visible { outline: var(--idx-size-focus-ring) solid var(--idx-ring); outline-offset: var(--idx-size-focus-offset); }
   @media not (forced-colors: active) { [data-chat-row] > button[data-pointer]:focus-visible { outline: none; } }
+  /* ticket 617: a mouse click on any sidebar control never draws the ring (Chromium shows it after a header toggles); the keyboard still does. */
+  @media not (forced-colors: active) { nav[aria-label='Sidebar'] [data-pointer]:focus-visible { outline: none; } }
   ::selection { background: var(--idx-selection); }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {

@@ -1,6 +1,6 @@
 import { useWaitingChats } from '../store/useWaiting';
 import { hintSwitch } from '../keys/hints';
-import { DAY_MS, GLOSSARY, RENDERER, STATUS_HINTS } from '#config';
+import { GLOSSARY, RENDERER, STATUS_HINTS } from '#config';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
@@ -29,6 +29,8 @@ import { applyManualOrder, type MoveTo } from './manualOrder';
 import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, reorderDrag, reorderKeys, type RowReorder, useReorderTarget } from './reorder';
 import { useStableOrder } from './stableOrder';
+import { keepIds } from './listKeep';
+import { usePrefs } from '../theme/prefs';
 import { glyphFor } from './status';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { Age, SECTION_HEADER, SectionLabel } from './marks';
@@ -131,32 +133,36 @@ export function ChatsList() {
   // ticket 563: Recent (default) = the chat last sent to or answered in is first; Manual = the order you set. Switching shows at once.
   const manual = sort === 'manual' ? set : undefined;
   const manualKey = `${sort}:${manual ? manual.join('\n') : ''}`;
-  const { cap, olderDays } = useChatListLimits();
+  const { cap } = useChatListLimits();
   const [extra, setExtra] = useState(0);
   const [olderOpen, setOlderOpen] = useState(false);
-  // ticket 298: the quick chats you moved come first (Manual), then the rest newest first.
+  const parkedIds = usePrefs((p) => p.parked);
+  // ticket 298: the quick chats you moved come first (Manual), then the rest. ticket 617: newest-created first (Recent = newest activity, opt-in).
   const rows = useMemo(() => {
-    const all = sidebarChats({ projects, sessions, pendingArchive: hidden });
+    const byActivity = sidebarChats({ projects, sessions, pendingArchive: hidden });
+    const all = sort === 'recent' ? byActivity : [...byActivity].sort((a, b) => b.project.createdAt - a.project.createdAt || a.project.id.localeCompare(b.project.id));
     const by = new Map(all.map((r) => [r.project.id, r]));
     return applyManualOrder(all.map((r) => r.project.id), manual).flatMap((id) => { const r = by.get(id); return r ? [r] : []; });
-  }, [projects, sessions, hidden, manualKey]); // eslint-disable-line react-hooks/exhaustive-deps -- `manualKey` is `manual` by value
+  }, [projects, sessions, hidden, manualKey, sort]); // eslint-disable-line react-hooks/exhaustive-deps -- `manualKey` is `manual` by value
   // ticket 410: "waiting" is the one selector's list (`store/needsYou.ts`), the same chats the Needs you rail lists.
   const urgent = useMemo(() => new Set(waitingAll.map((w) => w.projectId)), [waitingAll]);
   const waiting = rows.filter((r) => urgent.has(r.project.id)).length;
-  // ticket 76 / 563: the newest up to the cap (See more adds a page); the one in front and waiting ones always listed; chats not used for more than
-  // `olderDays` days are one "N older chats" row; the rest is "View all". Order never moves under the pointer. (ticket 110: a pinned quick chat is a sandbox project.)
+  // ticket 76 / 563 / ticket 617: the newest-created up to the cap (See more adds a page); the one in front, working and waiting ones always listed (and
+  // kept for the window's life); parked chats are one "N parked" row; the rest is "View all". No row ever moves. (ticket 110: a pinned quick chat is a sandbox project.)
   const { wanted, moreCount, older } = useMemo(() => {
-    const must = (r: ChatRow) => urgent.has(r.project.id) || r.project.id === activeId;
-    const since = now - olderDays * DAY_MS;
-    const fresh = (r: ChatRow) => r.lastAt >= since;
-    const listed = rows.filter((r) => must(r) || fresh(r));
-    const olderRows = rows.filter((r) => !must(r) && !fresh(r));
-    if (!open) return { wanted: rows.filter(must).map((r) => r.project.id), moreCount: 0, older: [] as ChatRow[] };
+    const calls = (r: ChatRow) => urgent.has(r.project.id) || r.session?.status === 'working';
+    const keep = keepIds('quick', rows.flatMap((r) => (calls(r) || r.project.id === activeId ? [r.project.id] : [])));
+    const must = (r: ChatRow) => calls(r) || r.project.id === activeId || keep.has(r.project.id);
+    const isParked = (r: ChatRow) => r.session !== undefined && parkedIds[r.session.id] !== undefined && !calls(r);
+    const listed = rows.filter((r) => !isParked(r));
+    const olderRows = rows.filter(isParked);
+    if (!open) return { wanted: rows.filter((r) => calls(r) || r.project.id === activeId).map((r) => r.project.id), moreCount: 0, older: [] as ChatRow[] };
     let room = Math.max(0, cap + extra - listed.filter(must).length);
     const ids = listed.filter((r) => must(r) || room-- > 0).map((r) => r.project.id);
     return { wanted: ids, moreCount: listed.length - ids.length, older: olderRows };
-  }, [rows, urgent, activeId, open, cap, extra, olderDays, now]);
-  const order = useStableOrder(wanted, manualKey);
+  }, [rows, urgent, activeId, open, cap, extra, parkedIds]);
+  // ticket 617: parking or bringing back is a deliberate move: it shows at once, in place.
+  const order = useStableOrder(wanted, `${manualKey}|${older.map((r) => r.project.id).join('\n')}`);
   const byId = useMemo(() => new Map(rows.map((r) => [r.project.id, r])), [rows]);
   const shown = order.flatMap((id) => { const r = byId.get(id); return r ? [r] : []; });
   const quickGroup: RowReorder = { list: reorderKeys.quick, visible: shown.map((r) => r.project.id) };

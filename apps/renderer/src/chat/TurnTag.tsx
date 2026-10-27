@@ -3,6 +3,7 @@ import { Bell, Flag } from 'lucide-react';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import type { TurnInfo } from '../store/turn';
+import { isBlocker } from '../store/turn';
 
 /** ticket 502: the words a tag says on hover and to a screen reader: the lead, the CLI's own sentence, how sure the app is, the flag. */
 export function turnTitle(info: TurnInfo, now: number): string {
@@ -30,7 +31,9 @@ const TONE: Record<TurnInfo['turn'], string> = {
  */
 export function TurnTag({ info, variant, now, className, compact = false }: { info: TurnInfo | null; variant: 'row' | 'header'; now: number; className?: string | undefined; compact?: boolean }) {
   if (!info) return null;
-  const shown = info.turn === 'you' || info.turn === 'ai' || (variant === 'header' && (info.turn === 'unknown' || info.turn === 'idle'));
+  // ticket 617: a row says Your turn only when the chat is blocked on you (approval, question, error); finished and working say nothing there
+  // (the unread dot and the spinner do). The header keeps every state: it is about the one chat in front.
+  const shown = variant === 'row' ? isBlocker(info) : info.turn === 'you' || info.turn === 'ai' || info.turn === 'unknown' || info.turn === 'idle';
   if (!shown && !info.flagged) return null;
   const title = turnTitle(info, now);
   const Flagged = info.reminderDue ? Bell : Flag;

@@ -115,16 +115,20 @@ describe('Observer rule: Over what you expected (IDX-514)', () => {
 describe('Observer rule: Waiting on you (IDX-514)', () => {
   it('fires after the limit, from when the request began (attention), else from the chat\'s last event', () => {
     const t = turnFor('needs_you', { attention: ['question'] });
-    expect(observeChat(facts({ turn: t, attentionSince: NOW - 59 * MIN }))).toEqual([]);
-    const [f] = observeChat(facts({ turn: t, attentionSince: NOW - 61 * MIN }));
+    // ticket 617: off by default; on only once the person turns it on.
+    expect(observeChat(facts({ turn: t, attentionSince: NOW - 61 * MIN }))).toEqual([]);
+    const on = ['waiting'];
+    expect(observeChat(facts({ on, turn: t, attentionSince: NOW - 59 * MIN }))).toEqual([]);
+    const [f] = observeChat(facts({ on, turn: t, attentionSince: NOW - 61 * MIN }));
     expect(f).toMatchObject({ rule: 'waiting', from: NOW - 61 * MIN });
-    expect(observeChat(facts({ turn: turnFor('done'), session: { ...facts().session, status: 'done', lastEventAt: NOW - 2 * 60 * MIN } }))).toHaveLength(1);
-    expect(observeChat(facts({ turn: turnFor('done'), session: { ...facts().session, status: 'done', lastEventAt: NOW - 20 * MIN } }))).toEqual([]);
+    // ticket 617: a finished reply is never a wait, however old.
+    expect(observeChat(facts({ on, turn: turnFor('done'), session: { ...facts().session, status: 'done', lastEventAt: NOW - 2 * 60 * MIN } }))).toEqual([]);
   });
-  it('a chat cut off by a restart waits too; nothing pending does not; a clock that went back does not', () => {
-    expect(observeChat(facts({ turn: turnFor('idle', { restart: true }), session: { ...facts().session, status: 'idle', lastEventAt: NOW - 3 * 60 * MIN } }))).toHaveLength(1);
-    expect(observeChat(facts({ turn: turnFor('idle'), session: { ...facts().session, status: 'idle', lastEventAt: NOW - 3 * 60 * MIN } }))).toEqual([]);
-    expect(observeChat(facts({ turn: turnFor('done'), session: { ...facts().session, status: 'done', lastEventAt: NOW + 3 * 60 * MIN } }))).toEqual([]);
+  it('ticket 617: a chat cut off by a restart does not wait; nothing pending does not; a clock that went back does not', () => {
+    const on = ['waiting'];
+    expect(observeChat(facts({ on, turn: turnFor('idle', { restart: true }), session: { ...facts().session, status: 'idle', lastEventAt: NOW - 3 * 60 * MIN } }))).toEqual([]);
+    expect(observeChat(facts({ on, turn: turnFor('idle'), session: { ...facts().session, status: 'idle', lastEventAt: NOW - 3 * 60 * MIN } }))).toEqual([]);
+    expect(observeChat(facts({ on, turn: turnFor('error'), session: { ...facts().session, status: 'error', lastEventAt: NOW + 3 * 60 * MIN } }))).toEqual([]);
   });
 });
 

@@ -47,6 +47,7 @@
     "live:sentfiles": "node --no-warnings scripts/live/sentfiles-check.mjs",
     "live:sidebar": "node --no-warnings scripts/live/sidebar-check.mjs",
     "live:turn": "node --no-warnings scripts/live/turn-check.mjs",
+    "live:calm": "node --no-warnings scripts/live/calm-check.mjs",
     "live:observer": "node --no-warnings scripts/live/observer-check.mjs",
     "live:openprojects": "node --no-warnings scripts/live/openprojects-check.mjs",
     "live:termcopy": "node --no-warnings scripts/live/terminal-copy-check.mjs",
