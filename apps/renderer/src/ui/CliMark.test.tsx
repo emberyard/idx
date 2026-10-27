@@ -1,6 +1,6 @@
 import { CLI_MARK } from '#config';
 import { act, render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import { ProjectsPage } from '../projects/ProjectsPage';
 import { SessionRow } from '../sidebar/SessionRow';
 import { NeedsYouRail } from '../sidebar/NeedsYouRail';
@@ -69,6 +69,9 @@ describe('CLI identity mark (IDX-474)', () => {
 });
 
 describe('CLI mark in every list (IDX-474)', () => {
+  // ticket 617: the CLI mark and the second line are off by default (Settings ▸ Sidebar); this block tests them shown.
+  beforeEach(() => { usePrefs.setState({ sidebarItems: { cliMark: true, rowMeta: true } }); });
+  afterEach(() => { usePrefs.setState({ sidebarItems: {} }); });
   const title = 'A very long chat title that must be cut with an ellipsis long before the mark or the time ever lose their room in the row';
 
   it('sidebar row: mark after the title, the title still truncates, the time is still there', () => {

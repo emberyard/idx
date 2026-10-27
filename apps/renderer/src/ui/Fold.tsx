@@ -117,7 +117,7 @@ export function Fold({ id, memory, defaultOpen = false, label, disabled = false,
   const fold = useFold(id ?? null, defaultOpen, { disabled, ...(memory ? { memory } : {}) });
   return (
     <div data-fold={id} data-open={fold.open || undefined} className={cn('min-w-0', className)} {...rest}>
-      <div className="flex min-w-0 items-center gap-1">
+      <div data-fold-head className="flex min-w-0 items-center gap-1">
         <button {...fold.buttonProps} disabled={disabled} title={title}
           className={cn(FOLD_HEADER, 'text-muted-foreground hover:text-foreground', headerClassName)}>
           {disabled ? <span aria-hidden className="size-icon shrink-0" /> : <FoldChevron open={fold.open} />}

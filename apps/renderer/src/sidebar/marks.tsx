@@ -23,12 +23,13 @@ export function Age({ at, now, what = 'Last activity' }: { at: number; now: numb
 }
 
 /** Mode: one small badge, only where the mode differs from its parent (rowDetail.modeBadge). Red only for a mode that runs tools unasked. */
-export function ModeBadge({ info }: { info: ModeBadgeInfo }) {
+/** `neutral` (ticket 617 / ticket 630): on a chat row the badge is never red; danger stays loud in the composer and the chat header. */
+export function ModeBadge({ info, neutral = false }: { info: ModeBadgeInfo; neutral?: boolean }) {
   const Icon = info.danger ? ShieldAlert : Shield;
   return (
     <span data-mode-badge={info.danger ? 'danger' : 'mode'} role="img" aria-label={info.hint} title={info.hint}
       className={cn('inline-flex h-badge shrink-0 items-center gap-0.5 rounded-sm px-1 text-2xs font-medium',
-        info.danger ? 'bg-error-surface text-error-foreground' : 'bg-sidebar-row-hover text-sidebar-muted-foreground')}>
+        info.danger && !neutral ? 'bg-error-surface text-error-foreground' : 'bg-sidebar-row-hover text-sidebar-muted-foreground')}>
       <Icon aria-hidden className="hidden size-icon-status @3xs:block" />{info.label}
     </span>
   );

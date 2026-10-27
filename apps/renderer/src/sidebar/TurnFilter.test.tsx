@@ -33,7 +33,7 @@ const state = () => ({
 
 beforeEach(() => {
   localStorage.clear();
-  usePrefs.setState({ turnMarks: {} });
+  usePrefs.setState({ turnMarks: {}, sidebarItems: { turnFilter: true } }); // ticket 617: the filter row is opt-in; this file tests it
   useTurnFilter.setState({ filter: 'all' });
   useToasts.setState({ items: [] });
 });

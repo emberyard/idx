@@ -47,6 +47,12 @@ export function TurnFilter() {
   );
 }
 
+/** ticket 617: with the filter row hidden (the default), the flag reminders still fire: this renders nothing and owns them. */
+export function TurnReminders() {
+  useTurnReminders(useTurnEntries());
+  return null;
+}
+
 /** Reminders already shown in this window's life (a chat and its reminder time), so a timer never repeats a toast. */
 const fired = new Set<string>();
 

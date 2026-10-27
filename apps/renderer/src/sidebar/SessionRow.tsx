@@ -1,4 +1,4 @@
-import { ACTION_COPY, CHAT_IDENTITY, CHAT_STOP, type ChatActionId, LAYOUT, LISTS, RESTART_RESUME, resolveAboutChars, STATUS_HINTS } from '#config';
+import { ACTION_COPY, ATTENTION_STATE, CHAT_IDENTITY, CHAT_STOP, CLI_MARK, type ChatActionId, LAYOUT, LISTS, RESTART_RESUME, resolveAboutChars, STATUS_HINTS } from '#config';
 import { useLimitTip } from '../accounts/limit';
 import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
@@ -14,7 +14,8 @@ import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { type MenuEntry, StatusGlyph, toast, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
-import { CliMark } from '../ui/CliMark';
+import { agentOfSession, CliMark } from '../ui/CliMark';
+import { useItemShown } from './layout';
 import { glyphFor } from './status';
 import { usePreferredModel } from '../composer/modelPrefs';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
@@ -32,13 +33,12 @@ import { TurnTag } from '../chat/TurnTag';
 import { ObserverMark } from './ObserverMark';
 import { useTurn } from '../store/useTurn';
 import { isBlocker } from '../store/turn';
+import { useChatAttention } from '../store/attention';
+import { lookOf } from '../ui/attentionVisual';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { aboutLine, aboutPlacement } from './aboutLine';
 
-/** ticket 599: the colour of the rail at a row's left edge, by cause. A word and a shape say the same, so colour is never the only channel. */
-const RAIL: Readonly<Record<string, string>> = {
-  approval: 'bg-warning-foreground', interrupted: 'bg-warning-foreground', question: 'bg-primary', error: 'bg-error-foreground', finished: 'bg-success-foreground', working: 'bg-muted-foreground/50',
-};
+/** ticket 599 / 617: the rail colour comes from ATTENTION_VISUAL (ui/attentionVisual.ts): amber for a blocker, red for an error, nothing else. */
 
 const copy = (text: string, what: string) => {
   void navigator.clipboard?.writeText(text).then(
@@ -96,13 +96,24 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const unread = useIdx((s) => isUnread(s, session.id));
   // ticket 585: a chat waiting on a request shows the shape of its most serious one (the glyph's label stays "Needs you").
   const worst = useIdx((st) => (session.status === 'needs_you' ? worstRisk(st.permissions[session.id]) : null));
+  // ticket 617 / ticket 630: the row draws the ONE attention state (store/attention.ts) through the ONE visual map (ui/attentionVisual.ts):
+  // needs_you (amber / red, with the request's risk shape), running (a still ring: one spinner only, in the chat header), new reply (an ink dot), quiet.
+  const attn = useChatAttention(session.id);
+  const look = lookOf(attn);
   const base = glyphFor(session.status, unread);
-  const g = worst ? { ...base, kind: glyphOfRisk(worst) } : base;
+  const g = attn.state === 'needs_you' && attn.reason === 'approve' && worst ? { ...base, kind: glyphOfRisk(worst) }
+    : { kind: look.glyph, label: attn.state === 'needs_you' && (attn.reason === 'stuck' || attn.reason === 'failing') ? `${ATTENTION_STATE.states.needs_you.word}, ${ATTENTION_STATE.reasons[attn.reason].word}`
+      : attn.state === 'new_reply' ? ATTENTION_STATE.states.new_reply.word : base.label };
   // ticket 502: whose turn it is (the same answer as the chat header).
   const turn = useTurn(session.id, now);
   // ticket 599: what the chat is about, cut from the first and latest message you wrote (rules only). Off in Settings = the row as before.
   const aboutOn = usePrefs((p) => p.chatAboutLine !== false);
   const aboutChars = usePrefs((p) => resolveAboutChars(p.chatAboutChars));
+  // ticket 617: row details (Settings ▸ General ▸ Sidebar).
+  const showCli = useItemShown('cliMark');
+  const showMeta = useItemShown('rowMeta');
+  const showMode = useItemShown('modeBadge');
+  const cliName = useIdx((s) => { const a = agentOfSession(session, s.profiles); return a ? CLI_MARK.copy.label(CLI_MARK.names[a]) : ''; });
   const placement = aboutPlacement(session);
   const models = useIdx((s) => s.models);
   const profileModel = useIdx((s) => s.profiles.find((p) => p.id === session.profileId)?.model ?? null);
@@ -126,9 +137,9 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const live = useIdx((s) => s.live[session.id] === true);
   // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
   const limitTip = useLimitTip(session.profileId, session.model);
-  const stopped = !live && session.providerSessionId !== undefined && session.kind !== 'shell' && !session.handoff && (g.kind === 'idle' || g.kind === 'done');
+  const stopped = !live && session.providerSessionId !== undefined && session.kind !== 'shell' && !session.handoff && (g.kind === 'idle' || g.kind === 'done' || g.kind === 'unread');
   // ticket 422: cut off by a restart: the same quiet outline as a stopped chat (one shape for "not running"), its tooltip says why.
-  const interrupted = session.restartInterrupt !== undefined && (g.kind === 'idle' || g.kind === 'done');
+  const interrupted = session.restartInterrupt !== undefined && (g.kind === 'idle' || g.kind === 'done' || g.kind === 'unread');
   // ticket 217: a wide window (the sidebar is wider too) gives each chat a second line: what it is doing, or how it ended.
   const wide = useMediaQuery(`(min-width: ${LAYOUT.wide.minWidth}px)`);
   // ticket 608: the about line follows the wide-window rule of the preview below: a window under the wide threshold keeps one-line rows (no about line there).
@@ -167,14 +178,18 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const meta = [...detail.map((d) => d.text), beneath, said].filter(Boolean);
   // ticket 617: the rail and the turn tag mark a chat blocked on you only (approval, question, error); a finished reply keeps its unread dot, working its spinner.
   const blocked = isBlocker(turn);
-  const rail = slim || !blocked ? undefined : turn!.cause;
+  const rail = slim || attn.state !== 'needs_you' ? undefined : blocked ? turn!.cause : attn.reason ?? undefined;
+  // ticket 617: the row shows title, a quiet age and a mark only when it needs you; the CLI mark, the second line and the mode badge are
+  // Settings ▸ General ▸ Sidebar switches (CLI mark and second line off by default). Whatever is hidden is in the row's hover text.
+  const hoverText = [named, !showCli && cliName ? cliName : '', ...(showMeta ? [] : meta)].filter(Boolean).join(' \u00b7 ');
   return (
     <div className={cn('group relative', DROP_LINE)} data-menu-open={menuOpen || undefined} data-chat-row={session.id} {...target}>
-      {rail && RAIL[rail] ? <span aria-hidden data-turn-rail={rail} className={cn('pointer-events-none absolute inset-y-1.5 left-0 w-px rounded-full opacity-60', RAIL[rail])} /> : null}
+      {rail && look.rail ? <span aria-hidden data-turn-rail={rail} className={cn('pointer-events-none absolute inset-y-1.5 left-0 w-px rounded-full opacity-60', look.rail)} /> : null}
       <button
         type="button"
         aria-current={active || undefined}
         onClick={onSelect}
+        title={slim || (showCli && showMeta) ? undefined : hoverText}
         // ticket 180: double-click the title to rename it (Enter saves, Esc cancels).
         onDoubleClick={() => setRenaming(true)}
         // ticket 66: drag the chat out of the window to open it in its own window.
@@ -202,14 +217,14 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
           <span data-row-trail className="flex shrink-0 items-center justify-end gap-1 @3xs:gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
             {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
-            {mode ? <ModeBadge info={mode} /> : null}
+            {mode && showMode ? <ModeBadge info={mode} neutral /> : null}
             {/* ticket 609: one place for the CLI mark on every row: in the trail, right before the time. */}
-            <CliMark session={session} always={aboutOn && !slim} className="border-sidebar-border text-sidebar-subtle-foreground" />
+            {showCli ? <CliMark session={session} always={aboutOn && !slim} className="border-sidebar-border text-sidebar-subtle-foreground" /> : null}
             {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
             <span className="shrink-0"><Age at={session.lastEventAt} now={now} /></span>
           </span>
         </span>
-        {meta.length > 0 ? (
+        {meta.length > 0 && showMeta ? (
           <span data-preview className="flex min-w-0 pl-5">
             <Truncate text={meta.join(' · ')} className={cn('min-w-0 flex-1 text-xs', session.status === 'needs_you' && said ? 'text-warning-foreground' : 'text-sidebar-subtle-foreground')} />
           </span>
