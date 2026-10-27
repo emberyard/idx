@@ -86,7 +86,7 @@ describe('composer menus', () => {
     // ticket 76: one flat list under the provider label, Auto first and explained; no nested Back level.
     const menu = screen.getByRole('menu', { name: 'Model' });
     expect(menu).toHaveTextContent(/^Claude/);
-    expect(screen.getByRole('menuitemcheckbox', { name: /^Auto.*Claude Code picks \(now Fam A 5\.5\)/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Auto', description: /Claude Code picks \(now Fam A 5\.5\)/ })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getAllByRole('menuitemcheckbox').map((e) => e.textContent)).toEqual(['AutoClaude Code picks (now Fam A 5.5)', 'Fam A 5.5', 'Fam A 5.1', 'Fam B 4.6']);
     expect(screen.queryByRole('menuitem', { name: /More models|Back/ })).toBeNull();
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Fam A 5.1' }));

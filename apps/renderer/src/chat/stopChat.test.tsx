@@ -1,5 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { MenuCommand } from '../host/preload';
+import { getPreloadMock as pm } from '../test/preloadMock';
+import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
 import { CHAT_STOP } from '#config';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -116,13 +119,18 @@ describe('ticket 232: sidebar', () => {
 describe('ticket 232: chat menu', () => {
   const s1 = makeSession({ id: 's1', projectId: 'p1', title: 'Add farewell', providerSessionId: 'prov-1' });
   const base = { activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo', path: '/Users/r/site' }) }, sessions: { s1 } };
-  it('Stop chat is in the chat menu; What closing means opens the help text', async () => {
-    const { user } = renderWithIdx(<><SessionHeader /><StopChatDialogs /></>, { state: { ...base, live: { s1: true } } });
+  it('Stop chat is in the chat menu; Help ▸ What closing means… opens the help text (ticket 639: it left the chat menu)', async () => {
+    const subs: ((c: MenuCommand) => void)[] = [];
+    vi.mocked(pm().onMenuCommand).mockImplementation((cb) => { subs.push(cb); return () => {}; });
+    function Keys() { useGlobalShortcuts(); return null; }
+    const { user } = renderWithIdx(<><Keys /><SessionHeader /><StopChatDialogs /></>, { state: { ...base, live: { s1: true } } });
     await user.click(screen.getByRole('button', { name: 'More chat actions' }));
     const menu = screen.getByRole('menu', { name: 'Chat' });
     expect(within(menu).getByRole('menuitem', { name: /Stop chat/ })).not.toHaveAttribute('aria-disabled', 'true');
-    await user.click(within(menu).getByRole('menuitem', { name: 'More' })); // ticket 632: What closing means… is under More ▸
-    await user.click(within(menu).getByRole('menuitem', { name: CHAT_STOP.closing.menu }));
+    await user.click(within(menu).getByRole('menuitem', { name: 'More' }));
+    expect(within(menu).queryByRole('menuitem', { name: CHAT_STOP.closing.menu })).toBeNull();
+    await user.keyboard('{Escape}');
+    act(() => { for (const s of subs) s(CHAT_STOP.closing.menuCommand); });
     const help = await screen.findByRole('dialog', { name: CHAT_STOP.closing.title });
     for (const row of CHAT_STOP.closing.rows) expect(within(help).getByText(row.label)).toBeInTheDocument();
     expect(help).toHaveTextContent(/⌘W/);

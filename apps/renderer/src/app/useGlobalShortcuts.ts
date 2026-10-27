@@ -4,7 +4,9 @@ import { openReport } from '../obs/obs';
 import { useShortcuts } from '../keys/shortcuts';
 import { useRequestStop } from '../composer/useRequestStop';
 import { useActions, useIdxStore } from '../store/context';
-import { ABOUT, CHAT_ACTIONS, DATA_REMOVAL, DOCK_MENU, RENDERER, OBSERVABILITY, WHATS_NEW } from '#config';
+import { ABOUT, CHAT_ACTIONS, CHAT_STOP, DATA_REMOVAL, DOCK_MENU, PROJECT_MENU, RENDERER, OBSERVABILITY, WHATS_NEW } from '#config';
+import { placeTargets, runProjectRow } from '../shell/placeMenu';
+import { useClosingHelp } from '../chat/stopChat';
 import { openWhatsNew } from '../shell/WhatsNew';
 import { openYantraPicker } from '../yantra-import/YantraPicker';
 import { preload } from '../host/preload';
@@ -125,6 +127,15 @@ export function useGlobalShortcuts() {
       else action.run();
       return;
     }
+    // ticket 639: menu bar ▸ Project runs a row of the project menu (placeMenu) for the project in front.
+    const projectRow = Object.entries(PROJECT_MENU.commands).find(([, cmd]) => cmd === c);
+    if (projectRow) {
+      const st = store.getState();
+      const p = st.activeProjectId ? st.projects[st.activeProjectId] : undefined;
+      if (!runProjectRow(p, projectRow[0], actions, placeTargets(st, p?.id ?? ''))) toast({ title: p ? `${PROJECT_MENU.menuBarRows.find((r) => r.id === projectRow[0])?.label ?? ''}: not available here` : PROJECT_MENU.noProject });
+      return;
+    }
+    if (c === CHAT_STOP.closing.menuCommand) { useClosingHelp.getState().show(); return; }
     if (c === ABOUT.menuCommand) actions.openSettings('about');
     else if (c === WHATS_NEW.menuCommand) openWhatsNew(actions.openSettings);
     else if (c === DATA_REMOVAL.menuCommand) actions.openSettings('data');

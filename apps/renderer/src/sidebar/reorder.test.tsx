@@ -109,6 +109,8 @@ describe('ticket 298 reordering', () => {
     const last = rows('projects:active').at(-1)!;
     const row = document.querySelector(`[data-project-row="${last}"] .group`) as HTMLElement;
     fireEvent.click(within(row).getByRole('button', { name: 'Project actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'More' })); // ticket 639: More ▸ Move in list ▸
+    await user.click(screen.getByRole('menuitem', { name: 'Move in list' }));
     await user.click(screen.getByRole('menuitem', { name: /^Move to top/ }));
     expect(rows('projects:active')[0]).toBe(last);
     expect(store.getState().nav.order.projects).toEqual([last]);

@@ -166,7 +166,7 @@ describe('ticket 76 sidebar windows', () => {
     const { user, client, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...s, windowProjectIds: ['p1', 'p2', 'p3'] } });
     const row = screen.getByRole('button', { name: /^project-001/ });
     row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Pin to top' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Pin project' }));
     expect(client.calls).toContainEqual({ method: 'project.setPinned', params: { projectId: 'p1', pinned: true } });
     expect(store.getState().projects.p1?.pinned).toBe(true);
     expect(within(screen.getByRole('list', { name: 'Pinned projects' })).getAllByRole('listitem')).toHaveLength(1);

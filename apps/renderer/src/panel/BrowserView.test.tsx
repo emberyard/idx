@@ -153,7 +153,7 @@ describe('BrowserView', () => {
     expect(screen.getByTestId('console-errors')).toHaveTextContent('2');
     const dev = () => userEvent.click(screen.getByRole('button', { name: /^Developer tools/ }));
     await dev();
-    expect(screen.getByRole('menuitemcheckbox', { name: /Console.*2 errors, 1 warning/ })).toBeInTheDocument();
+    expect(screen.getByRole('menuitemcheckbox', { name: /^Console/, description: /2 errors, 1 warning/ })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Device toolbar/ }));
     expect(pm().browser.command).toHaveBeenCalledWith('t1', { type: 'device', device: expect.objectContaining({ id: 'iphone', width: 390, mobile: true, touch: true }) });
     await dev();

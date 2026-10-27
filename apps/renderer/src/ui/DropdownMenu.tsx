@@ -88,10 +88,13 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   const { mounted, closing } = usePresence(open);
   const pos = useFloating(anchor, menu, mounted, { side, align });
   // ticket 204: one level of drill-down inside the same popup (no flyout to place), so it anchors and scrolls like the menu itself.
-  const [sub, setSub] = useState<{ label: string; entries: MenuEntry[] } | null>(null);
-  useEffect(() => { if (!open) setSub(null); }, [open]);
+  // ticket 639: a submenu can hold submenus (Project settings ▸ Colour ▸); Back and ← return one level, not to the top.
+  const [subs, setSubs] = useState<Array<{ label: string; entries: MenuEntry[] }>>([]);
+  const sub = subs.at(-1) ?? null;
+  const back = () => setSubs((l) => l.slice(0, -1));
+  useEffect(() => { if (!open) setSubs([]); }, [open]);
   const shown = useMemo<MenuEntry[]>(() => (sub
-    ? [{ kind: 'item', id: '__back', label: sub.label, icon: ChevronLeft, keepOpen: true, onSelect: () => setSub(null) }, { kind: 'separator', id: '__back-sep' }, ...sub.entries]
+    ? [{ kind: 'item', id: '__back', label: sub.label, icon: ChevronLeft, keepOpen: true, onSelect: back }, { kind: 'separator', id: '__back-sep' }, ...sub.entries]
     : entries), [sub, entries]);
   // ticket 587: a destructive row after a plain row gets a separator above it (grouped danger rows share one).
   const rows = useMemo<MenuEntry[]>(() => shown.flatMap((e, i): MenuEntry[] => {
@@ -111,7 +114,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   const anyIcon = shown.some((e) => e.kind === 'item' && e.icon);
   /** Runs a row: a submenu row opens its entries in place, any other row closes the menu (unless keepOpen) and acts. */
   const choose = (it: Extract<MenuEntry, { kind: 'item' }>) => {
-    if (it.submenu) { setSub({ label: it.label, entries: it.submenu }); return; }
+    if (it.submenu) { const next = { label: it.label, entries: it.submenu }; setSubs((l) => [...l, next]); return; }
     if (!it.keepOpen) close(true);
     it.onSelect();
     hintShortcut(it.keys, it.label);
@@ -168,7 +171,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
     else if (e.key === 'PageUp') { e.preventDefault(); setActive((i) => Math.max(0, i - MENUS.pageStep)); }
     else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const it = items[active]; if (it) choose(it); }
     else if (e.key === 'ArrowRight' && items[active]?.submenu) { e.preventDefault(); choose(items[active]!); }
-    else if (e.key === 'ArrowLeft' && sub) { e.preventDefault(); setSub(null); }
+    else if (e.key === 'ArrowLeft' && sub) { e.preventDefault(); back(); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
     else if (e.key === 'Tab') close(false);
     else if (e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -220,6 +223,8 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                 <div
                   key={e.id}
                   id={domId}
+                  // ticket 639: the name is the label (and its tag) only; the explanation is the description, never part of the name.
+                  aria-labelledby={`${domId}-label`}
                   aria-describedby={e.description || e.tooltip ? `${domId}-desc` : undefined}
                   title={e.tooltip ?? (descriptions === 'tooltip' && e.description ? e.description : undefined)}
                   role={e.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
@@ -236,7 +241,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                 >
                   {Icon ? <Icon aria-hidden className={cn(dim)} /> : anyIcon ? <span aria-hidden className="size-icon shrink-0" /> : null}
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="flex min-w-0 items-center gap-1.5"><span className={cn('truncate', dim)}>{e.label}</span>{e.tag ? <Badge>{e.tag}</Badge> : null}</span>
+                    <span id={`${domId}-label`} className="flex min-w-0 items-center gap-1.5"><span className={cn('truncate', dim)}>{e.label}</span>{e.tag ? <Badge>{e.tag}</Badge> : null}</span>
                     {/* ticket 82: a long description wraps inside the capped menu width instead of pushing the menu off-screen. */}
                     {/* ticket 587: only the label and icon dim; the reason keeps normal muted contrast (the whole-row opacity made it 2.78:1). */}
                     {e.tooltip && !e.description ? <span id={`${domId}-desc`} className="sr-only">{e.tooltip}</span> : null}

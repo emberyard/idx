@@ -22,7 +22,7 @@ import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { copyTerminalOutput, saveTerminalOutput, useOptionalTerminalRegistry } from '../terminal';
 import { isListedSession, isProjectBusy, isQuickChat, isSandbox, placeOf, poppedSession, projectLabel, SANDBOX_LABEL, SANDBOX_PLACE, selectActiveSessionId, sessionLabel } from '../store/selectors';
-import { placeNoun } from '../shell/placeMenu';
+import { placeNoun, placeTargets, projectPaletteRows } from '../shell/placeMenu';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useTheme } from '../theme/theme';
 import { Dialog, Kbd, Listbox, moveActive, optionDomId, toast } from '../ui';
@@ -147,20 +147,14 @@ export function CommandPalette() {
       sc('panel.toggle', 'Toggle right panel', () => actions.togglePanel()),
       sc('panel.maximize', 'Maximize or restore the right panel', () => actions.toggleMaximizePanel()),
       ...(active ? [sc('drawer.toggle', 'Toggle terminal drawer', () => actions.toggleDrawer())] : []),
-      ...(active ? [active.pinned ? cmd('unpin-project', `Unpin this ${noun}`, () => void actions.pinProject(active.id, false))
-        : cmd('pin-project', `Pin this ${noun} to the top`, () => void actions.pinProject(active.id, true))] : []),
       sc('composer.focus', 'Focus the message box', () => actions.focusComposer()),
       sc('composer.pasteScreenshot', 'Attach latest screenshot', () => { runShortcut('composer.pasteScreenshot'); }),
       sc('close.focused', 'Close the chat, panel or tab in focus', () => void actions.closeFocused('main')),
       ...(turnRunning ? [sc('turn.stop', 'Stop the running turn', () => void actions.interrupt())] : []),
       ...(active ? [cmd('reveal-project', `Reveal this ${noun} in Finder`, () => void preload().revealInFinder(active.path))] : []),
-      // ticket 66 / ticket 113: the place in front, alone in its own window (folder, sandbox or quick chat alike).
-      ...(active ? [cmd('project-window', `Open this ${noun} in a new window`, () => void actions.openProjectWindow(active.id))] : []),
-      ...(active && isSandbox(active) ? [
-        cmd('keep-sandbox', 'Move this sandbox to a project…', () => void actions.keepProject(active.id)),
-        cmd('discard-sandbox', 'Discard this sandbox (to the Archive)', () => void actions.discardProject(active.id)),
-      ] : []),
-      ...(active ? [cmd('import-terminal', 'Import chats from terminal…', () => actions.openImport(active.id))] : []),
+      // ticket 639: the project in front, the rows of its one menu (placeMenu): open in a new window, pin, terminal, move to a project,
+      // import, archived chats, close, archive or discard. Same words and keys as the menu; settings stay in the menu.
+      ...(active ? projectPaletteRows(active, actions, placeTargets(st, active.id)).map((e) => cmd(`project.${e.id}`, e.label, e.onSelect, e.keys)) : []),
       // ticket 76: every project, searchable and sortable (also from the sidebar, Home and a project window's switcher).
       cmd('show-archived', archiveCount > 0 ? GLOSSARY.archiveCount(archiveCount) : GLOSSARY.archive, () => actions.openArchive()),
       // ticket 114 (temporary): only when Yantra data is on this Mac.
