@@ -1,5 +1,5 @@
 import { OBSERVER, observerRuleOn, resolveObserverLimit, type ObserverRuleId } from '#config';
-import { Check } from '../ui';
+import { Switch } from '../ui';
 import { parseObserverLimits } from '../store/observerPrefs';
 import { usePrefs } from '../theme/prefs';
 import { PrefRow } from './BrowserSettings';
@@ -27,7 +27,7 @@ export function ObserverSettings() {
         return (
           <div key={id} data-observer-setting={id}>
             <Row label={`${r.word}: ${r.label}`} description={r.help}>
-              <Check aria-label={`${r.word}: ${r.label}`} checked={isOn} onChange={(e) => set(e.target.checked)} />
+              <Switch aria-label={`${r.word}: ${r.label}`} checked={isOn} onChange={(e) => set(e.target.checked)} />
             </Row>
             {r.limits.max > 0 && isOn ? (
               <PrefRow label={`${r.word}: ${r.unit}`} help="" value={limits[id] === undefined ? null : String(limits[id])} placeholder={String(r.defaultValue)} invalid={C.invalid(r.limits.min, r.limits.max)} resetLabel={C.reset}

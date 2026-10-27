@@ -3,7 +3,8 @@ import { type KeyboardEvent, useRef } from 'react';
 import { cn } from '../lib/cn';
 
 export interface TabItem<V extends string> { value: V; label: string; icon?: LucideIcon; /** ticket 257: a small count after the label (Details: open items). */ badge?: number;
-  /** ticket 586: an option that is risky to pick (Bypass): red outline before it is chosen; chosen = filled red + a check mark, so colour is not the only cue. */
+  /** ticket 586 / ticket 638: an option that is risky to pick (Bypass): chosen = filled red + a check mark, so colour is not the only cue; not chosen = a plain
+   * option (its icon, e.g. a shield, marks it), so the red never makes it look picked. */
   danger?: boolean }
 export interface TabsProps<V extends string> {
   label: string;
@@ -56,8 +57,9 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
               'inline-flex shrink-0 items-center gap-1.5 font-medium transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon-sm',
               variant === 'segmented'
                 ? cn('h-control-xs rounded-md px-2.5 text-xs',
-                  t.danger
-                    ? cn('border border-error', selected ? 'bg-error text-error-contrast' : 'text-error-foreground hover:bg-error-surface')
+                  // ticket 638 (audit F9): a risky option is red only while it is the choice; unpicked it looks like its neighbours (its icon marks it).
+                  t.danger && selected
+                    ? 'bg-error text-error-contrast'
                     : selected ? 'bg-popover text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')
                 : cn('h-control-sm rounded-control px-2.5 text-sm', selected ? 'bg-hover text-foreground' : 'text-muted-foreground hover:text-foreground'),
             )}

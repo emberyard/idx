@@ -475,7 +475,8 @@ try {
   if (OTHER_SECTIONS) {
     await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
     await reset(); await key(',', 'metaKey: true,'); await sleep(600); await click('^General'); await sleep(500);
-    await M.eval(`(() => { const g = [...document.querySelectorAll('[role=tablist]')].find((t) => /hint/i.test(t.getAttribute('aria-label') || '')); [...(g?.querySelectorAll('[role=tab]') ?? [])].find((t) => /^On$/.test(t.innerText.trim()))?.click(); })()`); await sleep(400);
+    // IDX-638: every boolean setting is one switch (role=switch); turn the hints switch on when it is off.
+    await M.eval(`(() => { const s = [...document.querySelectorAll('[role=switch]')].find((t) => /hint/i.test(t.getAttribute('aria-label') || '')); if (s && !s.checked) s.click(); })()`); await sleep(400);
     // A tip is held back while any chat waits on the user, so the two live approvals are answered first.
     for (const sess of [live, liveG]) {
       for (const pp of (await host.call('session.messages', { id: sess.id })).pendingPermissions ?? []) await host.call('session.answerPermission', { id: sess.id, permissionId: pp.id, decision: 'deny' }).catch(() => undefined);

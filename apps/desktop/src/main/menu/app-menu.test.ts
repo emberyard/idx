@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MenuItemConstructorOptions } from 'electron';
 import type { MenuCommand } from '../../shared/bridge';
-import { ABOUT, CHAT_ACTIONS, WHATS_NEW, OBSERVABILITY, SHORTCUTS, keysFor, menuBarLabel, shortcutAccelerator, type ShortcutId } from '@idx/protocol/config';
+import { ABOUT, CHAT_ACTIONS, CHAT_STOP, PROJECT_MENU, WHATS_NEW, OBSERVABILITY, SHORTCUTS, keysFor, menuBarLabel, shortcutAccelerator, type ShortcutId } from '@idx/protocol/config';
 import { DATA_REMOVAL, HELP_MENU } from '@idx/protocol/config-desktop';
 import { buildAppMenuTemplate, updateMenuItem } from './app-menu';
 
@@ -112,6 +112,17 @@ describe('Chat menu session actions (IDX-22)', () => {
   });
 });
 
+describe('Project menu (ticket 639)', () => {
+  it('lists the project menu rows the menu bar can run, in its words, each sending its command', () => {
+    const { deps, sent } = setup();
+    const project = buildAppMenuTemplate(deps).find((m) => m.label === PROJECT_MENU.menuBar);
+    const items = (project?.submenu as MenuItemConstructorOptions[]).filter((i) => i.type !== 'separator');
+    expect(items.map((i) => i.label)).toEqual(['New Chat in This Project', 'Open in New Window', 'Pin Project', 'Open Terminal Here', 'Archive of This Project', 'Close Project', 'Archive Project']);
+    for (const i of items) (i.click as () => void)();
+    expect(sent).toEqual(PROJECT_MENU.menuBarRows.map((r) => PROJECT_MENU.commands[r.id]));
+  });
+});
+
 describe('Help menu (IDX-41)', () => {
   it('exists, last, and opens the website and release notes; Report an Issue… opens the local report (IDX-67)', () => {
     const { deps, sent } = setup();
@@ -119,12 +130,12 @@ describe('Help menu (IDX-41)', () => {
     const help = top.at(-1);
     expect(help?.role).toBe('help');
     const items = (help?.submenu as MenuItemConstructorOptions[]).filter((i) => i.type !== 'separator');
-    expect(items.map((i) => i.label)).toEqual(['Keyboard Shortcuts', 'IDX Website', 'What\u2019s New in IDX', 'Release Notes', 'Report an Issue…', 'Uninstall IDX…']);
+    expect(items.map((i) => i.label)).toEqual(['Keyboard Shortcuts', 'What Closing Means…', 'IDX Website', 'What\u2019s New in IDX', 'Release Notes', 'Report an Issue…', 'Uninstall IDX…']);
     // IDX-167: the shortcuts guide is the first Help item, with its key from the table.
     expect(items[0]?.accelerator).toBe('Cmd+/');
-    for (const i of items.slice(0, 5)) (i.click as () => void)();
+    for (const i of items.slice(0, 6)) (i.click as () => void)();
     expect(deps.openExternal.mock.calls.map(([u]) => u)).toEqual([ABOUT.siteUrl, HELP_MENU.releaseNotesUrl]);
-    expect(sent).toEqual(['shortcuts-guide', WHATS_NEW.menuCommand, OBSERVABILITY.menuCommand]); // IDX-331: What\u2019s New is in the app, Release Notes is the GitHub list
+    expect(sent).toEqual(['shortcuts-guide', CHAT_STOP.closing.menuCommand, WHATS_NEW.menuCommand, OBSERVABILITY.menuCommand]); // ticket 639: What closing means… left the chat menu for Help // IDX-331: What\u2019s New is in the app, Release Notes is the GitHub list
   });
 
   it('Uninstall IDX… opens Settings ▸ Data & privacy (IDX-51)', () => {

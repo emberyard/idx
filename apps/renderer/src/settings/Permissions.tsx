@@ -5,7 +5,7 @@ import { preload, type PermissionState } from '../host/preload';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { Badge, Button, Check, Dialog, toast, type BadgeTone } from '../ui';
+import { Badge, type BadgeTone, Button, Dialog, Switch, toast } from '../ui';
 import { Row } from './parts';
 import { canGrant, defsIn, fixFor, reconcile, sameKeys, setupSteps, statusOf, type States } from './permissionsModel';
 
@@ -133,7 +133,7 @@ export function AutomationGuardRow() {
   return (
     <div className="rounded-xl border border-border bg-card" data-automation-guard>
       <Row label={G.label} description={G.help}>
-        <Check aria-label={G.label} checked={on} disabled={settings.data === null}
+        <Switch aria-label={G.label} checked={on} disabled={settings.data === null}
           onChange={(e) => {
             const next = e.target.checked;
             setChosen(next);

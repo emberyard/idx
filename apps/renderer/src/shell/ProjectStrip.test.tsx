@@ -1,6 +1,6 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { act, createEvent, fireEvent, waitFor, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { installResizeObserver } from '../test/resizeObserver';
 import { makeAttention, makePermission, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -182,10 +182,10 @@ const menuFor = async (name: RegExp) => {
   fireEvent.contextMenu(screen.getByRole('tab', { name }));
   return screen.findByRole('menu', { name: 'Project tab' });
 };
-it('right-click → Rename… edits the name in place; Enter saves through project.rename', async () => {
+it('right-click → Rename project… edits the name in place; Enter saves through project.rename', async () => {
   const { user, client, store } = renderWithIdx(<ProjectStrip />, { state });
   await menuFor(/sandbox-7/);
-  await user.click(screen.getByRole('menuitem', { name: 'Rename…' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Rename project…' }));
   const box = screen.getByRole('textbox', { name: 'Rename project' });
   expect(box).toHaveValue('sandbox-7');
   await user.keyboard('Landing page{Enter}');
@@ -196,7 +196,8 @@ it('right-click → Rename… edits the name in place; Enter saves through proje
 it('Esc while renaming keeps the old name and sends nothing', async () => {
   const { user, client } = renderWithIdx(<ProjectStrip />, { state });
   await menuFor(/idx/);
-  await user.keyboard('{Enter}'); // first item is Rename…
+  await user.click(screen.getByRole('menuitem', { name: 'Rename project…' }));
+  expect(screen.getByRole('textbox', { name: 'Rename project' })).toHaveFocus();
   await user.keyboard('zzz{Escape}');
   expect(screen.getByRole('tab', { name: /idx/ })).toBeInTheDocument();
   expect(client.calls.some((c) => c.method === 'project.rename')).toBe(false);
@@ -245,6 +246,7 @@ it('ticket 108: Keep as project… and Discard are offered for sandboxes only; a
   await user.keyboard('{Escape}');
   await menuFor(/chat-one/);
   expect(screen.getByRole('menuitem', { name: /^Discard sandbox/ })).toBeInTheDocument();
+  await user.click(screen.getByRole('menuitem', { name: 'More' })); // ticket 639: under More ▸
   await user.click(screen.getByRole('menuitem', { name: /^Move to a project/ }));
   expect(pm().pickFolder).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'keep' }));
 });
@@ -253,9 +255,11 @@ it('Move to … names other windows after their projects, not "Window 2"', async
   const st = { ...state, projects: { ...state.projects, p3: mkp({ id: 'p3', name: 'site' }), p4: mkp({ id: 'p4', name: 'notes' }) } };
   const { user } = renderWithIdx(<ProjectStrip />, { state: { ...st, openByWindow: { w1: ['p1', 'p2'], w2: ['p3', 'p4'], w3: [] }, windowLocks: { w3: true } } });
   await menuFor(/sandbox-7/);
+  await user.click(await screen.findByRole('menuitem', { name: 'Move to window' })); // ticket 639: one row, the windows inside
   await user.click(await screen.findByRole('menuitem', { name: 'Move to site, notes' }));
   expect(pm().moveProject).toHaveBeenCalledWith('p2', { kind: 'window', windowId: 'w2', index: Number.MAX_SAFE_INTEGER });
   await menuFor(/sandbox-7/);
+  await user.click(await screen.findByRole('menuitem', { name: 'Move to window' }));
   // ticket 165: a locked window is listed too (with a lock; moving there asks to unlock).
   expect(await screen.findByRole('menuitem', { name: /Move to Window 3/ })).toBeInTheDocument();
 });
@@ -273,7 +277,7 @@ it('the tab menu is keyboard-operable: Shift+F10 / the Menu key open it, arrows 
   expect(tab).toHaveFocus();
   fireEvent.keyDown(tab, { key: 'ContextMenu' });
   await screen.findByRole('menu', { name: 'Project tab' });
-  await user.keyboard('{ArrowDown}{ArrowDown}{Enter}'); // New chat, Open in new window, Pin to top
+  await user.keyboard('{ArrowDown}{ArrowDown}{Enter}'); // New chat, Open in new window, Pin project
   await waitFor(() => expect(client.calls).toContainEqual({ method: 'project.setPinned', params: { projectId: 'p2', pinned: true } }));
 });
 it('Polish A: the × closes the tab without archiving it; middle-click does too (ticket 415: a project with a working chat asks once first)', async () => {
@@ -437,7 +441,10 @@ it('ticket 415: Close project in the tab menu is its own group at the end (never
   const menu = await screen.findByRole('menu', { name: 'Project tab' });
   const items = within(menu).getAllByRole('menuitem').map((m) => m.textContent ?? '');
   const at = items.findIndex((t) => t.startsWith('Close project'));
-  expect(at).toBe(items.length - 1 - (items.some((t) => t.startsWith('Archived chats')) ? 0 : 0));
+  // ticket 639: the end group is Close, then Archive (Discard for a sandbox), last; no row is red there (both are undone).
+  expect(at).toBe(items.length - 2);
+  expect(items.at(-1)).toMatch(/^(Archive project|Discard sandbox)/);
+  expect(within(menu).getByRole('menuitem', { name: /^(Archive project|Discard sandbox)/ }).className).not.toMatch(/destructive|danger/);
   expect(items[0]).not.toMatch(/^Close/);
   expect(items.findIndex((t) => t.startsWith('Rename'))).toBeLessThan(at - 2);
   const sep = menu.querySelectorAll('[role="separator"]');
@@ -449,4 +456,41 @@ it('ticket 415: Close project in the tab menu is its own group at the end (never
 it('IDX-631: a tab\'s hover text is its name and its folder, not a sentence about tabs', () => {
   renderWithIdx(<ProjectStrip />, { state: { ...state, projects: { ...state.projects, p1: mkp({ id: 'p1', name: 'idx', kind: 'repo', path: '/Users/me/code/idx' }) } } });
   expect(screen.getByRole('tab', { name: /idx/ })).toHaveAttribute('title', 'idx\n…/code/idx');
+});
+
+describe('ticket 638 (panels audit F8): slot numbers show only while ⌘ is held', () => {
+  const three = { ...state, windowProjectIds: ['p1', 'p2', 'p3'], projects: { ...state.projects, p3: mkp({ id: 'p3', name: 'docs', pinned: true }) } };
+  const slots = () => [...document.querySelectorAll<HTMLElement>('[data-strip-slot]')].map((s) => s.textContent);
+  it('nothing at rest; after holding ⌘ alone each tab shows its number in strip order (pinned first); release hides them', async () => {
+    renderWithIdx(<ProjectStrip />, { state: three });
+    expect(slots()).toEqual([]);
+    fireEvent.keyDown(window, { key: 'Meta', metaKey: true });
+    expect(slots()).toEqual([]); // not before the hold delay
+    await waitFor(() => expect(slots()).toEqual(['1', '2', '3']));
+    // The pinned project is first in the strip and is slot 1.
+    expect(document.querySelector('[data-strip-tab="p3"] [data-strip-slot="1"]')).not.toBeNull();
+    fireEvent.keyUp(window, { key: 'Meta' });
+    expect(slots()).toEqual([]);
+  });
+  it('a ⌘ chord (⌘C) is a shortcut, not a look: the numbers never show', async () => {
+    renderWithIdx(<ProjectStrip />, { state: three });
+    fireEvent.keyDown(window, { key: 'Meta', metaKey: true });
+    fireEvent.keyDown(window, { key: 'c', metaKey: true });
+    await new Promise((r) => setTimeout(r, 400));
+    expect(slots()).toEqual([]);
+  });
+  it('a click on a tab switches without a ⌘-number tip, but still counts toward Learn these next', async () => {
+    const { useToasts } = await import('../ui/Toast');
+    const { useLearn } = await import('../keys/learnStore');
+    const { EMPTY_LEARN } = await import('../keys/hintEngine');
+    useToasts.setState({ items: [] });
+    useLearn.setState({ state: EMPTY_LEARN });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      renderWithIdx(<ProjectStrip />, { state: three });
+      for (let n = 0; n < 4; n++) { vi.setSystemTime(Date.now() + 5_000); fireEvent.click(screen.getByRole('tab', { name: n % 2 ? /idx/ : /sandbox-7/ })); }
+    } finally { vi.useRealTimers(); }
+    expect(useToasts.getState().items).toEqual([]);
+    expect(useLearn.getState().state.clicks['project.switch']).toBeGreaterThanOrEqual(3);
+  });
 });

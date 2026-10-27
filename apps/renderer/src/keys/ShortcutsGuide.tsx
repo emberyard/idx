@@ -1,5 +1,6 @@
 import { ACTION_COPY, CHAT_STOP, FOLDS, PRODUCT_NAME, SHORTCUT_GUIDE, SHORTCUT_GUIDE_GROUPS, SHORTCUT_LEARNING, MAC_SYSTEM_SHORTCUTS, SHORTCUTS, type ShortcutGuideGroup, type ShortcutId, shortcutCollisions, shortcutsInGuideGroup } from '#config';
 import { useMemo, useState } from 'react';
+import { cn } from '../lib/cn';
 import { formatShortcut } from '../lib/format';
 import { Check } from 'lucide-react';
 import { Button, Dialog, Input, Kbd, Tabs, toast } from '../ui';
@@ -36,16 +37,18 @@ function RowView({ s, notes, onNotes }: { s: Row; notes: ShortcutNotes; onNotes:
   const begin = (prefill: string) => { setText(note?.note ?? prefill); setEditing(true); };
   const commit = () => { onNotes(saveNote(s.id, text)); setEditing(false); };
   return (
-    <li data-shortcut={s.id} className="flex flex-col gap-1 border-b border-border px-4 py-1.5 last:border-b-0">
+    <li data-shortcut={s.id} className="group/row flex flex-col gap-1 border-b border-border px-4 py-1.5 last:border-b-0">
       <div className="flex items-center gap-3">
         <span className="min-w-0 flex-1 text-sm">{s.label}</span>
-        {SHORTCUT_GUIDE[s.id].standard ? <span className="text-xs text-subtle-foreground">Mac</span> : null}
+        {/* ticket 638 (audit F13): no per-row "Mac" mark: the "Standard on a Mac" filter already sorts them. */}
         {learned ? <span data-testid="learned" className="inline-flex items-center gap-0.5 text-xs text-success-foreground"><Check aria-hidden className="size-icon-sm" />{C.learned}</span> : null}
         {learned && !muted && (learn.since[s.id] ?? 0) > 0 ? <span data-testid="still-clicking" className="text-xs text-subtle-foreground">{C.stillClicking(learn.since[s.id] ?? 0)}</span> : null}
         {muted ? <span data-testid="muted" className="text-xs text-subtle-foreground">{C.muted}</span> : null}
         {muted || clicked > 0 ? <Button size="xs" variant="ghost-muted" onClick={() => muteShortcut(s.id, !muted)}>{muted ? C.unmute : C.mute}</Button> : null}
         <span role="group" aria-label={`${s.label} keys`} className="flex shrink-0 items-center gap-1">{s.keys.map((k) => <Kbd key={k} keys={k} />)}</span>
-        <Button size="xs" variant="ghost-muted" aria-expanded={editing} onClick={() => (editing ? setEditing(false) : begin(''))}>{note ? 'Edit note' : C.feelsWrong}</Button>
+        {/* ticket 638 (audit F13): "Feels wrong" shows on the row's hover or keyboard focus only (it stays in the tab order); a row with a note or an open editor keeps it. */}
+        <Button size="xs" variant="ghost-muted" aria-expanded={editing} data-feels-wrong onClick={() => (editing ? setEditing(false) : begin(''))}
+          className={cn(!note && !editing && 'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100')}>{note ? 'Edit note' : C.feelsWrong}</Button>
       </div>
       {collisions.length > 0 ? (
         <p data-testid="collision" className="flex items-center gap-2 text-xs text-muted-foreground">

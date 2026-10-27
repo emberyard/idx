@@ -46,7 +46,7 @@ describe('Settings ▸ Mac permissions (IDX-209)', () => {
     fakeMac();
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0 }), 'settings.set': (p) => ({ sandboxCleanupDays: 0, ...p }) });
     const { user } = renderWithIdx(<PermissionsCenter />, { client });
-    const box = await screen.findByRole('checkbox', { name: PERMISSIONS.automationGuard.label });
+    const box = await screen.findByRole('switch', { name: PERMISSIONS.automationGuard.label });
     await waitFor(() => expect(box).not.toBeDisabled());
     expect(box).not.toBeChecked();
     await user.click(box);
@@ -58,7 +58,7 @@ describe('Settings ▸ Mac permissions (IDX-209)', () => {
     let stored = false;
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, agentsControlMacApps: stored }), 'settings.set': (p) => { stored = (p as { agentsControlMacApps: boolean }).agentsControlMacApps; return { sandboxCleanupDays: 0, agentsControlMacApps: stored }; } });
     const { user } = renderWithIdx(<PermissionsCenter />, { client });
-    const box = await screen.findByRole('checkbox', { name: PERMISSIONS.automationGuard.label });
+    const box = await screen.findByRole('switch', { name: PERMISSIONS.automationGuard.label });
     await waitFor(() => expect(box).not.toBeDisabled());
     await user.click(box);
     expect(box).toBeChecked();

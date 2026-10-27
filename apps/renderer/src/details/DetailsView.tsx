@@ -17,7 +17,7 @@ import { useChatSessionId } from '../store/chatScope';
 import { Button, EmptyState, IconButton, StatusGlyph, Tooltip } from '../ui';
 import { useOverlayStore } from '../ui/overlay';
 import { FoldScopeContext } from '../ui/Fold';
-import { type AgentItem, agentDurationMs, agentIdentity, agentState, agentStepCount, agentStepsLabel, agentTickMs, agentTokens } from './agentFacts';
+import { type AgentItem, agentDurationMs, agentIdentity, agentResultText, agentState, agentStepCount, agentStepsLabel, agentTickMs, agentTokens } from './agentFacts';
 import { type ItemRef, itemKey, sameItem } from './itemRef';
 import { agentItemsOf, agentRef, itemsOfKind, resolveItem, useChatTimeline, type Resolved } from './useChatItems';
 import { DiffItemView, OutputView, PlanView, TodosView } from './ItemViews';
@@ -94,7 +94,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function AgentView({ item, chat }: { item: AgentItem; chat: string }) {
   const actions = useActions();
   const canStop = useIdx((s) => s.sessions[chat]?.status === 'working') || item.task?.background === true;
-  const { task, call } = item;
+  const { task } = item;
   const { type, description, prompt } = agentIdentity(item);
   const { state, denial } = agentState(item);
   const running = state.glyph === 'working';
@@ -102,6 +102,7 @@ function AgentView({ item, chat }: { item: AgentItem; chat: string }) {
   const steps = agentStepCount(item);
   const ms = agentDurationMs(item, now);
   const tokens = agentTokens(item);
+  const result = agentResultText(item);
   const stats = [steps > 0 ? agentStepsLabel(steps) : null, ms !== null ? formatDuration(ms) : null, tokens].filter((x): x is string => x !== null);
   return (
     <div data-testid="agent-view" data-status={task?.status ?? (item.live ? 'running' : 'completed')} className="flex min-w-0 flex-col gap-4 p-3">
@@ -129,10 +130,10 @@ function AgentView({ item, chat }: { item: AgentItem; chat: string }) {
           : <p className="text-xs text-muted-foreground">{running ? DETAILS.copy.starting : DETAILS.copy.noSteps}</p>}
       </Section>
       <Section title={DETAILS.copy.result}>
-        {call.output ? (
+        {result ? (
           <>
-            <div data-testid="agent-result" className="text-sm"><Markdown text={call.output} /></div>
-            <Button size="xs" variant="ghost-muted" className="self-start" onClick={() => void copyText(call.output ?? '', 'the result')}><Copy />{DETAILS.copy.copyResult}</Button>
+            <div data-testid="agent-result" className="text-sm"><Markdown text={result} /></div>
+            <Button size="xs" variant="ghost-muted" className="self-start" onClick={() => void copyText(result, 'the result')}><Copy />{DETAILS.copy.copyResult}</Button>
           </>
         ) : <p className="text-xs text-muted-foreground">{running ? 'Still working. The result appears here when it finishes.' : 'No result recorded.'}</p>}
       </Section>

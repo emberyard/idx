@@ -14,6 +14,7 @@ import { usePrefs } from '../theme/prefs';
 import { buildModelMenu, chipModel } from '../composer/models';
 import { GrokClaudeSetupRow, GrokStartRows, grokStatusLine } from '../settings/GrokCliPath';
 import { placeMenu } from '../shell/placeMenu';
+import { findMenuEntry } from '../ui';
 import { rememberGrokModels } from '../store/grokStart';
 import { GROK_START } from '#config';
 import { GrokSetupNotice } from './GrokSetupNotice';
@@ -97,7 +98,7 @@ describe('Grok in the store and pickers', () => {
     let saved: Record<string, unknown> | null = null;
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0 }), 'settings.set': (p) => { saved = p as Record<string, unknown>; return { sandboxCleanupDays: 0, grokUseClaudeSetup: true }; } });
     const { user } = renderWithIdx(<GrokClaudeSetupRow />, { client, state: withGrok });
-    const box = await screen.findByRole('checkbox', { name: GROK_CLI.claudeSetupLabel });
+    const box = await screen.findByRole('switch', { name: GROK_CLI.claudeSetupLabel });
     await waitFor(() => expect(box).not.toBeDisabled());
     expect(box).not.toBeChecked();
     expect(screen.getByText(/26,000 instead of 39,000/)).toBeInTheDocument();
@@ -135,13 +136,18 @@ describe('ticket 499: Grok start defaults (Settings) and the project pin', () =>
     rememberGrokModels(LIST as never);
     const p = makeProject({ id: 'p1', kind: 'repo' });
     const store = createIdxStore('w1', { projects: { p1: p } });
-    const entry = placeMenu(p, createActions(createFakeHost({}), store), { rename: () => undefined, openIn: () => [] }).find((e) => e.id === 'grok-start') as { label: string; submenu: Array<{ id: string; checked?: boolean; onSelect?: () => void }> };
+    // ticket 639: under Project settings ▸; Model ▸ and Effort ▸ each have their own Follow Settings (one list showed it twice).
+    const menu = placeMenu(p, createActions(createFakeHost({}), store), { rename: () => undefined, openIn: () => [] });
+    const entry = findMenuEntry(menu, 'grok-start')!;
     expect(entry.label).toBe(GROK_START.menuLabel);
-    entry.submenu.find((e) => e.id === 'grok-start-model-g-a')?.onSelect?.();
-    entry.submenu.find((e) => e.id === 'grok-start-effort-xhigh')?.onSelect?.();
+    const rows = (id: string) => (findMenuEntry(menu, id)?.submenu ?? []).flatMap((e) => (e.kind === 'item' ? [e.label] : []));
+    expect(rows('grok-start-model').filter((l) => l === GROK_START.followSettings)).toHaveLength(1);
+    expect(rows('grok-start-effort').filter((l) => l === GROK_START.followSettings)).toHaveLength(1);
+    findMenuEntry(menu, 'grok-start-model-g-a')?.onSelect();
+    findMenuEntry(menu, 'grok-start-effort-xhigh')?.onSelect();
     expect(usePrefs.getState().grokStartByProject).toEqual({ p1: { model: 'g-a', effort: 'xhigh' } });
-    entry.submenu.find((e) => e.id === 'grok-start-model-follow')?.onSelect?.();
-    entry.submenu.find((e) => e.id === 'grok-start-effort-follow')?.onSelect?.();
+    findMenuEntry(menu, 'grok-start-model-follow')?.onSelect();
+    findMenuEntry(menu, 'grok-start-effort-follow')?.onSelect();
     expect(usePrefs.getState().grokStartByProject).toEqual({});
   });
 

@@ -66,13 +66,14 @@ describe('optional project colour, the person\'s choice only (ticket 379, ticket
   it('the place menu offers Default and every colour; Default is checked until a colour is picked', () => {
     const p = { id: 'p9', name: 'x', path: '/x', kind: 'folder' } as never;
     const sub = () => {
-      const entry = placeMenu(p, { archivedCount: () => 0 } as never, { rename() {}, openIn: () => [] }).find((e) => e.id === 'colour');
+      const entry = placeMenu(p, { archivedCount: () => 0 } as never, { rename() {}, openIn: () => [] })
+        .flatMap((e) => (e.kind === 'item' && e.submenu ? e.submenu : [e])).find((e) => e.id === 'colour'); // ticket 639: under Project settings ▸
       return entry && entry.kind === 'item' ? { entry, sub: entry.submenu ?? [] } : null;
     };
     let m = sub()!;
     expect(m.sub.filter((e) => e.kind === 'item')).toHaveLength(1 + PROJECT_ACCENT.count);
     expect(m.sub.find((e) => e.id === 'colour-auto' && e.kind === 'item' && e.checked && e.label === PROJECT_ACCENT.copy.none)).toBeTruthy();
-    expect(m.entry.kind === 'item' && m.entry.description).toBe(PROJECT_ACCENT.copy.none);
+    expect(m.entry.kind === 'item' && m.entry.tooltip).toBe(PROJECT_ACCENT.copy.none); // ticket 639: one line per row
     setProjectAccent('p9', 2);
     m = sub()!;
     expect(m.sub.find((e) => e.id === 'colour-2' && e.kind === 'item' && e.checked)).toBeTruthy();

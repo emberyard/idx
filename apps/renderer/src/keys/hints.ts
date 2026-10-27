@@ -107,6 +107,16 @@ export function hintSwitch(kind: 'project' | 'chat', slot?: number, now: number 
   return hintFor('project.quickSwitch', keysFor('project.quickSwitch'), now);
 }
 
+/**
+ * ticket 638 (panels audit F8): a project tab click still counts for ⌘1…⌘9 (the guide's Learn these next) but never pops a tip: holding ⌘
+ * shows each tab's number on the strip instead.
+ */
+export function countTabSwitch(now: number = Date.now()): void {
+  if (!fresh('click', 'project.switch', now)) return;
+  const l = useLearn.getState();
+  l.set(recordClick(l.state, 'project.switch', { enabled: false, busy: false, now, mode: usePrefs.getState().shortcutHintMode, sessionShown }).state);
+}
+
 /** The user pressed the shortcut itself. Twice and it is learned: no more tips for it. */
 export function recordKeyUse(id: ShortcutId, now: number = Date.now()): void {
   if (!fresh('key', id, now)) return;

@@ -7,7 +7,7 @@ import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useActions, useIdx } from '../store/context';
 import { isListedProject, projectLabel, stripProjectIds } from '../store/selectors';
-import { DropdownMenu, Fold, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncate } from '../ui';
+import { DropdownMenu, Fold, IconButton, type MenuEntry, menuModel, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { ProjectRow } from './ProjectRow';
 import { reorderKeys } from './reorder';
 import { ParkOldChats } from './ParkOldChats';
@@ -113,7 +113,8 @@ function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; 
   const chatSort = useIdx((s) => chatSortChoice(s.nav));
   const [menuOpen, setMenuOpen] = useState(false);
   const [parkOpen, setParkOpen] = useState(false);
-  const entries = (): MenuEntry[] => [
+  // ticket 639: the list menu follows the menu model (Collapse all / Expand all only when they would change something).
+  const entries = (): MenuEntry[] => menuModel([
     // ticket 383: two choices only; the order is one per window, the tab strip follows it.
     { kind: 'item', id: 'sort-recent', label: SIDEBAR_NAV.copy.sortRecent, icon: Clock, checked: sort === 'recent', onSelect: () => actions.setNav({ projectSort: 'recent' }) },
     { kind: 'item', id: 'sort-manual', label: SIDEBAR_NAV.copy.sortManual, icon: GripVertical, checked: sort === 'manual', onSelect: () => actions.setNav({ projectSort: 'manual' }) },
@@ -128,7 +129,7 @@ function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; 
     { kind: 'item', id: 'park-old', label: CHAT_LIST.copy.parkBulk, icon: CircleCheckBig, onSelect: () => setParkOpen(true) },
     { kind: 'item', id: 'collapse-all', label: SIDEBAR_NAV.copy.collapseAll, icon: ChevronsDownUp, disabled: expandedCount === 0, onSelect: () => actions.setNav({ expanded: [] }) },
     { kind: 'item', id: 'expand-all', label: SIDEBAR_NAV.copy.expandAll, icon: ChevronsUpDown, disabled: ids.length === 0 || expandedCount === ids.length, onSelect: () => actions.setNav({ expanded: ids }) },
-  ];
+  ]);
   return (
     <div className="flex shrink-0 items-center gap-0.5 pr-1">
       <ParkOldChats open={parkOpen} onOpenChange={setParkOpen} />

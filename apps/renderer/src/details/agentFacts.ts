@@ -77,6 +77,17 @@ export function agentResultLine(item: AgentItem): string | null {
   return firstLine(isLaunchAck(call.output) ? null : call.output) ?? firstLine(isLaunchAck(task?.summary) ? null : task?.summary) ?? null;
 }
 
+/**
+ * ticket 639: the agent's full result for the Details panel. A background launch's tool result is only the acknowledgement ("Async agent
+ * launched successfully. agentId: …"): then the result is the task's final summary once it finished, else nothing.
+ */
+export function agentResultText(item: AgentItem): string | null {
+  const { task, call } = item;
+  if (call.output && !isLaunchAck(call.output)) return call.output;
+  if (task && task.status !== 'running' && task.summary && !isLaunchAck(task.summary)) return task.summary;
+  return null;
+}
+
 /** "14 steps · 1m 27s · 48.2k tokens" pieces for a chip or a header (each only when known). */
 export const agentStepsLabel = (n: number): string => plural(n, 'step');
 

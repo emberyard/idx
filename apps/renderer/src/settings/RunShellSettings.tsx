@@ -2,7 +2,7 @@ import { RUN_SHELL } from '#config';
 import { X } from 'lucide-react';
 import { useState } from 'react';
 import { usePrefs } from '../theme/prefs';
-import { Button, Check, IconButton, Input, Tabs, toast } from '../ui';
+import { Button, IconButton, Input, Switch, toast } from '../ui';
 import { Row } from './parts';
 
 const S = RUN_SHELL.settings;
@@ -32,14 +32,12 @@ export function RunShellSettings() {
           onClick={() => { prefs.update({ runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [] }); toast({ title: S.resetDone, tone: 'success' }); }}>{S.reset}</Button>
       </Row>
       <Row label={S.enabled.label} description={S.enabled.description}>
-        <Tabs label={S.enabled.label} value={prefs.runShellEnabled ? 'on' : 'off'} onValueChange={(v) => prefs.update({ runShellEnabled: v === 'on' })}
-          items={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
+        <Switch aria-label={S.enabled.label} checked={prefs.runShellEnabled} onChange={(e) => prefs.update({ runShellEnabled: e.target.checked })} />
       </Row>
       {prefs.runShellEnabled ? (
         <>
           <Row label={S.confirmAll.label} description={S.confirmAll.description}>
-            <Tabs label={S.confirmAll.label} value={prefs.runShellConfirmAll ? 'on' : 'off'} onValueChange={(v) => prefs.update({ runShellConfirmAll: v === 'on' })}
-              items={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
+            <Switch aria-label={S.confirmAll.label} checked={prefs.runShellConfirmAll} onChange={(e) => prefs.update({ runShellConfirmAll: e.target.checked })} />
           </Row>
           <Row label={S.risky.label} description={S.risky.description}>
             <ul data-run-risky className="flex min-w-60 flex-col gap-0.5">
@@ -47,10 +45,10 @@ export function RunShellSettings() {
                 const on = !prefs.runShellOff.includes(k.id);
                 return (
                   <li key={k.id} className="flex items-center gap-2 text-sm">
-                    <Check checked={on} aria-label={k.label} data-risky-id={k.id}
-                      onChange={() => prefs.update({ runShellOff: on ? [...prefs.runShellOff, k.id] : prefs.runShellOff.filter((x) => x !== k.id) })} />
                     <span>{k.label}</span>
-                    <code className="font-mono text-xs text-muted-foreground">{k.example}</code>
+                    <code className="min-w-0 flex-1 font-mono text-xs text-muted-foreground">{k.example}</code>
+                    <Switch checked={on} aria-label={k.label} data-risky-id={k.id}
+                      onChange={() => prefs.update({ runShellOff: on ? [...prefs.runShellOff, k.id] : prefs.runShellOff.filter((x) => x !== k.id) })} />
                   </li>
                 );
               })}

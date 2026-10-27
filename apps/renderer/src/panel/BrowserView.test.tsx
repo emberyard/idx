@@ -1,3 +1,4 @@
+import { usePanelPopOut } from './panelPopOut';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { act, createEvent, fireEvent, screen, within } from '@testing-library/react';
 import { renderWithIdx } from '../test/render';
@@ -153,7 +154,7 @@ describe('BrowserView', () => {
     expect(screen.getByTestId('console-errors')).toHaveTextContent('2');
     const dev = () => userEvent.click(screen.getByRole('button', { name: /^Developer tools/ }));
     await dev();
-    expect(screen.getByRole('menuitemcheckbox', { name: /Console.*2 errors, 1 warning/ })).toBeInTheDocument();
+    expect(screen.getByRole('menuitemcheckbox', { name: /^Console/, description: /2 errors, 1 warning/ })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Device toolbar/ }));
     expect(pm().browser.command).toHaveBeenCalledWith('t1', { type: 'device', device: expect.objectContaining({ id: 'iphone', width: 390, mobile: true, touch: true }) });
     await dev();
@@ -261,8 +262,11 @@ describe('BrowserView', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: /Attach full page screenshot only/ }));
     expect(pm().browser.captureFull).toHaveBeenCalledWith('t1');
     expect(store.getState().composerAttach?.paths).toEqual(['/data/screenshots/full.png']);
+    // ticket 639: Pop out left the ⋯ menu for the panel header (one place on every tab); the view tells the header what it pops out.
     await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: /Pop out to new window/ }));
+    expect(screen.queryByRole('menuitem', { name: /Pop out/ })).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    act(() => usePanelPopOut.getState().byTab.browser?.());
     expect(pm().views.popOut).toHaveBeenCalledWith({ kind: 'browser', projectId: 'p1', ref: { tabId: 't1' } });
   });
 
@@ -500,5 +504,25 @@ describe('IDX-631: browser tabs and Recent', () => {
     expect(start).not.toHaveTextContent('secret');
     expect(screen.getByRole('button', { name: 'Search: vite config' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'docs.example.com/guide' })).toBeInTheDocument();
+  });
+});
+
+describe('ticket 638: Recent shows at most 5, with Clear recent', () => {
+  it('shows the 5 newest of a longer stored list; Clear recent asks main to empty this project only', async () => {
+    vi.mocked(pm().browser.devServers).mockResolvedValue([]);
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([], Array.from({ length: 12 }, (_, i) => `https://site${i}.example.com/`))));
+    const recent = within(screen.getByRole('region', { name: 'Recent' }));
+    const rows = recent.getAllByRole('button').filter((b) => b.dataset.action !== 'clear-recent');
+    expect(rows.map((b) => b.textContent)).toEqual(['site0.example.com/', 'site1.example.com/', 'site2.example.com/', 'site3.example.com/', 'site4.example.com/']);
+    await userEvent.click(recent.getByRole('button', { name: 'Clear recent' }));
+    expect(pm().browser.clearRecent).toHaveBeenCalledWith('p1');
+  });
+
+  it('no Recent rows = no Clear recent', () => {
+    vi.mocked(pm().browser.devServers).mockResolvedValue([]);
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([], [])));
+    expect(screen.queryByRole('button', { name: 'Clear recent' })).toBeNull();
   });
 });

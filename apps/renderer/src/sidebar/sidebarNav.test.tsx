@@ -89,10 +89,11 @@ describe('IDX-249 sidebar folds', () => {
   it('Collapse all / Expand all in the header menu', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state });
     await user.click(screen.getByRole('button', { name: 'Project list options' }));
-    expect(screen.getByRole('menuitem', { name: 'Collapse all' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByRole('menuitem', { name: 'Collapse all' })).toBeNull(); // ticket 639: nothing to collapse: left out, not dimmed
     await user.click(screen.getByRole('menuitem', { name: 'Expand all' }));
     expect(store.getState().nav.expanded).toEqual(['p2']);
     await user.click(screen.getByRole('button', { name: 'Project list options' }));
+    expect(screen.queryByRole('menuitem', { name: 'Expand all' })).toBeNull();
     await user.click(screen.getByRole('menuitem', { name: 'Collapse all' }));
     expect(store.getState().nav.expanded).toEqual([]);
   });

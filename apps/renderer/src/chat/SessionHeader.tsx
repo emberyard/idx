@@ -1,9 +1,8 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
-import { CHAT_SETTINGS, CHAT_STOP, CLI_FEATURES, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, OPEN_MODE, RENDERER, START_OVER, TASKS_CHIP, TURN, WORKING_RULES } from '#config';
-import { useClosingHelp } from './stopChat';
+import { CHAT_SETTINGS, CLI_FEATURES, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TURN, WORKING_RULES } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, X } from 'lucide-react';
+import { Archive, ArrowDownToLine, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
@@ -17,7 +16,7 @@ import { fullHistory } from '../store/hydrate';
 import { hasPlaceholderName, isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { useSessionActions } from '../store/sessionActions';
-import { type ChatSurface, resolveSurface, setProjectSurface, usePrefs } from '../theme/prefs';
+import { type ChatSurface, usePrefs } from '../theme/prefs';
 import { useChatTerminalTab } from './ChatTerminal';
 import { terminalCopyEntries, useOptionalTerminalRegistry } from '../terminal';
 import { copySessionMarkdown, sessionCopyEntries, useSessionCopyPrefs } from './copySession';
@@ -147,7 +146,6 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const [mcpOpen, setMcpOpen] = useState(false);
   const handoff = useOpenInTerminalConfirm();
   const makeOps = useChatActionOps(handoff); // ticket 529
-  const closingHelp = useClosingHelp();
   const live = useIdx((s) => (sessionId ? s.live[sessionId] === true : false));
   const nothingSaid = useIdx((s) => (sessionId ? (s.messages[sessionId]?.length ?? 0) === 0 : false)); // ticket 375
   const widthEntries = useChatWidthEntries(); // ticket 231
@@ -161,10 +159,6 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const toggle = session ? chatTerminalToggle(session, { inViewWindow }) : ({ state: 'hidden' } as const);
   const terminals = useOptionalTerminalRegistry();
   const copyTools = useSessionCopyPrefs((s) => s.tools);
-  const surfaceDefault = usePrefs((p) => p.chatSurface);
-  const projectMode = usePrefs((p) => (session ? p.chatSurfaceByProject[session.projectId] : undefined));
-  const resolvedSurface = usePrefs((p) => resolveSurface(p, session?.projectId ?? null).surface);
-  const resolvedSource = usePrefs((p) => resolveSurface(p, session?.projectId ?? null).source);
   const startedId = session?.providerSessionId !== undefined ? sessionId : null;
   // ticket 63: a started chat's phone access as the host knows it now; 'phone' events keep it current afterwards.
   useEffect(() => {
@@ -258,13 +252,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         ...(session.kind === 'claude' && started ? [{ kind: 'item', id: 'start-over', label: START_OVER.copy.action, icon: RotateCcw, disabled: !nothingSaid || live, description: START_OVER.copy.menuHint, onSelect: () => void actions.startChatOver(sessionId).catch(() => undefined) } satisfies MenuEntry] : []),
         ...(rules && rules.channel !== 'none' ? [{ kind: 'item', id: 'working-rules', label: WORKING_RULES.disclosure.title, icon: ScrollText,
           description: rules.enabled ? WORKING_RULES.disclosure.on : WORKING_RULES.disclosure.off, onSelect: () => { if (rules.enabled) setRulesOpen(true); else actions.openSettings('rules'); } } satisfies MenuEntry] : []),
-        // ticket 115 / 293: how new chats open in this project (Claude only). TODO(ticket 635): moves to the project menu's Project settings.
-        ...(session.kind === 'claude' && project ? [{ kind: 'item', id: 'surface', label: OPEN_MODE.copy.menuSection, icon: SquareTerminal, description: OPEN_MODE.copy.effective(resolvedSurface, resolvedSource), onSelect: () => undefined, submenu: [
-          ...(OPEN_MODE.ids.map((v) => ({ kind: 'item', id: `surface-${v}`, label: OPEN_MODE.copy.always[v], checked: projectMode === v, onSelect: () => setProjectSurface(project.id, v) } satisfies MenuEntry))),
-          { kind: 'item', id: 'surface-follow', label: OPEN_MODE.copy.followSettings, checked: projectMode === undefined, description: `Settings: ${OPEN_MODE.labels[surfaceDefault]}`, onSelect: () => setProjectSurface(project.id, null) } satisfies MenuEntry,
-        ] } satisfies MenuEntry] : []),
-        // TODO(ticket 635): moves to the Help menu and Details.
-        { kind: 'item', id: 'closing-help', label: CHAT_STOP.closing.menu, onSelect: () => closingHelp.show() },
+        // ticket 639: New chats here moved to the project menu (Project settings ▸) and What closing means… to the Help menu.
         // Decision D4: the session's folder in any installed editor, config order; Finder is Reveal in Finder.
         ...(project ? openIn(project.path) : []),
       ],

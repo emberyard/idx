@@ -101,11 +101,18 @@ try {
     const recheck = () => M.eval(`window.__idxTest.setState((s) => ({ view: 'chat', activeProjectId: null, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
     // Gemini and Antigravity depend on what this Mac has installed; the scratch run drives Claude (fake), Grok and Cursor (fakes).
     const notices = () => M.eval(`[...document.querySelectorAll('[data-testid$=-setup-notice]:not([data-testid^=gemini])')].map((n) => n.getAttribute('data-testid').replace('-setup-notice', '') + ':' + n.getAttribute('data-kind')).sort().join(',')`);
-    const settled = async (want, label) => {
+    // IDX-638: a CLI the composer is not on (here: Claude is) folds into one "Not set up: …" line; its full card shows after "Set up…".
+    // Gemini is left out here as in `notices` (it depends on what this Mac has installed).
+    const line = async () => {
+      const t = await M.eval(`document.querySelector('[data-testid=cli-not-set-up]')?.firstElementChild?.textContent ?? ''`);
+      const names = t.replace(/^Not set up: /, '').split(', ').filter((n) => n && n !== 'Gemini');
+      return names.length ? `Not set up: ${names.join(', ')}` : '';
+    };
+    const settled = async (want, label, wantLine = '') => {
       await recheck();
       check(`${label} (the page is showing)`, await until('hero', () => has('[data-new-chat-page] h1'), 8000).then(() => true, () => false));
       await sleep(1500); // let the five checks answer
-      check(label, await until(label, async () => (await notices()) === want, 15000).then(() => true, () => false), await notices());
+      check(label, await until(label, async () => (await notices()) === want && (await line()) === wantLine, 15000).then(() => true, () => false), { cards: await notices(), line: await line() });
     };
     await sleep(2000);
     await settled('', 'New chat page, all five fine: no notice at all');
@@ -114,12 +121,15 @@ try {
     writeFileSync(join(so, 'cursor-agent'), `#!/bin/sh\nFAKE_CURSOR_STATE=signed_out exec ${join(BIN, 'cursor-agent')} "$@"\n`);
     chmodSync(join(so, 'cursor-agent'), 0o755);
     await host.call('settings.set', { cursorPath: join(so, 'cursor-agent') });
-    await settled('cursor:signed-out,grok:signed-out', 'New chat page, Grok and Cursor signed out: one notice each');
+    await settled('', 'New chat page, Grok and Cursor signed out, composer on Claude: one line names both, no cards', 'Not set up: Grok, Cursor');
+    await M.eval(`document.querySelector('[data-action=cli-set-up]')?.click()`);
+    check('New chat page: Set up… shows one notice each', await until('cards', async () => (await notices()) === 'cursor:signed-out,grok:signed-out', 8000).then(() => true, () => false), await notices());
     if (await has('[data-testid=cursor-setup-notice]')) await M.shot(join(OUT, 'home-grok-cursor-signed-out.png'));
+    await M.eval(`window.__idxTest.setState({ view: 'settings' })`); await sleep(400); // leave the page: the fold comes back on the next visit
     renameSync(join(GROK_HOME, 'auth.json.off'), join(GROK_HOME, 'auth.json'));
     await host.call('settings.set', { cursorPath: '' });
     renameSync(join(BIN, 'cursor-agent'), join(BIN, 'cursor-agent.off'));
-    await settled('cursor:missing', 'New chat page, cursor-agent missing: one inline notice with the install command');
+    await settled('', 'New chat page, cursor-agent missing, composer on Claude: one line names Cursor', 'Not set up: Cursor');
     renameSync(join(BIN, 'cursor-agent.off'), join(BIN, 'cursor-agent'));
     await settled('', 'New chat page, back to fine: hidden again');
   }

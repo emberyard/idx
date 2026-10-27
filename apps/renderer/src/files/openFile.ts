@@ -1,5 +1,5 @@
 import { FILE_OPEN, editorLabel, type EditorChoice } from '#config';
-import { Code, Copy, ExternalLink, FolderOpen, PanelRight } from 'lucide-react';
+import { AtSign, Code, Copy, ExternalLink, FolderOpen, PanelRight } from 'lucide-react';
 import { create } from 'zustand';
 import { fileOpenTarget, insideProject, isHtmlPath } from '../chat/links';
 import { fileKindOf, isTextKind } from '../details/fileKinds';
@@ -40,7 +40,8 @@ export const wayFor = (primary: 'idx' | 'editor', other: boolean): FileWay => ((
 
 /** What the opener needs to know about where it is; none of it is a hook, so a terminal can use it too. */
 export interface FileOpenDeps {
-  actions: Pick<Actions, 'openPanel' | 'openFileInPanel' | 'openUrlInPanel'>;
+  /** ticket 639: `mentionInComposer` adds Mention in chat to the file menu (every surface that has a message box). */
+  actions: Pick<Actions, 'openPanel' | 'openFileInPanel' | 'openUrlInPanel'> & Partial<Pick<Actions, 'mentionInComposer'>>;
   /** The chat whose Details panel shows the file; null when there is none (a terminal in a project with no chat open). */
   chat: string | null;
   projectId: string | null;
@@ -98,14 +99,16 @@ export function locate(t: FileTarget): void {
 
 /**
  * The right-click menu of a file, identical on every surface: Open in the app, Open in the editor (the click's way first), Reveal in Finder,
- * Copy path, and Copy path:line when there is a line. `extra` lets a surface add its own rows after these (Mention in chat...).
+ * Copy path, and Copy path:line when there is a line, then Mention in chat. `extra` lets a surface add its own rows after these.
+ * ticket 639 (menus audit C4): Mention in chat is on every surface (it was on the Files tree only); one line per row (the click hint is the
+ * row's tooltip).
  */
 export function fileMenu(d: FileOpenDeps, t: FileTarget, extra: MenuEntry[] = []): MenuEntry[] {
   const C = FILE_OPEN.copy;
   const editor = currentEditor();
   const primary = usePrefs.getState().fileOpen;
-  const app: MenuEntry = { kind: 'item', id: 'file-open-idx', label: C.openIn, icon: PanelRight, ...(primary === 'idx' ? { description: 'Click' } : { description: '⌘-click' }), onSelect: () => openFile(d, t, { way: 'idx' }) };
-  const ed: MenuEntry = { kind: 'item', id: 'file-open-editor', label: C.openInEditor(editor.label), icon: Code, ...(primary === 'editor' ? { description: 'Click' } : { description: '⌘-click' }), onSelect: () => openFile(d, t, { way: 'editor' }) };
+  const app: MenuEntry = { kind: 'item', id: 'file-open-idx', label: C.openIn, icon: PanelRight, ...(primary === 'idx' ? { tooltip: 'Click' } : { tooltip: '⌘-click' }), onSelect: () => openFile(d, t, { way: 'idx' }) };
+  const ed: MenuEntry = { kind: 'item', id: 'file-open-editor', label: C.openInEditor(editor.label), icon: Code, ...(primary === 'editor' ? { tooltip: 'Click' } : { tooltip: '⌘-click' }), onSelect: () => openFile(d, t, { way: 'editor' }) };
   return [
     ...(primary === 'idx' ? [app, ed] : [ed, app]),
     // ticket 634: the macOS default app for the file type, one row away when the editor setting is something else.
@@ -114,6 +117,7 @@ export function fileMenu(d: FileOpenDeps, t: FileTarget, extra: MenuEntry[] = []
     { kind: 'item', id: 'file-reveal', label: C.reveal, icon: FolderOpen, onSelect: () => { void preload().revealInFinder(t.abs); } },
     { kind: 'item', id: 'file-copy-path', label: C.copyPath, icon: Copy, onSelect: () => { void copyText(t.abs, 'Path'); } },
     ...(t.line !== undefined ? [{ kind: 'item' as const, id: 'file-copy-path-line', label: C.copyPathLine, icon: Copy, onSelect: () => { void copyText(pathWithLine(t), 'Path'); } }] : []),
+    ...(d.actions.mentionInComposer ? [{ kind: 'item' as const, id: 'file-mention', label: C.mention, icon: AtSign, onSelect: () => d.actions.mentionInComposer?.(`@${insideProject(d.root, t.abs) ?? t.abs}`) }] : []),
     ...(extra.length > 0 ? [{ kind: 'separator' as const, id: 'file-sep-extra' }, ...extra] : []),
   ];
 }
