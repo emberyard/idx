@@ -74,7 +74,8 @@ describe('ticket 174 Archive page', () => {
     await user.click(screen.getByRole('button', { name: 'More for old-site' }));
     await user.click(await screen.findByRole('menuitem', { name: /Delete…/ }));
     expect(client.calls.some((c) => c.method === 'project.delete')).toBe(false);
-    expect(screen.getByText(/Your folder \(\/code\/old-site\) is not touched/)).toBeInTheDocument();
+    expect(screen.getByText(/your folder \(\/code\/old-site\) is not touched/)).toBeInTheDocument();
+    expect(screen.getByText(/Its chats are kept in the Archive/)).toBeInTheDocument(); // ticket 655
     await user.click(screen.getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(client.calls.filter((c) => c.method === 'project.delete').map((c) => c.params)).toEqual([{ projectId: 'p2' }]));
   });
@@ -101,6 +102,21 @@ describe('ticket 174 Archive page', () => {
     await screen.findByRole('table', { name: 'Archived items' });
     expect(screen.getByRole('button', { name: /^Restore / })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^More for / })).toBeNull();
+  });
+
+  it('ticket 655: a chat whose project was deleted is listed "from <name> · deleted project" and can be restored', async () => {
+    const kept = makeSession({ id: 'k1', projectId: 'gone', title: 'Kept chat', archived: true, archivedAt: 7000, archivedReason: 'you', fromProject: 'old-api' });
+    let sessions = [kept];
+    const client = createFakeHost({
+      'project.list': () => [],
+      'session.list': (p) => sessions.filter((x) => p.includeArchived || !x.archived),
+      'settings.get': () => ({ sandboxCleanupDays: 14, claudePath: '', phoneAccessDefault: 'follow-claude' }) as never,
+      'session.unarchive': (p) => { sessions = sessions.map((x) => (x.id === p.sessionId ? { ...x, archived: false, fromProject: undefined } : x)); return sessions[0]!; },
+    });
+    const { user } = renderWithIdx(<ArchivePage />, { client, state: { view: 'archive' } });
+    expect(await screen.findByText('old-api · deleted project')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Restore Kept chat' }));
+    await waitFor(() => expect(client.calls.filter((c) => c.method === 'session.unarchive').map((c) => c.params)).toEqual([{ sessionId: 'k1' }]));
   });
 
   it('the sidebar always shows Archived (N) and opens the page', async () => {

@@ -28,6 +28,10 @@ try {
   mkdirSync(path, { recursive: true });
   writeFileSync(join(path, 'README.md'), '# hi\n');
   const alpha = await host.call('project.create', { path });
+  // IDX-655: a second project with 3 chats, deleted at the end: its chats must stay in the Archive and restore.
+  const betaPath = join(DIR, 'projects', 'beta');
+  mkdirSync(betaPath, { recursive: true });
+  const beta = await host.call('project.create', { path: betaPath, name: 'beta' });
   await host.call('settings.set', { sandboxCleanupDays: 14 }); // IDX-191: the default is Never; this check needs the sweep ON
   host.close();
   await run.close();
@@ -41,6 +45,7 @@ try {
   sess('chat-a', alpha.id, 'First chat', now - 1000);
   sess('chat-b', alpha.id, 'Second chat', now - 2000);
   sess('chat-c', alpha.id, 'Third chat', now - 3000);
+  for (const n of [1, 2, 3]) sess(`bchat-${n}`, beta.id, `Beta chat ${n}`, now - 5000 - n);
   const boxPath = join(DIR, 'sandboxes', 'old-box');
   mkdirSync(boxPath, { recursive: true });
   db.prepare(`INSERT INTO projects (id, name, path, kind, created_at, last_opened_at, pinned, archived, auto_named, quick) VALUES (?, 'Old experiment', ?, 'sandbox', ?, ?, 0, 0, 0, 0)`).run(BOX, boxPath, now - 30 * DAY, now - 30 * DAY);
@@ -109,6 +114,30 @@ try {
   const after = await until('restored row', async () => { const o = (await chatOrder()).filter((id) => id.startsWith('chat-') && id !== 'chat-old'); return o.length === 3 ? o : null; }, 8000).catch(() => null);
   check('restored chat is back at its old place', JSON.stringify(after) === JSON.stringify(before), { before, after });
   check('sidebar count back to 1', await until('count', () => C.eval(`!!${byText('button[data-archived-entry]', '^Archive \\(1\\)')}`), 8000).catch(() => false));
+
+  // 5. IDX-655: delete a project with 3 chats -> the 3 chats stay in the Archive ("beta · deleted project") and restore
+  const h = await hostRpc(DIR);
+  await h.call('project.archive', { id: beta.id });
+  await click(byText('button[data-archived-entry]', '^Archive'));
+  await until('page', () => C.eval(`!!document.querySelector('[data-archive-page]')`), 5000);
+  await until('beta row', () => C.eval(`!!document.querySelector('[data-archive-row="project:${beta.id}"]')`), 8000);
+  await click(`document.querySelector('[data-archive-row="project:${beta.id}"] button[aria-label^="More for"]')`);
+  await until('delete item', () => C.eval(`!!${byText('[role=menuitem]', '^Delete')}`), 4000);
+  await click(byText('[role=menuitem]', '^Delete'));
+  const confirmText = await until('confirm', () => C.eval(`document.querySelector('[role=dialog]')?.innerText ?? null`), 4000).catch(() => null);
+  check('IDX-655: the delete confirm says the chats are kept', !!confirmText && /chats are kept in the Archive/.test(confirmText), confirmText);
+  await click(byText('[role=dialog] button', '^Remove$'));
+  const kept = await until('3 kept chats', async () => { const t = (await text('[data-archive-row^="session:bchat-"]')); return t.length === 3 ? t : null; }, 8000).catch(() => null);
+  check('IDX-655: after deleting the project its 3 chats are still in the Archive, "beta · deleted project"', !!kept && kept.every((t) => /beta · deleted project/.test(t)), kept);
+  const rows = await h.call('session.list', { includeArchived: true });
+  check('IDX-655: the host still has all 3 chat rows, archived', rows.filter((r) => r.id.startsWith('bchat-') && r.archived && r.fromProject === 'beta').length === 3, rows.filter((r) => r.id.startsWith('bchat-')));
+  check('IDX-655: the project is gone from every list', !(await h.call('project.list', { includeArchived: true })).some((p) => p.id === beta.id));
+  await click(byText('button', '^Restore Beta chat 2$'));
+  await until('restored row gone', async () => !(await text('[data-archive-row]')).some((t) => /Beta chat 2/.test(t)), 8000).catch(() => undefined);
+  const after2 = await h.call('session.list', { includeArchived: true });
+  check('IDX-655: Restore brings the chat back, live, with its project', after2.some((r) => r.id === 'bchat-2' && !r.archived) && (await h.call('project.list', {})).some((p) => p.id === beta.id));
+  check('IDX-655: the other two stay archived', after2.filter((r) => r.id.startsWith('bchat-') && r.archived).length === 2);
+  h.close();
 } catch (err) {
   check('script ran to the end', false, String(err.stack ?? err).slice(0, 400));
 } finally {

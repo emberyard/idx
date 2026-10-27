@@ -332,6 +332,8 @@ export const Session = z.object({
   /** IDX-174: when it was archived and why. Absent = archived before the host recorded it. */
   archivedAt: Timestamp.optional(),
   archivedReason: ArchiveReason.optional(),
+  /** IDX-655: the name of the project this chat came from, set when that project was deleted (the chat is kept, archived). */
+  fromProject: z.string().optional(),
   /** IDX-63: per-chat phone access (Remote Control). Absent = follow Settings ▸ Chats default. */
   phoneAccess: z.boolean().optional(),
   /** ticket 202 (Claude chats): effort / fast mode / output style, remembered per chat. */

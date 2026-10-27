@@ -2029,6 +2029,10 @@ export const ARCHIVE_PAGE = {
   menuLabel: (title: string) => `More for ${title}`,
   delete: 'Delete…',
   intro: 'Archived items are hidden. Chats are never deleted; Restore puts one back where it was.',
+  /** IDX-655: a chat whose project was deleted (the chat was kept): where it came from, and what Restore does. */
+  deletedProject: (name: string) => `${name} · deleted project`,
+  chatsKept: 'Its chats are kept here in the Archive.',
+  restoredWithProject: (name: string) => `Back in ${name}: the project comes back with it.`,
   settingsIntro: 'Archived projects, sandboxes and chats are hidden. Chats are never deleted. All of them live on the Archive page, where you can search and restore them, or delete a project or sandbox.',
 } as const;
 
@@ -6547,8 +6551,9 @@ export const DANGER_DIALOGS = {
   archiveDelete: {
     deleteTitle: (name: string) => `Delete “${name}”?`,
     removeTitle: (name: string) => `Remove “${name}”?`,
-    deleteLost: (path: string) => `Its chats and its folder (${path}) are deleted for good. This can't be undone.`,
-    removeLost: (path: string) => `Its chats leave ${PRODUCT_NAME} for good. Your folder (${path}) is not touched.`,
+    // IDX-655: chats are never deleted. The project goes; its chats stay in the Archive, and restoring one brings the project back.
+    deleteLost: (path: string) => `The sandbox's folder (${path}) is deleted; that can't be undone. Its chats are kept in the Archive; restoring one brings the sandbox back with an empty folder.`,
+    removeLost: (path: string) => `The project leaves ${PRODUCT_NAME}; your folder (${path}) is not touched. Its chats are kept in the Archive; restoring one brings the project back.`,
     deleteConfirm: 'Delete',
     removeConfirm: 'Remove',
   },

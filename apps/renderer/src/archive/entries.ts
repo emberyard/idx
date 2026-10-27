@@ -1,4 +1,4 @@
-import { GLOSSARY } from '#config';
+import { ARCHIVE_PAGE, GLOSSARY } from '#config';
 import type { Project, Session } from '../host/rpc';
 import { isQuickChat, isSandbox, projectLabel, sessionLabel } from '../store/selectors';
 
@@ -33,7 +33,7 @@ export const projectEntry = (p: Project): ArchiveEntry => ({
 
 export const sessionEntry = (s: Session, home: Project | undefined): ArchiveEntry => ({
   key: `session:${s.id}`, kind: 'session', id: s.id, projectId: s.projectId, session: s,
-  group: 'Chats', title: sessionLabel(s), where: home ? projectLabel(home) : 'Unknown project',
+  group: 'Chats', title: sessionLabel(s), where: home ? projectLabel(home) : s.fromProject ? ARCHIVE_PAGE.deletedProject(s.fromProject) : 'Unknown project',
   archivedAt: s.archivedAt ?? null, reason: s.archivedReason ?? null, lastAt: s.lastEventAt,
 });
 
