@@ -240,8 +240,12 @@ export const size = {
    * shrinks below `browser-tab-min` (its title stays readable; tabs that do not fit go to "N more", by measured width).
    */
   'device-dim': '64px', 'console-drawer': '200px', 'browser-start': '560px', 'browser-tab-max': '180px', 'browser-tab-min': '96px', 'address-tag': '96px',
+  /** IDX-657: the All tabs picker (search + list of every Browser tab). */
+  'tab-picker': '400px',
   /** Transcript find bar (⌘F): the query field and the "n of m" counter. */
   'find-input': '200px', 'find-count': '72px',
+  /** IDX-658: the Browser panel's Reports list beside the page (open), and its folded rail. */
+  'reports-list': '232px', 'reports-rail': '36px',
   /** IDX-76 project / chat browser: dialog width and the list's height (the list virtualises inside it). */
   browser: '720px',
   /**

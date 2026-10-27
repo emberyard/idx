@@ -33,6 +33,10 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     improved: [
       'One calm loader everywhere a chat is working: a faint ring with a short arc that turns smoothly. In the sidebar it stays still and breathes slowly. With reduced motion it breathes instead of turning, so it never looks frozen.',
       'Pulsing labels, loading placeholders and the page loading line fade smoothly instead of in steps.',
+      'Time tracking in chats uses real numbers: after each turn, the agent gets the time, steps, tokens and cost the app measured, so its expected vs actual notes no longer say "not measured". The chat header shows the chat\'s total time; hover it for the details.',
+      'Turns Grok runs on its own (a timer, a background job) now show how long they worked, and their divider counts the replies you see rather than every step behind them.',
+      'In a long turn, what the agent says between its steps stays in the chat as it works; only the steps fold in between.',
+      'Chats in the sidebar are ordered by latest activity by default: a message you send or a reply moves a chat to the top. Clicking, reading or opening a chat never moves it, and nothing moves while your pointer or keyboard is in the sidebar; rows slide into place a moment after you leave it. Settings > General > Sidebar chats > Chat order switches back to Newest created.',
     ],
   },
   {

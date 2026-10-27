@@ -4,11 +4,14 @@ export * from './schemas/index.js';
 export * from './rpc/index.js';
 export * from './config-desktop.js';
 export * from './working-rules.js';
+export * from './measured.js';
 export * from './context-map.js';
 export * from './intel-manifest.js';
 export * from './intel-render.js';
 export * from './cli-loaded.js';
 export * from './config-start-failure.js';
+export * from './config-approval-card.js';
+export * from './command-steps.js';
 export * from './config-db-safety.js';
 // Names declared by both the zod schemas and the driver contract (structurally identical).
 // The explicit re-export resolves the star-export ambiguity in favour of the schema (value + type).

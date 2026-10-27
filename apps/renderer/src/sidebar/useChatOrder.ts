@@ -2,16 +2,16 @@ import { useMemo } from 'react';
 import { useIdx } from '../store/context';
 import type { ChatListSort } from '#config';
 import type { Session } from '../host/rpc';
-import type { ChatSections } from '../store/selectors';
+import { byActivity, type ChatSections } from '../store/selectors';
 import { applyManualOrder } from './manualOrder';
 import { reorderKeys, type RowReorder } from './reorder';
 import { useStableOrder } from './stableOrder';
 import { usePrefs } from '../theme/prefs';
 import { sortByTurn, turnRanks } from './turnSort';
 
-/** ticket 617: the listed chats in the chosen order: `created` (default) keeps creation order; `recent` (opt-in) is newest activity first. */
+/** ticket 617 / ticket 653: the listed chats in the chosen order: `recent` (Activity, the default) is newest real activity first; `created` keeps creation order. */
 export const orderedActive = (active: readonly Session[], sort: ChatListSort): string[] =>
-  (sort === 'recent' ? [...active].sort((a, b) => b.lastEventAt - a.lastEventAt || b.createdAt - a.createdAt) : active).map((x) => x.id);
+  (sort === 'recent' ? [...active].sort(byActivity) : active).map((x) => x.id);
 
 /**
  * ticket 298 / 563: one project's pinned and recent chats in the order to show: Recent (default) = recency, Manual = the ones the user moved first (their manual list, kept per

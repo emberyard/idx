@@ -106,15 +106,38 @@ describe('GrokDriver over the fake CLI', () => {
     }
   })
 
+  it('IDX-660: "Always allow" remembers the command\'s patterns, not every shell command', async () => {
+    const t = make()
+    await t.d.start(t.opts())
+    const cards: DriverPermission[] = []
+    t.d.events.on('permission', (p) => cards.push(p))
+    const waitCards = async (n: number) => { for (let i = 0; i < 200 && cards.length < n; i++) await new Promise((r) => setTimeout(r, 10)) }
+    let done = t.settle('done')
+    await t.d.send({ text: '!permission aws ec2 describe-key-pairs --region us-east-1' })
+    await waitCards(1)
+    t.d.answerPermission(cards[0]!.id, { decision: 'always' } as never)
+    await done
+    done = t.settle('done')
+    await t.d.send({ text: '!permission aws ec2 describe-instances --instance-ids i-1' })
+    await done // same pattern (aws ec2 describe-*): no card
+    expect(cards).toHaveLength(1)
+    done = t.settle('done')
+    await t.d.send({ text: '!permission aws ec2 terminate-instances --instance-ids i-1' })
+    await waitCards(2)
+    expect(cards).toHaveLength(2)
+    t.d.answerPermission(cards[1]!.id, { decision: 'deny' } as never)
+    await done
+  })
+
   it('IDX-513: Auto and Bypass chats still bring a command that needs approval to the card (never refused as headless)', async () => {
     for (const mode of ['auto', 'bypass'] as const) {
       const t = make()
       await t.d.start(t.opts({ mode }))
       const asked = new Promise<DriverPermission>((r) => t.d.events.once('permission', r))
       const done = t.settle('done')
-      await t.d.send({ text: '!permission mkdir -p "design-bench/skill-test-2"' })
+      await t.d.send({ text: '!permission D=design-bench; mkdir -p "$D/skill-test-2"' })
       const p = await asked
-      expect(p).toMatchObject({ tool: 'Bash', input: { command: 'mkdir -p "design-bench/skill-test-2"' } })
+      expect(p).toMatchObject({ tool: 'Bash', input: { command: 'D=design-bench; mkdir -p "$D/skill-test-2"' } })
       t.d.answerPermission(p.id, { decision: 'allow' } as never)
       await done
       expect(t.log().some((l) => l.event === 'refused_non_interactive')).toBe(false)
@@ -208,6 +231,25 @@ describe('GrokDriver over the fake CLI', () => {
     await idle
     expect(t.d.status).toBe('idle')
   })
+
+  it('IDX-662: a turn Grok runs on its own (no prompt from IDX) is timed on IDX\'s clock; taken once; a send forgets stray updates', async () => {
+    const t = make()
+    await t.d.start(t.opts())
+    expect(t.d.takeWakeTime()).toBeUndefined()
+    const done = t.settle('done')
+    await t.d.send({ text: '!wake:50:300 set a timer' })
+    await done
+    const before = t.messages.length
+    for (let i = 0; i < 100 && !t.log().some((l) => l.event === 'wake_turn'); i++) await new Promise((r) => setTimeout(r, 20))
+    await new Promise((r) => setTimeout(r, 50))
+    const w = t.d.takeWakeTime()
+    expect(w?.turns).toBe(1)
+    expect(w!.ms).toBeGreaterThanOrEqual(250)
+    expect(w!.ms).toBeLessThan(2000)
+    expect(t.d.takeWakeTime()).toBeUndefined() // taken once
+    expect(t.messages.length).toBe(before) // still nothing emitted live (the host reads the rows back from the store)
+    expect(t.d.status).toBe('done')
+  }, 15_000)
 
   describe('IDX-561: a turn whose end is lost cannot keep the chat Working', () => {
     const settleIdleOrDone = (t: ReturnType<typeof make>) => new Promise<string>((ok, bad) => {

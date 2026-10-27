@@ -5,7 +5,7 @@ import { type Judgement, judgeTool, summarizeTool } from '@idx/protocol/approval
 import type { HostSettings, PermissionRisk } from '@idx/protocol/schemas';
 
 /** ticket 179: what happened to one request. `asked` = waiting for the user (a card is showing). */
-export type ApprovalOutcome = 'asked' | 'held' | 'allowed-away' | 'allowed-timeout' | 'you-allowed' | 'you-denied';
+export type ApprovalOutcome = 'asked' | 'held' | 'allowed-away' | 'allowed-timeout' | 'allowed-bypass' | 'you-allowed' | 'you-denied';
 export interface ApprovalEntry {
   id: string; ts: number; sessionId: string; tool: string; summary: string;
   level: ApprovalLevel; ruleId: string; reason: string; outcome: ApprovalOutcome;
@@ -61,10 +61,30 @@ export class ApprovalService {
     const info = this.d.session(sessionId);
     if (!info) return undefined;
     const j = this.judge(permission.tool, permission.input, info.cwd);
-    return { level: j.level, reason: j.reason };
+    return { level: j.level, reason: j.reason, ruleId: j.ruleId };
   }
 
   /** Called as a request arrives, before the card is sent. Returns when the judge will allow it (for the countdown). */
+  /**
+   * IDX-660: the chat is in Bypass (the person said yes to everything) but its CLI asked anyway. Grok does this in always-approve
+   * whenever its own rule check cannot read a shell command ($VARS, loops, $( ), inline scripts: a "fail-closed" ask in grok-build
+   * gate_preflight.rs). Returns true when IDX should answer Allow once itself, with no card. Questions, plans and forms are for the
+   * person and are never answered. A CLI's own deny rule never reaches IDX (Grok rejects before YOLO), so nothing it denies is allowed here.
+   */
+  bypassAllows(sessionId: string, permission: { id: string; tool: string; input: unknown; isQuestion?: boolean | undefined }): boolean {
+    const info = this.d.session(sessionId);
+    if (!info || info.mode !== 'bypass' || permission.isQuestion === true || (APPROVALS.contentTools as readonly string[]).includes(permission.tool)) return false;
+    const j = this.judge(permission.tool, permission.input, info.cwd);
+    const entry = { id: permission.id, ts: this.d.now(), sessionId, tool: permission.tool, summary: summarizeTool(permission.tool, permission.input), level: j.level, ruleId: j.ruleId, reason: j.reason };
+    // The one exception (a setting, default on): a command that sends a secret file off this Mac still waits for the person.
+    if (j.ruleId === 'secret.send' && (this.d.settings.get().approvalBypassAskSecrets ?? APPROVALS.bypassAskSecrets)) {
+      this.#record({ ...entry, outcome: 'held' });
+      return false;
+    }
+    this.#record({ ...entry, outcome: 'allowed-bypass' });
+    return true;
+  }
+
   plan(sessionId: string, permission: { id: string; tool: string; input: unknown }): { autoAllowAt?: number } {
     const info = this.d.session(sessionId);
     if (!info || info.mode === 'bypass') return {};

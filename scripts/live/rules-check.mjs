@@ -8,6 +8,7 @@
 //   3. layers: a user edit, a per-project override and the master switch change what the next chat is handed;
 //   4. rules.forChat reports the channel and exactly what was sent (the text behind "IDX rules: on (view)");
 //   5. quit: no fake process remains.
+//   IDX-662: the next message carries IDX's measured figures (hidden block, Claude and Grok), session.measured, the header total chip.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -87,11 +88,28 @@ try {
   await until('grok done', async () => (await host.call('session.list', {})).find((x) => x.id === g.id)?.status === 'done', 20000);
   await host.call('session.send', { id: g.id, input: { text: 'second' } });
   await until('grok second prompt', () => readLog(GROK_LOG).filter((e) => e.event === 'prompt').length >= 2, 20000);
-  check('Grok: the pack is sent once; the second message is just the message', readLog(GROK_LOG).filter((e) => e.event === 'prompt')[1].blocks.length === 1);
+  // IDX-662: the second message carries IDX's measured figures for the first turn (a hidden block ahead), not the pack again.
+  const p2 = readLog(GROK_LOG).filter((e) => e.event === 'prompt')[1].blocks;
+  check('Grok: the pack is sent once; the second message is [measured block, message]', p2.length === 2 && !p2[0].text.includes('IDX working rules') && p2[1].text === 'second', p2.map((b) => b.text?.slice(0, 40)));
+  check('662 Grok: the measured block is a system-reminder with the last turn (IDX clock, steps, tokens, the CLI-reported cost) and the chat so far', /^<system-reminder>\nIDX measured \(its own clock; use these as your actuals\): last turn \d+s, 1 step, \d+(\.\d)?k? tokens out, ≈ \$\d+\.\d\d CLI estimate; this chat so far .* over 1 turn\./.test(p2[0].text) && p2[0].text.trim().endsWith('</system-reminder>') && !p2[0].text.includes('not measured'), p2[0].text);
   const msgs = (await host.call('session.messages', { id: g.id })).messages.filter((m) => m.role === 'user');
   check('Grok: the chat shows only what was typed (no rules text in any user message)', msgs.length >= 1 && !JSON.stringify(msgs).includes('IDX working rules'), msgs.length);
   const rg1 = await host.call('rules.forChat', { sessionId: g.id });
   check('Grok after: forChat.sent.text equals the first block', rg1.sent?.text === p1[0].blocks[0].text, { sentLen: rg1.sent?.text?.length });
+
+  // ---------- 2b. IDX-662: measured actuals reach Claude too, and the chat header shows the chat's total ----------
+  await until('claude idle', async () => ['done', 'idle'].includes((await host.call('session.list', {})).find((x) => x.id === c.id)?.status), 20000);
+  await host.call('session.send', { id: c.id, input: { text: 'how long was that?' } });
+  await until('claude second turn', () => readLog(CLAUDE_LOG).filter((e) => e.event === 'turn').length >= 2, 20000);
+  const ct = readLog(CLAUDE_LOG).filter((e) => e.event === 'turn');
+  check('662 Claude: the fake accepted the shape (hidden block ahead of the text, no prompt_rejected)', !readLog(CLAUDE_LOG).some((e) => e.event === 'prompt_rejected'));
+  check('662 Claude: the second message carries "IDX measured ... last turn …, 0 steps, … tokens out; this chat so far … over 1 turn", the typed text after it', ct[1].prompt === 'how long was that?' && /^measured \(its own clock; use these as your actuals\): last turn \d+s, 0 steps, \d+ tokens? out; this chat so far \d+s, 0 steps, \d+ tokens? out over 1 turn\. This CLI reports no cost, so cost is left out\./.test(ct[1].measured ?? ''), ct[1]);
+  check('662 Claude: the first message carried no measured line', ct[0].measured === undefined);
+  const cm = (await host.call('session.messages', { id: c.id })).messages.filter((m) => m.role === 'user');
+  check('662 Claude: the chat shows only what was typed (no measured text in a user message)', cm.length === 2 && !JSON.stringify(cm).includes('measured (its own clock'), cm.length);
+  await until('claude idle again', async () => ['done', 'idle'].includes((await host.call('session.list', {})).find((x) => x.id === c.id)?.status), 20000);
+  const meas = await host.call('session.measured', { id: c.id });
+  check('662 session.measured: 2 turns, IDX clock, the CLI\'s own time beside it (fake reports 5 ms a turn)', meas.turns === 2 && meas.steps === 0 && meas.cliMs === 10 && meas.ms >= 0 && meas.costUsd === undefined, meas);
 
   // ---------- 3. layers ----------
   await host.call('settings.set', { workingRules: { 'verify-before-done': { on: true }, 'parallel-thinking': { text: 'USER-EDIT parallel text' } } });
@@ -130,6 +148,12 @@ try {
   check('Settings > Working rules lists the six rules; Parallel thinking, Expected vs actual, Answer every question on; Verify before done on (user layer); the other two off', ['Parallel thinking', 'Human wall-clock first', 'Capture real behaviour before building', 'Verify before done', 'Expected vs actual', 'Answer every question asked'].every((t) => page.includes(t)) && (await M.eval(`(() => { const on = (id) => document.querySelector('[data-rule-id=' + id + '] input[type=checkbox]')?.checked; return [on('parallel-thinking'), on('wall-clock-first'), on('capture-real-behaviour'), on('verify-before-done'), on('expected-vs-actual'), on('answer-every-question')].join(); })()`)) === 'true,false,false,true,true,true');
   for (const t of ['light', 'dark']) { await theme(t); await shot(`settings-working-rules-${t}`); }
   await M.eval(`(() => { const s = window.__idxTest; s.setState({ view: 'chat', activeProjectId: ${JSON.stringify(project.id)}, activeSessionByProject: { ${JSON.stringify(project.id)}: ${JSON.stringify(g.id)} } }); })()`);
+  // IDX-662: the chat header shows the chat's total on IDX's clock; its hover text has the turns, steps, tokens and cost; the turn row says time + steps.
+  const chipNow = await until('measured chip', () => M.eval(`(() => { const e = document.querySelector('[data-testid=chat-measured]'); return e ? { text: e.innerText.trim(), title: e.title } : null; })()`), 15000).catch(() => null);
+  check('662 header chip "Worked Ns" with the per-chat total and last turn in its hover text', !!chipNow && /^Worked \d+s$/.test(chipNow.text) && /This chat, measured by IDX: \d+s, 2 steps, .* over 2 turns\./.test(chipNow.title) && /Last turn: \d+s, 1 step/.test(chipNow.title) && !/not measured/.test(chipNow.title.split('\n').slice(0, -1).join(' ')), chipNow);
+  const workRows = await M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => e.innerText.trim())`);
+  check('662 each finished turn says its time and steps ("Worked for Ns · 1 step")', workRows.length >= 2 && workRows.every((t) => /^Worked for \d+s · 1 step/.test(t)), workRows);
+  for (const t of ['light', 'dark']) { await theme(t); await shot(`chat-measured-${t}`); }
   // ticket 632 (H6): no rules icon in the chat header any more; the chat menu's "Working rules sent to this chat" row says on/off and opens the text.
   await until('chat header', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 15000);
   check('chat header has no rules icon (it moved to the chat menu)', !(await M.eval(`!!document.querySelector('header[aria-label=Chat] [data-rules-disclosure]')`)));

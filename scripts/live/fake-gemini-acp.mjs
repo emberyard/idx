@@ -48,7 +48,12 @@ if (!process.env.FAKE_GEMINI_CHILD) {
   createInterface({ input: process.stdin }).on('line', (line) => {
     let m;
     try { m = JSON.parse(line); } catch { return; }
-    if (m.id !== undefined && !m.method) { asked.get(m.id)?.(m.result); asked.delete(m.id); return; } // IDX-218: the answer to our permission request
+    if (m.id !== undefined && !m.method) {
+    // IDX-660: only an option this request offered (Cursor: never allow-always), or cancelled; anything else is a wrong shape.
+    const o = m.result?.outcome; const ok = !!o && (o.outcome === 'cancelled' || (o.outcome === 'selected' && ['proceed_always','proceed_once','cancel'].includes(o.optionId)));
+    if (asked.has(m.id) && !ok) { log({ event: 'bad_answer', answer: m.result }); process.stderr.write(`fake: wrong permission answer shape ${JSON.stringify(m.result)}\n`); }
+    asked.get(m.id)?.(m.result); asked.delete(m.id); return;
+  } // IDX-218: the answer to our permission request
     // ticket 199: like the real 0.64 ACP agent, `session/cancel` ends the running prompt, and a SECOND `session/prompt` aborts the
     // one still running (`pendingPrompt?.abort()`) instead of folding into it: there is no mid-turn input.
     if (m.method === 'session/cancel') { held.get(m.params?.sessionId)?.('cancelled'); return; }
@@ -78,7 +83,7 @@ if (!process.env.FAKE_GEMINI_CHILD) {
       case 'session/prompt': {
         // IDX-547: like the real agent, a malformed prompt is refused (a fake that accepts any shape hides delivery bugs).
         if (badPrompt(p.prompt)) { log({ event: 'prompt_rejected' }); send({ id: m.id, error: { code: -32602, message: 'Invalid params: prompt must be an array of content blocks' } }); break; }
-        const text = (p.prompt ?? []).map((b) => b?.text ?? '').join('');
+        const text = String((p.prompt ?? []).filter((b) => b?.type === 'text').at(-1)?.text ?? ''); // IDX-547/660/662: the user's text is the last block (Working rules and hidden context come first)
         const aborted = held.has(p.sessionId);
         log({ event: 'prompt', sessionId: p.sessionId, text: text.slice(0, 60), abortedPrevious: aborted, blocks: blocksOf(p.prompt) });
         if (aborted) held.get(p.sessionId)('cancelled');

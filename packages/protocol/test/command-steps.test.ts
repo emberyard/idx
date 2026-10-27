@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import { alwaysLabel, alwaysPatterns, alwaysScope, cloudAction, commandAllowedBy, commandHeadline, describeCommand, splitSteps } from '../src/command-steps.js';
+import { STEP_TAGS } from '../src/config-approval-card.js';
+
+// IDX-660: the real request from Rahul's Grok chat (27 Oct 2026, 15:12 IST).
+const REAL = `aws ec2 describe-key-pairs --region us-east-1 --query 'KeyPairs[].KeyName' --output text; echo; test -s "$HOME/.cache/huggingface/token" && echo HF_TOKEN_PRESENT || echo NO_TOKEN; aws ec2 describe-instances --region us-east-1 --instance-ids i-0a3ce1c363920a1d0 --query 'Reservations[0].Instances[0].{State:State.Name,Subnet:SubnetId,Key:KeyName,Az:Placement.AvailabilityZone}' --output json`;
+
+describe('splitSteps', () => {
+  it('splits on ; && || | and keeps each step’s exact text', () => {
+    const s = splitSteps(REAL);
+    expect(s.map((x) => x.op)).toEqual([null, ';', ';', '&&', '||', ';']);
+    expect(s[0]!.text).toBe(`aws ec2 describe-key-pairs --region us-east-1 --query 'KeyPairs[].KeyName' --output text`);
+    expect(s[2]!.text).toBe('test -s "$HOME/.cache/huggingface/token"');
+    expect(s[5]!.text.startsWith('aws ec2 describe-instances')).toBe(true);
+  });
+  it('never splits inside quotes, $( ), backticks or a here-doc', () => {
+    expect(splitSteps(`echo "a; b && c" | wc -l`).map((x) => x.text)).toEqual(['echo "a; b && c"', 'wc -l']);
+    expect(splitSteps('echo $(ls; pwd) && date')).toHaveLength(2);
+    expect(splitSteps('echo `ls | wc`; date')).toHaveLength(2);
+    const here = splitSteps("cat > notes.txt <<'EOF'\nline; one && two\nEOF\nls");
+    expect(here.map((x) => x.text)).toEqual(["cat > notes.txt <<'EOF'\nline; one && two\nEOF", 'ls']);
+  });
+  it('keeps a loop or an if block as one step', () => {
+    expect(splitSteps('for d in a b; do echo $d; done; ls')).toHaveLength(2);
+    expect(splitSteps('if test -f x; then rm x; fi')).toHaveLength(1);
+  });
+  it('2>&1 and &> are redirects, not separators', () => {
+    expect(splitSteps('npm test 2>&1 | tail -5').map((x) => x.text)).toEqual(['npm test 2>&1', 'tail -5']);
+    expect(splitSteps('make &> log.txt')).toHaveLength(1);
+  });
+});
+
+describe('cloudAction', () => {
+  const words = (s: string) => s.split(' ');
+  it('reads the verb, not the CLI name', () => {
+    expect(cloudAction(words('aws ec2 describe-instances --region us-east-1'))).toMatchObject({ verb: 'read', provider: 'AWS', pattern: 'aws ec2 describe-*' });
+    expect(cloudAction(words('aws --region us-east-1 ec2 describe-key-pairs'))).toMatchObject({ verb: 'read', action: 'ec2 describe-key-pairs' });
+    expect(cloudAction(words('aws --debug s3 ls'))).toMatchObject({ verb: 'read', action: 's3 ls' });
+    expect(cloudAction(words('aws ec2 run-instances --image-id ami-1'))).toMatchObject({ verb: 'spend' });
+    expect(cloudAction(words('aws ec2 terminate-instances --instance-ids i-1'))).toMatchObject({ verb: 'delete' });
+    expect(cloudAction(words('aws sts get-caller-identity'))).toMatchObject({ verb: 'read' });
+    expect(cloudAction(words('gcloud compute instances list'))).toMatchObject({ verb: 'read', provider: 'Google Cloud' });
+    expect(cloudAction(words('gcloud compute instances create vm-1 --zone x'))).toMatchObject({ verb: 'spend' });
+    expect(cloudAction(words('gcloud compute instances describe run-1'))).toMatchObject({ verb: 'read' });
+    expect(cloudAction(words('az vm list'))).toMatchObject({ verb: 'read', provider: 'Azure' });
+    expect(cloudAction(words('az group delete -n rg'))).toMatchObject({ verb: 'delete' });
+    expect(cloudAction(words('kubectl get pods'))).toMatchObject({ verb: 'read' });
+    expect(cloudAction(words('terraform destroy'))).toMatchObject({ verb: 'delete' });
+    expect(cloudAction(words('terraform apply'))).toMatchObject({ verb: 'spend' });
+  });
+  it('an action it does not know is unknown, never high', () => {
+    expect(cloudAction(words('aws ec2 frobnicate-things'))).toMatchObject({ verb: 'unknown' });
+  });
+  it('is null for anything else', () => {
+    expect(cloudAction(words('ls -la'))).toBeNull();
+  });
+});
+
+describe('describeCommand + commandHeadline', () => {
+  it('the real request: three read-only checks, two on AWS, not red', () => {
+    const d = describeCommand(REAL);
+    expect(d.counted.map((s) => s.tag)).toEqual(['read', 'read', 'read']);
+    expect(d.danger).toBe(false);
+    expect(commandHeadline(d, 'Grok')).toBe('Grok wants to run 3 read-only checks (2 on AWS)');
+  });
+  it('all on one cloud', () => {
+    expect(commandHeadline(describeCommand('aws ec2 describe-vpcs; aws ec2 describe-subnets'), 'Grok')).toBe('Grok wants to run 2 read-only checks on AWS');
+    expect(commandHeadline(describeCommand('aws s3 ls'), 'Claude')).toBe('Claude wants to run a read-only check on AWS');
+  });
+  it('red only for delete or spend', () => {
+    expect(describeCommand('aws ec2 run-instances --count 1').danger).toBe(true);
+    expect(describeCommand('rm -rf build').danger).toBe(true);
+    expect(describeCommand('mkdir out && cp a out/').danger).toBe(false);
+    expect(describeCommand('curl https://example.com').danger).toBe(false);
+    expect(describeCommand('frobnicate --all').danger).toBe(false);
+  });
+  it('mixed steps list their counts worst first', () => {
+    expect(commandHeadline(describeCommand('ls; rm a.txt; cp b c; cat d'), 'Claude')).toBe('Claude wants to run 4 steps: 1 deletes, 1 changes files, 2 read-only');
+  });
+  it('tags', () => {
+    const tag = (c: string) => describeCommand(c).steps[0]!.tag;
+    expect(tag('echo hi > out.txt')).toBe('files');
+    expect(tag('echo hi > /dev/null')).toBe('read');
+    expect(tag('git status')).toBe('read');
+    expect(tag('git push origin main')).toBe('network');
+    expect(tag('git clean -fd')).toBe('delete');
+    expect(tag('npm install')).toBe('files');
+    expect(tag('npm test')).toBe('runs');
+    expect(tag('sed -i "" s/a/b/ f.txt')).toBe('files');
+    expect(tag('find . -name x -delete')).toBe('delete');
+    expect(tag('FOO=1 env BAR=2 cat x')).toBe('read');
+    expect(tag('sudo cat /etc/hosts')).toBe('files');
+    expect(tag('frobnicate')).toBe('unknown');
+    expect(tag('for f in *.log; do rm $f; done')).toBe('delete');
+  });
+  it('every tag has its words', () => {
+    for (const t of Object.values(STEP_TAGS)) { expect(t.label).not.toBe(''); expect(t.count(2)).toContain('2'); }
+  });
+});
+
+describe('Always allow scope', () => {
+  it('patterns per non-trivial part; echo is left out', () => {
+    expect(alwaysPatterns(REAL)).toEqual(['aws ec2 describe-*', 'test']);
+  });
+  it('a remembered pattern set allows the same kind of command only', () => {
+    const mem = new Set(alwaysPatterns(REAL));
+    expect(commandAllowedBy(mem, 'aws ec2 describe-volumes; test -s x')).toBe(true);
+    expect(commandAllowedBy(mem, 'aws ec2 terminate-instances --instance-ids i-1')).toBe(false);
+    expect(commandAllowedBy(mem, 'aws ec2 describe-volumes && rm -rf /')).toBe(false);
+    expect(commandAllowedBy(mem, 'echo hi')).toBe(false);
+  });
+  it('labels say what is allowed, per CLI', () => {
+    const bash = { tool: 'Bash', input: { command: REAL } };
+    expect(alwaysLabel(alwaysScope('grok', bash))).toBe('Always allow aws ec2 describe-* · test');
+    expect(alwaysLabel(alwaysScope('gemini', bash))).toBe('Always allow aws ec2 describe-* · test');
+    expect(alwaysLabel(alwaysScope('cursor', bash))).toBe('Always allow this exact command');
+    expect(alwaysLabel(alwaysScope('claude', bash))).toBe('Always allow this exact command');
+    expect(alwaysLabel(alwaysScope('claude', { ...bash, suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'aws ec2 describe-key-pairs:*' }], behavior: 'allow', destination: 'localSettings' }] })))
+      .toBe('Always allow aws ec2 describe-key-pairs *');
+    expect(alwaysLabel(alwaysScope('grok', { tool: 'Edit', displayName: 'Edit', input: { file_path: 'a.ts' } }))).toBe('Always allow Edit in this chat');
+    expect(alwaysLabel(alwaysScope('grok', { tool: 'Bash', input: { command: 'a; b; c; d' } }))).toBe('Always allow a · b +2 more');
+  });
+});

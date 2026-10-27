@@ -75,9 +75,9 @@ describe('sidebarChats (D1)', () => {
       fresh: makeProject({ id: 'fresh', kind: 'sandbox', name: 'chat-fresh', createdAt: 3, lastOpenedAt: 3 }),
     };
     const sessions = {
-      s1: makeSession({ id: 's1', projectId: 'old', title: 'Regex for SRT', lastEventAt: 40 }),
-      s2: makeSession({ id: 's2', projectId: 'mid', title: 'Draft invoice', lastEventAt: 10 }),
-      s3: makeSession({ id: 's3', projectId: 'mid', title: 'Hidden', lastEventAt: 60 }),
+      s1: makeSession({ id: 's1', projectId: 'old', title: 'Regex for SRT', lastEventAt: 1, lastActivityAt: 40 }),
+      s2: makeSession({ id: 's2', projectId: 'mid', title: 'Draft invoice', lastEventAt: 99, lastActivityAt: 10 }),
+      s3: makeSession({ id: 's3', projectId: 'mid', title: 'Hidden', lastActivityAt: 60 }),
     };
     const rows = sidebarChats({ projects, sessions, pendingArchive: { s3: true } });
     expect(rows.map((r) => r.project.id)).toEqual(['old', 'mid', 'fresh']);
