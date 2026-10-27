@@ -35,6 +35,21 @@ export function runningWork(messages: readonly Message[], working = false): Task
   return out.sort((a, b) => a.startedAt - b.startedAt);
 }
 
+/**
+ * ticket 644: background jobs (shells, monitors, workflows; sub-agents have their own chips) that FAILED, so the chat that started them keeps
+ * a trace in its Background work card with the job's last lines. Oldest end first.
+ */
+export function failedJobs(messages: readonly Message[]): TaskPart[] {
+  const seen = new Set<string>();
+  const out: TaskPart[] = [];
+  for (const t of chatTasks(messages)) {
+    if (seen.has(t.taskId)) continue;
+    seen.add(t.taskId);
+    if (t.status === 'failed' && t.background && t.taskType !== 'local_agent') out.push(t);
+  }
+  return out.sort((a, b) => (a.endedAt ?? a.startedAt) - (b.endedAt ?? b.startedAt));
+}
+
 const clip = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 const firstLine = (s: string): string => s.split('\n').find((l) => l.trim() !== '')?.trim() ?? '';
 

@@ -44,10 +44,11 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
     const st = state();
     renderWithIdx(<Sidebar />, { state: { ...st, sessions: { ...st.sessions, i: { ...st.sessions.i!, status: 'needs_you', providerSessionId: 'p' } }, attention: [makeAttention({ sessionId: 'i', projectId: 'p1', kind: 'question' })] } });
     const row = (name: RegExp) => screen.getAllByRole('button', { name }).find((b) => b.parentElement?.hasAttribute('data-chat-row'))!;
-    expect(within(row(/Fix login/)).queryByText(new RegExp(`^${TURN.label.you}`))).toBeNull();
+    expect(within(row(/Fix login/)).queryByRole('img', { name: new RegExp(`^${TURN.label.you}`) })).toBeNull();
     expect(row(/Fix login/).parentElement!.querySelector('[data-turn-rail]')).toBeNull();
     expect(within(row(/Write docs/)).queryByText(TURN.label.ai)).toBeNull();
-    expect(within(row(/Old idea/)).getByText(new RegExp(`^${TURN.label.you}`))).toBeInTheDocument();
+    // ticket 645: the row shows the cause word alone; "Your turn" is in its accessible name and tooltip.
+    expect(within(row(/Old idea/)).getByRole('img', { name: new RegExp(`^${TURN.label.you}`) })).toHaveTextContent(/^question$/);
     expect(row(/Old idea/).parentElement!.querySelector('[data-turn-rail]')).toHaveAttribute('data-turn-rail', 'question');
   });
 

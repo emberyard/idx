@@ -1,4 +1,5 @@
-import { CHAT_IDENTITY, TURN } from '#config';
+import { CHAT_IDENTITY, TURN, type AttentionReasonId } from '#config';
+import { ATTENTION_VISUAL } from '../ui/attentionVisual';
 import { Bell, Flag } from 'lucide-react';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
@@ -16,6 +17,15 @@ export function turnTitle(info: TurnInfo, now: number): string {
 
 /** ticket 614: a finished reply is not urgent, so on a row it reads as quiet as the AI tag (the word stays; the accent is kept for approvals, questions and errors). */
 const TONE_QUIET = 'bg-hover text-muted-foreground';
+
+/** ticket 645: a row's cause word takes its colour from the one state -> visual map (amber for approval / question, red for error). */
+const CAUSE_REASON: Partial<Record<TurnInfo['cause'], AttentionReasonId>> = { approval: 'approve', question: 'answer', error: 'error' };
+function rowCauseTone(info: TurnInfo): string {
+  if (info.cause === 'finished') return TONE_QUIET;
+  const reason = CAUSE_REASON[info.cause];
+  const text = reason ? ATTENTION_VISUAL.reason[reason].text : undefined;
+  return cn('bg-hover', text ?? 'text-muted-foreground');
+}
 
 const TONE: Record<TurnInfo['turn'], string> = {
   you: 'bg-primary/12 text-primary',
@@ -46,12 +56,15 @@ export function TurnTag({ info, variant, now, className, compact = false, column
     );
   }
   if (!shown && !info.flagged) return null;
-  // ticket 599: on a row, "Your turn" says why (approval, question, error, finished); a narrow sidebar keeps the short word.
+  // ticket 599: on a row, "Your turn" says why (approval, question, error, finished).
+  // ticket 645: a row shows the cause word alone ("approval"); the glyph, the rail and the colour already say it is your turn, and the full
+  // "Your turn, approval" stays in the accessible name and the tooltip, so the chat title keeps its room at every sidebar width.
   const cause = variant === 'row' && info.turn === 'you' ? CHAT_IDENTITY.cause[info.cause] : undefined;
+  const rowTone = variant === 'row' && info.turn === 'you' ? rowCauseTone(info) : null;
   return (
     <span data-turn-tag={info.turn} data-turn-cause={info.cause} data-turn-flagged={info.flagged || undefined} title={title} className={cn('inline-flex items-center gap-1', variant === 'row' ? 'min-w-0' : 'shrink-0', className)}>
       {shown ? (
-        <span role="img" aria-label={CHAT_IDENTITY.copy.turnAria(TURN.label[info.turn], cause)} data-turn-cause-word={cause} className={cn('inline-flex h-badge items-center whitespace-nowrap rounded-sm px-1 text-2xs font-medium', variant === 'row' && 'min-w-0 max-w-full', variant === 'row' && info.turn === 'you' && info.cause === 'finished' ? TONE_QUIET : TONE[info.turn])}>{variant === 'row' ? (<><span className="@3xs:hidden">{TURN.short[info.turn]}</span><span className="hidden min-w-0 truncate @3xs:block">{TURN.label[info.turn]}{cause ? `${CHAT_IDENTITY.causeJoin}${cause}` : ''}</span></>) : compact ? TURN.short[info.turn] : TURN.label[info.turn]}</span>
+        <span role="img" aria-label={CHAT_IDENTITY.copy.turnAria(TURN.label[info.turn], cause)} data-turn-cause-word={cause} className={cn('inline-flex h-badge items-center whitespace-nowrap rounded-sm px-1 text-2xs font-medium', variant === 'row' && 'min-w-0 max-w-full', rowTone ?? TONE[info.turn])}>{variant === 'row' ? <span className="min-w-0 truncate">{cause ?? TURN.short[info.turn]}</span> : compact ? TURN.short[info.turn] : TURN.label[info.turn]}</span>
       ) : null}
       {info.flagged ? <FlagMark info={info} header={variant === 'header'} compact={compact} /> : null}
     </span>

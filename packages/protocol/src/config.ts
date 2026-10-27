@@ -2152,6 +2152,14 @@ export const BACKGROUND_WORK = {
   eta: (eta: string): string => `ETA ${eta}`,
   /** IDX-399: "12 of 50", from a 12/50 counter in the job's output. */
   counted: (done: number, total: number): string => `${done} of ${total}`,
+  /** IDX-644: a failed job stays in its chat's card (state word, the count beside "N running", its last lines) until dismissed. */
+  failed: 'Failed',
+  failedCount: (n: number): string => `${n} failed`,
+  failedAgo: (age: string): string => `ended ${age} ago`,
+  dismiss: 'Dismiss',
+  /** Failed jobs dismissed per window are remembered here (local only), at most `dismissedMax` (oldest dropped). */
+  dismissedKey: 'idx.backgroundWork.dismissed',
+  dismissedMax: 200,
 } as const;
 
 /**
@@ -6603,6 +6611,10 @@ export const QUIET_FILES = {
     always: 'Always for this project',
     never: "Don't",
     notNow: 'Not now',
+    /** IDX-643: the inline question opens its detail in place; Settings lists the questions still open. */
+    showChange: 'Show change',
+    hideChange: 'Hide change',
+    waiting: 'Waiting for your answer',
     section: `Files ${PRODUCT_NAME} changed`,
     sectionHelp: `Changes ${PRODUCT_NAME} made in other programs' own files, with your OK. Each one was backed up first. Undo puts back what was there.`,
     empty: `${PRODUCT_NAME} has not changed any other program's files.`,

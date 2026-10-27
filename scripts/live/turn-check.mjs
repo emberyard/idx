@@ -194,6 +194,9 @@ try {
         await sleep(200);
         const f = await C.eval(SIDEBAR_AUDIT);
         if (f.length) bad.push({ theme, w, sw, f: f.slice(0, 4) });
+        // IDX-645: the tag is the cause word alone and the title keeps its room (it was squeezed to ~9 characters by "Your turn · approval"): the title is always wider than the tag.
+        const fit = await C.eval(`(() => { const r = document.querySelector('[data-chat-row="${CHATS.claudeAsk}"]'); const tag = r?.querySelector('[data-turn-cause-word]'); const t = r?.querySelector('.truncate, [data-truncate]'); if (!tag || !t || !tag.getClientRects().length) return null; const tw = t.getBoundingClientRect().width; return { tag: tag.textContent, title: Math.round(tw), tagW: Math.round(tag.getBoundingClientRect().width) }; })()`);
+        if (fit && (fit.tag !== 'approval' || fit.title <= fit.tagW)) bad.push({ theme, w, sw, idx645: fit });
       }
     }
     check(`${theme}: no spill, clipped text or missing hover text at sidebar 200 to 420`, bad.length === 0, bad.slice(0, 3));

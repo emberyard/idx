@@ -24,6 +24,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // NEXT: not released yet. Feature and fix PRs add their lines here; the release PR sets the date and bumps the version.
+    version: '0.1.48', date: '2026-10-27',
+    headlines: ['The question about Claude Code\'s and Gemini CLI\'s own files no longer covers the Browser or Settings, and a failed background job stays in its chat.'],
+    improved: [
+      'In the sidebar, a chat waiting on you shows a one-word reason (approval, question, error) so its title keeps its room.',
+    ],
+    fixed: [
+      'The question "Let Claude Code skip its trust this folder question?" now sits in the chat, above the message box, instead of covering the Browser tabs, the address bar and Settings. Not now keeps it answerable in Settings > Files IDX changed.',
+      'A background job that failed now stays in its chat\'s Background work card, marked Failed with its last lines, until you dismiss it.',
+    ],
+  },
+  {
     version: '0.1.47', date: '2026-10-27',
     headlines: ['A calm sidebar: nothing is amber unless it really needs you, and rows never move under your cursor.', 'IDX now asks before it touches Claude Code\'s or Gemini CLI\'s own files, and ⌘W never closes the wrong thing.'],
     new: [

@@ -80,7 +80,7 @@ export function ProjectTrustDialog() {
 /**
  * ticket 170 / ticket 623: a project that is not on Careful may have its folder marked trusted for Claude Code and Gemini, so their
  * own "do you trust this folder" dialogs never appear. The app only ASKS here: the host returns what it would change (nothing is
- * written) and OtherFileAskDialog shows it. Once per project per window; only for folders the user added.
+ * written) and OtherFileAskBar shows it inline in a chat of that project (ticket 643). Once per project per window; only for folders the user added.
  */
 export function TrustEffects() {
   const client = useClient();
