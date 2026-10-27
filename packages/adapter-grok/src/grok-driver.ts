@@ -154,6 +154,9 @@ export class GrokDriver implements SessionDriver {
 
   async send(input: SendInput): Promise<{ messageId: string }> {
     const conn = this.#require()
+    // IDX-662: the host read back (and timed) any turn Grok ran on its own before sending; a stray late update must not count later.
+    this.#wakeOpen = null
+    this.#wakeSpans.length = 0
     if (this.#turn && input.redirect === true) {
       const running = this.#turn
       await this.interrupt()
@@ -508,6 +511,25 @@ export class GrokDriver implements SessionDriver {
     })
   }
 
+  /**
+   * IDX-662: turns Grok runs on its own (IDX-650) arrive as updates outside any IDX prompt. Their rows are read back from the store,
+   * which has no times, so the driver keeps IDX's clock for them: first to last update, one span per turn when Grok says it ended.
+   */
+  #wakeOpen: { start: number; last: number } | null = null
+  readonly #wakeSpans: Array<{ start: number; last: number }> = []
+  #noteWake(): void {
+    const now = (this.#d.now ?? Date.now)()
+    if (this.#wakeOpen) this.#wakeOpen.last = now
+    else this.#wakeOpen = { start: now, last: now }
+  }
+  /** IDX-662: the time IDX saw Grok working on its own since the last call (the open span closes at its last update), then forgets it. */
+  takeWakeTime(): { ms: number; turns: number } | undefined {
+    const spans = [...this.#wakeSpans.splice(0), ...(this.#wakeOpen ? [this.#wakeOpen] : [])]
+    this.#wakeOpen = null
+    if (spans.length === 0) return undefined
+    return { ms: spans.reduce((t, s) => t + Math.max(0, s.last - s.start), 0), turns: spans.length }
+  }
+
   #onNotification(method: string, params: Record<string, unknown>): void {
     if (method === GROK_CLI.queueChangedMethod) { this.#onQueueChanged(params); return }
     if (method === GROK_CLI.turnCompletedMethod) { this.#onTurnEnded(params, (params.update as { stop_reason?: unknown } | undefined)?.stop_reason, (params.update as { sessionUpdate?: unknown } | undefined)?.sessionUpdate === 'turn_completed'); return }
@@ -529,7 +551,7 @@ export class GrokDriver implements SessionDriver {
     }
     if (this.#replaying) return
     const turn = this.#turn
-    if (!turn) return
+    if (!turn) { if (['agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'tool_call_update', 'plan'].includes(u.sessionUpdate)) this.#noteWake(); return }
     this.#armQuiet(turn)
     switch (u.sessionUpdate) {
       case 'agent_message_chunk':
@@ -683,6 +705,7 @@ export class GrokDriver implements SessionDriver {
   #onTurnEnded(params: Record<string, unknown>, stopReason: unknown, valid: boolean): void {
     if (!valid || params.sessionId !== this.#acpSessionId || this.#replaying) return
     const turn = this.#turn
+    if (!turn && this.#wakeOpen) { this.#wakeSpans.push(this.#wakeOpen); this.#wakeOpen = null; return } // IDX-662: a turn Grok ran on its own ended
     if (!turn || turn.endTimer) return
     this.#armEnd(turn, this.#d.turnEndGraceMs ?? GROK_CLI.turnEndGraceMs, typeof stopReason === 'string' ? (stopReason as AcpPromptResult['stopReason']) : 'end_turn')
   }

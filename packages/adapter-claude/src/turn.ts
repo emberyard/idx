@@ -144,6 +144,8 @@ export class TurnTracker {
       totalTokens: modelIn + modelOut,
       ...(typeof result.num_turns === 'number' && result.num_turns > 1 ? { calls: Math.floor(result.num_turns) } : {}),
       ...(this.#lastInput !== undefined ? { lastInputTokens: this.#lastInput } : {}),
+      // IDX-662: the CLI's own turn time, to check IDX's clock against (never shown as the measured figure).
+      ...(typeof result.duration_ms === 'number' && Number.isFinite(result.duration_ms) && result.duration_ms >= 0 ? { cliDurationMs: Math.round(result.duration_ms) } : {}),
       ...(model === undefined ? {} : { model }),
     };
   }
