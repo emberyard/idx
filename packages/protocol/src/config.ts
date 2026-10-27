@@ -501,7 +501,16 @@ export const CHAT_SYNC = {
   grok: {
     sessionsDir: 'sessions',
     historyFile: 'chat_history.jsonl',
+    /** IDX-650: Grok 1.0.70 lists interactive (terminal) sessions here, never IDX's `agent stdio` ones. */
+    activeSessionsFile: 'active_sessions.json',
   },
+  /**
+   * IDX-650: a CLI that wakes itself between messages (Grok: a /loop or scheduler_create timer, a background command or
+   * monitor finishing) writes those turns to its own store while IDX waits for the next send. IDX reads them back live.
+   */
+  selfMarkerPrefix: 'Continued on its own',
+  /** How often an idle running chat's store is checked for such turns (a stat; content only when it changed). */
+  wakePollMs: 3000,
   agy: {
     conversationDirs: ['.gemini/antigravity-cli/conversations', '.gemini/antigravity/conversations'] as readonly string[],
     conversationExt: '.pb',
