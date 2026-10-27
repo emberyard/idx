@@ -23,7 +23,10 @@ it('renders project tabs with active state; ticket 636: a working chat puts no s
     attention: [makeAttention({ sessionId: 'd', projectId: 'p1', kind: 'done' })] } });
   expect(screen.getByRole('tablist', { name: 'Projects' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: /idx/ })).toHaveAttribute('aria-selected', 'true');
-  expect(screen.getByRole('tablist').querySelectorAll('[data-glyph]')).toHaveLength(0);
+  expect(screen.getByRole('tablist').querySelectorAll('[data-glyph]:not([data-glyph="unread"])')).toHaveLength(0);
+  // ticket 652: the finished, unread reply is the chat row's ink dot rolled up onto its tab (not a check); the working chat adds nothing.
+  expect(screen.getByRole('tab', { name: /idx/ }).querySelector('[data-rollup="new_reply"] [data-glyph="unread"]')).not.toBeNull();
+  expect(screen.getByRole('tab', { name: /sandbox-7/ }).querySelector('[data-glyph]')).toBeNull();
 });
 it('IDX-577: a tab whose project has chats waiting on you shows the number beside the diamond, never a bare diamond', () => {
   renderWithIdx(<ProjectStrip />, { state: { ...state, sessions: {

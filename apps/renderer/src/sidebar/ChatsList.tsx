@@ -26,6 +26,8 @@ import { sessionRowEntries } from './SessionRow';
 import { useChatActionOps } from '../chat/useChatActionOps';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 import { applyManualOrder, type MoveTo } from './manualOrder';
+import { rollupFor, useAttentionByProject } from '../store/attention';
+import { RollupDot } from './RollupMark';
 import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, reorderDrag, reorderKeys, type RowReorder, useReorderTarget } from './reorder';
 import { useStableOrder } from './stableOrder';
@@ -147,6 +149,7 @@ export function ChatsList() {
   // ticket 410: "waiting" is the one selector's list (`store/needsYou.ts`), the same chats the Needs you rail lists.
   const urgent = useMemo(() => new Set(waitingAll.map((w) => w.projectId)), [waitingAll]);
   const waiting = rows.filter((r) => urgent.has(r.project.id)).length;
+  const byProject = useAttentionByProject();
   // ticket 76 / 563 / ticket 617: the newest-created up to the cap (See more adds a page); the one in front, working and waiting ones always listed (and
   // kept for the window's life); parked chats are one "N parked" row; the rest is "View all". No row ever moves. (ticket 110: a pinned quick chat is a sandbox project.)
   const { wanted, moreCount, older } = useMemo(() => {
@@ -174,6 +177,8 @@ export function ChatsList() {
         label={<>
           <SectionLabel label={GLOSSARY.chats} {...(rows.length > 0 ? { count: rows.length } : {})} />
           {waiting > 0 ? <span className="ml-1"><Badge tone="warning">{waiting} waiting</Badge></span> : null}
+          {/* ticket 652: folded, an unread reply in one of these chats shows the new-reply dot (the waiting badge above already says needs you). */}
+          {open || waiting > 0 ? null : <RollupDot rollup={rollupFor(byProject, rows.map((r) => r.project.id))} />}
         </>}>
         {rows.length === 0 ? (
           <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">A chat with no project. Start one with New chat and leave it on No project.</p>

@@ -5,6 +5,7 @@ export * from './Check';
 export * from './Switch';
 export * from './Badge';
 export * from './Skeleton';
+export * from './Loader';
 export * from './EmptyState';
 export * from './AsyncBoundary';
 export * from './StatusGlyph';

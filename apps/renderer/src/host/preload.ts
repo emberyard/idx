@@ -6,7 +6,7 @@
 // ---------- Bridge (subsystem C) ----------
 import type {
   BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport,
-  BrowserCommand, PathInfo, BrowserTab as BridgeTab, BrowserTabMove, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
+  BrowserCommand, BrowserSnapshot, PathInfo, BrowserTab as BridgeTab, BrowserTabMove, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
 } from '@idx/desktop/bridge';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 import type { RecoveryResult, RecoveryRun } from '@idx/desktop/bridge';
@@ -15,7 +15,7 @@ import { layoutFromWire, layoutToWire } from './client';
 import type { PanelLayout, RendererLayout } from './rpc';
 
 export type { PermissionState, PathInfo };
-export type { BrowserCommand, BrowserUiRequest, ConsoleEntry, DevServer, DeviceMode, DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport };
+export type { BrowserCommand, BrowserSnapshot, BrowserUiRequest, ConsoleEntry, DevServer, DeviceMode, DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport };
 
 // ---------- Renderer-facing contract ----------
 export interface Bounds { x: number; y: number; width: number; height: number }
@@ -165,6 +165,8 @@ export interface IdxPreload {
     selection(tabId: string): Promise<string>;
     captureFull(tabId: string): Promise<string | null>;
     captureTab(tabId: string): Promise<string | null>;
+    /** ticket 556: a still of the tab as on screen now, to stand in for it under a menu or dialog (null = none). */
+    snapshot(tabId: string): Promise<BrowserSnapshot | null>;
     navigateTab(tabId: string, url: string): void;
     setPrefs(search: string | null, start: string | null): void;
     backTab(tabId: string): void;
@@ -324,6 +326,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       selection: (tabId) => b.browser.selection(tabId),
       captureFull: (tabId) => b.browser.captureFull(tabId),
       captureTab: (tabId) => b.browser.capture(tabId),
+      snapshot: (tabId) => b.browser.snapshot(tabId).catch(() => null),
       navigateTab: (tabId, url) => quiet(b.browser.navigate(tabId, url)),
       setPrefs: (search, start) => quiet(b.browser.setPrefs(search, start)),
       backTab: (tabId) => quiet(b.browser.back(tabId)),
