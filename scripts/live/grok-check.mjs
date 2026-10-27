@@ -234,6 +234,37 @@ try {
   const loads = events().filter((e) => e.event === 'session' && e.sessionId === sessionIdBefore);
   check('the next message resumed the SAME conversation (same session id loaded)', loads.length >= 2, { id: sessionIdBefore, loads: loads.length });
 
+  // ---------- 5a. IDX-650: turns Grok runs on its own (a /loop or scheduler timer woke it) show live, without a send ----------
+  // The real `grok agent stdio` writes such a turn to its store (sessions/<url-encoded cwd>/<id>/chat_history.jsonl; Grok 1.0.70):
+  // a synthetic user record (no prompt_index) and the replies. The fake does not keep a store, so this check writes those lines.
+  {
+    const jl = (o) => `${JSON.stringify(o)}\n`;
+    const acpProcs5a = () => grokProcs().filter((l) => / agent /.test(l)).map((l) => l.trim().split(/\s+/)[0]);
+    const storeDir = join(GROK_HOME, 'sessions', encodeURIComponent(proj), sessionIdBefore);
+    const store = join(storeDir, 'chat_history.jsonl');
+    mkdirSync(storeDir, { recursive: true });
+    writeFileSync(store, jl({ type: 'system', content: 'base' }) + jl({ type: 'user', content: [{ type: 'text', text: '<user_query>\nhello grok\n</user_query>' }], prompt_index: 0 }) + jl({ type: 'assistant', content: 'Hello from fake Grok', tool_calls: [] }));
+    await host.call('session.send', { id: s.id, input: { text: 'update me every minute' } }); // sets IDX's baseline of the store
+    await until('5a turn done', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'done', 20000);
+    await sleep(500);
+    const pidsBefore = acpProcs5a();
+    const spawnsBefore = events().filter((e) => e.event === 'spawn').length;
+    const promptsBefore = events().filter((e) => e.event === 'prompt').length;
+    const wakeText = 'm04 is still loading, about 3 minutes in (IDX-650 live check).';
+    writeFileSync(store, readFileSync(store, 'utf8')
+      + jl({ type: 'user', content: [{ type: 'text', text: '<system-reminder>scheduled task fired</system-reminder>' }], synthetic_reason: 'scheduled_task' })
+      + jl({ type: 'assistant', content: wakeText, tool_calls: [] }));
+    const t0 = Date.now();
+    const shown = await until('5a wake turn shown', async () => (await bodyText(M)).includes(wakeText), 15000).then(() => true, () => false);
+    check(`5a: a turn Grok ran on its own shows in the open chat with no send (${Date.now() - t0} ms)`, shown);
+    const divider = await M.eval(`document.querySelector('[data-synced-self]')?.getAttribute('aria-label') ?? null`);
+    check('5a: under a calm "Continued on its own · 1 new message" divider, never "Updated from terminal"', divider === 'Continued on its own · 1 new message' && !(await bodyText(M)).includes('Updated from terminal'), divider);
+    check('5a: Grok\'s own wake prompt is not shown as Rahul\'s message', !(await bodyText(M)).includes('scheduled task fired'));
+    check('5a: nothing was sent and Grok was not restarted (same process; its timers live on)', events().filter((e) => e.event === 'prompt').length === promptsBefore && events().filter((e) => e.event === 'spawn').length === spawnsBefore && JSON.stringify(acpProcs5a()) === JSON.stringify(pidsBefore), { pidsBefore, now: acpProcs5a() });
+    check('5a: calm: the chat does not ask for attention', (await host.call('session.list', {})).find((x) => x.id === s.id)?.status !== 'needs_you');
+    rmSync(join(GROK_HOME, 'sessions'), { recursive: true, force: true }); // 5b checks the "not shown here" note of a chat with no store
+  }
+
   // ---------- 5b. Chat | Terminal (IDX-468): the same conversation in `grok --resume <id>`, one writer at a time ----------
   const acpProcs = () => grokProcs().filter((l) => / agent /.test(l));
   const tuiProcs = () => grokProcs().filter((l) => /--resume/.test(l));
@@ -266,7 +297,7 @@ try {
   await clickRadio('Chat');
   await until('terminal CLI closed', () => tuiProcs().length === 0, 15000);
   check('5b: Chat closed the terminal CLI and the lock is gone', events().some((e) => e.event === 'terminal_exit') && tuiProcs().length === 0 && (await host.call('session.list', {})).find((x) => x.id === s.id)?.handoff === undefined, tuiProcs());
-  const synced = (await host.call('session.messages', { id: s.id })).messages.flatMap((m) => m.parts).filter((p) => p.type === 'synced');
+  const synced = (await host.call('session.messages', { id: s.id })).messages.flatMap((m) => m.parts).filter((p) => p.type === 'synced' && p.source === 'terminal'); // IDX-650: 5a's own "on its own" divider is not the terminal's
   check('5b: one honest marker says the terminal\'s turns are not shown here', synced.length === 1 && /Grok keeps its history in its own store/.test(synced[0].note ?? ''), synced);
   const loadsBefore = events().filter((e) => e.event === 'session' && e.sessionId === sessionIdBefore).length;
   await host.call('session.send', { id: s.id, input: { text: 'back in the chat' } });

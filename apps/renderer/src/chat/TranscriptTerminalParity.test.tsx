@@ -58,6 +58,13 @@ describe('ticket 63: "Updated from terminal" marker', () => {
     expect(screen.getByRole('separator', { name: 'Updated from terminal · 3 new messages' })).toBeInTheDocument();
     expect(document.querySelectorAll('[data-bubble]')).toHaveLength(1); // only the prompt
   });
+  it('ticket 650: turns the CLI ran on its own get their own calm divider, never "Updated from terminal"', () => {
+    const self = makeMessage({ id: 'sy3', sessionId: 's1', role: 'system', parts: [{ type: 'synced', source: 'self', count: 2 }], ts: 2 });
+    renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, self], 'idle') });
+    expect(screen.getByRole('separator', { name: 'Continued on its own · 2 new messages' })).toBeInTheDocument();
+    expect(screen.queryByText(/Updated from terminal/)).toBeNull();
+    expect(document.querySelectorAll('[data-bubble]')).toHaveLength(1);
+  });
   it('an empty thinking block leaves no row; a summary shows as a collapsed Thinking step', async () => {
     const reply = makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [{ type: 'thinking', text: '' }, textPart('Hello.')], ts: 2 });
     const { unmount } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, reply], 'idle') });
