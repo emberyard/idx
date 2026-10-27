@@ -25,6 +25,7 @@ import type { MoveTo } from './manualOrder';
 import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, reorderDrag, type RowReorder, useReorderTarget } from './reorder';
 import { ChatListTail, useProjectChatList } from './ChatListTail';
+import { useRowFlip } from './rowFlip';
 import { rollupFor, useAttentionByProject } from '../store/attention';
 import { RollupDot } from './RollupMark';
 
@@ -89,6 +90,9 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   // Pin / Unpin is a deliberate move (applies at once); activity re-sorts wait (stableOrder).
   const chatOrder = list.order;
   const shown = [...chatOrder.pinnedIds.map((id) => ({ id, group: chatOrder.pinned })), ...chatOrder.recentIds.map((id) => ({ id, group: chatOrder.recent }))].flatMap(({ id, group }) => { const x = byId.get(id); return x ? [{ x, group }] : []; });
+  // ticket 653: a re-sort slides the rows into place.
+  const listRef = useRef<HTMLDivElement | null>(null);
+  useRowFlip(listRef, shown.map(({ x }) => x.id).join('\n'));
   const move = (id: string, to: MoveTo) => { if (reorder) moveInList(actions, reorder.list, reorder.visible, id, to); };
   const target = useReorderTarget(reorder, project.id, move);
   // ticket 165: ⌘-click opens it in a new window, ⌥-click brings it here (it moves; one project, one window).
@@ -150,7 +154,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
           entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), ...(reorder ? { move: moveEntries(reorder.visible, project.id, (to) => move(project.id, to)) } : {}), openIn, places: placeTargets(store.getState(), project.id), close: () => actions.closeProject(project.id) })} />
       </div>
       {expanded ? (
-        <div className={PROJECT_CHATS_NESTED}>
+        <div ref={listRef} className={PROJECT_CHATS_NESTED}>
           {shown.map(({ x, group }) => (
             <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} reorder={group}
               onSelect={() => void actions.openChat(project.id, x.id)} />

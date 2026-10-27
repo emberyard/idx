@@ -33,7 +33,7 @@ describe('ticket 76 stable order', () => {
     expect(merge(['a', 'b'], ['n', 'a', 'b'], false)).toEqual(['n', 'a', 'b']);
     expect(merge(['a', 'b'], ['n', 'a', 'b'], true)).toEqual(['a', 'b', 'n']);
   });
-  it('a re-sort of rows that stayed waits while held, then applies after the idle delay', () => {
+  it('a re-sort of rows that stayed waits while held, then applies when the hold ends (ticket 653); without a hold, after the idle delay', () => {
     vi.useFakeTimers();
     let held = true;
     const wrapper = ({ children }: { children: ReactNode }) => createElement(SidebarHold.Provider, { value: held }, children);
@@ -42,10 +42,14 @@ describe('ticket 76 stable order', () => {
     act(() => { vi.advanceTimersByTime(LISTS.resortIdleMs * 3); });
     expect(result.current).toEqual(['a', 'b', 'c']); // held: nothing moves under the pointer
     held = false;
+    // ticket 653: the hold itself waited the idle delay after the pointer left, so its release applies the order at once (no second wait).
     rerender({ w: ['c', 'a', 'b'] });
-    expect(result.current).toEqual(['a', 'b', 'c']);
-    act(() => { vi.advanceTimersByTime(LISTS.resortIdleMs); });
     expect(result.current).toEqual(['c', 'a', 'b']);
+    // a change while nothing holds still waits the delay once
+    rerender({ w: ['b', 'c', 'a'] });
+    expect(result.current).toEqual(['c', 'a', 'b']);
+    act(() => { vi.advanceTimersByTime(LISTS.resortIdleMs); });
+    expect(result.current).toEqual(['b', 'c', 'a']);
     vi.useRealTimers();
   });
 });

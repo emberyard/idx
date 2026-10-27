@@ -57,10 +57,11 @@ import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from '
 import { ShellRuns, shellContextText } from './shell-runs.js';
 import { BackgroundJobs } from './background-jobs.js';
 import { plainCommand } from '@idx/protocol/jobs';
+import { summarizeTool } from '@idx/protocol/approvals';
 import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
-import { BACKGROUND_JOBS, CONTEXT_MAP, OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
+import { APPROVALS, BACKGROUND_JOBS, CONTEXT_MAP, OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
 
 export interface SessionServiceDeps extends HostDeps {
   readonly drivers: DriverRegistry;
@@ -114,7 +115,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-157: idle stop (ms; 0 = never) and the live cap, read at each check (Settings may change the first). */
   readonly lifecycle?: ChatLifecycleSettings | undefined;
   /** ticket 190: smart approvals (judge, timeout, away). Absent in tests that don't check them. */
-  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf'>>) | undefined;
+  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf' | 'bypassAllows'>>) | undefined;
 }
 
 /** IDX-77: one read-back. `markerKey` groups a handoff's turns under one marker; `minQuietMs` skips a store mid-write. */
@@ -299,6 +300,11 @@ export interface AnswerExtra {
   mode?: PermissionMode | undefined;
   /** IDX-234: the reply to an MCP elicitation. */
   elicitation?: ElicitationAnswer | undefined;
+}
+
+/** IDX-653: real activity in a chat: a message you sent or a reply, with text. Tool steps, results, system rows and usage lines are not. */
+export function isActivityMessage(m: Pick<Message, 'role' | 'parts'>): boolean {
+  return (m.role === 'user' || m.role === 'assistant') && m.parts.some((p) => p.type === 'text' && p.text.trim() !== '');
 }
 
 export class SessionService {
@@ -2389,6 +2395,8 @@ export class SessionService {
     const out = m.partial || m.queued ? message : this.store.upsertMessage(message);
     this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
     this.emit(sessionId, { type: 'message', message: out });
+    // IDX-653: a message you sent or a reply with text is real activity (the sidebar's Activity order); a stream delta, a queued line or a tool step is not.
+    if (!m.partial && !m.queued && isActivityMessage(out)) this.update(sessionId, { lastActivityAt: this.deps.now() });
     if (!m.partial && !m.queued) { this.trackTurn(sessionId, out); this.countMessage(sessionId, out); this.ledgerTurn(sessionId, out); this.noteAnswered(sessionId, out); this.jobs.observe(sessionId, out); }
   }
 
@@ -2516,6 +2524,18 @@ export class SessionService {
       ...(p.elicitation === undefined ? {} : { elicitation: p.elicitation }),
     };
     this.store.insertPermission(permission);
+    // IDX-660: a Bypass chat whose CLI asks anyway is answered Allow once here, with no card; a quiet line in the turn says so.
+    let bypass = false;
+    try { bypass = permission.elicitation === undefined && (this.deps.approvals?.bypassAllows?.(sessionId, permission) ?? false); } catch (err) { this.deps.log(`approvals bypass check failed for ${sessionId}`, err); }
+    if (bypass) {
+      const message: Message = {
+        id: `${APPROVALS.bypassNoticePrefix}${newId()}`, sessionId, role: 'system', ts: this.deps.now(),
+        parts: [{ type: 'notice', kind: 'info', title: APPROVALS.copy.bypassAllowed, detail: summarizeTool(permission.tool, permission.input) }],
+      };
+      this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+      void this.answerPermission(sessionId, permission.id, 'allow').catch((err) => this.deps.log(`bypass allow failed for ${sessionId}`, err));
+      return;
+    }
     // ticket 190: the judge decides whether this waits, counts down or is answered at once; a failure never blocks the card.
     let plan: { autoAllowAt?: number } = {};
     // IDX-234: an MCP elicitation is never judged, timed out or auto-answered: only the person answers it.
@@ -3019,7 +3039,7 @@ export class SessionService {
       followed?.add(m.id);
       this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: o.now }) });
     }
-    this.update(id, { lastEventAt: o.now });
+    this.update(id, { lastEventAt: o.now, ...(rows.some((m) => isActivityMessage(m)) ? { lastActivityAt: o.now } : {}) });
   }
 
   private async syncFromTranscript(id: string, o: SyncOpts = {}): Promise<boolean> {

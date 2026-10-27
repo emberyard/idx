@@ -1,4 +1,4 @@
-import { GLOSSARY } from '#config';
+import { ARCHIVE_PAGE, GLOSSARY } from '#config';
 import { useCallback, useMemo } from 'react';
 import type { Project } from '../host/rpc';
 import { errorMessage, useAsync } from '../lib/useAsync';
@@ -66,7 +66,8 @@ export function useArchiveOps() {
       else {
         toast({
           title: done.length === 1 ? `Restored “${first.title}”` : `Restored ${done.length} items`,
-          description: done.length === 1 ? `Back in ${first.kind === 'session' ? first.where : first.group === 'Chats' ? GLOSSARY.chats : first.group}, where it was.` : 'Back where they were.',
+          description: done.length === 1 && first.session?.fromProject ? ARCHIVE_PAGE.restoredWithProject(first.session.fromProject)
+            : done.length === 1 ? `Back in ${first.kind === 'session' ? first.where : first.group === 'Chats' ? GLOSSARY.chats : first.group}, where it was.` : 'Back where they were.',
           tone: 'success', action: { label: 'Open', onClick: open },
         });
       }
@@ -78,12 +79,12 @@ export function useArchiveOps() {
     return done;
   }, [client, store, actions, bump]);
 
-  /** Delete for good: projects and sandboxes only (the host refuses anything not archived). */
+  /** Delete: projects and sandboxes only (the host refuses anything not archived). ticket 655: their chats stay in the Archive. */
   const remove = useCallback(async (project: Project): Promise<boolean> => {
     try {
       await client.call('project.delete', { projectId: project.id });
       bump();
-      toast({ title: `Deleted “${projectLabel(project)}”`, tone: 'success' });
+      toast({ title: `Deleted “${projectLabel(project)}”`, description: ARCHIVE_PAGE.chatsKept, tone: 'success' });
       return true;
     } catch (e) {
       toast({ title: `Couldn't delete “${projectLabel(project)}”`, description: errorMessage(e), tone: 'error' });
