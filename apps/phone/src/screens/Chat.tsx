@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
-import { loadChat, useConn } from '../app';
-import { prependChat, usePhone } from '../store';
+import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { loadChat, loadSafety, useConn } from '../app';
+import { prependChat, upsertSession, usePhone } from '../store';
 import { MessageView, RichText, resultsOf } from '../parts/Message';
 import { PermissionCard } from '../parts/PermissionCard';
-import { Header, statusWord } from '../parts/ui';
+import { BypassSheet, Header, ModeBadge, startOf, statusWord } from '../parts/ui';
 
 const A = PHONE_REMOTE.app;
 const NEAR_BOTTOM_PX = 120;
@@ -20,6 +20,26 @@ export function ChatScreen({ id }: { id: string }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [more, setMore] = useState(true);
+  const safety = usePhone((s) => s.safety);
+  const [picking, setPicking] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+
+  // IDX-679: switch this chat's mode (the same call the desktop makes). Bypass first asks, once per project, as on the desktop.
+  const setMode = async (mode: string, confirmBypass = false) => {
+    setPicking(false);
+    setError(null);
+    try {
+      const next = await conn.call('session.setMode', { id, mode: mode as PermissionModeId, ...(confirmBypass ? { confirmBypass: true } : {}) });
+      upsertSession(next);
+      void loadSafety(conn);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const chooseMode = (mode: string) => {
+    if (mode === 'bypass' && session && !bypassConfirmedFor(safety, session.projectId)) { setPicking(false); setConfirming(true); return; }
+    void setMode(mode);
+  };
   const list = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
 
@@ -79,7 +99,24 @@ export function ChatScreen({ id }: { id: string }) {
 
   return (
     <main className="screen screen-chat">
-      <Header back title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, agent, word].filter(Boolean).join(' · ')} />
+      <Header back title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, agent, word].filter(Boolean).join(' · ')}
+        action={session ? (
+          <button type="button" className="btn btn-small mode-btn" data-testid="mode-button" aria-label={A.changeMode} onClick={() => setPicking((v) => !v)}>
+            <ModeBadge mode={session.permissionMode} projectId={session.projectId} />
+            {session.permissionMode === startOf(safety, session.projectId) || !session.permissionMode ? <span>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span> : null}
+          </button>
+        ) : undefined} />
+      {picking ? (
+        <fieldset className="pick mode-pick" data-testid="mode-picker">
+          <legend>{A.mode}</legend>
+          {PHONE_REMOTE.modes.map((m) => (
+            <button key={m} type="button" className="choice" data-testid={`mode-${m}`} aria-pressed={session?.permissionMode === m} onClick={() => chooseMode(m)}>
+              <span>{permissionModeInfo(m).label}</span><small>{permissionModeInfo(m).description}</small>
+            </button>
+          ))}
+        </fieldset>
+      ) : null}
+      {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void setMode('bypass', true); }} /> : null}
       <div className="thread" ref={list} data-testid="thread"
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; }}>
         {chat?.loaded && more && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}

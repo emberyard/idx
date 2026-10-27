@@ -1,4 +1,4 @@
-import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_REMOTE, bypassConfirmedFor, type BypassFacts } from '@idx/protocol/config';
 
 export type GuardResult = { ok: true; params: unknown } | { ok: false; message: string };
 
@@ -13,7 +13,8 @@ const refuse = (message: string): GuardResult => ({ ok: false, message });
 export const GUARD_COPY = {
   method: 'This is not available from a phone.',
   kind: 'This kind of chat cannot be started from a phone.',
-  mode: 'From a phone a chat can only ask, accept edits or plan.',
+  mode: 'From a phone a chat can ask, accept edits, plan or run in Bypass.',
+  bypassConfirm: 'Bypass needs your confirmation on the phone first.',
   deferStart: 'Terminal chats cannot be started from a phone.',
   metered: 'This account is billed per token. Start it on the Mac the first time.',
   images: 'Pictures cannot be sent from a phone yet.',
@@ -28,12 +29,33 @@ export interface GuardContext {
   /** The account a new chat would run on (`undefined` id = the default account). */
   account?: ((id: string | undefined) => GuardAccount | null) | undefined;
   /** IDX-624 S2: the paired phone making the call (from its cookie, never from params) and its checked page Origin. */
+  /**
+   * IDX-679: Bypass from a phone. `facts` are the Mac's safety prefs (read at call time), `confirm` records the project's confirmation,
+   * `projectOf` finds a chat's project. Without them every Bypass needs the phone's own confirmation each time and nothing is recorded.
+   */
+  bypass?: { facts: () => BypassFacts; confirm: (projectId: string) => void; projectOf: (sessionId: string) => string | null } | undefined;
   caller?: { deviceId: string; origin: string | undefined } | undefined;
 }
 
 /**
+ * IDX-679: Bypass is allowed from a phone under the desktop's rule: it asks once per project (not at all where the project is
+ * already confirmed or Always use Bypass is on). The phone's confirm step sends `confirmBypass: true`; the host records it as the
+ * desktop does and strips the flag before forwarding.
+ */
+function bypassGate(mode: unknown, projectId: string | null, p: Record<string, unknown>, ctx: GuardContext): { ok: true; rest: Record<string, unknown> } | { ok: false; message: string } {
+  const { confirmBypass, ...rest } = p;
+  if (mode !== 'bypass') return { ok: true, rest };
+  const confirmed = projectId !== null && ctx.bypass ? bypassConfirmedFor(ctx.bypass.facts(), projectId) : false;
+  if (!confirmed) {
+    if (confirmBypass !== true || projectId === null) return { ok: false, message: GUARD_COPY.bypassConfirm };
+    ctx.bypass?.confirm(projectId);
+  }
+  return { ok: true, rest };
+}
+
+/**
  * IDX-624: what a phone may ask the host to do. Only `PHONE_REMOTE.methods`; and inside those, nothing a phone should not
- * decide: no Bypass / Don't ask / Auto, no terminal chats, no first use of a billed account, no Mac file paths (pictures,
+ * decide: Bypass only after its confirmation (IDX-679), no Don't ask / Auto, no terminal chats, no first use of a billed account, no Mac file paths (pictures,
  * folders outside the offered list). Returns the params to forward (defaults filled in), or why it was refused.
  */
 export async function guardCall(method: string, raw: unknown, ctx: GuardContext): Promise<GuardResult> {
@@ -58,8 +80,10 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
         if (!acct || acct.provider !== p.kind || String(acct.kind ?? '').startsWith('antigravity')) return refuse(GUARD_COPY.account);
         if (acct.metered) return refuse(GUARD_COPY.metered);
       }
+      const gate = bypassGate(p.permissionMode, typeof p.projectId === 'string' ? p.projectId : null, p, ctx);
+      if (!gate.ok) return refuse(gate.message);
       // Effort, fast mode (billed as extra usage) and output style stay the CLI's defaults from a phone.
-      const { chatOptions: _dropped, ...rest } = p;
+      const { chatOptions: _dropped, ...rest } = gate.rest;
       return { ok: true, params: { ...rest, permissionMode: p.permissionMode ?? PHONE_REMOTE.defaultMode } };
     }
     case 'session.send': {
@@ -70,7 +94,13 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
     }
     case 'session.answerPermission': {
       if (p.mode !== undefined && (typeof p.mode !== 'string' || !MODES.has(p.mode))) return refuse(GUARD_COPY.mode);
-      return { ok: true, params: p };
+      const gate = bypassGate(p.mode, typeof p.id === 'string' ? ctx.bypass?.projectOf(p.id) ?? null : null, p, ctx);
+      return gate.ok ? { ok: true, params: gate.rest } : refuse(gate.message);
+    }
+    case 'session.setMode': {
+      if (typeof p.mode !== 'string' || !MODES.has(p.mode)) return refuse(GUARD_COPY.mode);
+      const gate = bypassGate(p.mode, typeof p.id === 'string' ? ctx.bypass?.projectOf(p.id) ?? null : null, p, ctx);
+      return gate.ok ? { ok: true, params: gate.rest } : refuse(gate.message);
     }
     case 'project.create': {
       const allowed = await ctx.folders();

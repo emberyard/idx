@@ -7,7 +7,7 @@ import type { Broadcast, Log } from '../context.js';
 import type { Db } from '../db/database.js';
 import { listPhoneFolders } from './folders.js';
 import { type Gateway, startGateway } from './gateway.js';
-import { type GuardAccount, guardCall } from './guard.js';
+import { type GuardAccount, type GuardContext, guardCall } from './guard.js';
 import { PairingCodes } from './pairing.js';
 import { PhonePush, type PhonePushDeps, alertState } from './phone-push.js';
 import { PhoneStore } from './phone-store.js';
@@ -32,6 +32,8 @@ export interface PhoneServiceDeps {
   loopbackPairing?: boolean | undefined;
   /** The account a phone's new chat would run on (`undefined` = the default account); null = none. */
   account?: ((id: string | undefined) => GuardAccount | null) | undefined;
+  /** IDX-679: the Mac's safety prefs, to apply the desktop's Bypass rule to a phone. */
+  bypass?: GuardContext['bypass'];
   /** A phone answered a request: the approvals log records it as from the phone. */
   onAnswer?: ((permissionId: string, decision: string) => void) | undefined;
   /** IDX-624 S2: alerts (names, badge, the attention at start, and in tests a fake push service). */
@@ -100,7 +102,7 @@ export class PhoneService {
           pairing: this.pairing,
           staticDir: this.deps.staticDir,
           upstreamUrl: this.deps.upstreamUrl,
-          guard: (method, params, caller) => guardCall(method, params, { folders: async () => this.folders().map((f) => f.path), account: this.deps.account, caller }),
+          guard: (method, params, caller) => guardCall(method, params, { folders: async () => this.folders().map((f) => f.path), account: this.deps.account, bypass: this.deps.bypass, caller }),
           onStop: (sessionId) => this.push.noteOwnStop(sessionId),
           allowedHosts: (port) => this.allowedHosts(port),
           onUnknownHost: (h) => { if (h.split(':')[0]!.endsWith('.ts.net')) void this.tailscale(cfg.port, false, true).catch(() => undefined); },

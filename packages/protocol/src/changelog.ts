@@ -24,6 +24,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // NEXT (not yet released): feature and fix PRs add their lines here; the release PR sets the date.
+    version: '0.1.53', date: '2026-10-28',
+    headlines: ['You can start a chat in Bypass from your phone, or switch one to Bypass.'],
+    new: [
+      'Phone app: start a chat in Bypass or switch a chat to it, with the same question you get on the Mac the first time in a project. A Bypass chat shows the red Bypass mark in the list and in the chat. New chats from the phone start in the mode that project uses on the Mac.',
+    ],
+  },
+  {
     version: '0.1.52', date: '2026-10-27',
     headlines: ['Your phone can alert you when a chat needs you, finishes, fails or is stopped.'],
     new: [

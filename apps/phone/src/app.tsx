@@ -63,6 +63,13 @@ export async function loadHome(conn: Connection): Promise<void> {
     conn.call('project.list', {}), conn.call('session.list', {}), conn.call('attention.list', {}), conn.call('profile.list', {}),
   ]);
   setHome({ projects, sessions, attention, profiles });
+  await loadSafety(conn);
+}
+
+/** IDX-679: the Mac's safety prefs. If they cannot be read the phone assumes the most careful ones (nothing confirmed), as the desktop does. */
+export async function loadSafety(conn: Connection): Promise<void> {
+  const s = await conn.call('safety.get', {}).catch(() => null);
+  if (s) usePhone.setState({ safety: { trustByProject: s.trustByProject, bypassConfirmed: s.bypassConfirmed, alwaysBypass: s.alwaysBypass, defaultMode: s.defaultMode } });
 }
 
 export async function loadChat(conn: Connection, id: string): Promise<void> {

@@ -135,3 +135,16 @@ a { color: inherit; text-decoration: none; }
 .toggle { cursor: pointer; }
 .row-label { overflow-wrap: anywhere; }
 .toggle input { flex: none; width: calc(var(--s) * 6); height: calc(var(--s) * 6); margin: 0; accent-color: var(--idx-primary); }
+
+/* IDX-679: mode badge, mode picker and the Bypass confirmation sheet. A dangerous mode is told in words and with a "!" mark, never by colour alone. */
+.tag-mode { margin-right: calc(var(--s) * 1.5); }
+.tag-danger { background: var(--idx-error-surface); color: var(--idx-error-foreground); border-color: currentColor; }
+.mode-btn { gap: calc(var(--s) * 1.5); }
+.mode-pick { padding: var(--gap) var(--pad-x-right) 0 var(--pad-x-left); }
+.sheet-back { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; background: var(--idx-overlay, rgb(0 0 0 / 0.4)); }
+.sheet { width: var(--full); padding: var(--gap) var(--pad-x-right) calc(var(--gap) + env(safe-area-inset-bottom)) var(--pad-x-left); background: var(--idx-card); border-top: var(--line); border-radius: var(--idx-radius-xl) var(--idx-radius-xl) 0 0; }
+.sheet h2 { margin: 0 0 calc(var(--s) * 2); font-size: var(--idx-text-xl); }
+.sheet p { margin: 0 0 var(--gap); color: var(--idx-muted-foreground); }
+.sheet-actions { display: flex; gap: calc(var(--s) * 3); }
+.sheet-actions .btn { flex: 1; }
+.btn-danger { background: var(--idx-error); color: var(--idx-error-foreground-on, var(--idx-primary-foreground)); border-color: transparent; }
