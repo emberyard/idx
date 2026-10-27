@@ -17,14 +17,23 @@ export const GUARD_COPY = {
   metered: 'This account is billed per token. Start it on the Mac the first time.',
   images: 'Pictures cannot be sent from a phone yet.',
   folder: 'Pick a folder from the list.',
+  account: 'This account cannot start this kind of chat from a phone.',
 } as const;
+
+/** What the guard needs to know about an account (null = no such account). */
+export interface GuardAccount { provider: string; kind?: string | undefined; metered?: boolean | undefined }
+export interface GuardContext {
+  folders: () => Promise<readonly string[]>;
+  /** The account a new chat would run on (`undefined` id = the default account). */
+  account?: ((id: string | undefined) => GuardAccount | null) | undefined;
+}
 
 /**
  * IDX-624: what a phone may ask the host to do. Only `PHONE_REMOTE.methods`; and inside those, nothing a phone should not
  * decide: no Bypass / Don't ask / Auto, no terminal chats, no first use of a billed account, no Mac file paths (pictures,
  * folders outside the offered list). Returns the params to forward (defaults filled in), or why it was refused.
  */
-export async function guardCall(method: string, raw: unknown, ctx: { folders: () => Promise<readonly string[]> }): Promise<GuardResult> {
+export async function guardCall(method: string, raw: unknown, ctx: GuardContext): Promise<GuardResult> {
   if (!ALLOWED.has(method)) return refuse(GUARD_COPY.method);
   const p = record(raw);
   switch (method) {
@@ -33,6 +42,13 @@ export async function guardCall(method: string, raw: unknown, ctx: { folders: ()
       if (p.permissionMode !== undefined && (typeof p.permissionMode !== 'string' || !MODES.has(p.permissionMode))) return refuse(GUARD_COPY.mode);
       if (p.deferStart !== undefined) return refuse(GUARD_COPY.deferStart);
       if (p.meteredConsent !== undefined) return refuse(GUARD_COPY.metered);
+      // The host maps only a `claude` kind to its account's CLI (kindFor), so the account must already be that CLI's own, and never
+      // an Antigravity account (terminal-only) or one billed per token.
+      if (ctx.account) {
+        const acct = ctx.account(typeof p.profileId === 'string' ? p.profileId : undefined);
+        if (!acct || acct.provider !== p.kind || String(acct.kind ?? '').startsWith('antigravity')) return refuse(GUARD_COPY.account);
+        if (acct.metered) return refuse(GUARD_COPY.metered);
+      }
       // Effort, fast mode (billed as extra usage) and output style stay the CLI's defaults from a phone.
       const { chatOptions: _dropped, ...rest } = p;
       return { ok: true, params: { ...rest, permissionMode: p.permissionMode ?? PHONE_REMOTE.defaultMode } };

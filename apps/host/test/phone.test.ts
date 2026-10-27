@@ -4,12 +4,13 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { WebSocket } from 'ws';
+import { WebSocket, WebSocketServer } from 'ws';
 import { ENV_PHONE_LOOPBACK_PAIRING, PHONE_REMOTE } from '@idx/protocol/config';
 import { RpcErrorCode, createRpcClient, type RpcClient } from '@idx/protocol/rpc';
 import type { PhoneTailscale } from '@idx/protocol/schemas';
 import { openDatabase } from '../src/db/database.js';
 import { listPhoneFolders } from '../src/phone/folders.js';
+import { startGateway } from '../src/phone/gateway.js';
 import { GUARD_COPY, guardCall } from '../src/phone/guard.js';
 import { PairingCodes, TokenBucket, normalizeCode } from '../src/phone/pairing.js';
 import { PhoneStore } from '../src/phone/phone-store.js';
@@ -42,9 +43,8 @@ describe('phone pairing codes', () => {
     for (let i = 0; i < PHONE_REMOTE.pairing.failuresPerAddress; i += 1) expect(p.consume('ZZZZZZZZ', 'bad')).toBe('wrong');
     expect(p.consume(code, 'bad')).toBe('limited');
     expect(p.consume(code, 'good')).toBe('ok');
-    p.issue();
-    for (let i = 0; i < PHONE_REMOTE.pairing.failuresTotal; i += 1) p.consume('ZZZZZZZZ', `addr-${i}`);
     const again = p.issue();
+    for (let i = 0; i < PHONE_REMOTE.pairing.failuresTotal; i += 1) p.consume('ZZZZZZZZ', `addr-${i}`);
     expect(p.consume(again.code, 'fresh')).toBe('limited');
     t += PHONE_REMOTE.pairing.failureWindowMs + 1;
     expect(p.consume(p.issue().code, 'fresh')).toBe('ok');
@@ -61,6 +61,18 @@ describe('phone pairing codes', () => {
     t += 500;
     expect(b.take()).toBe(true);
     expect(b.take()).toBe(false);
+  });
+});
+
+describe('phone pairing lockout (review 3)', () => {
+  it('a new code clears the lockout', () => {
+    const p = new PairingCodes(() => 0);
+    p.issue();
+    for (let i = 0; i < PHONE_REMOTE.pairing.failuresTotal; i += 1) p.consume('ZZZZZZZZ', `a${i}`);
+    expect(p.locked()).toBe(true);
+    const fresh = p.issue();
+    expect(p.locked()).toBe(false);
+    expect(p.consume(fresh.code, 'a0')).toBe('ok');
   });
 });
 
@@ -81,6 +93,20 @@ describe('phone guard', () => {
       .toEqual({ ok: true, params: { projectId: 'p', kind: 'gemini', permissionMode: PHONE_REMOTE.defaultMode } });
     expect(await guardCall('session.answerPermission', { id: 's', permissionId: 'x', decision: 'allow', mode: 'bypass' }, noFolders)).toMatchObject({ ok: false });
     expect(await guardCall('session.answerPermission', { id: 's', permissionId: 'x', decision: 'allow', mode: 'plan' }, noFolders)).toMatchObject({ ok: true });
+  });
+
+  it('review 6: a new chat runs only on an account of the same CLI, never Antigravity or a billed one', async () => {
+    const accounts: Record<string, { provider: string; kind?: string; metered?: boolean }> = {
+      personal: { provider: 'claude' }, agy: { provider: 'gemini', kind: 'antigravity-default' }, gem: { provider: 'gemini' }, api: { provider: 'claude', metered: true },
+    };
+    const ctx = { ...noFolders, account: (id: string | undefined) => accounts[id ?? 'personal'] ?? null };
+    expect(await guardCall('session.create', { projectId: 'p', kind: 'gemini', profileId: 'agy' }, ctx)).toMatchObject({ ok: false, message: GUARD_COPY.account });
+    expect(await guardCall('session.create', { projectId: 'p', kind: 'gemini', profileId: 'personal' }, ctx)).toMatchObject({ ok: false, message: GUARD_COPY.account });
+    expect(await guardCall('session.create', { projectId: 'p', kind: 'claude', profileId: 'gem' }, ctx)).toMatchObject({ ok: false, message: GUARD_COPY.account });
+    expect(await guardCall('session.create', { projectId: 'p', kind: 'claude', profileId: 'api' }, ctx)).toMatchObject({ ok: false, message: GUARD_COPY.metered });
+    expect(await guardCall('session.create', { projectId: 'p', kind: 'claude', profileId: 'nope' }, ctx)).toMatchObject({ ok: false });
+    expect(await guardCall('session.create', { projectId: 'p', kind: 'gemini', profileId: 'gem' }, ctx)).toMatchObject({ ok: true });
+    expect(await guardCall('session.create', { projectId: 'p', kind: 'claude' }, ctx)).toMatchObject({ ok: true });
   });
 
   it('never passes a Mac file path from a phone', async () => {
@@ -122,6 +148,36 @@ describe('phone folders and Tailscale', () => {
     });
     expect(ready).toMatchObject({ installed: true, running: true, dnsName: 'mac.tail1.ts.net', serving: true });
     expect(calls).toEqual([['status', '--json'], ['serve', 'status', '--json']]);
+  });
+});
+
+describe('phone gateway revoke race (review 4)', () => {
+  it('a device removed while its socket opened is closed at its first message', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idx-phone-race-'));
+    const db = openDatabase(join(dir, 'idx.db'));
+    const upstream = new WebSocketServer({ port: 0, host: '127.0.0.1' });
+    await new Promise((r) => upstream.once('listening', r));
+    const store = new PhoneStore(db);
+    const port = await freePort();
+    const gw = await startGateway('127.0.0.1', port, {
+      store, pairing: new PairingCodes(Date.now), staticDir: null, now: Date.now, log: () => undefined, onChange: () => undefined,
+      upstreamUrl: () => `ws://127.0.0.1:${(upstream.address() as { port: number }).port}`,
+      guard: async (_m, p) => ({ ok: true, params: p }), allowedHosts: (p) => new Set([`127.0.0.1:${p}`]),
+    });
+    try {
+      const { device, token } = store.add('iPhone', 1)!;
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { origin: `http://127.0.0.1:${port}`, cookie: `${PHONE_REMOTE.cookieName}=${token}` } });
+      ws.on('error', () => undefined);
+      await new Promise((r) => ws.once('open', r));
+      store.remove(device.id); // removed without the gateway being told (the race)
+      const code = await new Promise<number>((ok) => { ws.once('close', (c) => ok(c)); ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'host.ping', params: {} })); });
+      expect(code).toBe(PHONE_REMOTE.wsCloseRevoked);
+    } finally {
+      await gw.close();
+      upstream.close();
+      db.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -178,7 +234,10 @@ describe('phone gateway end to end', () => {
   let host: RunningHost | null = null;
   let desk: RpcClient | null = null;
   const phones: WebSocket[] = [];
-  const tailscale = async (port: number): Promise<PhoneTailscale> => ({ installed: false, running: false, serveCommand: PHONE_REMOTE.tailscale.serveCommand(port) });
+  let tsName: string | null = null;
+  const tailscale = async (port: number): Promise<PhoneTailscale> => (tsName
+    ? { installed: true, running: true, dnsName: tsName, serveCommand: PHONE_REMOTE.tailscale.serveCommand(port) }
+    : { installed: false, running: false, serveCommand: PHONE_REMOTE.tailscale.serveCommand(port) });
 
   beforeEach(async () => {
     dataDir = realpathSync(mkdtempSync(join(tmpdir(), 'idx-phone-e2e-')));
@@ -189,12 +248,13 @@ describe('phone gateway end to end', () => {
     process.env[ENV_PHONE_LOOPBACK_PAIRING] = '1';
     host = await startHost({
       dataDir, eagerResume: 0, log: () => undefined, phoneDir, phoneTailscale: tailscale,
-      drivers: { claude: (sessionId) => new FakeDriver(sessionId, { autoReply: true }) },
+      drivers: { claude: (sessionId) => new FakeDriver(sessionId, { autoReply: true, permissionPrefix: '!permission' }) },
     });
     desk = createRpcClient(new WebSocket(host.url));
     await desk.ready;
   });
   afterEach(async () => {
+    tsName = null;
     delete process.env[ENV_PHONE_LOOPBACK_PAIRING];
     for (const w of phones.splice(0)) { try { w.terminate(); } catch { /* never opened */ } }
     desk?.close();
@@ -333,5 +393,102 @@ describe('phone gateway end to end', () => {
     const off = await desk!.call('phone.configure', { enabled: false });
     expect(off.listening).toBe('off');
     await expect(http(port, 'GET', '/')).rejects.toThrow();
+  });
+
+  // ---- security review fixes (IDX-624 review, 27 Oct) ----
+  const statusOf = (ws: WebSocket): Promise<number> => new Promise((ok) => { ws.on('unexpected-response', (_q, res) => ok(res.statusCode ?? 0)); ws.on('open', () => ok(101)); });
+
+  it('1. DNS rebinding: any Host or X-Forwarded-Host that is not this Mac gets 421, and a right code is not used up', async () => {
+    const port = await enable();
+    const p = await desk!.call('phone.startPairing', { via: 'tailscale' });
+    const evil = `evil.example:${port}`;
+    const body = JSON.stringify({ code: p.code, name: 'rebind' });
+    const reb = await http(port, 'POST', '/api/pair', { host: evil, origin: `http://${evil}`, 'content-type': 'application/json' }, body);
+    expect(reb.status).toBe(PHONE_REMOTE.misdirected);
+    expect(reb.headers['set-cookie']).toBeUndefined();
+    expect((await http(port, 'GET', '/', { host: evil })).status).toBe(PHONE_REMOTE.misdirected);
+    expect((await http(port, 'GET', '/', { 'x-forwarded-host': 'evil.example' })).status).toBe(PHONE_REMOTE.misdirected);
+    expect((await http(port, 'GET', '/', { host: `192.168.1.5:${port}` })).status).toBe(PHONE_REMOTE.misdirected); // LAN names only in home Wi-Fi mode
+    // the ws client sends Host 127.0.0.1:port; a rebinding page's socket carries its own Host
+    const raw = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { host: evil, origin: `http://${evil}` } });
+    phones.push(raw); raw.on('error', () => undefined);
+    expect(await statusOf(raw)).toBe(PHONE_REMOTE.misdirected);
+    // Right Host but a foreign Origin: refused too.
+    expect((await http(port, 'POST', '/api/pair', { origin: `http://${evil}`, 'content-type': 'application/json' }, body)).status).toBe(PHONE_REMOTE.http.forbidden);
+    // The code was never used: the real phone still pairs with it.
+    expect((await http(port, 'POST', '/api/pair', { origin: `http://127.0.0.1:${port}`, 'content-type': 'application/json' }, body)).status).toBe(PHONE_REMOTE.http.ok);
+  });
+
+  it("1b. the Mac's Tailscale name is accepted (Host and Origin), once Tailscale reports it", async () => {
+    tsName = 'mac.tail1.ts.net';
+    const port = await enable();
+    await desk!.call('phone.status', {}); // fresh probe
+    const viaServe = await http(port, 'GET', '/', { host: 'mac.tail1.ts.net', 'x-forwarded-proto': 'https' });
+    expect(viaServe.status).toBe(PHONE_REMOTE.http.unauthorized); // the pairing page, not 421
+    const p = await desk!.call('phone.startPairing', { via: 'tailscale' });
+    expect(p.url).toBe('https://mac.tail1.ts.net/pair');
+    const r = await http(port, 'POST', '/api/pair', { host: 'mac.tail1.ts.net', origin: 'https://mac.tail1.ts.net', 'x-forwarded-proto': 'https', 'content-type': 'application/json' }, JSON.stringify({ code: p.code }));
+    expect(r.status).toBe(PHONE_REMOTE.http.ok);
+    expect(String(r.headers['set-cookie'])).toMatch(/Secure/);
+  });
+
+  it('2. X-Forwarded-For is never trusted: a forged one cannot reset the per-address limit', async () => {
+    const port = await enable();
+    const p = await desk!.call('phone.startPairing', { via: 'tailscale' });
+    for (let i = 0; i < PHONE_REMOTE.pairing.failuresPerAddress; i += 1) {
+      await http(port, 'POST', '/api/pair', { origin: `http://127.0.0.1:${port}`, 'content-type': 'application/json', 'x-forwarded-for': `10.0.0.${i}` }, JSON.stringify({ code: 'WRONG234' }));
+    }
+    const r = await http(port, 'POST', '/api/pair', { origin: `http://127.0.0.1:${port}`, 'content-type': 'application/json', 'x-forwarded-for': '10.9.9.9' }, JSON.stringify({ code: p.code }));
+    expect(r.status).toBe(PHONE_REMOTE.http.tooMany);
+  });
+
+  it('3. a lockout is shown in Settings and a new code clears it', async () => {
+    const port = await enable();
+    await desk!.call('phone.startPairing', { via: 'tailscale' });
+    for (let i = 0; i < PHONE_REMOTE.pairing.failuresTotal; i += 1) {
+      await http(port, 'POST', '/api/pair', { origin: `http://127.0.0.1:${port}`, 'content-type': 'application/json' }, JSON.stringify({ code: 'WRONG234' }));
+    }
+    expect((await desk!.call('phone.status', {})).pairingLocked).toBe(true);
+    const fresh = await desk!.call('phone.startPairing', { via: 'tailscale' });
+    expect((await desk!.call('phone.status', {})).pairingLocked).toBeUndefined();
+    expect((await http(port, 'POST', '/api/pair', { origin: `http://127.0.0.1:${port}`, 'content-type': 'application/json' }, JSON.stringify({ code: fresh.code }))).status).toBe(PHONE_REMOTE.http.ok);
+  });
+
+  it('5. Always allow from the phone is allowed and logged as from the phone', async () => {
+    const port = await enable();
+    const c = createRpcClient(phone(port, await pair(port)));
+    await c.ready;
+    const project = await c.call('project.createSandbox', {});
+    const session = await c.call('session.create', { projectId: project.id, kind: 'claude' });
+    const perms: string[] = [];
+    c.on('session.event', (e) => { if (e.event.type === 'permission' && !e.event.permission.resolvedAs) perms.push(e.event.permission.id); });
+    await c.call('session.send', { id: session.id, input: { text: '!permission run it' } });
+    await waitFor(() => perms.length > 0);
+    await c.call('session.answerPermission', { id: session.id, permissionId: perms[0]!, decision: 'always' });
+    let entry: unknown = null;
+    for (let i = 0; i < 100 && !entry; i += 1) {
+      entry = (await desk!.call('approvals.log', {})).entries.find((e) => e.id === perms[0] && e.outcome === 'you-allowed') ?? null;
+      if (!entry) await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(entry).toMatchObject({ via: 'phone', always: true, outcome: 'you-allowed' });
+  });
+
+  it('6. a phone cannot start a chat on an account of another CLI (kind gemini with a Claude account)', async () => {
+    const port = await enable();
+    const c = createRpcClient(phone(port, await pair(port)));
+    await c.ready;
+    const project = await c.call('project.createSandbox', {});
+    await expect(c.call('session.create', { projectId: project.id, kind: 'gemini', profileId: 'personal' })).rejects.toMatchObject({ code: RpcErrorCode.Forbidden });
+    await expect(c.call('session.create', { projectId: project.id, kind: 'gemini' })).rejects.toMatchObject({ code: RpcErrorCode.Forbidden });
+  });
+
+  it('7. a missing icon or asset is 404, never the app page', async () => {
+    const port = await enable();
+    const icon = await http(port, 'GET', '/icon.png');
+    expect(icon.status).toBe(PHONE_REMOTE.http.notFound);
+    expect(icon.body).not.toContain('phone app');
+    const cookie = await pair(port);
+    expect((await http(port, 'GET', '/assets/missing.js', { cookie })).status).toBe(PHONE_REMOTE.http.notFound);
+    expect((await http(port, 'GET', '/some/route', { cookie })).body).toContain('phone app');
   });
 });

@@ -7,7 +7,7 @@ import type { Broadcast, Log } from '../context.js';
 import type { Db } from '../db/database.js';
 import { listPhoneFolders } from './folders.js';
 import { type Gateway, startGateway } from './gateway.js';
-import { guardCall } from './guard.js';
+import { type GuardAccount, guardCall } from './guard.js';
 import { PairingCodes } from './pairing.js';
 import { PhoneStore } from './phone-store.js';
 import { probeTailscale } from './tailscale.js';
@@ -29,6 +29,10 @@ export interface PhoneServiceDeps {
   lanAddresses?: (() => string[]) | undefined;
   /** ENV_PHONE_LOOPBACK_PAIRING (tests only). */
   loopbackPairing?: boolean | undefined;
+  /** The account a phone's new chat would run on (`undefined` = the default account); null = none. */
+  account?: ((id: string | undefined) => GuardAccount | null) | undefined;
+  /** A phone answered a request: the approvals log records it as from the phone. */
+  onAnswer?: ((permissionId: string, decision: string) => void) | undefined;
 }
 
 /** IPv4 addresses a phone on the same Wi-Fi can reach (not loopback, not Tailscale's 100.64/10). */
@@ -90,12 +94,16 @@ export class PhoneService {
           pairing: this.pairing,
           staticDir: this.deps.staticDir,
           upstreamUrl: this.deps.upstreamUrl,
-          guard: (method, params) => guardCall(method, params, { folders: async () => this.folders().map((f) => f.path) }),
+          guard: (method, params) => guardCall(method, params, { folders: async () => this.folders().map((f) => f.path), account: this.deps.account }),
+          allowedHosts: (port) => this.allowedHosts(port),
+          onUnknownHost: (h) => { if (h.split(':')[0]!.endsWith('.ts.net')) void this.tailscale(cfg.port, false, true).catch(() => undefined); },
+          onAnswer: this.deps.onAnswer,
           now: this.deps.now,
           log: this.deps.log,
           onChange: () => this.changed(),
         });
         this.deps.log(`phone remote listening on ${host}:${this.gateway.port}`);
+        void this.tailscale(this.gateway.port, true).catch(() => undefined); // learn the Tailscale name for the Host check
       } catch (err) {
         const code = (err as { code?: unknown }).code;
         this.error = code === 'EADDRINUSE' ? PHONE_REMOTE.copy.portBusy(cfg.port) : String((err as Error).message ?? err);
@@ -105,8 +113,28 @@ export class PhoneService {
     return this.applying;
   }
 
-  private async tailscale(port: number, fresh = false): Promise<PhoneTailscale> {
+  /**
+   * The Host names a phone may use (DNS rebinding guard): loopback with the port, this Mac's Tailscale name (from the last
+   * read-only probe), and, only in home Wi-Fi mode, its LAN addresses with the port.
+   */
+  allowedHosts(port: number): ReadonlySet<string> {
+    const out = new Set<string>([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
+    const dns = this.tailscaleCache?.value.dnsName?.toLowerCase();
+    if (dns) { out.add(dns); out.add(`${dns}:443`); }
+    if (this.store.config().lan) for (const ip of this.lan()) out.add(`${ip}:${port}`);
+    return out;
+  }
+
+  private lastUnknownProbe = 0;
+
+  private async tailscale(port: number, fresh = false, unknownHost = false): Promise<PhoneTailscale> {
     const c = this.tailscaleCache;
+    if (unknownHost) {
+      // A request named an unknown *.ts.net host: read Tailscale again, at most once per cache period.
+      if (this.deps.now() - this.lastUnknownProbe < PHONE_REMOTE.tailscale.cacheMs && c) return c.value;
+      this.lastUnknownProbe = this.deps.now();
+      fresh = true;
+    }
     if (!fresh && c && c.port === port && this.deps.now() - c.at < PHONE_REMOTE.tailscale.cacheMs) return c.value;
     const value = await (this.deps.tailscale ?? probeTailscale)(port);
     this.tailscaleCache = { at: this.deps.now(), port, value };
@@ -130,6 +158,7 @@ export class PhoneService {
       ...(this.error ? { error: this.error } : {}),
       lanUrls: listening === 'lan' ? this.lan().map((ip) => `http://${ip}:${port}`) : [],
       tailscale: await this.tailscale(port, fresh),
+      ...(this.gateway && this.pairing.locked() ? { pairingLocked: true } : {}),
       devices: this.store.devices().map((d) => ({
         id: d.id, name: d.name, pairedAt: d.pairedAt,
         ...(d.lastSeenAt !== undefined ? { lastSeenAt: d.lastSeenAt } : {}),
@@ -161,6 +190,7 @@ export class PhoneService {
     }
     if (!base) throw new RpcError(RpcErrorCode.Conflict, PHONE_REMOTE.copy.pairNeedsAddress);
     const { code, expiresAt } = this.pairing.issue();
+    this.changed(); // a new code clears a pairing lockout: Settings drops the warning
     const url = `${base}/pair`;
     return { code, url, expiresAt, qr: encode(`${url}#${code}`, { ecc: 'M', border: 0 }).data };
   }

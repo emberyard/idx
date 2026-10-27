@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
-  DATA_PERMISSIONS, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, HOST_BIND_ADDRESS, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION,
+  DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, HOST_BIND_ADDRESS, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION,
   idxPaths, idxPathsFromRoot, hostUrl, type IdxPaths,
 } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
@@ -349,6 +349,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     upstreamUrl: () => hostUrl(server.port, token),
     staticDir: options.phoneDir !== undefined ? options.phoneDir : (process.env[ENV_PHONE_DIR] || fileURLToPath(new URL('../../phone/dist', import.meta.url))),
     loopbackPairing: process.env[ENV_PHONE_LOOPBACK_PAIRING] === '1',
+    account: (id) => { try { const p = profiles.get(id ?? DEFAULT_PROFILE_ID); return { provider: p.provider, kind: p.kind, metered: p.metered }; } catch { return null; } },
+    onAnswer: (permissionId, decision) => approvals.answeredFromPhone(permissionId, decision),
     ...(options.phoneTailscale ? { tailscale: options.phoneTailscale } : {}),
   });
   server.handle('phone.status', () => phone.status(true));

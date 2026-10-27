@@ -25,8 +25,17 @@ export interface GatewayDeps {
   guard: (method: string, params: unknown) => Promise<GuardResult>;
   now: () => number;
   log: Log;
-  /** A phone paired, connected or left. */
+  /** A phone paired, connected or left (or pairing locked). */
   onChange: () => void;
+  /**
+   * The Host names this Mac answers to (lower case, `host:port` or a bare name): loopback, the Tailscale name, and the LAN
+   * addresses only in home Wi-Fi mode. Anything else is DNS rebinding or a misdirected request and gets 421.
+   */
+  allowedHosts: (port: number) => ReadonlySet<string>;
+  /** A request named a host not (yet) in the list: the Tailscale name may be new, so its facts are read again (throttled). */
+  onUnknownHost?: ((host: string) => void) | undefined;
+  /** A phone answered a request (before it is forwarded): the approvals log says "from phone". */
+  onAnswer?: ((permissionId: string, decision: string) => void) | undefined;
 }
 
 export interface Gateway {
@@ -43,6 +52,7 @@ const TYPES: Record<string, string> = {
   '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
 };
 const S = PHONE_REMOTE.http;
+const PUBLIC_FILES = new Set<string>(PHONE_REMOTE.publicFiles);
 
 const isLoopback = (req: IncomingMessage): boolean => LOOPBACK.has(req.socket.remoteAddress ?? '');
 const header = (req: IncomingMessage, name: string): string | undefined => {
@@ -50,10 +60,13 @@ const header = (req: IncomingMessage, name: string): string | undefined => {
   return Array.isArray(v) ? v[0] : v;
 };
 
-/** The client's address for rate limits: the proxy's X-Forwarded-For only when the request came from this Mac (Tailscale Serve). */
+/**
+ * The client's address for rate limits: always the socket's own. X-Forwarded-For is never trusted: Tailscale's docs
+ * (kb/1312/serve, read 27 Oct 2026) document only its identity headers, not how it treats a client-sent X-Forwarded-For, so
+ * a forged one could dodge the per-address limit. Behind Serve every phone shares 127.0.0.1; the global cap still holds.
+ */
 export function clientAddress(req: IncomingMessage): string {
-  const forwarded = isLoopback(req) ? header(req, 'x-forwarded-for')?.split(',')[0]?.trim() : undefined;
-  return forwarded || req.socket.remoteAddress || 'unknown';
+  return req.socket.remoteAddress || 'unknown';
 }
 
 /** Through Tailscale Serve (a loopback proxy) or a Tailscale address, else straight over the local network. */
@@ -62,26 +75,32 @@ export function viaOf(req: IncomingMessage): Via {
   return isTailscaleIPv4(req.socket.remoteAddress ?? '') ? 'tailscale' : 'lan';
 }
 
-/** The hosts this request may legitimately come from: its Host, and the proxy's X-Forwarded-Host when proxied from this Mac. */
-function ownHosts(req: IncomingMessage): string[] {
-  const hosts = [header(req, 'host')];
-  if (isLoopback(req)) hosts.push(header(req, 'x-forwarded-host'));
-  return hosts.filter((h): h is string => typeof h === 'string' && h.length > 0).map((h) => h.toLowerCase());
+/** The names a request says it is for: Host, and X-Forwarded-Host when a proxy set one. Lower case. */
+function namedHosts(req: IncomingMessage): string[] {
+  return [header(req, 'host'), header(req, 'x-forwarded-host')]
+    .filter((h): h is string => typeof h === 'string' && h.length > 0).map((h) => h.toLowerCase());
 }
 
-/** A state-changing request (POST, WebSocket) must come from a page served here: its Origin's host is ours. */
-export function sameOrigin(req: IncomingMessage): boolean {
+/** DNS rebinding guard: a Host (and any X-Forwarded-Host) must be one of this Mac's own names. */
+export function hostAllowed(req: IncomingMessage, allowed: ReadonlySet<string>): boolean {
+  const named = namedHosts(req);
+  return named.length > 0 && named.every((h) => allowed.has(h));
+}
+
+/** A state-changing request (POST, WebSocket) must come from a page served by this Mac: its Origin's host is in the same list. */
+export function sameOrigin(req: IncomingMessage, allowed: ReadonlySet<string>): boolean {
   const origin = header(req, 'origin');
   if (!origin) return false;
   try {
-    return ownHosts(req).includes(new URL(origin).host.toLowerCase());
+    const u = new URL(origin);
+    return allowed.has(u.host.toLowerCase());
   } catch {
     return false;
   }
 }
 
 const isHttps = (req: IncomingMessage): boolean =>
-  (isLoopback(req) && header(req, 'x-forwarded-proto') === 'https') || ownHosts(req).some((h) => h.split(':')[0]!.endsWith('.ts.net'));
+  (isLoopback(req) && header(req, 'x-forwarded-proto') === 'https') || namedHosts(req).some((h) => h.split(':')[0]!.endsWith('.ts.net'));
 
 export function readCookie(req: IncomingMessage, name: string): string | null {
   for (const part of (header(req, 'cookie') ?? '').split(';')) {
@@ -101,7 +120,7 @@ function securityHeaders(res: ServerResponse, csp: string): void {
 }
 
 const appCsp = (req: IncomingMessage): string => {
-  const sockets = ownHosts(req).flatMap((h) => [`ws://${h}`, `wss://${h}`]).join(' ');
+  const sockets = namedHosts(req).flatMap((h) => [`ws://${h}`, `wss://${h}`]).join(' ');
   return `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ${sockets}; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'`;
 };
 
@@ -133,6 +152,16 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
   const wss = new WebSocketServer({ noServer: true, maxPayload: PHONE_REMOTE.limits.maxFrameBytes });
   const staticRoot = deps.staticDir ? resolve(deps.staticDir) : null;
   const lastTouch = new Map<string, number>();
+  let boundPort = port;
+  const allowed = (): ReadonlySet<string> => deps.allowedHosts(boundPort);
+  /** 421 for any request whose Host (or X-Forwarded-Host) is not this Mac's own name (DNS rebinding). */
+  const misdirected = (req: IncomingMessage): boolean => {
+    if (hostAllowed(req, allowed())) return false;
+    for (const h of namedHosts(req)) deps.onUnknownHost?.(h);
+    return true;
+  };
+  /** The device is still paired (it may have been removed while its socket was opening). */
+  const stillPaired = (id: string): boolean => deps.store.devices().some((d) => d.id === id);
 
   const deviceOf = (req: IncomingMessage): StoredDevice | null => deps.store.find(readCookie(req, PHONE_REMOTE.cookieName));
   const touch = (device: StoredDevice, via: Via, force = false): void => {
@@ -150,7 +179,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
 
   const handlePair = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     securityHeaders(res, "default-src 'none'; frame-ancestors 'none'");
-    if (!sameOrigin(req)) return send(res, S.forbidden, JSON.stringify({ error: 'failed' }), 'application/json');
+    if (!sameOrigin(req, allowed())) return send(res, S.forbidden, JSON.stringify({ error: 'failed' }), 'application/json');
     const raw = await readBody(req, PHONE_REMOTE.pairBodyMaxBytes);
     let body: Record<string, unknown> = {};
     try {
@@ -162,6 +191,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     const result = deps.pairing.consume(code, clientAddress(req));
     if (result !== 'ok') {
       deps.log(`phone pairing refused (${result})`);
+      if (result === 'limited' || deps.pairing.locked()) deps.onChange(); // Settings says: make a new code
       return send(res, result === 'limited' ? S.tooMany : result === 'expired' ? S.gone : S.forbidden, JSON.stringify({ error: result }), 'application/json');
     }
     const added = deps.store.add(name, deps.now());
@@ -189,6 +219,8 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     if (file !== staticRoot && !file.startsWith(staticRoot + sep)) return send(res, S.notFound, '');
     let isFile = false;
     try { isFile = statSync(file).isFile(); } catch { isFile = false; }
+    // A missing file with an extension (an asset, the icon, the manifest) is 404; only an app route falls back to index.html.
+    if (!isFile && extname(pathname) !== '') return send(res, S.notFound, '');
     if (!isFile) file = join(staticRoot, 'index.html');
     const ext = extname(file);
     securityHeaders(res, appCsp(req));
@@ -200,12 +232,15 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
   };
 
   const server = createServer((req, res) => {
+    if (misdirected(req)) return send(res, PHONE_REMOTE.misdirected, '');
     const pathname = new URL(req.url ?? '/', 'http://phone').pathname;
     if (req.method === 'POST' && pathname === '/api/pair') {
       void handlePair(req, res).catch((err: unknown) => { deps.log('phone pairing failed', err); if (!res.headersSent) send(res, S.error, ''); });
       return;
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, S.methodNotAllowed, '');
+    // The Home Screen icon and manifest hold no data, and browsers fetch them without cookies (iOS when adding to the Home Screen).
+    if (PUBLIC_FILES.has(pathname)) return serveStatic(req, res, pathname);
     const device = deviceOf(req);
     if (pathname === '/pair' || !device) {
       if (device) {
@@ -227,13 +262,18 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
 
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const pathname = new URL(req.url ?? '/', 'http://phone').pathname;
+    if (misdirected(req)) return reject(socket, '421 Misdirected Request');
     if (pathname !== '/ws') return reject(socket, '404 Not Found');
-    if (!sameOrigin(req)) return reject(socket, '403 Forbidden');
+    if (!sameOrigin(req, allowed())) return reject(socket, '403 Forbidden');
     const device = deviceOf(req);
     if (!device) return reject(socket, '401 Unauthorized');
     if ((sockets.get(device.id)?.size ?? 0) >= PHONE_REMOTE.limits.connectionsPerDevice) return reject(socket, '429 Too Many Requests');
     const via = viaOf(req);
-    wss.handleUpgrade(req, socket, head, (ws) => onPhone(ws, device, via));
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      // Removed while the upgrade was in flight: the socket never starts.
+      if (!stillPaired(device.id)) return void ws.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
+      onPhone(ws, device, via);
+    });
   });
 
   function onPhone(ws: WebSocket, device: StoredDevice, via: Via): void {
@@ -277,10 +317,15 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       const decoded = decodeFrame(data.toString());
       if (!decoded || decoded.kind !== 'request') return toPhone(encodeError(null, new RpcError(RpcErrorCode.InvalidRequest, 'Invalid request')));
       const { id, method, params } = decoded.frame;
+      if (!stillPaired(device.id)) return void ws.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
       if (!bucket.take()) return toPhone(encodeError(id, new RpcError(RpcErrorCode.Forbidden, 'Too many requests. Slow down.')));
       touch(device, via);
       void deps.guard(method, params).then((g) => {
         if (!g.ok) return toPhone(encodeError(id, new RpcError(RpcErrorCode.Forbidden, g.message)));
+        if (method === 'session.answerPermission') {
+          const a = g.params as { permissionId?: unknown; decision?: unknown };
+          if (typeof a.permissionId === 'string' && typeof a.decision === 'string') deps.onAnswer?.(a.permissionId, a.decision);
+        }
         toHost(encodeRequest(id, method, g.params));
       }, (err: unknown) => {
         deps.log('phone guard failed', err);
@@ -299,7 +344,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
 
   await new Promise<void>((ok, fail) => {
     server.once('error', fail);
-    server.listen(port, host, () => { server.off('error', fail); ok(); });
+    server.listen(port, host, () => { server.off('error', fail); boundPort = (server.address() as AddressInfo).port; ok(); });
   });
 
   return {

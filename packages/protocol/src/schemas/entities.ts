@@ -395,6 +395,8 @@ export const PhoneRemoteStatus = z.object({
   /** Addresses a phone on the same Wi-Fi can open (only while `lan`). */
   lanUrls: z.array(z.string()),
   tailscale: PhoneTailscale,
+  /** Too many wrong pairing codes: pairing is refused until a new code is shown (a new code starts a fresh budget). */
+  pairingLocked: z.boolean().optional(),
   devices: z.array(PhoneDevice),
 });
 export type PhoneRemoteStatus = z.infer<typeof PhoneRemoteStatus>;

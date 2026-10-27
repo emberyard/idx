@@ -133,6 +133,7 @@ export function PhoneSettings() {
               <Button size="sm" variant="outline" disabled={s.lanUrls.length === 0} data-testid="phone-pair-lan" onClick={() => void pair('lan')}>{C.viaLan}</Button>
             </div>
           </Row>
+          {s.pairingLocked && !pairing ? <p role="alert" data-testid="phone-pair-locked" className="px-4 pb-3 text-sm text-warning-foreground">{C.pairLocked}</p> : null}
           {pairing ? (
             <div className="flex flex-wrap items-center gap-4 px-4 py-4" data-testid="phone-pairing">
               <PairingQr matrix={pairing.qr} label={C.pairTitle} />
