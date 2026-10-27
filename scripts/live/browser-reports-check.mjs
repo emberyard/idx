@@ -105,7 +105,7 @@ try {
   await until('three reports listed', async () => (await reports()).length === 3, WAIT);
   await until('reports mode', async () => (await radio('Reports'))?.on === true, WAIT);
   check('2 Reports 3 | Sites 1, Reports on (the report in front)', (await radio('Reports'))?.text === 'Reports 3' && (await radio('Sites'))?.text === 'Sites 1', { r: await radio('Reports'), s: await radio('Sites') });
-  check('2 the tab row is gone in Reports', (await M.eval(`!document.querySelector('[role=tablist][aria-label="Browser tabs"]')`)) === true);
+  check('2 the tab row is gone in Reports', (await M.eval(`(() => { const t = document.querySelector('[role=tablist][aria-label="Browser tabs"]'); return !t || t.hidden; })()`)) === true); // IDX-659: kept mounted, hidden
   // The default panel is narrow: the list starts folded to a rail. Open it.
   const folded = await M.eval(`document.querySelector('[data-testid=browser-reports]')?.hasAttribute('data-folded') ?? null`);
   check('2 at the default panel width the list starts as a thin rail', folded === true, folded);
