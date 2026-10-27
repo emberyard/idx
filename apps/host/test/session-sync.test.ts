@@ -433,7 +433,20 @@ describe('IDX-488 Grok terminal read-back', () => {
       + j({ type: 'tool_result', tool_call_id: `c-${t}`, content: 'loading' })
       + j({ type: 'assistant', content: t, tool_calls: [] });
     afterEach(() => { grokFile = undefined; });
-    const settle = async (): Promise<void> => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5)); };
+    /**
+     * IDX-668: wait for the turn-end mark to be recorded (the fake's reply lands, `recordMark` runs, own prompts cleared) instead of
+     * a fixed 50 ms sleep: on a loaded machine the mark landed late, `wakeCheck` ("no baseline yet") skipped the tick and the
+     * wake turns were never read. Capped at 10 s; throws with the state if it never settles.
+     */
+    const settle = async (): Promise<void> => {
+      const svc = sessions as unknown as { marking: Map<string, unknown>; sentSinceMark: Map<string, unknown>; store: { getTranscriptMark(id: string): unknown } };
+      const deadline = Date.now() + 10_000;
+      const ready = (): boolean => svc.store.getTranscriptMark('k1') !== undefined && !svc.marking.has('k1') && !svc.sentSinceMark.has('k1');
+      while (!ready()) {
+        if (Date.now() > deadline) throw new Error(`Grok turn mark never settled (mark=${String(svc.store.getTranscriptMark('k1') !== undefined)} marking=${svc.marking.has('k1')} own=${svc.sentSinceMark.has('k1')})`);
+        await new Promise((r) => setTimeout(r, 5));
+      }
+    };
     const quiet = (file: string): void => { const past = new Date(Date.now() - 5_000); utimesSync(file, past, past); };
     const tick = (): Promise<void> => (sessions as unknown as { wakeTick: () => Promise<void> }).wakeTick();
     const stops = (): number => made.flatMap((d) => d.calls).filter((c) => c.method === 'stop').length;
