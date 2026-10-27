@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Id, PanelLayout, ViewSpec } from '@idx/protocol/schemas';
-import { BROWSER, BROWSER_THROTTLE, CHAT_LINKS, COMPOSER, EDITOR_IDS, OBSERVABILITY, PERMISSIONS, TERMINAL_COPY, type BrowserThrottleId } from '@idx/protocol/config';
+import { ATTENTION, BROWSER, BROWSER_THROTTLE, CHAT_LINKS, COMPOSER, EDITOR_IDS, OBSERVABILITY, PERMISSIONS, TERMINAL_COPY, type BrowserThrottleId } from '@idx/protocol/config';
 import { IPC_LIMITS, REMINDERS } from '@idx/protocol/config-desktop';
 import { DB_SAFETY } from '@idx/protocol/config-db-safety';
 import { IPC } from '../../shared/ipc';
@@ -79,6 +79,7 @@ export const IPC_ARGS = {
     projectId: ProjectId.optional(), sessionId: z.string().min(1).max(IPC_LIMITS.idChars).optional(),
   })]),
   [IPC.reminderCancel]: z.tuple([z.string().min(1).max(IPC_LIMITS.idChars)]),
+  [IPC.attentionReport]: z.tuple([z.array(z.string().min(1).max(IPC_LIMITS.idChars)).max(ATTENTION.reportMax)]),
   [IPC.windowFocusProject]: z.tuple([ProjectId]),
   [IPC.windowOpenPlace]: z.tuple([ProjectId, z.object({ mode: z.enum(['default', 'newWindow', 'bringHere']).optional(), newWindow: z.boolean().optional(), sessionId: z.string().min(1).optional(), newChat: z.boolean().optional() })]),
   [IPC.windowReopenClosed]: z.tuple([]),

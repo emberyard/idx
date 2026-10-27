@@ -70,7 +70,7 @@ export const ROWS = [
 
   // ---- desktop main, leaf folders ----
   { id: 'desktop-menu', suites: ['menus', 'shortcuts', 'dock'], globs: ['apps/desktop/src/main/menu/**'] },
-  { id: 'desktop-attention', suites: ['dock', 'termattn', 'status'], globs: ['apps/desktop/src/main/attention/**'] },
+  { id: 'desktop-attention', suites: ['dock', 'termattn', 'status', 'attnsurfaces'], globs: ['apps/desktop/src/main/attention/**'] },
   { id: 'desktop-windows', suites: ['switch', 'dock', 'openprojects', 'restart', 'newbyfocus'], globs: ['apps/desktop/src/main/windows/**'] },
   { id: 'desktop-browser', suites: ['browsererrors', 'links', 'fileopen', 'newbyfocus', 'openmode'], globs: ['apps/desktop/src/main/browser/**'] },
   { id: 'desktop-permissions', suites: ['permissions'], globs: ['apps/desktop/src/main/permissions/**'] },
@@ -83,7 +83,7 @@ export const ROWS = [
   { id: 'host-rules', suites: ['rules', 'grok', 'draft'], note: 'IDX-547 Working rules service', globs: ['apps/host/src/rules/**'] },
   { id: 'host-accounts', suites: ['accounts', 'acctui', 'switchcarry'], globs: ['apps/host/src/accounts/**', 'apps/host/src/profiles/**'] },
   { id: 'host-perms', suites: PERMS, globs: ['apps/host/src/approvals/**', 'apps/host/src/trust/**'] },
-  { id: 'host-attention', suites: ['termattn', 'dock', 'status'], globs: ['apps/host/src/attention/**'] },
+  { id: 'host-attention', suites: ['termattn', 'dock', 'status', 'attnsurfaces'], globs: ['apps/host/src/attention/**'] },
   { id: 'host-claude', suites: ['gaps', 'limits', 'accounts', 'draft', 'startover'], globs: ['apps/host/src/claude/**'] },
   { id: 'host-composer', suites: ['draft', 'newchat', 'chatkeys'], globs: ['apps/host/src/composer/**'] },
   { id: 'host-cursor', suites: ['cursor', 'switchcarry', 'termstart'], globs: ['apps/host/src/cursor/**'] },
@@ -132,7 +132,7 @@ export const ROWS = [
   { id: 'r-rewind', suites: ['rewind'], globs: ['apps/renderer/src/rewind/**'] },
   { id: 'r-settings-appearance', suites: [...VISUAL_D, 'whatsnew'], globs: ['apps/renderer/src/settings/Appearance*'] },
   { id: 'r-settings', suites: ['accounts', 'acctui', 'permissions', 'trust', 'approvals', 'limits', 'archive', 'whatsnew', 'shortcuts', 'menus', 'colour', 'runshell'], globs: ['apps/renderer/src/settings/**'] },
-  { id: 'r-shell', suites: ['switch', 'sidebar', 'openprojects', 'menus', 'newbyfocus', 'folderdrop', 'dock', 'termattn', 'consistency'], globs: ['apps/renderer/src/shell/**'] },
+  { id: 'r-shell', suites: ['switch', 'sidebar', 'openprojects', 'menus', 'newbyfocus', 'folderdrop', 'dock', 'termattn', 'consistency', 'attnsurfaces'], globs: ['apps/renderer/src/shell/**'] },
   { id: 'r-sidebar', suites: ['sidebar', 'calm', 'turn', 'observer', 'openprojects', 'archive', 'titles', 'consistency', 'stopchat'], globs: ['apps/renderer/src/sidebar/**'] },
   { id: 'r-startfailure', suites: ['startfail', 'termstart', 'newchat'], note: 'IDX-531 failed-start screen and its exits', globs: ['apps/renderer/src/startfailure/**'] },
   { id: 'r-terminal', suites: TERMINAL, globs: ['apps/renderer/src/terminal/**'] },

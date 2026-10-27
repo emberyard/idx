@@ -106,16 +106,18 @@ function ShellModeRow() {
 }
 
 /**
- * ticket 416: "Notify when a chat finishes or needs me" (on by default) and its optional sound (off by default). The notification is
- * only for a chat he is not looking at; macOS Do Not Disturb silences it and its sound. The badge and the Needs you list always show.
+ * ticket 416 / ticket 636: "Notify when a chat needs me" (on by default), "Notify when a chat finishes" (off by default, with Reset) and the
+ * optional sound (off by default). A notification is only for a chat he is not looking at; macOS Do Not Disturb silences it and its
+ * sound. The Dock badge and the Needs you list always show and never count a finished reply.
  */
 function NotifyRows() {
   const client = useClient();
   const C = ATTENTION.copy;
   const settings = useAsync(() => client.call('settings.get', {}), []);
   const on = settings.data?.notifyAttention ?? true;
+  const finished = settings.data?.notifyFinished ?? false;
   const sound = settings.data?.notifySound ?? false;
-  const save = (patch: { notifyAttention?: boolean; notifySound?: boolean }) => {
+  const save = (patch: { notifyAttention?: boolean; notifySound?: boolean; notifyFinished?: boolean }) => {
     void client.call('settings.set', patch).then(settings.retry, (err: unknown) => {
       toast({ title: "Setting wasn't saved", description: err instanceof Error ? err.message : String(err), tone: 'error' });
     });
@@ -124,6 +126,12 @@ function NotifyRows() {
     <>
       <Row label={C.settingLabel} description={C.settingHelp}>
         <Check aria-label={C.settingLabel} checked={on} disabled={settings.status !== 'ready'} onChange={(e) => save({ notifyAttention: e.target.checked })} />
+      </Row>
+      <Row label={C.finishedLabel} description={C.finishedHelp}>
+        <div className="flex items-center gap-2">
+          <Button size="xs" variant="outline" data-action="reset-notify-finished" disabled={settings.status !== 'ready' || !finished} onClick={() => save({ notifyFinished: false })}>{C.finishedReset}</Button>
+          <Check aria-label={C.finishedLabel} checked={finished} disabled={settings.status !== 'ready' || !on} onChange={(e) => save({ notifyFinished: e.target.checked })} />
+        </div>
       </Row>
       <Row label={C.soundLabel} description={C.soundHelp}>
         <Check aria-label={C.soundLabel} checked={sound} disabled={settings.status !== 'ready' || !on} onChange={(e) => save({ notifySound: e.target.checked })} />

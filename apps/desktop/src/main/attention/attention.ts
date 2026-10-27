@@ -4,9 +4,20 @@ import type { AttentionItem, AttentionKind } from '../host/host-api';
 
 const NEEDS_YOU: ReadonlySet<AttentionKind> = new Set<AttentionKind>(URGENT_ATTENTION_KINDS);
 
-/** IDX-416: what the Dock badge counts: chats that need you plus finished replies you have not looked at (one count per chat). */
-export function badgeCount(items: readonly AttentionItem[]): number {
-  return new Set(items.map((i) => i.sessionId)).size;
+/** IDX-636: the chats the host says need you (approve, answer, error), one per chat. A finished reply never counts. */
+export function hostNeedsYouIds(items: readonly AttentionItem[]): Set<string> {
+  return new Set(items.filter((i) => NEEDS_YOU.has(i.kind)).map((i) => i.sessionId));
+}
+
+/**
+ * IDX-636: what the Dock badge counts: the renderer's Needs you list (`needsYouList`: approve, answer, error, Stuck, Failing), one per chat,
+ * as each window reported it (the union, so a window that has not caught up never hides a chat). With no window reporting (none open
+ * yet, or all closed) the host's needs-you items stand in. A finished reply never counts.
+ */
+export function badgeCount(items: readonly AttentionItem[], reported?: Iterable<readonly string[]>): number {
+  const lists = reported ? [...reported] : [];
+  if (lists.length === 0) return hostNeedsYouIds(items).size;
+  return new Set(lists.flat()).size;
 }
 
 export function badgeText(n: number): string {

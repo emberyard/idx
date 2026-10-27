@@ -32,6 +32,7 @@ export const COLOR_ROLES = [
   'tab-active', 'project-icon',
   'scrollbar-thumb', 'scrollbar-thumb-hover',
   'status-working', 'status-approval', 'status-input', 'status-plan', 'status-done', 'status-error', 'status-idle',
+  'attn-needs', 'attn-needs-foreground', 'attn-error', 'attn-error-foreground', 'attn-new', 'attn-running', 'attn-info',
   'well', 'well-foreground', 'well-muted', 'well-border', 'well-raised',
   'diff-add', 'diff-add-surface', 'diff-del', 'diff-del-surface',
   'syntax-keyword', 'syntax-string', 'syntax-comment', 'syntax-function', 'syntax-constant',
@@ -122,6 +123,14 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     'status-working': oklch(0.55, 0.11, 215), 'status-approval': oklch(0.6, 0.15, 58),
     'status-input': oklch(0.5, 0.17, 255), 'status-plan': oklch(0.56, 0.09, 180),
     'status-done': oklch(0.56, 0.11, 152), 'status-error': oklch(0.57, 0.19, 18), 'status-idle': n(0.66, 0.01),
+    /*
+     * IDX-636 (attention audit IDX-630, ATT-04): the attention palette. Amber means Needs you and nothing else; red is the error reason;
+     * a new reply is ink, running is grey (shape carries it), a notice that is not about a chat is neutral. `-foreground` = the same hue
+     * at text contrast (4.5:1 on the sidebar).
+     */
+    'attn-needs': oklch(0.6, 0.15, 58), 'attn-needs-foreground': oklch(0.48, 0.12, 55),
+    'attn-error': oklch(0.57, 0.19, 18), 'attn-error-foreground': oklch(0.5, 0.19, 22),
+    'attn-new': n(0.2, 0.0075), 'attn-running': n(0.66, 0.01), 'attn-info': n(0.5, 0.012),
     /* Near-white well, a hair lighter than the ivory page (claude.ai: #fcfcfb); its hairline carries the edge. */
     well: n(0.99, 0.004),
     ...onWellLight,
@@ -155,6 +164,9 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     'status-working': oklch(0.78, 0.11, 205), 'status-approval': oklch(0.8, 0.14, 68),
     'status-input': oklch(0.7, 0.14, 255), 'status-plan': oklch(0.78, 0.08, 175),
     'status-done': oklch(0.75, 0.1, 152), 'status-error': oklch(0.7, 0.16, 18), 'status-idle': n(0.6, 0.01),
+    'attn-needs': oklch(0.8, 0.14, 68), 'attn-needs-foreground': oklch(0.85, 0.1, 70),
+    'attn-error': oklch(0.7, 0.16, 18), 'attn-error-foreground': oklch(0.78, 0.12, 18),
+    'attn-new': n(0.975, 0.006), 'attn-running': n(0.6, 0.01), 'attn-info': n(0.8, 0.011),
     well: n(0.18),
     ...onWellDark,
     /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */

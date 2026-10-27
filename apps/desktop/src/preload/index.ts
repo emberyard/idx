@@ -115,6 +115,9 @@ const bridge: IdxBridge = {
     onDevServers: (cb) => subscribe<{ projectId: string; servers: DevServer[] }>(IPC.browserDevServersChanged, cb),
     onUi: (cb) => subscribe<BrowserUiRequest>(IPC.browserUi, cb),
   },
+  attention: {
+    report: (ids) => invoke<void>(IPC.attentionReport, ids),
+  },
   reminders: {
     set: (r) => invoke<boolean>(IPC.reminderSet, r),
     cancel: (key) => invoke<void>(IPC.reminderCancel, key),

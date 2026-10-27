@@ -7,6 +7,7 @@ import { type WaitCause, type WaitingChat, waitingChats } from './needsYou';
 import { useObserverStore } from './observerStore';
 import { topFinding, type Finding } from './observer';
 import { isUnread } from './selectors';
+import { useWaitingChats } from './useWaiting';
 
 /*
  * ticket 617 / ticket 630: the ONE attention state of a chat, for every surface. Pure: everything it reads is passed in. The first state that applies:
@@ -15,8 +16,9 @@ import { isUnread } from './selectors';
  *   parked     the person said Done with this (prefs.parked); hidden in the "N parked" fold
  *   new_reply  a turn finished while the person was not looking (the host's unread `done` item; clears when seen)
  *   quiet      nothing pending
- * Only needs_you is loud (amber / red). Visuals: `ATTENTION_VISUAL` (ui/attentionVisual.ts). Sidebar today; tabs, Dock, title and
- * notifications move to it in a follow-up.
+ * Only needs_you is loud (amber / red). Visuals: `ATTENTION_VISUAL` (ui/attentionVisual.ts). ticket 636: every surface reads it: the sidebar,
+ * the project tabs (`needsYouByProject`), the window title and the Dock badge (`useNeedsYouList`, reported to main), the terminal edge
+ * flash (needs_you only) and OS notifications (needs_you; a finished reply only when "Notify when a chat finishes" is on).
  */
 export interface ChatAttention { state: AttentionStateId; reason: AttentionReasonId | null; /** When the needs_you condition began (ms), else null. */ since: number | null }
 export interface AttentionFacts {
@@ -83,4 +85,19 @@ export function needsYouList(waiting: readonly WaitingChat[], findings: readonly
     out.push({ sessionId: s.id, projectId: s.projectId, session: s, reason: r, since: f.from, waiting: null, finding: f });
   }
   return out.sort((a, b) => a.since - b.since || a.sessionId.localeCompare(b.sessionId));
+}
+
+/** ticket 636: the single Needs you list for this window, from the store and the Observer (one memo per change). */
+export function useNeedsYouList(): NeedsYouEntry[] {
+  const waiting = useWaitingChats();
+  const findings = useObserverStore((s) => s.list);
+  const sessions = useIdx((s) => s.sessions);
+  return useMemo(() => needsYouList(waiting, findings, sessions), [waiting, findings, sessions]);
+}
+
+/** ticket 636: how many chats of each project need you (from the single list); a project with none is absent. */
+export function needsYouByProject(list: readonly Pick<NeedsYouEntry, 'projectId'>[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const e of list) out.set(e.projectId, (out.get(e.projectId) ?? 0) + 1);
+  return out;
 }

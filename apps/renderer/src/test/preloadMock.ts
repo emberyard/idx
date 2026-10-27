@@ -28,6 +28,7 @@ export function createPreloadMock(): IdxPreload {
     openExternal: vi.fn(async () => {}),
     setReminder: vi.fn(async () => true),
     cancelReminder: vi.fn(async () => {}),
+    reportNeedsYou: vi.fn(),
     revealInFinder: vi.fn(async () => {}),
     openInEditor: vi.fn(async () => true),
     // ticket 634: null = "this main cannot check" (the files.tree fallback); tests that need real answers override it.
