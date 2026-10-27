@@ -1592,6 +1592,15 @@ export const TAB_DRAG = { clickSlopPx: 12 } as const;
  * gap away from the icon (the drag handle) and the tab's own menu, and only shows on hover, keyboard focus or for the tab in front.
  */
 /**
+ * IDX-656 (Rahul, 27 Oct): a project tab carries the same risk shape as the sidebar's Bypass badge (the shield with "!", ShieldAlert)
+ * when that project starts chats in a mode that runs tools unasked and the app default does not. A mode marker, not attention: muted
+ * ink (never the Needs-you amber or the danger red), no count, no motion; the words are its hover text and accessible name.
+ */
+export const TAB_MODE_MARK = {
+  hint: (mode: string, description: string) => `New chats in this project start in ${mode}. ${description}`,
+} as const;
+
+/**
  * IDX-638 (panels audit F8): holding ⌘ alone this long shows each project tab's ⌘1…⌘9 slot number in place of its icon; it hides on release,
  * on any other key except a digit, or when the window loses focus. Clicking a tab then no longer pops the ⌘-number tip (the numbers teach it).
  */

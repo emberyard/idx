@@ -20,6 +20,7 @@ import { indexFromPointer, PROJECT_MIME } from './drag';
 import { PlaceIcon } from './PlaceIcon';
 import { placeMenu, placeTargets } from './placeMenu';
 import { useCmdHeld } from './useCmdHeld';
+import { TabModeMark } from './TabModeMark';
 
 export function ProjectStrip() {
   const ids = useIdx((s) => s.windowProjectIds);
@@ -216,6 +217,7 @@ export function ProjectStrip() {
               <span data-strip-slot={i + 1} aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center rounded-sm bg-hover text-2xs font-semibold tabular-nums text-foreground">{i + 1}</span>
             ) : <PlaceIcon project={p} className="size-icon-sm shrink-0 text-muted-foreground" />}
             <Truncate text={projectLabel(p)} data-tab-label />
+            <TabModeMark projectId={id} />
             <WaitingMark quiet count={needsYou.get(id) ?? 0} />
           </button>
           );
