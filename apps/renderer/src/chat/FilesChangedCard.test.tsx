@@ -1,3 +1,4 @@
+import { FILE_OPEN } from '#config';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeProject, makeSession } from '../test/fixtures';
@@ -16,7 +17,10 @@ describe('FilesChangedCard', () => {
   it('shows paths relative to the project, never /private/tmp/…', () => {
     renderWithIdx(<FilesChangedCard sessionId="s1" messageId="a1" files={files} diffAvailable />, { state });
     expect(screen.getByText('greet.js')).toBeInTheDocument();
-    expect(screen.getByText('docs/README.md')).toBeInTheDocument();
+    // ticket 632: the file name first, its folder dim beside it; the full path is the tooltip
+    expect(screen.getByText('README.md')).toBeInTheDocument();
+    expect(screen.getByText('docs')).toHaveAttribute('data-changed-dir');
+    expect(screen.getByText('README.md')).toHaveAttribute('title', '/private/tmp/idx/chat-1/docs/README.md');
     expect(screen.queryByText(/private/)).toBeNull();
   });
   it('a row opens Diff on that turn, scrolled to that file', async () => {
@@ -44,9 +48,15 @@ describe('FilesChangedCard', () => {
     await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Open diff' }));
     expect(store.getState().diffTarget).toEqual({ sessionId: 's1', messageId: 'a1', path: 'docs/README.md' });
   });
-  it('ticket 529: the chip beside "Open diff" says Open file', () => {
+  it('ticket 632: the Open file button is an icon (no text) that keeps its name and tooltip, and is revealed on hover or focus', () => {
     renderWithIdx(<FilesChangedCard sessionId="s1" messageId="a1" files={files} diffAvailable />, { state: { ...state, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } } });
-    expect(within(document.querySelector('[data-changed-file="greet.js"]') as HTMLElement).getByText('Open file')).toBeInTheDocument();
+    const row = document.querySelector('[data-changed-file="greet.js"]') as HTMLElement;
+    const btn = within(row).getByRole('button', { name: FILE_OPEN.copy.chipTitle('greet.js') });
+    expect(btn).toHaveAttribute('title', FILE_OPEN.copy.chipTitle('greet.js'));
+    expect(btn.textContent).toBe('');
+    expect(btn.className).toContain('opacity-0');
+    expect(btn.className).toContain('focus-visible:opacity-100');
+    expect(within(row).queryByText('Open file')).toBeNull();
   });
   it('ticket 529: without snapshots the menu has no Open diff but still the file rows', async () => {
     renderWithIdx(<FilesChangedCard sessionId="s1" messageId="a1" files={files} diffAvailable={false} />, { state });
@@ -54,5 +64,15 @@ describe('FilesChangedCard', () => {
     const labels = within(await screen.findByRole('menu')).getAllByRole('menuitem').map((m) => m.textContent ?? '');
     expect(labels).not.toContain('Open diff');
     expect(labels.some((l) => l.startsWith('Reveal in Finder'))).toBe(true);
+  });
+  it('ticket 632: files outside the project sit under ONE sub-header, with no badge on each row', () => {
+    renderWithIdx(<FilesChangedCard sessionId="s1" messageId="a1" diffAvailable files={[{ path: '/Users/someone/Library/Caches/x/work/a.html', add: 1, del: 0 }, { path: '/tmp/idx/chat-1/b.ts', add: 1, del: 0 }, { path: '/Users/someone/Library/Caches/x/work/c.html', add: 1, del: 0 }]} />, { state });
+    const headers = document.querySelectorAll('[data-outside]');
+    expect(headers).toHaveLength(1);
+    expect(headers[0]).toHaveTextContent('Outside the project');
+    const rows = [...document.querySelectorAll('[data-changed-file]')].map((r) => r.getAttribute('data-changed-file'));
+    expect(rows).toEqual(['b.ts', '/Users/someone/Library/Caches/x/work/a.html', '/Users/someone/Library/Caches/x/work/c.html']); // inside first, then the group
+    expect(headers[0]!.compareDocumentPosition(document.querySelector('[data-changed-file$="a.html"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByText('a.html')[0]!.nextElementSibling).toHaveTextContent('~/…/work');
   });
 });

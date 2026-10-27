@@ -108,9 +108,17 @@ describe('ticket 62 rendering', () => {
     expect(card).toHaveAttribute('data-status', 'running');
     expect(within(card).getByText('Explore')).toBeInTheDocument();
     expect(within(card).getByText('List project files')).toBeInTheDocument();
-    expect(card).toHaveTextContent('29.5k tokens');
+    expect(card).not.toHaveTextContent('29.5k tokens'); // ticket 632: tokens moved to the tooltip
+    expect(card.querySelector('[data-detail-chip]')).toHaveAttribute('title', expect.stringContaining('29.5k tokens'));
     expect(within(card).getByTestId('subagent-live')).toHaveTextContent('Using Bash');
+    // ticket 632: Stop asks first; Cancel keeps it running
     await user.click(within(card).getByRole('button', { name: 'Stop Explore' }));
+    expect(client.calls.find((c) => c.method === 'session.stopTask')).toBeUndefined();
+    expect(within(card).getByText('Stop this agent? Work so far is kept.')).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'Cancel' }));
+    expect(within(card).queryByText('Stop this agent? Work so far is kept.')).toBeNull();
+    await user.click(within(card).getByRole('button', { name: 'Stop Explore' }));
+    await user.click(within(card).getByRole('button', { name: 'Stop' }));
     expect(client.calls.find((c) => c.method === 'session.stopTask')?.params).toEqual({ sessionId: 's1', taskId: 'a2f' });
     // ticket 258: the card is a chip; opening it shows the run in Details (steps live there, not in the thread).
     expect(card).not.toHaveTextContent('find .');

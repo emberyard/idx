@@ -160,7 +160,8 @@ try {
   // 1. chips, nothing open by itself
   step('chips');
   const chips = await M.eval(`[...document.querySelectorAll('[data-detail-chip]')].map((c) => ({ id: c.getAttribute('data-detail-chip'), text: c.innerText.replace(/\\s+/g, ' ').trim() }))`);
-  check('1 the thread holds one calm chip per sub-agent (name, status, steps, one-line result)', chips.length === 2 && /Explore.*Done.*14 steps.*Callers of syncInvoices/.test(chips[0].text) && /general-purpose.*Working.*Reading sync\.test\.ts/.test(chips[1].text), chips);
+  check('1 the thread holds one calm chip per sub-agent (name, status, steps, one-line result); the built-in type id reads Agent, tokens are in the tooltip (ticket 632)', chips.length === 2 && /Explore.*Done.*14 steps.*Callers of syncInvoices/.test(chips[0].text) && /Agent.*Working.*Reading sync\.test\.ts/.test(chips[1].text), chips);
+  check('1 the chip carries no token count; it is in the tooltip', !chips.some((c) => /tokens/.test(c.text)) && await M.eval(`/21\\.3k tokens/.test(document.querySelector('[data-detail-chip="agent:ag2"]')?.title ?? '')`), chips);
   // IDX-342: the model-written line follows the next progress event in place, and a task without one shows the step it is on.
   const setSummary = (v) => M.eval(`(() => { const s = __idxTest.getState(); const msgs = s.messages['chat-main'].map((m) => m.id === 'task:ag2' ? { ...m, parts: m.parts.map((p) => { const { summary, ...rest } = p; return ${'${v}'} === null ? rest : { ...rest, summary: ${'${v}'} }; }) } : m); __idxTest.setState({ messages: { ...s.messages, 'chat-main': msgs } }); })()`.replaceAll('${v}', JSON.stringify(v)));
   const chip2 = () => M.eval(`document.querySelector('${chipSel('ag2')}')?.innerText.replace(/\\s+/g, ' ').trim()`);
@@ -198,7 +199,7 @@ try {
   // 3. live updates on the running agent
   step('live');
   await clickChip('ag2');
-  await until('ag2 view', () => M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText === 'general-purpose'`));
+  await until('ag2 view', () => M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText === 'Agent'`));
   const stepsBefore = await M.eval(`document.querySelectorAll('[data-testid=agent-steps] [data-tool-step]').length`);
   const working = await M.eval(`document.querySelector('[data-testid=agent-view]').innerText.includes('Working')`);
   await M.eval(`(() => { const s = __idxTest.getState(); const m = { id: 'ag2-s2', sessionId: 'chat-main', role: 'assistant', ts: Date.now(), parentToolUseId: 'ag2', parts: [{ type: 'tool_use', id: 'ag2-t2', name: 'Grep', input: { pattern: 'backoff' } }] }; __idxTest.setState({ messages: { ...s.messages, 'chat-main': [...s.messages['chat-main'], m] } }); })()`);
@@ -213,12 +214,12 @@ try {
   const prev = await M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText`);
   await key(']');
   const next = await M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText`);
-  check('4 [ and ] step to the previous and next sub-agent of the chat', prev === 'Explore' && next === 'general-purpose', { prev, next });
+  check('4 [ and ] step to the previous and next sub-agent of the chat', prev === 'Explore' && next === 'Agent', { prev, next });
   await M.eval(`(() => { const i = document.createElement('input'); i.id = 'probe-input'; i.setAttribute('aria-label', 'probe'); document.querySelector('[data-testid=details-panel]').appendChild(i); i.focus(); })()`);
   await key('w'); await key(']');
   const typed = await M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText`);
   await M.eval(`document.getElementById('probe-input')?.remove()`);
-  check('4 typing in a text field inside the panel does not trigger the item keys', typed === 'general-purpose', typed);
+  check('4 typing in a text field inside the panel does not trigger the item keys', typed === 'Agent', typed);
   await M.eval(`document.querySelector('[data-details-header]')?.focus()`);
   await key('w'); await sleep(300);
   const afterW = await M.eval(`({ panel: !!document.querySelector('aside[aria-label=Panel]'), tabs: document.querySelectorAll('[data-details-tab]').length })`);
@@ -379,7 +380,7 @@ try {
   await setBounds(1440, 960);
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
   await clickChip('ag1'); await until('ag1 shown', () => M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText === 'Explore'`));
-  await clickChip('ag2'); await until('ag2 shown', () => M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText === 'general-purpose'`));
+  await clickChip('ag2'); await until('ag2 shown', () => M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText === 'Agent'`));
   const nav = () => M.eval(`({ title: document.querySelector('[data-testid=agent-title]')?.innerText, back: !document.querySelector('button[aria-label="Previous item opened"]')?.disabled, fwd: !document.querySelector('button[aria-label="Next item opened"]')?.disabled })`);
   const h1 = await nav();
   await M.eval(`document.querySelector('button[aria-label="Previous item opened"]')?.click()`); await sleep(300);
@@ -389,7 +390,7 @@ try {
   const h3 = await nav();
   await key('ArrowLeft', { altKey: true }); await sleep(300);
   const h4 = await nav();
-  check('10 Back and Forward walk the items shown (buttons and Alt+arrows)', h1.title === 'general-purpose' && h1.back && !h1.fwd && h2.title === 'Explore' && h2.fwd && h3.title === 'general-purpose' && h4.title === 'Explore', { h1, h2, h3, h4 });
+  check('10 Back and Forward walk the items shown (buttons and Alt+arrows)', h1.title === 'Agent' && h1.back && !h1.fwd && h2.title === 'Explore' && h2.fwd && h3.title === 'Agent' && h4.title === 'Explore', { h1, h2, h3, h4 });
   // The other sections reloaded this chat from the host (which reads a run with no process as Stopped): simulate the running agent again.
   await M.eval(`(() => { const s = __idxTest.getState(); const msgs = s.messages['chat-main'].map((m) => m.id === 'task:ag2' ? { ...m, parts: m.parts.map((p) => ({ ...p, status: 'running' })) } : m); __idxTest.setState({ messages: { ...s.messages, 'chat-main': msgs }, sessions: { ...s.sessions, 'chat-main': { ...s.sessions['chat-main'], status: 'working' } } }); })()`);
   await sleep(300);
@@ -398,12 +399,12 @@ try {
   await M.eval(`document.querySelector('[data-testid=composer-slot] textarea')?.focus()`);
   await M.eval(`document.querySelector('button[aria-label="Follow agent"]')?.click()`); await sleep(500);
   const on = await M.eval(`({ title: document.querySelector('[data-testid=agent-title]')?.innerText, status: document.querySelector('[data-testid=follow-status]')?.innerText, composer: !!document.activeElement?.closest?.('[data-testid=composer-slot]') })`);
-  check('10 Follow agent is off by default; on, it shows the running sub-agent and focus stays in the message box', off === 'false' && on.title === 'general-purpose' && /Following the running sub-agent/.test(on.status) && on.composer, { off, on });
+  check('10 Follow agent is off by default; on, it shows the running sub-agent and focus stays in the message box', off === 'false' && on.title === 'Agent' && /Following the running sub-agent/.test(on.status) && on.composer, { off, on });
   await clickChip('ag1'); await sleep(500);
   const paused = await M.eval(`({ title: document.querySelector('[data-testid=agent-title]')?.innerText, paused: document.querySelector('[data-testid=follow-status]')?.hasAttribute('data-paused') })`);
   await M.eval(`[...document.querySelectorAll('[data-testid=follow-status] button')].find((b) => /Resume following/.test(b.innerText))?.click()`); await sleep(500);
   const resumed = await M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText`);
-  check('10 opening another item yourself pauses Follow; Resume following brings the running agent back', paused.title === 'Explore' && paused.paused && resumed === 'general-purpose', { paused, resumed });
+  check('10 opening another item yourself pauses Follow; Resume following brings the running agent back', paused.title === 'Explore' && paused.paused && resumed === 'Agent', { paused, resumed });
   await M.eval(`document.querySelector('button[aria-label="Follow agent"]')?.click()`);
   await M.eval(`__idxTest.actions.closePanel()`);
   // IDX-528: header clarity. Without sub-agents there is no Follow; with them it is a text toggle; no tab count badge; nothing unlabelled.

@@ -25,6 +25,11 @@ describe('IDX-589: the Reset model', () => {
     expect(changes[0]).toMatchObject({ from: CHAT_WIDTH.labels.wide, to: CHAT_WIDTH.labels[CHAT_WIDTH.default] });
     expect(changes[2]).toMatchObject({ from: 'Off', to: 'On' });
   });
+  it('ticket 632: the token line under answers is a General entry that differs only when it is on', () => {
+    expect(pendingResets('general', values()).map((c) => c.keys)).not.toContainEqual(['showTurnUsage']);
+    expect(pendingResets('general', values({ showTurnUsage: true })).map((c) => c.keys)).toEqual([['showTurnUsage']]);
+    expect(pendingResets('general', values({ showTurnUsage: true }))[0]).toMatchObject({ from: 'On', to: 'Off' });
+  });
   it('a grouped entry (Run shell) differs when any of its keys differs; "also restore" keys never make an entry differ alone', () => {
     expect(pendingResets('general', values({ runShellCustom: ['rm'] })).map((c) => c.keys)).toEqual([['runShellEnabled', 'runShellConfirmAll', 'runShellOff', 'runShellCustom']]);
     expect(pendingResets('general', values({ chatSurfaceChosen: true }))).toEqual([]);

@@ -25,3 +25,4 @@ export * from './Segmented';
 export * from './InlineCode';
 export * from './Fold';
 export * from './foldAll';
+export * from './StopConfirm';
