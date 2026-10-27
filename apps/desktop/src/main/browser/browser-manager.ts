@@ -169,6 +169,14 @@ export class BrowserManager {
   /** A new tab: on the start page unless given an address. */
   openTab(projectId: string, input?: string): string {
     partitionFor(projectId); // validates the id
+    // IDX-657: an address this project already has open goes to that tab (a chat links the same report after every update);
+    // a local file is read again, since an agent may have rewritten it. A new empty tab is always new.
+    const same = input !== undefined && input.trim() !== '' && !hasBlockedScheme(input) ? this.tabWithUrl(projectId, normalizeAddress(input, this.searchTemplate, this.d.homeDir)) : null;
+    if (same) {
+      this.activate(same.id);
+      if (/^file:/i.test(same.url) && same.view && !same.error) same.view.reload();
+      return same.id;
+    }
     const id = this.d.newId();
     this.tabs.set(id, this.blank(id, projectId));
     this.order.set(projectId, [...(this.order.get(projectId) ?? []), id]);
@@ -269,6 +277,17 @@ export class BrowserManager {
   back(tabId: string): void { const v = this.tabs.get(tabId)?.view; if (v?.canGoBack()) v.goBack(); }
   forward(tabId: string): void { const v = this.tabs.get(tabId)?.view; if (v?.canGoForward()) v.goForward(); }
   reload(tabId: string): void { this.tabs.get(tabId)?.view?.reload(); }
+
+  /** IDX-657: this project's tab showing `url` (its address now, or the one it failed on), ignoring a trailing "#"; null = none. */
+  private tabWithUrl(projectId: string, url: string): Tab | null {
+    const key = (u: string): string => { try { return new URL(u).href.replace(/#$/, ''); } catch { return u; } };
+    if (!/^(https?|file):/i.test(url)) return null; // only web pages and files are matched
+    for (const id of this.order.get(projectId) ?? []) {
+      const t = this.tabs.get(id);
+      if (t && key(this.urlOf(t)) === key(url)) return t;
+    }
+    return null;
+  }
 
   /** "Attach page screenshot to chat": PNG of the tab; null for an unknown tab, the start page or a failed capture. */
   async capture(tabId: string): Promise<Buffer | null> {

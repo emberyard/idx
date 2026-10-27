@@ -73,8 +73,14 @@ export function useStableOrder(wanted: readonly string[], resetKey = ''): string
   mergedRef.current = merged;
   if (!sameOrder(merged, order)) setOrder(merged);
   const key = wanted.join('\n');
+  // ticket 653: the hold already waited `LISTS.resortIdleMs` after the pointer / focus left, so a release applies the new order at once
+  // (it used to wait the same delay a second time: 8 s after leaving). A change while nothing holds still waits the delay once.
+  const wasHolding = useRef(holding);
   useEffect(() => {
+    const released = wasHolding.current && !holding;
+    wasHolding.current = holding;
     if (holding || sameOrder(mergedRef.current, wanted)) return;
+    if (released) { setOrder([...wanted]); return; }
     const t = setTimeout(() => setOrder([...wanted]), LISTS.resortIdleMs);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is `wanted` by value

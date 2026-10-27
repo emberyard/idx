@@ -26,6 +26,9 @@ import { sessionRowEntries } from './SessionRow';
 import { useChatActionOps } from '../chat/useChatActionOps';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 import { applyManualOrder, type MoveTo } from './manualOrder';
+import { useRowFlip } from './rowFlip';
+import { rollupFor, useAttentionByProject } from '../store/attention';
+import { RollupDot } from './RollupMark';
 import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, reorderDrag, reorderKeys, type RowReorder, useReorderTarget } from './reorder';
 import { useStableOrder } from './stableOrder';
@@ -128,7 +131,8 @@ export function ChatsList() {
   const now = useNow(RENDERER.ageTickMs);
   // Chats outside this window's strip were never loaded: one cross-project list (shared with Home).
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
-  const sort = useIdx((s) => effectiveChatSort(s.nav, 'quick'));
+  const fallback = usePrefs((p) => p.chatOrder);
+  const sort = useIdx((s) => effectiveChatSort(s.nav, 'quick', fallback));
   const set = useIdx((s) => s.nav.order.chats.quick);
   // ticket 563: Recent (default) = the chat last sent to or answered in is first; Manual = the order you set. Switching shows at once.
   const manual = sort === 'manual' ? set : undefined;
@@ -147,6 +151,7 @@ export function ChatsList() {
   // ticket 410: "waiting" is the one selector's list (`store/needsYou.ts`), the same chats the Needs you rail lists.
   const urgent = useMemo(() => new Set(waitingAll.map((w) => w.projectId)), [waitingAll]);
   const waiting = rows.filter((r) => urgent.has(r.project.id)).length;
+  const byProject = useAttentionByProject();
   // ticket 76 / 563 / ticket 617: the newest-created up to the cap (See more adds a page); the one in front, working and waiting ones always listed (and
   // kept for the window's life); parked chats are one "N parked" row; the rest is "View all". No row ever moves. (ticket 110: a pinned quick chat is a sandbox project.)
   const { wanted, moreCount, older } = useMemo(() => {
@@ -166,6 +171,9 @@ export function ChatsList() {
   const byId = useMemo(() => new Map(rows.map((r) => [r.project.id, r])), [rows]);
   const shown = order.flatMap((id) => { const r = byId.get(id); return r ? [r] : []; });
   const quickGroup: RowReorder = { list: reorderKeys.quick, visible: shown.map((r) => r.project.id) };
+  // ticket 653: a re-sort slides the rows into place.
+  const listRef = useRef<HTMLUListElement | null>(null);
+  useRowFlip(listRef, quickGroup.visible.join('\n'), 'quickChat');
   const titleCount = useMemo(() => { const m = new Map<string, number>(); for (const r of rows) { const t = chatTitle(r); m.set(t, (m.get(t) ?? 0) + 1); } return m; }, [rows]);
   return (
     <section aria-label={GLOSSARY.chats} className="flex flex-col gap-0.5">
@@ -174,12 +182,14 @@ export function ChatsList() {
         label={<>
           <SectionLabel label={GLOSSARY.chats} {...(rows.length > 0 ? { count: rows.length } : {})} />
           {waiting > 0 ? <span className="ml-1"><Badge tone="warning">{waiting} waiting</Badge></span> : null}
+          {/* ticket 652: folded, an unread reply in one of these chats shows the new-reply dot (the waiting badge above already says needs you). */}
+          {open || waiting > 0 ? null : <RollupDot rollup={rollupFor(byProject, rows.map((r) => r.project.id))} />}
         </>}>
         {rows.length === 0 ? (
           <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">A chat with no project. Start one with New chat and leave it on No project.</p>
         ) : null}
         {shown.length > 0 ? (
-          <ul aria-label={GLOSSARY.chats} className="flex flex-col gap-px">
+          <ul ref={listRef} aria-label={GLOSSARY.chats} className="flex flex-col gap-px">
             {shown.map((row) => (
               <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={quickGroup}
                 onOpen={() => void actions.openChat(row.project.id)} />

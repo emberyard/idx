@@ -18,24 +18,24 @@ const WINDOW_LABEL = /(OPEN_NEW_WINDOW|OPEN_OWN_WINDOW|openNewWindow|popOut|Pop 
 describe('ticket 565: no inline open-in-new-window button', () => {
   const all = files(src).map((p) => ({ p, text: readFileSync(p, 'utf8') }));
 
-  // ticket 639 (menus audit S3, ticket 530 "one place for Pop out"): the right panel's header carries the panel's ONE Pop out, the same
-  // place on every tab, kept apart from Maximize and Close by a gap. It replaced four menus (Files, Diff, Terminal ⋯, Browser ⋯ row).
-  // It is the only allowed one; rows, chat headers and toolbars still have none.
-  const ALLOWED = ['panel/RightPanel.tsx'];
-  it('no IconButton or Button has a window-opening label (except the panel header\'s one Pop out)', () => {
+  // ticket 565 again (Rahul, 27 Oct; supersedes ticket 639's one header button): no window-opening button anywhere, the right panel
+  // header included. The panel's Pop out is a row of the panel menu (⋯ after the tabs, away from Maximize / Close).
+  it('no IconButton or Button has a window-opening label, the panel header included', () => {
     const bad: string[] = [];
-    for (const { p, text } of all.filter((f) => !ALLOWED.some((a) => f.p.endsWith(a)))) {
+    for (const { p, text } of all) {
       for (const m of text.matchAll(/<(IconButton|Button)\b[^>]*?\blabel=(\{[^}]*\}|"[^"]*")/g)) if (WINDOW_LABEL.test(m[2]!)) bad.push(`${p}: ${m[0].slice(0, 90)}`);
       for (const m of text.matchAll(/<IconButton\b[^>]*?aria-label=(\{[^}]*\}|"[^"]*")/g)) if (WINDOW_LABEL.test(m[1]!)) bad.push(`${p}: ${m[0].slice(0, 90)}`);
     }
     expect(bad).toEqual([]);
   });
 
-  it('the panel header has exactly one Pop out button, with a gap before Maximize', () => {
+  it('the panel\'s Pop out is a row of the panel menu, which sits right after the tabs (before the spacer that pushes Maximize / Close right)', () => {
     const panel = all.find((f) => f.p.endsWith('panel/RightPanel.tsx'))!.text;
-    const hits = [...panel.matchAll(/<IconButton\b[^>]*?\blabel=\{ACTION_COPY\.popOut\}[^>]*>/g)];
-    expect(hits).toHaveLength(1);
-    expect(hits[0]![0]).toMatch(/className="mr-2"/);
+    expect(panel).not.toMatch(/data-panel-pop-out/);
+    expect(panel).toMatch(/id: 'pop-out', label: ACTION_COPY\.popOut/);
+    const menuAt = panel.indexOf('<DropdownMenu label={PANEL_MENU.label}');
+    expect(menuAt).toBeGreaterThan(panel.indexOf('<Tabs label="Panel"'));
+    expect(menuAt).toBeLessThan(panel.indexOf('<div className="flex-1" />'));
   });
 
   it('RowActions takes no window-opening prop', () => {

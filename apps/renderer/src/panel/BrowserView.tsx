@@ -6,13 +6,13 @@ import { looksLikeSignIn, siteOf } from '../links/classify';
 import { useLinkMenuEntries } from '../links/LinkParts';
 import { markLoginWarned, shouldWarnLogin } from '../links/loginWarning';
 import {
-  ArrowLeft, ArrowRight, Bug, Ellipsis, ExternalLink, Globe, Paperclip, PictureInPicture2, Plus, RotateCw, Square, X,
+  ArrowLeft, ArrowRight, Bug, Ellipsis, ExternalLink, FileText, Paperclip, PictureInPicture2, Plus, RotateCw, Square, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type Bounds, type BrowserState, type BrowserTab, preload } from '../host/preload';
 import { cn } from '../lib/cn';
 import { poppedElsewhere } from '../store/selectors';
-import { useActions, useIdx } from '../store/context';
+import { useActions, useIdx, useIdxStore } from '../store/context';
 import { type PanelCloseResult, registerPanelCloser } from '../store/closeFocused';
 import { Button, DropdownMenu, EmptyState, IconButton, Input, type MenuEntry, menuModel, Tooltip, toast } from '../ui';
 import { useRegisterPopOut } from './panelPopOut';
@@ -24,7 +24,10 @@ import { BrowserViewError } from './BrowserViewError';
 import { addressTag, pathOfFileUrl } from './addressInfo';
 import { useDevServers } from './devServer';
 import { NativeViewHost } from './NativeViewHost';
-import { splitTabs, TabOverflowMenu, tabsThatFit, useStripRoom } from '../ui/TabOverflow';
+import { splitTabs, tabsThatFit, useStripRoom } from '../ui/TabOverflow';
+import { matchShortcut, SHORTCUTS } from '../keys/shortcuts';
+import { BrowserTabPicker, TabIcon } from './BrowserTabPicker';
+import { type CloseMany, fileNameOf, folderOf, tabLabel, tabsToClose } from './browserTabs';
 import { size } from '@idx/tokens';
 
 /** ticket 341: the drag payload of a browser tab (its project and id: a drop from another project's strip does nothing). */
@@ -40,14 +43,9 @@ const EMPTY: BrowserState = { tabs: [], canGoBack: false, canGoForward: false, l
 /** ticket 631: a browser tab's least width in CSS px (the `browser-tab-min` token), for the measured fit. */
 const TAB_MIN_PX = Number.parseFloat(size['browser-tab-min']);
 
-/** A tab's name in the strip and the "N more" menu: title, else the URL without its scheme. */
-const browserTabLabel = (t: BrowserTab): string => t.title || (t.url ? t.url.replace(/^https?:\/\//, '') : 'New tab');
-
-function Favicon({ tab }: { tab: BrowserTab }) {
-  return tab.favicon
-    ? <img src={tab.favicon} alt="" aria-hidden className="size-icon-sm shrink-0 rounded-sm" />
-    : <Globe aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />;
-}
+/** ticket 657: a tab's name in the strip and the All tabs list: title, else the file's name, else the site. */
+const browserTabLabel = (t: BrowserTab): string => tabLabel(t, BROWSER_LOAD.bar.newTab);
+const TABS = BROWSER_LOAD.tabs;
 
 /**
  * ticket 65 Browser panel: a testing browser per project. Tabs with favicons and titles, a start page (dev servers, recent
@@ -95,6 +93,69 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     toast({ title: OPEN_LINKS.copy.loginWarning, tone: 'warning', action: { label: OPEN_LINKS.copy.loginWarningAction, onClick: () => { if (active) void api.command(active.id, { type: 'openIn', app: 'default' }); } } });
   }, [pageUrl]); // eslint-disable-line react-hooks/exhaustive-deps
   const popped = useIdx((s) => (active && !onlyTab ? poppedElsewhere(s, { kind: 'browser', projectId, ref: { tabId: active.id } }) : null));
+  const store = useIdxStore();
+  const projectPath = useIdx((s) => s.projects[projectId]?.path ?? null);
+  // ticket 657: the All tabs list (button and ⌘⇧A) and the tab right-click menu.
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [tabMenu, setTabMenu] = useState<string | null>(null);
+  const tabMenuAnchor = useRef<HTMLElement | null>(null);
+  // ⌘⇧A while this panel shows its tabs (a 'browser' key: the app-wide handler leaves it to the panel; main forwards it from the page).
+  useEffect(() => {
+    if (onlyTab) return;
+    const keys = SHORTCUTS.find((x) => x.id === 'browser.allTabs')?.keys ?? [];
+    const onKey = (e: KeyboardEvent) => { if (keys.some((k) => matchShortcut(e, k))) { e.preventDefault(); setPickerOpen(true); } };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onlyTab]);
+  /** ticket 657: the newest closed Browser tab of this project that ⌘⇧T would also bring back (its entry is taken off the stack). */
+  const lastClosed = useIdx((s) => [...s.closedTabs].reverse().find((e) => e.kind === 'browser' && e.projectId === projectId) ?? null);
+  const reopenClosed = () => {
+    const list = store.getState().closedTabs;
+    const at = list.lastIndexOf(lastClosed as (typeof list)[number]);
+    if (!lastClosed || lastClosed.kind !== 'browser' || at < 0) return;
+    store.setState({ closedTabs: [...list.slice(0, at), ...list.slice(at + 1)] });
+    api.newTab(projectId, lastClosed.url || undefined);
+  };
+  const closeOne = (t: BrowserTab) => {
+    api.closeTab(projectId, t.id);
+    actions.noteClosed({ kind: 'browser', projectId, url: t.error?.url ?? t.url });
+  };
+  /**
+   * ticket 657 (598): Close other tabs / tabs to the right / all tabs. Each closed tab goes on the ⌘⇧T stack, and one Undo
+   * brings them all back (in their order) and puts you back on the tab you were on.
+   */
+  const closeMany = (which: CloseMany, pivot: string) => {
+    const gone = tabsToClose(state.tabs, pivot, which);
+    if (gone.length === 0) return;
+    const before = state.tabs.find((t) => t.active)?.id ?? null;
+    const entries = gone.map((t) => ({ kind: 'browser' as const, projectId, url: t.error?.url ?? t.url }));
+    for (const t of gone) api.closeTab(projectId, t.id);
+    for (const e of entries) actions.noteClosed(e);
+    toast({
+      title: TABS.closedMany(gone.length), tone: 'neutral',
+      action: {
+        label: TABS.undo,
+        onClick: () => {
+          store.setState((st) => ({ closedTabs: st.closedTabs.filter((e) => !entries.includes(e as (typeof entries)[number])) }));
+          for (const e of entries) api.newTab(projectId, e.url || undefined);
+          if (before && !gone.some((t) => t.id === before)) api.selectTab(projectId, before);
+        },
+      },
+    });
+  };
+  const tabMenuEntries: MenuEntry[] = useMemo(() => {
+    const t = state.tabs.find((x) => x.id === tabMenu);
+    if (!t) return [];
+    const at = state.tabs.indexOf(t);
+    return menuModel([
+      { kind: 'item', id: 'close', label: TABS.closeTab, ...(t.active ? { keys: keysFor('close.focused') } : {}), onSelect: () => closeOne(t) },
+      { kind: 'item', id: 'close-others', label: TABS.closeOthers, disabled: state.tabs.length < 2, onSelect: () => closeMany('others', t.id) },
+      { kind: 'item', id: 'close-right', label: TABS.closeRight, disabled: at === state.tabs.length - 1, onSelect: () => closeMany('right', t.id) },
+      { kind: 'item', id: 'close-all', label: TABS.closeAll, onSelect: () => closeMany('all', t.id) },
+      { kind: 'separator', id: 's1' },
+      { kind: 'item', id: 'reopen', label: TABS.reopen, keys: keysFor('tab.reopen'), disabled: !lastClosed, onSelect: reopenClosed },
+    ]);
+  }, [tabMenu, state.tabs, lastClosed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = useCallback((input: string) => {
     const url = toAddress(input);
@@ -111,6 +172,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     if (e.action === 'find') openFind();
     else if (e.action === 'address') { addressRef.current?.focus(); addressRef.current?.select(); }
     else if (e.action === 'device') toggleDevice();
+    else if (e.action === 'allTabs') { if (!onlyTab) setPickerOpen(true); }
     // ticket 53: ⌘W in the page closes this tab (the panel's focus chain); a pop-out window closes itself.
     else if (e.action === 'close') { if (onlyTab) preload().closeThisWindow(); else void actions.closeFocused('panel'); }
   }), [api, projectId, active?.id, openFind, toggleDevice, onlyTab, actions]);
@@ -164,6 +226,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
   const page = !!active && (active.url !== '' || !!failure);
   const showNative = page && !popped && !failure;
   const tag = addressTag(shownUrl, failure?.kind ?? null);
+  const fileShown = tag === 'file' && !addressFocused && fileNameOf(shownUrl) !== null;
   // ticket 87: the start page has no address field of its own; a new tab (or an empty panel) puts the caret in the
   // toolbar's address bar, as the start page's own field used to.
   const startShown = known && (!active || !page);
@@ -215,6 +278,10 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
         <div ref={stripRef} role="tablist" aria-label={bar.tabs} className="flex items-center gap-2 overflow-x-auto px-2 pt-2">
           {tabStrip.visible.map((t) => (
             <div key={t.id} draggable data-browser-tab={t.id} data-drop={dropAt?.id === t.id ? dropAt.side : undefined}
+              title={readable(t.error?.url ?? t.url) || undefined}
+              onContextMenu={(e) => { e.preventDefault(); tabMenuAnchor.current = e.currentTarget; setTabMenu(t.id); }}
+              // ticket 657: a middle click closes the tab, as in every browser (⌘⇧T brings it back).
+              onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); closeOne(t); } }}
               onDragStart={(e) => {
                 dragSlop.begin(e); // ticket 603: a press that wobbled into a drag still selects the tab
                 e.dataTransfer.setData(TAB_MIME, JSON.stringify({ projectId, id: t.id })); e.dataTransfer.effectAllowed = 'move';
@@ -235,7 +302,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
                 api.moveTab(projectId, from.id, (liveReorder.moved() ? liveReorder.result() : null) ?? (sideOf(e) === 'before' ? { before: t.id } : { after: t.id }));
               }}
               className={cn('group flex h-control-xs min-w-browser-tab-min items-center gap-1 rounded-md pl-2 text-xs', TAB_DROP, t.active ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
-              <Favicon tab={t} />
+              <TabIcon tab={t} />
               <button type="button" role="tab" data-tab-id={t.id} aria-selected={t.active} onClick={() => api.selectTab(projectId, t.id)}
                 className="min-w-0 max-w-browser-tab-max flex-1 truncate text-left">{browserTabLabel(t)}</button>
               {/* ticket 631: × only on the tab in front and on hover / keyboard focus; elsewhere it is not there to be hit (it keeps its room). */}
@@ -243,7 +310,9 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
                 className={cn('shrink-0', !t.active && 'invisible group-hover:visible group-focus-within:visible')} onClick={() => api.closeTab(projectId, t.id)}><X /></IconButton></Tooltip>
             </div>
           ))}
-          <TabOverflowMenu label={bar.moreTabs} tabs={tabStrip.overflow.map((t) => ({ id: t.id, label: browserTabLabel(t) }))} onSelect={(id) => api.selectTab(projectId, id)} />
+          <BrowserTabPicker tabs={state.tabs} open={pickerOpen} onOpenChange={setPickerOpen} showButton={tabStrip.overflow.length > 0} projectPath={projectPath}
+            onSelect={(id) => api.selectTab(projectId, id)} onClose={(id) => { const t = state.tabs.find((x) => x.id === id); if (t) closeOne(t); }} onCloseMany={closeMany} />
+          {tabMenu ? <DropdownMenu label={bar.tabs} entries={tabMenuEntries} anchorRef={tabMenuAnchor} open onOpenChange={(o) => { if (!o) setTabMenu(null); }} /> : null}
           <span data-strip-tail className="flex shrink-0"><Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="ghost-muted" onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip></span>
         </div>
       )}
@@ -266,21 +335,35 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
             </IconButton>
           </Tooltip>
         )}
-        {tag ? (
+        {/* ticket 657: a local file has no word chip; its page icon sits in the field (the words stay for screen readers). */}
+        {tag && tag !== 'file' ? (
           <span data-address-tag={tag} title={BROWSER_LOAD.labelHelp[tag]}
             className={cn('max-w-address-tag shrink truncate rounded-sm px-1.5 py-0.5 text-2xs', tag === 'insecure' ? 'bg-warning-surface text-warning-foreground' : 'bg-hover text-muted-foreground')}>
             {BROWSER_LOAD.labels[tag]}
           </span>
         ) : null}
-        <Input ref={addressRef} aria-label={bar.address} className="w-auto min-w-0 flex-1 basis-16" value={addressFocused ? address : readable(address)} title={address} onChange={(e) => setAddress(e.target.value)} placeholder={bar.addressPlaceholder}
-          onFocus={() => setAddressFocused(true)} onBlur={() => setAddressFocused(false)}
-          onContextMenu={(e) => { if (page) { e.preventDefault(); setAddressMenu(true); } }} />
+        <div className="relative flex min-w-0 flex-1 basis-16">
+          <Input ref={addressRef} aria-label={bar.address} className={cn('w-auto min-w-0 flex-1', fileShown && 'pl-7 text-transparent')} value={addressFocused ? address : readable(address)} title={address} onChange={(e) => setAddress(e.target.value)} placeholder={bar.addressPlaceholder}
+            onFocus={() => setAddressFocused(true)} onBlur={() => setAddressFocused(false)}
+            onContextMenu={(e) => { if (page) { e.preventDefault(); setAddressMenu(true); } }} />
+          {fileShown ? (
+            // ticket 657: the file's name always shows; the folder (relative to the project) gives way first. Click = edit the full address.
+            <div aria-hidden data-address-display className="pointer-events-none absolute inset-0 flex min-w-0 items-center gap-1.5 pl-2.5 pr-2.5 text-sm">
+              <span data-address-tag="file" title={TABS.fileHelp} className="flex shrink-0"><FileText className="size-icon-sm text-muted-foreground" /><span className="sr-only">{BROWSER_LOAD.labels.file}</span></span>
+              <span className="flex min-w-0">
+                <span className="min-w-0 truncate text-muted-foreground [direction:rtl]"><bdi>{folderOf(shownUrl, projectPath) ?? ''}</bdi></span>
+                <span className="shrink-0 font-medium text-foreground">{fileNameOf(shownUrl)}</span>
+              </span>
+            </div>
+          ) : null}
+        </div>
         {addressMenu ? <DropdownMenu label="Address" entries={addressEntries} anchorRef={addressRef} open={addressMenu} onOpenChange={setAddressMenu} /> : null}
         <Tooltip label={OPEN_LINKS.copy.panelOpenButton}>
           <IconButton label={OPEN_LINKS.copy.panelOpenButton} size="sm" variant="ghost-muted" disabled={!page} onClick={() => cmd({ type: 'openIn', app: 'default' })}><ExternalLink /></IconButton>
         </Tooltip>
+        {/* ticket 657: the action used most has its word (the tooltip still explains what goes in). */}
         <Tooltip label={BROWSER_ATTACH.copy.actionHelp}>
-          <IconButton label={BROWSER_ATTACH.copy.action} size="sm" variant="ghost-muted" disabled={!page} onClick={() => void attachPage()}><Paperclip /></IconButton>
+          <Button aria-label={BROWSER_ATTACH.copy.action} size="sm" variant="ghost-muted" className="shrink-0 gap-1 px-1.5" disabled={!page} onClick={() => void attachPage()}><Paperclip />{bar.attachShort}</Button>
         </Tooltip>
         <DropdownMenu label={bar.developer} align="end" entries={developer}
           trigger={(p) => (

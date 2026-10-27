@@ -255,6 +255,24 @@ describe('IDX-65 controls', () => {
     bm.command(id, { type: 'clearConsole' });
     expect(bm.list('p1')[0]).toEqual(expect.objectContaining({ errors: 0, warnings: 0 }));
   });
+  it('IDX-657: opening an address the project already has goes to that tab (a file is read again); an empty new tab and another file stay new', () => {
+    const { bm, views } = setup();
+    bm.setPanel('w1', 'p1', RECT);
+    const a = bm.openTab('p1', 'file:///Users/me/r/report.html');
+    const b = bm.openTab('p1', 'http://localhost:3000/');
+    let reloads = 0;
+    views[0]!.reload = () => { reloads += 1; };
+    expect(bm.openTab('p1', 'file:///Users/me/r/report.html')).toBe(a);
+    expect(bm.list('p1').find((t) => t.active)?.id).toBe(a);
+    expect(reloads).toBe(1);
+    expect(bm.openTab('p1', 'localhost:3000')).toBe(b); // typed the short way: same page
+    expect(bm.list('p1')).toHaveLength(2);
+    expect(bm.openTab('p2', 'http://localhost:3000/')).not.toBe(b); // another project has its own tabs
+    expect(bm.openTab('p1')).not.toBe(a);
+    const files = bm.list('p1').length;
+    bm.openTab('p1', 'file:///Users/me/r/other.html');
+    expect(bm.list('p1')).toHaveLength(files + 1); // another file is a new tab
+  });
   it('IDX-556: still() is the page as placed now, its rect in renderer CSS px; docked DevTools come too; off screen or failing = null', async () => {
     const { bm, views, hosts } = setup();
     hosts.w1!.zoom = 1.25;
