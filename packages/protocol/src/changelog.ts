@@ -30,6 +30,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A reply you have not read now also shows its dot on the project: on the project tab, on a folded project in the sidebar, and on a folded sidebar section. If a chat there needs you, that wins instead. The dot goes away when you open the chat.',
     ],
     improved: [
+      'The approval card starts with one plain sentence about what is being asked, shows the steps with tags, and offers Always allow only for that kind of step.',
+      'The words an agent writes between steps stay visible in the chat instead of disappearing when the next step starts.',
       'Browser tabs for many reports: opening an address you already have goes to that tab, tabs are named by page title or file name, All tabs (⌘⇧A) is a searchable list, and closing many tabs offers Undo.',
       'The Browser panel has a Reports list: titles, folders, newest first, search, and a dot when a report changed on disk.',
       'A project that starts new chats in Bypass shows a small muted shield after its tab name, so the risk is visible without being loud.',
