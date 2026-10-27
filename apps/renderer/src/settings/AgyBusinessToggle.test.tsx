@@ -12,7 +12,7 @@ describe('ticket 70 in Accounts: the business Antigravity sign-in is declared on
     const client = createFakeHost({ 'profile.setEnv': () => gemini });
     const onChanged = vi.fn();
     const { user } = renderWithIdx(<AgyBusinessToggle account={gemini} onChanged={onChanged} />, { client });
-    const box = screen.getByRole('checkbox', { name: AGY_CHAT.copy.businessToggle });
+    const box = screen.getByRole('switch', { name: AGY_CHAT.copy.businessToggle });
     expect(box).not.toBeChecked();
     await user.click(box);
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
@@ -23,7 +23,7 @@ describe('ticket 70 in Accounts: the business Antigravity sign-in is declared on
     const gemini = makeProfile({ id: 'g2', label: 'Work Google', provider: 'gemini', kind: 'gemini-google', env: { [AGY_CHAT.accountEnv]: '••••' } });
     const client = createFakeHost({ 'profile.setEnv': () => gemini });
     const { user } = renderWithIdx(<AgyBusinessToggle account={gemini} onChanged={() => undefined} />, { client });
-    const box = screen.getByRole('checkbox', { name: AGY_CHAT.copy.businessToggle });
+    const box = screen.getByRole('switch', { name: AGY_CHAT.copy.businessToggle });
     expect(box).toBeChecked();
     await user.click(box);
     await waitFor(() => expect(client.calls.find((c) => c.method === 'profile.setEnv')?.params).toEqual({ profileId: 'g2', name: AGY_CHAT.accountEnv, value: null }));
@@ -35,7 +35,7 @@ describe('ticket 70 toggle: a quick second click is not lost', () => {
     const gemini = makeProfile({ id: 'g3', label: 'Google', provider: 'gemini', kind: 'gemini-google', env: {} });
     const client = createFakeHost({ 'profile.setEnv': () => gemini });
     const { user } = renderWithIdx(<AgyBusinessToggle account={gemini} onChanged={() => undefined} />, { client });
-    const box = screen.getByRole('checkbox', { name: AGY_CHAT.copy.businessToggle });
+    const box = screen.getByRole('switch', { name: AGY_CHAT.copy.businessToggle });
     await user.click(box);
     expect(box).toBeChecked();
     await user.click(box);

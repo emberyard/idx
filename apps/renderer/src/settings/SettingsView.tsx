@@ -41,7 +41,7 @@ import { modeForProject } from '../store/modes';
 import { loadClaudeDefaults, useClaudeDefaults } from '../store/claudeDefaults';
 import { usePrefs } from '../theme/prefs';
 import { type ThemePreference, useTheme } from '../theme/theme';
-import { AsyncBoundary, Badge, Button, Check, Dialog, DropdownMenu, EmptyState, Input, Kbd, Segmented, SkeletonList, Tabs, toast } from '../ui';
+import { Button, DropdownMenu, Kbd, Segmented, Switch, Tabs, toast } from '../ui';
 
 
 /** Host setting (ticket 191): never by default. When a number is chosen the host archives (never deletes) sandboxes idle that long at startup. */
@@ -76,7 +76,7 @@ function AgentProgressLines() {
   const on = settings.data?.agentProgressSummaries !== false;
   return (
     <Row label={C.label} description={C.description}>
-      <Check aria-label={C.label} checked={on} disabled={settings.status !== 'ready'}
+      <Switch aria-label={C.label} checked={on} disabled={settings.status !== 'ready'}
         onChange={(e) => {
           void client.call('settings.set', { agentProgressSummaries: e.target.checked }).then(settings.retry, (err: unknown) => {
             toast({ title: "Setting wasn't saved", description: err instanceof Error ? err.message : String(err), tone: 'error' });
@@ -95,7 +95,7 @@ function ShellModeRow() {
   useEffect(() => { void loadShellSettings(client); }, [client]);
   return (
     <Row label={C.settingLabel} description={C.settingDescription}>
-      <Check aria-label={C.settingLabel} checked={on} disabled={!loaded}
+      <Switch aria-label={C.settingLabel} checked={on} disabled={!loaded}
         onChange={(e) => {
           void saveShellSettings(client, { shellMode: e.target.checked }).then((saved) => {
             if (!saved) toast({ title: "Setting wasn't saved", tone: 'error' });
@@ -125,16 +125,16 @@ function NotifyRows() {
   return (
     <>
       <Row label={C.settingLabel} description={C.settingHelp}>
-        <Check aria-label={C.settingLabel} checked={on} disabled={settings.status !== 'ready'} onChange={(e) => save({ notifyAttention: e.target.checked })} />
+        <Switch aria-label={C.settingLabel} checked={on} disabled={settings.status !== 'ready'} onChange={(e) => save({ notifyAttention: e.target.checked })} />
       </Row>
       <Row label={C.finishedLabel} description={C.finishedHelp}>
         <div className="flex items-center gap-2">
           <Button size="xs" variant="outline" data-action="reset-notify-finished" disabled={settings.status !== 'ready' || !finished} onClick={() => save({ notifyFinished: false })}>{C.finishedReset}</Button>
-          <Check aria-label={C.finishedLabel} checked={finished} disabled={settings.status !== 'ready' || !on} onChange={(e) => save({ notifyFinished: e.target.checked })} />
+          <Switch aria-label={C.finishedLabel} checked={finished} disabled={settings.status !== 'ready' || !on} onChange={(e) => save({ notifyFinished: e.target.checked })} />
         </div>
       </Row>
       <Row label={C.soundLabel} description={C.soundHelp}>
-        <Check aria-label={C.soundLabel} checked={sound} disabled={settings.status !== 'ready' || !on} onChange={(e) => save({ notifySound: e.target.checked })} />
+        <Switch aria-label={C.soundLabel} checked={sound} disabled={settings.status !== 'ready' || !on} onChange={(e) => save({ notifySound: e.target.checked })} />
       </Row>
     </>
   );
@@ -165,7 +165,7 @@ function AutoContinueRows() {
   return (
     <>
       <Row label={C.label} description={C.description}>
-        <Check aria-label={C.label} checked={on} disabled={settings.status !== 'ready'} onChange={(e) => save({ autoContinueInterrupted: e.target.checked })} />
+        <Switch aria-label={C.label} checked={on} disabled={settings.status !== 'ready'} onChange={(e) => save({ autoContinueInterrupted: e.target.checked })} />
       </Row>
       {projects.length > 0 ? (
         <Row label={C.perProject} description={C.perProjectHelp}>
@@ -192,7 +192,7 @@ function TidyEmptyChats() {
   const on = settings.data?.tidyEmptyChats ?? false;
   return (
     <Row label={C.tidyLabel} description={C.tidyHelp}>
-      <Check aria-label={C.tidyLabel} checked={on} disabled={settings.status !== 'ready'}
+      <Switch aria-label={C.tidyLabel} checked={on} disabled={settings.status !== 'ready'}
         onChange={(e) => {
           void client.call('settings.set', { tidyEmptyChats: e.target.checked }).then(settings.retry, (err: unknown) => {
             toast({ title: "Setting wasn't saved", description: err instanceof Error ? err.message : String(err), tone: 'error' });
@@ -253,7 +253,7 @@ function ModeMemory() {
   const prefs = usePrefs();
   return (
     <Row label={MODE_MEMORY.label} description={prefs.alwaysBypass ? 'Not used while Bypass is on.' : prefs.rememberModeChoice ? MODE_MEMORY.hint : MODE_MEMORY.hintOff}>
-      <Check aria-label={MODE_MEMORY.label} checked={prefs.rememberModeChoice} disabled={prefs.alwaysBypass} onChange={(e) => prefs.update({ rememberModeChoice: e.target.checked })} />
+      <Switch aria-label={MODE_MEMORY.label} checked={prefs.rememberModeChoice} disabled={prefs.alwaysBypass} onChange={(e) => prefs.update({ rememberModeChoice: e.target.checked })} />
     </Row>
   );
 }
@@ -330,8 +330,7 @@ function General() {
           items={TERMINAL.scrollbackChoices.map((n) => ({ value: String(n), label: n.toLocaleString('en-US') }))} />
       </Row>
       <Row label={TERMINAL_COPY_ON_SELECT.label} description={TERMINAL_COPY_ON_SELECT.description}>
-        <Tabs label={TERMINAL_COPY_ON_SELECT.label} value={prefs.terminalCopyOnSelect ? 'on' : 'off'} onValueChange={(v) => prefs.update({ terminalCopyOnSelect: v === 'on' })}
-          items={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
+        <Switch aria-label={TERMINAL_COPY_ON_SELECT.label} checked={prefs.terminalCopyOnSelect} onChange={(e) => prefs.update({ terminalCopyOnSelect: e.target.checked })} />
       </Row>
       {/* ticket 541 */}
       <RunShellSettings />
@@ -346,26 +345,21 @@ function General() {
       </Row>
       {/* ticket 217 */}
       <Row label="Chat columns" description={`On a wide window, show 2 or 3 chats of a project side by side. A column is only shown while it stays at least ${LAYOUT.columns.minWidth} px wide; narrower windows show one chat.`}>
-        <Tabs label="Chat columns" value={prefs.chatColumns ? 'on' : 'off'} onValueChange={(v) => prefs.update({ chatColumns: v === 'on' })}
-          items={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
+        <Switch aria-label="Chat columns" checked={prefs.chatColumns} onChange={(e) => prefs.update({ chatColumns: e.target.checked })} />
       </Row>
       {/* ticket 383: the one layout choice: tabs at the top, or the sidebar alone. */}
       <Row label={SIDEBAR_NAV.copy.showTabs} description={SIDEBAR_NAV.copy.showTabsHint}>
-        <Tabs label={SIDEBAR_NAV.copy.showTabs} value={prefs.showProjectTabs ? 'on' : 'off'} onValueChange={(v) => prefs.update({ showProjectTabs: v === 'on' })}
-          items={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
+        <Switch aria-label={SIDEBAR_NAV.copy.showTabs} checked={prefs.showProjectTabs} onChange={(e) => prefs.update({ showProjectTabs: e.target.checked })} />
       </Row>
       {/* ticket 221 */}
       <Row label={INTERRUPT.setting.label} description={INTERRUPT.setting.description}>
-        <Tabs label={INTERRUPT.setting.label} value={prefs.stopWithSingleEsc ? 'on' : 'off'} onValueChange={(v) => prefs.update({ stopWithSingleEsc: v === 'on' })}
-          items={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
+        <Switch aria-label={INTERRUPT.setting.label} checked={prefs.stopWithSingleEsc} onChange={(e) => prefs.update({ stopWithSingleEsc: e.target.checked })} />
       </Row>
       <Row label="Chat header" description="The row above the transcript with the title, cost and chat menu.">
-        <Tabs label="Chat header" value={prefs.sessionHeader ? 'show' : 'hide'} onValueChange={(v) => prefs.update({ sessionHeader: v === 'show' })}
-          items={[{ value: 'show', label: 'Show' }, { value: 'hide', label: 'Hide' }]} />
+        <Switch aria-label="Chat header" checked={prefs.sessionHeader} onChange={(e) => prefs.update({ sessionHeader: e.target.checked })} />
       </Row>
       <Row label={SHORTCUT_LEARNING.copy.hintsLabel} description={SHORTCUT_LEARNING.copy.hintsDescription}>
-        <Tabs label={SHORTCUT_LEARNING.copy.hintsLabel} value={prefs.showShortcutHints ? 'on' : 'off'} onValueChange={(v) => prefs.update({ showShortcutHints: v === 'on' })}
-          items={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
+        <Switch aria-label={SHORTCUT_LEARNING.copy.hintsLabel} checked={prefs.showShortcutHints} onChange={(e) => prefs.update({ showShortcutHints: e.target.checked })} />
       </Row>
       <Row label={SHORTCUT_LEARNING.copy.modeLabel} description={SHORTCUT_LEARNING.copy.modeDescription}>
         <Tabs label={SHORTCUT_LEARNING.copy.modeLabel} value={prefs.shortcutHintMode} onValueChange={(v) => prefs.update({ shortcutHintMode: v as 'normal' | 'relentless' })}

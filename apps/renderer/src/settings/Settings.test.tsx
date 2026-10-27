@@ -79,7 +79,7 @@ describe('Settings', () => {
   it('the session header can be hidden', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
     expect(usePrefs.getState().sessionHeader).toBe(true);
-    await user.click(screen.getByRole('tab', { name: 'Hide' }));
+    await user.click(screen.getByRole('switch', { name: 'Chat header' }));
     expect(usePrefs.getState().sessionHeader).toBe(false);
     expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}').sessionHeader).toBe(false);
   });
@@ -118,7 +118,7 @@ describe('Settings', () => {
     let on: boolean | undefined;
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, ...(on === undefined ? {} : { tidyEmptyChats: on }) }), 'settings.set': (p) => { on = p.tidyEmptyChats ?? on; return { sandboxCleanupDays: 0, ...(on === undefined ? {} : { tidyEmptyChats: on }) }; } });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings' } });
-    const box = await screen.findByRole('checkbox', { name: 'Tidy up empty chats' });
+    const box = await screen.findByRole('switch', { name: 'Tidy up empty chats' });
     await waitFor(() => expect(box).toBeEnabled());
     expect(box).not.toBeChecked();
     await user.click(box);
@@ -129,7 +129,7 @@ describe('Settings', () => {
     let stored: Record<string, unknown> = { sandboxCleanupDays: 0 };
     const client = createFakeHost({ 'settings.get': () => stored, 'settings.set': (p: Record<string, unknown>) => { stored = { ...stored, ...p }; return stored; } } as never);
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', projects: { p1: makeProject({ id: 'p1', name: 'Alpha' }) } } });
-    const box = await screen.findByRole('checkbox', { name: 'Auto-continue interrupted work after restart' });
+    const box = await screen.findByRole('switch', { name: 'Auto-continue interrupted work after restart' });
     await waitFor(() => expect(box).toBeEnabled());
     expect(box).not.toBeChecked();
     expect(screen.getByText(/never continued for you/)).toBeInTheDocument();
@@ -143,7 +143,7 @@ describe('Settings', () => {
     let on: boolean | undefined;
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, ...(on === undefined ? {} : { agentProgressSummaries: on }) }), 'settings.set': (p) => { on = p.agentProgressSummaries ?? on; return { sandboxCleanupDays: 0, ...(on === undefined ? {} : { agentProgressSummaries: on }) }; } });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings' } });
-    const box = await screen.findByRole('checkbox', { name: 'Sub-agent progress lines' });
+    const box = await screen.findByRole('switch', { name: 'Sub-agent progress lines' });
     await waitFor(() => expect(box).toBeEnabled());
     expect(box).toBeChecked();
     expect(screen.getByText(/about one cheap cached call every 30 seconds/)).toBeInTheDocument();

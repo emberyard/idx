@@ -194,6 +194,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.browserNavigate, async (e, [tabId, input]) => { await ownTab(e, tabId); d.browser.navigate(tabId, input); });
   // IDX-527: Settings ▸ Browser (null = the default); invalid values fall back to the defaults here too.
   handle(IPC.browserSetPrefs, (_e, [search, start]) => { d.browser.setPrefs({ searchUrl: resolveSearchTemplate(search), startUrl: resolveStartUrl(start) }); });
+  handle(IPC.browserClearRecent, (e, [projectId]) => { d.browser.clearRecent(own(e, projectId)); });
   handle(IPC.browserBack, async (e, [tabId]) => { await ownTab(e, tabId); d.browser.back(tabId); });
   handle(IPC.browserForward, async (e, [tabId]) => { await ownTab(e, tabId); d.browser.forward(tabId); });
   handle(IPC.browserReload, async (e, [tabId]) => { await ownTab(e, tabId); d.browser.reload(tabId); });

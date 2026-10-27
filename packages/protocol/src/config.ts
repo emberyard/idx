@@ -3647,6 +3647,8 @@ export const BROWSER = {
   consoleMax: 200,
   /** Recent URLs kept per project for the start page. */
   recentMax: 12,
+  /** IDX-638: the start page shows at most this many Recent rows (the stored list keeps `recentMax`; "Clear recent" empties it). */
+  recentShown: 5,
   /** Custom device size limits (CSS px). */
   deviceMin: 120,
   deviceMax: 7_680,
@@ -3925,6 +3927,8 @@ export const BROWSER_LOAD = {
     project: 'In this project', projectPage: 'index.html', projectPageHelp: 'The page at the top of this project',
     running: 'Running in this project', noServer: 'No dev server is running in this project. Start one in a terminal or a chat and it shows up here.',
     lastFile: 'Last opened file', recent: 'Recent',
+    /** IDX-638: empties this project's Recent list (and the last opened file it remembers). */
+    clearRecent: 'Clear recent',
     /** IDX-631: a Recent row that was a search shows its search text, never the search address. */
     recentSearch: (query: string) => `Search: ${query}`,
     hint: 'Type an address or a search above, or open an .html file from the Files tab.',

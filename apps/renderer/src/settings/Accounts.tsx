@@ -6,7 +6,7 @@ import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isMetered, kindInfo } from '../store/profiles';
 import { usePrefs } from '../theme/prefs';
-import { Badge, Button, Dialog, DropdownMenu, IconButton, InlineCode, Input, Segmented, Tooltip, toast } from '../ui';
+import { Badge, Button, Dialog, DropdownMenu, IconButton, InlineCode, Input, Segmented, Switch, Tooltip, toast } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { preload } from '../host/preload';
 import { AccountIcon, LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind } from '../accounts/parts';
@@ -102,13 +102,14 @@ export function AgyBusinessToggle({ account, onChanged }: { account: Profile; on
       (e: unknown) => { setOn(saved); toast({ title: "The account type wasn't saved", description: errText(e), tone: 'error' }); });
   };
   return (
-    <label data-testid="agy-business-toggle" className="flex cursor-pointer items-start gap-2 text-xs">
-      <input type="checkbox" className="mt-0.5 accent-primary" checked={on} onChange={(e) => void set(e.target.checked)} aria-label={AGY_CHAT.copy.businessToggle} />
-      <span className="flex flex-col gap-0.5">
+    <div data-testid="agy-business-toggle" className="flex items-start gap-3 text-xs">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-foreground">{AGY_CHAT.copy.businessToggle}</span>
         <span className="text-muted-foreground">{AGY_CHAT.copy.businessToggleHint}</span>
       </span>
-    </label>
+      {/* ticket 638: one On/Off switch for every boolean setting, at the row's end. */}
+      <Switch checked={on} onChange={(e) => void set(e.target.checked)} aria-label={AGY_CHAT.copy.businessToggle} />
+    </div>
   );
 }
 

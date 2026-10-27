@@ -9,7 +9,7 @@ import { grokEffortChoices, rememberGrokModels } from '../store/grokStart';
 import { effortLabel } from '../composer/ChatOptionsPickers';
 import { usePrefs } from '../theme/prefs';
 import { ChevronDown } from 'lucide-react';
-import { Button, Check, DropdownMenu, Input, toast } from '../ui';
+import { Button, DropdownMenu, Input, Switch, toast } from '../ui';
 import { Row } from './parts';
 
 const SOURCE: Record<NonNullable<GrokCheck['source']>, string> = {
@@ -85,7 +85,7 @@ export function GrokClaudeSetupRow() {
   const on = settings.data?.grokUseClaudeSetup === true;
   return (
     <Row label={GROK_CLI.claudeSetupLabel} description={GROK_CLI.claudeSetupHint}>
-      <Check aria-label={GROK_CLI.claudeSetupLabel} checked={on} disabled={settings.status !== 'ready'}
+      <Switch aria-label={GROK_CLI.claudeSetupLabel} checked={on} disabled={settings.status !== 'ready'}
         onChange={(e) => {
           void client.call('settings.set', { grokUseClaudeSetup: e.target.checked }).then(settings.retry, (err: unknown) => {
             toast({ title: "Setting wasn't saved", description: errorMessage(err), tone: 'error' });

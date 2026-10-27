@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { AsyncBoundary, Badge, Button, Check, Dialog, DropdownMenu, SkeletonList, toast } from '../ui';
+import { AsyncBoundary, Badge, Button, Dialog, DropdownMenu, SkeletonList, Switch, toast } from '../ui';
 import { Card, Row } from './parts';
 
 type Override = { on?: boolean | undefined; text?: string | undefined };
@@ -58,7 +58,7 @@ export function WorkingRules() {
       <p className="text-sm text-muted-foreground">{C.intro}</p>
       <Card>
         <Row label={C.masterLabel} description={C.masterHelp}>
-          <Check aria-label={C.masterLabel} checked={d?.enabled ?? true} disabled={!d}
+          <Switch aria-label={C.masterLabel} checked={d?.enabled ?? true} disabled={!d}
             onChange={(e) => void save((r) => r, { workingRulesEnabled: e.target.checked })} />
         </Row>
         <Row label={C.scopeLabel} description={scope === USER ? undefined : C.projectHelp}>
@@ -105,9 +105,7 @@ function RuleCard({ rule, disabled, onToggle, onText, onReset }: { rule: Working
             <p className="flex items-center gap-2 text-sm font-medium">{rule.title}<Badge tone={rule.source === 'built-in' ? 'neutral' : 'primary'}>{C.sourceLabel[rule.source]}</Badge></p>
             <p className="text-xs break-words text-muted-foreground">{rule.summary}</p>
           </div>
-          <label className="flex shrink-0 items-center gap-1 text-sm">
-            <Check aria-label={`${C.ruleOnLabel}: ${rule.title}`} checked={rule.on} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />{C.ruleOnLabel}
-          </label>
+          <Switch aria-label={`${C.ruleOnLabel}: ${rule.title}`} checked={rule.on} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />
         </div>
         <div className="flex items-center gap-2">
           <Button size="xs" variant="ghost-muted" aria-expanded={open} aria-label={`${C.editLabel}: ${rule.title}`} onClick={() => setOpen(!open)}>{C.editLabel}<ChevronDown /></Button>

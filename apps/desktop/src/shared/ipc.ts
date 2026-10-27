@@ -36,6 +36,8 @@ export const IPC = {
   browserCaptureFull: 'idx:browser:capture-full',
   browserDevServers: 'idx:browser:dev-servers',
   browserSetPrefs: 'idx:browser:set-prefs',
+  /** IDX-638: the start page's "Clear recent" (one project's Recent list). */
+  browserClearRecent: 'idx:browser:clear-recent',
   /** IDX-314: a local notification at a given time (a usage limit's reset), off unless the user asks; cancelled by key. */
   reminderSet: 'idx:reminder:set',
   /** IDX-636: a window's Needs you list (chat ids, from the renderer's `needsYouList`) for the Dock badge. */

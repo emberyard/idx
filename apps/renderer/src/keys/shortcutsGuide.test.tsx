@@ -176,6 +176,16 @@ describe('ShortcutsGuide', () => {
     await userEvent.click(screen.getByRole('button', { name: SHORTCUT_LEARNING.copy.copyNotes }));
     expect(write).toHaveBeenCalledWith(expect.stringContaining('[session.fork] ⌘⇧D: collides with muscle memory'));
   });
+  it('ticket 638: rows carry no "Mac" mark, and Feels wrong shows only on row hover or focus (still reachable by keyboard)', async () => {
+    render(<ShortcutsGuide />);
+    act(() => openShortcutsGuide());
+    const dialog = await screen.findByRole('dialog');
+    const rows = [...dialog.querySelectorAll<HTMLElement>('li[data-shortcut]')];
+    expect(rows.some((r) => [...r.querySelectorAll('span')].some((s) => s.textContent === 'Mac'))).toBe(false);
+    const btn = within(rows[0]!).getByRole('button', { name: 'Feels wrong' });
+    expect(btn).toHaveClass('opacity-0', 'group-hover/row:opacity-100', 'focus-visible:opacity-100');
+    expect(btn).not.toHaveAttribute('tabindex', '-1');
+  });
   it('a key shared with another surface offers Report conflict, which opens a pre-filled note', async () => {
     render(<ShortcutsGuide />);
     act(() => openShortcutsGuide());
