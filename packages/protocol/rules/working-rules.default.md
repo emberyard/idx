@@ -31,20 +31,28 @@ Before building against a tool, API or CLI, look at one real response (with its 
 
 ## Verify before done
 
-<!-- id: verify-before-done; default: off -->
+<!-- id: verify-before-done; default: on -->
 Not done until output shows it works.
 - Run the tests and the build, and check the changed behaviour.
 - After a rename, search for every old name.
 - Say what you ran and what it showed.
 
+## No unverified claims
+
+<!-- id: no-unverified-claims; default: on -->
+Never state a number, file, tool result, test result, price, version or "done" that you did not see in this turn's output or the conversation.
+- If you did not check it, say "not checked". Do not guess and do not round a guess into a fact.
+- Never invent an earlier estimate, plan or statement to compare against: quote only what is in the transcript.
+- A cost a CLI reports on a subscription plan is a list-price estimate, not money spent: never call it a charge.
+- Mark anything taken from memory or old notes as such.
+
 ## Expected vs actual
 
 <!-- id: expected-vs-actual; default: on -->
-Before a task, state the expected time (agent time, your reviewer's time, clock finish) and expected cost (tokens or quota share, money, which pot), estimated from earlier measured actuals, not gut.
-- For actuals, use the figures IDX hands you with the next message ("IDX measured: ..."): time on its clock, steps, and tokens and cost where the CLI reports them. Never invent or round one.
-- A figure IDX did not supply is left out, never written as "not measured", zero or free; say once, in one line, why it is missing.
-- When an actual is over about 25% off the expectation, say in one line what happened and why.
-- Final summaries carry a short expected vs actual table built from those figures.
+Only for a task likely to take more than about 2 minutes: before starting, write one line "Expected: <time>" (add cost or quota only where it matters), estimated from earlier timing, not gut. A quick answer gets no expectation.
+- IDX measures the actual time, steps and cost and shows them to the user itself. Do not report them.
+- Never mention measured figures unless the user asks, or a real task ran more than 25% over your expectation; then say in one line why.
+- Never write a line about the previous turn: its time, its cost or how it compared.
 
 ## Answer every question asked
 

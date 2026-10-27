@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Part } from '../src/schemas/index.js';
-import { chatMeasure, measuredContext, measuredTitle, measureFigures, sumMeasures, turnMeasure } from '../src/measured.js';
+import { TURN_ACTUALS } from '../src/config.js';
+import { chatMeasure, measuredContext, measuredTitle, measureFigures, overExpectation, parseExpectation, sumMeasures, turnMeasure } from '../src/measured.js';
 
 const usage = (o: Partial<Extract<Part, { type: 'usage' }>> = {}): Part => ({ type: 'usage', inputTokens: 1000, outputTokens: 12_400, durationMs: 833_000, costUsd: 0, totalCostUsd: 0, totalTokens: 0, ...o });
 const sys = (...parts: Part[]) => ({ role: 'system', parts });
@@ -18,23 +19,55 @@ describe('IDX-662 measured figures', () => {
     expect(measureFigures({ ms: 4_000, steps: 1 })).toBe('4s, 1 step');
     expect(measureFigures({ ms: 3_720_000, steps: 0 })).toBe('1h 2m, 0 steps');
   });
-  it('the context line: last turn + chat so far, wrapped as hidden context; says once why cost is missing', () => {
+  it('IDX-693: the calibration line after a real task: last turn only, hidden, told not to report it; never "use these as your actuals"', () => {
     const chat = chatMeasure([sys({ type: 'worked', durationMs: 60_000, toolCount: 2 }), sys({ type: 'worked', durationMs: 833_000, toolCount: 48 })]);
-    const line = measuredContext([chat.last!], chat);
-    expect(line).toMatch(/^<system-reminder>\nIDX measured \(its own clock; use these as your actuals\): last turn 13m 53s, 48 steps; this chat so far 14m 53s, 50 steps over 2 turns\. This CLI reports no cost, so cost is left out\./);
-    expect(line).not.toContain('not measured');
-    expect(line.endsWith('</system-reminder>')).toBe(true);
+    const line = measuredContext([chat.last!], { metered: false });
+    expect(line).toBe('<system-reminder>\nIDX timing, for calibrating your own future estimates only: last turn 13m 53s, 48 steps. The user already sees these figures in IDX. Do not quote, restate or comment on them, and do not write about the previous turn, unless the user asks.\n</system-reminder>');
+    for (const gone of ['actuals', 'this chat so far', 'not measured', 'reports no cost']) expect(line).not.toContain(gone);
   });
-  it('several turns since the person wrote (a CLI that went on by itself) are summed; no turn since = no line', () => {
-    const a = { ms: 10_000, steps: 1, costUsd: 0.1 }; const b = { ms: 20_000, steps: 2, costUsd: 0.2 };
-    expect(measuredContext([a, b], sumMeasures([a, b]))).toContain('last 2 turns 30s, 3 steps, ≈ $0.30 CLI estimate');
-    expect(measuredContext([a, b], sumMeasures([a, b]))).not.toContain('reports no cost');
-    expect(measuredContext([], sumMeasures([a]))).toBe('');
+  it('IDX-693: a quick turn (under 2 minutes) gives no line at all; several turns since the person wrote are summed first', () => {
+    // The reply Rahul flagged narrated an 8 s, $0.08 turn: that turn now hands the agent nothing.
+    expect(measuredContext([{ ms: 7_522, steps: 0, outTokens: 536, costUsd: 0.084716 }], { metered: false })).toBe('');
+    expect(measuredContext([{ ms: TURN_ACTUALS.measured.calibrationMinMs - 1, steps: 3 }], { metered: true })).toBe('');
+    const a = { ms: 60_000, steps: 1, costUsd: 0.1 }; const b = { ms: 70_000, steps: 2, costUsd: 0.2 };
+    expect(measuredContext([a, b], { metered: true })).toContain('last 2 turns 2m 10s, 3 steps, ≈ $0.30 CLI estimate.');
+    expect(measuredContext([], { metered: true })).toBe('');
+  });
+  it('IDX-693 / ticket 147: a dollar figure only for a metered account (on a plan it is not a charge)', () => {
+    const t = { ms: 300_000, steps: 4, outTokens: 2_000, costUsd: 0.42 };
+    expect(measuredContext([t], { metered: false })).not.toContain('$');
+    expect(measuredContext([t], { metered: true })).toContain('≈ $0.42 CLI estimate');
+    const chat = sumMeasures([t]);
+    expect(measuredTitle(chat, 'Grok')).not.toContain('$');
+    expect(measuredTitle(chat, 'Grok', { metered: true })).toContain('≈ $0.42 CLI estimate');
   });
   it('the CLI time sums only when every turn reported one; the header title names it beside IDX clock', () => {
     expect(sumMeasures([{ ms: 1, steps: 0, cliMs: 1 }, { ms: 1, steps: 0 }]).cliMs).toBeUndefined();
     const chat = sumMeasures([{ ms: 833_000, steps: 48, cliMs: 830_000 }]);
     expect(measuredTitle(chat, 'Claude')).toContain('This chat, measured by IDX: 13m 53s, 48 steps over 1 turn.');
     expect(measuredTitle(chat, 'Claude')).toContain('Claude itself reported 13m 50s for the same turns.');
+  });
+});
+
+describe('IDX-693 the agent\'s expectation, read from its reply', () => {
+  it('reads the first "Expected" line and its first duration, in the agent\'s own words', () => {
+    // Real lines from the chat in IDX-693 (Grok, 28 Oct 2026).
+    expect(parseExpectation('I’ll read the repo.\nExpected: about 8 minutes of agent time, a few minutes for you to read the map, clock finish around 8 minutes.')).toEqual({ loMs: 480_000, hiMs: 480_000, label: 'about 8 minutes' });
+    expect(parseExpectation('Expected this turn: about 3 minutes, a few minutes for you to read it, roughly 3–4k tokens out and about $0.40.')).toMatchObject({ hiMs: 180_000, label: 'about 3 minutes' });
+    expect(parseExpectation('**Expected:** 3–4 min')).toEqual({ loMs: 180_000, hiMs: 240_000, label: '3–4 min' });
+    expect(parseExpectation('- Expected time: ~20m, then a review')).toMatchObject({ hiMs: 1_200_000, label: '~20m' });
+    expect(parseExpectation('Expected: 1.5 hours')).toMatchObject({ hiMs: 5_400_000 });
+    expect(parseExpectation('Expected: 45s')).toMatchObject({ hiMs: 45_000 });
+  });
+  it('never reads a time out of other prose, a cost, a token count or step count', () => {
+    expect(parseExpectation('I expected 3 minutes, it took 5 minutes.')).toBeNull();
+    expect(parseExpectation('Last turn was 8s and about $0.08, against no fresh estimate in that reply.')).toBeNull();
+    expect(parseExpectation('Expected: about $0.15 and 3k tokens, 5 steps')).toBeNull();
+    expect(parseExpectation('')).toBeNull();
+  });
+  it('over = more than 25% above the upper end', () => {
+    const e = parseExpectation('Expected: 2-4 minutes')!;
+    expect(overExpectation(e, 300_000)).toBe(false);
+    expect(overExpectation(e, 300_001)).toBe(true);
   });
 });

@@ -71,7 +71,7 @@ try {
   // IDX's Automation guard note (when that switch is off) rides the same append, ahead of the pack.
   const pack = appended.includes('IDX working rules') ? appended.slice(appended.indexOf('IDX working rules')) : '';
   check('Claude: the chat process got appendSystemPrompt = the pack (header + Parallel thinking)', pack.startsWith('IDX working rules') && pack.includes('## Parallel thinking') && pack.includes('longest wait first'), { n: inits.length, raw: JSON.stringify(inits.map((e) => e.appendSystemPrompt).filter(Boolean)).slice(0, 200) });
-  check('Claude: only the three default-on rules are in the pack (the three suggestions are not)', !/Human wall-clock first|Verify before done|Capture real behaviour/.test(pack), pack.length);
+  check('Claude: only the default-on rules are in the pack (IDX-693: No unverified claims and Verify before done are; the two suggestions are not)', !/Human wall-clock first|Capture real behaviour/.test(pack) && pack.includes('## No unverified claims') && pack.includes('## Verify before done'), pack.length);
   check('Claude: the first message is exactly what was typed', readLog(CLAUDE_LOG).find((e) => e.event === 'turn')?.prompt === 'hello claude');
   const rc = await host.call('rules.forChat', { sessionId: c.id });
   check('Claude: rules.forChat = system-prompt channel, enabled, sent text equals the initialize field', rc.channel === 'system-prompt' && rc.enabled === true && rc.sent?.text === pack, { channel: rc.channel, enabled: rc.enabled, same: rc.sent?.text === pack });
@@ -88,10 +88,11 @@ try {
   await until('grok done', async () => (await host.call('session.list', {})).find((x) => x.id === g.id)?.status === 'done', 20000);
   await host.call('session.send', { id: g.id, input: { text: 'second' } });
   await until('grok second prompt', () => readLog(GROK_LOG).filter((e) => e.event === 'prompt').length >= 2, 20000);
-  // IDX-662: the second message carries IDX's measured figures for the first turn (a hidden block ahead), not the pack again.
+  // IDX-693: the first turn was a quick one (well under TURN_ACTUALS.measured.calibrationMinMs): the second message carries no measured
+  // figures at all (nothing for the agent to narrate), and never the pack again. The long-turn line is covered by the host unit test.
   const p2 = readLog(GROK_LOG).filter((e) => e.event === 'prompt')[1].blocks;
-  check('Grok: the pack is sent once; the second message is [measured block, message]', p2.length === 2 && !p2[0].text.includes('IDX working rules') && p2[1].text === 'second', p2.map((b) => b.text?.slice(0, 40)));
-  check('662 Grok: the measured block is a system-reminder with the last turn (IDX clock, steps, tokens, the CLI-reported cost) and the chat so far', /^<system-reminder>\nIDX measured \(its own clock; use these as your actuals\): last turn \d+s, 1 step, \d+(\.\d)?k? tokens out, ≈ \$\d+\.\d\d CLI estimate; this chat so far .* over 1 turn\./.test(p2[0].text) && p2[0].text.trim().endsWith('</system-reminder>') && !p2[0].text.includes('not measured'), p2[0].text);
+  check('Grok: the pack is sent once; after a quick turn the second message goes alone', p2.length === 1 && p2[0].text === 'second', p2.map((b) => b.text?.slice(0, 40)));
+  check('693 Grok: no "measured" or "actuals" text reached the agent after a quick turn', !JSON.stringify(p2).includes('measured') && !JSON.stringify(p2).includes('actuals'), p2.map((b) => b.text?.slice(0, 60)));
   const msgs = (await host.call('session.messages', { id: g.id })).messages.filter((m) => m.role === 'user');
   check('Grok: the chat shows only what was typed (no rules text in any user message)', msgs.length >= 1 && !JSON.stringify(msgs).includes('IDX working rules'), msgs.length);
   const rg1 = await host.call('rules.forChat', { sessionId: g.id });
@@ -103,29 +104,29 @@ try {
   await until('claude second turn', () => readLog(CLAUDE_LOG).filter((e) => e.event === 'turn').length >= 2, 20000);
   const ct = readLog(CLAUDE_LOG).filter((e) => e.event === 'turn');
   check('662 Claude: the fake accepted the shape (hidden block ahead of the text, no prompt_rejected)', !readLog(CLAUDE_LOG).some((e) => e.event === 'prompt_rejected'));
-  check('662 Claude: the second message carries "IDX measured ... last turn …, 0 steps, … tokens out; this chat so far … over 1 turn", the typed text after it', ct[1].prompt === 'how long was that?' && /^measured \(its own clock; use these as your actuals\): last turn \d+s, 0 steps, \d+ tokens? out; this chat so far \d+s, 0 steps, \d+ tokens? out over 1 turn\. This CLI reports no cost, so cost is left out\./.test(ct[1].measured ?? ''), ct[1]);
+  check('693 Claude: after a quick turn the second message carries no measured line, only the typed text', ct[1].prompt === 'how long was that?' && ct[1].measured === undefined, ct[1]);
   check('662 Claude: the first message carried no measured line', ct[0].measured === undefined);
   const cm = (await host.call('session.messages', { id: c.id })).messages.filter((m) => m.role === 'user');
-  check('662 Claude: the chat shows only what was typed (no measured text in a user message)', cm.length === 2 && !JSON.stringify(cm).includes('measured (its own clock'), cm.length);
+  check('662 Claude: the chat shows only what was typed (no measured text in a user message)', cm.length === 2 && !JSON.stringify(cm).includes('measured') && !JSON.stringify(cm).includes('IDX timing'), cm.length);
   await until('claude idle again', async () => ['done', 'idle'].includes((await host.call('session.list', {})).find((x) => x.id === c.id)?.status), 20000);
   const meas = await host.call('session.measured', { id: c.id });
   check('662 session.measured: 2 turns, IDX clock, the CLI\'s own time beside it (fake reports 5 ms a turn)', meas.turns === 2 && meas.steps === 0 && meas.cliMs === 10 && meas.ms >= 0 && meas.costUsd === undefined, meas);
 
   // ---------- 3. layers ----------
-  await host.call('settings.set', { workingRules: { 'verify-before-done': { on: true }, 'parallel-thinking': { text: 'USER-EDIT parallel text' } } });
+  await host.call('settings.set', { workingRules: { 'capture-real-behaviour': { on: true }, 'parallel-thinking': { text: 'USER-EDIT parallel text' } } });
   const g2 = await host.call('session.create', { projectId: project.id, kind: 'grok', profileId: grokProfile?.id });
   await host.call('session.send', { id: g2.id, input: { text: 'layers' } });
   await until('grok layers prompt', () => readLog(GROK_LOG).filter((e) => e.event === 'prompt').length >= 3, 20000);
   const p3 = readLog(GROK_LOG).filter((e) => e.event === 'prompt')[2].blocks[0].text;
-  check('user layer: edited text and an enabled suggestion rule are in the next chat', p3.includes('USER-EDIT parallel text') && p3.includes('## Verify before done'), p3.slice(0, 120));
+  check('user layer: edited text and an enabled suggestion rule are in the next chat', p3.includes('USER-EDIT parallel text') && p3.includes('## Capture real behaviour before building'), p3.slice(0, 120));
   const st = await host.call('rules.get', { projectId: project.id });
-  check('rules.get (project scope) reports the user layer as the source', st.rules.find((r) => r.id === 'parallel-thinking')?.source === 'user' && st.rules.find((r) => r.id === 'verify-before-done')?.on === true);
-  await host.call('settings.set', { workingRulesByProject: { [project.id]: { 'parallel-thinking': { text: 'PROJECT-EDIT text' }, 'verify-before-done': { on: false } } } });
+  check('rules.get (project scope) reports the user layer as the source', st.rules.find((r) => r.id === 'parallel-thinking')?.source === 'user' && st.rules.find((r) => r.id === 'capture-real-behaviour')?.on === true);
+  await host.call('settings.set', { workingRulesByProject: { [project.id]: { 'parallel-thinking': { text: 'PROJECT-EDIT text' }, 'capture-real-behaviour': { on: false } } } });
   const g3 = await host.call('session.create', { projectId: project.id, kind: 'grok', profileId: grokProfile?.id });
   await host.call('session.send', { id: g3.id, input: { text: 'project' } });
   await until('grok project prompt', () => readLog(GROK_LOG).filter((e) => e.event === 'prompt').length >= 4, 20000);
   const p4 = readLog(GROK_LOG).filter((e) => e.event === 'prompt')[3].blocks[0].text;
-  check('project layer beats the user layer: project text wins, the rule the project turned off is gone', p4.includes('PROJECT-EDIT text') && !p4.includes('USER-EDIT') && !p4.includes('## Verify before done'), p4.slice(0, 120));
+  check('project layer beats the user layer: project text wins, the rule the project turned off is gone', p4.includes('PROJECT-EDIT text') && !p4.includes('USER-EDIT') && !p4.includes('## Capture real behaviour'), p4.slice(0, 120));
   await host.call('settings.set', { workingRulesEnabled: false });
   const g4 = await host.call('session.create', { projectId: project.id, kind: 'grok', profileId: grokProfile?.id });
   await host.call('session.send', { id: g4.id, input: { text: 'master off' } });
@@ -145,7 +146,7 @@ try {
   await M.eval(`(() => { const s = window.__idxTest; s.setState({ windowProjectIds: [${JSON.stringify(project.id)}], view: 'settings', settingsSection: 'rules' }); })()`);
   await until('rules page', () => M.eval(`!!document.querySelector('[data-rule-id=parallel-thinking]')`), 15000);
   const page = await M.eval(`document.body.innerText`);
-  check('Settings > Working rules lists the six rules; Parallel thinking, Expected vs actual, Answer every question on; Verify before done on (user layer); the other two off', ['Parallel thinking', 'Human wall-clock first', 'Capture real behaviour before building', 'Verify before done', 'Expected vs actual', 'Answer every question asked'].every((t) => page.includes(t)) && (await M.eval(`(() => { const on = (id) => document.querySelector('[data-rule-id=' + id + '] input[type=checkbox]')?.checked; return [on('parallel-thinking'), on('wall-clock-first'), on('capture-real-behaviour'), on('verify-before-done'), on('expected-vs-actual'), on('answer-every-question')].join(); })()`)) === 'true,false,false,true,true,true');
+  check('Settings > Working rules lists the rules; Parallel thinking, Verify before done, No unverified claims (IDX-693), Expected vs actual, Answer every question on; the two suggestions off', ['Parallel thinking', 'Human wall-clock first', 'Capture real behaviour before building', 'Verify before done', 'No unverified claims', 'Expected vs actual', 'Answer every question asked'].every((t) => page.includes(t)) && (await M.eval(`(() => { const on = (id) => document.querySelector('[data-rule-id=' + id + '] input[type=checkbox]')?.checked; return [on('parallel-thinking'), on('wall-clock-first'), on('capture-real-behaviour'), on('verify-before-done'), on('no-unverified-claims'), on('expected-vs-actual'), on('answer-every-question')].join(); })()`)) === 'true,false,false,true,true,true,true');
   for (const t of ['light', 'dark']) { await theme(t); await shot(`settings-working-rules-${t}`); }
   await M.eval(`(() => { const s = window.__idxTest; s.setState({ view: 'chat', activeProjectId: ${JSON.stringify(project.id)}, activeSessionByProject: { ${JSON.stringify(project.id)}: ${JSON.stringify(g.id)} } }); })()`);
   // IDX-662: the chat header shows the chat's total on IDX's clock; its hover text has the turns, steps, tokens and cost; the turn row says time + steps.

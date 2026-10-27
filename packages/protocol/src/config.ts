@@ -1726,26 +1726,44 @@ export const TURN_ACTUALS = {
   timeNotMeasured: 'time not measured',
   explain: 'Time is measured by IDX from turn start to turn end. Cost is shown only where the CLI reports it; "not measured" means it did not.',
   /**
-   * IDX-662: IDX's measured figures, handed to the chat with the next message (hidden, like the Working rules) and shown as the chat's
-   * total in the header. Figures a CLI does not report are left out, never written as zero or "not measured" (`measured.ts`).
+   * IDX-662 / IDX-693: IDX's measured figures. IDX owns actuals: the person sees them in the app (the Worked line, the header chip),
+   * so the agent never restates them. The hidden line is calibration only: it goes to the chat with the next message only after a real
+   * task (turns since the person last wrote that took at least `calibrationMinMs`), says plainly not to report it, and carries a dollar
+   * figure only for a metered account (on a plan a "$" is the CLI's list-price estimate, not a charge; ticket 147). IDX-693 replaced the
+   * IDX-662 wording ("use these as your actuals") after agents narrated "Last turn was 8s and about $0.08" on trivial replies and
+   * invented an estimate to compare against. Figures a CLI does not report are left out, never written as zero or "not measured".
    */
   measured: {
     tag: 'system-reminder',
-    prefix: `${PRODUCT_NAME} measured (its own clock; use these as your actuals):`,
+    /** Turns shorter than this (summed since the person last wrote) hand the agent nothing: there is nothing worth calibrating. */
+    calibrationMinMs: 120_000,
+    prefix: `${PRODUCT_NAME} timing, for calibrating your own future estimates only:`,
     lastTurn: (figures: string) => `last turn ${figures}`,
     lastTurns: (n: number, figures: string) => `last ${n} turns ${figures}`,
     chatSoFar: (figures: string, turns: number) => `this chat so far ${figures} over ${turns} ${turns === 1 ? 'turn' : 'turns'}`,
     steps: (n: number) => `${n} ${n === 1 ? 'step' : 'steps'}`,
     tokensOut: (t: string, n: number) => `${t} ${n === 1 ? 'token' : 'tokens'} out`,
     cost: (usd: string) => `≈ $${usd} CLI estimate`,
-    noCost: 'This CLI reports no cost, so cost is left out.',
-    use: 'Do not repeat this line unless asked.',
+    use: `The user already sees these figures in ${PRODUCT_NAME}. Do not quote, restate or comment on them, and do not write about the previous turn, unless the user asks.`,
     /** The header chip: "Worked 1h 2m" (the chat's total on IDX's clock). */
     chip: (time: string) => `Worked ${time}`,
     titleChat: (figures: string, turns: number) => `This chat, measured by IDX: ${figures} over ${turns} ${turns === 1 ? 'turn' : 'turns'}.`,
     titleLast: (figures: string) => `Last turn: ${figures}.`,
     titleCli: (cli: string, time: string) => `${cli} itself reported ${time} for the same turns.`,
-    titleExplain: `Time is ${PRODUCT_NAME}'s own clock, turn start to turn end. Tokens and cost appear only where the CLI reports them.`,
+    titleExplain: `Time is ${PRODUCT_NAME}'s own clock, turn start to turn end. Tokens appear where the CLI reports them; cost only for an account billed per token.`,
+  },
+  /**
+   * IDX-693: the agent's own expectation for a turn ("Expected: about 8 minutes"), read from its reply, set against IDX's clock on the
+   * turn's Worked line. Only a line that starts with "Expected" counts; the first duration in it (a range keeps both ends).
+   */
+  expected: {
+    /** "Worked for 1m 4s · 5 steps · expected about 8m" */
+    note: (expected: string) => `expected ${expected}`,
+    over: 'over',
+    title: (expected: string, actual: string, over: boolean) =>
+      `The agent expected ${expected}; ${PRODUCT_NAME} measured ${actual}${over ? ', more than 25% over' : ''}. Both from this turn: the expectation from the reply, the time from ${PRODUCT_NAME}'s own clock.`,
+    /** Over when the actual is more than this share above the expectation's upper end. */
+    overRatio: 1.25,
   },
 } as const;
 
@@ -8113,7 +8131,8 @@ export const WORKING_RULES = {
       id: 'verify-before-done',
       title: 'Verify before done',
       summary: 'Not done until output shows it works.',
-      defaultOn: false,
+      /** IDX-693: on by default (a "done" with nothing run behind it is a false claim). */
+      defaultOn: true,
       text: [
         'Not done until output shows it works.',
         '- Run the tests and the build, and check the changed behaviour.',
@@ -8122,16 +8141,29 @@ export const WORKING_RULES = {
       ].join('\n'),
     },
     {
-      id: 'expected-vs-actual',
-      title: 'Expected vs actual',
-      summary: 'State expected time and cost before a task and the actual after it.',
+      // IDX-693: the worst thing an agent in IDX can do is claim something it did not see.
+      id: 'no-unverified-claims',
+      title: 'No unverified claims',
+      summary: 'Never state a number, result or "done" you did not see; say "not checked" instead.',
       defaultOn: true,
       text: [
-        'Before a task, state the expected time (agent time, your reviewer\'s time, clock finish) and expected cost (tokens or quota share, money, which pot), estimated from earlier measured actuals, not gut.',
-        `- For actuals, use the figures ${PRODUCT_NAME} hands you with the next message ("${PRODUCT_NAME} measured: ..."): time on its clock, steps, and tokens and cost where the CLI reports them. Never invent or round one.`,
-        `- A figure ${PRODUCT_NAME} did not supply is left out, never written as "not measured", zero or free; say once, in one line, why it is missing.`,
-        '- When an actual is over about 25% off the expectation, say in one line what happened and why.',
-        '- Final summaries carry a short expected vs actual table built from those figures.',
+        'Never state a number, file, tool result, test result, price, version or "done" that you did not see in this turn\'s output or the conversation.',
+        '- If you did not check it, say "not checked". Do not guess and do not round a guess into a fact.',
+        '- Never invent an earlier estimate, plan or statement to compare against: quote only what is in the transcript.',
+        '- A cost a CLI reports on a subscription plan is a list-price estimate, not money spent: never call it a charge.',
+        '- Mark anything taken from memory or old notes as such.',
+      ].join('\n'),
+    },
+    {
+      id: 'expected-vs-actual',
+      title: 'Expected vs actual',
+      summary: `Before a task over about 2 minutes, state the expected time; ${PRODUCT_NAME} measures and shows the actual.`,
+      defaultOn: true,
+      text: [
+        'Only for a task likely to take more than about 2 minutes: before starting, write one line "Expected: <time>" (add cost or quota only where it matters), estimated from earlier timing, not gut. A quick answer gets no expectation.',
+        `- ${PRODUCT_NAME} measures the actual time, steps and cost and shows them to the user itself. Do not report them.`,
+        '- Never mention measured figures unless the user asks, or a real task ran more than 25% over your expectation; then say in one line why.',
+        '- Never write a line about the previous turn: its time, its cost or how it compared.',
       ].join('\n'),
     },
     {

@@ -1,15 +1,18 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
-/** IDX-662: the host hands IDX's measured figures to the chat with the next message, and answers the chat's totals. */
-describe('IDX-662 measured actuals reach the chat', () => {
+/**
+ * IDX-662 / IDX-693: IDX owns actuals. The host answers the chat's totals; the agent gets a hidden calibration line only after a real
+ * task (at least `TURN_ACTUALS.measured.calibrationMinMs`), a dollar figure only on a metered account, and is told not to report it.
+ */
+describe('IDX-693 measured figures: calibration only, never an invitation to narrate', () => {
   let env: SessionEnv;
   let sid: string;
   beforeEach(async () => {
     env = makeSessionEnv({ settings: { get: () => ({ sandboxCleanupDays: 0 }) } });
     sid = (await env.sessions.create({ projectId: env.projectId, kind: 'claude' })).id;
   });
-  afterEach(async () => { await env.sessions.stopAll(); env.cleanup(); });
+  afterEach(async () => { vi.restoreAllMocks(); await env.sessions.stopAll(); env.cleanup(); });
 
   const sends = () => env.lastDriver().calls.filter((c) => c.method === 'send').map((c) => c.args[0] as { text: string; context?: string });
   const endTurn = async (ms: number, steps: number, extra: Record<string, unknown> = {}) => {
@@ -21,36 +24,55 @@ describe('IDX-662 measured actuals reach the chat', () => {
     env.tick(10); // and before the next one
   };
 
-  it('the first message carries no figures; the next one carries the last turn and the chat so far, hidden; the chat shows only the typed text', async () => {
+  it('after a real task the next message carries the last turn, hidden, as calibration the agent must not report; the chat shows only the typed text', async () => {
     await env.sessions.send(sid, { text: 'first' });
     expect(sends()[0]!.context).toBeUndefined();
     await endTurn(833_000, 48, { cliDurationMs: 830_000 });
-    await env.sessions.send(sid, { text: 'how long did that take?' });
+    await env.sessions.send(sid, { text: 'next task' });
     const ctx = sends()[1]!.context!;
-    expect(ctx).toContain('IDX measured (its own clock; use these as your actuals): last turn 13m 53s, 48 steps, 12.4k tokens out; this chat so far 13m 53s, 48 steps, 12.4k tokens out over 1 turn.');
-    expect(ctx).toContain('This CLI reports no cost, so cost is left out.');
-    expect(ctx).not.toContain('not measured');
-    expect(sends()[1]!.text).toBe('how long did that take?');
+    expect(ctx).toContain('IDX timing, for calibrating your own future estimates only: last turn 13m 53s, 48 steps, 12.4k tokens out.');
+    expect(ctx).toContain('The user already sees these figures in IDX. Do not quote, restate or comment on them, and do not write about the previous turn, unless the user asks.');
+    for (const gone of ['use these as your actuals', 'this chat so far', 'not measured', 'reports no cost']) expect(ctx).not.toContain(gone);
+    expect(sends()[1]!.text).toBe('next task');
     const users = env.sessions.messages(sid).messages.filter((m) => m.role === 'user').map((m) => m.parts.map((p) => (p.type === 'text' ? p.text : '')).join(''));
-    expect(users).toEqual(['first', 'how long did that take?']);
+    expect(users).toEqual(['first', 'next task']);
+  });
+
+  it('a quick turn (the 8 s reply of IDX-693) hands the agent nothing: no line to narrate', async () => {
+    await env.sessions.send(sid, { text: 'one' });
+    await endTurn(7_522, 0, { costUsd: 0.084716 });
+    await env.sessions.send(sid, { text: 'two' });
+    expect(sends()[1]!.context).toBeUndefined();
+  });
+
+  it('a dollar figure only on a metered account: on a plan it is a list-price estimate, not a charge', async () => {
+    await env.sessions.send(sid, { text: 'one' });
+    await endTurn(180_000, 3, { costUsd: 0.42 });
+    await env.sessions.send(sid, { text: 'two' });
+    expect(sends()[1]!.context).toContain('last turn 3m 0s, 3 steps, 12.4k tokens out.');
+    expect(sends()[1]!.context).not.toContain('$');
+    vi.spyOn(env.profiles, 'isMetered').mockReturnValue(true);
+    await endTurn(180_000, 3, { costUsd: 0.42 });
+    await env.sessions.send(sid, { text: 'three' });
+    expect(sends()[2]!.context).toContain('last turn 3m 0s, 3 steps, 12.4k tokens out, ≈ $0.42 CLI estimate.');
   });
 
   it('no turn ended since the person last wrote: no line (never a repeat); the totals cover every stored turn', async () => {
     await env.sessions.send(sid, { text: 'one' });
-    await endTurn(60_000, 2, { costUsd: 0.1 });
+    await endTurn(150_000, 2, { costUsd: 0.1 });
     await env.sessions.send(sid, { text: 'two' });
-    expect(sends()[1]!.context).toContain('last turn 1m 0s, 2 steps, 12.4k tokens out, ≈ $0.10 CLI estimate');
+    expect(sends()[1]!.context).toContain('last turn 2m 30s, 2 steps');
     await env.sessions.send(sid, { text: 'three' });
     expect(sends()[2]!.context).toBeUndefined();
     await endTurn(30_000, 1, { costUsd: 0.2 });
     const m = env.sessions.measured(sid);
-    expect(m).toMatchObject({ turns: 2, ms: 90_000, steps: 3, outTokens: 24_800, last: { ms: 30_000, steps: 1 } });
+    expect(m).toMatchObject({ turns: 2, ms: 180_000, steps: 3, outTokens: 24_800, last: { ms: 30_000, steps: 1 } });
     expect(m.costUsd).toBeCloseTo(0.3);
   });
 
   it('a driver that cannot take context gets no line', async () => {
     await env.sessions.send(sid, { text: 'one' });
-    await endTurn(5_000, 1);
+    await endTurn(300_000, 1);
     env.lastDriver().acceptsContext = false;
     await env.sessions.send(sid, { text: 'two' });
     expect(sends()[1]!.context).toBeUndefined();

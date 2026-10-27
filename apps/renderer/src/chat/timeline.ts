@@ -1,6 +1,7 @@
 import { AGENT_ACTIVITY, CHAT_LINKS, INTERRUPT } from '#config';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
 import { classifyUserText } from '@idx/protocol/cli-markup';
+import { overExpectation, parseExpectation } from '@idx/protocol/measured';
 import type { Usage } from './usage';
 import { summariseTurn, summaryDue, type TurnSummary } from './turnSummary';
 import type { EndOfTurnLimits } from '#config';
@@ -33,7 +34,7 @@ export type TimelineItem =
   | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 199: how it was sent, and who holds it until the agent reads it. */ queuedAs?: 'next' | 'now'; heldBy?: 'cli' | 'host'; /** ticket 505: Grok: queued messages ahead of this one. */ queuePosition?: number; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[] }
   /** ticket 63: "Updated from terminal": the turns after it were read back from a terminal session. */
   | { kind: 'synced'; id: string; count: number; note?: string | undefined; fork?: boolean | undefined; branchable?: boolean | undefined; /** ticket 650: turns the chat's own CLI ran on its own (a timer or background job woke it). */ self?: true }
-  | { kind: 'work'; id: string; /** ticket 505: the turn's changed-files card count, when it has one (the row then says the same number). */ fileCount?: number; durationMs: number | null; startedAt: number; /** ticket 661: a turn split by the agent's sentences: when this run of steps began (`durationMs` is then the run's own). */ runStartedAt?: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the turn's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true }
+  | { kind: 'work'; id: string; /** ticket 505: the turn's changed-files card count, when it has one (the row then says the same number). */ fileCount?: number; durationMs: number | null; startedAt: number; /** ticket 661: a turn split by the agent's sentences: when this run of steps began (`durationMs` is then the run's own). */ runStartedAt?: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the turn's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true; /** ticket 693: the last row of a finished turn whose CLI reported a cost: the row shows it (metered accounts only). */ turnEnd?: true; /** ticket 693: the agent's own "Expected: …" for this turn against the app's clock for the whole turn. */ expected?: TurnExpected }
   /** ticket 661: `interim`: what the agent said between its steps (always in the flow, never the turn's answer). */
   | { kind: 'text'; id: string; text: string; streaming: boolean; answer?: Answer; interim?: true; /** ticket 380: the files Claude sent this turn (SendUserFile), shown under this text, the last of the turn. */ sent?: ToolCall[] }
   | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean }
@@ -45,6 +46,9 @@ export type TimelineItem =
   /** ticket 357: a command the user ran with `!`. `call` is the same run shaped as a Bash step, so Details and its output viewer read it unchanged. */
   | { kind: 'shell'; id: string; part: ShellPart; call: ToolCall }
   | { kind: 'notice'; id: string; part: NoticePart; /** ticket 146: consecutive hook lines folded into this one row. */ group?: NoticePart[]; /** ticket 313: identical consecutive hook-block notices folded into this one (how many). */ repeat?: number };
+
+/** ticket 693: what the agent said it expected (its words) and the turn's time on the app's clock. */
+export interface TurnExpected { label: string; actualMs: number; over: boolean }
 
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
 /** ticket 187: `usage` on every finished answer (with or without a work row): its footer is always visible. `sameModel`: the previous footer named the same model, so this one leaves the name out. */
@@ -225,6 +229,18 @@ function foldTurn(turn: Turn, live: boolean, side: Side, summaryLimits?: EndOfTu
   } else if (!live && !final && usage?.type === 'usage') {
     const work = items.findLast((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
     if (work) work.footer = true;
+  }
+  // ticket 693: the app owns actuals. The turn's last Worked row carries its cost and, when the agent wrote "Expected: …" in this turn, that
+  // expectation against the app's own clock for the whole turn (never a figure the agent wrote about itself).
+  if (!live) {
+    const end = items.findLast((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
+    if (end) {
+      if (usage?.type === 'usage' && usage.costUsd > 0) end.turnEnd = true;
+      const turnMs = workedMs ?? (usage?.type === 'usage' && usage.durationMs > 0 ? usage.durationMs : null);
+      const said = parts.flatMap(({ part }) => (part.type === 'text' ? [part.text] : [])).join('\n');
+      const exp = turnMs !== null ? parseExpectation(said) : null;
+      if (exp && turnMs !== null) end.expected = { label: exp.label, actualMs: turnMs, over: overExpectation(exp, turnMs) };
+    }
   }
   return items;
 }
