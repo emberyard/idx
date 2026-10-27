@@ -33,8 +33,9 @@ export type TimelineItem =
   | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 199: how it was sent, and who holds it until the agent reads it. */ queuedAs?: 'next' | 'now'; heldBy?: 'cli' | 'host'; /** ticket 505: Grok: queued messages ahead of this one. */ queuePosition?: number; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[] }
   /** ticket 63: "Updated from terminal": the turns after it were read back from a terminal session. */
   | { kind: 'synced'; id: string; count: number; note?: string | undefined; fork?: boolean | undefined; branchable?: boolean | undefined; /** ticket 650: turns the chat's own CLI ran on its own (a timer or background job woke it). */ self?: true }
-  | { kind: 'work'; id: string; /** ticket 505: the turn's changed-files card count, when it has one (the row then says the same number). */ fileCount?: number; durationMs: number | null; startedAt: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the turn's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true }
-  | { kind: 'text'; id: string; text: string; streaming: boolean; answer?: Answer; /** ticket 380: the files Claude sent this turn (SendUserFile), shown under this text, the last of the turn. */ sent?: ToolCall[] }
+  | { kind: 'work'; id: string; /** ticket 505: the turn's changed-files card count, when it has one (the row then says the same number). */ fileCount?: number; durationMs: number | null; startedAt: number; /** ticket 661: a turn split by the agent's sentences: when this run of steps began (`durationMs` is then the run's own). */ runStartedAt?: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the turn's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true }
+  /** ticket 661: `interim`: what the agent said between its steps (always in the flow, never the turn's answer). */
+  | { kind: 'text'; id: string; text: string; streaming: boolean; answer?: Answer; interim?: true; /** ticket 380: the files Claude sent this turn (SendUserFile), shown under this text, the last of the turn. */ sent?: ToolCall[] }
   | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean }
   /** ticket 402: the end-of-turn card, last of a finished turn that left something to say and passed the thresholds (only when `buildTimeline` is given them). */
   | { kind: 'summary'; id: string; summary: TurnSummary }
@@ -110,71 +111,119 @@ function foldTurn(turn: Turn, live: boolean, side: Side, summaryLimits?: EndOfTu
     if (part.type === 'notice' && shownNotice(part)) items.push({ kind: 'notice', id: `${messageId}-notice`, part });
   };
   parts.slice(0, lead).forEach(notice);
+  /** The prose that answers the turn: what the agent wrote after its last step (Copy answer, the footer, sent files). */
+  const finals: Extract<TimelineItem, { kind: 'text' }>[] = [];
+  const turnEntries: WorkEntry[] = [];
+  const worked = parts.find((p) => p.part.type === 'worked')?.part;
+  const workedMs = worked?.type === 'worked' ? worked.durationMs : null;
+  let multi = false;
   if (lastWork >= 0 || live) {
     const workParts = parts.slice(0, lastWork + 1);
     const entries = workEntries(workParts, (p) => isAgentCall(p, side));
-    const worked = parts.find((p) => p.part.type === 'worked')?.part;
     const usage = parts.find((p) => p.part.type === 'usage')?.part;
-    items.push({
-      kind: 'work',
-      id: `work-${parts[0]?.messageId ?? turn.startedAt}`,
-      durationMs: worked?.type === 'worked' ? worked.durationMs : null,
-      startedAt: turn.startedAt,
-      entries,
-      live,
-      ...(usage?.type === 'usage' ? { usage } : {}),
+    // ticket 661: what the agent says between its steps is part of the conversation, not of the steps: each sentence stays in the flow
+    // and only the runs of steps (and thinking) between them fold. A turn reads "what I'm doing → steps → what I found → steps → …".
+    // `workEntries` keeps one shared call map, so a result that lands after the next sentence still finds its call.
+    const segs: { entries: WorkEntry[]; from: number; to: number; startTs: number }[] = [{ entries: [], from: lead, to: lead, startTs: turn.startedAt }];
+    const says: { text: string; id: string; ts: number }[] = [];
+    workParts.forEach(({ part, messageId, ts }, i) => {
+      if (i < lead) return;
+      if (part.type === 'text' && part.text.trim()) {
+        segs.at(-1)!.to = i;
+        says.push({ text: part.text, id: `${messageId}-${i}`, ts });
+        segs.push({ entries: [], from: i + 1, to: i + 1, startTs: ts });
+      }
     });
-    // Subagents get their own card under the work row, visible without expanding it (the terminal shows them inline).
+    segs.at(-1)!.to = lastWork + 1;
+    // Split the turn's entries at its notes: entry n of `says` is note n.
+    let seg = 0;
+    for (const entry of entries) {
+      if (entry.kind === 'note' && seg < says.length) { seg += 1; continue; }
+      segs[seg]!.entries.push(entry);
+    }
+    turnEntries.push(...segs.flatMap((s) => s.entries));
+    const runs = segs.filter((s) => s.entries.length > 0).length;
+    // One run of steps (whatever the agent said around it) is the turn's work: its row keeps the turn's time and file count.
+    multi = runs > 1;
     const results = new Map<string, Extract<Part, { type: 'tool_result' }>>();
     for (const { part: p } of workParts) if (p.type === 'tool_result') results.set(p.id, p);
-    for (const { part: p, ts } of workParts) {
-      if (p.type !== 'tool_use' || !isAgentCall(p, side)) continue;
-      const r = results.get(p.id);
-      const task = side.tasks.get(p.id) ?? null;
-      const call: ToolCall = { id: p.id, name: p.name, input: p.input, output: r ? stringify(r.output) : null, isError: r?.isError ?? false, ...(ts !== undefined ? { startedAt: ts } : {}) };
-      const steps = workEntries((side.children.get(p.id) ?? []).flatMap((m) => m.parts.map((part) => ({ part, ts: m.ts }))));
-      const running = task ? task.status === 'running' : live && r === undefined;
-      items.push({ kind: 'agent', id: `agent-${p.id}`, call, task, steps, live: running });
-    }
-    parts.slice(lead, lastWork + 1).forEach(notice);
+    const endOf = (k: number): number | null => {
+      if (live && k === liveSeg) return null;
+      if (k < says.length) return says[k]!.ts;
+      return workedMs !== null ? turn.startedAt + workedMs : Math.max(segs[k]!.startTs, ...segs[k]!.entries.flatMap((x) => (x.kind === 'tool' && x.call.endedAt !== undefined ? [x.call.endedAt] : [])));
+    };
+    // The live row is the newest run of steps (a step still running before the agent's latest sentence stays live with it).
+    const liveSeg = live ? (segs.findLastIndex((s) => s.entries.length > 0) + 1 || segs.length) - 1 : -1;
+    segs.forEach((s, k) => {
+      // The live turn always has a row (it carries "Working for …" until the first step lands); otherwise an empty run is no row.
+      if (s.entries.length > 0 || k === liveSeg || (!multi && k === Math.max(0, segs.findIndex((x) => x.entries.length > 0)))) {
+        const end = endOf(k);
+        items.push({
+          kind: 'work',
+          id: k === 0 ? `work-${parts[0]?.messageId ?? turn.startedAt}` : `work-${says[k - 1]!.id}`,
+          durationMs: !multi ? workedMs : end === null ? null : Math.max(0, end - s.startTs),
+          startedAt: turn.startedAt,
+          ...(multi ? { runStartedAt: s.startTs } : {}),
+          entries: s.entries,
+          live: k === liveSeg,
+          ...(usage?.type === 'usage' ? { usage } : {}),
+        });
+      }
+      // Subagents get their own card under the run that started them, visible without expanding it (the terminal shows them inline).
+      for (const { part: p, ts } of workParts.slice(s.from, s.to)) {
+        if (p.type !== 'tool_use' || !isAgentCall(p, side)) continue;
+        const r = results.get(p.id);
+        const task = side.tasks.get(p.id) ?? null;
+        const call: ToolCall = { id: p.id, name: p.name, input: p.input, output: r ? stringify(r.output) : null, isError: r?.isError ?? false, ...(ts !== undefined ? { startedAt: ts } : {}) };
+        const steps = workEntries((side.children.get(p.id) ?? []).flatMap((m) => m.parts.map((part) => ({ part, ts: m.ts }))));
+        const running = task ? task.status === 'running' : live && r === undefined;
+        items.push({ kind: 'agent', id: `agent-${p.id}`, call, task, steps, live: running });
+      }
+      workParts.slice(s.from, s.to).forEach(notice);
+      const say = says[k];
+      if (say) items.push({ kind: 'text', id: say.id, text: say.text, streaming: false, interim: true });
+    });
   }
-  parts.slice(Math.max(lead, lastWork + 1)).forEach((entry, i) => {
+  const tail = Math.max(lead, lastWork + 1);
+  parts.slice(tail).forEach((entry, j) => {
     const { part, messageId } = entry;
+    const i = tail + j;
     if (part.type === 'notice') { notice(entry); return; }
-    if (part.type === 'text' && part.text.trim()) items.push({ kind: 'text', id: `${messageId}-${i}`, text: part.text, streaming: false });
+    if (part.type === 'text' && part.text.trim()) { const t: Extract<TimelineItem, { kind: 'text' }> = { kind: 'text', id: `${messageId}-${i}`, text: part.text, streaming: false }; items.push(t); finals.push(t); }
     if (part.type === 'files_changed') {
       items.push({ kind: 'files', id: `${messageId}-files`, messageId, files: part.files, diff: part.diff === true });
       // ticket 505: the turn's "Worked for … · N files" and its "N changed files" card are the same number (the CLI's own report wins over a count of edit tool calls).
+      // ticket 661: a turn split by the agent's sentences has a row per run of steps; each counts its own edits, the card holds the total.
       const row = items.findLast((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
-      if (row) row.fileCount = part.files.length;
+      if (row && !multi) row.fileCount = part.files.length;
     }
   });
   // ticket 402: a finished turn with steps ends with its summary (what failed, what still runs; the files are the card above, ticket 577), from the turn's own data.
   if (!live && summaryLimits) {
-    const work = items.find((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
-    if (work) {
+    if (items.some((i) => i.kind === 'work')) {
       const tasks = parts.flatMap(({ part }) => { const t = part.type === 'tool_use' ? side.tasks.get(part.id) : undefined; return t ? [t] : []; });
-      const summary = summariseTurn({ entries: work.entries, tasks, durationMs: work.durationMs });
+      const summary = summariseTurn({ entries: turnEntries, tasks, durationMs: workedMs });
       if (summary && summaryDue(summary, summaryLimits)) items.push({ kind: 'summary', id: `${parts[0]?.messageId ?? turn.startedAt}-summary`, summary });
     }
   }
   const last = items.at(-1);
-  if (live && last?.kind === 'text') last.streaming = true;
+  if (live && last?.kind === 'text' && last.interim !== true) last.streaming = true;
   // ticket 380: files Claude sent come under the text that introduces them (the turn's last text); with no text they stay under the work row.
   const sent = items.flatMap((i) => (i.kind === 'work' ? sentCalls(i.entries) : []));
-  const lastText = items.findLast((i): i is Extract<TimelineItem, { kind: 'text' }> => i.kind === 'text');
+  const lastText = finals.at(-1);
   if (sent.length > 0 && lastText) {
     lastText.sent = sent;
     for (const i of items) if (i.kind === 'work') i.sentBelow = true;
   }
-  const prose = items.filter((i): i is Extract<TimelineItem, { kind: 'text' }> => i.kind === 'text');
+  const prose = finals;
   const final = prose.at(-1);
   const usage = parts.find((p) => p.part.type === 'usage')?.part;
   if (!live && final) {
-    const timed = items.some((i) => i.kind === 'work' && i.durationMs !== null);
+    // ticket 661: rows of a split turn time their own run; the footer keeps the turn's total.
+    const timed = !multi && items.some((i) => i.kind === 'work' && i.durationMs !== null);
     final.answer = { markdown: prose.map((p) => p.text.trim()).join('\n\n'), promptId: turn.promptId, ...(usage?.type === 'usage' ? { usage } : {}), ...(timed ? { timeShown: true as const } : {}) };
   } else if (!live && !final && usage?.type === 'usage') {
-    const work = items.find((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
+    const work = items.findLast((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
     if (work) work.footer = true;
   }
   return items;

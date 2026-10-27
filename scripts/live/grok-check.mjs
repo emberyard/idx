@@ -9,6 +9,7 @@
 //   2. a new chat picked on Grok: the mode menu has no "Don't ask", the model menu already lists the CLI's models (IDX-532); the first send
 //      creates ONE Grok session, the fake was started as `agent --no-leader stdio` with telemetry / trace upload / mixpanel set to 0;
 //   3. the reply streams into the chat, the chat is done, the model list now holds the CLI's models, the usage line is stamped;
+//   3b. (IDX-661) the sentences Grok writes between its steps are in the chat flow while it works and after; only steps and thinking fold;
 //   4. an approval: a card (needs you), Allow runs the tool, Deny does not; a stopped turn goes back to idle (Stop);
 //   4b. (IDX-505) a message sent while Grok works is queued by Grok itself ("Queued in Grok · n ahead"), Send now is refused with a Grok-only reason, Stop keeps its queue running, Redirect cancels then sends;
 //   5. Stop chat then another message resumes the SAME conversation (session/load with the same id);
@@ -174,6 +175,34 @@ try {
   await until('model A again', () => events().filter((e) => e.event === 'set_model' && e.via === 'config').at(-1)?.modelId === 'fake-grok-a', 10000);
 
   check('IDX-503: no set_config_option ever carried the nested {value} object', events().filter((e) => e.event === 'set_config_option').every((e) => e.shape === 'string'), events().filter((e) => e.event === 'set_config_option').map((e) => e.shape));
+
+  // ---------- 3b. IDX-661: what Grok says between its steps is in the chat flow while it works, not inside the steps fold ----------
+  await host.call('session.send', { id: s.id, input: { text: '!story' } });
+  const STORY_LIVE = `(() => {
+    const log = document.querySelector('[role=log]');
+    const says = [...log.querySelectorAll('[data-interim]')].map((e) => e.innerText.trim());
+    const live = [...log.querySelectorAll('[data-work-label]')].filter((e) => /^Working for/.test(e.innerText)).length;
+    return { says, live, open: log.querySelectorAll('[data-steps]').length };
+  })()`;
+  const mid = await until('both sentences in the flow mid-turn', async () => {
+    const o = await M.eval(STORY_LIVE);
+    return o.says.length >= 2 && (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'working' ? o : false;
+  }, 10000).catch(async () => ({ failed: await M.eval(STORY_LIVE) }));
+  check('661: mid-turn, both sentences Grok wrote between its steps are in the chat flow (not folded)', Array.isArray(mid.says) && /AWS has no 48 GB card free, so I'll look at Daytona\./.test(mid.says[0] ?? '') && /RTX 5090 fits/.test(mid.says[1] ?? ''), mid);
+  check('661: mid-turn, exactly one steps row is live and nothing is opened by itself', mid.live === 1 && mid.open === 0, mid);
+  await M.shot(join(OUT, 'grok-story-live.png'));
+  await until('story done', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'done', 15000);
+  await sleep(400);
+  const fin = await M.eval(`(() => {
+    const log = document.querySelector('[role=log]');
+    const turn = [...log.querySelectorAll('[data-work-label], [data-interim], [data-answer]')];
+    const at = turn.findIndex((e) => /AWS has no 48 GB/.test(e.innerText));
+    return { flow: turn.slice(at).map((e) => e.hasAttribute('data-work-label') ? 'steps' : e.hasAttribute('data-answer') ? 'answer' : 'say').join(' '),
+      thought: log.innerText.includes('No L40S; the 5090 has 32 GB.'), answer: [...log.querySelectorAll('[data-answer]')].at(-1)?.innerText ?? '' };
+  })()`);
+  check('661: finished, the turn reads say → steps → say → steps → answer; the thought stays folded', fin.flow === 'say steps say steps answer' && !fin.thought, fin);
+  check('661: the answer (Copy answer) is only the last reply', /The Daytona RTX 5090 is up\./.test(fin.answer) && !/AWS has no/.test(fin.answer), fin.answer);
+  await M.shot(join(OUT, 'grok-story-done.png'));
 
   // ---------- 4. approvals, stop ----------
   await host.call('session.send', { id: s.id, input: { text: '!permission rm -rf /tmp/scratch' } });

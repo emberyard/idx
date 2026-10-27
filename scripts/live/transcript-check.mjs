@@ -19,6 +19,8 @@
 //      opening shows the failed step, what was opened survives a chat switch and a reload, every header is a labelled button with
 //      aria-expanded, no overflow from 720 to 3840 wide; 2560x1440 at 2x captures (closed, opened) go to outDir.
 //   9. a hook of the user's blocked a call (ticket 313): three identical notices are one row "3 times", the card says Blocked, Copy hook message.
+//  10. (IDX-661) a long turn where the agent talks between its steps: every sentence is in the flow with every fold closed, one steps
+//      row per run of steps (its own count and time), thinking stays folded, Copy answer is only the last reply; 3840 and 1440 captures.
 // Captures (both themes) and results JSON go to outDir. Exit 0 only when every check passes.
 import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -35,6 +37,15 @@ const ckey = (p) => p.replace(/[^a-zA-Z0-9]/g, '-'); // Claude Code's projects k
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGNgYGD4z8DAwMAAAAD/AwEAkZ6m0wAAAABJRU5ErkJggg==', 'base64');
 const FIXTURE_ID = '0f3c9a59-7d1e-4c2b-9a8e-1f2d3c4b5a60';
 const COMPACT_PROMPT = '043e12aa-482b-4b3b-a62f-8560b57fbf81'; // the fixture's /compact command row = IDX's own prompt
+// IDX-661: what the agent said between its steps (it must read as a story without opening anything) and the final answer.
+const STORY = [
+  'I\'ll check AWS for a free 48 GB card first.',
+  'AWS has no 48 GB card free, so I\'ll look at Daytona.',
+  'Daytona has no L40S. A 32 GB RTX 5090 fits the model at FP8, so I\'ll request one.',
+  'The Daytona RTX 5090 is already up. Running the bench now.',
+  'Bench done: 1,840 tok/s on the RTX 5090 at FP8. The box is deleted.',
+];
+const STORY_THOUGHT = 'No L40S listed; the 5090 has 32 GB and FP8 needs about 30 GB.';
 
 let run;
 try {
@@ -135,6 +146,27 @@ try {
   msg('chat-b', 'b-2', 'assistant', [{ type: 'text', text: 'hi' }]);
   msg('chat-b', COMPACT_PROMPT, 'user', [{ type: 'text', text: '/compact' }]);
   for (const [i, p] of [[1, blank.id], [2, blank.id], [3, generated.id], [4, generated.id]]) sess(`other-${i}`, p, `chat ${i}`);
+  // IDX-661: a long turn where the agent talks between its steps (the shape of Rahul's 27 Oct GPU hunt, 13m 53s, words shortened).
+  {
+    const keep = ts;
+    ts = now - 20 * 60_000;
+    const at = (min) => { ts = now - 20 * 60_000 + min * 60_000; };
+    const tu = (id, name, input) => ({ type: 'tool_use', id, name, input });
+    const tr = (id, output) => msg('chat-story', `tool:${id}`, 'tool', [{ type: 'tool_result', id, output, isError: false }]);
+    sess('chat-story', named.id, 'gpu story chat');
+    at(0); msg('chat-story', 'st-u1', 'user', [{ type: 'text', text: 'find a 48 GB GPU for the bench' }]);
+    msg('chat-story', 'st-a1', 'assistant', [{ type: 'text', text: STORY[0] }, tu('st-t1', 'Bash', { command: 'aws ec2 describe-instance-type-offerings --filters g6e', description: 'List AWS 48 GB offerings' }), tu('st-t2', 'Bash', { command: 'aws service-quotas list', description: 'Check the GPU quota' })]);
+    at(2); tr('st-t1', 'none in us-east-1'); tr('st-t2', 'G and VT: 0 vCPU');
+    msg('chat-story', 'st-a2', 'assistant', [{ type: 'text', text: STORY[1] }, tu('st-t3', 'Bash', { command: 'daytona gpu list', description: 'List Daytona GPUs' }), tu('st-t4', 'Read', { file_path: '/repo/bench/requirements.md' })]);
+    at(5); tr('st-t3', 'H100 80GB, RTX 5090 32GB'); tr('st-t4', 'needs 30 GB at FP8');
+    msg('chat-story', 'st-a3', 'assistant', [{ type: 'thinking', text: STORY_THOUGHT }, { type: 'text', text: STORY[2] }, tu('st-t5', 'Bash', { command: 'daytona sandbox create --gpu rtx-5090', description: 'Request an RTX 5090' })]);
+    at(9); tr('st-t5', 'sandbox gpu-5090 running');
+    msg('chat-story', 'st-a4', 'assistant', [{ type: 'text', text: STORY[3] }, tu('st-t6', 'Bash', { command: 'python bench.py --fp8', description: 'Run the bench' }), tu('st-t7', 'Bash', { command: 'daytona sandbox delete gpu-5090', description: 'Tear the box down' })]);
+    at(13); tr('st-t6', '1840 tok/s'); tr('st-t7', 'deleted');
+    msg('chat-story', 'st-a5', 'assistant', [{ type: 'text', text: STORY[4] }]);
+    msg('chat-story', 'turn:st', 'system', [{ type: 'worked', durationMs: 833_000, toolCount: 7 }, usage(7)]);
+    ts = keep;
+  }
   db.close();
 
   // ---------- relaunch on the seeded data ----------
@@ -354,6 +386,53 @@ try {
   check('9 hook block: no overflow', !hk2.overflow);
   for (const t of ['light', 'dark']) { await theme(t); await sleep(250); await M.shot(join(OUT, `hook-block-${t}.png`)); }
   await theme('light');
+
+  // 10. (IDX-661) the agent's own words between its steps are always in the chat flow; only the steps (and thinking) fold.
+  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /gpu story chat/i.test(b.innerText))?.click()`);
+  await until('story chat open', () => M.eval(`/find a 48 GB GPU/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
+  await sleep(700);
+  const STORY_PROBE = `(() => {
+    const log = document.querySelector('[role=log]');
+    const story = ${JSON.stringify(STORY)};
+    const flow = [...log.querySelectorAll('[data-work-label], [data-answer], [data-interim]')].map((e) => e.hasAttribute('data-work-label') ? 'steps' : e.hasAttribute('data-answer') ? 'answer' : 'say');
+    const visible = (t) => [...log.querySelectorAll('p')].some((p) => p.innerText.includes(t) && p.getClientRects().length > 0 && !p.closest('[data-steps]'));
+    const answer = log.querySelector('[data-answer]')?.innerText ?? '';
+    return {
+      shown: story.map(visible), flow: flow.join(' '),
+      works: [...log.querySelectorAll('[data-work-label]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim()),
+      open: [...log.querySelectorAll('button[aria-expanded=true]')].length,
+      thought: log.innerText.includes(${JSON.stringify(STORY_THOUGHT)}),
+      answerOnlyFinal: answer.includes(story[4]) && !story.slice(0, 4).some((t) => answer.includes(t)),
+      overflow: log.scrollWidth > log.clientWidth + 1 || document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+    };
+  })()`;
+  const storyShots = async (tag) => {
+    for (const [w, h] of [[3840, 2160], [1440, 900]]) {
+      await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900);
+      for (const t of ['dark', 'light']) { await theme(t); await sleep(250); await M.shot(join(OUT, `story-${tag}-${w}x${h}-${t}.png`)); }
+    }
+    await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`); await sleep(600);
+    await theme('light');
+  };
+  await storyShots('closed');
+  const st = await M.eval(STORY_PROBE);
+  check('10 story: every sentence the agent wrote between steps is visible with every fold closed', st.open === 0 && st.shown.every(Boolean), st);
+  check('10 story: the turn reads say → steps → say → steps → … → answer', st.flow === 'say steps say steps say steps say steps answer', st.flow);
+  check('10 story: each steps row names its own count (2, 2, 1, 2 steps) and its own time', st.works.length === 4 && ['2 steps', '2 steps', '1 step', '2 steps'].every((n, i) => st.works[i]?.endsWith(n) && /^Worked for /.test(st.works[i])), st.works);
+  check('10 story: thinking stays folded (its text is not in the flow)', !st.thought, st);
+  check('10 story: the final answer (Copy answer) is only the last reply, as before', st.answerOnlyFinal, st);
+  const wide = {};
+  for (const [w, h] of [[720, 520], [1440, 900], [3840, 2160]]) {
+    await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(800);
+    const o = await M.eval(STORY_PROBE);
+    if (o.overflow) wide[`${w}x${h}`] = o.overflow;
+  }
+  check('10 story: no overflow from 720 to 3840 wide', Object.keys(wide).length === 0, wide);
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`); await sleep(500);
+  await M.eval(`document.querySelectorAll('[role=log] [data-work-label]')[1]?.closest('button').click()`); await sleep(400);
+  const st2 = await M.eval(STORY_PROBE);
+  check('10 story: opening one steps row opens only that row; the story around it stays', st2.open === 1 && st2.shown.every(Boolean), st2);
+  await storyShots('one-open');
   host.close();
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
