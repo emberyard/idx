@@ -1,27 +1,30 @@
 import type { Part } from '../host/rpc';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { makeMessage, textPart } from '../test/fixtures';
-import { buildTimeline, latestContext } from './timeline';
+import { buildTimeline, latestContext, type TimelineItem } from './timeline';
 
 const tool = (id: string): Part => ({ type: 'tool_use', id, name: 'Bash', input: { command: 'ls' } });
 const result = (id: string): Part => ({ type: 'tool_result', id, output: 'a.txt', isError: false });
 
-it('folds tool calls, thinking and interim notes into one work item before the final prose', () => {
+it('folds tool calls and thinking into work rows; a sentence between them stays in the flow (IDX-661)', () => {
   const items = buildTimeline([
     makeMessage({ id: 'u1', role: 'user', parts: [textPart('add farewell'), { type: 'image', path: '/s.png' }], ts: 1 }),
     makeMessage({ id: 'a1', role: 'assistant', parts: [{ type: 'thinking', text: 'hmm' }, textPart('Looking.'), tool('t1')], ts: 2 }),
     makeMessage({ id: 'r1', role: 'user', parts: [result('t1')], ts: 3 }),
     makeMessage({ id: 'a2', role: 'assistant', parts: [textPart('Done.'), { type: 'worked', durationMs: 192_000, toolCount: 1 }, { type: 'files_changed', files: [{ path: 'greet.js', add: 4, del: 0 }] }], ts: 4 }),
   ], false);
-  expect(items.map((i) => i.kind)).toEqual(['user', 'work', 'text', 'files']);
+  expect(items.map((i) => i.kind)).toEqual(['user', 'work', 'text', 'work', 'text', 'files']);
   const user = items[0]!;
   expect(user.kind === 'user' && user.images).toEqual(['/s.png']);
-  const work = items[1]!;
-  if (work.kind !== 'work') throw new Error('expected work');
-  expect(work.durationMs).toBe(192_000);
-  expect(work.entries.map((e) => e.kind)).toEqual(['thinking', 'note', 'tool']);
-  const call = work.entries[2]!;
+  const [thought, say, work, done] = items.slice(1);
+  if (thought?.kind !== 'work' || work?.kind !== 'work') throw new Error('expected work');
+  expect(thought.entries.map((e) => e.kind)).toEqual(['thinking']);
+  expect(say).toMatchObject({ kind: 'text', text: 'Looking.', interim: true });
+  expect(work.entries.map((e) => e.kind)).toEqual(['tool']);
+  expect(work.runStartedAt).toBe(2);
+  const call = work.entries[0]!;
   expect(call.kind === 'tool' && call.call.output).toBe('a.txt');
+  expect(done).toMatchObject({ kind: 'text', text: 'Done.', answer: { markdown: 'Done.' } });
 });
 
 it('marks a live turn and its trailing text as streaming', () => {
@@ -72,7 +75,9 @@ it('marks the last prose of a finished turn as the answer (with its prompt); a l
     makeMessage({ id: 'a2', role: 'assistant', parts: [textPart('Part one.'), textPart('Part two.')], ts: 3 }),
   ];
   const done = buildTimeline(m, false).filter((i) => i.kind === 'text');
-  expect(done.map((i) => (i.kind === 'text' ? i.answer : null))).toEqual([undefined, { markdown: 'Part one.\n\nPart two.', promptId: 'u1' }]);
+  // IDX-661: "first" is what the agent said before its step: in the flow, never part of the answer.
+  expect(done.map((i) => (i.kind === 'text' ? i.answer : null))).toEqual([undefined, undefined, { markdown: 'Part one.\n\nPart two.', promptId: 'u1' }]);
+  expect(done[0]).toMatchObject({ text: 'first', interim: true });
   expect(buildTimeline(m, true).some((i) => i.kind === 'text' && i.answer)).toBe(false);
 });
 
@@ -119,4 +124,85 @@ it("ticket 380: files Claude sent come under the turn's last text, not above it;
   ], false);
   const w2 = noText.find((i) => i.kind === 'work');
   expect(w2?.kind === 'work' && w2.sentBelow).toBeUndefined();
+});
+
+// IDX-661: Rahul's 27 Oct GPU hunt: the agent's sentences between its steps were hidden inside one "Working · 48 steps" fold.
+describe('IDX-661: the agent\'s words between steps stay in the flow', () => {
+  const say = (t: string) => textPart(t);
+  const story = (live: boolean, finished = true) => [
+    makeMessage({ id: 'u1', role: 'user', parts: [textPart('find a 48 GB GPU')], ts: 0 }),
+    makeMessage({ id: 'a1', role: 'assistant', parts: [say('Checking AWS first.'), tool('t1'), tool('t2')], ts: 1_000 }),
+    makeMessage({ id: 'r1', role: 'tool', parts: [result('t1'), result('t2')], ts: 61_000 }),
+    makeMessage({ id: 'a2', role: 'assistant', parts: [{ type: 'thinking', text: 'no L40S' }, say('AWS has no 48 GB card free, so I\'ll look at Daytona.'), tool('t3')], ts: 62_000 }),
+    makeMessage({ id: 'r2', role: 'tool', parts: [result('t3')], ts: 182_000 }),
+    ...(finished ? [
+      makeMessage({ id: 'a3', role: 'assistant', parts: [say('Done: the RTX 5090 is up.')], ts: 190_000 }),
+      makeMessage({ id: 'turn:1', role: 'system', parts: [{ type: 'worked', durationMs: 200_000, toolCount: 3 }, { type: 'files_changed', files: [{ path: 'a', add: 1, del: 0 }] }], ts: 200_000 }),
+    ] : []),
+  ].filter(() => live || finished);
+
+  it('reads say → steps → say → steps → answer, each row timing its own run', () => {
+    const items = buildTimeline(story(false), false);
+    expect(items.map((i) => `${i.kind}${i.kind === 'text' && i.interim ? ':say' : ''}`)).toEqual(['user', 'text:say', 'work', 'text:say', 'work', 'text', 'files']);
+    const works = items.filter((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
+    expect(works.map((w) => w.entries.map((e) => e.kind).join(','))).toEqual(['tool,tool,thinking', 'tool']);
+    // run 1 started at the first sentence and ran until the agent spoke again; the last run ends with the turn.
+    expect(works.map((w) => [w.runStartedAt, w.durationMs])).toEqual([[1_000, 61_000], [62_000, 138_000]]);
+    // the CLI's file count is the card's (the rows each count their own edits)
+    expect(works.every((w) => w.fileCount === undefined)).toBe(true);
+    const answer = items.find((i) => i.kind === 'text' && i.answer);
+    expect(answer?.kind === 'text' && answer.answer).toMatchObject({ markdown: 'Done: the RTX 5090 is up.' });
+    expect(answer?.kind === 'text' && answer.answer?.timeShown).toBeUndefined();
+  });
+
+  it('while live: the sentences show at once, only the newest run is live, the timer is the run\'s own', () => {
+    const items = buildTimeline(story(true, false), true);
+    expect(items.filter((i) => i.kind === 'text').map((i) => (i.kind === 'text' ? [i.text, i.interim === true, i.streaming] : null))).toEqual([
+      ['Checking AWS first.', true, false], ['AWS has no 48 GB card free, so I\'ll look at Daytona.', true, false],
+    ]);
+    const works = items.filter((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
+    expect(works.map((w) => w.live)).toEqual([false, true]);
+    expect(works.at(-1)).toMatchObject({ startedAt: 0, runStartedAt: 62_000, durationMs: null });
+  });
+
+  it('a sentence being written keeps its row id when the next step arrives (no remount, no jump)', () => {
+    const head = [
+      makeMessage({ id: 'u1', role: 'user', parts: [textPart('go')], ts: 0 }),
+      makeMessage({ id: 'a1', role: 'assistant', parts: [tool('t1')], ts: 1 }),
+      makeMessage({ id: 'r1', role: 'tool', parts: [result('t1')], ts: 2 }),
+    ];
+    const writing = buildTimeline([...head, makeMessage({ id: 'a2', role: 'assistant', parts: [say('Found it, fixing')], ts: 3 })], true);
+    const moved = buildTimeline([...head, makeMessage({ id: 'a2', role: 'assistant', parts: [say('Found it, fixing'), tool('t2')], ts: 3 })], true);
+    const a = writing.find((i) => i.kind === 'text');
+    const b = moved.find((i) => i.kind === 'text');
+    expect(a).toMatchObject({ streaming: true });
+    expect(b).toMatchObject({ streaming: false, interim: true });
+    expect(b?.id).toBe(a?.id);
+  });
+
+  it('a step still running when the agent speaks stays live (ACP: the result lands after the sentence)', () => {
+    const items = buildTimeline([
+      makeMessage({ id: 'u1', role: 'user', parts: [textPart('go')], ts: 0 }),
+      makeMessage({ id: 'a1', role: 'assistant', parts: [tool('t1'), say('Reading the README while it runs.')], ts: 1 }),
+      makeMessage({ id: 'r1', role: 'tool', parts: [result('t1')], ts: 5 }),
+    ], true);
+    expect(items.map((i) => i.kind)).toEqual(['user', 'work', 'text']);
+    expect(items[1]).toMatchObject({ kind: 'work', live: true });
+    const w = items[1]!;
+    expect(w.kind === 'work' && w.entries[0]?.kind === 'tool' && w.entries[0].call.output).toBe('a.txt');
+  });
+
+  it('one run of steps with words around it keeps the turn\'s time and file count (nothing changes for a plain turn)', () => {
+    const items = buildTimeline([
+      makeMessage({ id: 'u1', role: 'user', parts: [textPart('go')], ts: 0 }),
+      makeMessage({ id: 'a1', role: 'assistant', parts: [say('Running the tests.'), tool('t1'), tool('t2')], ts: 1 }),
+      makeMessage({ id: 'r1', role: 'tool', parts: [result('t1'), result('t2')], ts: 2 }),
+      makeMessage({ id: 'a2', role: 'assistant', parts: [say('All green.')], ts: 3 }),
+      makeMessage({ id: 'turn:1', role: 'system', parts: [{ type: 'worked', durationMs: 9_000, toolCount: 2 }, { type: 'files_changed', files: [{ path: 'a', add: 1, del: 0 }, { path: 'b', add: 1, del: 0 }] }], ts: 4 }),
+    ], false);
+    expect(items.map((i) => i.kind)).toEqual(['user', 'text', 'work', 'text', 'files']);
+    expect(items[2]).toMatchObject({ durationMs: 9_000, fileCount: 2 });
+    expect((items[2] as { runStartedAt?: number }).runStartedAt).toBeUndefined();
+    expect(items[3]).toMatchObject({ answer: { markdown: 'All green.', timeShown: true } });
+  });
 });
