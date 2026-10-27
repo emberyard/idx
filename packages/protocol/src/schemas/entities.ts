@@ -327,13 +327,15 @@ export const Session = z.object({
   createdAt: Timestamp,
   updatedAt: Timestamp,
   lastEventAt: Timestamp,
-  /** IDX-653: the last real activity (a message sent or a reply with text). Absent = never (a host before v27 or a chat with nothing said). */
+  /** IDX-653: the last real activity (a message sent or a reply with text). Absent = never (a host before v28 or a chat with nothing said). */
   lastActivityAt: Timestamp.optional(),
   pinned: z.boolean(),
   archived: z.boolean(),
   /** IDX-174: when it was archived and why. Absent = archived before the host recorded it. */
   archivedAt: Timestamp.optional(),
   archivedReason: ArchiveReason.optional(),
+  /** IDX-655: the name of the project this chat came from, set when that project was deleted (the chat is kept, archived). */
+  fromProject: z.string().optional(),
   /** IDX-63: per-chat phone access (Remote Control). Absent = follow Settings ▸ Chats default. */
   phoneAccess: z.boolean().optional(),
   /** ticket 202 (Claude chats): effort / fast mode / output style, remembered per chat. */
