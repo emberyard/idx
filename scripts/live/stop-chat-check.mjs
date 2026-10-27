@@ -142,7 +142,10 @@ try {
   await openChat(alpha.id, C.id);
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(350);
   const hdr = await M.eval(`(() => { const m = document.querySelector('[role=menu][aria-label=Chat]'); const items = [...(m?.querySelectorAll('[role=menuitem]') ?? [])].map((x) => x.innerText.replace(/\\s+/g, ' ').trim()); return { items }; })()`);
-  check('chat menu: has Stop chat and What closing means', hdr.items.some((t) => t.startsWith('Stop chat')) && hdr.items.some((t) => t.startsWith('What closing means')), hdr);
+  // ticket 632: What closing means sits under More ▸ (Stop chat stays at the end of the top level while the chat runs).
+  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
+  const more = await M.eval(`[...(document.querySelector('[role=menu][aria-label=Chat]')?.querySelectorAll('[role=menuitem]') ?? [])].map((x) => x.innerText.replace(/\\s+/g, ' ').trim())`);
+  check('chat menu: has Stop chat (top level) and What closing means (More)', hdr.items.some((t) => t.startsWith('Stop chat')) && more.some((t) => t.startsWith('What closing means')), { hdr, more });
   await clickMenuItem('^What closing means'); await sleep(500);
   const help = await dialogText();
   check('help: "What closing means" opens with the ⌘W, tab/window, Stop chat, Archive and Quit rows', help && CHAT_STOP.closing.rows.every((r) => help.includes(r.label)) && help.includes('Nothing here deletes a chat'), help?.slice(0, 200));

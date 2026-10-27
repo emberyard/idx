@@ -832,6 +832,7 @@ try {
     const btnState = () => M.eval(`(() => { const c = document.querySelector('[role=log]')?.className ?? ''; return /max-w-chat-auto/.test(c) ? 'auto' : /max-w-chat-fluid/.test(c) ? 'medium' : /max-w-chat-wide/.test(c) ? 'wide' : /max-w-none/.test(c) ? 'full' : /max-w-chat(?![-\\w])/.test(c) ? 'narrow' : null; })()`);
     const pick = async (label) => {
       await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(350);
+      await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
       await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => /^Chat width/.test(x.innerText.trim()))?.click()`); await sleep(300);
       const r = await M.eval(`(() => { const mi = [...document.querySelectorAll('[role=menu] [role=menuitemcheckbox], [role=menu] [role=menuitem]')].find((x) => new RegExp('^' + ${JSON.stringify(label)}).test(x.innerText.trim())); mi?.click(); return !!mi; })()`);
       await sleep(350); return r;
@@ -858,8 +859,9 @@ try {
     check('width control: the palette command "Chat width: Wide" applies 1152px', (await btnState()) === 'wide' && Math.abs((await logW()) - px(TOKEN_SIZE['chat-wide'])) <= 1, { state: await btnState(), log: await logW() });
     // chat menu entry
     await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(300);
+    await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
     const inMenu = await M.eval(`!![...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => /^Chat width/.test(x.innerText.trim()))`);
-    check('width control: the chat menu has a Chat width entry', inMenu);
+    check('width control: the chat menu ▸ More has a Chat width entry', inMenu);
     await key('Escape'); await sleep(200);
     // another project keeps its own (default) width; this one is remembered after a reload
     await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(projects[1].id)}, 'chat-p0-0')`); await sleep(900);

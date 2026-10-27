@@ -134,8 +134,10 @@ try {
   await until('chat header', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 15000);
   check('chat header has no rules icon (it moved to the chat menu)', !(await M.eval(`!!document.querySelector('header[aria-label=Chat] [data-rules-disclosure]')`)));
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
+  await sleep(300);
+  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
   const row = await until('rules row', () => M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('Working rules sent to this chat')); return r ? r.innerText.replace(/\\s+/g, ' ') : null; })()`), 8000).catch(() => null);
-  check('the chat menu row says "IDX rules: on"', !!row && /IDX rules: on/.test(row), row);
+  check('the chat menu ▸ More row says "IDX rules: on"', !!row && /IDX rules: on/.test(row), row);
   for (const t of ['light', 'dark']) { await theme(t); await shot(`chat-disclosure-menu-${t}`); }
   await M.eval(`[...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('Working rules sent to this chat'))?.click()`);
   await until('disclosure dialog', () => M.eval(`!!document.querySelector('[data-rules-text]')`), 8000);

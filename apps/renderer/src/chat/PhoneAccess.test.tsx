@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { PhoneState } from '../host/rpc';
+import { openGroup } from '../test/chatMenu';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject, makeSession } from '../test/fixtures';
 import { getPreloadMock as pm } from '../test/preloadMock';
@@ -14,7 +15,8 @@ const state = (started = true) => ({
 });
 const phoneItem = async (user: ReturnType<typeof renderWithIdx>['user']) => {
   await user.click(screen.getByRole('button', { name: 'More chat actions' }));
-  return within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitemcheckbox', { name: /Allow phone access/ });
+  // ticket 632: phone rows are under More ▸.
+  return within(await openGroup(user, 'More')).getByRole('menuitemcheckbox', { name: /Allow phone access/ });
 };
 
 describe('ticket 63: phone access in the chat header', () => {
@@ -66,13 +68,13 @@ describe('ticket 63: phone access in the chat header', () => {
   it('a chat that has not started: no phone row, and nothing is asked of the host', async () => {
     const { user, client } = renderWithIdx(<SessionHeader />, { state: state(false) });
     await user.click(screen.getByRole('button', { name: 'More chat actions' }));
-    expect(within(screen.getByRole('menu', { name: 'Chat' })).queryByRole('menuitemcheckbox', { name: /Allow phone access/ })).toBeNull();
+    expect(within(await openGroup(user, 'More')).queryByRole('menuitemcheckbox', { name: /Allow phone access/ })).toBeNull();
     expect(client.calls.some((c) => c.method === 'session.phoneState')).toBe(false);
   });
   it('fallback: "Continue on phone via terminal" hands the chat to a terminal with Remote Control on', async () => {
     const { user, store } = renderWithIdx(<SessionHeader />, { state: state() });
     await user.click(screen.getByRole('button', { name: 'More chat actions' }));
-    await user.click(within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitem', { name: /Continue on phone via terminal/ }));
+    await user.click(within(await openGroup(user, 'More')).getByRole('menuitem', { name: /Continue on phone via terminal/ }));
     const confirm = await screen.findByRole('button', { name: 'Open in terminal' });
     await user.click(confirm);
     expect(store.getState().terminals.p1?.at(-1)?.launch).toEqual({ type: 'claude-handoff', sessionId: 's1', remoteControl: true });

@@ -55,6 +55,18 @@ function seen(texts: string[]): Array<{ id: ChatActionId; label: string; keys: s
   return out;
 }
 const itemTexts = (menu: HTMLElement) => within(menu).getAllByRole('menuitem').map((i) => i.textContent ?? '');
+/** ticket 632: Copy ▸ and More ▸ open in place; this lists the top rows plus what each group holds (the Back row left out). */
+const deepTexts = (menu: HTMLElement) => {
+  const all = itemTexts(menu);
+  for (const g of ['Copy', 'More']) {
+    const row = within(menu).getAllByRole('menuitem').find((i) => i.textContent === g);
+    if (!row) continue;
+    fireEvent.click(row);
+    all.push(...itemTexts(menu).slice(1));
+    fireEvent.click(within(menu).getAllByRole('menuitem')[0]!);
+  }
+  return all;
+};
 /** The key a menu really prints for an action that has a shortcut. */
 const printsKey = (texts: string[], id: ChatActionId) => {
   const t = texts.find((x) => x.startsWith(ROW[id]!.label));
@@ -65,33 +77,31 @@ describe('chat menus agree (ticket 529)', () => {
   it('the header menu, the sidebar row (⋯ and right-click) and a chat with no project spell and key every chat action from CHAT_ACTIONS', async () => {
     const header = renderWithIdx(<SessionHeader />, { state });
     await header.user.click(screen.getByRole('button', { name: 'More chat actions' }));
-    const headerTexts = itemTexts(screen.getByRole('menu', { name: 'Chat' }));
+    const headerTexts = deepTexts(screen.getByRole('menu', { name: 'Chat' }));
     header.unmount();
 
     const side = renderWithIdx(<Sidebar />, { state });
     const row = screen.getByRole('button', { name: /Add farewell/ });
     fireEvent.contextMenu(row);
-    const sideTexts = itemTexts(screen.getByRole('menu', { name: 'Chat actions' }));
+    const sideTexts = deepTexts(screen.getByRole('menu', { name: 'Chat actions' }));
     fireEvent.keyDown(screen.getByRole('menu', { name: 'Chat actions' }), { key: 'Escape' });
     const other = screen.getByRole('button', { name: /Other chat/ });
     fireEvent.contextMenu(other);
-    const otherTexts = itemTexts(screen.getByRole('menu', { name: 'Chat actions' }));
+    const otherTexts = deepTexts(screen.getByRole('menu', { name: 'Chat actions' }));
     fireEvent.keyDown(screen.getByRole('menu', { name: 'Chat actions' }), { key: 'Escape' });
     fireEvent.contextMenu(screen.getByRole('button', { name: /Quick one/ }));
-    const quickTexts = itemTexts(screen.getByRole('menu', { name: 'Chat actions' }));
+    const quickTexts = deepTexts(screen.getByRole('menu', { name: 'Chat actions' }));
     side.unmount();
 
     const surfaces = { header: headerTexts, sidebar: sideTexts, 'chat with no project': quickTexts, 'row of another chat': otherTexts };
     const byId = Object.fromEntries(Object.entries(surfaces).map(([name, texts]) => [name, seen(texts)]));
     // The actions the header and the sidebar both carry have the same label; the front row prints the same key.
-    // ticket 632: the header menu lists only what can work now (this chat is idle, so Stop is left out there; the row menus follow
-    // when the app-wide menu model lands). Whatever a surface lists is still spelled and keyed from CHAT_ACTIONS (seen() above).
-    for (const id of ['rename', 'pin', 'fork', 'archive', 'popOut', 'stop', 'showTerminal'] as ChatActionId[]) {
-      for (const [name, list] of Object.entries(byId)) {
-        if (name === 'header' && id === 'stop') continue;
-        expect(list.map((x) => x.id), `${name} has ${id}`).toContain(id);
-      }
+    // ticket 632: every menu lists only what can work now (these chats are idle, so Stop is left out everywhere). Whatever a surface
+    // lists is still spelled and keyed from CHAT_ACTIONS (seen() above); Copy ▸ and More ▸ are opened by deepTexts.
+    for (const id of ['rename', 'pin', 'fork', 'archive', 'popOut', 'showTerminal'] as ChatActionId[]) {
+      for (const [name, list] of Object.entries(byId)) expect(list.map((x) => x.id), `${name} has ${id}`).toContain(id);
     }
+    for (const [name, list] of Object.entries(byId)) expect(list.map((x) => x.id), `${name} has no Stop while idle`).not.toContain('stop');
     for (const id of ['rename', 'fork', 'archive', 'popOut'] as ChatActionId[]) {
       expect(printsKey(headerTexts, id), `header key of ${id}`).toBe(true);
       expect(printsKey(sideTexts, id), `sidebar key of ${id}`).toBe(true);
@@ -112,10 +122,11 @@ describe('chat menus agree (ticket 529)', () => {
     const input = screen.getByRole('textbox', { name: 'Search projects, chats and commands' });
     const found: string[] = [];
     for (const id of ACTION_IDS.filter((x) => ROW[x]!.on.includes('palette'))) {
+      if (id === 'stop' || id === 'runShell' || id === 'markHandled') continue; // ticket 632: left out unless it can work (Stop while live, Mark as handled while the chat waits on you, Run last shell command with one to run)
       if (id === 'unpin' || id === 'dockBack' || id === 'showChat' || id === 'clearComeBack' || id === 'unpark') continue; // the other state of pin / pop out / show terminal / come back / park
       await user.clear(input);
       await user.type(input, ROW[id]!.label);
-      const options = screen.getAllByRole('option').map((o) => o.textContent ?? '');
+      const options = screen.queryAllByRole('option').map((o) => o.textContent ?? '');
       const mine = options.find((o) => o.startsWith(ROW[id]!.label));
       expect(mine, `palette offers "${ROW[id]!.label}" (got ${options.join(' | ')})`).toBeDefined();
       found.push(mine!);
@@ -123,21 +134,19 @@ describe('chat menus agree (ticket 529)', () => {
     }
     seen(found);
     // Parity with the header: Rewind, Retry, Fork and Archive are all in the palette.
-    for (const label of ['Rewind…', 'Retry last answer', 'Fork chat', 'Archive chat', 'Show terminal', 'Pop out to new window', 'Pin chat', 'Stop chat']) {
+    for (const label of ['Rewind…', 'Retry last answer', 'Fork chat', 'Archive chat', 'Show terminal', 'Pop out to new window', 'Pin chat']) {
       expect(found.some((f) => f.startsWith(label)), label).toBe(true);
     }
   });
 
-  it('a palette command that cannot apply stays listed, dimmed, with its reason, and does nothing', async () => {
+  // ticket 632: was "stays listed, dimmed, with its reason" (ticket 529/473); a command that cannot apply is now left out.
+  it('a palette command that cannot apply is left out (never dimmed), so it cannot run', async () => {
     const idle = { ...state, sessions: { ...state.sessions, s1: makeSession({ id: 's1', projectId: 'p1', title: 'Add farewell' }) }, paletteOpen: true };
     const { user, client } = renderWithIdx(<CommandPalette />, { state: idle });
     await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'Fork chat');
-    const fork = screen.getAllByRole('option').find((o) => o.textContent?.startsWith('Fork chat'))!;
-    expect(fork).toHaveAttribute('aria-disabled', 'true');
-    expect(fork.textContent).toContain(CHAT_ACTIONS.reasons.nothingToFork);
-    await user.click(fork);
+    expect(screen.queryAllByRole('option').some((o) => o.textContent?.startsWith('Fork chat'))).toBe(false);
+    expect(screen.queryAllByRole('option').some((o) => o.getAttribute('aria-disabled') === 'true' && o.textContent?.includes(CHAT_ACTIONS.reasons.nothingToFork))).toBe(false);
     expect(client.calls.some((c) => c.method === 'session.fork')).toBe(false);
-    expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument(); // still open
   });
 
   it('the surfaces list is exactly header, sidebar, palette and menubar', () => {

@@ -14,7 +14,7 @@ import { Portal } from './Portal';
 import { usePresence } from './presence';
 
 export type MenuEntry =
-  | { kind: 'item'; id: string; label: string; description?: string; icon?: LucideIcon; keys?: string; disabled?: boolean; destructive?: boolean; checked?: boolean; /** Leave the menu open (e.g. to switch to a sub-list). */ keepOpen?: boolean; /** ticket 153: small tag after the label (e.g. Early). */ tag?: string; /** ticket 153: a trailing × that runs this and leaves the menu open. */ onRemove?: () => void; removeLabel?: string; /** ticket 204: opens these entries in place of the menu's own (a Back row first; ← goes back), e.g. the Open in targets. */ submenu?: MenuEntry[]; onSelect: () => void }
+  | { kind: 'item'; id: string; label: string; description?: string; icon?: LucideIcon; keys?: string; disabled?: boolean; destructive?: boolean; checked?: boolean; /** Leave the menu open (e.g. to switch to a sub-list). */ keepOpen?: boolean; /** ticket 153: small tag after the label (e.g. Early). */ tag?: string; /** ticket 153: a trailing × that runs this and leaves the menu open. */ onRemove?: () => void; removeLabel?: string; /** ticket 632: the row's explanation as hover text and accessible description only (one-line rows). */ tooltip?: string; /** ticket 204: opens these entries in place of the menu's own (a Back row first; ← goes back), e.g. the Open in targets. */ submenu?: MenuEntry[]; onSelect: () => void }
   | { kind: 'separator'; id: string }
   | { kind: 'label'; id: string; label: string; /** ticket 98: a quiet pulsing glyph (e.g. a list still loading). */ busy?: boolean };
 
@@ -220,8 +220,8 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                 <div
                   key={e.id}
                   id={domId}
-                  aria-describedby={e.description ? `${domId}-desc` : undefined}
-                  title={descriptions === 'tooltip' && e.description ? e.description : undefined}
+                  aria-describedby={e.description || e.tooltip ? `${domId}-desc` : undefined}
+                  title={e.tooltip ?? (descriptions === 'tooltip' && e.description ? e.description : undefined)}
                   role={e.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
                   aria-checked={e.checked}
                   aria-disabled={e.disabled || undefined}
@@ -239,6 +239,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                     <span className="flex min-w-0 items-center gap-1.5"><span className={cn('truncate', dim)}>{e.label}</span>{e.tag ? <Badge>{e.tag}</Badge> : null}</span>
                     {/* ticket 82: a long description wraps inside the capped menu width instead of pushing the menu off-screen. */}
                     {/* ticket 587: only the label and icon dim; the reason keeps normal muted contrast (the whole-row opacity made it 2.78:1). */}
+                    {e.tooltip && !e.description ? <span id={`${domId}-desc`} className="sr-only">{e.tooltip}</span> : null}
                     {e.description ? <span id={`${domId}-desc`} className={descriptions === 'tooltip' ? 'sr-only' : 'text-xs text-pretty text-muted-foreground'}><InlineCode text={e.description} /></span> : null}
                   </span>
                   {e.checked ? <Check aria-hidden /> : null}

@@ -41,10 +41,11 @@ describe('IDX-304 chat menu (Terminal view)', () => {
     const state = { ...base, terminals: { p1: [{ id: 'tt1', launch: { type: 'claude-handoff' as const, sessionId: 's1', remoteControl: false }, inChat: true as const }] } }
     const { user } = renderWithIdx(<TerminalRegistryProvider registry={reg}><SessionHeader /></TerminalRegistryProvider>, { state })
     const menu = await open(user)
+    await user.click(within(menu).getByRole('menuitem', { name: 'Copy' })) // ticket 632: Copy terminal output is under Copy ▸ (opens in place)
     await user.click(within(menu).getByRole('menuitem', { name: /Copy terminal output/ }))
     const sub = screen.getByRole('menu', { name: 'Chat' })
     for (const name of [/^Whole scrollback/, /^Last 100 lines/, /^Last 500 lines/, /^Last 2,000 lines/, /^Visible screen only/, /^Select all/]) // ticket 632: Current selection is left out while nothing is selected
-    for (const name of [/^Whole scrollback/]) expect(within(sub).getByRole('menuitem', { name })).toBeInTheDocument()
+      expect(within(sub).getByRole('menuitem', { name })).toBeInTheDocument()
     await user.click(within(sub).getByRole('menuitem', { name: /Visible screen only/ }))
     await waitFor(async () => expect(await navigator.clipboard.readText()).toBe(text))
     expect(reg.reads).toEqual([['tt1', { kind: 'screen' }]])

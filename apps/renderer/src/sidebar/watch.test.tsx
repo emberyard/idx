@@ -152,10 +152,12 @@ describe('Observer in the chat menu (ticket 514)', () => {
     const st = state();
     const { user } = renderWithIdx(<SessionHeader />, { state: { ...st, activeSessionByProject: { p1: 'silent' } } });
     await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'More' })); // ticket 632: Snooze and Expect are under More ▸
     await user.click(await screen.findByRole('menuitem', { name: 'Snooze Watch alerts' }));
     await user.click(await screen.findByRole('menuitem', { name: OBSERVER.snooze[1]!.label }));
     expect(usePrefs.getState().observerSnooze.silent).toBeGreaterThan(Date.now() + 100 * MIN);
     await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'More' }));
     expect(await screen.findByRole('menuitem', { name: 'Stop snoozing Watch alerts' })).toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: 'Expect this to take or cost' }));
     await user.click(await screen.findByRole('menuitem', { name: OBSERVER.copy.expectTime(30) }));
@@ -167,6 +169,7 @@ describe('Observer in the chat menu (ticket 514)', () => {
     const st = state();
     const { user } = renderWithIdx(<SessionHeader />, { state: { ...st, activeSessionByProject: { p1: 'silent' } } });
     await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'More' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Expect this to take or cost' }));
     await screen.findAllByRole('menuitem');
     expect(screen.queryByRole('menuitem', { name: (n) => n.startsWith(OBSERVER.copy.expectCost(5)) })).toBeNull();

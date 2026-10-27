@@ -197,18 +197,18 @@ try {
       await C.eval(`document.querySelector('[data-chat-row="${chatId}"] button').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
       await until('row menu', () => C.eval(`!!document.querySelector('[role=menu][aria-label="Chat actions"]')`), 8000);
       const t = await menuTexts();
-      const header = ['rename', 'pin', 'fork', 'archive', 'popOut', 'stop'];
+      const header = ['rename', 'pin', 'fork', 'archive', 'popOut']; // ticket 632: Stop chat shows only while the chat runs
       check(`${theme}: the sidebar chat row menu uses the same words as the header menu`, header.every((id) => t.some((x) => x.startsWith(LABEL[id]))) && !t.some((x) => /^(Rename…|Open in new window|Fork(?! chat)|Archive(?! chat))/.test(x)), t);
       check(`${theme}: the row of the chat in front shows the same keys, and carries Rewind… and Retry last answer`,
         t.some((x) => x.startsWith('Rename chat') && x.endsWith('⌘⇧E')) && t.some((x) => x.startsWith('Rewind…')) && t.some((x) => x.startsWith('Retry last answer')), t);
       await shot(`chat-menu-sidebar-${theme}`);
       await closeMenu();
-      // A chat nothing was said in: Fork chat stays in its place, dimmed with the reason (never gone); no key hint (the keys act on the chat in front).
       await C.eval(`document.querySelector('[data-chat-row="${sid(2)}"] button').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
       await until('row menu 2', () => C.eval(`!!document.querySelector('[role=menu][aria-label="Chat actions"]')`), 8000);
       const t2 = await menuTexts();
-      check(`${theme}: another chat's row keeps Fork chat dimmed with its reason, shows no key it cannot honour, and has no Rewind…/Retry (they act on the chat in front)`,
-        t2.some((x) => x.startsWith('Fork chat') && /Nothing to fork yet/.test(x) && !/⌘/.test(x)) && !t2.some((x) => x.startsWith('Rewind') || x.startsWith('Retry')), t2);
+      // ticket 632 (menus audit): a row that cannot work is left out, never dimmed.
+      check(`${theme}: another chat's row (nothing said yet) has no Fork chat, nothing dimmed, and no Rewind…/Retry (they act on the chat in front)`,
+        !t2.some((x) => x.startsWith('Fork chat')) && !(await C.eval(`!!document.querySelector('[role=menu] [aria-disabled=true]')`)) && !t2.some((x) => x.startsWith('Rewind') || x.startsWith('Retry')), t2);
       await closeMenu();
     });
     await capped(`palette ${theme}`, async () => {

@@ -125,14 +125,16 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
     expect(causeOf()).toBe('finished');
   });
 
-  it('Mark as handled is dimmed with the reason while nothing is waiting, or while a request must be answered first', () => {
+  // ticket 632: was "dimmed with the reason" (ticket 473); the row is now left out while it cannot work.
+  it('Mark as handled is left out while nothing is waiting, or while a request must be answered first', () => {
     const st = state();
     renderWithIdx(<Sidebar />, { state: { ...st, sessions: { ...st.sessions, w: { ...st.sessions.w!, status: 'needs_you' } }, attention: [makeAttention({ sessionId: 'w', projectId: 'p1', kind: 'permission' })] } });
     fireEvent.contextMenu(screen.getByRole('button', { name: /Old idea/ }));
-    expect(screen.getByRole('menuitem', { name: new RegExp(TURN.flag.handled) })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByRole('menuitem', { name: new RegExp(TURN.flag.handled) })).toBeNull();
     fireEvent.keyDown(screen.getByRole('menu', { name: 'Chat actions' }), { key: 'Escape' });
     fireEvent.contextMenu(screen.getAllByRole('button', { name: /Write docs/ }).find((b) => b.parentElement?.hasAttribute('data-chat-row'))!); // the Needs you rail has one too
-    expect(screen.getByRole('menuitem', { name: new RegExp(TURN.flag.handled) })).toHaveTextContent('Answer the request first');
+    expect(screen.getByRole('menu', { name: 'Chat actions' })).not.toHaveTextContent('Answer the request first');
+    expect(screen.queryByRole('menuitem', { name: new RegExp(TURN.flag.handled) })).toBeNull();
   });
 
   it('a reminder that is due shows one toast with Open chat, once', () => {

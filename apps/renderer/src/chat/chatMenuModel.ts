@@ -16,10 +16,7 @@ export function tidyChatMenu(entries: readonly MenuEntry[]): MenuEntry[] {
     }
     return [e];
   });
-  const rows = keep(entries);
-  const danger = rows.filter((e) => e.kind === 'item' && e.destructive);
-  const rest = rows.filter((e) => !(e.kind === 'item' && e.destructive));
-  return tidySeparators(danger.length > 0 ? [...rest, { kind: 'separator', id: 'sep-danger' }, ...danger] : rest);
+  return tidySeparators(keep(entries));
 }
 
 function tidySeparators(rows: readonly MenuEntry[]): MenuEntry[] {

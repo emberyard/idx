@@ -928,6 +928,16 @@ export const MENU_DANGER = {
   retry: 'Asks the last prompt again. Files it changes stay changed',
   stop: 'Ends its process and frees memory. Stays in the list; sending resumes it',
 } as const;
+/**
+ * IDX-632 / IDX-635 (menus audit): the chat menu's two groups below the frequent rows. Every chat menu (header ⋯, sidebar row ⋯ and
+ * right-click) is built by `buildChatMenu` (renderer chat/chatMenu.ts) from these words and CHAT_ACTIONS.
+ */
+export const CHAT_MENU = {
+  copy: 'Copy',
+  more: 'More',
+  /** At most this many rows at the top level before the More group (the audit's target). */
+  maxTopRows: 12,
+} as const;
 /** Native menu commands of the keyless chat actions (Chat menu). */
 export type ChatMenuCommand = Extract<(typeof CHAT_ACTIONS)[ChatActionId], { command: string }>['command'];
 /** The row of an action, typed. */
