@@ -938,6 +938,32 @@ export const STATUS_HINTS = {
   done: 'Finished: the last turn is done',
   error: 'Stopped with an error: open the chat to see why',
   idle: `${GLOSSARY.status.idle}: ready for your next message`,
+  /** IDX-617 / IDX-630 attention states in lists: a still grey ring (one spinner only, in the chat header), an ink unread dot, an amber question square. */
+  running: 'Working: the agent is busy on a reply',
+  unread: 'New reply: a turn finished while you were not looking',
+  answer: 'Needs you: waiting for your answer',
+} as const;
+
+/**
+ * IDX-617 / IDX-630: the ONE attention state model. Every chat is in exactly one state; the first that applies wins:
+ * needs_you (a request, a question, an error, or Stuck / Failing from the Observer) > running > parked > new_reply > quiet.
+ * Only needs_you may be amber or red. The pure selector is `chatAttention` (apps/renderer/src/store/attention.ts); the one
+ * state -> visual map is `ATTENTION_VISUAL` (apps/renderer/src/ui/attentionVisual.ts). Words here.
+ */
+export type AttentionStateId = 'needs_you' | 'running' | 'parked' | 'new_reply' | 'quiet';
+export type AttentionReasonId = 'approve' | 'answer' | 'error' | 'stuck' | 'failing';
+export const ATTENTION_STATE = {
+  order: ['needs_you', 'running', 'parked', 'new_reply', 'quiet'] as readonly AttentionStateId[],
+  states: {
+    needs_you: { word: 'Needs you', loud: true },
+    running: { word: 'Working', loud: false },
+    parked: { word: 'Parked', loud: false },
+    new_reply: { word: 'New reply', loud: false },
+    quiet: { word: '', loud: false },
+  } as Readonly<Record<AttentionStateId, { word: string; loud: boolean }>>,
+  reasons: {
+    approve: { word: 'Approve' }, answer: { word: 'Answer' }, error: { word: 'Error' }, stuck: { word: 'Stuck' }, failing: { word: 'Failing' },
+  } as Readonly<Record<AttentionReasonId, { word: string }>>,
 } as const;
 
 // ---- Permission modes (IDX-12) ----
@@ -1840,8 +1866,9 @@ export const NEEDS_YOU = {
  * `movable` sections can be moved up or down from their header's right-click menu (`prefs.sidebarOrder`). Folds: `prefs.sidebarFolds`.
  */
 export const SIDEBAR_ITEMS = [
-  { id: 'turnFilter', kind: 'section', label: 'Your turn filter', help: 'The Your turn, AI working and Come back counts under Projects.', default: true },
-  { id: 'watch', kind: 'section', label: 'Watch', help: 'Chats the watch rules flagged (Stuck, Failing, Over).', default: true },
+  // IDX-630: off by default: Needs you is the one list of what needs you (Stuck and Failing included). Both stay available here.
+  { id: 'turnFilter', kind: 'section', label: 'Your turn filter', help: 'The Your turn, AI working and Come back counts under Projects.', default: false },
+  { id: 'watch', kind: 'section', label: 'Watch', help: 'A separate list of the chats the watch rules flagged (Stuck, Failing, Over). Stuck and Failing are in Needs you anyway.', default: false },
   { id: 'chats', kind: 'section', label: 'Chats', help: 'Chats with no project.', default: true },
   { id: 'openProjects', kind: 'section', label: 'Open projects', help: 'One line for each other open project.', default: true },
   { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },

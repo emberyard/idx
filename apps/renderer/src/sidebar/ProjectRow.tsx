@@ -96,7 +96,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
     void actions.openChat(project.id);
   };
   // ticket 382: the project's state at the right, by shape: a spinner while a chat works, a diamond + count while chats wait on you; idle says nothing.
-  const dot = summary.status === 'waiting' ? glyphFor('needs_you') : summary.status === 'working' ? glyphFor('working') : null;
+  const dot = summary.status === 'waiting' ? glyphFor('needs_you') : summary.status === 'working' ? { ...glyphFor('working'), kind: 'running' as const } : null; // ticket 617 / 630: a still ring in lists, one spinner only (chat header)
   if (renaming) {
     return (
       <li className="flex min-h-row-slim items-center px-1">

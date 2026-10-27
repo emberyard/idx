@@ -60,7 +60,8 @@ try {
   const showRows = async () => { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); };
 
   // The Stuck limit at its floor (1 minute), stored before the chats start.
-  await reloadWith({ observerLimits: { stuck: 1 } });
+  // IDX-617 / IDX-630: Stuck is a blocker in the single Needs you list by default; the separate Watch list (checked below) is opt-in.
+  await reloadWith({ observerLimits: { stuck: 1 }, sidebarItems: { watch: true } });
   const calm = await chat();
   const silent = await chat();
   await send(calm, '!long:3000 quick');
@@ -82,6 +83,8 @@ try {
   check('2 the line names where and which chat, and the label reads for a screen reader', /Stuck for \d+m/.test(st.list[0].label ?? '') && / · /.test(st.list[0].text), st.list[0]);
   check('2 the calm chat is never listed', !st.list.some((l) => l.id === calm.id));
   check('2 the row carries the same mark, plain text (no fill), with the sentence as its tooltip', st.marks.length === 1 && st.marks[0].rule === 'stuck' && /^Stuck \d+m/.test(st.marks[0].text) && st.marks[0].bg === 'rgba(0, 0, 0, 0)' && /not why/.test(st.marks[0].title ?? ''), st.marks);
+  const rail = await M.eval(`[...document.querySelectorAll('[data-needs-row]')].map((r) => ({ id: r.dataset.needsRow, reason: r.dataset.needsReason, text: r.innerText.replace(/\\s+/g, ' ') }))`);
+  check('2 IDX-630: the silent chat is also in Needs you as Stuck (one list of what needs you), with its age', rail.length === 1 && rail[0].id === silent.id && rail[0].reason === 'stuck' && /Stuck \d+m/.test(rail[0].text), rail);
   await M.shot(join(OUT, 'watch-list.png'));
 
   // ---------- 3. a click opens the chat ----------

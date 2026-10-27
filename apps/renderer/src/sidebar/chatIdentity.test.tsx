@@ -27,7 +27,8 @@ const state = (nav: Partial<typeof DEFAULT_NAV> = {}) => ({
     d: makeSession({ id: 'd', projectId: 'p1', title: 'Hi', titleSource: 'auto-local', status: 'error', lastEventAt: now - 3000, providerSessionId: 'pd' }),
     e: makeSession({ id: 'e', projectId: 'p1', title: 'Hi', titleSource: 'auto-local', status: 'done', lastEventAt: now - 4000, providerSessionId: 'pe' }),
   },
-  attention: [makeAttention({ sessionId: 'c', projectId: 'p1', kind: 'permission' })],
+  // ticket 617: an error is a blocker through its attention item (needsYou.ts: a bare status never counts).
+  attention: [makeAttention({ sessionId: 'c', projectId: 'p1', kind: 'permission' }), makeAttention({ sessionId: 'd', projectId: 'p1', kind: 'error' })],
   messages: {
     a: asks('a', 'fix the sidebar overflow on narrow windows'),
     b: asks('b', 'split the invoice export', 'now handle refunds'),

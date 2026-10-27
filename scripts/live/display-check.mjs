@@ -670,7 +670,7 @@ try {
     await M.eval(`[...document.querySelectorAll('[data-rail-request="perm-b"] button')].find((b) => /Allow once/.test(b.innerText))?.click()`); await sleep(400);
     const ansR = await M.eval('JSON.stringify(window.__ans)').then(JSON.parse);
     check('rail: Allow once answers exactly that request of that chat, whichever column has focus', ansR.length === 1 && ansR[0][0] === cB && ansR[0][1] === 'perm-b' && ansR[0][2] === 'allow', ansR);
-    const prevOff = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-preview]').length`);
+    const prevOff = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-preview]').length`); // chat rows only: the Needs you rail keeps its place line
     check('sidebar: by default chat rows are one line (IDX-617: the second line is a Settings ▸ Sidebar switch)', prevOff === 0, prevOff);
     await M.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: { rowMeta: true } })`); await sleep(300);
     const prev = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-preview]').length`);

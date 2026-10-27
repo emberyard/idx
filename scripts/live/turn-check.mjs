@@ -124,6 +124,10 @@ try {
   await until('this project', () => C.eval(`!!document.querySelector('[data-this-project]')`), 15000);
   await C.eval(APPLY);
   await sleep(600);
+  // IDX-617 / IDX-630: the filter row is folded into Needs you and hidden by default; this check turns it on to test it.
+  check('the filter row is hidden by default (Needs you is the one list)', !(await C.eval(`!!document.querySelector('[data-turn-filter]')`)));
+  await C.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: { turnFilter: true } })`);
+  await sleep(400);
 
   // 1. a tag on each row
   const t = await tags(C);

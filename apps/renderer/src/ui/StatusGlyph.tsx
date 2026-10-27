@@ -1,7 +1,7 @@
 import { NEEDS_YOU, STATUS_HINTS } from '#config';
 import { Badge } from './Badge';
 import { Check, X } from 'lucide-react';
-export type GlyphKind = 'working' | 'approval' | 'approval-safe' | 'approval-serious' | 'input' | 'plan' | 'done' | 'error' | 'idle';
+export type GlyphKind = 'working' | 'approval' | 'approval-safe' | 'approval-serious' | 'input' | 'plan' | 'done' | 'error' | 'idle' | 'running' | 'unread' | 'answer';
 
 /**
  * ticket 382 visual language: status is told by SHAPE (and motion), colour only backs it up, so two glyphs never differ by hue alone.
@@ -24,13 +24,17 @@ const shape: Record<GlyphKind, string> = {
   plan: 'size-2 rotate-45 bg-status-plan',
   done: '',
   error: '',
+  // ticket 617 / ticket 630 list states: a still grey ring (no spin in lists), an ink unread dot (no hue), the question square in the Needs-you amber.
+  running: 'size-2.5 rounded-full border-2 border-status-idle border-t-transparent',
+  unread: 'size-2 rounded-full bg-foreground-strong',
+  answer: 'size-2 rounded-xs bg-status-approval',
 };
 /**
  * ticket 588: the shape name a forced-colors rule (styles.css) redraws in system colours, since fills and shadows are dropped there.
  * Check mark and cross are strokes (`currentColor`), they need none.
  */
 export const GLYPH_SHAPE: Partial<Record<GlyphKind, 'dot' | 'ring' | 'diamond' | 'square'>> = {
-  idle: 'dot', working: 'ring', input: 'square', plan: 'diamond', // the approval kinds are SVG (strokes/fills in currentColor), which forced colors keeps
+  idle: 'dot', working: 'ring', input: 'square', plan: 'diamond', running: 'ring', unread: 'dot', answer: 'square', // the approval kinds are SVG (strokes/fills in currentColor), which forced colors keeps
 };
 
 /** ticket 585: the three approval shapes are SVG so they differ in outline, not just colour. */

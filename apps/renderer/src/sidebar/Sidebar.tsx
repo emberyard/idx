@@ -20,7 +20,7 @@ import { OtherProjects } from './OtherProjects';
 import { SidebarHold, useSidebarHold } from './stableOrder';
 import { ThisProject } from './ThisProject';
 import { WindowsTip } from './WindowsTip';
-import { TurnFilter } from './TurnFilter';
+import { TurnFilter, TurnReminders } from './TurnFilter';
 import { TurnList } from './TurnList';
 import { ObserverEngine } from './ObserverEngine';
 import { WatchList } from './WatchList';
@@ -62,8 +62,8 @@ export function Sidebar() {
   const current = inFront ?? (stillHere ? last : null);
   const onProjects = useIdx((s) => s.view === 'projects');
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
-  const turnFiltered = useTurnFilter((t) => t.filter !== 'all');
   const showFilter = useItemShown('turnFilter');
+  const turnFiltered = useTurnFilter((t) => t.filter !== 'all') && showFilter;
   const showWatch = useItemShown('watch');
   const showChats = useItemShown('chats');
   const showOpen = useItemShown('openProjects');
@@ -93,7 +93,7 @@ export function Sidebar() {
           </div>
         )}
         {/* ticket 617: each optional part can be hidden (Settings ▸ General ▸ Sidebar, or right-click its header); the engine always runs. */}
-        {showFilter ? <TurnFilter /> : null}
+        {showFilter ? <TurnFilter /> : <TurnReminders />}
         <ObserverEngine />
         {showWatch ? <SectionMenu label={sidebarItem('watch').label} hideId="watch"><WatchList /></SectionMenu> : null}
         <NeedsYouRail />
