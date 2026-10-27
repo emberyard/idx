@@ -304,7 +304,11 @@ export const layout = { floatOffset: 6, viewportMargin: 8, floatTopInset: Number
 export const motion = {
   fast: '120ms', base: '180ms', slow: '240ms', exit: '120ms', 'stream-fade': '240ms', panel: '240ms',
   'press-scale': '0.97', 'popup-scale': '0.98', rise: '4px', shift: '12px',
-  'pulse-period': '2000ms', 'pulse-steps': '6', 'skeleton-period': '2400ms', 'skeleton-steps': '4',
+  'pulse-period': '2000ms', 'skeleton-period': '2400ms',
+  // IDX-651: the one loader (ui/Loader.tsx). `loader-period` is one smooth, linear turn; `loader-breathe` is the slow opacity breath a still
+  // loader uses (sidebar rows, and every loader under reduced motion). Stepped timing (`steps()`) was dropped: a mark that jumps a sixth of a
+  // turn and then holds for a third of a second reads as stuck (measured: 667 ms holds at the loop seam, live:loaders).
+  'loader-period': '1100ms', 'loader-breathe': '1800ms',
 } as const;
 
 /** Every curve's y control points sit in 0..1: no spring, no overshoot (tested). */

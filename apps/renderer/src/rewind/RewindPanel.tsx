@@ -36,7 +36,7 @@ function PanelBody({ sessionId, messageId, boundary }: { sessionId: string; mess
   const actions = useActions();
   const close = useRewind((s) => s.close);
   const root = useRef<HTMLDivElement>(null);
-  useOverlayRegistration(true);
+  useOverlayRegistration(true, root);
   const done = () => { close(); actions.focusComposer(); };
   // Anchor: just under the prompt row (above it when there is no room); above the message box when no row is in view.
   const [pos, setPos] = useState<{ top?: number; bottom?: number } | null>(null);

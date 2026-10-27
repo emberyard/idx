@@ -3810,6 +3810,14 @@ export const BROWSER = {
   devtoolsDockShare: 0.42,
   /** Full-page screenshots stop at this height (CSS px); Chrome's own limit is 16 384 device px. */
   fullPageMaxHeight: 16_000,
+  /** IDX-556: JPEG quality of the still that stands in for a page while a menu or dialog covers it. */
+  snapshotJpegQuality: 88,
+  /** IDX-556: a still taken on the press that opened a menu is used if it is at most this old (else a fresh one is taken). */
+  snapshotFreshMs: 1_500,
+  /** IDX-556: presses closer together than this reuse the last still instead of taking another. */
+  snapshotPrefetchGapMs: 250,
+  /** IDX-556: after the overlay closes the still stays under the live page this long (its first frame may lag a tick). */
+  snapshotLingerMs: 300,
   /** Input limits: a page title, a console message, a find query, a device preset id; device pixel ratio range. */
   titleMaxChars: 1_000,
   consoleMessageMaxChars: 4_000,

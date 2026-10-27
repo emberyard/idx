@@ -542,9 +542,9 @@ exports[`toCss > is stable 1`] = `
   --idx-motion-rise: 4px;
   --idx-motion-shift: 12px;
   --idx-motion-pulse-period: 2000ms;
-  --idx-motion-pulse-steps: 6;
   --idx-motion-skeleton-period: 2400ms;
-  --idx-motion-skeleton-steps: 4;
+  --idx-motion-loader-period: 1100ms;
+  --idx-motion-loader-breathe: 1800ms;
   --idx-effect-grain-opacity: 0.035;
   --idx-effect-grain-size: 256px;
   --idx-effect-disabled-opacity: 0.64;
