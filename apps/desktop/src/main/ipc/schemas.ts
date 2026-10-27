@@ -107,6 +107,8 @@ export const IPC_ARGS = {
   [IPC.browserCommand]: z.tuple([TabId, BrowserCommandSchema]),
   [IPC.browserDevServers]: z.tuple([ProjectId]),
   [IPC.browserClearRecent]: z.tuple([ProjectId]),
+  [IPC.browserReports]: z.tuple([ProjectId]),
+  [IPC.browserRemoveReport]: z.tuple([ProjectId, z.string().min(1).max(IPC_LIMITS.pathChars)]),
   [IPC.openExternal]: z.tuple([Url]),
   // IDX-108: `purpose: 'keep'` starts in ~/code (else ~); title and button are the dialog's own words.
   [IPC.saveTextFile]: z.tuple([z.strictObject({ suggestedName: z.string().min(1).max(IPC_LIMITS.pathChars), text: z.string().max(TERMINAL_COPY.save.maxChars) })]),

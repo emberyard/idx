@@ -65,3 +65,4 @@ export type { DialogSeverity } from '@idx/protocol/config';
 export { FOCUS_KEYS } from '@idx/protocol/config';
 export { QUIET_FILES } from '@idx/protocol/config';
 export type { QuietFileChoice, QuietFileCli } from '@idx/protocol/config';
+export { BROWSER_REPORTS } from '@idx/protocol/config';

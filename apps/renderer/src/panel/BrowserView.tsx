@@ -24,6 +24,7 @@ import { BrowserViewError } from './BrowserViewError';
 import { addressTag, pathOfFileUrl } from './addressInfo';
 import { useDevServers } from './devServer';
 import { NativeViewHost } from './NativeViewHost';
+import { useBrowserReports } from './BrowserReports';
 import { splitTabs, tabsThatFit, useStripRoom } from '../ui/TabOverflow';
 import { matchShortcut, SHORTCUTS } from '../keys/shortcuts';
 import { BrowserTabPicker, TabIcon } from './BrowserTabPicker';
@@ -93,6 +94,8 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     toast({ title: OPEN_LINKS.copy.loginWarning, tone: 'warning', action: { label: OPEN_LINKS.copy.loginWarningAction, onClick: () => { if (active) void api.command(active.id, { type: 'openIn', app: 'default' }); } } });
   }, [pageUrl]); // eslint-disable-line react-hooks/exhaustive-deps
   const popped = useIdx((s) => (active && !onlyTab ? poppedElsewhere(s, { kind: 'browser', projectId, ref: { tabId: active.id } }) : null));
+  // ticket 658: Reports (local HTML files, a list beside the page) and Sites (the short tab row). Lives in BrowserReports.tsx.
+  const rep = useBrowserReports(projectId, state.tabs, active, api);
   const store = useIdxStore();
   const projectPath = useIdx((s) => s.projects[projectId]?.path ?? null);
   // ticket 657: the All tabs list (button and ⌘⇧A) and the tab right-click menu.
@@ -124,8 +127,9 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
    * ticket 657 (598): Close other tabs / tabs to the right / all tabs. Each closed tab goes on the ⌘⇧T stack, and one Undo
    * brings them all back (in their order) and puts you back on the tab you were on.
    */
-  const closeMany = (which: CloseMany, pivot: string) => {
-    const gone = tabsToClose(state.tabs, pivot, which);
+  // ticket 658: the tab menu acts on the tab row it was opened from (Sites); All tabs acts on every tab (`from` = state.tabs).
+  const closeMany = (which: CloseMany, pivot: string, from: readonly BrowserTab[] = state.tabs) => {
+    const gone = tabsToClose(from, pivot, which);
     if (gone.length === 0) return;
     const before = state.tabs.find((t) => t.active)?.id ?? null;
     const entries = gone.map((t) => ({ kind: 'browser' as const, projectId, url: t.error?.url ?? t.url }));
@@ -144,18 +148,19 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     });
   };
   const tabMenuEntries: MenuEntry[] = useMemo(() => {
-    const t = state.tabs.find((x) => x.id === tabMenu);
+    const row = rep.siteTabs;
+    const t = row.find((x) => x.id === tabMenu);
     if (!t) return [];
-    const at = state.tabs.indexOf(t);
+    const at = row.indexOf(t);
     return menuModel([
       { kind: 'item', id: 'close', label: TABS.closeTab, ...(t.active ? { keys: keysFor('close.focused') } : {}), onSelect: () => closeOne(t) },
-      { kind: 'item', id: 'close-others', label: TABS.closeOthers, disabled: state.tabs.length < 2, onSelect: () => closeMany('others', t.id) },
-      { kind: 'item', id: 'close-right', label: TABS.closeRight, disabled: at === state.tabs.length - 1, onSelect: () => closeMany('right', t.id) },
-      { kind: 'item', id: 'close-all', label: TABS.closeAll, onSelect: () => closeMany('all', t.id) },
+      { kind: 'item', id: 'close-others', label: TABS.closeOthers, disabled: row.length < 2, onSelect: () => closeMany('others', t.id, row) },
+      { kind: 'item', id: 'close-right', label: TABS.closeRight, disabled: at === row.length - 1, onSelect: () => closeMany('right', t.id, row) },
+      { kind: 'item', id: 'close-all', label: TABS.closeAll, onSelect: () => closeMany('all', t.id, row) },
       { kind: 'separator', id: 's1' },
       { kind: 'item', id: 'reopen', label: TABS.reopen, keys: keysFor('tab.reopen'), disabled: !lastClosed, onSelect: reopenClosed },
     ]);
-  }, [tabMenu, state.tabs, lastClosed]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tabMenu, state.tabs, rep.siteTabs, lastClosed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = useCallback((input: string) => {
     const url = toAddress(input);
@@ -268,14 +273,23 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
   // ticket 631: how many is MEASURED: a tab never shrinks below `browser-tab-min` (title readable, × away from the next tab).
   const stripRef = useRef<HTMLDivElement>(null);
   const strip = useStripRoom(stripRef);
-  const tabStrip = splitTabs(state.tabs, active?.id, strip.room > 0 ? tabsThatFit(state.tabs.length, strip.room, TAB_MIN_PX, strip.gap, LIST_CAPS.tabStrip) : LIST_CAPS.tabStrip);
+  const tabStrip = splitTabs(rep.siteTabs, active?.id, strip.room > 0 ? tabsThatFit(rep.siteTabs.length, strip.room, TAB_MIN_PX, strip.gap, LIST_CAPS.tabStrip) : LIST_CAPS.tabStrip);
   // ticket 341: drag a tab to put it before or after another (main keeps the order per project, saved with the project's tabs).
   const [dropAt, setDropAt] = useState<{ id: string; side: 'before' | 'after' } | null>(null);
   const sideOf = (e: React.DragEvent): 'before' | 'after' => { const r = e.currentTarget.getBoundingClientRect(); return e.clientX < r.left + r.width / 2 ? 'before' : 'after'; };
+  // ticket 657: All tabs (button when the strip overflows, and ⌘⇧A in either mode) lists every tab of the project.
+  const allTabs = (showButton: boolean) => (
+    <BrowserTabPicker tabs={state.tabs} open={pickerOpen} onOpenChange={setPickerOpen} showButton={showButton} projectPath={projectPath}
+      onSelect={(id) => api.selectTab(projectId, id)} onClose={(id) => { const t = state.tabs.find((x) => x.id === id); if (t) closeOne(t); }} onCloseMany={(which, pivot) => closeMany(which, pivot)} />
+  );
   return (
     <div data-testid="browser-view" className="flex min-h-0 flex-1 flex-col">
       {onlyTab ? null : (
-        <div ref={stripRef} role="tablist" aria-label={bar.tabs} className="flex items-center gap-2 overflow-x-auto px-2 pt-2">
+        <div data-testid="browser-tabrow" className="flex items-center gap-2 px-2 pt-2">{rep.switcher}{rep.mode === 'reports' ? (
+          // ticket 657 + 658: in Reports mode the tab row is hidden, but All tabs (⌘⇧A) still lists every tab, Reports and Sites apart.
+          <div className="flex min-w-0 flex-1 items-center">{allTabs(false)}</div>
+        ) : (
+        <div ref={stripRef} role="tablist" aria-label={bar.tabs} className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
           {tabStrip.visible.map((t) => (
             <div key={t.id} draggable data-browser-tab={t.id} data-drop={dropAt?.id === t.id ? dropAt.side : undefined}
               title={readable(t.error?.url ?? t.url) || undefined}
@@ -310,11 +324,11 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
                 className={cn('shrink-0', !t.active && 'invisible group-hover:visible group-focus-within:visible')} onClick={() => api.closeTab(projectId, t.id)}><X /></IconButton></Tooltip>
             </div>
           ))}
-          <BrowserTabPicker tabs={state.tabs} open={pickerOpen} onOpenChange={setPickerOpen} showButton={tabStrip.overflow.length > 0} projectPath={projectPath}
-            onSelect={(id) => api.selectTab(projectId, id)} onClose={(id) => { const t = state.tabs.find((x) => x.id === id); if (t) closeOne(t); }} onCloseMany={closeMany} />
+          {allTabs(tabStrip.overflow.length > 0)}
           {tabMenu ? <DropdownMenu label={bar.tabs} entries={tabMenuEntries} anchorRef={tabMenuAnchor} open onOpenChange={(o) => { if (!o) setTabMenu(null); }} /> : null}
           <span data-strip-tail className="flex shrink-0"><Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="ghost-muted" onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip></span>
         </div>
+        )}</div>
       )}
       <form className="relative flex flex-nowrap items-center gap-1 p-2" onSubmit={(e) => { e.preventDefault(); if (address.trim()) open(address); }}>
         <Tooltip label={bar.back} keys={keysFor('browser.back')}>
@@ -386,7 +400,8 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
           onClose={() => { setFindOpen(false); cmd({ type: 'stopFind' }); }} />
       ) : null}
       {/* The native view's box always fills the rest of the panel; the start page and the popped-out note sit on it. */}
-      <div data-testid="browser-body" className={cn('relative flex min-h-0 flex-1 flex-col', active?.device && 'bg-well')}>
+      <div className="flex min-h-0 flex-1">{onlyTab ? null : rep.list}
+      <div data-testid="browser-body" className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', active?.device && 'bg-well')}>
         {/* Keyed by project + tab: a change unmounts the old host, whose cleanup hides the OLD placement (v0.1.6). */}
         {showNative ? <NativeViewHost key={`${projectId}:${active.id}`} place={place} snapshot={() => api.snapshot(active.id)} /> : null}
         {!active || !page ? (
@@ -405,6 +420,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
               )} />
           </div>
         ) : null}
+      </div>
       </div>
       {consoleOpen && active ? <BrowserConsoleDrawer tab={active} onClose={() => setConsoleOpen(false)} /> : null}
     </div>

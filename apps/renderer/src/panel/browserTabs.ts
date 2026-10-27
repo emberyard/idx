@@ -3,7 +3,8 @@ import { pathOfFileUrl } from './addressInfo';
 /** The least a tab needs for naming and closing (the panel's BrowserTab has more). */
 export interface TabLike { id: string; url: string; title: string; active?: boolean; error?: { url: string } | null }
 
-const addressOf = (t: TabLike): string => t.error?.url ?? t.url;
+/** A tab's address: the page it shows, or the one it failed on. Shared with the Reports list (reportsModel.ts, ticket 658). */
+export const addressOf = (t: Pick<TabLike, 'url' | 'error'>): string => t.error?.url ?? t.url;
 
 /** ticket 657: a local file (a report an agent wrote), as opposed to a site. */
 export const isFileTab = (t: TabLike): boolean => /^file:/i.test(addressOf(t));
