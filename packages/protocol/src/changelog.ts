@@ -33,6 +33,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Pop out now lives in a small panel menu next to the panel tabs, with Maximize and Close, so it is no longer a button you can hit by mistake.',
       'One calm loader everywhere a chat is working: a faint ring with a short arc that turns smoothly. In the sidebar it stays still and breathes slowly. With reduced motion it breathes instead of turning, so it never looks frozen.',
       'Pulsing labels, loading placeholders and the page loading line fade smoothly instead of in steps.',
+      'Chats in the sidebar are ordered by latest activity by default: a message you send or a reply moves a chat to the top. Clicking, reading or opening a chat never moves it, and nothing moves while your pointer or keyboard is in the sidebar; rows slide into place a moment after you leave it. Settings > General > Sidebar chats > Chat order switches back to Newest created.',
     ],
     fixed: [
       'A menu or dialog far from the Browser page no longer blanks it. The page freezes only where a menu or dialog actually covers it, and comes back the moment it closes.',

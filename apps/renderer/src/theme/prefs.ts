@@ -162,6 +162,8 @@ export interface Prefs {
   browserAttachErrors: number | null;
   /** ticket 563: Settings ▸ General ▸ Sidebar chats: chats shown per project (ticket 617: the day fold is gone; parked chats fold instead). null = the CHAT_LIST default. */
   chatListPerProject: number | null;
+  /** ticket 653: Settings ▸ General ▸ Sidebar chats ▸ Chat order, the default for every window. null = CHAT_LIST.defaultSort (Latest activity). */
+  chatOrder: 'recent' | 'created' | null;
   /** ticket 599: Settings ▸ General ▸ Sidebar chats: the about line on a chat row (null = on, the CHAT_IDENTITY default) and its length (null = CHAT_IDENTITY.aboutChars). */
   chatAboutLine: boolean | null;
   chatAboutChars: number | null;
@@ -184,7 +186,7 @@ export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokStartByProject: {}, lastProfileId: null, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
-  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatAboutLine: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, observerLimits: {}, observerSnooze: {}, observerExpect: {},
+  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, observerLimits: {}, observerSnooze: {}, observerExpect: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
 const isDisplaySize = (v: unknown): v is DisplaySizeId => typeof v === 'string' && (DISPLAY_SIZE_IDS as readonly string[]).includes(v);
@@ -296,6 +298,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     browserSearch: typeof r.browserSearch === 'string' ? r.browserSearch : null,
     browserStart: typeof r.browserStart === 'string' ? r.browserStart : null,
     chatListPerProject: typeof r.chatListPerProject === 'number' && resolveChatListPerProject(r.chatListPerProject) === r.chatListPerProject ? r.chatListPerProject : null,
+    chatOrder: r.chatOrder === 'recent' || r.chatOrder === 'created' ? r.chatOrder : null,
     chatAboutLine: typeof r.chatAboutLine === 'boolean' ? r.chatAboutLine : null,
     chatAboutChars: typeof r.chatAboutChars === 'number' && resolveAboutChars(r.chatAboutChars) === r.chatAboutChars ? r.chatAboutChars : null,
     endOfTurnSeconds: typeof r.endOfTurnSeconds === 'number' && resolveEndOfTurnSeconds(r.endOfTurnSeconds) === r.endOfTurnSeconds ? r.endOfTurnSeconds : null,

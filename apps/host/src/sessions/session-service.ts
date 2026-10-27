@@ -302,6 +302,11 @@ export interface AnswerExtra {
   elicitation?: ElicitationAnswer | undefined;
 }
 
+/** IDX-653: real activity in a chat: a message you sent or a reply, with text. Tool steps, results, system rows and usage lines are not. */
+export function isActivityMessage(m: Pick<Message, 'role' | 'parts'>): boolean {
+  return (m.role === 'user' || m.role === 'assistant') && m.parts.some((p) => p.type === 'text' && p.text.trim() !== '');
+}
+
 export class SessionService {
   private readonly store: SessionStore;
   private readonly live = new Map<string, LiveDriver>();
@@ -2390,6 +2395,8 @@ export class SessionService {
     const out = m.partial || m.queued ? message : this.store.upsertMessage(message);
     this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
     this.emit(sessionId, { type: 'message', message: out });
+    // IDX-653: a message you sent or a reply with text is real activity (the sidebar's Activity order); a stream delta, a queued line or a tool step is not.
+    if (!m.partial && !m.queued && isActivityMessage(out)) this.update(sessionId, { lastActivityAt: this.deps.now() });
     if (!m.partial && !m.queued) { this.trackTurn(sessionId, out); this.countMessage(sessionId, out); this.ledgerTurn(sessionId, out); this.noteAnswered(sessionId, out); this.jobs.observe(sessionId, out); }
   }
 
@@ -3032,7 +3039,7 @@ export class SessionService {
       followed?.add(m.id);
       this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: o.now }) });
     }
-    this.update(id, { lastEventAt: o.now });
+    this.update(id, { lastEventAt: o.now, ...(rows.some((m) => isActivityMessage(m)) ? { lastActivityAt: o.now } : {}) });
   }
 
   private async syncFromTranscript(id: string, o: SyncOpts = {}): Promise<boolean> {

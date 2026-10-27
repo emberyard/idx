@@ -1618,6 +1618,15 @@ export const TAB_DRAG = { clickSlopPx: 12 } as const;
  * gap away from the icon (the drag handle) and the tab's own menu, and only shows on hover, keyboard focus or for the tab in front.
  */
 /**
+ * IDX-656 (Rahul, 27 Oct): a project tab carries the same risk shape as the sidebar's Bypass badge (the shield with "!", ShieldAlert)
+ * when that project starts chats in a mode that runs tools unasked and the app default does not. A mode marker, not attention: muted
+ * ink (never the Needs-you amber or the danger red), no count, no motion; the words are its hover text and accessible name.
+ */
+export const TAB_MODE_MARK = {
+  hint: (mode: string, description: string) => `New chats in this project start in ${mode}. ${description}`,
+} as const;
+
+/**
  * IDX-638 (panels audit F8): holding ⌘ alone this long shows each project tab's ⌘1…⌘9 slot number in place of its icon; it hides on release,
  * on any other key except a digit, or when the window loses focus. Clicking a tab then no longer pops the ⌘-number tip (the numbers teach it).
  */
@@ -1777,9 +1786,16 @@ export const CHAT_LIST = {
   pageSize: 10,
   /** Settings accept a whole number from min to max; anything else falls back to the default. */
   limits: { perProject: { min: 3, max: 100 } },
-  /** IDX-599: `turn` = chats waiting on you first (see CHAT_IDENTITY.turnOrder), then the rest by recency. IDX-617: `created` = newest-created first (the default; a row never moves). */
+  /**
+   * IDX-599: `turn` = chats waiting on you first (see CHAT_IDENTITY.turnOrder), then the rest by recency. IDX-617: `created` = newest-created first.
+   * IDX-653: `recent` (Activity) is the default: the chat with the newest real activity (a message you sent or a reply with text, the host's
+   * `lastActivityAt`) first. A click, a read, a hover, a status change or a tool step never moves a row, and while the pointer or keyboard focus is in
+   * the sidebar nothing moves at all (the new order applies `LISTS.resortIdleMs` after it leaves, sliding into place).
+   */
   sorts: ['created', 'recent', 'manual', 'turn'] as const,
-  defaultSort: 'created',
+  defaultSort: 'recent',
+  /** IDX-653: the two orders Settings offers as the default for every window (a window can still pick its own from the Open projects ⋯ menu). */
+  settingsSorts: ['recent', 'created'] as const,
   /** IDX-617 bulk park: "Park chats not used for…" (days); the first is preselected. Nothing is deleted. */
   parkDays: [7, 3, 14, 30] as const,
   /** The parked flags kept (newest first). */
@@ -1792,7 +1808,7 @@ export const CHAT_LIST = {
     seeMore: (n: number) => `See ${n} more`,
     parkedRow: (n: number) => (n === 1 ? '1 parked chat' : `${n} parked chats`),
     parkedHint: 'Chats you marked Done with this. They come back by themselves when they need you or start working. Nothing is archived.',
-    sortCreated: 'Chats: Newest first',
+    sortCreated: 'Chats: Newest created first',
     parked: (title: string) => `Parked \u201c${title}\u201d`,
     parkedMany: (n: number) => (n === 1 ? 'Parked 1 chat' : `Parked ${n} chats`),
     undo: 'Undo',
@@ -1806,7 +1822,11 @@ export const CHAT_LIST = {
     parkConfirm: (n: number) => (n === 1 ? 'Park 1 chat' : `Park ${n} chats`),
     cancel: 'Cancel',
     viewAll: (n: number) => (n === 1 ? 'View all 1 chat' : `View all ${n} chats`),
-    sortRecent: 'Chats: Recent first',
+    sortRecent: 'Chats: Latest activity first',
+    /** IDX-653: Settings ▸ General ▸ Sidebar chats. */
+    orderLabel: 'Chat order',
+    orderHelp: 'Latest activity puts the chat where something was last said (by you or the agent) at the top. Rows never move while your pointer or keyboard is in the sidebar; they slide into place after you leave it. Newest created keeps the order chats were made in. A window can still pick its own order from the Open projects menu.',
+    orderChoices: { recent: 'Latest activity', created: 'Newest created' } as Readonly<Record<'recent' | 'created', string>>,
     sortManual: 'Chats: Manual (your order)',
     settingsTitle: 'Sidebar chats',
     perProjectLabel: 'Chats shown per project',
@@ -2045,18 +2065,21 @@ export const SIDEBAR_NAV = {
  * strips, Accounts, Diagnostics errors). A list over its cap shows "Show all N"; one over `filterOver` gets a filter box.
  */
 /**
- * IDX-455 (IDX-454 Lane A): the Archive page as one-line sortable table. Column heads, the kind word per entry, and why Delete…
- * cannot run on a row (a chat is only ever hidden; a quick chat's folder is the app's own).
+ * IDX-455 (IDX-454 Lane A): the Archive page as one-line sortable table. Column heads and the kind word per entry.
+ * IDX-655 (Rahul, 27 Oct): chats are never deleted, only archived. A chat row (in a project or with none) has Restore and
+ * nothing else: no ⋯, no Delete…. Delete… stays on project and sandbox rows only.
  */
 export const ARCHIVE_PAGE = {
   columns: { name: 'Name', kind: 'Kind', project: 'Project', archived: 'Archived', by: 'by' },
   kind: { Projects: 'Project', Sandboxes: 'Sandbox', Chats: 'Chat' },
   menuLabel: (title: string) => `More for ${title}`,
   delete: 'Delete…',
-  deleteBlocked: {
-    chat: 'A chat is never deleted. It stays here, hidden, until you restore it.',
-    quickChat: 'A chat with no project is never deleted. It stays here, hidden, until you restore it.',
-  },
+  intro: 'Archived items are hidden. Chats are never deleted; Restore puts one back where it was.',
+  /** IDX-655: a chat whose project was deleted (the chat was kept): where it came from, and what Restore does. */
+  deletedProject: (name: string) => `${name} · deleted project`,
+  chatsKept: 'Its chats are kept here in the Archive.',
+  restoredWithProject: (name: string) => `Back in ${name}: the project comes back with it.`,
+  settingsIntro: 'Archived projects, sandboxes and chats are hidden. Chats are never deleted. All of them live on the Archive page, where you can search and restore them, or delete a project or sandbox.',
 } as const;
 
 export const LIST_CAPS = {
@@ -6582,8 +6605,9 @@ export const DANGER_DIALOGS = {
   archiveDelete: {
     deleteTitle: (name: string) => `Delete “${name}”?`,
     removeTitle: (name: string) => `Remove “${name}”?`,
-    deleteLost: (path: string) => `Its chats and its folder (${path}) are deleted for good. This can't be undone.`,
-    removeLost: (path: string) => `Its chats leave ${PRODUCT_NAME} for good. Your folder (${path}) is not touched.`,
+    // IDX-655: chats are never deleted. The project goes; its chats stay in the Archive, and restoring one brings the project back.
+    deleteLost: (path: string) => `The sandbox's folder (${path}) is deleted; that can't be undone. Its chats are kept in the Archive; restoring one brings the sandbox back with an empty folder.`,
+    removeLost: (path: string) => `The project leaves ${PRODUCT_NAME}; your folder (${path}) is not touched. Its chats are kept in the Archive; restoring one brings the project back.`,
     deleteConfirm: 'Delete',
     removeConfirm: 'Remove',
   },

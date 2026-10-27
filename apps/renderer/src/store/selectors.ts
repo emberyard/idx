@@ -76,15 +76,15 @@ export function sidebarChats(s: Pick<IdxState, 'projects' | 'sessions' | 'pendin
   for (const x of Object.values(s.sessions)) {
     if (x.archived || s.pendingArchive[x.id] || x.kind === 'shell') continue;
     const cur = newest.get(x.projectId);
-    if (!cur || x.lastEventAt > cur.lastEventAt) newest.set(x.projectId, x);
+    if (!cur || activityAt(x) > activityAt(cur)) newest.set(x.projectId, x);
   }
   return Object.values(s.projects)
     .filter((p) => isQuickChat(p) && !p.archived)
     .map((project) => {
       const session = newest.get(project.id);
-      return { project, session, lastAt: Math.max(project.lastOpenedAt, project.createdAt, session?.lastEventAt ?? 0), activity: Math.max(project.createdAt, session?.lastEventAt ?? 0) };
+      return { project, session, lastAt: Math.max(project.lastOpenedAt, project.createdAt, session?.lastEventAt ?? 0), activity: Math.max(project.createdAt, session ? activityAt(session) : 0) };
     })
-    // ticket 76: ordered by genuine activity (a chat event, or creation), never by the last click.
+    // ticket 76 / ticket 653: ordered by genuine activity (a message sent or a reply, or creation), never by the last click or a status change.
     .sort((a, b) => b.activity - a.activity || b.project.createdAt - a.project.createdAt);
 }
 /** A chat's display title: its newest session's title, else the sandbox name. */
@@ -378,14 +378,18 @@ export interface ChatSections {
 }
 /** ticket 617: the one stable key of a chat list: creation time, newest first (id breaks a tie). Nothing after creation moves a row. */
 export const byCreated = (a: Pick<Session, 'createdAt' | 'id'>, b: Pick<Session, 'createdAt' | 'id'>): number => b.createdAt - a.createdAt || a.id.localeCompare(b.id);
+/** ticket 653: when a chat last had real activity (a message sent or a reply with text; never a click, read or status change), else its creation. */
+export const activityAt = (x: Pick<Session, 'lastActivityAt' | 'createdAt'>): number => x.lastActivityAt ?? x.createdAt;
+/** ticket 653: the Activity order: newest real activity first, then newest created. */
+export const byActivity = (a: Pick<Session, 'lastActivityAt' | 'createdAt' | 'id'>, b: Pick<Session, 'lastActivityAt' | 'createdAt' | 'id'>): number => activityAt(b) - activityAt(a) || byCreated(a, b);
 /**
  * ticket 76 / 563 / ticket 617: a project's chats in the sidebar. Pinned chats, then `active`: the chats that must show (working, waiting on you, the
  * one in front, or `keep`: listed earlier in this window's life) and the newest-created, so that `cap` + `extra` rows show; the chats past that are
  * `more`; the parked ones are `parked` (a parked chat that works or waits on you is not parked: it is in `active`; the one in front stays in
  * `parked`, so a click there never moves it). Every chat is in exactly one group, so nothing is ever left without a row. Age plays no part.
  */
-export function chatSections(chats: readonly Session[], s: WaitFacts, current: string | null, opts: { cap: number; extra?: number; parked?: Readonly<Record<string, number>>; keep?: ReadonlySet<string> }): ChatSections {
-  const sorted = [...chats].sort(byCreated);
+export function chatSections(chats: readonly Session[], s: WaitFacts, current: string | null, opts: { cap: number; extra?: number; parked?: Readonly<Record<string, number>>; keep?: ReadonlySet<string>; /** ticket 653: Activity picks the listed rows by activity too, so a busy old chat is never past the cap. */ sort?: string }): ChatSections {
+  const sorted = [...chats].sort(opts.sort === 'recent' ? byActivity : byCreated);
   const waitingIds = new Set(waitingChats(s).map((w) => w.sessionId));
   const calls = (x: Session) => waitingIds.has(x.id) || x.status === 'working';
   const isParked = (x: Session) => opts.parked?.[x.id] !== undefined && !calls(x);
