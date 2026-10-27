@@ -221,8 +221,11 @@ export const size = {
   /** IDX-263-266 file previews in Details: the HTML frame's least height, a CSV cell's widest text, a notebook image output's tallest. */
   'checker': '16px', 'details-frame': '420px', 'details-cell': '280px', 'details-output': '320px',
   panel: '540px', 'panel-min': '320px', 'rewind-panel': '480px', 'file-tree': '240px',
-  /** IDX-65 Browser panel: device W/H fields, the console drawer, the start page column, a tab title's cap. */
-  'device-dim': '64px', 'console-drawer': '200px', 'browser-start': '560px', 'browser-tab-max': '180px', 'address-tag': '96px',
+  /**
+   * IDX-65 Browser panel: device W/H fields, the console drawer, the start page column, a tab title's cap. IDX-631: a tab never
+   * shrinks below `browser-tab-min` (its title stays readable; tabs that do not fit go to "N more", by measured width).
+   */
+  'device-dim': '64px', 'console-drawer': '200px', 'browser-start': '560px', 'browser-tab-max': '180px', 'browser-tab-min': '96px', 'address-tag': '96px',
   /** Transcript find bar (⌘F): the query field and the "n of m" counter. */
   'find-input': '200px', 'find-count': '72px',
   /** IDX-76 project / chat browser: dialog width and the list's height (the list virtualises inside it). */

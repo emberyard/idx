@@ -13,6 +13,9 @@
 //     Settings > General > Open links in: Default browser flips the click; Ask each time shows the chooser and Remember works;
 //     ⌘K "Open link in the other browser"; the Browser panel's "Open in my browser" button;
 //     file:/ and custom schemes never leave through openExternal; no query string / token in any log file.
+//   IDX-631: Recent keeps no query string or token (main and browser-state.json); 10 tabs keep >= 96 px each with the rest in
+//     "N more", only the tab in front shows its ×; a shortcut tip with a Browser page open covers no composer control, stays left of
+//     the page and has no clipped button.
 // Exit 0 only when every check passes.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -113,6 +116,58 @@ try {
   check('1b tabs: the first tab cannot move left (nothing changes)', JSON.stringify(await tabsMain()) === JSON.stringify(after1b), await tabsMain());
   for (const id of after1b.filter((x) => x !== ta)) await M.eval(`window.idx.browser.close(${JSON.stringify(id)})`);
   await until('one tab again', async () => (await tabsMain()).length === 1, 6000);
+
+  // 1c. IDX-631: Recent keeps no query string or token (in main and on disk); many tabs keep a readable width and only the
+  // tab in front shows its ×; a shortcut tip with the Browser page open never covers the composer or runs under the page.
+  const recentMain = await run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).recent`);
+  check('1c Recent (main): the visited page is kept without its query string, no token', recentMain.length > 0 && recentMain.every((u) => !u.includes('?') && !u.includes('SECRETTOKEN')), recentMain);
+  const findFile = (dir, name, depth = 0) => { if (depth > 5) return null; for (const e of readdirSync(dir, { withFileTypes: true })) { const p = join(dir, e.name); if (e.isFile() && e.name === name) return p; if (e.isDirectory()) { const f = findFile(p, name, depth + 1); if (f) return f; } } return null; };
+  const stateFile = await until('browser state saved', () => findFile(DIR, 'browser-state.json'), 8000).catch(() => null);
+  const onDisk = stateFile ? JSON.parse(readFileSync(stateFile, 'utf8'))[proj.id]?.recent ?? null : null;
+  check('1c Recent (disk): browser-state.json holds no query string or token in Recent', Array.isArray(onDisk) && onDisk.length > 0 && onDisk.every((u) => !u.includes('?') && !u.includes('SECRETTOKEN')), { stateFile, onDisk });
+  for (let i = 0; i < 9; i++) await M.eval(`window.idx.browser.open(${JSON.stringify(proj.id)}, ${JSON.stringify(`${FIX}/page?n=${i}`)})`);
+  await until('ten tabs', async () => (await tabsMain()).length === 10, 10000).catch(() => null);
+  await sleep(800);
+  const strip = await M.eval(`(() => {
+    const tabs = [...document.querySelectorAll('[data-browser-tab]')].map((e) => { const r = e.getBoundingClientRect(); const x = e.querySelector('[data-tab-close]'); const xr = x?.getBoundingClientRect(); return { w: r.width, left: r.left, right: r.right, xRight: xr?.right ?? null, xVisible: x ? getComputedStyle(x).visibility === 'visible' : null, active: !!e.querySelector('[aria-selected=true]') }; });
+    const more = [...document.querySelectorAll('[role=tablist] button')].find((b) => /more$/.test(b.innerText.trim()))?.innerText.trim() ?? null;
+    return { tabs, more };
+  })()`);
+  check('1c tabs: with 10 tabs each tab in the strip keeps at least 96 px (the rest are in "N more")', strip.tabs.length >= 1 && strip.tabs.length < 10 && strip.tabs.every((t) => t.w >= 95.5) && !!strip.more, strip);
+  check('1c tabs: only the tab in front shows its ×', strip.tabs.filter((t) => t.xVisible).length === 1 && strip.tabs.find((t) => t.xVisible)?.active === true, strip.tabs.map((t) => [t.active, t.xVisible]));
+  check('1c tabs: a gap of at least 4 px between a tab\'s × and the next tab', strip.tabs.every((t, i) => i === 0 || t.left - (strip.tabs[i - 1].xRight ?? strip.tabs[i - 1].right) >= 4), strip.tabs.map((t) => [t.left, t.xRight]));
+  await M.shot(join(OUT, 'links-many-tabs.png'));
+  for (const id of (await tabsMain()).filter((x) => x !== ta)) await M.eval(`window.idx.browser.close(${JSON.stringify(id)})`);
+  await until('one tab again (1c)', async () => (await tabsMain()).length === 1, 6000);
+  await M.eval(`window.__idxTest.prefs.getState().update({ showShortcutHints: true })`);
+  await until('page in the panel', () => M.eval(`!!document.querySelector('[data-testid=native-view-host]')`), 8000).catch(() => null);
+  let tipShown = false;
+  for (let i = 0; i < 12 && !tipShown; i++) {
+    await M.eval(`document.querySelector('button[aria-label="Toggle sidebar"]')?.click()`); await sleep(500);
+    tipShown = await M.eval(`!!document.querySelector('[data-toast-region="bottom"] [role=status]')`);
+  }
+  await sleep(400);
+  const tip = await M.eval(`(() => {
+    const t = document.querySelector('[data-toast-region="bottom"] [role=status]'); if (!t) return { shown: false };
+    const b = t.getBoundingClientRect(); const hit = [];
+    for (const e of document.querySelectorAll('[data-testid=composer-slot] :is(button, textarea, input, [role=tab], [contenteditable=true])')) {
+      const r = e.getBoundingClientRect(); const s = getComputedStyle(e);
+      if (r.width < 4 || r.height < 4 || s.visibility === 'hidden' || s.display === 'none') continue;
+      const ow = Math.min(b.right, r.right) - Math.max(b.left, r.left); const oh = Math.min(b.bottom, r.bottom) - Math.max(b.top, r.top);
+      if (ow > 1 && oh > 1) hit.push((e.getAttribute('aria-label') || e.innerText || e.tagName).trim().slice(0, 24));
+    }
+    const nv = document.querySelector('[data-testid=native-view-host]')?.getBoundingClientRect() ?? null;
+    const clipped = [...t.querySelectorAll('button')].filter((x) => { const r = x.getBoundingClientRect(); return r.right > b.right + 0.5 || r.left < b.left - 0.5 || x.scrollWidth > x.clientWidth + 1; }).map((x) => x.innerText.trim());
+    return { shown: true, text: t.textContent.slice(0, 80), covers: hit, tipRight: b.right, nativeLeft: nv && nv.width > 0 ? nv.left : null, clipped };
+  })()`);
+  await M.shot(join(OUT, 'links-tip-with-page.png'));
+  check('1c tip: a shortcut tip shows while a Browser page is open', tip.shown === true, tip);
+  check('1c tip: it covers no composer control (Send, Attach, pickers, the text field)', tip.shown && tip.covers.length === 0, tip);
+  check('1c tip: it stays left of the native page (never under it)', tip.shown && tip.nativeLeft !== null && tip.tipRight <= tip.nativeLeft, tip);
+  check('1c tip: every action button fits inside the card ("Turn off all hints" not clipped)', tip.shown && tip.clipped.length === 0, tip);
+  await M.eval(`[...document.querySelectorAll('[data-toast-region="bottom"] button[aria-label=Dismiss]')].forEach((b) => b.click())`);
+  if (await M.eval(`!document.querySelector('[data-project-row]')`)) await M.eval(`document.querySelector('button[aria-label="Toggle sidebar"]')?.click()`);
+  await sleep(300);
 
   // 2. the Browser panel's own button
   await M.eval(`[...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Open in my browser' && !b.closest('[data-web-link]') && !b.hasAttribute('data-other-way'))?.click()`);

@@ -63,6 +63,9 @@ describe('IDX-475: New chat page, one line per CLI, hidden when fine', () => {
     await settle(client, ['claude.check', 'gemini.check', 'grok.check', 'cursor.check']);
     await new Promise((r) => setTimeout(r, 30));
     noNotices();
+    // IDX-631: no standing "where every key lives" line under the title (the sidebar's Shortcuts button and ⌘/ say it).
+    expect(screen.queryByTestId('shortcuts-pointer')).toBeNull();
+    expect(document.body).not.toHaveTextContent('Every key is in the Shortcuts guide');
   });
 
   it('claude: missing and signed out', async () => {

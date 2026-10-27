@@ -1,4 +1,4 @@
-import { BROWSER, BROWSER_LOAD } from '@idx/protocol/config';
+import { BROWSER, BROWSER_LOAD, cleanRecent, recentUrl } from '@idx/protocol/config';
 import type { BrowserCommand, BrowserLoadError, BrowserTab, BrowserTabMove, BrowserTabsEvent, ConsoleEntry, DeviceMode, DevToolsMode, FindState, ThrottleId } from '../../shared/bridge';
 import type { Rect, Size } from '../windows/bounds';
 import type { BrowserKeyAction } from './browser-keys';
@@ -130,6 +130,7 @@ export class BrowserManager {
 
   constructor(private readonly d: BrowserDeps) {
     this.searchTemplate = d.searchUrl;
+    let cleaned = false;
     for (const [projectId, p] of Object.entries(d.saved ?? {})) {
       try { partitionFor(projectId); } catch { continue; }
       const ids: string[] = [];
@@ -141,8 +142,12 @@ export class BrowserManager {
       this.order.set(projectId, ids);
       const act = p.activeId && ids.includes(p.activeId) ? p.activeId : ids[0];
       if (act) this.active.set(projectId, act);
-      this.recent.set(projectId, [...p.recent].slice(0, BROWSER.recentMax));
+      // IDX-631: lists saved before this release can hold sign-in pages and tokens in query strings: clean them once, then save.
+      const kept = cleanRecent(p.recent, this.searchTemplate).slice(0, BROWSER.recentMax);
+      if (kept.length !== p.recent.length || kept.some((u, i) => u !== p.recent[i])) cleaned = true;
+      this.recent.set(projectId, kept);
     }
+    if (cleaned) this.persist();
   }
 
   private blank(id: string, projectId: string, s: Partial<Tab> = {}): Tab {
@@ -501,8 +506,10 @@ export class BrowserManager {
     t.url = url;
     t.loadedAt = Date.now();
     // IDX-527: local files are remembered too (the start page offers the last one).
-    if (/^(https?|file):/i.test(url)) {
-      const list = [url, ...(this.recent.get(t.projectId) ?? []).filter((u) => u !== url)].slice(0, BROWSER.recentMax);
+    // IDX-631: never a sign-in page, never a query string or fragment (tokens, codes, tracking); a search keeps only its text.
+    const kept = recentUrl(url, this.searchTemplate);
+    if (kept) {
+      const list = [kept, ...(this.recent.get(t.projectId) ?? []).filter((u) => u !== kept)].slice(0, BROWSER.recentMax);
       this.recent.set(t.projectId, list);
     }
     // A new page has its own find results and console.
