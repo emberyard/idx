@@ -6825,6 +6825,17 @@ export const APPROVALS = {
   logMax: 200,
   maxPathDepth: 64,
   logFile: 'approvals.jsonl',
+  /** IDX-660: id prefix of the "Allowed by Bypass" notice rows. */
+  bypassNoticePrefix: 'bypass-allowed:',
+  /** IDX-660: default of "Still ask before sending a secret off this Mac" (Bypass). */
+  bypassAskSecrets: true,
+  /** Commands that can send a file's bytes to another machine, and the friendly name of a secret by its path (first match). */
+  sendCommands: ['curl', 'wget', 'scp', 'sftp', 'rsync', 'nc', 'ncat', 'http', 'https', 'aws', 'gsutil', 'rclone'],
+  secretNames: [
+    { re: '/\\.cache/huggingface/|/\\.huggingface/', name: 'Hugging Face token' }, { re: '/\\.ssh/', name: 'SSH key' }, { re: '/\\.aws/', name: 'AWS credentials' },
+    { re: '/\\.config/gcloud/', name: 'Google Cloud credentials' }, { re: '/\\.kube/', name: 'Kubernetes credentials' }, { re: '/\\.netrc$|/\\.git-credentials$', name: 'saved logins' },
+    { re: '/\\.env(\\.[^/]*)?$', name: 'secrets file (.env)' }, { re: '\\.(pem|p12)$', name: 'private key' },
+  ] as readonly { re: string; name: string }[],
   copy: {
     timeoutLabel: 'If I don’t answer',
     timeoutHelp: 'Safe requests are allowed after this long and the chat goes on. Serious ones always wait for you.',
@@ -6833,6 +6844,12 @@ export const APPROVALS = {
     never: 'Never',
     countdown: (s: number) => `auto-allowing in ${s} s`,
     alwaysAsk: 'Always ask for this kind',
+    /** IDX-660: the quiet line in the turn when a Bypass chat's CLI asked anyway and IDX allowed it. */
+    bypassAllowed: 'Allowed by Bypass',
+    bypassSecretsLabel: 'Still ask before sending a secret off this Mac',
+    bypassSecretsHelp: 'In Bypass everything else runs without asking. A command that uploads a token, key or credentials file still waits for you.',
+    reset: 'Reset',
+    sendsSecret: (what: string, to: string) => `Sends your ${what} to ${to}`,
     askedAlready: 'Always asked',
     empty: 'Nothing judged yet.',
   },
@@ -6850,7 +6867,7 @@ export const APPROVALS = {
   contentTools: ['AskUserQuestion', 'ExitPlanMode'],
   pathKeys: ['file_path', 'notebook_path', 'path', 'absolute_path', 'dir_path', 'directory'],
   /** A path (lower-cased, resolved) containing any of these is a credential or a safeguard. */
-  credentialDirs: ['/.ssh/', '/.aws/', '/.gnupg/', '/library/keychains/', '/.kube/', '/.docker/config', '/.config/gcloud/', '/.config/gh/', '/.config/claude-vault/', '/.azure/', '/.config/claude-sheets/'],
+  credentialDirs: ['/.cache/huggingface/', '/.huggingface/', '/.ssh/', '/.aws/', '/.gnupg/', '/library/keychains/', '/.kube/', '/.docker/config', '/.config/gcloud/', '/.config/gh/', '/.config/claude-vault/', '/.azure/', '/.config/claude-sheets/'],
   credentialFiles: '^(\\.netrc|\\.npmrc|\\.pypirc|\\.git-credentials|\\.atlassian-token|.*\\.pem|.*\\.p12|id_(rsa|ed25519|ecdsa)(\\.pub)?|credentials(\\.json)?|secrets?\\.(json|ya?ml|env)|\\.env(\\..+)?)$',
   credentialFileOk: '^\\.env\\.(example|sample|template)$',
   safeguardPaths: ['/.claude/settings', '/.claude/hooks', '/.git/hooks/', '/.claude/agents/'],
