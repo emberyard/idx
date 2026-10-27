@@ -7,6 +7,7 @@ import { noteSignals } from '../store/liveSignal';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { LiveStatusLine } from './LiveStatusLine';
+import { useStopConfirm } from '../composer/stopState';
 import { liveStatus, liveStatusText, quietLevel, type LiveStatusInput } from './liveStatus';
 import { buildTimeline, type TaskPart } from './timeline';
 
@@ -164,7 +165,10 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     expect(line().textContent).toMatch(/No output for 1m \d+s, still working/);
     expect(line()).toHaveAttribute('data-quiet', 'quiet');
     act(() => { screen.getByRole('button', { name: LIVE_STATUS.copy.stop }).click(); });
-    expect(client.calls.some((c) => c.method === 'session.interrupt')).toBe(true);
+    // IDX-665: Stop asks "Stop this turn?" (above the composer) before anything stops.
+    expect(client.calls.some((c) => c.method === 'session.interrupt')).toBe(false);
+    expect(useStopConfirm.getState().sessionId).toBe('s1');
+    act(() => useStopConfirm.getState().close());
     act(() => { store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, status: 'idle' } } })); });
     expect(screen.queryByTestId('live-status')).toBeNull();
   });

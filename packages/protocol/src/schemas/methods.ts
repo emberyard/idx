@@ -352,6 +352,14 @@ export const methods = {
   /** IDX-199: messages that never reached an agent (crash, quit): handed back once, then forgotten. One chat (`id`) or all. */
   'session.takeReturned': { params: z.object({ id: Id.optional() }), result: z.array(z.object({ sessionId: Id, messages: z.array(ReturnedMessage) })) },
   'session.cancelQueued': { params: z.object({ id: Id, messageId: Id }), result: z.object({ cancelled: z.boolean() }) },
+  /**
+   * IDX-665: take back every message still queued for the chat, in order. `redirect` (Esc): sent again at once as ONE message that replaces the
+   * running turn (never labelled a stop). `stop` (Stop confirmed): the turn stops and the messages come back (`returned`) for the message box.
+   */
+  'session.takeQueued': {
+    params: z.object({ id: Id, then: z.enum(['redirect', 'stop']) }),
+    result: z.object({ count: z.number().int(), returned: z.array(z.object({ text: z.string(), images: z.array(z.string()) })) }),
+  },
   /** ticket 340: the user put the queued messages of a chat in a new order (`order` = the wanted order, ids as shown). `order` back = the queue as it is now (ids change for messages the agent holds); `read` = taken by the agent meanwhile. */
   'session.reorderQueued': { params: z.object({ id: Id, order: z.array(Id) }), result: z.object({ order: z.array(Id), read: z.array(Id) }) },
   /** IDX-63: turn phone access (Remote Control) on/off for one chat; remembered on the chat. */

@@ -18,21 +18,25 @@ const state = (status: 'idle' | 'working') => ({
 const interrupts = (calls: { method: string }[]) => calls.filter((c) => c.method === 'session.interrupt').length;
 
 describe('stop a running turn from the keyboard', () => {
-  it('⌘. stops the active working session at once; Esc only asks (ticket 221)', () => {
+  it('IDX-665: ⌘. asks "Stop this turn?" like Esc (ticket 221); nothing stops until it is confirmed', () => {
     const { client } = renderWithIdx(<Probe />, { state: state('working') });
     fireEvent.keyDown(window, { key: '.', metaKey: true });
-    expect(interrupts(client.calls)).toBe(1);
-    fireEvent.keyDown(document.body, { key: 'Escape' });
-    expect(interrupts(client.calls)).toBe(1);
+    expect(interrupts(client.calls)).toBe(0);
     expect(useStopConfirm.getState().sessionId).toBe('s1');
-    useStopConfirm.getState().close();
+    act(() => useStopConfirm.getState().close());
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(interrupts(client.calls)).toBe(0);
+    expect(useStopConfirm.getState().sessionId).toBe('s1');
+    act(() => useStopConfirm.getState().close());
   });
-  it('the Chat › Stop Turn menu item interrupts too', () => {
+  it('IDX-665: the Chat › Stop Turn menu item asks too', () => {
     let fire: (c: MenuCommand) => void = () => {};
     vi.mocked(pm().onMenuCommand).mockImplementation((cb) => { fire = cb; return () => {}; });
     const { client } = renderWithIdx(<Probe />, { state: state('working') });
     act(() => fire('stop-turn'));
-    expect(interrupts(client.calls)).toBe(1);
+    expect(interrupts(client.calls)).toBe(0);
+    expect(useStopConfirm.getState().sessionId).toBe('s1');
+    act(() => useStopConfirm.getState().close());
   });
   it('does nothing when no turn runs, in another text field, or while an overlay is open', () => {
     const { client } = renderWithIdx(<Probe />, { state: state('idle') });

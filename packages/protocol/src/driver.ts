@@ -309,6 +309,11 @@ export interface SessionDriver {
    * (Grok `session/prompt`, real capture 24 Oct 2026). The host sends at once instead of holding; it cannot steer, so Send now is refused.
    */
   readonly queuesMidTurn?: boolean | undefined;
+  /**
+   * IDX-665: a CLI that keeps its own queue (Grok) gives back every prompt still waiting in it: the ids returned will never run as turns of their
+   * own (each is cancelled the moment the CLI starts it, without a user message). The caller sends them again, together. Optional.
+   */
+  takeQueued?(): string[];
   /** IDX-357: takes `SendInput.context` (Claude, Gemini over ACP). */
   readonly acceptsContext?: boolean | undefined;
   start(opts: StartOptions): Promise<void>;
