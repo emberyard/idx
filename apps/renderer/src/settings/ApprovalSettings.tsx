@@ -6,7 +6,7 @@ import type { ApprovalEntry } from '../host/rpc';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
-import { Button, DropdownMenu, Tabs, toast } from '../ui';
+import { Button, DropdownMenu, Switch, toast } from '../ui';
 import { Row } from './parts';
 
 const C = APPROVALS.copy;
@@ -29,8 +29,7 @@ export function ApprovalRows() {
           trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`${C.timeoutLabel}: ${secLabel(sec)}`}>{secLabel(sec)}<ChevronDown /></Button>} />
       </Row>
       <Row label={C.cautionLabel} description={C.cautionHelp}>
-        <Tabs label={C.cautionLabel} value={caution ? 'on' : 'off'} onValueChange={(v) => save({ approvalCautionWhenAway: v === 'on' })}
-          items={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} />
+        <Switch aria-label={C.cautionLabel} checked={caution} onChange={(e) => save({ approvalCautionWhenAway: e.target.checked })} />
       </Row>
     </>
   );

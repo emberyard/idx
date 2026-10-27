@@ -34,7 +34,8 @@ type Overrides = { claude?: ClaudeCheck; gemini?: GeminiCheck; grok?: GrokCheck;
 const host = (o: Overrides = {}) => createFakeHost({
   'claude.check': () => o.claude ?? claudeOk, 'gemini.check': () => o.gemini ?? geminiOk, 'grok.check': () => o.grok ?? grokOk, 'cursor.check': () => o.cursor ?? cursorOk,
 });
-const home = (o: Overrides) => renderWithIdx(<HomeHero />, { client: host(o), state: { profiles } });
+// ticket 638: the full card shows for the CLI the composer is on (the draft's account); the others fold into one line.
+const home = (o: Overrides, on = 'personal') => renderWithIdx(<HomeHero />, { client: host(o), state: { profiles, draft: { model: null, mode: 'ask' as const, profileId: on } } });
 const noNotices = () => { expect(screen.queryByRole('alert')).toBeNull(); expect(screen.queryByTestId('agy-preflight')).toBeNull(); };
 const settle = async (client: { calls: { method: string }[] }, methods: string[]) =>
   waitFor(() => { for (const m of methods) expect(client.calls.some((c) => c.method === m)).toBe(true); });
@@ -77,10 +78,10 @@ describe('IDX-475: New chat page, one line per CLI, hidden when fine', () => {
   });
 
   it('gemini: missing and signed out', async () => {
-    const a = home({ gemini: { found: false, auth: 'none', agyFound: false, tried: [] } });
+    const a = home({ gemini: { found: false, auth: 'none', agyFound: false, tried: [] } }, 'gem');
     expect(await screen.findByTestId('gemini-setup-notice')).toHaveAttribute('data-kind', 'missing');
     a.unmount();
-    home({ gemini: { ...geminiOk, auth: 'none' } });
+    home({ gemini: { ...geminiOk, auth: 'none' } }, 'gem');
     expect(await screen.findByTestId('gemini-setup-notice')).toHaveAttribute('data-kind', 'signed-out');
   });
 
@@ -92,13 +93,13 @@ describe('IDX-475: New chat page, one line per CLI, hidden when fine', () => {
   });
 
   it('grok: missing shows the install command with Copy (never run); signed out says run `grok` once (no sign-in button)', async () => {
-    const a = home({ grok: { found: false, auth: 'none', tried: [], error: GROK_CLI.notFoundMessage } });
+    const a = home({ grok: { found: false, auth: 'none', tried: [], error: GROK_CLI.notFoundMessage } }, 'grok');
     const n = await screen.findByTestId('grok-setup-notice');
     expect(n).toHaveAttribute('data-kind', 'missing');
     expect(within(n).getByTestId('grok-install-command')).toHaveTextContent(GROK_CLI.installCommand);
     expect(within(n).getByRole('button', { name: CLI_READINESS.copyInstall })).toBeInTheDocument();
     a.unmount();
-    home({ grok: { ...grokOk, auth: 'none' } });
+    home({ grok: { ...grokOk, auth: 'none' } }, 'grok');
     const s = await screen.findByTestId('grok-setup-notice');
     expect(s).toHaveAttribute('data-kind', 'signed-out');
     expect(s).toHaveTextContent('run `grok` once');
@@ -106,24 +107,42 @@ describe('IDX-475: New chat page, one line per CLI, hidden when fine', () => {
   });
 
   it('cursor: missing, signed out, old build', async () => {
-    const a = home({ cursor: { found: false, tried: [], error: CURSOR_CLI.notFoundMessage } });
+    const a = home({ cursor: { found: false, tried: [], error: CURSOR_CLI.notFoundMessage } }, 'cur');
     const m = await screen.findByTestId('cursor-setup-notice');
     expect(m).toHaveAttribute('data-kind', 'missing');
     expect(within(m).getByTestId('cursor-command')).toHaveTextContent(CURSOR_CLI.installCommand);
     await (await import('@testing-library/user-event')).default.setup().click(within(m).getByRole('button', { name: CLI_READINESS.copyInstall }));
     expect(await navigator.clipboard.readText()).toBe(CURSOR_CLI.installCommand);
     a.unmount();
-    const b = home({ cursor: { ...cursorOk, signedIn: false } });
+    const b = home({ cursor: { ...cursorOk, signedIn: false } }, 'cur');
     const s = await screen.findByTestId('cursor-setup-notice');
     expect(s).toHaveAttribute('data-kind', 'signed-out');
     expect(s).toHaveTextContent('cursor-agent login');
     expect(within(s).queryByRole('button', { name: /sign in with|^log ?in/i })).toBeNull();
     b.unmount();
-    home({ cursor: { ...cursorOk, version: OLD } });
+    home({ cursor: { ...cursorOk, version: OLD } }, 'cur');
     const o = await screen.findByTestId('cursor-setup-notice');
     expect(o).toHaveAttribute('data-kind', 'old-build');
     expect(o).toHaveTextContent(OLD);
     expect(within(o).getByTestId('cursor-command')).toHaveTextContent(CURSOR_CLI.updateCommand);
+  });
+
+  it('ticket 638: CLIs the composer is not on fold into one line; Set up… shows their cards', async () => {
+    const { user } = home({ gemini: { found: false, auth: 'none', agyFound: false, tried: [] }, grok: { found: false, auth: 'none', tried: [] }, cursor: { ...cursorOk, signedIn: false } });
+    const line = await screen.findByTestId('cli-not-set-up');
+    await waitFor(() => expect(line).toHaveTextContent(CLI_READINESS.notSetUp('Gemini, Grok, Cursor')));
+    for (const id of ['gemini', 'grok', 'cursor']) expect(screen.queryByTestId(`${id}-setup-notice`)).toBeNull();
+    await user.click(within(line).getByRole('button', { name: CLI_READINESS.setUp }));
+    for (const id of ['gemini', 'grok', 'cursor']) expect(await screen.findByTestId(`${id}-setup-notice`)).toBeInTheDocument();
+    expect(screen.queryByTestId('cli-not-set-up')).toBeNull();
+  });
+
+  it('ticket 638: the CLI the composer is on keeps its full card; a fine CLI is never on the line', async () => {
+    home({ claude: { found: false, signedIn: null, tried: [] }, grok: { found: false, auth: 'none', tried: [] } });
+    expect(await screen.findByTestId('claude-setup-notice')).toHaveAttribute('data-kind', 'missing');
+    const line = await screen.findByTestId('cli-not-set-up');
+    await waitFor(() => expect(line).toHaveTextContent(CLI_READINESS.notSetUp('Grok')));
+    expect(line).not.toHaveTextContent('Claude');
   });
 
   it('no Grok / Cursor account: they are not checked or mentioned', async () => {

@@ -1,6 +1,6 @@
 import { SIDEBAR_ITEMS, SIDEBAR_LAYOUT } from '#config';
 import { usePrefs } from '../theme/prefs';
-import { Button, Check } from '../ui';
+import { Button, Switch } from '../ui';
 import { isDefaultLayout, itemShown, resetSidebarLayout, setItemShown } from '../sidebar/layout';
 import { Row } from './parts';
 
@@ -17,7 +17,7 @@ export function SidebarSettings() {
       <Row label={C.title} description={C.intro}><span /></Row>
       {SIDEBAR_ITEMS.map((i) => (
         <Row key={i.id} label={i.label} description={i.help}>
-          <Check aria-label={i.label} data-sidebar-item={i.id} checked={itemShown({ sidebarItems: items }, i.id)} onChange={(e) => setItemShown(i.id, e.target.checked)} />
+          <Switch aria-label={i.label} data-sidebar-item={i.id} checked={itemShown({ sidebarItems: items }, i.id)} onChange={(e) => setItemShown(i.id, e.target.checked)} />
         </Row>
       ))}
       <Row label={C.reset} description={C.resetHelp}>

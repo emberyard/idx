@@ -26,7 +26,7 @@ function setup() {
     },
     drag: { start: vi.fn(), drop: vi.fn(), end: vi.fn() },
     browser: {
-      openTab: vi.fn(() => 't1'), closeTab: vi.fn(), activate: vi.fn(), moveTab: vi.fn(), list: vi.fn(() => []), navigate: vi.fn(), setPrefs: vi.fn(),
+      openTab: vi.fn(() => 't1'), closeTab: vi.fn(), activate: vi.fn(), moveTab: vi.fn(), list: vi.fn(() => []), navigate: vi.fn(), setPrefs: vi.fn(), clearRecent: vi.fn(),
       back: vi.fn(), forward: vi.fn(), reload: vi.fn(), setPanel: vi.fn(), projectOf: (t: string) => (t === 't2' ? 'p2' : 'p1'),
       state: vi.fn((projectId: string) => ({ projectId, tabs: [], recent: [] })), clearPanel: vi.fn(), onWindowFront: vi.fn(),
       setTabPanel: vi.fn(), command: vi.fn(), consoleOf: vi.fn(() => []), selectionOf: vi.fn(async () => 'picked'),
@@ -129,6 +129,13 @@ describe('registerIpc', () => {
     expect(() => call(IPC.browserSetPanel, ev(), 'p2', { x: 0, y: 0, width: 10, height: 10 })).toThrow(/not in this window/);
     (d.browserViewWindow as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
     await expect(call(IPC.browserNavigate, ev(), 't2', 'x.dev')).rejects.toThrow(/not in this window/);
+  });
+  it('IDX-638: Clear recent empties only a project of the sender window', () => {
+    const { d, call, ev } = setup();
+    call(IPC.browserClearRecent, ev(), 'p1');
+    expect(d.browser.clearRecent).toHaveBeenCalledWith('p1');
+    expect(() => call(IPC.browserClearRecent, ev(), 'p2')).toThrow(/not in this window/);
+    expect(d.browser.clearRecent).toHaveBeenCalledTimes(1);
   });
   it('ticket 341: moving a browser tab needs the tab (and the one it goes next to) in the sender window; a bad target is refused', async () => {
     const { d, call, ev } = setup();

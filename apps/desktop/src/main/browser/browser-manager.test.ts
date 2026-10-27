@@ -385,6 +385,22 @@ describe('IDX-631 Recent privacy', () => {
     const { persisted } = setup({ p1: { tabs: [], activeId: null, recent: ['http://localhost:3000/', 'https://example.com/a'] } });
     expect(persisted).toHaveLength(0);
   });
+
+  it('IDX-638: Clear recent empties one project\'s list and saves; its tabs and other projects stay; nothing to clear = no write', () => {
+    const { bm, persisted } = setup({
+      p1: { tabs: [{ id: 'k1', url: 'https://example.com/a', title: 'A', zoom: 1, device: null, throttle: 'none' }], activeId: 'k1', recent: ['https://example.com/a', 'http://localhost:3000/'] },
+      p2: { tabs: [], activeId: null, recent: ['http://localhost:4000/'] },
+    });
+    bm.clearRecent('p1');
+    expect(bm.state('p1').recent).toEqual([]);
+    expect(bm.state('p2').recent).toEqual(['http://localhost:4000/']);
+    const last = persisted.at(-1)!;
+    expect(last.p1!.tabs.map((t) => t.url)).toEqual(['https://example.com/a']);
+    expect(last.p2!.recent).toEqual(['http://localhost:4000/']);
+    const writes = persisted.length;
+    bm.clearRecent('p1');
+    expect(persisted).toHaveLength(writes);
+  });
 });
 
 describe('IDX-65 persistence', () => {

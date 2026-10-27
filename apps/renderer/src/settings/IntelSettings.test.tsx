@@ -28,7 +28,7 @@ describe('Settings > Shared context (ticket 487)', () => {
   it('is off by default: the switch is unchecked and no project can be previewed or written', async () => {
     const h = host();
     renderWithIdx(<IntelSettings />, { client: h.client, state });
-    const box = await screen.findByRole('checkbox', { name: INTEL_POINTERS.masterLabel });
+    const box = await screen.findByRole('switch', { name: INTEL_POINTERS.masterLabel });
     await waitFor(() => expect(box).toBeEnabled());
     expect(box).not.toBeChecked();
     expect(screen.getByRole('button', { name: `${U.previewButton}: site` })).toBeDisabled();
@@ -38,7 +38,7 @@ describe('Settings > Shared context (ticket 487)', () => {
   it('turning the switch on writes only the flag, nothing else', async () => {
     const h = host();
     const { user } = renderWithIdx(<IntelSettings />, { client: h.client, state });
-    const box = await screen.findByRole('checkbox', { name: INTEL_POINTERS.masterLabel });
+    const box = await screen.findByRole('switch', { name: INTEL_POINTERS.masterLabel });
     await waitFor(() => expect(box).toBeEnabled());
     await user.click(box);
     await waitFor(() => expect(calls(h.client, 'settings.set')).toEqual([{ intelFilesEnabled: true }]));

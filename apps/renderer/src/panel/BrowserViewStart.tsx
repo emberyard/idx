@@ -1,4 +1,4 @@
-import { BROWSER_LOAD, recentUrl, resolveSearchTemplate, searchQueryOf } from '#config';
+import { BROWSER, BROWSER_LOAD, recentUrl, resolveSearchTemplate, searchQueryOf } from '#config';
 import { usePrefs } from '../theme/prefs';
 import { Clock, FileText, Globe, Server } from 'lucide-react';
 import type { DevServer } from '../host/preload';
@@ -21,13 +21,14 @@ function useProjectIndex(projectId: string): string | null {
  * recent URLs. Calm: one column, hairline rows, no chrome of its own. ticket 87: no address field of its own; the
  * toolbar's address bar (focused when this page shows, ⌘L) is the one place to type a URL or a search.
  */
-export function BrowserStartPage({ projectId, servers, recent, onOpen }: { projectId: string; servers: DevServer[]; recent: string[]; onOpen: (url: string) => void }) {
+export function BrowserStartPage({ projectId, servers, recent, onOpen, onClearRecent }: { projectId: string; servers: DevServer[]; recent: string[]; onOpen: (url: string) => void; onClearRecent?: () => void }) {
   const copy = BROWSER_LOAD.start;
   const index = useProjectIndex(projectId);
   const lastFile = recent.find((u) => /^file:/i.test(u)) ?? null;
   // ticket 631: main stores clean addresses; showing goes through the same rule again (no sign-in page, no query string ever on screen).
   const template = resolveSearchTemplate(usePrefs((s) => s.browserSearch));
-  const web = recent.filter((u) => !/^file:/i.test(u)).flatMap((u) => { const kept = recentUrl(u, template); return kept ? [kept] : []; });
+  // ticket 638: at most `recentShown` rows on screen; the stored list keeps more (nothing is dropped by showing fewer). "Clear recent" empties it.
+  const web = recent.filter((u) => !/^file:/i.test(u)).flatMap((u) => { const kept = recentUrl(u, template); return kept ? [kept] : []; }).slice(0, BROWSER.recentShown);
   const recentLabel = (u: string): string => { const q = searchQueryOf(u, template); return q !== null ? copy.recentSearch(q) : u.replace(/^https?:\/\//, ''); };
   const rowCls = 'flex min-h-menu-item items-center gap-2 rounded-md px-2 py-1 text-left text-sm transition-quick hover:bg-hover focus-visible:bg-hover';
   const mine = [
@@ -63,7 +64,13 @@ export function BrowserStartPage({ projectId, servers, recent, onOpen }: { proje
         </section>
         {web.length > 0 ? (
           <section aria-label="Recent" className="flex flex-col gap-1">
-            <h2 className="px-2 text-xs font-medium text-subtle-foreground">{copy.recent}</h2>
+            <div className="flex items-center justify-between gap-2 px-2">
+              <h2 className="text-xs font-medium text-subtle-foreground">{copy.recent}</h2>
+              {onClearRecent ? (
+                <button type="button" data-action="clear-recent" onClick={onClearRecent}
+                  className="inline-flex h-control-xs items-center rounded-sm px-1 text-xs text-muted-foreground transition-quick hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{copy.clearRecent}</button>
+              ) : null}
+            </div>
             {web.map((u) => (
               <button key={u} type="button" onClick={() => onOpen(u)} className={rowCls}>
                 {/^https?:\/\/(localhost|127\.0\.0\.1)/.test(u) ? <Clock aria-hidden className="size-icon shrink-0 text-muted-foreground" /> : <Globe aria-hidden className="size-icon shrink-0 text-muted-foreground" />}

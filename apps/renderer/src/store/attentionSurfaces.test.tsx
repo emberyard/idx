@@ -87,8 +87,8 @@ describe('ticket 636 attention surfaces read the one Needs you list', () => {
     let stored: Record<string, unknown> = { sandboxCleanupDays: 0 };
     const client = createFakeHost({ 'settings.get': () => stored, 'settings.set': (p: Record<string, unknown>) => { stored = { ...stored, ...p }; return stored; } } as never);
     const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { client, state: { view: 'settings' } });
-    const needs = await screen.findByRole('checkbox', { name: 'Notify when a chat needs me' });
-    const finished = await screen.findByRole('checkbox', { name: 'Notify when a chat finishes' });
+    const needs = await screen.findByRole('switch', { name: 'Notify when a chat needs me' });
+    const finished = await screen.findByRole('switch', { name: 'Notify when a chat finishes' });
     await waitFor(() => expect(finished).toBeEnabled());
     expect(needs).toBeChecked();
     expect(finished).not.toBeChecked();

@@ -1,9 +1,9 @@
-import { hintSwitch } from '../keys/hints';
-import { keysFor, PROJECT_CLOSE } from '#config';
+import { countTabSwitch } from '../keys/hints';
+import { keysFor, PROJECT_CLOSE, STRIP_SLOTS } from '#config';
 import { shortPath } from '../browse/Browser';
 import { dragSlop } from '../lib/clickSlop';
 import { liveReorder } from '../lib/liveReorder';
-import { moveTab, sharedProjectOrder } from '../sidebar/projectOrder';
+import { moveTab, shownStripOrder } from '../sidebar/projectOrder';
 import { ChevronDown, Plus, X } from 'lucide-react';
 import { type DragEvent, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type WheelEvent } from 'react';
 import { preload } from '../host/preload';
@@ -12,13 +12,14 @@ import { useOpenInEntries } from '../lib/editor';
 import { isContextMenuKey } from '../lib/dom';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { needsYouByProject, useNeedsYouList } from '../store/attention';
-import { projectLabel, stripProjectIds } from '../store/selectors';
+import { projectLabel } from '../store/selectors';
 import { DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate, WaitingMark } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { TabOverflowMenu } from '../ui/TabOverflow';
 import { indexFromPointer, PROJECT_MIME } from './drag';
 import { PlaceIcon } from './PlaceIcon';
 import { placeMenu, placeTargets } from './placeMenu';
+import { useCmdHeld } from './useCmdHeld';
 
 export function ProjectStrip() {
   const ids = useIdx((s) => s.windowProjectIds);
@@ -28,7 +29,10 @@ export function ProjectStrip() {
   // ticket 383: the strip and the sidebar show one order (pinned first, then the window's manual order or the opening order).
   const sort = useIdx((s) => s.nav.projectSort);
   const manual = useIdx((s) => s.nav.order.projects);
-  const ordered = useMemo(() => sharedProjectOrder(stripProjectIds(ids, projects), projects, { projectSort: sort, order: { projects: manual, chats: {} } }), [ids, projects, sort, manual]);
+  // ticket 638: the same list ⌘1…⌘9 pick from.
+  const ordered = useMemo(() => shownStripOrder({ windowProjectIds: ids, projects, nav: { projectSort: sort, order: { projects: manual, chats: {} } } }), [ids, projects, sort, manual]);
+  // ticket 638 (panels audit F8): hold ⌘ and each of the first nine tabs shows its slot number in place of its icon (same box, nothing moves).
+  const slots = useCmdHeld(STRIP_SLOTS.holdMs);
   // ticket 636 (audit ATT-01/06): a tab carries one quiet mark, the number of that project's chats in the single Needs you list, and nothing
   // else: no spinner for working chats, no check for finished ones (the chat header and the sidebar rows say those).
   const needsYou = needsYouByProject(useNeedsYouList());
@@ -131,7 +135,8 @@ export function ProjectStrip() {
     preload().drag.drop(target === undefined ? ids.length : ids.indexOf(target));
   };
 
-  const activate = (id: string, i: number) => { if (id !== activeId) hintSwitch('project', i + 1); void actions.openProject(id); };
+  // ticket 638: a click is counted (Learn these next) but no longer pops the ⌘-number tip: holding ⌘ shows the numbers on the tabs instead.
+  const activate = (id: string) => { if (id !== activeId) countTabSwitch(); void actions.openProject(id); };
   const openMenu = async (projectId: string, el: HTMLElement) => {
     menuAnchor.current = el;
     setMenuFor(projectId);
@@ -182,7 +187,7 @@ export function ProjectStrip() {
             data-strip-tab={id}
             title={`${projectLabel(p)}\n${shortPath(p.path)}`}
             draggable
-            onClick={() => activate(id, i)}
+            onClick={() => activate(id)}
             onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); actions.closeProject(id); } }}
             onContextMenu={(e) => { e.preventDefault(); void openMenu(id, e.currentTarget); }}
             onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); void openMenu(id, e.currentTarget); } }}
@@ -197,7 +202,7 @@ export function ProjectStrip() {
             onDrag={(e) => dragSlop.note(e)}
             onDragEnd={(e) => {
               preload().drag.end();
-              if (dragSlop.end(e)) activate(id, i); // ticket 600: it never really moved: this was a click
+              if (dragSlop.end(e)) activate(id); // ticket 600: it never really moved: this was a click
             }}
             className={cn(
               // Tabs ellipsize down to `strip-tab-min`, then the strip scrolls; never a mid-word cut.
@@ -207,7 +212,9 @@ export function ProjectStrip() {
               id === activeId ? 'pr-2.5 text-foreground-strong' : 'pr-2.5 text-muted-foreground hover:text-foreground',
             )}
           >
-            <PlaceIcon project={p} className="size-icon-sm shrink-0 text-muted-foreground" />
+            {slots && i < STRIP_SLOTS.max ? (
+              <span data-strip-slot={i + 1} aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center rounded-sm bg-hover text-2xs font-semibold tabular-nums text-foreground">{i + 1}</span>
+            ) : <PlaceIcon project={p} className="size-icon-sm shrink-0 text-muted-foreground" />}
             <Truncate text={projectLabel(p)} data-tab-label />
             <WaitingMark quiet count={needsYou.get(id) ?? 0} />
           </button>

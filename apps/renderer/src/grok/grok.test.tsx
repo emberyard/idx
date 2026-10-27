@@ -97,7 +97,7 @@ describe('Grok in the store and pickers', () => {
     let saved: Record<string, unknown> | null = null;
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0 }), 'settings.set': (p) => { saved = p as Record<string, unknown>; return { sandboxCleanupDays: 0, grokUseClaudeSetup: true }; } });
     const { user } = renderWithIdx(<GrokClaudeSetupRow />, { client, state: withGrok });
-    const box = await screen.findByRole('checkbox', { name: GROK_CLI.claudeSetupLabel });
+    const box = await screen.findByRole('switch', { name: GROK_CLI.claudeSetupLabel });
     await waitFor(() => expect(box).not.toBeDisabled());
     expect(box).not.toBeChecked();
     expect(screen.getByText(/26,000 instead of 39,000/)).toBeInTheDocument();
