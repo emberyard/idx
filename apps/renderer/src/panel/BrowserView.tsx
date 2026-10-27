@@ -127,8 +127,9 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
    * ticket 657 (598): Close other tabs / tabs to the right / all tabs. Each closed tab goes on the ⌘⇧T stack, and one Undo
    * brings them all back (in their order) and puts you back on the tab you were on.
    */
-  const closeMany = (which: CloseMany, pivot: string) => {
-    const gone = tabsToClose(state.tabs, pivot, which);
+  // ticket 658: the tab menu acts on the tab row it was opened from (Sites); All tabs acts on every tab (`from` = state.tabs).
+  const closeMany = (which: CloseMany, pivot: string, from: readonly BrowserTab[] = state.tabs) => {
+    const gone = tabsToClose(from, pivot, which);
     if (gone.length === 0) return;
     const before = state.tabs.find((t) => t.active)?.id ?? null;
     const entries = gone.map((t) => ({ kind: 'browser' as const, projectId, url: t.error?.url ?? t.url }));
@@ -147,18 +148,19 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     });
   };
   const tabMenuEntries: MenuEntry[] = useMemo(() => {
-    const t = state.tabs.find((x) => x.id === tabMenu);
+    const row = rep.siteTabs;
+    const t = row.find((x) => x.id === tabMenu);
     if (!t) return [];
-    const at = state.tabs.indexOf(t);
+    const at = row.indexOf(t);
     return menuModel([
       { kind: 'item', id: 'close', label: TABS.closeTab, ...(t.active ? { keys: keysFor('close.focused') } : {}), onSelect: () => closeOne(t) },
-      { kind: 'item', id: 'close-others', label: TABS.closeOthers, disabled: state.tabs.length < 2, onSelect: () => closeMany('others', t.id) },
-      { kind: 'item', id: 'close-right', label: TABS.closeRight, disabled: at === state.tabs.length - 1, onSelect: () => closeMany('right', t.id) },
-      { kind: 'item', id: 'close-all', label: TABS.closeAll, onSelect: () => closeMany('all', t.id) },
+      { kind: 'item', id: 'close-others', label: TABS.closeOthers, disabled: row.length < 2, onSelect: () => closeMany('others', t.id, row) },
+      { kind: 'item', id: 'close-right', label: TABS.closeRight, disabled: at === row.length - 1, onSelect: () => closeMany('right', t.id, row) },
+      { kind: 'item', id: 'close-all', label: TABS.closeAll, onSelect: () => closeMany('all', t.id, row) },
       { kind: 'separator', id: 's1' },
       { kind: 'item', id: 'reopen', label: TABS.reopen, keys: keysFor('tab.reopen'), disabled: !lastClosed, onSelect: reopenClosed },
     ]);
-  }, [tabMenu, state.tabs, lastClosed]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tabMenu, state.tabs, rep.siteTabs, lastClosed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = useCallback((input: string) => {
     const url = toAddress(input);
@@ -278,7 +280,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
   // ticket 657: All tabs (button when the strip overflows, and ⌘⇧A in either mode) lists every tab of the project.
   const allTabs = (showButton: boolean) => (
     <BrowserTabPicker tabs={state.tabs} open={pickerOpen} onOpenChange={setPickerOpen} showButton={showButton} projectPath={projectPath}
-      onSelect={(id) => api.selectTab(projectId, id)} onClose={(id) => { const t = state.tabs.find((x) => x.id === id); if (t) closeOne(t); }} onCloseMany={closeMany} />
+      onSelect={(id) => api.selectTab(projectId, id)} onClose={(id) => { const t = state.tabs.find((x) => x.id === id); if (t) closeOne(t); }} onCloseMany={(which, pivot) => closeMany(which, pivot)} />
   );
   return (
     <div data-testid="browser-view" className="flex min-h-0 flex-1 flex-col">
