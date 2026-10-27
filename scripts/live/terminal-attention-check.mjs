@@ -7,7 +7,8 @@
 // Two terminal chats (A, B) in project alpha, one in beta (C). B is in front and "focused" (the window focus is faked, hidden windows have none).
 // Events arrive on A (not in front) and on B (in front), as a terminal-mode chat sees them. Per step the check reads every surface:
 //   host status + attention · sidebar row glyph · Needs you rail · project tab glyph · window title · dock badge/bounce · OS notifications ·
-//   the in-terminal chip. Expected (the spec in docs/DEVELOPING.md "Attention path"):
+//   the in-terminal chip. Row glyphs follow the IDX-617 attention model (running / unread dot / approval / error); the project tab keeps
+//   working / done. Expected (the spec in docs/DEVELOPING.md "Attention path"):
 //   1. turn finished (Stop) on a chat NOT in front: row shows Finished (unread), ONE notification, badge 1, tab shows it; opening the chat clears it.
 //   2. permission prompt (PermissionRequest and/or Notification permission_prompt): needs_you after the settle, rail + tab + title + badge,
 //      one notification (a repeat does not notify again), and the tool finishing (PostToolUse) clears it.
@@ -104,14 +105,14 @@ try {
   fire(tA, { hook_event_name: 'UserPromptSubmit' });
   await until('A working', async () => (await status(A)) === 'working', 8000);
   let s = await S(A);
-  check('1 working: the row shows Working', s.row.includes('working'), s);
+  check('1 working: the row shows Working (running glyph, IDX-617)', s.row.includes('running'), s);
   fire(tA, { hook_event_name: 'Stop' });
   await until('A done', async () => (await status(A)) === 'done', 8000);
   await sleep(1200);
   s = await S(A);
   const a1 = await attention();
   check('1 finished: host status done + a done attention item', a1.some((a) => a.sessionId === A.id && a.kind === 'done'), a1);
-  check('1 finished: the row shows Finished (unread)', s.row.includes('done'), s);
+  check('1 finished: the row shows Finished (unread dot, IDX-617)', s.row.includes('unread'), s);
   check('1 finished: the project tab shows it (Finished glyph)', s.tab.includes('done'), s);
   let nn = await notes();
   check('1 finished: exactly one notification, for the chat not in front', nn.length - n0 === 1, nn.slice(n0));
@@ -122,7 +123,7 @@ try {
   await open(A.id);
   await sleep(1500);
   s = await S(A);
-  check('1 opening the chat clears the unread (row no longer Finished)', !s.row.includes('done'), s);
+  check('1 opening the chat clears the unread (row no longer Finished)', !s.row.includes('unread') && !s.row.includes('done'), s);
   check('1 opening the chat clears the badge', (await dock()).badge.at(-1) === '', (await dock()).badge);
   await open(B.id);
 
@@ -153,7 +154,7 @@ try {
   await until('A working again', async () => (await status(A)) === 'working', 8000);
   await sleep(800);
   s = await S(A);
-  check('2 prompt answered (PostToolUse): rail empty, row Working', s.rail === 0 && s.row.includes('working'), s);
+  check('2 prompt answered (PostToolUse): rail empty, row Working', s.rail === 0 && s.row.includes('running'), s);
 
   // 4. a long tool: nothing more arrives, it stays working; idle_prompt never needs you
   fire(tA, { hook_event_name: 'PreToolUse', tool_name: 'Bash' });
@@ -194,7 +195,7 @@ try {
   s = await S(B);
   check('5 looking at B: no notification', (await notes()).length === n5, (await notes()).slice(n5));
   check('5 looking at B: no bounce', (await dock()).bounce.length === b5);
-  check('5 looking at B: no unread left behind', !s.row.includes('done'), s);
+  check('5 looking at B: no unread left behind', !s.row.includes('unread') && !s.row.includes('done'), s);
   await run.main.eval(`__idxWindows.focusAs(null)`); // the window loses focus
   fire(tB, { hook_event_name: 'UserPromptSubmit' });
   await until('B working 5b', async () => (await status(B)) === 'working', 8000);
