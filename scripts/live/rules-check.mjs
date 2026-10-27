@@ -130,12 +130,16 @@ try {
   check('Settings > Working rules lists the six rules; Parallel thinking, Expected vs actual, Answer every question on; Verify before done on (user layer); the other two off', ['Parallel thinking', 'Human wall-clock first', 'Capture real behaviour before building', 'Verify before done', 'Expected vs actual', 'Answer every question asked'].every((t) => page.includes(t)) && (await M.eval(`(() => { const on = (id) => document.querySelector('[data-rule-id=' + id + '] input[type=checkbox]')?.checked; return [on('parallel-thinking'), on('wall-clock-first'), on('capture-real-behaviour'), on('verify-before-done'), on('expected-vs-actual'), on('answer-every-question')].join(); })()`)) === 'true,false,false,true,true,true');
   for (const t of ['light', 'dark']) { await theme(t); await shot(`settings-working-rules-${t}`); }
   await M.eval(`(() => { const s = window.__idxTest; s.setState({ view: 'chat', activeProjectId: ${JSON.stringify(project.id)}, activeSessionByProject: { ${JSON.stringify(project.id)}: ${JSON.stringify(g.id)} } }); })()`);
-  await until('disclosure chip', () => M.eval(`!!document.querySelector('[data-rules-disclosure]')`), 15000);
-  // ticket 547: the header chip is an icon (the words squeezed the chat title on narrow windows): "IDX rules: on" is its tooltip and accessible name.
-  const hdr = await M.eval(`(() => { const c = document.querySelector('[data-rules-disclosure]'); const b = c.querySelector('button'); const t = document.querySelector('button[aria-label^="Rename chat"]'); return { title: c.title, label: b.getAttribute('aria-label'), h: b.getBoundingClientRect().height, titleW: t ? t.getBoundingClientRect().width : null } })()`);
-  check('chat header shows an "IDX rules: on" icon with a view button, the title keeps its room', hdr.title === 'IDX rules: on' && hdr.label.startsWith('IDX rules: on') && hdr.h >= 24 && hdr.titleW >= 40, hdr);
-  for (const t of ['light', 'dark']) { await theme(t); await shot(`chat-disclosure-chip-${t}`); }
-  await M.eval(`document.querySelector('[data-rules-disclosure] button').click()`);
+  // ticket 632 (H6): no rules icon in the chat header any more; the chat menu's "Working rules sent to this chat" row says on/off and opens the text.
+  await until('chat header', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 15000);
+  check('chat header has no rules icon (it moved to the chat menu)', !(await M.eval(`!!document.querySelector('header[aria-label=Chat] [data-rules-disclosure]')`)));
+  await M.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
+  await sleep(300);
+  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
+  const row = await until('rules row', () => M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('Working rules sent to this chat')); return r ? r.innerText.replace(/\\s+/g, ' ') : null; })()`), 8000).catch(() => null);
+  check('the chat menu ▸ More row says "IDX rules: on"', !!row && /IDX rules: on/.test(row), row);
+  for (const t of ['light', 'dark']) { await theme(t); await shot(`chat-disclosure-menu-${t}`); }
+  await M.eval(`[...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('Working rules sent to this chat'))?.click()`);
   await until('disclosure dialog', () => M.eval(`!!document.querySelector('[data-rules-text]')`), 8000);
   check('the dialog shows exactly the text the Grok fake received as the first block', (await M.eval(`document.querySelector('[data-rules-text]').innerText.trim()`)) === rg1.sent.text.trim());
   for (const t of ['light', 'dark']) { await theme(t); await shot(`chat-disclosure-dialog-${t}`); }

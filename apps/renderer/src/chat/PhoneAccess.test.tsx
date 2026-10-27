@@ -1,6 +1,7 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { PhoneState } from '../host/rpc';
+import { openGroup } from '../test/chatMenu';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject, makeSession } from '../test/fixtures';
 import { getPreloadMock as pm } from '../test/preloadMock';
@@ -14,7 +15,8 @@ const state = (started = true) => ({
 });
 const phoneItem = async (user: ReturnType<typeof renderWithIdx>['user']) => {
   await user.click(screen.getByRole('button', { name: 'More chat actions' }));
-  return within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitemcheckbox', { name: /Allow phone access/ });
+  // ticket 632: phone rows are under More ▸.
+  return within(await openGroup(user, 'More')).getByRole('menuitemcheckbox', { name: /Allow phone access/ });
 };
 
 describe('ticket 63: phone access in the chat header', () => {
@@ -30,10 +32,14 @@ describe('ticket 63: phone access in the chat header', () => {
     expect(store.getState().phone.s1).toEqual({ status: 'off' });
     expect(screen.queryByTestId('phone-chip')).toBeNull();
   });
-  it('off: a one-click "Continue on phone" button turns it on for this chat; not shown before the first reply', async () => {
+  // ticket 632 (H5): off shows nothing in the header; the chat menu's "Allow phone access" turns it on, then the chip appears.
+  it('off: nothing in the header; the menu item turns it on for this chat and the chip appears', async () => {
     const client = createFakeHost({ 'session.phoneState': () => ({ status: 'off' }), 'session.setPhoneAccess': () => ({ status: 'on', url: 'https://claude.ai/code/abc' }) });
     const { user } = renderWithIdx(<SessionHeader />, { client, state: state() });
-    await user.click(await screen.findByTestId('phone-connect'));
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'session.phoneState')).toBe(true));
+    expect(screen.queryByTestId('phone-connect')).toBeNull();
+    expect(screen.queryByTestId('phone-chip')).toBeNull();
+    await user.click(await phoneItem(user));
     expect(client.calls).toContainEqual({ method: 'session.setPhoneAccess', params: { sessionId: 's1', enabled: true } });
     expect(await screen.findByTestId('phone-chip')).toHaveTextContent('Phone on');
     expect(screen.queryByTestId('phone-connect')).toBeNull();
@@ -58,17 +64,17 @@ describe('ticket 63: phone access in the chat header', () => {
     expect(screen.getByTestId('phone-chip')).toHaveClass('text-warning-foreground');
     expect(screen.getByTestId('phone-chip')).toHaveAttribute('title', 'Phone access failed: not signed in to claude.ai');
   });
-  it('a chat that has not started: the item is disabled ("After the first reply") and nothing is asked of the host', async () => {
+  // ticket 632: the chat menu lists only what can work now; before the first reply there is no phone row.
+  it('a chat that has not started: no phone row, and nothing is asked of the host', async () => {
     const { user, client } = renderWithIdx(<SessionHeader />, { state: state(false) });
-    const item = await phoneItem(user);
-    expect(item).toHaveAttribute('aria-disabled', 'true');
-    expect(item).toHaveTextContent('After the first reply');
+    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    expect(within(await openGroup(user, 'More')).queryByRole('menuitemcheckbox', { name: /Allow phone access/ })).toBeNull();
     expect(client.calls.some((c) => c.method === 'session.phoneState')).toBe(false);
   });
   it('fallback: "Continue on phone via terminal" hands the chat to a terminal with Remote Control on', async () => {
     const { user, store } = renderWithIdx(<SessionHeader />, { state: state() });
     await user.click(screen.getByRole('button', { name: 'More chat actions' }));
-    await user.click(within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitem', { name: /Continue on phone via terminal/ }));
+    await user.click(within(await openGroup(user, 'More')).getByRole('menuitem', { name: /Continue on phone via terminal/ }));
     const confirm = await screen.findByRole('button', { name: 'Open in terminal' });
     await user.click(confirm);
     expect(store.getState().terminals.p1?.at(-1)?.launch).toEqual({ type: 'claude-handoff', sessionId: 's1', remoteControl: true });

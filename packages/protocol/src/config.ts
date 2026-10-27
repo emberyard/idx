@@ -928,6 +928,16 @@ export const MENU_DANGER = {
   retry: 'Asks the last prompt again. Files it changes stay changed',
   stop: 'Ends its process and frees memory. Stays in the list; sending resumes it',
 } as const;
+/**
+ * IDX-632 / IDX-635 (menus audit): the chat menu's two groups below the frequent rows. Every chat menu (header ⋯, sidebar row ⋯ and
+ * right-click) is built by `buildChatMenu` (renderer chat/chatMenu.ts) from these words and CHAT_ACTIONS.
+ */
+export const CHAT_MENU = {
+  copy: 'Copy',
+  more: 'More',
+  /** At most this many rows at the top level before the More group (the audit's target). */
+  maxTopRows: 12,
+} as const;
 /** Native menu commands of the keyless chat actions (Chat menu). */
 export type ChatMenuCommand = Extract<(typeof CHAT_ACTIONS)[ChatActionId], { command: string }>['command'];
 /** The row of an action, typed. */
@@ -1056,11 +1066,6 @@ export const LAYOUT = {
    * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
    */
   headerPhoneLabelMinWidth: 640,
-  /**
-   * IDX-547: the chat header shows the Working rules icon from this header width up (px); below it the title keeps its room (a Gemini chat
-   * had its title squeezed to 8-13 px at 1280 wide with the icon) and the chat menu carries a "Working rules" item instead.
-   */
-  headerRulesMinWidth: 1100,
   /** IDX-218: a command palette footer shows Move, Open and Close always, and each of these hints from this width up (it wrapped them). */
   paletteFooter: { newWindow: 380, more: 540, bringHere: 640 },
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
@@ -2089,8 +2094,11 @@ export const BACKGROUND_WORK = {
   noOutputYet: 'No output reported yet',
   stop: 'Stop',
   openOutput: 'Open output',
-  count: (n: number): string => (n === 1 ? '1 job running' : `${n} jobs running`),
-  more: (n: number): string => `and ${n} more in the Running list`,
+  /** IDX-632 (H2): the same count and words as the header chip (`TASKS_CHIP.running`): shells, monitors and sub-agents left running. */
+  count: (n: number): string => `${n} running`,
+  more: (n: number): string => `and ${n} more in Background jobs (chat menu)`,
+  /** A sub-agent row opens it in Details (its output lives there, not in a file). */
+  openAgent: 'Open in Details',
 } as const;
 
 export const LIVE_STATUS = {
@@ -4621,6 +4629,9 @@ export const CLI_FEATURES = {
   contextNotReported: (cli: string): string => `Not reported by ${cli}`,
   contextNotReportedHelp: (cli: string): string => `${cli} does not tell the app how full its context is.`,
   contextLabel: 'Context',
+  /** IDX-632 (H4): the context panel's name, and its chat menu row (the header chip shows only from the warn level up). */
+  contextPanel: 'Context window',
+  contextMenu: 'Context window\u2026',
   contextWaiting: 'Shown after the first reply.',
   /** Claude-only controls on another CLI: one line each, the CLI's name in front. */
   claudeOnlyReason: {
@@ -7209,9 +7220,13 @@ export const START_OVER = {
 
 /** IDX-396: the header chip that opens the list of every job and sub-agent of the chat. */
 export const TASKS_CHIP = {
-  running: (n: number): string => `Running · ${n}`,
-  finished: (n: number): string => `Finished · ${n}`,
+  /** IDX-632 (H2): the one running count of a chat; the header chip and the Background work list say it in the same words. */
+  running: (n: number): string => `${n} running`,
   listLabel: 'Jobs and sub-agents of this chat',
+  /** IDX-632 (H3): finished jobs are no longer a header chip; the chat menu opens the same list. */
+  menu: 'Background jobs\u2026',
+  /** A running task the current turn is waiting on: listed (it can move to the background) but not counted as running work. */
+  inTurn: 'Part of this turn',
   title: (running: number, finished: number): string => `Jobs and sub-agents of this chat: ${running} running, ${finished} finished. Click for the list.`,
 } as const;
 

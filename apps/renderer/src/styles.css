@@ -6,6 +6,8 @@
 @theme {
   --animate-skeleton: idx-skeleton var(--idx-motion-skeleton-period) steps(var(--idx-motion-skeleton-steps), jump-none) infinite;
   --animate-pulse-status: idx-pulse var(--idx-motion-pulse-period) steps(var(--idx-motion-pulse-steps), jump-none) infinite;
+  /* ticket 630/632: the one working ring of the chat in front (its header): slow, stepped, never on a list row. */
+  --animate-spin-slow: idx-spin var(--idx-motion-pulse-period) steps(var(--idx-motion-pulse-steps), jump-none) infinite;
   /*
    * Motion (ticket 61, tokens in @idx/tokens `motion` + `ease`). Opacity and transform only; enters use ease-out, exits
    * ease-in at the shorter `exit` duration. Enters fill `backwards` only: a finished animation holds no transform, so
@@ -23,6 +25,7 @@
   --animate-message-in: idx-message-in var(--idx-motion-slow) var(--ease-out) backwards;
   @keyframes idx-skeleton { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
   @keyframes idx-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+  @keyframes idx-spin { to { transform: rotate(360deg); } }
   @keyframes idx-popup-in { from { opacity: 0; transform: scale(var(--idx-motion-popup-scale)); } }
   @keyframes idx-popup-out { to { opacity: 0; transform: scale(var(--idx-motion-popup-scale)); } }
   @keyframes idx-fade-in { from { opacity: 0; } }
