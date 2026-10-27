@@ -1,5 +1,5 @@
 import { SENDING, sendingCopyFor } from '#config';
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeMessage, makePermission, makeProfile, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -76,11 +76,12 @@ describe('ticket 199: Send, Send now and Redirect on a working Claude chat', () 
     await user.type(box(), 'hello{Control>}{Enter}{/Control}');
     expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'hello', attachments: [] } }]);
   });
-  it('a send the host refuses puts the text straight back into the box with the reason (never lost)', async () => {
-    const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
+  it('ticket 663: a send the host refuses stays as a bubble marked not sent, with the reason (never lost, never two copies)', async () => {
+    const { user, client, store } = renderWithIdx(<Composer />, { state: state('working') });
     client.handlers['session.send'] = () => { throw new Error('claude refused it'); };
     await user.type(box(), 'important words{Control>}{Enter}{/Control}');
-    expect(box()).toHaveValue('important words');
+    await waitFor(() => expect(store.getState().outgoing['s1']).toMatchObject([{ text: 'important words', state: 'failed', error: 'claude refused it' }]));
+    expect(box()).toHaveValue('');
   });
 });
 

@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { shortcutInfo, SHORTCUTS } from '#config';
+import { SEND_LATENCY, shortcutInfo, SHORTCUTS } from '#config';
 import { shortcutForMenuCommand } from '../keys/shortcuts';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -57,13 +57,16 @@ describe('Home (IDX-25)', () => {
     expect(store.getState().sending).toEqual({});
   });
 
-  it('a failed quick start keeps Home (nothing sent)', async () => {
+  it('a failed quick start keeps Home (nothing sent); ticket 663: the message stays as a bubble with Retry', async () => {
     const { user, client, store } = renderWithIdx(<ChatView />);
     client.handlers['session.quickStart'] = () => Promise.reject(new Error('disk full'));
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'hi{Enter}');
     await waitFor(() => expect(client.calls.some((c) => c.method === 'session.quickStart')).toBe(true));
     expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
     expect(store.getState().activeProjectId).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: SEND_LATENCY.copy.retry })).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: SEND_LATENCY.copy.edit }));
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('hi');
     expect(screen.getByRole('heading', { name: NEW_CHAT_TITLE })).toBeInTheDocument();
   });
 

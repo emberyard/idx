@@ -25,18 +25,37 @@ export interface ChangelogEntry {
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     // NEXT: not released yet. Feature and fix PRs add their lines here; the release PR sets the date and bumps the version.
+    version: '0.1.51', date: '2026-10-27',
+    headlines: ['Your message appears the moment you press Enter, also in a new chat or a chat that was stopped.'],
+    improved: [
+      'Your message appears the moment you press Enter, also in a new chat or a chat that was stopped. The agent starts behind it, with a quiet "Starting…" line if that takes a moment. A message that could not be sent stays in the chat with Retry and Edit.',
+    ],
+  },
+  {
     version: '0.1.50', date: '2026-10-27',
-    headlines: ['Working indicators turn smoothly and no longer look stuck.', 'A project you are not looking at shows a dot when one of its chats has a reply you have not read.'],
+    headlines: ['In Bypass mode, a CLI that asks anyway (Grok) is now answered for you, unless it would send a secret off your Mac.', 'A project you are not looking at shows a dot when one of its chats has a reply you have not read.'],
     new: [
       'A reply you have not read now also shows its dot on the project: on the project tab, on a folded project in the sidebar, and on a folded sidebar section. If a chat there needs you, that wins instead. The dot goes away when you open the chat.',
     ],
     improved: [
+      'IDX now measures how long each turn took and passes the figures to the chat, so answers about time and cost use real numbers instead of "not measured". The chat header shows how long the chat has worked, with the details on hover.',
+      'The approval card starts with one plain sentence about what is being asked, shows the steps with tags, and offers Always allow only for that kind of step.',
+      'The words an agent writes between steps stay visible in the chat instead of disappearing when the next step starts.',
+      'Browser tabs for many reports: opening an address you already have goes to that tab, tabs are named by page title or file name, All tabs (⌘⇧A) is a searchable list, and closing many tabs offers Undo.',
+      'The Browser panel has a Reports list: titles, folders, newest first, search, and a dot when a report changed on disk.',
+      'A project that starts new chats in Bypass shows a small muted shield after its tab name, so the risk is visible without being loud.',
+      'Pop out now lives in a small panel menu next to the panel tabs, with Maximize and Close, so it is no longer a button you can hit by mistake.',
       'One calm loader everywhere a chat is working: a faint ring with a short arc that turns smoothly. In the sidebar it stays still and breathes slowly. With reduced motion it breathes instead of turning, so it never looks frozen.',
       'Pulsing labels, loading placeholders and the page loading line fade smoothly instead of in steps.',
       'Time tracking in chats uses real numbers: after each turn, the agent gets the time, steps, tokens and cost the app measured, so its expected vs actual notes no longer say "not measured". The chat header shows the chat\'s total time; hover it for the details.',
       'Turns Grok runs on its own (a timer, a background job) now show how long they worked, and their divider counts the replies you see rather than every step behind them.',
       'In a long turn, what the agent says between its steps stays in the chat as it works; only the steps fold in between.',
       'Chats in the sidebar are ordered by latest activity by default: a message you send or a reply moves a chat to the top. Clicking, reading or opening a chat never moves it, and nothing moves while your pointer or keyboard is in the sidebar; rows slide into place a moment after you leave it. Settings > General > Sidebar chats > Chat order switches back to Newest created.',
+    ],
+    fixed: [
+      'Chats are never deleted. On the Archive page a chat can only be restored, and deleting a project keeps its chats in the Archive with the project name.',
+      'A menu or dialog far from the Browser page no longer blanks it. The page freezes only where a menu or dialog actually covers it, and comes back the moment it closes.',
+      'In Bypass mode, Grok no longer keeps asking for approval on commands it was already allowed to run. IDX answers for you and leaves a quiet note. It still asks before a command sends a secret, such as a token, off your Mac.',
     ],
   },
   {

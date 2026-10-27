@@ -456,6 +456,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     if (sessionId) window.dispatchEvent(new CustomEvent(RENDERER.ownSendEvent, { detail: sessionId }));
     const result = await actions.send({ text: message, attachments, mode: pending && mode === 'send' ? 'queue' : mode });
     if (result.sent) return;
+    // ticket 663: its bubble stayed in the chat, marked not sent, with Retry and Edit: one copy, not a second one in the box.
+    if (result.kept === true) return;
     // ticket 46: a prompt that did not leave is never lost: text and attachments go back (anything typed since stays after it).
     if (!mounted.current) {
       // The composer went away while the send was in flight (e.g. Settings): park the text for its next mount.

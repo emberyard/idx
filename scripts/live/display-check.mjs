@@ -628,7 +628,7 @@ try {
     const ans1 = await M.eval('JSON.stringify(window.__ans)').then(JSON.parse);
     check('columns: pressing 1 with focus outside a card answers no approval (IDX-384; clicks are checked below)', ans1.length === 0, ans1);
     await M.eval(`window.__ans.length = 0`);
-    await M.eval(`(() => { const b = document.querySelector('[data-chat-column="2"] section[role=group] button'); b?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b?.click(); })()`); await sleep(500);
+    await M.eval(`(() => { const b = [...document.querySelectorAll('[data-chat-column="2"] section[role=group] button')].find((x) => /^Allow once/.test(x.innerText)); /* IDX-660: the card's first buttons are now Show all / Copy on the command */ b?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b?.click(); })()`); await sleep(500);
     const ans2 = await M.eval('JSON.stringify(window.__ans)').then(JSON.parse);
     check('columns: clicking a button on another column card focuses that column and answers that chat, not the focused one', ans2.length === 1 && ans2[0][0] === cB && (await colState()).cols?.focus === 2, { ans2, st: await colState() });
     await M.eval(`window.__idxTest.setState((s) => ({ permissions: { ...s.permissions, ${JSON.stringify(cA)}: [], ${JSON.stringify(cB)}: [] } }))`);
