@@ -5,6 +5,7 @@ import { IPC } from '../../shared/ipc';
 import type { BrowserManager } from '../browser/browser-manager';
 import { isSafeExternalUrl } from '../browser/url';
 import type { DevServer } from '../../shared/bridge';
+import type { ReportsStore } from '../browser/reports';
 import type { Log } from '../log';
 import type { UpdaterController } from '../updater/updater';
 import type { DragCoordinator } from '../windows/drag';
@@ -31,6 +32,8 @@ export interface IpcDeps {
   browserViewWindow?(tabId: string): Promise<string | undefined>;
   /** IDX-65: verified dev servers of a project (cached scan). */
   devServers?(projectId: string): DevServer[];
+  /** IDX-658: the Browser panel's Reports list per project (absent in tests that predate it). */
+  reports?: Pick<ReportsStore, 'list' | 'remove'>;
   /** IDX-65 "Open in Chrome" (`open -a`), falling back to the default browser. */
   openInChrome?(url: string): Promise<void>;
   captureFullTab?(tabId: string): Promise<string | null>;
@@ -223,6 +226,9 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
     d.browser.command(tabId, cmd);
   });
   handle(IPC.browserDevServers, (e, [projectId]) => { own(e, projectId); return d.devServers ? d.devServers(projectId) : []; });
+  // IDX-658: the project's Reports list (Browser panel); removing one keeps the file.
+  handle(IPC.browserReports, (e, [projectId]) => { own(e, projectId); return d.reports ? d.reports.list(projectId) : []; });
+  handle(IPC.browserRemoveReport, (e, [projectId, path]) => { own(e, projectId); d.reports?.remove(projectId, path); });
 
   handle(IPC.reminderSet, (e, [r]) => { who(e); return d.reminders ? d.reminders.set(r) : false; });
   handle(IPC.reminderCancel, (e, [key]) => { who(e); d.reminders?.cancel(key); });

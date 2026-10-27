@@ -76,6 +76,7 @@ export function createPreloadMock(): IdxPreload {
       captureFull: vi.fn(async (): Promise<string | null> => null), captureTab: vi.fn(async (): Promise<string | null> => null), snapshot: vi.fn(async () => null),
       navigateTab: vi.fn(), setPrefs: vi.fn(), backTab: vi.fn(), forwardTab: vi.fn(), reloadTab: vi.fn(), clearRecent: vi.fn(),
       devServers: vi.fn(async () => []), onDevServers: vi.fn(() => () => {}), onUi: vi.fn(() => () => {}),
+      reports: vi.fn(async () => []), onReports: vi.fn(() => () => {}), removeReport: vi.fn(),
     },
     obs: {
       diagnostics: vi.fn(async (): Promise<MainDiagnostics> => ({
