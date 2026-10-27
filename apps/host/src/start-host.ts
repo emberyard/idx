@@ -337,7 +337,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('draft.editRead', (p) => draftEdit.read(p.id));
   server.handle('draft.editDiscard', (p) => { draftEdit.discard(p.id); return { ok: true as const }; });
   // IDX-169/170: folder pre-trust for the CLIs, Always-allow rules, macOS permission guide.
-  registerTrust(server, { projects, log, approvals: { setFocus: (w, f, s) => approvals.setFocus(w, f, s), entries: () => approvals.entries(), settings } });
+  registerTrust(server, { projects, log, dataDir: paths.root, now, approvals: { setFocus: (w, f, s) => approvals.setFocus(w, f, s), entries: () => approvals.entries(), settings } });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({
     deps, server, profiles, accounts, projects, sessions, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.

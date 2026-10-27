@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, ATTENTION, RESTART_RESUME, SHELL_MODE, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, MODE_MEMORY, MENU_DANGER, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, shortcutInfo, type ShortcutId, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo, SIDEBAR_NAV, keysFor, WORKING_RULES, INTEL_POINTERS, TURN_USAGE } from '#config';
+import { AGENT_ACTIVITY, ATTENTION, RESTART_RESUME, SHELL_MODE, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, MODE_MEMORY, MENU_DANGER, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, QUIET_FILES, TRUST, SHORTCUT_LEARNING, shortcutInfo, type ShortcutId, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo, SIDEBAR_NAV, keysFor, WORKING_RULES, INTEL_POINTERS, TURN_USAGE } from '#config';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { muteShortcut, resetShortcutHints } from '../keys/hints';
 import { useLearn } from '../keys/learnStore';
@@ -17,6 +17,7 @@ import { RunShellSettings } from './RunShellSettings';
 import { ApprovalRows } from './ApprovalSettings';
 import { PermissionsCenter } from './Permissions';
 import { AllowRules, TrustLevelRow } from './TrustSettings';
+import { FilesChanged } from './OtherFiles';
 import { Accounts } from './Accounts';
 import { IntelSettings } from './IntelSettings';
 import { WorkingRules } from './WorkingRules';
@@ -292,6 +293,7 @@ function Permissions() {
         <ApprovalRows />
       </Card>
       <section className="flex flex-col gap-2"><h2 className={h}>Always allowed</h2><AllowRules /></section>
+      <section className="flex flex-col gap-2"><h2 className={h}>{QUIET_FILES.copy.section}</h2><FilesChanged /></section>
       <section className="flex flex-col gap-2"><h2 className={h}>{PERMISSIONS.section}</h2><PermissionsCenter /></section>
     </>
   );

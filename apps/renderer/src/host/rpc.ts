@@ -10,6 +10,8 @@ import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from '@
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult } from '@idx/protocol/schemas';
 export type { RewindMode, RewindPlan, RewindResult };
 export type { ApprovalEntry };
+import type { OtherFileAsk, OtherFileChange } from '@idx/protocol/schemas';
+export type { OtherFileAsk, OtherFileChange };
 
 export type {
   Activity, Attention, Bounds, FileChange, FileDiff, LiveUsage, Message, ModelInfo, Part, Permission, PermissionDecision, PermissionMode,
@@ -319,7 +321,11 @@ export interface RpcMap {
   /** Where saved keys live: `keychain` on macOS once the app has unlocked the host. */
   'secrets.status': { params: Empty; result: SecretsStatus };
   /** ticket 114 (temporary): Pick projects from Yantra; see yantra-import/. */
-  'trust.folder': { params: { projectId: string }; result: { claude: 'trusted' | 'already' | 'skipped' | 'error'; gemini: 'trusted' | 'already' | 'skipped' | 'error' } };
+  /** ticket 623: what the app would change in another CLI's own file (nothing written), the user's answer, the list, Undo. */
+  'otherFiles.ask': { params: { projectId: string }; result: { asks: OtherFileAsk[] } };
+  'otherFiles.decide': { params: { projectId: string; cli: 'claude' | 'gemini'; choice: 'once' | 'always' | 'never' }; result: { outcome: 'trusted' | 'already' | 'skipped' | 'error' } };
+  'otherFiles.list': { params: Empty; result: { entries: OtherFileChange[] } };
+  'otherFiles.undo': { params: { id: string }; result: { entries: OtherFileChange[] } };
   'trust.rules': { params: Empty; result: { rules: Array<{ projectId: string; projectName: string; rule: string }> } };
   'trust.removeRule': { params: { projectId: string; rule: string }; result: { removed: boolean } };
   'approvals.focus': { params: { windowId: string; focused: boolean; sessionId: string | null }; result: { ok: true } };

@@ -8,6 +8,7 @@ import { useClient, useIdx } from '../store/context';
 import { globalTrust, modeForProject, projectTrust, setGlobalTrust, setProjectTrust } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
 import { Button, Dialog, IconButton, Tabs, toast } from '../ui';
+import { useOtherFileAsks } from './OtherFiles';
 import { Row } from './parts';
 
 /** ticket 169: the plain-words line under the control: what the level means, and what each CLI is told. */
@@ -77,8 +78,9 @@ export function ProjectTrustDialog() {
 }
 
 /**
- * ticket 170: a project that is not on Careful gets its folder marked trusted for Claude Code and Gemini, so their own
- * "do you trust this folder" dialogs never appear. Once per project per window; only for folders the user added.
+ * ticket 170 / ticket 623: a project that is not on Careful may have its folder marked trusted for Claude Code and Gemini, so their
+ * own "do you trust this folder" dialogs never appear. The app only ASKS here: the host returns what it would change (nothing is
+ * written) and OtherFileAskDialog shows it. Once per project per window; only for folders the user added.
  */
 export function TrustEffects() {
   const client = useClient();
@@ -86,12 +88,13 @@ export function TrustEffects() {
   const own = usePrefs((p) => (projectId ? p.trustByProject[projectId] : undefined));
   const bypass = usePrefs((p) => p.alwaysBypass);
   const defaultMode = usePrefs((p) => p.defaultMode);
+  const offer = useOtherFileAsks((s) => s.offer);
   const done = useRef(new Set<string>());
   useEffect(() => {
     if (!projectId || done.current.has(projectId) || modeForProject(projectId) === 'ask') return;
     done.current.add(projectId);
-    void client.call('trust.folder', { projectId }).catch(() => done.current.delete(projectId));
-  }, [client, projectId, own, bypass, defaultMode]);
+    void client.call('otherFiles.ask', { projectId }).then((r) => offer(r.asks), () => done.current.delete(projectId));
+  }, [client, projectId, own, bypass, defaultMode, offer]);
   return null;
 }
 
