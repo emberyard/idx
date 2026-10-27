@@ -346,6 +346,47 @@ describe('IDX-527 page state', () => {
   });
 });
 
+describe('IDX-631 Recent privacy', () => {
+  it('never records a sign-in or OAuth page, and drops query strings and fragments; a search keeps only its text', () => {
+    const { bm, views, persisted } = setup();
+    bm.setPrefs({ searchUrl: 'https://www.google.com/search?q={query}', startUrl: '' });
+    bm.openTab('p1', 'localhost:5173');
+    const nav = (u: string) => views[0]!.cb.onNavigated(u);
+    nav('https://id.atlassian.com/login?continue=https%3A%2F%2Fx.atlassian.net%2Fwiki&token=abc');
+    nav('https://accounts.google.com/v3/signin/identifier?continue=https://mail.google.com&flowName=x');
+    nav('https://example.com/oauth2/v1/authorize?client_id=1&response_type=code');
+    nav('https://www.google.com/search?q=vite+config&sca_esv=123&ei=tracking#ip=1');
+    nav('https://docs.example.com/guide?utm_source=x&session=secret#part');
+    nav('http://localhost:5173/login?next=/x');
+    const recent = bm.state('p1').recent;
+    expect(recent).toEqual(['http://localhost:5173/login', 'https://docs.example.com/guide', 'https://www.google.com/search?q=vite%20config']);
+    const disk = JSON.stringify(persisted.at(-1));
+    for (const bad of ['atlassian', 'accounts.google', 'authorize', 'token', 'secret', 'utm_', 'sca_esv', 'continue=']) expect(disk).not.toContain(bad);
+  });
+
+  it('cleans a list saved by an older version once on start and saves it, keeping the tabs and other projects', () => {
+    const saved: SavedBrowser = {
+      p1: {
+        tabs: [{ id: 'k1', url: 'https://example.com/a?x=1', title: 'A', zoom: 1, device: null, throttle: 'none' }],
+        activeId: 'k1',
+        recent: ['https://id.atlassian.com/login?continue=abc', 'https://example.com/a?x=1', 'https://example.com/a?x=2', 'file:///Users/me/r.html', 'http://localhost:3000/'],
+      },
+      p2: { tabs: [], activeId: null, recent: ['http://localhost:4000/'] },
+    };
+    const { bm, persisted } = setup(JSON.parse(JSON.stringify(saved)) as SavedBrowser);
+    expect(bm.state('p1').recent).toEqual(['https://example.com/a', 'file:///Users/me/r.html', 'http://localhost:3000/']);
+    expect(bm.state('p2').recent).toEqual(['http://localhost:4000/']);
+    expect(persisted).toHaveLength(1);
+    expect(persisted[0]!.p1!.tabs.map((t) => t.url)).toEqual(['https://example.com/a?x=1']);
+    expect(persisted[0]!.p2!.recent).toEqual(['http://localhost:4000/']);
+  });
+
+  it('a clean saved list is left alone (no write on start)', () => {
+    const { persisted } = setup({ p1: { tabs: [], activeId: null, recent: ['http://localhost:3000/', 'https://example.com/a'] } });
+    expect(persisted).toHaveLength(0);
+  });
+});
+
 describe('IDX-65 persistence', () => {
   it('tabs, active tab, zoom, device and recents round-trip; restored tabs load on first show', () => {
     const a = setup();

@@ -1,10 +1,11 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { render } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockMatchMedia } from '../test/media';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { createActions } from '../store/actions';
+import { notePane } from '../store/closeFocused';
 import { hydrate } from '../store/hydrate';
 import { applyWindowChanged } from '../store/reduce';
 import { getPreloadMock as pm } from '../test/preloadMock';
@@ -98,6 +99,8 @@ describe('Home holds through the host round trip (IDX-25)', () => {
 });
 
 describe('⌘W and closing tabs (IDX-25)', () => {
+  // ticket 633: the last focused area is module state; each test starts in the chat area.
+  beforeEach(() => notePane('main'));
   const setup = (windowProjectIds: string[]) => {
     const store = createIdxStore('w1', {
       boot: { status: 'ready', error: null }, windowProjectIds, activeProjectId: 'p1', projects: { p1, p2 },
@@ -106,15 +109,16 @@ describe('⌘W and closing tabs (IDX-25)', () => {
     });
     return { store, actions: createActions(createFakeHost(), store) };
   };
-  it('IDX-53 on the last tab ⌘W closes the chat view, the panel, then the tab: Home (nothing archived; ⌘⇧T brings it back)', async () => {
+  it('ticket 633 on the last tab ⌘W closes the chat view, then nothing; the tab closes from the strip: Home (nothing archived; ⌘⇧T brings it back)', async () => {
     const { store, actions } = setup(['p1']);
     await actions.closeFocused('main');
     expect(store.getState().activeProjectId).toBe('p1');
     expect(store.getState().activeSessionByProject.p1).toBeNull();
     expect(store.getState().rightPanel.open).toBe(true);
-    await actions.closeFocused('main');
-    expect(store.getState().rightPanel.open).toBe(false);
-    await actions.closeFocused('main');
+    expect(await actions.closeFocused('main')).toBe('none');
+    expect(store.getState().rightPanel.open).toBe(true);
+    expect(store.getState().activeProjectId).toBe('p1');
+    await actions.closeFocused('strip');
     expect(store.getState().activeProjectId).toBeNull();
     expect(store.getState().projects.p1?.archived).toBe(false);
     await actions.reopenClosed();
@@ -123,6 +127,8 @@ describe('⌘W and closing tabs (IDX-25)', () => {
   it('with other tabs open ⌘W on a tab goes to its neighbour, never Home', async () => {
     const { store, actions } = setup(['p1', 'p2']);
     for (let i = 0; i < 3; i++) await actions.closeFocused('main');
+    expect(store.getState().activeProjectId).toBe('p1'); // ticket 633: the chat area never closes the project tab
+    await actions.closeFocused('strip');
     expect(store.getState().activeProjectId).toBe('p2');
   });
   it('archiving the last tab removes it from the window and lands on Home; Undo puts it back in front', async () => {
@@ -156,7 +162,7 @@ describe('⌘W and closing tabs (IDX-25)', () => {
     expect(store.getState().windowProjectIds).toEqual(['p1', 'p2']);
     expect(store.getState().activeProjectId).toBe('p1');
   });
-  it('App: ⌘W twice on the only tab lands on Projects (ticket 456)', async () => {
+  it('App: ⌘W twice on the only tab closes the chat, then nothing: the project tab stays (ticket 633; was Projects, ticket 456)', async () => {
     mockMatchMedia(() => true);
     const store = createIdxStore('w1');
     render(<App client={host(win(['p1'], 'p1'))} store={store} />);
@@ -165,7 +171,7 @@ describe('⌘W and closing tabs (IDX-25)', () => {
     act(() => { fireEvent.keyDown(window, { key: 'w', metaKey: true }); });
     expect(screen.queryByRole('heading', { name: NEW_CHAT_TITLE })).toBeNull();
     act(() => { fireEvent.keyDown(window, { key: 'w', metaKey: true }); });
-    expect(screen.getByRole('heading', { name: PROJECTS_PAGE.title })).toBeInTheDocument();
-    expect(store.getState().view).toBe('projects');
+    expect(store.getState().view).toBe('chat');
+    expect(store.getState().windowProjectIds).toEqual(['p1']);
   });
 });

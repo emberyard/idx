@@ -495,6 +495,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-console-drawer: 200px;
   --idx-size-browser-start: 560px;
   --idx-size-browser-tab-max: 180px;
+  --idx-size-browser-tab-min: 96px;
   --idx-size-address-tag: 96px;
   --idx-size-find-input: 200px;
   --idx-size-find-count: 72px;
@@ -714,6 +715,7 @@ exports[`toCss > is stable 1`] = `
   --spacing-console-drawer: var(--idx-size-console-drawer);
   --spacing-browser-start: var(--idx-size-browser-start);
   --spacing-browser-tab-max: var(--idx-size-browser-tab-max);
+  --spacing-browser-tab-min: var(--idx-size-browser-tab-min);
   --spacing-address-tag: var(--idx-size-address-tag);
   --spacing-find-input: var(--idx-size-find-input);
   --spacing-find-count: var(--idx-size-find-count);

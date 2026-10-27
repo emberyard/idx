@@ -1,5 +1,6 @@
 import { hintSwitch } from '../keys/hints';
-import { keysFor, PROJECT_CLOSE, SIDEBAR_NAV } from '#config';
+import { keysFor, PROJECT_CLOSE } from '#config';
+import { shortPath } from '../browse/Browser';
 import { dragSlop } from '../lib/clickSlop';
 import { liveReorder } from '../lib/liveReorder';
 import { moveTab, sharedProjectOrder } from '../sidebar/projectOrder';
@@ -153,6 +154,7 @@ export function ProjectStrip() {
         ref={list}
         role="tablist"
         aria-label="Projects"
+        data-close-pane="strip"
         data-fade={fade === 'none' ? undefined : fade}
         onScroll={() => { updateFade(); measureHidden(); }}
         onWheel={onWheel}
@@ -170,6 +172,7 @@ export function ProjectStrip() {
         {ordered.map((id, i) => {
           const p = projects[id];
           if (!p) return null;
+          // ticket 631: the hover text is the name and the folder (two lines); what project tabs are lives in the Shortcuts guide.
           const tabEl = (
             <button
             ref={(el) => { tabs.current[id] = el; }}
@@ -177,7 +180,7 @@ export function ProjectStrip() {
             role="tab"
             aria-selected={id === activeId}
             data-strip-tab={id}
-            title={`${projectLabel(p)}. ${SIDEBAR_NAV.copy.tabsHint}`}
+            title={`${projectLabel(p)}\n${shortPath(p.path)}`}
             draggable
             onClick={() => activate(id, i)}
             onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); actions.closeProject(id); } }}

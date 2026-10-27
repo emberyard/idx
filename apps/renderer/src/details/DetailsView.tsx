@@ -205,7 +205,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
           </Tooltip>
         ) : null}
         <h2 data-details-header tabIndex={-1} className="min-w-0 truncate text-sm font-medium focus-visible:outline-none">
-          {active ? (resolved ? (active.kind === 'file' ? basename(active.id) : DETAILS.copy.itemTitle(active.kind, at, same.length)) : DETAILS.copy.gone) : DETAILS.copy.empty}
+          {active ? (resolved ? (active.kind === 'file' ? basename(active.id) : DETAILS.copy.itemTitle(active.kind, at, same.length)) : DETAILS.copy.gone) : null /* ticket 631: nothing open: the panel body says so once */}
         </h2>
         {same.length > 1 ? (
           <Tooltip label={DETAILS.copy.nextOf(active?.kind ?? 'agent')} keys={keysFor('details.next')}>

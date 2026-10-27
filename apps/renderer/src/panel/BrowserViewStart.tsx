@@ -1,4 +1,5 @@
-import { BROWSER_LOAD } from '#config';
+import { BROWSER_LOAD, recentUrl, resolveSearchTemplate, searchQueryOf } from '#config';
+import { usePrefs } from '../theme/prefs';
 import { Clock, FileText, Globe, Server } from 'lucide-react';
 import type { DevServer } from '../host/preload';
 import { useAsync } from '../lib/useAsync';
@@ -24,7 +25,10 @@ export function BrowserStartPage({ projectId, servers, recent, onOpen }: { proje
   const copy = BROWSER_LOAD.start;
   const index = useProjectIndex(projectId);
   const lastFile = recent.find((u) => /^file:/i.test(u)) ?? null;
-  const web = recent.filter((u) => !/^file:/i.test(u));
+  // ticket 631: main stores clean addresses; showing goes through the same rule again (no sign-in page, no query string ever on screen).
+  const template = resolveSearchTemplate(usePrefs((s) => s.browserSearch));
+  const web = recent.filter((u) => !/^file:/i.test(u)).flatMap((u) => { const kept = recentUrl(u, template); return kept ? [kept] : []; });
+  const recentLabel = (u: string): string => { const q = searchQueryOf(u, template); return q !== null ? copy.recentSearch(q) : u.replace(/^https?:\/\//, ''); };
   const rowCls = 'flex min-h-menu-item items-center gap-2 rounded-md px-2 py-1 text-left text-sm transition-quick hover:bg-hover focus-visible:bg-hover';
   const mine = [
     ...(index ? [{ key: 'index', icon: FileText, name: copy.projectPage, help: copy.projectPageHelp, target: index }] : []),
@@ -63,7 +67,7 @@ export function BrowserStartPage({ projectId, servers, recent, onOpen }: { proje
             {web.map((u) => (
               <button key={u} type="button" onClick={() => onOpen(u)} className={rowCls}>
                 {/^https?:\/\/(localhost|127\.0\.0\.1)/.test(u) ? <Clock aria-hidden className="size-icon shrink-0 text-muted-foreground" /> : <Globe aria-hidden className="size-icon shrink-0 text-muted-foreground" />}
-                <span className="min-w-0 flex-1 truncate">{u.replace(/^https?:\/\//, '')}</span>
+                <span className="min-w-0 flex-1 truncate">{recentLabel(u)}</span>
               </button>
             ))}
           </section>

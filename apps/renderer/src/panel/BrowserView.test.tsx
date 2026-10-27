@@ -472,3 +472,33 @@ describe('IDX-603: a press that wobbles on a browser tab still selects it', () =
     expect(pm().browser.selectTab).not.toHaveBeenCalled();
   });
 });
+
+describe('IDX-631: browser tabs and Recent', () => {
+  it('only the tab in front shows its ×; the others keep the room but it is not there to be hit', () => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([tab({ id: 't1', title: 'One', active: true }), tab({ id: 't2', title: 'Two', active: false })])));
+    const close = (id: string) => document.querySelector<HTMLElement>(`[data-tab-close="${id}"]`)!;
+    expect(close('t1').className).not.toContain('invisible');
+    expect(close('t2').className).toContain('invisible');
+    expect(close('t2').className).toContain('group-hover:visible');
+    // Each tab keeps a readable least width (token), and the strip leaves a gap between a tab's × and the next tab.
+    const chip = document.querySelector<HTMLElement>('[data-browser-tab="t2"]')!;
+    expect(chip.className).toContain('min-w-browser-tab-min');
+    expect(chip.parentElement!.className).toContain('gap-2');
+  });
+
+  it('Recent shows no sign-in page and no query string; a search reads "Search: <text>"', () => {
+    vi.mocked(pm().browser.devServers).mockResolvedValue([]);
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([], [
+      'https://id.atlassian.com/login?continue=https%3A%2F%2Fx',
+      'https://www.google.com/search?q=vite+config&sca_esv=1',
+      'https://docs.example.com/guide?token=secret#x',
+    ])));
+    const start = screen.getByTestId('browser-start');
+    expect(start).not.toHaveTextContent('atlassian');
+    expect(start).not.toHaveTextContent('secret');
+    expect(screen.getByRole('button', { name: 'Search: vite config' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'docs.example.com/guide' })).toBeInTheDocument();
+  });
+});

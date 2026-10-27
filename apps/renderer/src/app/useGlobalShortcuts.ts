@@ -12,7 +12,7 @@ import { adjacentChat, visibleChatIds } from '../sidebar/chatOrder';
 import { waitingCount } from '../store/needsYou';
 import { selectActiveSessionId, stripOrder } from '../store/selectors';
 import { useOverlayStore } from '../ui/overlay';
-import { paneOf } from '../store/closeFocused';
+import { focusedArea, notePane, paneOf } from '../store/closeFocused';
 import { resetDisplaySize, stepDisplaySize } from '../display/useDisplaySize';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { moveInList, reorderTargetNow } from '../sidebar/reorder';
@@ -23,13 +23,17 @@ import { buildChatActions, chatFacts } from '../chat/chatActions';
 import { useChatActionOps } from '../chat/useChatActionOps';
 import { toast } from '../ui';
 
-/** ticket 53: the element ⌘W acts on: the focused one, else the last one clicked (a click on plain text focuses nothing). */
-let lastPointer: Element | null = null;
+/**
+ * ticket 53 / ticket 633: the area ⌘W and ⌘T act on: the focused element's, else the last area focused or clicked (a click on
+ * plain text focuses nothing; a closed tab drops focus to <body> but its area keeps the key).
+ */
 export function focusedPaneNow(): ReturnType<typeof paneOf> {
-  const a = document.activeElement;
-  const el = a && a !== document.body ? a : lastPointer?.isConnected ? lastPointer : null;
-  return paneOf(el);
+  return focusedArea(document.activeElement);
 }
+
+/** ticket 633: the project tab that has keyboard focus in the strip, if any (⌘W there closes that tab). */
+const stripTabNow = (): string | null =>
+  document.activeElement instanceof HTMLElement ? document.activeElement.closest<HTMLElement>('[data-strip-tab]')?.dataset.stripTab ?? null : null;
 
 /** ticket 167: the guide lists first the keys of the area you are in: the terminal drawer, the right panel's tab, else the chat. */
 export function focusGroupNow(st: Pick<IdxState, 'rightPanel'>): ShortcutGuideGroup {
@@ -149,7 +153,7 @@ export function useGlobalShortcuts() {
     'tab.moveLeft': () => actions.moveTab(-1, focusedPaneNow()),
     'tab.moveRight': () => actions.moveTab(1, focusedPaneNow()),
     // ticket 53 (D3): ⌘W closes what has focus (store/closeFocused.ts). An open dialog or menu keeps it (Esc closes those).
-    'close.focused': () => { if (useOverlayStore.getState().count === 0) void actions.closeFocused(focusedPaneNow()); },
+    'close.focused': () => { if (useOverlayStore.getState().count === 0) void actions.closeFocused(focusedPaneNow(), stripTabNow()); },
     'tab.reopen': () => void actions.reopenClosed(),
     'settings.open': () => actions.openSettings(),
     'project.open': () => void actions.addFolder(),
@@ -179,9 +183,11 @@ export function useGlobalShortcuts() {
     },
   });
   useEffect(() => {
-    const onDown = (e: PointerEvent) => { lastPointer = e.target instanceof Element ? e.target : null; };
-    window.addEventListener('pointerdown', onDown, true);
-    return () => window.removeEventListener('pointerdown', onDown, true);
+    // ticket 633: every focus or click on an element sets the area; focus falling to <body> (a closed tab) does not.
+    const note = (e: Event) => { if (e.target instanceof Element && e.target !== document.body) notePane(paneOf(e.target)); };
+    window.addEventListener('pointerdown', note, true);
+    window.addEventListener('focusin', note, true);
+    return () => { window.removeEventListener('pointerdown', note, true); window.removeEventListener('focusin', note, true); };
   }, []);
   // Esc stops the turn from anywhere that does not own Esc itself: not in a text field (the composer
   // handles its own Esc), not while a dialog/menu is open, not when a surface already consumed it.
