@@ -39,8 +39,7 @@ for (const [name, src] of [['grok', 'fake-grok.mjs'], ['cursor-agent', 'fake-cur
 const GROK_HOME = join(DIR, 'grok-home');
 mkdirSync(GROK_HOME, { recursive: true });
 writeFileSync(join(GROK_HOME, 'auth.json'), '{}'); // the host only stats this file
-const ENV = { IDX_LIVE_PREFS: '{"showTurnUsage":true}', // ticket 632: the token line under answers is off by default; this suite reads it
-  IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), IDX_GROK_PATH: join(BIN, 'grok'), IDX_CURSOR_PATH: join(BIN, 'cursor-agent'), GROK_HOME, FAKE_CLAUDE_LOG: CLAUDE_LOG, FAKE_CLI_MB: '20' };
+const ENV = { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), IDX_GROK_PATH: join(BIN, 'grok'), IDX_CURSOR_PATH: join(BIN, 'cursor-agent'), GROK_HOME, FAKE_CLAUDE_LOG: CLAUDE_LOG, FAKE_CLI_MB: '20' };
 const starts = () => readFileSync(CLAUDE_LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.event === 'start' && !(e.args ?? []).includes('--version')).length;
 
 let run; let host; let M;
@@ -49,6 +48,10 @@ const open = async () => {
   host = await hostRpc(DIR);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
+  // ticket 632: the token line under answers is off by default and this suite reads it, so it starts with that setting on (the page reloads once to read it).
+  await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); p.showTurnUsage = true; localStorage.setItem('idx.prefs', JSON.stringify(p)); })()`);
+  await M.send('Page.reload');
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
   await sleep(3000);
 };
