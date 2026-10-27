@@ -22,6 +22,9 @@ describe('browserKeyAction (IDX-65)', () => {
     // IDX-461: ⌘T in the page is a new Browser tab; ⌥⌘T (Claude terminal) stays with the app.
     expect(browserKeyAction(k('t', { meta: true }))).toBe('newTab');
     expect(browserKeyAction(k('†', { meta: true, alt: true }, 'KeyT'))).toBeNull();
+    // IDX-657: ⌘⇧A lists every tab; IDX-659: ⌘⇧J switches the panel between beside the chat and full width.
+    expect(browserKeyAction(k('A', { meta: true, shift: true }))).toBe('allTabs');
+    expect(browserKeyAction(k('J', { meta: true, shift: true }))).toBe('maximize');
   });
   it('leaves everything else (and key-ups) to the page', () => {
     expect(browserKeyAction(k('f'))).toBeNull();

@@ -6,7 +6,7 @@ export interface KeyInput { type: string; key: string; code?: string; meta: bool
 /** Browser keys main handles while the page has focus, plus the IDX-7 pop-out / dock-back keys and IDX-53 ⌘W. */
 export type BrowserKeyAction =
   | 'find' | 'zoomIn' | 'zoomOut' | 'zoomReset' | 'reload' | 'hardReload' | 'devtools' | 'device' | 'address' | 'back' | 'forward'
-  | 'popOut' | 'dockBack' | 'close' | 'newTab' | 'allTabs';
+  | 'popOut' | 'dockBack' | 'close' | 'newTab' | 'allTabs' | 'maximize';
 
 const ACTIONS: ReadonlyArray<[ShortcutId, BrowserKeyAction]> = [
   ['browser.find', 'find'], ['browser.zoomIn', 'zoomIn'], ['browser.zoomOut', 'zoomOut'], ['browser.zoomReset', 'zoomReset'],
@@ -17,6 +17,8 @@ const ACTIONS: ReadonlyArray<[ShortcutId, BrowserKeyAction]> = [
   ['close.focused', 'close'],
   // IDX-461: ⌘T in the page opens a new Browser tab (main does it; the page never sees the key).
   ['session.new', 'newTab'],
+  // IDX-659: ⌘⇧J in the page switches the panel between beside the chat and full width (the panel's own key).
+  ['panel.maximize', 'maximize'],
 ];
 
 const KEY_NAME: Record<string, string[]> = { plus: ['+', '='], '-': ['-', '_'], '=': ['=', '+'] };
