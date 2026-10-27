@@ -232,7 +232,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     if (m.id !== undefined && m.method === 'session/prompt') lastPromptId = m.id;
     return;
   }
-  if (m.method === 'session/cancel') { if (LOSE_ALL) { log({ event: 'cancel_ignored' }); return; } held.get(m.params?.sessionId)?.('cancelled'); return; }
+  if (m.method === 'session/cancel') { if (LOSE_ALL) { log({ event: 'cancel_ignored' }); return; } const h = held.get(m.params?.sessionId); log({ event: 'cancel', held: !!h }); h?.('cancelled'); return; }
   if (m.method === '_x.ai/yolo_mode_changed') { log({ event: 'mode_changed', params: m.params }); for (const s of sessions.values()) if (typeof m.params?.yolo_mode === 'boolean') s.yolo = m.params.yolo_mode; return; }
   if (m.id === undefined || !m.method) return;
   const p = m.params ?? {};

@@ -18,6 +18,7 @@ import { myViews, selectActiveSessionId, viewWindowTitle } from '../store/select
 import { TerminalView } from '../terminal';
 import { Button, EmptyState, StatusGlyph, Tooltip, ToastViewport } from '../ui';
 import { glyphFor } from '../sidebar/status';
+import { useAskStop } from '../composer/useRequestStop';
 
 /** The view this window shows, as a store "front" (project + session), so ChatView / Composer work unchanged. */
 function useFrontView(view: View | undefined) {
@@ -89,12 +90,14 @@ export function ViewWindow() {
   const status = useIdx((s) => (view?.kind === 'session' ? s.sessions[view.ref.sessionId ?? '']?.status : undefined));
   const waiting = useWaitingChats().some((w) => view?.kind === 'session' && w.sessionId === view.ref.sessionId);
   const working = useIdx((s) => { const id = selectActiveSessionId(s); return id ? s.sessions[id]?.status === 'working' : false; });
+  const askStop = useAskStop();
+  const viewStore = useIdxStore();
   useShortcuts({
     'view.dockBack': () => void actions.dockBack(),
     // ticket 53: ⌘W in a pop-out closes the pop-out window (its view docks back; a chat keeps running).
     'close.focused': () => preload().closeThisWindow(),
     'composer.focus': () => actions.focusComposer(),
-    'turn.stop': () => { if (working) void actions.interrupt(); },
+    'turn.stop': () => { const id = selectActiveSessionId(viewStore.getState()); if (working && id) askStop(id); },
   });
   const chatLoaded = useIdx((s) => view?.kind === 'session' && !!s.sessions[view.ref.sessionId ?? '']);
   const g = status ? glyphFor(status) : null;

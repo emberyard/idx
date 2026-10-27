@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { nextRecent, recentOrder, touchMru } from '../lib/recentCycle';
 import { openReport } from '../obs/obs';
 import { useShortcuts } from '../keys/shortcuts';
-import { useRequestStop } from '../composer/useRequestStop';
+import { useAskStop, useRequestStop } from '../composer/useRequestStop';
 import { useActions, useIdxStore } from '../store/context';
 import { ABOUT, CHAT_ACTIONS, CHAT_STOP, DATA_REMOVAL, DOCK_MENU, PROJECT_MENU, RENDERER, OBSERVABILITY, WHATS_NEW } from '#config';
 import { placeTargets, runProjectRow } from '../shell/placeMenu';
@@ -53,13 +53,13 @@ const isEditable = (t: EventTarget | null): boolean =>
 export function useGlobalShortcuts() {
   const actions = useActions();
   const requestStop = useRequestStop();
+  const askStop = useAskStop();
   const store = useIdxStore();
   const makeChatOps = useChatActionOps({ confirm: (run) => run() });
-  /** Interrupts the active session only while its turn runs (a stray key never sends a host call). */
+  /** ticket 665: ⌘. / Stop Turn asks "Stop this turn?" for the active chat while its turn runs (a stray key never sends a host call). */
   const stopTurn = () => {
-    const st = store.getState();
-    const id = selectActiveSessionId(st);
-    if (id && st.sessions[id]?.status === 'working') void actions.interrupt();
+    const id = selectActiveSessionId(store.getState());
+    if (id) askStop(id);
   };
   /** Previous/next project tab in strip order, wrapping at the ends. */
   const cycleProject = (dir: 1 | -1) => {
@@ -209,7 +209,7 @@ export function useGlobalShortcuts() {
       if (e.key !== 'Escape' || e.defaultPrevented || e.metaKey || e.shiftKey || e.altKey || e.ctrlKey) return;
       if (isEditable(e.target) || useOverlayStore.getState().count > 0) return;
       const id = selectActiveSessionId(store.getState());
-      if (id) requestStop(id); // ticket 221: asks first (⌘. below stops at once)
+      if (id) requestStop(id); // ticket 221 / ticket 665: sends the queued messages as one, else asks first
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

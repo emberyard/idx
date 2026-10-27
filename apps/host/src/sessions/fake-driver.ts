@@ -99,6 +99,7 @@ export class FakeDriver implements SessionDriver {
     this.checkpointsOn = opts.checkpoints === true;
     this.midTurnInput = opts.midTurn ?? this.kind === 'claude';
     this.queuesMidTurn = opts.queuesMidTurn === true;
+    if (this.queuesMidTurn) this.takeQueued = () => { this.record('takeQueued'); return this.heldQueue.splice(0).map((q) => q.id); };
   }
 
   get status(): SessionStatus {
@@ -133,6 +134,8 @@ export class FakeDriver implements SessionDriver {
       { type: 'text', text: input.text },
       ...(input.imagePaths ?? []).map((path): Part => ({ type: 'image', path })),
     ];
+    // IDX-665: a redirect stops the running turn first, as every real driver does.
+    if (this.held && input.redirect === true) await this.interrupt();
     if (this.held && input.now === true) {
       // IDX-199 Send now: the fake CLI cuts the held turn (its tool "finishes" cleanly, nothing is killed) and runs this next.
       this.held = false;
@@ -207,6 +210,20 @@ export class FakeDriver implements SessionDriver {
       id: `tool:${this.heldToolId}`, sessionId: this.sessionId, role: 'tool', ts: this.now(),
       parts: [{ type: 'tool_result', id: this.heldToolId, output: '[Request interrupted by user for tool use]', isError: true }],
     });
+    if (this.queuesMidTurn && this.heldQueue.length > 0) {
+      // IDX-665: like Grok (real events 27 Oct: `turn_ended cancelled` then `turn_started` 10-30 ms later): the cancelled turn ends and the
+      // next queued prompt starts at once, the chat never leaving Working. It runs (held) until it is stopped too.
+      const q = this.heldQueue.shift()!;
+      this.events.emit('message', { id: q.id, sessionId: this.sessionId, role: 'user', parts: q.parts, ts: this.now() });
+      this.held = true;
+      this.heldToolId = `hold-${randomUUID()}`;
+      this.setStatus({ status: 'working' });
+      this.events.emit('message', {
+        id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant', ts: this.now(),
+        parts: [{ type: 'text', text: 'Working on the queued one.' }, { type: 'tool_use', id: this.heldToolId, name: 'Bash', input: { command: 'sleep 600' } }],
+      });
+      return;
+    }
     this.setStatus({ status: 'idle' });
     // Like the claude CLI: what was queued runs as the next turn.
     const next = this.heldQueue.splice(0);
@@ -216,6 +233,8 @@ export class FakeDriver implements SessionDriver {
     this.events.emit('message', { id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant', parts: [{ type: 'text', text: 'echo: queued' }], ts: this.now() });
     this.setStatus({ status: 'done', attention: 'done' });
   }
+  /** IDX-665: a Grok-like fake gives back its whole queue (they never run on their own); others have no such call. */
+  takeQueued?: () => string[] = undefined;
   /** IDX-63: what cancelQueued answers (tests). */
   cancelAnswer = false;
   /** IDX-63: the link setRemoteControl reports; `fail` makes it throw (tests). */
