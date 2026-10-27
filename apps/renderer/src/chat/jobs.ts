@@ -1,5 +1,5 @@
-import { BACKGROUND_WORK } from '#config';
-import { parseProgress, plainCommand } from '@idx/protocol/jobs';
+import { BACKGROUND_WORK, STUCK_JOBS } from '#config';
+import { detectStuck, parseProgress, plainCommand, type StuckVerdict } from '@idx/protocol/jobs';
 import type { Message } from '../host/rpc';
 import { chatTasks, type TaskPart } from './timeline';
 
@@ -88,3 +88,27 @@ export function jobPercent(line: string | undefined): number | null {
 }
 
 export { parseProgress };
+
+/** IDX-687: the shell command a job runs: the starting call's `command` input, else the task description. */
+export function jobCommand(task: TaskPart, messages: readonly Message[]): string {
+  if (task.toolUseId) {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      for (const p of messages[i]!.parts) {
+        if (p.type === 'tool_use' && p.id === task.toolUseId) {
+          const c = (p.input as { command?: unknown } | null | undefined)?.command;
+          if (typeof c === 'string' && c !== '') return c;
+        }
+      }
+    }
+  }
+  return task.description;
+}
+
+/**
+ * IDX-687: "Possibly stuck" for a running job (never for a sub-agent): a polling loop waiting on its own command line, or no output change
+ * for `capMinutes`. `outputChangedAt` is the last time this window saw the job's output change.
+ */
+export function stuckVerdict(task: TaskPart, messages: readonly Message[], now: number, outputChangedAt: number | undefined, capMinutes: number = STUCK_JOBS.capMinutes): StuckVerdict | null {
+  if (task.status !== 'running' || task.taskType === 'local_agent') return null;
+  return detectStuck({ command: jobCommand(task, messages), startedAt: task.startedAt, now, outputChangedAt, capMinutes });
+}

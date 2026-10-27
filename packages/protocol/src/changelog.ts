@@ -26,7 +26,11 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     // NEXT: not released yet. Feature and fix PRs add their lines here; the release PR sets the date and bumps the version.
     version: '0.1.53', date: '2026-10-28',
-    headlines: ['A chat no longer keeps a red error after a failed background job once it has moved on.'],
+    headlines: ['A chat no longer keeps a red error after a failed background job once it has moved on.', 'Background work flags jobs that look stuck.'],
+    new: [
+      'Background work marks a job "Possibly stuck" with a one-line reason when it has had no new output for 30 minutes (Settings > General changes this), or when it waits for a process matching its own command line, which can never end. Stop asks first; nothing is stopped for you.',
+      'Working rules gain "Bounded waits": agents wait on a PID or a capped background run, never pgrep -f their own command, and give every wait loop a cap.',
+    ],
     fixed: [
       'A failed background job no longer leaves the chat marked Error, in the sidebar, Needs you and on your phone, after you send again and the chat finishes a normal turn. The failure stays in the chat as history.',
     ],

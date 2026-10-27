@@ -2572,6 +2572,30 @@ export const BACKGROUND_WORK = {
 } as const;
 
 /**
+ * IDX-687: a background job that is "Possibly stuck". Two signs, never an auto-kill: (1) it ran past a cap with no change in its output,
+ * (2) it is a polling loop (`until`/`while` + `sleep`) that waits on `pgrep -f <pattern>` where the pattern also matches the loop's own
+ * command line, so the condition can never change (28 Oct: three such loops ran about 7 h).
+ */
+export const STUCK_JOBS = {
+  /** Minutes without an output change before a job is flagged (Settings can change it; null there = this). */
+  capMinutes: 30,
+  limits: { min: 1, max: 1440 },
+  copy: {
+    label: (age: string): string => `Possibly stuck \u00b7 ${age}`,
+    reasonIdle: (age: string): string => `No new output for ${age}.`,
+    /** Title of the amber label's Stop button (the plain Stop confirm follows). */
+    stop: 'Stop',
+    reasonSelfMatch: (pattern: string): string => `It waits for a process matching "${pattern}", but that text is in its own command, so it can never finish.`,
+    settingLabel: 'Flag silent background jobs after (minutes)',
+    settingHelp: 'A background job with no new output for this long is marked "Possibly stuck". Nothing is stopped for you.',
+    invalid: (min: number, max: number): string => `Enter a whole number from ${min} to ${max}.`,
+    reset: 'Reset to default',
+  },
+} as const;
+export const resolveStuckMinutes = (raw: number | null | undefined): number =>
+  typeof raw === 'number' && Number.isInteger(raw) && raw >= STUCK_JOBS.limits.min && raw <= STUCK_JOBS.limits.max ? raw : STUCK_JOBS.capMinutes;
+
+/**
  * IDX-398 / IDX-399 / IDX-403: background jobs beyond the SDK's own task events. Detached shell jobs (`… &`, `nohup … &`) are found in the
  * agent's shell calls and watched by pid; a job's output file is tailed on request (the last few lines, read by the host).
  */
@@ -8056,6 +8080,17 @@ export const WORKING_RULES = {
         '- Never drop a question silently; re-surface open questions.',
       ].join('\n'),
     },
+    {
+      id: 'bounded-waits',
+      title: 'Bounded waits',
+      summary: 'Wait on a PID or a capped background run; never pgrep -f your own command line.',
+      defaultOn: true,
+      text: [
+        'Wait on a PID (kill -0) or a background run with a time cap.',
+        '- Never pgrep -f a string that also appears in your own command: the loop matches itself and never ends.',
+        '- Every wait loop has a cap (a deadline or a maximum count), then reports and exits.',
+      ].join('\n'),
+    },
   ],
 } as const;
 export type WorkingRuleId = (typeof WORKING_RULES.rules)[number]['id'];
@@ -8109,6 +8144,7 @@ export const SETTINGS_RESET = {
         show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') + (Array.isArray(v.sidebarOrder) ? `, order ${(v.sidebarOrder as string[]).join(' > ')}` : '') },
       { keys: ['endOfTurnSeconds'], label: END_OF_TURN.copy.minSecondsLabel, show: resetNumber('endOfTurnSeconds', END_OF_TURN.minSeconds) },
       { keys: ['endOfTurnSteps'], label: END_OF_TURN.copy.minStepsLabel, show: resetNumber('endOfTurnSteps', END_OF_TURN.minSteps) },
+      { keys: ['stuckJobMinutes'], label: STUCK_JOBS.copy.settingLabel, show: resetNumber('stuckJobMinutes', STUCK_JOBS.capMinutes) },
       { keys: ['observerOff', 'observerOn', 'observerLimits'], label: OBSERVER.copy.settingsTitle,
         show: (v) => OBSERVER.ids.map((id) => {
           const r = OBSERVER.rules[id];
