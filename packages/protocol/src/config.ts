@@ -848,7 +848,8 @@ export const ACTION_COPY = {
   popOut: 'Pop out to new window',
   /** A project that is pinned goes to the top of the sidebar and the tabs (pinned first), so it says so; chats just pin. */
   pin: 'Pin',
-  pinProject: 'Pin to top',
+  /** ticket 639 (menus audit, same action = same label): was "Pin to top"; a pinned project still goes to the top. */
+  pinProject: 'Pin project',
   unpin: 'Unpin',
   addFolder: 'Add folder',
   addFolderAsProject: 'Add folder as project',
@@ -857,6 +858,47 @@ export const ACTION_COPY = {
   noMatch: (nounPlural: string, query: string) => `No ${nounPlural} match \u201c${query.trim()}\u201d.`,
   newSandboxHint: (product: string) => `New sandbox: a project in a folder ${product} keeps for you`,
 } as const;
+
+/**
+ * ticket 639 (menus audit, ticket 635): the project menu's own words. One builder (`apps/renderer/src/shell/placeMenu.ts`) makes the
+ * menu for the sidebar row (⋯ and right-click), the project tab (⌄ and right-click), the Projects page and the Project menu in the
+ * menu bar; ⌘K lists the same rows. Settings of the project sit under Project settings ▸, the rare rows under More ▸.
+ */
+export const PROJECT_MENU = {
+  rename: 'Rename project…',
+  unpin: 'Unpin project',
+  settings: 'Project settings',
+  more: 'More',
+  move: 'Move in list',
+  moveToWindow: 'Move to window',
+  /** The menu bar's Project menu: the rows a menu bar can run for the project in front (no inline rename there). */
+  menuBar: 'Project',
+  commands: {
+    'new-chat': 'project-new-chat',
+    'new-window': 'project-new-window',
+    pin: 'project-pin',
+    terminal: 'project-terminal',
+    'archived-chats': 'project-archived-chats',
+    close: 'project-close',
+    archive: 'project-archive',
+  },
+  /**
+   * The menu bar's Project menu, in the project menu's order and words (Title Case there; a renderer test checks them against the
+   * menu the builder makes). Pin toggles; Archive is Discard for a sandbox.
+   */
+  menuBarRows: [
+    { id: 'new-chat', label: 'New chat in this project' },
+    { id: 'new-window', label: 'Open in new window' },
+    { id: 'pin', label: 'Pin project' },
+    { id: 'terminal', label: 'Open terminal here' },
+    { id: 'archived-chats', label: 'Archive of this project' },
+    { id: 'close', label: 'Close project' },
+    { id: 'archive', label: 'Archive project' },
+  ] as const,
+  /** The menu bar cannot know which project is in front until asked: a command with none says so. */
+  noProject: 'Open a project first',
+} as const;
+export type ProjectMenuCommand = (typeof PROJECT_MENU.commands)[keyof typeof PROJECT_MENU.commands];
 
 /**
  * IDX-529 (IDX-523 audit finding 5): the ONE table of chat actions. The chat header menu, the sidebar chat row menu, the Chat menu
@@ -2668,6 +2710,8 @@ export const FILE_OPEN = {
     openFolder: 'Open in Finder',
     copyPath: 'Copy path',
     copyPathLine: 'Copy path:line',
+    /** ticket 639: on every file menu (it was the Files tree's only). */
+    mention: 'Mention in chat',
     locate: 'Locate',
     locateTitle: 'Show the folder it was in',
     missingTitle: 'This file is no longer there',
@@ -3951,7 +3995,7 @@ export const BROWSER_LOAD = {
     loading: 'Loading the page',
     developer: 'Developer tools', console: 'Console', consoleCounts: (errors: number, warnings: number) => `${errors} ${errors === 1 ? 'error' : 'errors'}, ${warnings} ${warnings === 1 ? 'warning' : 'warnings'}`,
     device: 'Device toolbar', devtoolsDocked: 'DevTools docked at the bottom', devtoolsWindow: 'DevTools in a separate window', devtoolsClose: 'Close DevTools', network: 'Network',
-    more: 'More browser actions', hardReload: 'Hard reload', copyAddress: 'Copy address', openChrome: 'Open in Chrome', popOut: 'Pop out to new window',
+    more: 'More browser actions', hardReload: 'Hard reload', copyAddress: 'Copy link', openChrome: 'Open in Chrome', popOut: 'Pop out to new window',
     closeTab: (name: string) => `Close ${name}`, newTab: 'New tab', tabs: 'Browser tabs', moreTabs: 'More browser tabs',
   },
   start: {
@@ -4538,6 +4582,8 @@ export const CHAT_STOP = {
   },
   closing: {
     menu: 'What closing means…',
+    /** ticket 639: Help ▸ What closing means… (it left the chat menu). */
+    menuCommand: 'show-closing-help',
     palette: 'What closing a chat, tab or window means',
     title: 'What closing means',
     intro: 'A chat is a conversation (always kept, in the list until you archive it) plus a background program that runs it and uses memory. Closing things affects the program, never the conversation.',

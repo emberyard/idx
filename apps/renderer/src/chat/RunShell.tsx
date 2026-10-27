@@ -1,5 +1,5 @@
 import { RUN_SHELL, keysFor } from '#config';
-import { ChevronDown, Play } from 'lucide-react';
+import { ClipboardPaste, Play } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { usePrefs } from '../theme/prefs';
@@ -104,7 +104,7 @@ export function useRunShell(code: string, lang: string | undefined, wanted: bool
 
 const HEADER_BTN = 'inline-flex h-control-xs shrink-0 items-center gap-1 rounded-md px-1.5 text-well-muted transition-quick hover:bg-well-border hover:text-well-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-(--idx-effect-disabled-opacity)';
 
-/** In the block's header: the note, Run, and the menu with Paste without running. */
+/** In the block's header: the note, Run, and Paste without running. */
 export function RunButtons({ run }: { run: RunShell }) {
   return (
     <>
@@ -120,9 +120,12 @@ export function RunButtons({ run }: { run: RunShell }) {
           <Play className="size-icon-sm" aria-hidden />{C.run}
         </button>
       </Tooltip>
-      <DropdownMenu label={C.more} align="end"
-        entries={[{ kind: 'item', id: 'paste-only', label: C.pasteOnly, description: C.pasteHint, onSelect: run.paste }]}
-        trigger={(p) => <IconButton {...p} label={C.more} size="xs" variant="ghost-muted" data-run-more className="text-well-muted hover:bg-well-border hover:text-well-foreground"><ChevronDown /></IconButton>} />
+      {/* ticket 639 (menus audit): a ⌄ menu with one row is a button. */}
+      <Tooltip label={C.pasteHint}>
+        <button type="button" data-run-paste aria-label={C.pasteOnly} disabled={run.busy} onClick={run.paste} className={HEADER_BTN}>
+          <ClipboardPaste className="size-icon-sm" aria-hidden />
+        </button>
+      </Tooltip>
     </>
   );
 }

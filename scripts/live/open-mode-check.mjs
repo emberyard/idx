@@ -11,7 +11,7 @@
 //   3. Switch that chat back with Chat | Terminal in its header: the next New chat is a draft again; nothing is switched on the chats already open.
 //   4. Switch to Terminal again, QUIT and relaunch the same data: still remembered, the next New chat is a terminal.
 //   5. Another project has its own memory (no history: Chat).
-//   6. The chat menu says why ("Opens as ... same as last time in this project") and Always Chat beats the memory.
+//   6. The project menu (Project settings ▸ New chats here) says why ("Opens as ... same as last time in this project") and Always Chat beats the memory.
 // Exit 0 only when every check passes. Results (JSON) go to outDir.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -70,14 +70,21 @@ const openMenuText = async () => {
   const t = await M.eval(`(() => { const m = document.querySelector('[role=menu][aria-label=Chat]'); return m ? m.innerText.replace(/\\s+/g, ' ') : ''; })()`);
   return t;
 };
-const menuPick = (name) => M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find((e) => e.innerText.trim().startsWith(${JSON.stringify(name)})); if (r) r.click(); return !!r; })()`);
-// IDX-632: the four choices sit one level down, behind the chat menu's "New chats here" row (its description is the effective rule).
-const openSurfaceSub = async () => {
-  await M.eval(`(() => { const rows = [...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')]; if (!rows.some((e) => e.innerText.trim().startsWith('New chats here'))) rows.find((e) => e.innerText.trim().startsWith('More'))?.click(); })()`);
+const menuPick = (name) => M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find((e) => e.innerText.includes(${JSON.stringify(name)})); if (r) r.click(); return !!r; })()`);
+// ticket 639: "New chats here" is a project setting: project menu (tab right-click) ▸ Project settings ▸ New chats here (its tooltip is the
+// effective rule; the four choices one level down). It left the chat menu.
+const projectSettingsText = async (name) => {
+  await M.eval(`(() => { const t = [...document.querySelectorAll('[role=tab]')].find((e) => e.innerText.includes(${JSON.stringify(name)})); if (t) t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); return !!t; })()`);
+  await sleep(400);
+  await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('Project settings')); if (r) r.click(); return !!r; })()`);
   await sleep(300);
-  await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('New chats here')); if (r) r.click(); return !!r; })()`);
+  return M.eval(`(() => { const m = document.querySelector('[role=menu]'); return m ? m.textContent.replace(/\\s+/g, ' ') : ''; })()`);
+};
+const openSurfaceSub = async (name) => {
+  await projectSettingsText(name);
+  await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('New chats here')); if (r) r.click(); return !!r; })()`);
   await sleep(300);
-  return M.eval(`(() => { const m = document.querySelector('[role=menu][aria-label=Chat]'); return m ? m.innerText.replace(/\\s+/g, ' ') : ''; })()`);
+  return M.eval(`(() => { const m = document.querySelector('[role=menu]'); return m ? m.innerText.replace(/\\s+/g, ' ') : ''; })()`);
 };
 const closeMenu = async () => { await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(300); };
 
@@ -123,19 +130,21 @@ try {
   await until('reply', () => M.eval(`!!document.querySelector('[data-testid=answer-usage]') || /Fake/.test(document.body.innerText)`), 20000);
   await until('header', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 10000);
   let t = await openMenuText();
-  // ticket 632: New chats here (its tooltip is the effective rule) sits under More ▸.
   await M.eval(`[...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
   t = await M.eval(`(() => { const m = document.querySelector('[role=menu][aria-label=Chat]'); return m ? m.textContent.replace(/\\s+/g, ' ') : ''; })()`);
-  check('chat menu: "Opens as Chat · same as last time in this project"', /Opens as Chat · same as last time in this project/.test(t), t.slice(0, 400));
-  t = await openSurfaceSub();
-  check('chat menu ▸ New chats here: Always Chat, Always Terminal, Same as last time, Follow Settings', ['Always Chat', 'Always Terminal', 'Same as last time', 'Follow Settings'].every((x) => t.includes(x)), t.slice(0, 400));
+  check('chat menu: no "New chats here" any more (ticket 639: a project setting)', !/New chats here/.test(t), t.slice(0, 400));
+  await closeMenu();
+  t = await projectSettingsText('alpha');
+  check('project menu ▸ Project settings: "Opens as Chat · same as last time in this project"', /Opens as Chat · same as last time in this project/.test(t), t.slice(0, 400));
+  await closeMenu();
+  t = await openSurfaceSub('alpha');
+  check('project menu ▸ Project settings ▸ New chats here: Always Chat, Always Terminal, Same as last time, Follow Settings', ['Always Chat', 'Always Terminal', 'Same as last time', 'Follow Settings'].every((x) => t.includes(x)), t.slice(0, 400));
   await menuPick('Always Terminal');
   await sleep(500);
-  t = await openMenuText();
-  await M.eval(`[...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
-  t = await M.eval(`(() => { const m = document.querySelector('[role=menu][aria-label=Chat]'); return m ? m.textContent.replace(/\\s+/g, ' ') : ''; })()`);
-  check('chat menu: Always Terminal shows where it came from', /Opens as Terminal · always, set for this project/.test(t), t.slice(0, 400));
-  await openSurfaceSub();
+  t = await projectSettingsText('alpha');
+  check('project menu: Always Terminal shows where it came from', /Opens as Terminal · always, set for this project/.test(t), t.slice(0, 400));
+  await closeMenu();
+  await openSurfaceSub('alpha');
   await menuPick('Same as last time');
   await sleep(300);
 

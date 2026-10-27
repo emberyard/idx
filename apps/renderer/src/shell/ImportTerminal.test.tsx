@@ -21,6 +21,7 @@ const rows: TerminalChat[] = [
 ];
 const openImport = async (user: ReturnType<typeof renderWithIdx>['user']) => {
   await user.click(screen.getByRole('button', { name: 'site: project actions' }));
+  await user.click(screen.getByRole('menuitem', { name: 'More' })); // ticket 639: a rare row, under More ▸
   await user.click(screen.getByRole('menuitem', { name: 'Import from terminal…' }));
   return screen.getByRole('dialog', { name: 'Import from terminal' });
 };
@@ -62,6 +63,7 @@ describe('ticket 63: project menu ▸ Import from terminal…', () => {
   it('ticket 113: a sandbox offers Import too (one menu for every place)', async () => {
     const { user } = renderWithIdx(<ProjectStrip />, { state: { ...state, projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'sandbox', quick: false }) } } });
     await user.click(screen.getByRole('button', { name: 'site: project actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'More' }));
     expect(screen.getByRole('menuitem', { name: 'Import from terminal…' })).toBeInTheDocument();
   });
 });

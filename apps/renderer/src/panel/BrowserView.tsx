@@ -14,7 +14,8 @@ import { cn } from '../lib/cn';
 import { poppedElsewhere } from '../store/selectors';
 import { useActions, useIdx } from '../store/context';
 import { type PanelCloseResult, registerPanelCloser } from '../store/closeFocused';
-import { Button, DropdownMenu, EmptyState, IconButton, Input, type MenuEntry, Tooltip, toast } from '../ui';
+import { Button, DropdownMenu, EmptyState, IconButton, Input, type MenuEntry, menuModel, Tooltip, toast } from '../ui';
+import { useRegisterPopOut } from './panelPopOut';
 import { BrowserConsoleDrawer } from './BrowserViewConsole';
 import { BrowserDeviceBar, presetMode } from './BrowserViewDevice';
 import { BrowserFindBar } from './BrowserViewFind';
@@ -150,6 +151,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     try { await navigator.clipboard.writeText(shownUrl); toast({ title: BROWSER_LOAD.copy.copied, tone: 'success' }); } catch { toast({ title: BROWSER_LOAD.copy.copyFailed, tone: 'warning' }); }
   };
   const popOut = () => { if (active && !onlyTab) void actions.popOut({ kind: 'browser', projectId, ref: { tabId: active.id } }); };
+  useRegisterPopOut('browser', active && !onlyTab && !popped ? popOut : null);
   const place = useCallback((b: Bounds | null) => {
     if (onlyTab) api.placeTab(onlyTab, b);
     else if (b) api.setBounds(projectId, b);
@@ -168,7 +170,8 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
   useEffect(() => { if (startShown) addressRef.current?.focus(); }, [startShown, active?.id]);
   const throttleLabel = BROWSER_THROTTLE.find((t) => t.id === (active?.throttle ?? 'none'))?.label ?? '';
   const bar = BROWSER_LOAD.bar;
-  const more: MenuEntry[] = useMemo(() => !active ? [] : [
+  // ticket 639: the panel menus follow the menu model (rows that cannot work now are left out, one line per row).
+  const more: MenuEntry[] = useMemo(() => !active ? [] : menuModel([
     { kind: 'label', id: 'zoom-label', label: `Zoom ${Math.round(active.zoom * 100)}%` },
     { kind: 'item', id: 'zoom-in', label: 'Zoom in', keys: keysFor('browser.zoomIn'), keepOpen: true, onSelect: () => cmd({ type: 'zoom', dir: 'in' }) },
     { kind: 'item', id: 'zoom-out', label: 'Zoom out', keys: keysFor('browser.zoomOut'), keepOpen: true, onSelect: () => cmd({ type: 'zoom', dir: 'out' }) },
@@ -182,12 +185,11 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     { kind: 'separator', id: 's4' },
     { kind: 'item', id: 'copy', label: bar.copyAddress, disabled: !page, onSelect: () => void copyUrl() },
     { kind: 'item', id: 'chrome', label: bar.openChrome, disabled: !page, onSelect: () => cmd({ type: 'openIn', app: 'chrome' }) },
-    // ticket 527: the toolbar copy of Pop out is gone; this one stays until the panel header carries it (ticket 530).
-    ...(onlyTab ? [] : [{ kind: 'item', id: 'pop', label: bar.popOut, keys: keysFor('view.popOut'), disabled: !!popped, onSelect: popOut } as MenuEntry]),
-  ], [active, page, cmd, openFind, onlyTab, popped]); // eslint-disable-line react-hooks/exhaustive-deps
+    // ticket 639 (ticket 530): Pop out is the panel header's, the same place on every tab.
+  ]), [active, page, cmd, openFind]); // eslint-disable-line react-hooks/exhaustive-deps
   // ticket 527: Developer menu = Console (with counts), Device toolbar, DevTools docked / window, Network.
   const problems = (active?.errors ?? 0) + (active?.warnings ?? 0);
-  const developer: MenuEntry[] = useMemo(() => [
+  const developer: MenuEntry[] = useMemo(() => menuModel([
     { kind: 'item', id: 'dev-console', label: bar.console, ...(problems > 0 ? { description: bar.consoleCounts(active?.errors ?? 0, active?.warnings ?? 0) } : {}), checked: consoleOpen, disabled: !active, onSelect: () => setConsoleOpen((o) => !o) },
     { kind: 'item', id: 'dev-device', label: bar.device, keys: keysFor('browser.device'), checked: !!active?.device, disabled: !active, onSelect: toggleDevice },
     { kind: 'separator', id: 'dev-s1' },
@@ -197,7 +199,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     { kind: 'separator', id: 'dev-s2' },
     { kind: 'label', id: 'net', label: `${bar.network}: ${throttleLabel}` },
     ...BROWSER_THROTTLE.map((t): MenuEntry => ({ kind: 'item', id: `net-${t.id}`, label: t.label, checked: (active?.throttle ?? 'none') === t.id, disabled: !active, onSelect: () => cmd({ type: 'throttle', id: t.id }) })),
-  ], [active, page, cmd, consoleOpen, problems, throttleLabel, toggleDevice]); // eslint-disable-line react-hooks/exhaustive-deps
+  ]), [active, page, cmd, consoleOpen, problems, throttleLabel, toggleDevice]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ticket 76: many tabs = the first few in the strip (the active one always among them), the rest in "N more".
   // ticket 631: how many is MEASURED: a tab never shrinks below `browser-tab-min` (title readable, × away from the next tab).

@@ -1,5 +1,5 @@
-import { ACTION_COPY, AGENT_CHOICE_LABEL, GLOSSARY, GROK_START, NEW_CHAT_CLI, PROJECT_ACCENT, TRUST, TRUST_LEVELS, SIDEBAR_NAV, keysFor } from '#config';
-import { Archive, ArchiveRestore, ArrowRightToLine, AppWindow, ExternalLink, FolderInput, Import, Lock, Pencil, Pin, PinOff, Plus, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
+import { ACTION_COPY, AGENT_CHOICE_LABEL, GLOSSARY, GROK_START, NEW_CHAT_CLI, OPEN_MODE, PROJECT_ACCENT, PROJECT_MENU, TRUST, TRUST_LEVELS, SIDEBAR_NAV, keysFor } from '#config';
+import { Archive, ArchiveRestore, ArrowRightToLine, ArrowUpDown, AppWindow, Ellipsis, ExternalLink, FolderInput, Import, Lock, Pencil, Pin, PinOff, Plus, Settings2, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
 import type { Actions } from '../store/actions';
@@ -10,9 +10,9 @@ import { isSandbox, projectLabel } from '../store/selectors';
 import { useTrustDialog } from '../settings/TrustSettings';
 import type { IdxState } from '../store/store';
 import { windowLabel } from './windowLabel';
-import type { MenuEntry } from '../ui';
+import { type MenuEntry, menuModel } from '../ui';
 import { chosenSlot, setProjectAccent } from '../lib/projectAccent';
-import { usePrefs } from '../theme/prefs';
+import { resolveSurface, setProjectSurface, usePrefs } from '../theme/prefs';
 import { swatchIcon } from './swatch';
 
 /** ticket 113: what a place is called in its menus ("New chat in this sandbox"). A quick chat is a sandbox too. */
@@ -49,44 +49,97 @@ export function placeTargets(s: Pick<IdxState, 'openByWindow' | 'windowLocks' | 
 
 /**
  * ticket 113: THE menu of a place (a folder project, a sandbox project or a quick chat), the same entries in the same order on
- * every surface: the sidebar row (⋯ and right-click), the strip tab (⌄ and right-click), Home and the project browser.
- * The only differences between kinds are the noun, Keep as project… (a sandbox's folder is the app's) and Discard (a sandbox
- * goes to the Archive; a folder project is archived, its folder never touched).
+ * every surface: the sidebar row (⋯ and right-click), the strip tab (⌄ and right-click), the Projects page, the project browser,
+ * the menu bar's Project menu and ⌘K (both run rows of this list by id). The only differences between kinds are the noun, Move to a
+ * project… (a sandbox's folder is the app's) and Discard (a sandbox goes to the Archive; a folder project is archived, its folder never
+ * touched).
+ *
+ * ticket 639 (menus audit, ticket 635): the menu model. At most 12 rows: act (new chat, window), organise (pin, rename, terminal,
+ * Open in ▸), Project settings ▸ (colour, new chats start with, new chats here, Grok, trust), More ▸ (rare rows), then the end group
+ * (Close, Archive) last. A row that cannot work here is left out; one line per row (`menuModel`); red only for what cannot be undone
+ * (nothing here: Close and Archive are undone from their notice and the Archive).
  */
 export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): MenuEntry[] {
   const noun = placeNoun(p);
   const sandbox = isSandbox(p);
-  return [
+  const archived = actions.archivedCount(p.id);
+  const windows = o.places?.windows ?? [];
+  return menuModel([
     { kind: 'item', id: 'new-chat', label: SIDEBAR_NAV.copy.newChatIn(noun), icon: Plus, onSelect: () => void actions.newChatInProject(p.id) },
     { kind: 'item', id: 'new-window', label: ACTION_COPY.openNewWindow, icon: ExternalLink, keys: keysFor('palette.openNewWindow'), onSelect: () => void actions.openProjectWindow(p.id) },
     ...(o.places?.elsewhere ? [{ kind: 'item' as const, id: 'bring-here', label: 'Bring here', description: 'Moves it into this window', icon: ArrowRightToLine, keys: keysFor('palette.bringHere'), onSelect: () => void actions.bringProjectHere(p.id) }] : []),
-    ...(o.places?.windows ?? []).map((w): MenuEntry => ({ kind: 'item', id: `move-${w.id}`, label: `Move to ${w.label}`, icon: w.locked ? Lock : AppWindow, ...(w.locked ? { description: 'Locked: asks to unlock' } : {}),
-      onSelect: () => void preload().moveProject(p.id, { kind: 'window', windowId: w.id, index: Number.MAX_SAFE_INTEGER }) })),
+    ...(windows.length > 0 ? [{ kind: 'item' as const, id: 'move-to-window', label: PROJECT_MENU.moveToWindow, icon: AppWindow, onSelect: () => undefined,
+      submenu: windows.map((w): MenuEntry => ({ kind: 'item', id: `move-${w.id}`, label: `Move to ${w.label}`, icon: w.locked ? Lock : AppWindow, ...(w.locked ? { description: 'Locked: asks to unlock' } : {}),
+        onSelect: () => void preload().moveProject(p.id, { kind: 'window', windowId: w.id, index: Number.MAX_SAFE_INTEGER }) })) }] : []),
     { kind: 'separator', id: 'sep-pin' },
     p.pinned
-      ? { kind: 'item', id: 'unpin', label: ACTION_COPY.unpin, icon: PinOff, onSelect: () => void actions.pinProject(p.id, false) }
-      : { kind: 'item', id: 'pin', label: ACTION_COPY.pinProject, icon: Pin, ...(isSandbox(p) && p.quick !== false ? { description: 'Lists it under Projects' } : {}), onSelect: () => void actions.pinProject(p.id, true) },
-    ...(o.move ?? []),
-    ...(o.rename ? [{ kind: 'item' as const, id: 'rename', label: 'Rename…', icon: Pencil, onSelect: o.rename }] : []),
-    colourEntry(p),
-    startCliEntry(p),
-    grokStartEntry(p),
+      ? { kind: 'item', id: 'unpin', label: PROJECT_MENU.unpin, icon: PinOff, onSelect: () => void actions.pinProject(p.id, false) }
+      : { kind: 'item', id: 'pin', label: ACTION_COPY.pinProject, icon: Pin, description: isSandbox(p) && p.quick !== false ? 'Lists it under Projects' : 'Keeps it at the top of the sidebar and tabs', onSelect: () => void actions.pinProject(p.id, true) },
+    ...(o.rename ? [{ kind: 'item' as const, id: 'rename', label: PROJECT_MENU.rename, icon: Pencil, onSelect: o.rename }] : []),
     { kind: 'item', id: 'terminal', label: 'Open terminal here', icon: SquareTerminal, onSelect: () => void actions.openTerminalIn(p.id) },
-    { kind: 'item', id: 'trust', label: `${TRUST.projectMenuLabel}…`, description: trustWord(p.id), icon: ShieldCheck, onSelect: () => useTrustDialog.getState().open(p.id) },
-    { kind: 'item', id: 'import-terminal', label: 'Import from terminal…', icon: Import, onSelect: () => actions.openImport(p.id) },
-    ...(sandbox ? [{ kind: 'item' as const, id: 'keep', label: GLOSSARY.moveToProject, description: 'Move its folder where you choose; chats come along', icon: FolderInput, onSelect: () => void actions.keepProject(p.id) }] : []),
-    { kind: 'separator', id: 'sep-open-in' },
     ...o.openIn(p.path),
-    { kind: 'separator', id: 'sep-archive' },
+    { kind: 'separator', id: 'sep-settings' },
+    { kind: 'item', id: 'project-settings', label: PROJECT_MENU.settings, icon: Settings2, onSelect: () => undefined, submenu: [
+      colourEntry(p),
+      startCliEntry(p),
+      openModeEntry(p),
+      ...grokStartEntry(p),
+      { kind: 'item', id: 'trust', label: `${TRUST.projectMenuLabel}…`, description: trustWord(p.id), icon: ShieldCheck, onSelect: () => useTrustDialog.getState().open(p.id) },
+    ] },
+    { kind: 'item', id: 'more-group', label: PROJECT_MENU.more, icon: Ellipsis, onSelect: () => undefined, submenu: [
+      ...(sandbox ? [{ kind: 'item' as const, id: 'keep', label: GLOSSARY.moveToProject, description: 'Move its folder where you choose; chats come along', icon: FolderInput, onSelect: () => void actions.keepProject(p.id) }] : []),
+      { kind: 'item', id: 'import-terminal', label: 'Import from terminal…', icon: Import, onSelect: () => actions.openImport(p.id) },
+      // ticket 174: archived chats are hidden, never deleted: the project's own menu says how many and where.
+      { kind: 'item', id: 'archived-chats', label: `${GLOSSARY.archive} of this ${noun}${archived > 0 ? ` (${archived})` : ''}`, icon: ArchiveRestore,
+        onSelect: () => actions.openArchive({ query: projectLabel(p) }) },
+      // ticket 298: Move to top / up / down for the list this row sits in (the keys stay on the rows).
+      ...(o.move && o.move.length > 0 ? [{ kind: 'item' as const, id: 'move-group', label: PROJECT_MENU.move, icon: ArrowUpDown, onSelect: () => undefined, submenu: o.move }] : []),
+    ] },
+    // ticket 415: Close is in the end group (never first, never next to Rename / Move), plain styling: it is undone by the notice's Undo.
+    { kind: 'separator', id: 'sep-end' },
+    ...(o.close ? [{ kind: 'item' as const, id: 'close', label: 'Close project', description: 'Leaves the sidebar and tabs; chats keep running', icon: X, onSelect: o.close }] : []),
     sandbox
-      ? { kind: 'item', id: 'discard', label: 'Discard sandbox', description: 'Moves it to the Archive', icon: Trash2, destructive: true, onSelect: () => void actions.discardProject(p.id) }
+      ? { kind: 'item', id: 'discard', label: 'Discard sandbox', description: 'Moves it to the Archive', icon: Trash2, onSelect: () => void actions.discardProject(p.id) }
       : { kind: 'item', id: 'archive', label: 'Archive project', description: 'Hide everywhere; the folder is kept', icon: Archive, onSelect: () => void actions.archiveProject(p.id) },
-    // ticket 174: archived chats are hidden, never deleted: the project's own menu says how many and where.
-    { kind: 'item', id: 'archived-chats', label: `${GLOSSARY.archive} of this ${noun}${actions.archivedCount(p.id) > 0 ? ` (${actions.archivedCount(p.id)})` : ''}`, icon: ArchiveRestore,
-      onSelect: () => actions.openArchive({ query: projectLabel(p) }) },
-    // ticket 415: Close is its own group at the end (never first, never next to Rename / Move), plain styling: it is undone by the notice's Undo.
-    ...(o.close ? [{ kind: 'separator' as const, id: 'sep-close' }, { kind: 'item' as const, id: 'close', label: 'Close project', description: 'Leaves the sidebar and tabs; chats keep running', icon: X, onSelect: o.close }] : []),
-  ];
+  ]);
+}
+
+/** ticket 639: every row of the menu with no submenu of its own, depth-first (the menu bar and ⌘K run a row by its id). */
+export function leafRows(entries: readonly MenuEntry[]): Array<Extract<MenuEntry, { kind: 'item' }>> {
+  return entries.flatMap((e) => (e.kind !== 'item' ? [] : e.submenu ? leafRows(e.submenu) : [e]));
+}
+
+/** ticket 639: the project rows ⌘K lists for the project in front (no settings choices, no inline rename; New chat has its own key there). */
+const PALETTE_ROWS: ReadonlySet<string> = new Set(['new-window', 'bring-here', 'pin', 'unpin', 'terminal', 'keep', 'import-terminal', 'archived-chats', 'close', 'archive', 'discard']);
+export function projectPaletteRows(p: Project, actions: Actions, places: PlaceTargets): Array<Extract<MenuEntry, { kind: 'item' }>> {
+  return leafRows(placeMenu(p, actions, { openIn: () => [], places, close: () => actions.closeProject(p.id) })).filter((e) => PALETTE_ROWS.has(e.id));
+}
+
+/**
+ * ticket 639: the menu bar's Project menu runs a row of the project in front by id (Pin toggles Pin / Unpin, Archive is Discard for a
+ * sandbox). False when there is no such row for it (no project in front, or the row cannot work for it now).
+ */
+export function runProjectRow(p: Project | undefined, id: string, actions: Actions, places: PlaceTargets): boolean {
+  if (!p) return false;
+  const alias: Record<string, string> = { pin: 'unpin', archive: 'discard' };
+  const rows = leafRows(placeMenu(p, actions, { openIn: () => [], places, close: () => actions.closeProject(p.id) }));
+  const row = rows.find((e) => e.id === id) ?? rows.find((e) => e.id === alias[id]);
+  if (!row) return false;
+  row.onSelect();
+  return true;
+}
+
+/** ticket 115 / 293 (moved here from the chat menu by ticket 639): how new Claude chats open in this project. */
+function openModeEntry(p: Project): MenuEntry {
+  const prefs = usePrefs.getState();
+  const own = prefs.chatSurfaceByProject[p.id];
+  const r = resolveSurface(prefs, p.id);
+  return {
+    kind: 'item', id: 'surface', label: OPEN_MODE.copy.menuSection, icon: SquareTerminal, description: OPEN_MODE.copy.effective(r.surface, r.source), onSelect: () => undefined, submenu: [
+      ...OPEN_MODE.ids.map((v): MenuEntry => ({ kind: 'item', id: `surface-${v}`, label: OPEN_MODE.copy.always[v], checked: own === v, onSelect: () => setProjectSurface(p.id, v) })),
+      { kind: 'item', id: 'surface-follow', label: OPEN_MODE.copy.followSettings, checked: own === undefined, description: `Settings: ${OPEN_MODE.labels[prefs.chatSurface]}`, onSelect: () => setProjectSurface(p.id, null) },
+    ],
+  };
 }
 
 /** ticket 471 (D4): "New chats start with…" for this project: Follow Settings, or one CLI. */
@@ -106,29 +159,32 @@ function startCliEntry(p: Project): MenuEntry {
 
 /**
  * ticket 499: "New Grok chats use…": pin a model and an effort for this project, or follow Settings. The lists are the models Grok last
- * reported in this window; before it has run there is nothing to pick, and the row says so.
+ * reported in this window. ticket 639: Model ▸ and Effort ▸ each have their own Follow Settings (one list showed it twice), and the
+ * row is left out until Grok has listed its models (before that nothing can be picked; Settings ▸ Grok says why).
  */
-function grokStartEntry(p: Project): MenuEntry {
+function grokStartEntry(p: Project): MenuEntry[] {
   const prefs = usePrefs.getState();
   const pin = prefs.grokStartByProject[p.id];
   const models = knownGrokModels();
+  if (models.length === 0) return [];
   const settings = prefs.grokStart;
   const nameOf = (id: string | null | undefined) => (id ? models.find((m) => m.value === id)?.displayName ?? id : GROK_START.cliDefault);
   const levels = grokEffortChoices(models, pin?.model ?? settings.model);
   const description = pin ? [nameOf(pin.model), pin.effort ?? ''].filter(Boolean).join(' · ') : `${GROK_START.settingsWord}`;
-  return {
+  return [{
     kind: 'item', id: 'grok-start', label: GROK_START.menuLabel, description, onSelect: () => undefined,
-    submenu: models.length === 0 ? [{ kind: 'label', id: 'grok-start-none', label: GROK_START.notListed }] : [
+    submenu: [
       { kind: 'label', id: 'grok-start-hint', label: GROK_START.projectHint },
-      { kind: 'label', id: 'grok-start-model-head', label: GROK_START.modelSub },
-      { kind: 'item', id: 'grok-start-model-follow', label: GROK_START.followSettings, description: nameOf(settings.model), checked: pin?.model === undefined, onSelect: () => setProjectGrokPin(p.id, { model: null }) },
-      ...models.map((m): MenuEntry => ({ kind: 'item', id: `grok-start-model-${m.value}`, label: m.displayName, checked: pin?.model === m.value, onSelect: () => setProjectGrokPin(p.id, { model: m.value }) })),
-      { kind: 'separator', id: 'grok-start-sep' },
-      { kind: 'label', id: 'grok-start-effort-head', label: GROK_START.effortSub },
-      { kind: 'item', id: 'grok-start-effort-follow', label: GROK_START.followSettings, description: settings.effort ?? GROK_START.cliDefault, checked: pin?.effort === undefined, onSelect: () => setProjectGrokPin(p.id, { effort: null }) },
-      ...levels.map((l): MenuEntry => ({ kind: 'item', id: `grok-start-effort-${l.id}`, label: l.label, checked: pin?.effort === l.id, onSelect: () => setProjectGrokPin(p.id, { effort: l.id }) })),
+      { kind: 'item', id: 'grok-start-model', label: GROK_START.modelSub, description: pin?.model ? nameOf(pin.model) : `${GROK_START.followSettings}: ${nameOf(settings.model)}`, onSelect: () => undefined, submenu: [
+        { kind: 'item', id: 'grok-start-model-follow', label: GROK_START.followSettings, description: nameOf(settings.model), checked: pin?.model === undefined, onSelect: () => setProjectGrokPin(p.id, { model: null }) },
+        ...models.map((m): MenuEntry => ({ kind: 'item', id: `grok-start-model-${m.value}`, label: m.displayName, checked: pin?.model === m.value, onSelect: () => setProjectGrokPin(p.id, { model: m.value }) })),
+      ] },
+      ...(levels.length > 0 ? [{ kind: 'item' as const, id: 'grok-start-effort', label: GROK_START.effortSub, description: pin?.effort ?? `${GROK_START.followSettings}: ${settings.effort ?? GROK_START.cliDefault}`, onSelect: () => undefined, submenu: [
+        { kind: 'item' as const, id: 'grok-start-effort-follow', label: GROK_START.followSettings, description: settings.effort ?? GROK_START.cliDefault, checked: pin?.effort === undefined, onSelect: () => setProjectGrokPin(p.id, { effort: null }) },
+        ...levels.map((l): MenuEntry => ({ kind: 'item', id: `grok-start-effort-${l.id}`, label: l.label, checked: pin?.effort === l.id, onSelect: () => setProjectGrokPin(p.id, { effort: l.id }) })),
+      ] }] : []),
     ],
-  };
+  }];
 }
 
 /** ticket 379 / ticket 424: "Project colour" with Default (no colour, the calm shared folder colour) and the seven optional colours. */

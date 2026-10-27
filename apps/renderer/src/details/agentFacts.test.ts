@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeMessage } from '../test/fixtures';
 import { buildTimeline, type TaskPart } from '../chat/timeline';
-import { agentIdentity, agentResultLine, isLaunchAck, type AgentItem } from './agentFacts';
+import { agentIdentity, agentResultLine, agentResultText, isLaunchAck, type AgentItem } from './agentFacts';
 
 const ACK = 'Async agent launched successfully.\nagentId: a1 (internal ID - do not mention to user)';
 const task = (o: Partial<TaskPart> = {}): TaskPart => ({ type: 'task', taskId: 't1', toolUseId: 'toolu_A', taskType: 'local_agent', subagentType: 'general-purpose', description: 'Review tests', status: 'running', background: true, startedAt: 1000, ...o });
@@ -37,5 +37,12 @@ describe('ticket 632: sub-agent card facts', () => {
     expect(agentResultLine(agent(task({ status: 'completed' }), ACK, false))).toBeNull();
     expect(agentResultLine(agent(task({ status: 'completed', summary: 'Found 3 flaky tests' }), ACK, false))).toBe('Found 3 flaky tests');
     expect(agentResultLine(agent(task({ status: 'completed' }), 'All tests pass.', false))).toBe('All tests pass.');
+  });
+  it('ticket 639: the Details result is the real report, never the acknowledgement; nothing until there is one', () => {
+    expect(agentResultText(agent(task(), ACK))).toBeNull();
+    expect(agentResultText(agent(task({ summary: 'Reading src/a.ts' }), ACK))).toBeNull();
+    expect(agentResultText(agent(task({ status: 'completed' }), ACK, false))).toBeNull();
+    expect(agentResultText(agent(task({ status: 'completed', summary: 'Found 3 flaky tests' }), ACK, false))).toBe('Found 3 flaky tests');
+    expect(agentResultText(agent(task({ status: 'completed' }), 'All tests pass.\nDetails below.', false))).toBe('All tests pass.\nDetails below.');
   });
 });

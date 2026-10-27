@@ -1,6 +1,6 @@
 import type { MenuItemConstructorOptions } from 'electron';
 import { DATA_REMOVAL, HELP_MENU, UPDATE_NOTICE } from '@idx/protocol/config-desktop';
-import { ABOUT, CHAT_ACTIONS, WHATS_NEW, OBSERVABILITY, menuBarLabel, projectSlotKeys, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
+import { ABOUT, CHAT_ACTIONS, CHAT_STOP, PROJECT_MENU, WHATS_NEW, OBSERVABILITY, menuBarLabel, projectSlotKeys, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
 import type { MenuCommand, ProjectSlot, UpdateStatus } from '../../shared/bridge';
 
 export interface AppMenuDeps {
@@ -164,6 +164,14 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
       ],
     },
     {
+      // ticket 639: the project menu's rows that need no place on screen, for the project in front (the renderer runs the row by id).
+      label: PROJECT_MENU.menuBar,
+      submenu: PROJECT_MENU.menuBarRows.flatMap((r): MenuItemConstructorOptions[] => [
+        ...(r.id === 'pin' || r.id === 'close' ? [sep] : []),
+        { label: menuBarLabel(r.label), click: () => d.send(PROJECT_MENU.commands[r.id]) },
+      ]),
+    },
+    {
       label: 'Go',
       submenu: [
         sc('projects.go'),
@@ -203,6 +211,8 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
       role: 'help',
       submenu: [
         sc('shortcuts.guide'),
+        // ticket 639: What closing means… left the chat menu for Help.
+        { label: menuBarLabel(CHAT_STOP.closing.menu), click: () => d.send(CHAT_STOP.closing.menuCommand) },
         sep,
         { label: HELP_MENU.website(d.appName), click: () => d.openExternal(ABOUT.siteUrl) },
         { label: HELP_MENU.whatsNew(d.appName), click: () => d.send(WHATS_NEW.menuCommand) },

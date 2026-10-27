@@ -14,6 +14,9 @@ import { DropdownMenu, IconButton } from '../ui';
  * ticket 565: the ⋯ menu of a row in a list (the Projects page, the project browser): "Open in new window", Pin and the rest of the place menu
  * live here, never as a button beside Open, where a stray click opened a window. The same entries as the sidebar and the tab strip (placeMenu).
  */
+/** ticket 639: Close project is offered where the project is open in this window (the Projects page lists closed ones too). */
+const openHere = (s: { openByWindow: Record<string, string[]>; windowId: string }, id: string): boolean => (s.openByWindow[s.windowId] ?? []).includes(id);
+
 export function ProjectRowMenu({ project }: { project: Project }) {
   const actions = useActions();
   const store = useIdxStore();
@@ -22,7 +25,7 @@ export function ProjectRowMenu({ project }: { project: Project }) {
   const label = `Project actions: ${projectLabel(project)}`;
   return (
     <DropdownMenu label="Project actions" align="end" open={open} onOpenChange={setOpen}
-      entries={open ? placeMenu(project, actions, { openIn, places: placeTargets(store.getState(), project.id) }) : []}
+      entries={open ? placeMenu(project, actions, { openIn, places: placeTargets(store.getState(), project.id), ...(openHere(store.getState(), project.id) ? { close: () => actions.closeProject(project.id) } : {}) }) : []}
       trigger={(p) => <IconButton {...p} label={label} size="xs" variant="ghost-muted" data-row-menu><Ellipsis /></IconButton>} />
   );
 }
