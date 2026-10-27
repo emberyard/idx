@@ -387,7 +387,7 @@ describe('IDX-660 command card', () => {
   });
   it('a Grok chat in Bypass that asks anyway says why', () => {
     renderWithIdx(<PermissionCard permission={grokPerm} active />, grokState('bypass'));
-    expect(screen.getByText(/asked even though this chat is in Bypass/)).toBeInTheDocument();
+    expect(screen.getByText(/This chat is in Bypass, and Grok asked anyway/)).toBeInTheDocument();
   });
   it('Always allow says what it allows, per CLI', () => {
     const p = makePermission({ id: 'aw', sessionId: 'aw', tool: 'Bash', input: { command: 'git status' } });
