@@ -155,7 +155,7 @@ function ToastCard({ t, onDismiss, onHold }: { t: ToastItem; onDismiss: (id: str
         <p className="text-sm font-medium">{t.title}</p>
         {t.description ? <p className="text-xs text-muted-foreground">{t.description}</p> : null}
         {t.action || t.secondaryAction ? (
-          <div className="mt-2 flex gap-2">
+          <div data-toast-actions className="mt-2 flex flex-wrap gap-2">
             {t.action ? (
               <Button size="xs" variant="outline" onClick={() => { t.action?.onClick(); onDismiss(t.id); }}>{t.action.label}</Button>
             ) : null}

@@ -319,9 +319,9 @@ export function CliPicker({ compact = false, terminalStart = false }: { compact?
             aria-label={`${CLI_CHIP.ariaPrefix}: ${label}`} variant="ghost" data-picker="profile" data-cli={cli} data-metered={metered || undefined} data-locked={locked || undefined}
             className={cn(chipFor('profile'), metered && 'text-warning-foreground [&_svg]:text-warning-foreground')}>
             {/* ticket 94: fixed once the chat exists (no chevron, not clickable unless the chat can move accounts) but still named.
-                Only a compact slab drops the label, like the model chip. */}
+                A compact slab drops the label, like the model chip, and so does a started chat (IDX-632: the CLI cannot change, so the icon is enough; the name stays in the title and aria-label). */}
             {current ? <AccountIcon account={current} className={cn(metered && 'text-warning-foreground')} /> : <UserRound />}
-            {compact ? null : <ChipLabel>{label}</ChipLabel>}{locked && !canSwitch ? null : <ChevronDown />}
+            {compact || locked ? null : <ChipLabel>{label}</ChipLabel>}{locked && !canSwitch ? null : <ChevronDown />}
           </Button>
         )} />
       {flow.dialogs}

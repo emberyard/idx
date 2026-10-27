@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
+import { useOverlayStore } from './overlay';
 import { toast, ToastViewport, useToasts } from './Toast';
 
 it('shows, runs action and auto-dismisses', async () => {
@@ -100,4 +101,23 @@ it('an error toast lasts longer than a normal one, is announced as an alert, and
   act(() => { vi.advanceTimersByTime(2500); });
   expect(useToasts.getState().items).toHaveLength(0);
   vi.useRealTimers();
+});
+
+// IDX-632 (C4): with a native browser page open, a tip still floats above the composer (never the window corner over Send / Attach),
+// stops at the composer's right edge, and its action buttons wrap instead of clipping.
+it('with a native page open the tip stays above the composer and inside its right edge, and wraps its actions', () => {
+  act(() => { useToasts.setState({ items: [] }); useOverlayStore.setState({ nativeLeft: 900 }); });
+  const slot = document.createElement('div');
+  slot.dataset.testid = 'composer-slot';
+  slot.getBoundingClientRect = () => ({ top: 700, bottom: 820, left: 100, right: 880, width: 780, height: 120, x: 0, y: 0, toJSON: () => ({}) });
+  document.body.appendChild(slot);
+  render(<ToastViewport />);
+  act(() => { toast({ title: 'Still clicking? Switch to project 1–9 with ⌘3', placement: 'bottom', action: { label: 'Show shortcuts', onClick: () => {} }, secondaryAction: { label: 'Turn off all hints', onClick: () => {} } }); });
+  const region = document.querySelector<HTMLElement>('[data-toast-region="bottom"]')!;
+  expect(region.style.bottom).toContain('calc(');
+  expect(region.style.right).toBe(`${Math.max(0, window.innerWidth - 880)}px`);
+  expect(region.style.maxWidth).toBe('780px');
+  expect(region.querySelector('[data-toast-actions]')!.className).toContain('flex-wrap');
+  slot.remove();
+  act(() => { useToasts.setState({ items: [] }); useOverlayStore.setState({ nativeLeft: null }); });
 });

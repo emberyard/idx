@@ -100,6 +100,13 @@ try {
     // sending stays possible and a newer allowed event clears the strip at once
     await ev(a, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.1, resetsAt: 3600 });
     check('364: a newer allowed event clears the strip, the hint and the chip colour immediately', (await stripGone()) && !/Limit reached/.test(await placeholder()) && (await chip())?.tone !== 'reached', [await strip(), await chip()]);
+    // IDX-632 (C2): healthy windows earn no chip in the toolbar; approaching and reached do.
+    await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.2, resetsAt: 2 * 86400 });
+    check('632: every window healthy -> the toolbar has no plan-usage chip', (await chip()) === null, await chip());
+    await ev(a, { status: 'allowed_warning', rateLimitType: 'seven_day', utilization: 0.9, resetsAt: 2 * 86400 });
+    check('632: ...an approaching window brings it back (amber)', (await chip())?.tone === 'approaching', await chip());
+    await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.2, resetsAt: 2 * 86400 });
+    await ev(a, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.1, resetsAt: 3600 });
     // Diagnostics row
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
     await sleep(500);

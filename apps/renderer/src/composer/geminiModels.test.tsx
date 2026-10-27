@@ -113,7 +113,9 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
     } });
     const chip = await screen.findByRole('button', { name: /^CLI: Gemini/ });
     expect(chip).toBeDisabled();
-    expect(chip.querySelector('[data-picker-label]')).toHaveTextContent('Gemini');
+    // IDX-632: a started chat's CLI chip is icon only; the account is in its accessible name and title.
+    expect(chip.querySelector('[data-picker-label]')).toBeNull();
+    expect(chip).toHaveAccessibleName(/^CLI: Gemini/);
   });
 
   it('Claude chats get no custom id item', async () => {
