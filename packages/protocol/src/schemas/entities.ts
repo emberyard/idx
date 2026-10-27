@@ -421,6 +421,8 @@ export const UsagePart = z.object({
    */
   calls: z.number().int().positive().optional(),
   lastInputTokens: z.number().int().nonnegative().optional(),
+  /** IDX-662: the turn time the CLI itself reported (Claude `result.duration_ms`), kept beside IDX's own clock (`durationMs`) to check it. Absent = not reported. */
+  cliDurationMs: z.number().int().nonnegative().optional(),
   /**
    * IDX-155: the model that answered this turn, as its CLI reported it (Claude: the main thread's assistant
    * `message.model`; Gemini: the model the driver ran), else the chat's model when the turn ended. Absent on older turns.
@@ -618,7 +620,8 @@ export const ElicitationAnswer = z.object({
 });
 export type ElicitationAnswer = z.infer<typeof ElicitationAnswer>;
 /** IDX-585: the host judge's verdict on a tool request (`judgeTool`): shown on the card, the Needs-you rail and the sidebar row. Absent for questions, plans and MCP forms. */
-export const PermissionRisk = z.object({ level: z.enum(['safe', 'caution', 'serious']), reason: z.string() });
+/** IDX-660: `ruleId` (the judge's rule) lets the card tell a delete or a spend (red) from other serious requests (amber). */
+export const PermissionRisk = z.object({ level: z.enum(['safe', 'caution', 'serious']), reason: z.string(), ruleId: z.string().optional() });
 export type PermissionRisk = z.infer<typeof PermissionRisk>;
 export const Permission = z.object({
   /** IDX-234: set for an MCP elicitation card. */

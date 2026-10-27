@@ -106,7 +106,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   state('running');
   const uuid = m.uuid ?? randomUUID();
   send({ type: 'user', message: m.message, parent_tool_use_id: null, session_id: sessionId, uuid, isReplay: true });
-  const prompt = text(m.message?.content);
+  const prompt = String(text(m.message?.content)).replace(/^(?:<system-reminder>[\s\S]*?<\/system-reminder>\s*)+/, '') /* IDX-662: hidden context ahead of the message */;
   // `!hold` (ticket 232): the turn never finishes: the chat stays working until its process is stopped (live checks of Stop chat and closing).
   if (prompt.startsWith('!hold')) { log({ event: 'hold', sessionId, prompt: prompt.slice(0, 80) }); return; }
   // IDX-198: `!usage` / `!usage:reached` / `!usage:warn` first reports plan usage exactly as the CLI does (rate_limit_event).

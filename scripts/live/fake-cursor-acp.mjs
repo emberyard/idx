@@ -160,7 +160,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 createInterface({ input: process.stdin }).on('line', async (line) => {
   let m;
   try { m = JSON.parse(line); } catch { return; }
-  if (m.id !== undefined && !m.method) { asked.get(m.id)?.(m.result); asked.delete(m.id); return; }
+  if (m.id !== undefined && !m.method) {
+    // IDX-660: only an option this request offered (Cursor: never allow-always), or cancelled; anything else is a wrong shape.
+    const o = m.result?.outcome; const ok = !!o && (o.outcome === 'cancelled' || (o.outcome === 'selected' && ['allow-once','reject-once'].includes(o.optionId)));
+    if (asked.has(m.id) && !ok) { log({ event: 'bad_answer', answer: m.result }); process.stderr.write(`fake: wrong permission answer shape ${JSON.stringify(m.result)}\n`); }
+    asked.get(m.id)?.(m.result); asked.delete(m.id); return;
+  }
   if (m.method === 'session/cancel') { held.get(m.params?.sessionId)?.('cancelled'); return; }
   if (m.id === undefined || !m.method) return;
   const p = m.params ?? {};

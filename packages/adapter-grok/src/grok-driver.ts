@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events'
 import { readFile, stat } from 'node:fs/promises'
 import { dirname, extname, isAbsolute } from 'node:path'
 import { GROK_CLI, GROK_ERRORS, MODELS } from '@idx/protocol/config'
+import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import type {
   CommandInfo, DriverEvents, EffortId, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
   PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
@@ -67,7 +68,7 @@ interface Turn {
   /** IDX-505: the place in Grok's queue last announced (0 = runs next). */
   position?: number | undefined
 }
-interface PendingPermission { options: AcpRequestPermission['options']; tool: string; resolve(o: AcpPermissionOutcome): void }
+interface PendingPermission { options: AcpRequestPermission['options']; tool: string; command: string | null; resolve(o: AcpPermissionOutcome): void }
 
 /** Grok's three real permission modes, as the CLI names them in `x.ai/yolo_mode_changed`. */
 const CANONICAL: Record<IdxPermissionMode, 'ask' | 'auto' | 'always-approve'> = {
@@ -123,7 +124,8 @@ export class GrokDriver implements SessionDriver {
   #stopping = false
   #totalTokens = 0
   #totalCost = 0
-  #alwaysAllowed = new Set<string>()
+  /** IDX-660: "Always allow" remembers a shell command's patterns (aws ec2 describe-*), any other tool by name; `alwaysScope` labels it. */
+  #alwaysAllowed = new AlwaysAllowMemory()
   /** Ticket 499: the effort the chat chose (undefined = Grok's own default) and the one Grok reports (`reasoning_effort` currentValue). */
   #wantedEffort: string | undefined
   #currentEffort: string | undefined
@@ -152,6 +154,9 @@ export class GrokDriver implements SessionDriver {
 
   async send(input: SendInput): Promise<{ messageId: string }> {
     const conn = this.#require()
+    // IDX-662: the host read back (and timed) any turn Grok ran on its own before sending; a stray late update must not count later.
+    this.#wakeOpen = null
+    this.#wakeSpans.length = 0
     if (this.#turn && input.redirect === true) {
       const running = this.#turn
       await this.interrupt()
@@ -212,7 +217,7 @@ export class GrokDriver implements SessionDriver {
     const p = this.#permissions.get(permissionId)
     if (!p) return
     this.#permissions.delete(permissionId)
-    if (answer.decision === 'always') this.#alwaysAllowed.add(p.tool)
+    if (answer.decision === 'always') this.#alwaysAllowed.remember(p.tool, p.command)
     p.resolve(permissionOutcome(p.options, answer))
     this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision === 'elicitation' ? 'cancelled' : answer.decision })
     if (this.#turn && this.#permissions.size === 0) this.#setStatus('working')
@@ -488,21 +493,41 @@ export class GrokDriver implements SessionDriver {
     const tool = grokToolName(req.toolCall) ?? req.toolCall.title ?? req.toolCall.toolCallId
     const kind = req.toolCall.kind
     const isEdit = kind === 'edit' || kind === 'delete' || kind === 'move'
-    if (this.#alwaysAllowed.has(tool) || (this.#mode === 'accept-edits' && isEdit)) {
+    const { name, input } = presentTool(req.toolCall)
+    const command = name === 'Bash' && typeof input.command === 'string' ? input.command : null
+    if (this.#alwaysAllowed.allows(tool, command) || (this.#mode === 'accept-edits' && isEdit)) {
       return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
     }
     const id = (this.#d.newId ?? randomUUID)()
-    const { name, input } = presentTool(req.toolCall)
     const permission: DriverPermission = {
       id, sessionId: this.sessionId, tool: name, input, suggestions: [], toolUseId: req.toolCall.toolCallId,
       title: req.toolCall.title, displayName: name,
       allowAlways: true, defaultToNo: false, isQuestion: false,
     }
     return new Promise((resolve) => {
-      this.#permissions.set(id, { options: req.options, tool, resolve })
+      this.#permissions.set(id, { options: req.options, tool, command, resolve })
       this.events.emit('permission', permission)
       this.#setStatus('needs_you')
     })
+  }
+
+  /**
+   * IDX-662: turns Grok runs on its own (IDX-650) arrive as updates outside any IDX prompt. Their rows are read back from the store,
+   * which has no times, so the driver keeps IDX's clock for them: first to last update, one span per turn when Grok says it ended.
+   */
+  #wakeOpen: { start: number; last: number } | null = null
+  readonly #wakeSpans: Array<{ start: number; last: number }> = []
+  #noteWake(): void {
+    const now = (this.#d.now ?? Date.now)()
+    if (this.#wakeOpen) this.#wakeOpen.last = now
+    else this.#wakeOpen = { start: now, last: now }
+  }
+  /** IDX-662: the time IDX saw Grok working on its own since the last call (the open span closes at its last update), then forgets it. */
+  takeWakeTime(): { ms: number; turns: number } | undefined {
+    const spans = [...this.#wakeSpans.splice(0), ...(this.#wakeOpen ? [this.#wakeOpen] : [])]
+    this.#wakeOpen = null
+    if (spans.length === 0) return undefined
+    return { ms: spans.reduce((t, s) => t + Math.max(0, s.last - s.start), 0), turns: spans.length }
   }
 
   #onNotification(method: string, params: Record<string, unknown>): void {
@@ -526,7 +551,7 @@ export class GrokDriver implements SessionDriver {
     }
     if (this.#replaying) return
     const turn = this.#turn
-    if (!turn) return
+    if (!turn) { if (['agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'tool_call_update', 'plan'].includes(u.sessionUpdate)) this.#noteWake(); return }
     this.#armQuiet(turn)
     switch (u.sessionUpdate) {
       case 'agent_message_chunk':
@@ -680,6 +705,7 @@ export class GrokDriver implements SessionDriver {
   #onTurnEnded(params: Record<string, unknown>, stopReason: unknown, valid: boolean): void {
     if (!valid || params.sessionId !== this.#acpSessionId || this.#replaying) return
     const turn = this.#turn
+    if (!turn && this.#wakeOpen) { this.#wakeSpans.push(this.#wakeOpen); this.#wakeOpen = null; return } // IDX-662: a turn Grok ran on its own ended
     if (!turn || turn.endTimer) return
     this.#armEnd(turn, this.#d.turnEndGraceMs ?? GROK_CLI.turnEndGraceMs, typeof stopReason === 'string' ? (stopReason as AcpPromptResult['stopReason']) : 'end_turn')
   }

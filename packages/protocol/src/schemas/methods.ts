@@ -25,6 +25,11 @@ export const SessionSearchHit = z.object({
 });
 export type SessionSearchHit = z.output<typeof SessionSearchHit>;
 
+const TurnMeasured = z.object({ ms: z.number().nonnegative(), steps: z.number().int().nonnegative(), outTokens: z.number().nonnegative().optional(), costUsd: z.number().nonnegative().optional(), cliMs: z.number().nonnegative().optional() });
+/** IDX-662: a chat's measured totals (`@idx/protocol/measured` ChatMeasure). Absent = not reported by the CLI, never 0. */
+export const ChatMeasured = TurnMeasured.extend({ turns: z.number().int().nonnegative(), last: TurnMeasured.optional() });
+export type ChatMeasured = z.output<typeof ChatMeasured>;
+
 /** IDX-227: Rewind. `both` = files + a new chat forked at the prompt; `conversation` = the fork only; `code` = files only. */
 export const RewindMode = z.enum(['both', 'conversation', 'code']);
 export type RewindMode = z.output<typeof RewindMode>;
@@ -352,6 +357,8 @@ export const methods = {
   /** IDX-63: turn phone access (Remote Control) on/off for one chat; remembered on the chat. */
   'session.setPhoneAccess': { params: z.object({ id: Id, enabled: z.boolean() }), result: PhoneState },
   'session.phoneState': { params: ById, result: PhoneState },
+  /** IDX-662: what IDX measured for the whole chat (every turn in the database, not just the loaded page). */
+  'session.measured': { params: ById, result: ChatMeasured },
   /** IDX-63: Claude Code conversations in a project folder (or every IDX project) that IDX could open. */
   'session.terminalChats': {
     params: z.object({ projectId: ProjectId.optional(), limit: z.number().int().positive().optional(), recentOnly: z.boolean().optional() }),

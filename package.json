@@ -39,6 +39,7 @@
     "live:shortcuts": "node scripts/live/shortcuts-guide-test.mjs",
     "live:trust": "node scripts/live/trust-test.mjs",
     "live:approvals": "node scripts/live/approvals-test.mjs",
+    "live:approvalcard": "node --no-warnings scripts/live/approval-card-check.mjs",
     "live:accounts": "node scripts/live/accounts-check.mjs",
     "live:archive": "node scripts/live/archive-check.mjs",
     "live:consistency": "node scripts/live/consistency-check.mjs",
