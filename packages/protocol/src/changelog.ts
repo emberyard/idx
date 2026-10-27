@@ -33,6 +33,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'New working rule, on by default: No unverified claims. Verify before done is now on by default too.',
     ],
     fixed: [
+      'Confirmed that a chat marked Error by a failed background job loses the Error mark, in the sidebar, Needs you and on your phone, once you send again and it finishes a normal turn. The failure stays in the chat.',
       'Agents wrote lines like "Last turn was 8s and about $0.08" on quick answers, and once compared against an estimate that was never made. The hidden timing note now reaches the agent only after a real task and tells it not to report it.',
     ],
   },
