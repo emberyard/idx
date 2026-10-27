@@ -16,6 +16,9 @@ import { plural } from '../lib/format';
 import { loadAnswerDraft, type Picked, saveAnswerDraft } from '../store/answerDrafts';
 import { useStoppedChat } from './stoppedAsk';
 import { riskIcon, riskStyle, type RiskLevel } from './risk';
+import { APPROVAL_CARD, DANGER_RULES } from '@idx/protocol/config-approval-card';
+import { alwaysLabel, alwaysScope, commandHeadline, describeCommand } from '@idx/protocol/command-steps';
+import { CommandSteps } from './CommandSteps';
 import { focusCardIfIdle, focusIsIdle, guardKeyboard, refocusCard, useArmed } from './cardFocus';
 
 /*
@@ -183,6 +186,18 @@ export function RiskLine({ permission, className }: { permission: Pick<Permissio
   return <p data-risk-reason={r.level} title={APPROVAL_RISK[r.level].hint} className={cn('mt-1 text-sm', riskStyle(r.level).reason, className)}>{approvalRiskLine(r.level, r.reason)}</p>;
 }
 
+/** ticket 660: red is only for a request that deletes or can spend money (by its steps, or the judge's rule for other tools). */
+export function permissionDanger(permission: Pick<Permission, 'tool' | 'input' | 'risk'>): boolean {
+  const command = permission.tool === 'Bash' ? str(permission.input, 'command') : null;
+  if (command) return describeCommand(command).danger;
+  const rule = permission.risk?.ruleId;
+  if (!rule) return false;
+  if (DANGER_RULES.ids.includes(rule)) return true;
+  return rule === 'mcp.serious' && DANGER_RULES.mcpName.test(permission.tool);
+}
+
+const AGENT_NAME: Readonly<Record<string, string>> = { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor' };
+
 function ToolPermissionCard({ permission, active, enter }: { permission: Permission; active: boolean; enter: boolean }) {
   const answer = useAnswer(permission);
   const allowRef = useRef<HTMLButtonElement>(null);
@@ -190,9 +205,7 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
   // ticket 371: a stopped chat cannot take Allow / Deny in place: the same buttons resume it and send the verdict as the next message.
   const { stopped, resuming } = useStoppedChat(permission.sessionId);
   const allowAlways = permission.allowAlways !== false && !stopped;
-  // ticket 585: no verdict (an older host) keeps the card's old amber look and its shield.
   const risk = permission.risk?.level;
-  const RiskIcon = risk ? riskIcon(risk) : ShieldAlert;
 
   const armed = useArmed(permission.id);
   // ticket 384: the card itself takes focus only when nothing else has it (never the composer, never Allow).
@@ -204,24 +217,47 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
     return true;
   }, [permission.id, allowAlways, resuming]);
 
-  // A description that only repeats what the body shows (WebFetch's URL, say) is dropped.
-  const rawNote = permission.description ?? permission.decisionReason;
-  const note = rawNote && rawNote.trim() !== toolSummary(permission.tool, permission.input).trim() ? rawNote : null;
+  const cli = useIdx((s) => s.sessions[permission.sessionId]?.kind ?? 'claude');
+  const bypass = useIdx((s) => s.sessions[permission.sessionId]?.permissionMode === 'bypass');
+  const agent = AGENT_NAME[cli] ?? 'Claude';
+  const command = permission.tool === 'Bash' ? str(permission.input, 'command') : null;
+  const steps = command ? describeCommand(command) : null;
+  const danger = permissionDanger(permission);
   const mcp = mcpName(permission.tool);
   const name = permission.displayName ?? (mcp ? toolTitle(permission.tool) : permission.tool);
-  // ticket 218: a Gemini chat's card names Gemini, and a title that is only the command (Gemini sends the command as its title)
-  // is not repeated above the same command in the body.
-  const agent = useIdx((s) => { const k = s.sessions[permission.sessionId]?.kind; return k === 'gemini' ? 'Gemini' : k === 'grok' ? 'Grok' : k === 'cursor' ? 'Cursor' : 'Claude'; });
-  const title = permission.title && permission.title.trim() !== toolSummary(permission.tool, permission.input).trim() ? permission.title : `Allow ${name}?`;
+  // ticket 660: a command's first line says what it will do in plain words; the command itself is shown once, below. Other tools keep
+  // the driver's own title (ticket 218: never a title that is only the command again).
+  // A title that is only the command (Gemini: as is; Grok: "Execute `…`"; Cursor: "`…`") is not a title.
+  const bare = (t: string): string => t.trim().replace(/^Execute\s+/, '').replace(/^`([\s\S]*)`$/, '$1').trim();
+  const isCommand = (t: string): boolean => bare(t) === toolSummary(permission.tool, permission.input).trim() || (command !== null && bare(t) === command.trim());
+  const ownTitle = permission.title && !isCommand(permission.title) ? permission.title : null;
+  const title = steps ? commandHeadline(steps, agent) : ownTitle ?? `Allow ${name}?`;
+  // A description that only repeats what the body shows (WebFetch's URL, a title that is the command) is dropped.
+  const rawNote = permission.description ?? permission.decisionReason ?? (steps ? (ownTitle ?? str(permission.input, 'description') ?? str((permission.input as { raw?: unknown } | null)?.raw, 'description')) : null);
+  const note = rawNote && !isCommand(rawNote) && rawNote.trim() !== title && (steps !== null || rawNote !== ownTitle) ? rawNote : null;
+  const scope = alwaysScope(cli, permission);
+  const Icon = danger ? riskIcon('serious') : ShieldAlert;
   return (
-    <CardShell label="Permission request" tone="warning" enter={enter} sessionId={permission.sessionId} risk={risk}
-      icon={<RiskIcon aria-hidden className={cn('size-icon', risk && riskStyle(risk).icon)} />} title={title}>
-      <RiskLine permission={permission} />
-      {note ? <p className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
-      <PermissionBody permission={permission} />
+    <section role="group" aria-label="Permission request" data-permission-card={permission.sessionId} {...(risk ? { 'data-risk': risk } : {})}
+      data-accent={danger ? 'danger' : 'needs'} tabIndex={-1}
+      className={cn('transcript-card relative border-border bg-card py-3 pr-3 pl-4 outline-none focus-visible:ring-2 focus-visible:ring-ring', enter && 'animate-message-in')}>
+      <span aria-hidden data-accent-rail className={cn('pointer-events-none absolute inset-y-0 left-0 w-1', danger ? 'bg-attn-error' : 'bg-attn-needs')} />
+      <header className="flex items-start gap-2">
+        <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', danger ? 'text-attn-error-foreground' : 'text-attn-needs-foreground')} />
+        <h3 data-headline className="min-w-0 text-base font-medium text-foreground">{title}</h3>
+      </header>
+      {note ? <p data-note className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
+      {!steps || risk === 'serious' ? <RiskLine permission={permission} className={danger ? '' : 'text-attn-needs-foreground font-normal'} /> : null}
+      {steps && command ? <CommandSteps command={command} d={steps} /> : <PermissionBody permission={permission} />}
+      {bypass && cli === 'grok' ? <p data-bypass-note className="mt-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.bypassNote(agent)}</p> : null}
       <div className="mt-3 flex flex-wrap gap-2">
         <Button ref={allowRef} size="sm" disabled={resuming} onClick={guardKeyboard(armed, () => answer('allow'))}>{stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : 'Allow once'} <Kbd keys={KEYS.allow} tone="on-primary" /></Button>
-        {allowAlways ? <Button size="sm" variant="outline" onClick={guardKeyboard(armed, () => answer('always'))}>Always allow <Kbd keys={KEYS.always} /></Button> : null}
+        {allowAlways ? (
+          <Button size="sm" variant="outline" data-always-scope={scope.kind} title={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join('\n')}\n${scope.hint}` : scope.hint}
+            className="max-w-full" onClick={guardKeyboard(armed, () => answer('always'))}>
+            <span className="min-w-0 truncate">{alwaysLabel(scope)}</span> <Kbd keys={KEYS.always} />
+          </Button>
+        ) : null}
         <Button size="sm" variant="ghost" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} /></Button>
         {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
       </div>
@@ -230,7 +266,7 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
         <ReasonBox label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : 'Deny'}
           onSubmit={(t) => answer('deny', { message: denyMessage(t) })} onClose={() => { setReason(false); refocusCard(allowRef.current); }} />
       ) : null}
-    </CardShell>
+    </section>
   );
 }
 

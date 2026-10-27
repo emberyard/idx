@@ -109,7 +109,7 @@ const entry = (it, i) => ({ id: it.id, version: 0, kind: 'prompt', text: it.text
 async function handlePrompt(m, promptId) {
     const p = m.params ?? {};
   const sid = p.sessionId;
-    const text = (p.prompt ?? []).map((b) => b?.text ?? '').join('');
+    const text = String((p.prompt ?? []).filter((b) => b?.type === 'text').at(-1)?.text ?? ''); // IDX-547/660: the user's text is the last block (Working rules come first)
     log({ event: 'prompt', blocks: blocksOf(p.prompt), text: text.slice(0, 80), model: sessions.get(sid)?.model, effort: NO_EFFORT ? null : sessions.get(sid)?.effort });
     const calls = text.startsWith('!steps') ? 9 : 1;
   const last = 130;
@@ -181,7 +181,12 @@ let lastPromptId = null;
 createInterface({ input: process.stdin }).on('line', async (line) => {
   let m;
   try { m = JSON.parse(line); } catch { return; }
-  if (m.id !== undefined && !m.method) { asked.get(m.id)?.(m.result); asked.delete(m.id); return; }
+  if (m.id !== undefined && !m.method) {
+    // IDX-660: only an option this request offered (Cursor: never allow-always), or cancelled; anything else is a wrong shape.
+    const o = m.result?.outcome; const ok = !!o && (o.outcome === 'cancelled' || (o.outcome === 'selected' && ['always-allow','allow-once','reject-once','reject-always'].includes(o.optionId)));
+    if (asked.has(m.id) && !ok) { log({ event: 'bad_answer', answer: m.result }); process.stderr.write(`fake: wrong permission answer shape ${JSON.stringify(m.result)}\n`); }
+    asked.get(m.id)?.(m.result); asked.delete(m.id); return;
+  }
   if (replay?.get(m.method)?.length) {
     log({ event: 'replay', method: m.method });
     for (const r of replay.get(m.method).shift()) send(r.id !== undefined && r.method === undefined ? { ...r, id: m.id ?? lastPromptId } : r);
@@ -249,7 +254,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       // IDX-505: Grok QUEUES a second prompt sent mid-turn and runs it after the first (it does not abort it): `_x.ai/queue/changed` lists it.
       if (badPrompt(p.prompt)) { log({ event: 'prompt_rejected' }); send({ id: m.id, error: { code: -32602, message: 'Invalid params: prompt must be an array of content blocks' } }); break; } // IDX-547: refused, as the real agent does
       const sid = p.sessionId;
-      const text = (p.prompt ?? []).map((b) => b?.text ?? '').join('');
+      const text = String((p.prompt ?? []).filter((b) => b?.type === 'text').at(-1)?.text ?? ''); // IDX-547/660: the user's text is the last block (Working rules come first)
       const st = promptState(sid);
       const item = { id: randomUUID(), m, text };
       if (st.running) { st.queue.push(item); log({ event: 'queued', text: text.slice(0, 80), ahead: st.queue.length - 1 }); send({ method: '_x.ai/queue/changed', params: { sessionId: sid, entries: st.queue.map(entry), runningPromptId: st.running, runningText: st.runningText, runningKind: 'prompt' } }); break; }

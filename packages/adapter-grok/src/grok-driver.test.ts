@@ -106,6 +106,29 @@ describe('GrokDriver over the fake CLI', () => {
     }
   })
 
+  it('IDX-660: "Always allow" remembers the command\'s patterns, not every shell command', async () => {
+    const t = make()
+    await t.d.start(t.opts())
+    const cards: DriverPermission[] = []
+    t.d.events.on('permission', (p) => cards.push(p))
+    const waitCards = async (n: number) => { for (let i = 0; i < 200 && cards.length < n; i++) await new Promise((r) => setTimeout(r, 10)) }
+    let done = t.settle('done')
+    await t.d.send({ text: '!permission aws ec2 describe-key-pairs --region us-east-1' })
+    await waitCards(1)
+    t.d.answerPermission(cards[0]!.id, { decision: 'always' } as never)
+    await done
+    done = t.settle('done')
+    await t.d.send({ text: '!permission aws ec2 describe-instances --instance-ids i-1' })
+    await done // same pattern (aws ec2 describe-*): no card
+    expect(cards).toHaveLength(1)
+    done = t.settle('done')
+    await t.d.send({ text: '!permission aws ec2 terminate-instances --instance-ids i-1' })
+    await waitCards(2)
+    expect(cards).toHaveLength(2)
+    t.d.answerPermission(cards[1]!.id, { decision: 'deny' } as never)
+    await done
+  })
+
   it('IDX-513: Auto and Bypass chats still bring a command that needs approval to the card (never refused as headless)', async () => {
     for (const mode of ['auto', 'bypass'] as const) {
       const t = make()

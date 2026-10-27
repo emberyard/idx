@@ -6862,8 +6862,8 @@ export const APPROVALS = {
     scutil: 'system.settings', networksetup: 'system.settings', systemsetup: 'system.settings', pmset: 'system.settings', csrutil: 'system.settings', spctl: 'system.settings',
     osascript: 'system.settings', shutdown: 'system.settings', reboot: 'system.settings', kill: 'system.settings', killall: 'system.settings', pkill: 'system.settings', crontab: 'system.settings', chflags: 'system.settings',
     security: 'keychain', gpg: 'keychain', ssh: 'ssh', scp: 'ssh', sftp: 'ssh', 'ssh-add': 'ssh', 'ssh-keygen': 'ssh',
-    aws: 'cloud.spend', gcloud: 'cloud.spend', az: 'cloud.spend', doctl: 'cloud.spend', fly: 'cloud.spend', flyctl: 'cloud.spend', modal: 'cloud.spend', terraform: 'cloud.spend', pulumi: 'cloud.spend',
-    stripe: 'cloud.spend', kubectl: 'cloud.spend', helm: 'cloud.spend', vercel: 'publish', netlify: 'publish', wrangler: 'publish', firebase: 'publish', heroku: 'publish', mail: 'send', sendmail: 'send',
+    // IDX-660: cloud CLIs (aws, gcloud, az, kubectl, terraform, …) are judged by their verb (`CLOUD_CLIS` / `cloudAction`), not here.
+    vercel: 'publish', netlify: 'publish', wrangler: 'publish', firebase: 'publish', heroku: 'publish', mail: 'send', sendmail: 'send',
   } as Readonly<Record<string, string>>,
   /** `<cmd> <sub>` pairs that publish or send. */
   publishPairs: ['npm publish', 'pnpm publish', 'yarn publish', 'cargo publish', 'docker push', 'gh release', 'gh pr merge', 'gh issue comment', 'gh pr comment', 'gh api', 'twine upload', 'gh repo delete', 'gh repo create', 'gh workflow run', 'gh pr create', 'gh issue create'],

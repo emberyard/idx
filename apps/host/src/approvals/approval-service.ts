@@ -61,7 +61,7 @@ export class ApprovalService {
     const info = this.d.session(sessionId);
     if (!info) return undefined;
     const j = this.judge(permission.tool, permission.input, info.cwd);
-    return { level: j.level, reason: j.reason };
+    return { level: j.level, reason: j.reason, ruleId: j.ruleId };
   }
 
   /** Called as a request arrives, before the card is sent. Returns when the judge will allow it (for the countdown). */

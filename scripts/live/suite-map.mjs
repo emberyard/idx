@@ -42,7 +42,7 @@ const CHAT_VIEW = ['transcript', 'folds', 'status', 'details', 'links', 'chatlin
 const COMPOSER = ['draft', 'chatkeys', 'shell', 'sendnow', 'attach', 'sentfiles', 'newchat', 'switchcarry', 'menus'];
 const SESSIONS = ['bgjobs', 'lifecycle', 'sendnow', 'stopchat', 'stopped', 'startover', 'titles', 'status', 'transcript', 'draft', 'gaps', 'rewind', 'restart', 'switchcarry'];
 const TERMINAL = ['terminals', 'scatter', 'termrecovery', 'termstart', 'termattn', 'termcopy', 'termfind', 'newbyfocus', 'startfail', 'runshell'];
-const PERMS = ['trust', 'approvals', 'permissions'];
+const PERMS = ['trust', 'approvals', 'permissions', 'approvalcard'];
 
 /** @type {{ id: string, globs: string[], suites: string[] | 'full' | 'none', note?: string }[]} */
 export const ROWS = [
@@ -104,14 +104,15 @@ export const ROWS = [
 
   // ---- adapters ----
   { id: 'adapter-claude', suites: ['transcript', 'sendnow', 'gaps', 'stopchat', 'stopped', 'startover', 'rewind', 'status', 'draft', 'titles', 'lifecycle', ...PERMS], globs: ['packages/adapter-claude/**'] },
-  { id: 'adapter-gemini', suites: ['switchcarry', 'draft', 'lifecycle'], globs: ['packages/adapter-gemini/**'] },
-  { id: 'adapter-cursor', suites: ['cursor', 'switchcarry', 'termstart'], globs: ['packages/adapter-cursor/**'] },
-  { id: 'adapter-grok', suites: ['grok', 'switchcarry', 'termstart'], globs: ['packages/adapter-grok/**'] },
+  { id: 'adapter-gemini', suites: ['switchcarry', 'draft', 'lifecycle', 'approvalcard'], globs: ['packages/adapter-gemini/**'] },
+  { id: 'adapter-cursor', suites: ['cursor', 'switchcarry', 'termstart', 'approvalcard'], globs: ['packages/adapter-cursor/**'] },
+  { id: 'adapter-grok', suites: ['grok', 'switchcarry', 'termstart', 'approvalcard'], globs: ['packages/adapter-grok/**'] },
   { id: 'acp', suites: ['grok', 'cursor'], globs: ['packages/acp/**'] },
   { id: 'tokens', suites: VISUAL_D, globs: ['packages/tokens/**'] },
   { id: 'salvage-pty', suites: TERMINAL, globs: ['packages/salvage/**'] },
 
   // ---- renderer areas ----
+  { id: 'approval-card', suites: ['approvalcard', 'approvals', 'stopped'], note: 'IDX-660 tool approval card: steps, tags, Always allow scope', globs: ['packages/protocol/src/command-steps.ts', 'packages/protocol/src/config-approval-card.ts', 'packages/protocol/src/approvals.ts', 'apps/renderer/src/chat/PermissionCard.tsx', 'apps/renderer/src/chat/CommandSteps.tsx'] },
   { id: 'r-chat', suites: CHAT_VIEW, globs: ['apps/renderer/src/chat/**', 'apps/renderer/src/claude/**'] },
   { id: 'r-composer', suites: COMPOSER, globs: ['apps/renderer/src/composer/**'] },
   { id: 'r-app', suites: [...CHAT_VIEW, 'draft', 'sendnow', 'stopchat', 'stopped', 'switch', 'openprojects'], globs: ['apps/renderer/src/app/**'] },
