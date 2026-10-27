@@ -457,6 +457,17 @@ export class SessionStore {
     return rows.map(outboxEntry);
   }
 
+  /**
+   * IDX-662: the chat's turn summaries (system rows with a `worked` or `usage` part, main thread only), oldest first, and the time of
+   * the newest user message, so the host can say what it measured since the person last wrote.
+   */
+  turnSummaries(sessionId: string): { summaries: Array<{ ts: number; parts: Part[] }>; lastUserTs: number | undefined } {
+    const rows = this.stmt(`SELECT ts, parts FROM messages WHERE session_id = ? AND role = 'system' AND parent_tool_use_id IS NULL
+      AND (parts LIKE '%"type":"worked"%' OR parts LIKE '%"type":"usage"%') ORDER BY ts ASC, rowid ASC`).all(sessionId) as Array<{ ts: number; parts: string }>;
+    const last = this.stmt("SELECT MAX(ts) AS ts FROM messages WHERE session_id = ? AND role = 'user'").get(sessionId) as { ts: number | null } | undefined;
+    return { summaries: rows.map((r) => ({ ts: r.ts, parts: validParts(r.parts) })), lastUserTs: last?.ts ?? undefined };
+  }
+
   hasUserMessage(sessionId: string): boolean {
     return this.db.prepare("SELECT 1 FROM messages WHERE session_id = ? AND role = 'user' LIMIT 1").get(sessionId) !== undefined;
   }

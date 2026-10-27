@@ -109,7 +109,7 @@ const entry = (it, i) => ({ id: it.id, version: 0, kind: 'prompt', text: it.text
 async function handlePrompt(m, promptId) {
     const p = m.params ?? {};
   const sid = p.sessionId;
-    const text = (p.prompt ?? []).map((b) => b?.text ?? '').join('');
+    const text = String((p.prompt ?? []).filter((b) => b?.type === 'text').at(-1)?.text ?? '') /* IDX-662: hidden context rides in blocks ahead; the message is the last */;
     log({ event: 'prompt', blocks: blocksOf(p.prompt), text: text.slice(0, 80), model: sessions.get(sid)?.model, effort: NO_EFFORT ? null : sessions.get(sid)?.effort });
     const calls = text.startsWith('!steps') ? 9 : 1;
   const last = 130;
@@ -249,7 +249,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       // IDX-505: Grok QUEUES a second prompt sent mid-turn and runs it after the first (it does not abort it): `_x.ai/queue/changed` lists it.
       if (badPrompt(p.prompt)) { log({ event: 'prompt_rejected' }); send({ id: m.id, error: { code: -32602, message: 'Invalid params: prompt must be an array of content blocks' } }); break; } // IDX-547: refused, as the real agent does
       const sid = p.sessionId;
-      const text = (p.prompt ?? []).map((b) => b?.text ?? '').join('');
+      const text = String((p.prompt ?? []).filter((b) => b?.type === 'text').at(-1)?.text ?? '') /* IDX-662: hidden context rides in blocks ahead; the message is the last */;
       const st = promptState(sid);
       const item = { id: randomUUID(), m, text };
       if (st.running) { st.queue.push(item); log({ event: 'queued', text: text.slice(0, 80), ahead: st.queue.length - 1 }); send({ method: '_x.ai/queue/changed', params: { sessionId: sid, entries: st.queue.map(entry), runningPromptId: st.running, runningText: st.runningText, runningKind: 'prompt' } }); break; }

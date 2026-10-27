@@ -4,11 +4,12 @@
  * Entity types come straight from the protocol's zod schemas.
  */
 import type { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '@idx/protocol/observability';
-import type { DbBackupStatus, IntelPreview, IntelRemoveResult } from '@idx/protocol/schemas';
+import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
 import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from '@idx/protocol/schemas';
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult } from '@idx/protocol/schemas';
 export type { RewindMode, RewindPlan, RewindResult };
+export type { ChatMeasured };
 export type { ApprovalEntry };
 import type { OtherFileAsk, OtherFileChange } from '@idx/protocol/schemas';
 export type { OtherFileAsk, OtherFileChange };
@@ -185,6 +186,7 @@ export interface RpcMap {
   /** ticket 63: phone access (Claude Code Remote Control) for one chat. */
   'session.setPhoneAccess': { params: { sessionId: string; enabled: boolean }; result: PhoneState };
   'session.phoneState': { params: { sessionId: string }; result: PhoneState };
+  'session.measured': { params: { sessionId: string }; result: ChatMeasured };
   /** ticket 63: Claude Code conversations (usually started in a terminal) the app could open; newest first. */
   'session.terminalChats': { params: { projectId?: string; limit?: number; recentOnly?: boolean }; result: TerminalChat[] };
   /** ticket 63: open a terminal chat here (history read from its transcript). */

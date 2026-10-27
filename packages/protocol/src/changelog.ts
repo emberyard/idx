@@ -33,6 +33,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     improved: [
       'One calm loader everywhere a chat is working: a faint ring with a short arc that turns smoothly. In the sidebar it stays still and breathes slowly. With reduced motion it breathes instead of turning, so it never looks frozen.',
       'Pulsing labels, loading placeholders and the page loading line fade smoothly instead of in steps.',
+      'Time tracking in chats uses real numbers: after each turn, the agent gets the time, steps, tokens and cost the app measured, so its expected vs actual notes no longer say "not measured". The chat header shows the chat\'s total time; hover it for the details.',
     ],
   },
   {

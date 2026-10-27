@@ -1,4 +1,5 @@
 import { channelFor } from '@idx/protocol/working-rules';
+import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnMeasure } from '@idx/protocol/measured';
 import type { RulesService } from '../rules/rules-service.js';
 import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
@@ -692,7 +693,8 @@ export class SessionService {
       // IDX-547: CLIs without a system-prompt channel get the Working rules once, hidden, ahead of the first message.
       const rules = first && channelFor(session.kind) === 'first-turn' && driver.acceptsContext === true ? this.deps.rules?.pack(session.projectId) : undefined;
       const rulesText = rules && rules.text !== '' ? rules.text : undefined;
-      const context = [rulesText, shellContext?.text].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
+      const measured = this.measuredLine(id, driver); // IDX-662: what IDX measured since the person last wrote
+      const context = [rulesText, measured, shellContext?.text].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
       const sent = await driver.send({ ...toSendInput(input), ...(context !== '' ? { context } : {}) });
       if (rules && rulesText !== undefined) this.deps.rules?.recordSent(id, rulesText, rules.ruleIds);
       shellContext?.commit();
@@ -746,6 +748,26 @@ export class SessionService {
     return { text: shellContextText(runs, runs[0]?.cwd ?? ''), commit: () => { mark('sent'); } };
   }
 
+  /**
+   * IDX-662: the hidden line with IDX's own figures for the turns that ended since the person last wrote, plus the chat so far, so the
+   * agent can state real actuals (the Working rules' Expected vs actual asks it to). Nothing when no turn ended since, or the agent
+   * cannot take context.
+   */
+  /** IDX-662: the chat's measured totals over every stored turn (the header shows them). */
+  measured(id: string): ChatMeasure {
+    this.get(id);
+    return chatMeasure(this.store.turnSummaries(id).summaries.map((r) => ({ role: 'system', parts: r.parts })));
+  }
+
+  private measuredLine(id: string, driver: SessionDriver): string | undefined {
+    if (driver.acceptsContext !== true) return undefined;
+    const { summaries, lastUserTs } = this.store.turnSummaries(id);
+    if (lastUserTs === undefined) return undefined;
+    const since = summaries.filter((r) => r.ts > lastUserTs).map((r) => turnMeasure({ role: 'system', parts: r.parts })).filter((t): t is TurnMeasure => t !== null);
+    const text = measuredContext(since, chatMeasure(summaries.map((r) => ({ role: 'system', parts: r.parts }))));
+    return text === '' ? undefined : text;
+  }
+
   /** IDX-199: keep a message for an agent that is busy and cannot read one now. Persisted at once; sent when the turn ends. */
   private holdMessage(id: string, input: UserInput): { messageId: string } {
     const messageId = randomUUID();
@@ -776,7 +798,8 @@ export class SessionService {
       this.emit(id, { type: 'message_removed', messageId: next.id });
       try {
         const shellContext = this.takeShellContext(id, driver);
-        await driver.send({ text: next.text, ...(next.images.length > 0 ? { imagePaths: next.images } : {}), ...(shellContext ? { context: shellContext.text } : {}) });
+        const context = [this.measuredLine(id, driver), shellContext?.text].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
+        await driver.send({ text: next.text, ...(next.images.length > 0 ? { imagePaths: next.images } : {}), ...(context !== '' ? { context } : {}) });
         shellContext?.commit();
         this.store.outboxRemove(next.id);
         this.deps.metrics?.count(`prompts.${this.get(id).kind}`);

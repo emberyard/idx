@@ -53,7 +53,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     inited = true;
     send({ type: 'system', subtype: 'init', session_id: sessionId, model: 'default', permissionMode: mode, claude_code_version: '2.1.295', slash_commands: [], tools: [], mcp_servers: [], cwd, apiKeySource: 'none', output_style: 'default', uuid: randomUUID() });
   }
-  const prompt = text(m.message?.content).trim();
+  const prompt = String(text(m.message?.content).trim()).replace(/^(?:<system-reminder>[\s\S]*?<\/system-reminder>\s*)+/, '') /* IDX-662: hidden context ahead of the message */;
   const tool = /^!(bash|sudo|caution)/.test(prompt) ? 'Bash' : prompt.startsWith('!edit') ? 'Edit' : null;
   const command = prompt.startsWith('!sudo') ? 'sudo rm -rf /tmp/x' : prompt.startsWith('!caution') ? 'node build.js' : 'ls';
   if (tool) {

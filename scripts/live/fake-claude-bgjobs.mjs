@@ -50,7 +50,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   }
   state('running');
   send({ type: 'user', message: m.message, parent_tool_use_id: null, session_id: sessionId, uuid: m.uuid ?? randomUUID(), isReplay: true });
-  const prompt = text(m.message?.content);
+  const prompt = String(text(m.message?.content)).replace(/^(?:<system-reminder>[\s\S]*?<\/system-reminder>\s*)+/, '') /* IDX-662: hidden context ahead of the message */;
   const toolCall = (id, input, output) => {
     send({ type: 'assistant', message: { id: `msg_${randomUUID()}`, type: 'message', role: 'assistant', model: MODEL, content: [{ type: 'tool_use', id, name: 'Bash', input }], stop_reason: 'tool_use', usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
     send({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: output }] }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
