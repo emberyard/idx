@@ -89,7 +89,7 @@ export function jobPercent(line: string | undefined): number | null {
 
 export { parseProgress };
 
-/** IDX-687: the shell command a job runs: the starting call's `command` input, else the task description. */
+/** ticket 687: the shell command a job runs: the starting call's `command` input, else the task description. */
 export function jobCommand(task: TaskPart, messages: readonly Message[]): string {
   if (task.toolUseId) {
     for (let i = messages.length - 1; i >= 0; i--) {
@@ -105,7 +105,7 @@ export function jobCommand(task: TaskPart, messages: readonly Message[]): string
 }
 
 /**
- * IDX-687: "Possibly stuck" for a running job (never for a sub-agent): a polling loop waiting on its own command line, or no output change
+ * ticket 687: "Possibly stuck" for a running job (never for a sub-agent): a polling loop waiting on its own command line, or no output change
  * for `capMinutes`. `outputChangedAt` is the last time this window saw the job's output change.
  */
 export function stuckVerdict(task: TaskPart, messages: readonly Message[], now: number, outputChangedAt: number | undefined, capMinutes: number = STUCK_JOBS.capMinutes): StuckVerdict | null {

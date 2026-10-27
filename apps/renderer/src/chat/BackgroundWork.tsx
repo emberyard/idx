@@ -25,7 +25,7 @@ const jobIcon = (t: TaskPart): LucideIcon => (t.taskType === 'local_agent' ? Bot
 function useJobTail(sessionId: string, task: TaskPart): { lines: string[]; changedAt: number | undefined } {
   const actions = useActions();
   const [lines, setLines] = useState<string[]>([]);
-  // IDX-687: when this window last saw the output change (first sight counts), for "Possibly stuck".
+  // ticket 687: when this window last saw the output change (first sight counts), for "Possibly stuck".
   const [changedAt, setChangedAt] = useState<number | undefined>(undefined);
   const seen = useRef<string[] | null>(null);
   const running = task.status === 'running';
@@ -84,7 +84,7 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
         </span>
         {/* ticket 399: the last lines of the job's own output (quiet, static), else its last reported line; nothing when it has none (ticket 632). */}
         {shownLines.map((l, i) => <span key={i} data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="min-w-0 truncate font-mono text-muted-foreground" title={l}>{l}</span>)}
-        {/* IDX-687: calm amber, one plain reason, never auto-stopped. */}
+        {/* ticket 687: calm amber, one plain reason, never auto-stopped. */}
         {stuck ? <span data-bg-stuck={stuck.kind} className="min-w-0 text-warning-foreground">{stuck.reason}</span> : null}
         {percent !== null ? (
           <div role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-1 overflow-hidden rounded-full bg-hover">

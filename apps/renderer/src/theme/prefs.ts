@@ -170,7 +170,7 @@ export interface Prefs {
   /** ticket 402: Settings ▸ General ▸ End-of-turn summary: seconds and steps before a turn ends with a summary card. null = the END_OF_TURN default. */
   endOfTurnSeconds: number | null;
   endOfTurnSteps: number | null;
-  /** IDX-687: Settings ▸ General: minutes of silence before a background job is marked Possibly stuck. null = the STUCK_JOBS default. */
+  /** ticket 687: Settings ▸ General: minutes of silence before a background job is marked Possibly stuck. null = the STUCK_JOBS default. */
   stuckJobMinutes: number | null;
 }
 /** ticket 499: a Grok model id and effort level to start new chats on. */
