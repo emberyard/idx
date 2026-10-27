@@ -4559,8 +4559,6 @@ export const CHAT_OPTIONS = {
   /** localStorage: the effort / fast mode / output style last chosen per project (a per-viewer convenience). */
   prefsStorageKey: 'idx.chatOptionsByProject',
   effortDefault: 'Default',
-  /** The effort chip names its setting when the value alone ("Default") is ambiguous. */
-  effortChipDefault: 'Effort: Default',
   effortDefaultHelp: "The model's own default for this account.",
   effortTitle: 'Thinking effort',
   fastTitle: 'Fast mode',
@@ -5904,7 +5902,6 @@ export const ACCOUNTS = {
     usageApproaching: (window: string) => `Getting close to your ${window.toLowerCase()} limit.`,
     usageReached: (window: string) => `You have reached your ${window.toLowerCase()} limit.`,
     usageReachedNoReset: 'Work resumes when the limit resets.',
-    usageHealthy: (window: string, percent: number) => `${window} ${percent}% used`,
     /** IDX-364: the calm hint for a warning: "85% of this week's limit used · resets Sun 3:30 PM". */
     usageWarnHint: (percent: number | undefined, window: string, resets: string | null) => `${percent !== undefined ? `${percent}% of ` : 'Close to '}${window}${resets ? ` · resets ${resets}` : ''}`,
     usageHintName: { five_hour: 'the 5-hour limit', seven_day: "this week's limit", seven_day_opus: "this week's Opus limit", seven_day_sonnet: "this week's Sonnet limit", seven_day_overage_included: "this week's limit" } as Readonly<Record<string, string>>,

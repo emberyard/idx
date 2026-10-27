@@ -10,11 +10,11 @@ import { asOfText, isReached, limitWhy, resetText, useAccountMeta, usageGlance, 
 import { useAccountCapabilities } from './capabilities';
 import { meterTone } from './parts';
 
-const TONE_TEXT: Record<UsageTone, string | undefined> = { ok: undefined, approaching: 'text-warning-foreground', reached: 'text-error-foreground' };
+const TONE_TEXT: Record<UsageTone, string | undefined> = { ok: undefined, approaching: undefined, reached: 'text-error-foreground' };
 
 /**
- * ticket 198: the account's plan usage at a glance, in the composer's toolbar: "5-hour 42%" (the fullest window), amber
- * when close, red when reached. Click for every window with its reset time and when Claude last reported it. It shows
+ * ticket 198: the account's plan usage at a glance, in the composer's toolbar: "5-hour 88%" (the fullest window), neutral
+ * when close (it appearing is the signal, never amber: a usage warning is not about a chat), red when reached; hidden while healthy (ticket 632). Click for every window with its reset time and when Claude last reported it. It shows
  * what the CLI last said (rate_limit_event), never a poll, so it says "as last reported". Quiet for an account with
  * no plan limit (usageStyle other than plan-windows in the capability table) and before the first report.
  */
@@ -32,12 +32,14 @@ export function PlanUsageChip({ profileId, model = null, sessionId = null, compa
   const glance = usageGlance(usage, now, model);
   if (!glance || !usage) return null;
   const { top, tone, windows } = glance;
+  // ticket 632 (C2): a healthy number earns no room in the toolbar (Chat settings still lists every window); the chip is for "approaching" and "reached".
+  if (tone === 'ok') return null;
   const name = windowInfo(top.id).short;
   const reached = tone === 'reached';
   const text = reached ? `${name} limit reached` : `${name} ${Math.min(100, top.percent ?? 0)}%`;
   const warnHint = ACCOUNTS.copy.usageWarnHint(top.percent !== undefined ? Math.min(100, top.percent) : undefined, ACCOUNTS.copy.usageHintName[top.id] ?? ACCOUNTS.copy.usageHintFallback, top.resetsAt !== undefined ? whenText(top.resetsAt, now) : null);
   const why = reached ? limitWhy(usage, now, model) : undefined;
-  const title = reached ? `${ACCOUNTS.copy.usageReached(name)}${why ? ` ${why}` : ''}` : top.covered ? ACCOUNTS.copy.usageCovered : tone === 'approaching' ? warnHint : ACCOUNTS.copy.usageHealthy(name, Math.min(100, top.percent ?? 0));
+  const title = reached ? `${ACCOUNTS.copy.usageReached(name)}${why ? ` ${why}` : ''}` : top.covered ? ACCOUNTS.copy.usageCovered : warnHint;
   return (
     <>
       <button ref={anchor} type="button" data-testid="plan-usage" data-tone={tone} aria-haspopup="dialog" aria-expanded={open}
@@ -49,7 +51,7 @@ export function PlanUsageChip({ profileId, model = null, sessionId = null, compa
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={ACCOUNTS.copy.usageChipTitle}>
         <div className="flex flex-col gap-2 p-2" data-testid="plan-usage-panel">
           <p className="text-sm font-medium text-foreground">{account.label}</p>
-          {tone !== 'ok' ? <p role="status" className={cn('text-sm', TONE_TEXT[tone])}>{title}{reached && top.resetsAt === undefined ? ` ${ACCOUNTS.copy.usageReachedNoReset}` : ''}</p> : null}
+          <p role="status" className={cn('text-sm', TONE_TEXT[tone])}>{title}{reached && top.resetsAt === undefined ? ` ${ACCOUNTS.copy.usageReachedNoReset}` : ''}</p>
           <ul className="flex flex-col gap-2">
             {windows.map((w) => {
               const stands = isReached(w, now, model);

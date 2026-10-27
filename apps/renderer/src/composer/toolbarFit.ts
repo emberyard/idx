@@ -1,7 +1,7 @@
 import { RENDERER } from '#config';
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 
-export type PickerRole = 'model' | 'mode' | 'profile' | 'settings';
+export type PickerRole = 'model' | 'mode' | 'profile' | 'settings' | 'effort';
 export interface PickerBox {
   role: PickerRole;
   /** Rendered chip width. */
@@ -85,6 +85,37 @@ export function groupRoom(content: number, minSum: number, aside: readonly numbe
   return minSum + beside <= content ? content - beside : content;
 }
 
+/**
+ * ticket 632 (C1): the order chips give up their word when the toolbar cannot hold every label in full. A chip is never ellipsised
+ * (`Clau…`, `Effort: Defa…`) at a normal composer width: it shows its whole label or only its icon (title and aria-label still name it).
+ * Chat settings first (its popover lists everything), then the CLI (fixed once the chat started), then Effort, then Model, Mode last.
+ */
+export const ICON_ORDER: readonly PickerRole[] = ['settings', 'profile', 'effort', 'model', 'mode'];
+
+/**
+ * Which chips go icon-only so that the rest keep their full label. `aside` = widths of the toolbar's other in-flow items (the
+ * actions): the group sits beside them while its chips fit there; otherwise the actions wrap and the group has the whole row.
+ * An unmeasured toolbar (width 0) changes nothing.
+ */
+export function iconOnlyRoles(pickers: readonly Pick<PickerBox, 'role' | 'chip' | 'label' | 'natural'>[], content: number, aside: readonly number[], gap: number): Set<PickerRole> {
+  const out = new Set<PickerRole>();
+  if (content <= 0 || pickers.length === 0) return out;
+  const gaps = gap * Math.max(0, pickers.length - 1);
+  const chromeOf = (p: Pick<PickerBox, 'chip' | 'label'>) => p.chip - p.label;
+  const full = pickers.reduce((sum, p) => sum + chromeOf(p) + p.natural, 0) + gaps;
+  const allIcons = pickers.reduce((sum, p) => sum + chromeOf(p), 0) + gaps;
+  const beside = content - aside.reduce((sum, w) => sum + w + gap, 0);
+  const room = allIcons <= beside ? beside : content;
+  let total = full;
+  for (const role of ICON_ORDER) {
+    if (total <= room) break;
+    for (const p of pickers) {
+      if (p.role === role && p.natural > 0) { total -= p.natural; out.add(role); }
+    }
+  }
+  return out;
+}
+
 const px = (v: string): number => Number.parseFloat(v) || 0;
 const width = (el: Element | null): number => el?.getBoundingClientRect().width ?? 0;
 
@@ -104,6 +135,25 @@ export function measureToolbar(el: HTMLElement): ToolbarBox {
   el.querySelectorAll<HTMLElement>('[data-picker]').forEach((c) => c.style.removeProperty('--picker-min'));
   el.querySelector<HTMLElement>('[data-pickers]')?.style.removeProperty('--pickers-min');
   const gap = px(cs.columnGap);
+  // ticket 632: forget last pass's icon-only choices too, then decide afresh from the full labels.
+  el.querySelectorAll<HTMLElement>('[data-picker]').forEach((c) => {
+    delete c.dataset.iconOnly;
+    c.querySelector<HTMLElement>('[data-picker-label]')?.style.removeProperty('display');
+  });
+  const contentW = el.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight);
+  const groupEl = el.querySelector<HTMLElement>('[data-pickers]');
+  const asideW = Array.from(el.children).filter((c) => c !== groupEl && getComputedStyle(c).position !== 'absolute').map(width);
+  const fresh = Array.from(el.querySelectorAll<HTMLElement>('[data-picker]')).map((chip) => {
+    const label = chip.querySelector<HTMLElement>('[data-picker-label]');
+    return { chip, role: chip.dataset.picker as PickerRole, box: { role: chip.dataset.picker as PickerRole, chip: width(chip), label: width(label), natural: label?.scrollWidth ?? 0 } };
+  });
+  const icons = iconOnlyRoles(fresh.map((f) => f.box), contentW, asideW, gap);
+  for (const f of fresh) {
+    if (!icons.has(f.role)) continue;
+    f.chip.dataset.iconOnly = 'true';
+    const label = f.chip.querySelector<HTMLElement>('[data-picker-label]');
+    if (label) label.style.display = 'none';
+  }
   const raw = Array.from(el.querySelectorAll<HTMLElement>('[data-picker]')).map((chip) => {
     const label = chip.querySelector<HTMLElement>('[data-picker-label]');
     return { chip, role: chip.dataset.picker as PickerRole, chipW: width(chip), label: width(label), natural: label?.scrollWidth ?? 0 };

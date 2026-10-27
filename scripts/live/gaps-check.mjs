@@ -84,7 +84,7 @@ try {
   await calm(a);
   const chipText = await until('chip', () => q('[data-testid=plan-usage]'), 8000).catch(() => null);
   check('198: the composer shows the fullest window ("5-hour 86%") once the CLI reported', chipText === '5-hour 86%', chipText);
-  check('198: approaching is amber (data-tone)', (await M.eval(`document.querySelector('[data-testid=plan-usage]')?.dataset.tone`)) === 'approaching');
+  check('198: approaching is flagged (data-tone; neutral text since 632)', (await M.eval(`document.querySelector('[data-testid=plan-usage]')?.dataset.tone`)) === 'approaching');
   check('198: the chip sits inside the composer, not the page header', await M.eval(`!!document.querySelector('form[aria-label=Composer] [data-testid=plan-usage]')`));
   await M.eval(`document.querySelector('[data-testid=plan-usage]').click()`);
   const panel = await until('panel', () => q('[data-testid=plan-usage-panel]'), 4000).catch(() => null);

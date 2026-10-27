@@ -20,22 +20,32 @@ const profiles = [
 afterEach(() => useAccountMeta.setState({ details: {}, usage: {}, loaded: false }));
 
 describe('ticket 198: the plan usage chip in the composer', () => {
-  it('shows the fullest window quietly, and the panel lists every window, reset time and when it was last reported', async () => {
+  it('IDX-632: is hidden while every window is healthy, shown once one is approaching', () => {
     useAccountMeta.setState({ usage: { personal: usage(42, 61) } });
+    renderWithIdx(<PlanUsageChip profileId="personal" />, { state: { profiles } });
+    expect(screen.queryByTestId('plan-usage')).toBeNull();
+    act(() => useAccountMeta.setState({ usage: { personal: usage(42, 88) } }));
+    expect(screen.getByTestId('plan-usage')).toHaveAttribute('data-tone', 'approaching');
+    // neutral, never amber (attention rule); red only once reached
+    expect(screen.getByTestId('plan-usage').className).not.toMatch(/warning|error/);
+  });
+
+  it('the panel lists every window, reset time and when it was last reported', async () => {
+    useAccountMeta.setState({ usage: { personal: usage(42, 88) } });
     const { user } = renderWithIdx(<PlanUsageChip profileId="personal" />, { state: { profiles } });
     const chip = screen.getByTestId('plan-usage');
-    expect(chip).toHaveTextContent('Weekly 61%');
-    expect(chip).toHaveAttribute('data-tone', 'ok');
+    expect(chip).toHaveTextContent('Weekly 88%');
+    expect(chip).toHaveAttribute('data-tone', 'approaching');
     await user.click(chip);
     const panel = await screen.findByTestId('plan-usage-panel');
     expect(within(panel).getByRole('meter', { name: 'Current session usage' })).toHaveAttribute('aria-valuenow', '42');
-    expect(within(panel).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuenow', '61');
+    expect(within(panel).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuenow', '88');
     expect(within(panel).getAllByText(/Resets/)).toHaveLength(2);
     expect(screen.getByTestId('plan-usage-asof')).toHaveTextContent(`As last reported at ${asOfText(REPORTED)}`);
     expect(screen.getByTestId('plan-usage-asof')).toHaveTextContent('not live');
   });
 
-  it('approaching: amber with plain wording; reached: red, and says so even when only a rejected status arrived', () => {
+  it('approaching: neutral with plain wording; reached: red, and says so even when only a rejected status arrived', () => {
     useAccountMeta.setState({ usage: { personal: usage(88, 20) } });
     renderWithIdx(<PlanUsageChip profileId="personal" />, { state: { profiles } });
     expect(screen.getByTestId('plan-usage')).toHaveAttribute('data-tone', 'approaching');
