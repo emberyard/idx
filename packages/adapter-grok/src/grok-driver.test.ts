@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -48,7 +49,10 @@ describe('GrokDriver over the fake CLI', () => {
     expect(spawn.env.GROK_TELEMETRY_TRACE_UPLOAD).toBe('0')
     expect(spawn.env.GROK_TELEMETRY_MIXPANEL_ENABLED).toBe('0')
     expect(log.some((l) => l.event === 'authenticate')).toBe(false) // a saved login needs none (real 1.0.67)
-    expect(log.find((l) => l.event === 'initialize')).toMatchObject({ meta: { startupHints: { nonInteractive: true } }, caps: { terminal: false } })
+    expect(log.find((l) => l.event === 'initialize')).toMatchObject({ caps: { terminal: false } })
+    // IDX-513: a chat must never say it is headless, or grok refuses commands instead of asking.
+    expect((log.find((l) => l.event === 'initialize') as { meta?: { startupHints?: unknown } }).meta?.startupHints).toBeUndefined()
+    expect(log.some((l) => l.event === 'non_interactive')).toBe(false)
     expect((await t.d.supportedModels()).map((m) => m.value)).toEqual(['fake-grok-a', 'fake-grok-b'])
     expect(init).toMatchObject({ model: 'fake-grok-a', permissionMode: 'ask' })
     expect(t.d.status).toBe('idle')
@@ -99,6 +103,22 @@ describe('GrokDriver over the fake CLI', () => {
       await done
       const a = t.log().find((l) => l.event === 'permission_answer')
       expect(a).toMatchObject({ allowed: decision === 'allow' })
+    }
+  })
+
+  it('IDX-513: Auto and Bypass chats still bring a command that needs approval to the card (never refused as headless)', async () => {
+    for (const mode of ['auto', 'bypass'] as const) {
+      const t = make()
+      await t.d.start(t.opts({ mode }))
+      const asked = new Promise<DriverPermission>((r) => t.d.events.once('permission', r))
+      const done = t.settle('done')
+      await t.d.send({ text: '!permission mkdir -p "design-bench/skill-test-2"' })
+      const p = await asked
+      expect(p).toMatchObject({ tool: 'Bash', input: { command: 'mkdir -p "design-bench/skill-test-2"' } })
+      t.d.answerPermission(p.id, { decision: 'allow' } as never)
+      await done
+      expect(t.log().some((l) => l.event === 'refused_non_interactive')).toBe(false)
+      expect(t.log().find((l) => l.event === 'session')).toMatchObject({ meta: mode === 'auto' ? { autoMode: true } : { yoloMode: true } })
     }
   })
 
@@ -459,5 +479,27 @@ describe('GrokDriver over the fake CLI', () => {
     await idle
     expect(t.d.status).toBe('idle')
     expect(t.failures).toEqual([])
+  })
+})
+
+describe('fake grok guards (IDX-513)', () => {
+  it('a client that says startupHints.nonInteractive gets the real refusal and no approval request, as grok 1.0.70 does', async () => {
+    const proc = spawn(process.execPath, [FAKE, 'agent', '--no-leader', 'stdio'], { stdio: ['pipe', 'pipe', 'ignore'] })
+    const lines: Array<Record<string, unknown>> = []
+    let buf = ''
+    proc.stdout.on('data', (b: Buffer) => { buf += b.toString(); let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i)) as Record<string, unknown>); buf = buf.slice(i + 1) } })
+    const send = (o: unknown): void => { proc.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...(o as object) }) + '\n') }
+    const wait = (f: () => boolean): Promise<void> => new Promise((ok, bad) => { const t0 = Date.now(); const t = setInterval(() => { if (f()) { clearInterval(t); ok() } else if (Date.now() - t0 > 5000) { clearInterval(t); bad(new Error('timeout')) } }, 20) })
+    try {
+      send({ id: 1, method: 'initialize', params: { protocolVersion: 1, clientCapabilities: {}, _meta: { startupHints: { nonInteractive: true } } } })
+      await wait(() => lines.some((l) => l.id === 1))
+      send({ id: 2, method: 'session/new', params: { cwd: '/tmp', mcpServers: [] } })
+      await wait(() => lines.some((l) => l.id === 2))
+      const sessionId = (lines.find((l) => l.id === 2)!.result as { sessionId: string }).sessionId
+      send({ id: 3, method: 'session/prompt', params: { sessionId, prompt: [{ type: 'text', text: '!permission mkdir x' }] } })
+      await wait(() => lines.some((l) => l.id === 3))
+      expect(lines.some((l) => l.method === 'session/request_permission')).toBe(false)
+      expect(JSON.stringify(lines)).toContain('No user is available to approve this command in this non-interactive session')
+    } finally { proc.kill() }
   })
 })

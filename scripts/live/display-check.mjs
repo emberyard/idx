@@ -510,6 +510,10 @@ try {
   // IDX-609: at the narrowest, default and widest sidebar (the splitter's min, default and max), on a wide window (two-line rows with the about line) and a laptop one, the CLI mark, the mode chip and the time never collide or stick out.
   if (SHARD_I === 0 || SHARD_I === 2) {
     const sbw = LAYOUT.sidebar;
+    // IDX-617: the CLI mark and the second line are off by default (Settings ▸ Sidebar); the geometry below is checked with them ON (the crowded case).
+    const defaultMarks = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-cli-mark]').length`);
+    check('sidebar rows: by default no CLI mark on a chat row (IDX-617: it is in the row hover text)', defaultMarks === 0, defaultMarks);
+    await M.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: { cliMark: true, rowMeta: true } })`);
     for (const [w, h] of [[2560, 1440], [1440, 900]]) {
       await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900);
       await reset();
@@ -522,6 +526,7 @@ try {
       }
       await M.eval(`window.__idxTest.actions.resize('sidebar', ${sbw.default})`);
     }
+    await M.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: {} })`);
   }
   step('chat columns');
   // Chat columns (ticket 217): 1, 2 and 3 columns of one project, two live sessions at once, Claude and Gemini together, keys,
@@ -665,8 +670,11 @@ try {
     await M.eval(`[...document.querySelectorAll('[data-rail-request="perm-b"] button')].find((b) => /Allow once/.test(b.innerText))?.click()`); await sleep(400);
     const ansR = await M.eval('JSON.stringify(window.__ans)').then(JSON.parse);
     check('rail: Allow once answers exactly that request of that chat, whichever column has focus', ansR.length === 1 && ansR[0][0] === cB && ansR[0][1] === 'perm-b' && ansR[0][2] === 'allow', ansR);
+    const prevOff = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-preview]').length`); // chat rows only: the Needs you rail keeps its place line
+    check('sidebar: by default chat rows are one line (IDX-617: the second line is a Settings ▸ Sidebar switch)', prevOff === 0, prevOff);
+    await M.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: { rowMeta: true } })`); await sleep(300);
     const prev = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-preview]').length`);
-    check('sidebar: a wide window gives chat rows a second line (preview or status)', prev > 0, prev);
+    check('sidebar: with the second line on, a wide window gives chat rows a second line (preview or status)', prev > 0, prev);
     await setW(1700, 1000); await sleep(600);
     const sheet = await M.eval(`(() => { const b = document.querySelector('[data-testid=needs-you-sheet]'); return { sheet: !!b, rail: !!document.querySelector('[data-testid=approvals-rail]'), cols: document.querySelectorAll('[data-chat-column]').length }; })()`);
     check('rail: with no room for it the same list is the Needs you sheet in the focused column header', sheet.sheet && !sheet.rail && sheet.cols === 2, sheet);
@@ -677,6 +685,7 @@ try {
     // preview of what the chat is doing (wide only, ticket 217) must not.
     const prevNarrow = await M.eval(`[...document.querySelectorAll('nav[aria-label=Sidebar] [data-preview]')].filter((e) => e.innerText.trim() !== 'Gemini').map((e) => e.innerText)`);
     check('sidebar: a window under the wide threshold keeps one-line rows (the meta line carries only model / agent facts)', prevNarrow.length === 0, prevNarrow);
+    await M.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: {} })`);
     await M.eval(`window.__idxTest.setState((s) => ({ permissions: { ...s.permissions, ${JSON.stringify(cA)}: [], ${JSON.stringify(cB)}: [] } }))`);
     await setW(1920, 1080);
     // Divider drag: share width between columns 1 and 2, never under the minimum; double click resets.

@@ -1,6 +1,6 @@
 import { MODELS } from '#config';
 import { act, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import { rememberModel } from '../composer/modelPrefs';
 import { makeProfile, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -74,12 +74,15 @@ describe('rowDetail (IDX-15): only what is not the default', () => {
 });
 
 describe('SessionRow (IDX-15)', () => {
-  it('IDX-382: a chat in another mode than its project shows ONE badge, red for Bypass; the project\'s own mode says nothing', () => {
+  // ticket 617: the CLI mark and the second line are off by default (Settings ▸ Sidebar); this block tests them shown.
+  beforeEach(() => { usePrefs.setState({ sidebarItems: { cliMark: true, rowMeta: true } }); });
+  afterEach(() => { usePrefs.setState({ sidebarItems: {} }); });
+  it('IDX-382: a chat in another mode than its project shows ONE badge (ticket 617: neutral on a row, never red); the project\'s own mode says nothing', () => {
     const b = row({ permissionMode: 'bypass' });
     const badge = b.querySelector('[data-mode-badge]');
     expect(badge).toHaveTextContent('Bypass');
     expect(badge).toHaveAttribute('data-mode-badge', 'danger');
-    expect(badge).toHaveClass('text-error-foreground');
+    expect(badge).not.toHaveClass('text-error-foreground'); // ticket 617 / 630: danger stays loud in the composer and header, not on every row
     expect(badge).toHaveAccessibleName(/Permission mode: Bypass/);
     expect(b).not.toHaveTextContent('Mode:');
   });

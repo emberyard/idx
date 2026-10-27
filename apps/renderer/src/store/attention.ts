@@ -1,0 +1,86 @@
+import { ATTENTION_STATE, type AttentionReasonId, type AttentionStateId, type ObserverRuleId } from '#config';
+import { useMemo } from 'react';
+import type { Session } from '../host/rpc';
+import { usePrefs } from '../theme/prefs';
+import { useIdx } from './context';
+import { type WaitCause, type WaitingChat, waitingChats } from './needsYou';
+import { useObserverStore } from './observerStore';
+import { topFinding, type Finding } from './observer';
+import { isUnread } from './selectors';
+
+/*
+ * ticket 617 / ticket 630: the ONE attention state of a chat, for every surface. Pure: everything it reads is passed in. The first state that applies:
+ *   needs_you  a request (approve), a question (answer) or an error, from needsYou.ts; or Stuck / Failing from the Observer
+ *   running    the CLI is working on a turn
+ *   parked     the person said Done with this (prefs.parked); hidden in the "N parked" fold
+ *   new_reply  a turn finished while the person was not looking (the host's unread `done` item; clears when seen)
+ *   quiet      nothing pending
+ * Only needs_you is loud (amber / red). Visuals: `ATTENTION_VISUAL` (ui/attentionVisual.ts). Sidebar today; tabs, Dock, title and
+ * notifications move to it in a follow-up.
+ */
+export interface ChatAttention { state: AttentionStateId; reason: AttentionReasonId | null; /** When the needs_you condition began (ms), else null. */ since: number | null }
+export interface AttentionFacts {
+  session: Pick<Session, 'status'>;
+  /** The chat's entry in the Needs you list (needsYou.ts), if it waits. */
+  waiting?: Pick<WaitingChat, 'cause' | 'since'> | undefined;
+  /** The Observer's top finding for the chat, if any (only Stuck and Failing count). */
+  finding?: Pick<Finding, 'rule' | 'from'> | null | undefined;
+  unread: boolean;
+  parked: boolean;
+}
+
+const BY_CAUSE: Readonly<Record<WaitCause, AttentionReasonId>> = { permission: 'approve', question: 'answer', error: 'error' };
+const BY_RULE: Partial<Readonly<Record<ObserverRuleId, AttentionReasonId>>> = { stuck: 'stuck', loop: 'failing' };
+
+export function chatAttention(f: AttentionFacts): ChatAttention {
+  if (f.waiting) return { state: 'needs_you', reason: BY_CAUSE[f.waiting.cause] ?? 'answer', since: f.waiting.since };
+  const r = f.finding ? BY_RULE[f.finding.rule] : undefined;
+  if (r) return { state: 'needs_you', reason: r, since: f.finding!.from };
+  if (f.session.status === 'working') return { state: 'running', reason: null, since: null };
+  if (f.parked) return { state: 'parked', reason: null, since: null };
+  if (f.unread) return { state: 'new_reply', reason: null, since: null };
+  return { state: 'quiet', reason: null, since: null };
+}
+export const isLoud = (a: Pick<ChatAttention, 'state'>): boolean => ATTENTION_STATE.states[a.state].loud;
+
+/** One chat's attention state from the store, the Observer and the person's prefs. */
+export function useChatAttention(sessionId: string): ChatAttention {
+  const session = useIdx((s) => s.sessions[sessionId]);
+  const unread = useIdx((s) => isUnread(s, sessionId));
+  const waiting = useNeedsYouWaiting(sessionId);
+  const finding = useObserverStore((s) => topFinding(s.byChat[sessionId] ?? []));
+  const parked = usePrefs((p) => p.parked[sessionId] !== undefined);
+  return useMemo(() => chatAttention({ session: session ?? { status: 'idle' }, waiting, finding, unread, parked }), [session, waiting, finding, unread, parked]);
+}
+
+/** The waiting list is computed once per store change for every row (cached on its inputs), not once per row. */
+let cache: { key: readonly unknown[]; byId: Map<string, WaitingChat> } | null = null;
+function waitingById(st: Parameters<typeof waitingChats>[0] & { sessions: unknown; attention: unknown; permissions?: unknown; pendingArchive?: unknown }): Map<string, WaitingChat> {
+  const key = [st.sessions, st.attention, st.permissions, st.pendingArchive];
+  if (cache && cache.key.every((k, i) => k === key[i])) return cache.byId;
+  cache = { key, byId: new Map(waitingChats(st).map((w) => [w.sessionId, w])) };
+  return cache.byId;
+}
+function useNeedsYouWaiting(sessionId: string): WaitingChat | undefined {
+  return useIdx((s) => waitingById(s).get(sessionId));
+}
+
+/** One entry of the single Needs you list: a waiting chat (needsYou.ts) or a chat the Observer found Stuck / Failing. */
+export interface NeedsYouEntry { sessionId: string; projectId: string; session: Session; reason: AttentionReasonId; since: number; waiting: WaitingChat | null; finding: Finding | null }
+
+/**
+ * The single Needs you list (ticket 630 fold of the Watch list into Needs you): every waiting chat, then every live chat the Observer found Stuck or
+ * Failing that is not already waiting. Oldest first, so a new item appends at the bottom and nothing moves under the pointer.
+ */
+export function needsYouList(waiting: readonly WaitingChat[], findings: readonly Finding[], sessions: Readonly<Record<string, Session>>): NeedsYouEntry[] {
+  const out: NeedsYouEntry[] = waiting.map((w) => ({ sessionId: w.sessionId, projectId: w.projectId, session: w.session, reason: BY_CAUSE[w.cause] ?? 'answer', since: w.since, waiting: w, finding: null }));
+  const seen = new Set(out.map((e) => e.sessionId));
+  for (const f of findings) {
+    const r = BY_RULE[f.rule];
+    const s = sessions[f.sessionId];
+    if (!r || !s || s.archived || seen.has(f.sessionId)) continue;
+    seen.add(f.sessionId);
+    out.push({ sessionId: s.id, projectId: s.projectId, session: s, reason: r, since: f.from, waiting: null, finding: f });
+  }
+  return out.sort((a, b) => a.since - b.since || a.sessionId.localeCompare(b.sessionId));
+}

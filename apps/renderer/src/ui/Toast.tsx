@@ -1,5 +1,6 @@
 import { useOverlayStore } from './overlay';
 import { RENDERER } from '#config';
+import { size } from '@idx/tokens';
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
@@ -97,6 +98,11 @@ function useAboveComposer(active: boolean): { bottom: number; right: number; wid
   return pos;
 }
 
+/** ticket 631: a tip's distance from the window's right edge: the composer's, but never less than the native page's left edge (plus a gap). */
+export function tipRight(composerRight: number, nativeLeft: number | null, innerWidth: number = window.innerWidth, gap: number = Number.parseFloat(size.spacing) * 3): number {
+  return nativeLeft === null ? composerRight : Math.max(composerRight, Math.round(innerWidth - nativeLeft + gap));
+}
+
 /** ticket 387: the top-right stack ends above the chat's composer (Send / Attach), however tall the stack or short the window. */
 function useClearOfComposer(ref: React.RefObject<HTMLElement | null>, count: number): number | null {
   const [max, set] = useState<number | null>(null);
@@ -136,7 +142,8 @@ export function ToastViewport() {
       </div>
       <div aria-live="polite" data-toast-region="bottom" className="pointer-events-none fixed bottom-3 right-3 z-50 flex w-toast flex-col gap-2"
         // ticket 617: above the composer even while a native browser page is open (the composer sits left of it), so a tip never covers it.
-        style={aboveComposer ? { bottom: `calc(${aboveComposer.bottom}px + var(--spacing) * 2)`, right: aboveComposer.right, maxWidth: aboveComposer.width > 0 ? aboveComposer.width : undefined } : style}>
+        // ticket 631: and never under the native page itself (it draws over any HTML): `right` is clamped to the page's left edge.
+        style={aboveComposer ? { bottom: `calc(${aboveComposer.bottom}px + var(--spacing) * 2)`, right: tipRight(aboveComposer.right, nativeLeft), maxWidth: aboveComposer.width > 0 ? aboveComposer.width : undefined } : style}>
         {view(items.filter((t) => t.placement === 'bottom'))}
       </div>
     </>
@@ -155,7 +162,8 @@ function ToastCard({ t, onDismiss, onHold }: { t: ToastItem; onDismiss: (id: str
         <p className="text-sm font-medium">{t.title}</p>
         {t.description ? <p className="text-xs text-muted-foreground">{t.description}</p> : null}
         {t.action || t.secondaryAction ? (
-          <div className="mt-2 flex gap-2">
+          // ticket 631: the actions wrap in a narrow card instead of running past its edge (a clipped "Turn off all hints").
+          <div className="mt-2 flex flex-wrap gap-2">
             {t.action ? (
               <Button size="xs" variant="outline" onClick={() => { t.action?.onClick(); onDismiss(t.id); }}>{t.action.label}</Button>
             ) : null}

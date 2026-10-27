@@ -194,3 +194,19 @@ it('ticket 415: the ⌘K command list has Go to project…', async () => {
   await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'go to project');
   expect(screen.getAllByRole('option')[0]).toHaveTextContent('Go to project…');
 });
+
+it('IDX-631: a project row shows no folder path unless two projects share its name (then the short "…/parent/name"); a query still finds the path', async () => {
+  const projects = {
+    a: makeProject({ id: 'a', name: 'site', kind: 'repo', path: '/Users/me/work/acme/site' }),
+    b: makeProject({ id: 'b', name: 'site', kind: 'repo', path: '/Users/me/home/blog/site' }),
+    c: makeProject({ id: 'c', name: 'zeta', kind: 'repo', path: '/Users/me/code/deep/zeta' }),
+  };
+  const { user } = renderWithIdx(<CommandPalette />, { state: { paletteOpen: true, projects } });
+  const group = screen.getByRole('group', { name: 'Projects' });
+  expect(group).toHaveTextContent('…/acme/site');
+  expect(group).toHaveTextContent('…/blog/site');
+  expect(group).not.toHaveTextContent('/Users/me');
+  expect(group).not.toHaveTextContent('deep');
+  await user.keyboard('code/deep');
+  expect(screen.getAllByRole('option')[0]).toHaveTextContent('zeta');
+});

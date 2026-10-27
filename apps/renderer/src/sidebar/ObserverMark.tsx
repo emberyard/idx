@@ -5,7 +5,8 @@ import { useTopFinding } from '../store/observerStore';
 /** ticket 514: the quiet mark on a chat row: the cause word and how long ("Stuck 12m"), plain text in the warning colour, no fill. The sentence is the tooltip. */
 export function ObserverMark({ sessionId, now }: { sessionId: string; now: number }) {
   const f = useTopFinding(sessionId);
-  if (!f) return null;
+  // ticket 617 / ticket 630: only Stuck and Failing are blockers; Over (the person's own figure) is not shown on a row.
+  if (!f || (f.rule !== 'stuck' && f.rule !== 'loop')) return null;
   const age = formatAge(Math.max(0, Math.max(now, f.since) - f.from));
   const word = OBSERVER.rules[f.rule].word;
   return (

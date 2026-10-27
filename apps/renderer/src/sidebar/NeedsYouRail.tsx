@@ -1,11 +1,15 @@
-import { LAYOUT, LIST_CAPS, NEEDS_YOU, RENDERER, SIDEBAR_NAV } from '#config';
+import { ATTENTION_STATE, LAYOUT, LIST_CAPS, NEEDS_YOU, RENDERER, SIDEBAR_NAV } from '#config';
 import { X } from 'lucide-react';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
+import { formatAge } from '../lib/format';
+import { needsYouList, type NeedsYouEntry } from '../store/attention';
+import { useObserverStore } from '../store/observerStore';
+import { ATTENTION_VISUAL } from '../ui/attentionVisual';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
-import { placeOf } from '../store/selectors';
-import type { WaitCause, WaitingChat } from '../store/needsYou';
+import { placeOf, sessionLabel } from '../store/selectors';
+import type { WaitCause } from '../store/needsYou';
 import { useWaitingChats } from '../store/useWaiting';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { isChatStopped, stoppedRailLabel } from '../chat/stoppedAsk';
@@ -29,14 +33,18 @@ const GLYPH: Record<WaitCause, { kind: GlyphKind; label: string }> = {
  * each row opens that chat. Only there when something waits. (The chat also keeps its own dot in its project's list.)
  */
 export function NeedsYouRail() {
-  const items = useWaitingChats();
+  const waiting = useWaitingChats();
+  // ticket 617 / ticket 630: the single Needs you list: waiting chats, then chats the Observer found Stuck or Failing (the Watch list folded in).
+  const findings = useObserverStore((s) => s.list);
+  const sessions = useIdx((s) => s.sessions);
+  const items = useMemo(() => needsYouList(waiting, findings, sessions), [waiting, findings, sessions]);
   // Nothing waiting = nothing rendered. The rail drops in (token motion) when the first item arrives, never at launch
   // or when Settings ▸ back re-mounts it (ticket 61 gate).
   if (items.length === 0) return null;
   return <RailList items={items} />;
 }
 
-function RailList({ items }: { items: WaitingChat[] }) {
+function RailList({ items }: { items: NeedsYouEntry[] }) {
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const live = useIdx((s) => s.live);
@@ -48,25 +56,27 @@ function RailList({ items }: { items: WaitingChat[] }) {
   const wide = useMediaQuery(`(min-width: ${LAYOUT.wide.minWidth}px)`);
   const rowH = wide ? NEEDS_YOU.rowPx.two : NEEDS_YOU.rowPx.one;
   // ticket 76: one open rule for every list (focus the window that has it, else here / a new window).
-  const open = (a: WaitingChat) => void actions.openChat(a.projectId, a.sessionId);
-  const titleOf = useCallback((a: WaitingChat) => a.attention?.summary ?? a.session.title ?? NEEDS_YOU.cause[a.cause], []);
-  const text = useCallback((a: WaitingChat) => `${titleOf(a)} ${placeOf(projects[a.projectId])}`, [titleOf, projects]);
+  const open = (a: NeedsYouEntry) => void actions.openChat(a.projectId, a.sessionId);
+  const titleOf = useCallback((a: NeedsYouEntry) => a.waiting ? a.waiting.attention?.summary ?? a.session.title ?? NEEDS_YOU.cause[a.waiting.cause] : sessionLabel(a.session), []);
+  const text = useCallback((a: NeedsYouEntry) => `${titleOf(a)} ${placeOf(projects[a.projectId])}`, [titleOf, projects]);
   // ticket 76: hundreds waiting = the first few, "Show all N", and a filter; expanded, the rail scrolls in a fixed window.
   const list = useCappedList(items, { cap: LIST_CAPS.railRows, text });
-  const row = (a: WaitingChat) => {
-    const g = GLYPH[a.cause];
+  const row = (a: NeedsYouEntry) => {
+    // ticket 617: the glyph comes from the one visual map; a Stuck / Failing line says the reason word and how long.
+    const g = a.waiting ? GLYPH[a.waiting.cause] : { kind: ATTENTION_VISUAL.reason[a.reason].glyph, label: ATTENTION_STATE.reasons[a.reason].word };
     // ticket 591: a request's chat takes the shape of its most serious request (the label stays "Permission request"); no verdict = the plain approval shape.
-    const worst = a.cause === 'permission' ? worstRisk(a.requests) : null;
+    const worst = a.waiting?.cause === 'permission' ? worstRisk(a.waiting.requests) : null;
     const kind = worst ? glyphOfRisk(worst) : g.kind;
+    const why = a.finding ? `${ATTENTION_STATE.reasons[a.reason].word} ${formatAge(Math.max(0, now - a.since))} · ` : '';
     const title = titleOf(a);
     // ticket 371: a request whose chat is not running is not live: it says so, and opening it offers Resume and send answer.
-    const stopped = isChatStopped({ live, liveKnown, sessions }, a.sessionId) ? stoppedRailLabel(a.cause) : null;
+    const stopped = a.waiting && isChatStopped({ live, liveKnown, sessions }, a.sessionId) ? stoppedRailLabel(a.waiting.cause) : null;
     const place = placeOf(projects[a.projectId]);
-    const meta = ` · ${stopped ? `${stopped} · ` : ''}${place}`;
+    const meta = ` · ${why}${stopped ? `${stopped} · ` : ''}${place}`;
     const full = `${title}${meta}`;
     return (
       // ticket 58: same geometry as a Chats row (padding, gap, age at the right edge); Dismiss overlays the age on hover.
-      <div className="group relative flex items-center rounded-md transition-quick hover:bg-sidebar-row-hover" style={{ height: rowH }}>
+      <div data-needs-row={a.sessionId} data-needs-reason={a.reason} className="group relative flex items-center rounded-md transition-quick hover:bg-sidebar-row-hover" style={{ height: rowH }}>
         <button type="button" onClick={() => open(a)} title={wide ? undefined : full} className="flex h-full min-w-0 flex-1 flex-col justify-center gap-px rounded-md py-1 pl-2.5 pr-2 text-left">
           <span className="flex min-w-0 items-center gap-2">
             <StatusGlyph kind={kind} label={g.label} />
@@ -80,6 +90,7 @@ function RailList({ items }: { items: WaitingChat[] }) {
           {wide ? (
             <span data-preview className="flex min-w-0 pl-5">
               <Truncate text={meta.slice(3)} className="min-w-0 flex-1 text-xs text-sidebar-subtle-foreground">
+                {why ? <span data-needs-reason={a.reason} className={ATTENTION_VISUAL.reason[a.reason].text}>{why}</span> : null}
                 {stopped ? <span className="text-warning-foreground">{stopped} · </span> : null}
                 {place}
               </Truncate>
@@ -88,7 +99,7 @@ function RailList({ items }: { items: WaitingChat[] }) {
         </button>
         {/* Hover reveal is opacity-only (design language §8); keyboard focus reveals it too. A chat with a request pending
             is answered, not dismissed (dismissing would change nothing: the request still waits). */}
-        {a.requests.length === 0 ? <IconButton
+        {a.waiting && a.waiting.requests.length === 0 ? <IconButton
           label={`Dismiss ${sessions[a.sessionId]?.title ?? title}`}
           size="xs"
           variant="ghost-muted"
