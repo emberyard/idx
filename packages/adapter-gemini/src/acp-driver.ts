@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, isAbsolute } from 'node:path'
 import { GEMINI_CLI, GEMINI_ERRORS, MODELS } from '@idx/protocol/config'
+import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
   PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
@@ -63,7 +64,7 @@ interface Turn {
   quiet: ReturnType<typeof setTimeout> | undefined
   done: Promise<void>
 }
-interface PendingPermission { options: AcpRequestPermission['options']; tool: string; resolve(o: AcpPermissionOutcome): void }
+interface PendingPermission { options: AcpRequestPermission['options']; tool: string; command: string | null; resolve(o: AcpPermissionOutcome): void }
 
 /**
  * IDX-38: Gemini CLI over the Agent Client Protocol (`gemini --acp`). Implements the shared SessionDriver contract,
@@ -96,7 +97,8 @@ export class GeminiAcpDriver implements SessionDriver {
   #lastEditTool = ''
   #totalTokens = 0
   /** gemini tools the user chose "always" for in this chat (IDX answers their later requests). */
-  #alwaysAllowed = new Set<string>()
+  /** IDX-660: "Always allow" remembers a shell command's patterns (aws ec2 describe-*), any other tool by name; `alwaysScope` labels it. */
+  #alwaysAllowed = new AlwaysAllowMemory()
   /** Auto-approval IDX does itself when gemini refuses autoEdit/yolo (untrusted folder). */
   #emulate: 'none' | 'edits' | 'all' = 'none'
 
@@ -167,7 +169,7 @@ export class GeminiAcpDriver implements SessionDriver {
     const p = this.#permissions.get(permissionId)
     if (!p) return
     this.#permissions.delete(permissionId)
-    if (answer.decision === 'always') this.#alwaysAllowed.add(p.tool)
+    if (answer.decision === 'always') this.#alwaysAllowed.remember(p.tool, p.command)
     p.resolve(permissionOutcome(p.options, answer))
     this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision === 'elicitation' ? 'cancelled' : answer.decision })
     if (this.#turn && this.#permissions.size === 0) this.#setStatus('working')
@@ -386,18 +388,19 @@ export class GeminiAcpDriver implements SessionDriver {
     const tool = geminiToolName(req.toolCall.toolCallId)
     const kind = req.toolCall.kind
     const isEdit = kind === 'edit' || kind === 'delete' || kind === 'move'
-    if (this.#alwaysAllowed.has(tool) || this.#emulate === 'all' || (this.#emulate === 'edits' && isEdit)) {
+    const { name, input } = presentTool(req.toolCall)
+    const command = name === 'Bash' && typeof input.command === 'string' ? input.command : null
+    if (this.#alwaysAllowed.allows(tool, command) || this.#emulate === 'all' || (this.#emulate === 'edits' && isEdit)) {
       return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
     }
     const id = (this.#d.newId ?? randomUUID)()
-    const { name, input } = presentTool(req.toolCall)
     const permission: DriverPermission = {
       id, sessionId: this.sessionId, tool: name, input, suggestions: [], toolUseId: req.toolCall.toolCallId,
       title: req.toolCall.title, displayName: name,
       allowAlways: req.options.some((o) => o.kind === 'allow_always'), defaultToNo: false, isQuestion: false,
     }
     return new Promise((resolve) => {
-      this.#permissions.set(id, { options: req.options, tool, resolve })
+      this.#permissions.set(id, { options: req.options, tool, command, resolve })
       this.events.emit('permission', permission)
       this.#setStatus('needs_you')
     })

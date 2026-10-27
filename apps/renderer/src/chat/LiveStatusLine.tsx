@@ -9,7 +9,7 @@ import { useAskStop } from '../composer/useRequestStop';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
 import { Button, StatusGlyph } from '../ui';
 import { useDetailLevelInForce } from './detailLevel';
-import { liveStatus, liveStatusText, quietLevel, type LiveStatus, type LiveStatusInput } from './liveStatus';
+import { isToolApproval, liveStatus, liveStatusText, quietLevel, type LiveStatus, type LiveStatusInput } from './liveStatus';
 import type { TimelineItem } from './timeline';
 
 /**
@@ -48,10 +48,11 @@ export function LiveStatusLine({ sessionId, items }: { sessionId: string; items:
   const activity = useIdx((s) => s.activity[sessionId]);
   const usage = useIdx((s) => s.liveUsage[sessionId]);
   const pending = useIdx((s) => (s.permissions[sessionId] ?? EMPTY_PERMISSIONS).length);
+  const approval = useIdx((s) => (s.permissions[sessionId] ?? EMPTY_PERMISSIONS).some(isToolApproval));
   const sending = useIdx((s) => s.sending[sessionId] ?? 0);
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
   const now = Date.now();
-  const input = useMemo<LiveStatusInput>(() => ({ status, connection, items, messages, activity, usage, pending, sending, lastSignalAt: lastSignal(sessionId), now }), [status, connection, items, messages, activity, usage, pending, sending, sessionId, now]);
+  const input = useMemo<LiveStatusInput>(() => ({ status, connection, items, messages, activity, usage, pending, approval, sending, lastSignalAt: lastSignal(sessionId), now }), [status, connection, items, messages, activity, usage, pending, approval, sending, sessionId, now]);
   // Present or not is decided here, from the chat's state; the ticking child only keeps the clock.
   const s = liveStatus(input);
   if (!s || s.kind === 'background') return null;

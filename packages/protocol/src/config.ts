@@ -1618,6 +1618,15 @@ export const TAB_DRAG = { clickSlopPx: 12 } as const;
  * gap away from the icon (the drag handle) and the tab's own menu, and only shows on hover, keyboard focus or for the tab in front.
  */
 /**
+ * IDX-656 (Rahul, 27 Oct): a project tab carries the same risk shape as the sidebar's Bypass badge (the shield with "!", ShieldAlert)
+ * when that project starts chats in a mode that runs tools unasked and the app default does not. A mode marker, not attention: muted
+ * ink (never the Needs-you amber or the danger red), no count, no motion; the words are its hover text and accessible name.
+ */
+export const TAB_MODE_MARK = {
+  hint: (mode: string, description: string) => `New chats in this project start in ${mode}. ${description}`,
+} as const;
+
+/**
  * IDX-638 (panels audit F8): holding ⌘ alone this long shows each project tab's ⌘1…⌘9 slot number in place of its icon; it hides on release,
  * on any other key except a digit, or when the window loses focus. Clicking a tab then no longer pops the ⌘-number tip (the numbers teach it).
  */
@@ -1777,9 +1786,16 @@ export const CHAT_LIST = {
   pageSize: 10,
   /** Settings accept a whole number from min to max; anything else falls back to the default. */
   limits: { perProject: { min: 3, max: 100 } },
-  /** IDX-599: `turn` = chats waiting on you first (see CHAT_IDENTITY.turnOrder), then the rest by recency. IDX-617: `created` = newest-created first (the default; a row never moves). */
+  /**
+   * IDX-599: `turn` = chats waiting on you first (see CHAT_IDENTITY.turnOrder), then the rest by recency. IDX-617: `created` = newest-created first.
+   * IDX-653: `recent` (Activity) is the default: the chat with the newest real activity (a message you sent or a reply with text, the host's
+   * `lastActivityAt`) first. A click, a read, a hover, a status change or a tool step never moves a row, and while the pointer or keyboard focus is in
+   * the sidebar nothing moves at all (the new order applies `LISTS.resortIdleMs` after it leaves, sliding into place).
+   */
   sorts: ['created', 'recent', 'manual', 'turn'] as const,
-  defaultSort: 'created',
+  defaultSort: 'recent',
+  /** IDX-653: the two orders Settings offers as the default for every window (a window can still pick its own from the Open projects ⋯ menu). */
+  settingsSorts: ['recent', 'created'] as const,
   /** IDX-617 bulk park: "Park chats not used for…" (days); the first is preselected. Nothing is deleted. */
   parkDays: [7, 3, 14, 30] as const,
   /** The parked flags kept (newest first). */
@@ -1792,7 +1808,7 @@ export const CHAT_LIST = {
     seeMore: (n: number) => `See ${n} more`,
     parkedRow: (n: number) => (n === 1 ? '1 parked chat' : `${n} parked chats`),
     parkedHint: 'Chats you marked Done with this. They come back by themselves when they need you or start working. Nothing is archived.',
-    sortCreated: 'Chats: Newest first',
+    sortCreated: 'Chats: Newest created first',
     parked: (title: string) => `Parked \u201c${title}\u201d`,
     parkedMany: (n: number) => (n === 1 ? 'Parked 1 chat' : `Parked ${n} chats`),
     undo: 'Undo',
@@ -1806,7 +1822,11 @@ export const CHAT_LIST = {
     parkConfirm: (n: number) => (n === 1 ? 'Park 1 chat' : `Park ${n} chats`),
     cancel: 'Cancel',
     viewAll: (n: number) => (n === 1 ? 'View all 1 chat' : `View all ${n} chats`),
-    sortRecent: 'Chats: Recent first',
+    sortRecent: 'Chats: Latest activity first',
+    /** IDX-653: Settings ▸ General ▸ Sidebar chats. */
+    orderLabel: 'Chat order',
+    orderHelp: 'Latest activity puts the chat where something was last said (by you or the agent) at the top. Rows never move while your pointer or keyboard is in the sidebar; they slide into place after you leave it. Newest created keeps the order chats were made in. A window can still pick its own order from the Open projects menu.',
+    orderChoices: { recent: 'Latest activity', created: 'Newest created' } as Readonly<Record<'recent' | 'created', string>>,
     sortManual: 'Chats: Manual (your order)',
     settingsTitle: 'Sidebar chats',
     perProjectLabel: 'Chats shown per project',
@@ -2045,18 +2065,21 @@ export const SIDEBAR_NAV = {
  * strips, Accounts, Diagnostics errors). A list over its cap shows "Show all N"; one over `filterOver` gets a filter box.
  */
 /**
- * IDX-455 (IDX-454 Lane A): the Archive page as one-line sortable table. Column heads, the kind word per entry, and why Delete…
- * cannot run on a row (a chat is only ever hidden; a quick chat's folder is the app's own).
+ * IDX-455 (IDX-454 Lane A): the Archive page as one-line sortable table. Column heads and the kind word per entry.
+ * IDX-655 (Rahul, 27 Oct): chats are never deleted, only archived. A chat row (in a project or with none) has Restore and
+ * nothing else: no ⋯, no Delete…. Delete… stays on project and sandbox rows only.
  */
 export const ARCHIVE_PAGE = {
   columns: { name: 'Name', kind: 'Kind', project: 'Project', archived: 'Archived', by: 'by' },
   kind: { Projects: 'Project', Sandboxes: 'Sandbox', Chats: 'Chat' },
   menuLabel: (title: string) => `More for ${title}`,
   delete: 'Delete…',
-  deleteBlocked: {
-    chat: 'A chat is never deleted. It stays here, hidden, until you restore it.',
-    quickChat: 'A chat with no project is never deleted. It stays here, hidden, until you restore it.',
-  },
+  intro: 'Archived items are hidden. Chats are never deleted; Restore puts one back where it was.',
+  /** IDX-655: a chat whose project was deleted (the chat was kept): where it came from, and what Restore does. */
+  deletedProject: (name: string) => `${name} · deleted project`,
+  chatsKept: 'Its chats are kept here in the Archive.',
+  restoredWithProject: (name: string) => `Back in ${name}: the project comes back with it.`,
+  settingsIntro: 'Archived projects, sandboxes and chats are hidden. Chats are never deleted. All of them live on the Archive page, where you can search and restore them, or delete a project or sandbox.',
 } as const;
 
 export const LIST_CAPS = {
@@ -4099,6 +4122,25 @@ export const BROWSER_LOAD = {
     device: 'Device toolbar', devtoolsDocked: 'DevTools docked at the bottom', devtoolsWindow: 'DevTools in a separate window', devtoolsClose: 'Close DevTools', network: 'Network',
     more: 'More browser actions', hardReload: 'Hard reload', copyAddress: 'Copy link', openChrome: 'Open in Chrome', popOut: 'Pop out to new window',
     closeTab: (name: string) => `Close ${name}`, newTab: 'New tab', tabs: 'Browser tabs', moreTabs: 'More browser tabs',
+    /** IDX-657: the short label beside the paperclip (the tooltip keeps BROWSER_ATTACH.copy.actionHelp). */
+    attachShort: 'Attach',
+  },
+  /** IDX-657: the "All tabs" picker, the tab right-click menu and closing many tabs. Wording only. */
+  tabs: {
+    allTabs: (n: number) => `All tabs ${n}`,
+    allTabsLabel: 'All browser tabs',
+    search: 'Search tabs',
+    noMatch: 'No tab matches',
+    reports: 'Reports',
+    sites: 'Sites',
+    closeTab: 'Close tab',
+    closeOthers: 'Close other tabs',
+    closeRight: 'Close tabs to the right',
+    closeAll: 'Close all tabs',
+    reopen: 'Reopen closed tab',
+    closedMany: (n: number) => `Closed ${n} ${n === 1 ? 'tab' : 'tabs'}`,
+    undo: 'Undo',
+    fileHelp: 'A file on this Mac',
   },
   start: {
     project: 'In this project', projectPage: 'index.html', projectPageHelp: 'The page at the top of this project',
@@ -4292,6 +4334,8 @@ export const SHORTCUTS = [
   { id: 'browser.address', keys: ['mod+l'], label: 'Focus the address field', scope: 'browser' },
   { id: 'browser.back', keys: ['mod+['], label: 'Back', scope: 'browser' },
   { id: 'browser.forward', keys: ['mod+]'], label: 'Forward', scope: 'browser' },
+  // IDX-657: every tab of this project's Browser in one searchable list (Chrome's tab search key).
+  { id: 'browser.allTabs', keys: ['mod+shift+a'], label: 'Search all Browser tabs', scope: 'browser' },
   // IDX-315: find in the terminal's scrollback. The native Find menu item (⌘F) sends find-in-transcript; with the focus in a terminal it opens this instead of the transcript find.
   { id: 'terminal.find', keys: ['mod+f'], label: 'Find in the terminal (whole scrollback)', scope: 'terminal' },
   // IDX-294: a focused link (Tab to it). Enter opens it the way Settings > General > Open links in says; ⌘↵ the other way.
@@ -4351,7 +4395,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'find.next': G('chat'), 'find.prev': G('chat'), 'find.close': G('chat'),
   'browser.find': G('browser', true), 'browser.zoomIn': G('browser', true), 'browser.zoomOut': G('browser', true), 'browser.zoomReset': G('browser', true),
   'browser.reload': G('browser', true), 'browser.hardReload': G('browser', true), 'browser.devtools': G('browser', true), 'browser.device': G('browser'),
-  'browser.address': G('browser', true), 'browser.back': G('browser', true), 'browser.forward': G('browser', true),
+  'browser.address': G('browser', true), 'browser.back': G('browser', true), 'browser.forward': G('browser', true), 'browser.allTabs': G('browser'),
   'link.open': G('chat'), 'link.otherWay': G('chat'), 'terminal.find': G('terminal', true),
   'details.open': G('chat'), 'details.next': G('files'), 'details.prev': G('files'), 'details.closeItem': G('files'), 'details.dismiss': G('files'),
   'details.back': G('files'), 'details.forward': G('files'), 'details.follow': G('files'),
@@ -6591,8 +6635,9 @@ export const DANGER_DIALOGS = {
   archiveDelete: {
     deleteTitle: (name: string) => `Delete “${name}”?`,
     removeTitle: (name: string) => `Remove “${name}”?`,
-    deleteLost: (path: string) => `Its chats and its folder (${path}) are deleted for good. This can't be undone.`,
-    removeLost: (path: string) => `Its chats leave ${PRODUCT_NAME} for good. Your folder (${path}) is not touched.`,
+    // IDX-655: chats are never deleted. The project goes; its chats stay in the Archive, and restoring one brings the project back.
+    deleteLost: (path: string) => `The sandbox's folder (${path}) is deleted; that can't be undone. Its chats are kept in the Archive; restoring one brings the sandbox back with an empty folder.`,
+    removeLost: (path: string) => `The project leaves ${PRODUCT_NAME}; your folder (${path}) is not touched. Its chats are kept in the Archive; restoring one brings the project back.`,
     deleteConfirm: 'Delete',
     removeConfirm: 'Remove',
   },
@@ -6910,6 +6955,8 @@ export const APPROVALS = {
   scratchRoots: ['/tmp/', '/private/tmp/', '/var/folders/', '/private/var/folders/'],
   cliScratchDirs: ['.claude', '.gemini'],
   /** Commands that only read; their path arguments are checked for credentials. */
+  /** IDX-660: commands that only check a path exists (never read its bytes), so a secret's path alone is not a read. */
+  existenceOnlyCommands: ['test', '['],
   readCommands: ['ls', 'cat', 'head', 'tail', 'wc', 'grep', 'rg', 'egrep', 'fgrep', 'sort', 'uniq', 'diff', 'echo', 'printf', 'pwd', 'which', 'type', 'stat', 'file', 'du', 'df', 'date', 'whoami', 'uname', 'tree', 'jq', 'cut', 'tr', 'basename', 'dirname', 'realpath', 'readlink', 'cd', 'true', 'false', 'test', '[', 'export', 'set', 'unset', 'sleep', 'id', 'hostname', 'less', 'more', 'column', 'comm', 'paste', 'nl', 'od', 'hexdump', 'xxd', 'md5', 'shasum', 'sha256sum', 'cksum', 'seq', 'expr', 'bc', 'ps', 'lsof', 'pgrep', 'fd', 'ag', 'exa', 'eza', 'bat'],
   /** `<runner> <script>` that only builds, tests, lints or formats inside the project. */
   devRunners: ['npm', 'pnpm', 'yarn', 'bun', 'npx', 'cargo', 'go', 'make', 'swift', 'xcodebuild', 'gradle', 'mvn', 'pytest', 'vitest', 'jest', 'tsc', 'eslint', 'prettier', 'ruff', 'black', 'mypy', 'tsx', 'turbo', 'nx', 'biome', 'oxlint', 'rustfmt', 'playwright', 'maestro'],
@@ -6922,8 +6969,8 @@ export const APPROVALS = {
     scutil: 'system.settings', networksetup: 'system.settings', systemsetup: 'system.settings', pmset: 'system.settings', csrutil: 'system.settings', spctl: 'system.settings',
     osascript: 'system.settings', shutdown: 'system.settings', reboot: 'system.settings', kill: 'system.settings', killall: 'system.settings', pkill: 'system.settings', crontab: 'system.settings', chflags: 'system.settings',
     security: 'keychain', gpg: 'keychain', ssh: 'ssh', scp: 'ssh', sftp: 'ssh', 'ssh-add': 'ssh', 'ssh-keygen': 'ssh',
-    aws: 'cloud.spend', gcloud: 'cloud.spend', az: 'cloud.spend', doctl: 'cloud.spend', fly: 'cloud.spend', flyctl: 'cloud.spend', modal: 'cloud.spend', terraform: 'cloud.spend', pulumi: 'cloud.spend',
-    stripe: 'cloud.spend', kubectl: 'cloud.spend', helm: 'cloud.spend', vercel: 'publish', netlify: 'publish', wrangler: 'publish', firebase: 'publish', heroku: 'publish', mail: 'send', sendmail: 'send',
+    // IDX-660: cloud CLIs (aws, gcloud, az, kubectl, terraform, …) are judged by their verb (`CLOUD_CLIS` / `cloudAction`), not here.
+    vercel: 'publish', netlify: 'publish', wrangler: 'publish', firebase: 'publish', heroku: 'publish', mail: 'send', sendmail: 'send',
   } as Readonly<Record<string, string>>,
   /** `<cmd> <sub>` pairs that publish or send. */
   publishPairs: ['npm publish', 'pnpm publish', 'yarn publish', 'cargo publish', 'docker push', 'gh release', 'gh pr merge', 'gh issue comment', 'gh pr comment', 'gh api', 'twine upload', 'gh repo delete', 'gh repo create', 'gh workflow run', 'gh pr create', 'gh issue create'],
@@ -7867,5 +7914,50 @@ export const INTEL_POINTERS = {
     failed: "Couldn't update the project",
     noDiff: 'No change to this file.',
     where: { project: 'In the project', data: 'In the app\'s data folder' },
+  },
+} as const;
+
+/**
+ * IDX-658 (IDX-523 option B): the Browser panel's Reports list. Local HTML files a project opened in its Browser are listed once
+ * each, named by the page's <title> (else the file name), grouped by folder, newest change first, searchable. A report open in a
+ * tab whose file changed on disk since it loaded gets a calm (info, never amber) dot that reloads it in one click. Sites (every
+ * other tab) keep the short tab row. The list is per project and survives a restart (its own file under the data dir).
+ */
+export const BROWSER_REPORTS = {
+  /** The list's file under the data dir (separate from browser-state.json). */
+  stateFile: 'browser-reports.json',
+  saveDebounceMs: 400,
+  /** How often main re-reads each listed file's change time (one stat per file; titles re-read only when a file changed). */
+  pollMs: 2_000,
+  /** Reports kept per project (the oldest change drops off). */
+  maxPerProject: 200,
+  /** Bytes read from the top of a file to find its <title>. */
+  titleReadBytes: 65_536,
+  titleMaxChars: 200,
+  /** File endings that make a local file a report. */
+  extensions: ['.html', '.htm'] as readonly string[],
+  /** A file changed this long after its tab loaded counts as changed (file-system time stamps are coarse). */
+  changedSlackMs: 500,
+  /** Below this panel width (CSS px) the list starts folded to a thin rail; wider, it starts open beside the page. */
+  openFromPanelPx: 760,
+  copy: {
+    modeLabel: 'Show reports or sites',
+    reports: (n: number) => (n > 0 ? `Reports ${n}` : 'Reports'),
+    sites: (n: number) => (n > 0 ? `Sites ${n}` : 'Sites'),
+    listLabel: 'Reports',
+    search: 'Search reports',
+    noMatch: 'No report matches',
+    emptyTitle: 'No reports yet',
+    emptyBody: 'HTML files you open in this project are listed here by title, newest first.',
+    projectRoot: 'Project folder',
+    changed: 'Changed on disk',
+    reload: 'Reload',
+    changedHelp: 'Changed on disk since it loaded. Click to reload.',
+    gone: 'Moved or deleted',
+    remove: 'Remove from list',
+    removeHelp: 'Removes it from this list and closes its tab. The file stays.',
+    showList: 'Show reports list',
+    hideList: 'Hide reports list',
+    changedCount: (n: number) => `${n} changed on disk`,
   },
 } as const;

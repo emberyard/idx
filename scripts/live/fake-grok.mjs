@@ -6,7 +6,7 @@
 // FAKE_GROK_REPLAY_FILE=<file holding a path>: replays the scrubbed real capture (src/fixtures/grok-1.0.67-acp.jsonl) instead.
 //
 // Prompts: `!permission <cmd>` asks for approval then answers with the outcome · `!edit` a diff tool call · `!slow` holds until
-// session/cancel · `!fail` a rate-limit error · anything else: thought, a read tool call, text, usage.
+// session/cancel · `!fail` a rate-limit error · `!story` words between steps, the second step held ~4 s (IDX-661) · anything else: thought, a read tool call, text, usage.
 // Ticket 499 (shapes from the real capture, grok 1.0.67): models carry `_meta.reasoningEfforts`, session/new returns `configOptions`
 // (`model` and `reasoning_effort`, category thought_level), and `session/set_config_option {sessionId, configId, value: "<id>"}` (PLAIN STRING; IDX-503, capture 24 Oct 2026: the docs' nested `{value}` is REJECTED with -32602 "Invalid params ... untagged enum SessionConfigOptionValue") answers the
 // complete updated list and mirrors it as a `config_option_update`. A model without supportsReasoningEffort drops an effort (no change).
@@ -168,6 +168,23 @@ async function handlePrompt(m, promptId) {
       done('end_turn');
       return;
     }
+    if (text.startsWith('!story')) {
+      // IDX-661: the agent talks between its steps (the shape of Rahul's 27 Oct GPU hunt); the second step holds a while so the
+      // check can look at the chat mid-turn.
+      const read = (id, path) => ({ toolCallId: id, title: 'read_file', rawInput: { path }, _meta: { 'x.ai/tool': { version: 1, name: 'read_file', kind: 'read', namespace: 'grok_build', label: 'Read File', read_only: true } } });
+      update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'AWS has no 48 GB card free, ' } });
+      update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'so I\'ll look at Daytona.' } });
+      update(sid, { sessionUpdate: 'tool_call', ...read('call_s1', 'gpus.md') });
+      update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_s1', status: 'completed', content: [], rawOutput: { lines: 3 } });
+      update(sid, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'No L40S; the 5090 has 32 GB.' } });
+      update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Daytona has no L40S. A 32 GB RTX 5090 fits, so I\'ll request one.' } });
+      update(sid, { sessionUpdate: 'tool_call', ...read('call_s2', 'sandbox.md') });
+      await new Promise((r) => setTimeout(r, Number(process.env.FAKE_GROK_STORY_HOLD_MS ?? 4000)));
+      update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_s2', status: 'completed', content: [], rawOutput: { lines: 1 } });
+      update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'The Daytona RTX 5090 is up.' } });
+      done('end_turn');
+      return;
+    }
     if (text.startsWith('!edit')) {
       const call = { toolCallId: 'call_e', title: 'Edit', kind: 'edit', status: 'pending', rawInput: { path: '/tmp/fake/a.txt' }, _meta: { 'x.ai/tool': { version: 1, name: 'search_replace', kind: 'edit', namespace: 'grok_build', label: 'Edit', read_only: false } }, content: [{ type: 'diff', path: '/tmp/fake/a.txt', oldText: 'one\n', newText: 'one\ntwo\n' }] };
       update(sid, { sessionUpdate: 'tool_call', ...call });
@@ -191,7 +208,12 @@ let lastPromptId = null;
 createInterface({ input: process.stdin }).on('line', async (line) => {
   let m;
   try { m = JSON.parse(line); } catch { return; }
-  if (m.id !== undefined && !m.method) { asked.get(m.id)?.(m.result); asked.delete(m.id); return; }
+  if (m.id !== undefined && !m.method) {
+    // IDX-660: only an option this request offered (Cursor: never allow-always), or cancelled; anything else is a wrong shape.
+    const o = m.result?.outcome; const ok = !!o && (o.outcome === 'cancelled' || (o.outcome === 'selected' && ['always-allow','allow-once','reject-once','reject-always'].includes(o.optionId)));
+    if (asked.has(m.id) && !ok) { log({ event: 'bad_answer', answer: m.result }); process.stderr.write(`fake: wrong permission answer shape ${JSON.stringify(m.result)}\n`); }
+    asked.get(m.id)?.(m.result); asked.delete(m.id); return;
+  }
   if (replay?.get(m.method)?.length) {
     log({ event: 'replay', method: m.method });
     for (const r of replay.get(m.method).shift()) send(r.id !== undefined && r.method === undefined ? { ...r, id: m.id ?? lastPromptId } : r);

@@ -327,11 +327,15 @@ export const Session = z.object({
   createdAt: Timestamp,
   updatedAt: Timestamp,
   lastEventAt: Timestamp,
+  /** IDX-653: the last real activity (a message sent or a reply with text). Absent = never (a host before v28 or a chat with nothing said). */
+  lastActivityAt: Timestamp.optional(),
   pinned: z.boolean(),
   archived: z.boolean(),
   /** IDX-174: when it was archived and why. Absent = archived before the host recorded it. */
   archivedAt: Timestamp.optional(),
   archivedReason: ArchiveReason.optional(),
+  /** IDX-655: the name of the project this chat came from, set when that project was deleted (the chat is kept, archived). */
+  fromProject: z.string().optional(),
   /** IDX-63: per-chat phone access (Remote Control). Absent = follow Settings ▸ Chats default. */
   phoneAccess: z.boolean().optional(),
   /** ticket 202 (Claude chats): effort / fast mode / output style, remembered per chat. */
@@ -614,7 +618,8 @@ export const ElicitationAnswer = z.object({
 });
 export type ElicitationAnswer = z.infer<typeof ElicitationAnswer>;
 /** IDX-585: the host judge's verdict on a tool request (`judgeTool`): shown on the card, the Needs-you rail and the sidebar row. Absent for questions, plans and MCP forms. */
-export const PermissionRisk = z.object({ level: z.enum(['safe', 'caution', 'serious']), reason: z.string() });
+/** IDX-660: `ruleId` (the judge's rule) lets the card tell a delete or a spend (red) from other serious requests (amber). */
+export const PermissionRisk = z.object({ level: z.enum(['safe', 'caution', 'serious']), reason: z.string(), ruleId: z.string().optional() });
 export type PermissionRisk = z.infer<typeof PermissionRisk>;
 export const Permission = z.object({
   /** IDX-234: set for an MCP elicitation card. */

@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events'
 import { readFile, stat } from 'node:fs/promises'
 import { dirname, extname, isAbsolute } from 'node:path'
 import { GROK_CLI, GROK_ERRORS, MODELS } from '@idx/protocol/config'
+import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import type {
   CommandInfo, DriverEvents, EffortId, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
   PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
@@ -71,7 +72,7 @@ interface Turn {
   /** IDX-665: re-sends the cancel of an absorbed prompt until Grok answers it (Grok may start it a few ms after IDX sees the previous turn end). */
   cancelRetry?: ReturnType<typeof setInterval> | undefined
 }
-interface PendingPermission { options: AcpRequestPermission['options']; tool: string; resolve(o: AcpPermissionOutcome): void }
+interface PendingPermission { options: AcpRequestPermission['options']; tool: string; command: string | null; resolve(o: AcpPermissionOutcome): void }
 
 /** Grok's three real permission modes, as the CLI names them in `x.ai/yolo_mode_changed`. */
 const CANONICAL: Record<IdxPermissionMode, 'ask' | 'auto' | 'always-approve'> = {
@@ -127,7 +128,8 @@ export class GrokDriver implements SessionDriver {
   #stopping = false
   #totalTokens = 0
   #totalCost = 0
-  #alwaysAllowed = new Set<string>()
+  /** IDX-660: "Always allow" remembers a shell command's patterns (aws ec2 describe-*), any other tool by name; `alwaysScope` labels it. */
+  #alwaysAllowed = new AlwaysAllowMemory()
   /** Ticket 499: the effort the chat chose (undefined = Grok's own default) and the one Grok reports (`reasoning_effort` currentValue). */
   #wantedEffort: string | undefined
   #currentEffort: string | undefined
@@ -229,7 +231,7 @@ export class GrokDriver implements SessionDriver {
     const p = this.#permissions.get(permissionId)
     if (!p) return
     this.#permissions.delete(permissionId)
-    if (answer.decision === 'always') this.#alwaysAllowed.add(p.tool)
+    if (answer.decision === 'always') this.#alwaysAllowed.remember(p.tool, p.command)
     p.resolve(permissionOutcome(p.options, answer))
     this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision === 'elicitation' ? 'cancelled' : answer.decision })
     if (this.#turn && this.#permissions.size === 0) this.#setStatus('working')
@@ -505,18 +507,19 @@ export class GrokDriver implements SessionDriver {
     const tool = grokToolName(req.toolCall) ?? req.toolCall.title ?? req.toolCall.toolCallId
     const kind = req.toolCall.kind
     const isEdit = kind === 'edit' || kind === 'delete' || kind === 'move'
-    if (this.#alwaysAllowed.has(tool) || (this.#mode === 'accept-edits' && isEdit)) {
+    const { name, input } = presentTool(req.toolCall)
+    const command = name === 'Bash' && typeof input.command === 'string' ? input.command : null
+    if (this.#alwaysAllowed.allows(tool, command) || (this.#mode === 'accept-edits' && isEdit)) {
       return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
     }
     const id = (this.#d.newId ?? randomUUID)()
-    const { name, input } = presentTool(req.toolCall)
     const permission: DriverPermission = {
       id, sessionId: this.sessionId, tool: name, input, suggestions: [], toolUseId: req.toolCall.toolCallId,
       title: req.toolCall.title, displayName: name,
       allowAlways: true, defaultToNo: false, isQuestion: false,
     }
     return new Promise((resolve) => {
-      this.#permissions.set(id, { options: req.options, tool, resolve })
+      this.#permissions.set(id, { options: req.options, tool, command, resolve })
       this.events.emit('permission', permission)
       this.#setStatus('needs_you')
     })

@@ -47,8 +47,9 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
   const { steps, failed, fixed, files: counted } = workCounts(item.entries, item.live);
   const files = item.fileCount ?? counted;
   // ticket 246: the closed row says what is inside: "Worked for 1m 34s · 5 steps · 1 failed · 2 retried · 2 files".
+  // ticket 661: in a turn the agent narrates, each row is one run of steps between its sentences and times only that run.
   const head = item.live
-    ? `Working for ${formatDuration(now - item.startedAt)}`
+    ? `Working for ${formatDuration(now - (item.runStartedAt ?? item.startedAt))}`
     : thoughtOnly ? (item.durationMs !== null ? `Thought for ${formatDuration(item.durationMs)}` : 'Thought')
     : item.durationMs !== null ? `Worked for ${formatDuration(item.durationMs)}` : 'Worked';
   return (
