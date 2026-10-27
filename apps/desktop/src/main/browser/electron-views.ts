@@ -10,10 +10,15 @@ import { isPageNavigationAllowed, isPageOpenableUrl } from './url';
 
 interface Native { page: WebContentsView; devtools: WebContentsView | null; devtoolsWindow: BrowserWindow | null }
 const nativeViews = new WeakMap<ViewHandle, Native>();
-const livePages = new Set<WebContents>();
-/** Dev live checks: each page's URL, real zoom factor and whether a CDP session is attached. */
-export function debugPages(): Array<{ url: string; zoom: number; debugger: boolean }> {
-  return [...livePages].filter((w) => !w.isDestroyed()).map((w) => ({ url: w.getURL(), zoom: w.getZoomFactor(), debugger: w.debugger.isAttached() }));
+const livePages = new Map<WebContents, WebContentsView>();
+/** Dev live checks: each page's URL, real zoom factor, whether a CDP session is attached, and its native bounds (window DIP). */
+export function debugPages(): Array<{ url: string; zoom: number; debugger: boolean; bounds: Rect }> {
+  return [...livePages].filter(([w]) => !w.isDestroyed()).map(([w, v]) => ({ url: w.getURL(), zoom: w.getZoomFactor(), debugger: w.debugger.isAttached(), bounds: v.getBounds() }));
+}
+/** IDX-556: a frozen still of a view as drawn now (JPEG keeps the IPC small; at screen resolution it reads as the page). */
+async function still(wc: WebContents): Promise<string> {
+  const img = await wc.capturePage();
+  return img.isEmpty() ? '' : `data:image/jpeg;base64,${img.toJPEG(BROWSER.snapshotJpegQuality).toString('base64')}`;
 }
 const hardenedPartitions = new Set<string>();
 const ALLOWED_PERMISSIONS: ReadonlySet<string> = new Set(['clipboard-sanitized-write', 'fullscreen']);
@@ -55,7 +60,7 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
   const native: Native = { page, devtools: null, devtoolsWindow: null };
   const wc = page.webContents;
   const debug = cdp(wc);
-  livePages.add(wc);
+  livePages.set(wc, page);
   wc.once('destroyed', () => livePages.delete(wc));
   let device: DeviceMode | null = null;
   let throttle: ThrottleId = 'none';
@@ -189,6 +194,16 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
         if (shot?.data) return Buffer.from(shot.data, 'base64');
       }
       return (await wc.capturePage()).toPNG();
+    },
+    snapshot: async () => {
+      const dt = native.devtools && !native.devtools.webContents.isDestroyed() ? native.devtools.webContents : null;
+      const [p, d] = await Promise.all([still(wc).catch(() => ''), dt ? still(dt).catch(() => '') : Promise.resolve('')]);
+      if (p) return { page: p, devtools: d || null };
+      // No presented frame to copy (window hidden or fully covered: "display surface not available"): Chromium renders one for CDP.
+      const wasAttached = debug.attached();
+      const shot = await debug.send('Page.captureScreenshot', { format: 'jpeg', quality: BROWSER.snapshotJpegQuality }).catch(() => undefined) as { data?: string } | undefined;
+      if (!wasAttached && !device && throttle === 'none') debug.detach(); // nothing emulated: leave no session behind (page zoom)
+      return { page: shot?.data ? `data:image/jpeg;base64,${shot.data}` : '', devtools: d || null };
     },
     captureFull: async () => {
       const m = await debug.send('Page.getLayoutMetrics') as { cssContentSize?: { width: number; height: number } } | undefined;

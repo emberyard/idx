@@ -29,7 +29,8 @@ beforeEach(() => {
   rect = { ...BOX };
   // jsdom has no layout: the native view's placeholder box reports a real rect.
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    return (this.dataset.testid === 'native-view-host' ? { ...rect, left: rect.x, top: rect.y, right: rect.x + rect.width, bottom: rect.y + rect.height, toJSON: () => ({}) } : { x: 0, y: 0, width: 0, height: 0, left: 0, top: 0, right: 0, bottom: 0, toJSON: () => ({}) }) as DOMRect;
+    const r = this.dataset.testid === 'native-view-host' ? rect : this.dataset.fakeRect ? JSON.parse(this.dataset.fakeRect) as typeof rect : null;
+    return (r ? { ...r, left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height, toJSON: () => ({}) } : { x: 0, y: 0, width: 0, height: 0, left: 0, top: 0, right: 0, bottom: 0, toJSON: () => ({}) }) as DOMRect;
   });
 });
 afterEach(() => { vi.restoreAllMocks(); });
@@ -107,15 +108,113 @@ describe('BrowserView', () => {
     expect(pm().browser.navigateTab).toHaveBeenCalledWith('t1', 'http://localhost:8080');
   });
 
-  it('places the native view only while the page shows; hides under overlays and on unmount', () => {
+  it('places the native view only while the page shows; hides under a window-wide overlay (no still to show) and on unmount', async () => {
     const { unmount } = renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab()])));
     expect(pm().browser.setBounds).toHaveBeenCalledWith('p1', { x: 600, y: 120, width: 500, height: 700 });
-    act(() => useOverlayStore.getState().push());
-    expect(pm().browser.hide).toHaveBeenCalledWith('p1');
+    act(() => { useOverlayStore.getState().push(); });
+    await vi.waitFor(() => expect(pm().browser.hide).toHaveBeenCalledWith('p1'));
+    vi.mocked(pm().browser.setBounds).mockClear();
     act(() => useOverlayStore.getState().pop());
+    await vi.waitFor(() => expect(pm().browser.setBounds).toHaveBeenCalledWith('p1', expect.anything()));
     unmount();
     expect(pm().browser.hide).toHaveBeenCalledTimes(2);
+  });
+
+  describe('ticket 556: overlays freeze the page only where they cover it', () => {
+    const SHOT = { page: { src: 'data:image/jpeg;base64,cA==', rect: { x: 600, y: 160, width: 500, height: 660 } }, devtools: null };
+    /** A floating box portalled to <body>, as menus, popovers and tooltips are. */
+    const floatAt = (r: { x: number; y: number; width: number; height: number }): HTMLElement => {
+      const el = document.createElement('div');
+      el.dataset.fakeRect = JSON.stringify(r);
+      act(() => { document.body.appendChild(el); });
+      return el;
+    };
+    const host = () => screen.getByTestId('native-view-host');
+
+    it('a menu far from the page (the Archive row menu) leaves the page live: no hide, no still', async () => {
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab()])));
+      const menu = floatAt({ x: 90, y: 400, width: 560 - 90, height: 110 }); // ends left of the page at x=600
+      await new Promise((r) => setTimeout(r, 50));
+      expect(pm().browser.hide).not.toHaveBeenCalled();
+      expect(pm().browser.snapshot).not.toHaveBeenCalled();
+      expect(host().dataset.native).toBe('live');
+      menu.remove();
+    });
+
+    it('a menu over the page: a still of it in its exact place and size, then the page hides; closing brings it back at once', async () => {
+      vi.mocked(pm().browser.snapshot).mockResolvedValue(SHOT);
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab()])));
+      vi.mocked(pm().browser.setBounds).mockClear();
+      const menu = floatAt({ x: 900, y: 150, width: 240, height: 300 });
+      await vi.waitFor(() => expect(host().dataset.native).toBe('still'));
+      expect(pm().browser.snapshot).toHaveBeenCalledWith('t1');
+      expect(pm().browser.hide).toHaveBeenCalledWith('p1');
+      const img = screen.getByTestId('native-view-still');
+      // The host box is at 600,120; the page sits 40 px lower (e.g. under the device bar): placed relative to the box.
+      expect(img.style.left).toBe('0px');
+      expect(img.style.top).toBe('40px');
+      expect(img.style.width).toBe('500px');
+      expect(img.style.height).toBe('660px');
+      act(() => { menu.remove(); });
+      await vi.waitFor(() => expect(host().dataset.native).toBe('live'));
+      expect(pm().browser.setBounds).toHaveBeenCalledWith('p1', { x: 600, y: 120, width: 500, height: 700 });
+    });
+
+    it('a closing menu (fading out) no longer counts; a 2 px shadow edge does not count either', async () => {
+      vi.mocked(pm().browser.snapshot).mockResolvedValue(SHOT);
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab()])));
+      const edge = floatAt({ x: 400, y: 200, width: 202, height: 100 }); // right edge at 602: within the slack
+      const closing = floatAt({ x: 700, y: 200, width: 100, height: 100 });
+      closing.dataset.closing = '';
+      await new Promise((r) => setTimeout(r, 50));
+      expect(host().dataset.native).toBe('live');
+      expect(pm().browser.snapshot).not.toHaveBeenCalled();
+      edge.remove(); closing.remove();
+    });
+
+    it('a press takes the still before the menu opens, so the overlay uses it instead of taking another', async () => {
+      vi.mocked(pm().browser.snapshot).mockResolvedValue(SHOT);
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab()])));
+      act(() => { fireEvent.pointerDown(document.body); });
+      await vi.waitFor(() => expect(pm().browser.snapshot).toHaveBeenCalledTimes(1));
+      await act(async () => { await Promise.resolve(); });
+      const menu = floatAt({ x: 900, y: 150, width: 240, height: 300 });
+      await vi.waitFor(() => expect(host().dataset.native).toBe('still'));
+      expect(pm().browser.snapshot).toHaveBeenCalledTimes(1);
+      menu.remove();
+    });
+
+    it('no still to be had (capture failed): the page still hides, it never draws over the menu', async () => {
+      vi.mocked(pm().browser.snapshot).mockResolvedValue(null);
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab()])));
+      const menu = floatAt({ x: 900, y: 150, width: 240, height: 300 });
+      await vi.waitFor(() => expect(pm().browser.hide).toHaveBeenCalledWith('p1'));
+      expect(host().dataset.native).toBe('hidden');
+      menu.remove();
+    });
+
+    it('a registered overlay with its own box counts only where that box is (a menu kept inside the app root)', async () => {
+      vi.mocked(pm().browser.snapshot).mockResolvedValue(SHOT);
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab()])));
+      const box = document.createElement('div');
+      box.dataset.fakeRect = JSON.stringify({ x: 10, y: 10, width: 100, height: 100 });
+      host().parentElement!.appendChild(box); // inside the app's own tree, not a portal
+      let id = 0;
+      act(() => { id = useOverlayStore.getState().push(() => box); });
+      await new Promise((r) => setTimeout(r, 50));
+      expect(host().dataset.native).toBe('live');
+      act(() => { box.dataset.fakeRect = JSON.stringify({ x: 650, y: 300, width: 100, height: 100 }); });
+      await vi.waitFor(() => expect(host().dataset.native).toBe('still'));
+      act(() => useOverlayStore.getState().pop(id));
+      await vi.waitFor(() => expect(host().dataset.native).toBe('live'));
+    });
   });
 
   it('v0.1.6 regression: page showing -> New chat (another project in front) -> the page is hidden and never re-placed', () => {

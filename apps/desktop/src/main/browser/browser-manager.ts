@@ -1,5 +1,5 @@
 import { BROWSER, BROWSER_LOAD, cleanRecent, recentUrl } from '@idx/protocol/config';
-import type { BrowserCommand, BrowserLoadError, BrowserTab, BrowserTabMove, BrowserTabsEvent, ConsoleEntry, DeviceMode, DevToolsMode, FindState, ThrottleId } from '../../shared/bridge';
+import type { BrowserCommand, BrowserLoadError, BrowserSnapshot, BrowserTab, BrowserTabMove, BrowserTabsEvent, ConsoleEntry, DeviceMode, DevToolsMode, FindState, ThrottleId } from '../../shared/bridge';
 import type { Rect, Size } from '../windows/bounds';
 import type { BrowserKeyAction } from './browser-keys';
 import { nextZoom, tabLayout } from './browser-layout';
@@ -29,6 +29,8 @@ export interface ViewHandle {
   capture(): Promise<Buffer>;
   /** PNG of the whole page, beyond the viewport. */
   captureFull(): Promise<Buffer>;
+  /** IDX-556: data: URLs of what the page (and docked DevTools) show on screen now, at screen resolution. */
+  snapshot(): Promise<{ page: string; devtools: string | null }>;
   setZoom(factor: number): void;
   find(text: string, forward: boolean, next: boolean): void;
   stopFind(): void;
@@ -114,6 +116,8 @@ interface Tab {
   error: BrowserLoadError | null;
   /** IDX-527: when the page last committed a navigation. */
   loadedAt: number | null;
+  /** IDX-556: where the view was last placed (window DIP) and the window's zoom then; null = not on screen. */
+  shown: { page: Rect; devtools: Rect | null; zoom: number } | null;
 }
 interface Placement { windowId: string; rect: Rect }
 
@@ -153,7 +157,7 @@ export class BrowserManager {
   private blank(id: string, projectId: string, s: Partial<Tab> = {}): Tab {
     return {
       id, projectId, view: null, url: '', title: '', favicon: null, zoom: 1, device: null, throttle: 'none', devtools: null,
-      console: [], errors: 0, warnings: 0, find: null, scale: 1, loaded: false, error: null, loadedAt: null, ...s,
+      console: [], errors: 0, warnings: 0, find: null, scale: 1, loaded: false, error: null, loadedAt: null, shown: null, ...s,
     };
   }
 
@@ -277,6 +281,25 @@ export class BrowserManager {
     const v = this.tabs.get(tabId)?.view;
     if (!v) return null;
     try { return await v.captureFull(); } catch { return null; }
+  }
+
+  /**
+   * IDX-556: a still of the tab exactly as it is on screen now (page and docked DevTools, each with its rect in the
+   * renderer's CSS px), to stand in for it while a menu or dialog covers it. Null when it is not on screen or capture failed.
+   */
+  async still(tabId: string): Promise<BrowserSnapshot | null> {
+    const t = this.tabs.get(tabId);
+    const shown = t?.shown;
+    if (!t?.view || !shown || !this.attached.has(tabId)) return null;
+    const css = (r: Rect): Rect => ({ x: r.x / shown.zoom, y: r.y / shown.zoom, width: r.width / shown.zoom, height: r.height / shown.zoom });
+    try {
+      const shot = await t.view.snapshot();
+      if (!shot.page) return null;
+      return {
+        page: { src: shot.page, rect: css(shown.page) },
+        devtools: shot.devtools && shown.devtools ? { src: shot.devtools, rect: css(shown.devtools) } : null,
+      };
+    } catch { return null; }
   }
 
   /** IDX-559: the page's selected text; '' for an unknown tab, the start page or a failed read. */
@@ -549,6 +572,7 @@ export class BrowserManager {
         this.attached.set(tabId, where.windowId);
       }
       view.setBounds(lay.page, lay.devtools);
+      t.shown = { page: lay.page, devtools: lay.devtools, zoom: host.zoomFactor() };
     }
   }
 
@@ -558,6 +582,7 @@ export class BrowserManager {
     const t = this.tabs.get(tabId);
     const host = this.d.hostFor(windowId);
     if (t?.view && host) host.detach(t.view);
+    if (t) t.shown = null;
     this.attached.delete(tabId);
   }
 
