@@ -756,6 +756,7 @@ export const PHONE_REMOTE = {
     nothingNeedsYou: 'Nothing needs you right now.',
     noProjects: 'No projects yet.',
     noChats: 'No chats here yet.',
+    chatCount: (n: number): string => (n === 0 ? 'No chats yet' : `${n} chat${n === 1 ? '' : 's'}`),
     newProject: 'New project',
     back: 'Back',
     send: 'Send',

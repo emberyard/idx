@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { type BuildFlavor, ENV_DATA_DIR, appIdentity } from '@idx/protocol/config';
+import { type BuildFlavor, ENV_DATA_DIR, ENV_PHONE_DIR, appIdentity } from '@idx/protocol/config';
 import { ENV_HOST_NODE, ENV_RENDERER_URL } from '@idx/protocol/config-desktop';
 
 export interface HostCommand {
@@ -21,10 +21,12 @@ export function resolveHostCommand(o: {
   appPath: string;
   dataDir: string;
   env: Record<string, string | undefined>;
+  /** IDX-624: the built phone app (packaged: `Resources/phone`); absent = the host's own default (`apps/phone/dist` in dev). */
+  phoneDir?: string | undefined;
 }): HostCommand {
   const root = o.appPath.replace(/app\.asar$/, 'app.asar.unpacked');
   const entry = join(root, 'node_modules/@idx/host/dist/main.js');
-  const env: Record<string, string> = { [ENV_DATA_DIR]: o.dataDir };
+  const env: Record<string, string> = { [ENV_DATA_DIR]: o.dataDir, ...(o.phoneDir ? { [ENV_PHONE_DIR]: o.phoneDir } : {}) };
   const node = o.env[ENV_HOST_NODE];
   if (node) return { command: node, args: [entry], env };
   return { command: o.execPath, args: [entry], env: { ELECTRON_RUN_AS_NODE: '1', ...env } };

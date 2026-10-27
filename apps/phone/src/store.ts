@@ -1,0 +1,125 @@
+import { create } from 'zustand';
+import { URGENT_ATTENTION_KINDS } from '@idx/protocol/config';
+import type { Attention, Message, Permission, Profile, Project, Session, SessionEvent } from '@idx/protocol/schemas';
+import type { ConnState } from './connection';
+
+export interface ChatState {
+  messages: Message[];
+  pending: Permission[];
+  /** Text streamed for a reply not yet delivered as a whole message (by message id). */
+  streaming: Record<string, string>;
+  loaded: boolean;
+}
+
+export interface PhoneState {
+  conn: ConnState;
+  projects: Project[];
+  sessions: Record<string, Session>;
+  attention: Attention[];
+  profiles: Profile[];
+  chats: Record<string, ChatState>;
+}
+
+const EMPTY_CHAT: ChatState = { messages: [], pending: [], streaming: {}, loaded: false };
+
+export const usePhone = create<PhoneState>(() => ({ conn: 'connecting', projects: [], sessions: {}, attention: [], profiles: [], chats: {} }));
+
+const chatOf = (s: PhoneState, id: string): ChatState => s.chats[id] ?? EMPTY_CHAT;
+
+export function setHome(data: { projects: Project[]; sessions: Session[]; attention: Attention[]; profiles: Profile[] }): void {
+  usePhone.setState({
+    projects: data.projects,
+    sessions: Object.fromEntries(data.sessions.map((x) => [x.id, x])),
+    attention: data.attention,
+    profiles: data.profiles,
+  });
+}
+
+export function setChat(id: string, messages: Message[], pending: Permission[]): void {
+  usePhone.setState((s) => ({ chats: { ...s.chats, [id]: { messages, pending: pending.filter((p) => !p.resolvedAs), streaming: {}, loaded: true } } }));
+}
+
+/** Older messages (a page loaded above the oldest one shown). */
+export function prependChat(id: string, older: Message[]): void {
+  usePhone.setState((s) => {
+    const c = chatOf(s, id);
+    const have = new Set(c.messages.map((m) => m.id));
+    return { chats: { ...s.chats, [id]: { ...c, messages: [...older.filter((m) => !have.has(m.id)), ...c.messages] } } };
+  });
+}
+
+/** One host `session.event`, applied to what the phone holds (pure state update; see store.test.ts). */
+export function applySessionEvent(s: PhoneState, sessionId: string, e: SessionEvent): Partial<PhoneState> {
+  const c = chatOf(s, sessionId);
+  const put = (next: ChatState): Partial<PhoneState> => ({ chats: { ...s.chats, [sessionId]: next } });
+  switch (e.type) {
+    case 'message': {
+      const { [e.message.id]: _done, ...streaming } = c.streaming;
+      const i = c.messages.findIndex((m) => m.id === e.message.id);
+      const messages = i >= 0 ? c.messages.map((m, j) => (j === i ? e.message : m)) : [...c.messages, e.message];
+      return put({ ...c, messages, streaming });
+    }
+    case 'delta':
+      if (e.kind !== 'text') return {};
+      return put({ ...c, streaming: { ...c.streaming, [e.messageId]: (c.streaming[e.messageId] ?? '') + e.text } });
+    case 'message_removed':
+      return put({ ...c, messages: c.messages.filter((m) => m.id !== e.messageId) });
+    case 'permission': {
+      const rest = c.pending.filter((p) => p.id !== e.permission.id);
+      return put({ ...c, pending: e.permission.resolvedAs ? rest : [...rest, e.permission] });
+    }
+    case 'status': {
+      const cur = s.sessions[sessionId];
+      const next: Partial<PhoneState> = cur ? { sessions: { ...s.sessions, [sessionId]: { ...cur, status: e.status } } } : {};
+      // A turn ended: anything still streaming is delivered as whole messages, so drop the partial text.
+      if (e.status !== 'working' && Object.keys(c.streaming).length > 0) return { ...next, ...put({ ...c, streaming: {} }) };
+      return next;
+    }
+    case 'session':
+      return { sessions: { ...s.sessions, [sessionId]: e.session } };
+    default:
+      return {};
+  }
+}
+
+export function onSessionEvent(sessionId: string, e: SessionEvent): void {
+  usePhone.setState((s) => applySessionEvent(s, sessionId, e));
+}
+
+export function onProject(p: Project): void {
+  usePhone.setState((s) => {
+    const i = s.projects.findIndex((x) => x.id === p.id);
+    return { projects: i >= 0 ? s.projects.map((x) => (x.id === p.id ? p : x)) : [p, ...s.projects] };
+  });
+}
+
+export function onProjectRemoved(id: string): void {
+  usePhone.setState((s) => ({ projects: s.projects.filter((p) => p.id !== id) }));
+}
+
+export function upsertSession(x: Session): void {
+  usePhone.setState((s) => ({ sessions: { ...s.sessions, [x.id]: x } }));
+}
+
+const urgent = new Set<string>(URGENT_ATTENTION_KINDS);
+
+export interface NeedsYouRow { session: Session; project: Project | undefined; item: Attention }
+
+/** What waits on the person: one row per live chat with an urgent attention item (approve, answer, error), oldest first. */
+export function needsYou(s: Pick<PhoneState, 'attention' | 'sessions' | 'projects'>): NeedsYouRow[] {
+  const seen = new Set<string>();
+  const rows: NeedsYouRow[] = [];
+  for (const item of [...s.attention].sort((a, b) => a.since - b.since)) {
+    if (!urgent.has(item.kind) || seen.has(item.sessionId)) continue;
+    const session = s.sessions[item.sessionId];
+    if (!session || session.archived) continue;
+    seen.add(item.sessionId);
+    rows.push({ session, project: s.projects.find((p) => p.id === item.projectId), item });
+  }
+  return rows;
+}
+
+/** A project's live chats, newest activity first. */
+export function chatsOf(s: Pick<PhoneState, 'sessions'>, projectId: string): Session[] {
+  return Object.values(s.sessions).filter((x) => x.projectId === projectId && !x.archived && x.kind !== 'shell').sort((a, b) => b.lastEventAt - a.lastEventAt);
+}

@@ -303,6 +303,8 @@ describe('phone gateway end to end', () => {
     expect(root.body).toContain(PHONE_REMOTE.pairPage.title);
     expect(root.body).not.toContain('phone app');
     expect(root.headers['content-security-policy']).toMatch(/script-src 'nonce-/);
+    writeFileSync(join(phoneDir, 'manifest.webmanifest'), '{"name":"x"}');
+    expect((await http(port, 'GET', '/manifest.webmanifest')).status).toBe(200);
     const asset = await http(port, 'GET', '/assets/app.js');
     expect(asset.status).toBe(401);
     expect(asset.body).not.toContain('console.log');

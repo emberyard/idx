@@ -1,0 +1,112 @@
+import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
+import { PHONE_REMOTE } from '@idx/protocol/config';
+import type { Connection } from './connection';
+import { onProject, onProjectRemoved, onSessionEvent, setChat, setHome, usePhone } from './store';
+import { Home } from './screens/Home';
+import { ProjectScreen } from './screens/Project';
+import { ChatScreen } from './screens/Chat';
+import { NewChat } from './screens/NewChat';
+import { NewProject } from './screens/NewProject';
+
+export const ConnContext = createContext<Connection | null>(null);
+export function useConn(): Connection {
+  const c = useContext(ConnContext);
+  if (!c) throw new Error('no connection');
+  return c;
+}
+
+export type Route =
+  | { name: 'home' }
+  | { name: 'project'; id: string }
+  | { name: 'chat'; id: string }
+  | { name: 'new-chat'; projectId: string }
+  | { name: 'new-project' };
+
+export function parseRoute(hash: string): Route {
+  const [, a, b] = hash.replace(/^#/, '').split('/');
+  if (a === 'p' && b) return { name: 'project', id: decodeURIComponent(b) };
+  if (a === 'c' && b) return { name: 'chat', id: decodeURIComponent(b) };
+  if (a === 'new-chat' && b) return { name: 'new-chat', projectId: decodeURIComponent(b) };
+  if (a === 'new-project') return { name: 'new-project' };
+  return { name: 'home' };
+}
+
+export function hrefOf(r: Route): string {
+  switch (r.name) {
+    case 'project': return `#/p/${encodeURIComponent(r.id)}`;
+    case 'chat': return `#/c/${encodeURIComponent(r.id)}`;
+    case 'new-chat': return `#/new-chat/${encodeURIComponent(r.projectId)}`;
+    case 'new-project': return '#/new-project';
+    default: return '#/';
+  }
+}
+
+export function go(r: Route, replace = false): void {
+  const h = hrefOf(r);
+  if (replace) window.location.replace(h);
+  else window.location.hash = h;
+}
+
+const subscribeHash = (cb: () => void): (() => void) => {
+  window.addEventListener('hashchange', cb);
+  return () => window.removeEventListener('hashchange', cb);
+};
+export const useRoute = (): Route => parseRoute(useSyncExternalStore(subscribeHash, () => window.location.hash));
+
+export async function loadHome(conn: Connection): Promise<void> {
+  const [projects, sessions, attention, profiles] = await Promise.all([
+    conn.call('project.list', {}), conn.call('session.list', {}), conn.call('attention.list', {}), conn.call('profile.list', {}),
+  ]);
+  setHome({ projects, sessions, attention, profiles });
+}
+
+export async function loadChat(conn: Connection, id: string): Promise<void> {
+  const { messages, pendingPermissions } = await conn.call('session.messages', { id, limit: 80 });
+  setChat(id, messages, pendingPermissions);
+}
+
+function Banner() {
+  const conn = usePhone((s) => s.conn);
+  if (conn === 'online') return null;
+  const a = PHONE_REMOTE.app;
+  if (conn === 'unpaired') {
+    return (
+      <div className="banner banner-error" role="alert" data-testid="phone-unpaired">
+        <p>{a.unpaired}</p>
+        <a className="btn btn-secondary" href="/pair">{a.pairAgain}</a>
+      </div>
+    );
+  }
+  return <div className="banner" role="status" data-testid="phone-offline">{conn === 'connecting' ? a.connecting : a.offline}</div>;
+}
+
+/** IDX-624: the phone app. Every screen reads the store; the connection keeps it current (events) and reloads after a reconnect. */
+export function App({ conn }: { conn: Connection }) {
+  const route = useRoute();
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const offs = [
+      conn.onState((s) => usePhone.setState({ conn: s })),
+      conn.onOnline(() => { void loadHome(conn).catch(() => undefined); setTick((t) => t + 1); }),
+      conn.on('session.event', (p) => onSessionEvent(p.sessionId, p.event)),
+      conn.on('attention.changed', (p) => usePhone.setState({ attention: p.items })),
+      conn.on('project.changed', (p) => onProject(p.project)),
+      conn.on('project.removed', (p) => onProjectRemoved(p.id)),
+    ];
+    const visible = () => { if (document.visibilityState === 'visible') conn.retryNow(); };
+    document.addEventListener('visibilitychange', visible);
+    conn.start();
+    return () => { for (const off of offs) off(); document.removeEventListener('visibilitychange', visible); conn.stop(); };
+  }, [conn]);
+
+  return (
+    <ConnContext.Provider value={conn}>
+      <Banner />
+      {route.name === 'project' ? <ProjectScreen id={route.id} />
+        : route.name === 'chat' ? <ChatScreen key={route.id} id={route.id} />
+          : route.name === 'new-chat' ? <NewChat projectId={route.projectId} />
+            : route.name === 'new-project' ? <NewProject />
+              : <Home />}
+    </ConnContext.Provider>
+  );
+}

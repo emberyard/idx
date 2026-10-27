@@ -56,6 +56,7 @@ export const ROWS = [
   // ---- shared core: full ----
   { id: 'live-harness-core', suites: 'full', note: 'the live harness itself', globs: ['scripts/live/lib.mjs', 'scripts/live/stealth.cjs', 'scripts/live/live-lock.sh'] },
   { id: 'root-and-deps', suites: 'full', globs: ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.base.json', '**/package.json', '**/tsconfig*.json', '.npmrc'] },
+  { id: 'phone-remote', suites: ['phone'], note: 'IDX-624 phone gateway, Settings > Phone and the phone app', globs: ['apps/phone/**', 'apps/host/src/phone/**', 'apps/renderer/src/settings/PhoneSettings.tsx', 'scripts/live/phone-check.mjs'] },
   { id: 'db-recovery', suites: ['dbrecovery'], note: 'IDX-549 database backup, startup check and Recovery screen', globs: ['apps/host/src/db/safety.ts', 'apps/host/src/db/recovery-files.ts', 'apps/host/src/db-recovery.ts', 'apps/host/src/startup-failure.ts', 'apps/desktop/src/main/recovery.ts', 'packages/protocol/src/config-db-safety.ts', 'apps/renderer/src/startfailure/RecoveryScreen.tsx', 'apps/renderer/src/settings/BackupsCard.tsx', 'scripts/live/db-recovery-check.mjs'] },
   { id: 'protocol-working-rules', suites: ['rules', 'grok', 'draft'], note: 'IDX-547 Working rules pack: resolution + shipped default', globs: ['packages/protocol/src/working-rules.ts', 'packages/protocol/rules/**'] },
   { id: 'protocol-config', suites: 'full', consumers: true, globs: ['packages/protocol/src/config.ts', 'packages/protocol/src/config-desktop.ts'],

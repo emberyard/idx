@@ -1,0 +1,92 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
+import { loadChat, useConn } from '../app';
+import { prependChat, usePhone } from '../store';
+import { MessageView, RichText, resultsOf } from '../parts/Message';
+import { PermissionCard } from '../parts/PermissionCard';
+import { Header, statusWord } from '../parts/ui';
+
+const A = PHONE_REMOTE.app;
+const NEAR_BOTTOM_PX = 120;
+
+/** One chat: its messages (live), what it waits on, and the message box (Stop while it works). */
+export function ChatScreen({ id }: { id: string }) {
+  const conn = useConn();
+  const session = usePhone((s) => s.sessions[id]);
+  const project = usePhone((s) => (session ? s.projects.find((p) => p.id === session.projectId) : undefined));
+  const chat = usePhone((s) => s.chats[id]);
+  const online = usePhone((s) => s.conn === 'online');
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [more, setMore] = useState(true);
+  const list = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+
+  useEffect(() => {
+    if (!online) return;
+    void loadChat(conn, id).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  }, [conn, id, online]);
+
+  const messages = chat?.messages ?? [];
+  const results = useMemo(() => resultsOf(messages), [messages]);
+  const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
+  const pending = chat?.pending ?? [];
+
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
+  }, [messages.length, streaming.join('').length, pending.length]);
+
+  const loadEarlier = async () => {
+    const oldest = messages[0];
+    if (!oldest) return;
+    const page = await conn.call('session.messages', { id, beforeTs: oldest.ts, beforeId: oldest.id, limit: A.pageSize });
+    if (page.messages.length < A.pageSize) setMore(false);
+    stick.current = false;
+    prependChat(id, page.messages);
+  };
+
+  const send = async () => {
+    const t = text.trim();
+    if (!t) return;
+    setSending(true);
+    setError(null);
+    try {
+      await conn.call('session.send', { id, input: { text: t } });
+      setText('');
+      stick.current = true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+    setSending(false);
+  };
+  const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
+
+  const working = session?.status === 'working';
+  const agent = session ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] ?? session.kind : '';
+  const word = session ? statusWord(session.status) : null;
+
+  return (
+    <main className="screen screen-chat">
+      <Header back title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, agent, word].filter(Boolean).join(' · ')} />
+      <div className="thread" ref={list} data-testid="thread"
+        onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; }}>
+        {chat?.loaded && more && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}
+        {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
+        {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
+        {working && streaming.length === 0 ? <p className="working" role="status">{A.working}</p> : null}
+        {pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}
+      </div>
+      <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+        {error ? <p className="error-text" role="alert">{error}</p> : null}
+        <div className="composer-row">
+          <textarea aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
+            onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
+          {working ? <button type="button" className="btn" data-testid="stop" onClick={stop}>{A.stop}</button> : null}
+          <button type="submit" className="btn btn-primary" data-testid="send" disabled={!online || sending || !text.trim()}>{A.send}</button>
+        </div>
+      </form>
+    </main>
+  );
+}

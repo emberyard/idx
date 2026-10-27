@@ -1,0 +1,107 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { PHONE_REMOTE } from '@idx/protocol/config';
+import type { Attention, Message, Permission, Profile, Session } from '@idx/protocol/schemas';
+import { ConnContext, hrefOf, parseRoute } from './app';
+import type { Connection } from './connection';
+import { PermissionCard } from './parts/PermissionCard';
+import { accountFor, agentsOf } from './screens/NewChat';
+import { questionsOf, stepTitle } from './steps';
+import { applySessionEvent, chatsOf, needsYou, type PhoneState } from './store';
+
+const session = (over: Partial<Session> = {}): Session => ({
+  id: 's1', projectId: 'p1', profileId: 'personal', kind: 'claude', title: 'Fix login', status: 'idle', createdAt: 1, updatedAt: 1, lastEventAt: 1,
+  pinned: false, archived: false, ...over,
+} as Session);
+const msg = (id: string, text: string, role: Message['role'] = 'assistant'): Message => ({ id, sessionId: 's1', role, ts: 1, parts: [{ type: 'text', text }] });
+const empty: PhoneState = { conn: 'online', projects: [], sessions: { s1: session() }, attention: [], profiles: [], chats: {} };
+
+describe('phone store (IDX-624)', () => {
+  it('streams text, then replaces it with the delivered message', () => {
+    let s: PhoneState = { ...empty, chats: { s1: { messages: [], pending: [], streaming: {}, loaded: true } } };
+    s = { ...s, ...applySessionEvent(s, 's1', { type: 'delta', messageId: 'm1', kind: 'text', text: 'Hel' }) };
+    s = { ...s, ...applySessionEvent(s, 's1', { type: 'delta', messageId: 'm1', kind: 'text', text: 'lo' }) };
+    expect(s.chats.s1?.streaming.m1).toBe('Hello');
+    s = { ...s, ...applySessionEvent(s, 's1', { type: 'message', message: msg('m1', 'Hello there') }) };
+    expect(s.chats.s1?.streaming).toEqual({});
+    expect(s.chats.s1?.messages.map((m) => m.id)).toEqual(['m1']);
+    s = { ...s, ...applySessionEvent(s, 's1', { type: 'message', message: msg('m1', 'Hello there!') }) };
+    expect(s.chats.s1?.messages).toHaveLength(1);
+  });
+
+  it('adds a request and drops it once answered; status updates the chat', () => {
+    const p = { id: 'r1', sessionId: 's1', tool: 'Bash', input: { command: 'npm test' }, ts: 1 } as Permission;
+    let s: PhoneState = { ...empty };
+    s = { ...s, ...applySessionEvent(s, 's1', { type: 'permission', permission: p }) };
+    expect(s.chats.s1?.pending.map((x) => x.id)).toEqual(['r1']);
+    s = { ...s, ...applySessionEvent(s, 's1', { type: 'permission', permission: { ...p, resolvedAs: 'allow' } }) };
+    expect(s.chats.s1?.pending).toEqual([]);
+    s = { ...s, ...applySessionEvent(s, 's1', { type: 'status', status: 'working' }) };
+    expect(s.sessions.s1?.status).toBe('working');
+  });
+
+  it('Needs you: one row per live chat with an urgent item, oldest first; done and archived chats never count', () => {
+    const items: Attention[] = [
+      { sessionId: 's2', projectId: 'p1', kind: 'question', since: 5 },
+      { sessionId: 's1', projectId: 'p1', kind: 'permission', since: 3 },
+      { sessionId: 's1', projectId: 'p1', kind: 'error', since: 4 },
+      { sessionId: 's3', projectId: 'p1', kind: 'done', since: 1 },
+      { sessionId: 's4', projectId: 'p1', kind: 'permission', since: 2 },
+    ];
+    const sessions = { s1: session(), s2: session({ id: 's2' }), s3: session({ id: 's3' }), s4: session({ id: 's4', archived: true }) };
+    expect(needsYou({ attention: items, sessions, projects: [] }).map((r) => r.session.id)).toEqual(['s1', 's2']);
+    expect(chatsOf({ sessions }, 'p1').map((x) => x.id)).not.toContain('s4');
+  });
+});
+
+describe('routes, steps and questions', () => {
+  it('round-trips every route', () => {
+    for (const r of [{ name: 'home' }, { name: 'project', id: 'a b' }, { name: 'chat', id: 'x' }, { name: 'new-chat', projectId: 'p' }, { name: 'new-project' }] as const) {
+      expect(parseRoute(hrefOf(r))).toEqual(r);
+    }
+  });
+
+  it('names tool steps in plain words', () => {
+    expect(stepTitle('Read', { file_path: '/repo/src/app.ts' })).toBe('Read app.ts');
+    expect(stepTitle('Bash', { command: 'npm test\nmore' })).toBe('Ran npm test');
+    expect(stepTitle('mcp__x__thing', {})).toBe('mcp__x__thing');
+  });
+
+  it('reads AskUserQuestion questions', () => {
+    expect(questionsOf({ questions: [{ question: 'Which DB?', multiSelect: false, options: [{ label: 'Postgres' }, { label: 'SQLite', description: 'file' }] }] }))
+      .toEqual([{ question: 'Which DB?', multiSelect: false, options: [{ label: 'Postgres' }, { label: 'SQLite', description: 'file' }] }]);
+    expect(questionsOf(null)).toEqual([]);
+  });
+
+  it('offers only the CLIs with an account, and prefers an account not billed per token', () => {
+    const profiles = [
+      { id: 'c-api', provider: 'claude', metered: true }, { id: 'c-sub', provider: 'claude' }, { id: 'agy', provider: 'gemini', kind: 'antigravity-default' }, { id: 'grok', provider: 'grok' },
+    ] as unknown as Profile[];
+    expect(agentsOf(profiles)).toEqual(['claude', 'grok']);
+    expect(accountFor(profiles, 'claude')?.id).toBe('c-sub');
+  });
+});
+
+describe('approval card on the phone', () => {
+  const conn = (call: ReturnType<typeof vi.fn>) => ({ call } as unknown as Connection);
+
+  it('Allow answers the request with the host', async () => {
+    const call = vi.fn().mockResolvedValue({});
+    render(<ConnContext.Provider value={conn(call)}><PermissionCard sessionId="s1" p={{ id: 'r1', sessionId: 's1', tool: 'Bash', input: { command: 'npm test' }, ts: 1, allowAlways: true } as Permission} /></ConnContext.Provider>);
+    expect(screen.getByText('npm test')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: PHONE_REMOTE.app.allow }));
+    expect(call).toHaveBeenCalledWith('session.answerPermission', { id: 's1', permissionId: 'r1', decision: 'allow' });
+    expect(screen.getByRole('button', { name: PHONE_REMOTE.app.always })).toBeInTheDocument();
+  });
+
+  it('a question sends the picked option as its answer', async () => {
+    const call = vi.fn().mockResolvedValue({});
+    const p = { id: 'q1', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, ts: 1, input: { questions: [{ question: 'Which DB?', multiSelect: false, options: [{ label: 'Postgres' }, { label: 'SQLite' }] }] } } as Permission;
+    render(<ConnContext.Provider value={conn(call)}><PermissionCard sessionId="s1" p={p} /></ConnContext.Provider>);
+    expect(screen.getByRole('button', { name: PHONE_REMOTE.app.sendAnswer })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'SQLite' }));
+    await userEvent.click(screen.getByRole('button', { name: PHONE_REMOTE.app.sendAnswer }));
+    expect(call).toHaveBeenCalledWith('session.answerPermission', { id: 's1', permissionId: 'q1', decision: 'allow', answers: { 'Which DB?': 'SQLite' } });
+  });
+});

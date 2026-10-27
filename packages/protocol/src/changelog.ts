@@ -26,7 +26,10 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     // NEXT: not released yet. Feature and fix PRs add their lines here; the release PR sets the date and bumps the version.
     version: '0.1.51', date: '2026-10-27',
-    headlines: ['Your message appears the moment you press Enter, also in a new chat or a chat that was stopped.'],
+    headlines: ['Use your chats from your phone: turn it on in Settings > Phone.', 'Your message appears the moment you press Enter, also in a new chat or a chat that was stopped.'],
+    new: [
+      'Use your chats from your phone. Turn it on in Settings > Phone, scan the code with your iPhone, and add it to your Home Screen: see what needs you, approve or deny, read and reply, stop a chat, start new chats and new projects. Your phone talks to this Mac directly (Tailscale recommended); nothing goes through another company\'s server.',
+    ],
     improved: [
       'Your message appears the moment you press Enter, also in a new chat or a chat that was stopped. The agent starts behind it, with a quiet "Starting…" line if that takes a moment. A message that could not be sent stays in the chat with Retry and Edit.',
     ],
