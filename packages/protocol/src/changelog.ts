@@ -24,6 +24,30 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.47', date: '2026-10-27',
+    headlines: ['A calm sidebar: nothing is amber unless it really needs you, and rows never move under your cursor.', 'IDX now asks before it touches Claude Code\'s or Gemini CLI\'s own files, and ⌘W never closes the wrong thing.'],
+    new: [
+      'Background jobs are visible: a job a chat started (also one started with &) shows in the chat with its last lines, progress and time. A failed job goes to Needs you; a finished one gets a quiet mark.',
+      'Done with this: park chats you have not used for a week in one go. They fold into one "N parked chats" row, and Undo brings them all back.',
+      'Hide, fold and move sidebar sections the way you like them (Settings > General > Sidebar).',
+      'Files and links in a chat are clickable and always open in the same place.',
+      'IDX asks before changing Claude Code\'s or Gemini CLI\'s own settings files, shows the exact change, and lists every change with Undo (Settings > Trust & permissions > Files IDX changed).',
+    ],
+    improved: [
+      'Amber means one thing: it needs you. Finished replies, idle and old chats stay quiet, in the sidebar, the project tabs, the Dock badge, the window title and notifications.',
+      'Rows keep their place: opening a chat or new activity no longer reorders the list.',
+      'The chat pane is quieter: one header, one running count, one chat menu, plainer cards and a message box that fits.',
+      'Menus for projects, panels, files and links follow one layout: short, one line per item, Close and Archive last.',
+      'Settings are calmer: every on/off setting is one switch. Hold ⌘ to see each project tab\'s number, and ⌘1 to ⌘9 now follow the tab order you see.',
+      'Browser tabs stay readable (extra tabs go to "N more"), tips no longer run under the page, and the browser\'s Recent list never keeps sign-in pages or private parts of addresses.',
+    ],
+    fixed: [
+      '⌘T and ⌘W act on the area you are in (chat, terminal or browser) and never fall through to close something else.',
+      'Grok chats show their approvals on the card again.',
+      'The "trust this folder" question shows the whole change instead of cutting it off at the edge.',
+    ],
+  },
+  {
     version: '0.1.46', date: '2026-10-26',
     headlines: ['Chat rows no longer overlap, and the model shows its plain name.', 'A new Watch list shows chats that are stuck, failing, over time or waiting too long.'],
     new: [
