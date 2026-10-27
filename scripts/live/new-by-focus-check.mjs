@@ -138,11 +138,12 @@ try {
   const winOpen = async () => (await run.main.eval('__idxWindows.list()')).some((w) => w.id === first.id);
   const area = () => M.eval(`(() => { const a = document.activeElement; if (!a || a === document.body) return 'body'; return a.closest('[data-close-pane]')?.getAttribute('data-close-pane') ?? 'main'; })()`);
   const noteShown = () => M.eval(`[...document.querySelectorAll('[role=status], [role=alert], [data-toast], li')].some((n) => n.textContent?.includes('Nothing to close')) || document.body.innerText.includes('Nothing to close')`);
-  const chatShown = async () => (await M.eval(STATE)).text.includes('echo: Alpha chat one');
+  // The chat in front, read from the store (the sidebar row keeps the chat's title after its view closes).
+  const chatShown = () => M.eval(`window.__idxTest.getState().activeSessionByProject[${JSON.stringify(p1.id)}] === ${JSON.stringify(s1.id)}`);
   const openAlpha = async () => {
-    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${s1.id}"] button')`))) { await clickButton(M, '^Expand alpha$'); await sleep(300); }
-    await M.eval(`document.querySelector('[data-chat-row="${s1.id}"] button')?.click()`);
+    await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(p1.id)}, ${JSON.stringify(s1.id)})`);
     await until('alpha chat back', chatShown, 8000);
+    await sleep(400);
   };
   const waitNoteGone = () => until('note gone', async () => !(await noteShown()), 6000).catch(() => null);
 
