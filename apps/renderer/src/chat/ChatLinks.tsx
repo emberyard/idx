@@ -1,4 +1,7 @@
-import { CHAT_LINKS, RUN_SHELL } from '#config';
+import { CHAT_LINKS, FILE_OPEN, RUN_SHELL } from '#config';
+import { Copy, FolderOpen } from 'lucide-react';
+import { preload } from '../host/preload';
+import { copyText } from '../lib/clipboard';
 import { createContext, type ReactNode, type RefObject, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { HostClient } from '../host/rpc';
 import { cn } from '../lib/cn';
@@ -10,7 +13,8 @@ import { LinkHoverButtons, onLinkClick, onLinkKeyDown, useLinkMenuEntries } from
 import { fileMenu, openFile, pathWithLine, splitTarget, type OpenOptions } from '../files/openFile';
 import { useFileDeps } from '../files/useFileDeps';
 import { registerLinks } from './activeLinks';
-import { insideProject, looksLikeFilePath, resolveMentioned } from './links';
+import { fileHref, insideProject, looksLikeFilePath, resolveMentioned } from './links';
+import { lookupPath } from './pathLookup';
 
 /*
  * tickets 151 / 152: links and file mentions in the transcript. The Transcript provides where they open (its project's
@@ -36,7 +40,13 @@ export interface ChatLinks {
   exists(abs: string): Promise<boolean>;
   /** ticket 380: what is known about a file without reading it: whether it is there and its size (a file outside the project: shape only, no size). */
   info(abs: string): Promise<FileInfo>;
+  /**
+   * ticket 634: what a mentioned path really is: absolute, `~/…`, or relative to the chat's folder (or the tail of a path the same
+   * message names in full). Null when no readable file or folder is there; the link then stays text.
+   */
+  resolve(raw: string, known?: readonly string[]): Promise<ResolvedPath | null>;
 }
+export interface ResolvedPath { abs: string; kind: 'file' | 'dir'; line?: number | undefined; col?: number | undefined }
 export interface FileInfo { exists: boolean; size?: number | undefined }
 export const ChatLinksContext = createContext<ChatLinks | null>(null);
 export const useChatLinks = (): ChatLinks | null => useContext(ChatLinksContext);
@@ -63,6 +73,34 @@ export function fileInfo(client: HostClient, root: string, abs: string, now = Da
   return hit.names.then((m) => ({ exists: m.has(name), size: m.get(name) }));
 }
 
+/** ticket 634: the places a mentioned path may be, most likely first. */
+export function pathCandidates(root: string, bare: string, known: readonly string[] = []): string[] {
+  if (bare.startsWith('/')) return [resolveMentioned('/', bare)];
+  if (bare === '~' || bare.startsWith('~/')) return [bare];
+  const rel = bare.replace(/^(\.\/)+/, '').replace(/\/$/, '');
+  const out = root ? [resolveMentioned(root, bare)] : [];
+  // `skill-test-2/grok.html` when the same message gave `/…/design-bench/skill-test-2/grok.html` in full.
+  if (rel && !rel.startsWith('../')) for (const k of known) if (k.endsWith(`/${rel}`) && !out.includes(k)) out.push(k);
+  return out;
+}
+
+export async function resolvePath(client: HostClient, root: string, raw: string, known: readonly string[] = []): Promise<ResolvedPath | null> {
+  const { abs: bare, line, col } = splitTarget(raw);
+  const cands = pathCandidates(root, bare, known);
+  const answers = await Promise.all(cands.map((c) => lookupPath(c)));
+  const at = { ...(line !== undefined ? { line } : {}), ...(col !== undefined ? { col } : {}) };
+  for (const [i, a] of answers.entries()) {
+    if (a) return { abs: a.abs.replace(/\/+$/, '') || '/', kind: a.kind, ...at };
+    if (a === undefined) {
+      // This main cannot check: the old rule (a file inside the project that is listed; outside it, a plausible file shape).
+      const c = cands[i]!;
+      if (c.startsWith('~') || !looksLikeFilePath(c, true)) continue;
+      if ((await fileInfo(client, root, c)).exists) return { abs: c, kind: 'file', ...at };
+    }
+  }
+  return null;
+}
+
 export const fileExists = (client: HostClient, root: string, abs: string, now = Date.now()): Promise<boolean> => fileInfo(client, root, abs, now).then((i) => i.exists);
 
 export function ChatLinksProvider({ projectId, root, children }: { projectId: string | null; root: string; children: ReactNode }) {
@@ -83,6 +121,7 @@ export function ChatLinksProvider({ projectId, root, children }: { projectId: st
     fileMenu: (abs, extra) => fileMenu(deps, splitTarget(abs), extra),
     exists: (abs) => fileExists(client, root, splitTarget(abs).abs),
     info: (abs) => fileInfo(client, root, abs),
+    resolve: (raw, known) => resolvePath(client, root, raw, known),
   } : null), [actions, client, deps, projectId, root, registry, store]);
   useEffect(() => (projectId && value ? registerLinks(projectId, value) : undefined), [projectId, value]);
   return <ChatLinksContext.Provider value={value}>{children}</ChatLinksContext.Provider>;
@@ -120,36 +159,58 @@ export function WebLink({ url, children }: { url: string; children: ReactNode })
   );
 }
 
-/**
- * A file Claude mentioned. Shown as plain content until it is known to be a file (`verify`: it must exist when it is
- * inside the project); then a link. Click: where Settings > Open files with says (Details by default, at the line when the path has
- * one); ⌘-click: the other way; right-click: the same file menu as everywhere (ticket 365).
- */
-export function FileLink({ path, verify = true, allowSpaces = false, children }: { path: string; verify?: boolean; allowSpaces?: boolean; children: ReactNode }) {
+/** ticket 634: full paths named anywhere in the message being rendered (a shorter mention of the same file resolves to it). */
+export const KnownPathsContext = createContext<readonly string[]>([]);
+
+/** ticket 634: resolve a mention once per (chat folder, text); null until known, then the path or 'none'. */
+export function useResolvedPath(raw: string | null): ResolvedPath | null {
   const links = useChatLinks();
-  // ticket 365: `src/a.ts:12:5` links to the file at that line.
-  const { abs: bare, line, col } = splitTarget(path);
-  const abs = links && looksLikeFilePath(bare, allowSpaces) ? resolveMentioned(links.root, bare) : null;
-  const [ok, setOk] = useState(abs !== null && !verify);
+  const known = useContext(KnownPathsContext);
+  const [got, setGot] = useState<{ raw: string; root: string; r: ResolvedPath | null } | null>(null);
   useEffect(() => {
-    if (!abs || !links || !verify) return;
+    if (!links || !raw) return;
     let live = true;
-    void links.exists(abs).then((yes) => { if (live) setOk(yes); });
+    void links.resolve(raw, known).then((r) => { if (live) setGot({ raw, root: links.root, r }); }, () => {});
     return () => { live = false; };
-  }, [abs, links, verify]);
+  }, [links, raw, known]);
+  return got && links && got.raw === raw && got.root === links.root ? got.r : null;
+}
+
+/** ticket 634: a folder opens in Finder (click or menu); the Files panel only shows the project's own tree. */
+export function folderMenu(abs: string): MenuEntry[] {
+  const C = FILE_OPEN.copy;
+  return [
+    { kind: 'item', id: 'folder-open', label: C.openFolder, icon: FolderOpen, onSelect: () => { void preload().openInEditor(abs, 'default'); } },
+    { kind: 'item', id: 'file-copy-path', label: C.copyPath, icon: Copy, onSelect: () => { void copyText(abs, 'Path'); } },
+  ];
+}
+
+/**
+ * A file or folder Claude mentioned (tickets 152, 634). Shown as plain content until main says it is there; then a link.
+ * Click: where Settings > Open files with says (in the app by default, at the line when the path has one); ⌘-click: the
+ * other way; right-click: the same file menu as everywhere (ticket 365). A folder opens in Finder.
+ */
+export function FileLink({ path, children }: { path: string; verify?: boolean; allowSpaces?: boolean; children: ReactNode }) {
+  const links = useChatLinks();
+  const r = useResolvedPath(links ? path : null);
   const ref = useRef<HTMLAnchorElement>(null);
   const [menu, setMenu] = useState(false);
-  if (!links || !abs || !ok) return <>{children}</>;
-  const target = pathWithLine({ abs, line, col });
-  const entries = links.fileMenu(target);
+  if (!links || !r) return <>{children}</>;
+  const target = pathWithLine(r);
+  const dir = r.kind === 'dir';
+  const entries = dir ? folderMenu(r.abs) : links.fileMenu(target);
   return (
     <>
-      <a ref={ref} href={`file://${abs}`} data-file-link={abs} title={abs} className={cn(LINK_CLASS, 'cursor-pointer')}
-        onClick={(e) => { e.preventDefault(); links.openFile(target, { other: e.metaKey, by: e.detail === 0 ? 'keyboard' : 'mouse' }); }}
+      <a ref={ref} href={fileHref(r.abs)} data-file-link={r.abs} data-link-kind={r.kind} title={r.abs} className={cn(LINK_CLASS, 'cursor-pointer')}
+        onClick={(e) => {
+          e.preventDefault();
+          if (dir) void preload().openInEditor(r.abs, 'default');
+          else links.openFile(target, { other: e.metaKey, by: e.detail === 0 ? 'keyboard' : 'mouse' });
+        }}
         onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
         {children}
       </a>
-      {menu ? <LinkMenu anchor={ref} open={menu} onOpenChange={setMenu} entries={entries} label={abs} /> : null}
+      {menu ? <LinkMenu anchor={ref} open={menu} onOpenChange={setMenu} entries={entries} label={r.abs} /> : null}
     </>
   );
 }

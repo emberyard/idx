@@ -7,6 +7,7 @@ import { FoldChevron, useFold } from '../ui/Fold';
 import { codeFoldId, codeFolds, codeLineCount, codePreview } from './codeFold';
 import { useFoldDefault } from './detailLevel';
 import { RunButtons, RunConfirm, useRunShell } from './RunShell';
+import { useCodeLinks } from './codeLinks';
 
 /** Shiki is loaded on first use (its own chunk), so the app shell stays small. */
 let highlighter: Promise<(code: string, lang: string) => Promise<string>> | null = null;
@@ -54,6 +55,8 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
     return () => { live = false; };
   }, [shown, lang]);
   const body = useRef<HTMLDivElement>(null);
+  // ticket 634: paths and URLs in a block of an answer are links (a file preview's own code never is).
+  const codeLinks = useCodeLinks(body, html, foldLong);
   // ticket 317: a path:line link from a terminal lands on that line (marked with a token tint, centred).
   useEffect(() => {
     const root = body.current;
@@ -81,11 +84,12 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
       </div>
       {run?.confirming ? <RunConfirm run={run} /> : null}
       {html ? (
-        <div ref={body} {...(foldable ? fold.panelProps : {})} className="code-html code-scroll p-3 font-mono text-code" data-wrap={wrap || undefined} data-line-numbers={lineNumbers || undefined}
+        <div ref={body} {...(foldable ? fold.panelProps : {})} {...codeLinks.bodyProps} className="code-html code-scroll p-3 font-mono text-code" data-wrap={wrap || undefined} data-line-numbers={lineNumbers || undefined}
           dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
         <pre {...(foldable ? fold.panelProps : {})} className="code-scroll p-3 font-mono text-code" data-wrap={wrap || undefined}><code>{shown}</code></pre>
       )}
+      {codeLinks.menuEl}
       {foldable ? (
         <button {...fold.buttonProps} data-code-fold
           className={cn('flex min-h-control-sm w-full items-center gap-1.5 border-t border-well-border bg-well-raised px-3 text-left font-mono text-2xs text-well-muted transition-quick',
