@@ -147,6 +147,23 @@ export function newGrokRecords(records: readonly GrokRecord[], known: GrokMark |
 
 const names = async (dir: string): Promise<string[]> => { try { return await readdir(dir) } catch { return [] } }
 
+const pidAlive = (pid: number): boolean => {
+  try { process.kill(pid, 0); return true } catch (err) { return (err as NodeJS.ErrnoException).code === 'EPERM' }
+}
+
+/**
+ * IDX-650: whether an interactive Grok (a terminal `grok` / `grok --resume`) holds `sessionId` now. Grok 1.0.70 (real file,
+ * 27 Oct 2026): `<grok home>/active_sessions.json` = `[{session_id, pid, pid_start, cwd, opened_at}]` for interactive sessions
+ * only; IDX's own `grok agent --no-leader stdio` processes are never listed. No file, an unreadable one, or a dead pid = no.
+ */
+export async function grokTerminalHolds(o: { home: string; sessionId: string; alive?: (pid: number) => boolean }): Promise<boolean> {
+  let list: unknown
+  try { list = JSON.parse(await readFile(join(o.home, CHAT_SYNC.grok.activeSessionsFile), 'utf8')) } catch { return false }
+  if (!Array.isArray(list)) return false
+  const alive = o.alive ?? pidAlive
+  return list.some((e) => isObj(e) && e.session_id === o.sessionId && typeof e.pid === 'number' && alive(e.pid))
+}
+
 /**
  * The `chat_history.jsonl` of `sessionId`: the folder named for the chat's cwd first (as typed, then symlinks resolved: the CLI
  * keys by the OS-reported cwd), else any cwd folder that holds that id.

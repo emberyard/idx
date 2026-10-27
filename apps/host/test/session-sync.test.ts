@@ -376,9 +376,18 @@ describe('IDX-488 Grok terminal read-back', () => {
     writeFileSync(file, j({ type: 'system', content: 'base' }) + prompt(0, 'hi') + reply('Hello!'));
     return { file };
   }
-  const grokService = (): SessionService => new SessionService({
+  /** Like the real `grok agent stdio`: IDX's own turn lands in the store while the turn runs. */
+  let grokFile: string | undefined;
+  let grokPrompts = 0;
+  class GrokFake extends Fake {
+    override async send(input: Parameters<Fake['send']>[0]): Promise<{ messageId: string }> {
+      if (grokFile && this.autoReply) appendFileSync(grokFile, prompt(++grokPrompts, input.text) + reply(`echo: ${input.text}`));
+      return super.send(input);
+    }
+  }
+  const grokService = (autoReply = false): SessionService => new SessionService({
     ...env.deps, projects: new ProjectService(env.deps), profiles: new ProfileService(env.deps, secrets), attention: new AttentionService(env.deps), home: env.root,
-    drivers: { grok: (id: string) => { const d = new Fake(id, { now: env.deps.now, kind: 'grok' }); made.push(d); return d; } },
+    drivers: { grok: (id: string) => { const d = new GrokFake(id, { now: env.deps.now, kind: 'grok', autoReply }); made.push(d); return d; } },
   });
 
   it('chat → terminal turn → Return to chat: the terminal turn shows behind the marker, the chat restarts from it', async () => {
@@ -410,5 +419,89 @@ describe('IDX-488 Grok terminal read-back', () => {
     sessions.terminalActivity('t1', 'working');
     await sessions.returnToChat('k1');
     expect(JSON.stringify(synced('k1'))).toContain("can't show");
+  });
+
+  /**
+   * IDX-650 (Rahul, 27 Oct 13:51): Grok's own timer (scheduler_create / /loop, 60 s) woke the running `grok agent stdio`
+   * between his messages and ran whole turns; they reached the chat only on his next send, as "Updated from terminal", and
+   * that send restarted Grok (dropping its timer). Shapes from the real store: a wake turn adds a synthetic user record (no
+   * prompt_index) and the replies.
+   */
+  describe('IDX-650 turns Grok runs on its own', () => {
+    const wake = (t: string) => j({ type: 'user', content: [{ type: 'text', text: '<system-reminder>scheduled task fired</system-reminder>' }], synthetic_reason: 'scheduled_task' })
+      + j({ type: 'assistant', content: '', tool_calls: [{ id: `c-${t}`, name: 'run_terminal_command', arguments: JSON.stringify({ command: 'ssh box status' }) }] })
+      + j({ type: 'tool_result', tool_call_id: `c-${t}`, content: 'loading' })
+      + j({ type: 'assistant', content: t, tool_calls: [] });
+    afterEach(() => { grokFile = undefined; });
+    const settle = async (): Promise<void> => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5)); };
+    const quiet = (file: string): void => { const past = new Date(Date.now() - 5_000); utimesSync(file, past, past); };
+    const tick = (): Promise<void> => (sessions as unknown as { wakeTick: () => Promise<void> }).wakeTick();
+    const stops = (): number => made.flatMap((d) => d.calls).filter((c) => c.method === 'stop').length;
+
+    async function running(): Promise<string> {
+      const projectId = setup();
+      sessions = grokService(true);
+      const { file } = grokChat(projectId);
+      grokFile = file; grokPrompts = 0;
+      await sessions.send('k1', { text: 'update me every minute' });
+      await settle();
+      quiet(file);
+      await tick(); // IDX's own turn is never read back as new
+      expect(synced('k1')).toHaveLength(0);
+      return file;
+    }
+
+    it('shows them live while Grok is idle, under a calm "on its own" divider, and never restarts Grok', async () => {
+      const file = await running();
+      appendFileSync(file, wake('m04 is still loading, about 3 minutes in.'));
+      quiet(file);
+      await tick();
+      expect(texts('k1')).toContain('assistant:m04 is still loading, about 3 minutes in.');
+      const marker = synced('k1');
+      expect(marker).toHaveLength(1);
+      expect(marker[0]!.parts[0]).toMatchObject({ type: 'synced', source: 'self', count: 2 });
+      expect(texts('k1').some((t) => t.includes('scheduled task fired'))).toBe(false); // Grok's own wake prompt stays hidden
+      expect(stops()).toBe(0);
+      expect(sessions.liveIds()).toContain('k1');
+      // The next wake joins the same divider until Rahul writes again.
+      appendFileSync(file, wake('SSH did not answer this minute.'));
+      quiet(file);
+      await tick();
+      expect(synced('k1')).toHaveLength(1);
+      expect(synced('k1')[0]!.parts[0]).toMatchObject({ source: 'self', count: 4 });
+      expect(stops()).toBe(0);
+    });
+
+    it('a send that lands before the poll still shows them as Grok\'s own, and keeps Grok (and its timer) running', async () => {
+      const file = await running();
+      appendFileSync(file, wake('At 1:51 PM IST SSH did not answer.'));
+      quiet(file);
+      await sessions.send('k1', { text: 'status ?' });
+      await settle();
+      expect(texts('k1')).toContain('assistant:At 1:51 PM IST SSH did not answer.');
+      expect(synced('k1')[0]!.parts[0]).toMatchObject({ source: 'self' });
+      expect(stops()).toBe(0);
+      expect(made).toHaveLength(1); // the same Grok process, not a restart
+    });
+
+    it('a terminal grok holding the session still means "Updated from terminal" and a restart', async () => {
+      const file = await running();
+      writeFileSync(join(env.root, 'grokhome/active_sessions.json'), JSON.stringify([{ session_id: GID, pid: process.pid, pid_start: 1, cwd: env.root, opened_at: '2026-10-27T08:00:00Z' }]));
+      appendFileSync(file, prompt(2, 'typed in the terminal') + reply('terminal answer'));
+      quiet(file);
+      await tick();
+      expect(synced('k1')[0]!.parts[0]).toMatchObject({ source: 'terminal', count: 2 });
+      expect(stops()).toBe(1);
+    });
+
+    it('no poll while Grok is stopped, working, or before IDX has a baseline', async () => {
+      const projectId = setup();
+      sessions = grokService();
+      const { file } = grokChat(projectId);
+      appendFileSync(file, wake('not running'));
+      quiet(file);
+      await tick(); // not live: nothing read
+      expect(synced('k1')).toHaveLength(0);
+    });
   });
 });

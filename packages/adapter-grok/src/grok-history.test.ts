@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { findGrokSessionFile, grokRecordsToMessages, newGrokRecords, parseGrokHistory, readGrokSnapshot } from './grok-history.js'
+import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokRecords, parseGrokHistory, readGrokSnapshot } from './grok-history.js'
 
 /** IDX-488: grok 1.0.67 `chat_history.jsonl` from a real headless session ("read a.txt"), scrubbed. */
 const REAL = readFileSync(new URL('./fixtures/grok-1.0.67-chat-history.jsonl', import.meta.url), 'utf8')
@@ -68,5 +68,25 @@ describe('IDX-488: Grok chat_history.jsonl read-back', () => {
     const snap = await readGrokSnapshot(join(sess, 'chat_history.jsonl'))
     expect(snap?.records).toHaveLength(4)
     expect((await readGrokSnapshot(join(sess, 'chat_history.jsonl'), snap!.mark))?.records).toEqual([])
+  })
+})
+
+/** IDX-650: Grok 1.0.70 `active_sessions.json` (real shape, 27 Oct 2026): interactive sessions only, never `agent stdio`. */
+describe('grokTerminalHolds', () => {
+  const entry = (session_id: string, pid: number) => ({ session_id, pid, pid_start: 1792815549718037, cwd: '/x', opened_at: '2026-10-24T04:19:11.530321Z' })
+  it('true only for a listed session whose pid is alive', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'grok-active-'))
+    writeFileSync(join(dir, 'active_sessions.json'), JSON.stringify([entry('other', 1), entry(SID, 4242)]))
+    expect(await grokTerminalHolds({ home: dir, sessionId: SID, alive: (p) => p === 4242 })).toBe(true)
+    expect(await grokTerminalHolds({ home: dir, sessionId: SID, alive: () => false })).toBe(false) // a stale entry (dead pid)
+    expect(await grokTerminalHolds({ home: dir, sessionId: 'nope', alive: () => true })).toBe(false)
+  })
+  it('no file, a broken file or another shape: false', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'grok-active-'))
+    expect(await grokTerminalHolds({ home: dir, sessionId: SID })).toBe(false)
+    writeFileSync(join(dir, 'active_sessions.json'), '{not json')
+    expect(await grokTerminalHolds({ home: dir, sessionId: SID })).toBe(false)
+    writeFileSync(join(dir, 'active_sessions.json'), JSON.stringify({ sessions: [entry(SID, process.pid)] }))
+    expect(await grokTerminalHolds({ home: dir, sessionId: SID })).toBe(false)
   })
 })

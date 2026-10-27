@@ -11,7 +11,8 @@ import { cn } from '../lib/cn';
 import { useOpenInEntries } from '../lib/editor';
 import { isContextMenuKey } from '../lib/dom';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { needsYouByProject, useNeedsYouList } from '../store/attention';
+import { needsYouByProject, rollupFor, useAttentionByProject, useNeedsYouList } from '../store/attention';
+import { RollupDot } from '../sidebar/RollupMark';
 import { projectLabel } from '../store/selectors';
 import { DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate, WaitingMark } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
@@ -36,6 +37,8 @@ export function ProjectStrip() {
   // ticket 636 (audit ATT-01/06): a tab carries one quiet mark, the number of that project's chats in the single Needs you list, and nothing
   // else: no spinner for working chats, no check for finished ones (the chat header and the sidebar rows say those).
   const needsYou = needsYouByProject(useNeedsYouList());
+  // ticket 652: no chat needs you there, but one has a reply you have not read: the chat row's ink dot, on the tab (clears with the row's dot).
+  const byProject = useAttentionByProject();
   const actions = useActions();
   const openIn = useOpenInEntries();
   const store = useIdxStore();
@@ -217,6 +220,7 @@ export function ProjectStrip() {
             ) : <PlaceIcon project={p} className="size-icon-sm shrink-0 text-muted-foreground" />}
             <Truncate text={projectLabel(p)} data-tab-label />
             <WaitingMark quiet count={needsYou.get(id) ?? 0} />
+            {(needsYou.get(id) ?? 0) > 0 ? null : <RollupDot rollup={rollupFor(byProject, [id])} />}
           </button>
           );
           return (

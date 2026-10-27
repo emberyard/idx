@@ -501,7 +501,16 @@ export const CHAT_SYNC = {
   grok: {
     sessionsDir: 'sessions',
     historyFile: 'chat_history.jsonl',
+    /** IDX-650: Grok 1.0.70 lists interactive (terminal) sessions here, never IDX's `agent stdio` ones. */
+    activeSessionsFile: 'active_sessions.json',
   },
+  /**
+   * IDX-650: a CLI that wakes itself between messages (Grok: a /loop or scheduler_create timer, a background command or
+   * monitor finishing) writes those turns to its own store while IDX waits for the next send. IDX reads them back live.
+   */
+  selfMarkerPrefix: 'Continued on its own',
+  /** How often an idle running chat's store is checked for such turns (a stat; content only when it changed). */
+  wakePollMs: 3000,
   agy: {
     conversationDirs: ['.gemini/antigravity-cli/conversations', '.gemini/antigravity/conversations'] as readonly string[],
     conversationExt: '.pb',
@@ -1027,6 +1036,19 @@ export const ATTENTION_STATE = {
   reasons: {
     approve: { word: 'Approve' }, answer: { word: 'Answer' }, error: { word: 'Error' }, stuck: { word: 'Stuck' }, failing: { word: 'Failing' },
   } as Readonly<Record<AttentionReasonId, { word: string }>>,
+} as const;
+
+/**
+ * IDX-652: the roll-up of a project's (or a folded section's) chats, shown where the chats themselves are out of sight: on the project tab,
+ * on a folded project row and on a folded section header. Needs you anywhere wins (the surface's existing needs-you look, words from
+ * `NEEDS_YOU.count`); else any chat with an unread finished reply shows the same ink dot as the chat row; else nothing. It is derived from the
+ * chats' own attention states, so it clears exactly when their dots clear. Only these words are new.
+ */
+export const PROJECT_ROLLUP = {
+  copy: {
+    /** Hover text and screen-reader name of the roll-up dot. */
+    newReplies: (n: number): string => (n === 1 ? '1 new reply' : `${n} new replies`),
+  },
 } as const;
 
 // ---- Permission modes (IDX-12) ----
