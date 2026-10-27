@@ -320,6 +320,8 @@ export interface SessionDriver {
   setMode(mode: IdxPermissionMode): Promise<void>;
   /** Ticket 499 (Grok): change the reasoning effort of the running CLI (ACP session/set_config_option); other CLIs have no such driver call. `null` goes back to the CLI default. */
   setChatOptions?(o: { effort?: EffortId | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<void>;
+  /** IDX-662 (Grok): IDX's clock for the turns the CLI ran on its own since the last call (read back from its store, which has no times). */
+  takeWakeTime?(): { ms: number; turns: number } | undefined;
   stop(): Promise<void>;
 }
 

@@ -453,13 +453,19 @@ describe('IDX-488 Grok terminal read-back', () => {
 
     it('shows them live while Grok is idle, under a calm "on its own" divider, and never restarts Grok', async () => {
       const file = await running();
+      // IDX-662: the driver timed the wake turn on IDX's clock (the store has no times).
+      (made[0] as unknown as { takeWakeTime: () => { ms: number; turns: number } | undefined }).takeWakeTime = () => ({ ms: 190_000, turns: 1 });
       appendFileSync(file, wake('m04 is still loading, about 3 minutes in.'));
       quiet(file);
       await tick();
       expect(texts('k1')).toContain('assistant:m04 is still loading, about 3 minutes in.');
       const marker = synced('k1');
       expect(marker).toHaveLength(1);
-      expect(marker[0]!.parts[0]).toMatchObject({ type: 'synced', source: 'self', count: 2 });
+      // IDX-662: the count is what the person sees (one reply), not the raw rows behind the fold (a tool step + the reply).
+      expect(marker[0]!.parts[0]).toMatchObject({ type: 'synced', source: 'self', count: 1 });
+      const worked = sessions.messages('k1').messages.flatMap((m) => m.parts).filter((p) => p.type === 'worked');
+      expect(worked).toEqual([{ type: 'worked', durationMs: 190_000, toolCount: 1 }]);
+      (made[0] as unknown as { takeWakeTime: () => undefined }).takeWakeTime = () => undefined;
       expect(texts('k1').some((t) => t.includes('scheduled task fired'))).toBe(false); // Grok's own wake prompt stays hidden
       expect(stops()).toBe(0);
       expect(sessions.liveIds()).toContain('k1');
@@ -468,7 +474,9 @@ describe('IDX-488 Grok terminal read-back', () => {
       quiet(file);
       await tick();
       expect(synced('k1')).toHaveLength(1);
-      expect(synced('k1')[0]!.parts[0]).toMatchObject({ source: 'self', count: 4 });
+      expect(synced('k1')[0]!.parts[0]).toMatchObject({ source: 'self', count: 2 });
+      // No time from the driver: no made-up figure (the turn reads "Worked · 1 step").
+      expect(sessions.messages('k1').messages.flatMap((m) => m.parts).filter((p) => p.type === 'worked')).toHaveLength(1);
       expect(stops()).toBe(0);
     });
 

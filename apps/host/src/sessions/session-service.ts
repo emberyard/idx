@@ -2937,8 +2937,14 @@ export class SessionService {
       if (!fork && entry && !entry.paused && !session.handoff && !(await grokTerminalHolds({ home: this.grokHome(), sessionId: session.providerSessionId! }))) {
         let key = this.wakeKeys.get(id);
         if (!key) { key = `self:${snap.mark.leaf ?? String(now)}`; this.wakeKeys.set(id, key); }
-        this.showSynced(id, rows, { count, key, now, source: 'self' });
-        this.deps.log(`session ${id}: ${rows.length} message(s) from turns Grok ran on its own`);
+        // IDX-662: the divider counts what the person sees (a prompt or a reply with text), not the raw rows behind each fold (tool steps).
+        const seen = Math.max(1, fresh.filter((r) => r.type === 'user' || (r.type === 'assistant' && r.content.trim() !== '')).length);
+        // IDX-662: IDX's clock for those turns (the store has no times), so they read "Worked for 3m 10s · 5 steps" like any other turn.
+        const wake = entry.driver.takeWakeTime?.();
+        const steps = fresh.reduce((n, r) => n + (r.type === 'assistant' ? r.toolCalls.length : 0), 0);
+        const summary = wake ? [{ id: `turn:${key}:${snap.mark.leaf ?? String(now)}`, role: 'system' as const, parts: [{ type: 'worked' as const, durationMs: Math.round(wake.ms), toolCount: steps }] }] : [];
+        this.showSynced(id, [...rows, ...summary], { count: seen, key, now, source: 'self' });
+        this.deps.log(`session ${id}: ${rows.length} message(s) from turns Grok ran on its own${wake ? `, ${wake.turns} turn(s) over ${wake.ms} ms` : ''}`);
         return true;
       }
       this.showSynced(id, rows, { count, fork, key: o.markerKey ?? snap.mark.leaf ?? String(now), now });
