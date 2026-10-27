@@ -104,7 +104,7 @@ try {
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.2, resetsAt: 2 * 86400 });
     check('632: every window healthy -> the toolbar has no plan-usage chip', (await chip()) === null, await chip());
     await ev(a, { status: 'allowed_warning', rateLimitType: 'seven_day', utilization: 0.9, resetsAt: 2 * 86400 });
-    check('632: ...an approaching window brings it back (amber)', (await chip())?.tone === 'approaching', await chip());
+    check('632: ...an approaching window brings it back, in neutral text (never amber)', (await chip())?.tone === 'approaching' && (await M.eval(`!/warning|error/.test(document.querySelector('[data-testid=plan-usage]')?.className ?? '')`)), await chip());
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.2, resetsAt: 2 * 86400 });
     await ev(a, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.1, resetsAt: 3600 });
     // Diagnostics row

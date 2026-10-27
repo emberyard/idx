@@ -26,6 +26,8 @@ describe('ticket 198: the plan usage chip in the composer', () => {
     expect(screen.queryByTestId('plan-usage')).toBeNull();
     act(() => useAccountMeta.setState({ usage: { personal: usage(42, 88) } }));
     expect(screen.getByTestId('plan-usage')).toHaveAttribute('data-tone', 'approaching');
+    // neutral, never amber (attention rule); red only once reached
+    expect(screen.getByTestId('plan-usage').className).not.toMatch(/warning|error/);
   });
 
   it('the panel lists every window, reset time and when it was last reported', async () => {
@@ -43,7 +45,7 @@ describe('ticket 198: the plan usage chip in the composer', () => {
     expect(screen.getByTestId('plan-usage-asof')).toHaveTextContent('not live');
   });
 
-  it('approaching: amber with plain wording; reached: red, and says so even when only a rejected status arrived', () => {
+  it('approaching: neutral with plain wording; reached: red, and says so even when only a rejected status arrived', () => {
     useAccountMeta.setState({ usage: { personal: usage(88, 20) } });
     renderWithIdx(<PlanUsageChip profileId="personal" />, { state: { profiles } });
     expect(screen.getByTestId('plan-usage')).toHaveAttribute('data-tone', 'approaching');
