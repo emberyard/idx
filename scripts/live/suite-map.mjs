@@ -38,7 +38,7 @@ export const RELEASE_ONLY = [...MEASUREMENT, 'chatdogfood', 'chatstream', 'chatw
 const VISUAL = ['layout', 'menus', 'colour', 'consistency'];
 /** display is 23 min of the 61: only for what changes sizes, readability or contrast. */
 const VISUAL_D = [...VISUAL, 'display'];
-const CHAT_VIEW = ['transcript', 'folds', 'status', 'details', 'links', 'newchat', 'menus', 'consistency', 'runshell', 'turn'];
+const CHAT_VIEW = ['transcript', 'folds', 'status', 'details', 'links', 'chatlinks', 'newchat', 'menus', 'consistency', 'runshell', 'turn'];
 const COMPOSER = ['draft', 'chatkeys', 'shell', 'sendnow', 'attach', 'sentfiles', 'newchat', 'switchcarry', 'menus'];
 const SESSIONS = ['lifecycle', 'sendnow', 'stopchat', 'stopped', 'startover', 'titles', 'status', 'transcript', 'draft', 'gaps', 'rewind', 'restart', 'switchcarry'];
 const TERMINAL = ['terminals', 'scatter', 'termrecovery', 'termstart', 'termattn', 'termcopy', 'termfind', 'newbyfocus', 'startfail', 'runshell'];
@@ -70,7 +70,7 @@ export const ROWS = [
 
   // ---- desktop main, leaf folders ----
   { id: 'desktop-menu', suites: ['menus', 'shortcuts', 'dock'], globs: ['apps/desktop/src/main/menu/**'] },
-  { id: 'desktop-attention', suites: ['dock', 'termattn', 'status'], globs: ['apps/desktop/src/main/attention/**'] },
+  { id: 'desktop-attention', suites: ['dock', 'termattn', 'status', 'attnsurfaces'], globs: ['apps/desktop/src/main/attention/**'] },
   { id: 'desktop-windows', suites: ['switch', 'dock', 'openprojects', 'restart', 'newbyfocus'], globs: ['apps/desktop/src/main/windows/**'] },
   { id: 'desktop-browser', suites: ['browsererrors', 'links', 'fileopen', 'newbyfocus', 'openmode'], globs: ['apps/desktop/src/main/browser/**'] },
   { id: 'desktop-permissions', suites: ['permissions'], globs: ['apps/desktop/src/main/permissions/**'] },
@@ -83,7 +83,7 @@ export const ROWS = [
   { id: 'host-rules', suites: ['rules', 'grok', 'draft'], note: 'IDX-547 Working rules service', globs: ['apps/host/src/rules/**'] },
   { id: 'host-accounts', suites: ['accounts', 'acctui', 'switchcarry'], globs: ['apps/host/src/accounts/**', 'apps/host/src/profiles/**'] },
   { id: 'host-perms', suites: PERMS, globs: ['apps/host/src/approvals/**', 'apps/host/src/trust/**'] },
-  { id: 'host-attention', suites: ['termattn', 'dock', 'status'], globs: ['apps/host/src/attention/**'] },
+  { id: 'host-attention', suites: ['termattn', 'dock', 'status', 'attnsurfaces'], globs: ['apps/host/src/attention/**'] },
   { id: 'host-claude', suites: ['gaps', 'limits', 'accounts', 'draft', 'startover'], globs: ['apps/host/src/claude/**'] },
   { id: 'host-composer', suites: ['draft', 'newchat', 'chatkeys'], globs: ['apps/host/src/composer/**'] },
   { id: 'host-cursor', suites: ['cursor', 'switchcarry', 'termstart'], globs: ['apps/host/src/cursor/**'] },
@@ -122,7 +122,7 @@ export const ROWS = [
   { id: 'r-browser', suites: ['browsererrors', 'links', 'fileopen', 'newbyfocus', 'openmode'], globs: ['apps/renderer/src/browse/**', 'apps/renderer/src/panel/**'] },
   { id: 'r-details', suites: ['details', 'fileopen', 'sentfiles'], globs: ['apps/renderer/src/details/**'] },
   { id: 'r-display', suites: ['display', 'layout'], globs: ['apps/renderer/src/display/**'] },
-  { id: 'r-files', suites: ['fileopen', 'hugefiles', 'details', 'folderdrop'], globs: ['apps/renderer/src/files/**'] },
+  { id: 'r-files', suites: ['fileopen', 'chatlinks', 'hugefiles', 'details', 'folderdrop'], globs: ['apps/renderer/src/files/**'] },
   { id: 'r-home', suites: ['openprojects', 'consistency', 'folderdrop', 'openmode', 'whatsnew'], globs: ['apps/renderer/src/home/**', 'apps/renderer/src/projects/**'] },
   { id: 'r-keys', suites: ['shortcuts', 'chatkeys'], globs: ['apps/renderer/src/keys/**'] },
   { id: 'r-links', suites: ['links', 'browsererrors'], globs: ['apps/renderer/src/links/**'] },
@@ -132,7 +132,7 @@ export const ROWS = [
   { id: 'r-rewind', suites: ['rewind'], globs: ['apps/renderer/src/rewind/**'] },
   { id: 'r-settings-appearance', suites: [...VISUAL_D, 'whatsnew'], globs: ['apps/renderer/src/settings/Appearance*'] },
   { id: 'r-settings', suites: ['accounts', 'acctui', 'permissions', 'trust', 'approvals', 'limits', 'archive', 'whatsnew', 'shortcuts', 'menus', 'colour', 'runshell'], globs: ['apps/renderer/src/settings/**'] },
-  { id: 'r-shell', suites: ['switch', 'sidebar', 'openprojects', 'menus', 'newbyfocus', 'folderdrop', 'dock', 'termattn', 'consistency'], globs: ['apps/renderer/src/shell/**'] },
+  { id: 'r-shell', suites: ['switch', 'sidebar', 'openprojects', 'menus', 'newbyfocus', 'folderdrop', 'dock', 'termattn', 'consistency', 'attnsurfaces'], globs: ['apps/renderer/src/shell/**'] },
   { id: 'r-sidebar', suites: ['sidebar', 'calm', 'turn', 'observer', 'openprojects', 'archive', 'titles', 'consistency', 'stopchat'], globs: ['apps/renderer/src/sidebar/**'] },
   { id: 'r-startfailure', suites: ['startfail', 'termstart', 'newchat'], note: 'IDX-531 failed-start screen and its exits', globs: ['apps/renderer/src/startfailure/**'] },
   { id: 'r-terminal', suites: TERMINAL, globs: ['apps/renderer/src/terminal/**'] },

@@ -55,12 +55,13 @@ describe('ticket 298 reordering', () => {
     expect(Object.values(store.getState().sessions).every((s) => !s.archived)).toBe(true);
   });
 
-  it('the first row cannot move up or to the top: those menu items are disabled', async () => {
+  // ticket 632: was "disabled" (ticket 473); the first row simply has no Move to top / Move up.
+  it('the first row cannot move up or to the top: those menu items are left out', async () => {
     renderWithIdx(<Sidebar />, { state: state() });
     const row = document.querySelector('[data-chat-row="a"]') as HTMLElement;
     fireEvent.click(within(row).getByRole('button', { name: 'Chat actions' }));
-    expect(screen.getByRole('menuitem', { name: /^Move to top/ })).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('menuitem', { name: /^Move up/ })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByRole('menuitem', { name: /^Move to top/ })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /^Move up/ })).toBeNull();
     expect(screen.getByRole('menuitem', { name: /^Move down/ })).not.toHaveAttribute('aria-disabled', 'true');
   });
 

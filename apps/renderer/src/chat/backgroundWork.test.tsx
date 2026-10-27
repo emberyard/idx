@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { makeMessage, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { BackgroundWork } from './BackgroundWork';
-import { backgroundJobs, jobPercent, jobTitle } from './jobs';
+import { backgroundJobs, jobPercent, jobTitle, runningWork } from './jobs';
 import type { TaskPart } from './timeline';
 
 const task = (o: Partial<TaskPart> = {}): TaskPart => ({
@@ -41,7 +41,7 @@ describe('ticket 393: Background work', () => {
     client.handlers['session.stopTask'] = () => undefined;
     const strip = screen.getByTestId('background-work');
     expect(within(strip).getByText('Background work')).toBeInTheDocument();
-    expect(strip.querySelector('[data-bg-header]')).toHaveTextContent('2 jobs running');
+    expect(strip.querySelector('[data-bg-header]')).toHaveTextContent('2 running');
     const up = strip.querySelector('[data-bg-job="a"]') as HTMLElement;
     expect(up).toHaveTextContent('Upload the raw files');
     expect(up).toHaveTextContent('1m');
@@ -52,6 +52,14 @@ describe('ticket 393: Background work', () => {
     expect(within(enc).getByRole('button', { name: /Open output/ })).toBeInTheDocument();
     await user.click(within(up).getByRole('button', { name: /Stop Upload the raw files/ }));
     expect(client.calls.find((c) => c.method === 'session.stopTask')?.params).toMatchObject({ sessionId: 's1', taskId: 'a' });
+  });
+  it('ticket 632: runningWork is the one count: shells, monitors and sub-agents left running; a sub-agent row opens Details', () => {
+    const s = state([task(), task({ taskId: 'c', toolUseId: 'toolu_C', taskType: 'local_agent', description: 'Review the diff' }), task({ taskId: 'd', status: 'completed' }), task({ taskId: 'e', background: false })], undefined, 'working');
+    expect(runningWork(s.messages.s1, true).map((t) => t.taskId).sort()).toEqual(['a', 'c']);
+    renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s });
+    const strip = screen.getByTestId('background-work');
+    expect(strip.querySelector('[data-bg-header]')).toHaveTextContent('2 running');
+    expect(within(strip.querySelector('[data-bg-job="c"]') as HTMLElement).getByRole('button', { name: /Open in Details: Review the diff/ })).toBeInTheDocument();
   });
   it('is not there when nothing runs', () => {
     renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([task({ status: 'completed' })]) });

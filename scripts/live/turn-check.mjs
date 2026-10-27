@@ -159,7 +159,8 @@ try {
   await contextMenu(C, CHATS.fresh);
   await until('menu', async () => (await menuItems(C)).length > 3, 4000);
   const items = await menuItems(C);
-  check('the row menu offers Come back to this and Mark as handled (dimmed here: nothing waits)', items.includes('Come back to this') && items.includes('Mark as handled') && !items.includes('Clear come-back flag'), items);
+  // ticket 632 (menus audit): a row that cannot work now is left out; nothing waits here, so no Mark as handled.
+  check('the row menu offers Come back to this, and no Mark as handled while nothing waits', items.includes('Come back to this') && !items.includes('Mark as handled') && !items.includes('Clear come-back flag'), items);
   await clickItem(C, '^Come back to this');
   await until('submenu', async () => (await menuItems(C)).includes('Remind me in 1 hour'), 4000);
   await clickItem(C, '^Remind me in 1 hour');

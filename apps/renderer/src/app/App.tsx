@@ -32,6 +32,7 @@ import { hydrate, loadSessions, refresh } from '../store/hydrate';
 import { adoptFromMain } from '../store/adoptEcho';
 import { adoptWindowState } from '../store/reduce';
 import { projectLabel, windowTitle } from '../store/selectors';
+import { useNeedsYouSurfaces } from './useNeedsYouSurfaces';
 import { useMarkSeen } from './useMarkSeen';
 import { createLazyRegistry, TerminalCopyKeys, TerminalRegistryProvider } from '../terminal';
 import { modeForProject } from '../store/modes';
@@ -139,7 +140,9 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useIdleArchiveNotice();
   useMarkSeen();
   // the native title names the chat and project, so the Window menu and ⌘` can tell windows apart.
-  const title = useIdx((s) => windowTitle(s, productName()));
+  // ticket 636: its "(N)" and the Dock badge are both the single Needs you list (a finished reply never counts).
+  const needsYou = useNeedsYouSurfaces();
+  const title = useIdx((s) => windowTitle(s, productName(), needsYou.length));
   useEffect(() => { document.title = title; }, [title]);
   // Polish A: fetch the markdown chunk early, so no transcript ever renders through its fallback…
   const boot = useIdx((s) => s.boot);

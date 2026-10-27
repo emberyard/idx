@@ -1,5 +1,5 @@
 import type { IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron';
-import type { BridgeBootstrap, EditorChoice, EditorId, PickFolderOptions, RecoveryResult, RecoveryRun, SaveTextResult } from '../../shared/bridge';
+import type { BridgeBootstrap, EditorChoice, EditorId, PathInfo, PickFolderOptions, RecoveryResult, RecoveryRun, SaveTextResult } from '../../shared/bridge';
 import { DISPLAY, resolveSearchTemplate, resolveStartUrl } from '@idx/protocol/config';
 import { IPC } from '../../shared/ipc';
 import type { BrowserManager } from '../browser/browser-manager';
@@ -45,6 +45,8 @@ export interface IpcDeps {
   closeWindow?(windowId: string): void;
   openExternal(url: string): Promise<void>;
   /** IDX-314: local notification at a time (absent in tests that predate it). */
+  /** IDX-636: a window's Needs you list for the Dock badge. */
+  attention?: { report(windowId: string, sessionIds: readonly string[]): void };
   reminders?: { set(r: { key: string; at: number; title: string; body: string; projectId?: string | undefined; sessionId?: string | undefined }): boolean; cancel(key: string): void };
   pickFolder(windowId: string, opts?: PickFolderOptions): Promise<string | null>;
   /** ticket 304: save text the user chose a place for (Desktop first); never overwrites without the dialog's own confirmation. */
@@ -56,6 +58,8 @@ export interface IpcDeps {
   prepareAttachments(paths: readonly string[]): Promise<PreparedAttachment[]>;
   revealInFinder(absPath: string): void;
   openInEditor(absPath: string, editor: EditorChoice): Promise<boolean>;
+  /** IDX-634: stat only (file / folder / nothing) for chat path links. */
+  pathInfo(paths: readonly string[]): Promise<(PathInfo | null)[]>;
   listEditors(): Promise<EditorId[]>;
   /** Browser tab → PNG under the screenshots folder; null when the capture failed. */
   captureTab(tabId: string): Promise<string | null>;
@@ -220,6 +224,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
 
   handle(IPC.reminderSet, (e, [r]) => { who(e); return d.reminders ? d.reminders.set(r) : false; });
   handle(IPC.reminderCancel, (e, [key]) => { who(e); d.reminders?.cancel(key); });
+  handle(IPC.attentionReport, (e, [ids]) => { d.attention?.report(who(e), ids); });
   handle(IPC.openExternal, async (e, [url]) => {
     who(e);
     if (!isSafeExternalUrl(url)) return false;
@@ -233,6 +238,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.prepareAttachments, (e, [paths]) => { who(e); return d.prepareAttachments(paths); });
   handle(IPC.revealInFinder, (e, [absPath]) => { who(e); d.revealInFinder(absPath); });
   handle(IPC.openInEditor, (e, [absPath, editor]) => { who(e); return d.openInEditor(absPath, editor); });
+  handle(IPC.pathInfo, (e, [paths]) => { who(e); return d.pathInfo(paths); });
   handle(IPC.listEditors, (e) => { who(e); return d.listEditors(); });
   handle(IPC.openRuntimeLicences, (e) => { who(e); return d.openRuntimeLicences(); });
   handle(IPC.secretsReset, (e) => { who(e); return d.resetSavedKeys(); });

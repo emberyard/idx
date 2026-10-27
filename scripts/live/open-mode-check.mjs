@@ -67,6 +67,14 @@ const openMenuText = async () => {
   return t;
 };
 const menuPick = (name) => M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find((e) => e.innerText.trim().startsWith(${JSON.stringify(name)})); if (r) r.click(); return !!r; })()`);
+// IDX-632: the four choices sit one level down, behind the chat menu's "New chats here" row (its description is the effective rule).
+const openSurfaceSub = async () => {
+  await M.eval(`(() => { const rows = [...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')]; if (!rows.some((e) => e.innerText.trim().startsWith('New chats here'))) rows.find((e) => e.innerText.trim().startsWith('More'))?.click(); })()`);
+  await sleep(300);
+  await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('New chats here')); if (r) r.click(); return !!r; })()`);
+  await sleep(300);
+  return M.eval(`(() => { const m = document.querySelector('[role=menu][aria-label=Chat]'); return m ? m.innerText.replace(/\\s+/g, ' ') : ''; })()`);
+};
 const closeMenu = async () => { await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(300); };
 
 try {
@@ -111,12 +119,19 @@ try {
   await until('reply', () => M.eval(`!!document.querySelector('[data-testid=answer-usage]') || /Fake/.test(document.body.innerText)`), 20000);
   await until('header', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 10000);
   let t = await openMenuText();
+  // ticket 632: New chats here (its tooltip is the effective rule) sits under More ▸.
+  await M.eval(`[...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
+  t = await M.eval(`(() => { const m = document.querySelector('[role=menu][aria-label=Chat]'); return m ? m.textContent.replace(/\\s+/g, ' ') : ''; })()`);
   check('chat menu: "Opens as Chat · same as last time in this project"', /Opens as Chat · same as last time in this project/.test(t), t.slice(0, 400));
-  check('chat menu: Always Chat, Always Terminal, Same as last time, Follow Settings', ['Always Chat', 'Always Terminal', 'Same as last time', 'Follow Settings'].every((x) => t.includes(x)), t.slice(0, 400));
+  t = await openSurfaceSub();
+  check('chat menu ▸ New chats here: Always Chat, Always Terminal, Same as last time, Follow Settings', ['Always Chat', 'Always Terminal', 'Same as last time', 'Follow Settings'].every((x) => t.includes(x)), t.slice(0, 400));
   await menuPick('Always Terminal');
   await sleep(500);
   t = await openMenuText();
+  await M.eval(`[...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
+  t = await M.eval(`(() => { const m = document.querySelector('[role=menu][aria-label=Chat]'); return m ? m.textContent.replace(/\\s+/g, ' ') : ''; })()`);
   check('chat menu: Always Terminal shows where it came from', /Opens as Terminal · always, set for this project/.test(t), t.slice(0, 400));
+  await openSurfaceSub();
   await menuPick('Same as last time');
   await sleep(300);
 

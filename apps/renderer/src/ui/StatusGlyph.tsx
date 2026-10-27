@@ -74,9 +74,17 @@ export function StatusGlyph({ kind, label, hollow = false, title }: { kind: Glyp
  * ticket 577: a diamond that says something waits must also say how many (ticket 410: one count per waiting chat). Tabs, the Projects
  * page and the project browser show the diamond with the number beside it; a count of 0 shows nothing, never a bare diamond.
  */
-export function WaitingMark({ count, label, glyph = 'approval' }: { count: number; label?: string; /** ticket 591: the shape of the most serious waiting request (chat/risk glyphOfRisk); plain approval when none has a verdict. */ glyph?: GlyphKind }) {
+export function WaitingMark({ count, label, glyph = 'approval', quiet = false }: { count: number; label?: string; /** ticket 591: the shape of the most serious waiting request (chat/risk glyphOfRisk); plain approval when none has a verdict. */ glyph?: GlyphKind;
+  /** ticket 636 (audit ATT-01/04): a number only, neutral, no amber: the project tabs (the Needs you list and the chat's row are the loud places). */ quiet?: boolean }) {
   if (count <= 0) return null;
   const text = label ?? NEEDS_YOU.count(count);
+  if (quiet) {
+    return (
+      <span role="img" aria-label={text} title={text} data-glyph="needs-you-count" data-needs-you-count={count} className="inline-flex shrink-0 items-center">
+        <Badge tone="neutral">{count}</Badge>
+      </span>
+    );
+  }
   return (
     <span className="inline-flex shrink-0 items-center gap-1">
       <StatusGlyph kind={glyph} label={text} />

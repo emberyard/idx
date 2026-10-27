@@ -24,7 +24,8 @@ import { distinctPreview, modeBadge, previewLine, rowDetail } from './rowDetail'
 import { Age, ModeBadge } from './marks';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { buildChatActions, type ChatAction, chatFacts, chatMenuEntries } from '../chat/chatActions';
+import { buildChatActions, type ChatAction, chatFacts } from '../chat/chatActions';
+import { buildChatMenu } from '../chat/chatMenu';
 import { useChatActionOps } from '../chat/useChatActionOps';
 import { agentOf, modeForProject } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
@@ -49,24 +50,8 @@ const copy = (text: string, what: string) => {
 
 /** The row's quick actions: the same menu from the hover ⋯ and from a right-click. Labels, keys and dimming come from the one chat-actions builder (ticket 529). */
 function sessionMenu(acts: ChatAction[], inFront: boolean, order: MenuEntry[], extra: MenuEntry[]): MenuEntry[] {
-  const pick = (...ids: ChatActionId[]) => chatMenuEntries(acts, ids);
-  return [
-    // ticket 217: on a wide window, beside the chat in focus (the window's keys follow the new column).
-    ...pick('openColumn').flatMap((e) => [e, { kind: 'separator', id: 'sep-column' } satisfies MenuEntry]),
-    ...pick('rename', 'pin', 'park', 'unpark', 'comeBack', 'clearComeBack', 'markHandled', 'snooze', 'clearSnooze', 'expect'),
-    ...(order.length > 0 ? [{ kind: 'separator', id: 'sep-move' } satisfies MenuEntry, ...order, { kind: 'separator', id: 'sep-chat' } satisfies MenuEntry] : []),
-    // Fork is dimmed with its reason when it cannot apply; Retry and Rewind act on the transcript in front, so only that row has them.
-    ...pick('fork', ...(inFront ? (['retry', 'rewind'] as const) : [])),
-    { kind: 'separator', id: 'sep-copy' },
-    ...pick('copyId', 'copyResume'),
-    ...pick('showTerminal', 'showChat'),
-    // ticket 7: one window per chat. Popped out: go to it or dock it back; else pop it out.
-    ...pick('goToWindow', 'dockBack', 'popOut'),
-    ...pick('stop'),
-    ...extra,
-    { kind: 'separator', id: 'sep-archive' },
-    ...pick('archive'),
-  ];
+  // ticket 632 (menus audit ticket 635): the one chat menu, the same list as the chat header's ⋯.
+  return buildChatMenu(acts, { inFront, order, extra });
 }
 
 /** ticket 529: a chat's sidebar menu (a row under a project, or a chat with no project): the one builder, laid out for the sidebar. */

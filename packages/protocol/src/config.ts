@@ -928,6 +928,16 @@ export const MENU_DANGER = {
   retry: 'Asks the last prompt again. Files it changes stay changed',
   stop: 'Ends its process and frees memory. Stays in the list; sending resumes it',
 } as const;
+/**
+ * IDX-632 / IDX-635 (menus audit): the chat menu's two groups below the frequent rows. Every chat menu (header ⋯, sidebar row ⋯ and
+ * right-click) is built by `buildChatMenu` (renderer chat/chatMenu.ts) from these words and CHAT_ACTIONS.
+ */
+export const CHAT_MENU = {
+  copy: 'Copy',
+  more: 'More',
+  /** At most this many rows at the top level before the More group (the audit's target). */
+  maxTopRows: 12,
+} as const;
 /** Native menu commands of the keyless chat actions (Chat menu). */
 export type ChatMenuCommand = Extract<(typeof CHAT_ACTIONS)[ChatActionId], { command: string }>['command'];
 /** The row of an action, typed. */
@@ -1056,11 +1066,6 @@ export const LAYOUT = {
    * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
    */
   headerPhoneLabelMinWidth: 640,
-  /**
-   * IDX-547: the chat header shows the Working rules icon from this header width up (px); below it the title keeps its room (a Gemini chat
-   * had its title squeezed to 8-13 px at 1280 wide with the icon) and the chat menu carries a "Working rules" item instead.
-   */
-  headerRulesMinWidth: 1100,
   /** IDX-218: a command palette footer shows Move, Open and Close always, and each of these hints from this width up (it wrapped them). */
   paletteFooter: { newWindow: 380, more: 540, bringHere: 640 },
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
@@ -2083,8 +2088,11 @@ export const BACKGROUND_WORK = {
   noOutputYet: 'No output reported yet',
   stop: 'Stop',
   openOutput: 'Open output',
-  count: (n: number): string => (n === 1 ? '1 job running' : `${n} jobs running`),
-  more: (n: number): string => `and ${n} more in the Running list`,
+  /** IDX-632 (H2): the same count and words as the header chip (`TASKS_CHIP.running`): shells, monitors and sub-agents left running. */
+  count: (n: number): string => `${n} running`,
+  more: (n: number): string => `and ${n} more in Background jobs (chat menu)`,
+  /** A sub-agent row opens it in Details (its output lives there, not in a file). */
+  openAgent: 'Open in Details',
 } as const;
 
 export const LIVE_STATUS = {
@@ -2589,6 +2597,14 @@ export const CHAT_LINKS = {
   maxPathLength: 400,
   /** A folder listing used for the "does this file exist" check is reused this long. */
   existsCacheMs: 10_000,
+  /**
+   * IDX-634: one rule for every assistant message: a path or URL is a link wherever it appears (Markdown link, bare URL, file:// URL,
+   * absolute path with spaces or %20, ~ path, a path relative to the chat's folder, inline code, each line of a code block) but a
+   * path only once main says a readable file or folder is there. Paths are checked in batches of at most this many per call.
+   */
+  statBatch: 100,
+  /** IDX-634: at most this many candidate paths are checked per code block (a huge log never floods main). */
+  maxCodeBlockCandidates: 200,
   /** The Claude CLI tool that sends files to the user (input `files`, `caption`, `display`). */
   sendFileTool: 'SendUserFile',
   /** Menu and button labels. */
@@ -2626,6 +2642,10 @@ export const FILE_OPEN = {
     openIn: `Open in ${PRODUCT_NAME}`,
     openInEditor: (editor: string) => `Open in ${editor}`,
     reveal: 'Reveal in Finder',
+    /** IDX-634: the macOS default app for this file type (shown when the editor setting is not already the default app). */
+    openWithDefault: 'Open with default app',
+    /** IDX-634: a folder a chat mentions opens in Finder (click and menu). */
+    openFolder: 'Open in Finder',
     copyPath: 'Copy path',
     copyPathLine: 'Copy path:line',
     locate: 'Locate',
@@ -2759,14 +2779,22 @@ export const ATTENTION = {
   seenAfterMs: 700,
   /** A notification line leads with the chat's title, cut to this many characters. */
   titleMax: 48,
-  /** In the terminal in front: the pane edge pulses this long when the chat starts waiting on you or finishes. */
+  /** In the terminal in front: the pane edge pulses this long when the chat starts needing you (IDX-636: never on a finished reply). */
   flashMs: 1_400,
-  /** Dock bounce kind for something that needs you (a finished reply only badges; it never bounces). */
+  /** Dock bounce kind for something that needs you (a finished reply never bounces or badges). */
   bounce: 'informational',
-  /** Settings ▸ General (host settings `notifyAttention`, `notifySound`). */
+  /**
+   * IDX-636: the renderer's Needs you list (`needsYouList`) reported to main for the Dock badge: at most this many chat ids per window.
+   * Main counts the union over its windows; with no window it falls back to the host's needs-you items (never a finished reply).
+   */
+  reportMax: 500,
+  /** Settings ▸ General (host settings `notifyAttention`, `notifySound`, IDX-636 `notifyFinished`). */
   copy: {
-    settingLabel: 'Notify when a chat finishes or needs me',
-    settingHelp: 'A macOS notification (and a Dock bounce when a chat needs you) when a reply arrives, only while you are not looking at that chat. The Dock badge and the Needs you list always show. Do Not Disturb is honoured by macOS.',
+    settingLabel: 'Notify when a chat needs me',
+    settingHelp: 'A macOS notification and one Dock bounce when a chat needs you (approve, answer, error, stuck, failing), only while you are not looking at that chat. The Dock badge counts these chats. Do Not Disturb is honoured by macOS.',
+    finishedLabel: 'Notify when a chat finishes',
+    finishedHelp: 'Off by default. A notification when a reply arrives in a chat you are not looking at. A finished reply never bounces the Dock or counts in the badge.',
+    finishedReset: 'Reset',
     soundLabel: 'Play a sound with notifications',
     soundHelp: 'Off by default. The sound belongs to the notification, so Do Not Disturb silences it.',
     chip: 'Claude is waiting for you',
@@ -4586,6 +4614,9 @@ export const CLI_FEATURES = {
   contextNotReported: (cli: string): string => `Not reported by ${cli}`,
   contextNotReportedHelp: (cli: string): string => `${cli} does not tell the app how full its context is.`,
   contextLabel: 'Context',
+  /** IDX-632 (H4): the context panel's name, and its chat menu row (the header chip shows only from the warn level up). */
+  contextPanel: 'Context window',
+  contextMenu: 'Context window\u2026',
   contextWaiting: 'Shown after the first reply.',
   /** Claude-only controls on another CLI: one line each, the CLI's name in front. */
   claudeOnlyReason: {
@@ -7173,9 +7204,13 @@ export const START_OVER = {
 
 /** IDX-396: the header chip that opens the list of every job and sub-agent of the chat. */
 export const TASKS_CHIP = {
-  running: (n: number): string => `Running · ${n}`,
-  finished: (n: number): string => `Finished · ${n}`,
+  /** IDX-632 (H2): the one running count of a chat; the header chip and the Background work list say it in the same words. */
+  running: (n: number): string => `${n} running`,
   listLabel: 'Jobs and sub-agents of this chat',
+  /** IDX-632 (H3): finished jobs are no longer a header chip; the chat menu opens the same list. */
+  menu: 'Background jobs\u2026',
+  /** A running task the current turn is waiting on: listed (it can move to the background) but not counted as running work. */
+  inTurn: 'Part of this turn',
   title: (running: number, finished: number): string => `Jobs and sub-agents of this chat: ${running} running, ${finished} finished. Click for the list.`,
 } as const;
 
@@ -7463,7 +7498,7 @@ export const SETTINGS_RESET = {
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
-    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'CLI paths'] as readonly string[],
+    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'CLI paths'] as readonly string[],
   },
   copy: {
     button: (section: string) => `Reset ${section} to default`,

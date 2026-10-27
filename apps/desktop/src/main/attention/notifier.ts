@@ -17,8 +17,10 @@ export interface NotifierDeps {
    * NOT looking at: another chat or project in front, or the window unfocused (then this is null).
    */
   viewing(): { projectId: string; sessionId: string | null } | null;
-  /** IDX-416: Settings ▸ General (host settings): notify at all, and with the notification sound. */
-  prefs(): Promise<{ enabled: boolean; sound: boolean }>;
+  /** IDX-416: Settings ▸ General (host settings): notify at all, with the notification sound, and (IDX-636, opt-in) for finished replies. */
+  prefs(): Promise<{ enabled: boolean; sound: boolean; finished?: boolean }>;
+  /** IDX-636: the windows still open (a closed window's Needs you report is dropped). Absent = keep every report. */
+  windowIds?: () => readonly string[];
   /** IDX-416: one Dock bounce (something needs you and he is not looking). */
   bounce(): void;
   projectName(projectId: string): string | undefined;
@@ -68,8 +70,29 @@ export class AttentionNotifier {
   private again = false;
   private readonly limiter = new NotifyLimiter();
   private summaryTimer = false;
+  /** IDX-636: each window's Needs you list (chat ids), from the renderer's `needsYouList`. */
+  private readonly reported = new Map<string, readonly string[]>();
 
   constructor(private readonly d: NotifierDeps) {}
+
+  /** IDX-636: a window reports its Needs you list; the Dock badge follows at once. */
+  report(windowId: string, sessionIds: readonly string[]): void {
+    const prev = this.reported.get(windowId);
+    if (prev && prev.length === sessionIds.length && prev.every((x, i) => x === sessionIds[i])) return;
+    this.reported.set(windowId, [...sessionIds]);
+    this.applyBadge();
+  }
+
+  /** IDX-636: forget a closed window's report. */
+  dropWindow(windowId: string): void {
+    if (this.reported.delete(windowId)) this.applyBadge();
+  }
+
+  private applyBadge(): void {
+    const live = this.d.windowIds?.();
+    if (live) for (const id of [...this.reported.keys()]) if (!live.includes(id)) this.reported.delete(id);
+    this.d.setBadge(badgeText(badgeCount(this.last ?? [], this.reported.values())));
+  }
 
   private now(): number { return (this.d.now ?? Date.now)(); }
 
@@ -89,16 +112,17 @@ export class AttentionNotifier {
       this.d.log('warn', `attention.list failed: ${String(err)}`);
       return;
     }
-    this.d.setBadge(badgeText(badgeCount(items)));
     const waiting = dockEntries(items, (id) => this.d.projectName(id));
     const titles = waiting.length > 0 ? await this.d.sessionTitles().catch(() => ({} as Record<string, string>)) : {};
     this.d.setDock(dockEntries(items, (id) => this.d.projectName(id), (id) => titles[id], this.d.appName));
     const fresh = this.last === null ? [] : newAttention(this.last, items); // never spam pre-existing items at launch
     this.last = items;
-    const prefs = await this.d.prefs().catch(() => ({ enabled: true, sound: false }));
+    this.applyBadge();
+    const prefs = await this.d.prefs().catch(() => ({ enabled: true, sound: false, finished: false }));
     if (!prefs.enabled) return;
     // IDX-416: never for the chat he is looking at (the focused window's front chat); everything else is news.
-    const unseen = fresh.filter((i) => !this.looking(i.sessionId));
+    // IDX-636: a finished reply notifies only when he turned "Notify when a chat finishes" on (default off).
+    const unseen = fresh.filter((i) => !this.looking(i.sessionId) && (i.kind !== 'done' || prefs.finished === true));
     let bounced = false;
     for (const item of unseen) {
       // One cooldown per chat AND kind: a finished reply must never swallow the permission prompt that follows it.

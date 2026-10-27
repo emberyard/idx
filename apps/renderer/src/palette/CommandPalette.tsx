@@ -121,13 +121,14 @@ export function CommandPalette() {
     const sessionPopped = st.activeProjectId ? poppedSession(st, st.activeProjectId, activeSession) !== null : false;
     const turnRunning = activeSession ? sessions[activeSession]?.status === 'working' : false;
     const noun = active ? placeNoun(active) : 'project';
-    // ticket 529: the chat in front, from the one chat-actions builder; a dimmed one stays in the list with its reason.
+    // ticket 529: the chat in front, from the one chat-actions builder.
     const frontChat = activeSession;
     const chatFactsNow = frontChat ? chatFacts(st, frontChat, { inFront: true, resume: null }) : null;
     const chatItems: PaletteItem[] = chatFactsNow && frontChat ? buildChatActions('palette', chatFactsNow, makeChatOps(frontChat, {
       rename: () => { runShortcut('session.rename'); },
       copyAnswer: () => { runShortcut('answer.copy'); }, copyTranscript: () => { runShortcut('session.copyTranscript'); }, copyMarkdown: () => { runShortcut('session.copyMarkdown'); },
-    })).map((a) => ({ id: `cmd:chat.${a.id}`, group: 'Commands' as const, label: a.label, recency: 0, running: false, run: a.run,
+    // ticket 632 (menus audit): like the chat menus, only what can work now is listed.
+    })).filter((a) => !a.disabled).map((a) => ({ id: `cmd:chat.${a.id}`, group: 'Commands' as const, label: a.label, recency: 0, running: false, run: a.run,
       ...(a.keys ? { keys: a.keys } : {}), ...(a.description ? { hint: a.description } : {}), ...(a.disabled ? { disabled: true } : {}) })) : [];
     const commands = [
       sc('chat.new', 'New chat', () => void actions.newChat()),

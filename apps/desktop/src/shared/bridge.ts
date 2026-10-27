@@ -7,6 +7,9 @@ import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 export type { EditorChoice, EditorId };
 export type Unsubscribe = () => void;
 /** IDX-45 `shell.prepareAttachments` result per path (`sendPath` differs from `path` when an image was re-encoded). */
+/** IDX-634: what is on disk at a path a chat mentions (`abs`: the path with `~` expanded). */
+export interface PathInfo { abs: string; kind: 'file' | 'dir'; size?: number }
+
 export type PreparedAttachment =
   /** IDX-224: an image is a copy under IDX's own folder (`sendPath`), with its real pixel size once known. */
   | { path: string; ok: true; kind: 'image' | 'file' | 'dir'; sendPath: string; size: number; width?: number; height?: number }
@@ -265,6 +268,8 @@ export interface IdxBridge {
     onUi(cb: (e: BrowserUiRequest) => void): Unsubscribe;
   };
   /** IDX-314: "notify me when it resets": main shows a local notification at `at` (while IDX is open); false when refused (past, too far, too many). */
+  /** IDX-636: this window's Needs you list (chat ids) for the Dock badge; main counts the union over its windows. */
+  readonly attention?: { report(sessionIds: string[]): Promise<void> };
   readonly reminders?: {
     set(r: { key: string; at: number; title: string; body: string; projectId?: string; sessionId?: string }): Promise<boolean>;
     cancel(key: string): Promise<void>;
@@ -287,6 +292,8 @@ export interface IdxBridge {
     revealInFinder(absPath: string): Promise<void>;
     /** Open in one of EDITORS (CLI if on PATH, else `open -a`) or the OS default; false if nothing worked. */
     openInEditor(absPath: string, editor: EditorChoice): Promise<boolean>;
+    /** IDX-634: per path (absolute or `~/…`): a readable file or folder, or null. Optional: an older main has none. */
+    pathInfo?(paths: string[]): Promise<(PathInfo | null)[]>;
     /** Installed editors (EDITORS order), detected once per launch. */
     listEditors(): Promise<EditorId[]>;
     /** Opens Electron's Chromium + Node.js notices (ABOUT.runtimeLicencesFile) in the default app; false when this build has none. */
