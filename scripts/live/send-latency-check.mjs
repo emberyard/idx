@@ -45,14 +45,19 @@ const arm = (M, cond) => M.eval(`(() => {
   const start = () => { if (L.t0 === null) L.t0 = performance.now(); };
   window.addEventListener('keydown', start, { capture: true, once: true });
   window.addEventListener('click', start, { capture: true, once: true });
-  const obs = new MutationObserver(() => { if (L.t0 !== null && L.t1 === null && cond()) { L.t1 = performance.now(); obs.disconnect(); } });
+  const hit = () => { if (L.t0 !== null && L.t1 === null && cond()) { L.t1 = performance.now(); L.stop(); } };
+  const obs = new MutationObserver(hit);
   obs.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true });
-  L.stop = () => obs.disconnect();
+  // A hidden, loaded window can deliver a burst of DOM changes before the condition holds and then go quiet: a light poll backs the observer up.
+  const poll = setInterval(hit, 25);
+  L.stop = () => { obs.disconnect(); clearInterval(poll); };
+  L.origin = performance.timeOrigin;
   return true;
 })()`);
 const read = async (M, what, ms = 30000) => {
   try {
-    return await until(what, () => M.eval(`window.__lat && window.__lat.t1 !== null ? Math.round(window.__lat.t1 - window.__lat.t0) : null`), ms, 20);
+    // Wrapped: a sub-millisecond result rounds to 0, which `until` would read as "not yet" (the Antigravity starting state renders in the click itself).
+    return (await until(what, () => M.eval(`window.__lat && window.__lat.t1 !== null ? { ms: Math.round(window.__lat.t1 - window.__lat.t0) } : null`), ms, 20)).ms;
   } catch { await M.eval('window.__lat?.stop?.()').catch(() => null); return null; }
 };
 const record = (cli, what, ms, extra = {}) => { table.push({ cli, what, ms, ...extra }); log('time', cli.padEnd(11), what.padEnd(28), ms === null ? 'never' : `${ms} ms`, Object.keys(extra).length ? JSON.stringify(extra) : ''); };
@@ -85,7 +90,7 @@ async function timeSend(M, cli, what, token) {
     const obs = new MutationObserver(() => { if (L.t0 !== null && L.t1 === null && ${hostBubbleWith(token)}) { L.t1 = performance.now(); obs.disconnect(); } }); obs.observe(document.documentElement, { subtree: true, childList: true, characterData: true }); })()`);
   await enter(M);
   const ms = await read(M, `${cli} ${what} bubble`);
-  const host = await until(`${cli} ${what} host row`, () => M.eval(`window.__hostLat.t1 !== null ? Math.round(window.__hostLat.t1 - window.__hostLat.t0) : null`), 30000, 20).catch(() => null);
+  const host = await until(`${cli} ${what} host row`, () => M.eval(`window.__hostLat.t1 !== null ? { ms: Math.round(window.__hostLat.t1 - window.__hostLat.t0) } : null`), 30000, 20).then((r) => r.ms, () => null);
   record(cli, what, ms, { hostRow: host });
   return ms;
 }
@@ -193,12 +198,14 @@ try {
     await M.eval(`window.__idxTest.actions.setDraftProfile(${JSON.stringify(agy.id)})`);
     await until('Open Antigravity', () => M.eval(`[...document.querySelectorAll('[data-testid=antigravity-start] button')].some((b) => b.innerText.trim() === 'Open Antigravity')`), 10000);
     await arm(M, `!!document.querySelector('[data-testid=antigravity-chat], [data-testid=antigravity-start][data-starting]')`);
-    await M.eval(`[...document.querySelectorAll('[data-testid=antigravity-start] button')].find((b) => b.innerText.trim() === 'Open Antigravity').click()`);
+    // The start time is taken in the same task as the click (no reliance on a listener seeing a synthetic click).
+    const origin = await M.eval(`(() => { const b = [...document.querySelectorAll('[data-testid=antigravity-start] button')].find((x) => x.innerText.trim() === 'Open Antigravity'); window.__lat.t0 = performance.now(); b.click(); return performance.timeOrigin; })()`);
     const agyMs = await read(M, 'antigravity view');
+    const agyWhy = agyMs === null ? await M.eval(`({ reloaded: performance.timeOrigin !== ${origin}, lat: window.__lat ? { t0: window.__lat.t0, t1: window.__lat.t1 } : null, chat: !!document.querySelector('[data-testid=antigravity-chat]'), start: document.querySelector('[data-testid=antigravity-start]')?.outerHTML.slice(0, 300) ?? null })`).catch((e) => String(e)) : undefined;
     await arm(M, `!!document.querySelector('[data-testid=antigravity-chat] .xterm')`);
     const term = await until('agy terminal', () => M.eval(`!!document.querySelector('[data-testid=antigravity-chat] .xterm')`), 30000).then(() => true, () => false);
     record('antigravity', 'Open Antigravity -> view', agyMs, { terminal: term });
-    if (!MEASURE) check(`antigravity: Open Antigravity shows the chat (or its starting state) in under ${LIMIT * 3} ms`, agyMs !== null && agyMs < LIMIT * 3, agyMs);
+    if (!MEASURE) check(`antigravity: Open Antigravity shows the chat (or its starting state) in under ${LIMIT * 3} ms`, agyMs !== null && agyMs < LIMIT * 3, agyWhy ?? agyMs);
   }
 
   // A send the host refuses: the bubble stays with Retry; Retry sends it once the chat can take it.
