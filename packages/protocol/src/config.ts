@@ -622,6 +622,10 @@ export const PHONE_REMOTE = {
   publicFiles: ['/icon.png', '/manifest.webmanifest'] as const,
   /** The pairing POST body (code + name) is tiny; anything bigger is refused. */
   pairBodyMaxBytes: 4096,
+  /** HTTP status for a request whose Host or Origin is not this Mac (DNS rebinding): 421 Misdirected Request. */
+  misdirected: 421,
+  /** WebSocket close code when the phone's device was removed while the socket opened. */
+  wsCloseRevoked: 4401,
   /** CSP nonce for the pairing page's one inline script and style. */
   nonceBytes: 16,
   /** Settings ▸ Phone refreshes after a phone connects or leaves, debounced. */
@@ -687,6 +691,9 @@ export const PHONE_REMOTE = {
     pairNeedsAddress: 'Turn on home Wi-Fi above, or set up Tailscale, so your phone has an address to open.',
     pairScan: 'Scan with the iPhone camera, or open the address and type the code. Then use Share > Add to Home Screen.',
     pairExpires: (min: number): string => `The code works once and expires in ${min} min.`,
+    pairLocked: 'Too many wrong codes were tried. Show a new code to pair (a new code starts fresh).',
+    logFromPhone: 'from phone',
+    logAlways: 'always',
     viaTailscale: 'Through Tailscale',
     viaLan: 'Through home Wi-Fi',
     devicesTitle: 'Paired phones',

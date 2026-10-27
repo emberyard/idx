@@ -71,6 +71,18 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(screen.getByText('iPhone')).toBeInTheDocument();
   });
 
+  it('says when pairing is locked by wrong codes, until a new code is shown', async () => {
+    const locked = on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], pairingLocked: true });
+    const client = createFakeHost({
+      'phone.status': () => locked,
+      'phone.startPairing': () => ({ code: 'ABCD2345', url: 'http://192.168.1.5:47624/pair', expiresAt: Date.now() + 600_000, qr: [[true]] }),
+    });
+    const { user } = renderWithIdx(ui, { ...phone, client });
+    expect(await screen.findByTestId('phone-pair-locked')).toHaveTextContent(C.pairLocked);
+    await user.click(screen.getByTestId('phone-pair-lan'));
+    await waitFor(() => expect(screen.queryByTestId('phone-pair-locked')).toBeNull());
+  });
+
   it('Remove asks first, then revokes the phone', async () => {
     const withPhone = on({ devices: [{ id: 'd1', name: 'Work iPhone', pairedAt: Date.now() - 3_600_000, lastSeenAt: Date.now() - 60_000, lastVia: 'tailscale', connected: 0 }] });
     const client = createFakeHost({ 'phone.status': () => withPhone, 'phone.revoke': () => on() });

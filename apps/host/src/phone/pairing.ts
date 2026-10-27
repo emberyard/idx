@@ -20,6 +20,9 @@ export class PairingCodes {
 
   issue(): { code: string; expiresAt: number } {
     const { alphabet, codeLength, ttlMs } = PHONE_REMOTE.pairing;
+    // A new code is shown on the Mac by the person: it starts a fresh budget of wrong tries (no lockout of the real code).
+    this.failuresByAddress.clear();
+    this.failuresTotal = [];
     let code = '';
     for (let i = 0; i < codeLength; i += 1) code += alphabet[randomInt(alphabet.length)];
     this.current = { code, expiresAt: this.now() + ttlMs };
@@ -47,6 +50,14 @@ export class PairingCodes {
     }
     this.current = null;
     return 'ok';
+  }
+
+  /** Pairing is refused now (too many wrong codes in total) until a new code is shown or the window passes. */
+  locked(): boolean {
+    this.failuresTotal = this.prune(this.failuresTotal);
+    if (this.failuresTotal.length >= PHONE_REMOTE.pairing.failuresTotal) return true;
+    // Behind Tailscale Serve every phone shares 127.0.0.1, so one address over its limit locks pairing for everyone.
+    return [...this.failuresByAddress.values()].some((l) => this.prune(l).length >= PHONE_REMOTE.pairing.failuresPerAddress);
   }
 
   private prune(list: number[]): number[] {

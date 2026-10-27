@@ -89,13 +89,23 @@ export class ApprovalService {
     return {};
   }
 
+  readonly #fromPhone = new Map<string, string>();
+
+  /** IDX-624: a paired phone is answering this request (called just before the answer reaches the chat). */
+  answeredFromPhone(permissionId: string, decision: string): void {
+    this.#fromPhone.set(permissionId, decision);
+    if (this.#fromPhone.size > APPROVALS.logMax * 2) this.#fromPhone.delete(this.#fromPhone.keys().next().value!);
+  }
+
   /** The request was answered (by the user or the judge). */
   resolved(permissionId: string, resolution: string): void {
+    const phone = this.#fromPhone.get(permissionId);
+    this.#fromPhone.delete(permissionId);
     const t = this.#timers.get(permissionId);
     if (t !== undefined) { this.#t.clear(t); this.#timers.delete(permissionId); }
     const e = this.#entries.get(permissionId);
     if (e && (e.outcome === 'asked' || e.outcome === 'held') && resolution !== 'cancelled') {
-      this.#record({ ...e, outcome: resolution === 'deny' ? 'you-denied' : 'you-allowed' });
+      this.#record({ ...e, outcome: resolution === 'deny' ? 'you-denied' : 'you-allowed', ...(phone !== undefined ? { via: 'phone' as const } : {}), ...(resolution === 'always' ? { always: true } : {}) });
     }
   }
 
