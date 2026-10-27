@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeMessage, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -22,6 +22,15 @@ describe('ticket 393: Background work', () => {
     expect(jobTitle(task({ toolUseId: 'nope', description: 'ffmpeg -i a.mov \\\n  b.mp4' }), msgs)).toBe('ffmpeg -i a.mov \\');
     expect(jobTitle(task({ toolUseId: undefined, description: '' }), [])).toBe('Background job');
   });
+  it('ticket 632: a job with no description is named from the LAST command of its chain, paths cut to base names; the full command stays in the hover title', () => {
+    const named = (description: string) => jobTitle(task({ toolUseId: undefined, description }), []);
+    expect(named('cd /Users/someone/work && cat > pull2.py <<EOF')).toBe('cat > pull2.py <<EOF');
+    expect(named('cd /Users/someone/work && python3 /Users/someone/work/pull2.py')).toBe('python3 pull2.py');
+    expect(named('export A=1; python3 ~/scripts/run.py --all')).toBe('python3 run.py --all');
+    expect(named('make build && echo "a && b"')).toBe('echo "a && b"');
+    expect(named('Upload the raw files')).toBe('Upload the raw files');
+    expect(named('cd /a/b')).toBe('cd b');
+  });
   it('jobPercent reads a percentage the job reported, and nothing else', () => {
     expect(jobPercent('Transferred 1.2 GiB / 8.0 GiB, 15%, 31 MiB/s')).toBe(15);
     expect(jobPercent('frame=120 fps=30')).toBeNull();
@@ -33,7 +42,7 @@ describe('ticket 393: Background work', () => {
     expect(backgroundJobs(msgs, true).map((t) => t.taskId).sort()).toEqual(['a', 'b']);
     expect(backgroundJobs(msgs, false).map((t) => t.taskId).sort()).toEqual(['a', 'b', 'e']);
   });
-  it('shows name, clock, last reported line with a bar, Stop and output; says plainly when a job reported nothing', async () => {
+  it('shows name, clock, last reported line with a bar, Stop and output; shows no empty-output line when a job reported nothing (ticket 632)', async () => {
     const out = makeMessage({ id: 'r', role: 'user' as const, ts: 1, parts: [{ type: 'tool_result', id: 'toolu_B', output: 'Output is being written to: /tmp/b.output', isError: false }] as never });
     const s = state([task({ summary: 'Transferred 1.2 GiB / 8 GiB, 15%' }), task({ taskId: 'b', toolUseId: 'toolu_B', description: 'Encode 720p proxies' })]);
     s.messages.s1.push(out);
@@ -47,10 +56,23 @@ describe('ticket 393: Background work', () => {
     expect(up).toHaveTextContent('1m');
     expect(within(up).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '15');
     const enc = strip.querySelector('[data-bg-job="b"]') as HTMLElement;
-    expect(enc.querySelector('[data-bg-line]')).toHaveTextContent('No output reported yet');
+    expect(enc.querySelector('[data-bg-line]')).toBeNull();
+    expect(enc).not.toHaveTextContent('No output reported yet');
     expect(within(enc).queryByRole('progressbar')).toBeNull(); // never a made-up bar
     expect(within(enc).getByRole('button', { name: /Open output/ })).toBeInTheDocument();
-    await user.click(within(up).getByRole('button', { name: /Stop Upload the raw files/ }));
+    // ticket 632: Stop asks first; Escape and Cancel keep the job running, and focus returns to the Stop button
+    const stopBtn = within(up).getByRole('button', { name: /Stop Upload the raw files/ });
+    await user.click(stopBtn);
+    expect(client.calls.find((c) => c.method === 'session.stopTask')).toBeUndefined();
+    expect(within(up).getByText('Stop this job?')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(within(up).queryByText('Stop this job?')).toBeNull();
+    await waitFor(() => expect(stopBtn).toHaveFocus());
+    await user.click(stopBtn);
+    await user.click(within(up).getByRole('button', { name: 'Cancel' }));
+    expect(client.calls.find((c) => c.method === 'session.stopTask')).toBeUndefined();
+    await user.click(stopBtn);
+    await user.click(within(up).getByRole('button', { name: 'Stop' }));
     expect(client.calls.find((c) => c.method === 'session.stopTask')?.params).toMatchObject({ sessionId: 's1', taskId: 'a' });
   });
   it('is not there when nothing runs', () => {

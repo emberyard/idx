@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { usePrefs } from '../theme/prefs';
 import type { MetricsWeek } from '@idx/protocol/observability';
 import type { Message, ModelInfo, Part } from '../host/rpc';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
@@ -9,6 +10,10 @@ import { AnswerActions } from './AnswerActions';
 import { buildTimeline } from './timeline';
 import { usageLine, type Usage } from './usage';
 import { WorkRow } from './WorkRow';
+
+// ticket 632: the token line under answers is off by default; these tests are about the line, so they turn it on.
+beforeEach(() => usePrefs.getState().update({ showTurnUsage: true }));
+afterEach(() => usePrefs.getState().update({ showTurnUsage: false }));
 
 /** ticket 155: the per-turn footer names the turn's model; "Your week" splits usage by model name. Synthetic ids only. */
 const usage = (o: Partial<Usage> = {}): Usage => ({

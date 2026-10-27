@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { usePrefs } from '../theme/prefs';
 import type { Message, Part } from '../host/rpc';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -8,6 +9,10 @@ import { costText, latestUsage, usageLine } from './usage';
 import { buildTimeline } from './timeline';
 import { WorkRow } from './WorkRow';
 import { SessionHeader } from './SessionHeader';
+
+// ticket 632: the token line under answers is off by default; these tests are about the line, so they turn it on.
+beforeEach(() => usePrefs.getState().update({ showTurnUsage: true }));
+afterEach(() => usePrefs.getState().update({ showTurnUsage: false }));
 
 const usage = (o: Partial<Extract<Part, { type: 'usage' }>> = {}): Part => ({
   type: 'usage', inputTokens: 7000, outputTokens: 300, durationMs: 43_000, costUsd: 0.05, totalCostUsd: 0.05, totalTokens: 7300, ...o,

@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { usePrefs } from '../theme/prefs';
 import type { Message, Part } from '../host/rpc';
 import { makeMessage, makeProfile, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -7,6 +8,10 @@ import { usedModelEntries } from './usedModels';
 import { Transcript } from './Transcript';
 import { buildTimeline } from './timeline';
 import { modelsUsed, usageBriefLine, type Usage } from './usage';
+
+// ticket 632: the token line under answers is off by default; these tests are about the line, so they turn it on.
+beforeEach(() => usePrefs.getState().update({ showTurnUsage: true }));
+afterEach(() => usePrefs.getState().update({ showTurnUsage: false }));
 
 /** ticket 187: every finished reply has an always-visible footer; a repeat of the same model is brief; models used in this chat. Synthetic ids. */
 const usage = (o: Partial<Usage> = {}): Usage => ({ type: 'usage', inputTokens: 21_600, outputTokens: 35, durationMs: 2000, costUsd: 0, totalCostUsd: 0, totalTokens: 21_635, model: 'vendor-big-2', requestedModel: 'auto', profileId: 'gem', ...o });
@@ -84,5 +89,18 @@ describe('ticket 187: models used in this chat', () => {
   it('a Claude chat adds the summary once it has a reply, none before', () => {
     expect(usedModelEntries({ requested: null, kind: 'claude', models: [], messages: [], metered: false })).toEqual([]);
     expect(usedModelEntries({ requested: null, kind: 'claude', models: [], messages: msgs, metered: false }).length).toBeGreaterThan(0);
+  });
+});
+
+describe('ticket 632: the token line is hidden by default', () => {
+  it('off: no footer under the answer or the work row; on: it shows again', () => {
+    usePrefs.getState().update({ showTurnUsage: false });
+    const msgs = [prompt(1), ...reply(1, [textPart('one')], usage())];
+    const { unmount } = renderWithIdx(<Transcript sessionId="s1" />, state(msgs));
+    expect(screen.queryByTestId('answer-usage')).toBeNull();
+    unmount();
+    usePrefs.getState().update({ showTurnUsage: true });
+    renderWithIdx(<Transcript sessionId="s1" />, state(msgs));
+    expect(screen.getAllByTestId('answer-usage')).toHaveLength(1);
   });
 });

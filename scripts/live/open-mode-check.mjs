@@ -38,6 +38,7 @@ install('gemini', 'fake-gemini-acp.mjs');
 writeFileSync(join(DIR, 'fake-claude.jsonl'), '');
 writeFileSync(join(DIR, 'fake-gemini.jsonl'), '');
 const ENV = {
+  IDX_LIVE_PREFS: '{"showTurnUsage":true}', // ticket 632: the token line under answers is off by default; this suite reads it
   IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), IDX_GEMINI_PATH: join(BIN, 'gemini'),
   GEMINI_API_KEY: 'fake-key-never-sent', FAKE_CLAUDE_LOG: join(DIR, 'fake-claude.jsonl'), FAKE_GEMINI_LOG: join(DIR, 'fake-gemini.jsonl'), FAKE_CLI_MB: '20',
 };

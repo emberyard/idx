@@ -48,6 +48,7 @@ writeFileSync(CLAUDE_LOG, '');
 writeFileSync(GEMINI_LOG, '');
 const readLog = (f) => readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 const ENV = {
+  IDX_LIVE_PREFS: '{"showTurnUsage":true}', // ticket 632: the token line under answers is off by default; this suite reads it
   IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), IDX_GEMINI_PATH: join(BIN, 'gemini'),
   IDX_EMPTY_CHAT_IDLE_MS: '4000', IDX_CHAT_CHECK_INTERVAL_MS: '1000',
   GEMINI_API_KEY: 'fake-key-never-sent', FAKE_CLAUDE_LOG: CLAUDE_LOG, FAKE_GEMINI_LOG: GEMINI_LOG, FAKE_CLI_MB: '20',

@@ -1,4 +1,4 @@
-import { DANGER_DIALOGS } from '#config';
+import { DANGER_DIALOGS, TURN_USAGE } from '#config';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -82,6 +82,18 @@ describe('Settings', () => {
     await user.click(screen.getByRole('tab', { name: 'Hide' }));
     expect(usePrefs.getState().sessionHeader).toBe(false);
     expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}').sessionHeader).toBe(false);
+  });
+  it('ticket 632: the token line under answers is Off by default; On shows a per-row Reset that puts it back', async () => {
+    const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
+    expect(usePrefs.getState().showTurnUsage).toBe(false);
+    const group = screen.getByRole('tablist', { name: TURN_USAGE.setting.label });
+    expect(within(group).getByRole('tab', { name: 'Off', selected: true })).toBeInTheDocument();
+    await user.click(within(group).getByRole('tab', { name: 'On' }));
+    expect(usePrefs.getState().showTurnUsage).toBe(true);
+    expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}').showTurnUsage).toBe(true);
+    await user.click(screen.getByRole('button', { name: TURN_USAGE.setting.reset }));
+    expect(usePrefs.getState().showTurnUsage).toBe(false);
+    expect(screen.queryByRole('button', { name: TURN_USAGE.setting.reset })).toBeNull();
   });
   it('default permission mode offers every mode; Bypass confirms first', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });

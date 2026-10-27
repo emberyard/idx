@@ -1228,6 +1228,8 @@ export const TURN_USAGE = {
   context: 'in context',
   processed: 'processed',
   explain: 'In context: the size of the last request, the figure the context meter uses. Processed: every request of this multi-step turn added up (each one re-sends the conversation).',
+  /** IDX-632: the line under each answer ("1.8k out") is off by default; Settings ▸ General turns it on. */
+  setting: { label: 'Token line under answers', description: 'The small line under each answer with its tokens and time, for example "1.8k out". Off by default.', reset: 'Reset' },
 } as const;
 
 /**
@@ -2004,11 +2006,18 @@ export const BACKGROUND_WORK = {
   maxRows: 4,
   titleMaxChars: 90,
   untitled: 'Background job',
-  noOutputYet: 'No output reported yet',
   stop: 'Stop',
   openOutput: 'Open output',
   count: (n: number): string => (n === 1 ? '1 job running' : `${n} jobs running`),
   more: (n: number): string => `and ${n} more in the Running list`,
+} as const;
+
+/** IDX-632: Stop on a sub-agent card or a Background work row asks first, inline. */
+export const STOP_CONFIRM = {
+  agent: 'Stop this agent? Work so far is kept.',
+  job: 'Stop this job?',
+  stop: 'Stop',
+  cancel: 'Cancel',
 } as const;
 
 export const LIVE_STATUS = {
@@ -2536,7 +2545,12 @@ export const CHAT_LINKS = {
  *   missing file       -> a calm line in Details with Locate (reveals the folder) and Copy path; never an error toast
  */
 /** Ticket 505: the changed-files card and the "Worked for" row count the same files; one outside the project is labelled so. */
-export const CHANGED_FILES = { outside: 'outside the project', /** IDX-529: the chip beside "Open diff" (the row opens the diff, the chip opens the file). */ openFile: 'Open file' } as const;
+export const CHANGED_FILES = {
+  /** IDX-632: ONE sub-header per card above the files that are outside the project (was a per-row badge, 'outside the project'). */
+  outside: 'Outside the project',
+  /** IDX-632: the middle of a long parent folder shows as this: `~/…/work`. */
+  elide: '\u2026',
+} as const;
 
 export const FILE_OPEN = {
   modes: ['idx', 'editor'] as const,
@@ -6649,6 +6663,9 @@ export const DETAILS = {
   copy: {
     /** ticket 518: a worker chip says it runs behind the turn (background) and how many of its steps failed, without opening it. */
     workerBackground: 'Background',
+    /** IDX-632: a sub-agent's name when the CLI only gives its built-in type id ("general-purpose"), and its line when it runs behind the turn with nothing reported yet. */
+    agentName: 'Agent',
+    workerRunningBackground: 'Running in the background',
     workerFailed: (n: number): string => `${n} failed`,
     tab: 'Details',
     empty: 'Nothing open',
@@ -7267,6 +7284,7 @@ export const SETTINGS_RESET = {
       { keys: ['chatColumns'], label: 'Chat columns', show: resetOnOff('chatColumns') },
       { keys: ['showProjectTabs'], label: SIDEBAR_NAV.copy.showTabs, show: resetOnOff('showProjectTabs') },
       { keys: ['stopWithSingleEsc'], label: INTERRUPT.setting.label, show: resetOnOff('stopWithSingleEsc') },
+      { keys: ['showTurnUsage'], label: TURN_USAGE.setting.label, show: resetOnOff('showTurnUsage') },
       { keys: ['sessionHeader'], label: 'Chat header', show: (v) => (v.sessionHeader ? 'Show' : 'Hide') },
       { keys: ['showShortcutHints'], label: SHORTCUT_LEARNING.copy.hintsLabel, show: resetOnOff('showShortcutHints') },
       { keys: ['shortcutHintMode'], label: SHORTCUT_LEARNING.copy.modeLabel, show: resetLabel('shortcutHintMode', SHORTCUT_LEARNING.copy.modeLabels) },
