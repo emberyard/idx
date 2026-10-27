@@ -9,6 +9,7 @@ import { useActions, useIdx } from '../store/context';
 import { isListedProject, projectLabel, stripProjectIds } from '../store/selectors';
 import { DropdownMenu, Fold, IconButton, type MenuEntry, menuModel, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { ProjectRow } from './ProjectRow';
+import { usePrefs } from '../theme/prefs';
 import { rollupFor, useAttentionByProject } from '../store/attention';
 import { SectionRollup } from './RollupMark';
 import { reorderKeys } from './reorder';
@@ -116,7 +117,8 @@ function ClosedRunning({ openIds, currentId }: { openIds: readonly string[]; cur
 /** ticket 109: a project needs no folder of yours: a sandbox is one the app keeps for you (Keep it later to move it out). */
 function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; expandedCount?: number; sort?: ProjectSort }) {
   const actions = useActions();
-  const chatSort = useIdx((s) => chatSortChoice(s.nav));
+  const fallback = usePrefs((p) => p.chatOrder);
+  const chatSort = useIdx((s) => chatSortChoice(s.nav, fallback));
   const [menuOpen, setMenuOpen] = useState(false);
   const [parkOpen, setParkOpen] = useState(false);
   // ticket 639: the list menu follows the menu model (Collapse all / Expand all only when they would change something).

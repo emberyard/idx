@@ -83,6 +83,7 @@
     "live:chatkeys": "node --no-warnings scripts/live/chat-keys-check.mjs",
     "live:shell": "node --no-warnings scripts/live/shell-check.mjs",
     "live:chatdogfood": "node --no-warnings scripts/live/chat-dogfood.mjs",
+    "live:activitysort": "node --no-warnings scripts/live/activity-sort-check.mjs",
     "live:rollup": "node --no-warnings scripts/live/rollup-check.mjs",
     "live:loaders": "node --no-warnings scripts/live/loader-check.mjs",
     "live:chatworking": "node --no-warnings scripts/live/chat-working-audit.mjs",

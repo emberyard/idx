@@ -150,7 +150,7 @@ describe('chat identity row (ticket 599)', () => {
     expect(usePrefs.getState().chatAboutLine).toBe(false);
     expect(screen.queryByRole('button', { name: /fix the sidebar overflow/ })).toBeNull();
     expect(document.querySelector('[data-cli-mark="claude"]')).toBeNull();
-    await user.click(screen.getAllByRole('button', { name: CHAT_IDENTITY.copy.reset })[1]!); // ticket 617: the older-days row is gone
+    await user.click(screen.getAllByRole('button', { name: CHAT_IDENTITY.copy.reset })[2]!); // ticket 617: the older-days row is gone; ticket 653: Chat order's Reset comes before
     expect(usePrefs.getState().chatAboutLine).toBeNull();
     const len = screen.getByRole('textbox', { name: CHAT_IDENTITY.copy.lengthLabel });
     await user.type(len, '30{Enter}');
