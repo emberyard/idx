@@ -247,7 +247,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
           <AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} />
         </div>
       ) : (
-        <div key="text" data-streaming={item.streaming || undefined} className={cn(item.streaming && 'stream-in')}>
+        <div key="text" data-streaming={item.streaming || undefined} data-interim={item.interim || undefined} className={cn(item.streaming && 'stream-in')}>
           {item.streaming ? <StreamingMarkdown text={item.text} /> : <Markdown text={item.text} />}
           {item.sent ? <SentCalls calls={item.sent} /> : null}
           {/* Polish A: the answer's action row is held while it streams, so the reply does not grow (and the rows
@@ -271,7 +271,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
 export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
   if (a === b) return true;
   if (a.kind === 'text' && b.kind === 'text') {
-    return a.id === b.id && a.text === b.text && a.streaming === b.streaming
+    return a.id === b.id && a.text === b.text && a.streaming === b.streaming && a.interim === b.interim
       && a.answer?.markdown === b.answer?.markdown && a.answer?.promptId === b.answer?.promptId && a.answer?.usage === b.answer?.usage && a.answer?.sameModel === b.answer?.sameModel && a.sent === b.sent;
   }
   if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.queued === b.queued && a.text === b.text && a.images.join('\n') === b.images.join('\n') && (a.imageNames ?? []).join('\n') === (b.imageNames ?? []).join('\n');
