@@ -91,9 +91,10 @@ describe('Settings', () => {
     await user.click(within(group).getByRole('tab', { name: 'On' }));
     expect(usePrefs.getState().showTurnUsage).toBe(true);
     expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}').showTurnUsage).toBe(true);
-    await user.click(screen.getByRole('button', { name: TURN_USAGE.setting.reset }));
+    const rowOf = () => screen.getByRole('tablist', { name: TURN_USAGE.setting.label }).parentElement as HTMLElement;
+    await user.click(within(rowOf()).getByRole('button', { name: TURN_USAGE.setting.reset }));
     expect(usePrefs.getState().showTurnUsage).toBe(false);
-    expect(screen.queryByRole('button', { name: TURN_USAGE.setting.reset })).toBeNull();
+    expect(within(rowOf()).queryByRole('button', { name: TURN_USAGE.setting.reset })).toBeNull();
   });
   it('default permission mode offers every mode; Bypass confirms first', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
