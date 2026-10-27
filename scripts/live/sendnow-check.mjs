@@ -140,7 +140,8 @@ try {
   const tc = Date.now();
   await send(c, 'now please', 'now');
   const qc = await queued(c);
-  check('Send now during a tool: shown as "sending now" until the agent takes it', qc.length === 1 && qc[0].queuedAs === 'now', qc);
+  // IDX-689: with the step moved to the background the agent may take it within milliseconds, before this read: then it is simply not queued any more.
+  check('Send now during a tool: shown as "sending now" until the agent takes it', (qc.length === 1 && qc[0].queuedAs === 'now') || (qc.length === 0 && !!replayLog(c, 'now please')), qc);
   await until('taken', () => replayLog(c, 'now please'), 15000);
   // IDX-689: sent as the person's own message (origin human), Send now moves the running shell command to the background (it keeps running
   // and reports when done) and the message is read at once in the same turn, instead of waiting for the command.
