@@ -80,6 +80,7 @@ const ask = (sessionId, toolCall) => new Promise((resolve) => {
 });
 const setup = (sessionId, meta) => {
   const s = sessions.get(sessionId) ?? { model: 'fake-grok-a', mode: 'default', effort: 'high' };
+  if (meta && typeof meta === 'object') s.yolo = meta.yoloMode === true;
   sessions.set(sessionId, s);
   log({ event: 'session', sessionId, meta });
   return { sessionId, modes: { availableModes: [{ id: 'default', name: 'Default' }, { id: 'plan', name: 'Plan' }], currentModeId: s.mode }, models: { availableModels: MODELS, currentModelId: s.model }, ...(NO_CONFIG ? {} : { configOptions: configOptions(s) }) };
@@ -109,7 +110,7 @@ const entry = (it, i) => ({ id: it.id, version: 0, kind: 'prompt', text: it.text
 async function handlePrompt(m, promptId) {
     const p = m.params ?? {};
   const sid = p.sessionId;
-    const text = String((p.prompt ?? []).filter((b) => b?.type === 'text').at(-1)?.text ?? '') /* IDX-662: hidden context rides in blocks ahead; the message is the last */;
+    const text = String((p.prompt ?? []).filter((b) => b?.type === 'text').at(-1)?.text ?? ''); // IDX-547/660: the user's text is the last block (Working rules come first)
     log({ event: 'prompt', blocks: blocksOf(p.prompt), text: text.slice(0, 80), model: sessions.get(sid)?.model, effort: NO_EFFORT ? null : sessions.get(sid)?.effort });
     // IDX-662: `!wake:<afterMs>:<forMs>`: this turn ends as usual, then Grok wakes itself (a timer, IDX-650) and runs a turn with no
     // prompt from IDX: updates outside any prompt, then a turn_completed notice. Shape of a wake turn over ACP is not captured; this is the guess.
@@ -152,6 +153,15 @@ async function handlePrompt(m, promptId) {
       const cmd = text.slice('!permission'.length).trim() || 'echo hi';
       const tool = { 'x.ai/tool': { version: 1, name: 'run_terminal_command', kind: 'execute', namespace: 'grok_build', label: 'Run Command', read_only: false } };
       update(sid, { sessionUpdate: 'tool_call', toolCallId: 'call_p', title: 'run_terminal_command', rawInput: { command: cmd, description: 'x' }, _meta: tool });
+      // IDX-660: like grok 1.0.70 in always-approve: a command its rule check can read runs without asking; one with shell
+      // variables, $( ), backticks or a loop is a fail-closed ask and still sends session/request_permission.
+      if (sessions.get(sid)?.yolo === true && !/[$`]|\bfor\b|\bwhile\b/.test(cmd)) {
+        log({ event: 'yolo_auto', command: cmd });
+        update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_p', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'hi' } }] });
+        update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Ran it.' } });
+        done('end_turn');
+        return;
+      }
       if (nonInteractive) {
         // IDX-513: a headless session has no one to ask, so the real grok refuses the command and tells the model; no approval request.
         log({ event: 'refused_non_interactive', command: cmd });
@@ -201,7 +211,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     return;
   }
   if (m.method === 'session/cancel') { if (LOSE_ALL) { log({ event: 'cancel_ignored' }); return; } held.get(m.params?.sessionId)?.('cancelled'); return; }
-  if (m.method === '_x.ai/yolo_mode_changed') { log({ event: 'mode_changed', params: m.params }); return; }
+  if (m.method === '_x.ai/yolo_mode_changed') { log({ event: 'mode_changed', params: m.params }); for (const s of sessions.values()) if (typeof m.params?.yolo_mode === 'boolean') s.yolo = m.params.yolo_mode; return; }
   if (m.id === undefined || !m.method) return;
   const p = m.params ?? {};
   switch (m.method) {
@@ -261,7 +271,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       // IDX-505: Grok QUEUES a second prompt sent mid-turn and runs it after the first (it does not abort it): `_x.ai/queue/changed` lists it.
       if (badPrompt(p.prompt)) { log({ event: 'prompt_rejected' }); send({ id: m.id, error: { code: -32602, message: 'Invalid params: prompt must be an array of content blocks' } }); break; } // IDX-547: refused, as the real agent does
       const sid = p.sessionId;
-      const text = String((p.prompt ?? []).filter((b) => b?.type === 'text').at(-1)?.text ?? '') /* IDX-662: hidden context rides in blocks ahead; the message is the last */;
+      const text = String((p.prompt ?? []).filter((b) => b?.type === 'text').at(-1)?.text ?? ''); // IDX-547/660: the user's text is the last block (Working rules come first)
       const st = promptState(sid);
       const item = { id: randomUUID(), m, text };
       if (st.running) { st.queue.push(item); log({ event: 'queued', text: text.slice(0, 80), ahead: st.queue.length - 1 }); send({ method: '_x.ai/queue/changed', params: { sessionId: sid, entries: st.queue.map(entry), runningPromptId: st.running, runningText: st.runningText, runningKind: 'prompt' } }); break; }

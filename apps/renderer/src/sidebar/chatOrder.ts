@@ -20,13 +20,13 @@ export function visibleChatIds(st: IdxState, projectId: string, now: number): st
   const current = st.activeProjectId === projectId ? selectActiveSessionId(st) : null;
   const { cap } = chatListLimits();
   void now;
-  const sections = chatSections(chats, st, current, { cap, parked: usePrefs.getState().parked, keep: keepListed(projectId, chats, st, current) });
   // ticket 563: Recent ignores the hand-set order, Manual applies it (the same rule as the sidebar list).
-  const sort = effectiveChatSort(st.nav, projectId);
+  const sort = effectiveChatSort(st.nav, projectId, usePrefs.getState().chatOrder);
+  const sections = chatSections(chats, st, current, { cap, parked: usePrefs.getState().parked, keep: keepListed(projectId, chats, st, current), sort });
   const manual = sort === 'manual' ? st.nav.order.chats[projectId] : undefined;
   const recent = applyManualOrder(orderedActive(sections.active, sort), manual);
   // ticket 599: the same "Your turn first" order the list shows.
-  const ordered = effectiveChatSort(st.nav, projectId) === 'turn' ? sortByTurn(recent, turnRanks(recent, st, usePrefs.getState().turnMarks)) : recent;
+  const ordered = sort === 'turn' ? sortByTurn(recent, turnRanks(recent, st, usePrefs.getState().turnMarks)) : recent;
   return [...applyManualOrder(sections.pinned.map((x) => x.id), manual), ...ordered];
 }
 
