@@ -1051,6 +1051,19 @@ export const ATTENTION_STATE = {
   } as Readonly<Record<AttentionReasonId, { word: string }>>,
 } as const;
 
+/**
+ * IDX-652: the roll-up of a project's (or a folded section's) chats, shown where the chats themselves are out of sight: on the project tab,
+ * on a folded project row and on a folded section header. Needs you anywhere wins (the surface's existing needs-you look, words from
+ * `NEEDS_YOU.count`); else any chat with an unread finished reply shows the same ink dot as the chat row; else nothing. It is derived from the
+ * chats' own attention states, so it clears exactly when their dots clear. Only these words are new.
+ */
+export const PROJECT_ROLLUP = {
+  copy: {
+    /** Hover text and screen-reader name of the roll-up dot. */
+    newReplies: (n: number): string => (n === 1 ? '1 new reply' : `${n} new replies`),
+  },
+} as const;
+
 // ---- Permission modes (IDX-12) ----
 
 /** Every IDX permission mode, wire values. Persisted in SQLite (`sessions.permission_mode`) and renderer prefs. */
@@ -3810,6 +3823,14 @@ export const BROWSER = {
   devtoolsDockShare: 0.42,
   /** Full-page screenshots stop at this height (CSS px); Chrome's own limit is 16 384 device px. */
   fullPageMaxHeight: 16_000,
+  /** IDX-556: JPEG quality of the still that stands in for a page while a menu or dialog covers it. */
+  snapshotJpegQuality: 88,
+  /** IDX-556: a still taken on the press that opened a menu is used if it is at most this old (else a fresh one is taken). */
+  snapshotFreshMs: 1_500,
+  /** IDX-556: presses closer together than this reuse the last still instead of taking another. */
+  snapshotPrefetchGapMs: 250,
+  /** IDX-556: after the overlay closes the still stays under the live page this long (its first frame may lag a tick). */
+  snapshotLingerMs: 300,
   /** Input limits: a page title, a console message, a find query, a device preset id; device pixel ratio range. */
   titleMaxChars: 1_000,
   consoleMessageMaxChars: 4_000,

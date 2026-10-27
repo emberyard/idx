@@ -4,10 +4,12 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme {
-  --animate-skeleton: idx-skeleton var(--idx-motion-skeleton-period) steps(var(--idx-motion-skeleton-steps), jump-none) infinite;
-  --animate-pulse-status: idx-pulse var(--idx-motion-pulse-period) steps(var(--idx-motion-pulse-steps), jump-none) infinite;
-  /* ticket 630/632: the one working ring of the chat in front (its header): slow, stepped, never on a list row. */
-  --animate-spin-slow: idx-spin var(--idx-motion-pulse-period) steps(var(--idx-motion-pulse-steps), jump-none) infinite;
+  /* ticket 651: every repeating indicator is smooth. The stepped versions jumped and held, which read as a stall. */
+  --animate-skeleton: idx-skeleton var(--idx-motion-skeleton-period) var(--ease-standard) infinite;
+  --animate-pulse-status: idx-pulse var(--idx-motion-pulse-period) var(--ease-standard) infinite;
+  /* ticket 651: the one loader (ui/Loader.tsx): a smooth linear turn, or a slow breath when it is still (list rows, reduced motion). */
+  --animate-loader: idx-spin var(--idx-motion-loader-period) linear infinite;
+  --animate-loader-breathe: idx-breathe var(--idx-motion-loader-breathe) var(--ease-standard) infinite;
   /*
    * Motion (ticket 61, tokens in @idx/tokens `motion` + `ease`). Opacity and transform only; enters use ease-out, exits
    * ease-in at the shorter `exit` duration. Enters fill `backwards` only: a finished animation holds no transform, so
@@ -26,6 +28,7 @@
   @keyframes idx-skeleton { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
   @keyframes idx-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
   @keyframes idx-spin { to { transform: rotate(360deg); } }
+  @keyframes idx-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
   @keyframes idx-popup-in { from { opacity: 0; transform: scale(var(--idx-motion-popup-scale)); } }
   @keyframes idx-popup-out { to { opacity: 0; transform: scale(var(--idx-motion-popup-scale)); } }
   @keyframes idx-fade-in { from { opacity: 0; } }
@@ -69,6 +72,13 @@
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
+    /* ticket 651: a loader never freezes into a still arc (that reads as stuck). With reduced motion it does not turn; it breathes, slowly. */
+    [data-loader-mark] {
+      animation-name: idx-breathe !important;
+      animation-duration: var(--idx-motion-loader-breathe) !important;
+      animation-timing-function: var(--ease-standard) !important;
+      animation-iteration-count: infinite !important;
+    }
   }
   :root {
     --shiki-foreground: var(--idx-well-foreground);
@@ -98,7 +108,7 @@
   :focus-visible { outline: var(--idx-size-focus-ring) solid Highlight; outline-offset: var(--idx-size-focus-offset); }
   [data-glyph-shape] { forced-color-adjust: none; border-color: CanvasText; }
   [data-glyph-shape="dot"], [data-glyph-shape="diamond"], [data-glyph-shape="square"] { background-color: CanvasText; }
-  [data-glyph-shape="ring"] { background-color: transparent; border-top-color: transparent; }
+  [data-glyph-shape="loader"] { color: CanvasText; }
   [data-glyph-shape="hollow"] { background-color: transparent; }
   [data-badge], [data-mode-badge] { border: var(--idx-size-hairline) solid CanvasText; }
   [data-glyph] { color: CanvasText; }

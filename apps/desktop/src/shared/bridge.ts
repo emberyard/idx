@@ -53,6 +53,12 @@ export interface ConsoleEntry { level: 'error' | 'warning' | 'info' | 'debug'; m
 export interface FindState { text: string; active: number; matches: number }
 /** Ticket 524: why a tab shows an explanation instead of a page. `url` is what was asked for (the address bar shows it). */
 export interface BrowserLoadError { kind: BrowserLoadErrorKind; url: string; /** Chromium net error code, null when there is none (blocked, blank). */ code: number | null; /** Chromium's name for it (ERR_NAME_NOT_RESOLVED), or ''. */ detail: string }
+/**
+ * IDX-556: a still of what a tab shows now, to stand in for the native page while HTML (a menu, a dialog) covers it.
+ * Each part is a data: URL and where it sits in the window, in CSS px of the window's renderer.
+ */
+export interface BrowserSnapshotPart { src: string; rect: PanelRect }
+export interface BrowserSnapshot { page: BrowserSnapshotPart; devtools: BrowserSnapshotPart | null }
 export interface BrowserTab {
   id: string;
   projectId: string;
@@ -263,6 +269,8 @@ export interface IdxBridge {
     selection(tabId: string): Promise<string>;
     /** Full-page PNG under `<data dir>/screenshots/`; null when it failed. */
     captureFull(tabId: string): Promise<string | null>;
+    /** IDX-556: a still of the tab as shown now (null = not on screen or the capture failed). */
+    snapshot(tabId: string): Promise<BrowserSnapshot | null>;
     devServers(projectId: string): Promise<DevServer[]>;
     /** IDX-638: empties the project's Recent list. */
     clearRecent(projectId: string): Promise<void>;
