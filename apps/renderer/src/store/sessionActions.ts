@@ -1,7 +1,6 @@
 import { INTERRUPT, RESTART_RESUME } from '#config';
 import { useMemo } from 'react';
-import { queuedMessages } from '../composer/stopState';
-import type { AttachmentRef, HostClient, Message, Session } from '../host/rpc';
+import type { AttachmentRef, HostClient, Session } from '../host/rpc';
 import { toast } from '../ui/Toast';
 import type { Actions } from './actions';
 import { useActions, useClient, useIdxStore } from './context';
@@ -99,13 +98,12 @@ export function createSessionActions(client: HostClient, store: IdxStore, action
       });
     },
     async stopTurn(sessionId) {
-      const fail = (e: unknown) => { toast({ title: "Couldn't stop", description: e instanceof Error ? e.message : String(e), tone: 'error' }); };
-      if (queuedMessages(get().messages[sessionId] ?? []).length === 0) {
-        await client.call('session.interrupt', { sessionId }).catch(fail);
-        return;
-      }
-      // The host takes every queued message back (from any CLI, Grok's own queue included) and then stops the turn.
-      const r = await client.call('session.takeQueued', { sessionId, then: 'stop' }).catch((e: unknown) => { fail(e); return null; });
+      // The host takes every queued message back (from any CLI, Grok's own queue included) and then stops the turn. Always through the host:
+      // a message queued a moment ago may not have reached this window yet, and it must not run after a Stop either.
+      const r = await client.call('session.takeQueued', { sessionId, then: 'stop' }).catch((e: unknown) => {
+        toast({ title: "Couldn't stop", description: e instanceof Error ? e.message : String(e), tone: 'error' });
+        return null;
+      });
       const back = (r?.returned ?? []).map((m) => m.text).filter((t) => t.trim().length > 0);
       if (back.length > 0) store.setState((s) => ({ composerPut: { key: sessionId, text: back.join('\n'), nonce: (s.composerPut?.nonce ?? 0) + 1 } }));
     },

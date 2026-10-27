@@ -38,7 +38,7 @@ describe('IDX-221: Esc asks before it stops a running turn', () => {
       expect(choice('stop')).toHaveFocus();
       expect(box()).toHaveValue('half a sent');
       await user.keyboard('{Enter}');
-      expect(calls(client.calls)).toEqual(['session.interrupt']);
+      expect(calls(client.calls)).toEqual(['session.takeQueued']);
       expect(screen.queryByTestId('stop-confirm')).toBeNull();
       expect(box()).toHaveFocus();
       expect(box()).toHaveValue('half a sent');
@@ -76,7 +76,7 @@ describe('IDX-221: Esc asks before it stops a running turn', () => {
     const again = renderWithIdx(<Composer />, { state: running([prompt(1), toolMsg]) });
     await again.user.click(box());
     await again.user.keyboard('{Escape}');
-    expect(calls(again.client.calls)).toEqual(['session.interrupt']);
+    expect(calls(again.client.calls)).toEqual(['session.takeQueued']);
   });
   for (const kind of ['claude', 'gemini'] as const) {
     it(`IDX-665 ${kind}: 3 queued + one Esc = one combined send (no confirm, not a stop); Esc twice more right after is ignored`, async () => {
@@ -141,7 +141,7 @@ describe('IDX-221: Esc asks before it stops a running turn', () => {
     expect(calls(client.calls)).toEqual([]);
     expect(choice('stop')).toHaveFocus();
     await user.keyboard('{Enter}');
-    expect(calls(client.calls)).toEqual(['session.interrupt']);
+    expect(calls(client.calls)).toEqual(['session.takeQueued']);
   });
   it('the turn ending by itself while the confirm is open closes it and keeps the keyboard in the composer', async () => {
     const { user, store } = renderWithIdx(<Composer />, { state: running([prompt(1), toolMsg]) });

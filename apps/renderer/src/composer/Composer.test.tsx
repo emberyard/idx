@@ -95,19 +95,19 @@ describe('Composer', () => {
     expect(methods(client.calls)).toEqual([]);
     expect(screen.getByTestId('stop-confirm')).toBeInTheDocument();
     await user.keyboard('{Enter}');
-    expect(methods(client.calls)).toEqual(['session.interrupt']);
+    expect(methods(client.calls)).toEqual(['session.takeQueued']);
   });
   it('IDX-221: Esc in the composer asks first (Enter stops); Esc with the @ menu open only closes the menu', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
     const box = screen.getByRole('textbox', { name: 'Message' });
     await user.type(box, '@');
     await user.keyboard('{Escape}');
-    expect(methods(client.calls)).not.toContain('session.interrupt');
+    expect(methods(client.calls)).not.toContain('session.takeQueued');
     await user.keyboard('{Escape}');
-    expect(methods(client.calls)).not.toContain('session.interrupt');
+    expect(methods(client.calls)).not.toContain('session.takeQueued');
     expect(screen.getByTestId('stop-confirm')).toBeInTheDocument();
     await user.keyboard('{Enter}');
-    expect(methods(client.calls)).toContain('session.interrupt');
+    expect(methods(client.calls)).toContain('session.takeQueued');
   });
   it('the Stop tooltip names both keys', async () => {
     const { user } = renderWithIdx(<Composer />, { state: state('working') });

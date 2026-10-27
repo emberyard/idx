@@ -263,6 +263,7 @@ try {
     const stops = async () => (await msgs()).filter((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped')).length;
     const focusBox = () => M.eval(`(() => { const b = document.querySelector('textarea[aria-label="Message"]'); b?.focus(); return document.activeElement === b; })()`);
     const confirmShown = () => M.eval(`!!document.querySelector('[data-testid="stop-confirm"]')`);
+    const evidence = async (why) => log('4c evidence', why, await statusOf(), JSON.stringify(events().slice(-10).map((e) => [e.t % 100000, e.event, e.text ?? e.held])), JSON.stringify((await msgs()).slice(-6).map((m) => [m.ts % 100000, m.role, m.queued ?? false, JSON.stringify(m.parts).slice(0, 70)])));
     await until('4c idle first', async () => ['done', 'idle'].includes(await statusOf()), 20000);
     const stopsBefore = await stops();
     const at = events().filter((e) => e.event === 'prompt').length;
@@ -294,10 +295,13 @@ try {
     await until('4c working 2', async () => (await statusOf()) === 'working', 10000);
     await host.call('session.send', { id: s.id, input: { text: 'give me back' } });
     await until('4c queued 1', async () => (await msgs()).filter((m) => m.queued).length === 1, 8000);
+    // A person sees the queued row before reaching for Stop: wait for it in the window (the host has it a few ms earlier).
+    await until('4c queued row shown', () => M.eval(`document.querySelectorAll('[data-queued]').length === 1`), 8000).catch(async (e) => { await evidence('no queued row'); throw e; });
     await M.eval(`document.querySelector('button[aria-label="Stop"]')?.click()`);
-    await until('confirm 3', () => confirmShown(), 5000);
+    await until('confirm 3', () => confirmShown(), 5000).catch(async (e) => { await evidence('no confirm'); throw e; });
     const askedQueued = await M.eval(`document.querySelector('[data-testid="stop-confirm"]')?.innerText ?? ''`);
     check('4c: with a message queued the question says it comes back to the box', /comes back to the box/.test(askedQueued), askedQueued);
+    if (!/comes back to the box/.test(askedQueued)) await evidence('no queue in question');
     await press(M, 'Enter', { vk: 13, text: '\r' }); // a real Enter (keydown with text) activates the focused Stop button
     await until('4c idle 2', async () => (await statusOf()) === 'idle', 10000).catch(() => undefined);
     const box = await until('box filled', async () => { const v = await M.eval(`document.querySelector('textarea[aria-label="Message"]')?.value ?? ''`); return v.includes('give me back') ? v : null; }, 8000).catch(() => '');
