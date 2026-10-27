@@ -7,7 +7,7 @@
 // Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; never the user's data, Keychain or screen).
 // Seeds one project with a chat per CLI and state (Claude finished / working / waiting on an approval, Gemini finished, Grok and
 // Cursor in a terminal that went quiet or is working, Antigravity, a chat nothing was said in), then drives the real UI:
-//   a Your turn / AI working tag on each row, with the CLI's own sentence on hover; no claim (never a guess) for a
+//   a Your turn tag only on a row blocked on you (IDX-617: finished and working rows stay calm), with the CLI's own sentence on hover; no claim (never a guess) for a
 //   CLI in a terminal that reports nothing; the filter row counts and the list that replaces the sections; Come back to this from the row
 //   menu with a reminder choice, sticky until a reply, still there after a relaunch (the filter itself is not remembered); Mark as handled;
 //   no spill, clipped text or missing hover text at sidebar widths 200 to 420. `--shots` saves 1440x900 light and dark pictures.
@@ -127,25 +127,27 @@ try {
 
   // 1. a tag on each row
   const t = await tags(C);
-  const want = { [CHATS.claudeDone]: 'you', [CHATS.claudeWorking]: 'ai', [CHATS.claudeAsk]: 'you', [CHATS.geminiDone]: 'you', [CHATS.cursorWorking]: 'ai' };
-  check('each row says whose turn it is (finished = you, working = AI, an approval = you; a CLI in a terminal that is working = AI)', Object.entries(want).every(([k, v]) => t[k] === v), t);
+  // IDX-617: a row carries a tag only while the chat is blocked on you; finished and working say nothing there (unread dot, spinner).
+  const want = { [CHATS.claudeDone]: null, [CHATS.claudeWorking]: null, [CHATS.claudeAsk]: 'you', [CHATS.geminiDone]: null, [CHATS.cursorWorking]: null };
+  check('a row says Your turn only when blocked on you (an approval); finished and working rows carry no tag', Object.entries(want).every(([k, v]) => t[k] === v), t);
+  const rails = await C.eval(`Object.fromEntries([...document.querySelectorAll('[data-sidebar-section=this-project] [data-chat-row]')].map((r) => [r.dataset.chatRow, r.querySelector('[data-turn-rail]')?.dataset.turnRail ?? null]))`);
+  check('only the blocked row has a rail (approval); finished and working rows have none', rails[CHATS.claudeAsk] === 'approval' && [CHATS.claudeDone, CHATS.geminiDone, CHATS.claudeWorking, CHATS.cursorWorking].every((k) => rails[k] === null), rails);
   check('a Grok terminal that went quiet is "Not sure" (never a guess); the row stays calm about it', t[CHATS.grokQuiet] === null && !/Your turn|AI working/.test(await rowText(C, CHATS.grokQuiet)), t);
   check('Antigravity (terminal only) that stopped writing is not claimed as Your turn', t[CHATS.agy] === null, t);
   check('a chat nothing was said in has no tag', t[CHATS.fresh] === null, t);
-  const hover = await C.eval(`document.querySelector('[data-chat-row="${CHATS.claudeDone}"] [data-turn-tag]')?.title`);
-  check('the tag\'s hover text is the CLI\'s own sentence', /^Your turn\. Claude finished\. The next move is yours\.$/.test(hover ?? ''), hover);
-  const gemHover = await C.eval(`document.querySelector('[data-chat-row="${CHATS.geminiDone}"] [data-turn-tag]')?.title`);
-  check('Gemini says Gemini', /Gemini finished/.test(gemHover ?? '') && !/Claude/.test(gemHover ?? ''), gemHover);
+  const hover = await C.eval(`document.querySelector('[data-chat-row="${CHATS.claudeAsk}"] [data-turn-tag]')?.title`);
+  check('the tag\'s hover text is the CLI\'s own sentence', /^Your turn\. Claude is waiting for your approval\./.test(hover ?? ''), hover);
+  check('nothing amber on a finished row (no Waiting mark, no tag)', !/Your turn|Waiting/.test(await rowText(C, CHATS.geminiDone)) && !/Your turn|Waiting/.test(await rowText(C, CHATS.claudeDone)));
 
   // 2. (the chat header tag is covered by sidebar/TurnFilter.test.tsx: this window's header is hidden in a scratch run)
 
   // 3. the filter
   const counts = await C.eval(`Object.fromEntries([...document.querySelectorAll('[data-turn-choice]')].map((b) => [b.dataset.turnChoice, b.innerText.replace(/\\D+/g, '')]))`);
-  check('the filter counts: 3 on you, 2 on the AI, 0 flagged', counts.you === '3' && counts.ai === '2' && counts.flagged === '0', counts);
+  check('the filter counts: 1 on you (blocked only; finished replies do not count), 2 on the AI, 0 flagged', counts.you === '1' && counts.ai === '2' && counts.flagged === '0', counts);
   await choice(C, 'you');
   await until('turn list', () => C.eval(`!!document.querySelector('[data-turn-list=you]')`), 5000);
   const listed = await C.eval(`[...document.querySelectorAll('[data-turn-list] [data-chat-row]')].map((r) => r.dataset.chatRow).sort()`);
-  check('Your turn lists those chats in place of the sections', JSON.stringify(listed) === JSON.stringify([CHATS.claudeDone, CHATS.claudeAsk, CHATS.geminiDone].sort()) && (await C.eval(`getComputedStyle(document.querySelector('[data-sidebar-section=this-project]').parentElement.parentElement).display`)) === 'none', listed);
+  check('Your turn lists those chats in place of the sections', JSON.stringify(listed) === JSON.stringify([CHATS.claudeAsk]) && (await C.eval(`getComputedStyle(document.querySelector('[data-sidebar-section=this-project]').parentElement.parentElement).display`)) === 'none', listed);
   await choice(C, 'you');
   check('the same choice again shows every chat again', await until('back', () => C.eval(`!document.querySelector('[data-turn-list]')`), 4000).catch(() => false));
 
@@ -171,7 +173,8 @@ try {
   await until('menu 3', async () => (await menuItems(C)).length > 3, 4000);
   await clickItem(C, '^Mark as handled');
   await sleep(400);
-  check('Mark as handled takes Your turn off a finished reply', (await tags(C))[CHATS.geminiDone] === null, await tags(C));
+  const handled = await C.eval(`JSON.parse(localStorage.getItem('idx.prefs') ?? '{}').turnMarks?.[${JSON.stringify(CHATS.geminiDone)}]?.handledAt ?? null`);
+  check('Mark as handled closes a finished reply (stored; the row stays calm)', handled !== null && (await tags(C))[CHATS.geminiDone] === null, { handled, tags: await tags(C) });
 
   // 6. widths: no spill, clipped text or missing hover text with the tags and flag in the rows
   for (const theme of ['dark', 'light']) {

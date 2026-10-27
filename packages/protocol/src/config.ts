@@ -887,6 +887,9 @@ export const CHAT_ACTIONS = {
   comeBack: { label: 'Come back to this', on: ['header', 'sidebar', 'palette'] },
   clearComeBack: { label: 'Clear come-back flag', on: ['header', 'sidebar', 'palette'] },
   markHandled: { label: 'Mark as handled', on: ['header', 'sidebar', 'palette'] },
+  /** IDX-617: park a chat (out of the lists, into the "N parked" fold; it comes back when it needs you or works) and bring it back. */
+  park: { label: 'Done with this', on: ['header', 'sidebar', 'palette'] },
+  unpark: { label: 'Bring back to the list', on: ['header', 'sidebar', 'palette'] },
   /** Words for a dimmed action: the reason on hover and focus. */
   reasons: {
     nothingToFork: 'Nothing to fork yet',
@@ -1633,37 +1636,54 @@ export const PROJECTS_PAGE = {
 } as const;
 
 /**
- * IDX-563 the chats listed under a project (and under Chats, the ones with no project) in the sidebar. Order: pinned first, then the chat
- * last sent to or last answered in comes first (Recent, the default; Manual keeps the order you set by dragging or Move to top, IDX-298).
- * `perProject` rows are shown, then "See more" adds `pageSize` more, then "View all N chats" opens the full list in the chat browser.
- * A chat not touched for more than `olderDays` days folds into one "N older chats" row; nothing is archived or hidden without that row, and a
- * chat that works, waits on you, or is in front is always listed. The two numbers are the defaults; Settings ▸ General ▸ Sidebar chats
- * changes them (blank = the default, Reset puts the default back).
+ * IDX-563 the chats listed under a project (and under Chats, the ones with no project) in the sidebar. Order: pinned first, then (IDX-617) the
+ * newest-created chat first (`created`, the default): nothing that happens to a chat after it exists (a click, a resumed CLI, a new message)
+ * moves its row. Manual keeps the order you set by dragging or Move to top (IDX-298); Recent and Your turn first are opt-in sorts.
+ * `perProject` rows are shown (picked by creation time too, so membership is stable), then "See more" adds `pageSize` more, then
+ * "View all N chats" opens the full list in the chat browser. A chat you parked ("Done with this", IDX-617) folds into one "N parked" row; it
+ * comes back by itself when it needs you or starts working. A chat that works, waits on you, or is in front is always listed, and one listed
+ * from past the cap stays for the window's life. Settings ▸ General ▸ Sidebar chats changes `perProject` (blank = the default).
  */
 export const CHAT_LIST = {
   perProject: 10,
-  olderDays: 2,
   /** How many more rows one "See more" adds. */
   pageSize: 10,
   /** Settings accept a whole number from min to max; anything else falls back to the default. */
-  limits: { perProject: { min: 3, max: 100 }, olderDays: { min: 1, max: 365 } },
-  /** IDX-599: `turn` = chats waiting on you first (see CHAT_IDENTITY.turnOrder), then the rest by recency. */
-  sorts: ['recent', 'manual', 'turn'] as const,
-  defaultSort: 'recent',
+  limits: { perProject: { min: 3, max: 100 } },
+  /** IDX-599: `turn` = chats waiting on you first (see CHAT_IDENTITY.turnOrder), then the rest by recency. IDX-617: `created` = newest-created first (the default; a row never moves). */
+  sorts: ['created', 'recent', 'manual', 'turn'] as const,
+  defaultSort: 'created',
+  /** IDX-617 bulk park: "Park chats not used for…" (days); the first is preselected. Nothing is deleted. */
+  parkDays: [7, 3, 14, 30] as const,
+  /** The parked flags kept (newest first). */
+  parkedMax: 5000,
+  /** Names listed in the bulk-park preview before "and N more". */
+  parkPreview: 8,
   copy: {
     sortTurn: 'Chats: Your turn first',
     /** `n` = how many this click adds (never more than are left). */
     seeMore: (n: number) => `See ${n} more`,
-    olderRow: (n: number) => (n === 1 ? '1 older chat' : `${n} older chats`),
-    olderHint: (days: number) => `Not used for more than ${days === 1 ? 'a day' : `${days} days`}. Nothing is archived. Click to show or hide them.`,
+    parkedRow: (n: number) => (n === 1 ? '1 parked chat' : `${n} parked chats`),
+    parkedHint: 'Chats you marked Done with this. They come back by themselves when they need you or start working. Nothing is archived.',
+    sortCreated: 'Chats: Newest first',
+    parked: (title: string) => `Parked \u201c${title}\u201d`,
+    parkedMany: (n: number) => (n === 1 ? 'Parked 1 chat' : `Parked ${n} chats`),
+    undo: 'Undo',
+    parkBulk: 'Park chats not used for\u2026',
+    parkTitle: 'Park old chats',
+    parkDaysLabel: 'Not used for',
+    parkDays: (d: number) => `${d} days`,
+    parkPreview: (n: number) => (n === 0 ? 'No chat in the open projects matches.' : n === 1 ? '1 chat will be parked:' : `${n} chats will be parked:`),
+    parkMore: (n: number) => `and ${n} more`,
+    parkNote: 'Parked chats fold into one row at the end of each list and come back by themselves when they need you or start working. Nothing is deleted or archived.',
+    parkConfirm: (n: number) => (n === 1 ? 'Park 1 chat' : `Park ${n} chats`),
+    cancel: 'Cancel',
     viewAll: (n: number) => (n === 1 ? 'View all 1 chat' : `View all ${n} chats`),
     sortRecent: 'Chats: Recent first',
     sortManual: 'Chats: Manual (your order)',
     settingsTitle: 'Sidebar chats',
     perProjectLabel: 'Chats shown per project',
     perProjectHelp: 'How many chats a project lists in the sidebar before See more and View all. Pinned chats, chats that work or wait on you, and the one in front are always listed.',
-    olderLabel: 'Fold chats not used for (days)',
-    olderHelp: 'A chat not used for longer than this folds into one older chats row. Nothing is archived or deleted.',
     invalid: (min: number, max: number) => `Enter a whole number from ${min} to ${max}.`,
     reset: 'Reset to default',
   },
@@ -1675,7 +1695,6 @@ function chatListNumber(raw: number | null | undefined, def: number, lim: { min:
   return typeof raw === 'number' && Number.isInteger(raw) && raw >= lim.min && raw <= lim.max ? raw : def;
 }
 export const resolveChatListPerProject = (raw: number | null | undefined): number => chatListNumber(raw, CHAT_LIST.perProject, CHAT_LIST.limits.perProject);
-export const resolveChatListOlderDays = (raw: number | null | undefined): number => chatListNumber(raw, CHAT_LIST.olderDays, CHAT_LIST.limits.olderDays);
 
 /**
  * IDX-599 chat identity: with many chats open every row looked alike. A row says what the chat is about (the "about line": cut from the
@@ -2725,6 +2744,8 @@ export const TURN = {
   short: { you: 'You', ai: 'AI', idle: '', unknown: '?' } as Readonly<Record<TurnId, string>>,
   /** The chat header's tag: short words below `LAYOUT.headerPhoneLabelMinWidth`, and not shown at all below this header width (px): the title keeps its room. */
   headerHideBelow: 560,
+  /** IDX-617: the causes that mean a chat is blocked on you. Only these count as "Your turn", get a tag or rail on a row, or show amber. */
+  blockers: ['approval', 'question', 'error'] as readonly TurnCause[],
   /** The words in the tag's tooltip lead (before the CLI's sentence). */
   lead: { you: 'Your turn', ai: "AI's turn", idle: 'Nobody\u2019s turn', unknown: 'Not sure whose turn' } as Readonly<Record<TurnId, string>>,
   /**
@@ -2822,13 +2843,13 @@ export const OBSERVER = {
     },
     waiting: {
       word: 'Waiting', label: 'Waiting on you for long',
-      help: 'A chat whose next move has been yours for this long (a request, a question, an error, or a finished reply).',
+      help: 'A chat blocked on you for this long (a request, a question or an error). Off by default: Needs you already lists these.',
       unit: 'minutes', defaultValue: 60, limits: observerLimits(5, 1440),
-      alerts: false,
+      alerts: false, defaultOn: false,
     },
-  } as Readonly<Record<ObserverRuleId, { word: string; label: string; help: string; unit: string; defaultValue: number; limits: { min: number; max: number }; alerts: boolean }>>,
-  /** Which causes of "Your turn" count as waiting (an error is also counted by the failure rule when it repeats). */
-  waitingCauses: ['approval', 'question', 'error', 'interrupted', 'finished'] as readonly TurnCause[],
+  } as Readonly<Record<ObserverRuleId, { word: string; label: string; help: string; unit: string; defaultValue: number; limits: { min: number; max: number }; alerts: boolean; /** IDX-617: false = off until the person turns it on. */ defaultOn?: boolean }>>,
+  /** Which causes of "Your turn" count as waiting. IDX-617: blockers only (TURN.blockers); a finished reply or a restart cut is never a wait. */
+  waitingCauses: ['approval', 'question', 'error'] as readonly TurnCause[],
   /** Silence is measured from the later of the host's last word and the moment the app last woke up (a Mac asleep says nothing). */
   wakeGapMs: 120_000,
   /** The rules run at least this often, and this long after the last change of the store (a streamed word does not run them each time). */
@@ -2885,6 +2906,9 @@ export const OBSERVER = {
     settingsNote: `Rules only: nothing here calls a model or the network. ${PRODUCT_NAME} sees what each CLI reports and the time between reports. Stuck and Failing can also use the Dock and a macOS notification when you are not looking at that chat.`,
   },
 } as const;
+/** IDX-617: a rule is on unless turned off; a rule that is off by default (`defaultOn: false`) is on only once the person turned it on. */
+export const observerRuleOn = (id: ObserverRuleId, off: readonly unknown[], on: readonly unknown[]): boolean =>
+  OBSERVER.rules[id].defaultOn === false ? on.includes(id) : !off.includes(id);
 export const resolveObserverLimit = (id: ObserverRuleId, raw: number | null | undefined): number => {
   const r = OBSERVER.rules[id];
   return typeof raw === 'number' && Number.isInteger(raw) && raw >= r.limits.min && raw <= r.limits.max ? raw : r.defaultValue;
@@ -7253,13 +7277,12 @@ export const SETTINGS_RESET = {
       { keys: ['browserStart'], label: BROWSER_PREFS.copy.startLabel, show: (v) => (v.browserStart === null ? 'Default' : v.browserStart === '' ? 'Built-in start page' : String(v.browserStart)) },
       { keys: ['browserAttachErrors'], label: BROWSER_ATTACH.copy.settingLabel, show: resetNumber('browserAttachErrors', BROWSER_ATTACH.defaultMaxErrors) },
       { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
-      { keys: ['chatListOlderDays'], label: CHAT_LIST.copy.olderLabel, show: resetNumber('chatListOlderDays', CHAT_LIST.olderDays) },
       { keys: ['endOfTurnSeconds'], label: END_OF_TURN.copy.minSecondsLabel, show: resetNumber('endOfTurnSeconds', END_OF_TURN.minSeconds) },
       { keys: ['endOfTurnSteps'], label: END_OF_TURN.copy.minStepsLabel, show: resetNumber('endOfTurnSteps', END_OF_TURN.minSteps) },
-      { keys: ['observerOff', 'observerLimits'], label: OBSERVER.copy.settingsTitle,
+      { keys: ['observerOff', 'observerOn', 'observerLimits'], label: OBSERVER.copy.settingsTitle,
         show: (v) => OBSERVER.ids.map((id) => {
           const r = OBSERVER.rules[id];
-          const off = Array.isArray(v.observerOff) && v.observerOff.includes(id);
+          const off = !observerRuleOn(id, Array.isArray(v.observerOff) ? v.observerOff : [], Array.isArray(v.observerOn) ? v.observerOn : []);
           const lim = (v.observerLimits as Record<string, number> | undefined)?.[id];
           return `${r.word} ${off ? OBSERVER.copy.off : OBSERVER.copy.on}${r.unit && !off ? ` (${resolveObserverLimit(id, lim)} ${r.unit})` : ''}`;
         }).join(', ') },

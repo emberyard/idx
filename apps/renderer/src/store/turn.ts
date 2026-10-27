@@ -89,7 +89,13 @@ export function turnFor(st: TurnState, session: Session, marks: Readonly<Record<
   });
 }
 
-/** Counts for the filter row: chats whose next move is yours, chats the AI is working on, flagged chats. */
+/**
+ * ticket 617: the one test for "this chat is blocked on you" (an approval, a question, an error). A finished reply, a restart cut or age never
+ * counts: those are quiet (a finished reply you have not seen keeps its unread dot). Counts, the filter, the row tag and the rail read this.
+ */
+export const isBlocker = (info: Pick<TurnInfo, 'turn' | 'cause'> | null | undefined): boolean => info?.turn === 'you' && TURN.blockers.includes(info.cause);
+
+/** Counts for the filter row: chats blocked on you (ticket 617), chats the AI is working on, flagged chats. */
 export interface TurnCounts { you: number; ai: number; flagged: number }
 export type TurnFilterId = 'all' | 'you' | 'ai' | 'flagged';
 
@@ -105,14 +111,14 @@ export function turnList(st: TurnState & Pick<IdxState, 'sessions' | 'pendingArc
 
 export function turnCounts(list: ReadonlyArray<{ info: TurnInfo }>): TurnCounts {
   return {
-    you: list.filter((x) => x.info.turn === 'you').length,
+    you: list.filter((x) => isBlocker(x.info)).length,
     ai: list.filter((x) => x.info.turn === 'ai').length,
     flagged: list.filter((x) => x.info.flagged).length,
   };
 }
 
 export const matchesTurnFilter = (info: TurnInfo, f: TurnFilterId): boolean =>
-  f === 'all' || (f === 'flagged' ? info.flagged : info.turn === f);
+  f === 'all' || (f === 'flagged' ? info.flagged : f === 'you' ? isBlocker(info) : info.turn === f);
 
 /**
  * The next 09:00 local time after `from`, or `from + afterMs`: when a reminder of the flag fires. `none` = no reminder.

@@ -73,13 +73,13 @@ describe('ticket 76 sections', () => {
     const chats = Array.from({ length: 300 }, (_, i) => makeSession({ id: `c${i}`, projectId: 'p1', lastEventAt: now - i * 60_000, pinned: i === 250 }));
     chats[299] = { ...chats[299]!, status: 'needs_you' };
     const attention = [makeAttention({ sessionId: 'c299', projectId: 'p1', kind: 'permission' })];
-    const out = chatSections(chats, { sessions: Object.fromEntries(chats.map((x) => [x.id, x])), attention }, 'c200', now, { ...opts, days: 7, cap: CHAT_LIST.perProject });
+    const out = chatSections(chats, { sessions: Object.fromEntries(chats.map((x) => [x.id, x])), attention }, 'c200', { cap: CHAT_LIST.perProject });
     expect(out.pinned.map((x) => x.id)).toEqual(['c250']);
     expect(out.active.length).toBe(CHAT_LIST.perProject);
     expect(out.active.map((x) => x.id)).toEqual(expect.arrayContaining(['c200', 'c299']));
     expect(out.total).toBe(300);
-    // ticket 563: every chat has a row or a fold: pinned + listed + more + older is all of them.
-    expect(out.pinned.length + out.active.length + out.more.length + out.older.length).toBe(300);
+    // ticket 563: every chat has a row or a fold: pinned + listed + more + parked is all of them.
+    expect(out.pinned.length + out.active.length + out.more.length + out.parked.length).toBe(300);
   });
 });
 

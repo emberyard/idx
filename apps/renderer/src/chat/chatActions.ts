@@ -1,5 +1,5 @@
 import { CHAT_ACTIONS, CHAT_STOP, CLI_FEATURES, MENU_DANGER, OBSERVER, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
-import { Archive, ArrowDownToLine, CheckCheck, Columns2, Copy, Flag, FlagOff, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { Archive, ArrowDownToLine, CheckCheck, CircleCheckBig, Undo2, Columns2, Copy, Flag, FlagOff, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
 import type { MenuEntry } from '../ui';
 import type { Message } from '../host/rpc';
 import type { IdxState } from '../store/store';
@@ -55,6 +55,8 @@ export interface ChatFacts {
   reportsCost?: boolean;
   turn: 'you' | 'ai' | 'idle' | 'unknown' | null;
   turnCause: string | null;
+  /** ticket 617: parked ("Done with this"); absent = not known to this surface. */
+  parked?: boolean;
 }
 
 /** What each action does. Optional ones are left out of the list when a surface cannot run them. */
@@ -84,6 +86,9 @@ export interface ChatActionOps {
   comeBack?(reminderId: string): void;
   clearComeBack?(): void;
   markHandled?(): void;
+  /** ticket 617: Done with this (park) / Bring back to the list. */
+  park?(): void;
+  unpark?(): void;
   /** ticket 514: Watch alerts of this chat: snooze for `OBSERVER.snooze[].id`, stop snoozing; say what to expect (minutes or dollars), clear it. */
   snooze?(id: string): void;
   clearSnooze?(): void;
@@ -118,7 +123,7 @@ const DANGER: Partial<Record<ChatActionId, string>> = { retry: MENU_DANGER.retry
 const ICON: Partial<Record<ChatActionId, LucideIcon>> = {
   rename: Pencil, pin: Pin, unpin: PinOff, fork: GitFork, retry: RefreshCw, rewind: Rewind, stop: PowerOff, archive: Archive,
   showTerminal: SquareTerminal, showChat: MessageSquare, popOut: PictureInPicture2, dockBack: ArrowDownToLine, goToWindow: PictureInPicture2,
-  openColumn: Columns2, copyAnswer: Copy, runShell: Play, copyTranscript: Copy, copyMarkdown: Copy, copyId: Copy, copyResume: Copy, comeBack: Flag, clearComeBack: FlagOff, markHandled: CheckCheck,
+  openColumn: Columns2, copyAnswer: Copy, runShell: Play, copyTranscript: Copy, copyMarkdown: Copy, copyId: Copy, copyResume: Copy, comeBack: Flag, clearComeBack: FlagOff, markHandled: CheckCheck, park: CircleCheckBig, unpark: Undo2,
 };
 const ENTRY_ID: Partial<Record<ChatActionId, string>> = {
   stop: 'stop-chat', popOut: 'pop-out', dockBack: 'dock-back', goToWindow: 'go-to-window', openColumn: 'open-column', copyTranscript: 'copy',
@@ -142,6 +147,7 @@ export function chatFacts(st: IdxState, sessionId: string, o: { inFront: boolean
     hasMessages: messages.length > 0, lastPromptId: lastAnswer?.promptId ?? null, hasAnswer: lastAnswer !== undefined, hasShellBlock: o.inFront && lastShellBlock(lastAnswerMarkdown(messages) ?? '') !== null, hasResume: o.resume !== null,
     snoozed: (usePrefs.getState().observerSnooze[sessionId] ?? 0) > Date.now(), expecting: usePrefs.getState().observerExpect[sessionId] !== undefined, reportsCost: measuredCost(messages) !== null,
     flagged: turn?.flagged === true, turn: turn?.turn ?? null, turnCause: turn?.cause ?? null,
+    parked: usePrefs.getState().parked[sessionId] !== undefined,
   };
 }
 
@@ -175,6 +181,15 @@ export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: 
     else add('comeBack', () => comeBack('none'), { submenu: TURN.flag.reminders.map((r) => ({ kind: 'item', id: `come-back-${r.id}`, label: r.label, onSelect: () => comeBack(r.id) } satisfies MenuEntry)) });
     const handledReason = f.turn === 'you' ? (f.turnCause === 'finished' ? undefined : R.answerFirst) : R.notWaiting;
     add('markHandled', markHandled, { disabled: handledReason !== undefined, ...(handledReason ? { reason: handledReason } : {}) });
+  }
+  // ticket 617: Done with this (park): out of the lists until it needs you or works again. Not while it works or waits on you (it would come straight back).
+  if (ops.park && ops.unpark) {
+    const { park, unpark } = ops;
+    if (f.parked) add('unpark', unpark);
+    else {
+      const parkReason = f.working ? R.turnRunning : f.turn === 'you' && TURN.blockers.includes(f.turnCause as never) ? R.answerFirst : undefined;
+      add('park', park, { disabled: parkReason !== undefined, ...(parkReason ? { reason: parkReason } : {}) });
+    }
   }
   // ticket 514: Watch alerts for this chat.
   if (ops.snooze && ops.clearSnooze) {

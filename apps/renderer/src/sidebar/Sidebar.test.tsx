@@ -17,8 +17,8 @@ const projects = {
   c1: makeProject({ id: 'c1', name: 'Quick one', kind: 'sandbox', lastOpenedAt: 10 }),
 };
 const sessions = {
-  a: makeSession({ id: 'a', projectId: 'p1', title: 'Fix login', lastEventAt: now - 1000 }),
-  b: makeSession({ id: 'b', projectId: 'p1', title: 'Write docs', lastEventAt: now, status: 'working' }),
+  a: makeSession({ id: 'a', projectId: 'p1', title: 'Fix login', lastEventAt: now - 1000, createdAt: now - 1000 }),
+  b: makeSession({ id: 'b', projectId: 'p1', title: 'Write docs', lastEventAt: now, createdAt: now, status: 'working' }),
   c: makeSession({ id: 'c', projectId: 'p2', title: 'Hero copy', lastEventAt: now - 5000, status: 'needs_you' }),
   q: makeSession({ id: 'q', projectId: 'c1', title: 'Quick one', lastEventAt: now - 2000 }),
 };
@@ -118,7 +118,7 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     const ps: Record<string, ReturnType<typeof makeProject>> = {};
     const ss: Record<string, ReturnType<typeof makeSession>> = {};
     for (let i = 0; i < 12; i++) {
-      ps[`c${i}`] = makeProject({ id: `c${i}`, name: `Chat ${i}`, kind: 'sandbox', lastOpenedAt: 0, createdAt: 0 });
+      ps[`c${i}`] = makeProject({ id: `c${i}`, name: `Chat ${i}`, kind: 'sandbox', lastOpenedAt: 0, createdAt: now - i * 1000 }); // ticket 617: newest-created first
       ss[`s${i}`] = makeSession({ id: `s${i}`, projectId: `c${i}`, title: `Chat ${i}`, lastEventAt: now - i * 1000 });
     }
     return { projects: ps, sessions: ss };

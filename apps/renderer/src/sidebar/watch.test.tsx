@@ -89,7 +89,14 @@ describe('Watch list and row mark (ticket 514)', () => {
     await waitFor(() => expect(screen.queryByRole('region', { name: OBSERVER.copy.aria })).toBeNull()); // 25 min is under a 30 min limit
   });
 
-  it('archived chats and chats that wait on you only a little are not listed; an old request is "Waiting"', () => {
+  it('Waiting is off by default (ticket 617: Needs you already lists real blockers)', () => {
+    const st = state({ ask: makeSession({ id: 'ask', projectId: 'p1', title: 'Needs a yes', status: 'needs_you', lastEventAt: now - 2 * 60 * MIN, providerSessionId: 'pa' }) });
+    renderWithIdx(<Sidebar />, { state: { ...st, attention: [makeAttention({ sessionId: 'ask', projectId: 'p1', kind: 'permission', since: now - 2 * 60 * MIN })] } });
+    expect(document.querySelector('[data-watch-rule="waiting"]')).toBeNull();
+  });
+
+  it('archived chats and chats that wait on you only a little are not listed; with Waiting on, an old request is "Waiting"', () => {
+    usePrefs.getState().update({ observerOn: ['waiting'] });
     const st = state({
       gone: makeSession({ id: 'gone', projectId: 'p1', title: 'Archived one', status: 'working', archived: true, lastEventAt: now - 90 * MIN, providerSessionId: 'pg' }),
       ask: makeSession({ id: 'ask', projectId: 'p1', title: 'Needs a yes', status: 'needs_you', lastEventAt: now - 2 * 60 * MIN, providerSessionId: 'pa' }),

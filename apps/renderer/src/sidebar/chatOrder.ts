@@ -1,4 +1,3 @@
-import { DAY_MS } from '#config';
 import { effectiveChatSort } from '../store/nav';
 import { chatListLimits } from './ChatListTail';
 import type { IdxState } from '../store/store';
@@ -6,6 +5,8 @@ import { chatSections, projectChats, selectActiveSessionId } from '../store/sele
 import { applyManualOrder } from './manualOrder';
 import { usePrefs } from '../theme/prefs';
 import { sortByTurn, turnRanks } from './turnSort';
+import { keepListed } from './listKeep';
+import { orderedActive } from './useChatOrder';
 
 /**
  * ticket 339: the chats of a project in the order the sidebar's "This project" lists them: pinned chats first, then the recent ones,
@@ -17,11 +18,13 @@ import { sortByTurn, turnRanks } from './turnSort';
 export function visibleChatIds(st: IdxState, projectId: string, now: number): string[] {
   const chats = projectChats(st, projectId);
   const current = st.activeProjectId === projectId ? selectActiveSessionId(st) : null;
-  const { cap, olderDays } = chatListLimits();
-  const sections = chatSections(chats, st, current, now, { days: olderDays, cap, dayMs: DAY_MS });
+  const { cap } = chatListLimits();
+  void now;
+  const sections = chatSections(chats, st, current, { cap, parked: usePrefs.getState().parked, keep: keepListed(projectId, chats, st, current) });
   // ticket 563: Recent ignores the hand-set order, Manual applies it (the same rule as the sidebar list).
-  const manual = effectiveChatSort(st.nav, projectId) === 'manual' ? st.nav.order.chats[projectId] : undefined;
-  const recent = applyManualOrder(sections.active.map((x) => x.id), manual);
+  const sort = effectiveChatSort(st.nav, projectId);
+  const manual = sort === 'manual' ? st.nav.order.chats[projectId] : undefined;
+  const recent = applyManualOrder(orderedActive(sections.active, sort), manual);
   // ticket 599: the same "Your turn first" order the list shows.
   const ordered = effectiveChatSort(st.nav, projectId) === 'turn' ? sortByTurn(recent, turnRanks(recent, st, usePrefs.getState().turnMarks)) : recent;
   return [...applyManualOrder(sections.pinned.map((x) => x.id), manual), ...ordered];

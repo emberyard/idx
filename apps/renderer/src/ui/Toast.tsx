@@ -135,7 +135,8 @@ export function ToastViewport() {
         {view([...topItems].reverse())}
       </div>
       <div aria-live="polite" data-toast-region="bottom" className="pointer-events-none fixed bottom-3 right-3 z-50 flex w-toast flex-col gap-2"
-        style={nativeLeft === null && aboveComposer ? { bottom: `calc(${aboveComposer.bottom}px + var(--spacing) * 2)`, right: aboveComposer.right, maxWidth: aboveComposer.width > 0 ? aboveComposer.width : undefined } : style}>
+        // ticket 617: above the composer even while a native browser page is open (the composer sits left of it), so a tip never covers it.
+        style={aboveComposer ? { bottom: `calc(${aboveComposer.bottom}px + var(--spacing) * 2)`, right: aboveComposer.right, maxWidth: aboveComposer.width > 0 ? aboveComposer.width : undefined } : style}>
         {view(items.filter((t) => t.placement === 'bottom'))}
       </div>
     </>

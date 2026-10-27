@@ -10,9 +10,17 @@ import { ObserverSettings } from './ObserverSettings';
 beforeEach(() => { localStorage.clear(); usePrefs.setState({ ...DEFAULT_PREFS }); });
 
 describe('Watch alerts settings (ticket 514)', () => {
-  it('lists every rule on by default; the switch turns one off and back on', async () => {
+  it('lists every rule on by default except Waiting (ticket 617: off until turned on); the switch turns one off and back on', async () => {
     const { user } = renderWithIdx(<ObserverSettings />);
-    for (const id of OBSERVER.ids) expect(within(screen.getByText(`${OBSERVER.rules[id].word}: ${OBSERVER.rules[id].label}`).closest('[data-observer-setting]') as HTMLElement).getByRole('checkbox')).toBeChecked();
+    for (const id of OBSERVER.ids) {
+      const box = within(screen.getByText(`${OBSERVER.rules[id].word}: ${OBSERVER.rules[id].label}`).closest('[data-observer-setting]') as HTMLElement).getByRole('checkbox');
+      if (id === 'waiting') expect(box).not.toBeChecked(); else expect(box).toBeChecked();
+    }
+    await user.click(screen.getByRole('checkbox', { name: /Waiting: / }));
+    expect(usePrefs.getState().observerOn).toEqual(['waiting']);
+    expect(usePrefs.getState().observerOff).toEqual([]);
+    await user.click(screen.getByRole('checkbox', { name: /Waiting: / }));
+    expect(usePrefs.getState().observerOn).toEqual([]);
     await user.click(screen.getByRole('checkbox', { name: /Stuck: / }));
     expect(usePrefs.getState().observerOff).toEqual(['stuck']);
     await user.click(screen.getByRole('checkbox', { name: /Stuck: / }));
@@ -36,13 +44,14 @@ describe('Watch alerts settings (ticket 514)', () => {
   });
 
   it('the section Reset lists the change and the default restores both keys; snoozes and expectations are never touched', () => {
-    const current = { ...DEFAULT_RESET_VALUES, observerOff: ['loop'], observerLimits: { waiting: 90 }, observerSnooze: { a: 5 } };
+    const current = { ...DEFAULT_RESET_VALUES, observerOff: ['loop'], observerOn: ['waiting'], observerLimits: { waiting: 90 }, observerSnooze: { a: 5 } };
     const changes = pendingResets('general', current).filter((c) => c.label === OBSERVER.copy.settingsTitle);
     expect(changes).toHaveLength(1);
     expect(changes[0]!.from).toContain('Failing Off');
     expect(changes[0]!.from).toContain('Waiting On (90 minutes)');
     expect(changes[0]!.to).toContain('Stuck On (10 minutes)');
-    expect(changes[0]!.keys).toEqual(['observerOff', 'observerLimits']);
+    expect(changes[0]!.to).toContain('Waiting Off');
+    expect(changes[0]!.keys).toEqual(['observerOff', 'observerOn', 'observerLimits']);
     expect(pendingResets('general', { ...DEFAULT_RESET_VALUES, observerSnooze: { a: 5 }, observerExpect: { a: { at: 1, minutes: 5, baseUsd: null } } }).some((c) => c.label === OBSERVER.copy.settingsTitle)).toBe(false);
   });
 });

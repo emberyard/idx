@@ -76,8 +76,9 @@ describe('chat identity row (ticket 599)', () => {
     };
     tag(/rerun the corpus dedupe/, 'approval');
     tag(/summarise the release notes/, 'error');
-    tag(/rename columns/, 'finished');
-    expect(within(rowOf(/fix the sidebar overflow/)).getByRole('img', { name: TURN.label.ai })).toBeInTheDocument();
+    // ticket 617: a finished reply and a working chat say nothing on the row (the unread dot and the spinner do).
+    expect(rowOf(/rename columns/).querySelector('[data-turn-cause-word]')).toBeNull();
+    expect(within(rowOf(/fix the sidebar overflow/)).queryByRole('img', { name: TURN.label.ai })).toBeNull();
   });
   it('a rail by cause sits at the row edge, hidden from screen readers; a chat with nothing pending has none', () => {
     renderWithIdx(<Sidebar />, { state: state() });
@@ -85,8 +86,8 @@ describe('chat identity row (ticket 599)', () => {
     expect(rail('c')).toHaveAttribute('data-turn-rail', 'approval');
     expect(rail('c')).toHaveAttribute('aria-hidden', 'true');
     expect(rail('d')).toHaveAttribute('data-turn-rail', 'error');
-    expect(rail('e')).toHaveAttribute('data-turn-rail', 'finished');
-    expect(rail('a')).toHaveAttribute('data-turn-rail', 'working');
+    expect(rail('e')).toBeNull(); // ticket 617: finished is not blocked
+    expect(rail('a')).toBeNull(); // working: the spinner says it
     expect(rail('b')).toBeNull();
   });
   it('a narrow sidebar keeps the short word (the full label and cause show from a wider one)', () => {
@@ -142,7 +143,7 @@ describe('chat identity row (ticket 599)', () => {
     expect(usePrefs.getState().chatAboutLine).toBe(false);
     expect(screen.queryByRole('button', { name: /fix the sidebar overflow/ })).toBeNull();
     expect(document.querySelector('[data-cli-mark="claude"]')).toBeNull();
-    await user.click(screen.getAllByRole('button', { name: CHAT_IDENTITY.copy.reset })[2]!);
+    await user.click(screen.getAllByRole('button', { name: CHAT_IDENTITY.copy.reset })[1]!); // ticket 617: the older-days row is gone
     expect(usePrefs.getState().chatAboutLine).toBeNull();
     const len = screen.getByRole('textbox', { name: CHAT_IDENTITY.copy.lengthLabel });
     await user.type(len, '30{Enter}');

@@ -1,4 +1,4 @@
-import { OBSERVER, resolveObserverLimit, type ObserverRuleId } from '#config';
+import { OBSERVER, observerRuleOn, resolveObserverLimit, type ObserverRuleId } from '#config';
 import { Check } from '../ui';
 import { parseObserverLimits } from '../store/observerPrefs';
 import { usePrefs } from '../theme/prefs';
@@ -11,6 +11,7 @@ const whole = (id: ObserverRuleId, v: string): boolean => /^\d+$/.test(v.trim())
 export function ObserverSettings() {
   const C = OBSERVER.copy;
   const off = usePrefs((p) => p.observerOff);
+  const onList = usePrefs((p) => p.observerOn);
   const limits = usePrefs((p) => p.observerLimits);
   const update = usePrefs((p) => p.update);
   return (
@@ -18,11 +19,15 @@ export function ObserverSettings() {
       <Row label={C.settingsTitle} description={C.settingsNote}><span /></Row>
       {OBSERVER.ids.map((id) => {
         const r = OBSERVER.rules[id];
-        const isOn = !off.includes(id);
+        const isOn = observerRuleOn(id, off, onList);
+        // ticket 617: a rule that is off by default is remembered in `observerOn`; every other rule in `observerOff`.
+        const set = (want: boolean) => (r.defaultOn === false
+          ? update({ observerOn: want ? [...onList.filter((x) => x !== id), id] : onList.filter((x) => x !== id) })
+          : update({ observerOff: want ? off.filter((x) => x !== id) : [...off, id] }));
         return (
           <div key={id} data-observer-setting={id}>
             <Row label={`${r.word}: ${r.label}`} description={r.help}>
-              <Check aria-label={`${r.word}: ${r.label}`} checked={isOn} onChange={(e) => update({ observerOff: e.target.checked ? off.filter((x) => x !== id) : [...off, id] })} />
+              <Check aria-label={`${r.word}: ${r.label}`} checked={isOn} onChange={(e) => set(e.target.checked)} />
             </Row>
             {r.limits.max > 0 && isOn ? (
               <PrefRow label={`${r.word}: ${r.unit}`} help="" value={limits[id] === undefined ? null : String(limits[id])} placeholder={String(r.defaultValue)} invalid={C.invalid(r.limits.min, r.limits.max)} resetLabel={C.reset}

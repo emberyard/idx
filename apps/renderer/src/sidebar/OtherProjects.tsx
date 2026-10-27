@@ -1,7 +1,7 @@
 import { useWaitingChats } from '../store/useWaiting';
 import { useFoldRegion } from '../store/foldRegions';
 import { ACTION_COPY, CHAT_LIST, keysFor, PROJECT_CLOSE, RENDERER, SIDEBAR_NAV } from '#config';
-import { Bell, ChevronsDownUp, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical } from 'lucide-react';
+import { Bell, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
@@ -10,6 +10,7 @@ import { isListedProject, projectLabel, stripProjectIds } from '../store/selecto
 import { DropdownMenu, Fold, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { ProjectRow } from './ProjectRow';
 import { reorderKeys } from './reorder';
+import { ParkOldChats } from './ParkOldChats';
 import { sharedProjectOrder } from './projectOrder';
 import { SECTION_HEADER, SectionLabel } from './marks';
 import { chatSortChoice, effectiveProjectSort, type ProjectSort } from '../store/nav';
@@ -111,24 +112,29 @@ function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; 
   const actions = useActions();
   const chatSort = useIdx((s) => chatSortChoice(s.nav));
   const [menuOpen, setMenuOpen] = useState(false);
+  const [parkOpen, setParkOpen] = useState(false);
   const entries = (): MenuEntry[] => [
     // ticket 383: two choices only; the order is one per window, the tab strip follows it.
     { kind: 'item', id: 'sort-recent', label: SIDEBAR_NAV.copy.sortRecent, icon: Clock, checked: sort === 'recent', onSelect: () => actions.setNav({ projectSort: 'recent' }) },
     { kind: 'item', id: 'sort-manual', label: SIDEBAR_NAV.copy.sortManual, icon: GripVertical, checked: sort === 'manual', onSelect: () => actions.setNav({ projectSort: 'manual' }) },
-    // ticket 563: the same two choices for the chats under every project and under Chats; moving a chat by hand switches to Manual.
+    // ticket 563: the same choices for the chats under every project and under Chats; moving a chat by hand switches to Manual.
+    // ticket 617: Newest first (creation time) is the default: no row ever moves. Recent first and Your turn first are opt-in.
+    { kind: 'item', id: 'chat-sort-created', label: CHAT_LIST.copy.sortCreated, icon: ListStart, checked: chatSort === 'created', onSelect: () => actions.setNav({ chatSort: 'created' }) },
     { kind: 'item', id: 'chat-sort-recent', label: CHAT_LIST.copy.sortRecent, icon: Clock, checked: chatSort === 'recent', onSelect: () => actions.setNav({ chatSort: 'recent' }) },
     { kind: 'item', id: 'chat-sort-manual', label: CHAT_LIST.copy.sortManual, icon: GripVertical, checked: chatSort === 'manual', onSelect: () => actions.setNav({ chatSort: 'manual' }) },
     { kind: 'item', id: 'chat-sort-turn', label: CHAT_LIST.copy.sortTurn, icon: Bell, checked: chatSort === 'turn', onSelect: () => actions.setNav({ chatSort: 'turn' }) },
     { kind: 'separator', id: 'sep-sort' },
+    // ticket 617: park the chats nobody used for a while (preview, then Undo in the toast).
+    { kind: 'item', id: 'park-old', label: CHAT_LIST.copy.parkBulk, icon: CircleCheckBig, onSelect: () => setParkOpen(true) },
     { kind: 'item', id: 'collapse-all', label: SIDEBAR_NAV.copy.collapseAll, icon: ChevronsDownUp, disabled: expandedCount === 0, onSelect: () => actions.setNav({ expanded: [] }) },
     { kind: 'item', id: 'expand-all', label: SIDEBAR_NAV.copy.expandAll, icon: ChevronsUpDown, disabled: ids.length === 0 || expandedCount === ids.length, onSelect: () => actions.setNav({ expanded: ids }) },
   ];
   return (
     <div className="flex shrink-0 items-center gap-0.5 pr-1">
-      {ids.length > 0 ? (
-        <DropdownMenu label={SIDEBAR_NAV.copy.listOptions} align="end" open={menuOpen} onOpenChange={setMenuOpen} entries={menuOpen ? entries() : []}
-          trigger={(p) => <IconButton {...p} label={SIDEBAR_NAV.copy.listOptions} size="xs" variant="ghost-muted"><Ellipsis /></IconButton>} />
-      ) : null}
+      <ParkOldChats open={parkOpen} onOpenChange={setParkOpen} />
+      {/* ticket 617: always there (sorts and Park chats not used for… apply with no other project open too). */}
+      <DropdownMenu label={SIDEBAR_NAV.copy.listOptions} align="end" open={menuOpen} onOpenChange={setMenuOpen} entries={menuOpen ? entries() : []}
+        trigger={(p) => <IconButton {...p} label={SIDEBAR_NAV.copy.listOptions} size="xs" variant="ghost-muted"><Ellipsis /></IconButton>} />
       <Tooltip label="New sandbox" keys={keysFor('sandbox.new')}>
         <IconButton label="New sandbox" size="xs" variant="ghost-muted" onClick={() => void actions.newSandbox()}><FlaskConical /></IconButton>
       </Tooltip>

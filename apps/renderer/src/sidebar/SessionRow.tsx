@@ -31,6 +31,7 @@ import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 import { TurnTag } from '../chat/TurnTag';
 import { ObserverMark } from './ObserverMark';
 import { useTurn } from '../store/useTurn';
+import { isBlocker } from '../store/turn';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { aboutLine, aboutPlacement } from './aboutLine';
 
@@ -52,7 +53,7 @@ function sessionMenu(acts: ChatAction[], inFront: boolean, order: MenuEntry[], e
   return [
     // ticket 217: on a wide window, beside the chat in focus (the window's keys follow the new column).
     ...pick('openColumn').flatMap((e) => [e, { kind: 'separator', id: 'sep-column' } satisfies MenuEntry]),
-    ...pick('rename', 'pin', 'comeBack', 'clearComeBack', 'markHandled', 'snooze', 'clearSnooze', 'expect'),
+    ...pick('rename', 'pin', 'park', 'unpark', 'comeBack', 'clearComeBack', 'markHandled', 'snooze', 'clearSnooze', 'expect'),
     ...(order.length > 0 ? [{ kind: 'separator', id: 'sep-move' } satisfies MenuEntry, ...order, { kind: 'separator', id: 'sep-chat' } satisfies MenuEntry] : []),
     // Fork is dimmed with its reason when it cannot apply; Retry and Rewind act on the transcript in front, so only that row has them.
     ...pick('fork', ...(inFront ? (['retry', 'rewind'] as const) : [])),
@@ -164,7 +165,9 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const said = preview ? distinctPreview(title, preview) : '';
   const beneath = about && placement === 'beneath' ? distinctPreview(title, about) : '';
   const meta = [...detail.map((d) => d.text), beneath, said].filter(Boolean);
-  const rail = slim ? undefined : turn ? (turn.turn === 'you' ? turn.cause : turn.turn === 'ai' ? 'working' : undefined) : undefined;
+  // ticket 617: the rail and the turn tag mark a chat blocked on you only (approval, question, error); a finished reply keeps its unread dot, working its spinner.
+  const blocked = isBlocker(turn);
+  const rail = slim || !blocked ? undefined : turn!.cause;
   return (
     <div className={cn('group relative', DROP_LINE)} data-menu-open={menuOpen || undefined} data-chat-row={session.id} {...target}>
       {rail && RAIL[rail] ? <span aria-hidden data-turn-rail={rail} className={cn('pointer-events-none absolute inset-y-1.5 left-0 w-px rounded-full opacity-60', RAIL[rail])} /> : null}
@@ -195,7 +198,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
           {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* ticket 609: the turn tag is its own shrinking item (its cause text truncates first); the trail after it never shrinks, so the mark, the mode chip and the time can never overlap or be cut. Under a 16rem sidebar the tag is left out (the glyph, rail and tooltip say it) and the chip drops its icon, so the three fixed parts fit at the narrowest splitter. */}
-          {slim || !turn ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0"><TurnTag info={turn} variant="row" now={now} /></span>}
+          {slim || !turn || !(blocked || turn.flagged) ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0"><TurnTag info={turn} variant="row" now={now} /></span>}
           {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
           <span data-row-trail className="flex shrink-0 items-center justify-end gap-1 @3xs:gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
             {slim ? null : <ObserverMark sessionId={session.id} now={now} />}

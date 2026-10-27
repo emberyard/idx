@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, OBSERVER, UNITS, resolveObserverLimit, type AgentChoice, type ObserverRuleId } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, OBSERVER, UNITS, observerRuleOn, resolveObserverLimit, type AgentChoice, type ObserverRuleId } from '#config';
 import type { Message, Session } from '../host/rpc';
 import { formatAge } from '../lib/format';
 import type { Expectation } from './observerPrefs';
@@ -37,6 +37,8 @@ export interface ObserverFacts {
   totalCostUsd: number | null;
   expect?: Expectation | undefined;
   off: readonly string[];
+  /** ticket 617: the rules that are off by default and the person turned on. */
+  on?: readonly string[];
   limits: Readonly<Record<string, number>>;
   snoozedUntil?: number | undefined;
   now: number;
@@ -78,7 +80,7 @@ export function measuredCost(messages: readonly Message[] | undefined): number |
   return null;
 }
 
-const on = (f: ObserverFacts, id: ObserverRuleId): boolean => !f.off.includes(id);
+const on = (f: ObserverFacts, id: ObserverRuleId): boolean => observerRuleOn(id, f.off, f.on ?? []);
 
 /** Every problem one chat has right now, in rule order. Archived chats, plain shells and snoozed chats have none. */
 export function observeChat(f: ObserverFacts): Finding[] {

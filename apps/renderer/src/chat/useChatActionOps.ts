@@ -10,6 +10,7 @@ import { lastAnswerMarkdown } from './transcriptMarkdown';
 import { useStopChat } from './stopChat';
 import { useTurnMarks } from '../store/useTurn';
 import { useObserverMarks } from '../store/useObserverMarks';
+import { parkWithUndo, unparkChats } from '../sidebar/park';
 
 /**
  * ticket 529: what the chat actions DO, once, for every surface (header, sidebar row, palette, menu bar). A surface adds only what is
@@ -47,6 +48,9 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
       comeBack: (reminderId) => marks.flag(sessionId, reminderId),
       clearComeBack: () => marks.clear(sessionId),
       markHandled: () => marks.handled(sessionId),
+      // ticket 617: park with an Undo toast; bring back at once.
+      park: () => { const s = session(); if (s) parkWithUndo(s); },
+      unpark: () => unparkChats([sessionId]),
       // ticket 514: Watch alerts of this chat.
       snooze: (id) => watch.snooze(sessionId, id),
       clearSnooze: () => watch.clearSnooze(sessionId),

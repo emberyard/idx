@@ -3,6 +3,7 @@ import { openShortcutsGuide } from '../keys/guideStore';
 import { hintShortcut } from '../keys/hints';
 import { GLOSSARY, keysFor, SHORTCUT_LEARNING, SIDEBAR_NAV } from '#config';
 import { Archive, ChevronDown, Keyboard, LayoutList, Settings, SquarePen } from 'lucide-react';
+import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
 import { cn } from '../lib/cn';
@@ -25,6 +26,7 @@ import { ObserverEngine } from './ObserverEngine';
 import { WatchList } from './WatchList';
 import { useTurnFilter } from './turnFilterStore';
 import { useOpenOnlyMigration } from './openOnlyMigration';
+import { useAutoUnpark } from './park';
 import { UpdateFooter } from '../shell/UpdateFooter';
 
 function NavItem({ icon, label, keys, current, onClick, count }: { icon: ReactNode; label: string; keys?: string; current: boolean; onClick: () => void; count?: number }) {
@@ -67,11 +69,13 @@ export function Sidebar() {
   const scroller = useRef<HTMLDivElement>(null);
   const scrollFade = useEdgeFadeY(scroller);
   useOpenOnlyMigration(!focused);
+  // ticket 617: a parked chat that waits on you or starts working is back in its list for good.
+  useAutoUnpark();
   // Every project's chats (status dots, counts, expansion): one cross-project list, shared with Home.
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
   return (
     <SidebarHold.Provider value={hold}>
-      <nav ref={ref} aria-label="Sidebar" data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'}
+      <nav ref={ref} aria-label="Sidebar" {...pointerFocus} data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'}
         className={cn('@container surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground')}>
         {focused ? <ProjectSwitcher projectId={focused} /> : (
           <div className="flex flex-col gap-0.5 px-2 pt-2">
@@ -115,6 +119,16 @@ export function Sidebar() {
     </SidebarHold.Provider>
   );
 }
+
+/**
+ * ticket 617: mark the control a pointer pressed (`data-pointer`), so its focus ring stays off (styles.css); a key press or leaving it clears the mark,
+ * so keyboard focus always shows the ring. One handler for the whole sidebar instead of one per control.
+ */
+const pointerFocus = {
+  onPointerDownCapture: (e: React.PointerEvent<HTMLElement>) => { (e.target as HTMLElement).closest('button, [role="button"], a')?.setAttribute('data-pointer', ''); },
+  onKeyDownCapture: (e: React.KeyboardEvent<HTMLElement>) => { if (e.key !== 'Shift' && e.key !== 'Meta' && e.key !== 'Alt' && e.key !== 'Control') (e.target as HTMLElement).removeAttribute?.('data-pointer'); },
+  onBlurCapture: (e: React.FocusEvent<HTMLElement>) => { (e.target as HTMLElement).removeAttribute?.('data-pointer'); },
+};
 
 /** ticket 174: archived things are hidden, never deleted: this entry (always there, with the count) is where they are. */
 function ArchivedEntry() {
