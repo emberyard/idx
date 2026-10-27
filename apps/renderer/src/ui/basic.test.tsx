@@ -50,7 +50,7 @@ describe('primitives', () => {
     const kinds = ['idle', 'working', 'approval', 'done', 'error'] as const;
     render(<>{kinds.map((k) => <StatusGlyph key={k} kind={k} label={k} />)}<StatusGlyph kind="idle" label="stopped" hollow /></>);
     const glyph = (name: string) => screen.getByRole('img', { name });
-    expect(glyph('working').querySelector('.animate-spin')).not.toBeNull();
+    expect(glyph('working').querySelector('[data-loader-mark=moving]')).not.toBeNull(); // ticket 651: the one loader
     expect(glyph('approval').querySelector('svg polygon')).not.toBeNull(); // ticket 585: a triangle now; the diamond is the plan glyph
     expect(glyph('done').querySelector('svg')).not.toBeNull();
     expect(glyph('error').querySelector('svg')).not.toBeNull();

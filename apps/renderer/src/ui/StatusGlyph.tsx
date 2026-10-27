@@ -1,12 +1,14 @@
 import { NEEDS_YOU, STATUS_HINTS } from '#config';
 import { Badge } from './Badge';
 import { Check, X } from 'lucide-react';
+import { Loader } from './Loader';
 export type GlyphKind = 'working' | 'approval' | 'approval-safe' | 'approval-serious' | 'input' | 'plan' | 'done' | 'error' | 'idle' | 'running' | 'unread' | 'answer';
 
 /**
  * ticket 382 visual language: status is told by SHAPE (and motion), colour only backs it up, so two glyphs never differ by hue alone.
  *   idle      small filled dot (neutral)          done   check mark
- *   working   spinning open ring (static arc when motion is reduced)
+ *   working   the one loader (ui/Loader.tsx), turning; it breathes instead when motion is reduced (ticket 651)
+ *   running   the same loader, still and breathing slowly (lists: ticket 630, no spinning in lists)
  *   approval  filled triangle (ticket 585: a request to allow; CAUTION)   approval-safe  open triangle (low risk)
  *   approval-serious  filled octagon with a bar, in the danger colour (never a normal item)
  *   input     filled rounded square (a question for you)   plan  filled diamond (a plan to approve)
@@ -16,7 +18,7 @@ export type GlyphKind = 'working' | 'approval' | 'approval-safe' | 'approval-ser
  */
 const shape: Record<GlyphKind, string> = {
   idle: 'size-1.5 rounded-full bg-status-idle',
-  working: 'size-2.5 rounded-full border-2 border-status-working border-t-transparent animate-spin',
+  working: '',
   approval: '',
   'approval-safe': '',
   'approval-serious': '',
@@ -24,8 +26,8 @@ const shape: Record<GlyphKind, string> = {
   plan: 'size-2 rotate-45 bg-status-plan',
   done: '',
   error: '',
-  // ticket 617 / ticket 630 list states: a still grey ring (no spin in lists), an ink unread dot (no hue), the question square in the Needs-you amber.
-  running: 'size-2.5 rounded-full border-2 border-status-idle border-t-transparent',
+  // ticket 617 / ticket 630 list states: a still loader (no spin in lists; ticket 651: it breathes, a still open ring read as stuck), an ink unread dot (no hue), the question square in the Needs-you amber.
+  running: '',
   unread: 'size-2 rounded-full bg-foreground-strong',
   answer: 'size-2 rounded-xs bg-status-approval',
 };
@@ -33,8 +35,8 @@ const shape: Record<GlyphKind, string> = {
  * ticket 588: the shape name a forced-colors rule (styles.css) redraws in system colours, since fills and shadows are dropped there.
  * Check mark and cross are strokes (`currentColor`), they need none.
  */
-export const GLYPH_SHAPE: Partial<Record<GlyphKind, 'dot' | 'ring' | 'diamond' | 'square'>> = {
-  idle: 'dot', working: 'ring', input: 'square', plan: 'diamond', running: 'ring', unread: 'dot', answer: 'square', // the approval kinds are SVG (strokes/fills in currentColor), which forced colors keeps
+export const GLYPH_SHAPE: Partial<Record<GlyphKind, 'dot' | 'loader' | 'diamond' | 'square'>> = {
+  idle: 'dot', working: 'loader', input: 'square', plan: 'diamond', running: 'loader', unread: 'dot', answer: 'square', // the approval kinds are SVG (strokes/fills in currentColor), which forced colors keeps
 };
 
 /** ticket 585: the three approval shapes are SVG so they differ in outline, not just colour. */
@@ -61,6 +63,7 @@ export function StatusGlyph({ kind, label, hollow = false, title }: { kind: Glyp
     : kind === 'done' ? <Check aria-hidden strokeWidth={3} className="size-icon-status text-status-done" />
       : kind === 'error' ? <X aria-hidden strokeWidth={3} className="size-icon-status text-status-error" />
         : kind === 'approval' || kind === 'approval-safe' || kind === 'approval-serious' ? <ApprovalShape kind={kind} />
+          : kind === 'working' || kind === 'running' ? <span data-glyph-shape="loader" className="inline-flex"><Loader still={kind === 'running'} /></span>
           : <span data-glyph-shape={GLYPH_SHAPE[kind]} className={shape[kind]} />;
   return (
     <span role="img" aria-label={label} title={title ?? STATUS_HINTS[kind]} data-glyph={hollow ? 'stopped' : kind} {...(hollow ? { 'data-stopped': true } : {})}

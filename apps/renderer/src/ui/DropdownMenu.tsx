@@ -1,6 +1,7 @@
 import { MENUS } from '#config';
 import type { LucideIcon } from 'lucide-react';
-import { Check, ChevronLeft, ChevronRight, LoaderCircle, ShieldAlert, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, ShieldAlert, X } from 'lucide-react';
+import { Loader } from './Loader';
 import { type KeyboardEvent, type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { Badge } from './Badge';
@@ -211,7 +212,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
               if (e.kind === 'label') {
                 return (
                   <div key={e.id} role={e.busy ? 'status' : undefined} className="flex items-center gap-2 px-2 py-1 text-xs font-medium text-subtle-foreground">
-                    {e.busy ? <LoaderCircle aria-hidden data-busy className="size-icon-sm shrink-0 animate-pulse-status" /> : null}{e.label}
+                    {e.busy ? <span data-busy className="inline-flex size-icon-sm shrink-0 items-center justify-center"><Loader /></span> : null}{e.label}
                   </div>
                 );
               }
