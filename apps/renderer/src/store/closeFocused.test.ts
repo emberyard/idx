@@ -42,6 +42,7 @@ describe('ticket 633 ⌘W routing: the focused area only, never a fall-through',
   });
   it('Settings goes back to the chat; the Projects page does nothing; a pop-out window closes', () => {
     expect(nextClose({ ...base, view: 'settings' }, 'panel').do).toBe('settings');
+    expect(nextClose({ ...base, view: 'settings' }, 'strip').do).toBe('settings');
     expect(nextClose({ ...base, view: 'projects' }, 'main').do).toBe('none');
     expect(nextClose({ ...base, windowKind: 'view' }, 'main').do).toBe('window');
   });

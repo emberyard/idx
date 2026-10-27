@@ -42,16 +42,16 @@ type ChainState = Pick<IdxState, 'windowKind' | 'view' | 'rightPanel' | 'drawer'
 /** `stripProjectId`: the project tab that has focus in the strip (else the active one). */
 export function nextClose(s: ChainState, pane: FocusPane, stripProjectId?: string | null): CloseStep {
   if (s.windowKind === 'view') return { do: 'window' };
+  // Settings and the All chats page (ticket 112) are full pages: ⌘W goes back to the chat, whatever had focus before.
+  if (s.view !== 'chat' && s.view !== 'projects') return { do: 'settings' };
   if (pane === 'strip') {
     const id = stripProjectId ?? s.activeProjectId;
     if (!id || !s.windowProjectIds.includes(id)) return { do: 'none' };
     const left = s.windowProjectIds.filter((x) => x !== id);
     return { do: 'project', projectId: id, closeWindow: s.dedicatedProjectId !== null && left.length === 0 };
   }
-  // Settings and the All chats page (ticket 112) are full pages: ⌘W goes back to the chat.
   // ticket 456: the Projects page is where a main window rests: ⌘W does nothing there (it never closes and never quits the app).
   if (s.view === 'projects') return { do: 'none' };
-  if (s.view !== 'chat') return { do: 'settings' };
   const p = s.activeProjectId;
   if (pane === 'panel') {
     if (!s.rightPanel.open) return { do: 'none' };
