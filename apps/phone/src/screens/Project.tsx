@@ -1,7 +1,7 @@
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { go, hrefOf } from '../app';
 import { chatsOf, unreadIds, usePhone } from '../store';
-import { ChatTag, Header, ago } from '../parts/ui';
+import { ChatTag, Header, ModeBadge, ago } from '../parts/ui';
 
 const A = PHONE_REMOTE.app;
 
@@ -25,6 +25,7 @@ export function ProjectScreen({ id }: { id: string }) {
                   <span className="row-title">{c.title || GLOSSARY.newChat}</span>
                   <span className="row-sub">{AGENT_CHOICE_LABEL[c.kind as keyof typeof AGENT_CHOICE_LABEL] ?? c.kind} · {ago(c.lastEventAt)}{c.preview ? ` · ${c.preview}` : ''}</span>
                 </span>
+                <ModeBadge mode={c.permissionMode} projectId={c.projectId} />
                 <ChatTag status={c.status} unread={unread.has(c.id)} />
               </a>
             </li>

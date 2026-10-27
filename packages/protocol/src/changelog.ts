@@ -26,7 +26,10 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     // NEXT: not released yet. Feature and fix PRs add their lines here; the release PR sets the date and bumps the version.
     version: '0.1.53', date: '2026-10-28',
-    headlines: ['A chat no longer keeps a red error after a failed background job once it has moved on.', 'Chats in the sidebar now read in the order of their times.'],
+    headlines: ['You can start a chat in Bypass from your phone, or switch one to Bypass.', 'A failed background job no longer leaves a chat stuck on a red error, and chats read in the order of their times.'],
+    new: [
+      'Phone app: start a chat in Bypass or switch a chat to it, with the same question you get on the Mac the first time in a project. A Bypass chat shows the red Bypass mark in the list and in the chat. New chats from the phone start in the mode that project uses on the Mac.',
+    ],
     fixed: [
       'A failed background job no longer leaves the chat marked Error, in the sidebar, Needs you and on your phone, after you send again and the chat finishes a normal turn. The failure stays in the chat as history.',
       'The time beside each chat, and beside each project, is now the time of its last message or reply, the same time the list is sorted by. Before, the label also counted status changes and opening, so the times looked out of order. Clicking never changes a time or moves a row.',

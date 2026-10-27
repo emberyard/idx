@@ -671,6 +671,8 @@ export const PHONE_REMOTE = {
     'host.ping', 'host.version', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',
     'session.create', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss',
     'project.create', 'project.createSandbox', 'phone.folders',
+    // IDX-679: Bypass from a phone follows the desktop's rules. `safety.get` is read-only (the project defaults and which projects confirmed Bypass); `safety.set` stays Mac-only.
+    'session.setMode', 'safety.get',
     'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
@@ -679,8 +681,8 @@ export const PHONE_REMOTE = {
   events: ['session.event', 'attention.changed', 'project.changed', 'project.removed'] as const,
   /** Chat kinds a phone may start (Antigravity is terminal-only; plain shells are not chats). */
   kinds: ['claude', 'gemini', 'grok', 'cursor'] as const,
-  /** Modes a phone may start a chat in or switch to: never Bypass, Don't ask or Auto from a phone. */
-  modes: ['ask', 'accept-edits', 'plan'] as const,
+  /** Modes a phone may start a chat in or switch to. IDX-679 (Rahul, 28 Oct): Bypass is allowed, with the desktop's one confirmation; Don't ask and Auto stay on the Mac. */
+  modes: ['ask', 'accept-edits', 'plan', 'bypass'] as const,
   defaultMode: 'ask',
   /** New project from a folder: the subfolders of the folders that hold the user's projects (never the whole disk). */
   folders: { maxParents: 8, maxFolders: 80 },
@@ -853,6 +855,7 @@ export const PHONE_REMOTE = {
     otherAnswer: 'Other answer',
     agent: 'Agent',
     mode: 'Mode',
+    changeMode: 'Change mode',
     start: 'Start chat',
     starting: 'Starting…',
     fromFolder: 'From a folder',
@@ -6951,6 +6954,27 @@ export const SAFETY_PREFS = {
     saveFailed: `${PRODUCT_NAME} could not save that safety setting. It was not changed.`,
   },
 } as const;
+
+/** IDX-679: the parts of the safety snapshot the Bypass rules read (the host's `safety.get`). */
+export interface BypassFacts { trustByProject: Readonly<Record<string, string>>; bypassConfirmed: Readonly<Record<string, boolean>>; alwaysBypass: boolean; defaultMode: string | null }
+
+/** Bypass asks once per project: never while Always use Bypass is on, never in a project at the Full level, not again once confirmed. Same rule as the desktop. */
+export function bypassConfirmedFor(facts: BypassFacts, projectId: string | null): boolean {
+  if (facts.alwaysBypass) return true;
+  if (projectId === null) return false;
+  return facts.trustByProject[projectId] === 'full' || facts.bypassConfirmed[projectId] === true;
+}
+
+/**
+ * IDX-679: the mode a new chat starts in on a phone, from the same project defaults as the desktop (the project's Trust level,
+ * Always use Bypass, the Settings default). A mode a phone may not use (Auto, Don't ask), or a Bypass the project never confirmed, becomes Ask.
+ */
+export function phoneStartMode(facts: BypassFacts, projectId: string | null, allowed: readonly string[]): string {
+  const own = projectId ? facts.trustByProject[projectId] : undefined;
+  const mode = own && own in TRUST_LEVELS ? TRUST_LEVELS[own as TrustLevelId].mode : facts.alwaysBypass ? 'bypass' : facts.defaultMode ?? 'ask';
+  if (!allowed.includes(mode)) return 'ask';
+  return mode === 'bypass' && !bypassConfirmedFor(facts, projectId) ? 'ask' : mode;
+}
 
 /**
  * IDX-586: one dialog skeleton with a severity. `danger` is for a confirm that loses something: a shield icon, a heavy left

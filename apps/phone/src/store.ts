@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { URGENT_ATTENTION_KINDS } from '@idx/protocol/config';
+import { URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
 import type { Attention, Message, Permission, Profile, Project, Session, SessionEvent } from '@idx/protocol/schemas';
 import type { ConnState } from './connection';
 
@@ -18,11 +18,15 @@ export interface PhoneState {
   attention: Attention[];
   profiles: Profile[];
   chats: Record<string, ChatState>;
+  /** IDX-679: the Mac's safety prefs (project defaults, Bypass confirmations), read-only. */
+  safety: BypassFacts;
 }
+
+export const NO_SAFETY: BypassFacts = { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null };
 
 const EMPTY_CHAT: ChatState = { messages: [], pending: [], streaming: {}, loaded: false };
 
-export const usePhone = create<PhoneState>(() => ({ conn: 'connecting', projects: [], sessions: {}, attention: [], profiles: [], chats: {} }));
+export const usePhone = create<PhoneState>(() => ({ conn: 'connecting', projects: [], sessions: {}, attention: [], profiles: [], chats: {}, safety: NO_SAFETY }));
 
 const chatOf = (s: PhoneState, id: string): ChatState => s.chats[id] ?? EMPTY_CHAT;
 
