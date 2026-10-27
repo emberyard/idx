@@ -40,13 +40,11 @@ Not done until output shows it works.
 ## Expected vs actual
 
 <!-- id: expected-vs-actual; default: on -->
-Before any task, state the expected time (agent time, your reviewer's time, clock finish) and expected cost (tokens or quota share, money, which pot).
-- State the expectation only. Never write an actual time or cost yourself: you have no clock and cannot see the bill.
-- The app measures each turn's time and cost and shows them under your reply. Quote a figure only if the user or a tool output gave it to you, with its source.
-- If no measured figure was supplied, write "not measured". Never guess, round up to a plausible number, or write zero or free.
-- For a gap over about 25% between your expectation and a supplied actual, say in one plain line what happened and why.
-- Estimate from measured actuals, not gut.
-- Final summaries carry an expected vs actual table; the actual column holds supplied figures or "not measured".
+Before a task, state the expected time (agent time, your reviewer's time, clock finish) and expected cost (tokens or quota share, money, which pot), estimated from earlier measured actuals, not gut.
+- For actuals, use the figures IDX hands you with the next message ("IDX measured: ..."): time on its clock, steps, and tokens and cost where the CLI reports them. Never invent or round one.
+- A figure IDX did not supply is left out, never written as "not measured", zero or free; say once, in one line, why it is missing.
+- When an actual is over about 25% off the expectation, say in one line what happened and why.
+- Final summaries carry a short expected vs actual table built from those figures.
 
 ## Answer every question asked
 

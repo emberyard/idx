@@ -153,7 +153,7 @@ describe('IDX-108/109 sandbox projects', () => {
     expect(back.archivedReason).toBeUndefined();
   });
 
-  it('delete (Settings ▸ Archive): only archived; a sandbox loses its folder and chats, a repo keeps its folder', async () => {
+  it('delete (Settings ▸ Archive): only archived; a sandbox loses its folder, a repo keeps it; IDX-655: every chat row is kept', async () => {
     const projects = new ProjectService(env.deps);
     const sandbox = await projects.createSandbox({ asProject: true });
     const repoDir = join(env.root, 'mine');
@@ -171,10 +171,62 @@ describe('IDX-108/109 sandbox projects', () => {
     await projects.remove(repo.id);
     expect(existsSync(sandbox.path)).toBe(false);
     expect(existsSync(repoDir)).toBe(true);
-    expect(db.prepare('SELECT COUNT(*) AS n FROM sessions').get()).toEqual({ n: 0 });
-    expect(db.prepare('SELECT COUNT(*) AS n FROM messages').get()).toEqual({ n: 0 });
+    // IDX-655: chats are never deleted: both rows and their messages stay, archived, with the project's name recorded.
+    expect(db.prepare('SELECT COUNT(*) AS n FROM sessions').get()).toEqual({ n: 2 });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM messages').get()).toEqual({ n: 2 });
+    expect(db.prepare('SELECT id, archived, origin_project_name AS o FROM sessions ORDER BY id').all()).toEqual([
+      { id: 's0', archived: 1, o: sandbox.name }, { id: 's1', archived: 1, o: repo.name }]);
     expect(projects.list({ includeArchived: true })).toEqual([]);
     expect(env.eventsOf('project.removed')).toEqual([{ id: sandbox.id }, { id: repo.id }]);
+  });
+});
+
+describe('IDX-655 deleting a project never deletes its chats', () => {
+  let senv: SessionEnv;
+  afterEach(async () => { await senv.sessions.stopAll(); senv.cleanup(); });
+
+  it('a project with 3 chats: delete keeps all 3 archived (from <name>); Restore brings a chat and its project back', async () => {
+    senv = makeSessionEnv();
+    const { projects, sessions } = senv;
+    const db = senv.deps.db;
+    const dir = join(senv.root, 'alpha');
+    mkdirSync(dir);
+    const alpha = projects.create({ path: dir });
+    const ins = (id: string, archived: number, at: number | null) => db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at, archived, archived_at, archived_reason)
+      VALUES (?, ?, 'personal', 'claude', ?, 'idle', 1, 1, 1, ?, ?, ?)`).run(id, alpha.id, `chat ${id}`, archived, at, at ? 'idle' : null);
+    ins('c1', 0, null); ins('c2', 0, null); ins('c3', 1, 1234);
+    projects.archive(alpha.id);
+    await projects.remove(alpha.id);
+    expect(projects.list({ includeArchived: true }).map((p) => p.id)).not.toContain(alpha.id);
+    const kept = sessions.list({ includeArchived: true }).filter((x) => x.projectId === alpha.id);
+    expect(kept.map((x) => [x.id, x.archived, x.fromProject]).sort()).toEqual([['c1', true, 'alpha'], ['c2', true, 'alpha'], ['c3', true, 'alpha']]);
+    // an already archived chat keeps its own date and reason
+    expect(kept.find((x) => x.id === 'c3')).toMatchObject({ archivedAt: 1234, archivedReason: 'idle' });
+    expect(existsSync(dir)).toBe(true);
+    // Restore one chat: the project comes back (live, listed), the chat is live, the others stay archived
+    const back = sessions.unarchive('c1');
+    expect(back.archived).toBe(false);
+    expect(back.fromProject).toBeUndefined();
+    expect(projects.list().map((p) => p.id)).toContain(alpha.id);
+    expect(sessions.list({ includeArchived: true }).filter((x) => x.projectId === alpha.id && x.archived).map((x) => x.id).sort()).toEqual(['c2', 'c3']);
+    // deleting again (after archiving) keeps everything again; adding the folder again brings the project back too
+    projects.archive(alpha.id);
+    await projects.remove(alpha.id);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE project_id = ?').get(alpha.id)).toEqual({ n: 3 });
+    expect(projects.create({ path: dir }).id).toBe(alpha.id);
+    expect(projects.list().map((p) => p.id)).toContain(alpha.id);
+  });
+
+  it('a deleted sandbox gets its folder back (empty) when a chat is restored, so the chat can resume there', async () => {
+    senv = makeSessionEnv();
+    const { projects, sessions } = senv;
+    const box = await projects.createSandbox({ asProject: true });
+    senv.deps.db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at) VALUES ('b1', ?, 'personal', 'claude', 't', 'idle', 1, 1, 1)`).run(box.id);
+    projects.archive(box.id);
+    await projects.remove(box.id);
+    expect(existsSync(box.path)).toBe(false);
+    sessions.unarchive('b1');
+    expect(existsSync(box.path)).toBe(true);
   });
 });
 

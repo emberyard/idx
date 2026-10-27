@@ -1,12 +1,14 @@
-import { FileDiff, FolderTree, Globe, Maximize2, Minimize2, PanelRight, PictureInPicture2, SquareTerminal, X } from 'lucide-react';
+import { Ellipsis, FileDiff, FolderTree, Globe, Maximize2, Minimize2, PanelRight, PictureInPicture2, SquareTerminal, X } from 'lucide-react';
 import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
-import { ACTION_COPY, DETAILS, keysFor, LAYOUT } from '#config';
+import { ACTION_COPY, DETAILS, keysFor, LAYOUT, PANEL_MENU } from '#config';
 import { usePanelPopOut, useRegisterPopOut } from './panelPopOut';
 import { type ReactNode, useRef } from 'react';
 import { useElementWidth } from '../lib/useElementWidth';
 import type { PanelTab } from '../host/rpc';
 import { useActions, useIdx } from '../store/context';
 import { IconButton, Tabs, Tooltip } from '../ui';
+import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
+import { menuModel } from '../ui/menuModel';
 
 const TABS = [
   { value: 'files', label: 'Files', icon: FolderTree },
@@ -30,27 +32,30 @@ export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
   const headerW = useElementWidth(header);
   useRegisterPopOut('diff', projectId && !diffPopped ? () => void actions.popOut({ kind: 'diff', projectId, ref: sessionId ? { sessionId } : {} }) : null);
   const popOut = usePanelPopOut((s) => s.byTab[tab]);
+  const menu: MenuEntry[] = menuModel([
+    { kind: 'item', id: 'pop-out', label: ACTION_COPY.popOut, icon: PictureInPicture2, description: PANEL_MENU.popOutWhat[tab], disabled: !popOut, onSelect: () => popOut?.() },
+    { kind: 'separator', id: 'sep-window' },
+    { kind: 'item', id: 'maximize', label: maximized ? PANEL_MENU.restore : PANEL_MENU.maximize, icon: maximized ? Minimize2 : Maximize2, keys: keysFor('panel.maximize'), onSelect: () => actions.toggleMaximizePanel() },
+    { kind: 'item', id: 'close', label: PANEL_MENU.close, icon: X, keys: keysFor('panel.toggle'), onSelect: () => actions.closePanel() },
+  ]);
   const iconOnly = headerW === null || headerW >= LAYOUT.panelTabLabelsMinWidth ? false : headerW >= LAYOUT.panelActiveLabelMinWidth ? 'inactive' : true;
   return (
     <>
       {/* ticket 59: the same row height as the chat header beside it, so the two hairlines line up across the window. */}
       <div ref={header} data-icon-tabs={iconOnly === true || undefined} className="flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-2">
         <Tabs label="Panel" variant="underline" idBase="panel" items={TABS} value={tab} iconOnly={iconOnly} onValueChange={(t) => actions.openPanel(t)} />
+        {/* ticket 565: Pop out lives in this menu, never as a header button (a stray click opened a window). The menu sits right after the
+            tabs, far from Maximize / Close; the spot Pop out had beside them stays empty, so nothing new moves under the pointer. */}
+        <DropdownMenu label={PANEL_MENU.label} entries={menu} openOn="first" descriptions="tooltip"
+          trigger={(p) => <Tooltip label={PANEL_MENU.label}><IconButton {...p} label={PANEL_MENU.label} size="sm" variant="ghost-muted" data-panel-menu><Ellipsis /></IconButton></Tooltip>} />
         <div className="flex-1" />
-        {/* ticket 639 (ticket 530): the panel's one Pop out, the same place on every tab, for what the tab shows. It replaces the one-row ⋯
-            menus of Files, Diff and Terminal and the Browser ⋯ row. A gap keeps it apart from Maximize and Close (ticket 565: a stray click). */}
-        {popOut ? (
-          <Tooltip label={ACTION_COPY.popOut}>
-            <IconButton label={ACTION_COPY.popOut} size="sm" variant="ghost-muted" data-panel-pop-out={tab} className="mr-2" onClick={popOut}><PictureInPicture2 /></IconButton>
-          </Tooltip>
-        ) : null}
-        <Tooltip label={maximized ? 'Restore panel' : 'Maximize panel'} keys={keysFor('panel.maximize')}>
-          <IconButton label={maximized ? 'Restore panel' : 'Maximize panel'} size="sm" variant="ghost-muted" onClick={() => actions.toggleMaximizePanel()}>
+        <Tooltip label={maximized ? PANEL_MENU.restore : PANEL_MENU.maximize} keys={keysFor('panel.maximize')}>
+          <IconButton label={maximized ? PANEL_MENU.restore : PANEL_MENU.maximize} size="sm" variant="ghost-muted" onClick={() => actions.toggleMaximizePanel()}>
             {maximized ? <Minimize2 /> : <Maximize2 />}
           </IconButton>
         </Tooltip>
-        <Tooltip label="Close panel" keys={keysFor('panel.toggle')}>
-          <IconButton label="Close panel" size="sm" variant="ghost-muted" onClick={() => actions.closePanel()}><X /></IconButton>
+        <Tooltip label={PANEL_MENU.close} keys={keysFor('panel.toggle')}>
+          <IconButton label={PANEL_MENU.close} size="sm" variant="ghost-muted" onClick={() => actions.closePanel()}><X /></IconButton>
         </Tooltip>
       </div>
       <div role="tabpanel" id={`panel-panel-${tab}`} aria-labelledby={`panel-tab-${tab}`} className="flex min-h-0 flex-1 flex-col">

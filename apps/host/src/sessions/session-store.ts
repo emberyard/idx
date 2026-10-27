@@ -11,9 +11,9 @@ import type { Db } from '../db/database.js';
 interface SessionRow {
   id: string; project_id: string; profile_id: string; kind: SessionKind; title: string; status: SessionStatus;
   provider_session_id: string | null; model: string | null; permission_mode: PermissionMode | null; last_error: string | null;
-  created_at: number; updated_at: number; last_event_at: number; pinned: number; archived: number;
+  created_at: number; updated_at: number; last_event_at: number; last_activity_at?: number | null; pinned: number; archived: number;
   archived_at?: number | null; archived_reason?: ArchiveReason | null;
-  chat_options?: string | null; title_source?: string | null; title_full?: string | null; phone_access?: number | null; transcript_mark?: string | null; preview?: string | null; handoff?: string | null; restart_interrupt?: string | null;
+  chat_options?: string | null; title_source?: string | null; title_full?: string | null; phone_access?: number | null; transcript_mark?: string | null; preview?: string | null; handoff?: string | null; restart_interrupt?: string | null; origin_project_name?: string | null;
 }
 const parseChatOptions = (raw: string | null | undefined): ChatOptions | undefined => {
   if (!raw) return undefined;
@@ -76,7 +76,7 @@ function permissionMeta(p: Permission): PermissionMeta | null {
 
 const COLUMNS = {
   title: 'title', titleSource: 'title_source', titleFull: 'title_full', status: 'status', providerSessionId: 'provider_session_id', model: 'model',
-  permissionMode: 'permission_mode', lastError: 'last_error', updatedAt: 'updated_at', lastEventAt: 'last_event_at',
+  permissionMode: 'permission_mode', lastError: 'last_error', updatedAt: 'updated_at', lastEventAt: 'last_event_at', lastActivityAt: 'last_activity_at',
   chatOptions: 'chat_options', pinned: 'pinned', archived: 'archived', archivedAt: 'archived_at', archivedReason: 'archived_reason', profileId: 'profile_id', phoneAccess: 'phone_access',
 } as const;
 
@@ -95,12 +95,14 @@ function toSession(r: SessionRow): Session {
     ...(r.permission_mode === null ? {} : { permissionMode: r.permission_mode }),
     ...(r.last_error === null ? {} : { lastError: r.last_error }),
     createdAt: r.created_at, updatedAt: r.updated_at, lastEventAt: r.last_event_at,
+    ...(typeof r.last_activity_at === 'number' ? { lastActivityAt: r.last_activity_at } : {}),
     pinned: r.pinned === 1, archived: r.archived === 1,
     ...(r.archived === 1 && r.archived_at ? { archivedAt: r.archived_at } : {}),
     ...(r.archived === 1 && r.archived_reason ? { archivedReason: r.archived_reason } : {}),
     ...(r.phone_access === null || r.phone_access === undefined ? {} : { phoneAccess: r.phone_access === 1 }),
     ...(parseChatOptions(r.chat_options) ? { chatOptions: parseChatOptions(r.chat_options)! } : {}),
     ...(r.preview ? { preview: r.preview } : {}),
+    ...(r.origin_project_name ? { fromProject: r.origin_project_name } : {}),
     ...(parseHandoff(r.handoff) ? { handoff: parseHandoff(r.handoff)! } : {}),
     ...(parseRestartInterrupt(r.restart_interrupt) ? { restartInterrupt: parseRestartInterrupt(r.restart_interrupt)! } : {}),
   };
@@ -142,10 +144,10 @@ export class SessionStore {
 
   insertSession(s: Session): void {
     this.db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, model,
-      permission_mode, last_error, created_at, updated_at, last_event_at, pinned, archived, chat_options)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      permission_mode, last_error, created_at, updated_at, last_event_at, last_activity_at, pinned, archived, chat_options)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       s.id, s.projectId, s.profileId, s.kind, s.title, s.status, s.providerSessionId ?? null, s.model ?? null,
-      s.permissionMode ?? null, s.lastError ?? null, s.createdAt, s.updatedAt, s.lastEventAt, s.pinned ? 1 : 0, s.archived ? 1 : 0,
+      s.permissionMode ?? null, s.lastError ?? null, s.createdAt, s.updatedAt, s.lastEventAt, s.lastActivityAt ?? null, s.pinned ? 1 : 0, s.archived ? 1 : 0,
       s.chatOptions && Object.keys(s.chatOptions).length > 0 ? JSON.stringify(s.chatOptions) : null,
     );
   }
@@ -455,6 +457,17 @@ export class SessionStore {
     const del = this.db.prepare('DELETE FROM outbox WHERE id = ?');
     for (const r of rows) del.run(r.id);
     return rows.map(outboxEntry);
+  }
+
+  /**
+   * IDX-662: the chat's turn summaries (system rows with a `worked` or `usage` part, main thread only), oldest first, and the time of
+   * the newest user message, so the host can say what it measured since the person last wrote.
+   */
+  turnSummaries(sessionId: string): { summaries: Array<{ ts: number; parts: Part[] }>; lastUserTs: number | undefined } {
+    const rows = this.stmt(`SELECT ts, parts FROM messages WHERE session_id = ? AND role = 'system' AND parent_tool_use_id IS NULL
+      AND (parts LIKE '%"type":"worked"%' OR parts LIKE '%"type":"usage"%') ORDER BY ts ASC, rowid ASC`).all(sessionId) as Array<{ ts: number; parts: string }>;
+    const last = this.stmt("SELECT MAX(ts) AS ts FROM messages WHERE session_id = ? AND role = 'user'").get(sessionId) as { ts: number | null } | undefined;
+    return { summaries: rows.map((r) => ({ ts: r.ts, parts: validParts(r.parts) })), lastUserTs: last?.ts ?? undefined };
   }
 
   hasUserMessage(sessionId: string): boolean {

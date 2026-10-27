@@ -1,0 +1,140 @@
+/**
+ * IDX-660: the words and tables of the tool approval card (the "Allow once / Always allow / Deny" card). Its own file, not
+ * config.ts, so other work on config does not collide with it. Browser-safe: no node built-ins.
+ *
+ * A shell command is split into steps (`;`, `&&`, `||`, `|`, new line) and each step gets ONE tag saying what it does.
+ * The card's first line is a plain sentence built from those tags; red is used only when a step deletes or can spend money.
+ */
+
+/** What one step of a command does. `unknown` = the card could not tell (never guessed up to "high risk"). */
+export type StepTag = 'read' | 'files' | 'network' | 'runs' | 'unknown' | 'spend' | 'delete';
+
+/** Worst first: the headline lists counts in this order. */
+export const STEP_TAG_ORDER: readonly StepTag[] = ['delete', 'spend', 'files', 'network', 'runs', 'unknown', 'read'];
+
+export const STEP_TAGS: Readonly<Record<StepTag, {
+  /** The chip beside the step. */
+  label: string;
+  /** "<n> <phrase>" in a mixed headline ("2 read-only", "1 deletes"). */
+  count: (n: number) => string;
+  /** The single-step headline: "<agent> wants to run <one>". */
+  one: string;
+  /** Red card (only these two). */
+  danger: boolean;
+  /** Hover text on the chip. */
+  hint: string;
+}>> = {
+  read: { label: 'reads', count: (n) => `${n} read-only`, one: 'a read-only check', danger: false, hint: 'Only reads; changes nothing' },
+  files: { label: 'changes files', count: (n) => `${n} ${n === 1 ? 'changes' : 'change'} files`, one: 'a command that changes files', danger: false, hint: 'Writes, moves or creates files or folders' },
+  network: { label: 'network', count: (n) => `${n} ${n === 1 ? 'uses' : 'use'} the network`, one: 'a command that uses the network', danger: false, hint: 'Talks to another machine or service' },
+  runs: { label: 'runs code', count: (n) => `${n} ${n === 1 ? 'runs' : 'run'} code`, one: 'a command that runs code', danger: false, hint: 'Runs a program or script; what it does depends on that program' },
+  unknown: { label: 'unknown', count: (n) => `${n} unknown`, one: 'a command it could not classify', danger: false, hint: 'Not a command this card knows; read it before you allow it' },
+  spend: { label: 'can spend money', count: (n) => `${n} can spend money`, one: 'a command that can spend money', danger: true, hint: 'Creates, starts or changes paid cloud resources' },
+  delete: { label: 'deletes', count: (n) => `${n} ${n === 1 ? 'deletes' : 'delete'}`, one: 'a command that deletes', danger: true, hint: 'Removes files or cloud resources' },
+};
+
+/**
+ * Cloud and infrastructure CLIs. `path`: how the action is found. `aws` = the first two positional words (service, action),
+ * skipping global options and their values; `scan` = the first positional word (before any option) that matches a verb below.
+ */
+export const CLOUD_CLIS: Readonly<Record<string, { provider: string; path: 'aws' | 'scan' }>> = {
+  aws: { provider: 'AWS', path: 'aws' },
+  gcloud: { provider: 'Google Cloud', path: 'scan' },
+  gsutil: { provider: 'Google Cloud', path: 'scan' },
+  bq: { provider: 'Google Cloud', path: 'scan' },
+  az: { provider: 'Azure', path: 'scan' },
+  doctl: { provider: 'DigitalOcean', path: 'scan' },
+  kubectl: { provider: 'Kubernetes', path: 'scan' },
+  helm: { provider: 'Kubernetes', path: 'scan' },
+  eksctl: { provider: 'AWS', path: 'scan' },
+  terraform: { provider: 'Terraform', path: 'scan' },
+  tofu: { provider: 'Terraform', path: 'scan' },
+  pulumi: { provider: 'Pulumi', path: 'scan' },
+  fly: { provider: 'Fly.io', path: 'scan' },
+  flyctl: { provider: 'Fly.io', path: 'scan' },
+  modal: { provider: 'Modal', path: 'scan' },
+  stripe: { provider: 'Stripe', path: 'scan' },
+  daytona: { provider: 'Daytona', path: 'scan' },
+};
+
+/** Cloud verbs (matched on the action word, `-`/`_` or the end after it). First list that matches wins: delete, spend, read. */
+export const CLOUD_VERBS = {
+  delete: /^(delete|remove|rm|rb|terminate|destroy|deregister|release|purge|uninstall|revoke|detach|drain|cordon|disassociate|cancel)([-_]|$)/,
+  spend: /^(run|create|start|launch|request|allocate|purchase|buy|deploy|apply|up|scale|put|update|modify|copy|cp|sync|mv|mb|restore|import|attach|associate|enable|disable|resize|set|add|register|invoke|submit|exec|ssh|scp|connect|rollout|replace|patch|edit|label|annotate|install|upgrade|charge|pay|transfer|refund|send|publish|push|reboot|stop|reset|rebuild|clone|tag|untag|authorize|grant|assign|init)([-_]|$)/,
+  read: /^(describe|list|ls|get|show|head|wait|lookup|search|logs|top|explain|view|inspect|info|status|whoami|version|help|plan|validate|output|history|tail|cat|print|estimate|preview|test-iam-permissions|simulate)([-_]|$)/,
+};
+
+/** `aws` global options that take no value (every other `--option` before the service is assumed to take one). */
+export const AWS_BOOLEAN_OPTIONS: readonly string[] = ['--debug', '--no-verify-ssl', '--no-paginate', '--no-sign-request', '--no-cli-pager', '--no-cli-auto-prompt', '--cli-auto-prompt', '--version'];
+
+/** Commands that only read (besides `APPROVALS.readCommands`). */
+export const STEP_READ_EXTRA: readonly string[] = ['sed', 'awk', 'grep', 'find', 'ps', 'top', 'lsof', 'env', 'printenv', 'git-status', 'nproc', 'sysctl', 'sw_vers', 'pgrep', 'man', 'otool', 'nm', 'strings', 'lipo', 'codesign', 'mdls', 'mdfind'];
+/** Steps that print or wait only: listed, but left out of the counts and of "Always allow" (an `echo` with `>` is not one). */
+export const STEP_TRIVIAL: readonly string[] = ['echo', 'printf', 'true', 'false', ':', 'sleep', 'cd', 'pwd', 'set', 'export', 'unset', 'exit', 'return', 'wait'];
+export const STEP_DELETE: readonly string[] = ['rm', 'rmdir', 'unlink', 'trash', 'shred', 'srm'];
+export const STEP_FILES: readonly string[] = ['mkdir', 'touch', 'cp', 'mv', 'ln', 'tee', 'install', 'chmod', 'chown', 'chgrp', 'truncate', 'ditto', 'patch', 'unzip', 'zip', 'gzip', 'gunzip', 'xz', 'mktemp', 'dd'];
+export const STEP_NETWORK: readonly string[] = ['curl', 'wget', 'ssh', 'scp', 'sftp', 'rsync', 'nc', 'ncat', 'telnet', 'ping', 'dig', 'nslookup', 'host', 'traceroute', 'gh', 'http', 'https', 'ftp'];
+export const STEP_RUNS: readonly string[] = ['node', 'python', 'python3', 'bash', 'sh', 'zsh', 'ruby', 'deno', 'bun', 'npx', 'tsx', 'make', 'cargo', 'go', 'swift', 'xcodebuild', 'gradle', 'mvn', 'pytest', 'vitest', 'jest', 'tsc', 'eslint', 'prettier', 'ruff', 'mypy', 'turbo', 'nx', 'biome', 'playwright', 'maestro', 'docker', 'open', 'osascript', 'java', 'php', 'perl', 'lua', 'Rscript', 'uv', 'uvx', 'pipx'];
+/** Package managers: install-like sub-commands change files, the rest run scripts. */
+export const STEP_PACKAGERS: readonly string[] = ['npm', 'pnpm', 'yarn', 'pip', 'pip3', 'poetry', 'gem', 'bundle', 'brew', 'apt', 'apt-get', 'port', 'conda'];
+export const STEP_PACKAGE_INSTALL: readonly string[] = ['install', 'i', 'add', 'ci', 'update', 'up', 'upgrade', 'remove', 'rm', 'uninstall', 'link', 'sync'];
+/** git sub-commands by tag; any other git sub-command changes files. */
+export const STEP_GIT = {
+  read: ['status', 'diff', 'log', 'show', 'blame', 'describe', 'rev-parse', 'ls-files', 'shortlog', 'reflog', 'grep', 'show-ref', 'rev-list', 'name-rev', 'for-each-ref', 'ls-tree', 'cat-file', 'symbolic-ref', 'branch', 'remote', 'config', 'tag', 'stash', 'worktree'],
+  network: ['push', 'pull', 'fetch', 'clone', 'ls-remote', 'submodule'],
+  delete: ['clean', 'rm'],
+} as const;
+/** Wrappers that run the next word as the command. `sudo` adds "changes files" at least (admin rights). */
+export const STEP_WRAPPERS: readonly string[] = ['env', 'time', 'nohup', 'command', 'exec', 'nice', 'caffeinate', 'timeout', 'xargs', 'sudo', 'doas'];
+/** Shell keywords stripped from the front of a step inside a loop or an `if`. */
+export const STEP_KEYWORDS: readonly string[] = ['do', 'then', 'else', 'elif', 'if', 'while', 'until', '!', '{', '}', 'done', 'fi', 'esac', 'time'];
+
+/** Non-shell requests: the judge's rules that mean "deletes" or "spends" (the only red cards). MCP tools by their name. */
+export const DANGER_RULES = {
+  ids: ['cloud.spend', 'cloud.delete', 'delete.outside', 'delete.project', 'delete.recursive-project'] as readonly string[],
+  mcpName: /(delete|remove|trash|destroy|purge|pay|charge|purchase|buy|refund|transfer|invoice|subscribe)/i,
+};
+
+export const APPROVAL_CARD = {
+  /** Steps shown before "Show all" (and line-clamped text for a single long step). */
+  collapsedSteps: 3,
+  /** A single step longer than this many lines is clamped while collapsed. */
+  collapsedLines: 3,
+  /** ...or longer than this many characters (about three lines of a wide card). */
+  collapsedChars: 360,
+  /** "Always allow a · b · c +2 more": how many patterns the button names. */
+  alwaysShown: 2,
+  /** How long Copy says "Copied". */
+  copiedMs: 1500,
+  /** Longest pattern shown on the button before it is cut (the full list is in its hover text). */
+  alwaysPatternChars: 48,
+  copy: {
+    /** The live line above the card while an approval waits (IDX-646 wording, same as the Needs-you rail). */
+    waiting: 'Needs your OK to continue',
+    /** Headline: one step, all read-only, mixed. */
+    one: (agent: string, what: string) => `${agent} wants to run ${what}`,
+    allRead: (agent: string, n: number, cloud: string | null) => `${agent} wants to run ${n} read-only ${n === 1 ? 'check' : 'checks'}${cloud ? ` on ${cloud}` : ''}`,
+    someCloud: (n: number, provider: string) => ` (${n} on ${provider})`,
+    mixed: (agent: string, n: number, parts: string) => `${agent} wants to run ${n} steps: ${parts}`,
+    oneCloud: (what: string, provider: string) => `${what} on ${provider}`,
+    /** For a tool that is not a shell command: "<agent> wants to use <tool>". */
+    tool: (agent: string, tool: string) => `${agent} wants to use ${tool}`,
+    showAll: (n: number) => `Show all ${n}`,
+    showAllLines: 'Show all',
+    showLess: 'Show less',
+    copy: 'Copy',
+    copied: 'Copied',
+    copyTitle: 'Copy the exact command',
+    stepsLabel: 'What it will run',
+    /** "Always allow" scope, per CLI behaviour (see `alwaysScope` in command-steps.ts). */
+    alwaysPatterns: (shown: string, more: number) => `Always allow ${shown}${more > 0 ? ` +${more} more` : ''}`,
+    alwaysExact: 'Always allow this exact command',
+    alwaysTool: (tool: string) => `Always allow ${tool} in this chat`,
+    alwaysPlain: 'Always allow',
+    alwaysHintChat: 'For the rest of this chat',
+    alwaysHintProject: 'Saved to this project’s Claude settings',
+    alwaysHintGrok: 'For the rest of this chat; Grok may also remember it for this project',
+    /** Shown when the chat is in Bypass and the CLI asked anyway (Grok keeps its own safety prompts, IDX-660 finding). */
+    bypassNote: (agent: string) => `This chat is in Bypass, and ${agent} asked anyway. Bypass still waits for you before a secret leaves this Mac.`,
+  },
+} as const;

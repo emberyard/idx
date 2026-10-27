@@ -130,10 +130,16 @@ const workItems = (items: TimelineItem[]) => items.filter((i): i is Extract<Time
 describe('recorded parity transcripts render as readable steps', () => {
   it('session A: MCP task tools, Write diff, Bash, Read and an Agent step, with "Worked for" kept', async () => {
     const user = userEvent.setup();
-    const [first] = workItems(buildTimeline(parityA, false));
-    const { container } = render(<ProjectRootContext.Provider value="/repo"><WorkRow item={first!} now={0} /></ProjectRootContext.Provider>);
-    expect(screen.getByRole('button', { name: /Worked for 37s/ })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Worked for/ }));
+    // IDX-661: the agent talked between its steps, so the turn is several runs of steps, each with its own "Worked for".
+    const all = buildTimeline(parityA, false);
+    const works = workItems(all.slice(0, all.findIndex((i, k) => k > 0 && i.kind === 'user')));
+    expect(works.length).toBe(2);
+    // between them, the sentence the agent wrote is a row of its own, in the flow (not inside a fold)
+    expect(all.some((i) => i.kind === 'text' && i.interim === true && /Appended "there"/.test(i.text))).toBe(true);
+    const { container } = render(<ProjectRootContext.Provider value="/repo">{works.map((w) => <WorkRow key={w.id} item={w} now={0} />)}</ProjectRootContext.Provider>);
+    const heads = screen.getAllByRole('button', { name: /^(Worked|Thought) for \d/ });
+    expect(heads).toHaveLength(works.length);
+    for (const h of heads) await user.click(h);
     const names = [...container.querySelectorAll('[data-tool-step]')].map((s) => s.getAttribute('data-tool-step'));
     expect(names).toContain('mcp__yantra__task_create');
     expect(names).toContain('Write');

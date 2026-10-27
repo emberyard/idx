@@ -35,6 +35,7 @@ import { EMPTY_MESSAGES } from '../store/store';
 import { canHandOff, resumeCommand } from '../lib/resumeCommand';
 import { chatTerminalToggle } from './chatTerminalToggle';
 import { TurnTag } from './TurnTag';
+import { MeasuredChip } from './MeasuredChip';
 import { useTurn } from '../store/useTurn';
 import { useNow } from '../lib/useNow';
 import { useOpenInTerminalConfirm } from './OpenInTerminalConfirm';
@@ -292,6 +293,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
           chat is included in the plan: no dollar figure, and the context meter beside this says what is in context.
           totalTokens is every turn's input + output summed (each turn re-sends the conversation), so it is labelled
           "processed", never shown as if it were the context size. */}
+      {/* ticket 662: the chat's total on the app's clock; the hover text has turns, steps, tokens and cost where reported. */}
+      {sessionId && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <MeasuredChip sessionId={sessionId} className={cn(chip, 'shrink-0')} /> : null}
       {usage && metered ? (
         <span data-testid="session-usage" className={cn(chip, 'tabular-nums')}
           title={hasCost(usage)

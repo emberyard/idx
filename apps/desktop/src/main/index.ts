@@ -1,11 +1,11 @@
 import { BrowserWindow, Menu, Notification, app, crashReporter, dialog, ipcMain, nativeTheme, powerMonitor, safeStorage, screen, shell, systemPreferences, webContents } from 'electron';
 import { createPermissions } from './permissions';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { ATTENTION, BROWSER_PREFS, DATA_PERMISSIONS, ENV_SECRETS_PROVIDER_STDIN, OBSERVABILITY, SECRETS, UNITS, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { ATTENTION, BROWSER_PREFS, BROWSER_REPORTS, DATA_PERMISSIONS, ENV_SECRETS_PROVIDER_STDIN, OBSERVABILITY, SECRETS, UNITS, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { MainObservability } from './obs/main-obs';
 import { buildBundle, previewOf } from './obs/bundle';
 import { writeZip } from '@idx/protocol/zip';
@@ -21,6 +21,7 @@ import { createReminders } from './attention/reminders';
 import { AttentionNotifier } from './attention/notifier';
 import { BrowserManager, type SavedBrowser } from './browser/browser-manager';
 import { readBrowserState, writeBrowserState } from './browser/browser-state';
+import { readReportsState, ReportsStore, type SavedReports, writeReportsState } from './browser/reports';
 import { DevServerScanner, type ProjectRoot } from './browser/dev-servers';
 import { debounced, execText, probeHttp } from './browser/host-probe';
 import { createElectronView, debugPages, windowViewHost } from './browser/electron-views';
@@ -267,6 +268,8 @@ async function main(): Promise<void> {
       nativeChildren: (id: string) => factory.browserWindow(id)?.contentView.children.length,
       browserAttached: (id: string) => browser.attachedIn(id),
       browserState: (projectId: string) => browser.state(projectId),
+      browserReports: (projectId: string) => reports.list(projectId),
+      reportsPoll: () => { reports.poll(); return true; },
       devServers: (projectId: string) => devScanner.current(projectId),
       browserPages: () => debugPages(),
       // IDX-53 live check: a key pressed in a Browser page (as the OS sends it: main's before-input-event sees it first).
@@ -338,6 +341,21 @@ async function main(): Promise<void> {
     };
   }
 
+  // IDX-658: the Browser panel's Reports list (local HTML files a project opened), kept fresh by a cheap stat poll.
+  const reportsFile = join(userData, BROWSER_REPORTS.stateFile);
+  const saveReports = debounced((state: SavedReports) => { writeReportsState(reportsFile, state, log); }, BROWSER_REPORTS.saveDebounceMs);
+  const reports = new ReportsStore({
+    stat: (p) => { try { return statSync(p).mtimeMs; } catch { return null; } },
+    readHead: (p, bytes) => {
+      let fd: number | undefined;
+      try { fd = openSync(p, 'r'); const buf = Buffer.alloc(bytes); const n = readSync(fd, buf, 0, bytes, 0); return buf.subarray(0, n).toString('utf8'); } catch { return null; } finally { if (fd !== undefined) closeSync(fd); }
+    },
+    emit: (projectId, list) => { const wid = windows.windowOf(projectId); if (wid) windows.send(wid, IPC.browserReportsChanged, { projectId, reports: list }); },
+    persist: (state) => saveReports(state),
+    saved: readReportsState(reportsFile, log),
+    now: Date.now,
+  });
+  reports.start();
   const browser = new BrowserManager({
     createView: createElectronView,
     hostFor: (id) => { const w = factory.browserWindow(id); return w ? windowViewHost(w) : undefined; },
@@ -346,6 +364,7 @@ async function main(): Promise<void> {
       const wid = windows.windowOf(e.projectId);
       if (wid) targets.add(wid);
       for (const t of targets) windows.send(t, IPC.browserTabs, e);
+      reports.noteTabs(e);
     },
     newId: randomUUID,
     searchUrl: BROWSER_PREFS.defaultSearch,
@@ -371,7 +390,7 @@ async function main(): Promise<void> {
         void host.viewList().then((all) => { const v = all.find((x) => x.kind === 'browser' && x.ref.tabId === tabId); if (v) void views.dock(v.id); });
         return;
       }
-      if (action !== 'find' && action !== 'address' && action !== 'device' && action !== 'close') return;
+      if (action !== 'find' && action !== 'address' && action !== 'device' && action !== 'close' && action !== 'allTabs') return;
       const targets = new Set<string>();
       const wid = windows.windowOf(projectId);
       if (wid) targets.add(wid);
@@ -407,7 +426,7 @@ async function main(): Promise<void> {
     emit: (projectId, servers) => { const wid = windows.windowOf(projectId); if (wid) windows.send(wid, IPC.browserDevServersChanged, { projectId, servers }); },
   }, C.DEV_SERVER.scanIntervalMs);
   devScanner.start();
-  app.on('will-quit', () => { devScanner.stop(); saveBrowserState.flush(); });
+  app.on('will-quit', () => { devScanner.stop(); saveBrowserState.flush(); reports.stop(); saveReports.flush(); });
   windows.onEvent((e) => {
     if (e.type === 'resized') browser.onWindowResized(e.windowId);
     else if (e.type === 'closed') browser.onWindowClosed(e.windowId);
@@ -676,6 +695,7 @@ async function main(): Promise<void> {
         if (wc) wc.once('did-finish-load', deliver); else deliver();
       },
       devServers: (projectId) => devScanner.current(projectId),
+      reports,
       openInChrome: async (url) => {
         if ((await execText('open', ['-a', C.CHROME_APP_NAME, url], C.SHELL_TIMEOUT_MS.openEditor, true)) === null) await shell.openExternal(url);
       },

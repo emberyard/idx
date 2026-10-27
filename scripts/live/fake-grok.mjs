@@ -6,7 +6,7 @@
 // FAKE_GROK_REPLAY_FILE=<file holding a path>: replays the scrubbed real capture (src/fixtures/grok-1.0.67-acp.jsonl) instead.
 //
 // Prompts: `!permission <cmd>` asks for approval then answers with the outcome · `!edit` a diff tool call · `!slow` holds until
-// session/cancel · `!fail` a rate-limit error · anything else: thought, a read tool call, text, usage.
+// session/cancel · `!fail` a rate-limit error · `!story` words between steps, the second step held ~4 s (IDX-661) · anything else: thought, a read tool call, text, usage.
 // Ticket 499 (shapes from the real capture, grok 1.0.67): models carry `_meta.reasoningEfforts`, session/new returns `configOptions`
 // (`model` and `reasoning_effort`, category thought_level), and `session/set_config_option {sessionId, configId, value: "<id>"}` (PLAIN STRING; IDX-503, capture 24 Oct 2026: the docs' nested `{value}` is REJECTED with -32602 "Invalid params ... untagged enum SessionConfigOptionValue") answers the
 // complete updated list and mirrors it as a `config_option_update`. A model without supportsReasoningEffort drops an effort (no change).
@@ -80,6 +80,7 @@ const ask = (sessionId, toolCall) => new Promise((resolve) => {
 });
 const setup = (sessionId, meta) => {
   const s = sessions.get(sessionId) ?? { model: 'fake-grok-a', mode: 'default', effort: 'high' };
+  if (meta && typeof meta === 'object') s.yolo = meta.yoloMode === true;
   sessions.set(sessionId, s);
   log({ event: 'session', sessionId, meta });
   return { sessionId, modes: { availableModes: [{ id: 'default', name: 'Default' }, { id: 'plan', name: 'Plan' }], currentModeId: s.mode }, models: { availableModels: MODELS, currentModelId: s.model }, ...(NO_CONFIG ? {} : { configOptions: configOptions(s) }) };
@@ -109,8 +110,20 @@ const entry = (it, i) => ({ id: it.id, version: 0, kind: 'prompt', text: it.text
 async function handlePrompt(m, promptId) {
     const p = m.params ?? {};
   const sid = p.sessionId;
-    const text = (p.prompt ?? []).map((b) => b?.text ?? '').join('');
+    const text = String((p.prompt ?? []).filter((b) => b?.type === 'text').at(-1)?.text ?? ''); // IDX-547/660: the user's text is the last block (Working rules come first)
     log({ event: 'prompt', blocks: blocksOf(p.prompt), text: text.slice(0, 80), model: sessions.get(sid)?.model, effort: NO_EFFORT ? null : sessions.get(sid)?.effort });
+    // IDX-662: `!wake:<afterMs>:<forMs>`: this turn ends as usual, then Grok wakes itself (a timer, IDX-650) and runs a turn with no
+    // prompt from IDX: updates outside any prompt, then a turn_completed notice. Shape of a wake turn over ACP is not captured; this is the guess.
+    const wake = /^!wake:(\d+):(\d+)/.exec(text);
+    if (wake) setTimeout(() => {
+      update(sid, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'timer fired' } });
+      update(sid, { sessionUpdate: 'tool_call', toolCallId: 'wake-1', title: 'status', kind: 'execute', status: 'in_progress' });
+      setTimeout(() => {
+        update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'still loading' } });
+        send({ method: '_x.ai/session_notification', params: { sessionId: sid, update: { sessionUpdate: 'turn_completed', prompt_id: 'wake', stop_reason: 'end_turn' } } });
+        log({ event: 'wake_turn' });
+      }, Number(wake[2]));
+    }, Number(wake[1]));
     const calls = text.startsWith('!steps') ? 9 : 1;
   const last = 130;
   const done = (stopReason, usage = true) => {
@@ -140,6 +153,15 @@ async function handlePrompt(m, promptId) {
       const cmd = text.slice('!permission'.length).trim() || 'echo hi';
       const tool = { 'x.ai/tool': { version: 1, name: 'run_terminal_command', kind: 'execute', namespace: 'grok_build', label: 'Run Command', read_only: false } };
       update(sid, { sessionUpdate: 'tool_call', toolCallId: 'call_p', title: 'run_terminal_command', rawInput: { command: cmd, description: 'x' }, _meta: tool });
+      // IDX-660: like grok 1.0.70 in always-approve: a command its rule check can read runs without asking; one with shell
+      // variables, $( ), backticks or a loop is a fail-closed ask and still sends session/request_permission.
+      if (sessions.get(sid)?.yolo === true && !/[$`]|\bfor\b|\bwhile\b/.test(cmd)) {
+        log({ event: 'yolo_auto', command: cmd });
+        update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_p', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'hi' } }] });
+        update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Ran it.' } });
+        done('end_turn');
+        return;
+      }
       if (nonInteractive) {
         // IDX-513: a headless session has no one to ask, so the real grok refuses the command and tells the model; no approval request.
         log({ event: 'refused_non_interactive', command: cmd });
@@ -155,6 +177,23 @@ async function handlePrompt(m, promptId) {
       log({ event: 'permission_answer', allowed, optionId: r?.outcome?.optionId ?? null });
       update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_p', status: allowed ? 'completed' : 'failed', content: [{ type: 'content', content: { type: 'text', text: allowed ? 'hi' : 'rejected' } }] });
       update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: allowed ? 'Ran it.' : 'Not allowed.' } });
+      done('end_turn');
+      return;
+    }
+    if (text.startsWith('!story')) {
+      // IDX-661: the agent talks between its steps (the shape of Rahul's 27 Oct GPU hunt); the second step holds a while so the
+      // check can look at the chat mid-turn.
+      const read = (id, path) => ({ toolCallId: id, title: 'read_file', rawInput: { path }, _meta: { 'x.ai/tool': { version: 1, name: 'read_file', kind: 'read', namespace: 'grok_build', label: 'Read File', read_only: true } } });
+      update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'AWS has no 48 GB card free, ' } });
+      update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'so I\'ll look at Daytona.' } });
+      update(sid, { sessionUpdate: 'tool_call', ...read('call_s1', 'gpus.md') });
+      update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_s1', status: 'completed', content: [], rawOutput: { lines: 3 } });
+      update(sid, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'No L40S; the 5090 has 32 GB.' } });
+      update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Daytona has no L40S. A 32 GB RTX 5090 fits, so I\'ll request one.' } });
+      update(sid, { sessionUpdate: 'tool_call', ...read('call_s2', 'sandbox.md') });
+      await new Promise((r) => setTimeout(r, Number(process.env.FAKE_GROK_STORY_HOLD_MS ?? 4000)));
+      update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_s2', status: 'completed', content: [], rawOutput: { lines: 1 } });
+      update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'The Daytona RTX 5090 is up.' } });
       done('end_turn');
       return;
     }
@@ -181,7 +220,12 @@ let lastPromptId = null;
 createInterface({ input: process.stdin }).on('line', async (line) => {
   let m;
   try { m = JSON.parse(line); } catch { return; }
-  if (m.id !== undefined && !m.method) { asked.get(m.id)?.(m.result); asked.delete(m.id); return; }
+  if (m.id !== undefined && !m.method) {
+    // IDX-660: only an option this request offered (Cursor: never allow-always), or cancelled; anything else is a wrong shape.
+    const o = m.result?.outcome; const ok = !!o && (o.outcome === 'cancelled' || (o.outcome === 'selected' && ['always-allow','allow-once','reject-once','reject-always'].includes(o.optionId)));
+    if (asked.has(m.id) && !ok) { log({ event: 'bad_answer', answer: m.result }); process.stderr.write(`fake: wrong permission answer shape ${JSON.stringify(m.result)}\n`); }
+    asked.get(m.id)?.(m.result); asked.delete(m.id); return;
+  }
   if (replay?.get(m.method)?.length) {
     log({ event: 'replay', method: m.method });
     for (const r of replay.get(m.method).shift()) send(r.id !== undefined && r.method === undefined ? { ...r, id: m.id ?? lastPromptId } : r);
@@ -189,7 +233,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     return;
   }
   if (m.method === 'session/cancel') { if (LOSE_ALL) { log({ event: 'cancel_ignored' }); return; } held.get(m.params?.sessionId)?.('cancelled'); return; }
-  if (m.method === '_x.ai/yolo_mode_changed') { log({ event: 'mode_changed', params: m.params }); return; }
+  if (m.method === '_x.ai/yolo_mode_changed') { log({ event: 'mode_changed', params: m.params }); for (const s of sessions.values()) if (typeof m.params?.yolo_mode === 'boolean') s.yolo = m.params.yolo_mode; return; }
   if (m.id === undefined || !m.method) return;
   const p = m.params ?? {};
   switch (m.method) {
@@ -249,7 +293,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       // IDX-505: Grok QUEUES a second prompt sent mid-turn and runs it after the first (it does not abort it): `_x.ai/queue/changed` lists it.
       if (badPrompt(p.prompt)) { log({ event: 'prompt_rejected' }); send({ id: m.id, error: { code: -32602, message: 'Invalid params: prompt must be an array of content blocks' } }); break; } // IDX-547: refused, as the real agent does
       const sid = p.sessionId;
-      const text = (p.prompt ?? []).map((b) => b?.text ?? '').join('');
+      const text = String((p.prompt ?? []).filter((b) => b?.type === 'text').at(-1)?.text ?? ''); // IDX-547/660: the user's text is the last block (Working rules come first)
       const st = promptState(sid);
       const item = { id: randomUUID(), m, text };
       if (st.running) { st.queue.push(item); log({ event: 'queued', text: text.slice(0, 80), ahead: st.queue.length - 1 }); send({ method: '_x.ai/queue/changed', params: { sessionId: sid, entries: st.queue.map(entry), runningPromptId: st.running, runningText: st.runningText, runningKind: 'prompt' } }); break; }

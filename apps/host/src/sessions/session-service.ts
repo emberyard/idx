@@ -1,4 +1,5 @@
 import { channelFor } from '@idx/protocol/working-rules';
+import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnMeasure } from '@idx/protocol/measured';
 import type { RulesService } from '../rules/rules-service.js';
 import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
@@ -57,10 +58,11 @@ import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from '
 import { ShellRuns, shellContextText } from './shell-runs.js';
 import { BackgroundJobs } from './background-jobs.js';
 import { plainCommand } from '@idx/protocol/jobs';
+import { summarizeTool } from '@idx/protocol/approvals';
 import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
-import { BACKGROUND_JOBS, CONTEXT_MAP, OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
+import { APPROVALS, BACKGROUND_JOBS, CONTEXT_MAP, OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
 
 export interface SessionServiceDeps extends HostDeps {
   readonly drivers: DriverRegistry;
@@ -114,7 +116,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-157: idle stop (ms; 0 = never) and the live cap, read at each check (Settings may change the first). */
   readonly lifecycle?: ChatLifecycleSettings | undefined;
   /** ticket 190: smart approvals (judge, timeout, away). Absent in tests that don't check them. */
-  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf'>>) | undefined;
+  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf' | 'bypassAllows'>>) | undefined;
 }
 
 /** IDX-77: one read-back. `markerKey` groups a handoff's turns under one marker; `minQuietMs` skips a store mid-write. */
@@ -299,6 +301,11 @@ export interface AnswerExtra {
   mode?: PermissionMode | undefined;
   /** IDX-234: the reply to an MCP elicitation. */
   elicitation?: ElicitationAnswer | undefined;
+}
+
+/** IDX-653: real activity in a chat: a message you sent or a reply, with text. Tool steps, results, system rows and usage lines are not. */
+export function isActivityMessage(m: Pick<Message, 'role' | 'parts'>): boolean {
+  return (m.role === 'user' || m.role === 'assistant') && m.parts.some((p) => p.type === 'text' && p.text.trim() !== '');
 }
 
 export class SessionService {
@@ -692,7 +699,8 @@ export class SessionService {
       // IDX-547: CLIs without a system-prompt channel get the Working rules once, hidden, ahead of the first message.
       const rules = first && channelFor(session.kind) === 'first-turn' && driver.acceptsContext === true ? this.deps.rules?.pack(session.projectId) : undefined;
       const rulesText = rules && rules.text !== '' ? rules.text : undefined;
-      const context = [rulesText, shellContext?.text].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
+      const measured = this.measuredLine(id, driver); // IDX-662: what IDX measured since the person last wrote
+      const context = [rulesText, measured, shellContext?.text].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
       const sent = await driver.send({ ...toSendInput(input), ...(context !== '' ? { context } : {}) });
       if (rules && rulesText !== undefined) this.deps.rules?.recordSent(id, rulesText, rules.ruleIds);
       shellContext?.commit();
@@ -746,6 +754,26 @@ export class SessionService {
     return { text: shellContextText(runs, runs[0]?.cwd ?? ''), commit: () => { mark('sent'); } };
   }
 
+  /**
+   * IDX-662: the hidden line with IDX's own figures for the turns that ended since the person last wrote, plus the chat so far, so the
+   * agent can state real actuals (the Working rules' Expected vs actual asks it to). Nothing when no turn ended since, or the agent
+   * cannot take context.
+   */
+  /** IDX-662: the chat's measured totals over every stored turn (the header shows them). */
+  measured(id: string): ChatMeasure {
+    this.get(id);
+    return chatMeasure(this.store.turnSummaries(id).summaries.map((r) => ({ role: 'system', parts: r.parts })));
+  }
+
+  private measuredLine(id: string, driver: SessionDriver): string | undefined {
+    if (driver.acceptsContext !== true) return undefined;
+    const { summaries, lastUserTs } = this.store.turnSummaries(id);
+    if (lastUserTs === undefined) return undefined;
+    const since = summaries.filter((r) => r.ts > lastUserTs).map((r) => turnMeasure({ role: 'system', parts: r.parts })).filter((t): t is TurnMeasure => t !== null);
+    const text = measuredContext(since, chatMeasure(summaries.map((r) => ({ role: 'system', parts: r.parts }))));
+    return text === '' ? undefined : text;
+  }
+
   /** IDX-199: keep a message for an agent that is busy and cannot read one now. Persisted at once; sent when the turn ends. */
   private holdMessage(id: string, input: UserInput): { messageId: string } {
     const messageId = randomUUID();
@@ -776,7 +804,8 @@ export class SessionService {
       this.emit(id, { type: 'message_removed', messageId: next.id });
       try {
         const shellContext = this.takeShellContext(id, driver);
-        await driver.send({ text: next.text, ...(next.images.length > 0 ? { imagePaths: next.images } : {}), ...(shellContext ? { context: shellContext.text } : {}) });
+        const context = [this.measuredLine(id, driver), shellContext?.text].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
+        await driver.send({ text: next.text, ...(next.images.length > 0 ? { imagePaths: next.images } : {}), ...(context !== '' ? { context } : {}) });
         shellContext?.commit();
         this.store.outboxRemove(next.id);
         this.deps.metrics?.count(`prompts.${this.get(id).kind}`);
@@ -2389,6 +2418,8 @@ export class SessionService {
     const out = m.partial || m.queued ? message : this.store.upsertMessage(message);
     this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
     this.emit(sessionId, { type: 'message', message: out });
+    // IDX-653: a message you sent or a reply with text is real activity (the sidebar's Activity order); a stream delta, a queued line or a tool step is not.
+    if (!m.partial && !m.queued && isActivityMessage(out)) this.update(sessionId, { lastActivityAt: this.deps.now() });
     if (!m.partial && !m.queued) { this.trackTurn(sessionId, out); this.countMessage(sessionId, out); this.ledgerTurn(sessionId, out); this.noteAnswered(sessionId, out); this.jobs.observe(sessionId, out); }
   }
 
@@ -2516,6 +2547,18 @@ export class SessionService {
       ...(p.elicitation === undefined ? {} : { elicitation: p.elicitation }),
     };
     this.store.insertPermission(permission);
+    // IDX-660: a Bypass chat whose CLI asks anyway is answered Allow once here, with no card; a quiet line in the turn says so.
+    let bypass = false;
+    try { bypass = permission.elicitation === undefined && (this.deps.approvals?.bypassAllows?.(sessionId, permission) ?? false); } catch (err) { this.deps.log(`approvals bypass check failed for ${sessionId}`, err); }
+    if (bypass) {
+      const message: Message = {
+        id: `${APPROVALS.bypassNoticePrefix}${newId()}`, sessionId, role: 'system', ts: this.deps.now(),
+        parts: [{ type: 'notice', kind: 'info', title: APPROVALS.copy.bypassAllowed, detail: summarizeTool(permission.tool, permission.input) }],
+      };
+      this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+      void this.answerPermission(sessionId, permission.id, 'allow').catch((err) => this.deps.log(`bypass allow failed for ${sessionId}`, err));
+      return;
+    }
     // ticket 190: the judge decides whether this waits, counts down or is answered at once; a failure never blocks the card.
     let plan: { autoAllowAt?: number } = {};
     // IDX-234: an MCP elicitation is never judged, timed out or auto-answered: only the person answers it.
@@ -2914,8 +2957,14 @@ export class SessionService {
       if (!fork && entry && !entry.paused && !session.handoff && !(await grokTerminalHolds({ home: this.grokHome(), sessionId: session.providerSessionId! }))) {
         let key = this.wakeKeys.get(id);
         if (!key) { key = `self:${snap.mark.leaf ?? String(now)}`; this.wakeKeys.set(id, key); }
-        this.showSynced(id, rows, { count, key, now, source: 'self' });
-        this.deps.log(`session ${id}: ${rows.length} message(s) from turns Grok ran on its own`);
+        // IDX-662: the divider counts what the person sees (a prompt or a reply with text), not the raw rows behind each fold (tool steps).
+        const seen = Math.max(1, fresh.filter((r) => r.type === 'user' || (r.type === 'assistant' && r.content.trim() !== '')).length);
+        // IDX-662: IDX's clock for those turns (the store has no times), so they read "Worked for 3m 10s · 5 steps" like any other turn.
+        const wake = entry.driver.takeWakeTime?.();
+        const steps = fresh.reduce((n, r) => n + (r.type === 'assistant' ? r.toolCalls.length : 0), 0);
+        const summary = wake ? [{ id: `turn:${key}:${snap.mark.leaf ?? String(now)}`, role: 'system' as const, parts: [{ type: 'worked' as const, durationMs: Math.round(wake.ms), toolCount: steps }] }] : [];
+        this.showSynced(id, [...rows, ...summary], { count: seen, key, now, source: 'self' });
+        this.deps.log(`session ${id}: ${rows.length} message(s) from turns Grok ran on its own${wake ? `, ${wake.turns} turn(s) over ${wake.ms} ms` : ''}`);
         return true;
       }
       this.showSynced(id, rows, { count, fork, key: o.markerKey ?? snap.mark.leaf ?? String(now), now });
@@ -3019,7 +3068,7 @@ export class SessionService {
       followed?.add(m.id);
       this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: o.now }) });
     }
-    this.update(id, { lastEventAt: o.now });
+    this.update(id, { lastEventAt: o.now, ...(rows.some((m) => isActivityMessage(m)) ? { lastActivityAt: o.now } : {}) });
   }
 
   private async syncFromTranscript(id: string, o: SyncOpts = {}): Promise<boolean> {

@@ -65,29 +65,58 @@ describe('ticket 174 Archive page', () => {
     expect(client.calls.filter((c) => c.method === 'project.unarchive').map((c) => c.params)).toEqual([{ projectId: 'p3' }, { projectId: 'p2' }]);
   });
 
-  it('every row has Restore and ⋯; Delete… lives in ⋯ and asks first', async () => {
+  it('every row has Restore; ⋯ only on projects and sandboxes; Delete… lives in ⋯ and asks first', async () => {
     const client = host();
     const { user } = renderWithIdx(<ArchivePage />, { client, state: { view: 'archive' } });
     await screen.findByRole('table', { name: 'Archived items' });
     expect(screen.getAllByRole('button', { name: /^Restore / })).toHaveLength(3);
-    expect(screen.getAllByRole('button', { name: /^More for / })).toHaveLength(3);
+    expect(screen.getAllByRole('button', { name: /^More for / }).map((b) => b.getAttribute('aria-label'))).toEqual(['More for Experiment', 'More for old-site']);
     await user.click(screen.getByRole('button', { name: 'More for old-site' }));
     await user.click(await screen.findByRole('menuitem', { name: /Delete…/ }));
     expect(client.calls.some((c) => c.method === 'project.delete')).toBe(false);
-    expect(screen.getByText(/Your folder \(\/code\/old-site\) is not touched/)).toBeInTheDocument();
+    expect(screen.getByText(/your folder \(\/code\/old-site\) is not touched/)).toBeInTheDocument();
+    expect(screen.getByText(/Its chats are kept in the Archive/)).toBeInTheDocument(); // ticket 655
     await user.click(screen.getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(client.calls.filter((c) => c.method === 'project.delete').map((c) => c.params)).toEqual([{ projectId: 'p2' }]));
   });
 
-  it('Delete… on a chat is disabled and says why', async () => {
+  it('IDX-655: a chat is never deleted: its row has Restore only, no ⋯ and no Delete…', async () => {
     const client = host();
+    renderWithIdx(<ArchivePage />, { client, state: { view: 'archive' } });
+    const table = await screen.findByRole('table', { name: 'Archived items' });
+    const chat = within(table).getAllByRole('row').find((r) => r.getAttribute('data-archive-row') === 'session:s1')!;
+    expect(within(chat).getByRole('button', { name: 'Restore Fix the login bug' })).toBeInTheDocument();
+    expect(within(chat).queryByRole('button', { name: /^More for / })).toBeNull();
+    expect(screen.queryByText(/Delete/)).toBeNull();
+    expect(screen.getByText(/Chats are never deleted/)).toBeInTheDocument();
+  });
+
+  it('IDX-655: a quick chat (a chat with no project) has no ⋯ either', async () => {
+    const quick = makeProject({ id: 'q1', name: 'Quick question', kind: 'sandbox', quick: true, path: '/sb/q1', archived: true, archivedAt: 6000, archivedReason: 'you' });
+    const client = createFakeHost({
+      'project.list': (p) => [quick].filter((x) => p.includeArchived || !x.archived),
+      'session.list': () => [],
+      'settings.get': () => ({ sandboxCleanupDays: 14, claudePath: '', phoneAccessDefault: 'follow-claude' }) as never,
+    });
+    renderWithIdx(<ArchivePage />, { client, state: { view: 'archive' } });
+    await screen.findByRole('table', { name: 'Archived items' });
+    expect(screen.getByRole('button', { name: /^Restore / })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^More for / })).toBeNull();
+  });
+
+  it('ticket 655: a chat whose project was deleted is listed "from <name> · deleted project" and can be restored', async () => {
+    const kept = makeSession({ id: 'k1', projectId: 'gone', title: 'Kept chat', archived: true, archivedAt: 7000, archivedReason: 'you', fromProject: 'old-api' });
+    let sessions = [kept];
+    const client = createFakeHost({
+      'project.list': () => [],
+      'session.list': (p) => sessions.filter((x) => p.includeArchived || !x.archived),
+      'settings.get': () => ({ sandboxCleanupDays: 14, claudePath: '', phoneAccessDefault: 'follow-claude' }) as never,
+      'session.unarchive': (p) => { sessions = sessions.map((x) => (x.id === p.sessionId ? { ...x, archived: false, fromProject: undefined } : x)); return sessions[0]!; },
+    });
     const { user } = renderWithIdx(<ArchivePage />, { client, state: { view: 'archive' } });
-    await user.click(await screen.findByRole('button', { name: 'More for Fix the login bug' }));
-    const item = await screen.findByRole('menuitem', { name: /Delete…/ });
-    expect(item).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByText(/A chat is never deleted/)).toBeInTheDocument();
-    await user.click(item);
-    expect(client.calls.some((c) => c.method === 'project.delete')).toBe(false);
+    expect(await screen.findByText('old-api · deleted project')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Restore Kept chat' }));
+    await waitFor(() => expect(client.calls.filter((c) => c.method === 'session.unarchive').map((c) => c.params)).toEqual([{ sessionId: 'k1' }]));
   });
 
   it('the sidebar always shows Archived (N) and opens the page', async () => {
