@@ -308,7 +308,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
             {/* A long title ellipsizes (full text on hover) so the menu chevron and chips stay on screen. */}
             <button type="button" aria-label={`Rename chat: ${title}`} onClick={() => setEditing(true)}
               className={cn('inline-flex h-control-xs min-w-0 items-center rounded-md px-1 font-medium text-foreground/90 transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
-              <Truncate text={title} full={session.titleFull} />
+              {/* ticket 632 (H8): the header has room now, so it shows the whole title (first line), ellipsised only by width. */}
+              <Truncate text={session.titleFull?.split('\n').find((l) => l.trim() !== '')?.trim() || title} full={session.titleFull} />
             </button>
           </Tooltip>
         )}
