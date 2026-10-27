@@ -1,0 +1,170 @@
+import { Copy, Smartphone } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { PHONE_REMOTE, UNITS } from '#config';
+import type { PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
+import { preload } from '../host/preload';
+import { formatAge } from '../lib/format';
+import { errorMessage, useAsync } from '../lib/useAsync';
+import { useClient } from '../store/context';
+import { Button, Dialog, Switch, toast } from '../ui';
+import { Card, Row } from './parts';
+
+const C = PHONE_REMOTE.copy;
+
+const copy = (text: string): void => {
+  void navigator.clipboard?.writeText(text).then(() => toast({ title: C.copied }), () => toast({ title: C.copyFailed, tone: 'error' }));
+};
+
+/** The pairing QR: one SVG path of dark modules on a light quiet zone, in both themes (`--qr-ink` / `--qr-paper`). */
+export function PairingQr({ matrix, label }: { matrix: boolean[][]; label: string }) {
+  const size = matrix.length;
+  const quiet = 4;
+  const d = useMemo(() => {
+    let out = '';
+    matrix.forEach((row, y) => row.forEach((on, x) => { if (on) out += `M${x + quiet} ${y + quiet}h1v1h-1z`; }));
+    return out;
+  }, [matrix]);
+  return (
+    <svg role="img" aria-label={label} data-testid="phone-qr" viewBox={`0 0 ${size + quiet * 2} ${size + quiet * 2}`}
+      className="size-phone-qr rounded-md bg-[var(--qr-paper)]" shapeRendering="crispEdges">
+      <path d={d} className="fill-[var(--qr-ink)]" />
+    </svg>
+  );
+}
+
+function tailscaleLine(s: PhoneRemoteStatus): string {
+  if (!s.tailscale.installed) return C.tailscaleMissing;
+  if (!s.tailscale.running) return C.tailscaleStopped;
+  return C.tailscaleReady(s.tailscale.dnsName ?? '');
+}
+
+/**
+ * ticket 624 Settings ▸ Phone: the switch (off by default), "Also allow home Wi-Fi", the Tailscale steps (read-only facts and the
+ * one command to run), Pair a phone (QR + code, one-time) and the paired phones with Remove (takes effect at once).
+ */
+export function PhoneSettings() {
+  const client = useClient();
+  const loaded = useAsync(() => client.call('phone.status', {}), []);
+  const [status, setStatus] = useState<PhoneRemoteStatus | null>(null);
+  const [pairing, setPairing] = useState<PhonePairing | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const s = status ?? loaded.data;
+
+  useEffect(() => client.on('phone.changed', (next) => {
+    setStatus((prev) => {
+      // A phone just paired: the code is used up, so the QR goes away.
+      if (prev && next.devices.length > prev.devices.length) setPairing(null);
+      return next;
+    });
+  }), [client]);
+  useEffect(() => { if (loaded.data) setStatus(loaded.data); }, [loaded.data]);
+  useEffect(() => {
+    if (!pairing) return undefined;
+    const t = setInterval(() => setNow(Date.now()), UNITS.secondMs);
+    return () => clearInterval(t);
+  }, [pairing]);
+  useEffect(() => { if (pairing && now > pairing.expiresAt) setPairing(null); }, [pairing, now]);
+
+  const configure = async (patch: { enabled?: boolean; lan?: boolean }) => {
+    setBusy(true);
+    try {
+      setStatus(await client.call('phone.configure', patch));
+      if (patch.enabled === false || patch.lan === false) setPairing(null);
+    } catch (e) {
+      toast({ title: C.section, description: errorMessage(e), tone: 'error' });
+    }
+    setBusy(false);
+  };
+  const pair = async (via: 'tailscale' | 'lan') => {
+    try { setPairing(await client.call('phone.startPairing', { via })); setNow(Date.now()); } catch (e) { toast({ title: C.pairTitle, description: errorMessage(e), tone: 'warning' }); }
+  };
+  const revoke = async () => {
+    if (!removing) return;
+    try { setStatus(await client.call('phone.revoke', { deviceId: removing.id })); } catch (e) { toast({ title: C.revoke, description: errorMessage(e), tone: 'error' }); }
+    setRemoving(null);
+  };
+
+  if (!s) return <Card><Row label={C.enable} description={loaded.error ?? C.enableHelp}><span /></Row></Card>;
+  const listeningLine = s.error ?? (s.listening === 'lan' ? C.listeningLan(s.port) : s.listening === 'loopback' ? C.listeningLoopback(s.port) : C.notListening);
+  const tailscaleReady = s.tailscale.running && Boolean(s.tailscale.dnsName);
+  const canPair = s.listening !== 'off' && (tailscaleReady || s.lanUrls.length > 0);
+  const minutesLeft = pairing ? Math.max(0, Math.ceil((pairing.expiresAt - now) / UNITS.minuteMs)) : 0;
+
+  return (
+    <div className="flex flex-col gap-4" data-testid="phone-settings">
+      <p className="text-sm text-muted-foreground">{C.intro}</p>
+      <Card>
+        <Row label={C.enable} description={`${C.enableHelp} ${listeningLine}`}>
+          <Switch aria-label={C.enable} checked={s.enabled} disabled={busy} onChange={(e) => void configure({ enabled: e.target.checked })} />
+        </Row>
+        {s.enabled ? (
+          <Row label={C.lan} description={C.lanHelp}>
+            <Switch aria-label={C.lan} checked={s.lan} disabled={busy} onChange={(e) => void configure({ lan: e.target.checked })} />
+          </Row>
+        ) : null}
+      </Card>
+
+      {s.enabled ? (
+        <Card>
+          <Row label={C.tailscaleTitle} description={`${C.tailscaleWhy} ${tailscaleLine(s)}`}>
+            {!s.tailscale.installed ? <Button size="sm" variant="outline" onClick={() => void preload().openExternal(PHONE_REMOTE.tailscale.downloadUrl)}>{PHONE_REMOTE.tailscale.downloadUrl.replace(/^https:\/\//, '')}</Button> : <span />}
+          </Row>
+          {s.tailscale.serving ? null : (
+            <div className="flex flex-col gap-2 px-4 py-3 text-sm">
+              <ol className="list-decimal space-y-1 pl-5">
+                {C.tailscaleSteps.map((step) => <li key={step}>{step}</li>)}
+              </ol>
+              <div className="flex items-center gap-2">
+                <code data-testid="phone-serve-command" className="min-w-0 flex-1 overflow-x-auto rounded-md bg-muted px-2 py-1 font-mono text-xs whitespace-nowrap">{s.tailscale.serveCommand}</code>
+                <Button size="sm" variant="outline" onClick={() => copy(s.tailscale.serveCommand)}><Copy aria-hidden className="size-icon" />{C.copyCommand}</Button>
+              </div>
+            </div>
+          )}
+        </Card>
+      ) : null}
+
+      {s.enabled ? (
+        <Card>
+          <Row label={C.pairTitle} description={canPair ? C.pairScan : C.pairNeedsAddress}>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" disabled={!tailscaleReady || s.listening === 'off'} data-testid="phone-pair-tailscale" onClick={() => void pair('tailscale')}>{C.viaTailscale}</Button>
+              <Button size="sm" variant="outline" disabled={s.lanUrls.length === 0} data-testid="phone-pair-lan" onClick={() => void pair('lan')}>{C.viaLan}</Button>
+            </div>
+          </Row>
+          {pairing ? (
+            <div className="flex flex-wrap items-center gap-4 px-4 py-4" data-testid="phone-pairing">
+              <PairingQr matrix={pairing.qr} label={C.pairTitle} />
+              <div className="flex min-w-0 flex-col gap-2">
+                <p className="font-mono text-2xl font-semibold tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
+                <p className="text-xs break-all text-muted-foreground">{pairing.url}</p>
+                <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
+              </div>
+            </div>
+          ) : null}
+        </Card>
+      ) : null}
+
+      <Card>
+        <Row label={C.devicesTitle} description={s.devices.length === 0 ? C.noDevices : undefined}><span /></Row>
+        {s.devices.map((d) => (
+          <Row key={d.id} compact label={d.name}
+            description={`${C.pairedAt} ${formatAge(Date.now() - d.pairedAt)} · ${C.lastSeen} ${d.lastSeenAt ? formatAge(Date.now() - d.lastSeenAt) : C.never}${d.lastVia ? ` · ${d.lastVia === 'tailscale' ? C.viaTailscale : C.viaLan}` : ''}`}>
+            <div className="flex items-center gap-2">
+              {d.connected > 0 ? <Smartphone aria-label={C.connected} className="size-icon text-success" /> : null}
+              <Button size="xs" variant="outline" data-testid="phone-revoke" onClick={() => setRemoving({ id: d.id, name: d.name })}>{C.revoke}</Button>
+            </div>
+          </Row>
+        ))}
+      </Card>
+
+      <Dialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null); }} title={`${C.revoke} ${removing?.name ?? ''}`} description={C.revokeConfirm} severity="danger">
+        <div className="flex justify-end gap-2 p-4">
+          <Button variant="outline" data-dialog-cancel onClick={() => setRemoving(null)}>{C.keep}</Button>
+          <Button variant="destructive" data-testid="phone-revoke-confirm" onClick={() => void revoke()}>{C.revoke}</Button>
+        </div>
+      </Dialog>
+    </div>
+  );
+}

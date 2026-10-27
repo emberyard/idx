@@ -1,0 +1,97 @@
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { z } from 'zod';
+import { PHONE_REMOTE } from '@idx/protocol/config';
+import type { Db } from '../db/database.js';
+
+const CONFIG_KEY = 'phone:config';
+const DEVICES_KEY = 'phone:devices';
+
+const Config = z.object({ enabled: z.boolean(), lan: z.boolean(), port: z.number().int().min(PHONE_REMOTE.portRange.min).max(PHONE_REMOTE.portRange.max) });
+export type PhoneConfig = z.infer<typeof Config>;
+const DEFAULT_CONFIG: PhoneConfig = { enabled: false, lan: false, port: PHONE_REMOTE.defaultPort };
+
+const StoredDevice = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  tokenHash: z.string().regex(/^[0-9a-f]{64}$/),
+  pairedAt: z.number(),
+  lastSeenAt: z.number().optional(),
+  lastVia: z.enum(['tailscale', 'lan']).optional(),
+});
+export type StoredDevice = z.infer<typeof StoredDevice>;
+
+const hash = (token: string): string => createHash('sha256').update(token, 'utf8').digest('hex');
+
+/**
+ * IDX-624: the phone remote's own rows in the `settings` table (no migration): its switch, and the paired phones. A device
+ * token is shown once (in the pairing reply's cookie) and only its SHA-256 is kept here.
+ */
+export class PhoneStore {
+  constructor(private readonly db: Db) {}
+
+  private read<T>(key: string, schema: z.ZodType<T>, fallback: T): T {
+    const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
+    if (!row) return fallback;
+    try {
+      const parsed = schema.safeParse(JSON.parse(row.value));
+      return parsed.success ? parsed.data : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  private write(key: string, value: unknown): void {
+    this.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
+  }
+
+  config(): PhoneConfig {
+    return this.read(CONFIG_KEY, Config, DEFAULT_CONFIG);
+  }
+
+  setConfig(patch: { [K in keyof PhoneConfig]?: PhoneConfig[K] | undefined }): PhoneConfig {
+    const next = Config.parse({ ...this.config(), ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) });
+    this.write(CONFIG_KEY, next);
+    return next;
+  }
+
+  devices(): StoredDevice[] {
+    return this.read(DEVICES_KEY, z.array(StoredDevice), []);
+  }
+
+  /** A new device and its token (returned once, never stored). Null when `PHONE_REMOTE.maxDevices` are paired. */
+  add(name: string, now: number): { device: StoredDevice; token: string } | null {
+    const devices = this.devices();
+    if (devices.length >= PHONE_REMOTE.maxDevices) return null;
+    const token = randomBytes(PHONE_REMOTE.tokenBytes).toString('hex');
+    const device: StoredDevice = { id: randomUUID(), name, tokenHash: hash(token), pairedAt: now };
+    this.write(DEVICES_KEY, [...devices, device]);
+    return { device, token };
+  }
+
+  /** The device this token belongs to (compared in constant time against every stored hash). */
+  find(token: string | null | undefined): StoredDevice | null {
+    if (typeof token !== 'string' || !/^[0-9a-f]+$/.test(token) || token.length !== PHONE_REMOTE.tokenBytes * 2) return null;
+    const probe = Buffer.from(hash(token), 'hex');
+    let found: StoredDevice | null = null;
+    for (const d of this.devices()) {
+      if (timingSafeEqual(probe, Buffer.from(d.tokenHash, 'hex'))) found = d;
+    }
+    return found;
+  }
+
+  touch(id: string, now: number, via: 'tailscale' | 'lan'): void {
+    const devices = this.devices();
+    const i = devices.findIndex((d) => d.id === id);
+    if (i < 0) return;
+    devices[i] = { ...devices[i]!, lastSeenAt: now, lastVia: via };
+    this.write(DEVICES_KEY, devices);
+  }
+
+  remove(id: string): boolean {
+    const devices = this.devices();
+    const next = devices.filter((d) => d.id !== id);
+    if (next.length === devices.length) return false;
+    this.write(DEVICES_KEY, next);
+    return true;
+  }
+}

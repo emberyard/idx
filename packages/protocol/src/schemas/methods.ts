@@ -4,7 +4,7 @@ import { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '../obs
 import { DB_SAFETY } from '../config-db-safety.js';
 import {
   RunningProcesses, ReleaseResult,
-  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
+  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
   IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
@@ -352,6 +352,14 @@ export const methods = {
   /** IDX-63: turn phone access (Remote Control) on/off for one chat; remembered on the chat. */
   'session.setPhoneAccess': { params: z.object({ id: Id, enabled: z.boolean() }), result: PhoneState },
   'session.phoneState': { params: ById, result: PhoneState },
+  /** IDX-624: the phone remote (Settings ▸ Phone). Desktop windows only: none of these is on PHONE_REMOTE.methods except `phone.folders`. */
+  'phone.status': { params: Empty, result: PhoneRemoteStatus },
+  'phone.configure': { params: z.object({ enabled: z.boolean().optional(), lan: z.boolean().optional(), port: z.number().int().min(1024).max(65535).optional() }), result: PhoneRemoteStatus },
+  /** A fresh one-time code (any earlier unused one stops working). `via` picks the address in the QR. */
+  'phone.startPairing': { params: z.object({ via: z.enum(['tailscale', 'lan']) }), result: PhonePairing },
+  'phone.revoke': { params: z.object({ deviceId: Id }), result: PhoneRemoteStatus },
+  /** Folders a phone may add as a project (subfolders of the folders that hold projects; never the whole disk). */
+  'phone.folders': { params: Empty, result: z.array(PhoneFolder) },
   /** IDX-63: Claude Code conversations in a project folder (or every IDX project) that IDX could open. */
   'session.terminalChats': {
     params: z.object({ projectId: ProjectId.optional(), limit: z.number().int().positive().optional(), recentOnly: z.boolean().optional() }),

@@ -1,0 +1,89 @@
+import { randomInt, timingSafeEqual } from 'node:crypto';
+import { PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+
+export type PairResult = 'ok' | 'wrong' | 'expired' | 'limited';
+
+/** Upper-case, without spaces or dashes, so a typed "abcd-2345" matches. */
+export const normalizeCode = (raw: string): string => raw.toUpperCase().replace(/[\s-]/g, '');
+
+/**
+ * IDX-624: one-time pairing codes. Only the newest code works (issuing a new one ends the old one); a code works once and
+ * expires after `PHONE_REMOTE.pairing.ttlMs`. Wrong codes are counted per client address and in total; over either limit
+ * every attempt is refused (even a right code) until the window passes, so a code cannot be guessed.
+ */
+export class PairingCodes {
+  private current: { code: string; expiresAt: number } | null = null;
+  private readonly failuresByAddress = new Map<string, number[]>();
+  private failuresTotal: number[] = [];
+
+  constructor(private readonly now: () => number) {}
+
+  issue(): { code: string; expiresAt: number } {
+    const { alphabet, codeLength, ttlMs } = PHONE_REMOTE.pairing;
+    let code = '';
+    for (let i = 0; i < codeLength; i += 1) code += alphabet[randomInt(alphabet.length)];
+    this.current = { code, expiresAt: this.now() + ttlMs };
+    return { ...this.current };
+  }
+
+  /** Ends the current code (Settings closed the pairing card, or a phone paired). */
+  cancel(): void {
+    this.current = null;
+  }
+
+  consume(raw: string, address: string): PairResult {
+    if (this.limited(address)) return 'limited';
+    const code = normalizeCode(raw);
+    const current = this.current;
+    const matches = current !== null && code.length === current.code.length
+      && timingSafeEqual(Buffer.from(code), Buffer.from(current.code));
+    if (!matches) {
+      this.fail(address);
+      return 'wrong';
+    }
+    if (this.now() > current.expiresAt) {
+      this.current = null;
+      return 'expired';
+    }
+    this.current = null;
+    return 'ok';
+  }
+
+  private prune(list: number[]): number[] {
+    const since = this.now() - PHONE_REMOTE.pairing.failureWindowMs;
+    return list.filter((t) => t > since);
+  }
+
+  private limited(address: string): boolean {
+    this.failuresTotal = this.prune(this.failuresTotal);
+    const mine = this.prune(this.failuresByAddress.get(address) ?? []);
+    this.failuresByAddress.set(address, mine);
+    return mine.length >= PHONE_REMOTE.pairing.failuresPerAddress || this.failuresTotal.length >= PHONE_REMOTE.pairing.failuresTotal;
+  }
+
+  private fail(address: string): void {
+    const t = this.now();
+    this.failuresTotal.push(t);
+    this.failuresByAddress.set(address, [...(this.failuresByAddress.get(address) ?? []), t]);
+  }
+}
+
+/** A token bucket: `take()` is false once the burst is spent, refilling at `perSecond`. */
+export class TokenBucket {
+  private tokens: number;
+  private at: number;
+
+  constructor(private readonly perSecond: number, private readonly burst: number, private readonly now: () => number) {
+    this.tokens = burst;
+    this.at = now();
+  }
+
+  take(): boolean {
+    const t = this.now();
+    this.tokens = Math.min(this.burst, this.tokens + ((t - this.at) / UNITS.secondMs) * this.perSecond);
+    this.at = t;
+    if (this.tokens < 1) return false;
+    this.tokens -= 1;
+    return true;
+  }
+}

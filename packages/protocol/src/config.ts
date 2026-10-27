@@ -216,6 +216,13 @@ export const HOST_LOCKFILE_MODE = 0o600;
 export const HOST_TOKEN_BYTES = 32;
 
 export const ENV_DATA_DIR = 'IDX_DATA_DIR';
+/** IDX-624: the built phone app the host serves (desktop main sets it to `Resources/phone` when packaged; dev uses `apps/phone/dist`). */
+export const ENV_PHONE_DIR = 'IDX_PHONE_DIR';
+/**
+ * IDX-624, tests only: `1` lets "Through Tailscale" pairing hand out `http://127.0.0.1:<port>/pair` when Tailscale is not set up,
+ * so a hidden live run can pair a headless browser without Tailscale and without listening on the network. The app never sets it.
+ */
+export const ENV_PHONE_LOOPBACK_PAIRING = 'IDX_PHONE_LOOPBACK_PAIRING';
 export const ENV_FAKE_DRIVER = 'IDX_FAKE_DRIVER';
 /** IDX-227: with the fake driver, every prompt is a real file checkpoint and `edit <file>` snapshots the old bytes (the live:rewind harness). */
 export const ENV_FAKE_CHECKPOINTS = 'IDX_FAKE_CHECKPOINTS';
@@ -579,6 +586,204 @@ export const PHONE_ACCESS = {
   nameSeparator: ' — ',
 } as const;
 export type PhoneAccessDefault = (typeof PHONE_ACCESS.defaults)[number];
+
+/**
+ * IDX-624: the phone remote. The host serves a small web app for a paired phone and passes an allow-listed subset of its own
+ * RPC to it. Off by default. It listens on 127.0.0.1 (reached through Tailscale Serve, which adds HTTPS and limits it to the
+ * user's own devices); only the explicit "Home Wi-Fi" switch makes it listen on every network (0.0.0.0). Every request needs a
+ * paired device's token, except the pairing page and the pairing exchange itself (rate-limited, one-time codes).
+ */
+export const PHONE_REMOTE = {
+  /** Fixed so the one-time `tailscale serve` command stays valid; Settings shows it. */
+  defaultPort: 47624,
+  loopbackHost: '127.0.0.1',
+  lanHost: '0.0.0.0',
+  /** Device token: random bytes, hex; the host stores only its SHA-256. */
+  tokenBytes: 32,
+  maxDevices: 10,
+  cookieName: 'idx_phone',
+  /** 400 days (the longest a browser keeps a cookie); revoking in Settings ends it at once. */
+  cookieMaxAgeSec: 400 * 24 * 60 * 60,
+  pairing: {
+    /** One-time code: shown as a QR (in the URL fragment, never sent in a request line) and as text to type. */
+    codeLength: 8,
+    /** Crockford-style: no 0/O, 1/I/L, U. */
+    alphabet: '23456789ABCDEFGHJKMNPQRSTVWXYZ',
+    ttlMs: 10 * 60_000,
+    /** Wrong codes allowed per client address per window, and in total per window (all addresses). */
+    failuresPerAddress: 5,
+    failuresTotal: 20,
+    failureWindowMs: 10 * 60_000,
+    deviceNameMaxChars: 60,
+  },
+  /** Per device: a token bucket of RPC calls, connections at once, and the largest frame accepted. */
+  limits: { callsPerSecond: 20, burst: 60, connectionsPerDevice: 4, maxFrameBytes: 1_000_000, lastSeenWriteMs: 60_000, preAuthTimeoutMs: 10_000, heartbeatMs: 30_000 },
+  /** The pairing POST body (code + name) is tiny; anything bigger is refused. */
+  pairBodyMaxBytes: 4096,
+  /** CSP nonce for the pairing page's one inline script and style. */
+  nonceBytes: 16,
+  /** Settings ▸ Phone refreshes after a phone connects or leaves, debounced. */
+  statusDebounceMs: 150,
+  portRange: { min: 1024, max: 65535 },
+  /** HTTP statuses the gateway answers with (named so the code reads as words). */
+  http: { ok: 200, found: 302, badRequest: 400, unauthorized: 401, forbidden: 403, notFound: 404, methodNotAllowed: 405, conflict: 409, gone: 410, tooMany: 429, error: 500, unavailable: 503 },
+  /** WebSocket close code when the host side of a phone socket went away. */
+  wsCloseHostGone: 1011,
+  /** Host methods a phone may call. Everything else is refused before it reaches the host. */
+  methods: [
+    'host.ping', 'host.version', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',
+    'session.create', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss',
+    'project.create', 'project.createSandbox', 'phone.folders',
+  ] as const,
+  /** Host events a phone receives. */
+  events: ['session.event', 'attention.changed', 'project.changed', 'project.removed'] as const,
+  /** Chat kinds a phone may start (Antigravity is terminal-only; plain shells are not chats). */
+  kinds: ['claude', 'gemini', 'grok', 'cursor'] as const,
+  /** Modes a phone may start a chat in or switch to: never Bypass, Don't ask or Auto from a phone. */
+  modes: ['ask', 'accept-edits', 'plan'] as const,
+  defaultMode: 'ask',
+  /** New project from a folder: the subfolders of the folders that hold the user's projects (never the whole disk). */
+  folders: { maxParents: 8, maxFolders: 80 },
+  tailscale: {
+    /** Read-only checks; IDX never installs, signs in or changes Tailscale. */
+    cliPaths: ['/Applications/Tailscale.app/Contents/MacOS/Tailscale', '/opt/homebrew/bin/tailscale', '/usr/local/bin/tailscale'],
+    appPath: '/Applications/Tailscale.app',
+    statusTimeoutMs: 3000,
+    /** Settings reads Tailscale at most this often (the CLI takes a moment). */
+    cacheMs: 15_000,
+    maxOutputBytes: 4 * 1024 * 1024,
+    /** Verified 27 Oct 2026 against tailscale.com/kb/1242/tailscale-serve: `--bg` persists across restarts. */
+    serveCommand: (port: number): string => `tailscale serve --bg --https=443 http://127.0.0.1:${port}`,
+    serveOffCommand: 'tailscale serve --bg --https=443 off',
+    downloadUrl: 'https://tailscale.com/download',
+  },
+  copy: {
+    section: 'Phone',
+    intro: 'Use this Mac\'s chats from your phone: see what needs you, approve, read and reply, start chats and projects. Your phone talks to this Mac directly; nothing goes through another company\'s server.',
+    enable: 'Phone access',
+    enableHelp: 'Off by default. While it is off, nothing listens for a phone.',
+    lan: 'Also allow home Wi-Fi',
+    lanHelp: 'For trying it at home before Tailscale is set up. Anyone on your Wi-Fi can reach the pairing page (they still need a code), and the connection is not encrypted. Turn it off when Tailscale works.',
+    listeningLoopback: (port: number): string => `Listening on this Mac only (127.0.0.1:${port}).`,
+    listeningLan: (port: number): string => `Listening on every network (port ${port}).`,
+    notListening: 'Not listening.',
+    portBusy: (port: number): string => `Port ${port} is in use by another app.`,
+    tailscaleTitle: 'Tailscale (recommended)',
+    tailscaleWhy: 'Tailscale links your phone and this Mac privately, from anywhere, with HTTPS. It is free for personal use.',
+    tailscaleMissing: 'Tailscale is not installed on this Mac.',
+    tailscaleStopped: 'Tailscale is installed but not connected.',
+    tailscaleReady: (name: string): string => `Tailscale is connected as ${name}.`,
+    tailscaleSteps: [
+      'Install Tailscale on this Mac and on your iPhone, and sign in to the same account on both.',
+      'In the Tailscale admin console, open DNS and turn on HTTPS certificates.',
+      'On this Mac, run the command below once in Terminal. It keeps working after restarts.',
+      'Come back here and pair your phone.',
+    ],
+    copyCommand: 'Copy command',
+    pairTitle: 'Pair a phone',
+    pairButton: 'Show pairing code',
+    pairNeedsAddress: 'Turn on home Wi-Fi above, or set up Tailscale, so your phone has an address to open.',
+    pairScan: 'Scan with the iPhone camera, or open the address and type the code. Then use Share > Add to Home Screen.',
+    pairExpires: (min: number): string => `The code works once and expires in ${min} min.`,
+    viaTailscale: 'Through Tailscale',
+    viaLan: 'Through home Wi-Fi',
+    devicesTitle: 'Paired phones',
+    noDevices: 'No phone is paired.',
+    revoke: 'Remove',
+    revokeConfirm: 'This phone stops working at once. Pair it again to use it.',
+    keep: 'Keep',
+    copied: 'Copied',
+    copyFailed: "Couldn't copy",
+    connected: 'Connected now',
+    pairedAt: 'Paired',
+    lastSeen: 'Last used',
+    never: 'Not yet',
+  },
+  /** The one page a phone sees before it is paired (served by the host itself, no data on it). */
+  pairPage: {
+    title: 'Pair this phone',
+    intro: 'Type the code shown on your Mac in Settings > Phone.',
+    codeLabel: 'Pairing code',
+    nameLabel: 'Name for this phone',
+    defaultName: 'iPhone',
+    submit: 'Pair',
+    pairing: 'Pairing…',
+    wrong: 'That code is not right. Check it on your Mac and try again.',
+    expired: 'That code has expired. Show a new one on your Mac.',
+    limited: 'Too many wrong codes. Wait ten minutes, then show a new code on your Mac.',
+    full: 'Too many phones are paired. Remove one on your Mac first.',
+    failed: 'Could not pair. Check that your Mac is on and try again.',
+    notBuilt: 'The phone app is not part of this build.',
+  },
+  /** The phone app's own words (shared ideas use GLOSSARY, AGENT_CHOICE_LABEL and PERMISSION_MODES). */
+  app: {
+    needsYou: 'Needs you',
+    nothingNeedsYou: 'Nothing needs you right now.',
+    noProjects: 'No projects yet.',
+    noChats: 'No chats here yet.',
+    newProject: 'New project',
+    back: 'Back',
+    send: 'Send',
+    stop: 'Stop',
+    messagePlaceholder: 'Message',
+    firstMessagePlaceholder: 'What should it do?',
+    working: 'Working',
+    waiting: 'Waiting for you',
+    failed: 'Stopped with an error',
+    done: 'Done',
+    connecting: 'Connecting to your Mac…',
+    offline: 'Not connected to your Mac. Trying again…',
+    unpaired: 'This phone is not paired any more. On your Mac, open Settings > Phone and pair it again.',
+    pairAgain: 'Pair again',
+    allow: 'Allow',
+    deny: 'Deny',
+    always: 'Always allow',
+    approvePlan: 'Approve plan',
+    keepPlanning: 'Keep planning',
+    sendAnswer: 'Send answer',
+    answerRequest: 'Answer this request',
+    otherAnswer: 'Other answer',
+    agent: 'Agent',
+    mode: 'Mode',
+    start: 'Start chat',
+    starting: 'Starting…',
+    fromFolder: 'From a folder',
+    sandbox: 'New sandbox',
+    sandboxHelp: 'An empty folder made for you, with git.',
+    searchFolders: 'Search folders',
+    noFolders: 'No folders found next to your projects.',
+    addProject: 'Add',
+    archiveChat: 'Archive chat',
+    loadEarlier: 'Load earlier messages',
+    thinking: 'Thinking',
+    toolFailed: 'failed',
+    changedFiles: (n: number): string => `Changed ${n} file${n === 1 ? '' : 's'}`,
+    worked: (seconds: number, tools: number): string => `Worked ${seconds < 60 ? `${seconds}s` : `${Math.round(seconds / 60)}m`} · ${tools} step${tools === 1 ? '' : 's'}`,
+    queued: 'Queued',
+    noAgents: 'No agent is set up on your Mac.',
+    /** Reconnect waits, growing; the last one repeats. */
+    retryMs: [500, 1000, 2000, 4000, 8000] as readonly number[],
+    /** A chat opens with this many recent messages; Load earlier adds as many again. */
+    pageSize: 80,
+    gitFolder: 'git',
+    formOnMac: 'This asks for a form. Answer it on your Mac.',
+    /** One line per tool step: the verb, then the file, command or query. Unknown tools show their own name. */
+    steps: {
+      Bash: 'Ran', Read: 'Read', Edit: 'Edited', MultiEdit: 'Edited', Write: 'Wrote', NotebookEdit: 'Edited', Grep: 'Searched for', Glob: 'Listed',
+      WebFetch: 'Opened', WebSearch: 'Searched the web for', Task: 'Agent:', Agent: 'Agent:', TodoWrite: 'Updated the to-do list', ExitPlanMode: 'Proposed a plan',
+    } as Readonly<Record<string, string>>,
+  },
+} as const;
+export type PhoneMode = (typeof PHONE_REMOTE.modes)[number];
+/** IDX-624: a Tailscale address (IPv4 100.64.0.0/10, the CGNAT range Tailscale hands out). */
+export function isTailscaleIPv4(address: string): boolean {
+  const m = /^100\.(\d+)\./.exec(address.replace(/^::ffff:/, ''));
+  if (!m) return false;
+  const second = Number(m[1]);
+  return second >= TAILSCALE_CGNAT_SECOND.min && second <= TAILSCALE_CGNAT_SECOND.max;
+}
+const TAILSCALE_CGNAT_SECOND = { min: 64, max: 127 } as const;
+export type PhoneKind = (typeof PHONE_REMOTE.kinds)[number];
 const CLAUDE_CLIENT_APP_PREFIX = 'idx';
 
 /** Path of the `claude` CLI: `$IDX_CLAUDE_PATH` when set, else `<home>/.local/bin/claude`. Pure (browser-safe). */

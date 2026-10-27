@@ -361,6 +361,55 @@ export const PhoneState = z.object({
 });
 export type PhoneState = z.infer<typeof PhoneState>;
 
+/** IDX-624: a paired phone (the token itself never leaves the host; only its hash is stored). */
+export const PhoneDevice = z.object({
+  id: Id,
+  name: z.string().min(1),
+  pairedAt: Timestamp,
+  lastSeenAt: Timestamp.optional(),
+  /** How it last connected: through Tailscale (or another HTTPS proxy on this Mac) or straight over home Wi-Fi. */
+  lastVia: z.enum(['tailscale', 'lan']).optional(),
+  /** Phone sockets open now. */
+  connected: z.number().int().nonnegative(),
+});
+export type PhoneDevice = z.infer<typeof PhoneDevice>;
+/** IDX-624: read-only Tailscale facts (IDX never installs, signs in or changes it). */
+export const PhoneTailscale = z.object({
+  installed: z.boolean(),
+  /** BackendState is Running. */
+  running: z.boolean(),
+  /** This Mac's MagicDNS name without the trailing dot, e.g. `mac.tail1234.ts.net`. */
+  dnsName: z.string().optional(),
+  /** `tailscale serve` already forwards HTTPS to the phone port (unknown = absent). */
+  serving: z.boolean().optional(),
+  serveCommand: z.string(),
+});
+export type PhoneTailscale = z.infer<typeof PhoneTailscale>;
+export const PhoneRemoteStatus = z.object({
+  enabled: z.boolean(),
+  /** "Also allow home Wi-Fi": listen on every network instead of 127.0.0.1 only. */
+  lan: z.boolean(),
+  port: z.number().int().positive(),
+  listening: z.enum(['off', 'loopback', 'lan']),
+  error: z.string().optional(),
+  /** Addresses a phone on the same Wi-Fi can open (only while `lan`). */
+  lanUrls: z.array(z.string()),
+  tailscale: PhoneTailscale,
+  devices: z.array(PhoneDevice),
+});
+export type PhoneRemoteStatus = z.infer<typeof PhoneRemoteStatus>;
+/** IDX-624: a one-time pairing code and the address to open; `qr` is the QR module matrix for `url#code` (rows of booleans). */
+export const PhonePairing = z.object({
+  code: z.string().min(1),
+  url: z.string().min(1),
+  expiresAt: Timestamp,
+  qr: z.array(z.array(z.boolean())),
+});
+export type PhonePairing = z.infer<typeof PhonePairing>;
+/** IDX-624: a folder a phone may turn into a project (a subfolder of a folder that already holds projects). */
+export const PhoneFolder = z.object({ path: z.string().min(1), name: z.string().min(1), parent: z.string().min(1), git: z.boolean(), modifiedAt: Timestamp });
+export type PhoneFolder = z.infer<typeof PhoneFolder>;
+
 /** IDX-63: a Claude Code conversation on this Mac (usually started in a terminal) for a project folder. */
 export const TerminalChat = z.object({
   providerSessionId: Id,

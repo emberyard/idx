@@ -1,6 +1,6 @@
 import { parseColor, rgbaToHex } from './color.ts';
 import {
-  ansi, ANSI_NAMES, ansiVar, breakpoints, colors, TERMINAL_SELECTION, TERMINAL_FIND, terminalFont, COLOR_ROLES, ease, effect, font, motion, radius, shadow, size, text, themed,
+  ansi, ANSI_NAMES, ansiVar, breakpoints, colors, QR_CODE, TERMINAL_SELECTION, TERMINAL_FIND, terminalFont, COLOR_ROLES, ease, effect, font, motion, radius, shadow, size, text, themed,
   type ThemeName,
 } from './tokens.ts';
 
@@ -29,6 +29,8 @@ function contractAliases(t: ThemeName): string[] {
     decl('code-background', hex(colors[t].well)),
     decl('code-foreground', hex(colors[t]['well-foreground'])),
     decl('terminal-selection', TERMINAL_SELECTION[t]),
+    decl('qr-ink', QR_CODE.ink),
+    decl('qr-paper', QR_CODE.paper),
     decl('terminal-find-match', TERMINAL_FIND[t].match),
     decl('terminal-find-active', TERMINAL_FIND[t].active),
     decl('terminal-find-ruler', TERMINAL_FIND[t].ruler),
