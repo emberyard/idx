@@ -19,6 +19,7 @@ import { SessionRow } from './SessionRow';
 import { rollupFor, useAttentionByProject } from '../store/attention';
 import { SectionRollup } from './RollupMark';
 import type { RowReorder } from './reorder';
+import { useRowFlip } from './rowFlip';
 
 /**
  * ticket 295 THIS PROJECT: the project in front, always open and visually apart from the rest: its name in the header (the ⋯ is
@@ -45,6 +46,9 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const { sections } = list;
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
   const { pinnedIds, recentIds: order, pinned: pinnedGroup, recent: recentGroup } = list.order;
+  // ticket 653: a re-sort slides the rows into place.
+  const listRef = useRef<HTMLDivElement | null>(null);
+  useRowFlip(listRef, [...pinnedIds, ...order].join('\n'));
   const row = (group: RowReorder) => (id: string) => {
     const x = byId.get(id);
     return x ? <SessionRow key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} reorder={group} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} /> : null;
@@ -89,7 +93,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
           )}
         </>
       ) : null}
-      {header && !fold.open ? null : <div className={header ? PROJECT_CHATS_NESTED : PROJECT_CHATS}>
+      {header && !fold.open ? null : <div ref={listRef} className={header ? PROJECT_CHATS_NESTED : PROJECT_CHATS}>
         {pinnedIds.map(row(pinnedGroup))}
         {chats.length === 0 ? null : order.map(row(recentGroup))}
         <ChatListTail projectId={projectId} listed={pinnedIds.length + order.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested={header}

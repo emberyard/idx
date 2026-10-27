@@ -327,6 +327,8 @@ export const Session = z.object({
   createdAt: Timestamp,
   updatedAt: Timestamp,
   lastEventAt: Timestamp,
+  /** IDX-653: the last real activity (a message sent or a reply with text). Absent = never (a host before v28 or a chat with nothing said). */
+  lastActivityAt: Timestamp.optional(),
   pinned: z.boolean(),
   archived: z.boolean(),
   /** IDX-174: when it was archived and why. Absent = archived before the host recorded it. */

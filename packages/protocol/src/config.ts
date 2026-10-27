@@ -1786,9 +1786,16 @@ export const CHAT_LIST = {
   pageSize: 10,
   /** Settings accept a whole number from min to max; anything else falls back to the default. */
   limits: { perProject: { min: 3, max: 100 } },
-  /** IDX-599: `turn` = chats waiting on you first (see CHAT_IDENTITY.turnOrder), then the rest by recency. IDX-617: `created` = newest-created first (the default; a row never moves). */
+  /**
+   * IDX-599: `turn` = chats waiting on you first (see CHAT_IDENTITY.turnOrder), then the rest by recency. IDX-617: `created` = newest-created first.
+   * IDX-653: `recent` (Activity) is the default: the chat with the newest real activity (a message you sent or a reply with text, the host's
+   * `lastActivityAt`) first. A click, a read, a hover, a status change or a tool step never moves a row, and while the pointer or keyboard focus is in
+   * the sidebar nothing moves at all (the new order applies `LISTS.resortIdleMs` after it leaves, sliding into place).
+   */
   sorts: ['created', 'recent', 'manual', 'turn'] as const,
-  defaultSort: 'created',
+  defaultSort: 'recent',
+  /** IDX-653: the two orders Settings offers as the default for every window (a window can still pick its own from the Open projects ⋯ menu). */
+  settingsSorts: ['recent', 'created'] as const,
   /** IDX-617 bulk park: "Park chats not used for…" (days); the first is preselected. Nothing is deleted. */
   parkDays: [7, 3, 14, 30] as const,
   /** The parked flags kept (newest first). */
@@ -1801,7 +1808,7 @@ export const CHAT_LIST = {
     seeMore: (n: number) => `See ${n} more`,
     parkedRow: (n: number) => (n === 1 ? '1 parked chat' : `${n} parked chats`),
     parkedHint: 'Chats you marked Done with this. They come back by themselves when they need you or start working. Nothing is archived.',
-    sortCreated: 'Chats: Newest first',
+    sortCreated: 'Chats: Newest created first',
     parked: (title: string) => `Parked \u201c${title}\u201d`,
     parkedMany: (n: number) => (n === 1 ? 'Parked 1 chat' : `Parked ${n} chats`),
     undo: 'Undo',
@@ -1815,7 +1822,11 @@ export const CHAT_LIST = {
     parkConfirm: (n: number) => (n === 1 ? 'Park 1 chat' : `Park ${n} chats`),
     cancel: 'Cancel',
     viewAll: (n: number) => (n === 1 ? 'View all 1 chat' : `View all ${n} chats`),
-    sortRecent: 'Chats: Recent first',
+    sortRecent: 'Chats: Latest activity first',
+    /** IDX-653: Settings ▸ General ▸ Sidebar chats. */
+    orderLabel: 'Chat order',
+    orderHelp: 'Latest activity puts the chat where something was last said (by you or the agent) at the top. Rows never move while your pointer or keyboard is in the sidebar; they slide into place after you leave it. Newest created keeps the order chats were made in. A window can still pick its own order from the Open projects menu.',
+    orderChoices: { recent: 'Latest activity', created: 'Newest created' } as Readonly<Record<'recent' | 'created', string>>,
     sortManual: 'Chats: Manual (your order)',
     settingsTitle: 'Sidebar chats',
     perProjectLabel: 'Chats shown per project',

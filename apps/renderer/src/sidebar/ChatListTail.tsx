@@ -33,13 +33,14 @@ export function useProjectChatList(projectId: string, chats: readonly Session[],
   const parked = usePrefs((p) => p.parked);
   const [extra, setExtra] = useState(0);
   const [olderOpen, setOlderOpen] = useState(false);
+  const fallback = usePrefs((p) => p.chatOrder);
+  const sort = useIdx((s) => effectiveChatSort(s.nav, projectId, fallback));
   // ticket 617: newest-created first; a chat listed from past the cap stays listed (listKeep); parked chats fold into one row. `now` is unused on purpose.
   const sections = useMemo(() => {
     const facts = { sessions, attention, permissions, pendingArchive };
-    return chatSections(chats, facts, activeSession, { cap, extra, parked, keep: keepListed(projectId, chats, facts, activeSession) });
-  }, [chats, sessions, attention, permissions, pendingArchive, activeSession, cap, extra, parked, projectId]);
+    return chatSections(chats, facts, activeSession, { cap, extra, parked, keep: keepListed(projectId, chats, facts, activeSession), sort });
+  }, [chats, sessions, attention, permissions, pendingArchive, activeSession, cap, extra, parked, projectId, sort]);
   void now;
-  const sort = useIdx((s) => effectiveChatSort(s.nav, projectId));
   const order = useChatOrder(projectId, sections, sort);
   return { sections, order, cap, extra, setExtra, olderOpen, setOlderOpen };
 }

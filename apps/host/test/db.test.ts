@@ -8,6 +8,9 @@ import { migrate, migrations, openDatabase } from '../src/db/database.js';
 
 const mode = (f: string): number => statSync(f).mode & 0o777;
 
+/** IDX-653: v28 adds sessions.last_activity_at; tests of older steps compare every row they had, without the column added later. */
+const withoutLater = <T,>(rows: T): T => JSON.parse(JSON.stringify(rows, (k, v) => (k === 'last_activity_at' ? undefined : v))) as T;
+
 describe('database', () => {
   it('resolves @idx/protocol from source', () => {
     expect(EAGER_RESUME_COUNT).toBe(0);
@@ -61,8 +64,8 @@ describe('database', () => {
     const before = { sessions: db.prepare('SELECT * FROM sessions ORDER BY id').all(), messages: db.prepare('SELECT * FROM messages ORDER BY id').all(), profiles: db.prepare('SELECT * FROM profiles ORDER BY id').all() };
     expect(migrate(db)).toBe(migrations.length);
     expect(db.pragma('user_version', { simple: true })).toBe(migrations.length);
-    // v27 (IDX-655) adds one nullable column to sessions; every older value is unchanged.
-    expect({ sessions: db.prepare('SELECT * FROM sessions ORDER BY id').all(), messages: db.prepare('SELECT * FROM messages ORDER BY id').all(), profiles: db.prepare('SELECT * FROM profiles ORDER BY id').all() })
+    // v27 (IDX-655) adds one nullable column to sessions; every older value is unchanged. v28 (IDX-653) adds last_activity_at (stripped).
+    expect(withoutLater({ sessions: db.prepare('SELECT * FROM sessions ORDER BY id').all(), messages: db.prepare('SELECT * FROM messages ORDER BY id').all(), profiles: db.prepare('SELECT * FROM profiles ORDER BY id').all() }))
       .toEqual({ ...before, sessions: (before.sessions as object[]).map((r) => ({ ...r, origin_project_name: null })) });
     const rows = db.prepare('SELECT * FROM usage_events ORDER BY id').all() as Array<Record<string, unknown>>;
     expect(rows.map((r) => r['id'])).toEqual(['turn:m1', 'turn:m2']);
@@ -97,10 +100,10 @@ describe('database', () => {
       const before = rowsOf(db, oldTables);
       expect(db.pragma('user_version', { simple: true })).toBe(25);
       expect(migrate(db)).toBe(migrations.length);
-      expect(db.pragma('user_version', { simple: true })).toBe(27);
+      expect(db.pragma('user_version', { simple: true })).toBe(migrations.length);
       expect(tables(db)).toEqual([...oldTables, 'safety_prefs'].sort());
-      // v27 (IDX-655) adds nullable deleted_at / origin_project_name; every older value is unchanged.
-      expect(rowsOf(db, oldTables)).toEqual({ ...before,
+      // v27 (IDX-655) adds nullable deleted_at / origin_project_name; every older value is unchanged. v28 (IDX-653) adds last_activity_at (stripped).
+      expect(withoutLater(rowsOf(db, oldTables))).toEqual({ ...before,
         projects: (before['projects'] as object[]).map((r) => ({ ...r, deleted_at: null })),
         sessions: (before['sessions'] as object[]).map((r) => ({ ...r, origin_project_name: null })) });
       expect(db.prepare('SELECT count(*) AS n FROM safety_prefs').get()).toEqual({ n: 0 });
@@ -151,6 +154,23 @@ describe('database', () => {
     db.close();
   });
 
+  it('v28 (IDX-653) adds last_activity_at, backfilled from the newest user / assistant message with text, else the creation time', () => {
+    const db = new Database(':memory:');
+    db.pragma('foreign_keys = ON');
+    for (let i = 0; i < 27; i++) db.exec(migrations[i]!);
+    db.pragma('user_version = 27');
+    db.prepare("INSERT INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES ('p', 'p', '/p', 'repo', 1, 1)").run();
+    const chat = db.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at) VALUES (?, 'p', 'personal', 'claude', 'T', 'idle', ?, 9000, 9000)");
+    chat.run('said', 100); chat.run('tools', 200); chat.run('empty', 300);
+    const msg = db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)');
+    msg.run('m1', 'said', 'user', JSON.stringify([{ type: 'text', text: 'hi' }]), 500);
+    msg.run('m2', 'said', 'assistant', JSON.stringify([{ type: 'text', text: 'hello' }]), 700);
+    msg.run('m3', 'said', 'system', JSON.stringify([{ type: 'text', text: 'note' }]), 900);
+    msg.run('m4', 'tools', 'assistant', JSON.stringify([{ type: 'tool_use', id: 't', name: 'Bash', input: {} }]), 800);
+    expect(migrate(db)).toBe(migrations.length);
+    const at = Object.fromEntries((db.prepare('SELECT id, last_activity_at FROM sessions').all() as Array<{ id: string; last_activity_at: number }>).map((r) => [r.id, r.last_activity_at]));
+    expect(at).toEqual({ said: 700, tools: 200, empty: 300 });
+  });
   it('migrates v0 → latest one step at a time, with no gaps, and every step leaves the schema valid', () => {
     const db = new Database(':memory:');
     db.pragma('foreign_keys = ON');
@@ -166,7 +186,7 @@ describe('database', () => {
     const cols = (t: string): string[] => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
     // IDX-62 (v7), IDX-63 (v8), IDX-68 accounts (v9), IDX-65 browser views (v10), IDX-76 preview (v11), IDX-77 handoff (v12)
     // IDX-110 quick (v13), IDX-174 archive reason (v14) and IDX-180 title source (v15) land, in that order.
-    expect(migrations.length).toBe(27); // IDX-655 adds v27 (project tombstone, chats kept); IDX-412 adds v26 (safety_prefs); IDX-496 adds v25 (usage_events); ticket 202 adds v21 (chat_options); IDX-422 adds v22 (restart_interrupt); IDX-458 adds v23 (grok kind); IDX-459 adds v24 (cursor kind)
+    expect(migrations.length).toBe(28); // IDX-653 adds v28 (sessions.last_activity_at); IDX-655 adds v27 (project tombstone, chats kept); IDX-412 adds v26 (safety_prefs); IDX-496 adds v25 (usage_events); ticket 202 adds v21 (chat_options); IDX-422 adds v22 (restart_interrupt); IDX-458 adds v23 (grok kind); IDX-459 adds v24 (cursor kind)
     expect(cols('sessions')).toContain('restart_interrupt'); // IDX-422 (v22)
     expect(cols('profiles')).toContain('note'); // ticket 282 (v20)
     expect(cols('profiles')).toEqual(expect.arrayContaining(['sharing_mode', 'sharing_items'])); // ticket 279 (v19)
