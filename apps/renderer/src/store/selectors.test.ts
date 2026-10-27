@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeAttention, makeProject, makeSession, T0 } from '../test/fixtures';
-import { groupSessions, stripOrder, windowTitle, windowPlaces, sidebarChats, chatTitle, isListedProject, isQuickChat, placeOf, projectLabel, UNTITLED_SANDBOX } from './selectors';
+import { activityAt, activityOf, byActivity, projectSummary, groupSessions, stripOrder, windowTitle, windowPlaces, sidebarChats, chatTitle, isListedProject, isQuickChat, placeOf, projectLabel, UNTITLED_SANDBOX } from './selectors';
 
 const DAY = 86_400_000;
 it('groups sessions into Working / Idle / Settled (Needs you: needsYou.test.ts)', () => {
@@ -113,5 +113,25 @@ describe('windowTitle (IDX-41, IDX-159)', () => {
     expect(windowTitle({ ...base, activeProjectId: 'p3' }, 'IDX')).toBe('Sandbox · dmg-notes');
     expect(windowTitle({ ...base, activeProjectId: 'p4', activeSessionByProject: { p4: 's4' } }, 'IDX')).toBe('Sandbox · Try a layout');
     expect(windowTitle({ ...base, activeProjectId: 'p4' }, 'IDX')).toBe('Sandbox');
+  });
+});
+
+describe('IDX-688 one activity time', () => {
+  it('activityAt is lastActivityAt, else creation; a status change (lastEventAt) never counts', () => {
+    expect(activityAt(makeSession({ createdAt: T0, lastEventAt: T0 + 9000 }))).toBe(T0);
+    expect(activityAt(makeSession({ createdAt: T0, lastEventAt: T0 + 9000, lastActivityAt: T0 + 5 }))).toBe(T0 + 5);
+  });
+  it('byActivity sorts newest activity first, ties by newest created', () => {
+    const a = makeSession({ id: 'a', createdAt: T0, lastActivityAt: T0 + 10 });
+    const b = makeSession({ id: 'b', createdAt: T0 + 1, lastActivityAt: T0 + 10 });
+    const c = makeSession({ id: 'c', createdAt: T0 + 2, lastEventAt: T0 + 99_999 });
+    expect([a, c, b].sort(byActivity).map((x) => x.id)).toEqual(['b', 'a', 'c']);
+  });
+  it('a project row shows the same activity time its order uses; opening it changes nothing', () => {
+    const p = makeProject({ id: 'p1', lastOpenedAt: T0 + 50_000 });
+    const chats = [makeSession({ projectId: 'p1', lastActivityAt: T0 + 100, lastEventAt: T0 + 40_000 })];
+    expect(activityOf(p, chats)).toBe(T0 + 100);
+    const sum = projectSummary({ sessions: { x: chats[0]! }, pendingArchive: {}, attention: [] }, p);
+    expect(sum.activity).toBe(T0 + 100);
   });
 });
