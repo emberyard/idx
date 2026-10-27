@@ -33,6 +33,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     improved: [
       'One calm loader everywhere a chat is working: a faint ring with a short arc that turns smoothly. In the sidebar it stays still and breathes slowly. With reduced motion it breathes instead of turning, so it never looks frozen.',
       'Pulsing labels, loading placeholders and the page loading line fade smoothly instead of in steps.',
+      'Your message appears the moment you press Enter, also in a new chat or a chat that was stopped. The agent starts behind it, with a quiet "Starting…" line if that takes a moment. A message that could not be sent stays in the chat with Retry and Edit.',
     ],
   },
   {

@@ -6,6 +6,7 @@ import { errorMessage } from '../lib/useAsync';
 import { DEFAULT_SIZES, type LayoutSizes } from '../shell/layout';
 import { DEFAULT_NAV, type NavState } from './nav';
 import type { ColumnsState } from './columns';
+import type { OutgoingMap } from './outgoing';
 
 /** Paged transcript history (bottom-first): whether older pages exist and whether one is loading. */
 export interface History { hasMore: boolean; loadingOlder: boolean }
@@ -170,6 +171,8 @@ export interface IdxState {
   pendingArchive: Record<string, true>;
   /** Prompts on their way to the host, per session: a chat with one in flight is no longer empty (the composer docks). */
   sending: Record<string, number>;
+  /** ticket 663: the window's own copy of each message sent and not yet in the chat, keyed like the composer (chat id, else project id or ''). */
+  outgoing: OutgoingMap;
   /** A New chat (session.quickStart) is in flight: Send waits, so a prompt never lands in the session still in front. */
   startingChat: boolean;
   /** Home's cross-project session list (session.list without a project). */
@@ -263,6 +266,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     transcriptTarget: null,
     pendingArchive: {},
     sending: {},
+    outgoing: {},
     startingChat: false,
     recentLoad: IDLE,
     paletteScope: 'all',

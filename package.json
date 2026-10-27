@@ -65,6 +65,7 @@
     "live:titles": "node scripts/live/chat-titles-test.mjs",
     "live:permissions": "node scripts/live/permissions-test.mjs",
     "live:sendnow": "node --no-warnings scripts/live/sendnow-check.mjs",
+    "live:latency": "node --no-warnings scripts/live/send-latency-check.mjs",
     "live:links": "node --no-warnings scripts/live/links-check.mjs",
     "live:browsererrors": "node --no-warnings scripts/live/browser-errors-check.mjs",
     "live:browseroverlay": "node --no-warnings scripts/live/browser-overlay-check.mjs",
