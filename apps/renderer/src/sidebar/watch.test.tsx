@@ -73,7 +73,7 @@ describe('Watch list and row mark (ticket 514)', () => {
   it('newest problem first, one line per chat, and a failing loop shows as Failing', () => {
     const st = state({ loop: makeSession({ id: 'loop', projectId: 'p1', title: 'Retry storm', status: 'working', lastEventAt: now - 10_000, providerSessionId: 'pl' }) });
     renderWithIdx(<Sidebar />, { state: { ...st, messages: { loop: [makeMessage({ sessionId: 'loop', role: 'user', ts: now - 5 * MIN, parts: [{ type: 'text', text: 'go' }] }), failMsg('loop', 4)] } } });
-    const lines = within(screen.getByRole('region', { name: OBSERVER.copy.aria })).getAllByRole('button');
+    const lines = [...screen.getByRole('region', { name: OBSERVER.copy.aria }).querySelectorAll('[data-watch-row]')];
     expect(lines.map((l) => l.getAttribute('data-watch-rule'))).toEqual(['loop', 'stuck']); // the loop became a problem 2 min ago, the silence 15 min ago
     expect(lines[0]).toHaveTextContent('Failing');
   });

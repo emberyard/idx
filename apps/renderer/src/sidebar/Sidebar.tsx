@@ -1,7 +1,7 @@
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { hintShortcut } from '../keys/hints';
-import { GLOSSARY, keysFor, SHORTCUT_LEARNING, SIDEBAR_NAV } from '#config';
+import { GLOSSARY, keysFor, SHORTCUT_LEARNING, SIDEBAR_LAYOUT, SIDEBAR_NAV } from '#config';
 import { Archive, ChevronDown, Keyboard, LayoutList, Settings, SquarePen } from 'lucide-react';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -27,6 +27,9 @@ import { WatchList } from './WatchList';
 import { useTurnFilter } from './turnFilterStore';
 import { useOpenOnlyMigration } from './openOnlyMigration';
 import { useAutoUnpark } from './park';
+import { sectionOrder, sidebarItem, useItemShown } from './layout';
+import { SectionMenu } from './SectionMenu';
+import { usePrefs } from '../theme/prefs';
 import { UpdateFooter } from '../shell/UpdateFooter';
 
 function NavItem({ icon, label, keys, current, onClick, count }: { icon: ReactNode; label: string; keys?: string; current: boolean; onClick: () => void; count?: number }) {
@@ -60,6 +63,12 @@ export function Sidebar() {
   const onProjects = useIdx((s) => s.view === 'projects');
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
   const turnFiltered = useTurnFilter((t) => t.filter !== 'all');
+  const showFilter = useItemShown('turnFilter');
+  const showWatch = useItemShown('watch');
+  const showChats = useItemShown('chats');
+  const showOpen = useItemShown('openProjects');
+  const showArchive = useItemShown('archived');
+  const order = usePrefs((p) => sectionOrder(p));
   const projectCount = useIdx((s) => Object.values(s.projects).filter(isListedProject).length);
   const actions = useActions();
   const client = useClient();
@@ -83,9 +92,10 @@ export function Sidebar() {
             <NavItem icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Projects" count={projectCount} keys={keysFor('projects.go')} current={onProjects} onClick={() => actions.openProjects()} />
           </div>
         )}
-        <TurnFilter />
+        {/* ticket 617: each optional part can be hidden (Settings ▸ General ▸ Sidebar, or right-click its header); the engine always runs. */}
+        {showFilter ? <TurnFilter /> : null}
         <ObserverEngine />
-        <WatchList />
+        {showWatch ? <SectionMenu label={sidebarItem('watch').label} hideId="watch"><WatchList /></SectionMenu> : null}
         <NeedsYouRail />
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
@@ -94,15 +104,17 @@ export function Sidebar() {
           <div hidden={turnFiltered}>
             {/* ticket 424: sections are told apart by a hairline and the same rhythm, never by colour. */}
             <div className="flex flex-col gap-2 [&>*+*]:border-t [&>*+*]:border-sidebar-border [&>*+*]:pt-2">
-              {current ? <ThisProject projectId={current} header={!focused} /> : null}
-              {/* ticket 564: Chats (no project) sit above Open projects with their own fold, so a long project list never pushes them off the screen. */}
-              <ChatsList />
-              {focused ? null : <OtherProjects currentId={current} />}
+              {/* ticket 564: Chats (no project) sit above Open projects by default; ticket 617: the order is the person's (Move section up / down). */}
+              {order.map((id) => (
+                id === 'thisProject' ? (current ? <SectionMenu key={id} label={SIDEBAR_LAYOUT.copy.thisProjectLabel} moveId={id}><ThisProject projectId={current} header={!focused} /></SectionMenu> : null)
+                : id === 'chats' ? (showChats ? <SectionMenu key={id} label={sidebarItem('chats').label} hideId="chats" moveId={id}><ChatsList /></SectionMenu> : null)
+                : focused || !showOpen ? null : <SectionMenu key={id} label={sidebarItem('openProjects').label} hideId="openProjects" moveId={id}><OtherProjects currentId={current} /></SectionMenu>
+              ))}
             </div>
           </div>
         </div>
         <WindowsTip />
-        <ArchivedEntry />
+        {showArchive ? <ArchivedEntry /> : null}
         <UpdateFooter />
         <footer className="flex h-control items-center gap-1 px-2 pb-2">
           <Tooltip label="Settings" keys={keysFor('settings.open')}>

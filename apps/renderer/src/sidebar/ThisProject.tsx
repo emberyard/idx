@@ -1,5 +1,7 @@
 import { hintSwitch } from '../keys/hints';
-import { RENDERER, SIDEBAR_NAV } from '#config';
+import { RENDERER, SIDEBAR_LAYOUT, SIDEBAR_NAV } from '#config';
+import { FoldChevron } from '../ui/Fold';
+import { useSidebarFold } from './layout';
 import { Plus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useOpenInEntries } from '../lib/editor';
@@ -32,6 +34,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const pending = useIdx((s) => s.pendingArchive);
   const activeSession = useIdx((s) => (s.activeProjectId === projectId ? selectActiveSessionId(s) : null));
   const [menuOpen, setMenuOpen] = useState(false);
+  const fold = useSidebarFold('thisProject');
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
   const chats = useMemo(() => projectChats({ sessions, pendingArchive: pending }, projectId), [sessions, pending, projectId]);
@@ -52,7 +55,13 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
       {header ? (
         <>
           {/* ticket 382: the section header, the same style as every other section; the project is the row under it. */}
-          <h2 className="flex h-control-sm items-center gap-1.5 pl-1.5"><span aria-hidden className="size-icon shrink-0" /><SectionLabel label={SIDEBAR_NAV.copy.thisProject} /></h2>
+          {/* ticket 617: the header folds the project's chats (remembered); a right-click offers Move section up / down. */}
+          <h2 data-section-head className="flex h-control-sm items-center">
+            <button type="button" aria-expanded={fold.open} title={SIDEBAR_LAYOUT.copy.foldHint} onClick={() => fold.set(!fold.open)}
+              className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md pl-1.5 text-left text-sidebar-muted-foreground transition-quick hover:text-sidebar-foreground">
+              <FoldChevron open={fold.open} className="text-sidebar-subtle-foreground" /><SectionLabel label={SIDEBAR_NAV.copy.thisProject} />
+            </button>
+          </h2>
           {renaming ? (
             <div className="flex min-h-row-slim items-center px-1">
               <InlineEdit value={project.name} label="Rename project" className="w-full" onDone={(next) => {
@@ -75,7 +84,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
           )}
         </>
       ) : null}
-      <div className={header ? PROJECT_CHATS_NESTED : PROJECT_CHATS}>
+      {header && !fold.open ? null : <div className={header ? PROJECT_CHATS_NESTED : PROJECT_CHATS}>
         {pinnedIds.map(row(pinnedGroup))}
         {chats.length === 0 ? null : order.map(row(recentGroup))}
         <ChatListTail projectId={projectId} listed={pinnedIds.length + order.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested={header}
@@ -86,7 +95,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
           className={cn('flex h-control-xs items-center gap-1.5 rounded-md pr-2 text-2xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:text-sidebar-foreground', header ? 'pl-8.5' : 'pl-2.5')}>
           <span className="flex size-icon-status shrink-0 items-center justify-center"><Plus aria-hidden className="size-icon-status" /></span>{chats.length === 0 ? SIDEBAR_NAV.copy.noChatsNewChat : SIDEBAR_NAV.copy.newChatRow}
         </button>
-      </div>
+      </div>}
     </section>
   );
 }

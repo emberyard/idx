@@ -23,6 +23,7 @@ import { WorkingRules } from './WorkingRules';
 import { FileOpenSettings, LinkSettings } from './LinkSettings';
 import { BrowserSettings } from './BrowserSettings';
 import { ChatListSettings } from './ChatListSettings';
+import { SidebarSettings } from './SidebarSettings';
 import { SettingsReset } from './SettingsReset';
 import { EndOfTurnSettings } from './EndOfTurnSettings';
 import { ObserverSettings } from './ObserverSettings';
@@ -377,6 +378,7 @@ function General() {
       <LinkSettings />
       <BrowserSettings />
       <ChatListSettings />
+      <SidebarSettings />
       <EndOfTurnSettings />
       <ObserverSettings />
       <AgentProgressLines />

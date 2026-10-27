@@ -42,7 +42,7 @@ const ids = () => [...document.querySelectorAll('[data-chat-row]')].map((n) => n
 beforeEach(() => {
   mockMatchMedia(() => true); // a wide window: the about line shows (IDX-608: a narrow one keeps one-line rows)
   localStorage.clear();
-  usePrefs.setState({ turnMarks: {}, chatAboutLine: null, chatAboutChars: null });
+  usePrefs.setState({ turnMarks: {}, chatAboutLine: null, chatAboutChars: null, sidebarItems: { cliMark: true, rowMeta: true } }); // ticket 617: these rows' details are off by default; this file tests them shown
   useTurnFilter.setState({ filter: 'all' });
 });
 
