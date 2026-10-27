@@ -56,7 +56,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     inited = true;
     send({ type: 'system', subtype: 'init', session_id: sessionId, model: 'default', permissionMode: mode, claude_code_version: '2.1.295', slash_commands: [], tools: [], mcp_servers: [], cwd, apiKeySource: 'none', output_style: 'default', uuid: randomUUID() });
   }
-  const prompt = text(m.message?.content).trim();
+  const prompt = String(text(m.message?.content).trim()).replace(/^(?:<system-reminder>[\s\S]*?<\/system-reminder>\s*)+/, '') /* IDX-662: hidden context ahead of the message */;
   // IDX-660: `!cmd <command>` asks for that exact shell command, with the CLI's own "always" rule offer (first word + sub-command).
   const custom = prompt.startsWith('!cmd ') ? prompt.slice(5).trim() : null;
   const tool = custom !== null || /^!(bash|sudo|caution)/.test(prompt) ? 'Bash' : prompt.startsWith('!edit') ? 'Edit' : null;

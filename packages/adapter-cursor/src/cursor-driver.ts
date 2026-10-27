@@ -526,7 +526,9 @@ export class CursorAcpDriver implements SessionDriver {
     const now = this.#d.now ?? Date.now
     const durationMs = Math.max(0, now() - turn.startedAt)
     const parts: Part[] = []
-    if (turn.toolCount > 0) parts.push({ type: 'worked', durationMs, toolCount: turn.toolCount })
+    // IDX-662: Cursor reports no usage over ACP, so a turn with no tool would carry no time at all; IDX's clock is kept for every
+    // turn that ended without an error, so the measured line the chat gets has no gap.
+    if (turn.toolCount > 0 || err === undefined) parts.push({ type: 'worked', durationMs, toolCount: turn.toolCount })
     const files = aggregateChanges(turn.changes)
     if (files.length > 0) parts.push({ type: 'files_changed', files })
     // Cursor reports no token usage over ACP (re-tested on 2026.10.22: the prompt result and notifications carry a stopReason only), so there is no usage line.

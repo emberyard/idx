@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { WORKING_RULES } from '../src/config.js';
+import { PRODUCT_NAME, WORKING_RULES } from '../src/config.js';
 import { channelFor, composePack, renderDefaultMarkdown, resolveRules } from '../src/working-rules.js';
 
 const mdPath = fileURLToPath(new URL('../rules/working-rules.default.md', import.meta.url));
@@ -57,19 +57,21 @@ describe('IDX-547 working rules: the pack', () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const r of WORKING_RULES.rules) expect(r.text.length).toBeLessThan(900);
   });
-  it('IDX-594: Expected vs actual states the expectation only; the model never writes an actual and says "not measured" without one', () => {
+  it('IDX-662: Expected vs actual asks for expectations up front and takes actuals from the figures IDX supplies; never "not measured"', () => {
     const r = WORKING_RULES.rules.find((x) => x.id === 'expected-vs-actual')!;
-    expect(r.text).toContain('Never write an actual time or cost yourself');
-    expect(r.text).toContain('not measured');
-    expect(r.text).toMatch(/app measures/);
-    expect(r.text).not.toMatch(/After it, state the actual/);
+    expect(r.text).toMatch(/^Before a task, state the expected time/);
+    expect(r.text).toContain(`${PRODUCT_NAME} measured`);
+    expect(r.text).toContain('never written as "not measured"');
+    expect(r.text).toMatch(/left out/);
+    expect(r.text).not.toMatch(/write "not measured"|or "not measured"\./);
+    expect(r.text.split('\n').length).toBeLessThanOrEqual(5);
     expect(r.defaultOn).toBe(true);
   });
   it('IDX-594: the rule stays editable with default + Reset (an edit wins; blank text returns the default)', () => {
     const edited = byId('expected-vs-actual', { user: { 'expected-vs-actual': { text: 'my words' } } });
     expect(edited.text).toBe('my words');
     expect(edited.edited).toBe(true);
-    expect(edited.defaultText).toContain('not measured');
+    expect(edited.defaultText).toContain(`${PRODUCT_NAME} measured`);
     const reset = byId('expected-vs-actual', { user: { 'expected-vs-actual': { text: '  ' } } });
     expect(reset.text).toBe(reset.defaultText);
     expect(reset.edited).toBe(false);

@@ -421,6 +421,8 @@ export const UsagePart = z.object({
    */
   calls: z.number().int().positive().optional(),
   lastInputTokens: z.number().int().nonnegative().optional(),
+  /** IDX-662: the turn time the CLI itself reported (Claude `result.duration_ms`), kept beside IDX's own clock (`durationMs`) to check it. Absent = not reported. */
+  cliDurationMs: z.number().int().nonnegative().optional(),
   /**
    * IDX-155: the model that answered this turn, as its CLI reported it (Claude: the main thread's assistant
    * `message.model`; Gemini: the model the driver ran), else the chat's model when the turn ended. Absent on older turns.
