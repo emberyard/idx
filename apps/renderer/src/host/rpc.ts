@@ -321,7 +321,7 @@ export interface RpcMap {
   /** Where saved keys live: `keychain` on macOS once the app has unlocked the host. */
   'secrets.status': { params: Empty; result: SecretsStatus };
   /** ticket 114 (temporary): Pick projects from Yantra; see yantra-import/. */
-  /** IDX-623: what IDX would change in another CLI's own file (nothing written), the user's answer, the list, Undo. */
+  /** ticket 623: what the app would change in another CLI's own file (nothing written), the user's answer, the list, Undo. */
   'otherFiles.ask': { params: { projectId: string }; result: { asks: OtherFileAsk[] } };
   'otherFiles.decide': { params: { projectId: string; cli: 'claude' | 'gemini'; choice: 'once' | 'always' | 'never' }; result: { outcome: 'trusted' | 'already' | 'skipped' | 'error' } };
   'otherFiles.list': { params: Empty; result: { entries: OtherFileChange[] } };

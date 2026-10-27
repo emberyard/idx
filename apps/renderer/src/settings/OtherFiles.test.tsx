@@ -16,7 +16,7 @@ const state = { projects: { p1: makeProject({ id: 'p1', name: 'api' }) } };
 
 beforeEach(() => { useOtherFileAsks.setState({ asks: [], dismissed: new Set() }); });
 
-describe('Quiet files: the question (IDX-623)', () => {
+describe('Quiet files: the question (ticket 623)', () => {
   it('shows the file and the exact change; Allow once sends that answer, then the next CLI is asked', async () => {
     const { user, client } = renderWithIdx(<OtherFileAskDialog />, { state, client: createFakeHost({ 'otherFiles.decide': () => ({ outcome: 'trusted' }) }) });
     act(() => useOtherFileAsks.getState().offer([ask('claude'), ask('gemini')]));
@@ -48,7 +48,7 @@ describe('Quiet files: the question (IDX-623)', () => {
   });
 });
 
-describe('Settings > Files IDX changed (IDX-623)', () => {
+describe('Settings > Files changed (ticket 623)', () => {
   const entry = (over: Partial<OtherFileChange>): OtherFileChange => ({
     id: 'e1', at: 1, cli: 'claude', kind: 'trust', projectId: 'p1', projectName: 'api', file: '/h/.claude.json', backup: '/d/b', source: 'idx', choice: 'once', undoneAt: null, ...over,
   });

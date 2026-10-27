@@ -7,7 +7,7 @@ import { useClient, useIdx } from '../store/context';
 import { Button, Dialog, toast } from '../ui';
 
 /**
- * IDX-623 Quiet files. IDX never edits Claude Code's or Gemini CLI's own files on its own: the host says what it would change
+ * ticket 623 Quiet files. The app never edits Claude Code's or Gemini CLI's own files on its own: the host says what it would change
  * (`otherFiles.ask`, nothing written) and this asks, one file per CLI per project, showing the exact change. Closing the
  * question without an answer leaves the file alone and asks again next time the app starts.
  */
@@ -80,7 +80,7 @@ const labelOf = (e: OtherFileChange): string => {
   return e.kind === 'old-backup' ? C.oldBackupLabel(cli) : C.trustMark(cli, e.projectName ?? '');
 };
 
-/** Settings > Files IDX changed: every change IDX made in another program's own file, newest first, each with Undo. */
+/** Settings > Files changed: every change the app made in another program's own file, newest first, each with Undo. */
 export function FilesChanged() {
   const client = useClient();
   const list = useAsync(() => client.call('otherFiles.list', {}), [client]);
