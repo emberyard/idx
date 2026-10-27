@@ -32,7 +32,7 @@ export type TimelineItem =
   /** `queued` (ticket 63): sent mid-turn, not yet delivered to Claude; always shown last, editable / cancellable. */
   | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 199: how it was sent, and who holds it until the agent reads it. */ queuedAs?: 'next' | 'now'; heldBy?: 'cli' | 'host'; /** ticket 505: Grok: queued messages ahead of this one. */ queuePosition?: number; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[] }
   /** ticket 63: "Updated from terminal": the turns after it were read back from a terminal session. */
-  | { kind: 'synced'; id: string; count: number; note?: string | undefined; fork?: boolean | undefined; branchable?: boolean | undefined }
+  | { kind: 'synced'; id: string; count: number; note?: string | undefined; fork?: boolean | undefined; branchable?: boolean | undefined; /** ticket 650: turns the chat's own CLI ran on its own (a timer or background job woke it). */ self?: true }
   | { kind: 'work'; id: string; /** ticket 505: the turn's changed-files card count, when it has one (the row then says the same number). */ fileCount?: number; durationMs: number | null; startedAt: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the turn's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true }
   | { kind: 'text'; id: string; text: string; streaming: boolean; answer?: Answer; /** ticket 380: the files Claude sent this turn (SendUserFile), shown under this text, the last of the turn. */ sent?: ToolCall[] }
   | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean }
@@ -367,7 +367,7 @@ export function buildTimeline(raw: readonly Message[], working: boolean, summary
     if (ran) { groups.push({ synced: ran }); continue; }
     const synced = syncedPart(m);
     if (synced?.type === 'synced') {
-      groups.push({ synced: { kind: 'synced', id: m.id, count: synced.count, ...(synced.note ? { note: synced.note } : {}), ...(synced.fork ? { fork: true } : {}), ...(synced.fork && synced.chatLeaf ? { branchable: true } : {}) } });
+      groups.push({ synced: { kind: 'synced', id: m.id, count: synced.count, ...(synced.note ? { note: synced.note } : {}), ...(synced.fork ? { fork: true } : {}), ...(synced.fork && synced.chatLeaf ? { branchable: true } : {}), ...(synced.source === 'self' ? { self: true as const } : {}) } });
       g = null;
       continue;
     }

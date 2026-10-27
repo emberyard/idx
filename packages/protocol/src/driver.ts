@@ -36,7 +36,7 @@ export type Part =
   /** `diff` is set by the host once it holds before/after snapshots for this turn. */
   | { type: 'files_changed'; files: FileChange[]; diff?: boolean | undefined }
   /** IDX-63: "Updated from terminal" marker; `count` = messages the terminal added (see schemas SyncedPart). */
-  | { type: 'synced'; source: 'terminal'; count: number }
+  | { type: 'synced'; source: 'terminal' | 'self'; count: number }
   | TaskPartShape
   | NoticePartShape
   | { type: 'context'; usedTokens: number; maxTokens: number; percentage: number };

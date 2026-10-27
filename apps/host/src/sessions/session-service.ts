@@ -13,7 +13,7 @@ import { historyImageSaver } from './history-images.js';
 import { cursorChatIds, grokSessionExists, waitForNewCursorChat } from '../terminal/fresh-terminal-store.js';
 import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter-cursor';
 import { decideTerminalLaunch, transcriptFileState } from './transcript-file.js';
-import { findGrokSessionFile, grokRecordsToMessages, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
+import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
 import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, type SendingKind } from '@idx/protocol/config';
 import type {
@@ -339,6 +339,11 @@ export class SessionService {
   private readonly terminalWorked = new Set<string>();
   /** IDX-77: prompts IDX sent since the chat's last store mark (Gemini: tells IDX's own turn from outside rows). */
   private readonly sentSinceMark = new Map<string, string[]>();
+  /** IDX-650: the poll that reads back turns an idle running Grok ran on its own (one timer for all such chats). */
+  private wakeTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly waking = new Set<string>();
+  /** IDX-650: the marker the current run of self-started turns adds to (one divider between two of Rahul's messages). */
+  private readonly wakeKeys = new Map<string, string>();
   readonly snapshots: TurnSnapshots;
   /** IDX-224: images from the CLI's own record are saved under the data dir's image folder. */
   private readonly saveHistoryImage: SaveImage;
@@ -682,6 +687,7 @@ export class SessionService {
     try {
       if (session.status !== 'working') this.sentAt.set(id, this.deps.now());
       if (session.kind === 'gemini' || session.kind === 'grok') this.sentSinceMark.set(id, [...(this.sentSinceMark.get(id) ?? []), input.text]);
+      this.wakeKeys.delete(id); // IDX-650: turns the CLI runs on its own after this message get a divider of their own
       const shellContext = this.takeShellContext(id, driver);
       // IDX-547: CLIs without a system-prompt channel get the Working rules once, hidden, ahead of the first message.
       const rules = first && channelFor(session.kind) === 'first-turn' && driver.acceptsContext === true ? this.deps.rules?.pack(session.projectId) : undefined;
@@ -1950,6 +1956,7 @@ export class SessionService {
     if (this.watchdogTimer) clearInterval(this.watchdogTimer);
     this.watchdogTimer = null;
     for (const id of [...this.followTimers.keys()]) this.stopFollow(id);
+    this.stopWakePoll();
     await this.shellRuns.stopSession(); // IDX-357
     await Promise.all([...this.live.keys()].map((id) => this.stop(id)));
   }
@@ -2356,6 +2363,7 @@ export class SessionService {
     entry.detach = () => { for (const off of offs) off(); deltas.flush(); deltas.dispose(); };
     this.live.set(sessionId, entry);
     this.emitLive(sessionId);
+    if (this.store.getSession(sessionId)?.kind === 'grok') this.startWakePoll();
     return entry;
   }
 
@@ -2824,8 +2832,51 @@ export class SessionService {
   /** IDX-488: the chat's `chat_history.jsonl` in Grok's own session store (`$GROK_HOME` or `<home>/.grok`), or undefined. */
   private async grokStoreFile(session: Session): Promise<string | undefined> {
     if (!session.providerSessionId) return undefined;
-    const home = process.env[GROK_CLI.homeEnv] || join(this.deps.home ?? homedir(), GROK_CLI.homeDir);
-    return findGrokSessionFile({ home, cwd: this.deps.projects.get(session.projectId).path, sessionId: session.providerSessionId });
+    return findGrokSessionFile({ home: this.grokHome(), cwd: this.deps.projects.get(session.projectId).path, sessionId: session.providerSessionId });
+  }
+
+  /** IDX-488: Grok's home (`$GROK_HOME` or `<home>/.grok`). */
+  private grokHome(): string {
+    return process.env[GROK_CLI.homeEnv] || join(this.deps.home ?? homedir(), GROK_CLI.homeDir);
+  }
+
+  /**
+   * IDX-650: Grok can wake itself between messages (a /loop or scheduler_create timer, a background command, subagent or
+   * monitor finishing) and run a whole turn that IDX never asked for. Grok writes those turns to its store, so while a Grok
+   * chat is running and idle, IDX checks the store (a stat; content only when it changed) and shows them as they land,
+   * instead of only when Rahul next sends.
+   */
+  private startWakePoll(): void {
+    if (this.wakeTimer) return;
+    this.wakeTimer = setInterval(() => { void this.wakeTick(); }, CHAT_SYNC.wakePollMs);
+    this.wakeTimer.unref?.();
+  }
+
+  private stopWakePoll(): void {
+    if (this.wakeTimer) clearInterval(this.wakeTimer);
+    this.wakeTimer = null;
+  }
+
+  private async wakeTick(): Promise<void> {
+    const ids = [...this.live.keys()].filter((id) => this.store.getSession(id)?.kind === 'grok');
+    if (ids.length === 0) { this.stopWakePoll(); return; }
+    await Promise.all(ids.map((id) => this.wakeCheck(id)));
+  }
+
+  /** One chat: only when IDX's own Grok is running, idle, not in a terminal, and IDX's last turn is already marked. */
+  private async wakeCheck(id: string): Promise<void> {
+    const s = this.store.getSession(id);
+    const entry = this.live.get(id);
+    if (!s || s.archived || s.handoff || !s.providerSessionId || !entry || entry.paused) return;
+    if (this.store.getTranscriptMark(id) === undefined) return; // no baseline yet: the first turn end sets it
+    if (s.status === 'working' || s.status === 'needs_you' || entry.driver.status === 'working' || entry.driver.status === 'needs_you') return;
+    if (this.waking.has(id) || this.marking.has(id) || this.sentSinceMark.has(id) || this.following.has(id)) return;
+    this.waking.add(id);
+    try {
+      await this.syncFromStore(id, { minQuietMs: CHAT_SYNC.followDebounceMs });
+    } finally {
+      this.waking.delete(id);
+    }
   }
 
   /**
@@ -2856,7 +2907,18 @@ export class SessionService {
       for (const m of refresh) this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
       if (fresh.length === 0 && !fork) return refresh.length > 0;
       const rows = grokRecordsToMessages(fresh, id, now);
-      this.showSynced(id, rows, { count: fresh.filter((r) => r.type === 'user' || r.type === 'assistant').length, fork, key: o.markerKey ?? snap.mark.leaf ?? String(now), now });
+      const count = fresh.filter((r) => r.type === 'user' || r.type === 'assistant').length;
+      // IDX-650: IDX's own Grok is running and no terminal holds the session: the new rows are turns that Grok ran on its own
+      // (a /loop or scheduler timer, a background job finishing). Its memory is current: show them, never restart it (that
+      // would also drop its timers).
+      if (!fork && entry && !entry.paused && !session.handoff && !(await grokTerminalHolds({ home: this.grokHome(), sessionId: session.providerSessionId! }))) {
+        let key = this.wakeKeys.get(id);
+        if (!key) { key = `self:${snap.mark.leaf ?? String(now)}`; this.wakeKeys.set(id, key); }
+        this.showSynced(id, rows, { count, key, now, source: 'self' });
+        this.deps.log(`session ${id}: ${rows.length} message(s) from turns Grok ran on its own`);
+        return true;
+      }
+      this.showSynced(id, rows, { count, fork, key: o.markerKey ?? snap.mark.leaf ?? String(now), now });
       this.deps.log(`session ${id}: ${rows.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
       if (entry && !entry.paused) await this.stop(id);
       return true;
@@ -2940,7 +3002,7 @@ export class SessionService {
 
   /** IDX-63/77: the "Updated from terminal" marker, then the rows read back (stored, so they survive a relaunch). */
   private showSynced(id: string, rows: ReadonlyArray<{ id: string; role: Message['role']; parts: Message['parts'] }>,
-    o: { count: number; key: string; now: number; note?: string | undefined; fork?: boolean | undefined; chatLeaf?: string | undefined }): void {
+    o: { count: number; key: string; now: number; note?: string | undefined; fork?: boolean | undefined; chatLeaf?: string | undefined; source?: 'terminal' | 'self' | undefined }): void {
     const markerId = `synced:${o.key}`;
     // One marker per handoff: a later batch of the same handoff adds to it (fork/branch flags stick once set).
     const prev = this.store.getMessage(markerId)?.parts.find((p) => p.type === 'synced');
@@ -2949,7 +3011,7 @@ export class SessionService {
     const chatLeaf = o.chatLeaf ?? was?.chatLeaf;
     const marker: Message = {
       id: markerId, sessionId: id, role: 'system', ts: this.store.getMessage(markerId)?.ts ?? o.now,
-      parts: [{ type: 'synced', source: 'terminal', count: (was?.count ?? 0) + o.count, ...(o.note ? { note: o.note } : {}), ...(fork ? { fork: true } : {}), ...(chatLeaf ? { chatLeaf } : {}) }],
+      parts: [{ type: 'synced', source: o.source ?? 'terminal', count: (was?.count ?? 0) + o.count, ...(o.note ? { note: o.note } : {}), ...(fork ? { fork: true } : {}), ...(chatLeaf ? { chatLeaf } : {}) }],
     };
     this.emit(id, { type: 'message', message: this.store.upsertMessage(marker) });
     const followed = this.get(id).handoff ? this.followSet(id) : undefined;
