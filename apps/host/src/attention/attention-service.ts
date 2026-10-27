@@ -18,20 +18,27 @@ export function attentionKindFor(status: SessionStatus, hasPendingPermission: bo
   }
 }
 
+/**
+ * IDX-686: `turnSeen` = a turn that began after the failure has started (a user send, or the agent going on). When that turn ends
+ * without a request or an error, the failure is history (it stays in the transcript) and the item goes. `workingAtRaise` = the job
+ * failed during a turn already running: that turn is not "later".
+ */
+interface JobError { summary: string | undefined; turnSeen: boolean; workingAtRaise: boolean }
+
 export class AttentionService {
   /**
    * IDX-403: chats whose error item came from a failed background job, with its one line ("Background job failed: pull2.py"). Such an
-   * item is not derived from the chat's status, so a later turn (the agent going on by itself) does not clear it; only a request
-   * (permission, question) replaces it, and Dismiss / opening it ends it. Kept in memory: after a restart the item stays, without its line.
+   * item is not derived from the chat's status, so a status re-sync alone does not clear it; a request (permission, question) replaces it,
+   * a later turn that ends well clears it (IDX-686), and Dismiss / opening it ends it. Kept in memory: after a restart the item stays, without its line.
    */
-  private readonly jobErrors = new Map<string, string | undefined>();
+  private readonly jobErrors = new Map<string, JobError>();
 
   constructor(private readonly deps: HostDeps) {}
 
   list(): Attention[] {
     return (this.deps.db.prepare('SELECT * FROM attention ORDER BY since ASC, session_id ASC').all() as AttentionRow[]).map((r) => {
       const a = toAttention(r);
-      const summary = r.kind === 'error' ? this.jobErrors.get(r.session_id) : undefined;
+      const summary = r.kind === 'error' ? this.jobErrors.get(r.session_id)?.summary : undefined;
       return summary === undefined ? a : { ...a, summary };
     });
   }
@@ -47,7 +54,7 @@ export class AttentionService {
       if (current || session.status === 'working') return;
     } else {
       if (current && current.kind !== 'done' && current.kind !== 'error') return;
-      this.jobErrors.set(session.id, summary);
+      this.jobErrors.set(session.id, { summary, turnSeen: false, workingAtRaise: session.status === 'working' });
     }
     this.deps.db
       .prepare(`INSERT INTO attention (session_id, project_id, kind, since) VALUES (?, ?, ?, ?)
@@ -70,9 +77,17 @@ export class AttentionService {
     // A driver-reported error always needs the user, even on an otherwise idle session.
     const kind = reported === 'error' ? 'error' : derived === null ? null : (reported ?? derived);
     const current = this.deps.db.prepare('SELECT * FROM attention WHERE session_id = ?').get(session.id) as AttentionRow | undefined;
-    // IDX-403: a failed background job's item outlives the turns after it; only a request replaces it.
-    if (current?.kind === 'error' && this.jobErrors.has(session.id)) {
-      if (kind !== 'permission' && kind !== 'question') return;
+    // IDX-403: a failed background job's item is not derived from the status, so it holds against re-syncs and a request replaces it...
+    // IDX-686: ...until a later turn runs and ends well (a user send or the agent going on), which clears it; the failure stays in the transcript.
+    const job = this.jobErrors.get(session.id);
+    if (current?.kind === 'error' && job) {
+      if (session.status === 'working') {
+        if (!job.workingAtRaise) job.turnSeen = true;
+        return;
+      }
+      job.workingAtRaise = false;
+      const turnEndedWell = job.turnSeen && reported !== 'error' && (session.status === 'done' || session.status === 'idle');
+      if (kind !== 'permission' && kind !== 'question' && !turnEndedWell) return;
       this.jobErrors.delete(session.id);
     }
     if (kind === null) {

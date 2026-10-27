@@ -24,6 +24,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // NEXT: not released yet. Feature and fix PRs add their lines here; the release PR sets the date and bumps the version.
+    version: '0.1.53', date: '2026-10-28',
+    headlines: ['A chat no longer keeps a red error after a failed background job once it has moved on.'],
+    fixed: [
+      'A failed background job no longer leaves the chat marked Error, in the sidebar, Needs you and on your phone, after you send again and the chat finishes a normal turn. The failure stays in the chat as history.',
+    ],
+  },
+  {
     version: '0.1.52', date: '2026-10-27',
     headlines: ['Your phone can alert you when a chat needs you, finishes, fails or is stopped.'],
     new: [

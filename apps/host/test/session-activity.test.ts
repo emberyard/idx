@@ -110,6 +110,19 @@ describe('IDX-398 / IDX-403 background jobs through the session service', () => 
     expect(env.attention.list()[0]!.summary).toBeUndefined();
   });
 
+  it('IDX-686: a failed job\'s Needs-you item and error badge clear once a later send finishes a normal turn', async () => {
+    const { s, d } = await started();
+    d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1003, parts: [{ ...task('running'), description: 'cat > cf.py' }] });
+    d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1009, parts: [{ ...task('running'), description: 'cat > cf.py', status: 'failed' }] });
+    expect(env.attention.list()).toMatchObject([{ sessionId: s.id, kind: 'error', summary: 'Background job failed: cat > cf.py' }]);
+    d.events.emit('status', { status: 'working' });
+    d.events.emit('status', { status: 'done' });
+    expect(env.attention.list().some((a) => a.kind === 'error')).toBe(false);
+    expect(env.sessions.get(s.id).status).toBe('done');
+    // The failure stays in the transcript as history.
+    expect(env.sessions.messages(s.id).messages.find((m) => m.id === 'task:b1')?.parts[0]).toMatchObject({ status: 'failed' });
+  });
+
   it('a detached `… &` job whose process is already gone gets a row (ended, exit unknown) and the quiet ended line', async () => {
     const { s, d } = await started();
     d.events.emit('message', { id: 'a-1', sessionId: s.id, role: 'assistant', ts: 1003, parts: [{ type: 'tool_use', id: 'tu_d', name: 'Bash', input: { command: 'nohup ./idx-no-such-job-398.sh > job.log 2>&1 &' } }] });
