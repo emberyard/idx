@@ -48,7 +48,7 @@ import { SendChoice, type BlockedChoice } from './SendChoice';
 import { StopConfirm } from './StopConfirm';
 import { parseQuestions } from '../chat/toolSteps';
 import { queuedMessages, useStopConfirm } from './stopState';
-import { useRequestStop } from './useRequestStop';
+import { useAskStop, useRequestStop } from './useRequestStop';
 import { useHintFits } from './toolbarFit';
 import { caretRows } from './caretRows';
 import { applyCompletion, detectTrigger, isTerminalOnly, terminalCommand, type Trigger } from './trigger';
@@ -60,9 +60,9 @@ import { stashPop, stashPush, useStashed } from './stash';
 import { useEditor } from '../lib/editor';
 import { decodeBox, encodeBox, loadShellSettings, saveShellSettings, useShellSettings } from './shellMode';
 
-// ticket 221: the button and ⌘. stop at once; Esc asks first.
+// ticket 221 / ticket 665: the button, ⌘. and Esc all ask "Stop this turn?" first (Esc with messages queued sends them instead).
 const SEND_KEY = formatShortcut(keysFor('composer.send'));
-const STOP_TOOLTIP = `Stop (${shortcutInfo('turn.stop').keys.map(formatShortcut).join(' or ')}) · Esc asks first`;
+const STOP_TOOLTIP = `Stop (${shortcutInfo('turn.stop').keys.map(formatShortcut).join(' or ')}) · asks first`;
 
 /**
  * Polish A: a chat's draft when the composer shows it: text parked in the store (Settings round trip, a failed send)
@@ -182,6 +182,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const confirmOpen = useStopConfirm((s) => sessionId !== null && s.sessionId === sessionId) && working;
   const queuedCount = useIdx((s) => (sessionId ? queuedMessages(s.messages[sessionId] ?? EMPTY_MESSAGES).length : 0));
   const requestStop = useRequestStop();
+  const askStop = useAskStop();
   const focusBox = useCallback(() => { box.current?.focus({ preventScroll: true }); }, []);
   const toolbar = useRef<HTMLDivElement>(null);
   const hintFits = useHintFits(toolbar);
@@ -455,6 +456,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     if (sessionId) window.dispatchEvent(new CustomEvent(RENDERER.ownSendEvent, { detail: sessionId }));
     const result = await actions.send({ text: message, attachments, mode: pending && mode === 'send' ? 'queue' : mode });
     if (result.sent) return;
+    // ticket 663: its bubble stayed in the chat, marked not sent, with Retry and Edit: one copy, not a second one in the box.
+    if (result.kept === true) return;
     // ticket 46: a prompt that did not leave is never lost: text and attachments go back (anything typed since stays after it).
     if (!mounted.current) {
       // The composer went away while the send was in flight (e.g. Settings): park the text for its next mount.
@@ -568,11 +571,11 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       }
       // ticket 363: after a run the box is in normal mode, so Ctrl+C on the empty box still stops the command that is running.
       if (runningShell && sessionId) { e.preventDefault(); void actions.stopShell(sessionId, runningShell); return; }
-      if (sessionId && working) { e.preventDefault(); requestStop(sessionId); return; }
+      if (sessionId && working) { e.preventDefault(); askStop(sessionId); return; }
     }
     // ticket 199: Esc on the "waiting card" choice goes back to the card (the text stays in the box).
     if (e.key === 'Escape' && choice !== null && !e.nativeEvent.isComposing) { e.preventDefault(); pick('answer-first'); return; }
-    // ticket 221: Esc on a running turn asks first (or stops at once for a just-started turn / the single-Esc setting); with the confirm already open it is "Keep going".
+    // ticket 221 / ticket 665: Esc on a running turn sends the queued messages as one (no question), else asks "Stop this turn?"; with the confirm open it is "Keep going".
     // A dialog or popover that is open keeps Esc for itself.
     if (e.key === 'Escape' && !e.nativeEvent.isComposing && sessionId && (working || confirmOpen)) {
       if (!confirmOpen && useOverlayStore.getState().count > 0) return;
@@ -815,7 +818,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           {/* While a turn runs, Stop never hides: typing adds Send now (Claude only) and Send beside it. */}
           {working ? (
             <Tooltip label={STOP_TOOLTIP}>
-              <IconButton label="Stop" shape="round" size="sm" variant="destructive" onClick={() => void actions.interrupt()}><Square /></IconButton>
+              <IconButton label="Stop" shape="round" size="sm" variant="destructive" onClick={() => { if (sessionId) askStop(sessionId); }}><Square /></IconButton>
             </Tooltip>
           ) : null}
           {midTurn && !shell && words.noNow === undefined && (text.trim() || att.items.length > 0) ? (

@@ -869,6 +869,38 @@ export class SessionService {
   }
 
   /**
+   * IDX-665: every message still queued for this chat, taken back in order (a message the agent already took stays with it). `redirect` (Esc
+   * with messages queued): they go again at once as ONE message that replaces the running turn; a redirect is not a stop, so no "Stopped by
+   * you". `stop` (Stop confirmed): the turn stops for real and the messages are returned for the message box, so nothing runs after the Stop.
+   */
+  async takeQueued(id: string, then: 'redirect' | 'stop'): Promise<{ count: number; returned: Array<{ text: string; images: string[] }> }> {
+    this.get(id);
+    const driver = this.usableDriver(id);
+    const own = driver?.takeQueued ? new Set(driver.takeQueued()) : undefined;
+    const taken: OutboxEntry[] = [];
+    for (const e of this.store.outboxQueued(id)) {
+      if (e.heldBy === 'host' || own?.has(e.id)) {
+        if (!this.store.outboxRemove(e.id)) continue;
+        this.emit(id, { type: 'message_removed', messageId: e.id });
+        taken.push(e);
+      } else if ((await this.cancelQueued(id, e.id)).cancelled) {
+        taken.push(e); // the agent's own `messageRemoved` takes the row away
+      }
+    }
+    const returned = taken.map((e) => ({ text: e.text, images: [...e.images] }));
+    if (then === 'stop') {
+      await this.interrupt(id);
+      return { count: taken.length, returned };
+    }
+    if (taken.length === 0) return { count: 0, returned: [] };
+    const text = returned.map((r) => r.text).filter((t) => t.trim().length > 0).join(INTERRUPT.combineSeparator);
+    const images = returned.flatMap((r) => r.images);
+    const busy = this.get(id).status === 'working' || this.get(id).status === 'needs_you';
+    await this.send(id, { text, ...(images.length > 0 ? { images } : {}), ...(busy ? { delivery: 'redirect' as const } : {}) });
+    return { count: taken.length, returned: [] };
+  }
+
+  /**
    * ticket 340: the person put the queued messages of a chat in a new order. Only ever on request. A message IDX holds (an agent that cannot
    * read one mid-turn) is re-timed here; one inside the agent's queue is withdrawn and pushed again in the new order by the driver. A
    * message the agent read meanwhile stays where it is and comes back in `read`.
@@ -997,6 +1029,11 @@ export class SessionService {
 
   /** IDX-221: chats the user stopped (Stop button, ⌘., Esc): the turn's end adds the quiet "Stopped by you" row. A redirect is not a stop. */
   private readonly stopRequested = new Set<string>();
+  /**
+   * IDX-665: counts the prompts each chat's agent started. A CLI that runs its own queue (Grok) starts the next queued prompt right after a
+   * cancelled turn without leaving Working, so the Stop guard must tell "the stopped turn never ended" from "a new turn is running".
+   */
+  private readonly promptSeq = new Map<string, number>();
 
   async interrupt(id: string, redirect = false): Promise<void> {
     const session = this.get(id);
@@ -1007,18 +1044,22 @@ export class SessionService {
       if (!redirect && session.status === 'working' && !session.handoff) this.endStuckWorking(id, 'Stop with no process running');
       return;
     }
+    const seq = this.promptSeq.get(id); // IDX-665: before the cancel: a CLI may start its next queued prompt during it
     await driver.interrupt();
-    if (!redirect && session.status === 'working' && session.kind !== 'claude' && session.kind !== 'shell') this.armStopGuard(id);
+    if (!redirect && session.status === 'working' && session.kind !== 'claude' && session.kind !== 'shell') this.armStopGuard(id, seq);
   }
 
   /**
    * IDX-561: Stop always returns the chat to idle. A CLI that still says Working WORKING_WATCHDOG.stopGraceMs after the cancel
    * (it never answers, or already finished and lost the end) has its process stopped: the conversation is kept and the next message resumes it.
    */
-  private armStopGuard(id: string): void {
+  private armStopGuard(id: string, seq: number | undefined): void {
     const since = this.workingSince.get(id);
     const t = setTimeout(() => {
       if (this.get(id).status !== 'working' || this.workingSince.get(id) !== since) return; // it ended, or a newer turn runs
+      // IDX-665: the stopped turn did end and the agent went on to the next queued prompt (Grok): that turn is healthy and nobody stopped it.
+      // (27 Oct: this guard killed Grok 8 s after "Stop and send", mid-way through the queued message, and labelled it "Stopped by you".)
+      if (this.promptSeq.get(id) !== seq || !this.stopRequested.has(id)) return;
       this.deps.log(`session ${id}: still Working ${WORKING_WATCHDOG.stopGraceMs} ms after Stop; stopping its CLI`);
       void this.quietStop(id, 'Stop did not end the turn').catch((err) => this.deps.log(`stop guard for ${id} failed`, err)).finally(() => {
         this.endStuckWorking(id, 'Stop did not end the turn');
@@ -1064,9 +1105,24 @@ export class SessionService {
     return out;
   }
 
+  /**
+   * IDX-665: the agent started a new prompt (a sent message, or the next one in its own queue). A Stop asked for before it belonged to the turn
+   * that just ended: that turn gets its row now, placed before the new prompt, and the Stop no longer applies to anything.
+   */
+  private notePromptStarted(id: string, m: DriverMessage): void {
+    if (m.role !== 'user' || m.queued || m.partial) return;
+    if (m.parts.some((p) => p.type === 'tool_result') || !m.parts.some((p) => p.type === 'text' || p.type === 'image')) return;
+    if (m.parts.some((p) => p.type === 'text' && INTERRUPT.cliNote.test(p.text))) return;
+    this.promptSeq.set(id, (this.promptSeq.get(id) ?? 0) + 1);
+    if (this.stopRequested.has(id) && this.store.getSession(id)?.status === 'working') {
+      this.stopRequested.delete(id);
+      this.noteStopped(id, m.ts - 1);
+    }
+  }
+
   /** IDX-221: the turn the user stopped is over: say so in the transcript (everything it did stays above). */
-  private noteStopped(id: string): void {
-    const ts = this.deps.now();
+  private noteStopped(id: string, at?: number): void {
+    const ts = at ?? this.deps.now();
     const message: Message = { id: `stopped:${randomUUID()}`, sessionId: id, role: 'system', ts, parts: [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }] };
     this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
   }
@@ -2329,7 +2385,7 @@ export class SessionService {
       return () => { ev.off(name, listener as never); };
     };
     const offs = [
-      on('message', (m) => { this.touch(sessionId); this.onMessage(sessionId, m); }),
+      on('message', (m) => { this.touch(sessionId); this.notePromptStarted(sessionId, m); this.onMessage(sessionId, m); }),
       on('delta', (d) => { this.firstToken(sessionId); deltas.push(d); }),
       on('permission', (p) => this.onPermission(sessionId, p)),
       on('permissionResolved', (r) => this.onPermissionResolved(sessionId, r.id, r.resolvedAs)),

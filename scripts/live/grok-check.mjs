@@ -12,6 +12,9 @@
 //   3b. (IDX-661) the sentences Grok writes between its steps are in the chat flow while it works and after; only steps and thinking fold;
 //   4. an approval: a card (needs you), Allow runs the tool, Deny does not; a stopped turn goes back to idle (Stop);
 //   4b. (IDX-505) a message sent while Grok works is queued by Grok itself ("Queued in Grok · n ahead"), Send now is refused with a Grok-only reason, Stop keeps its queue running, Redirect cancels then sends;
+//   4c. (IDX-665) 3 queued + ONE Esc (pressed three times fast) = ONE combined prompt, no "Stopped by you"; the Stop button asks first
+//      (Esc = Keep going, Enter = Stop); Stop with a message queued hands it back to the box and nothing runs after; the chat stays idle
+//      past the 8 s Stop guard (27 Oct: the guard killed Grok's next queued turn and labelled it "Stopped by you");
 //   5. Stop chat then another message resumes the SAME conversation (session/load with the same id);
 //   6. signed out: the chat stops with the plain "run grok once in a terminal" notice, no login is ever started (no authenticate call);
 //   7. missing binary: the install command is shown as text (copy button), nothing is run; fixing it and retrying works;
@@ -22,6 +25,7 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { press, pressNamed } from './dogfood-lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-grok-'));
 mkdirSync(OUT, { recursive: true });
@@ -252,6 +256,62 @@ try {
   await host.call('session.send', { id: s.id, input: { text: 'new direction', delivery: 'redirect' } });
   await until('4b redirect done', async () => (await statusOf()) === 'done', 20000);
   check('4b: Redirect cancelled the running turn, then sent the message (it ran next, nothing was left queued)', events().filter((e) => e.event === 'prompt').at(-1)?.text === 'new direction' && !(await host.call('session.messages', { id: s.id })).messages.some((m) => m.queued));
+
+  // ---------- 4c. IDX-665: Esc sends the queue as one; Stop always asks; no phantom stop ----------
+  {
+    const msgs = async () => (await host.call('session.messages', { id: s.id })).messages;
+    const stops = async () => (await msgs()).filter((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped')).length;
+    const focusBox = () => M.eval(`(() => { const b = document.querySelector('textarea[aria-label="Message"]'); b?.focus(); return document.activeElement === b; })()`);
+    const confirmShown = () => M.eval(`!!document.querySelector('[data-testid="stop-confirm"]')`);
+    const evidence = async (why) => log('4c evidence', why, await statusOf(), JSON.stringify(events().slice(-10).map((e) => [e.t % 100000, e.event, e.text ?? e.held])), JSON.stringify((await msgs()).slice(-6).map((m) => [m.ts % 100000, m.role, m.queued ?? false, JSON.stringify(m.parts).slice(0, 70)])));
+    await until('4c idle first', async () => ['done', 'idle'].includes(await statusOf()), 20000);
+    const stopsBefore = await stops();
+    const at = events().filter((e) => e.event === 'prompt').length;
+    await host.call('session.send', { id: s.id, input: { text: '!slow 4c head' } });
+    await until('4c working', async () => (await statusOf()) === 'working', 10000);
+    for (const t of ['!slow c-one', '!slow c-two', '!slow c-three']) await host.call('session.send', { id: s.id, input: { text: t } });
+    await until('4c grok queued 3', async () => (await msgs()).filter((m) => m.queued).length === 3, 8000);
+    check('4c: the composer has the keyboard', await until('focus', () => focusBox(), 5000).then(() => true, () => false));
+    await pressNamed(M, 'Escape'); await sleep(120); await pressNamed(M, 'Escape'); await sleep(120); await pressNamed(M, 'Escape');
+    const combined = ['!slow c-one', '!slow c-two', '!slow c-three'].join('\n\n---\n\n');
+    await until('4c combined prompt reached Grok', () => events().filter((e) => e.event === 'prompt').some((e) => e.text === combined.slice(0, 80)), 15000).catch(() => undefined);
+    const ran = events().filter((e) => e.event === 'prompt').slice(at).map((e) => e.text);
+    check('4c: one Esc with 3 queued = ONE combined message, in order (the taken ones were cancelled as Grok started them)', ran.at(-1) === combined.slice(0, 80) && ran.filter((t) => t === combined.slice(0, 80)).length === 1, ran);
+    const users = (await msgs()).filter((m) => m.role === 'user' && !m.queued).map((m) => m.parts[0]?.text);
+    check('4c: the transcript shows the combined message once, never the three separately', users.at(-1) === combined && !users.slice(-3, -1).some((t) => /^!slow c-/.test(t ?? '')), users.slice(-3));
+    check('4c: the extra Esc presses stopped nothing: no confirm, still working, no "Stopped by you"', !(await confirmShown()) && (await statusOf()) === 'working' && (await stops()) === stopsBefore, { status: await statusOf(), stops: await stops() });
+    // Stop button: asks; Esc keeps going; Enter stops.
+    await M.eval(`document.querySelector('button[aria-label="Stop"]')?.click()`);
+    check('4c: the Stop button asks "Stop this turn?" and nothing is stopped yet', await until('confirm', () => confirmShown(), 5000).then(() => true, () => false) && (await statusOf()) === 'working');
+    await pressNamed(M, 'Escape'); await sleep(300);
+    check('4c: Esc on the question is Keep going (a second Esc never confirms a stop)', !(await confirmShown()) && (await statusOf()) === 'working');
+    await M.eval(`document.querySelector('button[aria-label="Stop"]')?.click()`);
+    await until('confirm again', () => confirmShown(), 5000);
+    await press(M, 'Enter', { vk: 13, text: '\r' }); // a real Enter (keydown with text) activates the focused Stop button
+    await until('4c stopped', async () => (await statusOf()) === 'idle', 10000).catch(() => undefined);
+    check('4c: Enter stops: idle, one "Stopped by you"', (await statusOf()) === 'idle' && (await stops()) === stopsBefore + 1, { status: await statusOf(), stops: await stops() });
+    // Stop with a message queued: it comes back to the box; nothing runs after the Stop; no phantom stop past the 8 s guard.
+    await host.call('session.send', { id: s.id, input: { text: '!slow 4c second head' } });
+    await until('4c working 2', async () => (await statusOf()) === 'working', 10000);
+    await host.call('session.send', { id: s.id, input: { text: 'give me back' } });
+    await until('4c queued 1', async () => (await msgs()).filter((m) => m.queued).length === 1, 8000);
+    // A person sees the queued row before reaching for Stop: wait for it in the window (the host has it a few ms earlier).
+    await until('4c queued row shown', () => M.eval(`document.querySelectorAll('[data-queued]').length === 1`), 8000).catch(async (e) => { await evidence('no queued row'); throw e; });
+    await M.eval(`document.querySelector('button[aria-label="Stop"]')?.click()`);
+    await until('confirm 3', () => confirmShown(), 5000).catch(async (e) => { await evidence('no confirm'); throw e; });
+    const askedQueued = await M.eval(`document.querySelector('[data-testid="stop-confirm"]')?.innerText ?? ''`);
+    check('4c: with a message queued the question says it comes back to the box', /comes back to the box/.test(askedQueued), askedQueued);
+    if (!/comes back to the box/.test(askedQueued)) await evidence('no queue in question');
+    await press(M, 'Enter', { vk: 13, text: '\r' }); // a real Enter (keydown with text) activates the focused Stop button
+    await until('4c idle 2', async () => (await statusOf()) === 'idle', 10000).catch(() => undefined);
+    const box = await until('box filled', async () => { const v = await M.eval(`document.querySelector('textarea[aria-label="Message"]')?.value ?? ''`); return v.includes('give me back') ? v : null; }, 8000).catch(() => '');
+    check('4c: Stop with a message queued hands it back into the message box', /give me back/.test(box), box);
+    if (!/give me back/.test(box)) log('4c evidence', JSON.stringify(events().slice(-8).map((e) => [e.t % 100000, e.event, e.text ?? e.held])));
+    await sleep(9500);
+    const after = (await msgs()).filter((m) => m.role === 'user' && !m.queued).map((m) => m.parts[0]?.text);
+    check('4c: nothing ran after the Stop and the chat stayed idle past the Stop guard (no phantom "Stopped by you")', (await statusOf()) === 'idle' && after.at(-1) === '!slow 4c second head' && (await stops()) === stopsBefore + 2, { status: await statusOf(), last: after.at(-1), stops: await stops() });
+    await M.eval(`(() => { const b = document.querySelector('textarea[aria-label="Message"]'); if (!b) return; const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(b, ''); b.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  }
 
   // ---------- 5. stop chat, resume ----------
   // IDX-532: the first `session` the fake logs is now the promptless probe's; the chat's own id is the one the host reports.

@@ -1,0 +1,106 @@
+import { SEND_LATENCY } from '#config';
+import type { AttachmentRef, Message } from '../host/rpc';
+import type { SendMode } from './actions';
+
+/**
+ * ticket 663: a message the person sent, shown at once as the window's own copy (Enter -> bubble in one frame) while the host takes it.
+ * Taking it can mean starting the chat's CLI (a new chat, a stopped chat: 1.5 to 3 s); the bubble does not wait for that. The host's own
+ * row replaces it (`visibleOutgoing` hides a copy whose row has arrived); a send that fails keeps it, `failed`, with Retry and Edit.
+ * Keyed like the composer: the chat's id, or the project id (or '') for a New chat draft that has no chat yet.
+ */
+export interface Outgoing {
+  id: string;
+  text: string;
+  attachments: AttachmentRef[];
+  mode: SendMode;
+  /** Wall clock (ms) when it was sent; the host stamps its row with the same clock (same Mac). */
+  at: number;
+  state: 'sending' | 'failed';
+  /** The CLI's name for the "Starting <CLI>…" line. */
+  cli: string;
+  /** True when the CLI has to start first (a new chat or a chat whose process is not running). */
+  starting: boolean;
+  error?: string | undefined;
+}
+
+export type OutgoingMap = Readonly<Record<string, readonly Outgoing[]>>;
+export const NO_OUTGOING: readonly Outgoing[] = Object.freeze([]);
+
+export const addOutgoing = (map: OutgoingMap, key: string, o: Outgoing): OutgoingMap => ({ ...map, [key]: [...(map[key] ?? []), o] });
+
+export function removeOutgoing(map: OutgoingMap, key: string, id: string): OutgoingMap {
+  const list = map[key];
+  if (!list?.some((o) => o.id === id)) return map;
+  const rest = list.filter((o) => o.id !== id);
+  const { [key]: _gone, ...others } = map;
+  return rest.length > 0 ? { ...others, [key]: rest } : others;
+}
+
+export function patchOutgoing(map: OutgoingMap, key: string, id: string, patch: Partial<Outgoing>): OutgoingMap {
+  const list = map[key];
+  if (!list?.some((o) => o.id === id)) return map;
+  return { ...map, [key]: list.map((o) => (o.id === id ? { ...o, ...patch } : o)) };
+}
+
+/** The draft's copy moves to the chat it just created (so the bubble stays on screen when the chat view takes over). */
+export function moveOutgoing(map: OutgoingMap, from: string, to: string, id: string): OutgoingMap {
+  const o = map[from]?.find((x) => x.id === id);
+  if (!o || from === to) return map;
+  return addOutgoing(removeOutgoing(map, from, id), to, o);
+}
+
+const userText = (m: Message): string => m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('').trim();
+
+/**
+ * The copies still worth showing: a failed one always; a sending one until the host's row for it is in the chat (a user row, or a queued
+ * one, with the same text, stamped no earlier than `echoSkewMs` before it was sent). One row answers one copy, in order.
+ */
+export function visibleOutgoing(list: readonly Outgoing[] | undefined, messages: readonly Message[]): readonly Outgoing[] {
+  if (!list || list.length === 0) return NO_OUTGOING;
+  const used = new Set<string>();
+  const out = list.filter((o) => {
+    if (o.state === 'failed') return true;
+    const text = o.text.trim();
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i]!;
+      if (m.ts < o.at - SEND_LATENCY.echoSkewMs) break;
+      if (m.role !== 'user' || used.has(m.id)) continue;
+      if (userText(m) === text || (text !== '' && userText(m).startsWith(text))) { used.add(m.id); return false; }
+    }
+    return true;
+  });
+  return out.length === list.length ? list : out;
+}
+
+/**
+ * A bubble that did not go survives a reload or a quit (nothing typed is ever silently lost): the failed ones are kept per window in
+ * local storage and come back as they were. A sending one is the host's business by then (it either has the row or it failed).
+ */
+const failedKey = (windowId: string) => `idx.outgoing.failed.${windowId}`;
+const storage = (): Storage | null => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };
+
+export function loadFailedOutgoing(windowId: string): OutgoingMap {
+  try {
+    const raw = storage()?.getItem(failedKey(windowId));
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: Record<string, Outgoing[]> = {};
+    for (const [key, list] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!Array.isArray(list)) continue;
+      const ok = list.filter((o): o is Outgoing => !!o && typeof o === 'object' && typeof (o as Outgoing).id === 'string' && typeof (o as Outgoing).text === 'string' && Array.isArray((o as Outgoing).attachments))
+        .map((o) => ({ ...o, state: 'failed' as const }));
+      if (ok.length > 0) out[key] = ok;
+    }
+    return out;
+  } catch { return {}; }
+}
+
+export function saveFailedOutgoing(windowId: string, map: OutgoingMap): void {
+  const s = storage();
+  if (!s) return;
+  const failed = Object.fromEntries(Object.entries(map).map(([k, list]) => [k, list.filter((o) => o.state === 'failed')]).filter(([, list]) => (list?.length ?? 0) > 0));
+  try {
+    if (Object.keys(failed).length === 0) s.removeItem(failedKey(windowId));
+    else s.setItem(failedKey(windowId), JSON.stringify(failed));
+  } catch { /* storage full or blocked: the bubble still shows for this run */ }
+}

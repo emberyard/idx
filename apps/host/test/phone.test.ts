@@ -192,7 +192,8 @@ describe('phone store', () => {
       const dump = JSON.stringify(db.prepare('SELECT * FROM settings').all());
       expect(dump).not.toContain(added.token);
       expect(store.find(added.token)?.id).toBe(added.device.id);
-      expect(store.find(`${added.token.slice(0, -1)}0`)).toBeNull();
+      // A token one character off (never the same character: a token ending in 0 made this flaky).
+      expect(store.find(`${added.token.slice(0, -1)}${added.token.endsWith('0') ? '1' : '0'}`)).toBeNull();
       expect(store.find('')).toBeNull();
       for (let i = 1; i < PHONE_REMOTE.maxDevices; i += 1) store.add(`p${i}`, 1);
       expect(store.add('one too many', 1)).toBeNull();

@@ -4,13 +4,13 @@ import { useSessionActions } from '../store/sessionActions';
 import { Button, Kbd } from '../ui';
 import { useStopConfirm } from './stopState';
 
-export type StopChoice = 'stop' | 'stop-only' | 'keep';
+export type StopChoice = 'stop' | 'keep';
 
 /**
- * ticket 221: the small confirm Esc opens right above the composer while a turn runs. The primary button takes the keyboard
- * (↵ stops), Esc is "Keep going" (the safe direction, so Esc twice by mistake stops nothing), a typed character dismisses it
- * into the message box, and focus always returns to the composer. With messages queued, ↵ stops and sends them (the claude
- * CLI does the same) and S stops only, taking them back into the message box.
+ * ticket 221 / ticket 665: the small "Stop this turn?" confirm right above the composer (Esc with nothing queued, the Stop button, ⌘., the
+ * menu). The primary button takes the keyboard (↵ stops), Esc is "Keep going" (the safe direction, so Esc twice by mistake stops nothing),
+ * a typed character dismisses it into the message box, and focus always returns to the composer. A stop is a real stop: messages queued
+ * meanwhile come back into the message box (sending them now is Esc's job, without this question).
  */
 export function StopConfirm({ sessionId, queued, focusComposer }: { sessionId: string; queued: number; focusComposer: () => void }) {
   const sa = useSessionActions();
@@ -30,8 +30,7 @@ export function StopConfirm({ sessionId, queued, focusComposer }: { sessionId: s
     hadFocus.current = false;
     close();
     focusComposer();
-    if (choice === 'stop') void sa.stopTurn(sessionId, 'send');
-    else if (choice === 'stop-only') void sa.stopTurn(sessionId, queued > 0 ? 'keep-in-box' : 'send');
+    if (choice === 'stop') void sa.stopTurn(sessionId);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.nativeEvent.isComposing) return;
@@ -43,7 +42,6 @@ export function StopConfirm({ sessionId, queued, focusComposer }: { sessionId: s
       buttons[(at + (e.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length]?.focus();
       return;
     }
-    if (queued > 0 && e.key.toLowerCase() === INTERRUPT.stopOnlyKey.toLowerCase() && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); resolve('stop-only'); return; }
     // Typing: the confirm steps aside as "Keep going" and the character lands in the message box (focus moves before the key's input).
     if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) { hadFocus.current = false; close(); focusComposer(); }
   };
@@ -55,13 +53,8 @@ export function StopConfirm({ sessionId, queued, focusComposer }: { sessionId: s
       <span className="min-w-0 flex-1 font-medium">{queued > 0 ? c.titleQueued(queued) : c.title}</span>
       <span className="flex shrink-0 items-center gap-1.5">
         <Button ref={primary} size="sm" variant="primary" data-choice="stop" onClick={() => resolve('stop')}>
-          {queued > 0 ? c.stopAndSend : c.stop}<Kbd keys="enter" tone="on-primary" />
+          {c.stop}<Kbd keys="enter" tone="on-primary" />
         </Button>
-        {queued > 0 ? (
-          <Button size="sm" variant="secondary" data-choice="stop-only" title={c.stopOnlyDetail} onClick={() => resolve('stop-only')}>
-            {c.stopOnly}<Kbd keys={INTERRUPT.stopOnlyKey.toLowerCase()} />
-          </Button>
-        ) : null}
         <Button size="sm" variant="outline" data-choice="keep" onClick={() => resolve('keep')}>
           {c.keepGoing}<Kbd keys="esc" />
         </Button>

@@ -14,6 +14,8 @@
 //     and keeps you on yours.
 //   5 Close all tabs (list footer) leaves the start page; Reopen closed tab (Cmd+Shift+T) brings the newest back.
 //   6 the address of a file shows its folder relative to the project and its full file name at a 503 px panel; no "Local file" chip.
+//   7 IDX-659: site tabs down the side (toggle), remembered per project; Cmd+Shift+J from the page switches the panel to full width
+//     and back; a second project keeps its own layout; Undo after Close other tabs restores the exact order.
 // Pictures (Dark, 1440x900) go to outDir. Every wait is bounded; the run is capped by the stall watch. Exit 0 only when all pass.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer as createHttp } from 'node:http';
@@ -29,7 +31,7 @@ const PORTS = await livePorts(['cdp', 'inspector']);
 const WAIT = 15000;
 const { list, check } = results();
 
-const site = createHttp((_q, r) => { r.setHeader('content-type', 'text/html'); r.end('<!doctype html><title>Dev app</title><h1>Dev app</h1><p>Served on loopback.</p>'); });
+const site = createHttp((q, r) => { r.setHeader('content-type', 'text/html'); const n = (q.url ?? '/').replace(/\W/g, '') || 'Dev app'; r.end(`<!doctype html><title>${n === 'Dev app' ? n : `Site ${n}`}</title><h1>${n}</h1><p>Served on loopback.</p>`); });
 await new Promise((r) => site.listen(0, '127.0.0.1', r));
 const SITE = `http://127.0.0.1:${site.address().port}/`;
 const NAMES = ['swap-test', 'l40s-bench', 'five-cuts', 'identity-lock', 'gpu-cost-ledger', 'model-shortlist', 'clip-review', 'sam3-mask', 'wan-notes', 'daytona-spend'];
@@ -43,6 +45,7 @@ try {
   run = await launch(DIR, PORTS);
   let host = await hostRpc(DIR);
   const proj = await host.call('project.createSandbox', { asProject: true, name: 'browsertabs' });
+  const proj2 = await host.call('project.createSandbox', { asProject: true, name: 'browsertabs-two' });
   host.close();
   await run.close();
   run = undefined;
@@ -75,6 +78,7 @@ try {
   const tabs = () => run.main.eval(`__idxWindows.browserState(${PID}).tabs`);
   const activeTab = async () => (await tabs()).find((t) => t.active) ?? null;
   const open = (u) => M.eval(`window.idx.browser.open(${PID}, ${JSON.stringify(u)})`);
+  const openProjectById = (id) => M.eval(`(async () => { await window.__idxTest.actions.openProject(${JSON.stringify(id)}); return true; })()`);
   const key = async (k, code, vk, modifiers) => { await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers }); await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers }); };
   const META = 4; const SHIFT = 8;
 
@@ -140,10 +144,12 @@ try {
   await M.eval(`window.idx.browser.activate(${JSON.stringify(siteTab.id)})`); // the first site: it has tabs to its right
   await until('first site in front', async () => (await activeTab())?.id === siteTab.id, 5000).catch(() => {});
   const before = (await activeTab()).id;
+  const orderBefore = (await tabs()).map((t) => t.url);
   await M.eval(`document.querySelector('[data-browser-tab="${before}"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 1000, clientY: 150 }))`);
   await until('tab menu', () => M.eval(`!!document.querySelector('[role=menu]')`), 5000);
   const menuRows = await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((m) => m.innerText.split('\\n')[0])`);
-  check('4 the tab menu: Close tab, Close other tabs, Close tabs to the right, Close all tabs', ['Close tab', 'Close other tabs', 'Close tabs to the right', 'Close all tabs'].every((w) => menuRows.includes(w)), menuRows);
+  const lastTab = (await tabs()).at(-1)?.id === before; // the menu leaves out a row that cannot work (nothing to the right of the last tab)
+  check('4 the tab menu: Close tab, Close other tabs, Close tabs to the right (unless last), Close all tabs', ['Close tab', 'Close other tabs', 'Close all tabs', ...(lastTab ? [] : ['Close tabs to the right'])].every((w) => menuRows.includes(w)) && menuRows.includes('Close tabs to the right') !== lastTab, { menuRows, lastTab });
   await M.shot(join(OUT, '4-tab-menu.png'));
   await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((m) => m.innerText.startsWith('Close other tabs')).click()`);
   await until('sites closed', async () => (await tabs()).length === 11, 5000).catch(() => {});
@@ -152,7 +158,9 @@ try {
   check('4 Close other tabs closes the other sites only (reports stay) and says so with Undo', left.length === 11 && left.filter((t) => t.url.startsWith(SITE)).length === 1 && /Closed 3 tabs/.test(toastText) && /Undo/.test(toastText), { n: left.length, toastText });
   await M.eval(`[...document.querySelectorAll('[data-toast-region] button')].find((b) => b.innerText === 'Undo').click()`);
   await until('all back', async () => (await tabs()).length === 14, WAIT).catch(() => {});
+  await until('back in place', async () => JSON.stringify((await tabs()).map((t) => t.url)) === JSON.stringify(orderBefore), 5000).catch(() => {});
   check('4 Undo brings every tab back and keeps you on yours', (await tabs()).length === 14 && (await activeTab())?.id === before, { n: (await tabs()).length, active: await activeTab() });
+  check('4 ... each in its old place (IDX-659)', JSON.stringify((await tabs()).map((t) => t.url)) === JSON.stringify(orderBefore), { now: (await tabs()).map((t) => t.url.slice(-24)), was: orderBefore.map((u) => u.slice(-24)) });
 
   step('close all');
   await key('a', 'KeyA', 65, META | SHIFT);
@@ -176,6 +184,41 @@ try {
   const attach = await M.eval(`document.querySelector('button[aria-label="Attach page to chat"]')?.innerText ?? null`);
   check('6 Attach shows its word', attach === 'Attach', attach);
   await M.shot(join(OUT, '6-address.png'));
+
+  step('layout');
+  const radio = (name) => M.eval(`(() => { const b = [...document.querySelectorAll('[role=radio]')].find((x) => x.innerText.startsWith(${JSON.stringify(name)})); if (b) b.click(); return !!b; })()`);
+  await open(`${SITE}e`); await open(`${SITE}f`);
+  await until('two sites', async () => (await tabs()).filter((t) => t.url.startsWith(SITE)).length >= 2, WAIT);
+  await radio('Sites');
+  await until('sites for layout', async () => !/^file:/.test((await activeTab())?.url ?? 'file:'), 5000).catch(() => {});
+  await M.eval(`document.querySelector('[data-side-tabs-toggle]').click()`);
+  await until('side tabs', () => M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`), 5000).catch(() => {});
+  const side = await M.eval(`(() => ({ rows: [...document.querySelectorAll('[data-side-tab]')].length, strip: document.querySelectorAll('[data-browser-tab]').length }))()`);
+  const siteCount = (await tabs()).filter((t) => !/^file:/.test(t.url)).length;
+  check('7 site tabs down the side: every site listed, the strip holds none', side.rows === siteCount && siteCount >= 2 && side.strip === 0, { ...side, siteCount });
+  await M.shot(join(OUT, '7-side-tabs.png'));
+  const full = () => M.eval(`document.querySelector('[data-maximized]')?.getAttribute('data-maximized') ?? null`);
+  let frontUrl = '';
+  const pageKey = (key, code) => run.main.eval(`(() => { const { webContents } = process.mainModule.require('electron'); const w = webContents.getAllWebContents().find((w) => w.getURL() === ${JSON.stringify(frontUrl)}); w.emit('before-input-event', { preventDefault() {} }, { type: 'keyDown', key: ${JSON.stringify(key)}, code: ${JSON.stringify(code)}, meta: true, shift: true, alt: false, control: false }); return true; })()`);
+  const front = (await activeTab()).id;
+  frontUrl = (await activeTab()).url;
+  await until('panel knows front', () => M.eval(`[...document.querySelectorAll('[role=tab][aria-selected=true]')].some((t) => t.dataset.tabId === ${JSON.stringify(front)})`), 5000).catch(() => {});
+  await pageKey('J', 'KeyJ');
+  await until('full width', async () => (await full()) === 'true', 5000).catch(() => {});
+  check('7 Cmd+Shift+J with the page focused: the panel goes full width', (await full()) === 'true', await full());
+  await M.shot(join(OUT, '7-full-width.png'));
+  // Another project: its own layout (beside the chat, tabs on top).
+  await M.eval(`window.idx.browser.open(${JSON.stringify(proj2.id)}, ${JSON.stringify(`${SITE}other`)})`);
+  await openProjectById(proj2.id);
+  await sleep(1200);
+  const two = { full: await full(), side: await M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`) };
+  await openProjectById(proj.id);
+  await sleep(1200);
+  const one = { full: await full(), side: await M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`) };
+  check('7 each project keeps its own layout: the other is beside the chat with tabs on top; back here, full width and side tabs', two.full !== 'true' && !two.side && one.full === 'true' && one.side, { two, one });
+  await pageKey('J', 'KeyJ');
+  await until('side by side', async () => (await full()) === 'false', 5000).catch(() => {});
+  check('7 Cmd+Shift+J again: back beside the chat', (await full()) === 'false', await full());
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
   if (run) log('app output tail:', run.output().slice(-1500));

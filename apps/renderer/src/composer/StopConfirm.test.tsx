@@ -7,6 +7,7 @@ import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
 import { usePrefs } from '../theme/prefs';
 import { Composer } from './Composer';
 import { useStopConfirm } from './stopState';
+import { resetEscRepeat } from './useRequestStop';
 
 const toolMsg = makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'ls' } }] });
 const prompt = (ts: number) => makeMessage({ id: 'u1', sessionId: 's1', role: 'user', ts, parts: [textPart('do the long thing')] });
@@ -21,7 +22,7 @@ const box = () => screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAr
 
 function Shell() { useGlobalShortcuts(); return <Composer />; }
 
-afterEach(() => { act(() => { useStopConfirm.getState().close(); usePrefs.getState().update({ stopWithSingleEsc: false }); }); });
+afterEach(() => { resetEscRepeat(); act(() => { useStopConfirm.getState().close(); usePrefs.getState().update({ stopWithSingleEsc: false }); }); });
 
 describe('IDX-221: Esc asks before it stops a running turn', () => {
   for (const kind of ['claude', 'gemini'] as const) {
@@ -37,7 +38,7 @@ describe('IDX-221: Esc asks before it stops a running turn', () => {
       expect(choice('stop')).toHaveFocus();
       expect(box()).toHaveValue('half a sent');
       await user.keyboard('{Enter}');
-      expect(calls(client.calls)).toEqual(['session.interrupt']);
+      expect(calls(client.calls)).toEqual(['session.takeQueued']);
       expect(screen.queryByTestId('stop-confirm')).toBeNull();
       expect(box()).toHaveFocus();
       expect(box()).toHaveValue('half a sent');
@@ -64,38 +65,57 @@ describe('IDX-221: Esc asks before it stops a running turn', () => {
     expect(box()).toHaveFocus();
     expect(calls(client.calls)).toEqual([]);
   });
-  it('a just-started turn with no tool work stops at once; so does the single-Esc setting', async () => {
+  it('IDX-665: a just-started turn asks too (Esc never stops on its own); only the single-Esc setting stops at once', async () => {
     const { user, client, unmount } = renderWithIdx(<Composer />, { state: running([prompt(Date.now())]) });
     await user.click(box());
     await user.keyboard('{Escape}');
-    expect(calls(client.calls)).toEqual(['session.interrupt']);
-    expect(screen.queryByTestId('stop-confirm')).toBeNull();
+    expect(calls(client.calls)).toEqual([]);
+    expect(screen.getByTestId('stop-confirm')).toBeInTheDocument();
     unmount();
-    act(() => usePrefs.getState().update({ stopWithSingleEsc: true }));
+    act(() => { useStopConfirm.getState().close(); usePrefs.getState().update({ stopWithSingleEsc: true }); });
     const again = renderWithIdx(<Composer />, { state: running([prompt(1), toolMsg]) });
     await again.user.click(box());
     await again.user.keyboard('{Escape}');
-    expect(calls(again.client.calls)).toEqual(['session.interrupt']);
+    expect(calls(again.client.calls)).toEqual(['session.takeQueued']);
   });
-  it('queued messages: Enter stops and sends them (the CLI does); S stops only and takes them back into the box', async () => {
-    const q = [queuedMsg('q1', 'then do this')];
-    const a = renderWithIdx(<Composer />, { state: running([prompt(1), toolMsg, ...q]) });
-    await a.user.click(box());
-    await a.user.keyboard('{Escape}');
+  for (const kind of ['claude', 'gemini'] as const) {
+    it(`IDX-665 ${kind}: 3 queued + one Esc = one combined send (no confirm, not a stop); Esc twice more right after is ignored`, async () => {
+      const q = [queuedMsg('q1', 'first'), queuedMsg('q2', 'second'), queuedMsg('q3', 'third')];
+      const { user, client } = renderWithIdx(<Composer />, { state: running([prompt(1), toolMsg, ...q], kind) });
+      client.handlers['session.takeQueued'] = () => ({ count: 3, returned: [] });
+      await user.click(box());
+      await user.keyboard('{Escape}{Escape}{Escape}');
+      expect(calls(client.calls)).toEqual(['session.takeQueued']);
+      expect(client.calls.find((c) => c.method === 'session.takeQueued')?.params).toEqual({ sessionId: 's1', then: 'redirect' });
+      expect(screen.queryByTestId('stop-confirm')).toBeNull();
+    });
+  }
+  it('IDX-665: triple Esc with nothing queued never stops (ask, keep going, ask)', async () => {
+    const { user, client } = renderWithIdx(<Composer />, { state: running([prompt(1), toolMsg]) });
+    await user.click(box());
+    await user.keyboard('{Escape}{Escape}{Escape}');
+    expect(calls(client.calls)).toEqual([]);
+    expect(screen.getByTestId('stop-confirm')).toBeInTheDocument();
+  });
+  it('IDX-665: sending a message while one is queued never asks anything', async () => {
+    const { user, client } = renderWithIdx(<Composer />, { state: running([prompt(1), toolMsg, queuedMsg('q1', 'first')]) });
+    await user.click(box());
+    await user.type(box(), 'second{Enter}');
+    expect(screen.queryByTestId('stop-confirm')).toBeNull();
+    expect(calls(client.calls)).toEqual(['session.send']);
+  });
+  it('IDX-665: Stop with messages queued asks; Enter stops for real and they come back into the box', async () => {
+    const { user, client } = renderWithIdx(<Composer />, { state: running([prompt(1), toolMsg, queuedMsg('q1', 'then do this')]) });
+    client.handlers['session.takeQueued'] = () => ({ count: 1, returned: [{ text: 'then do this', images: [] }] });
+    await user.click(box());
+    await user.type(box(), 'typed');
+    await user.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(calls(client.calls)).toEqual([]);
     expect(screen.getByTestId('stop-confirm')).toHaveTextContent(INTERRUPT.copy.titleQueued(1));
     expect(choice('stop')).toHaveFocus();
-    expect(choice('stop-only')).toHaveTextContent('S');
-    await a.user.keyboard('{Enter}');
-    expect(calls(a.client.calls)).toEqual(['session.interrupt']); // the queued message is left to run next
-    a.unmount();
-
-    const b = renderWithIdx(<Composer />, { state: running([prompt(1), toolMsg, ...q]) });
-    b.client.handlers['session.cancelQueued'] = () => ({ cancelled: true });
-    await b.user.click(box());
-    await b.user.type(box(), 'typed');
-    await b.user.keyboard('{Escape}');
-    await b.user.keyboard('s');
-    expect(calls(b.client.calls)).toEqual(['session.cancelQueued', 'session.interrupt']);
+    await user.keyboard('{Enter}');
+    expect(calls(client.calls)).toEqual(['session.takeQueued']);
+    expect(client.calls.find((c) => c.method === 'session.takeQueued')?.params).toEqual({ sessionId: 's1', then: 'stop' });
     expect(box()).toHaveFocus();
     expect(box()).toHaveValue('then do this\ntyped');
   });
@@ -109,7 +129,7 @@ describe('IDX-221: Esc asks before it stops a running turn', () => {
     expect(calls(client.calls)).toEqual([]);
     act(() => useOverlayStore.getState().pop());
   });
-  it('Esc outside any text field (focus on the page) opens the same confirm in the chat in front; the Stop button needs no confirm', async () => {
+  it('Esc outside any text field (focus on the page) opens the same confirm in the chat in front; the Stop button asks too (IDX-665)', async () => {
     const { user, client } = renderWithIdx(<Shell />, { state: running([prompt(1), toolMsg]) });
     (document.activeElement as HTMLElement | null)?.blur();
     await act(async () => { fireEvent.keyDown(window, { key: 'Escape' }); });
@@ -118,7 +138,10 @@ describe('IDX-221: Esc asks before it stops a running turn', () => {
     await user.keyboard('{Escape}');
     expect(box()).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Stop' }));
-    expect(calls(client.calls)).toEqual(['session.interrupt']);
+    expect(calls(client.calls)).toEqual([]);
+    expect(choice('stop')).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(calls(client.calls)).toEqual(['session.takeQueued']);
   });
   it('the turn ending by itself while the confirm is open closes it and keeps the keyboard in the composer', async () => {
     const { user, store } = renderWithIdx(<Composer />, { state: running([prompt(1), toolMsg]) });

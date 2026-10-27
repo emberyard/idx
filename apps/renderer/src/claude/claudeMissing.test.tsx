@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { CLAUDE_CLI } from '#config';
+import { CLAUDE_CLI, SEND_LATENCY } from '#config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { ClaudeCheck } from '../host/rpc';
 import { makeProject, makeSession } from '../test/fixtures';
@@ -73,12 +73,14 @@ describe('IDX-46: a missing Claude Code never loses the prompt', () => {
     expect(box().value).toBe('');
   });
 
-  it('any other send failure also keeps the prompt (toast, no setup notice)', async () => {
+  it('ticket 663: any other send failure keeps the prompt as a bubble marked not sent, with Retry (no setup notice)', async () => {
     const { user, client } = renderWithIdx(<ChatView />, { state: inProject });
     client.handlers['session.create'] = () => makeSession({ id: 's1', projectId: 'p1' });
     client.handlers['session.send'] = () => Promise.reject(new RpcError(RpcErrorCode.Conflict, 'Resume failed: disk full'));
     await user.type(box(), 'keep me{Enter}');
-    await waitFor(() => expect(box().value).toBe('keep me'));
+    await waitFor(() => expect(screen.getByRole('button', { name: SEND_LATENCY.copy.retry })).toBeInTheDocument());
+    expect(screen.getByText('keep me')).toBeInTheDocument();
+    expect(box().value).toBe('');
     expect(screen.queryByTestId('claude-setup-notice')).toBeNull();
   });
 });

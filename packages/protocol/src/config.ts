@@ -471,6 +471,32 @@ export const SENDING = {
   waitingPlaceholder: 'Answer the request above, or type a message for the agent to read after',
 } as const;
 
+/**
+ * IDX-663: a sent message is on screen at once. Measured before (27 Oct 2026, live:latency, fake CLIs held 1.5 s like a real start): the
+ * bubble waited for the CLI to start, 1.6 to 3.3 s on a new chat's first send and on a send to a stopped chat (every CLI); New chat itself
+ * was already under 40 ms. Now the window shows its own copy of the message at once and the host's row replaces it; the CLI starts behind
+ * it. A send that fails keeps its bubble, marked, with Retry and Edit, so nothing is lost.
+ */
+export const SEND_LATENCY = {
+  /** The target from key or click to the first visual (live:latency asserts the median, and 3x for any one send). */
+  firstVisualMs: 100,
+  /** The calm "Starting <CLI>…" line under the bubble shows only when the host has not taken it after this long (no flicker on a quick send). */
+  startingAfterMs: 400,
+  /** A host row stamped this much earlier than the window's copy is not that copy's row. */
+  echoSkewMs: 10_000,
+  copy: {
+    sending: 'Sending…',
+    starting: (cli: string) => `Starting ${cli}…`,
+    /** Open Antigravity: the chat view comes when its terminal has started; until then the Start card says so at once. */
+    startingAntigravity: 'Starting Antigravity in a terminal…',
+    failed: 'Not sent',
+    retry: 'Retry',
+    retryHint: 'Send it again',
+    edit: 'Edit',
+    editHint: 'Put it back in the message box',
+  },
+} as const;
+
 /** IDX-63: terminal chats (Claude Code conversations IDX did not start) offered for import. */
 /**
  * IDX-77: one writer per chat between the chat view and a terminal, and reading back what a terminal wrote.
@@ -3700,6 +3726,8 @@ export const GROK_CLI = {
   promptCompleteMethod: '_x.ai/session/prompt_complete',
   /** IDX-561: Stop sends `session/cancel` and waits this long for the turn to end; a Grok that never answers is ended here (chat back to idle). */
   cancelGraceMs: 5000,
+  /** IDX-665: how often the cancel of a prompt IDX took back from Grok's queue is re-sent until Grok answers it. */
+  absorbCancelRetryMs: 100,
   killGraceMs: 2000,
   stopWaitExtraMs: 1000,
   installUrl: 'https://x.ai/cli/install.sh',
@@ -4376,6 +4404,12 @@ export const BROWSER_LOAD = {
     closedMany: (n: number) => `Closed ${n} ${n === 1 ? 'tab' : 'tabs'}`,
     undo: 'Undo',
     fileHelp: 'A file on this Mac',
+    /** IDX-659: site tabs as a list down the side (remembered per project). */
+    sideTabs: 'Show tabs on the side',
+    topTabs: 'Show tabs on top',
+    sideList: 'Site tabs',
+    /** IDX-659: per-project Browser layout memory (side tabs, full width), a per-viewer convenience in localStorage. */
+    layoutStorageKey: 'idx.browser.layout.v1',
   },
   start: {
     project: 'In this project', projectPage: 'index.html', projectPageHelp: 'The page at the top of this project',
@@ -4453,8 +4487,9 @@ export const SHORTCUTS = [
   { id: 'view.popOut', keys: ['mod+alt+n'], label: CHAT_ACTIONS.popOut.label, scope: 'app', menu: 'view', menuLabel: menuBarLabel(CHAT_ACTIONS.popOut.label), command: 'pop-out' },
   { id: 'view.dockBack', keys: ['mod+alt+b'], label: CHAT_ACTIONS.dockBack.label, scope: 'app', menu: 'view', menuLabel: menuBarLabel(CHAT_ACTIONS.dockBack.label), command: 'dock-back' },
   { id: 'turn.stop', keys: ['mod+.'], label: 'Stop the running turn', scope: 'app', menu: 'chat', menuLabel: 'Stop Turn', command: 'stop-turn' },
-  // IDX-221: Esc never stops a turn by accident: it opens "Stop this turn?" above the composer (↵ stops, Esc keeps going; with a message queued, S stops only). Settings ▸ General ▸ "Stop with a single Esc" skips the question.
-  { id: 'turn.stopAsk', keys: ['esc'], label: 'Ask to stop the running turn (↵ stops, Esc keeps going)', scope: 'app' },
+  // IDX-221/665: Esc never stops a turn by accident. With messages queued it sends them all now as one message (no question); otherwise it opens
+  // "Stop this turn?" above the composer (↵ stops, Esc keeps going). ⌘. and the Stop button open the same question.
+  { id: 'turn.stopAsk', keys: ['esc'], label: 'Send queued messages now, or ask to stop the running turn (↵ stops, Esc keeps going)', scope: 'app' },
   // IDX-231: steps the chat width (Auto, Narrow, Medium, Wide, Full) for the project in front. ⌃⌘W is free in the app and in macOS; ⌘W closes, so the extra ⌃ keeps the two apart.
   { id: 'chat.width', keys: ['ctrl+mod+w'], label: 'Chat width: next size', scope: 'app', menu: 'chat', menuLabel: 'Chat Width: Next Size', command: 'next-chat-width' },
   // IDX-247: folds. ⌥⌘E, ⌥⌘⇧E and ⌥⌘L are free in the app and in macOS (checked with shortcutCollisions). The design proposed ⌥⌘C for Collapse all,
@@ -5585,23 +5620,29 @@ export const WORKING_WATCHDOG = {
 } as const;
 
 export const INTERRUPT = {
-  /** A turn that has run for less than this and has not started tool work stops at once on Esc. */
-  confirmAfterMs: 3000,
+  /**
+   * IDX-665: after Esc sent the queued messages, more Esc presses this soon are ignored (Rahul presses two or three times; the extra
+   * presses must not escalate into a stop).
+   */
+  escRepeatIgnoreMs: 1500,
+  /** IDX-665: queued messages sent together by Esc go as ONE message, in order, with this line between them. */
+  combineSeparator: '\n\n---\n\n',
   /** The Settings ▸ General row. */
   setting: {
     label: 'Stop with a single Esc',
-    description: 'Off: Esc on a running turn asks "Stop this turn?" first (↵ stops, Esc keeps going). On: Esc stops at once, like the claude CLI. ⌘. and the Stop button always stop at once.',
+    description: 'Off: Esc on a running turn asks "Stop this turn?" first (↵ stops, Esc keeps going). On: Esc stops at once, like the claude CLI. With messages queued, Esc always sends them together instead of stopping.',
   },
   copy: {
     title: 'Stop this turn?',
-    titleQueued: (n: number) => (n === 1 ? 'Stop and send your queued message?' : `Stop and send your ${n} queued messages?`),
-    stop: 'Stop', stopAndSend: 'Stop and send', stopOnly: 'Stop only', keepGoing: 'Keep going',
-    stopOnlyDetail: 'Your queued message goes back into the message box.',
+    /** IDX-665: the confirm when messages are queued: Stop stops for real, so they come back to the box instead of running. */
+    titleQueued: (n: number) => (n === 1 ? 'Stop this turn? Your queued message comes back to the box.' : `Stop this turn? Your ${n} queued messages come back to the box.`),
+    stop: 'Stop', keepGoing: 'Keep going',
     stoppedRow: 'Stopped by you', stoppedDetail: 'Everything done so far is kept above.',
+    /** IDX-665: Esc sent the queued messages as one (the turn was redirected, not stopped). */
+    sentQueued: (n: number) => (n === 1 ? 'Sent your queued message now' : `Sent your ${n} queued messages now, as one`),
+    sendQueuedFailed: "Couldn't send the queued messages",
     continue: 'Continue', retry: 'Retry last prompt',
   },
-  /** The key that means "Stop only" in the queued variant (shown on its button). */
-  stopOnlyKey: 'S',
   /** The plain prompt Continue sends in the same chat. */
   continuePrompt: 'Continue',
   /** The note the claude CLI writes into its transcript when a turn is stopped (user rows). */

@@ -67,6 +67,10 @@ interface Turn {
   sentTs: number
   /** IDX-505: the place in Grok's queue last announced (0 = runs next). */
   position?: number | undefined
+  /** IDX-665: taken back by IDX (`takeQueued`): cancelled the moment Grok starts it, never shown as a turn of its own. */
+  absorbed?: boolean | undefined
+  /** IDX-665: re-sends the cancel of an absorbed prompt until Grok answers it (Grok may start it a few ms after IDX sees the previous turn end). */
+  cancelRetry?: ReturnType<typeof setInterval> | undefined
 }
 interface PendingPermission { options: AcpRequestPermission['options']; tool: string; command: string | null; resolve(o: AcpPermissionOutcome): void }
 
@@ -158,9 +162,13 @@ export class GrokDriver implements SessionDriver {
     this.#wakeOpen = null
     this.#wakeSpans.length = 0
     if (this.#turn && input.redirect === true) {
-      const running = this.#turn
-      await this.interrupt()
-      await running.done
+      // IDX-665: the running turn is cancelled, and so is every prompt IDX took back from Grok's queue as Grok starts it; the redirect is sent after.
+      const first = this.#turn
+      while (this.#turn && (this.#turn === first || this.#turn.absorbed === true)) {
+        const running = this.#turn
+        if (!running.interrupted) await this.interrupt()
+        await running.done
+      }
     }
     const now = this.#d.now ?? Date.now
     const messageId = (this.#d.newId ?? randomUUID)()
@@ -201,6 +209,15 @@ export class GrokDriver implements SessionDriver {
     // IDX-561: Grok answers a cancelled prompt with stopReason `cancelled`. If it never does (it had already finished and the answer was lost,
     // or it is wedged), Stop must still end the turn here: the chat goes back to idle instead of Working for ever.
     this.#armEnd(turn, this.#d.cancelGraceMs ?? GROK_CLI.cancelGraceMs, 'cancelled')
+  }
+
+  /**
+   * IDX-665: every prompt waiting in Grok's own queue, taken back (its ids, in order). Grok's queue RPCs are not documented, so nothing is
+   * removed there: each one is cancelled the moment Grok starts it (no user message, the chat stays Working), and the caller sends them again.
+   */
+  takeQueued(): string[] {
+    for (const t of this.#waiting) t.absorbed = true
+    return this.#waiting.map((t) => t.messageId)
   }
 
   /** IDX-561: end `turn` locally after `ms` if Grok has not answered its `session/prompt` by then (the real answer ends it first and clears this). */
@@ -552,6 +569,7 @@ export class GrokDriver implements SessionDriver {
     if (this.#replaying) return
     const turn = this.#turn
     if (!turn) { if (['agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'tool_call_update', 'plan'].includes(u.sessionUpdate)) this.#noteWake(); return }
+    if (turn.absorbed === true) return // IDX-665: a prompt IDX took back shows nothing while its cancel lands
     this.#armQuiet(turn)
     switch (u.sessionUpdate) {
       case 'agent_message_chunk':
@@ -640,6 +658,7 @@ export class GrokDriver implements SessionDriver {
   #endTurn(turn: Turn, result: AcpPromptResult | undefined, err: unknown): void {
     if (turn.quiet) clearTimeout(turn.quiet)
     if (turn.endTimer) clearTimeout(turn.endTimer)
+    if (turn.cancelRetry) clearInterval(turn.cancelRetry)
     if (this.#turn !== turn) {
       // IDX-505: a prompt Grok queued was answered before it ever ran (dropped or cancelled): IDX never saw it start, so it goes back to the message box.
       const at = this.#waiting.indexOf(turn)
@@ -719,6 +738,19 @@ export class GrokDriver implements SessionDriver {
     next.position = undefined
     next.startedAt = now()
     this.#turn = next
+    if (next.absorbed === true) {
+      // IDX-665: IDX took this prompt back (it is sent again inside one combined message): cancel it now, show nothing. Grok starts the next
+      // queued prompt a few ms after it answers the previous one, so a cancel sent at once can land between the two: it is repeated until
+      // this prompt is answered (the local end after the grace still covers a Grok that never answers).
+      next.interrupted = true
+      const cancel = () => { if (this.#turn === next) this.#conn?.notify('session/cancel', { sessionId: this.#acpSessionId }) }
+      cancel()
+      next.cancelRetry = setInterval(cancel, GROK_CLI.absorbCancelRetryMs)
+      next.cancelRetry.unref?.()
+      this.#armEnd(next, this.#d.cancelGraceMs ?? GROK_CLI.cancelGraceMs, 'cancelled')
+      this.#publishQueue()
+      return
+    }
     this.events.emit('message', { id: next.messageId, sessionId: this.sessionId, role: 'user', ts: now(), parts: next.parts })
     this.#setStatus('working')
     this.#armQuiet(next)
@@ -739,6 +771,7 @@ export class GrokDriver implements SessionDriver {
   /** IDX-505: tell the windows each waiting message's place in Grok's queue (re-sent only when it changed). */
   #publishQueue(positions?: Array<number | undefined>): void {
     this.#waiting.forEach((t, i) => {
+      if (t.absorbed === true) return // IDX-665: taken back by IDX: never shown as waiting again
       const at = positions?.[i] ?? i
       if (t.position === at) return
       t.position = at

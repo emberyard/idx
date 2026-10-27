@@ -1,4 +1,4 @@
-import { ANTIGRAVITY, CLI_SWITCH, GEMINI, RENDERER } from '#config';
+import { ANTIGRAVITY, CLI_SWITCH, GEMINI, RENDERER, SEND_LATENCY } from '#config';
 import { Orbit } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { preload } from '../host/preload';
@@ -109,7 +109,7 @@ export function AntigravityStart() {
   // ticket 531: a failed start shows why and the way out (Retry, another CLI, Back), never only a toast.
   if (failure !== null) return <div data-testid="antigravity-start" className="flex w-full flex-col items-center pb-4"><StartFailure sessionId={null} message={failure} surface="terminal" canSwitch={false} onRetry={start} retrying={busy} /></div>;
   return (
-    <div data-testid="antigravity-start" className="mx-auto flex w-full max-w-chat flex-col items-center gap-2 px-gutter pb-4 text-center">
+    <div data-testid="antigravity-start" data-starting={busy || undefined} className="mx-auto flex w-full max-w-chat flex-col items-center gap-2 px-gutter pb-4 text-center">
       <p className="flex items-center gap-2 text-sm font-medium text-foreground" title={ANTIGRAVITY.copy.boundary}><Orbit aria-hidden className="size-icon" />{ANTIGRAVITY.copy.agentLabel}</p>
       <p className="text-xs text-muted-foreground">{ANTIGRAVITY.copy.explain}</p>
       {kept ? (
@@ -123,6 +123,8 @@ export function AntigravityStart() {
         <CliPicker terminalStart />
         <Button size="sm" disabled={busy} onClick={start}>Open Antigravity</Button>
       </div>
+      {/* ticket 663: the click shows at once; the terminal follows when agy has started. */}
+      {busy ? <p role="status" className="text-xs text-muted-foreground">{SEND_LATENCY.copy.startingAntigravity}</p> : null}
       <p className="max-w-md text-2xs text-muted-foreground">{ANTIGRAVITY.copy.noRotation} <FaqLink /></p>
     </div>
   );

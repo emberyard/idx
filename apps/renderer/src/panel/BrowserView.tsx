@@ -6,7 +6,7 @@ import { looksLikeSignIn, siteOf } from '../links/classify';
 import { useLinkMenuEntries } from '../links/LinkParts';
 import { markLoginWarned, shouldWarnLogin } from '../links/loginWarning';
 import {
-  ArrowLeft, ArrowRight, Bug, Ellipsis, ExternalLink, FileText, Paperclip, PictureInPicture2, Plus, RotateCw, Square, X,
+  ArrowLeft, ArrowRight, Bug, Ellipsis, ExternalLink, FileText, PanelLeft, PanelTop, Paperclip, PictureInPicture2, Plus, RotateCw, Square, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type Bounds, type BrowserState, type BrowserTab, preload } from '../host/preload';
@@ -28,6 +28,8 @@ import { useBrowserReports } from './BrowserReports';
 import { splitTabs, tabsThatFit, useStripRoom } from '../ui/TabOverflow';
 import { matchShortcut, SHORTCUTS } from '../keys/shortcuts';
 import { BrowserTabPicker, TabIcon } from './BrowserTabPicker';
+import { BrowserSideTabs } from './BrowserSideTabs';
+import { useBrowserLayout } from './browserLayout';
 import { type CloseMany, fileNameOf, folderOf, tabLabel, tabsToClose } from './browserTabs';
 import { size } from '@idx/tokens';
 
@@ -47,6 +49,8 @@ const TAB_MIN_PX = Number.parseFloat(size['browser-tab-min']);
 /** ticket 657: a tab's name in the strip and the All tabs list: title, else the file's name, else the site. */
 const browserTabLabel = (t: BrowserTab): string => tabLabel(t, BROWSER_LOAD.bar.newTab);
 const TABS = BROWSER_LOAD.tabs;
+/** ticket 659: the project whose Browser this window showed last (its width memory is applied when that changes). */
+const lastShownProject = new WeakMap<object, string>();
 
 /**
  * ticket 65 Browser panel: a testing browser per project. Tabs with favicons and titles, a start page (dev servers, recent
@@ -132,6 +136,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     const gone = tabsToClose(from, pivot, which);
     if (gone.length === 0) return;
     const before = state.tabs.find((t) => t.active)?.id ?? null;
+    const order = state.tabs.map((t) => t.id);
     const entries = gone.map((t) => ({ kind: 'browser' as const, projectId, url: t.error?.url ?? t.url }));
     for (const t of gone) api.closeTab(projectId, t.id);
     for (const e of entries) actions.noteClosed(e);
@@ -141,12 +146,42 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
         label: TABS.undo,
         onClick: () => {
           store.setState((st) => ({ closedTabs: st.closedTabs.filter((e) => !entries.includes(e as (typeof entries)[number])) }));
-          for (const e of entries) api.newTab(projectId, e.url || undefined);
-          if (before && !gone.some((t) => t.id === before)) api.selectTab(projectId, before);
+          void undoClose(gone.map((t) => t.id), entries.map((e) => e.url), order, before);
         },
       },
     });
   };
+  /**
+   * ticket 659: Undo puts each tab back where it was: reopened last to first, each just before the tab that followed it
+   * (a tab still open, or one already brought back). Then you are on the tab you were on.
+   */
+  const undoClose = async (ids: string[], urls: string[], order: string[], before: string | null) => {
+    const gone = new Set(ids);
+    const back = new Map<string, string>();
+    for (let i = ids.length - 1; i >= 0; i--) {
+      const id = await api.openTab(projectId, urls[i] || undefined);
+      if (!id) continue;
+      back.set(ids[i]!, id);
+      const next = order.slice(order.indexOf(ids[i]!) + 1).map((x) => back.get(x) ?? (gone.has(x) ? null : x)).find((x): x is string => !!x);
+      if (next) api.moveTab(projectId, id, { before: next });
+    }
+    if (before && !gone.has(before)) api.selectTab(projectId, before);
+  };
+  // ticket 659: site tabs down the side and full width, remembered per project (this viewer).
+  const sideTabsOn = useBrowserLayout((s) => !!s.byProject[projectId]?.sideTabs);
+  useEffect(() => {
+    if (onlyTab) return undefined;
+    // On coming to another project (not on every return to the Browser tab), its own width: full only if it was left full.
+    if (lastShownProject.get(store) !== projectId) {
+      lastShownProject.set(store, projectId);
+      const want = useBrowserLayout.getState().byProject[projectId]?.full ?? false;
+      const now = store.getState();
+      if (now.rightPanel.open && now.panelMaximized !== want) store.setState({ panelMaximized: want });
+    }
+    return store.subscribe((st, prev) => {
+      if (st.panelMaximized !== prev.panelMaximized && st.rightPanel.open && prev.rightPanel.open && st.activeProjectId === projectId) useBrowserLayout.getState().set(projectId, { full: st.panelMaximized });
+    });
+  }, [projectId, onlyTab, store]);
   const tabMenuEntries: MenuEntry[] = useMemo(() => {
     const row = rep.siteTabs;
     const t = row.find((x) => x.id === tabMenu);
@@ -178,6 +213,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     else if (e.action === 'address') { addressRef.current?.focus(); addressRef.current?.select(); }
     else if (e.action === 'device') toggleDevice();
     else if (e.action === 'allTabs') { if (!onlyTab) setPickerOpen(true); }
+    else if (e.action === 'maximize') { if (!onlyTab) actions.toggleMaximizePanel(); }
     // ticket 53: ⌘W in the page closes this tab (the panel's focus chain); a pop-out window closes itself.
     else if (e.action === 'close') { if (onlyTab) preload().closeThisWindow(); else void actions.closeFocused('panel'); }
   }), [api, projectId, active?.id, openFind, toggleDevice, onlyTab, actions]);
@@ -273,7 +309,9 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
   // ticket 631: how many is MEASURED: a tab never shrinks below `browser-tab-min` (title readable, × away from the next tab).
   const stripRef = useRef<HTMLDivElement>(null);
   const strip = useStripRoom(stripRef);
-  const tabStrip = splitTabs(rep.siteTabs, active?.id, strip.room > 0 ? tabsThatFit(rep.siteTabs.length, strip.room, TAB_MIN_PX, strip.gap, LIST_CAPS.tabStrip) : LIST_CAPS.tabStrip);
+  const sideTabs = sideTabsOn && rep.mode === 'sites' && !onlyTab;
+  const stripTabs = sideTabs ? [] : rep.siteTabs;
+  const tabStrip = splitTabs(stripTabs, active?.id, strip.room > 0 ? tabsThatFit(stripTabs.length, strip.room, TAB_MIN_PX, strip.gap, LIST_CAPS.tabStrip) : LIST_CAPS.tabStrip);
   // ticket 341: drag a tab to put it before or after another (main keeps the order per project, saved with the project's tabs).
   const [dropAt, setDropAt] = useState<{ id: string; side: 'before' | 'after' } | null>(null);
   const sideOf = (e: React.DragEvent): 'before' | 'after' => { const r = e.currentTarget.getBoundingClientRect(); return e.clientX < r.left + r.width / 2 ? 'before' : 'after'; };
@@ -285,11 +323,19 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
   return (
     <div data-testid="browser-view" className="flex min-h-0 flex-1 flex-col">
       {onlyTab ? null : (
-        <div data-testid="browser-tabrow" className="flex items-center gap-2 px-2 pt-2">{rep.switcher}{rep.mode === 'reports' ? (
+        <div data-testid="browser-tabrow" className="flex items-center gap-2 px-2 pt-2">{rep.switcher}
+        {rep.mode === 'sites' ? (
+          // ticket 659: site tabs on top (the strip) or down the side (a list), remembered per project.
+          <Tooltip label={sideTabs ? TABS.topTabs : TABS.sideTabs}>
+            <IconButton label={sideTabs ? TABS.topTabs : TABS.sideTabs} size="xs" variant={sideTabs ? 'secondary' : 'ghost-muted'} data-side-tabs-toggle aria-pressed={sideTabs}
+              onClick={() => useBrowserLayout.getState().set(projectId, { sideTabs: !sideTabs })}>{sideTabs ? <PanelTop /> : <PanelLeft />}</IconButton>
+          </Tooltip>
+        ) : (
           // ticket 657 + 658: in Reports mode the tab row is hidden, but All tabs (⌘⇧A) still lists every tab, Reports and Sites apart.
           <div className="flex min-w-0 flex-1 items-center">{allTabs(false)}</div>
-        ) : (
-        <div ref={stripRef} role="tablist" aria-label={bar.tabs} className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+        )}
+        {/* ticket 659: the strip stays mounted (hidden in Reports) so its measured room is right the moment Sites shows. */}
+        <div ref={stripRef} role="tablist" aria-label={bar.tabs} hidden={rep.mode === 'reports' || undefined} className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
           {tabStrip.visible.map((t) => (
             <div key={t.id} draggable data-browser-tab={t.id} data-drop={dropAt?.id === t.id ? dropAt.side : undefined}
               title={readable(t.error?.url ?? t.url) || undefined}
@@ -321,14 +367,14 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
                 className="min-w-0 max-w-browser-tab-max flex-1 truncate text-left">{browserTabLabel(t)}</button>
               {/* ticket 631: × only on the tab in front and on hover / keyboard focus; elsewhere it is not there to be hit (it keeps its room). */}
               <Tooltip label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} {...(t.active ? { keys: keysFor('close.focused') } : {})}><IconButton label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} size="xs" variant="ghost-muted" data-tab-close={t.id}
-                className={cn('shrink-0', !t.active && 'invisible group-hover:visible group-focus-within:visible')} onClick={() => api.closeTab(projectId, t.id)}><X /></IconButton></Tooltip>
+                className={cn('shrink-0', !t.active && 'invisible group-hover:visible group-focus-within:visible')} onClick={() => closeOne(t)}><X /></IconButton></Tooltip>
             </div>
           ))}
-          {allTabs(tabStrip.overflow.length > 0)}
+          {rep.mode === 'sites' ? allTabs(!sideTabs && tabStrip.overflow.length > 0) : null}
           {tabMenu ? <DropdownMenu label={bar.tabs} entries={tabMenuEntries} anchorRef={tabMenuAnchor} open onOpenChange={(o) => { if (!o) setTabMenu(null); }} /> : null}
           <span data-strip-tail className="flex shrink-0"><Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="ghost-muted" onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip></span>
         </div>
-        )}</div>
+        </div>
       )}
       <form className="relative flex flex-nowrap items-center gap-1 p-2" onSubmit={(e) => { e.preventDefault(); if (address.trim()) open(address); }}>
         <Tooltip label={bar.back} keys={keysFor('browser.back')}>
@@ -401,6 +447,10 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
       ) : null}
       {/* The native view's box always fills the rest of the panel; the start page and the popped-out note sit on it. */}
       <div className="flex min-h-0 flex-1">{onlyTab ? null : rep.list}
+      {sideTabs ? (
+        <BrowserSideTabs tabs={rep.siteTabs} onSelect={(id) => api.selectTab(projectId, id)} onClose={closeOne} onNew={() => api.newTab(projectId)}
+          onMenu={(e, id) => { tabMenuAnchor.current = e.currentTarget; setTabMenu(id); }} />
+      ) : null}
       <div data-testid="browser-body" className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', active?.device && 'bg-well')}>
         {/* Keyed by project + tab: a change unmounts the old host, whose cleanup hides the OLD placement (v0.1.6). */}
         {showNative ? <NativeViewHost key={`${projectId}:${active.id}`} place={place} snapshot={() => api.snapshot(active.id)} /> : null}
