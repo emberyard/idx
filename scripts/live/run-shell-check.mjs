@@ -50,7 +50,7 @@ const tabs = (pid) => M.eval(`window.__idxTest.getState().terminals[${q(pid)}]?.
 const screenLines = (id) => M.eval(`window.__idxTerm?.inspect(${q(id)})?.lines ?? []`);
 const hasLine = async (id, text) => (await screenLines(id)).some((l) => l.trim() === text);
 const seesLine = (id, text, ms = 20000) => until(`terminal ${id} shows "${text}"`, () => hasLine(id, text), ms);
-const blocks = () => M.eval(`[...document.querySelectorAll('[data-testid=code-block]')].map((b) => ({ lang: b.querySelector('[data-code-header] span')?.textContent ?? '', run: !!b.querySelector('[data-run-shell]'), more: !!b.querySelector('[data-run-more]'), text: b.querySelector('pre, .code-html')?.textContent ?? '' }))`);
+const blocks = () => M.eval(`[...document.querySelectorAll('[data-testid=code-block]')].map((b) => ({ lang: b.querySelector('[data-code-header] span')?.textContent ?? '', run: !!b.querySelector('[data-run-shell]'), more: !!b.querySelector('[data-run-paste]'), text: b.querySelector('pre, .code-html')?.textContent ?? '' }))`);
 const blockButton = (i, sel) => M.eval(`(() => { const b = [...document.querySelectorAll('[data-testid=code-block]')].filter((x) => x.querySelector('[data-run-shell]'))[${i}]; const el = b?.querySelector(${q(sel)}); if (!el) return false; el.click(); return true; })()`);
 const confirmBox = () => M.eval(`(() => { const c = document.querySelector('[data-run-confirm]'); return c ? { text: c.querySelector('[data-run-confirm-text]')?.textContent ?? '', all: c.innerText, focus: document.activeElement?.getAttribute('data-run-confirm-cancel') !== null } : null; })()`);
 const note = () => M.eval(`[...document.querySelectorAll('[data-run-note]')].map((n) => n.innerText.replace(/\\s+/g, ' ').trim())`);
@@ -105,7 +105,7 @@ try {
     await openChat(`chat-${kind}`);
     const b = await blocks();
     const shell = b.filter((x) => x.run);
-    check(`${kind} chat: ${SHELL_BLOCKS} shell blocks have Run and the paste menu`, shell.length === SHELL_BLOCKS && shell.every((x) => x.more), { runs: shell.length, langs: b.map((x) => x.lang) });
+    check(`${kind} chat: ${SHELL_BLOCKS} shell blocks have Run and Paste without running`, shell.length === SHELL_BLOCKS && shell.every((x) => x.more), { runs: shell.length, langs: b.map((x) => x.lang) });
     check(`${kind} chat: the ts block has no Run`, b.filter((x) => x.lang.startsWith('ts')).every((x) => !x.run), b.map((x) => [x.lang, x.run]));
   }
   await openChat('chat-claude');
@@ -124,9 +124,8 @@ try {
   check('the block says "Sent to Terminal 1" with a Show link', (await note()).some((n) => /^Sent to Terminal 1 Show$/.test(n)), await note());
 
   // ---- 3. Paste without running leaves the text at the prompt; Run runs a multi-line block as one ----
-  await blockButton(1, '[data-run-more]');
-  await until('paste menu', () => M.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((i) => /Paste without running/.test(i.innerText))`), 4000);
-  await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((i) => /Paste without running/.test(i.innerText))?.click()`);
+  // ticket 639: Paste without running is a button on the block (the one-row ⌄ menu is gone).
+  await blockButton(1, '[data-run-paste]');
   await until('pasted', async () => (await screenLines(t1)).some((l) => l.includes('echo multi-two')), 8000);
   await sleep(700);
   check('Paste without running: the two lines wait at the prompt and nothing ran', !(await hasLine(t1, 'multi-one')) && !(await hasLine(t1, 'multi-two')), await screenLines(t1));

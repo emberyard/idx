@@ -1,5 +1,6 @@
-import { ACTION_COPY, FILES_PANEL, FOLDS, keysFor, LAYOUT } from '#config';
-import { AtSign, ChevronLeft, Ellipsis, Code, Copy, File, FolderOpen, FolderTree, PictureInPicture2, Search } from 'lucide-react';
+import { ACTION_COPY, FILES_PANEL, FOLDS, LAYOUT } from '#config';
+import { ChevronLeft, Code, Copy, File, FolderOpen, FolderTree, Search } from 'lucide-react';
+import { useRegisterPopOut } from './panelPopOut';
 import { poppedElsewhere } from '../store/selectors';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -29,7 +30,6 @@ export function FilesView({ projectId }: { projectId: string }) {
   const root = useIdx((s) => s.projects[projectId]?.path ?? '');
   const [version, setVersion] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
-  const [popMenu, setPopMenu] = useState(false);
   const tree = useAsync(() => (root ? client.call('files.tree', { root }) : Promise.resolve([])), [root, version]);
 
   // ticket 512: a listing that failed because the host was restarted (Connection closed) loads again by itself once the host is back.
@@ -113,6 +113,8 @@ export function FilesView({ projectId }: { projectId: string }) {
   const abs = selected ? joinPath(root, selected) : null;
   // ticket 7: a file popped out into its own window previews there only; a docked-back file is selected here once.
   const filePopped = useIdx((s) => (selected ? poppedElsewhere(s, { kind: 'file', projectId, ref: { path: selected } }) : null));
+  // ticket 639: the panel header's Pop out acts on the file shown (the one-row ⋯ "File actions" is gone).
+  useRegisterPopOut('files', selected && filePopped === null ? () => void actions.popOut({ kind: 'file', projectId, ref: { path: selected } }) : null);
   const fileTarget = useIdx((s) => (s.fileTarget?.projectId === projectId ? s.fileTarget : null));
   useEffect(() => { if (fileTarget) { setSelected(fileTarget.path); setShowPreview(true); } }, [fileTarget]);
   const frame = useRef<HTMLDivElement>(null);
@@ -203,9 +205,7 @@ export function FilesView({ projectId }: { projectId: string }) {
         )}
         </div>
         <DropdownMenu label="File" anchorRef={menuAnchor} open={menuPath !== null} onOpenChange={(o) => { if (!o) setMenuPath(null); }}
-          entries={menuPath ? fileMenu(deps, { abs: menuAbs }, [
-            { kind: 'item', id: 'mention', label: 'Mention in chat', icon: AtSign, onSelect: () => actions.mentionInComposer(`@${menuPath}`) },
-          ]) : []} />
+          entries={menuPath ? fileMenu(deps, { abs: menuAbs }) : []} />
       </div>
       {treeOnly ? null : (
         <section aria-label="Preview" className="flex min-w-0 flex-1 flex-col">
@@ -225,10 +225,6 @@ export function FilesView({ projectId }: { projectId: string }) {
                 <Tooltip label={`Open in ${editor.label}`} side="bottom">
                   <IconButton label={`Open in ${editor.label}`} size="xs" variant="ghost-muted" onClick={() => editor.open(abs)}><Code /></IconButton>
                 </Tooltip>
-                <DropdownMenu label="File actions" align="end" open={popMenu} onOpenChange={setPopMenu}
-                  entries={popMenu ? [{ kind: 'item', id: 'pop-out-file', label: ACTION_COPY.popOut, icon: PictureInPicture2, keys: keysFor('view.popOut'), disabled: filePopped !== null,
-                    onSelect: () => void actions.popOut({ kind: 'file', projectId, ref: { path: selected } }) }] : []}
-                  trigger={(p) => <IconButton {...p} label="File actions" size="xs" variant="ghost-muted"><Ellipsis /></IconButton>} />
               </div>
               {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FilePreview root={root} path={selected} {...(fileTarget?.path === selected && fileTarget.line !== undefined ? { line: fileTarget.line, lineNonce: fileTarget.nonce } : {})} /></div>}
             </>

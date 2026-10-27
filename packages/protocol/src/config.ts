@@ -2704,6 +2704,8 @@ export const FILE_OPEN = {
     openFolder: 'Open in Finder',
     copyPath: 'Copy path',
     copyPathLine: 'Copy path:line',
+    /** ticket 639: on every file menu (it was the Files tree's only). */
+    mention: 'Mention in chat',
     locate: 'Locate',
     locateTitle: 'Show the folder it was in',
     missingTitle: 'This file is no longer there',
