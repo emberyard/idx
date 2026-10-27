@@ -1,6 +1,6 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { act, createEvent, fireEvent, waitFor, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { installResizeObserver } from '../test/resizeObserver';
 import { makeAttention, makePermission, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -472,11 +472,18 @@ describe('ticket 638 (panels audit F8): slot numbers show only while ⌘ is held
     await new Promise((r) => setTimeout(r, 400));
     expect(slots()).toEqual([]);
   });
-  it('a click on a tab switches without a ⌘-number tip', async () => {
+  it('a click on a tab switches without a ⌘-number tip, but still counts toward Learn these next', async () => {
     const { useToasts } = await import('../ui/Toast');
+    const { useLearn } = await import('../keys/learnStore');
+    const { EMPTY_LEARN } = await import('../keys/hintEngine');
     useToasts.setState({ items: [] });
-    renderWithIdx(<ProjectStrip />, { state: three });
-    for (let n = 0; n < 4; n++) fireEvent.click(screen.getByRole('tab', { name: n % 2 ? /idx/ : /sandbox-7/ }));
+    useLearn.setState({ state: EMPTY_LEARN });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      renderWithIdx(<ProjectStrip />, { state: three });
+      for (let n = 0; n < 4; n++) { vi.setSystemTime(Date.now() + 5_000); fireEvent.click(screen.getByRole('tab', { name: n % 2 ? /idx/ : /sandbox-7/ })); }
+    } finally { vi.useRealTimers(); }
     expect(useToasts.getState().items).toEqual([]);
+    expect(useLearn.getState().state.clicks['project.switch']).toBeGreaterThanOrEqual(3);
   });
 });

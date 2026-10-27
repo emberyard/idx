@@ -1,3 +1,4 @@
+import { countTabSwitch } from '../keys/hints';
 import { keysFor, PROJECT_CLOSE, STRIP_SLOTS } from '#config';
 import { shortPath } from '../browse/Browser';
 import { dragSlop } from '../lib/clickSlop';
@@ -134,8 +135,8 @@ export function ProjectStrip() {
     preload().drag.drop(target === undefined ? ids.length : ids.indexOf(target));
   };
 
-  // ticket 638: a click no longer pops the ⌘-number tip: holding ⌘ shows the numbers on the tabs instead.
-  const activate = (id: string) => { void actions.openProject(id); };
+  // ticket 638: a click is counted (Learn these next) but no longer pops the ⌘-number tip: holding ⌘ shows the numbers on the tabs instead.
+  const activate = (id: string) => { if (id !== activeId) countTabSwitch(); void actions.openProject(id); };
   const openMenu = async (projectId: string, el: HTMLElement) => {
     menuAnchor.current = el;
     setMenuFor(projectId);

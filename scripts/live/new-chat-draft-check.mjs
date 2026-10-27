@@ -98,7 +98,12 @@ try {
     // Gemini and Antigravity depend on what this Mac has installed; the scratch run drives Claude (fake), Grok and Cursor (fakes).
     const notices = () => M.eval(`[...document.querySelectorAll('[data-testid$=-setup-notice]:not([data-testid^=gemini])')].map((n) => n.getAttribute('data-testid').replace('-setup-notice', '') + ':' + n.getAttribute('data-kind')).sort().join(',')`);
     // IDX-638: a CLI the composer is not on (here: Claude is) folds into one "Not set up: …" line; its full card shows after "Set up…".
-    const line = () => M.eval(`document.querySelector('[data-testid=cli-not-set-up]')?.firstElementChild?.textContent ?? ''`);
+    // Gemini is left out here as in `notices` (it depends on what this Mac has installed).
+    const line = async () => {
+      const t = await M.eval(`document.querySelector('[data-testid=cli-not-set-up]')?.firstElementChild?.textContent ?? ''`);
+      const names = t.replace(/^Not set up: /, '').split(', ').filter((n) => n && n !== 'Gemini');
+      return names.length ? `Not set up: ${names.join(', ')}` : '';
+    };
     const settled = async (want, label, wantLine = '') => {
       await recheck();
       check(`${label} (the page is showing)`, await until('hero', () => has('[data-new-chat-page] h1'), 8000).then(() => true, () => false));
