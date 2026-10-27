@@ -1,4 +1,5 @@
 import { BACKGROUND_WORK } from '#config';
+import { parseProgress, plainCommand } from '@idx/protocol/jobs';
 import type { Message } from '../host/rpc';
 import { chatTasks, type TaskPart } from './timeline';
 
@@ -37,35 +38,8 @@ export function runningWork(messages: readonly Message[], working = false): Task
 const clip = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 const firstLine = (s: string): string => s.split('\n').find((l) => l.trim() !== '')?.trim() ?? '';
 
-/** A path token cut to its base name (`/a/b/pull2.py` -> `pull2.py`, `~/x/` -> `x`); anything else is left alone. */
-const baseName = (tok: string): string => {
-  const m = /^(["']?)((?:\/|~\/|\.{1,2}\/)[^"']*)\1$/.exec(tok);
-  if (!m) return tok;
-  const parts = m[2]!.split('/').filter((x) => x !== '');
-  return parts.length > 0 ? parts[parts.length - 1]! : tok;
-};
-
-/** Split a shell line on `&&`, `||` and `;` that are outside quotes. */
-function chainParts(line: string): string[] {
-  const out: string[] = [];
-  let cur = '';
-  let q: string | null = null;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i]!;
-    if (q) { cur += c; if (c === q) q = null; continue; }
-    if (c === '"' || c === "'") { q = c; cur += c; continue; }
-    if (c === ';' || ((c === '&' || c === '|') && line[i + 1] === c)) { out.push(cur); cur = ''; if (c !== ';') i++; continue; }
-    cur += c;
-  }
-  out.push(cur);
-  return out.map((x) => x.trim()).filter((x) => x !== '');
-}
-
-/** ticket 632: a job with no description is named from the LAST command of its chain, paths cut to base names ("python3 pull2.py"). */
-export function plainCommand(line: string): string {
-  const last = chainParts(line).at(-1) ?? line;
-  return last.split(/\s+/).map(baseName).join(' ');
-}
+/** ticket 632 / IDX-398: a job with no description is named from its main command, without wrappers or redirections ("python3 pull2.py"). */
+export { plainCommand };
 
 /**
  * The job's name in words: the plain description Claude wrote on the Bash call that started it, else the task's own description cut to its
@@ -97,3 +71,5 @@ export function jobPercent(line: string | undefined): number | null {
   const n = Number(m[1]);
   return n >= 0 && n <= 100 ? Math.round(n) : null;
 }
+
+export { parseProgress };

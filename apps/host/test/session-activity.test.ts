@@ -95,3 +95,28 @@ describe('IDX-62 agent activity in the host', () => {
     expect(sessionEvents()[0]).toMatchObject({ type: 'message', message: { id: 'task:b1' } });
   });
 });
+
+describe('IDX-398 / IDX-403 background jobs through the session service', () => {
+  it('a background shell that FAILS is a Needs-you error naming the job; one that finishes is only the quiet done mark', async () => {
+    const { s, d } = await started();
+    d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1003, parts: [{ ...task('running'), description: 'cd /x && python3 /x/pull2.py' }] });
+    expect(env.attention.list()).toEqual([]);
+    d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1009, parts: [{ ...task('running'), description: 'cd /x && python3 /x/pull2.py', status: 'failed' }] });
+    expect(env.attention.list()).toMatchObject([{ sessionId: s.id, kind: 'error', summary: 'Background job failed: python3 pull2.py' }]);
+    env.attention.dismiss(s.id);
+    d.events.emit('message', { id: 'task:b2', sessionId: s.id, role: 'system', ts: 1010, parts: [{ ...task('running'), taskId: 'b2' }] });
+    d.events.emit('message', { id: 'task:b2', sessionId: s.id, role: 'system', ts: 1011, parts: [{ ...task('completed'), taskId: 'b2' }] });
+    expect(env.attention.list()).toMatchObject([{ sessionId: s.id, kind: 'done' }]);
+    expect(env.attention.list()[0]!.summary).toBeUndefined();
+  });
+
+  it('a detached `… &` job whose process is already gone gets a row (ended, exit unknown) and the quiet ended line', async () => {
+    const { s, d } = await started();
+    d.events.emit('message', { id: 'a-1', sessionId: s.id, role: 'assistant', ts: 1003, parts: [{ type: 'tool_use', id: 'tu_d', name: 'Bash', input: { command: 'nohup ./idx-no-such-job-398.sh > job.log 2>&1 &' } }] });
+    d.events.emit('message', { id: 'tool:tu_d', sessionId: s.id, role: 'tool', ts: 1004, parts: [{ type: 'tool_result', id: 'tu_d', output: '', isError: false }] });
+    await new Promise((r) => setTimeout(r, 300));
+    const msgs = env.sessions.messages(s.id).messages;
+    expect(msgs.find((m) => m.id === 'job:tu_d:0')?.parts[0]).toMatchObject({ type: 'task', status: 'completed', exitUnknown: true, detached: true });
+    expect(msgs.find((m) => m.id === 'job-ended:job:tu_d:0')?.parts[0]).toMatchObject({ title: 'Background job ended: idx-no-such-job-398.sh' });
+  });
+});

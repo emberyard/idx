@@ -478,6 +478,11 @@ export class SessionStore {
     return out;
   }
 
+  /** IDX-398: detached job rows (`job:…`) still marked running, every chat. */
+  runningJobMessages(): Message[] {
+    return (this.db.prepare(`SELECT * FROM messages WHERE id LIKE 'job:%' AND parts LIKE '%"status":"running"%'`).all() as MessageRow[]).map(toMessage);
+  }
+
   /**
    * IDX-357: `!` command rows (ids `shell:…`) of a chat that are finished and not yet given to the agent, oldest first.
    * A row still running waits: it is read with a later message.

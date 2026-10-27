@@ -78,3 +78,41 @@ describe('AttentionService', () => {
   });
 });
 
+
+describe('IDX-403 AttentionService.raise (background jobs)', () => {
+  it('a failed job is an error with its line that outlives later turns; only a request replaces it; Dismiss ends it', () => {
+    env = makeTestEnv();
+    seedProject(env.deps.db);
+    seedSession('s1');
+    const attention = new AttentionService(env.deps);
+    const s = { id: 's1', projectId: 'p1', status: 'idle' as const };
+    attention.raise(s, 'error', 'Background job failed: python3 pull2.py');
+    expect(attention.list()).toEqual([{ sessionId: 's1', projectId: 'p1', kind: 'error', since: 1000, summary: 'Background job failed: python3 pull2.py' }]);
+    // The agent goes on by itself (working), then finishes (done): the failure still needs the person.
+    attention.sync({ ...s, status: 'working' }, false);
+    attention.sync({ ...s, status: 'done' }, false);
+    expect(attention.list()[0]).toMatchObject({ kind: 'error', summary: 'Background job failed: python3 pull2.py' });
+    attention.sync({ ...s, status: 'needs_you' }, true);
+    expect(attention.list()).toEqual([{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: 1000 }]);
+    attention.raise({ ...s, status: 'idle' }, 'error', 'Background job failed: x');
+    expect(attention.list()[0]!.kind).toBe('permission');
+    attention.dismiss('s1');
+    attention.raise(s, 'error', 'Background job failed: y');
+    attention.dismiss('s1');
+    expect(attention.list()).toEqual([]);
+  });
+
+  it('a finished job is only the quiet done mark: never over another item, never while the chat works', () => {
+    env = makeTestEnv();
+    seedProject(env.deps.db);
+    seedSession('s1');
+    const attention = new AttentionService(env.deps);
+    attention.raise({ id: 's1', projectId: 'p1', status: 'working' }, 'done');
+    expect(attention.list()).toEqual([]);
+    attention.raise({ id: 's1', projectId: 'p1', status: 'idle' }, 'done');
+    expect(attention.list()).toEqual([{ sessionId: 's1', projectId: 'p1', kind: 'done', since: 1000 }]);
+    attention.sync({ id: 's1', projectId: 'p1', status: 'needs_you' }, false);
+    attention.raise({ id: 's1', projectId: 'p1', status: 'needs_you' }, 'done');
+    expect(attention.list()[0]!.kind).toBe('question');
+  });
+});

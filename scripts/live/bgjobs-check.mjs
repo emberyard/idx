@@ -1,0 +1,185 @@
+#!/usr/bin/env node
+// Background jobs live check (IDX-398 / IDX-399 / IDX-403): live, hidden, scratch. Run after `pnpm build`:
+//
+//   node scripts/live/bgjobs-check.mjs      (pnpm live:bgjobs)
+//
+// A hidden scratch IDX Dev (scratch data dir and HOME, CDP only) with the REAL Claude driver on scripts/live/fake-claude-bgjobs.mjs (a
+// fake `claude` that never signs in or calls a model). Real child processes print progress, then exit.
+//   A  an SDK background shell (run_in_background) that exits 0: the Background work row has the plain name ("python3 pull2.py --all"),
+//      the raw command only on hover, the last lines of its output (at most 3), a bar, "n of m" and ETA. When it ends while another chat is
+//      in front: the quiet New reply mark (host `done`), NOT Needs you, and no notification ("Notify when a chat finishes" is off).
+//   B  the same job exiting 1: Needs you (error) with "Background job failed: python3 pull2.py --all" in the rail, and one notification
+//      saying that line.
+//   C  "Notify when a chat finishes" on: a job that finishes notifies once ("Finished"), still not Needs you.
+//   D  a detached job (`nohup node upload.mjs > upload.log 2>&1 & echo $!`, no SDK task at all): listed in Background work, its log tailed,
+//      the "Started with &" note on hover; when its process is gone it reads "Background job ended … Exit code not reported", quiet mark.
+//   E  Stop on a detached job ends its process (SIGTERM to that pid) after the inline confirm.
+// Exit 0 only when every check passes.
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-bgjobs-scratch-')));
+const PORTS = await livePorts(['cdp', 'inspector']);
+const { list, check } = results();
+const BIN = join(DIR, 'bin');
+mkdirSync(BIN, { recursive: true });
+mkdirSync(join(DIR, 'home'), { recursive: true });
+writeFileSync(join(BIN, 'claude'), `#!${process.execPath}\n${readFileSync(join(ROOT, 'scripts/live/fake-claude-bgjobs.mjs'), 'utf8').replace(/^#!.*\n/, '')}`);
+chmodSync(join(BIN, 'claude'), 0o755);
+const ENV = { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_CLAUDE_LOG: join(DIR, 'fake-claude.jsonl'), PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` };
+
+let run;
+let host;
+try {
+  run = await launch(DIR, PORTS, ENV);
+  host = await hostRpc(DIR);
+  await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  const M = await rendererFor(PORTS, first.id);
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
+  const path = join(DIR, 'projects', 'p');
+  mkdirSync(path, { recursive: true });
+  const project = await host.call('project.create', { path });
+  await openProject(M, project.id);
+  await host.call('settings.set', { notifyFinished: false });
+  const chat = () => host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
+  const send = (s, text) => host.call('session.send', { id: s.id, input: { text } });
+  const status = async (s) => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === s.id)?.status;
+  const calm = (s) => until('chat calm', async () => ['idle', 'done'].includes(await status(s)), 30000);
+  const openChat = async (id) => {
+    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
+    await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
+    await M.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
+    await sleep(900);
+  };
+  const notes = () => run.main.eval('JSON.stringify(globalThis.__idxNotifications ?? [])').then(JSON.parse);
+  const attn = async (s) => (await host.call('attention.list', {})).find((a) => a.sessionId === s.id) ?? null;
+  const row = (taskId) => M.eval(`(() => { const r = document.querySelector('[data-testid=background-work] [data-bg-job="${taskId}"]'); if (!r) return null; return {
+    name: r.querySelector('[data-bg-name]')?.textContent ?? null, hover: r.querySelector('[data-bg-name]')?.getAttribute('title') ?? null,
+    tail: [...r.querySelectorAll('[data-bg-tail]')].map((e) => e.textContent), meta: r.querySelector('[data-bg-meta]')?.textContent ?? '',
+    bar: r.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow') ?? null, detached: r.hasAttribute('data-bg-detached'),
+    stop: !![...r.querySelectorAll('button')].find((b) => /^Stop /.test(b.getAttribute('aria-label') ?? '')) }; })()`);
+  const needsRow = (s) => M.eval(`(() => { const r = document.querySelector('[data-needs-row="${s.id}"]'); return r ? { reason: r.getAttribute('data-needs-reason'), text: r.innerText.replace(/\\s+/g, ' ') } : null; })()`);
+  const newReplyMark = (s) => M.eval(`[...document.querySelectorAll('[data-chat-row="${s.id}"] [role=img], [data-chat-row="${s.id}"] [aria-label]')].some((e) => /New reply/.test((e.getAttribute('aria-label') ?? '') + (e.getAttribute('title') ?? '')))`);
+  /** The chat's SDK background task (its id is the fake CLI's). */
+  const sdkTask = (s) => until('task stored', async () => (await host.call('session.messages', { id: s.id, limit: 200 })).messages.flatMap((m) => m.parts).find((p) => p.type === 'task' && !p.detached)?.taskId ?? null, 10000);
+  const section = async (name, fn) => { try { await fn(); } catch (e) { check(`${name}: section ran to the end`, false, String(e.stack ?? e).slice(0, 500)); } };
+  const other = await chat();
+  await send(other, 'hello');
+  await calm(other);
+
+  await section('A', async () => {
+    const a = await chat();
+    await openChat(a.id);
+    await send(a, '!bgjob 0 14');
+    await calm(a);
+    const id = await sdkTask(a);
+    const r1 = await until('job row', () => row(id), 10000);
+    check('A: the row has the plain name, not the shell line', r1.name === 'python3 pull2.py --all', r1);
+    check('A: the raw command only on hover', /^Command: cd \/.+ && python3 \/.+\/pull2\.py --all$/.test(r1.hover ?? ''), r1.hover);
+    const r2 = await until('tail lines', async () => { const r = await row(id); return r && r.tail.length >= 2 ? r : null; }, 12000);
+    check('A: the last lines of its own output (at most 3), as the job wrote them', r2.tail.length <= 3 && r2.tail.every((l) => /^step \d+\/14, \d+%, ETA \d+s$/.test(l)), r2.tail);
+    check('A: a bar from the newest percent, "n of 14" and the ETA beside the clock', Number(r2.bar) > 0 && /\d+ of 14/.test(r2.meta) && /ETA \d+s/.test(r2.meta), r2);
+    // The turn's own finished reply is seen (dismissed); from here only the job's end can mark the chat.
+    await host.call('attention.dismiss', { sessionId: a.id });
+    const before = (await notes()).length;
+    await openChat(other.id);
+    const mark = await until('job end marks the chat', async () => { const x = await attn(a); return x?.kind === 'done' ? x : null; }, 20000).catch(() => null);
+    check('A: the finished job gives the quiet New reply mark (host done), not an error', mark?.kind === 'done', mark);
+    await sleep(1500);
+    check('A: not in Needs you', (await needsRow(a)) === null);
+    check('A: the sidebar row shows the New reply mark', await newReplyMark(a));
+    check('A: no notification for a finished job (the toggle is off)', (await notes()).length === before, (await notes()).slice(before));
+    check('A: the row is gone once the job ended', (await row(id)) === null);
+  });
+
+  await section('B', async () => {
+    const b = await chat();
+    await openChat(b.id);
+    await send(b, '!bgjob 1 4');
+    await calm(b);
+    const id = await sdkTask(b);
+    await until('job row', () => row(id), 10000);
+    const before = (await notes()).length;
+    await openChat(other.id);
+    const err = await until('job failure', async () => { const x = await attn(b); return x?.kind === 'error' ? x : null; }, 20000).catch(() => null);
+    check('B: a failed job is Needs you (error) with its line', err?.summary === 'Background job failed: python3 pull2.py --all', err);
+    const nr = await until('needs row', () => needsRow(b), 8000).catch(() => null);
+    check('B: the Needs you rail lists it as an error, saying the job failed', nr?.reason === 'error' && /Background job failed: python3 pull2\.py --all/.test(nr.text), nr);
+    const n = await until('notification', async () => { const all = await notes(); return all.length > before ? all.slice(before) : null; }, 8000).catch(() => []);
+    check('B: one notification, with the failure line (not "Stopped with an error")', n.length === 1 && /Background job failed: python3 pull2\.py --all/.test(n[0]?.body ?? ''), n);
+    await host.call('session.send', { id: b.id, input: { text: 'ok, carry on' } });
+    await calm(b);
+    check('B: a later turn does not clear the failure (only the person does)', (await attn(b))?.kind === 'error', await attn(b));
+    await host.call('attention.dismiss', { sessionId: b.id });
+  });
+
+  await section('C', async () => {
+    const c = await chat();
+    await openChat(c.id);
+    await send(c, '!bgjob 0 6');
+    await calm(c);
+    await host.call('attention.dismiss', { sessionId: c.id });
+    await host.call('settings.set', { notifyFinished: true });
+    const before = (await notes()).length;
+    await openChat(other.id);
+    await until('job end marks the chat', async () => (await attn(c))?.kind === 'done', 20000);
+    const n = await until('finished notification', async () => { const all = await notes(); return all.length > before ? all.slice(before) : null; }, 8000).catch(() => []);
+    check('C: with "Notify when a chat finishes" on, a finished job notifies once ("Finished")', n.length === 1 && /Finished/.test(n[0]?.body ?? ''), n);
+    check('C: still not Needs you', (await needsRow(c)) === null);
+    await host.call('settings.set', { notifyFinished: false });
+  });
+
+  await section('D', async () => {
+    const d = await chat();
+    await openChat(d.id);
+    await send(d, '!detach 12');
+    await calm(d);
+    const msgs = async () => (await host.call('session.messages', { id: d.id, limit: 200 })).messages;
+    const job = await until('detached job row stored', async () => (await msgs()).find((m) => m.id.startsWith('job:')) ?? null, 10000);
+    const t = job.parts[0];
+    check('D: a detached job (no SDK task) is found in the command, with its pid and log', t.detached === true && t.status === 'running' && t.pid > 0 && t.outputFile === join(path, 'upload.log'), t);
+    const r = await until('detached row with tail', async () => { const x = await row(t.taskId); return x && x.tail.length > 0 ? x : null; }, 12000);
+    check('D: Background work lists it with the agent\'s description as its name', r.detached && r.name === 'Start the upload in the background', r);
+    check('D: the hover says the command and that the agent does not track it', /^Command: nohup node upload\.mjs > upload\.log 2>&1\nStarted with & in a shell command/.test(r.hover ?? ''), r.hover);
+    check('D: its log is tailed (last lines, as written)', r.tail.every((l) => /^step \d+\/12/.test(l)), r.tail);
+    check('D: Stop is offered (IDX knows its process)', r.stop);
+    await host.call('attention.dismiss', { sessionId: d.id });
+    await openChat(other.id);
+    const ended = await until('detached job ended', async () => { const m = (await msgs()).find((x) => x.id === job.id); return m?.parts[0]?.status === 'completed' ? m.parts[0] : null; }, 25000).catch(() => null);
+    check('D: when its process is gone it is ended with the exit code unknown (never "Done")', ended?.exitUnknown === true, ended);
+    const notice = (await msgs()).find((m) => m.id === `job-ended:${job.id}`)?.parts[0];
+    check('D: the quiet row names the job and says the exit code is not reported', notice?.title === 'Background job ended: node upload.mjs' && /Exit code not reported/.test(notice?.detail ?? '') && notice?.tone === 'info', notice);
+    check('D: the quiet New reply mark, not Needs you', (await attn(d))?.kind === 'done' && (await needsRow(d)) === null, await attn(d));
+  });
+
+  await section('E', async () => {
+    const e = await chat();
+    await openChat(e.id);
+    await send(e, '!detach 120');
+    await calm(e);
+    const job = await until('detached job row stored', async () => (await host.call('session.messages', { id: e.id, limit: 200 })).messages.find((m) => m.id.startsWith('job:')) ?? null, 10000);
+    const t = job.parts[0];
+    await until('row', () => row(t.taskId), 10000);
+    await M.eval(`[...document.querySelectorAll('[data-bg-job="${t.taskId}"] button')].find((b) => /^Stop /.test(b.getAttribute('aria-label') ?? '')).click()`);
+    await sleep(300);
+    await M.eval(`[...document.querySelectorAll('[data-bg-job="${t.taskId}"] button')].find((b) => b.innerText.trim() === 'Stop')?.click()`);
+    const gone = await until('process gone', () => { try { process.kill(t.pid, 0); return false; } catch { return true; } }, 8000).catch(() => false);
+    check('E: Stop (after the inline confirm) ends that job\'s process', gone, t.pid);
+    const after = (await host.call('session.messages', { id: e.id, limit: 200 })).messages.find((m) => m.id === job.id)?.parts[0];
+    check('E: the job reads stopped by you', after?.status === 'stopped' && after?.error === 'Stopped by you', after);
+    check('E: the row is gone', (await until('row gone', async () => (await row(t.taskId)) === null, 5000).catch(() => false)) === true);
+  });
+} catch (e) {
+  check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));
+} finally {
+  host?.close();
+  await run?.close().catch(() => undefined);
+  const stray = killLeftovers(DIR);
+  check('no process left behind', stray.length === 0, stray.map((r) => r.command.slice(0, 120)));
+  const failed = list.filter((r) => !r.ok);
+  log(failed.length === 0 ? `ALL ${list.length} CHECKS PASSED` : `${failed.length} of ${list.length} FAILED`);
+  process.exit(failed.length === 0 ? 0 : 1);
+}

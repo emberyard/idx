@@ -53,7 +53,7 @@ export function Popover({ anchor, open, onClose, label, children }: { anchor: Re
 const taskIcon = (t: TaskPart): LucideIcon =>
   t.taskType === 'local_agent' ? Bot : t.taskType === 'local_bash' ? SquareTerminal : t.taskType.includes('monitor') ? Eye : Layers;
 const taskKind = (t: TaskPart): string =>
-  t.taskType === 'local_agent' ? (t.subagentType ?? 'Subagent') : t.taskType === 'local_bash' ? 'Shell' : t.taskType.includes('monitor') ? 'Monitor' : 'Task';
+  t.taskType === 'local_agent' ? (t.subagentType ?? 'Subagent') : t.taskType === 'local_bash' || t.detached ? 'Shell' : t.taskType.includes('monitor') ? 'Monitor' : 'Task';
 
 /** A running background shell's output path, from its "Output is being written to: …" tool result. */
 export function outputFileOf(task: TaskPart, messages: readonly Message[]): string | null {

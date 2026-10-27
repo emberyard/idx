@@ -39,9 +39,12 @@ const BODY: Record<AttentionKind, string> = {
   done: 'Finished',
 };
 
-/** `detail` (a permission's tool + command) replaces the generic body, so Allow once is never blind. */
+/**
+ * `detail` (a permission's tool + command) replaces the generic body, so Allow once is never blind. IDX-403: an item that carries its own
+ * line (a failed background job) says that line, not the generic "Stopped with an error" (the chat did not stop).
+ */
 export function notificationCopy(item: AttentionItem, projectName?: string, detail?: string, appName: string = PRODUCT_NAME, chatTitle?: string): { title: string; body: string } {
-  const body = detail ? `Needs your permission: ${detail}` : BODY[item.kind];
+  const body = detail ? `Needs your permission: ${detail}` : item.summary?.trim() ? item.summary.trim() : BODY[item.kind];
   // IDX-416: two terminal chats of one project must be told apart: the chat's title leads the line.
   const t = chatTitle?.trim();
   const named = t && t !== DEFAULT_SESSION_TITLE && !LEGACY_DEFAULT_SESSION_TITLES.includes(t) ? t : undefined;

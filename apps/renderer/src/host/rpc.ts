@@ -223,6 +223,8 @@ export interface RpcMap {
   /** ticket 200: send a running foreground task (or every one) to the background. */
   'session.moveToBackground': { params: { sessionId: string; toolUseId?: string }; result: { moved: boolean } };
   'session.stopTask': { params: { sessionId: string; taskId: string }; result: void };
+  /** IDX-399: the last lines of a running background job's output (the host finds and reads the file). */
+  'session.jobTail': { params: { sessionId: string; taskId: string }; result: { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable' } };
   'session.answerPermission': {
     params: { sessionId: string; permissionId: string; decision: PermissionDecision } & PermissionAnswerExtra;
     result: void;

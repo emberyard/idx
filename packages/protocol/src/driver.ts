@@ -61,6 +61,9 @@ export interface TaskPartShape {
   outputFile?: string | undefined;
   error?: string | undefined;
   parentTaskId?: string | undefined;
+  detached?: boolean | undefined;
+  pid?: number | undefined;
+  exitUnknown?: boolean | undefined;
 }
 export interface NoticePartShape {
   type: 'notice';

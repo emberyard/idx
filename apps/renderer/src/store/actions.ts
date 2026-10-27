@@ -233,6 +233,8 @@ export interface Actions {
   setPhoneAccess(sessionId: string, enabled: boolean): Promise<void>;
   /** ticket 62: stop one task (subagent, background shell, monitor) of a chat. */
   stopTask(sessionId: string, taskId: string): Promise<void>;
+  /** IDX-399: the last lines of a running background job's output; empty when there are none (or the host cannot say). */
+  jobTail(sessionId: string, taskId: string): Promise<string[]>;
   /**
    * ticket 357: run a command typed in shell mode (`!`). False = it did not start (the reason is a toast: shell mode off, an approval waiting, too many running).
    * Only ever called by the person's Enter in the message box.
@@ -1670,6 +1672,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     moveToBackground: (sessionId, toolUseId) => client.call('session.moveToBackground', { sessionId, ...(toolUseId ? { toolUseId } : {}) }).then((r) => r.moved, (e: unknown) => { fail("Couldn't move it to the background")(e); return false; }),
     stopTask: (sessionId, taskId) => client.call('session.stopTask', { sessionId, taskId }).catch(fail("Couldn't stop the task")),
+    jobTail: (sessionId, taskId) => client.call('session.jobTail', { sessionId, taskId }).then((r) => (Array.isArray(r?.lines) ? r.lines : []), () => []),
     async runShell(sessionId, command) {
       try {
         await client.call('session.runShell', { sessionId, command });

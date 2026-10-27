@@ -55,3 +55,12 @@ describe('permission line, dock entries (IDX-30)', () => {
     ]);
   });
 });
+
+describe('IDX-403 a failed background job notifies with its own line', () => {
+  it('an item with a summary says it (not "Stopped with an error"); the chat title still leads', () => {
+    const item: AttentionItem = { sessionId: 's1', projectId: 'p1', kind: 'error', since: 1, summary: 'Background job failed: python3 pull2.py' };
+    expect(notificationCopy(item, 'Proj')).toEqual({ title: 'Proj', body: 'Background job failed: python3 pull2.py' });
+    expect(notificationCopy(item, 'Proj', undefined, PRODUCT_NAME, 'Upload')).toEqual({ title: 'Proj', body: 'Upload: Background job failed: python3 pull2.py' });
+    expect(notificationCopy({ ...item, summary: undefined }, 'Proj').body).toBe('Stopped with an error');
+  });
+});

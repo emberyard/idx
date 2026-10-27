@@ -1,0 +1,299 @@
+import { execFile } from 'node:child_process';
+import { closeSync, fstatSync, openSync, readSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { isAbsolute, resolve } from 'node:path';
+import { zoneOf } from '@idx/protocol/approvals';
+import { BACKGROUND_JOBS } from '@idx/protocol/config';
+import { detectDetached, plainCommand, tailLines } from '@idx/protocol/jobs';
+import type { Message, Part } from '@idx/protocol/schemas';
+
+type TaskPart = Extract<Part, { type: 'task' }>;
+
+/** One line of `ps -axo pid=,etime=,args=`. */
+export interface ProcRow { pid: number; elapsedMs: number; args: string }
+
+export interface BackgroundJobsDeps {
+  now(): number;
+  /** Store a message row and send it to the windows (upsert by id). */
+  put(sessionId: string, message: Message): void;
+  /** The chat's folder (its project's path): where its shell commands start. */
+  folder(sessionId: string): string | undefined;
+  /** A stored message (the task row a tail or a stop names). */
+  getMessage(id: string): Message | undefined;
+  /** The newest messages of a chat (to find the tool result naming an SDK task's output file). */
+  recentMessages(sessionId: string): readonly Message[];
+  /**
+   * IDX-403: a background job ended. `outcome`: completed / failed (the agent reported it), ended (a detached job's process is gone, its
+   * exit code unknown), stopped (by the person or the agent).
+   */
+  onEnded(sessionId: string, task: TaskPart, outcome: 'completed' | 'failed' | 'stopped' | 'ended'): void;
+  log(msg: string): void;
+  home?: string | undefined;
+  /** Seams for tests: process checks, the process list, file reads, signals and the clock. */
+  alive?: ((pid: number) => boolean) | undefined;
+  ps?: (() => Promise<ProcRow[]>) | undefined;
+  readTail?: ((path: string, bytes: number) => string | null) | undefined;
+  realpath?: ((path: string) => string) | undefined;
+  kill?: ((pid: number) => void) | undefined;
+  setInterval?: ((fn: () => void, ms: number) => unknown) | undefined;
+  clearInterval?: ((t: unknown) => void) | undefined;
+}
+
+/** `[[dd-]hh:]mm:ss` (ps etime) in ms. */
+export function etimeMs(s: string): number {
+  const m = /^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)$/.exec(s.trim());
+  if (!m) return NaN;
+  return (((Number(m[1] ?? 0) * 24 + Number(m[2] ?? 0)) * 60 + Number(m[3])) * 60 + Number(m[4])) * 1000;
+}
+
+export function parsePs(text: string): ProcRow[] {
+  const out: ProcRow[] = [];
+  for (const line of text.split('\n')) {
+    const m = /^\s*(\d+)\s+(\S+)\s+(.*)$/.exec(line);
+    if (!m) continue;
+    const elapsedMs = etimeMs(m[2]!);
+    if (Number.isFinite(elapsedMs)) out.push({ pid: Number(m[1]), elapsedMs, args: m[3]! });
+  }
+  return out;
+}
+
+const realPs = (): Promise<ProcRow[]> => new Promise((done) => {
+  execFile('/bin/ps', ['-axo', 'pid=,etime=,args='], { timeout: 5000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => done(err ? [] : parsePs(stdout)));
+});
+const realAlive = (pid: number): boolean => {
+  try { process.kill(pid, 0); return true; } catch (err) { return (err as NodeJS.ErrnoException).code === 'EPERM'; }
+};
+function realReadTail(path: string, bytes: number): string | null {
+  let fd: number | undefined;
+  try {
+    fd = openSync(path, 'r');
+    const st = fstatSync(fd);
+    if (!st.isFile()) return null;
+    const len = Math.min(bytes, st.size);
+    const buf = Buffer.alloc(len);
+    readSync(fd, buf, 0, len, st.size - len);
+    return buf.toString('utf8');
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
+const base = (p: string): string => p.split('/').filter(Boolean).pop() ?? p;
+/** The words a process list line must hold to be this job: its program and its first argument, by base name. */
+function signature(command: string): string[] {
+  return plainCommand(command).split(/\s+/).filter((w) => w !== '' && !w.startsWith('-')).slice(0, 2).map(base);
+}
+
+/** The SDK's "Output is being written to: <path>" line in the tool result that started a task. */
+const outputLine = /Output is being written to: (\S+?)\.?(\s|$)/;
+
+interface Watched { sessionId: string; messageId: string; pid: number }
+interface Pending { sessionId: string; command: string; ts: number }
+
+/**
+ * IDX-398 / IDX-399 / IDX-403 (host side): background jobs beyond the SDK's own task events.
+ *  - Detached jobs: a shell call (any CLI) whose command sent something to the background with `&` gets a task row of its own
+ *    (`job:<toolUseId>:<n>`, type `detached_shell`), watched by pid until its process is gone, then marked ended (exit code unknown).
+ *  - Tail: the last lines of a running job's output file, read only in the project or a scratch folder (never a credential path).
+ *  - Ends: every background job that ends (SDK task or detached) is reported once to `onEnded` (attention, IDX-403).
+ */
+export class BackgroundJobs {
+  private readonly pending = new Map<string, Pending>();
+  private readonly watched = new Map<string, Watched>();
+  /** Last status seen per SDK task (so only a running -> ended edge counts, never a replayed history row). */
+  private readonly lastStatus = new Map<string, TaskPart['status']>();
+  private timer: unknown = null;
+  private ticking = false;
+
+  constructor(private readonly d: BackgroundJobsDeps) {}
+
+  private get home(): string { return this.d.home ?? homedir(); }
+
+  /** Every stored message of a chat passes through here (after it is stored). */
+  observe(sessionId: string, m: Message): void {
+    for (const p of m.parts) {
+      if (p.type === 'tool_use' && BACKGROUND_JOBS.shellTools.includes(p.name)) {
+        const input = (p.input ?? {}) as { command?: unknown; run_in_background?: unknown };
+        // The SDK tracks run_in_background itself (task events); only a command it does not track is ours.
+        if (typeof input.command === 'string' && input.run_in_background !== true && /&/.test(input.command)) this.pending.set(p.id, { sessionId, command: input.command, ts: m.ts });
+      } else if (p.type === 'tool_result' && this.pending.has(p.id)) {
+        const call = this.pending.get(p.id)!;
+        this.pending.delete(p.id);
+        if (p.isError !== true) void this.started(call, p.id, typeof p.output === 'string' ? p.output : '');
+      } else if (p.type === 'task' && !p.detached) {
+        const prev = this.lastStatus.get(p.taskId);
+        this.lastStatus.set(p.taskId, p.status);
+        if (prev === 'running' && p.status !== 'running' && p.background && p.taskType !== 'local_agent') this.d.onEnded(sessionId, p, p.status === 'failed' ? 'failed' : p.status === 'stopped' ? 'stopped' : 'completed');
+      }
+    }
+  }
+
+  /** A detached job's row from its shell call. */
+  private async started(call: Pending, toolUseId: string, output: string): Promise<void> {
+    const jobs = detectDetached(call.command, output);
+    const folder = this.d.folder(call.sessionId);
+    for (const [i, job] of jobs.entries()) {
+      const taskId = `detached-${toolUseId}-${i}`;
+      const messageId = `${BACKGROUND_JOBS.messagePrefix}${toolUseId}:${i}`;
+      const logPath = job.logPath && folder ? this.resolvePath(job.dir ? this.resolvePath(folder, job.dir) : folder, job.logPath) : undefined;
+      let pid = job.pid !== undefined && this.alive(job.pid) ? job.pid : undefined;
+      if (pid === undefined && job.pid === undefined) pid = await this.match(job.command, call.ts);
+      const part: TaskPart = {
+        type: 'task', taskId, toolUseId, taskType: BACKGROUND_JOBS.taskType, description: job.command,
+        status: pid === undefined ? 'completed' : 'running', background: true, startedAt: call.ts, detached: true,
+        ...(pid !== undefined ? { pid } : { endedAt: this.d.now(), exitUnknown: true }),
+        ...(logPath ? { outputFile: logPath } : {}),
+      };
+      this.d.put(call.sessionId, { id: messageId, sessionId: call.sessionId, role: 'system', parts: [part], ts: this.d.now() });
+      if (pid === undefined) this.ended(call.sessionId, part, messageId);
+      else this.watch({ sessionId: call.sessionId, messageId, pid });
+    }
+  }
+
+  /** A path as the command wrote it, from the chat's folder (`~` = home). */
+  private resolvePath(folder: string, p: string): string {
+    const expanded = p.replace(/^~(?=\/|$)/, this.home).replace(/^\$HOME(?=\/|$)/, this.home);
+    return isAbsolute(expanded) ? resolve(expanded) : resolve(folder, expanded);
+  }
+
+  /** The process a command started, when its pid was not printed: same program and first argument, started around the call. */
+  private async match(command: string, callTs: number): Promise<number | undefined> {
+    const want = signature(command);
+    if (want.length === 0) return undefined;
+    const rows = await (this.d.ps ?? realPs)().catch(() => [] as ProcRow[]);
+    const now = this.d.now();
+    const hits = rows.filter((r) => {
+      if (r.pid === process.pid) return false;
+      const started = now - r.elapsedMs;
+      if (started < callTs - BACKGROUND_JOBS.matchWindowMs) return false;
+      const words = r.args.split(/\s+/).map(base);
+      return want.every((w) => words.includes(w));
+    });
+    return hits.sort((a, b) => a.elapsedMs - b.elapsedMs)[0]?.pid;
+  }
+
+  private alive(pid: number): boolean { return (this.d.alive ?? realAlive)(pid); }
+
+  private watch(w: Watched): void {
+    this.watched.set(w.messageId, w);
+    if (this.timer !== null) return;
+    this.timer = (this.d.setInterval ?? ((fn: () => void, ms: number) => { const t = setInterval(fn, ms); t.unref?.(); return t; }))(() => this.tick(), BACKGROUND_JOBS.pollMs);
+  }
+
+  /** One liveness pass over every watched detached job (tests call it directly). */
+  tick(): void {
+    if (this.ticking) return;
+    this.ticking = true;
+    try {
+      for (const w of [...this.watched.values()]) {
+        if (this.alive(w.pid)) continue;
+        this.watched.delete(w.messageId);
+        const m = this.d.getMessage(w.messageId);
+        const t = m?.parts.find((p): p is TaskPart => p.type === 'task');
+        if (!m || !t || t.status !== 'running') continue;
+        const part: TaskPart = { ...t, status: 'completed', endedAt: this.d.now(), exitUnknown: true };
+        this.d.put(w.sessionId, { ...m, parts: [part] });
+        this.ended(w.sessionId, part, w.messageId);
+      }
+    } finally {
+      this.ticking = false;
+      if (this.watched.size === 0 && this.timer !== null) { (this.d.clearInterval ?? ((t: unknown) => clearInterval(t as ReturnType<typeof setInterval>)))(this.timer); this.timer = null; }
+    }
+  }
+
+  /** The quiet row that says a detached job ended (its exit code is not known), and the attention report. */
+  private ended(sessionId: string, part: TaskPart, messageId: string): void {
+    const name = plainCommand(part.description);
+    this.d.put(sessionId, {
+      id: `job-ended:${messageId}`, sessionId, role: 'system', ts: this.d.now(),
+      parts: [{ type: 'notice', kind: 'task_done', taskId: part.taskId, title: BACKGROUND_JOBS.copy.ended(name), detail: BACKGROUND_JOBS.copy.endedDetail, tone: 'info' }],
+    });
+    this.d.onEnded(sessionId, part, 'ended');
+  }
+
+  /** Host start: detached jobs a previous host watched are watched again (their processes outlive IDX). */
+  adopt(rows: readonly Message[]): void {
+    for (const m of rows) {
+      const t = m.parts.find((p): p is TaskPart => p.type === 'task');
+      if (!t || !t.detached || t.status !== 'running' || t.pid === undefined) continue;
+      this.watch({ sessionId: m.sessionId, messageId: m.id, pid: t.pid });
+    }
+    if (this.watched.size > 0) this.tick();
+  }
+
+  /** True when `taskId` is a detached job IDX watches (Stop goes to its process, not to the agent). */
+  isDetached(sessionId: string, taskId: string): boolean {
+    return [...this.watched.values()].some((w) => w.sessionId === sessionId && this.taskOf(w.messageId)?.taskId === taskId);
+  }
+
+  private taskOf(messageId: string): TaskPart | undefined {
+    return this.d.getMessage(messageId)?.parts.find((p): p is TaskPart => p.type === 'task');
+  }
+
+  /** Stop a detached job: SIGTERM to its process (only a pid IDX found for this job). False when it is not one. */
+  stop(sessionId: string, taskId: string): boolean {
+    const w = [...this.watched.values()].find((x) => x.sessionId === sessionId && this.taskOf(x.messageId)?.taskId === taskId);
+    if (!w) return false;
+    try { (this.d.kill ?? ((pid: number) => process.kill(pid, 'SIGTERM')))(w.pid); } catch (err) { this.d.log(`stop detached job ${taskId}: ${String(err)}`); }
+    this.watched.delete(w.messageId);
+    const m = this.d.getMessage(w.messageId);
+    const t = this.taskOf(w.messageId);
+    if (m && t) {
+      const part: TaskPart = { ...t, status: 'stopped', endedAt: this.d.now(), error: BACKGROUND_JOBS.copy.stoppedByYou };
+      this.d.put(sessionId, { ...m, parts: [part] });
+      this.d.onEnded(sessionId, part, 'stopped');
+    }
+    return true;
+  }
+
+  /**
+   * IDX-399: the last lines of a job's output. The file is the one the job itself names (the SDK's output file, the tool result's
+   * "Output is being written to", or a detached job's log) and is read only in the chat's folder or a scratch folder.
+   */
+  tail(sessionId: string, taskId: string): { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable' } {
+    const task = this.findTask(sessionId, taskId);
+    const file = task ? this.fileOf(sessionId, task) : undefined;
+    if (!file) return { lines: [], reason: 'no_file' };
+    const folder = this.d.folder(sessionId);
+    if (!folder) return { lines: [], reason: 'refused' };
+    let real: string;
+    try { real = (this.d.realpath ?? realpathSync)(file); } catch { return { lines: [], reason: 'unreadable' }; }
+    const zone = zoneOf(real, { cwd: folder, home: this.home });
+    if (zone !== 'project' && zone !== 'scratch' && zone !== 'cli-scratch') return { lines: [], reason: 'refused' };
+    const text = (this.d.readTail ?? realReadTail)(real, BACKGROUND_JOBS.tailBytes);
+    if (text === null) return { lines: [], reason: 'unreadable' };
+    return { lines: tailLines(text) };
+  }
+
+  private findTask(sessionId: string, taskId: string): TaskPart | undefined {
+    for (const w of this.watched.values()) {
+      if (w.sessionId !== sessionId) continue;
+      const t = this.taskOf(w.messageId);
+      if (t?.taskId === taskId) return t;
+    }
+    const sdk = this.d.getMessage(`task:${taskId}`);
+    if (sdk && sdk.sessionId === sessionId) return sdk.parts.find((p): p is TaskPart => p.type === 'task');
+    return undefined;
+  }
+
+  private fileOf(sessionId: string, task: TaskPart): string | undefined {
+    if (task.outputFile) return task.outputFile;
+    if (!task.toolUseId) return undefined;
+    const msgs = this.d.recentMessages(sessionId);
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      for (const p of msgs[i]!.parts) {
+        if (p.type !== 'tool_result' || p.id !== task.toolUseId || typeof p.output !== 'string') continue;
+        return outputLine.exec(p.output)?.[1];
+      }
+    }
+    return undefined;
+  }
+
+  dispose(): void {
+    if (this.timer !== null) (this.d.clearInterval ?? ((t: unknown) => clearInterval(t as ReturnType<typeof setInterval>)))(this.timer);
+    this.timer = null;
+    this.watched.clear();
+  }
+}

@@ -190,6 +190,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:dock` | the Dock menu and window titles |
 | `live:accounts` | Settings ▸ Accounts: sign-in inside the row, folders, Share my setup, existing folder, capabilities |
 | `live:gaps` | Claude gaps: plan usage, MCP elicitation, MCP servers, effort / fast mode, Chat settings popover (IDX-504), background, agent checklist |
+| `live:bgjobs` | Background jobs (IDX-398/399/403): SDK background shell and a detached `nohup … &` job (fake claude, real child processes): plain name, raw command on hover, live 3-line tail with percent / n of m / ETA, ended vs failed (quiet New reply mark vs Needs you error + notification), the finished-job notification only with the toggle on, Stop on a detached job |
 | `live:colour` | project colour: clear accents in both themes, choose / Automatic in the project menu, same colour on tab, the Projects page and ⌘K, remembered after a relaunch |
 | `live:sentfiles` | sent files under the answer text: readable thumbnails with name and size, file cards, calm missing state, Retry tip below the row |
 | `live:folderdrop` | a Finder folder dropped anywhere in the window opens as a project; message-box drop still attaches; missed drop never replaces the app |

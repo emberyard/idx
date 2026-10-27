@@ -1,0 +1,156 @@
+import { describe, expect, it } from 'vitest';
+import { Message as MessageSchema, type Message } from '@idx/protocol/schemas';
+import { BackgroundJobs, etimeMs, parsePs, type ProcRow } from '../src/sessions/background-jobs.js';
+
+/**
+ * IDX-398 / IDX-399 / IDX-403 with fakes. Every fake rejects a wrong shape: a row the jobs module stores must parse as a protocol Message,
+ * a process row must be a ProcRow, and a path read must be absolute; so a test passes only on the shapes the real host sees.
+ */
+function rig(o: { alive?: Set<number>; ps?: ProcRow[]; files?: Record<string, string>; folder?: string } = {}) {
+  let now = 10_000;
+  const stored = new Map<string, Message>();
+  const ended: Array<{ sessionId: string; taskId: string; outcome: string }> = [];
+  const killed: number[] = [];
+  const reads: string[] = [];
+  const alive = o.alive ?? new Set<number>();
+  const folder = o.folder ?? '/work/proj';
+  const jobs = new BackgroundJobs({
+    now: () => now,
+    put: (_sessionId, m) => { stored.set(m.id, MessageSchema.parse(m) as Message); },
+    folder: () => folder,
+    getMessage: (id) => stored.get(id),
+    recentMessages: () => [...stored.values()],
+    onEnded: (sessionId, task, outcome) => { ended.push({ sessionId, taskId: task.taskId, outcome }); },
+    log: () => undefined,
+    home: '/Users/me',
+    alive: (pid) => { if (!Number.isInteger(pid) || pid <= 0) throw new Error(`bad pid ${pid}`); return alive.has(pid); },
+    ps: async () => (o.ps ?? []).map((r) => { if (typeof r.pid !== 'number' || typeof r.elapsedMs !== 'number' || typeof r.args !== 'string') throw new Error('bad ps row'); return r; }),
+    readTail: (path, bytes) => { if (!path.startsWith('/')) throw new Error(`relative read ${path}`); expect(bytes).toBeGreaterThan(0); reads.push(path); return o.files?.[path] ?? null; },
+    realpath: (p) => { if (!(p in (o.files ?? {}))) throw new Error('ENOENT'); return p; },
+    kill: (pid) => { killed.push(pid); alive.delete(pid); },
+    setInterval: () => 1,
+    clearInterval: () => undefined,
+  });
+  const msg = (m: Omit<Message, 'sessionId'>): Message => MessageSchema.parse({ sessionId: 's1', ...m }) as Message;
+  const bash = (id: string, command: string, extra: Record<string, unknown> = {}) => jobs.observe('s1', msg({ id: `a-${id}`, role: 'assistant', ts: now, parts: [{ type: 'tool_use', id, name: 'Bash', input: { command, ...extra } }] }));
+  const result = (id: string, output: string, isError = false) => jobs.observe('s1', msg({ id: `tool:${id}`, role: 'tool', ts: now, parts: [{ type: 'tool_result', id, output, isError }] }));
+  const task = (id: string) => [...stored.values()].flatMap((m) => m.parts).find((p) => p.type === 'task' && p.taskId === id) as Extract<Message['parts'][number], { type: 'task' }> | undefined;
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  return { jobs, stored, ended, killed, reads, alive, bash, result, task, flush, advance: (ms: number) => { now += ms; }, msg };
+}
+
+describe('IDX-398 detached shell jobs', () => {
+  it('a `nohup … &` call that printed its pid becomes a running job row with its log; when the process goes, it ends (exit unknown) with a quiet row', async () => {
+    const r = rig({ alive: new Set([4242]) });
+    r.bash('tu1', 'cd sub && nohup python3 pull2.py > upload.log 2>&1 & echo $!');
+    r.result('tu1', '4242\n');
+    await r.flush();
+    const t = r.task('detached-tu1-0');
+    expect(t).toMatchObject({ status: 'running', taskType: 'detached_shell', detached: true, pid: 4242, background: true, outputFile: '/work/proj/sub/upload.log', toolUseId: 'tu1' });
+    expect(r.stored.has('job:tu1:0')).toBe(true);
+    r.jobs.tick();
+    expect(r.task('detached-tu1-0')?.status).toBe('running');
+    r.alive.delete(4242);
+    r.advance(5000);
+    r.jobs.tick();
+    expect(r.task('detached-tu1-0')).toMatchObject({ status: 'completed', exitUnknown: true, endedAt: 15_000 });
+    const notice = r.stored.get('job-ended:job:tu1:0')?.parts[0];
+    expect(notice).toMatchObject({ type: 'notice', kind: 'task_done', title: 'Background job ended: python3 pull2.py', tone: 'info' });
+    expect(r.ended).toEqual([{ sessionId: 's1', taskId: 'detached-tu1-0', outcome: 'ended' }]);
+  });
+
+  it('no pid printed: the process is matched by program, first argument and start time; none found = it already ended', async () => {
+    const r = rig({ alive: new Set([777]), ps: [
+      { pid: 555, elapsedMs: 3_600_000, args: 'node server.js' }, // too old: started long before the call
+      { pid: 777, elapsedMs: 1000, args: '/usr/bin/node /work/proj/server.js --port 3000' },
+    ] });
+    r.bash('tu2', 'node server.js --port 3000 &');
+    r.result('tu2', '');
+    await r.flush();
+    expect(r.task('detached-tu2-0')).toMatchObject({ status: 'running', pid: 777 });
+    r.bash('tu3', 'nohup ./gone.sh &');
+    r.result('tu3', '');
+    await r.flush();
+    expect(r.task('detached-tu3-0')).toMatchObject({ status: 'completed', exitUnknown: true });
+    expect(r.ended.map((e) => e.taskId)).toEqual(['detached-tu3-0']);
+  });
+
+  it('never a job: run_in_background (the SDK tracks it), a failed call, a command with no lone &', async () => {
+    const r = rig();
+    r.bash('tu4', 'npm run dev &', { run_in_background: true });
+    r.result('tu4', '');
+    r.bash('tu5', 'npm run dev &');
+    r.result('tu5', 'boom', true);
+    r.bash('tu6', 'make && make test 2>&1');
+    r.result('tu6', '');
+    await r.flush();
+    expect([...r.stored.keys()]).toEqual([]);
+  });
+
+  it('Stop sends SIGTERM to that pid only and marks it stopped; adopt() re-watches running rows after a restart', async () => {
+    const r = rig({ alive: new Set([901, 902]) });
+    r.bash('tu7', 'a.sh & b.sh & echo started', {});
+    r.result('tu7', '[1] 901\n[2] 902\n');
+    await r.flush();
+    expect(r.jobs.isDetached('s1', 'detached-tu7-1')).toBe(true);
+    expect(r.jobs.stop('s1', 'detached-tu7-1')).toBe(true);
+    expect(r.killed).toEqual([902]);
+    expect(r.task('detached-tu7-1')).toMatchObject({ status: 'stopped', error: 'Stopped by you' });
+    expect(r.jobs.stop('s1', 'not-a-job')).toBe(false);
+    const fresh = rig({ alive: new Set() });
+    for (const [id, m] of r.stored) fresh.stored.set(id, m);
+    fresh.jobs.adopt([...r.stored.values()]);
+    // 901 is not alive in the new rig: adopting it ends it at once (exit unknown); the stopped one is left alone.
+    expect(fresh.task('detached-tu7-0')).toMatchObject({ status: 'completed', exitUnknown: true });
+  });
+});
+
+describe('IDX-399 job output tail', () => {
+  it('reads the last lines of the SDK output file named in the tool result (scratch), or a detached job log (project)', async () => {
+    const out = '/private/tmp/claude-501/x/tasks/b1.output';
+    const r = rig({ alive: new Set([31]), files: { [out]: 'a\nb\n 10%\r 55% ETA 1m\n', '/work/proj/up.log': 'one\ntwo\nthree\nfour\n' } });
+    r.jobs.observe('s1', r.msg({ id: 'tool:toolu_b1', role: 'tool', ts: 1, parts: [{ type: 'tool_result', id: 'toolu_b1', output: `Command running in background with ID: b1. Output is being written to: ${out}`, isError: false }] }));
+    r.jobs.observe('s1', r.msg({ id: 'task:b1', role: 'system', ts: 1, parts: [{ type: 'task', taskId: 'b1', toolUseId: 'toolu_b1', taskType: 'local_bash', description: 'x', status: 'running', background: true, startedAt: 1 }] }));
+    r.stored.set('task:b1', r.msg({ id: 'task:b1', role: 'system', ts: 1, parts: [{ type: 'task', taskId: 'b1', toolUseId: 'toolu_b1', taskType: 'local_bash', description: 'x', status: 'running', background: true, startedAt: 1 }] }));
+    r.stored.set('tool:toolu_b1', r.msg({ id: 'tool:toolu_b1', role: 'tool', ts: 1, parts: [{ type: 'tool_result', id: 'toolu_b1', output: `Output is being written to: ${out}`, isError: false }] }));
+    expect(r.jobs.tail('s1', 'b1')).toEqual({ lines: ['a', 'b', ' 55% ETA 1m'] });
+    r.bash('tu8', 'nohup ./up.sh > up.log 2>&1 & echo $!');
+    r.result('tu8', '31');
+    await r.flush();
+    expect(r.jobs.tail('s1', 'detached-tu8-0')).toEqual({ lines: ['two', 'three', 'four'] });
+  });
+
+  it('refuses a credential file or a path outside the project and scratch folders; says when there is no file', async () => {
+    const r = rig({ alive: new Set([41, 42]), files: { '/Users/me/.ssh/out.log': 'secret', '/etc/out.log': 'x' } });
+    r.bash('tu9', 'nohup x > ~/.ssh/out.log & echo $!');
+    r.result('tu9', '41');
+    r.bash('tu10', 'nohup y > /etc/out.log & echo $!');
+    r.result('tu10', '42');
+    await r.flush();
+    expect(r.jobs.tail('s1', 'detached-tu9-0')).toEqual({ lines: [], reason: 'refused' });
+    expect(r.jobs.tail('s1', 'detached-tu10-0')).toEqual({ lines: [], reason: 'refused' });
+    expect(r.reads).toEqual([]);
+    expect(r.jobs.tail('s1', 'nope')).toEqual({ lines: [], reason: 'no_file' });
+  });
+});
+
+describe('IDX-403 a background job ending is reported once, on the edge', () => {
+  it('SDK shell tasks: running -> failed / completed report; a replayed finished row, a foreground task and a sub-agent do not', () => {
+    const r = rig();
+    const t = (taskId: string, status: string, extra: Record<string, unknown> = {}) => r.jobs.observe('s1', r.msg({ id: `task:${taskId}`, role: 'system', ts: 1, parts: [{ type: 'task', taskId, taskType: 'local_bash', description: 'python3 pull2.py', status, background: true, startedAt: 1, ...extra } as never] }));
+    t('x', 'running'); t('x', 'failed');
+    t('y', 'running'); t('y', 'completed'); t('y', 'completed');
+    t('z', 'completed');
+    t('f', 'running', { background: false }); t('f', 'completed', { background: false });
+    t('g', 'running', { taskType: 'local_agent' }); t('g', 'failed', { taskType: 'local_agent' });
+    expect(r.ended).toEqual([{ sessionId: 's1', taskId: 'x', outcome: 'failed' }, { sessionId: 's1', taskId: 'y', outcome: 'completed' }]);
+  });
+});
+
+describe('ps parsing', () => {
+  it('reads pid, elapsed and args; skips junk', () => {
+    expect(etimeMs('01:02')).toBe(62_000);
+    expect(etimeMs('1-02:03:04')).toBe(((24 + 2) * 3600 + 3 * 60 + 4) * 1000);
+    expect(parsePs('  12 00:05 node a.js\nbad line\n 99 2-00:00:00 /bin/sh -c x\n')).toEqual([{ pid: 12, elapsedMs: 5000, args: 'node a.js' }, { pid: 99, elapsedMs: 172_800_000, args: '/bin/sh -c x' }]);
+  });
+});
