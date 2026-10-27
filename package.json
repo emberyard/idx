@@ -56,6 +56,7 @@
     "live:termperf": "node --no-warnings scripts/live/terminal-perf-measure.mjs",
     "live:termfind": "node --no-warnings scripts/live/terminal-find-check.mjs",
     "live:fileopen": "node --no-warnings scripts/live/fileopen-check.mjs",
+    "live:chatlinks": "node --no-warnings scripts/live/chatlinks-check.mjs",
     "live:limits": "node --no-warnings scripts/live/limits-check.mjs",
     "live:stopped": "node --no-warnings scripts/live/stopped-check.mjs",
     "live:startover": "node --no-warnings scripts/live/start-over-check.mjs",

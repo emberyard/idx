@@ -38,7 +38,7 @@ export const RELEASE_ONLY = [...MEASUREMENT, 'chatdogfood', 'chatstream', 'chatw
 const VISUAL = ['layout', 'menus', 'colour', 'consistency'];
 /** display is 23 min of the 61: only for what changes sizes, readability or contrast. */
 const VISUAL_D = [...VISUAL, 'display'];
-const CHAT_VIEW = ['transcript', 'folds', 'status', 'details', 'links', 'newchat', 'menus', 'consistency', 'runshell', 'turn'];
+const CHAT_VIEW = ['transcript', 'folds', 'status', 'details', 'links', 'chatlinks', 'newchat', 'menus', 'consistency', 'runshell', 'turn'];
 const COMPOSER = ['draft', 'chatkeys', 'shell', 'sendnow', 'attach', 'sentfiles', 'newchat', 'switchcarry', 'menus'];
 const SESSIONS = ['lifecycle', 'sendnow', 'stopchat', 'stopped', 'startover', 'titles', 'status', 'transcript', 'draft', 'gaps', 'rewind', 'restart', 'switchcarry'];
 const TERMINAL = ['terminals', 'scatter', 'termrecovery', 'termstart', 'termattn', 'termcopy', 'termfind', 'newbyfocus', 'startfail', 'runshell'];
@@ -122,7 +122,7 @@ export const ROWS = [
   { id: 'r-browser', suites: ['browsererrors', 'links', 'fileopen', 'newbyfocus', 'openmode'], globs: ['apps/renderer/src/browse/**', 'apps/renderer/src/panel/**'] },
   { id: 'r-details', suites: ['details', 'fileopen', 'sentfiles'], globs: ['apps/renderer/src/details/**'] },
   { id: 'r-display', suites: ['display', 'layout'], globs: ['apps/renderer/src/display/**'] },
-  { id: 'r-files', suites: ['fileopen', 'hugefiles', 'details', 'folderdrop'], globs: ['apps/renderer/src/files/**'] },
+  { id: 'r-files', suites: ['fileopen', 'chatlinks', 'hugefiles', 'details', 'folderdrop'], globs: ['apps/renderer/src/files/**'] },
   { id: 'r-home', suites: ['openprojects', 'consistency', 'folderdrop', 'openmode', 'whatsnew'], globs: ['apps/renderer/src/home/**', 'apps/renderer/src/projects/**'] },
   { id: 'r-keys', suites: ['shortcuts', 'chatkeys'], globs: ['apps/renderer/src/keys/**'] },
   { id: 'r-links', suites: ['links', 'browsererrors'], globs: ['apps/renderer/src/links/**'] },

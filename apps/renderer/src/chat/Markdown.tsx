@@ -1,11 +1,12 @@
-import { isValidElement, type ReactNode } from 'react';
-import ReactMarkdown, { type Components } from 'react-markdown';
+import { isValidElement, useMemo, type ReactNode } from 'react';
+import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { preload } from '../host/preload';
 import { splitTarget } from '../files/openFile';
-import { FileLink, useChatLinks, WebLink } from './ChatLinks';
+import { FileLink, KnownPathsContext, useChatLinks, WebLink } from './ChatLinks';
 import { CodeBlock } from './CodeBlock';
-import { linkTarget, looksLikeFilePath } from './links';
+import { findLinksInText, wholeSpanPath, type LinkHit } from './linkDetect';
+import { linkTarget } from './links';
 import { remarkFilePaths } from './remarkFilePaths';
 import { isShellBlock } from './shellRun';
 
@@ -35,15 +36,18 @@ const components: Components = {
     const text = String(children).replace(/\n$/, '');
     if (lang || text.includes('\n')) return <CodeBlock code={text} lang={lang} foldLong runnable />;
     const code = <code className={INLINE_CODE}>{children}</code>;
-    // ticket 152: `design/screens.html` in inline code is a file link once it is known to exist.
-    // ticket 365: `src/a.ts:12:5` is the file at that line.
-    return looksLikeFilePath(splitTarget(text).abs, true) ? <FileLink path={text} allowSpaces>{code}</FileLink> : code;
+    // ticket 152 / ticket 634: inline code that is one path or URL as a whole is a link (`design/screens.html`, `src/a.ts:12:5`,
+    // `/Users/r/Application Support/x.html`, `~/x`, `file:///…`); a path only once main says it is there.
+    const link = inlineCodeLink(text);
+    if (link?.kind === 'web') return <WebLink url={link.value}>{code}</WebLink>;
+    return link ? <FileLink path={link.value}>{code}</FileLink> : code;
   },
   a(props) {
     const { href, children } = props;
     // ticket 152: a path found in prose by remarkFilePaths.
     const marked = (props as Record<string, unknown>)['data-path'];
     if (typeof marked === 'string') return <FileLink path={marked}>{children}</FileLink>;
+    // ticket 634: [Grok](file:///Users/…/Application%20Support/…/grok.html) and [spec](docs/spec.md): any local target, checked on disk.
     const t = linkTarget(href);
     if (t.kind === 'web') return <WebLink url={t.url}>{children}</WebLink>;
     if (t.kind === 'file') return <FileLink path={t.path}>{children}</FileLink>;
@@ -60,15 +64,45 @@ const components: Components = {
   },
 };
 
+/**
+ * ticket 634: react-markdown's default drops `file:` hrefs (so `[Grok](file:///…/grok.html)` became plain text). A local file:
+ * URL is kept and checked on disk like any path; every other href keeps the default (javascript: and the like are dropped).
+ */
+export const urlTransform = (url: string): string => (/^file:\/\//i.test(url) ? url : defaultUrlTransform(url));
+
 const PLAIN = [remarkGfm];
 const WITH_PATHS = [remarkGfm, remarkFilePaths];
+
+/** ticket 634: inline code that is a single link as a whole, else null. */
+export function inlineCodeLink(text: string): LinkHit | null {
+  const t = text.trim();
+  const whole = wholeSpanPath(t);
+  if (whole !== null) return { start: 0, end: t.length, kind: 'file', value: whole };
+  const hits = findLinksInText(t, 'code');
+  const only = hits.length === 1 ? hits[0]! : null;
+  return only && only.start === 0 && only.end === t.length ? only : null;
+}
+
+/** ticket 634: the full paths a message names (so `skill-test-2/grok.html` later in it resolves to the same file). */
+export function knownPaths(text: string): string[] {
+  const out = new Set<string>();
+  for (const line of text.split('\n')) {
+    const whole = wholeSpanPath(line.replace(/^[\s>*+-]+/, ''));
+    if (whole?.startsWith('/')) out.add(splitTarget(whole).abs);
+    for (const h of findLinksInText(line, 'code')) if (h.kind === 'file' && h.value.startsWith('/')) out.add(splitTarget(h.value).abs.replace(/\/+$/, ''));
+  }
+  return [...out];
+}
 
 export function Markdown({ text }: { text: string }) {
   // Paths in prose become links only where a transcript says where files open.
   const links = useChatLinks();
+  const known = useMemo(() => (links ? knownPaths(text) : []), [links, text]);
   return (
     <div className="prose-idx text-foreground">
-      <ReactMarkdown remarkPlugins={links ? WITH_PATHS : PLAIN} components={components}>{text}</ReactMarkdown>
+      <KnownPathsContext.Provider value={known}>
+        <ReactMarkdown remarkPlugins={links ? WITH_PATHS : PLAIN} components={components} urlTransform={urlTransform}>{text}</ReactMarkdown>
+      </KnownPathsContext.Provider>
     </div>
   );
 }

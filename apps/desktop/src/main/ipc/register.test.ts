@@ -44,6 +44,7 @@ function setup() {
     prepareAttachments: vi.fn(async (paths: readonly string[]) => paths.map((p) => ({ path: p, ok: true as const, kind: 'file' as const, sendPath: p, size: 1 }))),
     revealInFinder: vi.fn(),
     openInEditor: vi.fn(async () => true),
+    pathInfo: vi.fn(async (paths: readonly string[]) => paths.map((p) => (p === '/p/a.ts' ? { abs: p, kind: 'file' as const, size: 3 } : null))),
     listEditors: vi.fn(async (): Promise<EditorId[]> => ['cursor', 'zed']),
     openRuntimeLicences: vi.fn(async () => true),
     resetSavedKeys: vi.fn(async () => ({ ok: true as const })),
@@ -212,6 +213,10 @@ describe('registerIpc', () => {
     expect(d.openInEditor).toHaveBeenCalledWith('/p/a.ts', 'vscode');
     expect(() => call(IPC.openInEditor, ev(), '/p', 'emacs')).toThrow(/invalid arguments/);
     expect(await call(IPC.openInEditor, ev(), '/p', 'zed')).toBe(true);
+    // IDX-634: stat only, absolute or ~ paths, bounded batch.
+    expect(await call(IPC.pathInfo, ev(), ['/p/a.ts', '~/x'])).toEqual([{ abs: '/p/a.ts', kind: 'file', size: 3 }, null]);
+    expect(() => call(IPC.pathInfo, ev(), ['relative/a.ts'])).toThrow(/invalid arguments/);
+    expect(() => call(IPC.pathInfo, ev(), [])).toThrow(/invalid arguments/);
     expect(await call(IPC.listEditors, ev())).toEqual(['cursor', 'zed']);
     expect(() => call(IPC.listEditors, ev(), 'x')).toThrow(/invalid arguments/);
     expect(await call(IPC.openRuntimeLicences, ev())).toBe(true);

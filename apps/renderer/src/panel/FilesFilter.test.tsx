@@ -73,7 +73,7 @@ describe('Files panel: row context menu (audit Next)', () => {
     const row = await screen.findByRole('treeitem', { name: 'README.md' });
     fireEvent.contextMenu(row);
     const menu = await screen.findByRole('menu', { name: 'File' });
-    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Open in IDXClick', 'Open in Cursor⌘-click', 'Reveal in Finder', 'Copy path', 'Mention in chat']);
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Open in IDXClick', 'Open in Cursor⌘-click', 'Open with default app', 'Reveal in Finder', 'Copy path', 'Mention in chat']);
     await user.click(within(menu).getByRole('menuitem', { name: 'Mention in chat' }));
     expect(store.getState().composerInsert).toMatchObject({ text: '@README.md' });
     fireEvent.contextMenu(row);
