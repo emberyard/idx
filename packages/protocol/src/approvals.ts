@@ -205,6 +205,8 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
   }
   if ((APPROVALS.readCommands as readonly string[]).includes(cmd) || ((cmd === 'sed' || cmd === 'awk' || cmd === 'perl' || cmd === 'find' || cmd === 'xargs') && false)) {
     let r = j('safe', 'read.safe', 'Only reads');
+    // IDX-660: `test -s ~/.cache/huggingface/token` only asks whether the file is there; it never reads the secret.
+    if ((APPROVALS.existenceOnlyCommands as readonly string[]).includes(cmd)) return worst(out, r);
     for (const t of pathArgs(words)) if (t.includes('/') || t.startsWith('.') || t.startsWith('~')) r = worst(r, readPath(t, ctx));
     return worst(out, r);
   }
