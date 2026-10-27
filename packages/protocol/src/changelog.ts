@@ -30,6 +30,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     improved: [
       'One calm loader everywhere a chat is working: a faint ring with a short arc that turns smoothly. In the sidebar it stays still and breathes slowly. With reduced motion it breathes instead of turning, so it never looks frozen.',
       'Pulsing labels, loading placeholders and the page loading line fade smoothly instead of in steps.',
+      'In a long turn, what the agent says between its steps stays in the chat as it works; only the steps fold in between.',
     ],
   },
   {
