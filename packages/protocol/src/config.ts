@@ -869,6 +869,19 @@ export const ACTION_COPY = {
 } as const;
 
 /**
+ * IDX-565 (Rahul, 27 Oct): Pop out is never a header button (a stray click opened a window). The right panel header has one
+ * menu, right after its tabs and away from Maximize / Close, holding Pop out (for what the tab shows; left out when there is
+ * nothing to pop out), Maximize / Restore and Close. The row label is the app-wide `ACTION_COPY.popOut`; the hover text says what goes.
+ */
+export const PANEL_MENU = {
+  label: 'Panel menu',
+  popOutWhat: { files: 'Opens the file shown in its own window', browser: 'Opens this browser tab in its own window', diff: 'Opens the changes in their own window', terminal: 'Opens this terminal in its own window', details: 'Opens this item in its own window' },
+  maximize: 'Maximize panel',
+  restore: 'Restore panel',
+  close: 'Close panel',
+} as const;
+
+/**
  * ticket 639 (menus audit, ticket 635): the project menu's own words. One builder (`apps/renderer/src/shell/placeMenu.ts`) makes the
  * menu for the sidebar row (⋯ and right-click), the project tab (⌄ and right-click), the Projects page and the Project menu in the
  * menu bar; ⌘K lists the same rows. Settings of the project sit under Project settings ▸, the rare rows under More ▸.

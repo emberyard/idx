@@ -243,9 +243,15 @@ try {
     if (!opened) continue;
     await sleep(700);
     await allMenus(M, { tag: `[panel ${panel}]` });
-    // ticket 639: one Pop out, in the panel header; no one-row ⋯ menus in the panels.
-    const pop = await M.eval(`({ n: document.querySelectorAll('[data-panel-pop-out]').length, oneRow: [...document.querySelectorAll('button[aria-label="File actions"], button[aria-label="Diff actions"], button[aria-label="Terminal actions"]')].length })`);
-    check(`[panel ${panel}] at most one Pop out (in the panel header) and no one-row ⋯ menus`, pop.n <= 1 && pop.oneRow === 0, pop);
+    // IDX-565 (supersedes ticket 639's header button): Pop out is never a header button; it is a row of the one panel menu; no one-row ⋯ menus.
+    const pop = await M.eval(`({ header: document.querySelectorAll('[data-panel-pop-out], button[aria-label="Pop out to new window"]').length, menus: document.querySelectorAll('[data-panel-menu]').length, oneRow: [...document.querySelectorAll('button[aria-label="File actions"], button[aria-label="Diff actions"], button[aria-label="Terminal actions"]')].length })`);
+    check(`[panel ${panel}] no Pop out button in the header, one panel menu, no one-row ⋯ menus`, pop.header === 0 && pop.menus === 1 && pop.oneRow === 0, pop);
+    await M.eval(`document.querySelector('[data-panel-menu]')?.click()`);
+    await sleep(400);
+    const rows = await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].map((x) => x.innerText.trim().split('\\n')[0])`);
+    check(`[panel ${panel}] the panel menu holds Maximize and Close (Pop out when the tab has something to pop out)`, rows.some((x) => /^(Maximize|Restore) panel/.test(x)) && rows.some((x) => /^Close panel/.test(x)), rows);
+    await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    await sleep(200);
   }
   // Settings
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
