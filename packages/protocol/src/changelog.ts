@@ -24,6 +24,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // NEXT: not released yet. Feature and fix PRs add their lines here; the release PR sets the date and bumps the version.
+    version: '0.1.51', date: '2026-10-27',
+    headlines: ['Your message appears the moment you press Enter, also in a new chat or a chat that was stopped.'],
+    improved: [
+      'Your message appears the moment you press Enter, also in a new chat or a chat that was stopped. The agent starts behind it, with a quiet "Starting…" line if that takes a moment. A message that could not be sent stays in the chat with Retry and Edit.',
+    ],
+  },
+  {
     version: '0.1.50', date: '2026-10-27',
     headlines: ['In Bypass mode, a CLI that asks anyway (Grok) is now answered for you, unless it would send a secret off your Mac.', 'A project you are not looking at shows a dot when one of its chats has a reply you have not read.'],
     new: [
@@ -39,7 +47,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Pop out now lives in a small panel menu next to the panel tabs, with Maximize and Close, so it is no longer a button you can hit by mistake.',
       'One calm loader everywhere a chat is working: a faint ring with a short arc that turns smoothly. In the sidebar it stays still and breathes slowly. With reduced motion it breathes instead of turning, so it never looks frozen.',
       'Pulsing labels, loading placeholders and the page loading line fade smoothly instead of in steps.',
-      'Your message appears the moment you press Enter, also in a new chat or a chat that was stopped. The agent starts behind it, with a quiet "Starting…" line if that takes a moment. A message that could not be sent stays in the chat with Retry and Edit.',
       'Time tracking in chats uses real numbers: after each turn, the agent gets the time, steps, tokens and cost the app measured, so its expected vs actual notes no longer say "not measured". The chat header shows the chat\'s total time; hover it for the details.',
       'Turns Grok runs on its own (a timer, a background job) now show how long they worked, and their divider counts the replies you see rather than every step behind them.',
       'In a long turn, what the agent says between its steps stays in the chat as it works; only the steps fold in between.',
