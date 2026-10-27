@@ -105,7 +105,8 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   const menuId = useId();
   const items = shown.filter((e): e is Extract<MenuEntry, { kind: 'item' }> => e.kind === 'item' && !e.disabled);
   const [active, setActive] = useState(0);
-  useOverlayRegistration(open);
+  // ticket 556: the menu's own box: a native page is frozen only where the menu really covers it.
+  useOverlayRegistration(open, menu);
   const itemKey = items.map((i) => i.id).join('\n');
   // Opens on the checked item when there is one (the current model, mode…), else the first.
   const initial = !sub && openOn === 'first' ? 0 : Math.max(sub ? 1 : 0, items.findIndex((i) => i.checked));
