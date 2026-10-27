@@ -830,6 +830,17 @@ export const GLOSSARY = {
  * IDX-469: the same action, the same words, in every menu, tooltip and palette entry. A project or chat that opens in another window
  * is "Open in new window"; "Pop out" is for detaching a panel or the chat in front (headers, panel buttons).
  */
+/**
+ * IDX-633: ⌘W / ⌘T act only in the focused area (store/closeFocused.ts, store/newByFocus.ts). When that area has nothing to
+ * close (or, for ⌘T, nothing it can make), a quiet note instead of closing or opening something elsewhere.
+ */
+export const FOCUS_KEYS = {
+  nothingToClose: 'Nothing to close',
+  nothingToOpen: 'Nothing to add here',
+  /** How long the quiet note stays (ms): short, it only confirms the key was heard. */
+  noteMs: 1600,
+} as const;
+
 export const ACTION_COPY = {
   /** Leaving a page (Settings, Archive, the browsers) for the chat view: one label everywhere. */
   backToChats: 'Back to chats',
@@ -3864,11 +3875,12 @@ export const SHORTCUTS = [
   { id: 'window.new', keys: ['mod+shift+n'], label: 'New window', scope: 'app', menu: 'file', menuLabel: 'New Window' },
   { id: 'project.open', keys: ['mod+o'], label: 'Add folder as project', scope: 'app', menu: 'file', menuLabel: 'Add Folder as Project…', command: 'open-project' },
   /**
-   * ⌘W (decision D3, IDX-53): closes whatever has focus, like a browser or VS Code, and never deletes anything. In a
-   * project window: Settings → the focused tab in the focused pane (a Browser tab; a Terminal tab, asking first while a
-   * command runs) → that pane (Files / Diff panel, the terminal drawer; a panel whose last tab closed goes with it) → the
-   * chat in front (its CLI stops unless it is busy; the chat stays in the list, IDX-232) → the drawer, then the panel → the project tab → a project's own window once it holds
-   * nothing. A main window stops at Home (never closes, never quits). A pop-out window closes (its view docks back).
+   * ⌘W (decision D3, IDX-53; narrowed by IDX-633): closes the focused item in the focused AREA only, like a browser or VS
+   * Code, and never deletes anything: a Browser / Terminal tab (asking first while a command runs; focus moves to the
+   * neighbour tab, the panel goes with its last tab), Files / Diff = the panel, the drawer, the focused project tab in the
+   * strip, else the chat in front (its CLI stops unless busy, IDX-232). An area with nothing left: a quiet "Nothing to close"
+   * (FOCUS_KEYS); it never falls through to the chat, the project tab or the window. Settings goes back to the chat; a
+   * pop-out window closes (its view docks back); a main window never closes or quits.
    * ⌘⇧T reopens the last closed chat, panel, tab or window. Order in full: renderer store/closeFocused.ts.
    */
   { id: 'close.focused', keys: ['mod+w'], label: 'Close the focused tab, panel or window', scope: 'app', menu: 'file', menuLabel: 'Close', command: 'close-focused' },

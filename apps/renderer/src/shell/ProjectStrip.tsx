@@ -159,6 +159,7 @@ export function ProjectStrip() {
         ref={list}
         role="tablist"
         aria-label="Projects"
+        data-close-pane="strip"
         data-fade={fade === 'none' ? undefined : fade}
         onScroll={() => { updateFade(); measureHidden(); }}
         onWheel={onWheel}
