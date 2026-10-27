@@ -244,8 +244,9 @@ try {
     await sleep(700);
     await allMenus(M, { tag: `[panel ${panel}]` });
     // IDX-565 (supersedes ticket 639's header button): Pop out is never a header button; it is a row of the one panel menu; no one-row ⋯ menus.
-    const pop = await M.eval(`({ header: document.querySelectorAll('[data-panel-pop-out], button[aria-label="Pop out to new window"]').length, menus: document.querySelectorAll('[data-panel-menu]').length, oneRow: [...document.querySelectorAll('button[aria-label="File actions"], button[aria-label="Diff actions"], button[aria-label="Terminal actions"]')].length })`);
-    check(`[panel ${panel}] no Pop out button in the header, one panel menu, no one-row ⋯ menus`, pop.header === 0 && pop.menus === 1 && pop.oneRow === 0, pop);
+    const pop = await M.eval(`({ header: document.querySelectorAll('[data-panel-pop-out], button[aria-label="Pop out to new window"]').length, panel: !!document.querySelector('[role=tablist][aria-label=Panel]'), menus: document.querySelectorAll('[data-panel-menu]').length, oneRow: [...document.querySelectorAll('button[aria-label="File actions"], button[aria-label="Diff actions"], button[aria-label="Terminal actions"]')].length })`);
+    check(`[panel ${panel}] no Pop out button in the header, one panel menu, no one-row ⋯ menus`, pop.header === 0 && pop.menus === (pop.panel ? 1 : 0) && pop.oneRow === 0, pop);
+    if (!pop.panel) continue; // this button opened the terminal drawer, not the right panel: no panel header to read
     await M.eval(`document.querySelector('[data-panel-menu]')?.click()`);
     await sleep(400);
     const rows = await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].map((x) => x.innerText.trim().split('\\n')[0])`);
