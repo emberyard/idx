@@ -24,6 +24,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.49', date: '2026-10-27',
+    headlines: ['When Grok wakes itself up (a timer, a loop, a background job), its new messages now appear in the open chat as they happen.'],
+    fixed: [
+      'Grok turns that start on their own, such as a timer or a background task finishing, now show in the chat within a few seconds. Before, they only appeared after your next message, as one "Updated from terminal" batch, and Grok was restarted, which cancelled its timers.',
+    ],
+  },
+  {
     // NEXT: not released yet. Feature and fix PRs add their lines here; the release PR sets the date and bumps the version.
     version: '0.1.49', date: '2026-10-27',
     headlines: ['Sidebar chats are listed by latest activity: the chat where something was last said is at the top.'],
