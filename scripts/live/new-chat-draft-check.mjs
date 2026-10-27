@@ -99,7 +99,7 @@ try {
     const notices = () => M.eval(`[...document.querySelectorAll('[data-testid$=-setup-notice]:not([data-testid^=gemini])')].map((n) => n.getAttribute('data-testid').replace('-setup-notice', '') + ':' + n.getAttribute('data-kind')).sort().join(',')`);
     const settled = async (want, label) => {
       await recheck();
-      check(`${label} (the page is showing)`, await until('hero', () => has('[data-testid=shortcuts-pointer]'), 8000).then(() => true, () => false));
+      check(`${label} (the page is showing)`, await until('hero', () => has('[data-new-chat-page] h1'), 8000).then(() => true, () => false));
       await sleep(1500); // let the five checks answer
       check(label, await until(label, async () => (await notices()) === want, 15000).then(() => true, () => false), await notices());
     };

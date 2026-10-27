@@ -164,6 +164,11 @@ describe('ticket 258: the sub-agent chip and the Details view', () => {
     renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn()) });
     expect(screen.getAllByText(DETAILS.copy.gone).length).toBeGreaterThan(0);
   });
+  it('IDX-631: nothing open says "Nothing open" once (the body), the header stays empty', () => {
+    renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn()) });
+    expect(screen.getAllByText(DETAILS.copy.empty)).toHaveLength(1);
+    expect(document.querySelector('[data-details-header]')!.textContent).toBe('');
+  });
 });
 
 describe('ticket 259: keys and focus in Details', () => {

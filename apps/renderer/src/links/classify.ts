@@ -1,4 +1,4 @@
-import { OPEN_LINKS, type OpenLinkMode, type OpenLinkWay } from '#config';
+import { isLocalHostName, isSignInPage, OPEN_LINKS, type OpenLinkMode, type OpenLinkWay } from '#config';
 
 /*
  * ticket 294: where a web link opens. Pure helpers (no React, no host): the route is decided here, carried out in openLink.ts.
@@ -32,18 +32,8 @@ export function redactUrl(raw: string): string {
   return `${u.protocol}//${u.host}${shown}${u.search || u.hash ? '?…' : ''}`;
 }
 
-const LOCAL_ADDRESSES = OPEN_LINKS.localAddressPatterns.map((p) => new RegExp(p));
-
 /** localhost, loopback, a private network address or a `.local` name: the user's own machine or network. */
-export function isLocalHost(host: string): boolean {
-  const h = host.toLowerCase().replace(/^\[|\]$/g, '');
-  if (h === 'localhost' || h === '::1' || h === '::' || h === '0.0.0.0') return true;
-  if (OPEN_LINKS.localHostSuffixes.some((s) => h.endsWith(`.${s}`))) return true;
-  return LOCAL_ADDRESSES.some((re) => re.test(h));
-}
-
-const PATTERNS = OPEN_LINKS.signInPathPatterns.map((p) => new RegExp(p));
-const hostIs = (host: string, base: string): boolean => host === base || host.endsWith(`.${base}`);
+export const isLocalHost = (host: string): boolean => isLocalHostName(host);
 
 /** Sign-in URLs a sign-in terminal printed this session (the app's own account sign-in), by exact URL without the fragment. */
 const printed = new Set<string>();
@@ -56,14 +46,8 @@ export function isSignInUrl(raw: string): boolean {
   const u = webUrl(raw);
   if (!u) return false;
   if (printed.has(keyOf(raw))) return true;
-  const host = u.hostname.toLowerCase();
-  if (isLocalHost(host)) return false;
-  const path = u.pathname.toLowerCase();
-  if (OPEN_LINKS.signInHostSuffixes.some((s) => hostIs(host, s))) return true;
-  if (OPEN_LINKS.signInHostPaths.some((r) => hostIs(host, r.host) && r.paths.some((p) => path === p || path.startsWith(`${p}/`)))) return true;
-  if (PATTERNS.some((re) => re.test(path))) return true;
-  const q = u.searchParams;
-  return OPEN_LINKS.signInQueryAll.every((k) => q.has(k)) || OPEN_LINKS.signInQueryAny.some((k) => q.has(k));
+  // ticket 631: the address rules live in protocol (`isSignInPage`), shared with the Browser panel's Recent list in main.
+  return isSignInPage(raw);
 }
 
 export type LinkRouteReason = 'explicit' | 'site' | 'sign-in' | 'setting';

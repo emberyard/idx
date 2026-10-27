@@ -1933,7 +1933,6 @@ export const SIDEBAR_NAV = {
     needsYouRow: (n: number) => NEEDS_YOU.count(n),
     /** IDX-383: what each place is for (tooltips and empty states say it the same way). */
     otherProjectsHint: 'The projects you have open, in the same order as the project tabs. Drag a project, or use its menu, to change the order. Closing one removes it here (its chats keep running); open others from Projects, \u2318K or Go to project\u2026.',
-    tabsHint: 'Project tabs: the projects you have open in this window. Drag to reorder (the sidebar follows); × closes the tab and its chats keep running.',
     sortRecent: 'Sort: Opening order',
     sortManual: 'Sort: Manual (your order)',
     showTabs: 'Project tabs',
@@ -3698,6 +3697,72 @@ export function resolveStartUrl(raw: string | null | undefined): string {
   return /^https?:\/\/[^\s]+$/i.test(v) && v.length <= BROWSER_PREFS.maxChars ? v : BROWSER_PREFS.defaultStart;
 }
 
+/** localhost, loopback, a private network address or a `.local` name: the user's own machine or network (OPEN_LINKS lists). */
+export function isLocalHostName(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, '');
+  if (h === 'localhost' || h === '::1' || h === '::' || h === '0.0.0.0') return true;
+  if (OPEN_LINKS.localHostSuffixes.some((s) => h.endsWith(`.${s}`))) return true;
+  return OPEN_LINKS.localAddressPatterns.some((p) => new RegExp(p).test(h));
+}
+
+/**
+ * A sign-in or OAuth page by its address alone (a known login host or path, an authorization or device-code request). Shared
+ * by the link router (renderer) and the Browser panel's Recent list (main). Local hosts never count.
+ */
+export function isSignInPage(raw: string): boolean {
+  let u: URL;
+  try { u = new URL(raw.trim()); } catch { return false; }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+  const host = u.hostname.toLowerCase();
+  if (isLocalHostName(host)) return false;
+  const path = u.pathname.toLowerCase();
+  const hostIs = (base: string): boolean => host === base || host.endsWith(`.${base}`);
+  if (OPEN_LINKS.signInHostSuffixes.some(hostIs)) return true;
+  if (OPEN_LINKS.signInHostPaths.some((r) => hostIs(r.host) && r.paths.some((p) => path === p || path.startsWith(`${p}/`)))) return true;
+  if (OPEN_LINKS.signInPathPatterns.some((p) => new RegExp(p).test(path))) return true;
+  const q = u.searchParams;
+  return OPEN_LINKS.signInQueryAll.every((k) => q.has(k)) || OPEN_LINKS.signInQueryAny.some((k) => q.has(k));
+}
+
+/** The search text when `raw` is a search made with `template` (same host and path, the `{query}` parameter), else null. */
+export function searchQueryOf(raw: string, template: string): string | null {
+  try {
+    const u = new URL(raw);
+    const t = new URL(template.replace('{query}', 'IDXQUERY'));
+    if (u.host !== t.host || u.pathname !== t.pathname) return null;
+    const key = [...t.searchParams].find(([, v]) => v === 'IDXQUERY')?.[0];
+    const q = key ? u.searchParams.get(key) : null;
+    return q && q.trim() ? q.trim() : null;
+  } catch { return null; }
+}
+
+/**
+ * IDX-631: what the Browser panel's Recent list may keep for a visited address, or null when it must not be kept. Sign-in and
+ * OAuth pages are never kept; the query string, fragment and any user:password are dropped (they carry tokens, codes and
+ * tracking); a search keeps only its search text. Only http(s) and file addresses are kept.
+ */
+export function recentUrl(raw: string, template: string = BROWSER_PREFS.defaultSearch): string | null {
+  let u: URL;
+  try { u = new URL(raw.trim()); } catch { return null; }
+  if (u.protocol === 'file:') return `file://${u.host}${u.pathname}`;
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+  if (isSignInPage(raw)) return null;
+  const q = searchQueryOf(raw, template);
+  const t = q === null ? null : new URL(template.replace('{query}', 'IDXQUERY'));
+  const key = t ? [...t.searchParams].find(([, v]) => v === 'IDXQUERY')?.[0] : undefined;
+  return `${u.protocol}//${u.host}${u.pathname}${q !== null && key ? `?${key}=${encodeURIComponent(q)}` : ''}`;
+}
+
+/** IDX-631: a saved Recent list cleaned by `recentUrl` (dropped entries go, duplicates fold, the order stays). */
+export function cleanRecent(list: readonly string[], template?: string): string[] {
+  const out: string[] = [];
+  for (const raw of list) {
+    const kept = recentUrl(raw, template);
+    if (kept && !out.includes(kept)) out.push(kept);
+  }
+  return out;
+}
+
 /** IDX-559: "Attach page to chat" (Browser panel). One click adds this tab's URL, console errors, selected text and a screenshot to the next message, as plain text + an image, so every CLI can read it. The error count is editable in Settings ▸ General ▸ Browser (null = the default here). */
 export const BROWSER_ATTACH = {
   /** Newest console errors included (0 = none). Settings range. */
@@ -3840,6 +3905,8 @@ export const BROWSER_LOAD = {
     project: 'In this project', projectPage: 'index.html', projectPageHelp: 'The page at the top of this project',
     running: 'Running in this project', noServer: 'No dev server is running in this project. Start one in a terminal or a chat and it shows up here.',
     lastFile: 'Last opened file', recent: 'Recent',
+    /** IDX-631: a Recent row that was a search shows its search text, never the search address. */
+    recentSearch: (query: string) => `Search: ${query}`,
     hint: 'Type an address or a search above, or open an .html file from the Files tab.',
   },
   console: {
@@ -4205,7 +4272,6 @@ export const SHORTCUT_LEARNING = {
     unmute: 'Remind me again',
     mute: "Don't remind me",
     shortcutsButton: 'Shortcuts',
-    homePointer: (keys: string) => `Every key is in the Shortcuts guide: ${keys}, or the keyboard button at the bottom of the sidebar.`,
   },
 } as const;
 type WithCommand = Extract<(typeof SHORTCUTS)[number], { command: string }>;

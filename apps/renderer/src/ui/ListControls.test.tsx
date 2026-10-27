@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { capList, ListFilter, ShowAllButton, useCappedList } from './ListControls';
-import { splitTabs } from './TabOverflow';
+import { splitTabs, tabsThatFit } from './TabOverflow';
 
 const items = Array.from({ length: 400 }, (_, i) => ({ id: `i${i}`, name: i % 2 ? `odd ${i}` : `even ${i}` }));
 const text = (i: { name: string }) => i.name;
@@ -53,5 +53,14 @@ describe('ticket 76 list controls', () => {
     expect(b.overflow.map((t) => t.id)).toContain('t7');
     expect(b.overflow).toHaveLength(292);
     expect(splitTabs(tabs.slice(0, 3), 't1', 8)).toEqual({ visible: tabs.slice(0, 3), overflow: [] });
+  });
+
+  it('IDX-631: tabsThatFit counts by measured width: every tab keeps its least width, "N more" gets one slot, at least one shows', () => {
+    // 96 px tabs with 8 px gaps: 4 fit in 410 px; with 10 tabs, one slot goes to "N more".
+    expect(tabsThatFit(4, 410, 96, 8, 8)).toBe(4);
+    expect(tabsThatFit(10, 410, 96, 8, 8)).toBe(3);
+    expect(tabsThatFit(10, 5000, 96, 8, 8)).toBe(8);
+    expect(tabsThatFit(10, 60, 96, 8, 8)).toBe(1);
+    expect(tabsThatFit(3, 0, 96, 8, 8)).toBe(3);
   });
 });
