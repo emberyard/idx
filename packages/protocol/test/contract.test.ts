@@ -44,10 +44,15 @@ describe('rpc contract', () => {
     for (const m of PHONE_REMOTE.methods) expect(methods).toHaveProperty([m]);
     for (const e of PHONE_REMOTE.events) expect(events).toHaveProperty([e]);
     const phone = new Set<string>(PHONE_REMOTE.methods);
-    for (const m of ['phone.status', 'phone.configure', 'phone.startPairing', 'phone.revoke', 'settings.set', 'safety.set', 'secrets.provide', 'terminal.open', 'terminal.write', 'files.read', 'session.runShell', 'session.setMode', 'account.delete', 'profile.setEnv', 'project.delete']) {
+    for (const m of ['phone.status', 'phone.configure', 'phone.startPairing', 'phone.revoke', 'settings.set', 'safety.set', 'secrets.provide', 'terminal.open', 'terminal.write', 'files.read', 'session.runShell', 'account.delete', 'profile.setEnv', 'project.delete']) {
       expect(phone.has(m)).toBe(false);
     }
-    expect(PHONE_REMOTE.modes).not.toContain('bypass');
+    // IDX-679: Bypass is allowed from a phone (with its confirmation); Don't ask and Auto stay on the Mac, and so does writing safety prefs.
+    expect(PHONE_REMOTE.modes).toContain('bypass');
+    expect(PHONE_REMOTE.modes).not.toContain('dont-ask');
+    expect(PHONE_REMOTE.modes).not.toContain('auto');
+    expect(phone.has('session.setMode')).toBe(true);
+    expect(phone.has('safety.get')).toBe(true);
     // IDX-624 S2: every method about the phone itself is device-scoped (the gateway sets its deviceId), and only those.
     for (const m of PHONE_REMOTE.deviceScoped) expect(phone.has(m)).toBe(true);
     expect([...phone].filter((m) => m.startsWith('phone.alerts.'))).toEqual([...PHONE_REMOTE.deviceScoped]);

@@ -147,4 +147,21 @@ describe('ticket 393: Background work', () => {
     expect(strip.querySelector('[data-bg-job="a"] [data-bg-line]')).toHaveTextContent('exit code 2');
     expect(strip.querySelector('[data-bg-job="z"]')).toBeNull();
   });
+
+  it('IDX-687: a loop waiting on its own pgrep pattern shows a calm "Possibly stuck" label, a reason and Stop that asks first', async () => {
+    const loop = 'until ! pgrep -f "release-watch.sh 0.1.50"; do sleep 15; done';
+    const call = makeMessage({ id: 'm-loop', role: 'assistant' as const, ts: 1, parts: [{ type: 'tool_use', id: 'toolu_L', name: 'Bash', input: { command: loop, description: 'Waiting on release watch' } }] as never });
+    const s = state([task({ taskId: 'loop', toolUseId: 'toolu_L', description: 'Waiting on release watch', startedAt: Date.now() - 7 * 3_600_000 }), task({ taskId: 'ok', toolUseId: 'toolu_A' })], [call, use('toolu_A', 'Upload the raw files')]);
+    const { user, client } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s });
+    client.handlers['session.stopTask'] = () => undefined;
+    const row = screen.getByTestId('background-work').querySelector('[data-bg-job="loop"]') as HTMLElement;
+    expect(row.querySelector('[data-bg-stuck-label]')).toHaveTextContent('Possibly stuck · 7h');
+    expect(row.querySelector('[data-bg-stuck]')).toHaveTextContent('can never finish');
+    expect(screen.getByTestId('background-work').querySelector('[data-bg-job="ok"] [data-bg-stuck-label]')).toBeNull();
+    await user.click(row.querySelector('[data-bg-stuck-stop]') as HTMLElement);
+    expect(client.calls.find((c) => c.method === 'session.stopTask')).toBeUndefined();
+    expect(within(row).getByText('Stop this job?')).toBeInTheDocument();
+    await user.click(within(row).getByRole('button', { name: 'Stop' }));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'session.stopTask')?.params).toMatchObject({ taskId: 'loop' }));
+  });
 });

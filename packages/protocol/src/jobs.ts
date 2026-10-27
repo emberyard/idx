@@ -7,7 +7,7 @@
  * - `tailLines`: the last lines of a job's output as a terminal shows them (carriage-return progress collapsed, colour codes dropped).
  * - `parseProgress`: percent, ETA and an n/m count from a progress line (rclone, ffmpeg, npm, pytest, curl, plain "12/50").
  */
-import { BACKGROUND_JOBS } from './config.js';
+import { BACKGROUND_JOBS, STUCK_JOBS } from './config.js';
 
 /** A command line without its heredoc bodies (`<<EOF … EOF`): they are data, not commands. */
 function dropHeredocs(line: string): string {
@@ -242,4 +242,71 @@ export function parseProgress(lines: readonly string[] | string | undefined): Jo
   }
   if (out.percent === null && out.done !== null && out.total !== null) out.percent = Math.round((out.done / out.total) * 100);
   return out;
+}
+
+export interface StuckVerdict {
+  kind: 'self-match' | 'idle';
+  /** One plain line saying why (shown under the job). */
+  reason: string;
+}
+
+/** `pgrep` options that take a value (the value is not the pattern). */
+const PGREP_VALUE_FLAGS = 'uUgGPstF';
+
+/**
+ * IDX-687: the pattern of a `pgrep -f <pattern>` in `command` that also matches `command` itself (the shell running the command holds the
+ * whole text in its own command line, so the pattern finds the waiting loop and never goes away), or null. Only when the command is a
+ * polling loop (`until` / `while` with a `sleep`). `-x` and patterns built from variables are left alone; `[r]elease` style patterns do
+ * not match their own text and are not flagged.
+ */
+export function selfMatchingPgrep(command: string): string | null {
+  if (!/\b(?:until|while)\b/.test(command) || !/\bsleep\b/.test(command)) return null;
+  const re = /\bpgrep\b/g;
+  for (let m = re.exec(command); m; m = re.exec(command)) {
+    let rest = command.slice(m.index + 'pgrep'.length);
+    let fFlag = false;
+    let exact = false;
+    // Options first (`-f`, `-lf`, `-u rahul`); an option that takes a value also consumes that word.
+    for (;;) {
+      const f = /^\s+-([A-Za-z]+)(?=\s|["'])/.exec(rest);
+      if (!f) break;
+      if (f[1]!.includes('f')) fFlag = true;
+      if (f[1]!.includes('x')) exact = true;
+      rest = rest.slice(f[0].length);
+      if (PGREP_VALUE_FLAGS.includes(f[1]!.at(-1)!)) rest = rest.replace(/^\s+\S+/, '');
+    }
+    if (!fFlag || exact) continue;
+    const p = /^\s*(?:"([^"]*)"|'([^']*)'|([^\s;|&)]+))/.exec(rest);
+    const pattern = p?.[1] ?? p?.[2] ?? p?.[3];
+    if (!pattern || /\$|`/.test(pattern)) continue;
+    let hit: boolean;
+    try { hit = new RegExp(pattern).test(command); } catch { hit = command.includes(pattern); }
+    if (hit) return pattern;
+  }
+  return null;
+}
+
+export interface StuckInput {
+  /** The job's shell command (the starting call's input, else the task description). */
+  command: string;
+  /** Epoch ms of the job's start. */
+  startedAt: number;
+  now: number;
+  /** Epoch ms of the last change in the job's output seen by the window; undefined = never watched. */
+  outputChangedAt?: number | undefined;
+  /** Minutes of silence before an idle job is flagged. */
+  capMinutes: number;
+}
+
+/**
+ * IDX-687: is a running background job "Possibly stuck"? A polling loop that waits on its own command line is flagged at once; any other
+ * job when its output has not changed for `capMinutes` (counted from the later of its start and the last change seen). Never kills.
+ * `ageText` formats a duration in ms for the one-line reason.
+ */
+export function detectStuck(i: StuckInput, ageText: (ms: number) => string = (ms) => `${Math.round(ms / 60_000)}m`): StuckVerdict | null {
+  const pattern = selfMatchingPgrep(i.command);
+  if (pattern !== null) return { kind: 'self-match', reason: STUCK_JOBS.copy.reasonSelfMatch(pattern) };
+  const idleMs = i.now - Math.max(i.startedAt, i.outputChangedAt ?? 0);
+  if (i.capMinutes > 0 && idleMs >= i.capMinutes * 60_000) return { kind: 'idle', reason: STUCK_JOBS.copy.reasonIdle(ageText(idleMs)) };
+  return null;
 }

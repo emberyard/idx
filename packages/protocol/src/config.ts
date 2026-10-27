@@ -705,6 +705,8 @@ export const PHONE_REMOTE = {
     'host.ping', 'host.version', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',
     'session.create', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss',
     'project.create', 'project.createSandbox', 'phone.folders',
+    // IDX-679: Bypass from a phone follows the desktop's rules. `safety.get` is read-only (the project defaults and which projects confirmed Bypass); `safety.set` stays Mac-only.
+    'session.setMode', 'safety.get',
     'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
@@ -713,8 +715,8 @@ export const PHONE_REMOTE = {
   events: ['session.event', 'attention.changed', 'project.changed', 'project.removed'] as const,
   /** Chat kinds a phone may start (Antigravity is terminal-only; plain shells are not chats). */
   kinds: ['claude', 'gemini', 'grok', 'cursor'] as const,
-  /** Modes a phone may start a chat in or switch to: never Bypass, Don't ask or Auto from a phone. */
-  modes: ['ask', 'accept-edits', 'plan'] as const,
+  /** Modes a phone may start a chat in or switch to. IDX-679 (Rahul, 28 Oct): Bypass is allowed, with the desktop's one confirmation; Don't ask and Auto stay on the Mac. */
+  modes: ['ask', 'accept-edits', 'plan', 'bypass'] as const,
   defaultMode: 'ask',
   /** New project from a folder: the subfolders of the folders that hold the user's projects (never the whole disk). */
   folders: { maxParents: 8, maxFolders: 80 },
@@ -887,6 +889,7 @@ export const PHONE_REMOTE = {
     otherAnswer: 'Other answer',
     agent: 'Agent',
     mode: 'Mode',
+    changeMode: 'Change mode',
     start: 'Start chat',
     starting: 'Starting…',
     fromFolder: 'From a folder',
@@ -2604,6 +2607,30 @@ export const BACKGROUND_WORK = {
   dismissedKey: 'idx.backgroundWork.dismissed',
   dismissedMax: 200,
 } as const;
+
+/**
+ * IDX-687: a background job that is "Possibly stuck". Two signs, never an auto-kill: (1) it ran past a cap with no change in its output,
+ * (2) it is a polling loop (`until`/`while` + `sleep`) that waits on `pgrep -f <pattern>` where the pattern also matches the loop's own
+ * command line, so the condition can never change (28 Oct: three such loops ran about 7 h).
+ */
+export const STUCK_JOBS = {
+  /** Minutes without an output change before a job is flagged (Settings can change it; null there = this). */
+  capMinutes: 30,
+  limits: { min: 1, max: 1440 },
+  copy: {
+    label: (age: string): string => `Possibly stuck \u00b7 ${age}`,
+    reasonIdle: (age: string): string => `No new output for ${age}.`,
+    /** Title of the amber label's Stop button (the plain Stop confirm follows). */
+    stop: 'Stop',
+    reasonSelfMatch: (pattern: string): string => `It waits for a process matching "${pattern}", but that text is in its own command, so it can never finish.`,
+    settingLabel: 'Flag silent background jobs after (minutes)',
+    settingHelp: 'A background job with no new output for this long is marked "Possibly stuck". Nothing is stopped for you.',
+    invalid: (min: number, max: number): string => `Enter a whole number from ${min} to ${max}.`,
+    reset: 'Reset to default',
+  },
+} as const;
+export const resolveStuckMinutes = (raw: number | null | undefined): number =>
+  typeof raw === 'number' && Number.isInteger(raw) && raw >= STUCK_JOBS.limits.min && raw <= STUCK_JOBS.limits.max ? raw : STUCK_JOBS.capMinutes;
 
 /**
  * IDX-398 / IDX-399 / IDX-403: background jobs beyond the SDK's own task events. Detached shell jobs (`… &`, `nohup … &`) are found in the
@@ -6994,6 +7021,27 @@ export const SAFETY_PREFS = {
   },
 } as const;
 
+/** IDX-679: the parts of the safety snapshot the Bypass rules read (the host's `safety.get`). */
+export interface BypassFacts { trustByProject: Readonly<Record<string, string>>; bypassConfirmed: Readonly<Record<string, boolean>>; alwaysBypass: boolean; defaultMode: string | null }
+
+/** Bypass asks once per project: never while Always use Bypass is on, never in a project at the Full level, not again once confirmed. Same rule as the desktop. */
+export function bypassConfirmedFor(facts: BypassFacts, projectId: string | null): boolean {
+  if (facts.alwaysBypass) return true;
+  if (projectId === null) return false;
+  return facts.trustByProject[projectId] === 'full' || facts.bypassConfirmed[projectId] === true;
+}
+
+/**
+ * IDX-679: the mode a new chat starts in on a phone, from the same project defaults as the desktop (the project's Trust level,
+ * Always use Bypass, the Settings default). A mode a phone may not use (Auto, Don't ask), or a Bypass the project never confirmed, becomes Ask.
+ */
+export function phoneStartMode(facts: BypassFacts, projectId: string | null, allowed: readonly string[]): string {
+  const own = projectId ? facts.trustByProject[projectId] : undefined;
+  const mode = own && own in TRUST_LEVELS ? TRUST_LEVELS[own as TrustLevelId].mode : facts.alwaysBypass ? 'bypass' : facts.defaultMode ?? 'ask';
+  if (!allowed.includes(mode)) return 'ask';
+  return mode === 'bypass' && !bypassConfirmedFor(facts, projectId) ? 'ask' : mode;
+}
+
 /**
  * IDX-586: one dialog skeleton with a severity. `danger` is for a confirm that loses something: a shield icon, a heavy left
  * bar, square corners and Cancel as the default focus. `normal` and `important` keep the usual look. `token` is a colour
@@ -8098,6 +8146,17 @@ export const WORKING_RULES = {
         '- Never drop a question silently; re-surface open questions.',
       ].join('\n'),
     },
+    {
+      id: 'bounded-waits',
+      title: 'Bounded waits',
+      summary: 'Wait on a PID or a capped background run; never pgrep -f your own command line.',
+      defaultOn: true,
+      text: [
+        'Wait on a PID (kill -0) or a background run with a time cap.',
+        '- Never pgrep -f a string that also appears in your own command: the loop matches itself and never ends.',
+        '- Every wait loop has a cap (a deadline or a maximum count), then reports and exits.',
+      ].join('\n'),
+    },
   ],
 } as const;
 export type WorkingRuleId = (typeof WORKING_RULES.rules)[number]['id'];
@@ -8151,6 +8210,7 @@ export const SETTINGS_RESET = {
         show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') + (Array.isArray(v.sidebarOrder) ? `, order ${(v.sidebarOrder as string[]).join(' > ')}` : '') },
       { keys: ['endOfTurnSeconds'], label: END_OF_TURN.copy.minSecondsLabel, show: resetNumber('endOfTurnSeconds', END_OF_TURN.minSeconds) },
       { keys: ['endOfTurnSteps'], label: END_OF_TURN.copy.minStepsLabel, show: resetNumber('endOfTurnSteps', END_OF_TURN.minSteps) },
+      { keys: ['stuckJobMinutes'], label: STUCK_JOBS.copy.settingLabel, show: resetNumber('stuckJobMinutes', STUCK_JOBS.capMinutes) },
       { keys: ['observerOff', 'observerOn', 'observerLimits'], label: OBSERVER.copy.settingsTitle,
         show: (v) => OBSERVER.ids.map((id) => {
           const r = OBSERVER.rules[id];

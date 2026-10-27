@@ -85,14 +85,45 @@ describe('phone guard', () => {
 
   it('keeps new chats to safe modes, real chat kinds and no first use of a billed account', async () => {
     expect(await guardCall('session.create', { projectId: 'p', kind: 'shell' }, noFolders)).toMatchObject({ ok: false, message: GUARD_COPY.kind });
-    expect(await guardCall('session.create', { projectId: 'p', kind: 'claude', permissionMode: 'bypass' }, noFolders)).toMatchObject({ ok: false, message: GUARD_COPY.mode });
     expect(await guardCall('session.create', { projectId: 'p', kind: 'claude', permissionMode: 'dont-ask' }, noFolders)).toMatchObject({ ok: false });
     expect(await guardCall('session.create', { projectId: 'p', kind: 'claude', deferStart: true }, noFolders)).toMatchObject({ ok: false, message: GUARD_COPY.deferStart });
     expect(await guardCall('session.create', { projectId: 'p', kind: 'claude', meteredConsent: true }, noFolders)).toMatchObject({ ok: false, message: GUARD_COPY.metered });
     expect(await guardCall('session.create', { projectId: 'p', kind: 'gemini', chatOptions: { fastMode: true } }, noFolders))
       .toEqual({ ok: true, params: { projectId: 'p', kind: 'gemini', permissionMode: PHONE_REMOTE.defaultMode } });
-    expect(await guardCall('session.answerPermission', { id: 's', permissionId: 'x', decision: 'allow', mode: 'bypass' }, noFolders)).toMatchObject({ ok: false });
+    expect(await guardCall('session.answerPermission', { id: 's', permissionId: 'x', decision: 'allow', mode: 'auto' }, noFolders)).toMatchObject({ ok: false });
     expect(await guardCall('session.answerPermission', { id: 's', permissionId: 'x', decision: 'allow', mode: 'plan' }, noFolders)).toMatchObject({ ok: true });
+  });
+
+  it('IDX-679: Bypass from a phone needs the desktop\'s one confirmation, then is remembered like the desktop does', async () => {
+    const confirmed = new Set<string>();
+    const facts = { trustByProject: {} as Record<string, string>, bypassConfirmed: {} as Record<string, boolean>, alwaysBypass: false, defaultMode: null as string | null };
+    const ctx = {
+      folders: async () => [] as string[],
+      bypass: { facts: () => ({ ...facts, bypassConfirmed: Object.fromEntries([...confirmed].map((id) => [id, true])) }), confirm: (id: string) => { confirmed.add(id); }, projectOf: (sid: string) => (sid === 's1' ? 'p' : null) },
+    };
+    // Not confirmed yet: asked for, nothing written.
+    expect(await guardCall('session.create', { projectId: 'p', kind: 'claude', permissionMode: 'bypass' }, ctx)).toEqual({ ok: false, message: GUARD_COPY.bypassConfirm });
+    expect(await guardCall('session.setMode', { id: 's1', mode: 'bypass' }, ctx)).toEqual({ ok: false, message: GUARD_COPY.bypassConfirm });
+    expect(await guardCall('session.setMode', { id: 'unknown', mode: 'bypass', confirmBypass: true }, ctx)).toMatchObject({ ok: false });
+    expect(confirmed.size).toBe(0);
+    // Confirmed on the phone: allowed, recorded, and the flag never reaches the host method.
+    expect(await guardCall('session.create', { projectId: 'p', kind: 'claude', permissionMode: 'bypass', confirmBypass: true }, ctx))
+      .toEqual({ ok: true, params: { projectId: 'p', kind: 'claude', permissionMode: 'bypass' } });
+    expect(confirmed.has('p')).toBe(true);
+    // Once per project, like the desktop: now it switches straight away.
+    expect(await guardCall('session.setMode', { id: 's1', mode: 'bypass' }, ctx)).toEqual({ ok: true, params: { id: 's1', mode: 'bypass' } });
+    // Another project still asks; Always use Bypass and the Full level do not.
+    expect(await guardCall('session.create', { projectId: 'q', kind: 'claude', permissionMode: 'bypass' }, ctx)).toMatchObject({ ok: false });
+    facts.trustByProject.q = 'full';
+    expect(await guardCall('session.create', { projectId: 'q', kind: 'claude', permissionMode: 'bypass' }, ctx)).toMatchObject({ ok: true });
+    // Without the Mac's prefs wired, every Bypass asks and nothing is recorded.
+    expect(await guardCall('session.create', { projectId: 'p', kind: 'claude', permissionMode: 'bypass' }, noFolders)).toMatchObject({ ok: false });
+    // Switching to the other safe modes needs no confirmation; Don't ask and Auto stay refused.
+    expect(await guardCall('session.setMode', { id: 's1', mode: 'plan' }, noFolders)).toEqual({ ok: true, params: { id: 's1', mode: 'plan' } });
+    for (const mode of ['auto', 'dont-ask']) expect(await guardCall('session.setMode', { id: 's1', mode }, noFolders)).toMatchObject({ ok: false, message: GUARD_COPY.mode });
+    // The phone still cannot write the Mac's safety settings.
+    expect(await guardCall('safety.set', { bypassConfirmed: { p: true } }, noFolders)).toEqual({ ok: false, message: GUARD_COPY.method });
+    expect(await guardCall('safety.get', {}, noFolders)).toMatchObject({ ok: true });
   });
 
   it('review 6: a new chat runs only on an account of the same CLI, never Antigravity or a billed one', async () => {
@@ -361,7 +392,16 @@ describe('phone gateway end to end', () => {
     await expect(c.call('phone.status', {})).rejects.toMatchObject({ code: RpcErrorCode.Forbidden });
     const project = await c.call('project.createSandbox', {});
     expect(project).toMatchObject({ kind: 'sandbox', quick: false });
+    // IDX-679: Bypass asks first (refused until the phone confirms), then starts and is remembered for the project like on the desktop.
     await expect(c.call('session.create', { projectId: project.id, kind: 'claude', permissionMode: 'bypass' })).rejects.toMatchObject({ code: RpcErrorCode.Forbidden });
+    await expect(c.call('session.create', { projectId: project.id, kind: 'claude', permissionMode: 'auto' })).rejects.toMatchObject({ code: RpcErrorCode.Forbidden });
+    const risky = await c.call('session.create', { projectId: project.id, kind: 'claude', permissionMode: 'bypass', confirmBypass: true } as never);
+    expect(risky.permissionMode).toBe('bypass');
+    expect((await c.call('safety.get', {})).bypassConfirmed[project.id]).toBe(true);
+    const calm = await c.call('session.setMode', { id: risky.id, mode: 'plan' });
+    expect(calm.permissionMode).toBe('plan');
+    expect((await c.call('session.setMode', { id: risky.id, mode: 'bypass' })).permissionMode).toBe('bypass');
+    await expect(c.call('safety.set', { alwaysBypass: true })).rejects.toMatchObject({ code: RpcErrorCode.Forbidden });
     const events: string[] = [];
     c.on('session.event', (e) => events.push(e.event.type));
     const session = await c.call('session.create', { projectId: project.id, kind: 'claude' });

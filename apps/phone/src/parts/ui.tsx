@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { PHONE_REMOTE } from '@idx/protocol/config';
+import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
+import { usePhone } from '../store';
 
 const A = PHONE_REMOTE.app;
 
@@ -32,6 +33,39 @@ export function StatusTag({ status }: { status: Session['status'] }) {
 export function ChatTag({ status, unread }: { status: Session['status']; unread: boolean }) {
   if (statusWord(status) || !unread) return <StatusTag status={status} />;
   return <><span className="unread-dot" aria-hidden /><span className="tag tag-new" data-testid="chat-unread">{A.newReply}</span></>;
+}
+
+/**
+ * IDX-679: the mode badge, by the desktop's rule: only a mode other than the one the project starts new chats in. A mode that runs
+ * tools without asking (Bypass) is the red one, in words and with a "!" mark, never colour alone.
+ */
+export function ModeBadge({ mode, projectId }: { mode: string | undefined; projectId: string }) {
+  const facts = usePhone((s) => s.safety);
+  if (!mode || mode === startOf(facts, projectId)) return null;
+  const info = permissionModeInfo(mode as PermissionModeId);
+  return <span className={`tag tag-mode${info.dangerous ? ' tag-danger' : ''}`} data-testid="mode-badge" title={`Permission mode: ${info.label}. ${info.description}`}>{info.dangerous ? '! ' : ''}{GLOSSARY.chip.mode(info.label, mode)}</span>;
+}
+
+/** The mode new chats in this project start in (the desktop's project default, not limited to what a phone may pick). */
+export function startOf(facts: ReturnType<typeof usePhone.getState>['safety'], projectId: string): string {
+  return phoneStartMode(facts, projectId, ['ask', 'accept-edits', 'plan', 'auto', 'dont-ask', 'bypass']);
+}
+
+/** IDX-679: the desktop's one Bypass confirmation (same words), as a bottom sheet with Cancel as the default. */
+export function BypassSheet({ onCancel, onConfirm, scope = 'thisProject' }: { onCancel(): void; onConfirm(): void; scope?: keyof typeof DANGER_DIALOGS.bypass.scope }) {
+  const C = DANGER_DIALOGS;
+  return (
+    <div className="sheet-back" role="presentation" onClick={onCancel}>
+      <section className="sheet card-serious" role="alertdialog" aria-modal="true" aria-labelledby="bypass-title" data-testid="bypass-confirm" onClick={(e) => e.stopPropagation()}>
+        <h2 id="bypass-title">{C.bypass.title(C.bypass.scope[scope])}</h2>
+        <p>{C.bypass.body}</p>
+        <div className="sheet-actions">
+          <button type="button" className="btn" autoFocus data-testid="bypass-cancel" onClick={onCancel}>{C.cancel}</button>
+          <button type="button" className="btn btn-danger" data-testid="bypass-ok" onClick={onConfirm}>{C.bypass.confirm}</button>
+        </div>
+      </section>
+    </div>
+  );
 }
 
 export function ago(ms: number, now = Date.now()): string {

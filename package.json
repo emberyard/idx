@@ -1,7 +1,7 @@
 {
   "name": "idx",
   "private": true,
-  "version": "0.1.52",
+  "version": "0.1.53",
   "license": "UNLICENSED",
   "description": "IDX — per-project, multi-window, chat-first cockpit over Claude Code and Gemini CLI",
   "type": "module",

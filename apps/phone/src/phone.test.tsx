@@ -8,14 +8,14 @@ import type { Connection } from './connection';
 import { PermissionCard } from './parts/PermissionCard';
 import { accountFor, agentsOf } from './screens/NewChat';
 import { questionsOf, stepTitle } from './steps';
-import { applySessionEvent, chatsOf, needsYou, type PhoneState } from './store';
+import { NO_SAFETY, applySessionEvent, chatsOf, needsYou, type PhoneState } from './store';
 
 const session = (over: Partial<Session> = {}): Session => ({
   id: 's1', projectId: 'p1', profileId: 'personal', kind: 'claude', title: 'Fix login', status: 'idle', createdAt: 1, updatedAt: 1, lastEventAt: 1,
   pinned: false, archived: false, ...over,
 } as Session);
 const msg = (id: string, text: string, role: Message['role'] = 'assistant'): Message => ({ id, sessionId: 's1', role, ts: 1, parts: [{ type: 'text', text }] });
-const empty: PhoneState = { conn: 'online', projects: [], sessions: { s1: session() }, attention: [], profiles: [], chats: {} };
+const empty: PhoneState = { conn: 'online', projects: [], sessions: { s1: session() }, attention: [], profiles: [], chats: {}, safety: NO_SAFETY };
 
 describe('phone store (IDX-624)', () => {
   it('streams text, then replaces it with the delivered message', () => {

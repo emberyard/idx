@@ -1,6 +1,6 @@
 {
   "name": "@idx/adapter-grok",
-  "version": "0.1.52",
+  "version": "0.1.53",
   "private": true,
   "description": "IDX Grok Build driver (grok agent over ACP)",
   "type": "module",
