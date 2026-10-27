@@ -4,7 +4,7 @@ import { AttentionNotifier, type NotifierDeps } from './notifier';
 
 const a = (sessionId: string, kind: AttentionItem['kind'] = 'permission'): AttentionItem => ({ sessionId, projectId: 'p1', kind, since: 1 });
 
-function setup(lists: AttentionItem[][], viewing: { projectId: string; sessionId: string | null } | null = null, prefs = { enabled: true, sound: false }) {
+function setup(lists: AttentionItem[][], viewing: { projectId: string; sessionId: string | null } | null = null, prefs: { enabled: boolean; sound: boolean; finished?: boolean } = { enabled: true, sound: false }, windowIds?: string[]) {
   const clicks: Array<() => void> = [];
   const deps: NotifierDeps = {
     list: vi.fn(async () => lists.shift() ?? []),
@@ -20,6 +20,7 @@ function setup(lists: AttentionItem[][], viewing: { projectId: string; sessionId
     projectName: (id) => (id === 'p1' ? 'One' : undefined),
     focusSession: vi.fn(),
     log: () => {},
+    ...(windowIds ? { windowIds: () => windowIds } : {}),
   };
   return { n: new AttentionNotifier(deps), deps, clicks };
 }
@@ -49,13 +50,48 @@ describe('AttentionNotifier', () => {
     expect(deps.notify).toHaveBeenCalledTimes(1);
     expect(deps.bounce).toHaveBeenCalledTimes(1);
   });
-  it('IDX-416 a finished reply notifies without a bounce and counts in the badge; the setting off silences notify and bounce, not the badge', async () => {
-    const done = setup([[], [a('s1', 'done')]]);
+  it('IDX-636 a finished reply: no notification, no bounce, no badge by default; the opt-in notifies it (still no bounce, no badge)', async () => {
+    const quiet = setup([[], [a('s1', 'done')]]);
+    await quiet.n.refresh();
+    await quiet.n.refresh();
+    expect(quiet.deps.notify).not.toHaveBeenCalled();
+    expect(quiet.deps.bounce).not.toHaveBeenCalled();
+    expect(quiet.deps.setBadge).toHaveBeenLastCalledWith('');
+    const done = setup([[], [a('s1', 'done')]], null, { enabled: true, sound: false, finished: true });
     await done.n.refresh();
     await done.n.refresh();
     expect(done.deps.notify).toHaveBeenCalledWith({ title: 'One', body: 'Finished' }, expect.any(Function), [expect.objectContaining({ label: 'Open' })], { silent: true });
     expect(done.deps.bounce).not.toHaveBeenCalled();
-    expect(done.deps.setBadge).toHaveBeenLastCalledWith('1');
+    expect(done.deps.setBadge).toHaveBeenLastCalledWith('');
+  });
+  it('IDX-636 an approval among 45 old finished replies: badge 1, one notification for the approval, none for the finished ones', async () => {
+    const old = Array.from({ length: 45 }, (_, i) => a(`f${i}`, 'done'));
+    const { n, deps } = setup([old, [...old, a('s1', 'permission'), a('f99', 'done')]]);
+    await n.refresh();
+    await n.refresh();
+    expect(deps.setBadge).toHaveBeenLastCalledWith('1');
+    expect(deps.notify).toHaveBeenCalledTimes(1);
+    expect(deps.notify).toHaveBeenCalledWith({ title: 'One', body: 'Needs your permission to continue' }, expect.any(Function), expect.anything(), expect.anything());
+    expect(deps.bounce).toHaveBeenCalledTimes(1);
+  });
+  it('IDX-636 the Dock badge follows the windows\' Needs you reports (Stuck / Failing included); a closed window\'s report is dropped', async () => {
+    const live = ['w1', 'w2'];
+    const { n, deps } = setup([[a('s1', 'permission')]], null, undefined, live);
+    await n.refresh();
+    expect(deps.setBadge).toHaveBeenLastCalledWith('1');
+    n.report('w1', ['s1', 'stuck1']);
+    expect(deps.setBadge).toHaveBeenLastCalledWith('2');
+    n.report('w2', ['s1']);
+    expect(deps.setBadge).toHaveBeenLastCalledWith('2');
+    live.splice(0, 1);
+    n.report('w2', ['s1', 'x']);
+    expect(deps.setBadge).toHaveBeenLastCalledWith('2');
+    n.report('w2', []);
+    expect(deps.setBadge).toHaveBeenLastCalledWith('');
+    n.dropWindow('w2');
+    expect(deps.setBadge).toHaveBeenLastCalledWith('1');
+  });
+  it('IDX-416 the setting off silences notify and bounce, not the badge', async () => {
     const off = setup([[], [a('s1', 'permission')]], null, { enabled: false, sound: true });
     await off.n.refresh();
     await off.n.refresh();
@@ -68,7 +104,7 @@ describe('AttentionNotifier', () => {
     expect(loud.deps.notify).toHaveBeenCalledWith(expect.anything(), expect.any(Function), expect.anything(), { silent: false });
   });
   it('IDX-416 the chat title leads the notification line so two chats of one project are told apart', async () => {
-    const { n, deps } = setup([[], [a('s1', 'done')]]);
+    const { n, deps } = setup([[], [a('s1', 'done')]], null, { enabled: true, sound: false, finished: true });
     (deps.sessionTitles as ReturnType<typeof vi.fn>).mockResolvedValue({ s1: 'Fix the login bug' });
     await n.refresh();
     await n.refresh();

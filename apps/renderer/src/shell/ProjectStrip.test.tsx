@@ -18,11 +18,12 @@ const state = {
   sessions: { s: makeSession({ id: 's', projectId: 'p2', status: 'working' as const }) },
 };
 
-it('renders project tabs with active state and a busy glyph', () => {
-  renderWithIdx(<ProjectStrip />, { state });
+it('renders project tabs with active state; ticket 636: a working chat puts no spinner on its tab, a finished one no check', () => {
+  renderWithIdx(<ProjectStrip />, { state: { ...state, sessions: { ...state.sessions, d: makeSession({ id: 'd', projectId: 'p1', status: 'done' as const }) },
+    attention: [makeAttention({ sessionId: 'd', projectId: 'p1', kind: 'done' })] } });
   expect(screen.getByRole('tablist', { name: 'Projects' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: /idx/ })).toHaveAttribute('aria-selected', 'true');
-  expect(screen.getByRole('img', { name: 'Working' })).toBeInTheDocument();
+  expect(screen.getByRole('tablist').querySelectorAll('[data-glyph]')).toHaveLength(0);
 });
 it('IDX-577: a tab whose project has chats waiting on you shows the number beside the diamond, never a bare diamond', () => {
   renderWithIdx(<ProjectStrip />, { state: { ...state, sessions: {
@@ -32,14 +33,16 @@ it('IDX-577: a tab whose project has chats waiting on you shows the number besid
   expect(within(tab).getByRole('img', { name: '2 need you' })).toBeInTheDocument();
   expect(within(tab).getByText('2')).toBeInTheDocument();
 });
-it('ticket 591: the tab badge takes the shape of the most serious waiting request in that project', () => {
-  const cases = [['safe', 'approval-safe'], ['caution', 'approval'], ['serious', 'approval-serious']] as const;
+it('ticket 636: the tab mark is a quiet number (neutral, no amber shape) whatever the risk of the waiting request', () => {
+  const cases = [['safe', 'needs-you-count'], ['caution', 'needs-you-count'], ['serious', 'needs-you-count']] as const;
   for (const [level, glyph] of cases) {
     const { unmount } = renderWithIdx(<ProjectStrip />, { state: { ...state,
       sessions: { a: makeSession({ id: 'a', projectId: 'p2', status: 'needs_you' as const }) },
       attention: [makeAttention({ sessionId: 'a', projectId: 'p2', kind: 'permission' })],
       permissions: { a: [makePermission({ id: 'x', sessionId: 'a', risk: { level, reason: 'r' } })] } } });
-    expect(within(screen.getByRole('tab', { name: /sandbox-7/ })).getByRole('img', { name: '1 needs you' }), level).toHaveAttribute('data-glyph', glyph);
+    const mark = within(screen.getByRole('tab', { name: /sandbox-7/ })).getByRole('img', { name: '1 needs you' });
+    expect(mark, level).toHaveAttribute('data-glyph', glyph);
+    expect(mark.innerHTML, level).not.toMatch(/warning|approval|error/);
     unmount();
   }
 });

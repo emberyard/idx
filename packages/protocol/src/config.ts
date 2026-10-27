@@ -2597,6 +2597,14 @@ export const CHAT_LINKS = {
   maxPathLength: 400,
   /** A folder listing used for the "does this file exist" check is reused this long. */
   existsCacheMs: 10_000,
+  /**
+   * IDX-634: one rule for every assistant message: a path or URL is a link wherever it appears (Markdown link, bare URL, file:// URL,
+   * absolute path with spaces or %20, ~ path, a path relative to the chat's folder, inline code, each line of a code block) but a
+   * path only once main says a readable file or folder is there. Paths are checked in batches of at most this many per call.
+   */
+  statBatch: 100,
+  /** IDX-634: at most this many candidate paths are checked per code block (a huge log never floods main). */
+  maxCodeBlockCandidates: 200,
   /** The Claude CLI tool that sends files to the user (input `files`, `caption`, `display`). */
   sendFileTool: 'SendUserFile',
   /** Menu and button labels. */
@@ -2634,6 +2642,10 @@ export const FILE_OPEN = {
     openIn: `Open in ${PRODUCT_NAME}`,
     openInEditor: (editor: string) => `Open in ${editor}`,
     reveal: 'Reveal in Finder',
+    /** IDX-634: the macOS default app for this file type (shown when the editor setting is not already the default app). */
+    openWithDefault: 'Open with default app',
+    /** IDX-634: a folder a chat mentions opens in Finder (click and menu). */
+    openFolder: 'Open in Finder',
     copyPath: 'Copy path',
     copyPathLine: 'Copy path:line',
     locate: 'Locate',
@@ -2767,14 +2779,22 @@ export const ATTENTION = {
   seenAfterMs: 700,
   /** A notification line leads with the chat's title, cut to this many characters. */
   titleMax: 48,
-  /** In the terminal in front: the pane edge pulses this long when the chat starts waiting on you or finishes. */
+  /** In the terminal in front: the pane edge pulses this long when the chat starts needing you (IDX-636: never on a finished reply). */
   flashMs: 1_400,
-  /** Dock bounce kind for something that needs you (a finished reply only badges; it never bounces). */
+  /** Dock bounce kind for something that needs you (a finished reply never bounces or badges). */
   bounce: 'informational',
-  /** Settings ▸ General (host settings `notifyAttention`, `notifySound`). */
+  /**
+   * IDX-636: the renderer's Needs you list (`needsYouList`) reported to main for the Dock badge: at most this many chat ids per window.
+   * Main counts the union over its windows; with no window it falls back to the host's needs-you items (never a finished reply).
+   */
+  reportMax: 500,
+  /** Settings ▸ General (host settings `notifyAttention`, `notifySound`, IDX-636 `notifyFinished`). */
   copy: {
-    settingLabel: 'Notify when a chat finishes or needs me',
-    settingHelp: 'A macOS notification (and a Dock bounce when a chat needs you) when a reply arrives, only while you are not looking at that chat. The Dock badge and the Needs you list always show. Do Not Disturb is honoured by macOS.',
+    settingLabel: 'Notify when a chat needs me',
+    settingHelp: 'A macOS notification and one Dock bounce when a chat needs you (approve, answer, error, stuck, failing), only while you are not looking at that chat. The Dock badge counts these chats. Do Not Disturb is honoured by macOS.',
+    finishedLabel: 'Notify when a chat finishes',
+    finishedHelp: 'Off by default. A notification when a reply arrives in a chat you are not looking at. A finished reply never bounces the Dock or counts in the badge.',
+    finishedReset: 'Reset',
     soundLabel: 'Play a sound with notifications',
     soundHelp: 'Off by default. The sound belongs to the notification, so Do Not Disturb silences it.',
     chip: 'Claude is waiting for you',
@@ -7481,7 +7501,7 @@ export const SETTINGS_RESET = {
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
-    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'CLI paths'] as readonly string[],
+    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'CLI paths'] as readonly string[],
   },
   copy: {
     button: (section: string) => `Reset ${section} to default`,

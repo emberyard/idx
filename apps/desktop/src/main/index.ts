@@ -38,6 +38,7 @@ import { routeMenuCommand } from './menu/route-command';
 import type { MenuCommand } from '../shared/bridge';
 import { readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
+import { pathInfo } from './shell/path-info';
 import { lastScreenshotPath, listInstalledEditors, openPathInEditor, openRuntimeLicences, pickFolder, saveTextFile, revealInFinder, saveClipboardImageTo, screenshotFolder, prepareAttachmentsIn } from './shell/electron';
 import { keyFileIo } from './secrets/key-file';
 import { issueProviderToken, readProviderToken } from './secrets/provider-token';
@@ -505,6 +506,7 @@ async function main(): Promise<void> {
     notify: showNotification,
     viewing: () => windows.viewing(),
     prefs: () => host.notifyPrefs(),
+    windowIds: () => windows.describe().map((w) => w.id),
     bounce: () => bounceDock(ATTENTION.bounce),
     sessionTitles: () => host.sessionTitles(),
     pendingPermission: (sessionId) => host.pendingPermission(sessionId),
@@ -649,6 +651,7 @@ async function main(): Promise<void> {
       windows, drag, browser, updater, showProjectMenu, views,
       openExternal: (url) => shell.openExternal(url),
       reminders,
+      attention: { report: (windowId, ids) => attention.report(windowId, ids) },
       pickFolder: (windowId, opts) => pickFolder(factory.browserWindow(windowId), opts),
       saveTextFile: (windowId, name, text) => saveTextFile(factory.browserWindow(windowId), name, text),
       lastScreenshot: lastScreenshotPath,
@@ -656,6 +659,7 @@ async function main(): Promise<void> {
       prepareAttachments: (paths) => prepareAttachmentsIn(clipboardImageDir, paths),
       revealInFinder,
       openInEditor: openPathInEditor,
+      pathInfo,
       listEditors: listInstalledEditors,
       openRuntimeLicences,
       resetSavedKeys: () => secretsProvider.reset(),

@@ -38,6 +38,8 @@ export const IPC = {
   browserSetPrefs: 'idx:browser:set-prefs',
   /** IDX-314: a local notification at a given time (a usage limit's reset), off unless the user asks; cancelled by key. */
   reminderSet: 'idx:reminder:set',
+  /** IDX-636: a window's Needs you list (chat ids, from the renderer's `needsYouList`) for the Dock badge. */
+  attentionReport: 'idx:attention:report',
   reminderCancel: 'idx:reminder:cancel',
   openExternal: 'idx:shell:open-external',
   pickFolder: 'idx:shell:pick-folder',
@@ -48,6 +50,8 @@ export const IPC = {
   prepareAttachments: 'idx:shell:prepare-attachments',
   revealInFinder: 'idx:shell:reveal-in-finder',
   openInEditor: 'idx:shell:open-in-editor',
+  /** IDX-634: is each path a readable file or folder (a chat path becomes a link only then)? Stat only, never reads or runs. */
+  pathInfo: 'idx:shell:path-info',
   listEditors: 'idx:shell:list-editors',
   openRuntimeLicences: 'idx:shell:open-runtime-licences',
   secretsReset: 'idx:secrets:reset',

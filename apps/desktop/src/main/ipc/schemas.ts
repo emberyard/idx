@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Id, PanelLayout, ViewSpec } from '@idx/protocol/schemas';
-import { BROWSER, BROWSER_THROTTLE, COMPOSER, EDITOR_IDS, OBSERVABILITY, PERMISSIONS, TERMINAL_COPY, type BrowserThrottleId } from '@idx/protocol/config';
+import { ATTENTION, BROWSER, BROWSER_THROTTLE, CHAT_LINKS, COMPOSER, EDITOR_IDS, OBSERVABILITY, PERMISSIONS, TERMINAL_COPY, type BrowserThrottleId } from '@idx/protocol/config';
 import { IPC_LIMITS, REMINDERS } from '@idx/protocol/config-desktop';
 import { DB_SAFETY } from '@idx/protocol/config-db-safety';
 import { IPC } from '../../shared/ipc';
@@ -11,6 +11,8 @@ const MAX_PATH = IPC_LIMITS.pathChars;
 const ProjectId = Id.max(IPC_LIMITS.idChars);
 const TabId = Id.max(IPC_LIMITS.idChars);
 const Url = z.string().max(MAX_URL);
+/** IDX-634: an absolute or `~/` path (main expands `~`). */
+const LocalPath = z.string().min(1).max(MAX_PATH).refine((p) => p.startsWith('/') || p === '~' || p.startsWith('~/'), 'not a local path').refine((p) => !p.includes('\0'), 'NUL in path');
 const AbsPath = z.string().min(2).max(MAX_PATH).startsWith('/').refine((p) => !p.includes('\0'), 'NUL in path');
 
 export const WindowPatchSchema = z.strictObject({
@@ -77,6 +79,7 @@ export const IPC_ARGS = {
     projectId: ProjectId.optional(), sessionId: z.string().min(1).max(IPC_LIMITS.idChars).optional(),
   })]),
   [IPC.reminderCancel]: z.tuple([z.string().min(1).max(IPC_LIMITS.idChars)]),
+  [IPC.attentionReport]: z.tuple([z.array(z.string().min(1).max(IPC_LIMITS.idChars)).max(ATTENTION.reportMax)]),
   [IPC.windowFocusProject]: z.tuple([ProjectId]),
   [IPC.windowOpenPlace]: z.tuple([ProjectId, z.object({ mode: z.enum(['default', 'newWindow', 'bringHere']).optional(), newWindow: z.boolean().optional(), sessionId: z.string().min(1).optional(), newChat: z.boolean().optional() })]),
   [IPC.windowReopenClosed]: z.tuple([]),
@@ -111,6 +114,7 @@ export const IPC_ARGS = {
   [IPC.prepareAttachments]: z.tuple([z.array(AbsPath).min(1).max(COMPOSER.maxAttachments)]),
   [IPC.revealInFinder]: z.tuple([AbsPath]),
   [IPC.openInEditor]: z.tuple([AbsPath, EditorSchema]),
+  [IPC.pathInfo]: z.tuple([z.array(LocalPath).min(1).max(CHAT_LINKS.statBatch)]),
   [IPC.listEditors]: z.tuple([]),
   [IPC.openRuntimeLicences]: z.tuple([]),
   [IPC.secretsReset]: z.tuple([]),

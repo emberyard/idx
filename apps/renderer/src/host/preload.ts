@@ -6,7 +6,7 @@
 // ---------- Bridge (subsystem C) ----------
 import type {
   BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport,
-  BrowserCommand, BrowserTab as BridgeTab, BrowserTabMove, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
+  BrowserCommand, PathInfo, BrowserTab as BridgeTab, BrowserTabMove, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
 } from '@idx/desktop/bridge';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 import type { RecoveryResult, RecoveryRun } from '@idx/desktop/bridge';
@@ -14,7 +14,7 @@ import { PRODUCT_NAME, type EditorChoice, type EditorId } from '#config';
 import { layoutFromWire, layoutToWire } from './client';
 import type { PanelLayout, RendererLayout } from './rpc';
 
-export type { PermissionState };
+export type { PermissionState, PathInfo };
 export type { BrowserCommand, BrowserUiRequest, ConsoleEntry, DevServer, DeviceMode, DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport };
 
 // ---------- Renderer-facing contract ----------
@@ -93,9 +93,13 @@ export interface IdxPreload {
   /** ticket 314: a local notification at a time (a limit's reset); false when main refused or there is no bridge. */
   setReminder(r: { key: string; at: number; title: string; body: string; projectId?: string; sessionId?: string }): Promise<boolean>;
   cancelReminder(key: string): Promise<void>;
+  /** ticket 636: this window's Needs you list (chat ids, `needsYouList`) for the Dock badge; a no-op without the bridge. */
+  reportNeedsYou(sessionIds: string[]): void;
   revealInFinder(absPath: string): Promise<void>;
   /** True when an editor (or the system default app) opened the file. */
   openInEditor(absPath: string, editor: EditorChoice): Promise<boolean>;
+  /** ticket 634: per path (absolute or `~/…`), a readable file or folder or null; null overall when this main cannot check (older build, tests). */
+  pathInfo(paths: string[]): Promise<(PathInfo | null)[] | null>;
   /** Installed editors (config EDITORS order). */
   listEditors(): Promise<EditorId[]>;
   /** Electron's Chromium + Node.js notices in the default app; false when this build has none. */
@@ -265,8 +269,10 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     async openExternal(url) { await b.shell.openExternal(url); },
     setReminder: (r) => (b.reminders ? b.reminders.set(r).catch(() => false) : Promise.resolve(false)),
     cancelReminder: (key) => (b.reminders ? b.reminders.cancel(key).catch(() => {}) : Promise.resolve()),
+    reportNeedsYou: (ids) => { if (b.attention) void b.attention.report(ids).catch(() => {}); },
     revealInFinder: (abs) => b.shell.revealInFinder(abs),
     openInEditor: (abs, editor) => b.shell.openInEditor(abs, editor),
+    pathInfo: (paths) => (b.shell.pathInfo ? b.shell.pathInfo(paths).catch(() => paths.map(() => null)) : Promise.resolve(null)),
     listEditors: () => b.shell.listEditors(),
     openRuntimeLicences: () => b.shell.openRuntimeLicences(),
     recovery: b.recovery

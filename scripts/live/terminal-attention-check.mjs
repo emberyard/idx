@@ -8,13 +8,13 @@
 // Events arrive on A (not in front) and on B (in front), as a terminal-mode chat sees them. Per step the check reads every surface:
 //   host status + attention · sidebar row glyph · Needs you rail · project tab glyph · window title · dock badge/bounce · OS notifications ·
 //   the in-terminal chip. Expected (the spec in docs/DEVELOPING.md "Attention path"):
-//   1. turn finished (Stop) on a chat NOT in front: row shows Finished (unread), ONE notification, badge 1, tab shows it; opening the chat clears it.
+//   1. turn finished (Stop) on a chat NOT in front: row shows Finished (unread); IDX-636: no notification, no badge, no tab mark, no title count.
 //   2. permission prompt (PermissionRequest and/or Notification permission_prompt): needs_you after the settle, rail + tab + title + badge,
 //      one notification (a repeat does not notify again), and the tool finishing (PostToolUse) clears it.
 //   3. question (elicitation_dialog) and error (StopFailure): same surfaces, own labels.
 //   4. a long tool (PreToolUse, no more events) stays Working; idle_prompt never needs you.
 //   5. the chat IN FRONT of a FOCUSED window: no notification, no bounce, no unread (he is looking); unfocused: notified.
-//   6. setting off (Settings: Notify when a chat finishes or needs me): no notification, the rail and glyphs still show.
+//   6. setting off (Settings: Notify when a chat needs me): no notification, the rail and glyphs still show.
 //   7. the keystroke rules: a focus report / terminal reply is not typing; real typing after a prompt means Claude is working again.
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -104,26 +104,27 @@ try {
   fire(tA, { hook_event_name: 'UserPromptSubmit' });
   await until('A working', async () => (await status(A)) === 'working', 8000);
   let s = await S(A);
-  check('1 working: the row shows Working', s.row.includes('working'), s);
+  // IDX-617 list glyphs: a still ring ('running') for working, an ink dot ('unread') for a new reply.
+  check('1 working: the row shows Working', s.row.includes('running'), s);
   fire(tA, { hook_event_name: 'Stop' });
   await until('A done', async () => (await status(A)) === 'done', 8000);
   await sleep(1200);
   s = await S(A);
   const a1 = await attention();
   check('1 finished: host status done + a done attention item', a1.some((a) => a.sessionId === A.id && a.kind === 'done'), a1);
-  check('1 finished: the row shows Finished (unread)', s.row.includes('done'), s);
-  check('1 finished: the project tab shows it (Finished glyph)', s.tab.includes('done'), s);
+  check('1 finished: the row shows Finished (unread)', s.row.includes('unread'), s);
+  // IDX-636: a finished reply is quiet everywhere but its own row: no tab mark, no notification (opt-in only), no badge, no count in the title.
+  check('1 finished: the project tab stays neutral (no Finished glyph)', s.tab.length === 0, s);
   let nn = await notes();
-  check('1 finished: exactly one notification, for the chat not in front', nn.length - n0 === 1, nn.slice(n0));
+  check('1 finished: no notification by default (Notify when a chat finishes is off)', nn.length === n0, nn.slice(n0));
   const dk = await dock();
-  check('1 finished: dock badge shows 1', dk.badge.slice(d0.badge.length).includes('1'), dk.badge);
-  check('1 finished: a finished reply badges but does not bounce the Dock', dk.bounce.length === d0.bounce.length, dk.bounce);
-  check('1 finished: window title carries the count', /\(1\)|•|1 /.test(s.title) && s.title !== 'IDX', s.title);
+  check('1 finished: no dock badge, no bounce', (dk.badge.at(-1) ?? '') === '' && dk.bounce.length === d0.bounce.length, dk);
+  check('1 finished: window title carries no count', !/^\(\d+\)/.test(s.title), s.title);
   await open(A.id);
   await sleep(1500);
   s = await S(A);
-  check('1 opening the chat clears the unread (row no longer Finished)', !s.row.includes('done'), s);
-  check('1 opening the chat clears the badge', (await dock()).badge.at(-1) === '', (await dock()).badge);
+  check('1 opening the chat clears the unread (row no longer Finished)', !s.row.includes('unread'), s);
+  check('1 the badge stays empty', ((await dock()).badge.at(-1) ?? '') === '', (await dock()).badge);
   await open(B.id);
 
   // 2. permission prompt on A
@@ -142,7 +143,7 @@ try {
   check('2 prompt: row shows the diamond', s.row.includes('approval'), s);
   check('2 prompt: Needs you rail lists it', s.rail === 1, s);
   check('2 prompt: the rail does not call a terminal chat Stopped', !(await M.eval(`document.querySelector('[data-sidebar-section=needs-you]')?.innerText ?? ''`)).includes('Stopped'));
-  check('2 prompt: project tab shows Needs you', s.tab.includes('approval'), s);
+  check('2 prompt: project tab shows the quiet Needs you count', s.tab.includes('needs-you-count'), s);
   nn = await notes();
   check('2 prompt: one notification (not swallowed by the earlier Finished one)', nn.length - n1 === 1, nn.slice(n1));
   check('2 prompt: one Dock bounce', (await dock()).bounce.length - d0.bounce.length === 1, (await dock()).bounce);
@@ -153,7 +154,7 @@ try {
   await until('A working again', async () => (await status(A)) === 'working', 8000);
   await sleep(800);
   s = await S(A);
-  check('2 prompt answered (PostToolUse): rail empty, row Working', s.rail === 0 && s.row.includes('working'), s);
+  check('2 prompt answered (PostToolUse): rail empty, row Working', s.rail === 0 && s.row.includes('running'), s);
 
   // 4. a long tool: nothing more arrives, it stays working; idle_prompt never needs you
   fire(tA, { hook_event_name: 'PreToolUse', tool_name: 'Bash' });
@@ -181,7 +182,8 @@ try {
   await open(A.id);
   await sleep(1200);
 
-  // 5. the chat in front of a focused window: no notification; then unfocused: notified
+  // 5. the chat in front of a focused window: no notification; then unfocused: notified (IDX-636: finished banners are opt-in, so on here)
+  await host.call('settings.set', { notifyFinished: true });
   await open(B.id);
   await sleep(800);
   const n5 = (await notes()).length;
@@ -194,7 +196,7 @@ try {
   s = await S(B);
   check('5 looking at B: no notification', (await notes()).length === n5, (await notes()).slice(n5));
   check('5 looking at B: no bounce', (await dock()).bounce.length === b5);
-  check('5 looking at B: no unread left behind', !s.row.includes('done'), s);
+  check('5 looking at B: no unread left behind', !s.row.includes('unread'), s);
   await run.main.eval(`__idxWindows.focusAs(null)`); // the window loses focus
   fire(tB, { hook_event_name: 'UserPromptSubmit' });
   await until('B working 5b', async () => (await status(B)) === 'working', 8000);
@@ -203,6 +205,7 @@ try {
   await sleep(1500);
   check('5 window unfocused: notified even for the chat in front', (await notes()).length - n5 === 1, (await notes()).slice(n5));
   await run.main.eval(`__idxWindows.focusAs(${JSON.stringify(win)})`);
+  await host.call('settings.set', { notifyFinished: false });
 
   // 7. keystroke rules (through the host, as the terminal view writes them)
   await open(A.id);
