@@ -161,7 +161,7 @@ async function main(): Promise<void> {
   const supervisor = new HostSupervisor(
     {
       command: () => {
-        const cmd = resolveHostCommand({ execPath: process.execPath, appPath: app.getAppPath(), dataDir: userData, env: process.env });
+        const cmd = resolveHostCommand({ execPath: process.execPath, appPath: app.getAppPath(), dataDir: userData, env: process.env, ...(app.isPackaged ? { phoneDir: join(process.resourcesPath, 'phone') } : {}) });
         // IDX-34: a fresh one-time provider token per spawned host, on its stdin (never env: `ps eww` shows env).
         return { ...cmd, env: { ...cmd.env, [ENV_SECRETS_PROVIDER_STDIN]: '1' }, stdin: `${issueProviderToken(providerTokenFile)}\n` };
       },

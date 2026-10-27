@@ -537,6 +537,10 @@ exports[`toCss > is stable 1`] = `
   --idx-size-phone-panel-max: 40vh;
   --idx-size-phone-caps-tracking: 0.04em;
   --idx-size-phone-dot: 6px;
+  --idx-size-phone-full: 100%;
+  --idx-size-phone-screen: 100dvh;
+  --idx-size-phone-bubble-max: 85%;
+  --idx-size-phone-round: 50%;
   --idx-size-settings-field: 420px;
   --idx-size-strip-tab-min: 96px;
   --idx-size-strip-fade: 24px;
@@ -771,6 +775,10 @@ exports[`toCss > is stable 1`] = `
   --spacing-phone-panel-max: var(--idx-size-phone-panel-max);
   --spacing-phone-caps-tracking: var(--idx-size-phone-caps-tracking);
   --spacing-phone-dot: var(--idx-size-phone-dot);
+  --spacing-phone-full: var(--idx-size-phone-full);
+  --spacing-phone-screen: var(--idx-size-phone-screen);
+  --spacing-phone-bubble-max: var(--idx-size-phone-bubble-max);
+  --spacing-phone-round: var(--idx-size-phone-round);
   --spacing-settings-field: var(--idx-size-settings-field);
   --spacing-strip-tab-min: var(--idx-size-strip-tab-min);
   --spacing-strip-fade: var(--idx-size-strip-fade);

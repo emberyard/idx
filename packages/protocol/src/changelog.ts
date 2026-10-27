@@ -28,6 +28,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     version: '0.1.50', date: '2026-10-27',
     headlines: ['Working indicators turn smoothly and no longer look stuck.', 'A project you are not looking at shows a dot when one of its chats has a reply you have not read.'],
     new: [
+      'Use your chats from your phone. Turn it on in Settings > Phone, scan the code with your iPhone, and add it to your Home Screen: see what needs you, approve or deny, read and reply, stop a chat, start new chats and new projects. Your phone talks to this Mac directly (Tailscale recommended); nothing goes through another company\'s server.',
       'A reply you have not read now also shows its dot on the project: on the project tab, on a folded project in the sidebar, and on a folded sidebar section. If a chat there needs you, that wins instead. The dot goes away when you open the chat.',
     ],
     improved: [

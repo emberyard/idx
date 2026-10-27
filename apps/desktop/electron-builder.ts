@@ -19,7 +19,7 @@ export function builderConfig(flavor: BuildFlavor): Configuration {
     copyright: MAC_BUNDLE_INFO.copyright,
     directories: { buildResources: 'build', output: 'release' },
     files: ['out/**', 'package.json', ...PACKAGE_EXCLUDES],
-    extraResources: [{ from: '../renderer/dist', to: 'renderer', filter: ['**/*'] }, { from: '../../packages/protocol/rules', to: 'rules', filter: ['*.md'] }],
+    extraResources: [{ from: '../renderer/dist', to: 'renderer', filter: ['**/*'] }, { from: '../phone/dist', to: 'phone', filter: ['**/*'] }, { from: '../../packages/protocol/rules', to: 'rules', filter: ['*.md'] }],
     // No asar archive: the app ships as a plain Resources/app dir. The host is spawned as a separate
     // Electron-as-Node process with plain Node ESM resolution, so every file it imports must be real anyway
     // (the whole node_modules tree was unpacked before). And node-pty rewrites its spawn-helper path

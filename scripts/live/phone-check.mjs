@@ -1,0 +1,222 @@
+#!/usr/bin/env node
+// Phone remote live check (IDX-624): run before a release that touches the phone gateway, Settings > Phone or apps/phone.
+//
+//   pnpm build && scripts/live/live-lock.sh phone pnpm live:phone [outDir]
+//
+// Hidden scratch IDX Dev (fake driver, scratch data dir and HOME) plus a HEADLESS Chrome (scratch profile) emulating an iPhone
+// (390x844, touch, mobile Safari user agent). Nothing reaches the screen, no real CLI, no Tailscale, no network: the gateway
+// listens on 127.0.0.1 only and the test-only IDX_PHONE_LOOPBACK_PAIRING hands out a loopback pairing address.
+// Drives the real phone app: pairing by the QR address (code in the fragment), Home (Needs you, Projects), a project's chats,
+// New chat (agent, mode, first message), an approval answered from the phone, Stop, New project from a folder and New sandbox,
+// Remove on the Mac (the phone shows "not paired"), the off switch, and a layout audit at 375, 390 and 430 wide.
+// Screenshots (PNG, 3x) go to outDir. Exit 0 only when every check passes.
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Cdp, hostRpc, killLeftovers, launch, livePorts, log, rendererFor, results, sleep, until } from './lib.mjs';
+
+const DIR = mkdtempSync(join(tmpdir(), 'idx-phone-scratch-'));
+const OUT = process.argv[2] ?? join(DIR, 'shots');
+mkdirSync(OUT, { recursive: true });
+const PORTS = await livePorts(['cdp', 'inspector', 'phone', 'chrome']);
+const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
+const { list, check } = results();
+let run;
+let chrome;
+let P;
+const consoleLines = [];
+
+const shot = async (name) => {
+  const r = await P.send('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(OUT, `phone-${name}.png`), Buffer.from(r.data, 'base64'));
+};
+const text = () => P.eval('document.body.innerText');
+const has = (sel) => P.eval(`!!document.querySelector(${JSON.stringify(sel)})`);
+const tap = (sel) => P.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (e) e.click(); return !!e; })()`);
+const tapText = (sel, re) => P.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => new RegExp(${JSON.stringify(re)}).test((x.getAttribute('aria-label') || x.innerText || '').trim())); if (e) e.click(); return !!e; })()`);
+const type = (sel, value) => P.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false;
+  const proto = e.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, 'value').set.call(e, ${JSON.stringify(value)}); e.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+const viewport = (width, height) => P.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 3, mobile: true });
+/** IDX-172-style audit for a phone: no sideways page scroll, nothing wider than the screen, buttons at least 36 px tall. */
+const audit = () => P.eval(`(() => {
+  const w = window.innerWidth; const out = { pageScroll: document.scrollingElement.scrollWidth > w + 1, wide: [], small: [] };
+  for (const e of document.querySelectorAll('body *')) {
+    const r = e.getBoundingClientRect(); if (r.width === 0 || r.height === 0) continue;
+    if (r.right > w + 1 && getComputedStyle(e).position !== 'fixed' && !e.closest('pre, .thread pre')) out.wide.push((e.className || e.tagName) + ':' + Math.round(r.right));
+  }
+  for (const b of document.querySelectorAll('button, a.row, a.btn')) { const r = b.getBoundingClientRect(); if (r.height > 0 && r.height < 36) out.small.push((b.innerText || b.getAttribute('aria-label') || '').trim().slice(0, 20) + ':' + Math.round(r.height)); }
+  out.wide = out.wide.slice(0, 5); out.small = out.small.slice(0, 5); return out; })()`);
+
+try {
+  if (!existsSync(join(process.cwd(), 'apps/phone/dist/index.html')) && !existsSync(new URL('../../apps/phone/dist/index.html', import.meta.url))) throw new Error('build first: pnpm build (apps/phone/dist missing)');
+  if (!existsSync(CHROME)) throw new Error(`needs Google Chrome at ${CHROME} (run headless; never shown)`);
+  run = await launch(DIR, PORTS, { IDX_PHONE_LOOPBACK_PAIRING: '1' });
+  const host = await hostRpc(DIR);
+
+  // Projects: alpha is a project; beta and gamma sit next to it (the phone may add them).
+  const code = join(DIR, 'home', 'code');
+  for (const d of ['alpha', 'beta', 'gamma']) mkdirSync(join(code, d), { recursive: true });
+  mkdirSync(join(code, 'beta', '.git'));
+  const alpha = await host.call('project.create', { path: join(code, 'alpha') });
+
+  // 1. Off by default; on = 127.0.0.1 only.
+  const off = await host.call('phone.status', {});
+  check('phone access is off by default and nothing listens', off.enabled === false && off.listening === 'off', { enabled: off.enabled, listening: off.listening });
+  const on = await host.call('phone.configure', { enabled: true, port: PORTS.phone });
+  check('turning it on listens on this Mac only (127.0.0.1)', on.listening === 'loopback' && on.lanUrls.length === 0, { listening: on.listening });
+  const lsof = execFileSync('lsof', ['-nP', `-iTCP:${PORTS.phone}`, '-sTCP:LISTEN'], { encoding: 'utf8' });
+  check('the socket is bound to 127.0.0.1, not every network', /127\.0\.0\.1:\d+ \(LISTEN\)/.test(lsof) && !/\*:\d+ \(LISTEN\)/.test(lsof), lsof.split('\n').slice(1, 3));
+  const base = `http://127.0.0.1:${PORTS.phone}`;
+  const unauth = await fetch(`${base}/`);
+  const unauthBody = await unauth.text();
+  check('an unpaired request gets only the pairing page (401)', unauth.status === 401 && /Pair this phone/.test(unauthBody) && !/assets\//.test(unauthBody), unauth.status);
+  check('the app files are refused before pairing', (await fetch(`${base}/assets/x.js`)).status === 401);
+
+  // 2. A headless iPhone-sized Chrome pairs through the QR address.
+  chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORTS.chrome}`, `--user-data-dir=${join(DIR, 'chrome')}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', 'about:blank'], { stdio: 'ignore', detached: true });
+  const target = await until('chrome page', async () => (await (await fetch(`http://127.0.0.1:${PORTS.chrome}/json/list`)).json()).find((t) => t.type === 'page'), 30000);
+  P = await Cdp.open(target.webSocketDebuggerUrl);
+  P.ws.addEventListener('message', (m) => {
+    const d = JSON.parse(m.data);
+    if (d.method === 'Runtime.exceptionThrown') consoleLines.push(`exception: ${d.params.exceptionDetails?.exception?.description ?? d.params.exceptionDetails?.text}`);
+    if (d.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(d.params.type)) consoleLines.push(`${d.params.type}: ${d.params.args.map((x) => x.value ?? x.description).join(' ')}`);
+    if (d.method === 'Log.entryAdded' && ['error', 'warning'].includes(d.params.entry.level)) consoleLines.push(`log ${d.params.entry.level}: ${d.params.entry.text} ${d.params.entry.url ?? ''}`);
+  });
+  await P.send('Page.enable');
+  await P.send('Runtime.enable');
+  await P.send('Log.enable');
+  await viewport(390, 844);
+  await P.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await P.send('Network.enable');
+  await P.send('Network.setUserAgentOverride', { userAgent: IPHONE_UA, platform: 'iPhone' });
+  await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+
+  await P.send('Page.navigate', { url: `${base}/pair` });
+  await until('pair page', () => has('#code'), 15000);
+  await shot('0-pair-page');
+  const pairing = await host.call('phone.startPairing', { via: 'tailscale' });
+  check('pairing hands out the loopback address and a QR', pairing.url === `${base}/pair` && pairing.qr.length > 20, pairing.url);
+  await P.send('Page.navigate', { url: 'about:blank' }); // a scanned QR opens a fresh page
+  await P.send('Page.navigate', { url: `${pairing.url}#${pairing.code}` });
+  await until('paired and on Home', async () => (await P.eval('location.pathname')) === '/' && /Needs you/i.test(await text()), 20000);
+  check('scanning the QR pairs the phone and opens Home', true);
+  const st = await until('device listed', async () => { const s = await host.call('phone.status', {}); return s.devices.length === 1 && s.devices[0].connected > 0 ? s : null; }, 10000).catch(() => null);
+  check('the Mac lists the phone as connected', !!st, st?.devices);
+  await until('project listed', () => P.eval(`document.body.innerText.includes('alpha')`), 10000);
+  await shot('1-home');
+
+  // 3. A project's chats -> New chat -> an approval answered on the phone.
+  await tapText('a.row', '^alpha');
+  await until('project screen', () => has('[data-testid=new-chat]'), 10000);
+  await tap('[data-testid=new-chat]');
+  await until('new chat', () => has('[data-testid=first-message]'), 10000);
+  check('New chat offers the agent and only safe modes', await P.eval(`(() => { const t = document.body.innerText; return /Claude/.test(t) && /Ask first/.test(t) && /Accept edits/.test(t) && /Plan only/.test(t) && !/Bypass/.test(t); })()`));
+  await type('[data-testid=first-message]', '!permission please run the tests');
+  await shot('2-new-chat');
+  await tap('[data-testid=start-chat]');
+  await until('chat with approval', () => has('[data-testid=permission]'), 20000);
+  check('the chat opens with the message and the approval card', /please run the tests/.test(await text()));
+  await shot('3-approval');
+  const chatHash = await P.eval('location.hash');
+
+  // Needs you on Home lists the waiting chat; its row opens it.
+  await P.send('Page.navigate', { url: `${base}/#/` });
+  await until('needs you row', () => has('[data-testid=needs-you] a'), 10000);
+  check('Needs you lists the waiting chat', /Waiting for you/i.test(await text()));
+  await shot('4-needs-you');
+  await tap('[data-testid=needs-you] a');
+  await until('back in chat', () => has('[data-testid=allow]'), 10000);
+  await tap('[data-testid=allow]');
+  await until('approval gone, answer in', async () => !(await has('[data-testid=permission]')) && (await P.eval(`document.querySelectorAll('[data-testid=msg-agent]').length`)) > 0, 20000);
+  check('Allow on the phone answers the request and the reply arrives live', true);
+  await shot('5-chat');
+
+  // 4. Send a long turn, then Stop it from the phone.
+  await type('[data-testid=composer]', '!hold keep working');
+  await tap('[data-testid=send]');
+  await until('stop shown', () => has('[data-testid=stop]'), 15000);
+  await shot('6-working');
+  await tap('[data-testid=stop]');
+  const sid = decodeURIComponent(chatHash.split('/').pop());
+  const stopped = await until('stopped', async () => { const all = await host.call('session.list', {}); return all.find((x) => x.id === sid)?.status !== 'working'; }, 20000).catch(() => false);
+  check('Stop on the phone stops the turn', !!stopped);
+
+  // 5. New project from a folder next to alpha, and a new sandbox.
+  await P.send('Page.navigate', { url: `${base}/#/new-project` });
+  await until('folders', () => P.eval(`document.querySelectorAll('[data-testid=folders] button').length >= 2`), 15000);
+  check('only the folders next to existing projects are offered (beta, gamma; not alpha)', await P.eval(`(() => { const t = document.querySelector('[data-testid=folders]').innerText; return /beta/.test(t) && /gamma/.test(t) && !/alpha/.test(t); })()`));
+  await shot('7-new-project');
+  await tapText('[data-testid=folders] button', '^beta');
+  await until('beta project screen', () => P.eval(`location.hash.startsWith('#/p/') && document.body.innerText.includes('beta')`), 15000);
+  const projects = await host.call('project.list', {});
+  check('the folder became a project on the Mac', projects.some((p) => p.path === join(code, 'beta')));
+  await P.send('Page.navigate', { url: `${base}/#/new-project` });
+  await until('sandbox button', () => has('[data-testid=new-sandbox]'), 10000);
+  const before = (await host.call('project.list', {})).length;
+  await tap('[data-testid=new-sandbox]');
+  await until('sandbox made', async () => (await host.call('project.list', {})).length === before + 1, 15000);
+  check('New sandbox makes a project', true);
+
+  // 6. Layout at three iPhone widths.
+  for (const [w, h] of [[375, 667], [390, 844], [430, 932]]) {
+    await viewport(w, h);
+    for (const [name, hash] of [['home', '#/'], ['chat', chatHash], ['new-chat', `#/new-chat/${alpha.id}`], ['new-project', '#/new-project']]) {
+      await P.send('Page.navigate', { url: `${base}/${hash}` });
+      await sleep(700);
+      const a = await audit();
+      check(`${w}px ${name}: no sideways scroll, nothing off screen, no tiny buttons`, !a.pageScroll && a.wide.length === 0 && a.small.length === 0, a);
+    }
+  }
+  await viewport(390, 844);
+  await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+  await P.send('Page.navigate', { url: `${base}/${chatHash}` });
+  await sleep(900);
+  await shot('8-chat-dark');
+  await P.send('Page.navigate', { url: `${base}/#/` });
+  await sleep(700);
+  await shot('9-home-dark');
+  await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+
+  // 7. Settings > Phone on the Mac (hidden window), then Remove: the phone says it is not paired.
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  const C = await rendererFor(PORTS, first.id);
+  await C.eval(`window.__idxTest?.setState({ view: 'settings', settingsSection: 'phone' })`);
+  await until('settings phone', () => C.eval(`!!document.querySelector('[data-testid=phone-settings]')`), 10000).catch(() => null);
+  const deskShot = await C.send('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(OUT, 'desktop-settings-phone.png'), Buffer.from(deskShot.data, 'base64'));
+  check('Settings > Phone lists the paired phone', await C.eval(`/iPhone/.test(document.querySelector('[data-testid=phone-settings]')?.innerText ?? '')`));
+  C.close();
+  const dev = (await host.call('phone.status', {})).devices[0];
+  await host.call('phone.revoke', { deviceId: dev.id });
+  await until('unpaired banner', () => has('[data-testid=phone-unpaired]'), 20000);
+  check('Remove on the Mac: the phone shows it is not paired any more', true);
+  await shot('10-unpaired');
+  check('a removed phone gets only the pairing page again', (await P.eval(`fetch('/', { cache: 'no-store' }).then((r) => r.status)`)) === 401);
+
+  // 8. Off closes the listener.
+  await host.call('phone.configure', { enabled: false });
+  const closed = await fetch(`${base}/`).then(() => false, () => true);
+  check('turning it off closes the listener', closed);
+  host.close();
+} catch (err) {
+  check('script ran to the end', false, String(err.stack ?? err).slice(0, 600));
+  if (P) {
+    await shot('failure').catch(() => undefined);
+    log('page at failure:', await P.eval('location.href + " | " + document.body.innerText.slice(0, 300).replace(/\\s+/g, " ")').catch((e) => String(e)));
+  }
+  if (consoleLines.length) log('browser console:', consoleLines.slice(-15).join('\n'));
+} finally {
+  P?.close();
+  if (chrome?.pid) { try { process.kill(-chrome.pid, 'SIGKILL'); } catch { /* gone */ } }
+  await run?.close().catch(() => undefined);
+  await sleep(500);
+  const left = killLeftovers(DIR);
+  check('nothing left running', left.length === 0, left.map((r) => r.command.slice(0, 120)));
+  log(`screenshots: ${OUT}`);
+  const failed = list.filter((r) => !r.ok);
+  log(failed.length === 0 ? `ALL ${list.length} CHECKS PASSED` : `${failed.length} of ${list.length} FAILED`);
+  process.exit(failed.length === 0 ? 0 : 1);
+}

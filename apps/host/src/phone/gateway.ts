@@ -43,6 +43,7 @@ const TYPES: Record<string, string> = {
   '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
 };
 const S = PHONE_REMOTE.http;
+const PUBLIC_FILES = new Set<string>(PHONE_REMOTE.publicFiles);
 
 const isLoopback = (req: IncomingMessage): boolean => LOOPBACK.has(req.socket.remoteAddress ?? '');
 const header = (req: IncomingMessage, name: string): string | undefined => {
@@ -206,6 +207,8 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       return;
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, S.methodNotAllowed, '');
+    // The Home Screen icon and manifest hold no data, and browsers fetch them without cookies (iOS when adding to the Home Screen).
+    if (PUBLIC_FILES.has(pathname)) return serveStatic(req, res, pathname);
     const device = deviceOf(req);
     if (pathname === '/pair' || !device) {
       if (device) {

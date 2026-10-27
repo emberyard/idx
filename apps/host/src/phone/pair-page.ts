@@ -32,12 +32,12 @@ button{margin-top:24px;width:100%;font:inherit;font-weight:600;padding:14px;bord
 <button type="submit">${esc(c.submit)}</button><div id="msg" role="status" aria-live="polite"></div></form>
 </main><script nonce="${nonce}">
 (function(){var M=${messages};var f=document.getElementById('f'),code=document.getElementById('code'),msg=document.getElementById('msg');
-var h=location.hash.replace(/^#/,'');if(h){code.value=decodeURIComponent(h);history.replaceState(null,'',location.pathname);}
+function fromHash(){var h=location.hash.replace(/^#/,'');if(!h)return false;code.value=decodeURIComponent(h);history.replaceState(null,'',location.pathname);return true;}
 f.addEventListener('submit',function(e){e.preventDefault();msg.textContent=M.pairing;
 fetch('/api/pair',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({code:code.value,name:document.getElementById('name').value})})
 .then(function(r){return r.json().catch(function(){return {};}).then(function(b){if(r.ok){location.replace('/');return;}msg.textContent=M[b.error]||M.failed;});})
 .catch(function(){msg.textContent=M.failed;});});
-if(h){f.requestSubmit();}})();
+if(fromHash()){f.requestSubmit();}window.addEventListener('hashchange',function(){if(fromHash())f.requestSubmit();});})();
 </script></body></html>`;
 }
 

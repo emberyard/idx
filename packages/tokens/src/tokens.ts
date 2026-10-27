@@ -265,6 +265,7 @@ export const size = {
    */
   'phone-text': '17px', 'phone-touch': '44px', 'phone-row': '56px', 'phone-hairline': '1px', 'phone-pill': '999px',
   'phone-back-glyph': '34px', 'phone-field-tall': '140px', 'phone-panel-max': '40vh', 'phone-caps-tracking': '0.04em', 'phone-dot': '6px',
+  'phone-full': '100%', 'phone-screen': '100dvh', 'phone-bubble-max': '85%', 'phone-round': '50%',
   /** Settings ▸ General ▸ Claude Code (IDX-47): the path field + Detect, and its status line, cap at this width. */
   'settings-field': '420px',
   /** Project strip: a tab ellipsizes down to this before the strip scrolls; hidden overflow fades out over this width. */

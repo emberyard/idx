@@ -21,6 +21,10 @@ describe('resolveHostCommand', () => {
       env: { ELECTRON_RUN_AS_NODE: '1', IDX_DATA_DIR: '/d' },
     });
   });
+  it('IDX-624 packaged: the host is told where the phone app is (Resources/phone)', () => {
+    expect(resolveHostCommand({ execPath: '/A/IDX', appPath: '/A/Resources/app', dataDir: '/d', env: {}, phoneDir: '/A/Resources/phone' }).env)
+      .toEqual({ ELECTRON_RUN_AS_NODE: '1', IDX_DATA_DIR: '/d', IDX_PHONE_DIR: '/A/Resources/phone' });
+  });
   it('IDX_HOST_NODE overrides the runtime', () => {
     expect(resolveHostCommand({ execPath: '/x/Electron', appPath: '/repo/apps/desktop', dataDir: '/d', env: { IDX_HOST_NODE: '/usr/local/bin/node' } }))
       .toEqual({ command: '/usr/local/bin/node', args: ['/repo/apps/desktop/node_modules/@idx/host/dist/main.js'], env: { IDX_DATA_DIR: '/d' } });

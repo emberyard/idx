@@ -618,6 +618,8 @@ export const PHONE_REMOTE = {
   },
   /** Per device: a token bucket of RPC calls, connections at once, and the largest frame accepted. */
   limits: { callsPerSecond: 20, burst: 60, connectionsPerDevice: 4, maxFrameBytes: 1_000_000, lastSeenWriteMs: 60_000, preAuthTimeoutMs: 10_000, heartbeatMs: 30_000 },
+  /** The only app files served without a paired device: the Home Screen icon and manifest (no data; fetched without cookies). */
+  publicFiles: ['/icon.png', '/manifest.webmanifest'] as const,
   /** The pairing POST body (code + name) is tiny; anything bigger is refused. */
   pairBodyMaxBytes: 4096,
   /** CSP nonce for the pairing page's one inline script and style. */
@@ -721,6 +723,7 @@ export const PHONE_REMOTE = {
     nothingNeedsYou: 'Nothing needs you right now.',
     noProjects: 'No projects yet.',
     noChats: 'No chats here yet.',
+    chatCount: (n: number): string => (n === 0 ? 'No chats yet' : `${n} chat${n === 1 ? '' : 's'}`),
     newProject: 'New project',
     back: 'Back',
     send: 'Send',
