@@ -105,7 +105,7 @@ try {
   await key('a', 'KeyA', 65, META | SHIFT);
   await until('picker open (panel key)', async () => !!(await picker()), 5000).catch(() => {});
   const p1 = await picker();
-  check('3 Cmd+Shift+A opens All tabs: every tab, files then sites', p1?.rows.length === 11 && JSON.stringify(p1.groups) === JSON.stringify(['Files', 'Sites']), p1);
+  check('3 Cmd+Shift+A opens All tabs: every tab, reports then sites', p1?.rows.length === 11 && JSON.stringify(p1.groups) === JSON.stringify(['Reports', 'Sites']), p1);
   await M.eval(`(() => { const i = document.querySelector('[data-testid=browser-tab-picker] input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'gpu'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await sleep(200);
   const p2 = await picker();
@@ -114,8 +114,10 @@ try {
   await key('Enter', 'Enter', 13, 0);
   await until('gpu active', async () => (await activeTab())?.title === 'GPU cost ledger', 5000).catch(() => {});
   check('3 Enter goes to that tab and closes the list', (await activeTab())?.title === 'GPU cost ledger' && !(await picker()), await activeTab());
-  // The same key with the page itself focused: main takes it before the page and tells the panel.
-  await run.main.eval(`(() => { const { webContents } = process.mainModule.require('electron'); const w = webContents.getAllWebContents().find((w) => w.getURL().includes('gpu-cost-ledger')); w.focus(); w.sendInputEvent({ type: 'keyDown', keyCode: 'A', modifiers: ['meta', 'shift'] }); return true; })()`);
+  // The panel must know the new front tab first (main only forwards keys of the tab in front).
+  await until('panel shows gpu tab', () => M.eval(`[...document.querySelectorAll('[role=tab][aria-selected=true]')].some((t) => t.innerText === 'GPU cost ledger')`), 5000).catch(() => {});
+  // The same key with the page itself focused: main takes it before the page (its before-input-event, as Chromium sends it) and tells the panel.
+  await run.main.eval(`(() => { const { webContents } = process.mainModule.require('electron'); const w = webContents.getAllWebContents().find((w) => w.getURL().includes('gpu-cost-ledger')); w.emit('before-input-event', { preventDefault() {} }, { type: 'keyDown', key: 'A', code: 'KeyA', meta: true, shift: true, alt: false, control: false }); return true; })()`);
   await until('picker open (page key)', async () => !!(await picker()), 5000).catch(() => {});
   check('3 Cmd+Shift+A with the page focused opens it too', !!(await picker()), await picker());
   await key('Escape', 'Escape', 27, 0);

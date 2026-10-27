@@ -4071,7 +4071,7 @@ export const BROWSER_LOAD = {
     allTabsLabel: 'All browser tabs',
     search: 'Search tabs',
     noMatch: 'No tab matches',
-    reports: 'Files',
+    reports: 'Reports',
     sites: 'Sites',
     closeTab: 'Close tab',
     closeOthers: 'Close other tabs',

@@ -55,11 +55,13 @@ export function tabsToClose<T extends { id: string }>(tabs: readonly T[], pivot:
   return tabs.slice(at + 1);
 }
 
-/** Case-insensitive match of every word of `query` against a tab's name and address. */
-export function matchesTab(t: TabLike, query: string, newTab: string): boolean {
+/**
+ * Case-insensitive match of every word of `query` against a tab's name and its short address (a file's path inside the
+ * project, a site's host and path): the folders every report shares (the project's own path) never match everything.
+ */
+export function matchesTab(t: TabLike, query: string, newTab: string, projectPath: string | null = null): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
-  const hay = `${tabLabel(t, newTab)} ${decodeSafe(addressOf(t))}`.toLowerCase();
+  const hay = `${tabLabel(t, newTab)} ${tabDetail(t, projectPath)}`.toLowerCase();
   return words.every((w) => hay.includes(w));
 }
-const decodeSafe = (s: string): string => { try { return decodeURIComponent(s); } catch { return s; } };

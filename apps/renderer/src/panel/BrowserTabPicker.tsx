@@ -41,8 +41,8 @@ export function BrowserTabPicker({ tabs, open, onOpenChange, onSelect, onClose, 
   const { mounted, closing } = usePresence(open);
   const pos = useFloating(trigger, box, mounted, { side: 'bottom', align: 'end' });
   useOverlayRegistration(open, box);
-  const shown = useMemo(() => tabs.filter((t) => matchesTab(t, query, NEW_TAB)), [tabs, query]);
-  // Files first (the reports), then sites; each in strip order.
+  const shown = useMemo(() => tabs.filter((t) => matchesTab(t, query, NEW_TAB, projectPath)), [tabs, query, projectPath]);
+  // Reports (local files) first, then sites; each in strip order.
   const ordered = useMemo(() => [...shown.filter(isFileTab), ...shown.filter((t) => !isFileTab(t))], [shown]);
   const [active, setActive] = useState<string | null>(null);
   useEffect(() => { if (open) { setQuery(''); setActive(tabs.find((t) => t.active)?.id ?? tabs[0]?.id ?? null); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps

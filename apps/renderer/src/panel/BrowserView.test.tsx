@@ -467,7 +467,7 @@ describe('ticket 76: many browser tabs', () => {
       act(() => push(state([file('a', '/Users/me/proj/r/swap.html', 'Swap test', true), file('b', '/Users/me/proj/r/gpu.html', 'GPU cost ledger'), tab({ id: 's', url: 'http://localhost:5173/', title: 'Dev', active: false })])));
       fireEvent.keyDown(window, { key: 'a', code: 'KeyA', metaKey: true, shiftKey: true });
       const picker = await screen.findByTestId('browser-tab-picker');
-      expect(within(picker).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Files', 'Sites']);
+      expect(within(picker).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Reports', 'Sites']);
       expect(within(picker).getByRole('option', { name: /GPU cost ledger/ })).toHaveTextContent('r/gpu.html');
       await userEvent.type(within(picker).getByRole('combobox'), 'gpu');
       expect(within(picker).getAllByRole('option')).toHaveLength(1);

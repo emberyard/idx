@@ -29,11 +29,12 @@ describe('ticket 657 browser tab helpers', () => {
     expect(tabsToClose(tabs, 'zz', 'others')).toEqual([]);
     expect(tabsToClose(tabs, 'zz', 'all')).toHaveLength(4);
   });
-  it('search matches every word in the name or the decoded address', () => {
-    const x = t('a', 'file:///p/gpu%20runs/ledger.html', 'Cost ledger');
-    expect(matchesTab(x, 'gpu ledger', 'New tab')).toBe(true);
-    expect(matchesTab(x, 'cost runs', 'New tab')).toBe(true);
-    expect(matchesTab(x, 'swap', 'New tab')).toBe(false);
+  it('search matches every word in the name or the short address (never the project folder)', () => {
+    const x = t('a', 'file:///Users/jgpu/proj/gpu%20runs/ledger.html', 'Cost ledger');
+    expect(matchesTab(x, 'gpu ledger', 'New tab', '/Users/jgpu/proj')).toBe(true);
+    expect(matchesTab(x, 'cost runs', 'New tab', '/Users/jgpu/proj')).toBe(true);
+    expect(matchesTab(x, 'swap', 'New tab', '/Users/jgpu/proj')).toBe(false);
+    expect(matchesTab(x, 'jgpu', 'New tab', '/Users/jgpu/proj')).toBe(false); // the project's own folders match nothing
     expect(matchesTab(x, '  ', 'New tab')).toBe(true);
   });
 });
