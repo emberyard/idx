@@ -15,11 +15,12 @@ const perm = makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input:
 const decisions = (calls: { method: string; params: unknown }[]) =>
   calls.filter((c) => c.method === 'session.answerPermission').map((c) => (c.params as { decision: string }).decision);
 
-it('shows the tool and command and answers by click', async () => {
+it('says what the command will do, shows it once, and answers by click', async () => {
   const { user, client } = renderWithIdx(<PermissionCard permission={perm} active />);
   const card = screen.getByRole('group', { name: 'Permission request' });
-  expect(card).toHaveTextContent('Bash');
-  expect(card).toHaveTextContent('rm -rf dist');
+  expect(within(card).getByRole('heading')).toHaveTextContent('Claude wants to run a command that deletes');
+  expect(within(card).getAllByText('rm -rf dist')).toHaveLength(1);
+  expect(card.querySelector('[data-step-tag]')).toHaveAttribute('data-step-tag', 'delete');
   await user.click(screen.getByRole('button', { name: /Allow once/ }));
   expect(decisions(client.calls)).toEqual(['allow']);
 });
@@ -52,7 +53,8 @@ it('a Gemini chat: the card does not repeat the command as its title and says "t
   const g = makePermission({ id: 'g1', sessionId: 'gs', tool: 'Bash', input: { command: 'sudo rm -rf x' }, title: 'sudo rm -rf x' });
   const { user } = renderWithIdx(<PermissionCard permission={g} active />, { state: { sessions: { gs: makeSession({ id: 'gs', kind: 'gemini' }) } } });
   const card = screen.getByRole('group', { name: 'Permission request' });
-  expect(within(card).getByText('Allow Bash?')).toBeInTheDocument();
+  expect(within(card).getByRole('heading')).toHaveTextContent('Gemini wants to run a command that deletes');
+  expect(within(card).getAllByText('sudo rm -rf x')).toHaveLength(1);
   await user.click(screen.getByRole('button', { name: 'Deny and tell Gemini why…' }));
   expect(screen.getByRole('textbox', { name: /Tell Gemini why/ })).toBeInTheDocument();
 });
@@ -307,45 +309,97 @@ describe('a new approval card never steals the keyboard (ticket 384)', () => {
 });
 
 // IDX-585: the host's verdict reaches the card; "Delete build folder?" no longer looks like "Run pnpm test?".
-describe('risk level on the card', () => {
-  const withRisk = (level: 'safe' | 'caution' | 'serious', reason: string) => makePermission({ id: `r-${level}`, sessionId: 's1', tool: 'Bash', input: { command: 'x' }, risk: { level, reason } });
-  it('a serious request shows its reason and the danger treatment', () => {
-    renderWithIdx(<PermissionCard permission={withRisk('serious', 'Deletes the whole project folder')} active />);
+describe('risk level on the card (IDX-660: amber needs-you accent; red only for a delete or a spend)', () => {
+  const withRisk = (level: 'safe' | 'caution' | 'serious', reason: string, command = 'x', ruleId?: string) => makePermission({ id: `r-${level}-${command}`, sessionId: 's1', tool: 'Bash', input: { command }, risk: { level, reason, ...(ruleId ? { ruleId } : {}) } });
+  const rail = (card: HTMLElement) => card.querySelector('[data-accent-rail]')!.className;
+  it('a command that deletes is red, with its reason', () => {
+    renderWithIdx(<PermissionCard permission={withRisk('serious', 'Deletes the whole project folder', 'rm -rf .')} active />);
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(card).toHaveAttribute('data-risk', 'serious');
-    expect(card.className).toMatch(/border-error/);
-    expect(card.className).toMatch(/bg-error-surface/);
-    expect(card.className).not.toMatch(/warning/);
-    const line = within(card).getByText('High risk: Deletes the whole project folder');
-    expect(line).toHaveAttribute('data-risk-reason', 'serious');
-    expect(line.className).toMatch(/text-error-foreground/);
+    expect(card).toHaveAttribute('data-accent', 'danger');
+    expect(rail(card)).toMatch(/bg-attn-error/);
+    expect(within(card).getByText('High risk: Deletes the whole project folder')).toHaveAttribute('data-risk-reason', 'serious');
   });
-  it('safe is calm and caution is amber, each with its reason; neither is red', () => {
-    const { unmount } = renderWithIdx(<PermissionCard permission={withRisk('safe', 'Runs a project script')} active />);
-    let card = screen.getByRole('group', { name: 'Permission request' });
-    expect(card).toHaveAttribute('data-risk', 'safe');
-    expect(card.className).not.toMatch(/error|warning/);
-    expect(card).toHaveTextContent('Low risk: Runs a project script');
-    unmount();
-    renderWithIdx(<PermissionCard permission={withRisk('caution', 'Sends commits to a remote')} active />);
-    card = screen.getByRole('group', { name: 'Permission request' });
-    expect(card.className).toMatch(/warning/);
-    expect(card.className).not.toMatch(/error/);
-    expect(card).toHaveTextContent('Check this: Sends commits to a remote');
-  });
-  it('the three levels render three different cards', () => {
-    const html = (l: 'safe' | 'caution' | 'serious') => { const r = renderWithIdx(<PermissionCard permission={withRisk(l, 'why')} active />); const h = r.container.innerHTML; r.unmount(); return h; };
-    expect(new Set([html('safe'), html('caution'), html('serious')]).size).toBe(3);
-  });
-  it('a request with no verdict keeps the old amber card and no reason line', () => {
-    renderWithIdx(<PermissionCard permission={perm} active />);
+  it('a serious request that neither deletes nor spends is amber, with its reason (sudo)', () => {
+    renderWithIdx(<PermissionCard permission={withRisk('serious', 'sudo: runs with admin rights', 'sudo cat /etc/hosts')} active />);
     const card = screen.getByRole('group', { name: 'Permission request' });
-    expect(card.className).toMatch(/border-warning-border/);
+    expect(card).toHaveAttribute('data-accent', 'needs');
+    expect(rail(card)).toMatch(/bg-attn-needs/);
+    expect(card).toHaveTextContent('High risk: sudo: runs with admin rights');
+  });
+  it('read-only cloud calls are calm amber, never "High risk"', () => {
+    renderWithIdx(<PermissionCard permission={withRisk('caution', 'aws ec2 describe-instances: reads from AWS, changes nothing', 'aws ec2 describe-instances; aws ec2 describe-vpcs')} active />);
+    const card = screen.getByRole('group', { name: 'Permission request' });
+    expect(card).toHaveAttribute('data-accent', 'needs');
+    expect(card).not.toHaveTextContent('High risk');
+    expect(within(card).getByRole('heading')).toHaveTextContent('Claude wants to run 2 read-only checks on AWS');
+    expect([...card.querySelectorAll('[data-step-tag]')].map((e) => e.textContent)).toEqual(['AWS \u00b7 reads', 'AWS \u00b7 reads']);
+  });
+  it('a spend is red', () => {
+    renderWithIdx(<PermissionCard permission={withRisk('serious', 'can spend money', 'aws ec2 run-instances --count 1')} active />);
+    expect(screen.getByRole('group', { name: 'Permission request' })).toHaveAttribute('data-accent', 'danger');
+  });
+  it('a non-shell tool is red only by a delete/spend rule', () => {
+    const edit = (ruleId: string) => makePermission({ id: `e-${ruleId}`, sessionId: 's1', tool: 'Write', input: { file_path: '/x/a.txt', content: 'a' }, risk: { level: 'serious', reason: 'x', ruleId } });
+    const { unmount } = renderWithIdx(<PermissionCard permission={edit('write.credential')} active />);
+    expect(screen.getByRole('group', { name: 'Permission request' })).toHaveAttribute('data-accent', 'needs');
+    unmount();
+    renderWithIdx(<PermissionCard permission={edit('delete.outside')} active />);
+    expect(screen.getByRole('group', { name: 'Permission request' })).toHaveAttribute('data-accent', 'danger');
+  });
+  it('a request with no verdict is the amber needs-you card, no reason line', () => {
+    renderWithIdx(<PermissionCard permission={makePermission({ id: 'nv', sessionId: 's1', tool: 'Bash', input: { command: 'ls' } })} active />);
+    const card = screen.getByRole('group', { name: 'Permission request' });
+    expect(rail(card)).toMatch(/bg-attn-needs/);
     expect(card.querySelector('[data-risk-reason]')).toBeNull();
   });
   it('a serious card still answers only by the safe keys and arming (keys unchanged)', () => {
     const { client } = renderWithIdx(<PermissionCard permission={withRisk('serious', 'x')} active />);
     fireEvent.keyDown(window, { key: '1' });
     expect(decisions(client.calls)).toEqual([]);
+  });
+});
+
+// IDX-660: the real Grok request of 27 Oct, and the "Always allow" scope each CLI really applies.
+describe('IDX-660 command card', () => {
+  const REAL = `aws ec2 describe-key-pairs --region us-east-1 --query 'KeyPairs[].KeyName' --output text; echo; test -s "$HOME/.cache/huggingface/token" && echo HF_TOKEN_PRESENT || echo NO_TOKEN; aws ec2 describe-instances --region us-east-1 --instance-ids i-0a3ce1c363920a1d0 --output json`;
+  const grokPerm = makePermission({ id: 'gk', sessionId: 'gk', tool: 'Bash', title: `Execute \`${REAL}\``, input: { command: REAL, raw: { description: 'Find key name, HF token, and old subnet' } }, risk: { level: 'caution', reason: 'reads', ruleId: 'cloud.read' } });
+  const grokState = (mode: 'bypass' | 'ask') => ({ state: { sessions: { gk: makeSession({ id: 'gk', kind: 'grok', permissionMode: mode }) } } });
+  it('plain first line, the command once, folded after 3 steps with Show all, Copy, and a scoped Always allow', async () => {
+    const { user, client } = renderWithIdx(<PermissionCard permission={grokPerm} active />, grokState('ask'));
+    const card = screen.getByRole('group', { name: 'Permission request' });
+    expect(within(card).getByRole('heading')).toHaveTextContent('Grok wants to run 3 read-only checks (2 on AWS)');
+    expect(card).toHaveTextContent('Find key name, HF token, and old subnet');
+    expect(card).not.toHaveTextContent('Execute `');
+    expect(card.querySelectorAll('[data-step]')).toHaveLength(3);
+    await user.click(within(card).getByRole('button', { name: 'Show all 6' }));
+    expect(card.querySelectorAll('[data-step]')).toHaveLength(6);
+    expect(within(card).getByRole('button', { name: /Copy/ })).toBeInTheDocument();
+    const always = within(card).getByRole('button', { name: /Always allow aws ec2 describe-\* · test/ });
+    await user.click(always);
+    expect(decisions(client.calls)).toEqual(['always']);
+  });
+  it('a Cursor title that is the command in backticks is not shown again', () => {
+    const c = makePermission({ id: 'cu', sessionId: 'cu', tool: 'Bash', title: '`git status`', input: { command: 'git status' } });
+    renderWithIdx(<PermissionCard permission={c} active />, { state: { sessions: { cu: makeSession({ id: 'cu', kind: 'cursor' }) } } });
+    expect(screen.getAllByText('git status')).toHaveLength(1);
+    expect(screen.queryByText('`git status`')).toBeNull();
+  });
+  it('a Grok chat in Bypass that asks anyway says why', () => {
+    renderWithIdx(<PermissionCard permission={grokPerm} active />, grokState('bypass'));
+    expect(screen.getByText(/This chat is in Bypass, and Grok asked anyway/)).toBeInTheDocument();
+  });
+  it('Always allow says what it allows, per CLI', () => {
+    const p = makePermission({ id: 'aw', sessionId: 'aw', tool: 'Bash', input: { command: 'git status' } });
+    const label = (kind: 'claude' | 'gemini' | 'cursor', extra: object = {}) => {
+      const r = renderWithIdx(<PermissionCard permission={{ ...p, ...extra }} active />, { state: { sessions: { aw: makeSession({ id: 'aw', kind }) } } });
+      const t = screen.getByRole('button', { name: /Always allow/ }).textContent;
+      r.unmount();
+      return t;
+    };
+    expect(label('gemini')).toMatch(/^Always allow git status/);
+    expect(label('cursor')).toMatch(/^Always allow this exact command/);
+    expect(label('claude')).toMatch(/^Always allow this exact command/);
+    expect(label('claude', { suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'git status:*' }], behavior: 'allow', destination: 'localSettings' }] })).toMatch(/^Always allow git status \*/);
   });
 });
