@@ -29,6 +29,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     headlines: ['The question about Claude Code\'s and Gemini CLI\'s own files no longer covers the Browser or Settings, and a failed background job stays in its chat.'],
     improved: [
       'In the sidebar, a chat waiting on you shows a one-word reason (approval, question, error) so its title keeps its room.',
+      'A stopped chat that needs your approval now says "Needs your OK to continue" in Needs you.',
     ],
     fixed: [
       'The question "Let Claude Code skip its trust this folder question?" now sits in the chat, above the message box, instead of covering the Browser tabs, the address bar and Settings. Not now keeps it answerable in Settings > Files IDX changed.',
