@@ -34,10 +34,13 @@ export const IPC = {
   browserConsole: 'idx:browser:console',
   browserSelection: 'idx:browser:selection',
   browserCaptureFull: 'idx:browser:capture-full',
+  browserSnapshot: 'idx:browser:snapshot',
   browserDevServers: 'idx:browser:dev-servers',
   browserSetPrefs: 'idx:browser:set-prefs',
   /** IDX-638: the start page's "Clear recent" (one project's Recent list). */
   browserClearRecent: 'idx:browser:clear-recent',
+  browserReports: 'idx:browser:reports',
+  browserRemoveReport: 'idx:browser:remove-report',
   /** IDX-314: a local notification at a given time (a usage limit's reset), off unless the user asks; cancelled by key. */
   reminderSet: 'idx:reminder:set',
   /** IDX-636: a window's Needs you list (chat ids, from the renderer's `needsYouList`) for the Dock badge. */
@@ -98,6 +101,7 @@ export const IPC = {
   newChatIn: 'idx:new-chat-in',
   browserTabs: 'idx:browser:tabs',
   browserDevServersChanged: 'idx:browser:dev-servers-changed',
+  browserReportsChanged: 'idx:browser:reports-changed',
   browserUi: 'idx:browser:ui',
   updateStatus: 'idx:update:status',
   viewDocked: 'idx:view:docked',

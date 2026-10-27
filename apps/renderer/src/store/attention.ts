@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import type { Session } from '../host/rpc';
 import { usePrefs } from '../theme/prefs';
 import { useIdx } from './context';
+import type { IdxState } from './store';
 import { type WaitCause, type WaitingChat, waitingChats } from './needsYou';
 import { useObserverStore } from './observerStore';
 import { topFinding, type Finding } from './observer';
@@ -100,4 +101,53 @@ export function needsYouByProject(list: readonly Pick<NeedsYouEntry, 'projectId'
   const out = new Map<string, number>();
   for (const e of list) out.set(e.projectId, (out.get(e.projectId) ?? 0) + 1);
   return out;
+}
+
+/**
+ * ticket 652: the roll-up of many chats into one mark. Needs you anywhere wins; else any new reply (an unread finished turn) shows the ink dot;
+ * else nothing. Counts say how many chats are behind the mark (for its words). Running, parked and quiet chats add nothing.
+ */
+export interface Rollup { state: 'needs_you' | 'new_reply'; count: number }
+export function rollupOf(states: Iterable<Pick<ChatAttention, 'state'>>): Rollup | null {
+  let needs = 0; let fresh = 0;
+  for (const a of states) { if (a.state === 'needs_you') needs++; else if (a.state === 'new_reply') fresh++; }
+  return needs > 0 ? { state: 'needs_you', count: needs } : fresh > 0 ? { state: 'new_reply', count: fresh } : null;
+}
+
+/**
+ * ticket 652: every listed chat's attention state, by project, from the same facts a chat row reads (`useChatAttention`), so a project's mark
+ * and its chats' dots always agree. Archived, being-archived and shell rows are not chats in the sidebar and are left out.
+ */
+export function attentionByProject(f: {
+  sessions: Readonly<Record<string, Session>>; pendingArchive: Readonly<Record<string, unknown>>; waiting: ReadonlyMap<string, WaitingChat>;
+  findings: Readonly<Record<string, readonly Finding[]>>; unread: ReadonlySet<string>; parked: Readonly<Record<string, unknown>>;
+}): Map<string, ChatAttention[]> {
+  const out = new Map<string, ChatAttention[]>();
+  for (const x of Object.values(f.sessions)) {
+    if (x.archived || f.pendingArchive[x.id] || x.kind === 'shell') continue;
+    const a = chatAttention({ session: x, waiting: f.waiting.get(x.id), finding: topFinding(f.findings[x.id] ?? []), unread: f.unread.has(x.id), parked: f.parked[x.id] !== undefined });
+    const list = out.get(x.projectId);
+    if (list) list.push(a); else out.set(x.projectId, [a]);
+  }
+  return out;
+}
+
+const unreadIds = (attention: IdxState['attention']): Set<string> => new Set(attention.filter((a) => a.kind === 'done').map((a) => a.sessionId));
+
+/** ticket 652: one memo per change: projectId -> its chats' attention states. */
+export function useAttentionByProject(): Map<string, ChatAttention[]> {
+  const sessions = useIdx((s) => s.sessions);
+  const pendingArchive = useIdx((s) => s.pendingArchive);
+  const attention = useIdx((s) => s.attention);
+  const waiting = useIdx((s) => waitingById(s));
+  const findings = useObserverStore((s) => s.byChat);
+  const parked = usePrefs((p) => p.parked);
+  return useMemo(() => attentionByProject({ sessions, pendingArchive, waiting, findings, unread: unreadIds(attention), parked }), [sessions, pendingArchive, attention, waiting, findings, parked]);
+}
+
+/** ticket 652: the roll-up of the given projects' chats (one project for a tab or a row, several for a folded section). */
+export function rollupFor(byProject: ReadonlyMap<string, readonly ChatAttention[]>, projectIds: Iterable<string>): Rollup | null {
+  const all: ChatAttention[] = [];
+  for (const id of projectIds) all.push(...(byProject.get(id) ?? []));
+  return rollupOf(all);
 }

@@ -5,6 +5,7 @@ import { IPC } from '../../shared/ipc';
 import type { BrowserManager } from '../browser/browser-manager';
 import { isSafeExternalUrl } from '../browser/url';
 import type { DevServer } from '../../shared/bridge';
+import type { ReportsStore } from '../browser/reports';
 import type { Log } from '../log';
 import type { UpdaterController } from '../updater/updater';
 import type { DragCoordinator } from '../windows/drag';
@@ -26,11 +27,13 @@ export interface IpcDeps {
   drag: Pick<DragCoordinator, 'start' | 'drop' | 'end'>;
   /** IDX-7 pop-out / dock back (absent in tests that predate it). */
   views?: Pick<ViewController, 'popOut' | 'dock' | 'dockWindow' | 'focusView'>;
-  browser: Pick<BrowserManager, 'openTab' | 'closeTab' | 'activate' | 'moveTab' | 'state' | 'navigate' | 'back' | 'forward' | 'reload' | 'setPanel' | 'clearPanel' | 'onWindowFront' | 'setTabPanel' | 'projectOf' | 'command' | 'consoleOf' | 'selectionOf' | 'list' | 'setPrefs' | 'clearRecent'>;
+  browser: Pick<BrowserManager, 'openTab' | 'closeTab' | 'activate' | 'moveTab' | 'state' | 'navigate' | 'back' | 'forward' | 'reload' | 'setPanel' | 'clearPanel' | 'onWindowFront' | 'setTabPanel' | 'projectOf' | 'command' | 'consoleOf' | 'selectionOf' | 'still' | 'list' | 'setPrefs' | 'clearRecent'>;
   /** IDX-65: the view window a browser tab is popped out into (host view rows), if any. */
   browserViewWindow?(tabId: string): Promise<string | undefined>;
   /** IDX-65: verified dev servers of a project (cached scan). */
   devServers?(projectId: string): DevServer[];
+  /** IDX-658: the Browser panel's Reports list per project (absent in tests that predate it). */
+  reports?: Pick<ReportsStore, 'list' | 'remove'>;
   /** IDX-65 "Open in Chrome" (`open -a`), falling back to the default browser. */
   openInChrome?(url: string): Promise<void>;
   captureFullTab?(tabId: string): Promise<string | null>;
@@ -200,6 +203,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.browserReload, async (e, [tabId]) => { await ownTab(e, tabId); d.browser.reload(tabId); });
   handle(IPC.browserCapture, async (e, [tabId]) => { await ownTab(e, tabId); return d.captureTab(tabId); });
   handle(IPC.browserCaptureFull, async (e, [tabId]) => { await ownTab(e, tabId); return d.captureFullTab ? d.captureFullTab(tabId) : null; });
+  handle(IPC.browserSnapshot, async (e, [tabId]) => { await ownTab(e, tabId); return d.browser.still(tabId); });
   handle(IPC.browserSelection, async (e, [tabId]) => { await ownTab(e, tabId); return d.browser.selectionOf(tabId); });
   handle(IPC.browserConsole, async (e, [tabId]) => { await ownTab(e, tabId); return d.browser.consoleOf(tabId); });
   handle(IPC.browserSetTabPanel, async (e, [tabId, rect]) => {
@@ -222,6 +226,9 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
     d.browser.command(tabId, cmd);
   });
   handle(IPC.browserDevServers, (e, [projectId]) => { own(e, projectId); return d.devServers ? d.devServers(projectId) : []; });
+  // IDX-658: the project's Reports list (Browser panel); removing one keeps the file.
+  handle(IPC.browserReports, (e, [projectId]) => { own(e, projectId); return d.reports ? d.reports.list(projectId) : []; });
+  handle(IPC.browserRemoveReport, (e, [projectId, path]) => { own(e, projectId); d.reports?.remove(projectId, path); });
 
   handle(IPC.reminderSet, (e, [r]) => { who(e); return d.reminders ? d.reminders.set(r) : false; });
   handle(IPC.reminderCancel, (e, [key]) => { who(e); d.reminders?.cancel(key); });

@@ -53,6 +53,12 @@ export interface ConsoleEntry { level: 'error' | 'warning' | 'info' | 'debug'; m
 export interface FindState { text: string; active: number; matches: number }
 /** Ticket 524: why a tab shows an explanation instead of a page. `url` is what was asked for (the address bar shows it). */
 export interface BrowserLoadError { kind: BrowserLoadErrorKind; url: string; /** Chromium net error code, null when there is none (blocked, blank). */ code: number | null; /** Chromium's name for it (ERR_NAME_NOT_RESOLVED), or ''. */ detail: string }
+/**
+ * IDX-556: a still of what a tab shows now, to stand in for the native page while HTML (a menu, a dialog) covers it.
+ * Each part is a data: URL and where it sits in the window, in CSS px of the window's renderer.
+ */
+export interface BrowserSnapshotPart { src: string; rect: PanelRect }
+export interface BrowserSnapshot { page: BrowserSnapshotPart; devtools: BrowserSnapshotPart | null }
 export interface BrowserTab {
   id: string;
   projectId: string;
@@ -82,6 +88,8 @@ export interface BrowserTab {
 /** ticket 341: where a browser tab goes in its project's strip: one place left (-1) or right (1), or right before / after another tab of that project. */
 export type BrowserTabMove = { by: -1 | 1 } | { before: string } | { after: string };
 export interface BrowserTabsEvent { projectId: string; tabs: BrowserTab[]; recent: string[] }
+/** IDX-658: one local HTML report of a project (Browser panel ▸ Reports). `mtime` = the file's change time (0 = gone). */
+export interface BrowserReport { path: string; url: string; title: string; mtime: number; gone: boolean }
 /** IDX-65 page-level actions on one tab. */
 export type BrowserCommand =
   | { type: 'zoom'; dir: 'in' | 'out' | 'reset' }
@@ -96,7 +104,7 @@ export type BrowserCommand =
   | { type: 'openIn'; app: 'default' | 'chrome' };
 /** A browser shortcut pressed while the page had focus that the panel's UI handles (find bar, address field, device toolbar). */
 /** IDX-53: `close` = ⌘W in the page (the tab closes; in a pop-out window, that window). */
-export interface BrowserUiRequest { projectId: string; tabId: string; action: 'find' | 'address' | 'device' | 'close' }
+export interface BrowserUiRequest { projectId: string; tabId: string; action: 'find' | 'address' | 'device' | 'close' | 'allTabs' }
 
 
 export type ProjectSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
@@ -263,10 +271,16 @@ export interface IdxBridge {
     selection(tabId: string): Promise<string>;
     /** Full-page PNG under `<data dir>/screenshots/`; null when it failed. */
     captureFull(tabId: string): Promise<string | null>;
+    /** IDX-556: a still of the tab as shown now (null = not on screen or the capture failed). */
+    snapshot(tabId: string): Promise<BrowserSnapshot | null>;
     devServers(projectId: string): Promise<DevServer[]>;
     /** IDX-638: empties the project's Recent list. */
     clearRecent(projectId: string): Promise<void>;
     onDevServers(cb: (e: { projectId: string; servers: DevServer[] }) => void): Unsubscribe;
+    /** IDX-658: the project's Reports list, its live changes, and "Remove from list" (the file stays). */
+    reports(projectId: string): Promise<BrowserReport[]>;
+    onReports(cb: (e: { projectId: string; reports: BrowserReport[] }) => void): Unsubscribe;
+    removeReport(projectId: string, path: string): Promise<void>;
     onUi(cb: (e: BrowserUiRequest) => void): Unsubscribe;
   };
   /** IDX-314: "notify me when it resets": main shows a local notification at `at` (while IDX is open); false when refused (past, too far, too many). */

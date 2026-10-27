@@ -9,6 +9,9 @@ import { useActions, useIdx } from '../store/context';
 import { isListedProject, projectLabel, stripProjectIds } from '../store/selectors';
 import { DropdownMenu, Fold, IconButton, type MenuEntry, menuModel, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { ProjectRow } from './ProjectRow';
+import { usePrefs } from '../theme/prefs';
+import { rollupFor, useAttentionByProject } from '../store/attention';
+import { SectionRollup } from './RollupMark';
 import { reorderKeys } from './reorder';
 import { ParkOldChats } from './ParkOldChats';
 import { sharedProjectOrder } from './projectOrder';
@@ -44,12 +47,16 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   const ids = ordered;
   useFoldRegion('sidebar', { expand: () => actions.setNav({ expanded: ids }), collapse: () => actions.setNav({ expanded: [] }) });
   const waiting = useMemo(() => waitingAll.filter((w) => w.projectId !== currentId).length, [waitingAll, currentId]);
+  // ticket 652: folded, its projects' chats roll up onto the header (needs you wins, else the new-reply dot). The mark sits beside the label,
+  // before the actions, never inside the header button: the button shrinks to its label at narrow widths and would clip it.
+  const byProject = useAttentionByProject();
   return (
     <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" className="flex flex-col gap-0.5">
       <Fold id="other-projects" defaultOpen title={SIDEBAR_NAV.copy.otherProjectsHint} memory={{ value: open, set: (v) => actions.setNav({ otherOpen: v }) }}
-        label={<><SectionLabel label={label} count={ordered.length} />{waiting > 0 ? <span className="sr-only">, {SIDEBAR_NAV.copy.needsYouRow(waiting)}</span> : null}</>}
+        label={<><SectionLabel label={label} count={ordered.length} />{waiting > 0 ? <span className="sr-only">, {SIDEBAR_NAV.copy.needsYouRow(waiting)}</span> : null}
+</>}
         headerClassName={SECTION_HEADER} panelClassName="flex flex-col gap-px"
-        actions={<HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} />}>
+        actions={<>{open ? null : <SectionRollup rollup={rollupFor(byProject, ordered)} />}<HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></>}>
         {pinned.length > 0 ? (
           <ul aria-label="Pinned projects" className="flex flex-col gap-px">
             {pinned.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.pinnedProjects, visible: pinnedIds }} />)}
@@ -110,7 +117,8 @@ function ClosedRunning({ openIds, currentId }: { openIds: readonly string[]; cur
 /** ticket 109: a project needs no folder of yours: a sandbox is one the app keeps for you (Keep it later to move it out). */
 function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; expandedCount?: number; sort?: ProjectSort }) {
   const actions = useActions();
-  const chatSort = useIdx((s) => chatSortChoice(s.nav));
+  const fallback = usePrefs((p) => p.chatOrder);
+  const chatSort = useIdx((s) => chatSortChoice(s.nav, fallback));
   const [menuOpen, setMenuOpen] = useState(false);
   const [parkOpen, setParkOpen] = useState(false);
   // ticket 639: the list menu follows the menu model (Collapse all / Expand all only when they would change something).

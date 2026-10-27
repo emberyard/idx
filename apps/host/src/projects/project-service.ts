@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { loginEnvReady } from '../env/login-shell.js';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -19,7 +19,7 @@ const QUICK_CHAT_PLACEHOLDER = new RegExp(`^${QUICK_CHAT_NAME_PREFIX}-[a-z0-9]{$
 interface ProjectRow {
   id: string; name: string; path: string; kind: ProjectKind;
   created_at: number; last_opened_at: number; pinned: number; archived: number; auto_named: number; quick: number;
-  archived_at?: number | null; archived_reason?: ArchiveReason | null;
+  archived_at?: number | null; archived_reason?: ArchiveReason | null; deleted_at?: number | null;
 }
 
 const toProject = (r: ProjectRow): Project => ({
@@ -41,7 +41,8 @@ export class ProjectService {
   constructor(protected readonly deps: HostDeps) {}
 
   list(opts: { includeArchived?: boolean | undefined } = {}): Project[] {
-    const where = opts.includeArchived ? '' : 'WHERE archived = 0';
+    // IDX-655: a deleted project is a tombstone (its chats live on in the Archive); it is in no list.
+    const where = opts.includeArchived ? 'WHERE deleted_at IS NULL' : 'WHERE archived = 0 AND deleted_at IS NULL';
     const rows = this.deps.db.prepare(`SELECT * FROM projects ${where} ORDER BY (pinned > 0) DESC, pinned ASC, last_opened_at DESC, rowid DESC`).all() as ProjectRow[];
     return rows.map(toProject);
   }
@@ -70,6 +71,7 @@ export class ProjectService {
 
   open(id: string): Project {
     this.get(id);
+    this.revive(id);
     this.deps.db.prepare('UPDATE projects SET last_opened_at = ?, archived = 0, archived_at = NULL, archived_reason = NULL WHERE id = ?').run(this.deps.now(), id);
     return this.changed(id);
   }
@@ -83,8 +85,30 @@ export class ProjectService {
   /** Settings ▸ Archive ▸ Restore: un-archive without touching lastOpenedAt (that is project.open). */
   unarchive(id: string): Project {
     this.get(id);
+    this.revive(id);
     this.deps.db.prepare('UPDATE projects SET archived = 0, archived_at = NULL, archived_reason = NULL WHERE id = ?').run(id);
     return this.changed(id);
+  }
+
+  /** IDX-655: true for a deleted project's tombstone (its chats are still in the Archive). */
+  isDeleted(id: string): boolean {
+    const row = this.deps.db.prepare('SELECT deleted_at FROM projects WHERE id = ?').get(id) as { deleted_at: number | null } | undefined;
+    return !!row?.deleted_at;
+  }
+
+  /**
+   * IDX-655: a deleted project comes back when one of its chats is restored (or its folder is added again): the tombstone is
+   * cleared, its chats lose the "from" name, and a sandbox's own folder (deleted with the project) is made again, empty, so the
+   * chat can resume there. Nothing else is touched. No-op for a live project.
+   */
+  private revive(id: string): void {
+    if (!this.isDeleted(id)) return;
+    const project = this.get(id);
+    this.deps.db.transaction(() => {
+      this.deps.db.prepare('UPDATE projects SET deleted_at = NULL WHERE id = ?').run(id);
+      this.deps.db.prepare('UPDATE sessions SET origin_project_name = NULL WHERE project_id = ?').run(id);
+    })();
+    if (project.kind === 'sandbox' && isSandboxPath(project.path, this.deps.paths.sandboxes) && !existsSync(project.path)) mkdirSync(project.path, { recursive: true });
   }
 
   /** IDX-76: `pinned` holds the rank (1 = top of Pinned); pinning appends to the end of the order. */
@@ -150,7 +174,7 @@ export class ProjectService {
     const cutoff = this.deps.now() - days * DAY_MS;
     const rows = this.deps.db.prepare(`
       SELECT p.id FROM projects p
-      WHERE p.kind = 'sandbox' AND p.archived = 0 AND p.pinned = 0
+      WHERE p.kind = 'sandbox' AND p.archived = 0 AND p.pinned = 0 AND p.deleted_at IS NULL
         AND MAX(p.last_opened_at, COALESCE((SELECT MAX(s.last_event_at) FROM sessions s WHERE s.project_id = p.id), 0)) < ?`)
       .all(cutoff) as Array<{ id: string }>;
     return rows.map((r) => this.archive(r.id, 'idle'));
@@ -238,19 +262,27 @@ export class ProjectService {
   }
 
   /**
-   * IDX-108: Settings ▸ Archive ▸ Delete… (after a confirm). Only an archived project: its chats leave IDX (messages,
-   * permissions and attention go with them); a sandbox's folder, which IDX owns, is deleted; a repo's folder never is.
+   * IDX-108: Settings ▸ Archive ▸ Delete… (after a confirm). Only an archived project.
+   * IDX-655 (Rahul, 27 Oct: "we never delete chats, archive only"): the project leaves every list, but EVERY chat row stays. Its
+   * chats are archived (those already archived keep their date and reason) with the project's name recorded, so the Archive
+   * lists them "from <name>" and Restore brings one back (with its project). The project row stays as a tombstone (`deleted_at`)
+   * holding the folder path the chats resume in. Views, attention and account consents go. A sandbox's folder, which IDX owns,
+   * is deleted; a repo's folder never is. CLI transcripts (the CLI's own files) are never touched.
    */
   async remove(id: string): Promise<void> {
     const project = this.get(id);
     if (!project.archived) throw conflict('Archive the project first');
+    if (this.isDeleted(id)) return;
     const db = this.deps.db;
+    const now = this.deps.now();
     db.transaction(() => {
-      db.prepare('DELETE FROM sessions WHERE project_id = ?').run(id);
+      db.prepare(`UPDATE sessions SET archived = 1, archived_at = COALESCE(archived_at, ?), archived_reason = COALESCE(archived_reason, 'you'),
+        origin_project_name = ? WHERE project_id = ? AND archived = 0`).run(now, project.name, id);
+      db.prepare('UPDATE sessions SET origin_project_name = ? WHERE project_id = ?').run(project.name, id);
       db.prepare('DELETE FROM views WHERE project_id = ?').run(id);
       db.prepare('DELETE FROM attention WHERE project_id = ?').run(id);
       db.prepare('DELETE FROM account_consents WHERE project_id = ?').run(id);
-      db.prepare('DELETE FROM projects WHERE id = ?').run(id);
+      db.prepare('UPDATE projects SET deleted_at = ?, pinned = 0 WHERE id = ?').run(now, id);
     })();
     if (project.kind === 'sandbox' && isSandboxPath(project.path, this.deps.paths.sandboxes)) {
       await rm(project.path, { recursive: true, force: true });
@@ -287,7 +319,7 @@ export class ProjectService {
   normalizeSandboxes(): Project[] {
     const root = this.deps.paths.sandboxes;
     const changed = new Set<string>();
-    const repos = this.deps.db.prepare("SELECT id, path FROM projects WHERE kind = 'repo'").all() as Array<{ id: string; path: string }>;
+    const repos = this.deps.db.prepare("SELECT id, path FROM projects WHERE kind = 'repo' AND deleted_at IS NULL").all() as Array<{ id: string; path: string }>;
     for (const r of repos) {
       if (!isSandboxPath(r.path, root)) continue;
       this.deps.db.prepare("UPDATE projects SET kind = 'sandbox', quick = 0 WHERE id = ?").run(r.id);
@@ -295,7 +327,7 @@ export class ProjectService {
     }
     const multi = this.deps.db.prepare(`
       SELECT p.id FROM projects p
-      WHERE p.kind = 'sandbox' AND p.quick = 1
+      WHERE p.kind = 'sandbox' AND p.quick = 1 AND p.deleted_at IS NULL
         AND (p.pinned > 0 OR (SELECT COUNT(*) FROM sessions s WHERE s.project_id = p.id AND s.archived = 0 AND s.kind != 'shell') > 1)
       ORDER BY p.created_at`).all() as Array<{ id: string }>;
     for (const r of multi) { this.saveAsProject(r.id); changed.add(r.id); }

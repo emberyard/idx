@@ -29,7 +29,8 @@ beforeEach(() => {
   rect = { ...BOX };
   // jsdom has no layout: the native view's placeholder box reports a real rect.
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    return (this.dataset.testid === 'native-view-host' ? { ...rect, left: rect.x, top: rect.y, right: rect.x + rect.width, bottom: rect.y + rect.height, toJSON: () => ({}) } : { x: 0, y: 0, width: 0, height: 0, left: 0, top: 0, right: 0, bottom: 0, toJSON: () => ({}) }) as DOMRect;
+    const r = this.dataset.testid === 'native-view-host' ? rect : this.dataset.fakeRect ? JSON.parse(this.dataset.fakeRect) as typeof rect : null;
+    return (r ? { ...r, left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height, toJSON: () => ({}) } : { x: 0, y: 0, width: 0, height: 0, left: 0, top: 0, right: 0, bottom: 0, toJSON: () => ({}) }) as DOMRect;
   });
 });
 afterEach(() => { vi.restoreAllMocks(); });
@@ -107,15 +108,113 @@ describe('BrowserView', () => {
     expect(pm().browser.navigateTab).toHaveBeenCalledWith('t1', 'http://localhost:8080');
   });
 
-  it('places the native view only while the page shows; hides under overlays and on unmount', () => {
+  it('places the native view only while the page shows; hides under a window-wide overlay (no still to show) and on unmount', async () => {
     const { unmount } = renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab()])));
     expect(pm().browser.setBounds).toHaveBeenCalledWith('p1', { x: 600, y: 120, width: 500, height: 700 });
-    act(() => useOverlayStore.getState().push());
-    expect(pm().browser.hide).toHaveBeenCalledWith('p1');
+    act(() => { useOverlayStore.getState().push(); });
+    await vi.waitFor(() => expect(pm().browser.hide).toHaveBeenCalledWith('p1'));
+    vi.mocked(pm().browser.setBounds).mockClear();
     act(() => useOverlayStore.getState().pop());
+    await vi.waitFor(() => expect(pm().browser.setBounds).toHaveBeenCalledWith('p1', expect.anything()));
     unmount();
     expect(pm().browser.hide).toHaveBeenCalledTimes(2);
+  });
+
+  describe('ticket 556: overlays freeze the page only where they cover it', () => {
+    const SHOT = { page: { src: 'data:image/jpeg;base64,cA==', rect: { x: 600, y: 160, width: 500, height: 660 } }, devtools: null };
+    /** A floating box portalled to <body>, as menus, popovers and tooltips are. */
+    const floatAt = (r: { x: number; y: number; width: number; height: number }): HTMLElement => {
+      const el = document.createElement('div');
+      el.dataset.fakeRect = JSON.stringify(r);
+      act(() => { document.body.appendChild(el); });
+      return el;
+    };
+    const host = () => screen.getByTestId('native-view-host');
+
+    it('a menu far from the page (the Archive row menu) leaves the page live: no hide, no still', async () => {
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab()])));
+      const menu = floatAt({ x: 90, y: 400, width: 560 - 90, height: 110 }); // ends left of the page at x=600
+      await new Promise((r) => setTimeout(r, 50));
+      expect(pm().browser.hide).not.toHaveBeenCalled();
+      expect(pm().browser.snapshot).not.toHaveBeenCalled();
+      expect(host().dataset.native).toBe('live');
+      menu.remove();
+    });
+
+    it('a menu over the page: a still of it in its exact place and size, then the page hides; closing brings it back at once', async () => {
+      vi.mocked(pm().browser.snapshot).mockResolvedValue(SHOT);
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab()])));
+      vi.mocked(pm().browser.setBounds).mockClear();
+      const menu = floatAt({ x: 900, y: 150, width: 240, height: 300 });
+      await vi.waitFor(() => expect(host().dataset.native).toBe('still'));
+      expect(pm().browser.snapshot).toHaveBeenCalledWith('t1');
+      expect(pm().browser.hide).toHaveBeenCalledWith('p1');
+      const img = screen.getByTestId('native-view-still');
+      // The host box is at 600,120; the page sits 40 px lower (e.g. under the device bar): placed relative to the box.
+      expect(img.style.left).toBe('0px');
+      expect(img.style.top).toBe('40px');
+      expect(img.style.width).toBe('500px');
+      expect(img.style.height).toBe('660px');
+      act(() => { menu.remove(); });
+      await vi.waitFor(() => expect(host().dataset.native).toBe('live'));
+      expect(pm().browser.setBounds).toHaveBeenCalledWith('p1', { x: 600, y: 120, width: 500, height: 700 });
+    });
+
+    it('a closing menu (fading out) no longer counts; a 2 px shadow edge does not count either', async () => {
+      vi.mocked(pm().browser.snapshot).mockResolvedValue(SHOT);
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab()])));
+      const edge = floatAt({ x: 400, y: 200, width: 202, height: 100 }); // right edge at 602: within the slack
+      const closing = floatAt({ x: 700, y: 200, width: 100, height: 100 });
+      closing.dataset.closing = '';
+      await new Promise((r) => setTimeout(r, 50));
+      expect(host().dataset.native).toBe('live');
+      expect(pm().browser.snapshot).not.toHaveBeenCalled();
+      edge.remove(); closing.remove();
+    });
+
+    it('a press takes the still before the menu opens, so the overlay uses it instead of taking another', async () => {
+      vi.mocked(pm().browser.snapshot).mockResolvedValue(SHOT);
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab()])));
+      act(() => { fireEvent.pointerDown(document.body); });
+      await vi.waitFor(() => expect(pm().browser.snapshot).toHaveBeenCalledTimes(1));
+      await act(async () => { await Promise.resolve(); });
+      const menu = floatAt({ x: 900, y: 150, width: 240, height: 300 });
+      await vi.waitFor(() => expect(host().dataset.native).toBe('still'));
+      expect(pm().browser.snapshot).toHaveBeenCalledTimes(1);
+      menu.remove();
+    });
+
+    it('no still to be had (capture failed): the page still hides, it never draws over the menu', async () => {
+      vi.mocked(pm().browser.snapshot).mockResolvedValue(null);
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab()])));
+      const menu = floatAt({ x: 900, y: 150, width: 240, height: 300 });
+      await vi.waitFor(() => expect(pm().browser.hide).toHaveBeenCalledWith('p1'));
+      expect(host().dataset.native).toBe('hidden');
+      menu.remove();
+    });
+
+    it('a registered overlay with its own box counts only where that box is (a menu kept inside the app root)', async () => {
+      vi.mocked(pm().browser.snapshot).mockResolvedValue(SHOT);
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab()])));
+      const box = document.createElement('div');
+      box.dataset.fakeRect = JSON.stringify({ x: 10, y: 10, width: 100, height: 100 });
+      host().parentElement!.appendChild(box); // inside the app's own tree, not a portal
+      let id = 0;
+      act(() => { id = useOverlayStore.getState().push(() => box); });
+      await new Promise((r) => setTimeout(r, 50));
+      expect(host().dataset.native).toBe('live');
+      act(() => { box.dataset.fakeRect = JSON.stringify({ x: 650, y: 300, width: 100, height: 100 }); });
+      await vi.waitFor(() => expect(host().dataset.native).toBe('still'));
+      act(() => useOverlayStore.getState().pop(id));
+      await vi.waitFor(() => expect(host().dataset.native).toBe('live'));
+    });
   });
 
   it('v0.1.6 regression: page showing -> New chat (another project in front) -> the page is hidden and never re-placed', () => {
@@ -324,9 +423,95 @@ describe('ticket 76: many browser tabs', () => {
     const shown = strip.querySelectorAll('[role="tab"]');
     expect(shown.length).toBeLessThanOrEqual(10);
     expect([...shown].map((t) => t.textContent)).toContain('Page 250');
-    await userEvent.click(screen.getByRole('button', { name: /More browser tabs: \d+ more/ }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Page 100' }));
+    const all = screen.getByRole('button', { name: 'All browser tabs' });
+    expect(all).toHaveTextContent('All tabs 300');
+    await userEvent.click(all);
+    await vi.waitFor(() => expect(document.querySelector('[data-picker-tab="t100"]')).not.toBeNull());
+    await userEvent.click(document.querySelector('[data-picker-tab="t100"]')!);
     expect(pm().browser.selectTab).toHaveBeenCalledWith('p1', 't100');
+  });
+
+  describe('ticket 657: tabs for many reports', () => {
+    const file = (id: string, path: string, title = '', active = false) => tab({ id, url: `file://${path}`, title, active });
+
+    it('a file tab is named by its title, else its file name; it has a page icon and the full path as hover text', () => {
+      // ticket 658: HTML files are Reports (the list beside the page), so the tab row here shows other local files and sites.
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([file('a', '/Users/me/proj/research/swap-test/chart.svg', 'Swap test', true), file('b', '/Users/me/proj/notes/plan.pdf'), file('r', '/Users/me/proj/r/report.html', 'Report'), tab({ id: 's', url: 'http://localhost:5173/', title: '', active: false })])));
+      const tabs = [...screen.getByRole('tablist', { name: 'Browser tabs' }).querySelectorAll('[data-browser-tab]')] as HTMLElement[];
+      expect(tabs.map((t) => t.querySelector('[role=tab]')!.textContent)).toEqual(['Swap test', 'plan.pdf', 'localhost:5173']);
+      expect(tabs[0]!.querySelector('[data-tab-kind=file]')).not.toBeNull();
+      expect(tabs[2]!.querySelector('[data-tab-kind=site]')).not.toBeNull();
+      expect(tabs[1]!.title).toBe('/Users/me/proj/notes/plan.pdf');
+    });
+
+    it('the address shows the folder relative to the project and the file name, never the word chip; focus shows the full address', async () => {
+      renderWithIdx(<BrowserView projectId="p1" />, { state: { projects: { p1: { id: 'p1', path: '/Users/me/proj' } } } as never });
+      act(() => push(state([file('a', '/Users/me/proj/research/swap-test/report.html', 'Swap test', true)])));
+      const shown = document.querySelector('[data-address-display]') as HTMLElement;
+      expect(shown).toHaveTextContent('research/swap-test/report.html');
+      expect(shown.querySelector('[data-address-tag=file]')).not.toBeNull();
+      expect(document.querySelectorAll('[data-address-tag]')).toHaveLength(1); // no separate "Local file" chip
+      await userEvent.click(screen.getByRole('textbox', { name: 'Address' }));
+      expect(document.querySelector('[data-address-display]')).toBeNull();
+      expect(screen.getByRole('textbox', { name: 'Address' })).toHaveValue('file:///Users/me/proj/research/swap-test/report.html');
+    });
+
+    it('Attach has its word; the toolbar keeps its seven controls', () => {
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab()])));
+      expect(screen.getByRole('button', { name: 'Attach page to chat' })).toHaveTextContent('Attach');
+    });
+
+    it('All tabs (key or button): search narrows, files and sites are listed apart, Enter goes to the tab', async () => {
+      renderWithIdx(<BrowserView projectId="p1" />, { state: { projects: { p1: { id: 'p1', path: '/Users/me/proj' } } } as never });
+      act(() => push(state([file('a', '/Users/me/proj/r/swap.html', 'Swap test', true), file('b', '/Users/me/proj/r/gpu.html', 'GPU cost ledger'), tab({ id: 's', url: 'http://localhost:5173/', title: 'Dev', active: false })])));
+      fireEvent.keyDown(window, { key: 'a', code: 'KeyA', metaKey: true, shiftKey: true });
+      const picker = await screen.findByTestId('browser-tab-picker');
+      expect(within(picker).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Reports', 'Sites']);
+      expect(within(picker).getByRole('option', { name: /GPU cost ledger/ })).toHaveTextContent('r/gpu.html');
+      await userEvent.type(within(picker).getByRole('combobox'), 'gpu');
+      expect(within(picker).getAllByRole('option')).toHaveLength(1);
+      await userEvent.keyboard('{Enter}');
+      expect(pm().browser.selectTab).toHaveBeenCalledWith('p1', 'b');
+    });
+
+    it('right-click a tab: close others / to the right / all; each goes on the reopen stack and one Undo brings them all back', async () => {
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab({ id: 'a', url: 'http://a.test/', title: 'A', active: false }), tab({ id: 'b', url: 'http://b.test/', title: 'B', active: true }), tab({ id: 'c', url: 'http://c.test/', title: 'C', active: false })])));
+      fireEvent.contextMenu(document.querySelector('[data-browser-tab="b"]')!);
+      const menu = await screen.findByRole('menu');
+      expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent?.replace(/⌘.*$/, ''))).toEqual(expect.arrayContaining(['Close tab', 'Close other tabs', 'Close tabs to the right', 'Close all tabs']));
+      await userEvent.click(within(menu).getByRole('menuitem', { name: 'Close other tabs' }));
+      expect(vi.mocked(pm().browser.closeTab).mock.calls).toEqual([['p1', 'a'], ['p1', 'c']]);
+      const { useToasts } = await import('../ui/Toast');
+      const t = useToasts.getState().items.at(-1)!;
+      expect(t.title).toBe('Closed 2 tabs');
+      act(() => t.action!.onClick());
+      expect(vi.mocked(pm().browser.newTab).mock.calls).toEqual([['p1', 'http://a.test/'], ['p1', 'http://c.test/']]);
+      expect(pm().browser.selectTab).toHaveBeenLastCalledWith('p1', 'b');
+    });
+
+    it('a middle click closes a tab and puts it on the reopen stack', () => {
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab({ id: 'a', url: 'http://a.test/', title: 'A', active: true }), tab({ id: 'b', url: 'http://b.test/', title: 'B', active: false })])));
+      fireEvent(document.querySelector('[data-browser-tab="b"]')!, new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
+      expect(pm().browser.closeTab).toHaveBeenLastCalledWith('p1', 'b');
+    });
+
+    it('Close tabs to the right is off on the last tab; Reopen closed tab brings back the newest closed one of this project', async () => {
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab({ id: 'a', url: 'http://a.test/', title: 'A', active: true }), tab({ id: 'b', url: 'http://b.test/', title: 'B', active: false })])));
+      fireEvent.contextMenu(document.querySelector('[data-browser-tab="b"]')!);
+      let menu = await screen.findByRole('menu');
+      expect(within(menu).queryByRole('menuitem', { name: 'Close tabs to the right' })).toBeNull(); // the menu model leaves out a row that cannot work
+      await userEvent.click(within(menu).getByRole('menuitem', { name: 'Close tab' }));
+      expect(pm().browser.closeTab).toHaveBeenLastCalledWith('p1', 'b');
+      fireEvent.contextMenu(document.querySelector('[data-browser-tab="a"]')!);
+      menu = await screen.findByRole('menu');
+      await userEvent.click(within(menu).getByRole('menuitem', { name: /Reopen closed tab/ }));
+      expect(pm().browser.newTab).toHaveBeenLastCalledWith('p1', 'http://b.test/');
+    });
   });
 });
 

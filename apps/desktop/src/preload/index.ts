@@ -3,7 +3,7 @@ import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
   PreparedAttachment, PermissionState, PathInfo,
   BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport,
-  BridgeBootstrap, RecoveryResult, RecoveryRun, BrowserCommand, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
+  BridgeBootstrap, RecoveryResult, RecoveryRun, BrowserCommand, BrowserReport, BrowserSnapshot, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
 } from '../shared/bridge';
 import { toIdxFileUrl } from '../shared/file-url';
 import { heldChannel, latestChannel } from '../shared/held-channel';
@@ -111,8 +111,12 @@ const bridge: IdxBridge = {
     console: (tabId) => invoke<ConsoleEntry[]>(IPC.browserConsole, tabId),
     selection: (tabId) => invoke<string>(IPC.browserSelection, tabId),
     captureFull: (tabId) => invoke<string | null>(IPC.browserCaptureFull, tabId),
+    snapshot: (tabId) => invoke<BrowserSnapshot | null>(IPC.browserSnapshot, tabId),
     devServers: (projectId) => invoke<DevServer[]>(IPC.browserDevServers, projectId),
     clearRecent: (projectId) => invoke<void>(IPC.browserClearRecent, projectId),
+    reports: (projectId) => invoke<BrowserReport[]>(IPC.browserReports, projectId),
+    onReports: (cb) => subscribe<{ projectId: string; reports: BrowserReport[] }>(IPC.browserReportsChanged, cb),
+    removeReport: (projectId, path) => invoke<void>(IPC.browserRemoveReport, projectId, path),
     onDevServers: (cb) => subscribe<{ projectId: string; servers: DevServer[] }>(IPC.browserDevServersChanged, cb),
     onUi: (cb) => subscribe<BrowserUiRequest>(IPC.browserUi, cb),
   },

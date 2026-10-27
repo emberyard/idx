@@ -162,7 +162,7 @@ describe('whose turn it is: chat header (IDX-502)', () => {
     header(makeSession({ id: 'w', projectId: 'p1', status: 'working', providerSessionId: 'x' }));
     const tag = screen.getByRole('banner', { name: 'Chat' }).querySelector('[data-turn-tag]')!;
     expect(tag).toHaveAttribute('data-turn-tag', 'ai');
-    expect(tag.querySelector('[data-turn-working] .animate-spin-slow')).not.toBeNull();
+    expect(tag.querySelector('[data-turn-working] [data-loader-mark=moving]')).not.toBeNull();
     expect(tag.textContent).toBe('');
     expect(tag.getAttribute('title')).toContain(TURN.lead.ai);
   });

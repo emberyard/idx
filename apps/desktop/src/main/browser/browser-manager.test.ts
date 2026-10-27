@@ -22,6 +22,8 @@ class FakeView implements ViewHandle {
   png: Buffer | Error = Buffer.from('png');
   capture(): Promise<Buffer> { return this.png instanceof Error ? Promise.reject(this.png) : Promise.resolve(this.png); }
   captureFull(): Promise<Buffer> { return Promise.resolve(Buffer.from('full')); }
+  still: { page: string; devtools: string | null } | Error = { page: 'data:image/jpeg;base64,cGFnZQ==', devtools: null };
+  snapshot(): Promise<{ page: string; devtools: string | null }> { return this.still instanceof Error ? Promise.reject(this.still) : Promise.resolve(this.still); }
   hardReloads = 0;
   hardReload(): void { this.hardReloads += 1; }
   stops = 0;
@@ -49,7 +51,8 @@ class FakeHost implements ViewHost {
   attach(v: ViewHandle): void { this.children.add(v); }
   detach(v: ViewHandle): void { this.children.delete(v); }
   contentSize() { return this.size; }
-  zoomFactor(): number { return 1; }
+  zoom = 1;
+  zoomFactor(): number { return this.zoom; }
 }
 
 function setup(saved?: SavedBrowser) {
@@ -251,6 +254,47 @@ describe('IDX-65 controls', () => {
     expect(bm.consoleOf(id)).toHaveLength(3);
     bm.command(id, { type: 'clearConsole' });
     expect(bm.list('p1')[0]).toEqual(expect.objectContaining({ errors: 0, warnings: 0 }));
+  });
+  it('IDX-657: opening an address the project already has goes to that tab (a file is read again); an empty new tab and another file stay new', () => {
+    const { bm, views } = setup();
+    bm.setPanel('w1', 'p1', RECT);
+    const a = bm.openTab('p1', 'file:///Users/me/r/report.html');
+    const b = bm.openTab('p1', 'http://localhost:3000/');
+    let reloads = 0;
+    views[0]!.reload = () => { reloads += 1; };
+    expect(bm.openTab('p1', 'file:///Users/me/r/report.html')).toBe(a);
+    expect(bm.list('p1').find((t) => t.active)?.id).toBe(a);
+    expect(reloads).toBe(1);
+    expect(bm.openTab('p1', 'localhost:3000')).toBe(b); // typed the short way: same page
+    expect(bm.list('p1')).toHaveLength(2);
+    expect(bm.openTab('p2', 'http://localhost:3000/')).not.toBe(b); // another project has its own tabs
+    expect(bm.openTab('p1')).not.toBe(a);
+    const files = bm.list('p1').length;
+    bm.openTab('p1', 'file:///Users/me/r/other.html');
+    expect(bm.list('p1')).toHaveLength(files + 1); // another file is a new tab
+  });
+  it('IDX-556: still() is the page as placed now, its rect in renderer CSS px; docked DevTools come too; off screen or failing = null', async () => {
+    const { bm, views, hosts } = setup();
+    hosts.w1!.zoom = 1.25;
+    const id = bm.openTab('p1', 'http://localhost:3000');
+    expect(await bm.still(id)).toBeNull(); // not placed yet
+    bm.setPanel('w1', 'p1', { x: 600, y: 100, width: 400, height: 500 });
+    // Placed at 750,125 750x... in window DIP (zoom 1.25): the renderer gets its own CSS px back.
+    expect(await bm.still(id)).toEqual({ page: { src: 'data:image/jpeg;base64,cGFnZQ==', rect: { x: 600, y: 100, width: 400, height: 500 } }, devtools: null });
+    bm.command(id, { type: 'devtools', mode: 'bottom' });
+    views[0]!.still = { page: 'data:image/jpeg;base64,cA==', devtools: 'data:image/jpeg;base64,ZA==' };
+    const s = await bm.still(id);
+    expect(s?.devtools?.src).toBe('data:image/jpeg;base64,ZA==');
+    expect(s!.page.rect.height + s!.devtools!.rect.height).toBeCloseTo(500, 0);
+    expect(s!.devtools!.rect.y).toBeCloseTo(s!.page.rect.y + s!.page.rect.height, 0);
+    views[0]!.still = { page: '', devtools: null };
+    expect(await bm.still(id)).toBeNull(); // an empty capture is no still
+    views[0]!.still = new Error('gone');
+    expect(await bm.still(id)).toBeNull();
+    bm.setPanel('w1', 'p1', null);
+    views[0]!.still = { page: 'data:image/jpeg;base64,cA==', devtools: null };
+    expect(await bm.still(id)).toBeNull(); // hidden: nothing on screen to stand in for
+    expect(await bm.still('nope')).toBeNull();
   });
   it('IDX-559: selectionOf reads the page selection; an unknown tab, no view or a failing read is empty', async () => {
     const { bm, views } = setup();

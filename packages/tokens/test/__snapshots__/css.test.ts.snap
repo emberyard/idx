@@ -500,8 +500,11 @@ exports[`toCss > is stable 1`] = `
   --idx-size-browser-tab-max: 180px;
   --idx-size-browser-tab-min: 96px;
   --idx-size-address-tag: 96px;
+  --idx-size-tab-picker: 400px;
   --idx-size-find-input: 200px;
   --idx-size-find-count: 72px;
+  --idx-size-reports-list: 232px;
+  --idx-size-reports-rail: 36px;
   --idx-size-browser: 720px;
   --idx-size-page-gutter: clamp(20px, 2.2cqw, 48px);
   --idx-size-page-wide: 100%;
@@ -542,9 +545,9 @@ exports[`toCss > is stable 1`] = `
   --idx-motion-rise: 4px;
   --idx-motion-shift: 12px;
   --idx-motion-pulse-period: 2000ms;
-  --idx-motion-pulse-steps: 6;
   --idx-motion-skeleton-period: 2400ms;
-  --idx-motion-skeleton-steps: 4;
+  --idx-motion-loader-period: 1100ms;
+  --idx-motion-loader-breathe: 1800ms;
   --idx-effect-grain-opacity: 0.035;
   --idx-effect-grain-size: 256px;
   --idx-effect-disabled-opacity: 0.64;
@@ -723,8 +726,11 @@ exports[`toCss > is stable 1`] = `
   --spacing-browser-tab-max: var(--idx-size-browser-tab-max);
   --spacing-browser-tab-min: var(--idx-size-browser-tab-min);
   --spacing-address-tag: var(--idx-size-address-tag);
+  --spacing-tab-picker: var(--idx-size-tab-picker);
   --spacing-find-input: var(--idx-size-find-input);
   --spacing-find-count: var(--idx-size-find-count);
+  --spacing-reports-list: var(--idx-size-reports-list);
+  --spacing-reports-rail: var(--idx-size-reports-rail);
   --spacing-browser: var(--idx-size-browser);
   --spacing-page-gutter: var(--idx-size-page-gutter);
   --spacing-page-wide: var(--idx-size-page-wide);

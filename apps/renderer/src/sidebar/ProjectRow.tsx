@@ -25,6 +25,9 @@ import type { MoveTo } from './manualOrder';
 import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, reorderDrag, type RowReorder, useReorderTarget } from './reorder';
 import { ChatListTail, useProjectChatList } from './ChatListTail';
+import { useRowFlip } from './rowFlip';
+import { rollupFor, useAttentionByProject } from '../store/attention';
+import { RollupDot } from './RollupMark';
 
 /**
  * ticket 382 the project line (level 2 of the sidebar: section > project > chat), the same in This project and Other projects: the
@@ -87,6 +90,9 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   // Pin / Unpin is a deliberate move (applies at once); activity re-sorts wait (stableOrder).
   const chatOrder = list.order;
   const shown = [...chatOrder.pinnedIds.map((id) => ({ id, group: chatOrder.pinned })), ...chatOrder.recentIds.map((id) => ({ id, group: chatOrder.recent }))].flatMap(({ id, group }) => { const x = byId.get(id); return x ? [{ x, group }] : []; });
+  // ticket 653: a re-sort slides the rows into place.
+  const listRef = useRef<HTMLDivElement | null>(null);
+  useRowFlip(listRef, shown.map(({ x }) => x.id).join('\n'));
   const move = (id: string, to: MoveTo) => { if (reorder) moveInList(actions, reorder.list, reorder.visible, id, to); };
   const target = useReorderTarget(reorder, project.id, move);
   // ticket 165: ⌘-click opens it in a new window, ⌥-click brings it here (it moves; one project, one window).
@@ -96,6 +102,9 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
     void actions.openChat(project.id);
   };
   // ticket 382: the project's state at the right, by shape: a spinner while a chat works, a diamond + count while chats wait on you; idle says nothing.
+  // ticket 652: folded, a reply you have not read in one of its chats shows the chat row's ink dot here (needs you still wins; it clears with the row's dot).
+  const byProject = useAttentionByProject();
+  const fresh = !expanded && summary.status !== 'waiting' ? rollupFor(byProject, [project.id]) : null;
   const dot = summary.status === 'waiting' ? glyphFor('needs_you') : summary.status === 'working' ? { ...glyphFor('working'), kind: 'running' as const } : null; // ticket 617 / 630: a still ring in lists, one spinner only (chat header)
   if (renaming) {
     return (
@@ -134,7 +143,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
             className="flex min-h-control-sm min-w-0 flex-1 items-center gap-2 py-1 pr-2 text-left">
             <ProjectName project={project} />
             <span className="ml-auto flex shrink-0 items-center justify-end gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
-              {dot ? <StatusGlyph kind={dot.kind} label={dot.label} /> : null}
+              {fresh?.state === 'new_reply' ? <RollupDot rollup={fresh} /> : dot ? <StatusGlyph kind={dot.kind} label={dot.label} /> : null}
               {summary.waiting > 0 ? <Badge tone="warning"><span aria-label={NEEDS_YOU.count(summary.waiting)} title={NEEDS_YOU.count(summary.waiting)}>{summary.waiting}</span></Badge> : null}
               <Age at={summary.lastAt} now={now} />
             </span>
@@ -145,7 +154,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
           entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), ...(reorder ? { move: moveEntries(reorder.visible, project.id, (to) => move(project.id, to)) } : {}), openIn, places: placeTargets(store.getState(), project.id), close: () => actions.closeProject(project.id) })} />
       </div>
       {expanded ? (
-        <div className={PROJECT_CHATS_NESTED}>
+        <div ref={listRef} className={PROJECT_CHATS_NESTED}>
           {shown.map(({ x, group }) => (
             <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} reorder={group}
               onSelect={() => void actions.openChat(project.id, x.id)} />

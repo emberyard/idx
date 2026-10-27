@@ -26,18 +26,36 @@ it('the header button maximizes and restores the panel (audit Later)', async () 
   expect(store.getState().panelMaximized).toBe(false);
 });
 
-// ticket 639 (ticket 530): one Pop out, in the panel header, the same place on every tab; shown only when the tab has something to pop out.
-it('one Pop out in the header for what the tab shows; none on a tab with nothing to pop out', async () => {
+// IDX-565 (supersedes ticket 639's header button): Pop out is a row of the panel menu, never a header button; the row is left out when
+// the tab has nothing to pop out; Maximize and Close stay where they were.
+it('Pop out is in the panel menu, not a header button, and only when the tab has something to pop out', async () => {
   const views = { files: <p>files view</p>, browser: <p>browser view</p>, diff: <p>diff view</p>, terminal: <p>terminal view</p>, details: <p>details view</p> };
   const { user } = renderWithIdx(<RightPanel views={views} />, { state: { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) }, rightPanel: { open: true, tab: 'diff' } } });
-  await user.click(screen.getByRole('button', { name: 'Pop out to new window' }));
-  expect(getPreloadMock().views.popOut).toHaveBeenCalledWith({ kind: 'diff', projectId: 'p1', ref: {} });
-  expect(screen.getAllByRole('button', { name: 'Pop out to new window' })).toHaveLength(1);
-  await user.click(screen.getByRole('tab', { name: 'Details' }));
   expect(screen.queryByRole('button', { name: 'Pop out to new window' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Panel menu' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Pop out to new window' }));
+  expect(getPreloadMock().views.popOut).toHaveBeenCalledWith({ kind: 'diff', projectId: 'p1', ref: {} });
+  await user.click(screen.getByRole('tab', { name: 'Details' }));
+  await user.click(screen.getByRole('button', { name: 'Panel menu' }));
+  expect(await screen.findByRole('menuitem', { name: /Maximize panel/ })).toBeInTheDocument();
+  expect(screen.queryByRole('menuitem', { name: 'Pop out to new window' })).toBeNull();
+  await user.keyboard('{Escape}');
   const run = vi.fn();
   act(() => usePanelPopOut.getState().set('details', run));
-  await user.click(screen.getByRole('button', { name: 'Pop out to new window' }));
+  await user.click(screen.getByRole('button', { name: 'Panel menu' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Pop out to new window' }));
   expect(run).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('button', { name: 'Pop out to new window' })).toBeNull();
   act(() => usePanelPopOut.getState().set('details', null));
+});
+
+it('the panel menu closes and maximizes the panel too', async () => {
+  const views = { files: <p>files view</p>, browser: <p>browser view</p>, diff: <p>diff view</p>, terminal: <p>terminal view</p>, details: <p>details view</p> };
+  const { user, store } = renderWithIdx(<RightPanel views={views} />, { state: { rightPanel: { open: true, tab: 'files' } } });
+  await user.click(screen.getByRole('button', { name: 'Panel menu' }));
+  await user.click(await screen.findByRole('menuitem', { name: /Maximize panel/ }));
+  expect(store.getState().panelMaximized).toBe(true);
+  await user.click(screen.getByRole('button', { name: 'Panel menu' }));
+  await user.click(await screen.findByRole('menuitem', { name: /Close panel/ }));
+  expect(store.getState().rightPanel.open).toBe(false);
 });

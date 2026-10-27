@@ -135,9 +135,9 @@ describe('GrokDriver over the fake CLI', () => {
       await t.d.start(t.opts({ mode }))
       const asked = new Promise<DriverPermission>((r) => t.d.events.once('permission', r))
       const done = t.settle('done')
-      await t.d.send({ text: '!permission mkdir -p "design-bench/skill-test-2"' })
+      await t.d.send({ text: '!permission D=design-bench; mkdir -p "$D/skill-test-2"' })
       const p = await asked
-      expect(p).toMatchObject({ tool: 'Bash', input: { command: 'mkdir -p "design-bench/skill-test-2"' } })
+      expect(p).toMatchObject({ tool: 'Bash', input: { command: 'D=design-bench; mkdir -p "$D/skill-test-2"' } })
       t.d.answerPermission(p.id, { decision: 'allow' } as never)
       await done
       expect(t.log().some((l) => l.event === 'refused_non_interactive')).toBe(false)
