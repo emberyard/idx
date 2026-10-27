@@ -48,7 +48,7 @@ describe('IDX-156: Gemini chat header', () => {
 });
 
 describe('SessionHeader', () => {
-  it('Gemini parity: a Gemini session offers Show terminal + `gemini --resume <uuid>`, and Fork stays in place dimmed with the reason (ticket 473); no "≈ $" when the CLI gave no cost', async () => {
+  it('Gemini parity: a Gemini session offers Show terminal + `gemini --resume <uuid>`, and Fork is left out (ticket 632, was dimmed per 473); no "≈ $" when the CLI gave no cost', async () => {
     const g = makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', title: 'Gem', providerSessionId: 'gemini:abc-123' });
     const usage = { type: 'usage' as const, inputTokens: 7000, outputTokens: 300, durationMs: 43000, costUsd: 0, totalCostUsd: 0, totalTokens: 7300 };
     const { user } = renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: g },
@@ -58,9 +58,8 @@ describe('SessionHeader', () => {
     expect(document.body.textContent).not.toContain('$');
     const menu = await openMenu(user);
     const labels = within(menu).getAllByRole('menuitem').map((m) => m.textContent ?? '');
-    expect(labels.some((l) => l.startsWith('Fork'))).toBe(true);
-    expect(within(menu).getByRole('menuitem', { name: /^Fork/ })).toHaveAttribute('aria-disabled', 'true');
-    expect(within(menu).getByRole('menuitem', { name: /^Fork/ }).textContent).toContain('Fork works in Claude chats only');
+    // ticket 632: an action this CLI cannot do is left out (no dimmed explanation row).
+    expect(labels.some((l) => l.startsWith('Fork'))).toBe(false);
     expect(labels.some((l) => l.startsWith('Show terminal'))).toBe(true);
     await user.click(within(menu).getByRole('menuitem', { name: /Copy resume command/ }));
     expect(await navigator.clipboard.readText()).toBe('gemini --resume abc-123');
@@ -109,7 +108,9 @@ describe('SessionHeader', () => {
     const { user, client } = setup();
     const menu = await openMenu(user);
     expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent?.split(/(?<=[a-z])(?=[A-Z])/)[0])).toEqual([
-      'Rename chat⌘⇧E', 'Pin chat', 'Done with this', 'Come back to this', 'Mark as handled', 'Snooze Watch alerts', 'Expect this to take or cost', 'Fork chat', 'Retry last answer', 'Rewind…Goes back to an earlier point. Restored files are not un-restored', 'Stop chat', 'Start this chat over', 'Archive chat', 'Copy transcript⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Copy last answer⌘⇧C', 'Run last shell command', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Pop out to new window⌘⌥N', 'Show terminal', 'Output style', 'Tool servers (MCP)…Reconnect and turn on or off work while the chat is running. Send a message to start it.', 'Continue on phone via terminal', 'New chats here', 'Context window…Shown after the first reply.', 'What closing means…', 'Copy chat ID', 'Copy resume command', 'Open in',
+      // ticket 632: only rows that can work now (an idle chat with nothing to retry offers no Stop, Start over, MCP…); one-line rows
+      // (descriptions are tooltips, still in the accessible text); the destructive group last.
+      'Rename chat⌘⇧E', 'Pin chat', 'Done with this', 'Come back to this', 'Snooze Watch alerts', 'Expect this to take or cost', 'Fork chat', 'Copy transcript⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Copy last answer⌘⇧C', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Pop out to new window⌘⌥N', 'Show terminal', 'Continue on phone via terminal', 'New chats here', 'What closing means…', 'Copy chat ID', 'Copy resume command', 'Open in', 'Retry last answer', 'Rewind…Goes back to an earlier point. Restored files are not un-restored', 'Archive chat',
     ]);
     const pin = within(menu).getByRole('menuitem', { name: /Pin/ });
     expect(pin).not.toHaveAttribute('aria-disabled');

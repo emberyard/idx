@@ -81,29 +81,23 @@ describe('ticket 473: every CLI shows the same controls in the same place (matri
         expect(await screen.findByRole('tooltip')).toHaveTextContent(CLI_FEATURES.effort[cli]!);
       });
 
-      // ticket 632 (H4): the header chip shows only from the warn level up; the context keeps its place as a chat menu row, dimmed with the reason.
-      it('Context window: always a chat menu row; dimmed with the reason where the CLI reports nothing (or nothing yet)', async () => {
+      // ticket 632 (H4 + menu rule): no context chip below the warn level, and no menu row while there is no figure (the reason is in Chat settings).
+      it('Context window: no header chip and no menu row while the CLI reports no figure', async () => {
         const { user } = render(cli);
         expect(screen.queryByTestId('context-meter')).toBeNull();
         await user.click(await screen.findByRole('button', { name: 'More chat actions' }));
-        const row = within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitem', { name: new RegExp(`^${CLI_FEATURES.contextMenu}`) });
-        const want = featureState(cli, 'context');
-        expect(row).toHaveAttribute('aria-disabled', 'true');
-        expect(row.textContent).toContain(want.supported ? CLI_FEATURES.contextWaiting : want.reason);
+        expect(within(screen.getByRole('menu', { name: 'Chat' })).queryByRole('menuitem', { name: new RegExp(`^${CLI_FEATURES.contextMenu}`) })).toBeNull();
       });
 
-      it('chat menu: Fork, Fast mode, Output style, MCP and phone rows are all there, dimmed with the reason where unsupported', async () => {
+      // ticket 632 (replaces 473's dimmed rows): a row this CLI cannot do is left out; a supported one may still be absent while it cannot work now.
+      it('chat menu: Fork, Fast mode, Output style, MCP and phone rows never show for a CLI that lacks them', async () => {
         const { user } = render(cli);
         await user.click(await screen.findByRole('button', { name: 'More chat actions' }));
         const menu = screen.getByRole('menu', { name: 'Chat' });
         for (const [name, control] of MENU_ROWS) {
           const row = Array.from(menu.querySelectorAll('[role^="menuitem"]')).find((r) => name.test(r.textContent ?? ''));
-          expect(row, `${cli} ${control}`).toBeDefined();
-          const want = featureState(cli, control);
-          if (!want.supported) {
-            expect(row).toHaveAttribute('aria-disabled', 'true');
-            expect(row!.textContent).toContain(want.reason);
-          }
+          if (!featureState(cli, control).supported) expect(row, `${cli} ${control}`).toBeUndefined();
+          if (row) expect(row).not.toHaveAttribute('aria-disabled', 'true');
         }
       });
     });

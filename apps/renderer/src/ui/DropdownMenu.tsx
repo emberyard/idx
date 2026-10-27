@@ -60,12 +60,14 @@ export interface DropdownMenuProps {
    * A submenu always opens on its checked row.
    */
   openOn?: 'checked' | 'first';
+  /** ticket 632: `tooltip` keeps every row one line (the description is the row's hover text and its accessible description). */
+  descriptions?: 'inline' | 'tooltip';
 }
 
 /** ticket 143: the menu open right now (its close), app-wide. */
 const openMenu: { current: (() => void) | null } = { current: null };
 
-export function DropdownMenu({ label, entries, trigger, anchorRef, open: openProp, onOpenChange, side = 'bottom', align = 'start', openOn = 'checked' }: DropdownMenuProps) {
+export function DropdownMenu({ label, entries, trigger, anchorRef, open: openProp, onOpenChange, side = 'bottom', align = 'start', openOn = 'checked', descriptions = 'inline' }: DropdownMenuProps) {
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
   const setOpen = useCallback((o: boolean) => {
@@ -219,6 +221,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                   key={e.id}
                   id={domId}
                   aria-describedby={e.description ? `${domId}-desc` : undefined}
+                  title={descriptions === 'tooltip' && e.description ? e.description : undefined}
                   role={e.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
                   aria-checked={e.checked}
                   aria-disabled={e.disabled || undefined}
@@ -236,7 +239,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                     <span className="flex min-w-0 items-center gap-1.5"><span className={cn('truncate', dim)}>{e.label}</span>{e.tag ? <Badge>{e.tag}</Badge> : null}</span>
                     {/* ticket 82: a long description wraps inside the capped menu width instead of pushing the menu off-screen. */}
                     {/* ticket 587: only the label and icon dim; the reason keeps normal muted contrast (the whole-row opacity made it 2.78:1). */}
-                    {e.description ? <span id={`${domId}-desc`} className="text-xs text-pretty text-muted-foreground"><InlineCode text={e.description} /></span> : null}
+                    {e.description ? <span id={`${domId}-desc`} className={descriptions === 'tooltip' ? 'sr-only' : 'text-xs text-pretty text-muted-foreground'}><InlineCode text={e.description} /></span> : null}
                   </span>
                   {e.checked ? <Check aria-hidden /> : null}
                   {e.submenu ? <ChevronRight aria-hidden /> : null}

@@ -90,13 +90,15 @@ describe('ticket 202: fast mode and output style in the chat menu', () => {
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Explanatory' }));
     await waitFor(() => expect(calls(client, 'session.setChatOptions').at(-1)).toEqual({ sessionId: 's1', outputStyle: 'Explanatory' }));
   });
-  it('a CLI that says fast mode is blocked greys it with the reason in plain words', async () => {
+  // ticket 632: the chat menu lists only what can work; a blocked fast mode (or a style list with only the default) is left out
+  // (Chat settings in the composer keeps the row with its reason).
+  it('a CLI that says fast mode is blocked: no Fast mode row, no Output style row', async () => {
     const client = host({ 'session.chatOptionsInfo': () => ({ availableOutputStyles: ['default'], fastModeState: 'off', fastModeDisabledReason: 'not_first_party' }) });
     await open(client);
-    const row = await screen.findByRole('menuitemcheckbox', { name: /Fast mode/ });
-    await waitFor(() => expect(row).toHaveAttribute('aria-disabled', 'true'));
-    expect(within(row).getByText(CHAT_OPTIONS.fastReasons.not_first_party!)).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: /Output style/ })).toHaveAttribute('aria-disabled', 'true');
+    await waitFor(() => expect(calls(client, 'session.chatOptionsInfo').length).toBeGreaterThan(0));
+    expect(screen.queryByRole('menuitem', { name: /Output style/ })).toBeNull();
+    await screen.findAllByRole('menuitem');
+    expect(screen.queryByRole('menuitemcheckbox', { name: /Fast mode/ })).toBeNull();
   });
   it('ticket 497: the switch says how fast mode is billed, by kind of account', async () => {
     const sub = makeProfile({ id: 'sub', label: 'Max', kind: 'claude-subscription' });
@@ -110,26 +112,24 @@ describe('ticket 202: fast mode and output style in the chat menu', () => {
     await open(host(), base({ profiles: [key], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'k', model: MODELS.defaultAlias }) } }));
     expect(within(await screen.findByRole('menuitemcheckbox', { name: /Fast mode/ })).getByText(CHAT_OPTIONS.fastHelpApiKey)).toBeInTheDocument();
   });
-  it('ticket 497: the CLI reason that extra usage is off shows on a subscription account', async () => {
+  it('ticket 497 / 632: extra usage off on a subscription: no Fast mode row', async () => {
     const sub = makeProfile({ id: 'sub', label: 'Max', kind: 'claude-subscription' });
     const client = host({ 'session.chatOptionsInfo': () => ({ availableOutputStyles: ['default'], fastModeState: 'off', fastModeDisabledReason: 'extra_usage_disabled' }) });
     await open(client, base({ profiles: [sub], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'sub', model: MODELS.defaultAlias }) } }));
-    const row = await screen.findByRole('menuitemcheckbox', { name: /Fast mode/ });
-    await waitFor(() => expect(row).toHaveAttribute('aria-disabled', 'true'));
-    expect(within(row).getByText(CHAT_OPTIONS.fastReasons.extra_usage_disabled!)).toBeInTheDocument();
+    await waitFor(() => expect(calls(client, 'session.chatOptionsInfo').length).toBeGreaterThan(0));
+    await screen.findAllByRole('menuitem');
+    expect(screen.queryByRole('menuitemcheckbox', { name: /Fast mode/ })).toBeNull();
   });
-  it('a model without fast mode keeps the row, dimmed with the reason (ticket 473)', async () => {
+  it('a model without fast mode: no Fast mode row (ticket 632, was dimmed per 473)', async () => {
     await open(host(), base({ sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: 'plain-model' }) } }));
-    const row = await screen.findByRole('menuitemcheckbox', { name: /Fast mode/ });
-    expect(row).toHaveAttribute('aria-disabled', 'true');
-    expect(row.textContent).toContain(CLI_FEATURES.fastNoModel);
+    await screen.findAllByRole('menuitem');
+    expect(screen.queryByRole('menuitemcheckbox', { name: /Fast mode/ })).toBeNull();
   });
-  it('an account kind the capability table says has no fast mode (Bedrock) shows it greyed with the table\'s reason', async () => {
+  it('an account kind the capability table says has no fast mode (Bedrock): no Fast mode row', async () => {
     const bedrock = makeProfile({ id: 'bed', label: 'AWS', kind: 'claude-bedrock', metered: true });
     await open(host(), base({ profiles: [bedrock], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'bed', model: MODELS.defaultAlias }) } }));
-    const row = await screen.findByRole('menuitemcheckbox', { name: /Fast mode/ });
-    expect(row).toHaveAttribute('aria-disabled', 'true');
-    expect(within(row).getByText('Not offered through Amazon Bedrock')).toBeInTheDocument();
+    await screen.findAllByRole('menuitem');
+    expect(screen.queryByRole('menuitemcheckbox', { name: /Fast mode/ })).toBeNull();
   });
 });
 

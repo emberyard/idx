@@ -84,8 +84,11 @@ describe('chat menus agree (ticket 529)', () => {
     const surfaces = { header: headerTexts, sidebar: sideTexts, 'chat with no project': quickTexts, 'row of another chat': otherTexts };
     const byId = Object.fromEntries(Object.entries(surfaces).map(([name, texts]) => [name, seen(texts)]));
     // The actions the header and the sidebar both carry have the same label; the front row prints the same key.
+    // ticket 632: the header menu lists only what can work now (this chat is idle, so Stop is left out there; the row menus follow
+    // when the app-wide menu model lands). Whatever a surface lists is still spelled and keyed from CHAT_ACTIONS (seen() above).
     for (const id of ['rename', 'pin', 'fork', 'archive', 'popOut', 'stop', 'showTerminal'] as ChatActionId[]) {
       for (const [name, list] of Object.entries(byId)) {
+        if (name === 'header' && id === 'stop') continue;
         expect(list.map((x) => x.id), `${name} has ${id}`).toContain(id);
       }
     }
@@ -94,7 +97,7 @@ describe('chat menus agree (ticket 529)', () => {
       expect(printsKey(sideTexts, id), `sidebar key of ${id}`).toBe(true);
     }
     // Rewind and Retry act on the transcript in front: the header and the front row have them; another chat's row does not.
-    expect(byId.header!.map((x) => x.id)).toEqual(expect.arrayContaining(['retry', 'rewind']));
+    expect(byId.header!.map((x) => x.id)).toEqual(expect.arrayContaining(['rewind']));
     expect(byId.sidebar!.map((x) => x.id)).toEqual(expect.arrayContaining(['retry', 'rewind']));
     expect(byId['row of another chat']!.map((x) => x.id)).not.toContain('rewind');
     // A key hint on a row that is not in front would lie (the keys act on the chat in front).

@@ -127,13 +127,11 @@ describe('IDX-278 phone access follows the account', () => {
     });
   };
   // ticket 632 (H5): the header has no "Continue on phone" button any more; the menu item is the one place, greyed with the reason.
-  it('on an API key account the menu item is greyed and says why', async () => {
+  it('on an API key account there is no phone row (it cannot work there; ticket 632)', async () => {
     const { user } = header('claude-api-key');
     expect(screen.queryByTestId('phone-connect')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
-    const item = within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitemcheckbox', { name: /Allow phone access/ });
-    expect(item).toHaveAttribute('aria-disabled', 'true');
-    expect(item).toHaveTextContent('Needs a subscription login');
+    await user.click(await screen.findByRole('button', { name: 'More chat actions' }));
+    expect(within(screen.getByRole('menu', { name: 'Chat' })).queryByRole('menuitemcheckbox', { name: /Allow phone access/ })).toBeNull();
   });
   it('on a subscription account the menu item works as before', async () => {
     const { user } = header('claude-subscription');

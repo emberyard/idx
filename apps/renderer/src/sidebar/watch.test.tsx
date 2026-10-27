@@ -162,11 +162,13 @@ describe('Observer in the chat menu (ticket 514)', () => {
     expect(usePrefs.getState().observerExpect.silent).toMatchObject({ minutes: 30, baseUsd: null });
   });
 
-  it('cost choices are dimmed with the reason when the CLI reports no cost for the chat', async () => {
+  // ticket 632: the chat menu lists only what can work; a CLI that reports no cost gets no cost choices (the time choices stay).
+  it('cost choices are left out when the CLI reports no cost for the chat', async () => {
     const st = state();
     const { user } = renderWithIdx(<SessionHeader />, { state: { ...st, activeSessionByProject: { p1: 'silent' } } });
     await user.click(screen.getByRole('button', { name: 'More chat actions' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Expect this to take or cost' }));
-    expect(await screen.findByRole('menuitem', { name: (n) => n.startsWith(OBSERVER.copy.expectCost(5)) })).toHaveAttribute('aria-disabled', 'true');
+    await screen.findAllByRole('menuitem');
+    expect(screen.queryByRole('menuitem', { name: (n) => n.startsWith(OBSERVER.copy.expectCost(5)) })).toBeNull();
   });
 });

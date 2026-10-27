@@ -127,11 +127,10 @@ describe('ticket 232: chat menu', () => {
     expect(help).toHaveTextContent(/⌘W/);
     await act(async () => { useClosingHelp.getState().hide(); });
   });
-  it('a stopped chat shows Stop chat disabled with "Already stopped"', async () => {
+  // ticket 632: the chat menu lists only what can work now; a stopped chat has no Stop row.
+  it('a stopped chat has no Stop chat row', async () => {
     const { user } = renderWithIdx(<SessionHeader />, { state: base });
     await user.click(screen.getByRole('button', { name: 'More chat actions' }));
-    const item = within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitem', { name: /Stop chat/ });
-    expect(item).toHaveAttribute('aria-disabled', 'true');
-    expect(item).toHaveTextContent(CHAT_STOP.copy.menuAlready);
+    expect(within(screen.getByRole('menu', { name: 'Chat' })).queryByRole('menuitem', { name: /Stop chat/ })).toBeNull();
   });
 });

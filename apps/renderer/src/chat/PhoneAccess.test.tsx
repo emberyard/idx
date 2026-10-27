@@ -62,11 +62,11 @@ describe('ticket 63: phone access in the chat header', () => {
     expect(screen.getByTestId('phone-chip')).toHaveClass('text-warning-foreground');
     expect(screen.getByTestId('phone-chip')).toHaveAttribute('title', 'Phone access failed: not signed in to claude.ai');
   });
-  it('a chat that has not started: the item is disabled ("After the first reply") and nothing is asked of the host', async () => {
+  // ticket 632: the chat menu lists only what can work now; before the first reply there is no phone row.
+  it('a chat that has not started: no phone row, and nothing is asked of the host', async () => {
     const { user, client } = renderWithIdx(<SessionHeader />, { state: state(false) });
-    const item = await phoneItem(user);
-    expect(item).toHaveAttribute('aria-disabled', 'true');
-    expect(item).toHaveTextContent('After the first reply');
+    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    expect(within(screen.getByRole('menu', { name: 'Chat' })).queryByRole('menuitemcheckbox', { name: /Allow phone access/ })).toBeNull();
     expect(client.calls.some((c) => c.method === 'session.phoneState')).toBe(false);
   });
   it('fallback: "Continue on phone via terminal" hands the chat to a terminal with Remote Control on', async () => {

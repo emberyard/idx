@@ -66,6 +66,7 @@ import { ChecklistChip, ContextMeter, RunningTray } from './ChatStatus';
 import { chatCli, featureState, standardEntry } from './cliFeatures';
 import { NeedsYouSheet } from '../app/ApprovalsRail';
 import { useChatWidthEntries } from './ChatWidthMenu';
+import { tidyChatMenu } from './chatMenuModel';
 import { chatTasks, latestContext } from './timeline';
 import { useDetailLevelEntries } from './DetailLevelMenu';
 
@@ -365,7 +366,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       {/* ticket 632 (H7): no width button here: ⌃⌘W and the chat menu's Chat width set it (a hidden header puts the button in the composer). */}
       {/* ticket 58: no model / mode chips here — the composer right below shows (and changes) both. */}
       <span ref={moreRef} className="inline-flex shrink-0">
-        <DropdownMenu label="Chat" align="end" openOn="first" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen} onOpenChange={setMenuOpen}
+        <DropdownMenu label="Chat" align="end" openOn="first" descriptions="tooltip" entries={menuOpen ? tidyChatMenu(buildEntries()) : []} anchorRef={menuAnchor} open={menuOpen} onOpenChange={setMenuOpen}
           trigger={(p) => <Button {...p} aria-label="More chat actions" size="xs" variant="ghost-muted" className={cn('size-control-xs px-0', noDrag)}><Ellipsis /></Button>} />
       </span>
       {rules && rules.channel !== 'none' && rulesOpen ? <RulesDialog rules={rules} open onOpenChange={setRulesOpen} /> : null}

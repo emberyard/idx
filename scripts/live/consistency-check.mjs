@@ -182,8 +182,9 @@ try {
       await C.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
       await until('header menu', () => C.eval(`!!document.querySelector('[role=menu]')`), 8000);
       const t = await menuTexts();
-      check(`${theme}: chat header menu spells the chat actions from CHAT_ACTIONS (Rename chat, Pin chat, Fork chat, Retry last answer, Rewind…, Stop chat, Archive chat, Pop out to new window)`,
-        ['rename', 'pin', 'fork', 'retry', 'rewind', 'stop', 'archive', 'popOut'].every((id) => t.some((x) => x.startsWith(LABEL[id]))) && !t.some((x) => /^(Rename|Fork|Archive|Pin)(\s|$|…)/.test(x) && !Object.values(LABEL).some((l) => x.startsWith(l))), t);
+      // ticket 632: the header menu lists only what can work now, so an idle chat has no Stop chat there (the row menu still does).
+      check(`${theme}: chat header menu spells the chat actions from CHAT_ACTIONS (Rename chat, Pin chat, Fork chat, Retry last answer, Rewind…, Archive chat, Pop out to new window) and lists nothing dimmed`,
+        !(await C.eval(`!!document.querySelector('[role=menu] [aria-disabled=true]')`)) && ['rename', 'pin', 'fork', 'retry', 'rewind', 'archive', 'popOut'].every((id) => t.some((x) => x.startsWith(LABEL[id]))) && !t.some((x) => /^(Rename|Fork|Archive|Pin)(\s|$|…)/.test(x) && !Object.values(LABEL).some((l) => x.startsWith(l))), t);
       check(`${theme}: header menu keys: Rename chat ⌘⇧E, Fork chat ⌘⇧D, Archive chat ⌘⇧⌫, Pop out to new window ⌘⌥N`,
         t.some((x) => x.startsWith('Rename chat') && x.endsWith('⌘⇧E')) && t.some((x) => x.startsWith('Fork chat') && x.endsWith('⌘⇧D')) && t.some((x) => x.startsWith('Archive chat') && x.endsWith('⌘⇧⌫')) && t.some((x) => x.startsWith('Pop out to new window') && x.endsWith('⌘⌥N')), t);
       check(`${theme}: header menu: Retry last answer, Rewind… and Copy last answer are live for a chat with an answer`,
