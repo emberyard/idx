@@ -371,7 +371,7 @@ async function main(): Promise<void> {
         void host.viewList().then((all) => { const v = all.find((x) => x.kind === 'browser' && x.ref.tabId === tabId); if (v) void views.dock(v.id); });
         return;
       }
-      if (action !== 'find' && action !== 'address' && action !== 'device' && action !== 'close') return;
+      if (action !== 'find' && action !== 'address' && action !== 'device' && action !== 'close' && action !== 'allTabs') return;
       const targets = new Set<string>();
       const wid = windows.windowOf(projectId);
       if (wid) targets.add(wid);

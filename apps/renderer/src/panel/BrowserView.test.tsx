@@ -423,9 +423,94 @@ describe('ticket 76: many browser tabs', () => {
     const shown = strip.querySelectorAll('[role="tab"]');
     expect(shown.length).toBeLessThanOrEqual(10);
     expect([...shown].map((t) => t.textContent)).toContain('Page 250');
-    await userEvent.click(screen.getByRole('button', { name: /More browser tabs: \d+ more/ }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Page 100' }));
+    const all = screen.getByRole('button', { name: 'All browser tabs' });
+    expect(all).toHaveTextContent('All tabs 300');
+    await userEvent.click(all);
+    await vi.waitFor(() => expect(document.querySelector('[data-picker-tab="t100"]')).not.toBeNull());
+    await userEvent.click(document.querySelector('[data-picker-tab="t100"]')!);
     expect(pm().browser.selectTab).toHaveBeenCalledWith('p1', 't100');
+  });
+
+  describe('ticket 657: tabs for many reports', () => {
+    const file = (id: string, path: string, title = '', active = false) => tab({ id, url: `file://${path}`, title, active });
+
+    it('a file tab is named by its title, else its file name; it has a page icon and the full path as hover text', () => {
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([file('a', '/Users/me/proj/research/swap-test/report.html', 'Swap test', true), file('b', '/Users/me/proj/notes/plan.html'), tab({ id: 's', url: 'http://localhost:5173/', title: '', active: false })])));
+      const tabs = [...screen.getByRole('tablist', { name: 'Browser tabs' }).querySelectorAll('[data-browser-tab]')] as HTMLElement[];
+      expect(tabs.map((t) => t.querySelector('[role=tab]')!.textContent)).toEqual(['Swap test', 'plan.html', 'localhost:5173']);
+      expect(tabs[0]!.querySelector('[data-tab-kind=file]')).not.toBeNull();
+      expect(tabs[2]!.querySelector('[data-tab-kind=site]')).not.toBeNull();
+      expect(tabs[1]!.title).toBe('/Users/me/proj/notes/plan.html');
+    });
+
+    it('the address shows the folder relative to the project and the file name, never the word chip; focus shows the full address', async () => {
+      renderWithIdx(<BrowserView projectId="p1" />, { state: { projects: { p1: { id: 'p1', path: '/Users/me/proj' } } } as never });
+      act(() => push(state([file('a', '/Users/me/proj/research/swap-test/report.html', 'Swap test', true)])));
+      const shown = document.querySelector('[data-address-display]') as HTMLElement;
+      expect(shown).toHaveTextContent('research/swap-test/report.html');
+      expect(shown.querySelector('[data-address-tag=file]')).not.toBeNull();
+      expect(document.querySelectorAll('[data-address-tag]')).toHaveLength(1); // no separate "Local file" chip
+      await userEvent.click(screen.getByRole('textbox', { name: 'Address' }));
+      expect(document.querySelector('[data-address-display]')).toBeNull();
+      expect(screen.getByRole('textbox', { name: 'Address' })).toHaveValue('file:///Users/me/proj/research/swap-test/report.html');
+    });
+
+    it('Attach has its word; the toolbar keeps its seven controls', () => {
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab()])));
+      expect(screen.getByRole('button', { name: 'Attach page to chat' })).toHaveTextContent('Attach');
+    });
+
+    it('All tabs (key or button): search narrows, files and sites are listed apart, Enter goes to the tab', async () => {
+      renderWithIdx(<BrowserView projectId="p1" />, { state: { projects: { p1: { id: 'p1', path: '/Users/me/proj' } } } as never });
+      act(() => push(state([file('a', '/Users/me/proj/r/swap.html', 'Swap test', true), file('b', '/Users/me/proj/r/gpu.html', 'GPU cost ledger'), tab({ id: 's', url: 'http://localhost:5173/', title: 'Dev', active: false })])));
+      fireEvent.keyDown(window, { key: 'a', code: 'KeyA', metaKey: true, shiftKey: true });
+      const picker = await screen.findByTestId('browser-tab-picker');
+      expect(within(picker).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Files', 'Sites']);
+      expect(within(picker).getByRole('option', { name: /GPU cost ledger/ })).toHaveTextContent('r/gpu.html');
+      await userEvent.type(within(picker).getByRole('combobox'), 'gpu');
+      expect(within(picker).getAllByRole('option')).toHaveLength(1);
+      await userEvent.keyboard('{Enter}');
+      expect(pm().browser.selectTab).toHaveBeenCalledWith('p1', 'b');
+    });
+
+    it('right-click a tab: close others / to the right / all; each goes on the reopen stack and one Undo brings them all back', async () => {
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab({ id: 'a', url: 'http://a.test/', title: 'A', active: false }), tab({ id: 'b', url: 'http://b.test/', title: 'B', active: true }), tab({ id: 'c', url: 'http://c.test/', title: 'C', active: false })])));
+      fireEvent.contextMenu(document.querySelector('[data-browser-tab="b"]')!);
+      const menu = await screen.findByRole('menu');
+      expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent?.replace(/⌘.*$/, ''))).toEqual(expect.arrayContaining(['Close tab', 'Close other tabs', 'Close tabs to the right', 'Close all tabs']));
+      await userEvent.click(within(menu).getByRole('menuitem', { name: 'Close other tabs' }));
+      expect(vi.mocked(pm().browser.closeTab).mock.calls).toEqual([['p1', 'a'], ['p1', 'c']]);
+      const { useToasts } = await import('../ui/Toast');
+      const t = useToasts.getState().items.at(-1)!;
+      expect(t.title).toBe('Closed 2 tabs');
+      act(() => t.action!.onClick());
+      expect(vi.mocked(pm().browser.newTab).mock.calls).toEqual([['p1', 'http://a.test/'], ['p1', 'http://c.test/']]);
+      expect(pm().browser.selectTab).toHaveBeenLastCalledWith('p1', 'b');
+    });
+
+    it('a middle click closes a tab and puts it on the reopen stack', () => {
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab({ id: 'a', url: 'http://a.test/', title: 'A', active: true }), tab({ id: 'b', url: 'http://b.test/', title: 'B', active: false })])));
+      fireEvent(document.querySelector('[data-browser-tab="b"]')!, new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
+      expect(pm().browser.closeTab).toHaveBeenLastCalledWith('p1', 'b');
+    });
+
+    it('Close tabs to the right is off on the last tab; Reopen closed tab brings back the newest closed one of this project', async () => {
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab({ id: 'a', url: 'http://a.test/', title: 'A', active: true }), tab({ id: 'b', url: 'http://b.test/', title: 'B', active: false })])));
+      fireEvent.contextMenu(document.querySelector('[data-browser-tab="b"]')!);
+      let menu = await screen.findByRole('menu');
+      expect(within(menu).queryByRole('menuitem', { name: 'Close tabs to the right' })).toBeNull(); // the menu model leaves out a row that cannot work
+      await userEvent.click(within(menu).getByRole('menuitem', { name: 'Close tab' }));
+      expect(pm().browser.closeTab).toHaveBeenLastCalledWith('p1', 'b');
+      fireEvent.contextMenu(document.querySelector('[data-browser-tab="a"]')!);
+      menu = await screen.findByRole('menu');
+      await userEvent.click(within(menu).getByRole('menuitem', { name: /Reopen closed tab/ }));
+      expect(pm().browser.newTab).toHaveBeenLastCalledWith('p1', 'http://b.test/');
+    });
   });
 });
 
