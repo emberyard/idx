@@ -135,6 +135,14 @@ export const PAIRS: readonly Pair[] = [
     T(`${s} dot on selected row`, s, ['sidebar', 'grain', 'sidebar-row-active'], 'ui'),
   ]),
   T('status-idle dot on sidebar', 'status-idle', ['sidebar', 'grain'], 'ui', { min: 2.4 }),
+  // IDX-636: the attention tokens: the rail and glyph colours (3:1) and their words (4.5:1) on the sidebar and the selected row.
+  ...(['attn-needs', 'attn-error'] as const).flatMap((s) => [
+    T(`${s} rail on sidebar`, s, ['sidebar', 'grain'], 'ui'),
+    T(`${s} rail on selected row`, s, ['sidebar', 'grain', 'sidebar-row-active'], 'ui'),
+    T(`${s}-foreground words on sidebar`, `${s}-foreground`, ['sidebar', 'grain']),
+    T(`${s}-foreground words on selected row`, `${s}-foreground`, ['sidebar', 'grain', 'sidebar-row-active']),
+  ]),
+  T('attn-new dot on sidebar', 'attn-new', ['sidebar', 'grain'], 'ui'),
   // Accent, focus, destructive
   T('text on primary button', 'primary-foreground', ['primary']),
   T('text on hovered primary', 'primary-foreground', ['primary-hover']),

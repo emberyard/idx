@@ -20,7 +20,7 @@ export function resetObserverAlerts(): void { alerted.clear(); lastAlertAt.clear
  * ticket 514: runs the Observer rules for this window: on a timer, and shortly after the store or the settings change. It writes the
  * result to `useObserverStore` and, for Stuck and Failing only, uses the existing local notification path (the one a limit-reset reminder
  * uses; click opens the chat) when the person is not looking at that chat, once per chat per `OBSERVER.alertCooldownMs`, and only if
- * "Notify when a chat finishes or needs me" is on. Renders nothing.
+ * "Notify when a chat needs me" is on. Renders nothing.
  */
 export function ObserverEngine(): null {
   const store = useIdxStore();

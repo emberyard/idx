@@ -2749,14 +2749,22 @@ export const ATTENTION = {
   seenAfterMs: 700,
   /** A notification line leads with the chat's title, cut to this many characters. */
   titleMax: 48,
-  /** In the terminal in front: the pane edge pulses this long when the chat starts waiting on you or finishes. */
+  /** In the terminal in front: the pane edge pulses this long when the chat starts needing you (IDX-636: never on a finished reply). */
   flashMs: 1_400,
-  /** Dock bounce kind for something that needs you (a finished reply only badges; it never bounces). */
+  /** Dock bounce kind for something that needs you (a finished reply never bounces or badges). */
   bounce: 'informational',
-  /** Settings ▸ General (host settings `notifyAttention`, `notifySound`). */
+  /**
+   * IDX-636: the renderer's Needs you list (`needsYouList`) reported to main for the Dock badge: at most this many chat ids per window.
+   * Main counts the union over its windows; with no window it falls back to the host's needs-you items (never a finished reply).
+   */
+  reportMax: 500,
+  /** Settings ▸ General (host settings `notifyAttention`, `notifySound`, IDX-636 `notifyFinished`). */
   copy: {
-    settingLabel: 'Notify when a chat finishes or needs me',
-    settingHelp: 'A macOS notification (and a Dock bounce when a chat needs you) when a reply arrives, only while you are not looking at that chat. The Dock badge and the Needs you list always show. Do Not Disturb is honoured by macOS.',
+    settingLabel: 'Notify when a chat needs me',
+    settingHelp: 'A macOS notification and one Dock bounce when a chat needs you (approve, answer, error, stuck, failing), only while you are not looking at that chat. The Dock badge counts these chats. Do Not Disturb is honoured by macOS.',
+    finishedLabel: 'Notify when a chat finishes',
+    finishedHelp: 'Off by default. A notification when a reply arrives in a chat you are not looking at. A finished reply never bounces the Dock or counts in the badge.',
+    finishedReset: 'Reset',
     soundLabel: 'Play a sound with notifications',
     soundHelp: 'Off by default. The sound belongs to the notification, so Do Not Disturb silences it.',
     chip: 'Claude is waiting for you',
@@ -7388,7 +7396,7 @@ export const SETTINGS_RESET = {
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
-    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'CLI paths'] as readonly string[],
+    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'CLI paths'] as readonly string[],
   },
   copy: {
     button: (section: string) => `Reset ${section} to default`,

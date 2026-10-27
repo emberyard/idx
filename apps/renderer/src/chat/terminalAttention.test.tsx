@@ -37,8 +37,8 @@ describe('ticket 416 terminal attention', () => {
     expect(screen.getByTestId('terminal-waiting-chip').querySelector('[data-glyph=done]')).not.toBeNull();
   });
 
-  it('a chat is "waiting" while it needs you and "done" while its reply is unread; neither otherwise', () => {
-    const state = { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'needs_you' }) } };
+  it('a chat is "waiting" while it needs you and "done" while its reply is unread; neither otherwise (ticket 636: the one attention state)', () => {
+    const state = { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'needs_you' }) }, attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'permission' })] };
     const Probe = () => <span data-testid="probe">{String(useChatAttention('s1'))}</span>;
     const { store } = renderWithIdx(<Probe />, { state });
     const result = { get current() { return screen.getByTestId('probe').textContent === 'null' ? null : screen.getByTestId('probe').textContent; } };
@@ -46,6 +46,14 @@ describe('ticket 416 terminal attention', () => {
     act(() => store.setState({ sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'done' }) }, attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'done' })] }));
     expect(result.current).toBe('done');
     act(() => store.setState({ attention: [] }));
+    expect(result.current).toBeNull();
+  });
+
+  it('ticket 636: a bare needs_you status (no request) is not waiting; a finished reply never flashes the edge', () => {
+    const Probe = () => <span data-testid="probe">{String(useChatAttention('s1'))}</span>;
+    renderWithIdx(<Probe />, { state: { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'needs_you' }) } } });
+    expect(screen.getByTestId('probe').textContent).toBe('null');
+    const { result } = renderHook(() => useAttentionFlash('done'));
     expect(result.current).toBeNull();
   });
 

@@ -265,6 +265,8 @@ export interface IdxBridge {
     onUi(cb: (e: BrowserUiRequest) => void): Unsubscribe;
   };
   /** IDX-314: "notify me when it resets": main shows a local notification at `at` (while IDX is open); false when refused (past, too far, too many). */
+  /** IDX-636: this window's Needs you list (chat ids) for the Dock badge; main counts the union over its windows. */
+  readonly attention?: { report(sessionIds: string[]): Promise<void> };
   readonly reminders?: {
     set(r: { key: string; at: number; title: string; body: string; projectId?: string; sessionId?: string }): Promise<boolean>;
     cancel(key: string): Promise<void>;

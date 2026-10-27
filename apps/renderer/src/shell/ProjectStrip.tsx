@@ -10,10 +10,9 @@ import { cn } from '../lib/cn';
 import { useOpenInEntries } from '../lib/editor';
 import { isContextMenuKey } from '../lib/dom';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { waitingChats, waitingCount } from '../store/needsYou';
-import { glyphOfRisk, type RiskLevel, worstRisk } from '../chat/risk';
-import { isProjectBusy, projectLabel, stripProjectIds } from '../store/selectors';
-import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncate, WaitingMark } from '../ui';
+import { needsYouByProject, useNeedsYouList } from '../store/attention';
+import { projectLabel, stripProjectIds } from '../store/selectors';
+import { DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate, WaitingMark } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { TabOverflowMenu } from '../ui/TabOverflow';
 import { indexFromPointer, PROJECT_MIME } from './drag';
@@ -29,11 +28,9 @@ export function ProjectStrip() {
   const sort = useIdx((s) => s.nav.projectSort);
   const manual = useIdx((s) => s.nav.order.projects);
   const ordered = useMemo(() => sharedProjectOrder(stripProjectIds(ids, projects), projects, { projectSort: sort, order: { projects: manual, chats: {} } }), [ids, projects, sort, manual]);
-  const busy = useIdx((s) => ordered.map((id) => isProjectBusy(s, id)).join(','));
-  // ticket 577: the tab's diamond carries the number of chats waiting on you (the shared selector, ticket 410).
-  const waits = useIdx((s) => ordered.map((id) => waitingCount(s, [id])).join(','));
-  // ticket 591: a tab's badge takes the shape of the most serious request waiting in that project (same helper as the sidebar rows).
-  const risks = useIdx((s) => ordered.map((id) => worstRisk(waitingChats(s, [id]).flatMap((w) => w.requests)) ?? '').join(','));
+  // ticket 636 (audit ATT-01/06): a tab carries one quiet mark, the number of that project's chats in the single Needs you list, and nothing
+  // else: no spinner for working chats, no check for finished ones (the chat header and the sidebar rows say those).
+  const needsYou = needsYouByProject(useNeedsYouList());
   const actions = useActions();
   const openIn = useOpenInEntries();
   const store = useIdxStore();
@@ -48,9 +45,6 @@ export function ProjectStrip() {
     tabs.current[refocus.current]?.focus();
     refocus.current = null;
   }, [renaming]);
-  const busyList = busy.split(',');
-  const waitsList = waits.split(',');
-  const risksList = risks.split(',');
   const list = useRef<HTMLDivElement>(null);
   const orderedRef = useRef(ordered);
   orderedRef.current = ordered;
@@ -176,7 +170,6 @@ export function ProjectStrip() {
         {ordered.map((id, i) => {
           const p = projects[id];
           if (!p) return null;
-          const b = busyList[i];
           const tabEl = (
             <button
             ref={(el) => { tabs.current[id] = el; }}
@@ -213,9 +206,7 @@ export function ProjectStrip() {
           >
             <PlaceIcon project={p} className="size-icon-sm shrink-0 text-muted-foreground" />
             <Truncate text={projectLabel(p)} data-tab-label />
-            {b === 'needs_you' ? <WaitingMark count={Number(waitsList[i]) || 1} glyph={risksList[i] ? glyphOfRisk(risksList[i] as RiskLevel) : 'approval'} /> : null}
-            {b === 'working' ? <StatusGlyph kind="working" label="Working" /> : null}
-            {b === 'done' ? <StatusGlyph kind="done" label="Finished" /> : null}
+            <WaitingMark quiet count={needsYou.get(id) ?? 0} />
           </button>
           );
           return (

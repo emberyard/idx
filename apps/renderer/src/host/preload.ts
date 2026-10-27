@@ -93,6 +93,8 @@ export interface IdxPreload {
   /** ticket 314: a local notification at a time (a limit's reset); false when main refused or there is no bridge. */
   setReminder(r: { key: string; at: number; title: string; body: string; projectId?: string; sessionId?: string }): Promise<boolean>;
   cancelReminder(key: string): Promise<void>;
+  /** ticket 636: this window's Needs you list (chat ids, `needsYouList`) for the Dock badge; a no-op without the bridge. */
+  reportNeedsYou(sessionIds: string[]): void;
   revealInFinder(absPath: string): Promise<void>;
   /** True when an editor (or the system default app) opened the file. */
   openInEditor(absPath: string, editor: EditorChoice): Promise<boolean>;
@@ -265,6 +267,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     async openExternal(url) { await b.shell.openExternal(url); },
     setReminder: (r) => (b.reminders ? b.reminders.set(r).catch(() => false) : Promise.resolve(false)),
     cancelReminder: (key) => (b.reminders ? b.reminders.cancel(key).catch(() => {}) : Promise.resolve()),
+    reportNeedsYou: (ids) => { if (b.attention) void b.attention.report(ids).catch(() => {}); },
     revealInFinder: (abs) => b.shell.revealInFinder(abs),
     openInEditor: (abs, editor) => b.shell.openInEditor(abs, editor),
     listEditors: () => b.shell.listEditors(),

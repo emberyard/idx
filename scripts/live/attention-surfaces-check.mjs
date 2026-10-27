@@ -1,0 +1,151 @@
+#!/usr/bin/env node
+// Attention surfaces live check (IDX-636): run before a release that touches the Dock badge, window title, project tabs or notifications,
+// after `pnpm build`.
+//
+//   node --no-warnings scripts/live/attention-surfaces-check.mjs [outDir]      (pnpm live:attnsurfaces)
+//
+// Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; never the user's data, Keychain or screen). Notifications and
+// Dock calls are recorded by stealth.cjs (`__idxNotifications`, `__idxDock`); nothing is shown. Seeds Rahul's reality: 13 projects,
+// 120 chats, 45 old finished replies left unread (host attention `done` rows). Then:
+//   1. calm: Dock badge empty, title without "(N)", no tab marked, no notification, no Dock bounce;
+//   2. one approval (fake driver `!permission`): Dock badge 1, title "(1) …", exactly one tab marked (its project), one notification for
+//      the approval, one bounce;
+//   3. a finished reply in another chat: no notification, no bounce, badge still 1;
+//   4. "Notify when a chat finishes" on (host setting `notifyFinished`): the next finished reply notifies once (no bounce, badge still 1);
+//   5. answering the approval clears the badge, the title and the tab mark.
+// Exit 0 only when every check passes.
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { hostRpc, launch, log, openAllProjects, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+
+const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-attnsurf-'));
+mkdirSync(OUT, { recursive: true });
+const DIR = mkdtempSync(join(tmpdir(), 'idx-attnsurf-scratch-'));
+const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
+const { list, check } = results();
+let run;
+let host;
+
+const D = 86_400_000;
+const u = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+async function seed() {
+  run = await launch(DIR, PORTS);
+  const h = await hostRpc(DIR);
+  const ids = [];
+  for (let i = 0; i < 13; i++) {
+    const path = join(DIR, 'projects', `proj-${i}`);
+    mkdirSync(path, { recursive: true });
+    ids.push((await h.call('project.create', { path, name: `proj-${i}` }).catch(() => h.call('project.create', { path }))).id);
+  }
+  h.close();
+  await run.close();
+  run = undefined;
+  await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
+  const db = new DatabaseSync(join(DIR, 'data', 'idx.db'));
+  const now = Date.now();
+  ids.forEach((id, i) => db.prepare('UPDATE projects SET name = ?, last_opened_at = ? WHERE id = ?').run(`proj-${i}`, now - i * 60_000, id));
+  const sess = (n, projectId, last, status) => db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at, pinned, permission_mode, preview)
+    VALUES (?, ?, 'personal', 'claude', ?, ?, ?, ?, ?, ?, 0, NULL, NULL)`).run(u(n), projectId, `chat ${n}`, status, `prov-${n}`, last - 60_000, last, last);
+  for (let n = 1; n <= 120; n++) {
+    const p = ids[n % 13];
+    const finished = n <= 45;
+    const last = now - (finished ? (1 + (n % 20)) * D : n * 60_000);
+    sess(n, p, last, finished ? 'done' : 'idle');
+    if (finished) db.prepare('INSERT INTO attention (session_id, project_id, kind, since) VALUES (?, ?, ?, ?)').run(u(n), p, 'done', last);
+  }
+  db.close();
+  return ids;
+}
+
+const notes = () => run.main.eval('JSON.stringify(globalThis.__idxNotifications ?? [])').then(JSON.parse);
+const dock = () => run.main.eval('JSON.stringify(globalThis.__idxDock ?? { badge: [], bounce: [] })').then(JSON.parse);
+let C;
+const surfaces = () => C.eval(`(() => ({
+  title: document.title,
+  marked: [...document.querySelectorAll('[data-strip-tab]')].filter((t) => t.querySelector('[data-glyph]')).map((t) => t.getAttribute('data-strip-tab')),
+  tabGlyphs: [...document.querySelectorAll('[data-strip-tab] [data-glyph]')].map((g) => g.getAttribute('data-glyph')),
+}))()`);
+const lastBadge = async () => (await dock()).badge.at(-1) ?? '';
+
+try {
+  const ids = await seed();
+  run = await launch(DIR, PORTS);
+  host = await hostRpc(DIR);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  C = await rendererFor(PORTS, first.id);
+  await until('app', () => C.eval('!!window.__idxTest'), 30000);
+  await sleep(1200);
+  await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
+  await openAllProjects(C);
+  await sleep(2500);
+
+  // ---------- 1. calm ----------
+  const seen = await C.eval(`(() => { const st = window.__idxTest.getState(); return { projects: Object.keys(st.projects).length, chats: Object.keys(st.sessions).length, unread: st.attention.filter((a) => a.kind === 'done').length, tabs: document.querySelectorAll('[data-strip-tab]').length }; })()`);
+  check('seeded: 13 projects (all tabs), 120 chats, 45 unread finished replies', seen.projects >= 13 && seen.chats === 120 && seen.unread === 45 && seen.tabs >= 13, seen);
+  const s1 = await surfaces();
+  const d1 = await dock();
+  const n1 = await notes();
+  check('1 calm: Dock badge empty (45 finished replies never count)', (d1.badge.at(-1) ?? '') === '', d1.badge.slice(-5));
+  check('1 calm: title has no "(N)"', !/^\(\d+\)/.test(s1.title), s1.title);
+  check('1 calm: no tab marked (no spinner, no check, no count)', s1.tabGlyphs.length === 0, s1);
+  check('1 calm: no notification, no Dock bounce at launch', n1.length === 0 && d1.bounce.length === 0, { n1, bounce: d1.bounce });
+
+  // ---------- 2. one approval ----------
+  const pAsk = ids[7];
+  const ask = await host.call('session.create', { projectId: pAsk, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
+  await host.call('session.send', { id: ask.id, input: { text: '!permission rm -rf build-output' } });
+  await until('host permission', async () => (await host.call('attention.list', {})).some((a) => a.sessionId === ask.id && a.kind === 'permission'), 15000);
+  await until('badge 1', async () => (await lastBadge()) === '1', 10000).catch(() => null);
+  await sleep(1500);
+  const s2 = await surfaces();
+  const d2 = await dock();
+  const n2 = await notes();
+  check('2 approval: Dock badge 1', d2.badge.at(-1) === '1', d2.badge.slice(-5));
+  check('2 approval: title shows (1)', /^\(1\) /.test(s2.title), s2.title);
+  check('2 approval: exactly one tab marked, the approval\'s project, a quiet count', s2.marked.length === 1 && s2.marked[0] === pAsk && s2.tabGlyphs.join() === 'needs-you-count', s2);
+  check('2 approval: exactly one notification, for the approval', n2.length === 1 && /permission/i.test(n2[0]?.body ?? ''), n2);
+  check('2 approval: one Dock bounce', d2.bounce.length === 1, d2.bounce);
+
+  // ---------- 3. a finished reply ----------
+  const done = await host.call('session.create', { projectId: ids[2], kind: 'claude', profileId: 'personal' });
+  await host.call('session.send', { id: done.id, input: { text: 'hello there' } });
+  await until('host done', async () => (await host.call('attention.list', {})).some((a) => a.sessionId === done.id && a.kind === 'done'), 15000);
+  await sleep(2500);
+  const d3 = await dock();
+  const n3 = await notes();
+  check('3 finished reply: no notification, no bounce (default)', n3.length === n2.length && d3.bounce.length === d2.bounce.length, n3.slice(n2.length));
+  check('3 finished reply: badge still 1, title still (1)', d3.badge.at(-1) === '1' && /^\(1\) /.test((await surfaces()).title), d3.badge.slice(-4));
+
+  // ---------- 4. opt-in finished banners ----------
+  await host.call('settings.set', { notifyFinished: true });
+  const done2 = await host.call('session.create', { projectId: ids[3], kind: 'claude', profileId: 'personal' });
+  await host.call('session.send', { id: done2.id, input: { text: 'hello again' } });
+  await until('host done 2', async () => (await host.call('attention.list', {})).some((a) => a.sessionId === done2.id && a.kind === 'done'), 15000);
+  await until('finished notification', async () => (await notes()).length > n3.length, 8000).catch(() => null);
+  const d4 = await dock();
+  const n4 = await notes();
+  check('4 "Notify when a chat finishes" on: one notification for the finished reply, no bounce, badge still 1', n4.length === n3.length + 1 && /Finished/.test(n4.at(-1)?.body ?? '') && d4.bounce.length === d3.bounce.length && d4.badge.at(-1) === '1', { new: n4.slice(n3.length), bounce: d4.bounce });
+  await host.call('settings.set', { notifyFinished: false });
+
+  // ---------- 5. answering clears everything ----------
+  const msgs = await host.call('session.messages', { id: ask.id, limit: 1 });
+  const pid = msgs?.pendingPermissions?.[0]?.id;
+  if (pid) await host.call('session.answerPermission', { id: ask.id, permissionId: pid, decision: 'allow' }).catch((e) => log('answer', String(e).slice(0, 160)));
+  await until('badge cleared', async () => (await lastBadge()) === '', 10000).catch(() => null);
+  await sleep(1000);
+  const s5 = await surfaces();
+  check('5 approval answered: badge empty, no "(N)", no tab marked', (await lastBadge()) === '' && !/^\(\d+\)/.test(s5.title) && s5.tabGlyphs.length === 0, { pid, s5, badge: (await dock()).badge.slice(-4) });
+} catch (err) {
+  check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
+  if (run) log('app output tail:', run.output().slice(-1500));
+} finally {
+  host?.close();
+  if (run) await run.close();
+}
+writeFileSync(join(OUT, 'attention-surfaces-check.json'), JSON.stringify(list, null, 2));
+const passed = list.filter((r) => r.ok).length;
+log(`${passed}/${list.length} passed — results in ${OUT}`);
+process.exit(passed === list.length && list.length > 0 ? 0 : 1);

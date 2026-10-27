@@ -45,6 +45,8 @@ export interface IpcDeps {
   closeWindow?(windowId: string): void;
   openExternal(url: string): Promise<void>;
   /** IDX-314: local notification at a time (absent in tests that predate it). */
+  /** IDX-636: a window's Needs you list for the Dock badge. */
+  attention?: { report(windowId: string, sessionIds: readonly string[]): void };
   reminders?: { set(r: { key: string; at: number; title: string; body: string; projectId?: string | undefined; sessionId?: string | undefined }): boolean; cancel(key: string): void };
   pickFolder(windowId: string, opts?: PickFolderOptions): Promise<string | null>;
   /** ticket 304: save text the user chose a place for (Desktop first); never overwrites without the dialog's own confirmation. */
@@ -220,6 +222,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
 
   handle(IPC.reminderSet, (e, [r]) => { who(e); return d.reminders ? d.reminders.set(r) : false; });
   handle(IPC.reminderCancel, (e, [key]) => { who(e); d.reminders?.cancel(key); });
+  handle(IPC.attentionReport, (e, [ids]) => { d.attention?.report(who(e), ids); });
   handle(IPC.openExternal, async (e, [url]) => {
     who(e);
     if (!isSafeExternalUrl(url)) return false;

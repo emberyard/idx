@@ -1,27 +1,27 @@
 import { useEffect, useState } from 'react'
 import { ATTENTION } from '#config'
 import { StatusGlyph } from '../ui'
-import { useIdx } from '../store/context'
-import { isUnread } from '../store/selectors'
+import { useChatAttention as useAttentionState } from '../store/attention'
 import type { ViewportState } from '../terminal/terminal-registry.js'
 import { useTerminalRegistry } from '../terminal/TerminalRegistryContext.js'
 
 export type ChatAttention = 'waiting' | 'done' | null
 
-/** ticket 416: what the chat in this terminal asks of him: Claude is waiting (needs you), or it finished and he has not looked yet. */
+/**
+ * ticket 416 / ticket 636: what the chat in this terminal asks of him, from the one attention state (`chatAttention`): it needs you
+ * (approve, answer, error, Stuck, Failing), or it has a new reply he has not looked at yet.
+ */
 export function useChatAttention(sessionId: string | undefined): ChatAttention {
-  return useIdx((s) => {
-    if (!sessionId) return null
-    if (s.sessions[sessionId]?.status === 'needs_you') return 'waiting'
-    return isUnread(s, sessionId) ? 'done' : null
-  })
+  const a = useAttentionState(sessionId ?? '')
+  if (!sessionId) return null
+  return a.state === 'needs_you' ? 'waiting' : a.state === 'new_reply' ? 'done' : null
 }
 
-/** ticket 416: the pane edge pulses once (`ATTENTION.flashMs`) when the chat starts waiting or finishes while this terminal is in front. */
+/** ticket 416 / ticket 636: the pane edge pulses once (`ATTENTION.flashMs`) when the chat starts needing you; a finished reply never flashes. */
 export function useAttentionFlash(kind: ChatAttention): ChatAttention {
   const [flash, setFlash] = useState<ChatAttention>(null)
   useEffect(() => {
-    if (kind === null) { setFlash(null); return undefined }
+    if (kind !== 'waiting') { setFlash(null); return undefined }
     setFlash(kind)
     const t = window.setTimeout(() => setFlash(null), ATTENTION.flashMs)
     return () => window.clearTimeout(t)
