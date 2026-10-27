@@ -158,12 +158,13 @@ function SyncedDivider({ item, sessionId }: { item: Extract<TimelineItem, { kind
   const actions = useActions();
   const [busy, setBusy] = useState(false);
   const { count } = item;
+  const prefix = item.self ? CHAT_SYNC.selfMarkerPrefix : CHAT_SYNC.markerPrefix;
   const label = item.note
-    ? CHAT_SYNC.markerPrefix
-    : `${CHAT_SYNC.markerPrefix} · ${plural(count, 'new message', 'new messages')}`;
+    ? prefix
+    : `${prefix} · ${plural(count, 'new message', 'new messages')}`;
   return (
     <div className="flex flex-col gap-1.5">
-      <div role="separator" aria-label={label} data-synced className="flex items-center gap-3 text-xs text-muted-foreground">
+      <div role="separator" aria-label={label} data-synced data-synced-self={item.self ? "" : undefined} className="flex items-center gap-3 text-xs text-muted-foreground">
         <span aria-hidden className="h-hairline flex-1 bg-border" />
         <span>{label}</span>
         <span aria-hidden className="h-hairline flex-1 bg-border" />
@@ -276,7 +277,7 @@ export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
   if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.queued === b.queued && a.text === b.text && a.images.join('\n') === b.images.join('\n') && (a.imageNames ?? []).join('\n') === (b.imageNames ?? []).join('\n');
   if (a.kind === 'notice' && b.kind === 'notice') return a.id === b.id && a.part === b.part && a.group === b.group && a.repeat === b.repeat;
   if (a.kind === 'shell' && b.kind === 'shell') return a.id === b.id && a.part === b.part && a.call === b.call;
-  if (a.kind === 'synced' && b.kind === 'synced') return a.id === b.id && a.count === b.count && a.note === b.note && a.fork === b.fork && a.branchable === b.branchable;
+  if (a.kind === 'synced' && b.kind === 'synced') return a.id === b.id && a.count === b.count && a.note === b.note && a.fork === b.fork && a.branchable === b.branchable && a.self === b.self;
   return false;
 }
 
