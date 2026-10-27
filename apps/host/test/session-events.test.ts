@@ -22,7 +22,22 @@ describe('driver events', () => {
     expect(env.sessions.messages(s.id).messages).toEqual([]);
     d.events.emit('message', { id: 'm1', sessionId: s.id, role: 'assistant', parts: [{ type: 'text', text: 'Hello' }], ts: 1003 });
     expect(env.sessions.messages(s.id).messages).toEqual([{ id: 'm1', sessionId: s.id, role: 'assistant', parts: [{ type: 'text', text: 'Hello' }], ts: 1003 }]);
-    expect(labels()).toEqual(['message', 'message']);
+    expect(labels()).toEqual(['message', 'message', 'session']); // IDX-653: the final reply with text is activity: one session update after it (lastActivityAt)
+  });
+
+  it('IDX-653: only a message you sent or a reply with text is activity; a partial, a tool step, a tool result or a status change is not', async () => {
+    const { s, d } = await started();
+    const at = () => env.sessions.get(s.id).lastActivityAt;
+    const before = at();
+    d.events.emit('message', { id: 'p', sessionId: s.id, role: 'assistant', parts: [{ type: 'text', text: 'Hel' }], ts: 1, partial: true });
+    d.events.emit('message', { id: 't', sessionId: s.id, role: 'assistant', parts: [{ type: 'tool_use', id: 'u', name: 'Bash', input: { command: 'ls' } }], ts: 2 });
+    d.events.emit('message', { id: 'r', sessionId: s.id, role: 'user', parts: [{ type: 'tool_result', toolUseId: 'u', content: 'a', isError: false }], ts: 3 } as never);
+    d.events.emit('status', { status: 'working' });
+    d.events.emit('status', { status: 'idle' });
+    expect(at()).toBe(before);
+    d.events.emit('message', { id: 'y', sessionId: s.id, role: 'user', parts: [{ type: 'text', text: 'go' }], ts: 4 });
+    expect(at()).toBeTypeOf('number');
+    expect(at()).not.toBe(before);
   });
 
   it('forwards streaming deltas, coalesced per batch window', async () => {
@@ -38,7 +53,7 @@ describe('driver events', () => {
     const { s, d } = await started();
     d.events.emit('delta', { messageId: 'm1', kind: 'text', text: 'Hel' });
     d.events.emit('message', { id: 'm1', sessionId: s.id, role: 'assistant', parts: [{ type: 'text', text: 'Hello' }], ts: 1003 });
-    expect(labels()).toEqual(['delta', 'message']);
+    expect(labels()).toEqual(['delta', 'message', 'session']); // IDX-653: lastActivityAt follows the message
   });
 
   it('flushes pending deltas when the driver stops', async () => {

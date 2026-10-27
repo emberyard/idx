@@ -2,6 +2,7 @@ import { CHAT_IDENTITY, TURN, type AttentionReasonId } from '#config';
 import { ATTENTION_VISUAL } from '../ui/attentionVisual';
 import { Bell, Flag } from 'lucide-react';
 import { cn } from '../lib/cn';
+import { Loader } from '../ui/Loader';
 import { formatAge } from '../lib/format';
 import type { TurnInfo } from '../store/turn';
 import { isBlocker } from '../store/turn';
@@ -43,14 +44,14 @@ export function TurnTag({ info, variant, now, className, compact = false, column
   if (!info) return null;
   // ticket 617: a row says Your turn only when the chat is blocked on you (approval, question, error); finished and working say nothing there
   // (the unread dot and the spinner do). ticket 632 (H1): the header of the chat you are reading says the same: a tag only for a blocker
-  // (Your turn, Nothing pending and Not sure were words about a chat already in front); working is one slow ring. An unfocused column keeps every state.
+  // (Your turn, Nothing pending and Not sure were words about a chat already in front); working is the one loader (ticket 651). An unfocused column keeps every state.
   const working = variant === 'header' && !column && info.turn === 'ai';
   const shown = variant === 'row' || !column ? isBlocker(info) : info.turn === 'you' || info.turn === 'ai' || info.turn === 'unknown' || info.turn === 'idle';
   const title = turnTitle(info, now);
   if (working) {
     return (
       <span data-turn-tag={info.turn} data-turn-cause={info.cause} data-turn-flagged={info.flagged || undefined} title={title} className={cn('inline-flex shrink-0 items-center gap-1', className)}>
-        <span role="img" aria-label={TURN.label.ai} data-turn-working className="inline-flex size-icon-status items-center justify-center"><span className="size-2.5 animate-spin-slow rounded-full border-2 border-muted-foreground border-t-transparent" /></span>
+        <span role="img" aria-label={TURN.label.ai} data-turn-working className="inline-flex size-icon-status items-center justify-center"><Loader /></span>
         {info.flagged ? <FlagMark info={info} header compact={compact} /> : null}
       </span>
     );

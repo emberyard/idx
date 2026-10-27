@@ -327,11 +327,15 @@ export const Session = z.object({
   createdAt: Timestamp,
   updatedAt: Timestamp,
   lastEventAt: Timestamp,
+  /** IDX-653: the last real activity (a message sent or a reply with text). Absent = never (a host before v28 or a chat with nothing said). */
+  lastActivityAt: Timestamp.optional(),
   pinned: z.boolean(),
   archived: z.boolean(),
   /** IDX-174: when it was archived and why. Absent = archived before the host recorded it. */
   archivedAt: Timestamp.optional(),
   archivedReason: ArchiveReason.optional(),
+  /** IDX-655: the name of the project this chat came from, set when that project was deleted (the chat is kept, archived). */
+  fromProject: z.string().optional(),
   /** IDX-63: per-chat phone access (Remote Control). Absent = follow Settings ▸ Chats default. */
   phoneAccess: z.boolean().optional(),
   /** ticket 202 (Claude chats): effort / fast mode / output style, remembered per chat. */
@@ -985,6 +989,8 @@ export const HostSettings = z.object({
   approvalTimeoutSec: z.number().int().min(0).max(APPROVALS.timeout.maxSec).refine((n) => n === 0 || n >= APPROVALS.timeout.minSec).optional(),
   /** ticket 190: also allow CAUTION requests on timeout, only while no window is focused. */
   approvalCautionWhenAway: z.boolean().optional(),
+  /** IDX-660: in Bypass, still ask before a command sends a secret file off this Mac (default on). */
+  approvalBypassAskSecrets: z.boolean().optional(),
   /** IDX-191: archive chats that never got a message after they sat idle (Settings > General). Absent = off (IDX-192): a one-time start-up pass already archived the old blank chats. */
   tidyEmptyChats: z.boolean().optional(),
   /** IDX-496: the local usage ledger records each turn. Absent = on; off records nothing new (saved rows stay until reset). */

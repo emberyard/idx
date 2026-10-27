@@ -3,9 +3,10 @@ import { create } from 'zustand';
 import type { PanelTab } from '../host/rpc';
 
 /**
- * ticket 639 (menus audit, ticket 530 "one place for Pop out"): the right panel's header carries the one Pop out of the panel, in the
- * same place for every tab. The view in front registers what Pop out does right now (the file shown, the diff, the terminal tab, the
- * browser page), or nothing when there is nothing to pop out (no file picked, already popped out); the header shows the button only then.
+ * ticket 639 (menus audit, ticket 530 "one place for Pop out"): the right panel has one Pop out, in the same place for every tab; ticket 565
+ * moved it from a header button into the panel menu (⋯ after the tabs). The view in front registers what Pop out does right now (the
+ * file shown, the diff, the terminal tab, the browser page), or nothing when there is nothing to pop out (no file picked, already popped
+ * out); the menu shows the row only then.
  */
 interface PanelPopOut { byTab: Partial<Record<PanelTab, () => void>>; set(tab: PanelTab, run: (() => void) | null): void }
 export const usePanelPopOut = create<PanelPopOut>((set) => ({

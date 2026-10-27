@@ -16,7 +16,10 @@ import { PROJECT_CHATS, PROJECT_CHATS_NESTED, ProjectName } from './ProjectRow';
 import { ChatListTail, useProjectChatList } from './ChatListTail';
 import { SectionLabel } from './marks';
 import { SessionRow } from './SessionRow';
+import { rollupFor, useAttentionByProject } from '../store/attention';
+import { SectionRollup } from './RollupMark';
 import type { RowReorder } from './reorder';
+import { useRowFlip } from './rowFlip';
 
 /**
  * ticket 295 THIS PROJECT: the project in front, always open and visually apart from the rest: its name in the header (the ⋯ is
@@ -35,6 +38,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const activeSession = useIdx((s) => (s.activeProjectId === projectId ? selectActiveSessionId(s) : null));
   const [menuOpen, setMenuOpen] = useState(false);
   const fold = useSidebarFold('thisProject');
+  const byProject = useAttentionByProject();
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
   const chats = useMemo(() => projectChats({ sessions, pendingArchive: pending }, projectId), [sessions, pending, projectId]);
@@ -42,6 +46,9 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const { sections } = list;
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
   const { pinnedIds, recentIds: order, pinned: pinnedGroup, recent: recentGroup } = list.order;
+  // ticket 653: a re-sort slides the rows into place.
+  const listRef = useRef<HTMLDivElement | null>(null);
+  useRowFlip(listRef, [...pinnedIds, ...order].join('\n'));
   const row = (group: RowReorder) => (id: string) => {
     const x = byId.get(id);
     return x ? <SessionRow key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} reorder={group} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} /> : null;
@@ -60,6 +67,8 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
             <button type="button" aria-expanded={fold.open} title={SIDEBAR_LAYOUT.copy.foldHint} onClick={() => fold.set(!fold.open)}
               className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md pl-1.5 text-left text-sidebar-muted-foreground transition-quick hover:text-sidebar-foreground">
               <FoldChevron open={fold.open} className="text-sidebar-subtle-foreground" /><SectionLabel label={SIDEBAR_NAV.copy.thisProject} />
+              {/* ticket 652: folded, the project's chats roll up onto the header: needs you wins, else the new-reply dot. */}
+              {fold.open ? null : <SectionRollup rollup={rollupFor(byProject, [projectId])} />}
             </button>
           </h2>
           {renaming ? (
@@ -84,7 +93,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
           )}
         </>
       ) : null}
-      {header && !fold.open ? null : <div className={header ? PROJECT_CHATS_NESTED : PROJECT_CHATS}>
+      {header && !fold.open ? null : <div ref={listRef} className={header ? PROJECT_CHATS_NESTED : PROJECT_CHATS}>
         {pinnedIds.map(row(pinnedGroup))}
         {chats.length === 0 ? null : order.map(row(recentGroup))}
         <ChatListTail projectId={projectId} listed={pinnedIds.length + order.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested={header}

@@ -1,6 +1,7 @@
 import { BROWSER_REPORTS } from '#config';
 import type { BrowserReport, BrowserTab } from '../host/preload';
 import { pathOfFileUrl } from './addressInfo';
+import { addressOf } from './browserTabs';
 
 /**
  * ticket 658 (ticket 523, option B): the Browser panel's Reports list, pure parts. A report is a local HTML file (file: URL ending in
@@ -8,7 +9,6 @@ import { pathOfFileUrl } from './addressInfo';
  */
 
 type TabAddress = Pick<BrowserTab, 'url'> & { error?: { url: string } | null };
-const addressOf = (t: TabAddress): string => t.error?.url ?? t.url;
 
 /** A local HTML file's address (query and fragment ignored). */
 export function isReportUrl(url: string): boolean {
