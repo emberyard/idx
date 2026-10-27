@@ -167,6 +167,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:limits` | plan-limit truth: the strip, hint, chip and Diagnostics agree; "limit reached" only on a standing genuine rejection |
 | `live:stopped` | a question or approval on a stopped chat: Resume and send answer / allow / deny, Needs you wording, nothing resumes by itself |
 | `live:fileopen` | one file-opening model: click opens a project file in Details (HTML and files outside the project in the Browser panel), ⌘-click the editor, line jump, missing file note |
+| `live:chatlinks` | IDX-634: every path / URL form in an assistant message is a link only when it is on disk (file:// with %20 in a Markdown link and in code-block lines, inline code relative to the chat folder or shortened, absolute paths with spaces, ~, folders, URLs in code) and each click opens it in the right place |
 | `live:chatkeys` | Claude Code key habits in the message box: Up recall, Shift+Tab, Esc Esc, Ctrl+R, Ctrl+S, Ctrl+G, Option+P |
 | `live:shell` | `!` shell mode in the message box |
 | `live:menus` | every menu, tooltip and list stays inside the window, next to its trigger |

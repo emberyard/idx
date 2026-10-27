@@ -48,6 +48,8 @@ export const IPC = {
   prepareAttachments: 'idx:shell:prepare-attachments',
   revealInFinder: 'idx:shell:reveal-in-finder',
   openInEditor: 'idx:shell:open-in-editor',
+  /** IDX-634: is each path a readable file or folder (a chat path becomes a link only then)? Stat only, never reads or runs. */
+  pathInfo: 'idx:shell:path-info',
   listEditors: 'idx:shell:list-editors',
   openRuntimeLicences: 'idx:shell:open-runtime-licences',
   secretsReset: 'idx:secrets:reset',

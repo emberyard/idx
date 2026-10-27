@@ -2589,6 +2589,14 @@ export const CHAT_LINKS = {
   maxPathLength: 400,
   /** A folder listing used for the "does this file exist" check is reused this long. */
   existsCacheMs: 10_000,
+  /**
+   * IDX-634: one rule for every assistant message: a path or URL is a link wherever it appears (Markdown link, bare URL, file:// URL,
+   * absolute path with spaces or %20, ~ path, a path relative to the chat's folder, inline code, each line of a code block) but a
+   * path only once main says a readable file or folder is there. Paths are checked in batches of at most this many per call.
+   */
+  statBatch: 100,
+  /** IDX-634: at most this many candidate paths are checked per code block (a huge log never floods main). */
+  maxCodeBlockCandidates: 200,
   /** The Claude CLI tool that sends files to the user (input `files`, `caption`, `display`). */
   sendFileTool: 'SendUserFile',
   /** Menu and button labels. */
@@ -2626,6 +2634,10 @@ export const FILE_OPEN = {
     openIn: `Open in ${PRODUCT_NAME}`,
     openInEditor: (editor: string) => `Open in ${editor}`,
     reveal: 'Reveal in Finder',
+    /** IDX-634: the macOS default app for this file type (shown when the editor setting is not already the default app). */
+    openWithDefault: 'Open with default app',
+    /** IDX-634: a folder a chat mentions opens in Finder (click and menu). */
+    openFolder: 'Open in Finder',
     copyPath: 'Copy path',
     copyPathLine: 'Copy path:line',
     locate: 'Locate',
