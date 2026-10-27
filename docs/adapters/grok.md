@@ -25,7 +25,8 @@ Sources: docs.x.ai/build, the open-source `xai-org/grok-build` (synced 29 Sep 20
 | Context meter | IDX uses the LAST call (`_meta.inputTokens`, e.g. 26,585) over the model's `totalContextTokens`. The aggregate (52,955 for a two-call tool turn) counts the prompt twice and would show a false 21%; it is used only for the usage line and cost | R, decision |
 | Speed | session/new 0.4 s; first token about 4 s after the prompt (plugin hooks 1 s, reasoning); tool turn 7.7 s | R |
 | Exit | SIGTERM ends it (143) | R |
-| Not seen | Signed-out `initialize`; `session/set_model`; `_x.ai/yolo_mode_changed` mid-turn (IDX sends it with the `_` prefix); `session/set_mode plan`; `startupHints.nonInteractive` effect | U |
+| Not seen | Signed-out `initialize`; `session/set_model`; `_x.ai/yolo_mode_changed` mid-turn (IDX sends it with the `_` prefix); `session/set_mode plan` | U |
+| No `startupHints.nonInteractive` (IDX-513) | `initialize._meta.startupHints.nonInteractive: true` is what grok's own headless `-p` sends (xai-org/grok-build `headless.rs`; `session/handle.rs`: "spawned non-interactive ... headless `-p` / SDK", inherited by subagents). Such a session has no user: a command Grok would ask about is **refused** with "No user is available to approve this command in this non-interactive session ..." (string in the 1.0.70 binary; docs 22: "In non-interactive sessions (`grok -p`, unidentified stdio), that same call fails"), `session/request_permission` is never sent, and the model gets the autonomous system prompt. IDX sent it on every chat until IDX-513 (Rahul 24 Oct in Bypass, 27 Oct in Auto: commands refused, no card). Chats no longer send it; only the promptless model probe does. The real capture that saw `request_permission` had no hint. `fake-grok.mjs` refuses the same way when the hint is sent | S (source, binary), R (refusal seen by Rahul) |
 | Session id | The ACP `sessionId` IS the stored session: a directory under `~/.grok/sessions/<encoded cwd>/<id>` (names only listed). Seen: the ids in three real captures equal the directory names. Source: `session/new` takes `_meta.sessionId` or mints a v7 UUID; storage is `sessions_cwd_dir/<id>` | R, S |
 
 ## Cost finding: Grok inherits your Claude Code setup (measured)
@@ -64,7 +65,7 @@ The July whole-repo upload (0.2.93) was stopped by a **server** flag; the code s
 
 ## Still unverified
 
-Live mode switch (`_x.ai/yolo_mode_changed`, `session/set_mode plan`); `session/set_model`; the signed-out `initialize` shape; whether the interactive TUI (not print mode) started with `--resume` on a session the ACP process just released finds a stale lock; `startupHints.nonInteractive`; that the telemetry opt-outs stop network traffic (the runs set them and exited cleanly; no network was watched); file-edit tool shapes (only shell and read tools were seen).
+Live mode switch (`_x.ai/yolo_mode_changed`, `session/set_mode plan`); `session/set_model`; the signed-out `initialize` shape; whether the interactive TUI (not print mode) started with `--resume` on a session the ACP process just released finds a stale lock; one real run confirming an Auto chat now shows the card for a command the classifier sends for approval (IDX-513); that the telemetry opt-outs stop network traffic (the runs set them and exited cleanly; no network was watched); file-edit tool shapes (only shell and read tools were seen).
 
 ## Effort and model (ticket 499)
 

@@ -23,7 +23,8 @@ import { BrowserViewError } from './BrowserViewError';
 import { addressTag, pathOfFileUrl } from './addressInfo';
 import { useDevServers } from './devServer';
 import { NativeViewHost } from './NativeViewHost';
-import { splitTabs, TabOverflowMenu } from '../ui/TabOverflow';
+import { splitTabs, TabOverflowMenu, tabsThatFit, useStripRoom } from '../ui/TabOverflow';
+import { size } from '@idx/tokens';
 
 /** ticket 341: the drag payload of a browser tab (its project and id: a drop from another project's strip does nothing). */
 const TAB_MIME = 'application/x-idx-browser-tab';
@@ -34,6 +35,9 @@ const TAB_DROP = 'relative data-[drop=before]:before:absolute data-[drop=before]
 /** Address field input → what main navigates to. Main decides (Chrome's omnibox): URLs, hosts, localhost and paths navigate, anything else is searched; blocked schemes are refused. */
 const toAddress = (v: string): string => v.trim();
 const EMPTY: BrowserState = { tabs: [], canGoBack: false, canGoForward: false, loading: false, recent: [] };
+
+/** ticket 631: a browser tab's least width in CSS px (the `browser-tab-min` token), for the measured fit. */
+const TAB_MIN_PX = Number.parseFloat(size['browser-tab-min']);
 
 /** A tab's name in the strip and the "N more" menu: title, else the URL without its scheme. */
 const browserTabLabel = (t: BrowserTab): string => t.title || (t.url ? t.url.replace(/^https?:\/\//, '') : 'New tab');
@@ -196,14 +200,17 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
   ], [active, page, cmd, consoleOpen, problems, throttleLabel, toggleDevice]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ticket 76: many tabs = the first few in the strip (the active one always among them), the rest in "N more".
-  const tabStrip = splitTabs(state.tabs, active?.id, LIST_CAPS.tabStrip);
+  // ticket 631: how many is MEASURED: a tab never shrinks below `browser-tab-min` (title readable, × away from the next tab).
+  const stripRef = useRef<HTMLDivElement>(null);
+  const strip = useStripRoom(stripRef);
+  const tabStrip = splitTabs(state.tabs, active?.id, strip.room > 0 ? tabsThatFit(state.tabs.length, strip.room, TAB_MIN_PX, strip.gap, LIST_CAPS.tabStrip) : LIST_CAPS.tabStrip);
   // ticket 341: drag a tab to put it before or after another (main keeps the order per project, saved with the project's tabs).
   const [dropAt, setDropAt] = useState<{ id: string; side: 'before' | 'after' } | null>(null);
   const sideOf = (e: React.DragEvent): 'before' | 'after' => { const r = e.currentTarget.getBoundingClientRect(); return e.clientX < r.left + r.width / 2 ? 'before' : 'after'; };
   return (
     <div data-testid="browser-view" className="flex min-h-0 flex-1 flex-col">
       {onlyTab ? null : (
-        <div role="tablist" aria-label={bar.tabs} className="flex items-center gap-1 overflow-x-auto px-2 pt-2">
+        <div ref={stripRef} role="tablist" aria-label={bar.tabs} className="flex items-center gap-2 overflow-x-auto px-2 pt-2">
           {tabStrip.visible.map((t) => (
             <div key={t.id} draggable data-browser-tab={t.id} data-drop={dropAt?.id === t.id ? dropAt.side : undefined}
               onDragStart={(e) => {
@@ -225,15 +232,17 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
                 if (from.projectId !== projectId || !from.id || from.id === t.id || !dragSlop.far()) return;
                 api.moveTab(projectId, from.id, (liveReorder.moved() ? liveReorder.result() : null) ?? (sideOf(e) === 'before' ? { before: t.id } : { after: t.id }));
               }}
-              className={cn('flex h-control-xs min-w-0 items-center gap-1 rounded-md pl-2 text-xs', TAB_DROP, t.active ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
+              className={cn('group flex h-control-xs min-w-browser-tab-min items-center gap-1 rounded-md pl-2 text-xs', TAB_DROP, t.active ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
               <Favicon tab={t} />
               <button type="button" role="tab" data-tab-id={t.id} aria-selected={t.active} onClick={() => api.selectTab(projectId, t.id)}
-                className="max-w-browser-tab-max truncate">{browserTabLabel(t)}</button>
-              <Tooltip label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} {...(t.active ? { keys: keysFor('close.focused') } : {})}><IconButton label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} size="xs" variant="ghost-muted" onClick={() => api.closeTab(projectId, t.id)}><X /></IconButton></Tooltip>
+                className="min-w-0 max-w-browser-tab-max flex-1 truncate text-left">{browserTabLabel(t)}</button>
+              {/* ticket 631: × only on the tab in front and on hover / keyboard focus; elsewhere it is not there to be hit (it keeps its room). */}
+              <Tooltip label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} {...(t.active ? { keys: keysFor('close.focused') } : {})}><IconButton label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} size="xs" variant="ghost-muted" data-tab-close={t.id}
+                className={cn('shrink-0', !t.active && 'invisible group-hover:visible group-focus-within:visible')} onClick={() => api.closeTab(projectId, t.id)}><X /></IconButton></Tooltip>
             </div>
           ))}
           <TabOverflowMenu label={bar.moreTabs} tabs={tabStrip.overflow.map((t) => ({ id: t.id, label: browserTabLabel(t) }))} onSelect={(id) => api.selectTab(projectId, id)} />
-          <Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="ghost-muted" onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip>
+          <span data-strip-tail className="flex shrink-0"><Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="ghost-muted" onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip></span>
         </div>
       )}
       <form className="relative flex flex-nowrap items-center gap-1 p-2" onSubmit={(e) => { e.preventDefault(); if (address.trim()) open(address); }}>

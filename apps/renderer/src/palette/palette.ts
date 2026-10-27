@@ -6,6 +6,8 @@ export interface PaletteItem {
   group: 'Projects' | 'Chats' | 'From terminal' | 'Commands' | 'Messages' | 'Archive';
   label: string;
   hint?: string;
+  /** ticket 631: more text a query matches that is not shown (a project's full folder path). */
+  match?: string;
   keys?: string;
   recency: number;
   running: boolean;
@@ -44,7 +46,7 @@ export function rankPalette(items: readonly PaletteItem[], query: string, now: n
     });
   }
   return items
-    .map((i) => ({ i, s: fuzzyScore(query, `${i.label} ${i.hint ?? ''}`) }))
+    .map((i) => ({ i, s: fuzzyScore(query, `${i.label} ${i.hint ?? ''}${i.match ? ` ${i.match}` : ''}`) }))
     .filter((x): x is { i: PaletteItem; s: number } => x.s !== null)
     .map((x) => ({ i: x.i, s: x.s + (x.i.running ? 5 : 0) + (x.i.pinned ? 3 : 0) + recencyBoost(x.i.recency, now) }))
     .sort((a, b) => b.s - a.s)
