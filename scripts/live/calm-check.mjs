@@ -152,7 +152,7 @@ try {
   check('seeded his reality: 13 projects, 120 chats, 45 finished', seen.projects >= 13 && seen.chats === 120 && seen.done === 45, seen);
   const a = await C.eval(AMBER);
   check('1 nothing amber: no Watch line, no Your turn tag or rail, no Needs you rail, no warning-coloured text', a.watch === 0 && a.turnTags === 0 && a.rails === 0 && a.needsYou === 0 && a.warmText.length === 0, a);
-  check('1 Your turn counts 0 (finished replies are not your turn)', a.yourTurn === 0, a);
+  check('1 Your turn counts 0 (finished replies are not your turn); IDX-630: the filter row and the Watch list are folded into Needs you (hidden by default)', a.yourTurn === 0 && !(await C.eval(`!!document.querySelector('[data-turn-filter], [data-watch-list]')`)), a);
   await shoot('calm-seeded');
 
   // ---------- 2. order never moves ----------
@@ -187,7 +187,7 @@ try {
   await T(C, `const st = s.getState(); s.setState({ sessions: { ...st.sessions, ${JSON.stringify(ask)}: { ...st.sessions[${JSON.stringify(ask)}], status: 'needs_you' } }, attention: [{ sessionId: ${JSON.stringify(ask)}, projectId: ${JSON.stringify(ids[0])}, kind: 'permission', since: Date.now() - 300000, summary: 'Run the tests?' }] }); return 1`);
   await sleep(1500);
   const b = await C.eval(AMBER);
-  check('4 one approval: one Needs you row, one Your turn tag and rail on its row, Your turn counts 1, no Watch Waiting line', b.needsYou === 1 && b.turnTags === 1 && b.rails === 1 && b.yourTurn === 1 && b.watchWaiting === 0, b);
+  check('4 one approval is loud in exactly 2 places: one Needs you row and its own row (tag + rail); no Watch line', b.needsYou === 1 && b.turnTags === 1 && b.rails === 1 && b.watch === 0, b);
   await T(C, `const st = s.getState(); s.setState({ attention: [], sessions: { ...st.sessions, ${JSON.stringify(ask)}: { ...st.sessions[${JSON.stringify(ask)}], status: 'done' } } }); return 1`);
   await sleep(800);
 

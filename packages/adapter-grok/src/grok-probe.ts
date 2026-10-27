@@ -41,6 +41,7 @@ export async function probeGrokCatalog(i: GrokProbeInput): Promise<{ models: Mod
       protocolVersion: GROK_CLI.acpProtocolVersion,
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
       clientInfo: { name: 'idx', title: 'IDX', version: i.clientVersion ?? '0' },
+      // Headless is right ONLY here: the probe never prompts, so no command can need approval (IDX-513: chats must not send it).
       _meta: { startupHints: { nonInteractive: true } },
     }, ms)
     const choice = pickAuthMethod(init.authMethods ?? [], init._meta?.defaultAuthMethodId)

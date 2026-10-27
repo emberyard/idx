@@ -124,6 +124,10 @@ try {
   await until('this project', () => C.eval(`!!document.querySelector('[data-this-project]')`), 15000);
   await C.eval(APPLY);
   await sleep(600);
+  // IDX-617 / IDX-630: the filter row is folded into Needs you and hidden by default; this check turns it on to test it.
+  check('the filter row is hidden by default (Needs you is the one list)', !(await C.eval(`!!document.querySelector('[data-turn-filter]')`)));
+  await C.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: { turnFilter: true } })`);
+  await sleep(400);
 
   // 1. a tag on each row
   const t = await tags(C);
@@ -147,7 +151,7 @@ try {
   await choice(C, 'you');
   await until('turn list', () => C.eval(`!!document.querySelector('[data-turn-list=you]')`), 5000);
   const listed = await C.eval(`[...document.querySelectorAll('[data-turn-list] [data-chat-row]')].map((r) => r.dataset.chatRow).sort()`);
-  check('Your turn lists those chats in place of the sections', JSON.stringify(listed) === JSON.stringify([CHATS.claudeAsk]) && (await C.eval(`getComputedStyle(document.querySelector('[data-sidebar-section=this-project]').parentElement.parentElement).display`)) === 'none', listed);
+  check('Your turn lists those chats in place of the sections', JSON.stringify(listed) === JSON.stringify([CHATS.claudeAsk]) && (await C.eval(`document.querySelector('[data-sidebar-section=this-project]').getClientRects().length === 0`)) /* IDX-617: hidden however deep the section wrapper is */, listed);
   await choice(C, 'you');
   check('the same choice again shows every chat again', await until('back', () => C.eval(`!document.querySelector('[data-turn-list]')`), 4000).catch(() => false));
 

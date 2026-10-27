@@ -1,4 +1,5 @@
 import { ChevronDown } from 'lucide-react';
+import { useLayoutEffect, useState } from 'react';
 import { cn } from '../lib/cn';
 import { DropdownMenu } from './DropdownMenu';
 
@@ -14,6 +15,43 @@ export function splitTabs<T extends { id: string }>(tabs: readonly T[], activeId
   if (activeAt >= max) head[max - 1] = tabs[activeAt]!;
   const shown = new Set(head.map((t) => t.id));
   return { visible: head, overflow: tabs.filter((t) => !shown.has(t.id)) };
+}
+
+/**
+ * ticket 631: how many tabs of at least `tabMin` px (plus `gap` between them) fit in `width` px, never more than `max`. When some
+ * do not fit, one more tab's room is kept for the "N more" button. At least one tab (the active one) always shows.
+ */
+export function tabsThatFit(count: number, width: number, tabMin: number, gap: number, max: number): number {
+  if (!(width > 0) || !(tabMin > 0)) return Math.min(count, max);
+  const slots = (w: number) => Math.floor((w + gap) / (tabMin + gap));
+  const all = Math.min(max, slots(width));
+  if (count <= all) return count;
+  return Math.max(1, Math.min(max, slots(width - tabMin - gap)));
+}
+
+/**
+ * ticket 631: the room a tab strip has for its tabs, measured: the strip's inner width minus its trailing buttons (`[data-strip-tail]`,
+ * each with the strip's gap before it), and that gap. `room` is 0 until measured (callers then show up to their count cap).
+ */
+export function useStripRoom(ref: React.RefObject<HTMLElement | null>): { room: number; gap: number } {
+  const [fit, setFit] = useState({ room: 0, gap: 0 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      const gap = Number.parseFloat(cs.columnGap) || 0;
+      const tail = [...el.querySelectorAll<HTMLElement>('[data-strip-tail]')].reduce((n, t) => n + t.offsetWidth + gap, 0);
+      const pad = (Number.parseFloat(cs.paddingLeft) || 0) + (Number.parseFloat(cs.paddingRight) || 0);
+      const room = Math.max(0, Math.floor(el.clientWidth - pad - tail));
+      setFit((prev) => (prev.room === room && prev.gap === gap ? prev : { room, gap }));
+    };
+    measure();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [ref]);
+  return fit;
 }
 
 /** The "N more" trigger and its menu of overflowed tabs. Renders nothing when nothing overflows. */

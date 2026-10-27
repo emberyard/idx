@@ -1,5 +1,4 @@
-import { GLOSSARY, keysFor, SHORTCUT_LEARNING } from '#config';
-import { formatShortcut } from '../lib/format';
+import { GLOSSARY } from '#config';
 import { ClaudePreflight } from '../claude/ClaudePreflight';
 import { GeminiPreflight } from '../gemini/GeminiPreflight';
 import { GrokPreflight } from '../grok/GrokPreflight';
@@ -15,8 +14,7 @@ export function HomeHero() {
       {/* ticket 66: quiet; the projects below are the page. */}
       <h1 className="text-base font-medium text-foreground">{NEW_CHAT_TITLE}</h1>
       <p className="text-xs text-muted-foreground">{GLOSSARY.newChatHint}</p>
-      {/* ticket 183: say once, quietly, where every key lives. */}
-      <p data-testid="shortcuts-pointer" className="text-xs text-subtle-foreground">{SHORTCUT_LEARNING.copy.homePointer(formatShortcut(keysFor('shortcuts.guide')))}</p>
+      {/* ticket 631: no standing "where every key lives" line: the sidebar's Shortcuts button and ⌘/ (Help menu) say it. */}
       <ClaudePreflight />
       <GeminiPreflight />
       {/* ticket 475: Grok and Cursor join the other three; every CLI is one calm notice when something is wrong, nothing when fine. */}

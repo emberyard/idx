@@ -121,3 +121,19 @@ it('with a native page open the tip stays above the composer and inside its righ
   slot.remove();
   act(() => { useToasts.setState({ items: [] }); useOverlayStore.setState({ nativeLeft: null }); });
 });
+
+// IDX-631: a tip over a chat with a Browser page open stays above the composer and never runs under the native page.
+it('IDX-631: tipRight keeps the composer edge, clamped to the native page\'s left edge plus a gap', async () => {
+  const { tipRight } = await import('./Toast');
+  expect(tipRight(40, null, 1440)).toBe(40);
+  expect(tipRight(40, 900, 1440, 12)).toBe(552);
+  expect(tipRight(700, 900, 1440, 12)).toBe(700);
+});
+
+it('IDX-631: the actions row wraps, so a second action is never clipped by a narrow card', () => {
+  render(<ToastViewport />);
+  act(() => { toast({ title: 'Tip', placement: 'bottom', action: { label: "Don't remind me about this", onClick: () => {} }, secondaryAction: { label: 'Turn off all hints', onClick: () => {} } }); });
+  const row = screen.getByRole('button', { name: 'Turn off all hints' }).parentElement!;
+  expect(row.className).toContain('flex-wrap');
+  act(() => { useToasts.setState({ items: [] }); });
+});

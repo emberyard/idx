@@ -48,13 +48,18 @@ describe('actions', () => {
     expect(store.getState().activeSessionByProject.p2 ?? null).toBeNull();
     expect(store.getState().composerFocus).toBeGreaterThan(focus);
   });
-  it('IDX-53 ⌘W in the chat: Settings, then the chat view, the drawer, the panel, then the project tab; ⌘⇧T undoes each', async () => {
+  it('IDX-53 / ticket 633 ⌘W by area: Settings, the chat view, then nothing in the chat area; the drawer, panel and project tab only from their own area; ⌘⇧T undoes each', async () => {
     const { store, actions } = setup('idle');
     store.setState((s) => ({ view: 'settings', rightPanel: { open: true, tab: 'diff' }, drawer: { ...s.drawer, open: true },
       projects: { ...s.projects, p2: makeProject({ id: 'p2', kind: 'repo' }) }, windowProjectIds: ['p1', 'p2'] }));
     const steps: string[] = [];
-    for (let i = 0; i < 5; i++) steps.push(await actions.closeFocused('main'));
-    expect(steps).toEqual(['settings', 'chat', 'drawer', 'panel', 'project']);
+    for (let i = 0; i < 4; i++) steps.push(await actions.closeFocused('main'));
+    expect(steps).toEqual(['settings', 'chat', 'none', 'none']); // never falls through to the drawer, the panel or the project
+    expect(store.getState().drawer.open).toBe(true);
+    expect(store.getState().rightPanel.open).toBe(true);
+    expect(store.getState().windowProjectIds).toEqual(['p1', 'p2']);
+    steps.push(await actions.closeFocused('drawer'), await actions.closeFocused('panel'), await actions.closeFocused('strip'));
+    expect(steps.slice(4)).toEqual(['drawer', 'panel', 'project']);
     expect(store.getState().activeSessionByProject.p1).toBeNull(); // deselected, never archived
     expect(store.getState().sessions.s1?.archived).toBeFalsy();
     expect(store.getState().windowProjectIds).toEqual(['p2']);
@@ -98,15 +103,20 @@ describe('actions', () => {
     expect(store.getState().rightPanel.open).toBe(true);
     off2();
   });
-  it('IDX-53 a main window stops at Home (never closes); a project window closes once its project tab is gone', async () => {
+  it('IDX-53 a main window stops at Home (never closes); a project window closes once its project tab is gone (from the strip, ticket 633)', async () => {
     const { store, actions } = setup(null);
-    expect(await actions.closeFocused('main')).toBe('project');
+    expect(await actions.closeFocused('main')).toBe('none'); // ticket 633: the empty chat area never closes the project tab
+    expect(store.getState().windowProjectIds).toEqual(['p1']);
+    expect(await actions.closeFocused('strip')).toBe('project');
     expect(store.getState().activeProjectId).toBeNull();
     expect(store.getState().windowProjectIds).toEqual([]);
     expect(await actions.closeFocused('main')).toBe('none');
+    expect(await actions.closeFocused('strip')).toBe('none');
     expect(pm().closeThisWindow).not.toHaveBeenCalled();
     store.setState({ dedicatedProjectId: 'p1', windowProjectIds: ['p1'], activeProjectId: 'p1', view: 'chat' });
-    expect(await actions.closeFocused('main')).toBe('project');
+    expect(await actions.closeFocused('main')).toBe('none');
+    expect(pm().closeThisWindow).not.toHaveBeenCalled();
+    expect(await actions.closeFocused('strip')).toBe('project');
     expect(pm().closeThisWindow).toHaveBeenCalledTimes(1);
     // A pop-out window closes itself (its view docks back).
     store.setState({ windowKind: 'view' });
@@ -349,13 +359,15 @@ describe('actions', () => {
     expect(stripOrder(store.getState())).toEqual(['p1', 'c2']);
     expect(store.getState().projects.c3?.kind).toBe('repo');
   });
-  it('IDX-53: ⌘W on an unpinned quick chat with no conversation in front closes it like a tab (a neighbour, else Home)', async () => {
+  it('IDX-53: ⌘W on an unpinned quick chat\'s tab closes it like a tab (a neighbour, else Home); from the chat area it does nothing (ticket 633)', async () => {
     const { store, actions } = setup(null);
     store.setState((s) => ({ projects: { ...s.projects, c1: makeProject({ id: 'c1', kind: 'sandbox' }) }, activeProjectId: 'c1', windowProjectIds: ['p1', 'c1'], activeSessionByProject: { c1: null } }));
-    await actions.closeFocused('main');
+    expect(await actions.closeFocused('main')).toBe('none');
+    expect(store.getState().activeProjectId).toBe('c1');
+    await actions.closeFocused('strip');
     expect(store.getState().activeProjectId).toBe('p1');
     store.setState({ windowProjectIds: ['c1'], activeProjectId: 'c1' });
-    await actions.closeFocused('main');
+    await actions.closeFocused('strip');
     expect(store.getState().activeProjectId).toBeNull();
   });
   it('does not echo window state while booting', () => {
