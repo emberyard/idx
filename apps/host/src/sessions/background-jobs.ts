@@ -43,7 +43,8 @@ export interface BackgroundJobsDeps {
 export function etimeMs(s: string): number {
   const m = /^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)$/.exec(s.trim());
   if (!m) return NaN;
-  return (((Number(m[1] ?? 0) * 24 + Number(m[2] ?? 0)) * 60 + Number(m[3])) * 60 + Number(m[4])) * 1000;
+  const [day, hour, minute, second] = BACKGROUND_JOBS.etimeUnitsMs;
+  return Number(m[1] ?? 0) * day! + Number(m[2] ?? 0) * hour! + Number(m[3]) * minute! + Number(m[4]) * second!;
 }
 
 export function parsePs(text: string): ProcRow[] {
@@ -58,7 +59,7 @@ export function parsePs(text: string): ProcRow[] {
 }
 
 const realPs = (): Promise<ProcRow[]> => new Promise((done) => {
-  execFile('/bin/ps', ['-axo', 'pid=,etime=,args='], { timeout: 5000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => done(err ? [] : parsePs(stdout)));
+  execFile('/bin/ps', ['-axo', 'pid=,etime=,args='], { timeout: BACKGROUND_JOBS.psTimeoutMs, maxBuffer: BACKGROUND_JOBS.psMaxBytes }, (err, stdout) => done(err ? [] : parsePs(stdout)));
 });
 const realAlive = (pid: number): boolean => {
   try { process.kill(pid, 0); return true; } catch (err) { return (err as NodeJS.ErrnoException).code === 'EPERM'; }

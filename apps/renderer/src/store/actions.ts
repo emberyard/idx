@@ -233,7 +233,7 @@ export interface Actions {
   setPhoneAccess(sessionId: string, enabled: boolean): Promise<void>;
   /** ticket 62: stop one task (subagent, background shell, monitor) of a chat. */
   stopTask(sessionId: string, taskId: string): Promise<void>;
-  /** IDX-399: the last lines of a running background job's output; empty when there are none (or the host cannot say). */
+  /** ticket 399: the last lines of a running background job's output; empty when there are none (or the host cannot say). */
   jobTail(sessionId: string, taskId: string): Promise<string[]>;
   /**
    * ticket 357: run a command typed in shell mode (`!`). False = it did not start (the reason is a toast: shell mode off, an approval waiting, too many running).

@@ -2147,7 +2147,7 @@ export const BACKGROUND_WORK = {
   /** IDX-399: the job's raw command, shown on hover over its name (the name is the plain one). */
   commandHover: (command: string): string => `Command: ${command}`,
   /** IDX-398: hover note on a job IDX found in the command itself (the agent does not track it). */
-  detachedNote: 'Started with & in a shell command. The agent does not track it; IDX checks its process.',
+  detachedNote: `Started with & in a shell command. The agent does not track it; ${PRODUCT_NAME} checks its process.`,
   /** IDX-399: estimated time left, as the job wrote it. */
   eta: (eta: string): string => `ETA ${eta}`,
   /** IDX-399: "12 of 50", from a 12/50 counter in the job's output. */
@@ -2163,6 +2163,10 @@ export const BACKGROUND_JOBS = {
   shellTools: ['Bash', 'run_shell_command', 'run_terminal_command', 'shell'] as readonly string[],
   /** Words that only change how the real command runs; a job is named after what follows them. */
   wrappers: ['nohup', 'setsid', 'exec', 'time', 'caffeinate', 'env', 'nice', 'disown', 'command', 'builtin'] as readonly string[],
+  /** `ps` (process list) call: time limit and output cap; `etime` units ([days-]hours:minutes:seconds) in ms, largest first. */
+  psTimeoutMs: 5000,
+  psMaxBytes: 8 * 1024 * 1024,
+  etimeUnitsMs: [86_400_000, 3_600_000, 60_000, 1000] as readonly number[],
   /** How often the host checks whether a detached job's process is still alive (only while one runs). */
   pollMs: 3000,
   /** A detached job whose pid was not printed: a process started this close to the call (ms) with the same command is taken as it. */

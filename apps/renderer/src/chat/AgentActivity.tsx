@@ -22,7 +22,7 @@ export function taskState(task: TaskPart | null, live: boolean, isError = false,
   const status = task?.status ?? (live ? 'running' : isError ? 'failed' : 'completed');
   switch (status) {
     case 'running': return { glyph: 'working', label: 'Working' };
-    // IDX-398: a detached job's end is seen, not its exit code: "Ended", a calm grey dot, never a success check.
+    // ticket 398: a detached job's end is seen, not its exit code: "Ended", a calm grey dot, never a success check.
     case 'completed': return task?.exitUnknown ? { glyph: 'idle', label: BACKGROUND_WORK.ended } : { glyph: 'done', label: 'Done' };
     case 'failed': return { glyph: 'error', label: 'Failed' };
     case 'stopped': return { glyph: 'idle', label: 'Stopped' };

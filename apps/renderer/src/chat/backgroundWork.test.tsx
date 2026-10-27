@@ -76,7 +76,7 @@ describe('ticket 393: Background work', () => {
     await user.click(within(up).getByRole('button', { name: 'Stop' }));
     expect(client.calls.find((c) => c.method === 'session.stopTask')?.params).toMatchObject({ sessionId: 's1', taskId: 'a' });
   });
-  it('IDX-399: the row shows the last 3 lines of the job output (asked of the host, never read here), its percent, n of m and ETA; the raw command only on hover', async () => {
+  it('ticket 399: the row shows the last 3 lines of the job output (asked of the host, never read here), its percent, n of m and ETA; the raw command only on hover', async () => {
     const asked: unknown[] = [];
     const s = state([task({ summary: 'old SDK line' })]);
     const client = createFakeHost();
@@ -90,7 +90,7 @@ describe('ticket 393: Background work', () => {
     expect(row.querySelector('[data-bg-name]')).toHaveAttribute('title', 'Command: npm run dev');
     expect(asked[0]).toEqual({ sessionId: 's1', taskId: 'a' });
   });
-  it('IDX-398: a detached job (found in the command) reads as a shell job with the note on hover; no Stop without a pid', () => {
+  it('ticket 398: a detached job (found in the command) reads as a shell job with the note on hover; no Stop without a pid', () => {
     const s = state([
       task({ taskId: 'detached-x-0', toolUseId: 'tx', taskType: 'detached_shell', detached: true, pid: 4242, description: 'nohup python3 /w/pull2.py > up.log 2>&1' }),
       task({ taskId: 'detached-y-0', toolUseId: 'ty', taskType: 'detached_shell', detached: true, description: 'serve.sh' }),

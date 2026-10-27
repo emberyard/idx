@@ -38,7 +38,7 @@ export function runningWork(messages: readonly Message[], working = false): Task
 const clip = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 const firstLine = (s: string): string => s.split('\n').find((l) => l.trim() !== '')?.trim() ?? '';
 
-/** ticket 632 / IDX-398: a job with no description is named from its main command, without wrappers or redirections ("python3 pull2.py"). */
+/** ticket 632 / ticket 398: a job with no description is named from its main command, without wrappers or redirections ("python3 pull2.py"). */
 export { plainCommand };
 
 /**

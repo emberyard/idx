@@ -17,7 +17,7 @@ import type { TaskPart } from './timeline';
 const jobIcon = (t: TaskPart): LucideIcon => (t.taskType === 'local_agent' ? Bot : t.taskType === 'local_bash' || t.detached ? SquareTerminal : t.taskType.includes('monitor') ? Eye : Layers);
 
 /**
- * IDX-399: the last lines of a running shell job's output, asked of the host every `tailPollMs` while its row is on screen (the host finds
+ * ticket 399: the last lines of a running shell job's output, asked of the host every `tailPollMs` while its row is on screen (the host finds
  * and reads the file; nothing is read here). Sub-agents have no output file (their Details view is their output). Empty until there is some.
  */
 function useJobTail(sessionId: string, task: TaskPart): string[] {
@@ -65,7 +65,7 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
             {progress.eta ? ` · ${BACKGROUND_WORK.eta(progress.eta)}` : ''}
           </span>
         </span>
-        {/* IDX-399: the last lines of the job's own output (quiet, static), else its last reported line; nothing when it has none (ticket 632). */}
+        {/* ticket 399: the last lines of the job's own output (quiet, static), else its last reported line; nothing when it has none (ticket 632). */}
         {shownLines.map((l, i) => <span key={i} data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="min-w-0 truncate font-mono text-muted-foreground" title={l}>{l}</span>)}
         {percent !== null ? (
           <div role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-1 overflow-hidden rounded-full bg-hover">
