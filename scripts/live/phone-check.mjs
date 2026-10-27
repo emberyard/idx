@@ -12,6 +12,7 @@
 // Screenshots (PNG, 3x) go to outDir. Exit 0 only when every check passes.
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Cdp, hostRpc, killLeftovers, launch, livePorts, log, rendererFor, results, sleep, until } from './lib.mjs';
@@ -33,6 +34,11 @@ const shot = async (name) => {
   writeFileSync(join(OUT, `phone-${name}.png`), Buffer.from(r.data, 'base64'));
 };
 const text = () => P.eval('document.body.innerText');
+/** A raw request with any Host header (fetch cannot forge Host): what a DNS-rebinding page would send. */
+const raw = (port, method, path, headers = {}, body) => new Promise((ok, fail) => {
+  const r = request({ host: '127.0.0.1', port, method, path, headers }, (res) => { res.resume(); res.on('end', () => ok(res.statusCode)); });
+  r.on('error', fail); if (body !== undefined) r.write(body); r.end();
+});
 const has = (sel) => P.eval(`!!document.querySelector(${JSON.stringify(sel)})`);
 const tap = (sel) => P.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (e) e.click(); return !!e; })()`);
 const tapText = (sel, re) => P.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => new RegExp(${JSON.stringify(re)}).test((x.getAttribute('aria-label') || x.innerText || '').trim())); if (e) e.click(); return !!e; })()`);
@@ -74,6 +80,15 @@ try {
   const unauthBody = await unauth.text();
   check('an unpaired request gets only the pairing page (401)', unauth.status === 401 && /Pair this phone/.test(unauthBody) && !/assets\//.test(unauthBody), unauth.status);
   check('the app files are refused before pairing', (await fetch(`${base}/assets/x.js`)).status === 401);
+  // Security review (27 Oct): DNS rebinding, lockout, 404.
+  const evil = `evil.example:${PORTS.phone}`;
+  const probe = await host.call('phone.startPairing', { via: 'tailscale' });
+  const rebind = await raw(PORTS.phone, 'POST', '/api/pair', { host: evil, origin: `http://${evil}`, 'content-type': 'application/json' }, JSON.stringify({ code: probe.code }));
+  check('a DNS-rebinding page (Host evil.example) gets 421 and cannot pair', rebind === 421 && (await raw(PORTS.phone, 'GET', '/', { host: evil })) === 421, rebind);
+  check('an unpaired request for any other file gets the pairing page (401)', (await fetch(`${base}/missing.png`)).status === 401);
+  check('the Home Screen icon loads without pairing', (await fetch(`${base}/icon.png`)).status === 200);
+  for (let i = 0; i < 6; i += 1) await fetch(`${base}/api/pair`, { method: 'POST', headers: { origin: base, 'content-type': 'application/json' }, body: JSON.stringify({ code: 'WRONG234' }) });
+  check('too many wrong codes lock pairing, and Settings says so', (await host.call('phone.status', {})).pairingLocked === true);
 
   // 2. A headless iPhone-sized Chrome pairs through the QR address.
   chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORTS.chrome}`, `--user-data-dir=${join(DIR, 'chrome')}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', 'about:blank'], { stdio: 'ignore', detached: true });
@@ -98,6 +113,7 @@ try {
   await until('pair page', () => has('#code'), 15000);
   await shot('0-pair-page');
   const pairing = await host.call('phone.startPairing', { via: 'tailscale' });
+  check('a new code clears the pairing lockout', (await host.call('phone.status', {})).pairingLocked === undefined);
   check('pairing hands out the loopback address and a QR', pairing.url === `${base}/pair` && pairing.qr.length > 20, pairing.url);
   await P.send('Page.navigate', { url: 'about:blank' }); // a scanned QR opens a fresh page
   await P.send('Page.navigate', { url: `${pairing.url}#${pairing.code}` });
@@ -107,6 +123,7 @@ try {
   check('the Mac lists the phone as connected', !!st, st?.devices);
   await until('project listed', () => P.eval(`document.body.innerText.includes('alpha')`), 10000);
   await shot('1-home');
+  check('paired: a missing file is 404, never the app page', (await P.eval(`fetch('/missing.png', { cache: 'no-store' }).then((r) => r.status)`)) === 404);
 
   // 3. A project's chats -> New chat -> an approval answered on the phone.
   await tapText('a.row', '^alpha');
@@ -129,9 +146,18 @@ try {
   await shot('4-needs-you');
   await tap('[data-testid=needs-you] a');
   await until('back in chat', () => has('[data-testid=allow]'), 10000);
-  await tap('[data-testid=allow]');
+  // Always allow from the phone: allowed, and the approvals log says it came from the phone.
+  const permId = await P.eval(`location.hash`).then(() => host.call('session.list', {})).then(async (all) => {
+    const sess = all.find((x) => x.status === 'needs_you');
+    const m = sess ? await host.call('session.messages', { id: sess.id }) : null;
+    return m?.pendingPermissions?.[0]?.id ?? null;
+  });
+  const alwaysBtn = await tapText('button', '^Always allow$');
+  if (!alwaysBtn) await tap('[data-testid=allow]');
   await until('approval gone, answer in', async () => !(await has('[data-testid=permission]')) && (await P.eval(`document.querySelectorAll('[data-testid=msg-agent]').length`)) > 0, 20000);
   check('Allow on the phone answers the request and the reply arrives live', true);
+  const logged = await until('approvals log', async () => (await host.call('approvals.log', {})).entries.find((e) => e.id === permId && e.outcome === 'you-allowed') ?? null, 10000).catch(() => null);
+  check('the approvals log records the answer as from the phone', !!logged && logged.via === 'phone', logged);
   await shot('5-chat');
 
   // 4. Send a long turn, then Stop it from the phone.
