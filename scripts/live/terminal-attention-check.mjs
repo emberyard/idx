@@ -104,14 +104,15 @@ try {
   fire(tA, { hook_event_name: 'UserPromptSubmit' });
   await until('A working', async () => (await status(A)) === 'working', 8000);
   let s = await S(A);
-  check('1 working: the row shows Working', s.row.includes('working'), s);
+  // IDX-617 list glyphs: a still ring ('running') for working, an ink dot ('unread') for a new reply.
+  check('1 working: the row shows Working', s.row.includes('running'), s);
   fire(tA, { hook_event_name: 'Stop' });
   await until('A done', async () => (await status(A)) === 'done', 8000);
   await sleep(1200);
   s = await S(A);
   const a1 = await attention();
   check('1 finished: host status done + a done attention item', a1.some((a) => a.sessionId === A.id && a.kind === 'done'), a1);
-  check('1 finished: the row shows Finished (unread)', s.row.includes('done'), s);
+  check('1 finished: the row shows Finished (unread)', s.row.includes('unread'), s);
   // IDX-636: a finished reply is quiet everywhere but its own row: no tab mark, no notification (opt-in only), no badge, no count in the title.
   check('1 finished: the project tab stays neutral (no Finished glyph)', s.tab.length === 0, s);
   let nn = await notes();
@@ -122,7 +123,7 @@ try {
   await open(A.id);
   await sleep(1500);
   s = await S(A);
-  check('1 opening the chat clears the unread (row no longer Finished)', !s.row.includes('done'), s);
+  check('1 opening the chat clears the unread (row no longer Finished)', !s.row.includes('unread'), s);
   check('1 the badge stays empty', ((await dock()).badge.at(-1) ?? '') === '', (await dock()).badge);
   await open(B.id);
 
@@ -153,7 +154,7 @@ try {
   await until('A working again', async () => (await status(A)) === 'working', 8000);
   await sleep(800);
   s = await S(A);
-  check('2 prompt answered (PostToolUse): rail empty, row Working', s.rail === 0 && s.row.includes('working'), s);
+  check('2 prompt answered (PostToolUse): rail empty, row Working', s.rail === 0 && s.row.includes('running'), s);
 
   // 4. a long tool: nothing more arrives, it stays working; idle_prompt never needs you
   fire(tA, { hook_event_name: 'PreToolUse', tool_name: 'Bash' });
@@ -195,7 +196,7 @@ try {
   s = await S(B);
   check('5 looking at B: no notification', (await notes()).length === n5, (await notes()).slice(n5));
   check('5 looking at B: no bounce', (await dock()).bounce.length === b5);
-  check('5 looking at B: no unread left behind', !s.row.includes('done'), s);
+  check('5 looking at B: no unread left behind', !s.row.includes('unread'), s);
   await run.main.eval(`__idxWindows.focusAs(null)`); // the window loses focus
   fire(tB, { hook_event_name: 'UserPromptSubmit' });
   await until('B working 5b', async () => (await status(B)) === 'working', 8000);
