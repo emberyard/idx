@@ -261,6 +261,14 @@ export const size = {
   'empty-tile': '36px', 'palette-top': '64px',
   /** Settings ▸ Third-party notices (IDX-33): an expanded licence text scrolls past this height. */
   'licence-text-max': '320px',
+  /** IDX-624 Settings ▸ Phone: the pairing QR code (large enough for a phone camera at arm's length). */
+  'phone-qr': '200px',
+  /**
+   * IDX-624 phone app (apps/phone): phone sizes, not desktop ones. Body text 17px and 44px touch targets are Apple's
+   * defaults; rows are tall enough for two lines; the pill radius rounds any height.
+   */
+  'phone-text': '17px', 'phone-touch': '44px', 'phone-row': '56px', 'phone-hairline': '1px', 'phone-pill': '999px',
+  'phone-back-glyph': '34px', 'phone-field-tall': '140px', 'phone-panel-max': '40vh', 'phone-caps-tracking': '0.04em', 'phone-dot': '6px',
   /** Settings ▸ General ▸ Claude Code (IDX-47): the path field + Detect, and its status line, cap at this width. */
   'settings-field': '420px',
   /** Project strip: a tab ellipsizes down to this before the strip scrolls; hidden overflow fades out over this width. */
@@ -394,6 +402,9 @@ export const ansi: Record<ThemeName, Record<AnsiName, string>> = {
 };
 /** CSS custom-property name of an ANSI entry: `brightBlue` → `--idx-ansi-bright-blue`. */
 export const ansiVar = (name: AnsiName) => `--idx-ansi-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
+
+/** IDX-624: a pairing QR code is dark on light in both themes (phone cameras read that reliably; inverted codes are not guaranteed). */
+export const QR_CODE = { ink: '#000000', paper: '#ffffff' } as const;
 
 /** Terminal selection over the code well, per theme. */
 export const TERMINAL_SELECTION: Record<ThemeName, string> = { dark: 'rgba(255,255,255,0.2)', light: 'rgba(40,30,10,0.16)' };

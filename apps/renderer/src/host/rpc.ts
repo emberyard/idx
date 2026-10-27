@@ -4,7 +4,7 @@
  * Entity types come straight from the protocol's zod schemas.
  */
 import type { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '@idx/protocol/observability';
-import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult } from '@idx/protocol/schemas';
+import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
 import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from '@idx/protocol/schemas';
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult } from '@idx/protocol/schemas';
@@ -188,6 +188,11 @@ export interface RpcMap {
   /** ticket 63: phone access (Claude Code Remote Control) for one chat. */
   'session.setPhoneAccess': { params: { sessionId: string; enabled: boolean }; result: PhoneState };
   'session.phoneState': { params: { sessionId: string }; result: PhoneState };
+  /** ticket 624: the phone remote (Settings ▸ Phone). */
+  'phone.status': { params: Empty; result: PhoneRemoteStatus };
+  'phone.configure': { params: { enabled?: boolean; lan?: boolean; port?: number }; result: PhoneRemoteStatus };
+  'phone.startPairing': { params: { via: 'tailscale' | 'lan' }; result: PhonePairing };
+  'phone.revoke': { params: { deviceId: string }; result: PhoneRemoteStatus };
   'session.measured': { params: { sessionId: string }; result: ChatMeasured };
   /** ticket 63: Claude Code conversations (usually started in a terminal) the app could open; newest first. */
   'session.terminalChats': { params: { projectId?: string; limit?: number; recentOnly?: boolean }; result: TerminalChat[] };
@@ -380,6 +385,8 @@ export interface EventMap {
   'secrets.changed': SecretsStatus;
   'account.usage': AccountUsage;
   'safety.changed': SafetyPrefsSnapshot;
+  /** ticket 624: a phone paired, connected, left or was removed; Settings ▸ Phone changed. */
+  'phone.changed': PhoneRemoteStatus;
 }
 
 export interface HostClient {

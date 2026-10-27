@@ -1,4 +1,4 @@
-import { APPROVALS } from '#config';
+import { APPROVALS, PHONE_REMOTE } from '#config';
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { preload } from '../host/preload';
@@ -60,7 +60,7 @@ export function ApprovalsLog() {
         <li key={e.id} className="flex flex-col gap-1 border-b border-border px-4 py-2 last:border-b-0">
           <div className="flex items-center gap-2">
             <code className="min-w-0 flex-1 truncate text-xs" title={e.summary}>{e.summary}</code>
-            <span className="shrink-0 text-xs text-muted-foreground">{e.level} · {OUTCOME[e.outcome]}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{e.level} · {OUTCOME[e.outcome]}{e.always ? ` (${PHONE_REMOTE.copy.logAlways})` : ''}{e.via === 'phone' ? ` · ${PHONE_REMOTE.copy.logFromPhone}` : ''}</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="min-w-0 flex-1 text-xs text-muted-foreground">{e.reason} <span className="font-mono">({e.ruleId})</span></span>

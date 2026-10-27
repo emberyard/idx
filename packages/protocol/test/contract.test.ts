@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { PERMISSION_MODE_IDS, PERMISSION_MODES } from '../src/config.js';
+import { PERMISSION_MODE_IDS, PERMISSION_MODES, PHONE_REMOTE } from '../src/config.js';
 import { PanelLayout, PermissionMode, type Project } from '../src/schemas/entities.js';
 import { methods, type MethodParams, type MethodResult } from '../src/schemas/methods.js';
 import { SessionEvent, events } from '../src/schemas/events.js';
@@ -27,13 +27,25 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'otherFiles.ask', 'otherFiles.decide', 'otherFiles.list', 'otherFiles.undo', 'trust.rules', 'trust.removeRule', 'permissions.macos', 'permissions.openPane',
   'approvals.focus', 'approvals.log', 'approvals.alwaysAsk',
   // IDX-157: chat process lifecycle.
-  'processes.list', 'processes.stop', 'session.release', 'session.liveIds', 'project.releaseIdle'];
+  'processes.list', 'processes.stop', 'session.release', 'session.liveIds', 'project.releaseIdle',
+  // IDX-624: the phone remote.
+  'phone.status', 'phone.configure', 'phone.startPairing', 'phone.revoke', 'phone.folders'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {
   it('covers every RPC method in spec §5 plus documented additions', () => {
     for (const m of [...SPEC_METHODS, ...ADDED_METHODS]) expect(methods).toHaveProperty([m]);
     expect(Object.keys(methods).sort()).toEqual([...SPEC_METHODS, ...ADDED_METHODS].sort());
+  });
+
+  it('IDX-624: a phone may call only real methods, never its own settings, pairing or anything that writes files', () => {
+    for (const m of PHONE_REMOTE.methods) expect(methods).toHaveProperty([m]);
+    for (const e of PHONE_REMOTE.events) expect(events).toHaveProperty([e]);
+    const phone = new Set<string>(PHONE_REMOTE.methods);
+    for (const m of ['phone.status', 'phone.configure', 'phone.startPairing', 'phone.revoke', 'settings.set', 'safety.set', 'secrets.provide', 'terminal.open', 'terminal.write', 'files.read', 'session.runShell', 'session.setMode', 'account.delete', 'profile.setEnv', 'project.delete']) {
+      expect(phone.has(m)).toBe(false);
+    }
+    expect(PHONE_REMOTE.modes).not.toContain('bypass');
   });
 
   it('covers every event in spec §5', () => {

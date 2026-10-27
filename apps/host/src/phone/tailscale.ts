@@ -1,0 +1,44 @@
+import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { PHONE_REMOTE } from '@idx/protocol/config';
+import type { PhoneTailscale } from '@idx/protocol/schemas';
+
+/** Runs a read-only CLI command; resolves to stdout, or null on any failure or timeout. */
+export type ReadOnlyRun = (file: string, args: readonly string[], timeoutMs: number) => Promise<string | null>;
+
+export const runReadOnly: ReadOnlyRun = (file, args, timeoutMs) => new Promise((resolve) => {
+  execFile(file, [...args], { timeout: timeoutMs, maxBuffer: PHONE_REMOTE.tailscale.maxOutputBytes }, (err, stdout) => resolve(err ? null : stdout));
+});
+
+const parse = (text: string | null): Record<string, unknown> | null => {
+  if (!text) return null;
+  try {
+    const v = JSON.parse(text) as unknown;
+    return typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * IDX-624: what Tailscale on this Mac looks like, read-only: installed, connected, this Mac's MagicDNS name, and whether
+ * `tailscale serve` already forwards to the phone port. Only `status --json` and `serve status --json` are ever run; IDX
+ * never installs, signs in or changes Tailscale (the user runs the one serve command themselves).
+ */
+export async function probeTailscale(port: number, deps: { exists?: (p: string) => boolean; run?: ReadOnlyRun } = {}): Promise<PhoneTailscale> {
+  const exists = deps.exists ?? existsSync;
+  const run = deps.run ?? runReadOnly;
+  const t = PHONE_REMOTE.tailscale;
+  const serveCommand = t.serveCommand(port);
+  const cli = t.cliPaths.find((p) => exists(p));
+  const installed = cli !== undefined || exists(t.appPath);
+  if (!cli) return { installed, running: false, serveCommand };
+  const status = parse(await run(cli, ['status', '--json'], t.statusTimeoutMs));
+  const running = status?.BackendState === 'Running';
+  const self = status && typeof status.Self === 'object' && status.Self !== null ? (status.Self as Record<string, unknown>) : null;
+  const dnsName = typeof self?.DNSName === 'string' && self.DNSName ? self.DNSName.replace(/\.$/, '') : undefined;
+  if (!running) return { installed, running, serveCommand, ...(dnsName ? { dnsName } : {}) };
+  const serve = await run(cli, ['serve', 'status', '--json'], t.statusTimeoutMs);
+  const serving = serve === null ? undefined : serve.includes(`127.0.0.1:${port}`);
+  return { installed, running, serveCommand, ...(dnsName ? { dnsName } : {}), ...(serving !== undefined ? { serving } : {}) };
+}

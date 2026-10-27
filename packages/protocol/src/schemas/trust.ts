@@ -24,6 +24,9 @@ export const ApprovalEntry = z.object({
   id: z.string(), ts: z.number(), sessionId: z.string(), tool: z.string(), summary: z.string(),
   level: z.enum(['safe', 'caution', 'serious']), ruleId: z.string(), reason: z.string(),
   outcome: z.enum(['asked', 'held', 'allowed-away', 'allowed-timeout', 'allowed-bypass', 'you-allowed', 'you-denied']),
+  /** IDX-624: answered from a paired phone (`always` = Always allow from the phone). */
+  via: z.enum(['phone']).optional(),
+  always: z.boolean().optional(),
 });
 export type ApprovalEntry = z.infer<typeof ApprovalEntry>;
 

@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { chmodSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import {
-  DATA_PERMISSIONS, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, HOST_BIND_ADDRESS, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION,
+  DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, HOST_BIND_ADDRESS, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION,
   idxPaths, idxPathsFromRoot, hostUrl, type IdxPaths,
 } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
@@ -24,6 +25,8 @@ import { SecretStore } from './secrets/secret-store.js';
 import { registerCoreHandlers } from './router.js';
 import { registerYantraImport } from './yantra-import/index.js';
 import { DraftEdit } from './composer/draft-edit.js';
+import { PhoneService } from './phone/phone-service.js';
+import type { PhoneTailscale } from '@idx/protocol/schemas';
 import { registerTrust } from './trust/index.js';
 import { ApprovalService } from './approvals/approval-service.js';
 import { realpathSync } from 'node:fs';
@@ -116,6 +119,9 @@ export interface StartHostOptions {
   errors?: ErrorStore | undefined;
   /** IDX-496 tests: where usage Export writes (default: the Downloads folder). */
   usageExportDir?: (() => string) | undefined;
+  /** IDX-624 tests: the phone app folder (null = none) and Tailscale facts without running the CLI. */
+  phoneDir?: string | null | undefined;
+  phoneTailscale?: ((port: number) => Promise<PhoneTailscale>) | undefined;
 }
 
 export interface HostContext {
@@ -336,6 +342,22 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('draft.editCreate', (p) => draftEdit.create(p.text));
   server.handle('draft.editRead', (p) => draftEdit.read(p.id));
   server.handle('draft.editDiscard', (p) => { draftEdit.discard(p.id); return { ok: true as const }; });
+  // IDX-624: the phone remote (off by default; Settings ▸ Phone). Its gateway proxies an allow-list of these same methods.
+  const phone = new PhoneService({
+    db, now, log, broadcast: deps.broadcast, home: homedir(),
+    projects: () => projects.list({ includeArchived: true }),
+    upstreamUrl: () => hostUrl(server.port, token),
+    staticDir: options.phoneDir !== undefined ? options.phoneDir : (process.env[ENV_PHONE_DIR] || fileURLToPath(new URL('../../phone/dist', import.meta.url))),
+    loopbackPairing: process.env[ENV_PHONE_LOOPBACK_PAIRING] === '1',
+    account: (id) => { try { const p = profiles.get(id ?? DEFAULT_PROFILE_ID); return { provider: p.provider, kind: p.kind, metered: p.metered }; } catch { return null; } },
+    onAnswer: (permissionId, decision) => approvals.answeredFromPhone(permissionId, decision),
+    ...(options.phoneTailscale ? { tailscale: options.phoneTailscale } : {}),
+  });
+  server.handle('phone.status', () => phone.status(true));
+  server.handle('phone.configure', (p) => phone.configure(p));
+  server.handle('phone.startPairing', (p) => phone.startPairing(p.via));
+  server.handle('phone.revoke', (p) => phone.revoke(p.deviceId));
+  server.handle('phone.folders', () => phone.folders());
   // IDX-169/170: folder pre-trust for the CLIs, Always-allow rules, macOS permission guide.
   registerTrust(server, { projects, log, dataDir: paths.root, now, approvals: { setFocus: (w, f, s) => approvals.setFocus(w, f, s), entries: () => approvals.entries(), settings } });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({
@@ -373,6 +395,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     throw err;
   }
 
+  // IDX-624: listens only if the user turned it on (and only on 127.0.0.1 unless home Wi-Fi is on); a busy port shows in Settings.
+  void phone.start();
   // IDX-158: a previous host that died hard left its process groups recorded; stop them before anything starts.
   backups.start();
   const childRegistry = new ChildRegistry({ path: join(paths.root, CHAT_PROCESSES.childrenFile), log: (m) => log(m) });
@@ -418,6 +442,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       await eagerResume;
       // IDX-158: chats stop cleanly while there is time; then every group still running (terminals, stragglers) ends.
       await Promise.race([sessions.stopAll(), new Promise((r) => { setTimeout(r, CHAT_PROCESSES.quitStopWaitMs).unref?.(); })]);
+      await phone.close();
       await subsystemE.dispose();
       await children.killAll(CHAT_PROCESSES.quitKillGraceMs);
       childRegistry.stop();

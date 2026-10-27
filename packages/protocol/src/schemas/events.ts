@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, Id, LiveUsage, Message, Permission, PhoneState, Project, ReturnedMessage, SecretsStatus, Session, SessionStatus, View } from './entities.js';
+import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, Id, LiveUsage, Message, Permission, PhoneRemoteStatus, PhoneState, Project, ReturnedMessage, SecretsStatus, Session, SessionStatus, View } from './entities.js';
 import { SafetyPrefsSnapshot } from './safety.js';
 
 /**
@@ -58,6 +58,8 @@ export const events = {
   'account.usage': AccountUsage,
   /** IDX-412: a safety pref changed (any window); every window takes the new answer. */
   'safety.changed': SafetyPrefsSnapshot,
+  /** IDX-624: the phone remote changed (a phone paired, connected, left or was removed; settings changed). */
+  'phone.changed': PhoneRemoteStatus,
 } as const satisfies Record<string, z.ZodType>;
 
 export type EventName = keyof typeof events;
