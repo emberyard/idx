@@ -121,17 +121,17 @@ describe('ticket 232: chat menu', () => {
     await user.click(screen.getByRole('button', { name: 'More chat actions' }));
     const menu = screen.getByRole('menu', { name: 'Chat' });
     expect(within(menu).getByRole('menuitem', { name: /Stop chat/ })).not.toHaveAttribute('aria-disabled', 'true');
+    await user.click(within(menu).getByRole('menuitem', { name: 'More' })); // ticket 632: What closing means… is under More ▸
     await user.click(within(menu).getByRole('menuitem', { name: CHAT_STOP.closing.menu }));
     const help = await screen.findByRole('dialog', { name: CHAT_STOP.closing.title });
     for (const row of CHAT_STOP.closing.rows) expect(within(help).getByText(row.label)).toBeInTheDocument();
     expect(help).toHaveTextContent(/⌘W/);
     await act(async () => { useClosingHelp.getState().hide(); });
   });
-  it('a stopped chat shows Stop chat disabled with "Already stopped"', async () => {
+  // ticket 632: the chat menu lists only what can work now; a stopped chat has no Stop row.
+  it('a stopped chat has no Stop chat row', async () => {
     const { user } = renderWithIdx(<SessionHeader />, { state: base });
     await user.click(screen.getByRole('button', { name: 'More chat actions' }));
-    const item = within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitem', { name: /Stop chat/ });
-    expect(item).toHaveAttribute('aria-disabled', 'true');
-    expect(item).toHaveTextContent(CHAT_STOP.copy.menuAlready);
+    expect(within(screen.getByRole('menu', { name: 'Chat' })).queryByRole('menuitem', { name: /Stop chat/ })).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeProject, makeSession } from '../test/fixtures';
+import { menuTree, openGroup } from '../test/chatMenu';
 import { renderWithIdx } from '../test/render';
 import { Sidebar } from './Sidebar';
 import { DEFAULT_NAV } from '../store/nav';
@@ -26,7 +27,7 @@ const openVia = (how: 'hover' | 'right-click', title: string) => {
 };
 
 describe('sidebar session row menu', () => {
-  it('Gemini parity: a started Gemini session gets Show terminal + its resume command (Fork dimmed with the reason); agy ids resume with agy', async () => {
+  it('Gemini parity: a started Gemini session gets Show terminal + its resume command (Fork left out, ticket 632); agy ids resume with agy', async () => {
     const st = state();
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...st, sessions: {
       a: makeSession({ id: 'a', projectId: 'p1', kind: 'gemini', title: 'Gem chat', lastEventAt: now, providerSessionId: 'gemini:1f2e-uuid' }),
@@ -34,20 +35,30 @@ describe('sidebar session row menu', () => {
       c: makeSession({ id: 'c', projectId: 'p1', kind: 'gemini', title: 'Fresh gem', lastEventAt: now - 2000 }),
     } } });
     const names = (m: HTMLElement) => within(m).getAllByRole('menuitem').map((i) => i.textContent).filter((t) => !t?.startsWith('Move ')); // Move to top / up / down (ticket 298) are tested in reorder.test
-    expect(names(openVia('hover', 'Gem chat'))).toEqual(['Rename chat⌘⇧E', 'Pin chat', 'Done with this', 'Come back to this', 'Mark as handledNothing is waiting on you here', 'Snooze Watch alerts', 'Expect this to take or cost', 'Fork chatFork works in Claude chats only; Gemini chats cannot be forked.⌘⇧D', 'Retry last answerNothing to retry yet', 'Rewind…Nothing to rewind yet', 'Copy chat ID', 'Copy resume command', 'Show terminalThe gemini CLI in a terminal (same conversation)', 'Pop out to new window⌘⌥N', 'Stop chatAlready stopped', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫']);
-    await user.click(screen.getByRole('menuitem', { name: 'Copy resume command' }));
+    // ticket 632: only rows that can work (no Fork for Gemini, no Retry/Rewind/Stop before anything ran); Copy ▸ and More ▸ hold the rest.
+    const tree = (title: string) => { const t = menuTree(openVia('hover', title)); fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' }); return { ...t, top: t.top.filter((x) => !x.startsWith('Move ')) }; };
+    const gem = tree('Gem chat');
+    expect(gem.top).toEqual(['Rename chat⌘⇧E', 'Pin chat', 'Come back to this', 'Done with this', 'Pop out to new window⌘⌥N', 'Copy', 'More', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫']);
+    expect(gem.Copy).toEqual(['Copy chat ID', 'Copy resume command']);
+    expect(gem.More).toEqual(['Snooze Watch alerts', 'Expect this to take or cost', 'Show terminalThe gemini CLI in a terminal (same conversation)']);
+    expect(gem.top.some((t) => t.startsWith('Fork'))).toBe(false); // Gemini chats cannot be forked: left out
+    openVia('hover', 'Gem chat');
+    await user.click(within(await openGroup(user, 'Copy')).getByRole('menuitem', { name: 'Copy resume command' }));
     expect(await navigator.clipboard.readText()).toBe('gemini --resume 1f2e-uuid');
     openVia('hover', 'Gem chat');
-    await user.click(screen.getByRole('menuitem', { name: /^Show terminal/ }));
+    await user.click(within(await openGroup(user, 'More')).getByRole('menuitem', { name: /^Show terminal/ }));
     // ticket 63: one writer at a time applies to Gemini too: nothing moves before the heads-up is confirmed.
     expect(store.getState().terminals.p1 ?? []).toEqual([]);
     await user.click(within(screen.getByRole('dialog', { name: 'Open in terminal?' })).getByRole('button', { name: 'Open in terminal' }));
     expect(store.getState().terminals.p1).toEqual([{ id: expect.any(String), launch: { type: 'claude-handoff', sessionId: 'a', remoteControl: false }, inChat: true }]);
     openVia('hover', 'Agy chat');
-    await user.click(screen.getByRole('menuitem', { name: 'Copy resume command' }));
+    await user.click(within(await openGroup(user, 'Copy')).getByRole('menuitem', { name: 'Copy resume command' }));
     expect(await navigator.clipboard.readText()).toBe('agy --conversation 9a9a');
-    // Not started yet: nothing to resume or hand off.
-    expect(names(openVia('hover', 'Fresh gem'))).toEqual(['Rename chat', 'Pin chat', 'Done with this', 'Come back to this', 'Mark as handledNothing is waiting on you here', 'Snooze Watch alerts', 'Expect this to take or cost', 'Fork chatFork works in Claude chats only; Gemini chats cannot be forked.', 'Copy chat ID', 'Show terminalAfter the first reply', 'Pop out to new window', 'Stop chatAlready stopped', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore']);
+    // Not started yet: nothing to resume or hand off, so those rows are left out (no "After the first reply" dimmed row).
+    const fresh = tree('Fresh gem');
+    expect(fresh.Copy).toEqual(['Copy chat ID']);
+    expect(fresh.More).toEqual(['Snooze Watch alerts', 'Expect this to take or cost']);
+    expect(fresh.top.some((t) => /^(Fork|Retry|Rewind|Stop)/.test(t))).toBe(false);
   });
 
   it('a hover ⋯ (opacity-only reveal) and right-click open the same menu', () => {
@@ -58,12 +69,16 @@ describe('sidebar session row menu', () => {
     expect(dots[0]!.parentElement).toHaveClass('opacity-0');
     expect(within(dots[0]!.parentElement!).queryByRole('button', { name: /pop out|new window/i })).toBeNull();
     expect(dots[0]).toHaveAttribute('aria-haspopup', 'menu');
-    const names = (m: HTMLElement) => within(m).getAllByRole('menuitem').map((i) => i.textContent).filter((t) => !t?.startsWith('Move ')); // Move to top / up / down (ticket 298) are tested in reorder.test
-    const a = names(openVia('hover', 'Fix login'));
+    const a = menuTree(openVia('hover', 'Fix login'));
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
-    const b = names(openVia('right-click', 'Fix login'));
+    const b = menuTree(openVia('right-click', 'Fix login'));
     expect(a).toEqual(b);
-    expect(a).toEqual(['Rename chat⌘⇧E', 'Pin chat', 'Done with this', 'Come back to this', 'Mark as handledNothing is waiting on you here', 'Snooze Watch alerts', 'Expect this to take or cost', 'Fork chatCopy into a new chat⌘⇧D', 'Retry last answerNothing to retry yet', 'Rewind…Nothing to rewind yet', 'Copy chat ID', 'Copy resume command', 'Show terminalThe claude CLI in a terminal (same conversation)', 'Pop out to new window⌘⌥N', 'Stop chatAlready stopped', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫']);
+    // ticket 632: Copy ▸ and More ▸ open in place; rows that cannot work now (Mark as handled, Retry, Rewind, Stop) are left out.
+    expect(a).toEqual({
+      top: ['Rename chat⌘⇧E', 'Pin chat', 'Come back to this', 'Done with this', 'Fork chatCopy into a new chat⌘⇧D', 'Pop out to new window⌘⌥N', 'Copy', 'Move down⌘⌥⇧↓', 'More', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫'],
+      Copy: ['Copy chat ID', 'Copy resume command'],
+      More: ['Snooze Watch alerts', 'Expect this to take or cost', 'Show terminalThe claude CLI in a terminal (same conversation)'],
+    });
   });
   it('is fully keyboard operable: arrows + Enter pick, Esc closes back to ⋯', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: state() });
@@ -98,19 +113,20 @@ describe('sidebar session row menu', () => {
   it('Copy session ID / resume command go to the clipboard; resume needs a provider session', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state: state() });
     openVia('hover', 'Fix login');
-    await user.click(screen.getByRole('menuitem', { name: 'Copy chat ID' }));
+    await user.click(within(await openGroup(user, 'Copy')).getByRole('menuitem', { name: 'Copy chat ID' })); // ticket 632: under Copy ▸
     expect(await navigator.clipboard.readText()).toBe('a');
     openVia('hover', 'Fix login');
-    await user.click(screen.getByRole('menuitem', { name: 'Copy resume command' }));
+    await user.click(within(await openGroup(user, 'Copy')).getByRole('menuitem', { name: 'Copy resume command' }));
     expect(await navigator.clipboard.readText()).toBe('claude --resume prov-123');
-    openVia('hover', 'Write docs');
-    expect(screen.queryByRole('menuitem', { name: 'Copy resume command' })).toBeNull();
-    expect(screen.getByRole('menuitem', { name: /^Fork chat/ })).toHaveAttribute('aria-disabled', 'true'); // nothing to fork yet: dimmed with the reason (ticket 529), not gone
+    const docs = openVia('hover', 'Write docs');
+    expect(within(await openGroup(user, 'Copy')).queryByRole('menuitem', { name: 'Copy resume command' })).toBeNull();
+    fireEvent.click(within(docs).getAllByRole('menuitem')[0]!); // Back
+    expect(within(docs).queryByRole('menuitem', { name: /^Fork chat/ })).toBeNull(); // nothing to fork yet: left out, not dimmed (ticket 632, was ticket 529)
   });
   it('Show terminal hands the session to the CLI in the chat column (ticket 529)', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: state() });
     openVia('hover', 'Fix login');
-    await user.click(screen.getByRole('menuitem', { name: /^Show terminal/ }));
+    await user.click(within(await openGroup(user, 'More')).getByRole('menuitem', { name: /^Show terminal/ })); // ticket 632: under More ▸
     expect(store.getState().terminals.p1 ?? []).toEqual([]); // ticket 63: nothing moves before the heads-up is confirmed
     await user.click(within(screen.getByRole('dialog', { name: 'Open in terminal?' })).getByRole('button', { name: 'Open in terminal' }));
     expect(store.getState().terminals.p1).toEqual([{ id: expect.any(String), launch: { type: 'claude-handoff', sessionId: 'a', remoteControl: false }, inChat: true }]);

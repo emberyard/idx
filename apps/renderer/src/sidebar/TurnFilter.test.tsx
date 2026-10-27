@@ -1,7 +1,8 @@
 import { TURN } from '#config';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SessionHeader } from '../chat/SessionHeader';
+import { TurnTag } from '../chat/TurnTag';
 import { DEFAULT_NAV } from '../store/nav';
 import { turnFor } from '../store/turn';
 import { makeAttention, makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -124,14 +125,16 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
     expect(causeOf()).toBe('finished');
   });
 
-  it('Mark as handled is dimmed with the reason while nothing is waiting, or while a request must be answered first', () => {
+  // ticket 632: was "dimmed with the reason" (ticket 473); the row is now left out while it cannot work.
+  it('Mark as handled is left out while nothing is waiting, or while a request must be answered first', () => {
     const st = state();
     renderWithIdx(<Sidebar />, { state: { ...st, sessions: { ...st.sessions, w: { ...st.sessions.w!, status: 'needs_you' } }, attention: [makeAttention({ sessionId: 'w', projectId: 'p1', kind: 'permission' })] } });
     fireEvent.contextMenu(screen.getByRole('button', { name: /Old idea/ }));
-    expect(screen.getByRole('menuitem', { name: new RegExp(TURN.flag.handled) })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByRole('menuitem', { name: new RegExp(TURN.flag.handled) })).toBeNull();
     fireEvent.keyDown(screen.getByRole('menu', { name: 'Chat actions' }), { key: 'Escape' });
     fireEvent.contextMenu(screen.getAllByRole('button', { name: /Write docs/ }).find((b) => b.parentElement?.hasAttribute('data-chat-row'))!); // the Needs you rail has one too
-    expect(screen.getByRole('menuitem', { name: new RegExp(TURN.flag.handled) })).toHaveTextContent('Answer the request first');
+    expect(screen.getByRole('menu', { name: 'Chat actions' })).not.toHaveTextContent('Answer the request first');
+    expect(screen.queryByRole('menuitem', { name: new RegExp(TURN.flag.handled) })).toBeNull();
   });
 
   it('a reminder that is due shows one toast with Open chat, once', () => {
@@ -148,20 +151,29 @@ describe('whose turn it is: chat header (IDX-502)', () => {
   const header = (s: ReturnType<typeof makeSession>, extra: Record<string, unknown> = {}) =>
     renderWithIdx(<SessionHeader />, { state: { ...state(), activeSessionByProject: { p1: s.id }, sessions: { [s.id]: s }, ...extra } });
 
-  it('says the same as the row, with the CLI\'s own sentence on hover', () => {
+  // ticket 632 (H1): the header of the chat you are reading says what the row says: a tag only when it is blocked on you; working is one slow ring.
+  it('a finished chat in front shows no tag (quiet, like its row)', () => {
     header(makeSession({ id: 'a', projectId: 'p1', status: 'done', providerSessionId: 'x' }));
-    const tag = screen.getByRole('banner', { name: 'Chat' }).querySelector('[data-turn-tag]')!;
-    expect(tag).toHaveAttribute('data-turn-tag', 'you');
-    expect(tag).toHaveAttribute('title', `${TURN.lead.you}. ${TURN.cli.claude.finished}`);
+    expect(screen.getByRole('banner', { name: 'Chat' }).querySelector('[data-turn-tag]')).toBeNull();
   });
 
-  it('a Grok chat in a terminal that went quiet says Not sure and that it is judged from the output', () => {
-    header(makeSession({ id: 'g', projectId: 'p1', kind: 'grok', profileId: 'grok', status: 'done', providerSessionId: 'x', handoff: { terminalId: 't', since: now } }));
+  it('a working chat shows one slow ring with the CLI\'s sentence on hover, no words', () => {
+    header(makeSession({ id: 'w', projectId: 'p1', status: 'working', providerSessionId: 'x' }));
     const tag = screen.getByRole('banner', { name: 'Chat' }).querySelector('[data-turn-tag]')!;
-    expect(tag).toHaveAttribute('data-turn-tag', 'unknown');
+    expect(tag).toHaveAttribute('data-turn-tag', 'ai');
+    expect(tag.querySelector('[data-turn-working] .animate-spin-slow')).not.toBeNull();
+    expect(tag.textContent).toBe('');
+    expect(tag.getAttribute('title')).toContain(TURN.lead.ai);
+  });
+
+  it('a Grok chat in a terminal that went quiet shows no tag in front; an unfocused column still says Not sure, judged from the output', () => {
+    header(makeSession({ id: 'g', projectId: 'p1', kind: 'grok', profileId: 'grok', status: 'done', providerSessionId: 'x', handoff: { terminalId: 't', since: now } }));
+    expect(screen.getByRole('banner', { name: 'Chat' }).querySelector('[data-turn-tag]')).toBeNull();
+    const info = { turn: 'unknown', cause: 'quiet', text: TURN.cli.grok.quiet, basis: 'output', flagged: false, remindAt: null, reminderDue: false } as never;
+    const { container } = render(<TurnTag info={info} variant="header" column now={now} />);
+    const tag = container.querySelector('[data-turn-tag]')!;
     expect(within(tag as HTMLElement).getByText(TURN.label.unknown)).toBeInTheDocument();
     expect(tag.getAttribute('title')).toContain(TURN.fromOutput);
-    expect(tag.getAttribute('title')).toContain('does not tell');
   });
 
   it('shows the flag with its words and Clear in the ⋯ menu', async () => {

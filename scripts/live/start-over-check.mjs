@@ -115,8 +115,10 @@ try {
   // 4. the chat menu (in the terminal view, where the header is; an empty chat has none in the chat view)
   await W.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
   await sleep(600);
+  // ticket 632: Start this chat over sits under the chat menu's More ▸ group.
+  await W.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
   const menu = await W.eval(`document.querySelector('[role=menu][aria-label=Chat]')?.innerText.replace(/\\s+/g, ' ') ?? ''`);
-  check('4. the chat menu lists Start this chat over', /Start this chat over/.test(menu), menu.slice(0, 300));
+  check('4. the chat menu ▸ More lists Start this chat over', /Start this chat over/.test(menu), menu.slice(0, 300));
   await W.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
 } catch (e) {
   writeFileSync(join(OUT, 'last-error.txt'), String(e.stack ?? e));

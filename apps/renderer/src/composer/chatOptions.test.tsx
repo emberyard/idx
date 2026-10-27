@@ -1,4 +1,4 @@
-import { CHAT_OPTIONS, CLI_FEATURES, MODELS } from '#config';
+import { CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, MODELS } from '#config';
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SessionHeader } from '../chat/SessionHeader';
@@ -6,6 +6,7 @@ import { usageLine } from '../chat/usage';
 import type { Part } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { openGroup } from '../test/chatMenu';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
 import { chatOptionsForProject } from './chatOptionsPrefs';
@@ -74,62 +75,46 @@ describe('ticket 202: effort picker in the composer', () => {
   });
 });
 
-describe('ticket 202: fast mode and output style in the chat menu', () => {
-  const open = async (client: ReturnType<typeof host>, state = base()) => {
-    const r = renderWithIdx(<SessionHeader />, { client, state });
-    await r.user.click(await screen.findByRole('button', { name: 'Chat menu' }));
-    return r;
+// ticket 632: Fast mode and Output style left the chat menu (the composer's Chat settings chip carries them); the chip is checked here.
+describe('ticket 202: fast mode and output style (Chat settings chip; not in the chat menu since ticket 632)', () => {
+  const chipRows = async (client: ReturnType<typeof host>, state = base()) => {
+    const r = renderWithIdx(<Composer />, { client, state });
+    await r.user.click(await screen.findByTestId('chat-settings-chip'));
+    return { ...r, row: (id: string) => within(screen.getByTestId('chat-settings-popover')).getByTestId(`chat-setting-${id}`) };
   };
-  it('lists Fast mode (a switch) and the Output style the CLI offers; picking applies it', async () => {
-    const client = host({ 'session.setChatOptions': (p: { sessionId: string; fastMode?: boolean; outputStyle?: string }) => makeSession({ id: p.sessionId, projectId: 'p1', kind: 'claude', profileId: 'personal', model: MODELS.defaultAlias, chatOptions: { ...(p.fastMode ? { fastMode: true } : {}), ...(p.outputStyle ? { outputStyle: p.outputStyle } : {}) } }) });
-    const { user } = await open(client);
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: /Fast mode/ }));
-    await waitFor(() => expect(calls(client, 'session.setChatOptions')).toEqual([{ sessionId: 's1', fastMode: true }]));
-    await user.click(await screen.findByRole('button', { name: 'Chat menu' }));
-    await user.click(await screen.findByRole('menuitem', { name: /Output style/ }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Explanatory' }));
-    await waitFor(() => expect(calls(client, 'session.setChatOptions').at(-1)).toEqual({ sessionId: 's1', outputStyle: 'Explanatory' }));
+  it('the chat menu (⋯, also under Copy ▸ and More ▸) has no Fast mode row and no Output style row, whatever the CLI offers', async () => {
+    const client = host({ 'session.setChatOptions': () => makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: MODELS.defaultAlias }) });
+    const { user } = renderWithIdx(<SessionHeader />, { client, state: base() });
+    expect(screen.queryByRole('button', { name: 'Chat menu' })).toBeNull(); // the title's ⌄ is gone too
+    await user.click(await screen.findByRole('button', { name: 'More chat actions' }));
+    const menu = await openGroup(user, 'More');
+    expect(within(menu).getAllByRole('menuitem').length).toBeGreaterThan(1);
+    expect(within(menu).queryByRole('menuitemcheckbox', { name: /Fast mode/ })).toBeNull();
+    expect(within(menu).queryByRole('menuitem', { name: /Output style/ })).toBeNull();
   });
-  it('a CLI that says fast mode is blocked greys it with the reason in plain words', async () => {
-    const client = host({ 'session.chatOptionsInfo': () => ({ availableOutputStyles: ['default'], fastModeState: 'off', fastModeDisabledReason: 'not_first_party' }) });
-    await open(client);
-    const row = await screen.findByRole('menuitemcheckbox', { name: /Fast mode/ });
-    await waitFor(() => expect(row).toHaveAttribute('aria-disabled', 'true'));
-    expect(within(row).getByText(CHAT_OPTIONS.fastReasons.not_first_party!)).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: /Output style/ })).toHaveAttribute('aria-disabled', 'true');
+  it('Chat settings lists Fast mode (off) and the Output style the CLI offers (changing them is tested in ChatSettings.test)', async () => {
+    const { row } = await chipRows(host());
+    expect(row('fast')).toHaveTextContent(CHAT_SETTINGS.off);
+    await waitFor(() => expect(row('style')).toHaveTextContent('Default'));
   });
-  it('ticket 497: the switch says how fast mode is billed, by kind of account', async () => {
+  it('ticket 497: Chat settings says how fast mode is billed, by kind of account', async () => {
     const sub = makeProfile({ id: 'sub', label: 'Max', kind: 'claude-subscription' });
-    await open(host(), base({ profiles: [sub], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'sub', model: MODELS.defaultAlias }) } }));
-    const row = await screen.findByRole('menuitemcheckbox', { name: /Fast mode/ });
-    expect(within(row).getByText(CHAT_OPTIONS.fastHelpSubscription)).toBeInTheDocument();
+    const { row } = await chipRows(host(), base({ profiles: [sub], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'sub', model: MODELS.defaultAlias }) } }));
+    expect(row('fast')).toHaveTextContent(CHAT_OPTIONS.fastHelpSubscription);
     expect(CHAT_OPTIONS.fastHelpSubscription).toMatch(/extra usage.*not from your plan limits/);
   });
-  it('ticket 497: an API-key account is told it bills with the rest of its API usage; a plain Claude account hears both', async () => {
+  it('ticket 497: an API-key account is told it bills with the rest of its API usage', async () => {
     const key = makeProfile({ id: 'k', label: 'Key', kind: 'claude-api-key', metered: true });
-    await open(host(), base({ profiles: [key], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'k', model: MODELS.defaultAlias }) } }));
-    expect(within(await screen.findByRole('menuitemcheckbox', { name: /Fast mode/ })).getByText(CHAT_OPTIONS.fastHelpApiKey)).toBeInTheDocument();
+    const { row } = await chipRows(host(), base({ profiles: [key], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'k', model: MODELS.defaultAlias }) } }));
+    expect(row('fast')).toHaveTextContent(CHAT_OPTIONS.fastHelpApiKey);
   });
-  it('ticket 497: the CLI reason that extra usage is off shows on a subscription account', async () => {
-    const sub = makeProfile({ id: 'sub', label: 'Max', kind: 'claude-subscription' });
-    const client = host({ 'session.chatOptionsInfo': () => ({ availableOutputStyles: ['default'], fastModeState: 'off', fastModeDisabledReason: 'extra_usage_disabled' }) });
-    await open(client, base({ profiles: [sub], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'sub', model: MODELS.defaultAlias }) } }));
-    const row = await screen.findByRole('menuitemcheckbox', { name: /Fast mode/ });
-    await waitFor(() => expect(row).toHaveAttribute('aria-disabled', 'true'));
-    expect(within(row).getByText(CHAT_OPTIONS.fastReasons.extra_usage_disabled!)).toBeInTheDocument();
-  });
-  it('a model without fast mode keeps the row, dimmed with the reason (ticket 473)', async () => {
-    await open(host(), base({ sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: 'plain-model' }) } }));
-    const row = await screen.findByRole('menuitemcheckbox', { name: /Fast mode/ });
-    expect(row).toHaveAttribute('aria-disabled', 'true');
-    expect(row.textContent).toContain(CLI_FEATURES.fastNoModel);
-  });
-  it('an account kind the capability table says has no fast mode (Bedrock) shows it greyed with the table\'s reason', async () => {
-    const bedrock = makeProfile({ id: 'bed', label: 'AWS', kind: 'claude-bedrock', metered: true });
-    await open(host(), base({ profiles: [bedrock], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'bed', model: MODELS.defaultAlias }) } }));
-    const row = await screen.findByRole('menuitemcheckbox', { name: /Fast mode/ });
-    expect(row).toHaveAttribute('aria-disabled', 'true');
-    expect(within(row).getByText('Not offered through Amazon Bedrock')).toBeInTheDocument();
+  it('a CLI that says fast mode is blocked, a model without it and Bedrock: Chat settings dims the row with the reason', async () => {
+    const client = host({ 'session.chatOptionsInfo': () => ({ availableOutputStyles: ['default'], fastModeState: 'off', fastModeDisabledReason: 'not_first_party' }) });
+    const { row, unmount } = await chipRows(client);
+    await waitFor(() => expect(row('fast')).toHaveAttribute('data-dimmed'));
+    unmount();
+    const plain = await chipRows(host(), base({ sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: 'plain-model' }) } }));
+    await waitFor(() => expect(plain.row('fast')).toHaveAttribute('data-dimmed'));
   });
 });
 

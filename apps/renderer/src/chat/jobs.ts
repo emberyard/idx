@@ -18,6 +18,22 @@ export function backgroundJobs(messages: readonly Message[], working = false): T
   return out.sort((a, b) => a.startedAt - b.startedAt);
 }
 
+/**
+ * ticket 632 (H2): the ONE answer to "what is running in this chat": background shells, monitors, workflows AND sub-agents left running
+ * (a task the turn is waiting on is the live line's step while the turn works). The header chip and the Background work list both
+ * count this list, so the pane never shows two different numbers. Oldest start first.
+ */
+export function runningWork(messages: readonly Message[], working = false): TaskPart[] {
+  const seen = new Set<string>();
+  const out: TaskPart[] = [];
+  for (const t of chatTasks(messages)) {
+    if (seen.has(t.taskId)) continue;
+    seen.add(t.taskId);
+    if (t.status === 'running' && (t.background || !working)) out.push(t);
+  }
+  return out.sort((a, b) => a.startedAt - b.startedAt);
+}
+
 const clip = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 const firstLine = (s: string): string => s.split('\n').find((l) => l.trim() !== '')?.trim() ?? '';
 
