@@ -68,6 +68,7 @@
     "live:links": "node --no-warnings scripts/live/links-check.mjs",
     "live:browsererrors": "node --no-warnings scripts/live/browser-errors-check.mjs",
     "live:browseroverlay": "node --no-warnings scripts/live/browser-overlay-check.mjs",
+    "live:browsertabs": "node --no-warnings scripts/live/browser-tabs-check.mjs",
     "live:folds": "node --no-warnings scripts/live/folds-check.mjs",
     "live:newbyfocus": "node --no-warnings scripts/live/new-by-focus-check.mjs",
     "live:runshell": "node --no-warnings scripts/live/run-shell-check.mjs",

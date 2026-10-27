@@ -4120,6 +4120,25 @@ export const BROWSER_LOAD = {
     device: 'Device toolbar', devtoolsDocked: 'DevTools docked at the bottom', devtoolsWindow: 'DevTools in a separate window', devtoolsClose: 'Close DevTools', network: 'Network',
     more: 'More browser actions', hardReload: 'Hard reload', copyAddress: 'Copy link', openChrome: 'Open in Chrome', popOut: 'Pop out to new window',
     closeTab: (name: string) => `Close ${name}`, newTab: 'New tab', tabs: 'Browser tabs', moreTabs: 'More browser tabs',
+    /** IDX-657: the short label beside the paperclip (the tooltip keeps BROWSER_ATTACH.copy.actionHelp). */
+    attachShort: 'Attach',
+  },
+  /** IDX-657: the "All tabs" picker, the tab right-click menu and closing many tabs. Wording only. */
+  tabs: {
+    allTabs: (n: number) => `All tabs ${n}`,
+    allTabsLabel: 'All browser tabs',
+    search: 'Search tabs',
+    noMatch: 'No tab matches',
+    reports: 'Reports',
+    sites: 'Sites',
+    closeTab: 'Close tab',
+    closeOthers: 'Close other tabs',
+    closeRight: 'Close tabs to the right',
+    closeAll: 'Close all tabs',
+    reopen: 'Reopen closed tab',
+    closedMany: (n: number) => `Closed ${n} ${n === 1 ? 'tab' : 'tabs'}`,
+    undo: 'Undo',
+    fileHelp: 'A file on this Mac',
   },
   start: {
     project: 'In this project', projectPage: 'index.html', projectPageHelp: 'The page at the top of this project',
@@ -4312,6 +4331,8 @@ export const SHORTCUTS = [
   { id: 'browser.address', keys: ['mod+l'], label: 'Focus the address field', scope: 'browser' },
   { id: 'browser.back', keys: ['mod+['], label: 'Back', scope: 'browser' },
   { id: 'browser.forward', keys: ['mod+]'], label: 'Forward', scope: 'browser' },
+  // IDX-657: every tab of this project's Browser in one searchable list (Chrome's tab search key).
+  { id: 'browser.allTabs', keys: ['mod+shift+a'], label: 'Search all Browser tabs', scope: 'browser' },
   // IDX-315: find in the terminal's scrollback. The native Find menu item (⌘F) sends find-in-transcript; with the focus in a terminal it opens this instead of the transcript find.
   { id: 'terminal.find', keys: ['mod+f'], label: 'Find in the terminal (whole scrollback)', scope: 'terminal' },
   // IDX-294: a focused link (Tab to it). Enter opens it the way Settings > General > Open links in says; ⌘↵ the other way.
@@ -4371,7 +4392,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'find.next': G('chat'), 'find.prev': G('chat'), 'find.close': G('chat'),
   'browser.find': G('browser', true), 'browser.zoomIn': G('browser', true), 'browser.zoomOut': G('browser', true), 'browser.zoomReset': G('browser', true),
   'browser.reload': G('browser', true), 'browser.hardReload': G('browser', true), 'browser.devtools': G('browser', true), 'browser.device': G('browser'),
-  'browser.address': G('browser', true), 'browser.back': G('browser', true), 'browser.forward': G('browser', true),
+  'browser.address': G('browser', true), 'browser.back': G('browser', true), 'browser.forward': G('browser', true), 'browser.allTabs': G('browser'),
   'link.open': G('chat'), 'link.otherWay': G('chat'), 'terminal.find': G('terminal', true),
   'details.open': G('chat'), 'details.next': G('files'), 'details.prev': G('files'), 'details.closeItem': G('files'), 'details.dismiss': G('files'),
   'details.back': G('files'), 'details.forward': G('files'), 'details.follow': G('files'),
