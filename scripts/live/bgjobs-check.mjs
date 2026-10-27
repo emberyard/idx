@@ -114,7 +114,9 @@ try {
     await host.call('session.send', { id: b.id, input: { text: 'ok, carry on' } });
     await calm(b);
     const afterTurn = await until('error cleared', async () => { const x = await attn(b); return x?.kind === 'error' ? null : (x ?? { kind: null }); }, 8000).catch(() => null);
-    check('B: IDX-686 a later turn that ends well clears the failure item (the chat shows no error; the failure stays in its transcript)', afterTurn !== null && afterTurn.kind !== 'error' && (await needsRow(b)) == null, { afterTurn, now: await attn(b) });
+    // The rail follows the host's broadcast a moment later: wait for the row to go instead of reading it once.
+    const railGone = await until('rail row gone', async () => ((await needsRow(b)) === null ? true : null), 8000).catch(() => false);
+    check('B: IDX-686 a later turn that ends well clears the failure item (the chat shows no error; the failure stays in its transcript)', afterTurn !== null && afterTurn.kind !== 'error' && railGone === true, { afterTurn, railGone, row: await needsRow(b) });
     // IDX-644: the chat that started it keeps a trace: its Background work card shows the job as failed, with its last lines.
     await openChat(b.id);
     const fr = await until('failed row in its own chat', async () => { const r = await row(id); return r && r.tail.length > 0 ? r : null; }, 12000).catch(() => null);
