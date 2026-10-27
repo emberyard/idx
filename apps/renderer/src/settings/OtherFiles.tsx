@@ -68,7 +68,8 @@ export function OtherFileAskDialog() {
       </div>
       <div className="flex flex-col gap-1">
         <span className="text-muted-foreground">{C.askChange}</span>
-        <pre data-other-file-diff className="overflow-x-auto rounded-md bg-muted px-2 py-1.5 font-mono leading-relaxed">
+        {/* ticket 642: each line wraps. A line is "projects › <long path> › key: value", so a sideways scroll hid the one part that changes. */}
+        <pre data-other-file-diff className="max-h-48 overflow-y-auto whitespace-pre-wrap break-all rounded-md bg-muted px-2 py-1.5 font-mono leading-relaxed">
           {ask.before.map((l, i) => <div key={`b${i}`} className="text-error">- {l}</div>)}
           {ask.after.map((l, i) => <div key={`a${i}`} className="text-success">+ {l}</div>)}
         </pre>
