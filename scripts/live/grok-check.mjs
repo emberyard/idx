@@ -273,15 +273,19 @@ try {
     const store = join(storeDir, 'chat_history.jsonl');
     mkdirSync(storeDir, { recursive: true });
     writeFileSync(store, jl({ type: 'system', content: 'base' }) + jl({ type: 'user', content: [{ type: 'text', text: '<user_query>\nhello grok\n</user_query>' }], prompt_index: 0 }) + jl({ type: 'assistant', content: 'Hello from fake Grok', tool_calls: [] }));
-    await host.call('session.send', { id: s.id, input: { text: 'update me every minute' } }); // sets IDX's baseline of the store
+    // IDX-662: `!wake:1500:1200`: after this turn the fake Grok runs a turn on its own over ACP (updates outside any prompt, ~1.2 s).
+    await host.call('session.send', { id: s.id, input: { text: '!wake:1500:1200 update me every minute' } }); // sets IDX's baseline of the store
     await until('5a turn done', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'done', 20000);
     await sleep(500);
     const pidsBefore = acpProcs5a();
     const spawnsBefore = events().filter((e) => e.event === 'spawn').length;
     const promptsBefore = events().filter((e) => e.event === 'prompt').length;
     const wakeText = 'm04 is still loading, about 3 minutes in (IDX-650 live check).';
+    await until('5a fake Grok ran its wake turn', () => events().some((e) => e.event === 'wake_turn'), 15000);
     writeFileSync(store, readFileSync(store, 'utf8')
       + jl({ type: 'user', content: [{ type: 'text', text: '<system-reminder>scheduled task fired</system-reminder>' }], synthetic_reason: 'scheduled_task' })
+      + jl({ type: 'assistant', content: '', tool_calls: [{ id: 'wake-1', name: 'run_terminal_command', arguments: JSON.stringify({ command: 'ssh box status' }) }] })
+      + jl({ type: 'tool_result', tool_call_id: 'wake-1', content: 'loading' })
       + jl({ type: 'assistant', content: wakeText, tool_calls: [] }));
     const t0 = Date.now();
     const shown = await until('5a wake turn shown', async () => (await bodyText(M)).includes(wakeText), 15000).then(() => true, () => false);
@@ -289,6 +293,9 @@ try {
     const divider = await M.eval(`document.querySelector('[data-synced-self]')?.getAttribute('aria-label') ?? null`);
     check('5a: under a calm "Continued on its own · 1 new message" divider, never "Updated from terminal"', divider === 'Continued on its own · 1 new message' && !(await bodyText(M)).includes('Updated from terminal'), divider);
     check('5a: Grok\'s own wake prompt is not shown as Rahul\'s message', !(await bodyText(M)).includes('scheduled task fired'));
+    // IDX-662: the wake turn carries IDX's own clock like any other turn ("Worked for 1s · 1 step", never a bare "Worked · 1 step").
+    const wakeRow = await until('5a work row', () => M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => e.innerText.trim()).at(-1) ?? null`), 8000).catch(() => null);
+    check('5a (662): the wake turn says its time and steps on IDX\'s clock', /^Worked for [1-9]\d*s · 1 step/.test(wakeRow ?? ''), wakeRow);
     check('5a: nothing was sent and Grok was not restarted (same process; its timers live on)', events().filter((e) => e.event === 'prompt').length === promptsBefore && events().filter((e) => e.event === 'spawn').length === spawnsBefore && JSON.stringify(acpProcs5a()) === JSON.stringify(pidsBefore), { pidsBefore, now: acpProcs5a() });
     check('5a: calm: the chat does not ask for attention', (await host.call('session.list', {})).find((x) => x.id === s.id)?.status !== 'needs_you');
     rmSync(join(GROK_HOME, 'sessions'), { recursive: true, force: true }); // 5b checks the "not shown here" note of a chat with no store

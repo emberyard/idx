@@ -232,6 +232,25 @@ describe('GrokDriver over the fake CLI', () => {
     expect(t.d.status).toBe('idle')
   })
 
+  it('IDX-662: a turn Grok runs on its own (no prompt from IDX) is timed on IDX\'s clock; taken once; a send forgets stray updates', async () => {
+    const t = make()
+    await t.d.start(t.opts())
+    expect(t.d.takeWakeTime()).toBeUndefined()
+    const done = t.settle('done')
+    await t.d.send({ text: '!wake:50:300 set a timer' })
+    await done
+    const before = t.messages.length
+    for (let i = 0; i < 100 && !t.log().some((l) => l.event === 'wake_turn'); i++) await new Promise((r) => setTimeout(r, 20))
+    await new Promise((r) => setTimeout(r, 50))
+    const w = t.d.takeWakeTime()
+    expect(w?.turns).toBe(1)
+    expect(w!.ms).toBeGreaterThanOrEqual(250)
+    expect(w!.ms).toBeLessThan(2000)
+    expect(t.d.takeWakeTime()).toBeUndefined() // taken once
+    expect(t.messages.length).toBe(before) // still nothing emitted live (the host reads the rows back from the store)
+    expect(t.d.status).toBe('done')
+  }, 15_000)
+
   describe('IDX-561: a turn whose end is lost cannot keep the chat Working', () => {
     const settleIdleOrDone = (t: ReturnType<typeof make>) => new Promise<string>((ok, bad) => {
       const timer = setTimeout(() => bad(new Error(`still ${t.d.status}; saw ${t.statuses.join(',')}`)), 6000)

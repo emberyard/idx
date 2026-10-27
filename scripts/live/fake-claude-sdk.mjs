@@ -70,7 +70,18 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   state('running');
   const uuid = m.uuid ?? randomUUID();
   send({ type: 'user', message: m.message, parent_tool_use_id: null, session_id: sessionId, uuid, isReplay: true });
-  const prompt = text(m.message?.content);
+  const raw = text(m.message?.content);
+  // IDX-662: hidden context (measured figures, shell runs) arrives as whole <system-reminder> blocks AHEAD of the typed text; anything else is refused.
+  const opens = (raw.match(/<system-reminder>/g) ?? []).length;
+  const closes = (raw.match(/<\/system-reminder>/g) ?? []).length;
+  if (opens !== closes || (opens > 0 && !raw.startsWith('<system-reminder>'))) {
+    log({ event: 'prompt_rejected', sessionId, prompt: raw.slice(0, 80) });
+    send({ type: 'result', subtype: 'error_during_execution', is_error: true, duration_ms: 1, duration_api_ms: 0, num_turns: 0, errors: ['fake: hidden context in the wrong place'], session_id: sessionId, total_cost_usd: 0, usage: { input_tokens: 0, output_tokens: 0 }, modelUsage: {}, permission_denials: [], uuid: randomUUID() });
+    state('idle');
+    return;
+  }
+  const measured = /measured \(its own clock[^\n]*/.exec(raw)?.[0];
+  const prompt = raw.replace(/^(?:<system-reminder>[\s\S]*?<\/system-reminder>\s*)+/, '');
   // `!hold` (ticket 232): the turn never finishes: the chat stays working until its process is stopped (live checks of Stop chat and closing).
   if (prompt.startsWith('!hold')) { log({ event: 'hold', sessionId, prompt: prompt.slice(0, 80) }); return; }
   // `LONGCODE n` (ticket 253): the answer is a fenced code block of n lines, for the long-code fold live check.
@@ -81,7 +92,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   send({ type: 'assistant', message: { id: msgId, type: 'message', role: 'assistant', model: MODEL, content: [{ type: 'text', text: reply }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
   send({ type: 'result', subtype: 'success', is_error: false, duration_ms: 5, duration_api_ms: 5, num_turns: 1, result: reply, session_id: sessionId, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }, modelUsage: {}, permission_denials: [], uuid: randomUUID() });
   state('idle');
-  log({ event: 'turn', sessionId, prompt: prompt.slice(0, 80), model: MODEL });
+  log({ event: 'turn', sessionId, prompt: prompt.slice(0, 80), model: MODEL, ...(measured ? { measured } : {}) });
 }).on('close', () => { log({ event: 'eof', sessionId }); process.exit(0); });
 process.on('SIGTERM', () => { log({ event: 'sigterm', sessionId }); process.exit(143); });
 void ballast;

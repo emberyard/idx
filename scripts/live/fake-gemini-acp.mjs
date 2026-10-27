@@ -83,7 +83,7 @@ if (!process.env.FAKE_GEMINI_CHILD) {
       case 'session/prompt': {
         // IDX-547: like the real agent, a malformed prompt is refused (a fake that accepts any shape hides delivery bugs).
         if (badPrompt(p.prompt)) { log({ event: 'prompt_rejected' }); send({ id: m.id, error: { code: -32602, message: 'Invalid params: prompt must be an array of content blocks' } }); break; }
-        const text = String((p.prompt ?? []).filter((b) => b?.type === 'text').at(-1)?.text ?? ''); // IDX-547/660: the user's text is the last block (Working rules come first)
+        const text = String((p.prompt ?? []).filter((b) => b?.type === 'text').at(-1)?.text ?? ''); // IDX-547/660/662: the user's text is the last block (Working rules and hidden context come first)
         const aborted = held.has(p.sessionId);
         log({ event: 'prompt', sessionId: p.sessionId, text: text.slice(0, 60), abortedPrevious: aborted, blocks: blocksOf(p.prompt) });
         if (aborted) held.get(p.sessionId)('cancelled');
