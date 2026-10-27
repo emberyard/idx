@@ -24,7 +24,6 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
-    // NEXT: not released yet. Feature and fix PRs add their lines here; the release PR sets the date and bumps the version.
     version: '0.1.53', date: '2026-10-28',
     headlines: ['You can start a chat in Bypass from your phone, or switch one to Bypass.', 'A failed background job no longer leaves a chat stuck on a red error, and chats read in the order of their times.'],
     new: [
