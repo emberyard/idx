@@ -19,9 +19,9 @@ const projects = {
   p3: makeProject({ id: 'p3', name: 'notes', kind: 'repo', path: '/code/notes', lastOpenedAt: 10, quick: false }),
 };
 const sessions = {
-  a: makeSession({ id: 'a', projectId: 'p1', title: 'Fix login', lastEventAt: now - 1000 }),
-  c: makeSession({ id: 'c', projectId: 'p2', title: 'Hero copy', lastEventAt: now - 5000 }),
-  n: makeSession({ id: 'n', projectId: 'p3', title: 'Meeting notes', lastEventAt: now - 2000 }),
+  a: makeSession({ id: 'a', projectId: 'p1', title: 'Fix login', lastEventAt: now - 1000, lastActivityAt: now - 1000 }),
+  c: makeSession({ id: 'c', projectId: 'p2', title: 'Hero copy', lastEventAt: now - 5000, lastActivityAt: now - 5000 }),
+  n: makeSession({ id: 'n', projectId: 'p3', title: 'Meeting notes', lastEventAt: now - 2000, lastActivityAt: now - 2000 }),
 };
 const state = { ...ready, projects, sessions, activeProjectId: 'p1', windowProjectIds: ['p1', 'p2'], activeSessionByProject: { p1: 'a' } };
 afterEach(() => useCloseConfirm.getState().close());

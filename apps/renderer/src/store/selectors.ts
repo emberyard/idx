@@ -230,7 +230,7 @@ export function otherChatWorking(s: Pick<IdxState, 'sessions' | 'pendingArchive'
 export function projectChats(s: Pick<IdxState, 'sessions' | 'pendingArchive'>, projectId: string): Session[] {
   return Object.values(s.sessions)
     .filter((x) => x.projectId === projectId && !x.archived && !s.pendingArchive[x.id] && x.kind !== 'shell')
-    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.lastEventAt - a.lastEventAt || b.createdAt - a.createdAt);
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || activityAt(b) - activityAt(a) || b.createdAt - a.createdAt);
 }
 
 export type ProjectStatus = 'waiting' | 'working' | 'idle';
@@ -242,6 +242,8 @@ export interface ProjectSummary {
   chats: number;
   /** Last activity: the later of its last open and its newest chat event. */
   lastAt: number;
+  /** ticket 688: genuine activity only (a message sent or a reply, or creation): the time the sidebar shows AND sorts by; a click never changes it. */
+  activity: number;
 }
 /** ticket 66: a project's live status for the sidebar and the projects home. */
 export function projectSummary(s: Pick<IdxState, 'sessions' | 'pendingArchive' | 'attention'> & Partial<Pick<IdxState, 'permissions'>>, project: Project): ProjectSummary {
@@ -249,7 +251,7 @@ export function projectSummary(s: Pick<IdxState, 'sessions' | 'pendingArchive' |
   const waiting = waitingCount(s, [project.id]);
   const working = chats.some((x) => x.status === 'working');
   const lastAt = Math.max(project.lastOpenedAt, project.createdAt, ...chats.map((x) => x.lastEventAt));
-  return { project, status: waiting > 0 ? 'waiting' : working ? 'working' : 'idle', waiting, chats: chats.length, lastAt };
+  return { project, status: waiting > 0 ? 'waiting' : working ? 'working' : 'idle', waiting, chats: chats.length, lastAt, activity: activityOf(project, chats) };
 }
 
 /** ticket 66: the sidebar's Projects: every live project (not quick chats), pinned first, then most recently opened (stable). */
@@ -311,7 +313,7 @@ export function chatsByProject(s: Pick<IdxState, 'sessions' | 'pendingArchive'>)
 
 /** Genuine activity only (a chat event, or the project being created): opening or clicking never changes it. */
 export const activityOf = (p: Project, chats: readonly Session[] | undefined): number =>
-  Math.max(p.createdAt, ...(chats ?? []).map((x) => x.lastEventAt));
+  Math.max(p.createdAt, ...(chats ?? []).map(activityAt));
 
 export interface ProjectInfo { project: Project; status: ProjectStatus; waiting: number; chats: number; activity: number; lastAt: number }
 /** projectSummary for many projects at once (one pass over sessions + attention). */

@@ -21,7 +21,7 @@ function seed(n: number, active: number) {
   for (let i = 0; i < n; i++) {
     const old = now - 30 * DAY_MS;
     projects[`p${i}`] = makeProject({ id: `p${i}`, name: `project-${String(i).padStart(3, '0')}`, kind: 'repo', path: `/code/project-${i}`, createdAt: old, lastOpenedAt: old });
-    sessions[`s${i}`] = makeSession({ id: `s${i}`, projectId: `p${i}`, title: `Chat ${i}`, lastEventAt: i < active ? now - i * 1000 : old });
+    sessions[`s${i}`] = makeSession({ id: `s${i}`, projectId: `p${i}`, title: `Chat ${i}`, lastEventAt: i < active ? now - i * 1000 : old, lastActivityAt: i < active ? now - i * 1000 : old });
   }
   return { projects, sessions };
 }
@@ -74,7 +74,7 @@ describe('ticket 76 sections', () => {
     expect(again.active.map((i) => i.project.id)).toEqual(before.active.map((i) => i.project.id));
   });
   it('a project with 300 chats lists pinned + at most the cap, keeping the one in front and waiting ones', () => {
-    const chats = Array.from({ length: 300 }, (_, i) => makeSession({ id: `c${i}`, projectId: 'p1', lastEventAt: now - i * 60_000, pinned: i === 250 }));
+    const chats = Array.from({ length: 300 }, (_, i) => makeSession({ id: `c${i}`, projectId: 'p1', lastEventAt: now - i * 60_000, lastActivityAt: now - i * 60_000, pinned: i === 250 }));
     chats[299] = { ...chats[299]!, status: 'needs_you' };
     const attention = [makeAttention({ sessionId: 'c299', projectId: 'p1', kind: 'permission' })];
     const out = chatSections(chats, { sessions: Object.fromEntries(chats.map((x) => [x.id, x])), attention }, 'c200', { cap: CHAT_LIST.perProject });
@@ -149,7 +149,7 @@ describe('ticket 76 sidebar windows', () => {
   });
   it('a project window shows only its project: switcher (opens the browser), its chats, show-all, quick chats collapsed', async () => {
     const s = seed(5, 5);
-    for (let i = 0; i < 30; i++) s.sessions[`x${i}`] = makeSession({ id: `x${i}`, projectId: 'p2', title: `Thread ${i}`, lastEventAt: now - i * 1000 });
+    for (let i = 0; i < 30; i++) s.sessions[`x${i}`] = makeSession({ id: `x${i}`, projectId: 'p2', title: `Thread ${i}`, lastEventAt: now - i * 1000, lastActivityAt: now - i * 1000 });
     s.projects.q1 = makeProject({ id: 'q1', name: 'hi', kind: 'sandbox', lastOpenedAt: now });
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...s, windowProjectIds: ['p2'], activeProjectId: 'p2', dedicatedProjectId: 'p2' } });
     const nav = screen.getByRole('navigation', { name: 'Sidebar' });
@@ -181,7 +181,7 @@ describe('ticket 112 All chats page (in the window, never a modal)', () => {
   const big = () => {
     const s = seed(2, 2);
     for (let i = 0; i < 400; i++) {
-      s.sessions[`x${i}`] = makeSession({ id: `x${i}`, projectId: 'p1', title: i % 2 ? `Thread ${i}` : 'hi', lastEventAt: now - i * 1000,
+      s.sessions[`x${i}`] = makeSession({ id: `x${i}`, projectId: 'p1', title: i % 2 ? `Thread ${i}` : 'hi', lastEventAt: now - i * 1000, lastActivityAt: now - i * 1000,
         ...(i === 7 ? { status: 'needs_you' as const } : i === 9 ? { status: 'working' as const } : {}) });
     }
     return { ...s, attention: [makeAttention({ sessionId: 'x7', projectId: 'p1', kind: 'permission' })] };
@@ -222,7 +222,7 @@ describe('ticket 76 verifier fixes', () => {
       a: makeProject({ id: 'a', kind: 'sandbox', createdAt: 1, lastOpenedAt: 1 }),
       b: makeProject({ id: 'b', kind: 'sandbox', createdAt: 1, lastOpenedAt: now + 5000 }), // just clicked
     };
-    const sessions = { sa: makeSession({ id: 'sa', projectId: 'a', lastEventAt: now }), sb: makeSession({ id: 'sb', projectId: 'b', lastEventAt: now - 60_000 }) };
+    const sessions = { sa: makeSession({ id: 'sa', projectId: 'a', lastEventAt: now, lastActivityAt: now }), sb: makeSession({ id: 'sb', projectId: 'b', lastEventAt: now - 60_000, lastActivityAt: now - 60_000 }) };
     expect(sidebarChats({ projects, sessions, pendingArchive: {} }).map((r) => r.project.id)).toEqual(['a', 'b']);
   });
 });

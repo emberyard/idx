@@ -26,9 +26,10 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     // NEXT: not released yet. Feature and fix PRs add their lines here; the release PR sets the date and bumps the version.
     version: '0.1.53', date: '2026-10-28',
-    headlines: ['A chat no longer keeps a red error after a failed background job once it has moved on.'],
+    headlines: ['A chat no longer keeps a red error after a failed background job once it has moved on.', 'Chats in the sidebar now read in the order of their times.'],
     fixed: [
       'A failed background job no longer leaves the chat marked Error, in the sidebar, Needs you and on your phone, after you send again and the chat finishes a normal turn. The failure stays in the chat as history.',
+      'The time beside each chat, and beside each project, is now the time of its last message or reply, the same time the list is sorted by. Before, the label also counted status changes and opening, so the times looked out of order. Clicking never changes a time or moves a row.',
     ],
   },
   {
