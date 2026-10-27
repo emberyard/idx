@@ -24,6 +24,7 @@ import { BrowserViewError } from './BrowserViewError';
 import { addressTag, pathOfFileUrl } from './addressInfo';
 import { useDevServers } from './devServer';
 import { NativeViewHost } from './NativeViewHost';
+import { useBrowserReports } from './BrowserReports';
 import { splitTabs, TabOverflowMenu, tabsThatFit, useStripRoom } from '../ui/TabOverflow';
 import { size } from '@idx/tokens';
 
@@ -95,6 +96,8 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     toast({ title: OPEN_LINKS.copy.loginWarning, tone: 'warning', action: { label: OPEN_LINKS.copy.loginWarningAction, onClick: () => { if (active) void api.command(active.id, { type: 'openIn', app: 'default' }); } } });
   }, [pageUrl]); // eslint-disable-line react-hooks/exhaustive-deps
   const popped = useIdx((s) => (active && !onlyTab ? poppedElsewhere(s, { kind: 'browser', projectId, ref: { tabId: active.id } }) : null));
+  // ticket 658: Reports (local HTML files, a list beside the page) and Sites (the short tab row). Lives in BrowserReports.tsx.
+  const rep = useBrowserReports(projectId, state.tabs, active, api);
 
   const open = useCallback((input: string) => {
     const url = toAddress(input);
@@ -205,14 +208,15 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
   // ticket 631: how many is MEASURED: a tab never shrinks below `browser-tab-min` (title readable, × away from the next tab).
   const stripRef = useRef<HTMLDivElement>(null);
   const strip = useStripRoom(stripRef);
-  const tabStrip = splitTabs(state.tabs, active?.id, strip.room > 0 ? tabsThatFit(state.tabs.length, strip.room, TAB_MIN_PX, strip.gap, LIST_CAPS.tabStrip) : LIST_CAPS.tabStrip);
+  const tabStrip = splitTabs(rep.siteTabs, active?.id, strip.room > 0 ? tabsThatFit(rep.siteTabs.length, strip.room, TAB_MIN_PX, strip.gap, LIST_CAPS.tabStrip) : LIST_CAPS.tabStrip);
   // ticket 341: drag a tab to put it before or after another (main keeps the order per project, saved with the project's tabs).
   const [dropAt, setDropAt] = useState<{ id: string; side: 'before' | 'after' } | null>(null);
   const sideOf = (e: React.DragEvent): 'before' | 'after' => { const r = e.currentTarget.getBoundingClientRect(); return e.clientX < r.left + r.width / 2 ? 'before' : 'after'; };
   return (
     <div data-testid="browser-view" className="flex min-h-0 flex-1 flex-col">
       {onlyTab ? null : (
-        <div ref={stripRef} role="tablist" aria-label={bar.tabs} className="flex items-center gap-2 overflow-x-auto px-2 pt-2">
+        <div data-testid="browser-tabrow" className="flex items-center gap-2 px-2 pt-2">{rep.switcher}{rep.mode === 'reports' ? null : (
+        <div ref={stripRef} role="tablist" aria-label={bar.tabs} className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
           {tabStrip.visible.map((t) => (
             <div key={t.id} draggable data-browser-tab={t.id} data-drop={dropAt?.id === t.id ? dropAt.side : undefined}
               onDragStart={(e) => {
@@ -246,6 +250,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
           <TabOverflowMenu label={bar.moreTabs} tabs={tabStrip.overflow.map((t) => ({ id: t.id, label: browserTabLabel(t) }))} onSelect={(id) => api.selectTab(projectId, id)} />
           <span data-strip-tail className="flex shrink-0"><Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="ghost-muted" onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip></span>
         </div>
+        )}</div>
       )}
       <form className="relative flex flex-nowrap items-center gap-1 p-2" onSubmit={(e) => { e.preventDefault(); if (address.trim()) open(address); }}>
         <Tooltip label={bar.back} keys={keysFor('browser.back')}>
@@ -303,7 +308,8 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
           onClose={() => { setFindOpen(false); cmd({ type: 'stopFind' }); }} />
       ) : null}
       {/* The native view's box always fills the rest of the panel; the start page and the popped-out note sit on it. */}
-      <div data-testid="browser-body" className={cn('relative flex min-h-0 flex-1 flex-col', active?.device && 'bg-well')}>
+      <div className="flex min-h-0 flex-1">{onlyTab ? null : rep.list}
+      <div data-testid="browser-body" className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', active?.device && 'bg-well')}>
         {/* Keyed by project + tab: a change unmounts the old host, whose cleanup hides the OLD placement (v0.1.6). */}
         {showNative ? <NativeViewHost key={`${projectId}:${active.id}`} place={place} snapshot={() => api.snapshot(active.id)} /> : null}
         {!active || !page ? (
@@ -322,6 +328,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
               )} />
           </div>
         ) : null}
+      </div>
       </div>
       {consoleOpen && active ? <BrowserConsoleDrawer tab={active} onClose={() => setConsoleOpen(false)} /> : null}
     </div>

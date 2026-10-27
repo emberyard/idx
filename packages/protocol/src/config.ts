@@ -7808,3 +7808,48 @@ export const INTEL_POINTERS = {
     where: { project: 'In the project', data: 'In the app\'s data folder' },
   },
 } as const;
+
+/**
+ * IDX-658 (IDX-523 option B): the Browser panel's Reports list. Local HTML files a project opened in its Browser are listed once
+ * each, named by the page's <title> (else the file name), grouped by folder, newest change first, searchable. A report open in a
+ * tab whose file changed on disk since it loaded gets a calm (info, never amber) dot that reloads it in one click. Sites (every
+ * other tab) keep the short tab row. The list is per project and survives a restart (its own file under the data dir).
+ */
+export const BROWSER_REPORTS = {
+  /** The list's file under the data dir (separate from browser-state.json). */
+  stateFile: 'browser-reports.json',
+  saveDebounceMs: 400,
+  /** How often main re-reads each listed file's change time (one stat per file; titles re-read only when a file changed). */
+  pollMs: 2_000,
+  /** Reports kept per project (the oldest change drops off). */
+  maxPerProject: 200,
+  /** Bytes read from the top of a file to find its <title>. */
+  titleReadBytes: 65_536,
+  titleMaxChars: 200,
+  /** File endings that make a local file a report. */
+  extensions: ['.html', '.htm'] as readonly string[],
+  /** A file changed this long after its tab loaded counts as changed (file-system time stamps are coarse). */
+  changedSlackMs: 500,
+  /** Below this panel width (CSS px) the list starts folded to a thin rail; wider, it starts open beside the page. */
+  openFromPanelPx: 760,
+  copy: {
+    modeLabel: 'Show reports or sites',
+    reports: (n: number) => (n > 0 ? `Reports ${n}` : 'Reports'),
+    sites: (n: number) => (n > 0 ? `Sites ${n}` : 'Sites'),
+    listLabel: 'Reports',
+    search: 'Search reports',
+    noMatch: 'No report matches',
+    emptyTitle: 'No reports yet',
+    emptyBody: 'HTML files you open in this project are listed here by title, newest first.',
+    projectRoot: 'Project folder',
+    changed: 'Changed on disk',
+    reload: 'Reload',
+    changedHelp: 'Changed on disk since it loaded. Click to reload.',
+    gone: 'Moved or deleted',
+    remove: 'Remove from list',
+    removeHelp: 'Removes it from this list and closes its tab. The file stays.',
+    showList: 'Show reports list',
+    hideList: 'Hide reports list',
+    changedCount: (n: number) => `${n} changed on disk`,
+  },
+} as const;
