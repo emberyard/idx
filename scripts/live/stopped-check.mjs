@@ -103,7 +103,7 @@ try {
   await sleep(400);
   check('371: choosing enables it', (await btn('Resume and send answer'))?.disabled === false, await btn('Resume and send answer'));
   const rail = await q('[data-sidebar-section=needs-you]');
-  check('371: Needs you says "Stopped · question waiting" and "Stopped · approval waiting" (not a live request)', /Stopped · question waiting/.test(rail ?? '') && /Stopped · approval waiting/.test(rail ?? ''), rail);
+  check('371: Needs you says "Stopped · question waiting" and "Needs your OK to continue" (not a live request)', /Stopped · question waiting/.test(rail ?? '') && /Needs your OK to continue/.test(rail ?? ''), rail);
   const railCount = await M.eval(`document.querySelector('[data-sidebar-section=needs-you] h2 + *')?.innerText ?? null`);
   if (!(await M.eval(`!!document.querySelector('[data-sidebar-section=quick-chats] [data-quick-chat]')`))) await M.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.click()`);
   const qHead = await q('[data-sidebar-section=quick-chats] button[aria-expanded]');

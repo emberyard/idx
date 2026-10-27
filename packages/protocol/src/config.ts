@@ -769,7 +769,7 @@ export const STOPPED_ASK = {
     failed: "Couldn't resume the chat",
     failedDetail: 'Your answer is kept on the card. Try again, or type a message below.',
     railQuestion: 'Stopped · question waiting',
-    railApproval: 'Stopped · approval waiting',
+    railApproval: 'Needs your OK to continue',
     railPlan: 'Stopped · plan waiting',
     railOpen: 'Open to resume and answer',
   },
