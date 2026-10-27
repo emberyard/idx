@@ -24,11 +24,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
-    // NEXT (not yet released): feature and fix PRs add their lines here; the release PR sets the date.
+    // NEXT: not released yet. Feature and fix PRs add their lines here; the release PR sets the date and bumps the version.
     version: '0.1.53', date: '2026-10-28',
-    headlines: ['You can start a chat in Bypass from your phone, or switch one to Bypass.'],
+    headlines: ['You can start a chat in Bypass from your phone, or switch one to Bypass.', 'A chat no longer keeps a red error after a failed background job once it has moved on.'],
     new: [
       'Phone app: start a chat in Bypass or switch a chat to it, with the same question you get on the Mac the first time in a project. A Bypass chat shows the red Bypass mark in the list and in the chat. New chats from the phone start in the mode that project uses on the Mac.',
+    ],
+    fixed: [
+      'A failed background job no longer leaves the chat marked Error, in the sidebar, Needs you and on your phone, after you send again and the chat finishes a normal turn. The failure stays in the chat as history.',
     ],
   },
   {
