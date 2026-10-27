@@ -18,13 +18,24 @@ const WINDOW_LABEL = /(OPEN_NEW_WINDOW|OPEN_OWN_WINDOW|openNewWindow|popOut|Pop 
 describe('ticket 565: no inline open-in-new-window button', () => {
   const all = files(src).map((p) => ({ p, text: readFileSync(p, 'utf8') }));
 
-  it('no IconButton or Button has a window-opening label', () => {
+  // ticket 639 (menus audit S3, ticket 530 "one place for Pop out"): the right panel's header carries the panel's ONE Pop out, the same
+  // place on every tab, kept apart from Maximize and Close by a gap. It replaced four menus (Files, Diff, Terminal ⋯, Browser ⋯ row).
+  // It is the only allowed one; rows, chat headers and toolbars still have none.
+  const ALLOWED = ['panel/RightPanel.tsx'];
+  it('no IconButton or Button has a window-opening label (except the panel header\'s one Pop out)', () => {
     const bad: string[] = [];
-    for (const { p, text } of all) {
+    for (const { p, text } of all.filter((f) => !ALLOWED.some((a) => f.p.endsWith(a)))) {
       for (const m of text.matchAll(/<(IconButton|Button)\b[^>]*?\blabel=(\{[^}]*\}|"[^"]*")/g)) if (WINDOW_LABEL.test(m[2]!)) bad.push(`${p}: ${m[0].slice(0, 90)}`);
       for (const m of text.matchAll(/<IconButton\b[^>]*?aria-label=(\{[^}]*\}|"[^"]*")/g)) if (WINDOW_LABEL.test(m[1]!)) bad.push(`${p}: ${m[0].slice(0, 90)}`);
     }
     expect(bad).toEqual([]);
+  });
+
+  it('the panel header has exactly one Pop out button, with a gap before Maximize', () => {
+    const panel = all.find((f) => f.p.endsWith('panel/RightPanel.tsx'))!.text;
+    const hits = [...panel.matchAll(/<IconButton\b[^>]*?\blabel=\{ACTION_COPY\.popOut\}[^>]*>/g)];
+    expect(hits).toHaveLength(1);
+    expect(hits[0]![0]).toMatch(/className="mr-2"/);
   });
 
   it('RowActions takes no window-opening prop', () => {

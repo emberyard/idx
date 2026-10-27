@@ -1,3 +1,4 @@
+import { usePanelPopOut } from './panelPopOut';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { act, createEvent, fireEvent, screen, within } from '@testing-library/react';
 import { renderWithIdx } from '../test/render';
@@ -153,7 +154,7 @@ describe('BrowserView', () => {
     expect(screen.getByTestId('console-errors')).toHaveTextContent('2');
     const dev = () => userEvent.click(screen.getByRole('button', { name: /^Developer tools/ }));
     await dev();
-    expect(screen.getByRole('menuitemcheckbox', { name: /Console.*2 errors, 1 warning/ })).toBeInTheDocument();
+    expect(screen.getByRole('menuitemcheckbox', { name: /^Console/, description: /2 errors, 1 warning/ })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Device toolbar/ }));
     expect(pm().browser.command).toHaveBeenCalledWith('t1', { type: 'device', device: expect.objectContaining({ id: 'iphone', width: 390, mobile: true, touch: true }) });
     await dev();
@@ -261,8 +262,11 @@ describe('BrowserView', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: /Attach full page screenshot only/ }));
     expect(pm().browser.captureFull).toHaveBeenCalledWith('t1');
     expect(store.getState().composerAttach?.paths).toEqual(['/data/screenshots/full.png']);
+    // ticket 639: Pop out left the ⋯ menu for the panel header (one place on every tab); the view tells the header what it pops out.
     await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: /Pop out to new window/ }));
+    expect(screen.queryByRole('menuitem', { name: /Pop out/ })).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    act(() => usePanelPopOut.getState().byTab.browser?.());
     expect(pm().views.popOut).toHaveBeenCalledWith({ kind: 'browser', projectId: 'p1', ref: { tabId: 't1' } });
   });
 

@@ -5,6 +5,8 @@ import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '..
 import { renderWithIdx } from '../test/render';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { openGroup } from '../test/chatMenu';
+import { placeMenu } from '../shell/placeMenu';
+import { findMenuEntry } from '../ui';
 import { SessionHeader } from './SessionHeader';
 import { ChatWidthButton } from './ChatWidthMenu';
 
@@ -32,7 +34,7 @@ const openMenu = async (user: ReturnType<typeof setup>['user']) => {
 
 const TOP = ['Rename chat⌘⇧E', 'Pin chat', 'Come back to this', 'Done with this', 'Fork chat', 'Retry last answer', 'Pop out to new window⌘⌥N', 'Copy', 'More', 'Rewind…Goes back to an earlier point. Restored files are not un-restored', 'Archive chat'];
 const COPY = ['Copy', 'Copy last answer⌘⇧C', 'Copy transcript⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Copy chat ID', 'Copy resume command']; // first row is Back
-const MORE = ['More', 'Snooze Watch alerts', 'Expect this to take or cost', 'Show terminal', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Continue on phone via terminal', 'New chats here', 'What closing means…', 'Open in']; // first row is Back
+const MORE = ['More', 'Snooze Watch alerts', 'Expect this to take or cost', 'Show terminal', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Continue on phone via terminal', 'Open in']; // first row is Back. ticket 639: New chats here moved to the project menu, What closing means… to Help
 
 describe('IDX-156: Gemini chat header', () => {
   const gem = makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', title: 'hi', providerSessionId: 'gemini:abc', profileId: 'gemini', model: 'gemini-3.1-pro-preview' });
@@ -256,35 +258,29 @@ describe('ticket 231: chat width control', () => {
   });
 });
 
-describe('IDX-293: how new chats open (chat menu)', () => {
-  const surfaceItems = (menu: HTMLElement) => within(menu).getAllByRole('menuitemcheckbox').map((m) => [m.textContent, m.getAttribute('aria-checked')]);
-  it('says what happens and why, and offers Always Chat / Always Terminal / Same as last time / Follow Settings', async () => {
+describe('IDX-293: how new chats open (ticket 639: the project menu, Project settings ▸)', () => {
+  it('says what happens and why, and offers Always Chat / Always Terminal / Same as last time / Follow Settings', () => {
     usePrefs.getState().update({ ...DEFAULT_PREFS });
-    const { user } = setup();
-    // ticket 632: one row in the chat menu (the effective rule is its description); the four choices are one level down.
-    // ticket 632: New chats here ▸ is under More ▸.
-    const sub = async () => { await openMenu(user); const m = await openGroup(user, 'More'); await user.click(within(m).getByRole('menuitem', { name: /^New chats here/ })); return m; };
-    await openMenu(user);
-    let menu = await openGroup(user, 'More');
-    expect(within(menu).getByText('Opens as Chat \u00b7 same as last time (none yet in this project)')).toBeInTheDocument();
-    await user.click(within(menu).getByRole('menuitem', { name: /^New chats here/ }));
-    expect(surfaceItems(menu).map((x) => x[0]).filter((t) => t !== 'Allow phone access' && !t?.startsWith('Fast mode')).map((t) => t?.replace(/Settings: .*/, ''))).toEqual(['Always Chat', 'Always Terminal', 'Same as last time', 'Follow Settings']);
-    await user.click(within(menu).getByRole('menuitemcheckbox', { name: 'Always Terminal' }));
+    const p = makeProject({ id: 'p1', name: 'site', kind: 'repo' });
+    const row = () => findMenuEntry(placeMenu(p, { archivedCount: () => 0 } as never, { openIn: () => [] }), 'surface')!;
+    expect(row().label).toBe('New chats here');
+    expect(row().tooltip).toBe('Opens as Chat \u00b7 same as last time (none yet in this project)');
+    const choices = () => (row().submenu ?? []).flatMap((e) => (e.kind === 'item' ? [[e.label, e.checked === true] as const] : []));
+    expect(choices()).toEqual([['Always Chat', false], ['Always Terminal', false], ['Same as last time', false], ['Follow Settings', true]]);
+    findMenuEntry(placeMenu(p, { archivedCount: () => 0 } as never, { openIn: () => [] }), 'surface-terminal')!.onSelect();
     expect(usePrefs.getState().chatSurfaceByProject).toEqual({ p1: 'terminal' });
-    await openMenu(user);
-    menu = await openGroup(user, 'More');
-    expect(within(menu).getByText('Opens as Terminal \u00b7 always, set for this project')).toBeInTheDocument();
-    await user.keyboard('{Escape}');
-    menu = await sub();
-    await user.click(within(menu).getByRole('menuitemcheckbox', { name: 'Same as last time' }));
+    expect(row().tooltip).toBe('Opens as Terminal \u00b7 always, set for this project');
+    findMenuEntry(row().submenu ?? [], 'surface-last')!.onSelect();
     usePrefs.getState().update({ lastSurfaceByProject: { p1: 'terminal' } });
-    await openMenu(user);
-    menu = await openGroup(user, 'More');
-    expect(within(menu).getByText('Opens as Terminal \u00b7 same as last time in this project')).toBeInTheDocument();
-    await user.keyboard('{Escape}');
-    menu = await sub();
-    await user.click(within(menu).getByRole('menuitemcheckbox', { name: /Follow Settings/ }));
+    expect(row().tooltip).toBe('Opens as Terminal \u00b7 same as last time in this project');
+    findMenuEntry(row().submenu ?? [], 'surface-follow')!.onSelect();
     expect(usePrefs.getState().chatSurfaceByProject).toEqual({});
     usePrefs.getState().update({ ...DEFAULT_PREFS });
+  });
+  it('the chat menu no longer has it (one place: the project menu)', async () => {
+    const { user } = setup();
+    await openMenu(user);
+    const menu = await openGroup(user, 'More');
+    expect(within(menu).queryByRole('menuitem', { name: /^New chats here/ })).toBeNull();
   });
 });

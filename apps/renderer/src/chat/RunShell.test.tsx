@@ -48,8 +48,7 @@ describe('IDX-541 Run on a shell block', () => {
   it('Paste without running sends the text without Return and says Pasted', async () => {
     const { value, sendToTerminal } = links();
     const { user } = renderMd('```sh\nnpm test\n```', value);
-    await user.click(screen.getByRole('button', { name: C.more }));
-    await user.click(await screen.findByRole('menuitem', { name: new RegExp(C.pasteOnly) }));
+    await user.click(screen.getByRole('button', { name: C.pasteOnly })); // ticket 639: a button, not a one-row menu
     expect(sendToTerminal).toHaveBeenCalledWith('npm test', false);
     expect(await screen.findByText(C.sentPaste('Terminal 2'))).toBeInTheDocument();
   });
@@ -142,8 +141,7 @@ describe('IDX-541 the confirm', () => {
   it('Paste never asks (it never presses Return)', async () => {
     const { value, sendToTerminal } = links();
     const { user } = renderMd('```bash\nsudo rm -rf /\n```', value);
-    await user.click(screen.getByRole('button', { name: C.more }));
-    await user.click(await screen.findByRole('menuitem', { name: new RegExp(C.pasteOnly) }));
+    await user.click(screen.getByRole('button', { name: C.pasteOnly })); // ticket 639: a button, not a one-row menu
     expect(sendToTerminal).toHaveBeenCalledWith('sudo rm -rf /', false);
   });
   it('your own words ask', async () => {

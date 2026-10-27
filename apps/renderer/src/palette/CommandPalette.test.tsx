@@ -76,14 +76,14 @@ it('Attach latest screenshot runs the composer’s ⌘⇧V handler', async () =>
   await user.keyboard('{Enter}');
   expect(handler).toHaveBeenCalledOnce();
 });
-it('Reveal in Finder, Keep this sandbox as a project and New window', async () => {
+it('Reveal in Finder, Move to a project (the project menu row) and New window', async () => {
   const sandbox = { ...state, projects: { ...state.projects, p1: makeProject({ id: 'p1', name: 'idx', kind: 'sandbox', path: '/tmp/sb' }) } };
   const { user, store } = renderWithIdx(<CommandPalette />, { state: sandbox });
   await search(user, 'reveal this sandbox');
   await user.keyboard('{Enter}');
   expect(pm().revealInFinder).toHaveBeenCalledWith('/tmp/sb');
   act(() => store.setState({ paletteOpen: true }));
-  await search(user, 'move this sandbox');
+  await search(user, 'move to a project'); // ticket 639: the project menu's own words
   await user.keyboard('{Enter}');
   // ticket 108: straight to the folder dialog (it starts in ~/code).
   expect(pm().pickFolder).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'keep' }));
@@ -96,8 +96,8 @@ it('Reveal in Finder, Keep this sandbox as a project and New window', async () =
 it('Keep / Discard are not offered for a regular project; New sandbox always is', async () => {
   const { user } = renderWithIdx(<CommandPalette />, { state: { ...state, projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) } } });
   await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'sandbox');
-  expect(screen.queryByText('Move this sandbox to a project…')).toBeNull();
-  expect(screen.queryByText(/Discard this sandbox/)).toBeNull();
+  expect(screen.queryByText(/Move to a project/)).toBeNull();
+  expect(screen.queryByText(/Discard sandbox/)).toBeNull();
   expect(screen.getByText('New sandbox')).toBeInTheDocument();
 });
 

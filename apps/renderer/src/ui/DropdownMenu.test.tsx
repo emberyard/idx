@@ -251,3 +251,24 @@ it('a dimmed row dims the label and icon, not the reason', async () => {
   expect(reason.closest('[class*="opacity"]')).toBeNull();
   expect(reason.className).toContain('text-muted-foreground');
 });
+
+// ticket 639: Project settings ▸ Colour ▸: a submenu inside a submenu; Back and ← go up one level, not to the top.
+it('a nested submenu goes back one level at a time; the row name is its label, the explanation its description', async () => {
+  const user = userEvent.setup();
+  const entries: MenuEntry[] = [
+    { kind: 'item', id: 'top', label: 'Rename', tooltip: 'Edits the name in place', onSelect: vi.fn() },
+    { kind: 'item', id: 'settings', label: 'Project settings', onSelect: () => undefined, submenu: [
+      { kind: 'item', id: 'colour', label: 'Colour', onSelect: () => undefined, submenu: [{ kind: 'item', id: 'red', label: 'Red', onSelect: vi.fn() }] },
+    ] },
+  ];
+  render(<DropdownMenu label="Project" entries={entries} trigger={(p) => <Button {...p}>More</Button>} />);
+  await user.click(screen.getByRole('button', { name: 'More' }));
+  expect(screen.getByRole('menuitem', { name: 'Rename', description: 'Edits the name in place' })).toBeInTheDocument();
+  await user.click(screen.getByRole('menuitem', { name: 'Project settings' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Colour' }));
+  expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Colour', 'Red']);
+  await user.keyboard('{ArrowLeft}');
+  expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Project settings', 'Colour']);
+  await user.click(screen.getByRole('menuitem', { name: 'Project settings' }));
+  expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['RenameEdits the name in place', 'Project settings']);
+});

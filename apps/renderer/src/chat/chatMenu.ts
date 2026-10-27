@@ -1,6 +1,6 @@
 import { CHAT_MENU, type ChatActionId } from '#config';
 import { Copy, Ellipsis } from 'lucide-react';
-import type { MenuEntry } from '../ui';
+import { type MenuEntry, oneLine } from '../ui';
 import { type ChatAction, chatMenuEntries } from './chatActions';
 import { tidyChatMenu } from './chatMenuModel';
 
@@ -48,13 +48,4 @@ export function buildChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras): M
     sep('sep-end'),
     ...pick('stop', ...(x.inFront ? (['rewind'] as const) : []), 'archive'),
   ]));
-}
-
-/** One line per row: a row's description becomes its tooltip (submenus too), whichever surface draws the menu. */
-function oneLine(list: MenuEntry[]): MenuEntry[] {
-  return list.map((e) => {
-    if (e.kind !== 'item') return e;
-    const { description, ...rest } = e;
-    return { ...rest, ...(description ? { tooltip: description } : {}), ...(e.submenu ? { submenu: oneLine(e.submenu) } : {}) };
-  });
 }

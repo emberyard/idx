@@ -86,7 +86,10 @@ try {
 
   // the menu: Automatic + 7 colours, checked on the current one
   await openTabMenu(C, 'rebel-lekhak');
-  check('the project menu has "Project colour…" with the current colour in its hint', (await menuTexts(C)).some((t) => /^Project colour…/.test(t)), await menuTexts(C));
+  // ticket 639: Project colour… sits under Project settings ▸ (one line per row; the current colour is its tooltip).
+  await clickItem(C, '^Project settings');
+  await sleep(300);
+  check('the project menu ▸ Project settings has "Project colour…"', (await menuTexts(C)).some((t) => /^Project colour…/.test(t)), await menuTexts(C));
   await clickItem(C, '^Project colour…');
   await sleep(300);
   const sub = await menuTexts(C);
@@ -136,6 +139,8 @@ try {
 
   // Automatic resets
   await openTabMenu(C, 'rebel-lekhak');
+  await clickItem(C, '^Project settings');
+  await sleep(300);
   await clickItem(C, '^Project colour…');
   await sleep(300);
   await clickItem(C, '^Default');

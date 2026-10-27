@@ -199,6 +199,20 @@ try {
     await probe(M, ctx, 'sidebar project row (right-click)', rowContext('[data-project-row] [data-project-open]'));
     await probe(M, ctx, 'sidebar chat row (right-click)', rowContext('[data-chat-row="chat-a"] button'));
     await probe(M, ctx, 'project strip tab (right-click)', rowContext('[data-project-tab], [role=tab]'));
+    // ticket 639: the menu model on the project and chat menus: at most 12 rows, nothing dimmed, one line per row, Close / Archive last.
+    if (size.name === '1440x900') {
+      const shape = async (open) => {
+        await M.eval(open); await sleep(400);
+        const r = await M.eval(`(() => { const m = document.querySelector('[role=menu]'); if (!m) return null; const rows = [...m.querySelectorAll('[role=menuitem], [role=menuitemcheckbox]')]; return { rows: rows.map((e) => (e.querySelector('[id$="-label"]')?.innerText ?? e.innerText).trim()), dimmed: rows.filter((e) => e.getAttribute('aria-disabled') === 'true').length, twoLine: rows.filter((e) => [...e.querySelectorAll('[id$="-desc"]')].some((d) => !d.classList.contains('sr-only'))).length }; })()`);
+        await M.eval('__mc.close()'); await sleep(200);
+        return r;
+      };
+      const proj = await shape(`(() => { const t = document.querySelector('[data-project-tab], [role=tab]'); const b = t.getBoundingClientRect(); t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 8, clientY: b.top + 8 })); })()`);
+      check(`${ctx.tag} project menu: <= 12 rows, nothing dimmed, one line per row, Close project then Archive last`, !!proj && proj.rows.length <= 12 && proj.dimmed === 0 && proj.twoLine === 0
+        && /^Close project/.test(proj.rows.at(-2) ?? '') && /^(Archive project|Discard sandbox)/.test(proj.rows.at(-1) ?? '') && proj.rows.some((x) => x.startsWith('Project settings')), proj);
+      const chat = await shape(`document.querySelector('[aria-label="More chat actions"]')?.click()`);
+      check(`${ctx.tag} chat menu: <= 12 rows, nothing dimmed, one line per row`, !!chat && chat.rows.length <= 12 && chat.dimmed === 0 && chat.twoLine === 0, chat);
+    }
 
     // composer: model / mode / account chips open upward; slash and @ lists
     const tx = `document.querySelector('[data-testid=composer-slot] textarea')`;
@@ -229,6 +243,9 @@ try {
     if (!opened) continue;
     await sleep(700);
     await allMenus(M, { tag: `[panel ${panel}]` });
+    // ticket 639: one Pop out, in the panel header; no one-row ⋯ menus in the panels.
+    const pop = await M.eval(`({ n: document.querySelectorAll('[data-panel-pop-out]').length, oneRow: [...document.querySelectorAll('button[aria-label="File actions"], button[aria-label="Diff actions"], button[aria-label="Terminal actions"]')].length })`);
+    check(`[panel ${panel}] at most one Pop out (in the panel header) and no one-row ⋯ menus`, pop.n <= 1 && pop.oneRow === 0, pop);
   }
   // Settings
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);

@@ -34,7 +34,8 @@ describe('ticket 174: nothing disappears silently', () => {
     const calls: unknown[] = [];
     const actions = { archivedCount: () => 4, openArchive: (o: unknown) => calls.push(o) } as never;
     const p = makeProject({ id: 'p1', name: 'site', kind: 'repo' });
-    const entry = placeMenu(p, actions, { rename: () => undefined, openIn: () => [] }).find((e) => e.kind === 'item' && e.id === 'archived-chats');
+    const entry = placeMenu(p, actions, { rename: () => undefined, openIn: () => [] })
+      .flatMap((e) => (e.kind === 'item' && e.submenu ? e.submenu : [e])).find((e) => e.kind === 'item' && e.id === 'archived-chats'); // ticket 639: under More ▸
     expect(entry).toMatchObject({ label: 'Archive of this project (4)' });
     (entry as { onSelect(): void }).onSelect();
     expect(calls).toEqual([{ query: 'site' }]);

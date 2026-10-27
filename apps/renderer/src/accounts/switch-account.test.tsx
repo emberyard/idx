@@ -37,7 +37,7 @@ describe('IDX-288 per-project default account', () => {
     await user.click(screen.getByRole('menuitemcheckbox', { name: /^Use Main for new chats in this project/ }));
     expect(usePrefs.getState().defaultAccountByProject).toEqual({ p1: 'main' });
     await user.click(await screen.findByRole('button', { name: 'CLI: Claude · Main' }));
-    expect(screen.getByRole('menuitemcheckbox', { name: /Default here/ })).toBeInTheDocument();
+    expect(screen.getByRole('menuitemcheckbox', { description: /Default here/ })).toBeInTheDocument();
     await user.click(screen.getByRole('menuitemcheckbox', { name: /^Main is this project's default/ }));
     expect(usePrefs.getState().defaultAccountByProject).toEqual({});
   });

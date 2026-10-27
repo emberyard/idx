@@ -1,3 +1,4 @@
+import { usePanelPopOut } from '../panel/panelPopOut';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ChatView } from '../app/ChatView';
@@ -80,15 +81,15 @@ describe('one window per view (ticket 7)', () => {
     expect(screen.getByTestId('popped-out-stub')).toHaveAttribute('data-view-kind', 'terminal');
   });
 
-  it('pop out from the terminal tab strip sends the tab id and launch', async () => {
+  it('pop out from the panel header sends the terminal tab id and launch', async () => {
     const client = createFakeHost();
-    const { user } = renderWithIdx(
+    renderWithIdx(
       <TerminalRegistryProvider registry={createLazyRegistry(untypedClient(client))}><TerminalPanel projectId="p1" /></TerminalRegistryProvider>,
       { client, state: { ...base(), terminals: { p1: [{ id: 't1', launch: { type: 'claude-handoff', sessionId: 's1', remoteControl: false } }] } } },
     );
-    expect(screen.queryByRole('button', { name: /pop out/i })).toBeNull(); // ticket 565: pop out is a menu entry
-    await user.click(screen.getByRole('button', { name: 'Terminal actions' }));
-    await user.click(screen.getByRole('menuitem', { name: /^Pop out to new window/ }));
+    // ticket 639: no one-row "Terminal actions" ⋯ any more; the panel header's Pop out runs what the terminal tab registered.
+    expect(screen.queryByRole('button', { name: 'Terminal actions' })).toBeNull();
+    act(() => usePanelPopOut.getState().byTab.terminal?.());
     expect(getPreloadMock().views.popOut).toHaveBeenCalledWith({ kind: 'terminal', projectId: 'p1', ref: { terminalId: 't1', launch: { type: 'claude-handoff', sessionId: 's1', remoteControl: false } } });
   });
 
