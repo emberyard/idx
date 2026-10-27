@@ -1,4 +1,5 @@
 import { APPROVALS, type ApprovalLevel } from './config.js';
+import { cloudAction } from './command-steps.js';
 
 /**
  * IDX-179: the risk judge. Pure: it reads a tool request and says how risky it is, with a rule id and a reason. Every
@@ -146,8 +147,17 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
   if (words.length === 0) return out;
   const cmd = words[0]!.split('/').pop()!;
   const sub = words[1] ?? '';
+  // IDX-660: a cloud CLI is judged by what it is asked to do: describe/list/get/show only read; create/run/... can spend; delete/terminate delete.
+  const cloud = cloudAction(words);
+  if (cloud) {
+    const what = `${cloud.cli} ${cloud.action}`.trim();
+    return worst(out, cloud.verb === 'read' ? j('caution', 'cloud.read', `${what}: reads from ${cloud.provider}, changes nothing`)
+      : cloud.verb === 'spend' ? j('serious', 'cloud.spend', `${what}: can spend money on ${cloud.provider}`)
+      : cloud.verb === 'delete' ? j('serious', 'cloud.delete', `${what}: deletes ${cloud.provider} resources`)
+      : j('caution', 'cloud.unknown', `${what}: not a known ${cloud.provider} action`));
+  }
   const serious = APPROVALS.seriousCommands[cmd];
-  if (serious !== undefined) return worst(out, j('serious', serious, `${cmd}: ${serious === 'sudo' ? 'runs with admin rights' : serious === 'ssh' ? 'uses remote access and your keys' : serious === 'keychain' ? 'touches the keychain' : serious === 'cloud.spend' ? 'cloud calls can spend money' : serious === 'publish' ? 'publishes' : serious === 'send' ? 'sends a message' : 'changes system settings'}`));
+  if (serious !== undefined) return worst(out, j('serious', serious, `${cmd}: ${serious === 'sudo' ? 'runs with admin rights' : serious === 'ssh' ? 'uses remote access and your keys' : serious === 'keychain' ? 'touches the keychain' : serious === 'publish' ? 'publishes' : serious === 'send' ? 'sends a message' : 'changes system settings'}`));
   if (APPROVALS.publishPairs.some((pp) => `${cmd} ${words.slice(1).join(' ')}`.startsWith(pp))) return worst(out, j('serious', 'publish', `${cmd} ${sub} publishes or posts`));
   if (cmd === 'git') {
     const gsub = words.slice(1).find((w) => !isFlag(w)) ?? '';
@@ -195,6 +205,8 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
   }
   if ((APPROVALS.readCommands as readonly string[]).includes(cmd) || ((cmd === 'sed' || cmd === 'awk' || cmd === 'perl' || cmd === 'find' || cmd === 'xargs') && false)) {
     let r = j('safe', 'read.safe', 'Only reads');
+    // IDX-660: `test -s ~/.cache/huggingface/token` only asks whether the file is there; it never reads the secret.
+    if ((APPROVALS.existenceOnlyCommands as readonly string[]).includes(cmd)) return worst(out, r);
     for (const t of pathArgs(words)) if (t.includes('/') || t.startsWith('.') || t.startsWith('~')) r = worst(r, readPath(t, ctx));
     return worst(out, r);
   }

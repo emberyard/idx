@@ -618,7 +618,8 @@ export const ElicitationAnswer = z.object({
 });
 export type ElicitationAnswer = z.infer<typeof ElicitationAnswer>;
 /** IDX-585: the host judge's verdict on a tool request (`judgeTool`): shown on the card, the Needs-you rail and the sidebar row. Absent for questions, plans and MCP forms. */
-export const PermissionRisk = z.object({ level: z.enum(['safe', 'caution', 'serious']), reason: z.string() });
+/** IDX-660: `ruleId` (the judge's rule) lets the card tell a delete or a spend (red) from other serious requests (amber). */
+export const PermissionRisk = z.object({ level: z.enum(['safe', 'caution', 'serious']), reason: z.string(), ruleId: z.string().optional() });
 export type PermissionRisk = z.infer<typeof PermissionRisk>;
 export const Permission = z.object({
   /** IDX-234: set for an MCP elicitation card. */

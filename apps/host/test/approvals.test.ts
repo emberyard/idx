@@ -166,6 +166,6 @@ describe('riskOf (IDX-585)', () => {
   it('an "always ask" kind is graded serious, with its own reason', () => {
     const id = make().judge('Bash', safe, '/Users/me/proj').ruleId;
     settings = { approvalAlwaysAsk: [id] };
-    expect(make().riskOf('s1', { tool: 'Bash', input: safe })).toEqual({ level: 'serious', reason: 'You asked to always be asked for this kind' });
+    expect(make().riskOf('s1', { tool: 'Bash', input: safe })).toEqual({ level: 'serious', reason: 'You asked to always be asked for this kind', ruleId: id }); // IDX-660: the rule rides along (the card tells delete/spend from the rest)
   });
 });
