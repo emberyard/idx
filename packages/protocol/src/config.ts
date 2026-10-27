@@ -830,6 +830,17 @@ export const GLOSSARY = {
  * IDX-469: the same action, the same words, in every menu, tooltip and palette entry. A project or chat that opens in another window
  * is "Open in new window"; "Pop out" is for detaching a panel or the chat in front (headers, panel buttons).
  */
+/**
+ * IDX-633: ⌘W / ⌘T act only in the focused area (store/closeFocused.ts, store/newByFocus.ts). When that area has nothing to
+ * close (or, for ⌘T, nothing it can make), a quiet note instead of closing or opening something elsewhere.
+ */
+export const FOCUS_KEYS = {
+  nothingToClose: 'Nothing to close',
+  nothingToOpen: 'Nothing to add here',
+  /** How long the quiet note stays (ms): short, it only confirms the key was heard. */
+  noteMs: 1600,
+} as const;
+
 export const ACTION_COPY = {
   /** Leaving a page (Settings, Archive, the browsers) for the chat view: one label everywhere. */
   backToChats: 'Back to chats',
@@ -917,6 +928,16 @@ export const MENU_DANGER = {
   retry: 'Asks the last prompt again. Files it changes stay changed',
   stop: 'Ends its process and frees memory. Stays in the list; sending resumes it',
 } as const;
+/**
+ * IDX-632 / IDX-635 (menus audit): the chat menu's two groups below the frequent rows. Every chat menu (header ⋯, sidebar row ⋯ and
+ * right-click) is built by `buildChatMenu` (renderer chat/chatMenu.ts) from these words and CHAT_ACTIONS.
+ */
+export const CHAT_MENU = {
+  copy: 'Copy',
+  more: 'More',
+  /** At most this many rows at the top level before the More group (the audit's target). */
+  maxTopRows: 12,
+} as const;
 /** Native menu commands of the keyless chat actions (Chat menu). */
 export type ChatMenuCommand = Extract<(typeof CHAT_ACTIONS)[ChatActionId], { command: string }>['command'];
 /** The row of an action, typed. */
@@ -938,6 +959,32 @@ export const STATUS_HINTS = {
   done: 'Finished: the last turn is done',
   error: 'Stopped with an error: open the chat to see why',
   idle: `${GLOSSARY.status.idle}: ready for your next message`,
+  /** IDX-617 / IDX-630 attention states in lists: a still grey ring (one spinner only, in the chat header), an ink unread dot, an amber question square. */
+  running: 'Working: the agent is busy on a reply',
+  unread: 'New reply: a turn finished while you were not looking',
+  answer: 'Needs you: waiting for your answer',
+} as const;
+
+/**
+ * IDX-617 / IDX-630: the ONE attention state model. Every chat is in exactly one state; the first that applies wins:
+ * needs_you (a request, a question, an error, or Stuck / Failing from the Observer) > running > parked > new_reply > quiet.
+ * Only needs_you may be amber or red. The pure selector is `chatAttention` (apps/renderer/src/store/attention.ts); the one
+ * state -> visual map is `ATTENTION_VISUAL` (apps/renderer/src/ui/attentionVisual.ts). Words here.
+ */
+export type AttentionStateId = 'needs_you' | 'running' | 'parked' | 'new_reply' | 'quiet';
+export type AttentionReasonId = 'approve' | 'answer' | 'error' | 'stuck' | 'failing';
+export const ATTENTION_STATE = {
+  order: ['needs_you', 'running', 'parked', 'new_reply', 'quiet'] as readonly AttentionStateId[],
+  states: {
+    needs_you: { word: 'Needs you', loud: true },
+    running: { word: 'Working', loud: false },
+    parked: { word: 'Parked', loud: false },
+    new_reply: { word: 'New reply', loud: false },
+    quiet: { word: '', loud: false },
+  } as Readonly<Record<AttentionStateId, { word: string; loud: boolean }>>,
+  reasons: {
+    approve: { word: 'Approve' }, answer: { word: 'Answer' }, error: { word: 'Error' }, stuck: { word: 'Stuck' }, failing: { word: 'Failing' },
+  } as Readonly<Record<AttentionReasonId, { word: string }>>,
 } as const;
 
 // ---- Permission modes (IDX-12) ----
@@ -1019,11 +1066,6 @@ export const LAYOUT = {
    * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
    */
   headerPhoneLabelMinWidth: 640,
-  /**
-   * IDX-547: the chat header shows the Working rules icon from this header width up (px); below it the title keeps its room (a Gemini chat
-   * had its title squeezed to 8-13 px at 1280 wide with the icon) and the chat menu carries a "Working rules" item instead.
-   */
-  headerRulesMinWidth: 1100,
   /** IDX-218: a command palette footer shows Move, Open and Close always, and each of these hints from this width up (it wrapped them). */
   paletteFooter: { newWindow: 380, more: 540, bringHere: 640 },
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
@@ -1835,6 +1877,46 @@ export const NEEDS_YOU = {
  * This project (the one in front: pinned chats, recent chats, New chat) -> Other projects (one closed line each, a fold) ->
  * Quick chats (a fold). Words live here so the sidebar, the help text and the live checks agree.
  */
+/**
+ * IDX-617 sidebar layout (PR2): every optional part of the sidebar is one row here: a section you can hide, or a detail on a chat row. A row
+ * gets a Settings ▸ General ▸ Sidebar switch, "Hide this" on a right-click of its header, and Reset for free. `default` is the calm default;
+ * only differences from it are stored (`prefs.sidebarItems`). Needs you and This project cannot be hidden: they are what the sidebar is for.
+ * `movable` sections can be moved up or down from their header's right-click menu (`prefs.sidebarOrder`). Folds: `prefs.sidebarFolds`.
+ */
+export const SIDEBAR_ITEMS = [
+  // IDX-630: off by default: Needs you is the one list of what needs you (Stuck and Failing included). Both stay available here.
+  { id: 'turnFilter', kind: 'section', label: 'Your turn filter', help: 'The Your turn, AI working and Come back counts under Projects.', default: false },
+  { id: 'watch', kind: 'section', label: 'Watch', help: 'A separate list of the chats the watch rules flagged (Stuck, Failing, Over). Stuck and Failing are in Needs you anyway.', default: false },
+  { id: 'chats', kind: 'section', label: 'Chats', help: 'Chats with no project.', default: true },
+  { id: 'openProjects', kind: 'section', label: 'Open projects', help: 'One line for each other open project.', default: true },
+  { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },
+  { id: 'cliMark', kind: 'detail', label: 'CLI mark on chat rows', help: 'Cc, Ge, Gk, Cu: which CLI a chat runs. Always in the row\u2019s hover text.', default: false },
+  { id: 'rowMeta', kind: 'detail', label: 'Second line on chat rows', help: 'Model, what the chat is about and its last words, under the title. Always in the row\u2019s hover text.', default: false },
+  { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'Bypass or Auto when a chat runs in a mode other than its project\u2019s.', default: true },
+] as const;
+export type SidebarItemId = (typeof SIDEBAR_ITEMS)[number]['id'];
+export const SIDEBAR_ITEM_IDS: readonly SidebarItemId[] = SIDEBAR_ITEMS.map((i) => i.id);
+export type SidebarSectionId = 'thisProject' | 'chats' | 'openProjects';
+export const SIDEBAR_LAYOUT = {
+  /** The sections that can be moved, in the default order. */
+  movable: ['thisProject', 'chats', 'openProjects'] as readonly SidebarSectionId[],
+  /** The sections that fold (header click), with their default state. Chats and Open projects keep their own remembered folds (nav). */
+  folds: { thisProject: true, watch: true } as Readonly<Record<string, boolean>>,
+  copy: {
+    title: 'Sidebar',
+    intro: 'Show or hide parts of the sidebar. Right-click a section header in the sidebar for Hide this, Move up and Move down.',
+    hide: (label: string) => `Hide ${label}`,
+    moveUp: 'Move section up',
+    moveDown: 'Move section down',
+    openSettings: 'Sidebar settings\u2026',
+    reset: 'Reset sidebar',
+    resetHelp: 'Every part shown or hidden as by default, sections in the default order and open.',
+    sectionMenu: (label: string) => `${label} section`,
+    thisProjectLabel: 'This project',
+    foldHint: 'Click to show or hide its chats.',
+  },
+} as const;
+
 export const SIDEBAR_NAV = {
   copy: {
     needsYou: NEEDS_YOU.label,
@@ -1858,7 +1940,6 @@ export const SIDEBAR_NAV = {
     needsYouRow: (n: number) => NEEDS_YOU.count(n),
     /** IDX-383: what each place is for (tooltips and empty states say it the same way). */
     otherProjectsHint: 'The projects you have open, in the same order as the project tabs. Drag a project, or use its menu, to change the order. Closing one removes it here (its chats keep running); open others from Projects, \u2318K or Go to project\u2026.',
-    tabsHint: 'Project tabs: the projects you have open in this window. Drag to reorder (the sidebar follows); × closes the tab and its chats keep running.',
     sortRecent: 'Sort: Opening order',
     sortManual: 'Sort: Manual (your order)',
     showTabs: 'Project tabs',
@@ -2008,8 +2089,11 @@ export const BACKGROUND_WORK = {
   untitled: 'Background job',
   stop: 'Stop',
   openOutput: 'Open output',
-  count: (n: number): string => (n === 1 ? '1 job running' : `${n} jobs running`),
-  more: (n: number): string => `and ${n} more in the Running list`,
+  /** IDX-632 (H2): the same count and words as the header chip (`TASKS_CHIP.running`): shells, monitors and sub-agents left running. */
+  count: (n: number): string => `${n} running`,
+  more: (n: number): string => `and ${n} more in Background jobs (chat menu)`,
+  /** A sub-agent row opens it in Details (its output lives there, not in a file). */
+  openAgent: 'Open in Details',
 } as const;
 
 /** IDX-632: Stop on a sub-agent card or a Background work row asks first, inline. */
@@ -2522,6 +2606,14 @@ export const CHAT_LINKS = {
   maxPathLength: 400,
   /** A folder listing used for the "does this file exist" check is reused this long. */
   existsCacheMs: 10_000,
+  /**
+   * IDX-634: one rule for every assistant message: a path or URL is a link wherever it appears (Markdown link, bare URL, file:// URL,
+   * absolute path with spaces or %20, ~ path, a path relative to the chat's folder, inline code, each line of a code block) but a
+   * path only once main says a readable file or folder is there. Paths are checked in batches of at most this many per call.
+   */
+  statBatch: 100,
+  /** IDX-634: at most this many candidate paths are checked per code block (a huge log never floods main). */
+  maxCodeBlockCandidates: 200,
   /** The Claude CLI tool that sends files to the user (input `files`, `caption`, `display`). */
   sendFileTool: 'SendUserFile',
   /** Menu and button labels. */
@@ -2564,6 +2656,10 @@ export const FILE_OPEN = {
     openIn: `Open in ${PRODUCT_NAME}`,
     openInEditor: (editor: string) => `Open in ${editor}`,
     reveal: 'Reveal in Finder',
+    /** IDX-634: the macOS default app for this file type (shown when the editor setting is not already the default app). */
+    openWithDefault: 'Open with default app',
+    /** IDX-634: a folder a chat mentions opens in Finder (click and menu). */
+    openFolder: 'Open in Finder',
     copyPath: 'Copy path',
     copyPathLine: 'Copy path:line',
     locate: 'Locate',
@@ -2697,14 +2793,22 @@ export const ATTENTION = {
   seenAfterMs: 700,
   /** A notification line leads with the chat's title, cut to this many characters. */
   titleMax: 48,
-  /** In the terminal in front: the pane edge pulses this long when the chat starts waiting on you or finishes. */
+  /** In the terminal in front: the pane edge pulses this long when the chat starts needing you (IDX-636: never on a finished reply). */
   flashMs: 1_400,
-  /** Dock bounce kind for something that needs you (a finished reply only badges; it never bounces). */
+  /** Dock bounce kind for something that needs you (a finished reply never bounces or badges). */
   bounce: 'informational',
-  /** Settings ▸ General (host settings `notifyAttention`, `notifySound`). */
+  /**
+   * IDX-636: the renderer's Needs you list (`needsYouList`) reported to main for the Dock badge: at most this many chat ids per window.
+   * Main counts the union over its windows; with no window it falls back to the host's needs-you items (never a finished reply).
+   */
+  reportMax: 500,
+  /** Settings ▸ General (host settings `notifyAttention`, `notifySound`, IDX-636 `notifyFinished`). */
   copy: {
-    settingLabel: 'Notify when a chat finishes or needs me',
-    settingHelp: 'A macOS notification (and a Dock bounce when a chat needs you) when a reply arrives, only while you are not looking at that chat. The Dock badge and the Needs you list always show. Do Not Disturb is honoured by macOS.',
+    settingLabel: 'Notify when a chat needs me',
+    settingHelp: 'A macOS notification and one Dock bounce when a chat needs you (approve, answer, error, stuck, failing), only while you are not looking at that chat. The Dock badge counts these chats. Do Not Disturb is honoured by macOS.',
+    finishedLabel: 'Notify when a chat finishes',
+    finishedHelp: 'Off by default. A notification when a reply arrives in a chat you are not looking at. A finished reply never bounces the Dock or counts in the badge.',
+    finishedReset: 'Reset',
     soundLabel: 'Play a sound with notifications',
     soundHelp: 'Off by default. The sound belongs to the notification, so Do Not Disturb silences it.',
     chip: 'Claude is waiting for you',
@@ -3635,6 +3739,72 @@ export function resolveStartUrl(raw: string | null | undefined): string {
   return /^https?:\/\/[^\s]+$/i.test(v) && v.length <= BROWSER_PREFS.maxChars ? v : BROWSER_PREFS.defaultStart;
 }
 
+/** localhost, loopback, a private network address or a `.local` name: the user's own machine or network (OPEN_LINKS lists). */
+export function isLocalHostName(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, '');
+  if (h === 'localhost' || h === '::1' || h === '::' || h === '0.0.0.0') return true;
+  if (OPEN_LINKS.localHostSuffixes.some((s) => h.endsWith(`.${s}`))) return true;
+  return OPEN_LINKS.localAddressPatterns.some((p) => new RegExp(p).test(h));
+}
+
+/**
+ * A sign-in or OAuth page by its address alone (a known login host or path, an authorization or device-code request). Shared
+ * by the link router (renderer) and the Browser panel's Recent list (main). Local hosts never count.
+ */
+export function isSignInPage(raw: string): boolean {
+  let u: URL;
+  try { u = new URL(raw.trim()); } catch { return false; }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+  const host = u.hostname.toLowerCase();
+  if (isLocalHostName(host)) return false;
+  const path = u.pathname.toLowerCase();
+  const hostIs = (base: string): boolean => host === base || host.endsWith(`.${base}`);
+  if (OPEN_LINKS.signInHostSuffixes.some(hostIs)) return true;
+  if (OPEN_LINKS.signInHostPaths.some((r) => hostIs(r.host) && r.paths.some((p) => path === p || path.startsWith(`${p}/`)))) return true;
+  if (OPEN_LINKS.signInPathPatterns.some((p) => new RegExp(p).test(path))) return true;
+  const q = u.searchParams;
+  return OPEN_LINKS.signInQueryAll.every((k) => q.has(k)) || OPEN_LINKS.signInQueryAny.some((k) => q.has(k));
+}
+
+/** The search text when `raw` is a search made with `template` (same host and path, the `{query}` parameter), else null. */
+export function searchQueryOf(raw: string, template: string): string | null {
+  try {
+    const u = new URL(raw);
+    const t = new URL(template.replace('{query}', 'IDXQUERY'));
+    if (u.host !== t.host || u.pathname !== t.pathname) return null;
+    const key = [...t.searchParams].find(([, v]) => v === 'IDXQUERY')?.[0];
+    const q = key ? u.searchParams.get(key) : null;
+    return q && q.trim() ? q.trim() : null;
+  } catch { return null; }
+}
+
+/**
+ * IDX-631: what the Browser panel's Recent list may keep for a visited address, or null when it must not be kept. Sign-in and
+ * OAuth pages are never kept; the query string, fragment and any user:password are dropped (they carry tokens, codes and
+ * tracking); a search keeps only its search text. Only http(s) and file addresses are kept.
+ */
+export function recentUrl(raw: string, template: string = BROWSER_PREFS.defaultSearch): string | null {
+  let u: URL;
+  try { u = new URL(raw.trim()); } catch { return null; }
+  if (u.protocol === 'file:') return `file://${u.host}${u.pathname}`;
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+  if (isSignInPage(raw)) return null;
+  const q = searchQueryOf(raw, template);
+  const t = q === null ? null : new URL(template.replace('{query}', 'IDXQUERY'));
+  const key = t ? [...t.searchParams].find(([, v]) => v === 'IDXQUERY')?.[0] : undefined;
+  return `${u.protocol}//${u.host}${u.pathname}${q !== null && key ? `?${key}=${encodeURIComponent(q)}` : ''}`;
+}
+
+/** IDX-631: a saved Recent list cleaned by `recentUrl` (dropped entries go, duplicates fold, the order stays). */
+export function cleanRecent(list: readonly string[], template?: string): string[] {
+  const out: string[] = [];
+  for (const raw of list) {
+    const kept = recentUrl(raw, template);
+    if (kept && !out.includes(kept)) out.push(kept);
+  }
+  return out;
+}
+
 /** IDX-559: "Attach page to chat" (Browser panel). One click adds this tab's URL, console errors, selected text and a screenshot to the next message, as plain text + an image, so every CLI can read it. The error count is editable in Settings ▸ General ▸ Browser (null = the default here). */
 export const BROWSER_ATTACH = {
   /** Newest console errors included (0 = none). Settings range. */
@@ -3777,6 +3947,8 @@ export const BROWSER_LOAD = {
     project: 'In this project', projectPage: 'index.html', projectPageHelp: 'The page at the top of this project',
     running: 'Running in this project', noServer: 'No dev server is running in this project. Start one in a terminal or a chat and it shows up here.',
     lastFile: 'Last opened file', recent: 'Recent',
+    /** IDX-631: a Recent row that was a search shows its search text, never the search address. */
+    recentSearch: (query: string) => `Search: ${query}`,
     hint: 'Type an address or a search above, or open an .html file from the Files tab.',
   },
   console: {
@@ -3812,11 +3984,12 @@ export const SHORTCUTS = [
   { id: 'window.new', keys: ['mod+shift+n'], label: 'New window', scope: 'app', menu: 'file', menuLabel: 'New Window' },
   { id: 'project.open', keys: ['mod+o'], label: 'Add folder as project', scope: 'app', menu: 'file', menuLabel: 'Add Folder as Project…', command: 'open-project' },
   /**
-   * ⌘W (decision D3, IDX-53): closes whatever has focus, like a browser or VS Code, and never deletes anything. In a
-   * project window: Settings → the focused tab in the focused pane (a Browser tab; a Terminal tab, asking first while a
-   * command runs) → that pane (Files / Diff panel, the terminal drawer; a panel whose last tab closed goes with it) → the
-   * chat in front (its CLI stops unless it is busy; the chat stays in the list, IDX-232) → the drawer, then the panel → the project tab → a project's own window once it holds
-   * nothing. A main window stops at Home (never closes, never quits). A pop-out window closes (its view docks back).
+   * ⌘W (decision D3, IDX-53; narrowed by IDX-633): closes the focused item in the focused AREA only, like a browser or VS
+   * Code, and never deletes anything: a Browser / Terminal tab (asking first while a command runs; focus moves to the
+   * neighbour tab, the panel goes with its last tab), Files / Diff = the panel, the drawer, the focused project tab in the
+   * strip, else the chat in front (its CLI stops unless busy, IDX-232). An area with nothing left: a quiet "Nothing to close"
+   * (FOCUS_KEYS); it never falls through to the chat, the project tab or the window. Settings goes back to the chat; a
+   * pop-out window closes (its view docks back); a main window never closes or quits.
    * ⌘⇧T reopens the last closed chat, panel, tab or window. Order in full: renderer store/closeFocused.ts.
    */
   { id: 'close.focused', keys: ['mod+w'], label: 'Close the focused tab, panel or window', scope: 'app', menu: 'file', menuLabel: 'Close', command: 'close-focused' },
@@ -4141,7 +4314,6 @@ export const SHORTCUT_LEARNING = {
     unmute: 'Remind me again',
     mute: "Don't remind me",
     shortcutsButton: 'Shortcuts',
-    homePointer: (keys: string) => `Every key is in the Shortcuts guide: ${keys}, or the keyboard button at the bottom of the sidebar.`,
   },
 } as const;
 type WithCommand = Extract<(typeof SHORTCUTS)[number], { command: string }>;
@@ -4458,6 +4630,9 @@ export const CLI_FEATURES = {
   contextNotReported: (cli: string): string => `Not reported by ${cli}`,
   contextNotReportedHelp: (cli: string): string => `${cli} does not tell the app how full its context is.`,
   contextLabel: 'Context',
+  /** IDX-632 (H4): the context panel's name, and its chat menu row (the header chip shows only from the warn level up). */
+  contextPanel: 'Context window',
+  contextMenu: 'Context window\u2026',
   contextWaiting: 'Shown after the first reply.',
   /** Claude-only controls on another CLI: one line each, the CLI's name in front. */
   claudeOnlyReason: {
@@ -7049,9 +7224,13 @@ export const START_OVER = {
 
 /** IDX-396: the header chip that opens the list of every job and sub-agent of the chat. */
 export const TASKS_CHIP = {
-  running: (n: number): string => `Running · ${n}`,
-  finished: (n: number): string => `Finished · ${n}`,
+  /** IDX-632 (H2): the one running count of a chat; the header chip and the Background work list say it in the same words. */
+  running: (n: number): string => `${n} running`,
   listLabel: 'Jobs and sub-agents of this chat',
+  /** IDX-632 (H3): finished jobs are no longer a header chip; the chat menu opens the same list. */
+  menu: 'Background jobs\u2026',
+  /** A running task the current turn is waiting on: listed (it can move to the background) but not counted as running work. */
+  inTurn: 'Part of this turn',
   title: (running: number, finished: number): string => `Jobs and sub-agents of this chat: ${running} running, ${finished} finished. Click for the list.`,
 } as const;
 
@@ -7295,6 +7474,8 @@ export const SETTINGS_RESET = {
       { keys: ['browserStart'], label: BROWSER_PREFS.copy.startLabel, show: (v) => (v.browserStart === null ? 'Default' : v.browserStart === '' ? 'Built-in start page' : String(v.browserStart)) },
       { keys: ['browserAttachErrors'], label: BROWSER_ATTACH.copy.settingLabel, show: resetNumber('browserAttachErrors', BROWSER_ATTACH.defaultMaxErrors) },
       { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
+      { keys: ['sidebarItems', 'sidebarOrder', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
+        show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') + (Array.isArray(v.sidebarOrder) ? `, order ${(v.sidebarOrder as string[]).join(' > ')}` : '') },
       { keys: ['endOfTurnSeconds'], label: END_OF_TURN.copy.minSecondsLabel, show: resetNumber('endOfTurnSeconds', END_OF_TURN.minSeconds) },
       { keys: ['endOfTurnSteps'], label: END_OF_TURN.copy.minStepsLabel, show: resetNumber('endOfTurnSteps', END_OF_TURN.minSteps) },
       { keys: ['observerOff', 'observerOn', 'observerLimits'], label: OBSERVER.copy.settingsTitle,
@@ -7338,7 +7519,7 @@ export const SETTINGS_RESET = {
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
-    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'CLI paths'] as readonly string[],
+    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'CLI paths'] as readonly string[],
   },
   copy: {
     button: (section: string) => `Reset ${section} to default`,

@@ -31,9 +31,9 @@ export function linkTarget(href: string | undefined): LinkTarget {
     } catch { return { kind: 'blocked' }; }
   }
   if (scheme) return { kind: 'blocked' };
-  // A relative link (`[spec](docs/spec.md)`) is a path when it looks like one; an in-page anchor is not.
+  // A relative or ~ link (`[spec](docs/spec.md)`) is a path (ticket 634: checked on disk before it is a link); an in-page anchor is not.
   const path = safeDecode(raw.replace(/[?#].*$/, ''));
-  return path && looksLikeFilePath(path) ? { kind: 'file', path } : { kind: 'blocked' };
+  return path && !path.startsWith('//') ? { kind: 'file', path } : { kind: 'blocked' };
 }
 
 const safeDecode = (s: string): string => { try { return decodeURIComponent(s); } catch { return s; } };

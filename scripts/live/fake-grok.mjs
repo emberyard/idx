@@ -12,6 +12,9 @@
 // complete updated list and mirrors it as a `config_option_update`. A model without supportsReasoningEffort drops an effort (no change).
 // FAKE_GROK_NO_EFFORT=1: no model takes an effort, no reasoning_effort option · FAKE_GROK_NO_CONFIG=1: no configOptions at all (set_model only) · FAKE_GROK_REJECT_CONFIG=1: every set_config_option is refused (-32602).
 // FAKE_GROK_LOSE_ANSWER=1 / FAKE_GROK_LOSE_ALL=1 (IDX-561): a `!lose` prompt never gets its final answer (LOSE_ALL: no end notices either, cancel ignored).
+// IDX-513: `initialize._meta.startupHints.nonInteractive: true` marks the connection headless, as grok's own `-p` sends it (xai-org/grok-build
+// headless.rs; session/handle.rs "spawned non-interactive ... headless -p / SDK"). Then, like the real 1.0.70, a command that needs approval is
+// REFUSED with the real text and no session/request_permission is sent. Hints that are not an object are ignored ("ignoring startupHints that don't parse").
 // Env: FAKE_GROK_AUTH=none or FAKE_GROK_AUTH_FILE=<file holding "none"> (only the browser method: "not signed in") · FAKE_GROK_LOG=<file> (JSON lines of what happened).
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -66,6 +69,8 @@ const sessions = new Map(); // id -> { model, mode }
 const held = new Map();
 const asked = new Map();
 let askId = 9000;
+let nonInteractive = false; // IDX-513: set from initialize._meta.startupHints
+const REFUSED_TEXT = 'No user is available to approve this command in this non-interactive session, and it could not be checked against the permission rules, so it was not run. Continue with your best judgment: name the files explicitly and avoid command substitution, `eval`, and inline scripts.'; // real grok 1.0.70 text
 const update = (sessionId, u) => send({ method: 'session/update', params: { sessionId, update: u } });
 const ask = (sessionId, toolCall) => new Promise((resolve) => {
   const id = ++askId;
@@ -135,6 +140,14 @@ async function handlePrompt(m, promptId) {
       const cmd = text.slice('!permission'.length).trim() || 'echo hi';
       const tool = { 'x.ai/tool': { version: 1, name: 'run_terminal_command', kind: 'execute', namespace: 'grok_build', label: 'Run Command', read_only: false } };
       update(sid, { sessionUpdate: 'tool_call', toolCallId: 'call_p', title: 'run_terminal_command', rawInput: { command: cmd, description: 'x' }, _meta: tool });
+      if (nonInteractive) {
+        // IDX-513: a headless session has no one to ask, so the real grok refuses the command and tells the model; no approval request.
+        log({ event: 'refused_non_interactive', command: cmd });
+        update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_p', status: 'failed', content: [{ type: 'content', content: { type: 'text', text: `Tool \`run_terminal_command\` was not executed: ${REFUSED_TEXT}` } }] });
+        update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'The command was refused.' } });
+        done('end_turn');
+        return;
+      }
       send({ method: '_x.ai/session_notification', params: { sessionId: sid, update: { sessionUpdate: 'pending_interaction', tool_call_id: 'call_p', kind: 'permission' } } });
       const r = await ask(sid, { toolCallId: 'call_p', kind: 'execute', title: `Execute \`${cmd}\``, rawInput: { variant: 'Bash', command: cmd, description: 'x', is_background: false }, _meta: tool });
       send({ method: '_x.ai/session_notification', params: { sessionId: sid, update: { sessionUpdate: 'interaction_resolved', tool_call_id: 'call_p' } } });
@@ -182,6 +195,10 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
   switch (m.method) {
     case 'initialize': {
       log({ event: 'initialize', meta: p._meta, caps: p.clientCapabilities });
+      const hints = p._meta?.startupHints;
+      if (hints !== undefined && (hints === null || typeof hints !== 'object' || Array.isArray(hints))) log({ event: 'startup_hints_ignored' });
+      else nonInteractive = hints?.nonInteractive === true;
+      if (nonInteractive) log({ event: 'non_interactive' });
       // A live run flips sign-in while the app runs: FAKE_GROK_AUTH_FILE holds "none" while signed out.
       const file = process.env.FAKE_GROK_AUTH_FILE;
       const none = process.env.FAKE_GROK_AUTH === 'none' || (!!file && existsSync(file) && readFileSync(file, 'utf8').trim() === 'none');

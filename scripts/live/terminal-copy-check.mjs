@@ -188,14 +188,15 @@ try {
     await until(`clipboard (${labels.join(' > ')})`, async () => (await clip()).length >= 1, 10000).catch(() => null);
     return ok ? await lastClip() : null;
   };
-  let md = await sessionMd('Copy session as Markdown', 'Whole session');
+  // ticket 632: Copy session as Markdown sits under the chat menu's Copy ▸ group.
+  let md = await sessionMd('Copy', 'Copy session as Markdown', 'Whole session');
   check('Terminal view: Copy session as Markdown ▸ Whole session = the conversation from the CLI transcript', /^# .+\n\n## You\n\nfirst question\n\n## Claude\n\nreply to: first question\n$/.test(md ?? ''), md);
   await say('second question', 'reply to: second question');
-  md = await sessionMd('Copy session as Markdown', 'Last answer');
+  md = await sessionMd('Copy', 'Copy session as Markdown', 'Last answer');
   check('Last answer == the answer that has just landed (the CLI transcript is read at that moment)', md === 'reply to: second question', md);
-  md = await sessionMd('Copy session as Markdown', 'Last turn');
+  md = await sessionMd('Copy', 'Copy session as Markdown', 'Last turn');
   check('Last turn = the second prompt and its answer only', /## You\n\nsecond question\n\n## Claude\n\nreply to: second question\n$/.test(md ?? '') && !md.includes('first question'), md);
-  md = await sessionMd('Copy session as Markdown', 'Last 3 turns');
+  md = await sessionMd('Copy', 'Copy session as Markdown', 'Last 3 turns');
   check('Last 3 turns holds both turns', (md ?? '').includes('first question') && (md ?? '').includes('second question'), md);
   await W.eval(`window.__clip.length = 0`);
   await key(W, 'o', 'KeyO', 79, META | ALT);
@@ -204,7 +205,8 @@ try {
   check('the session toast says what was copied', (await toasts()).some((t) => /Copied session as Markdown/.test(t)));
   await W.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
   await until('chat menu again', () => W.eval(`!!document.querySelector('[role=menu]')`), 5000);
-  check('Chat menu in Terminal view also offers Copy terminal output', await W.eval(`[...document.querySelectorAll('[role=menuitem]')].some((m) => m.textContent.startsWith('Copy terminal output'))`));
+  await W.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.trim() === 'Copy')?.click()`); await sleep(250);
+  check('Chat menu ▸ Copy in Terminal view also offers Copy terminal output', await W.eval(`[...document.querySelectorAll('[role=menuitem]')].some((m) => m.textContent.startsWith('Copy terminal output'))`));
   await W.shot(join(OUT, 'chat-menu.png'));
   await key(W, 'Escape', 'Escape', 27);
   host.close();

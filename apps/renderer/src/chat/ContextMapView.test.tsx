@@ -16,11 +16,12 @@ const breakdown: ContextMap = {
     { key: 'buffer', tokens: 33_000 }, { key: 'free', tokens: 127_000 },
   ],
 };
+// ticket 632: the header chip shows from the warn level (70%) up, so these chats are past it.
 const state = (kind: string) => ({
   activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
   projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo', path: '/Users/r/site' }) },
   sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'done', kind: kind as never, providerSessionId: 'prov' }) },
-  messages: { s1: [makeMessage({ id: 'context:r', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 40_000, maxTokens: 200_000, percentage: 20 }], ts: 1 })] },
+  messages: { s1: [makeMessage({ id: 'context:r', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 150_000, maxTokens: 200_000, percentage: 75 }], ts: 1 })] },
   messagesLoad: { s1: { status: 'ready' as const, error: null } },
 });
 const open = async (kind: string, map: ContextMap | (() => never)) => {

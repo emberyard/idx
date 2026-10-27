@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react';
+import { TASKS_CHIP } from '#config';
 import { describe, expect, it } from 'vitest';
 import { RailBody } from '../app/ApprovalsRail';
 import { makeMessage, makeSession } from '../test/fixtures';
@@ -40,18 +41,18 @@ describe('ticket 200: background tasks', () => {
   });
 });
 
-describe('ticket 396: the header chip says what it counts', () => {
-  it('finished jobs only: "Finished · N" with a tooltip that explains it; running: "Running · N"; click opens the list', async () => {
-    const done = state([task({ taskId: 'a', status: 'completed' })]);
-    const { user } = renderWithIdx(<RunningTray sessionId="s1" />, { state: done });
-    const chip = screen.getByTestId('running-badge');
-    expect(chip).toHaveTextContent('Finished · 1');
-    expect(chip).toHaveAttribute('title', expect.stringMatching(/0 running, 1 finished\. Click for the list/));
-    await user.click(chip);
-    expect(screen.getByRole('dialog', { name: 'Jobs and sub-agents of this chat' })).toBeInTheDocument();
+describe('ticket 396 / ticket 632: the header chip says what it counts, in the same words as Background work', () => {
+  it('finished jobs only: no chip (the chat menu opens the list); running: "N running" with a tooltip that explains it', async () => {
+    renderWithIdx(<RunningTray sessionId="s1" />, { state: state([task({ taskId: 'a', status: 'completed' })]) });
+    expect(screen.queryByTestId('running-badge')).toBeNull();
   });
-  it('running jobs: "Running · 2"', () => {
-    renderWithIdx(<RunningTray sessionId="s1" />, { state: state([task(), task({ taskId: 'b' })]) });
-    expect(screen.getByTestId('running-badge')).toHaveTextContent('Running · 2');
+  it('counts what is left running (a task the turn waits on is listed apart, not counted)', async () => {
+    const { user } = renderWithIdx(<RunningTray sessionId="s1" />, { state: state([task(), task({ taskId: 'b', background: true }), task({ taskId: 'c', background: true })]) });
+    const chip = screen.getByTestId('running-badge');
+    expect(chip).toHaveTextContent('2 running');
+    expect(chip).toHaveAttribute('title', expect.stringMatching(/2 running, 1 finished\. Click for the list/));
+    await user.click(chip);
+    const tray = screen.getByRole('dialog', { name: 'Jobs and sub-agents of this chat' });
+    expect(tray).toHaveTextContent(TASKS_CHIP.inTurn);
   });
 });

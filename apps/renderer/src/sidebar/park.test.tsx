@@ -73,11 +73,13 @@ describe('park in the sidebar', () => {
     expect(rows()).toEqual(['a', 'b', 'c']);
   });
 
-  it('Done with this is dimmed while the chat works or waits on you', () => {
+  // ticket 632: was "dimmed" (ticket 473); the row is now left out while the chat works or waits on you.
+  it('Done with this is left out while the chat works or waits on you', () => {
     const sessions = { a: s('a', { status: 'working' }), b: s('b', { status: 'needs_you' }) };
     renderWithIdx(<Sidebar />, { state: state(sessions, { attention: [makeAttention({ sessionId: 'b', projectId: 'p1', kind: 'permission' })] }) });
     fireEvent.contextMenu(screen.getAllByRole('button', { name: /Chat a/ }).find((x) => x.parentElement?.hasAttribute('data-chat-row'))!);
-    expect(screen.getByRole('menuitem', { name: /Done with this/ })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByRole('menuitem', { name: /Done with this/ })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: /Rename chat/ })).toBeInTheDocument(); // the menu itself is there
   });
 
   it('a parked chat that starts working is unparked for good', () => {

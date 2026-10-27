@@ -1,22 +1,26 @@
 import { AGENT_ACTIVITY, BACKGROUND_WORK, RENDERER, STOP_CONFIRM } from '#config';
-import { FileText, Square, SquareTerminal, Eye, Layers, type LucideIcon } from 'lucide-react';
-import { useMemo } from 'react';
+import { Bot, FileText, PanelRight, Square, SquareTerminal, Eye, Layers, type LucideIcon } from 'lucide-react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { Message } from '../host/rpc';
 import { formatDuration } from '../lib/format';
 import { useEditor } from '../lib/editor';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { IconButton, StatusGlyph, StopConfirm, useStopConfirm } from '../ui';
+import { IconButton, StopConfirm, useStopConfirm } from '../ui';
+import { useDetails } from '../details/useDetails';
 import { outputFileOf } from './ChatStatus';
-import { backgroundJobs, jobPercent, jobTitle } from './jobs';
+import { jobPercent, jobTitle, runningWork } from './jobs';
+import { setFootInView } from './footInView';
 import type { TaskPart } from './timeline';
 
-const jobIcon = (t: TaskPart): LucideIcon => (t.taskType === 'local_bash' ? SquareTerminal : t.taskType.includes('monitor') ? Eye : Layers);
+const jobIcon = (t: TaskPart): LucideIcon => (t.taskType === 'local_agent' ? Bot : t.taskType === 'local_bash' ? SquareTerminal : t.taskType.includes('monitor') ? Eye : Layers);
 
 function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: string; messages: readonly Message[]; now: number }) {
   const actions = useActions();
   const editor = useEditor();
+  const details = useDetails(sessionId);
+  const agent = task.taskType === 'local_agent';
   const Icon = jobIcon(task);
   const title = jobTitle(task, messages);
   const file = outputFileOf(task, messages);
@@ -37,9 +41,11 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
             <div className="h-full rounded-full bg-status-working" style={{ width: `${percent}%` }} />
           </div>
         ) : null}
-        {stop.asking ? <StopConfirm question={STOP_CONFIRM.job} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
+        {stop.asking ? <StopConfirm question={agent ? STOP_CONFIRM.agent : STOP_CONFIRM.job} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
+        {/* ticket 632: a sub-agent's output is its Details view (the same one its card in the thread opens). */}
+        {agent && task.toolUseId ? <IconButton label={`${BACKGROUND_WORK.openAgent}: ${title}`} size="xs" variant="ghost-muted" onClick={() => details.open({ kind: 'agent', id: task.toolUseId! })}><PanelRight /></IconButton> : null}
         {file ? <IconButton label={`${BACKGROUND_WORK.openOutput}: ${title}`} size="xs" variant="ghost-muted" onClick={() => editor.open(file)}><FileText /></IconButton> : null}
         <IconButton ref={stop.trigger} label={`${BACKGROUND_WORK.stop} ${title}`} size="xs" variant="ghost-muted" aria-expanded={stop.asking} onClick={stop.ask}><Square /></IconButton>
       </div>
@@ -54,14 +60,27 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
 export function BackgroundWork({ sessionId }: { sessionId: string }) {
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
-  const jobs = useMemo(() => backgroundJobs(messages, working), [messages, working]);
+  // ticket 632 (H2): the same list the header chip counts (runningWork), sub-agents included, so both say the same number.
+  const jobs = useMemo(() => runningWork(messages, working), [messages, working]);
   const now = useNow(jobs.length > 0 ? RENDERER.clockTickMs : AGENT_ACTIVITY.idleTickMs);
+  const ref = useRef<HTMLElement>(null);
+  const shownNow = jobs.length > 0;
+  // The header chip shows the count only while this list is scrolled out of view (one place on screen at a time).
+  useEffect(() => {
+    const el = ref.current;
+    if (!shownNow || !el) { setFootInView(sessionId, null); return; }
+    if (typeof IntersectionObserver === 'undefined') { setFootInView(sessionId, true); return () => setFootInView(sessionId, null); }
+    const io = new IntersectionObserver((entries) => { const e = entries[entries.length - 1]; if (e) setFootInView(sessionId, e.isIntersecting); });
+    io.observe(el);
+    return () => { io.disconnect(); setFootInView(sessionId, null); };
+  }, [sessionId, shownNow]);
   if (jobs.length === 0) return null;
   const shown = jobs.slice(0, BACKGROUND_WORK.maxRows);
   return (
-    <section data-testid="background-work" aria-label={BACKGROUND_WORK.title} className="min-w-0 rounded-md border border-border/60 text-xs">
+    <section ref={ref} data-testid="background-work" aria-label={BACKGROUND_WORK.title} className="min-w-0 rounded-md border border-border/60 text-xs">
       <h3 data-bg-header className="flex items-center gap-2 px-2 pt-1.5 font-medium text-muted-foreground">
-        <StatusGlyph kind="working" label={BACKGROUND_WORK.title} />
+        {/* ticket 630: one slow spinner per chat, in its header; lists are static. */}
+        <Layers aria-hidden className="size-icon-sm shrink-0" />
         <span>{BACKGROUND_WORK.title}</span>
         <span className="font-normal tabular-nums">{BACKGROUND_WORK.count(jobs.length)}</span>
       </h3>

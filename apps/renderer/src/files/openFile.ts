@@ -1,5 +1,5 @@
 import { FILE_OPEN, editorLabel, type EditorChoice } from '#config';
-import { Code, Copy, FolderOpen, PanelRight } from 'lucide-react';
+import { Code, Copy, ExternalLink, FolderOpen, PanelRight } from 'lucide-react';
 import { create } from 'zustand';
 import { fileOpenTarget, insideProject, isHtmlPath } from '../chat/links';
 import { fileKindOf, isTextKind } from '../details/fileKinds';
@@ -108,6 +108,8 @@ export function fileMenu(d: FileOpenDeps, t: FileTarget, extra: MenuEntry[] = []
   const ed: MenuEntry = { kind: 'item', id: 'file-open-editor', label: C.openInEditor(editor.label), icon: Code, ...(primary === 'editor' ? { description: 'Click' } : { description: '⌘-click' }), onSelect: () => openFile(d, t, { way: 'editor' }) };
   return [
     ...(primary === 'idx' ? [app, ed] : [ed, app]),
+    // ticket 634: the macOS default app for the file type, one row away when the editor setting is something else.
+    ...(editor.choice !== 'default' ? [{ kind: 'item' as const, id: 'file-open-default', label: C.openWithDefault, icon: ExternalLink, onSelect: () => { void preload().openInEditor(t.abs, 'default'); } }] : []),
     { kind: 'separator', id: 'file-sep-reveal' },
     { kind: 'item', id: 'file-reveal', label: C.reveal, icon: FolderOpen, onSelect: () => { void preload().revealInFinder(t.abs); } },
     { kind: 'item', id: 'file-copy-path', label: C.copyPath, icon: Copy, onSelect: () => { void copyText(t.abs, 'Path'); } },

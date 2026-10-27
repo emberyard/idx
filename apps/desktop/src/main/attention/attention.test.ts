@@ -6,8 +6,15 @@ import { badgeCount, badgeText, newAttention, notificationCopy } from './attenti
 const a = (sessionId: string, kind: AttentionItem['kind'], since: number = 1): AttentionItem => ({ sessionId, projectId: 'p1', kind, since });
 
 describe('attention math', () => {
-  it('badge counts distinct chats that need you or finished unread (IDX-416)', () => {
-    expect(badgeCount([a('s1', 'permission'), a('s1', 'question'), a('s2', 'error'), a('s3', 'done')])).toBe(3);
+  it('IDX-636 badge counts distinct chats that need you; a finished reply never counts', () => {
+    expect(badgeCount([a('s1', 'permission'), a('s1', 'question'), a('s2', 'error'), a('s3', 'done')])).toBe(2);
+    expect(badgeCount([a('s3', 'done')])).toBe(0);
+  });
+  it('IDX-636 badge = the union of the windows\' Needs you lists (Stuck / Failing included); host items only with no report', () => {
+    const items = [a('s1', 'permission'), a('s3', 'done')];
+    expect(badgeCount(items, [['s1', 's9'], ['s1']])).toBe(2);
+    expect(badgeCount(items, [[]])).toBe(0);
+    expect(badgeCount(items, [])).toBe(1);
   });
   it('badge text', () => {
     expect([0, 5, 99, 150].map(badgeText)).toEqual(['', '5', '99', '99+']);

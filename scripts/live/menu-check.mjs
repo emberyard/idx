@@ -184,10 +184,10 @@ try {
     await scrollChat(M, 0.5);
     await sleep(300);
 
-    // the reported bug: both Chat-menu triggers, dark and light
+    // the reported bug: the Chat menu trigger, dark and light
     for (const t of ['dark', 'light']) {
       await theme(M, t);
-      await probe(M, ctx, `chat title chevron (${t})`, { ref: `document.querySelector('[aria-label="Chat menu"]')`, shot: size.name === '1440x900' ? `chat-menu-chevron-${t}` : undefined });
+      // ticket 632: the title chevron is gone (it opened the same menu as ⋯).
       await probe(M, ctx, `chat ⋯ button (${t})`, { ref: `document.querySelector('[aria-label="More chat actions"]')`, shot: size.name === '1440x900' ? `chat-menu-dots-${t}` : undefined });
     }
     await theme(M, 'dark');

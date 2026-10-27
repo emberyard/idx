@@ -7,6 +7,7 @@ import { SettingsView } from '../settings/SettingsView';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { openGroup } from '../test/chatMenu';
 import { SessionHeader } from '../chat/SessionHeader';
 import { ContinueWithAccount } from './ContinueWithAccount';
 import { capabilityViews, switchLines, viewOf } from './capabilities';
@@ -126,19 +127,19 @@ describe('IDX-278 phone access follows the account', () => {
       },
     });
   };
-  it('on an API key account the button is greyed and says why; the menu item too', async () => {
+  // ticket 632 (H5): the header has no "Continue on phone" button any more; the menu item is the one place, greyed with the reason.
+  it('on an API key account there is no phone row (it cannot work there; ticket 632)', async () => {
     const { user } = header('claude-api-key');
-    const btn = await screen.findByTestId('phone-connect');
-    expect(btn).toBeDisabled();
-    expect(btn).toHaveAttribute('title', expect.stringContaining('Needs a subscription login'));
-    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
-    const item = within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitemcheckbox', { name: /Allow phone access/ });
-    expect(item).toHaveAttribute('aria-disabled', 'true');
-    expect(item).toHaveTextContent('Needs a subscription login');
+    expect(screen.queryByTestId('phone-connect')).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'More chat actions' }));
+    expect(within(await openGroup(user, 'More')).queryByRole('menuitemcheckbox', { name: /Allow phone access/ })).toBeNull();
   });
-  it('on a subscription account it works as before', async () => {
-    header('claude-subscription');
-    expect(await screen.findByTestId('phone-connect')).toBeEnabled();
+  it('on a subscription account the menu item works as before', async () => {
+    const { user } = header('claude-subscription');
+    await user.click(await screen.findByRole('button', { name: 'More chat actions' }));
+    // ticket 632: Allow phone access lives under More ▸.
+    const item = within(await openGroup(user, 'More')).getByRole('menuitemcheckbox', { name: /Allow phone access/ });
+    expect(item).not.toHaveAttribute('aria-disabled', 'true');
   });
 });
 

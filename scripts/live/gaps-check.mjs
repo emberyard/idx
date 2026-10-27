@@ -194,9 +194,11 @@ try {
   check('201: Turn on connects it again', await until('enabled', async () => (await mcpState('github')) === 'connected', 8000).catch(() => false));
   await leaveSettings();
   await openChat(b.id);
-  await M.eval(`[...document.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === 'Chat menu')?.click()`);
+  // ticket 632: one way into the chat menu (⋯); Tool servers sits under More ▸ and shows only while the chat runs.
+  await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
   await until('chat menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
-  check('201: the chat menu has "Tool servers (MCP)…"', await until('MCP menu entry', () => M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /Tool servers \\(MCP\\)/.test(e.innerText))`), 6000).catch(() => false));
+  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
+  check('201: the chat menu ▸ More has "Tool servers (MCP)…"', await until('MCP menu entry', () => M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /Tool servers \\(MCP\\)/.test(e.innerText))`), 6000).catch(() => false));
   await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Tool servers \\(MCP\\)/.test(e.innerText))?.click()`);
   check('201: it opens a dialog with the same list', await until('dialog list', () => M.eval(`!!document.querySelector('[role=dialog] [data-mcp-server=github]')`), 6000).catch(() => false));
   });
@@ -216,14 +218,20 @@ try {
   check('202: High went to the running CLI as apply_flag_settings effortLevel (session only)', !!applied, applied);
   check('202: the chat keeps it and the chip says High', (await M.eval(`document.querySelector('[data-picker=effort]')?.getAttribute('aria-label')`)) === 'Thinking effort: High' && (await host.call('session.list', { projectId: project.id })).find((x) => x.id === c.id)?.chatOptions?.effort === 'high');
   await send(c, 'hello'); await calm(c); // IDX-310: an empty chat has no title or Chat menu yet; they appear with the first message
-  await M.eval(`[...document.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === 'Chat menu')?.click()`);
-  await until('chat menu 2', () => M.eval(`!!document.querySelector('[role=menuitemcheckbox], [role=menuitem]')`), 4000);
-  await sleep(500);
-  check('202: the chat menu has Fast mode and Output style', await M.eval(`[...document.querySelectorAll('[role=menuitemcheckbox]')].some((e) => /Fast mode/.test(e.innerText)) && [...document.querySelectorAll('[role=menuitem]')].some((e) => /Output style/.test(e.innerText))`));
-  const fastRow = await M.eval(`[...document.querySelectorAll('[role=menuitemcheckbox]')].find((e) => /Fast mode/.test(e.innerText))?.innerText ?? ''`);
+  // ticket 632 (menus audit): Fast mode and Output style left the chat menu; the composer's Chat settings carries them.
+  await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+  await until('chat menu 2', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
+  check('202: the chat menu has no Fast mode / Output style rows', !(await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].some((e) => /Fast mode|Output style/.test(e.innerText))`)));
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(300);
+  await M.eval(`document.querySelector('[data-testid=chat-settings-chip]').click()`);
+  await until('settings popover 2', () => M.eval(`!!document.querySelector('[data-testid=chat-setting-fast]')`), 4000);
+  check('202: Chat settings has Fast mode and Output style', await M.eval(`!!document.querySelector('[data-testid=chat-setting-fast]') && !!document.querySelector('[data-testid=chat-setting-style]')`));
+  const fastRow = await M.eval(`document.querySelector('[data-testid=chat-setting-fast]')?.innerText ?? ''`);
   check('497: the Fast mode row says how it is billed (extra usage, not plan limits)', /extra usage/.test(fastRow) && /not from (your )?plan limits/.test(fastRow), fastRow);
-  await M.eval(`[...document.querySelectorAll('[role=menuitemcheckbox]')].find((e) => /Fast mode/.test(e.innerText)).click()`);
+  await M.eval(`document.querySelector('[data-testid=chat-setting-fast] button')?.click()`); await sleep(250);
+  await M.eval(`[...document.querySelectorAll('[data-testid=chat-setting-fast] [role=radio]')].find((e) => /^On/.test(e.innerText.trim()))?.click()`);
   check('202: Fast mode on is sent to the CLI', !!(await until('fast', () => clog().find((e) => e.event === 'apply_flag_settings' && e.settings?.fastMode === true), 8000).catch(() => null)));
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(300); // close Chat settings
   await send(c, 'hello with options');
   await calm(c);
   const foot = await until('footer', () => M.eval(`[...document.querySelectorAll('[data-testid=answer-usage]')].map((e) => e.title).join(' | ')`), 8000).catch(() => '');
@@ -258,10 +266,17 @@ try {
   const t1 = await chat();
   await openChat(t1.id);
   await send(t1, '!task');
-  const badge = await until('running badge', () => q('[data-testid=running-badge]'), 15000).catch(() => null);
-  check('200: a running task shows in the header tray badge', !!badge && /Running · 1/.test(badge), badge);
-  await M.eval(`document.querySelector('[data-testid=running-badge]').click()`);
+  // IDX-632 (H2/H3): a task the turn waits on is the live line's step, not counted as running work (no header chip for it); the chat
+  // menu's "Background jobs…" opens the same list, where it sits under "Part of this turn" and can still go to the background.
+  await until('task started', () => M.eval(`!!document.querySelector('[data-testid=live-status]')`), 15000).catch(() => null);
+  await sleep(1500);
+  check('200: a waited-on task gets no header chip (one count: work left running)', (await q('[data-testid=running-badge]')) === null, await q('[data-testid=running-badge]'));
+  await M.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
+  await sleep(300);
+  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
+  check('200: the chat menu ▸ More offers Background jobs…', await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('Background jobs')); if (r) r.click(); return !!r; })()`));
   await until('tray', () => M.eval(`!!document.querySelector('[role=dialog][aria-label="Jobs and sub-agents of this chat"] [data-task=bg1]')`), 5000);
+  check('200: listed under "Part of this turn"', await M.eval(`/Part of this turn/.test(document.querySelector('[role=dialog][aria-label="Jobs and sub-agents of this chat"]')?.innerText ?? '')`));
   check('200: the foreground task offers "Move to the background"', await M.eval(`!![...document.querySelectorAll('[data-task=bg1] button')].find((b) => /to the background/.test(b.getAttribute('aria-label') ?? ''))`));
   await M.eval(`[...document.querySelectorAll('[data-task=bg1] button')].find((b) => /to the background/.test(b.getAttribute('aria-label') ?? '')).click()`);
   check('200: the CLI got background_tasks for that tool call', !!(await until('bg request', () => clog().find((e) => e.event === 'background_tasks' && e.toolUseId === 'toolu_bg1'), 8000).catch(() => null)));

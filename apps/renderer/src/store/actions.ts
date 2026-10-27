@@ -20,7 +20,8 @@ import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity,
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
-import { closePanelTab, type CloseStep, type FocusPane, nextClose } from './closeFocused';
+import { closePanelTab, type CloseStep, type FocusPane, nextClose, notePane } from './closeFocused';
+import { focusAreaItem, noteNothing } from './focusAreaUi';
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { nextWaiting } from './needsYou';
@@ -126,7 +127,7 @@ export interface Actions {
    */
   archiveSession(sessionId: string): void;
   /** ticket 53 ⌘W: closes what has focus, one step of the chain in store/closeFocused.ts. Never deletes anything. */
-  closeFocused(pane: FocusPane): Promise<CloseStep['do']>;
+  closeFocused(pane: FocusPane, stripProjectId?: string | null): Promise<CloseStep['do']>;
   /** ticket 53: a Browser or Terminal tab the user closed, so ⌘⇧T can bring it back. */
   noteClosed(entry: ClosedEntry): void;
   /** Back to the chat with the composer focused (⌘L). */
@@ -147,7 +148,7 @@ export interface Actions {
    * ticket 298: move the thing that has focus one place left (-1) or right (+1): the focused chat column; in the right panel the open
    * Terminal tab; else the project tab in front. Nothing is closed or archived; the order is saved with the window.
    */
-  moveTab(dir: -1 | 1, pane?: 'main' | 'panel' | 'drawer'): void;
+  moveTab(dir: -1 | 1, pane?: FocusPane): void;
   /** ticket 217: the front project's column widths (relative weights, one per column; undefined = equal). */
   setColumnWeights(weights: number[] | undefined): void;
   /** ticket 217: how many columns the area has room for (measured by the columns view). */
@@ -1023,9 +1024,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     newSession,
     async newInFocus(pane) {
       const s = get();
+      notePane(pane); // ticket 633: the area keeps the key while its new item mounts
       const target = newTarget(s, pane);
       const pid = s.activeProjectId;
-      if (target === 'terminal') await api.openTerminal();
+      if (target === 'none') noteNothing('open');
+      else if (target === 'terminal') await api.openTerminal();
       else if (target === 'browser' && pid) { preload().browser.newTab(pid); set({ rightPanel: { open: true, tab: 'browser' } }); }
       else await newSession();
     },
@@ -1254,8 +1257,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         },
       });
     },
-    async closeFocused(pane) {
-      const step = nextClose(get(), pane);
+    async closeFocused(pane, stripProjectId) {
+      notePane(pane); // ticket 633: focus falls to <body> when the focused tab goes; the area must not change with it
+      const step = nextClose(get(), pane, stripProjectId);
       const focusComposer = () => set((s) => ({ composerFocus: s.composerFocus + 1 }));
       switch (step.do) {
         case 'window':
@@ -1267,18 +1271,18 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         case 'panelTab': {
           const r = await closePanelTab(step.tab);
           if (r === 'none') pushClosed({ kind: 'panel', projectId: step.projectId, tab: step.tab });
-          if (r === 'none' || r === 'last') { api.closePanel(); focusComposer(); }
+          // ticket 633: focus stays in the panel on the neighbour tab; with its last tab the panel goes and the area keeps the key.
+          if (r === 'none' || r === 'last') api.closePanel();
+          else if (r === 'closed') focusAreaItem('panel');
           break;
         }
         case 'panel':
           pushClosed({ kind: 'panel', projectId: step.projectId, tab: get().rightPanel.tab });
           api.closePanel();
-          focusComposer();
           break;
         case 'drawer':
           pushClosed({ kind: 'drawer', projectId: step.projectId });
           set((s) => ({ drawer: { ...s.drawer, open: false } }));
-          focusComposer();
           break;
         case 'column':
           api.closeColumn(step.index);
@@ -1294,8 +1298,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         case 'project':
           api.closeProject(step.projectId);
           if (step.closeWindow) preload().closeThisWindow();
+          else focusAreaItem('strip');
           break;
         case 'none':
+          noteNothing('close');
           break;
       }
       return step.do;

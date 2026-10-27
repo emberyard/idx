@@ -47,12 +47,12 @@ describe('IDX-383 one project order for the tab strip and the sidebar', () => {
     const wire = layoutToWire({ sidebarOpen: true, rightPanel: { open: false, tab: 'files' }, nav: back });
     expect(layoutFromWire(wire).nav).toEqual(back);
   });
-  it('the strip renders in the shared order and says what tabs are for', () => {
+  it('the strip renders in the shared order; a tab\'s hover text is its name and folder (ticket 631: what tabs are is in the guide)', () => {
     vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
     renderWithIdx(<ProjectStrip />, { state: { projects, windowProjectIds: ['a', 'b', 'c'], activeProjectId: 'a', nav: { ...DEFAULT_NAV, ...nav('manual', ['c']) } } });
     const tabs = within(screen.getByRole('tablist', { name: 'Projects' })).getAllByRole('tab');
     expect(tabs.map((t) => t.getAttribute('data-strip-tab'))).toEqual(['c', 'a', 'b']);
-    expect(tabs[0]).toHaveAttribute('title', expect.stringMatching(/projects you have open.*chats keep running/));
+    expect(tabs[0]).toHaveAttribute('title', expect.stringMatching(/^[^\n]+\n\S+$/));
     act(() => {});
     vi.unstubAllGlobals();
   });

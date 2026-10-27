@@ -1,0 +1,171 @@
+#!/usr/bin/env node
+// Files and links in chat (IDX-634). Run after `pnpm build`:   pnpm live:chatlinks [outDir]
+//
+// Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; the editor is the macOS default app, whose open is stubbed and
+// recorded by stealth.cjs: nothing real opens). One seeded assistant message carries every form an agent used in Rahul's Grok chat
+// (27 Oct) and could not open: a Markdown link to a file:// URL with %20, file:// URLs on lines of a fenced block, an inline-code path
+// relative to the chat's folder (and a shortened one the same message names in full), absolute paths with spaces in prose and code,
+// a ~ path, a folder, a URL in a code block, and a path that is not there. Every click is a real pointer event; each must open the right
+// file in the right place:
+//   HTML / outside files -> the Browser panel as file:// (ticket 510)     project text file -> Details      folder -> Finder (recorded)
+//   ⌘-click -> the default app (recorded)                                 missing path -> plain text, never a link
+// Exit 0 only when every check passes.
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { hostRpc, launch, log, rendererFor, results, sleep, step, until, openAllProjects, livePorts } from './lib.mjs';
+
+const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-chatlinks-'));
+mkdirSync(OUT, { recursive: true });
+const DIR = mkdtempSync(join(tmpdir(), 'idx-chatlinks-scratch-'));
+const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
+const { list, check } = results();
+let run; let M; let first;
+const MODS = { none: 0, meta: 4 };
+const pointOf = (sel, i = 0) => M.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})][${i}]; if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getClientRects()[0] ?? e.getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 40), y: r.top + r.height / 2 }; })()`);
+async function click(sel, { i = 0, modifiers = 0, button = 'left' } = {}) {
+  const p = await pointOf(sel, i);
+  if (!p) return false;
+  await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y, modifiers });
+  await M.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button, buttons: button === 'left' ? 1 : 2, clickCount: 1, modifiers });
+  await M.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x, y: p.y, button, buttons: 0, clickCount: 1, modifiers });
+  await sleep(600);
+  return true;
+}
+const closeMenu = async () => { await M.eval(`(document.querySelector('[role=menu]') ?? document.activeElement)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await until('menu closed', () => M.eval(`!document.querySelector('[role=menu]')`), 4000).catch(() => null); };
+const editorCalls = () => run.main.eval('globalThis.__idxOpenedPaths.slice()');
+const enc = (p) => `file://${p.split('/').map(encodeURIComponent).join('/')}`;
+const sel = (abs, extra = '') => `[role=log] a[data-file-link=${JSON.stringify(abs)}]${extra}`;
+
+try {
+  step('first launch');
+  run = await launch(DIR, PORTS);
+  let host = await hostRpc(DIR);
+  const proj = await host.call('project.createSandbox', { asProject: true, name: 'chat links check' });
+  host.close();
+  await run.close();
+  run = undefined;
+  await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
+
+  // ---------- seed: the files, then one assistant message with every form ----------
+  const P = proj.path;
+  const HOME = join(DIR, 'home');
+  const w = (abs, body) => { mkdirSync(join(abs, '..'), { recursive: true }); writeFileSync(abs, body); };
+  const GROK = join(P, 'design-bench/skill-test-2/grok.html');
+  const GEMINI = join(P, 'design-bench/skill-test-2/gemini.html');
+  const NOTES = join(P, 'notes/README.md');
+  const SPACED = join(HOME, 'Library/Application Support/Bench Out/report.html');
+  const TILDE = join(HOME, 'Desktop/summary.md');
+  const FOLDER = join(P, 'design-bench/skill-test-2');
+  w(GROK, '<h1>Grok page</h1>');
+  w(GEMINI, '<h1>Gemini page</h1>');
+  w(NOTES, '# Notes\n\nline two\n');
+  w(SPACED, '<h1>Spaced page</h1>');
+  w(TILDE, '# Summary');
+  const text = [
+    `Two pages are ready: [Grok](${enc(GROK)}) and the Gemini one.`,
+    '',
+    '```text',
+    enc(GROK),
+    enc(GEMINI),
+    '```',
+    '',
+    'Grok (`skill-test-2/grok.html`) and notes in `notes/README.md:2`. The folder is `design-bench/skill-test-2`.',
+    '',
+    `Report saved to ${SPACED} for you, summary at ~/Desktop/summary.md.`,
+    '',
+    '```sh',
+    `open "${SPACED}"`,
+    'curl http://127.0.0.1:9/never.json',
+    `cat ${join(P, 'nope/missing.txt')}`,
+    '```',
+    '',
+    'Not there: `design-bench/missing.html`.',
+  ].join('\n');
+  const db = new DatabaseSync(join(DIR, 'data', 'idx.db'));
+  const now = Date.now();
+  db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at)
+    VALUES ('chat-l', ?, 'personal', 'claude', 'Links check', 'idle', NULL, ?, ?, ?)`).run(proj.id, now - 900000, now - 900000, now - 1000);
+  const msg = (id, role, parts, ts) => db.prepare('INSERT INTO messages (id, session_id, role, parts, ts, parent_tool_use_id) VALUES (?, ?, ?, ?, ?, ?)').run(id, 'chat-l', role, JSON.stringify(parts), ts, null);
+  msg('u1', 'user', [{ type: 'text', text: 'give me openable urls' }], now - 800000);
+  msg('a1', 'assistant', [{ type: 'text', text }], now - 790000);
+  db.close();
+
+  // ---------- relaunch ----------
+  run = await launch(DIR, PORTS, {});
+  first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  M = await rendererFor(PORTS, first.id);
+  await openAllProjects(M);
+  await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
+  await M.eval(`localStorage.setItem('idx.prefs', JSON.stringify({ editor: 'default' })); location.reload()`);
+  await sleep(2500);
+  M = await rendererFor(PORTS, first.id);
+  await until('sidebar again', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1600,height:1000})`);
+  await sleep(800);
+  await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
+  await sleep(500);
+  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /Links check/i.test(b.innerText))?.click()`);
+  await until('chat open', () => M.eval(`document.querySelector('[role=log]')?.innerText.includes('openable urls')`), 15000);
+  await until('links resolved', () => M.eval(`document.querySelectorAll('[role=log] a[data-file-link]').length >= 9`), 15000).catch(() => null);
+
+  const found = await M.eval(`[...document.querySelectorAll('[role=log] a[data-file-link]')].map((a) => ({ abs: a.dataset.fileLink, code: a.hasAttribute('data-code-link'), kind: a.dataset.linkKind ?? null, text: a.innerText }))`);
+  log('links:', JSON.stringify(found, null, 1));
+  const has = (abs, code) => found.some((f) => f.abs === abs && (code === undefined || f.code === code));
+  step('every form is a link');
+  check('(a) the Markdown link to a file:// URL with %20 is a link', found.some((f) => f.abs === GROK && f.text === 'Grok'), found);
+  check('(b) both file:// lines of the fenced block are links', has(GROK, true) && has(GEMINI, true), found.filter((f) => f.code));
+  check('(c) inline code relative to the chat folder, and the shortened path, are links', found.some((f) => f.text === 'skill-test-2/grok.html' && f.abs === GROK) && found.some((f) => f.text === 'notes/README.md:2' && f.abs === NOTES), found);
+  check('(d) the absolute path with spaces is a link in prose and inside a quoted code line', has(SPACED, false) && has(SPACED, true), found.filter((f) => f.abs === SPACED));
+  check('the ~ path and the folder are links', has(TILDE) && found.some((f) => f.abs === FOLDER && f.kind === 'dir'), found);
+  const webInCode = await M.eval(`document.querySelectorAll('[role=log] a[data-code-link][data-web-link]').length`);
+  check('a URL inside a code block is a link', webInCode === 1, webInCode);
+  const missing = await M.eval(`({ a: !!document.querySelector('[role=log] a[data-file-link$="missing.html"], [role=log] a[data-file-link$="missing.txt"]'), shown: document.querySelector('[role=log]').innerText.includes('design-bench/missing.html') })`);
+  check('paths that are not on disk stay plain text', !missing.a && missing.shown, missing);
+  const hover = await M.eval(`(() => { const a = document.querySelector(${JSON.stringify(sel(GROK, '[data-code-link]'))}); const s = getComputedStyle(a); return { cursor: s.cursor, line: s.textDecorationLine, title: a.title }; })()`);
+  check('a code-block link shows the action on hover: pointer cursor, underline, the full path as its title', hover.cursor === 'pointer' && hover.line.includes('underline') && hover.title === GROK, hover);
+
+  step('each click opens the right file in the right place');
+  const tabsMain = () => run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).tabs.map((t) => t.url)`);
+  const panel = () => M.eval(`__idxTest.getState().rightPanel`);
+  const opened = async (url) => until(`browser tab ${url}`, async () => (await tabsMain()).some((u) => u === url), 8000).then(() => true, () => false);
+  await click(sel(GROK, ':not([data-code-link])'));
+  check('(a) click: the Grok page opens in the Browser panel', (await opened(enc(GROK))) && (await panel()).tab === 'browser', { tabs: await tabsMain(), panel: await panel() });
+  await M.shot(join(OUT, 'after-a.png'));
+  await click(sel(GEMINI, '[data-code-link]'));
+  check('(b) click on the code-block line: the Gemini page opens in the Browser panel', await opened(enc(GEMINI)), await tabsMain());
+  await click(sel(SPACED, ':not([data-code-link])'));
+  check('(d) click on the spaced path: it opens in the Browser panel', await opened(enc(SPACED)), await tabsMain());
+  await click(sel(NOTES));
+  const det = await M.eval(`({ panel: __idxTest.getState().rightPanel, item: document.querySelector('[data-testid=file-view] [data-testid=item-title]')?.innerText ?? null })`);
+  check('(c) click on notes/README.md:2: the project text file opens in Details', det.panel.tab === 'details' && det.item === 'README.md', det);
+  await click('[role=log] a[data-code-link][data-web-link]');
+  check('click on the URL in the code block: it opens in the Browser panel', await opened('http://127.0.0.1:9/never.json'), await tabsMain());
+
+  step('the other ways');
+  const before = (await editorCalls()).length;
+  await click(sel(FOLDER));
+  let calls = await editorCalls();
+  check('click on a folder: it opens in Finder (the default app, recorded)', calls.length === before + 1 && calls.at(-1) === FOLDER, calls.slice(-2));
+  await click(sel(TILDE), { modifiers: MODS.meta });
+  calls = await editorCalls();
+  check('⌘-click on the ~ path: the default app (recorded), with ~ expanded', calls.length === before + 2 && calls.at(-1) === TILDE, calls.slice(-2));
+  await click(sel(GROK, '[data-code-link]'), { button: 'right' });
+  const menu = await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((i) => i.innerText.replace(/\\s+/g, ' ').trim())`);
+  check('right-click on a code-block path: Open in IDX, Open in the editor, Reveal in Finder, Copy path', ['Open in', 'Reveal in Finder', 'Copy path'].every((n) => menu.some((m) => m.startsWith(n))), menu);
+  await closeMenu();
+  await M.shot(join(OUT, 'final.png'));
+
+  const guard = await run.screenGuard();
+  check('screen guard: nothing reached the real screen', guard.dialogs.length === 0 && guard.visible.length === 0, guard);
+} catch (err) {
+  check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 700));
+  if (run) log('app output tail:', run.output().slice(-1500));
+} finally {
+  if (run) await run.close();
+}
+writeFileSync(join(OUT, 'chatlinks-check.json'), JSON.stringify(list, null, 2));
+const passed = list.filter((r) => r.ok).length;
+log(`${passed}/${list.length} passed. Results in ${OUT}`);
+process.exit(passed === list.length && list.length > 0 ? 0 : 1);

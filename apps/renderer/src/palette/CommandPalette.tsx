@@ -27,6 +27,7 @@ import { PlaceIcon } from '../shell/PlaceIcon';
 import { useTheme } from '../theme/theme';
 import { Dialog, Kbd, Listbox, moveActive, optionDomId, toast } from '../ui';
 import { type PaletteItem, rankPalette } from './palette';
+import { shortPath } from '../browse/Browser';
 import { distinctChatLabel } from '../store/chatTitles';
 import { type ArchiveEntry, matchesArchive, reasonText } from '../archive/entries';
 import { type ArchiveData, loadArchive, useArchiveOps } from '../archive/useArchive';
@@ -80,9 +81,14 @@ export function CommandPalette() {
     for (const x of listed) perProject.set(x.projectId, [...(perProject.get(x.projectId) ?? []), x]);
     const chatWithSession = new Set([...perProject].filter(([pid, xs]) => isQuickChat(projects[pid]) && xs.length === 1 && xs[0]!.title === projects[pid]!.name).map(([pid]) => pid));
     // ticket 113: every place opens and opens in a new window the same way (its own project window).
-    const projectItems = Object.values(projects).filter((p) => !p.archived && !chatWithSession.has(p.id)).map((p): PaletteItem => ({
+    const shownProjects = Object.values(projects).filter((p) => !p.archived && !chatWithSession.has(p.id));
+    // ticket 631: a folder path only tells apart projects that share a name, in the Projects page's short form; a query still matches the full path.
+    const nameCount = new Map<string, number>();
+    for (const p of shownProjects) nameCount.set(projectLabel(p), (nameCount.get(projectLabel(p)) ?? 0) + 1);
+    const projectItems = shownProjects.map((p): PaletteItem => ({
       id: `project:${p.id}`, group: 'Projects', label: projectLabel(p),
-      hint: isQuickChat(p) ? SANDBOX_CHAT_HINT : isSandbox(p) ? SANDBOX_PROJECT_HINT : p.path, recency: p.lastOpenedAt,
+      hint: isQuickChat(p) ? SANDBOX_CHAT_HINT : isSandbox(p) ? SANDBOX_PROJECT_HINT : (nameCount.get(projectLabel(p)) ?? 0) > 1 ? shortPath(p.path) : '',
+      match: p.path, recency: p.lastOpenedAt,
       running: ['needs_you', 'working'].includes(isProjectBusy(st, p.id) ?? ''),
       run: () => void actions.openChat(p.id),
       runNewWindow: () => void actions.openProjectWindow(p.id),
@@ -115,13 +121,14 @@ export function CommandPalette() {
     const sessionPopped = st.activeProjectId ? poppedSession(st, st.activeProjectId, activeSession) !== null : false;
     const turnRunning = activeSession ? sessions[activeSession]?.status === 'working' : false;
     const noun = active ? placeNoun(active) : 'project';
-    // ticket 529: the chat in front, from the one chat-actions builder; a dimmed one stays in the list with its reason.
+    // ticket 529: the chat in front, from the one chat-actions builder.
     const frontChat = activeSession;
     const chatFactsNow = frontChat ? chatFacts(st, frontChat, { inFront: true, resume: null }) : null;
     const chatItems: PaletteItem[] = chatFactsNow && frontChat ? buildChatActions('palette', chatFactsNow, makeChatOps(frontChat, {
       rename: () => { runShortcut('session.rename'); },
       copyAnswer: () => { runShortcut('answer.copy'); }, copyTranscript: () => { runShortcut('session.copyTranscript'); }, copyMarkdown: () => { runShortcut('session.copyMarkdown'); },
-    })).map((a) => ({ id: `cmd:chat.${a.id}`, group: 'Commands' as const, label: a.label, recency: 0, running: false, run: a.run,
+    // ticket 632 (menus audit): like the chat menus, only what can work now is listed.
+    })).filter((a) => !a.disabled).map((a) => ({ id: `cmd:chat.${a.id}`, group: 'Commands' as const, label: a.label, recency: 0, running: false, run: a.run,
       ...(a.keys ? { keys: a.keys } : {}), ...(a.description ? { hint: a.description } : {}), ...(a.disabled ? { disabled: true } : {}) })) : [];
     const commands = [
       sc('chat.new', 'New chat', () => void actions.newChat()),

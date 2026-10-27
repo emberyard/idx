@@ -10,7 +10,7 @@
 //   3. chat pop-out (IDX-86 bug class, v0.1.5–v0.1.11 "pop-out shows Home"): pop out a project chat, a quick chat and a
 //      chat from a project window; MOVE and RESIZE each pop-out and check it still shows its chat; pop out again = the
 //      same window; Go there; Dock back; closing a pop-out docks it back;
-//   4. ⌘W focus chain (IDX-53): Terminal tab (asks while a command runs), last tab takes the panel, Files panel, chat
+//   4. ⌘W focus chain (IDX-53, IDX-633 focused area only): Terminal tab (asks while a command runs), last tab takes the panel, Files panel, chat
 //      view, project tab, Browser page (main-routed), pop-out window, a project window closes, a main window stays at
 //      Home; ⌘⇧T reopens each. New chat for a project open in another window starts there (IDX-104).
 //   5. relaunch: the pop-out comes back on its chat, survives a move/resize, Go there and Dock back still work.
@@ -258,11 +258,17 @@ try {
     await focusComposer(M);
     await cmdW(M); // the chat view
     await sleep(400);
-    await focusComposer(M);
+    // IDX-633: an empty chat area never falls through to the project tab: "Nothing to close", the tab stays.
+    for (let i = 0; i < 2; i++) { await focusComposer(M); await cmdW(M); await sleep(400); }
+    const stripKept = await stripNames(M);
+    const note = await M.eval(`document.body.innerText.includes('Nothing to close')`);
+    check('⌘W in an empty chat area says "Nothing to close" and never closes the project tab (IDX-633)', stripKept.some((n) => n.includes('alpha')) && note, { stripKept, note });
+    // The project tab closes when the strip has focus.
+    await M.eval(`document.querySelector('[data-strip-tab=${JSON.stringify(p1.id)}]')?.focus()`);
     await cmdW(M); // the project tab
     await sleep(600);
     const stripAfter = await stripNames(M);
-    check('⌘W with nothing left in the project closes its tab (main window stays open)', !stripAfter.some((n) => n.includes('alpha')) && (await windowIds(run.main)).has(first.id), stripAfter);
+    check('⌘W with the project tab focused closes that tab (main window stays open)', !stripAfter.some((n) => n.includes('alpha')) && (await windowIds(run.main)).has(first.id), stripAfter);
     await cmdShiftT(M);
     await until('alpha tab back', async () => (await stripNames(M)).some((n) => n.includes('alpha')), 6000).catch(() => null);
     check('⌘⇧T reopens the project tab', (await stripNames(M)).some((n) => n.includes('alpha')), await stripNames(M));
@@ -332,13 +338,20 @@ try {
       { here: r4.here, n: await countDelta(), n0, st: dwSt, focused: await composerFocused(DW) });
     check('…and the asking window stays as it was', !(await transcriptHas(M, 'echo: Delta chat five')) && !(await windowIds(run.main)).has('none'));
 
-    // A project's own window: ⌘W closes the new chat, then the project tab, and then the window itself.
-    for (let i = 0; i < 4 && (await windowIds(run.main)).has(dwId); i++) {
+    // IDX-633: ⌘W in a project window's chat area never closes the project tab or the window; with its project tab
+    // focused it closes that tab, and a LOCKED project window goes with its last tab.
+    for (let i = 0; i < 3; i++) {
       await focusComposer(DW).catch(() => null);
+      await cmdWInPage(DW).catch(() => null);
+      await sleep(500);
+    }
+    check('⌘W in a project window\'s chat area never closes the window (IDX-633)', (await windowIds(run.main)).has(dwId));
+    for (let i = 0; i < 2 && (await windowIds(run.main)).has(dwId); i++) {
+      await DW.eval(`document.querySelector('[data-strip-tab=${JSON.stringify(p4.id)}]')?.focus()`).catch(() => null);
       await cmdWInPage(DW).catch(() => null);
       await sleep(700);
     }
-    check('⌘W in a LOCKED project window ends by closing that window', !(await windowIds(run.main)).has(dwId));
+    check('⌘W on the project tab of a LOCKED project window closes it with that window', !(await windowIds(run.main)).has(dwId));
     const dSess = await sessionRow(p4.id, s4.id);
     check('…its chats are untouched (not archived)', dSess && !dSess.archived, dSess && { archived: dSess.archived });
 

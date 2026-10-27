@@ -38,7 +38,7 @@ const failMsg = (sid: string, n: number) => makeMessage({ sessionId: sid, role: 
 
 beforeEach(() => {
   localStorage.clear();
-  usePrefs.setState({ ...DEFAULT_PREFS });
+  usePrefs.setState({ ...DEFAULT_PREFS, sidebarItems: { watch: true } }); // ticket 617: the separate Watch list is opt-in; this file tests it
   useTurnFilter.setState({ filter: 'all' });
   useObserverStore.setState({ byChat: {}, list: [] });
   vi.mocked(pm().setReminder).mockClear();
@@ -73,7 +73,7 @@ describe('Watch list and row mark (ticket 514)', () => {
   it('newest problem first, one line per chat, and a failing loop shows as Failing', () => {
     const st = state({ loop: makeSession({ id: 'loop', projectId: 'p1', title: 'Retry storm', status: 'working', lastEventAt: now - 10_000, providerSessionId: 'pl' }) });
     renderWithIdx(<Sidebar />, { state: { ...st, messages: { loop: [makeMessage({ sessionId: 'loop', role: 'user', ts: now - 5 * MIN, parts: [{ type: 'text', text: 'go' }] }), failMsg('loop', 4)] } } });
-    const lines = within(screen.getByRole('region', { name: OBSERVER.copy.aria })).getAllByRole('button');
+    const lines = [...screen.getByRole('region', { name: OBSERVER.copy.aria }).querySelectorAll('[data-watch-row]')];
     expect(lines.map((l) => l.getAttribute('data-watch-rule'))).toEqual(['loop', 'stuck']); // the loop became a problem 2 min ago, the silence 15 min ago
     expect(lines[0]).toHaveTextContent('Failing');
   });
@@ -152,21 +152,26 @@ describe('Observer in the chat menu (ticket 514)', () => {
     const st = state();
     const { user } = renderWithIdx(<SessionHeader />, { state: { ...st, activeSessionByProject: { p1: 'silent' } } });
     await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'More' })); // ticket 632: Snooze and Expect are under More ▸
     await user.click(await screen.findByRole('menuitem', { name: 'Snooze Watch alerts' }));
     await user.click(await screen.findByRole('menuitem', { name: OBSERVER.snooze[1]!.label }));
     expect(usePrefs.getState().observerSnooze.silent).toBeGreaterThan(Date.now() + 100 * MIN);
     await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'More' }));
     expect(await screen.findByRole('menuitem', { name: 'Stop snoozing Watch alerts' })).toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: 'Expect this to take or cost' }));
     await user.click(await screen.findByRole('menuitem', { name: OBSERVER.copy.expectTime(30) }));
     expect(usePrefs.getState().observerExpect.silent).toMatchObject({ minutes: 30, baseUsd: null });
   });
 
-  it('cost choices are dimmed with the reason when the CLI reports no cost for the chat', async () => {
+  // ticket 632: the chat menu lists only what can work; a CLI that reports no cost gets no cost choices (the time choices stay).
+  it('cost choices are left out when the CLI reports no cost for the chat', async () => {
     const st = state();
     const { user } = renderWithIdx(<SessionHeader />, { state: { ...st, activeSessionByProject: { p1: 'silent' } } });
     await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'More' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Expect this to take or cost' }));
-    expect(await screen.findByRole('menuitem', { name: (n) => n.startsWith(OBSERVER.copy.expectCost(5)) })).toHaveAttribute('aria-disabled', 'true');
+    await screen.findAllByRole('menuitem');
+    expect(screen.queryByRole('menuitem', { name: (n) => n.startsWith(OBSERVER.copy.expectCost(5)) })).toBeNull();
   });
 });

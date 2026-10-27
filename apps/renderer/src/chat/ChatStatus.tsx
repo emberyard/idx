@@ -1,8 +1,7 @@
 import { AGENT_ACTIVITY, CHECKLIST, CLI_FEATURES, CONTEXT_MAP, TASKS_CHIP, DETAILS, RENDERER } from '#config';
 import { OpenChip } from '../details/OpenChip';
-import { DimmedChip } from '../composer/DimmedChip';
 import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
-import { chatCli, featureState } from './cliFeatures';
+import { chatCli } from './cliFeatures';
 import { ContextMapView } from './ContextMapView';
 import { LimitReached } from '../accounts/LimitReached';
 import { Bot, PanelRight, ChevronsRight, Circle, CircleCheck, CircleDashed, CircleDot, CircleSlash, Eye, ListChecks, FileText, Gauge, Layers, type LucideIcon, Minimize2, Square, SquareTerminal, X } from 'lucide-react';
@@ -19,6 +18,8 @@ import { EMPTY_MESSAGES } from '../store/store';
 import { Button, IconButton, Portal, StatusGlyph, useFloating } from '../ui';
 import { resetLabel, taskElapsed, taskState } from './AgentActivity';
 import { chatTasks, latestContext, latestLimit, type TaskPart } from './timeline';
+import { runningWork } from './jobs';
+import { useFootInView } from './footInView';
 import { chatChecklist, type ItemStatus } from './checklist';
 
 export const chip = 'inline-flex h-control-xs min-w-0 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-quick hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon-sm [&_svg]:shrink-0';
@@ -125,32 +126,47 @@ export function nestUnder(tasks: readonly TaskPart[]): Array<{ task: TaskPart; n
 }
 
 /**
- * ticket 62: the chat header's "Running" badge and its tray: every background shell, monitor and subagent of the chat,
- * running first, then the few that finished last. Stop and output per row. Hidden when the chat never ran a task.
+ * ticket 62: the chat header's running chip and its tray: every background shell, monitor and subagent of the chat, running first,
+ * then the few that finished last. Stop and output per row.
+ * ticket 632 (H2/H3): the chip counts exactly what the Background work list at the foot of the chat counts (`runningWork`), in the same
+ * words ("2 running"), and shows only while something runs AND that list is scrolled out of view. Finished jobs no longer keep a chip:
+ * the chat menu's "Background jobs…" opens this same tray (`open` / `onOpenChange`, anchored to `anchor` when the chip is hidden).
+ * The chip's ring is static (ticket 630: the only spinner of a chat is the header's working ring).
  */
-export function RunningTray({ sessionId }: { sessionId: string }) {
+export function RunningTray({ sessionId, open: openProp, onOpenChange, anchor: anchorProp }: { sessionId: string; open?: boolean; onOpenChange?: (open: boolean) => void; anchor?: React.RefObject<HTMLElement | null> }) {
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
+  const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const tasks = useMemo(() => chatTasks(messages), [messages]);
-  const running = tasks.filter((t) => t.status === 'running');
-  const [open, setOpen] = useState(false);
-  const anchor = useRef<HTMLButtonElement>(null);
+  const running = useMemo(() => runningWork(messages, working), [messages, working]);
+  const footVisible = useFootInView(sessionId);
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = (o: boolean) => { setOpenState(o); onOpenChange?.(o); };
+  const chipRef = useRef<HTMLButtonElement>(null);
   const now = useNow(open || running.length > 0 ? RENDERER.clockTickMs : AGENT_ACTIVITY.idleTickMs);
   if (tasks.length === 0) return null;
+  const runningIds = new Set(running.map((t) => t.taskId));
+  // A task the turn is waiting on (not counted: it is the live line's step) stays listed so it can still go to the background.
+  const inTurn = tasks.filter((t) => t.status === 'running' && !runningIds.has(t.taskId));
   const finished = tasks.filter((t) => t.status !== 'running').slice(0, AGENT_ACTIVITY.trayRecentFinished);
-  // ticket 396: "Tasks · 1" said nothing. Running jobs say so; otherwise the chip says what the number counts (finished jobs and sub-agents).
-  const label = running.length > 0 ? TASKS_CHIP.running(running.length) : TASKS_CHIP.finished(tasks.length);
+  const chipShown = running.length > 0 && !footVisible;
   const hint = TASKS_CHIP.title(running.length, tasks.length - running.length);
+  const anchor = chipShown || !anchorProp ? chipRef : anchorProp;
   return (
     <>
-      <button ref={anchor} type="button" data-testid="running-badge" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
-        aria-label={hint} title={hint} className={cn(chip, 'tabular-nums', running.length > 0 && 'text-foreground')}>
-        {running.length > 0 ? <StatusGlyph kind="working" label="Running" /> : <Layers aria-hidden />}
-        <span>{label}</span>
-      </button>
-      <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={TASKS_CHIP.listLabel}>
+      {chipShown ? (
+        <button ref={chipRef} type="button" data-testid="running-badge" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
+          aria-label={hint} title={hint} className={cn(chip, 'tabular-nums text-foreground')}>
+          <Layers aria-hidden />
+          <span>{TASKS_CHIP.running(running.length)}</span>
+        </button>
+      ) : null}
+      <Popover anchor={anchor} open={open && (chipShown || anchorProp !== undefined)} onClose={() => setOpen(false)} label={TASKS_CHIP.listLabel}>
         <div className="max-h-tray-list-max overflow-y-auto">
           {running.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-subtle-foreground">Running</p> : null}
           <ul>{nestUnder(running).map(({ task: t, nested }) => <TaskRow key={t.taskId} task={t} nested={nested} sessionId={sessionId} messages={messages} now={now} onOpened={() => setOpen(false)} />)}</ul>
+          {inTurn.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-subtle-foreground">{TASKS_CHIP.inTurn}</p> : null}
+          <ul>{inTurn.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} onOpened={() => setOpen(false)} />)}</ul>
           {finished.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-subtle-foreground">Finished</p> : null}
           <ul>{finished.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} onOpened={() => setOpen(false)} />)}</ul>
         </div>
@@ -208,43 +224,45 @@ export function ChecklistChip({ sessionId }: { sessionId: string }) {
   );
 }
 
-/** ticket 62: "62% context" in the chat header, with the token counts and "Compact now". */
-export function ContextMeter({ sessionId }: { sessionId: string }) {
+/**
+ * ticket 62: "72% context" in the chat header, with the token counts, the context map and "Compact now". ticket 632 (H4): the chip shows
+ * only from the warn level up; below it the chat menu's "Context window…" opens the same panel (`open` / `onOpenChange`, anchored to
+ * `anchor` while the chip is hidden).
+ */
+export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: anchorProp }: { sessionId: string; open?: boolean; onOpenChange?: (open: boolean) => void; anchor?: React.RefObject<HTMLElement | null> }) {
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
   const ctx = useMemo(() => latestContext(messages), [messages]);
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const actions = useActions();
-  const [open, setOpen] = useState(false);
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = (o: boolean) => { setOpenState(o); onOpenChange?.(o); };
   const [mapOpen, setMapOpen] = useState(false);
-  const anchor = useRef<HTMLButtonElement>(null);
+  const chipRef = useRef<HTMLButtonElement>(null);
   const kind = useIdx((s) => s.sessions[sessionId]?.kind);
   const cli = chatCli(kind, useIsAntigravityChat(sessionId));
-  if (!ctx || ctx.maxTokens === 0) {
-    // ticket 473 (D2): the meter keeps its place. A CLI that reports nothing says so ("Not reported by Cursor"); one that does
-    // report says when it will (after the first reply). Same chip look, dimmed, the reason on hover and focus.
-    if (cli === null) return null;
-    const name = CLI_FEATURES.names[cli];
-    const s = featureState(cli, 'context');
-    return (
-      <DimmedChip label={CLI_FEATURES.contextLabel} reason={s.supported ? CLI_FEATURES.contextWaiting : s.reason} data-testid="context-meter" className={cn(chip, 'tabular-nums hover:bg-transparent hover:text-muted-foreground')}>
-        <Gauge aria-hidden /><span>{s.supported ? CLI_FEATURES.contextLabel : CLI_FEATURES.contextNotReported(name)}</span>
-      </DimmedChip>
-    );
-  }
+  // ticket 632 (H4): the chip shows only when the context needs attention (at the warn level and above). Below it, and before the CLI
+  // reports anything, the figure (or why there is none: ticket 473) is in Chat settings and the chat menu's "Context window…".
+  if (!ctx || ctx.maxTokens === 0) return null;
   const pct = Math.round(ctx.percentage);
-  const tone = pct >= AGENT_ACTIVITY.contextAlertPercent ? 'text-error-foreground' : pct >= AGENT_ACTIVITY.contextWarnPercent ? 'text-warning-foreground' : undefined;
+  const chipShown = pct >= AGENT_ACTIVITY.contextWarnPercent;
+  const anchor = chipShown || !anchorProp ? chipRef : anchorProp;
+  // ticket 630: amber and red belong to "Needs you"; a filling context is a neutral notice (showing up at all is the signal).
+  const tone = 'text-foreground';
   const compact = () => {
     setOpen(false);
     void actions.send({ text: AGENT_ACTIVITY.compactCommand, attachments: [], mode: 'send' });
   };
   return (
     <>
-      <button ref={anchor} type="button" data-testid="context-meter" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
-        aria-label={`Context ${pct}% used`} className={cn(chip, 'tabular-nums', tone)}>
-        <Gauge aria-hidden />
-        <span>{`${pct}% context`}</span>
-      </button>
-      <Popover anchor={anchor} open={open} onClose={() => { setOpen(false); setMapOpen(false); }} label="Context window">
+      {chipShown ? (
+        <button ref={chipRef} type="button" data-testid="context-meter" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
+          aria-label={`Context ${pct}% used`} className={cn(chip, 'tabular-nums', tone)}>
+          <Gauge aria-hidden />
+          <span>{`${pct}% context`}</span>
+        </button>
+      ) : null}
+      <Popover anchor={anchor} open={open && (chipShown || anchorProp !== undefined)} onClose={() => { setOpen(false); setMapOpen(false); }} label={CLI_FEATURES.contextPanel}>
         <div className="flex flex-col gap-2 p-2">
           <p className="text-sm text-foreground/90">{`${formatTokens(ctx.usedTokens)} of ${formatTokens(ctx.maxTokens)} tokens in context`}</p>
           <div aria-hidden className="h-1 overflow-hidden rounded-full bg-hover">

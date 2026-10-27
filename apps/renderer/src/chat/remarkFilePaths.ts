@@ -1,8 +1,9 @@
-import { findPathsInText } from './links';
+import { findLinksInText } from './linkDetect';
 
 /*
- * ticket 152: a remark plugin that turns file paths in prose into link nodes marked `data-path`, so Markdown renders them
- * as FileLink (which checks the file exists before it becomes clickable). Text inside links, code and HTML is left alone.
+ * ticket 152 / ticket 634: a remark plugin that turns paths and URLs in prose into link nodes. A path is marked `data-path`, so
+ * Markdown renders it as FileLink (a link only once main says the file or folder is there); a URL is a plain web link.
+ * Text inside links, HTML and code is left alone here (inline code and code blocks are linked by Markdown / CodeBlock).
  */
 
 interface MdNode { type: string; value?: string; url?: string; children?: MdNode[]; data?: { hProperties?: Record<string, unknown> } }
@@ -11,13 +12,16 @@ const SKIP = new Set(['link', 'linkReference', 'inlineCode', 'code', 'html', 'de
 
 function split(node: MdNode): MdNode[] {
   const text = node.value ?? '';
-  const hits = findPathsInText(text);
+  const hits = findLinksInText(text, 'prose');
   if (hits.length === 0) return [node];
   const out: MdNode[] = [];
   let at = 0;
   for (const h of hits) {
     if (h.start > at) out.push({ type: 'text', value: text.slice(at, h.start) });
-    out.push({ type: 'link', url: h.path, data: { hProperties: { dataPath: h.path } }, children: [{ type: 'text', value: h.path }] });
+    const shown = text.slice(h.start, h.end);
+    out.push(h.kind === 'web'
+      ? { type: 'link', url: h.value, children: [{ type: 'text', value: shown }] }
+      : { type: 'link', url: '', data: { hProperties: { dataPath: h.value } }, children: [{ type: 'text', value: shown }] });
     at = h.end;
   }
   if (at < text.length) out.push({ type: 'text', value: text.slice(at) });

@@ -510,6 +510,10 @@ try {
   // IDX-609: at the narrowest, default and widest sidebar (the splitter's min, default and max), on a wide window (two-line rows with the about line) and a laptop one, the CLI mark, the mode chip and the time never collide or stick out.
   if (SHARD_I === 0 || SHARD_I === 2) {
     const sbw = LAYOUT.sidebar;
+    // IDX-617: the CLI mark and the second line are off by default (Settings ▸ Sidebar); the geometry below is checked with them ON (the crowded case).
+    const defaultMarks = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-cli-mark]').length`);
+    check('sidebar rows: by default no CLI mark on a chat row (IDX-617: it is in the row hover text)', defaultMarks === 0, defaultMarks);
+    await M.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: { cliMark: true, rowMeta: true } })`);
     for (const [w, h] of [[2560, 1440], [1440, 900]]) {
       await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900);
       await reset();
@@ -522,6 +526,7 @@ try {
       }
       await M.eval(`window.__idxTest.actions.resize('sidebar', ${sbw.default})`);
     }
+    await M.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: {} })`);
   }
   step('chat columns');
   // Chat columns (ticket 217): 1, 2 and 3 columns of one project, two live sessions at once, Claude and Gemini together, keys,
@@ -665,8 +670,11 @@ try {
     await M.eval(`[...document.querySelectorAll('[data-rail-request="perm-b"] button')].find((b) => /Allow once/.test(b.innerText))?.click()`); await sleep(400);
     const ansR = await M.eval('JSON.stringify(window.__ans)').then(JSON.parse);
     check('rail: Allow once answers exactly that request of that chat, whichever column has focus', ansR.length === 1 && ansR[0][0] === cB && ansR[0][1] === 'perm-b' && ansR[0][2] === 'allow', ansR);
+    const prevOff = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-preview]').length`); // chat rows only: the Needs you rail keeps its place line
+    check('sidebar: by default chat rows are one line (IDX-617: the second line is a Settings ▸ Sidebar switch)', prevOff === 0, prevOff);
+    await M.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: { rowMeta: true } })`); await sleep(300);
     const prev = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-preview]').length`);
-    check('sidebar: a wide window gives chat rows a second line (preview or status)', prev > 0, prev);
+    check('sidebar: with the second line on, a wide window gives chat rows a second line (preview or status)', prev > 0, prev);
     await setW(1700, 1000); await sleep(600);
     const sheet = await M.eval(`(() => { const b = document.querySelector('[data-testid=needs-you-sheet]'); return { sheet: !!b, rail: !!document.querySelector('[data-testid=approvals-rail]'), cols: document.querySelectorAll('[data-chat-column]').length }; })()`);
     check('rail: with no room for it the same list is the Needs you sheet in the focused column header', sheet.sheet && !sheet.rail && sheet.cols === 2, sheet);
@@ -677,6 +685,7 @@ try {
     // preview of what the chat is doing (wide only, ticket 217) must not.
     const prevNarrow = await M.eval(`[...document.querySelectorAll('nav[aria-label=Sidebar] [data-preview]')].filter((e) => e.innerText.trim() !== 'Gemini').map((e) => e.innerText)`);
     check('sidebar: a window under the wide threshold keeps one-line rows (the meta line carries only model / agent facts)', prevNarrow.length === 0, prevNarrow);
+    await M.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: {} })`);
     await M.eval(`window.__idxTest.setState((s) => ({ permissions: { ...s.permissions, ${JSON.stringify(cA)}: [], ${JSON.stringify(cB)}: [] } }))`);
     await setW(1920, 1080);
     // Divider drag: share width between columns 1 and 2, never under the minimum; double click resets.
@@ -818,19 +827,23 @@ try {
     const logW = () => M.eval(`Math.round(document.querySelector('[role=log]')?.getBoundingClientRect().width ?? -1)`);
     const availW = () => M.eval(`(() => { const l = document.querySelector('[role=log]'); const sc = l?.closest('[data-transcript-scroller]'); return sc ? sc.clientWidth : -1; })()`);
     const prefsNow = () => M.eval(`(() => { const p = window.__idxTest.prefs.getState(); return JSON.stringify({ chatWidth: p.chatWidth, byProject: p.chatWidthByProject, byWindow: p.chatWidthByWindow }); })()`).then(JSON.parse);
-    const btnState = () => M.eval(`document.querySelector('[data-testid=chat-width-button]')?.getAttribute('data-width') ?? null`);
+    // ticket 632 (H7): the header has no width button; the width in force is read off the transcript (READING_WIDTH classes) and set from
+    // the chat menu's Chat width list (the same entries the old button had), ⌃⌘W and ⌘K.
+    const btnState = () => M.eval(`(() => { const c = document.querySelector('[role=log]')?.className ?? ''; return /max-w-chat-auto/.test(c) ? 'auto' : /max-w-chat-fluid/.test(c) ? 'medium' : /max-w-chat-wide/.test(c) ? 'wide' : /max-w-none/.test(c) ? 'full' : /max-w-chat(?![-\\w])/.test(c) ? 'narrow' : null; })()`);
     const pick = async (label) => {
-      await M.eval(`document.querySelector('[data-testid=chat-width-button]')?.click()`); await sleep(350);
+      await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(350);
+      await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
+      await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => /^Chat width/.test(x.innerText.trim()))?.click()`); await sleep(300);
       const r = await M.eval(`(() => { const mi = [...document.querySelectorAll('[role=menu] [role=menuitemcheckbox], [role=menu] [role=menuitem]')].find((x) => new RegExp('^' + ${JSON.stringify(label)}).test(x.innerText.trim())); mi?.click(); return !!mi; })()`);
       await sleep(350); return r;
     };
-    check('width control: the header has a width button with the current width', (await btnState()) === 'auto', await btnState());
+    check('width control: no width button in the chat header (ticket 632); the transcript is at Auto', !(await M.eval(`!!document.querySelector('header[aria-label=Chat] [data-testid=chat-width-button]')`)) && (await btnState()) === 'auto', await btnState());
     const menuOfW = async (sel) => { await M.eval(`document.querySelector(${JSON.stringify(sel)})?.click()`); await sleep(400); const r = await M.eval(`(() => { const m = document.querySelector('[role=menu]'); const t = document.querySelector(${JSON.stringify(sel)}); if (!m || !t) return null; const a = m.getBoundingClientRect(); const b = t.getBoundingClientRect(); return { inside: a.left >= -1 && a.right <= innerWidth + 1 && a.top >= 0 && a.bottom <= innerHeight + 1, near: Math.abs(a.top - b.bottom) < 80 || Math.abs(a.bottom - b.top) < 80, overlapX: a.left < b.right && a.right > b.left }; })()`); await M.eval(`document.querySelector('[role=menu]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(400); return r; };
-    const mw = await menuOfW('[data-testid=chat-width-button]');
-    check('width control: its menu opens inside the window next to the button', !!mw && mw.inside && mw.near && mw.overlapX, mw);
+    const mw = await menuOfW('button[aria-label="More chat actions"]');
+    check('width control: the chat menu opens inside the window next to its button', !!mw && mw.inside && mw.near && mw.overlapX, mw);
     await key('Escape'); await sleep(200);
     await pick('Full');
-    check('width control: choosing Full at the header applies at once (the transcript is the whole column)', Math.abs((await logW()) - (await availW())) <= 1 && (await btnState()) === 'full', { log: await logW(), avail: await availW() });
+    check('width control: choosing Full in the chat menu applies at once (the transcript is the whole column)', Math.abs((await logW()) - (await availW())) <= 1 && (await btnState()) === 'full', { log: await logW(), avail: await availW() });
     let pf = await prefsNow();
     check('width control: the pick is remembered for this project only; the Settings default is untouched', pf.chatWidth === 'auto' && pf.byProject[main.id] === 'full' && Object.keys(pf.byWindow).length === 0, pf);
     await key('w', 'metaKey: true, ctrlKey: true,'); await sleep(500);
@@ -846,8 +859,9 @@ try {
     check('width control: the palette command "Chat width: Wide" applies 1152px', (await btnState()) === 'wide' && Math.abs((await logW()) - px(TOKEN_SIZE['chat-wide'])) <= 1, { state: await btnState(), log: await logW() });
     // chat menu entry
     await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(300);
+    await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
     const inMenu = await M.eval(`!![...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => /^Chat width/.test(x.innerText.trim()))`);
-    check('width control: the chat menu has a Chat width entry', inMenu);
+    check('width control: the chat menu ▸ More has a Chat width entry', inMenu);
     await key('Escape'); await sleep(200);
     // another project keeps its own (default) width; this one is remembered after a reload
     await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(projects[1].id)}, 'chat-p0-0')`); await sleep(900);
@@ -857,7 +871,7 @@ try {
     check('width memory: another project follows the Settings default (Auto), not this project\'s pick', activeNow === projects[1].id && /max-w-chat-auto/.test(await slabClass()) && other.byProject[main.id] === 'wide', { active: activeNow, cls: await slabClass(), other });
     await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(main.id)}, 'chat-claude')`); await sleep(700);
     await M.eval(`location.reload()`); await sleep(3500);
-    await until('chat after reload', () => M.eval(`!!document.querySelector('[data-testid=chat-width-button]') || document.querySelectorAll('[data-project-row]').length >= 1`), 20000).catch(() => undefined);
+    await until('chat after reload', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]') || document.querySelectorAll('[data-project-row]').length >= 1`), 20000).catch(() => undefined);
     await openChat('chat-claude'); await sleep(500);
     check('width memory: the project\'s width survives a reload (Wide)', (await btnState()) === 'wide', { state: await btnState(), prefs: await prefsNow() });
     // window override: Only this window beats the project; Use the Settings default clears both

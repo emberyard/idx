@@ -99,7 +99,7 @@ function ClosedRunning({ openIds, currentId }: { openIds: readonly string[]; cur
           className="flex h-control-sm items-center gap-2 rounded-md pl-2.5 pr-2 text-left text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground">
           <PlaceIcon project={projects[r.projectId]!} className="size-icon-sm shrink-0" />
           <Truncate text={projectLabel(projects[r.projectId]!)} className="min-w-0 flex-1" />
-          <StatusGlyph kind="working" label="Working" />
+          <StatusGlyph kind="running" label="Working" />
           <span className="tabular-nums">{r.n}</span>
         </button>
       ))}
