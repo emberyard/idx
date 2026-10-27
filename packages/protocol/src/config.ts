@@ -1038,6 +1038,19 @@ export const ATTENTION_STATE = {
   } as Readonly<Record<AttentionReasonId, { word: string }>>,
 } as const;
 
+/**
+ * IDX-652: the roll-up of a project's (or a folded section's) chats, shown where the chats themselves are out of sight: on the project tab,
+ * on a folded project row and on a folded section header. Needs you anywhere wins (the surface's existing needs-you look, words from
+ * `NEEDS_YOU.count`); else any chat with an unread finished reply shows the same ink dot as the chat row; else nothing. It is derived from the
+ * chats' own attention states, so it clears exactly when their dots clear. Only these words are new.
+ */
+export const PROJECT_ROLLUP = {
+  copy: {
+    /** Hover text and screen-reader name of the roll-up dot. */
+    newReplies: (n: number): string => (n === 1 ? '1 new reply' : `${n} new replies`),
+  },
+} as const;
+
 // ---- Permission modes (IDX-12) ----
 
 /** Every IDX permission mode, wire values. Persisted in SQLite (`sessions.permission_mode`) and renderer prefs. */
