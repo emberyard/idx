@@ -14,7 +14,7 @@ const TONE_TEXT: Record<UsageTone, string | undefined> = { ok: undefined, approa
 
 /**
  * ticket 198: the account's plan usage at a glance, in the composer's toolbar: "5-hour 88%" (the fullest window), amber
- * when close, red when reached; hidden while healthy (IDX-632). Click for every window with its reset time and when Claude last reported it. It shows
+ * when close, red when reached; hidden while healthy (ticket 632). Click for every window with its reset time and when Claude last reported it. It shows
  * what the CLI last said (rate_limit_event), never a poll, so it says "as last reported". Quiet for an account with
  * no plan limit (usageStyle other than plan-windows in the capability table) and before the first report.
  */
@@ -32,7 +32,7 @@ export function PlanUsageChip({ profileId, model = null, sessionId = null, compa
   const glance = usageGlance(usage, now, model);
   if (!glance || !usage) return null;
   const { top, tone, windows } = glance;
-  // IDX-632 (C2): a healthy number earns no room in the toolbar (Chat settings still lists every window); the chip is for "approaching" and "reached".
+  // ticket 632 (C2): a healthy number earns no room in the toolbar (Chat settings still lists every window); the chip is for "approaching" and "reached".
   if (tone === 'ok') return null;
   const name = windowInfo(top.id).short;
   const reached = tone === 'reached';

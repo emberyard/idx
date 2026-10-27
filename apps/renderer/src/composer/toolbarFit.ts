@@ -86,7 +86,7 @@ export function groupRoom(content: number, minSum: number, aside: readonly numbe
 }
 
 /**
- * IDX-632 (C1): the order chips give up their word when the toolbar cannot hold every label in full. A chip is never ellipsised
+ * ticket 632 (C1): the order chips give up their word when the toolbar cannot hold every label in full. A chip is never ellipsised
  * (`Clau…`, `Effort: Defa…`) at a normal composer width: it shows its whole label or only its icon (title and aria-label still name it).
  * Chat settings first (its popover lists everything), then the CLI (fixed once the chat started), then Effort, then Model, Mode last.
  */
@@ -135,7 +135,7 @@ export function measureToolbar(el: HTMLElement): ToolbarBox {
   el.querySelectorAll<HTMLElement>('[data-picker]').forEach((c) => c.style.removeProperty('--picker-min'));
   el.querySelector<HTMLElement>('[data-pickers]')?.style.removeProperty('--pickers-min');
   const gap = px(cs.columnGap);
-  // IDX-632: forget last pass's icon-only choices too, then decide afresh from the full labels.
+  // ticket 632: forget last pass's icon-only choices too, then decide afresh from the full labels.
   el.querySelectorAll<HTMLElement>('[data-picker]').forEach((c) => {
     delete c.dataset.iconOnly;
     c.querySelector<HTMLElement>('[data-picker-label]')?.style.removeProperty('display');
