@@ -188,6 +188,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'session.reorderQueued': { params: (p: { sessionId: string; order: string[] }) => ({ id: p.sessionId, order: p.order }) },
   'session.setPhoneAccess': { params: (p: { sessionId: string; enabled: boolean }) => ({ id: p.sessionId, enabled: p.enabled }) },
   'session.phoneState': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
+  'session.measured': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.moveToBackground': { params: (p: { sessionId: string; toolUseId?: string }) => ({ id: p.sessionId, ...(p.toolUseId ? { toolUseId: p.toolUseId } : {}) }) },
   'session.stopTask': { params: (p: { sessionId: string; taskId: string }) => ({ id: p.sessionId, taskId: p.taskId }), result: ok },
   'session.jobTail': { params: (p: { sessionId: string; taskId: string }) => ({ id: p.sessionId, taskId: p.taskId }) },

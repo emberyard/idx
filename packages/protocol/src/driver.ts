@@ -30,7 +30,7 @@ export type Part =
   | { type: 'worked'; durationMs: number; toolCount: number }
   /** IDX-30: tokens, time and cost of the turn (see schemas UsagePart). */
   | { type: 'usage'; inputTokens: number; outputTokens: number; durationMs: number; costUsd: number; totalCostUsd: number; totalTokens: number;
-      /** IDX-505: model calls in the turn, and the prompt size of the last one (see schemas UsagePart). */ calls?: number; lastInputTokens?: number;
+      /** IDX-505: model calls in the turn, and the prompt size of the last one (see schemas UsagePart). */ calls?: number; lastInputTokens?: number; /** IDX-662 */ cliDurationMs?: number;
       /** IDX-155: the model that answered (as the CLI reported it); the host stamps `profileId` and fills a missing model. */
       model?: string; /** IDX-496: reported apart; absent = the CLI did not say. */ cacheReadTokens?: number; cacheWriteTokens?: number; reasoningTokens?: number; /** ticket 166: the chat's chip value when the turn started. */ requestedModel?: string; profileId?: string; /** ticket 202 */ effort?: EffortId; fastMode?: boolean; outputStyle?: string }
   /** `diff` is set by the host once it holds before/after snapshots for this turn. */
@@ -325,6 +325,8 @@ export interface SessionDriver {
   setMode(mode: IdxPermissionMode): Promise<void>;
   /** Ticket 499 (Grok): change the reasoning effort of the running CLI (ACP session/set_config_option); other CLIs have no such driver call. `null` goes back to the CLI default. */
   setChatOptions?(o: { effort?: EffortId | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<void>;
+  /** IDX-662 (Grok): IDX's clock for the turns the CLI ran on its own since the last call (read back from its store, which has no times). */
+  takeWakeTime?(): { ms: number; turns: number } | undefined;
   stop(): Promise<void>;
 }
 

@@ -112,6 +112,18 @@ async function handlePrompt(m, promptId) {
   const sid = p.sessionId;
     const text = String((p.prompt ?? []).filter((b) => b?.type === 'text').at(-1)?.text ?? ''); // IDX-547/660: the user's text is the last block (Working rules come first)
     log({ event: 'prompt', blocks: blocksOf(p.prompt), text: text.slice(0, 80), model: sessions.get(sid)?.model, effort: NO_EFFORT ? null : sessions.get(sid)?.effort });
+    // IDX-662: `!wake:<afterMs>:<forMs>`: this turn ends as usual, then Grok wakes itself (a timer, IDX-650) and runs a turn with no
+    // prompt from IDX: updates outside any prompt, then a turn_completed notice. Shape of a wake turn over ACP is not captured; this is the guess.
+    const wake = /^!wake:(\d+):(\d+)/.exec(text);
+    if (wake) setTimeout(() => {
+      update(sid, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'timer fired' } });
+      update(sid, { sessionUpdate: 'tool_call', toolCallId: 'wake-1', title: 'status', kind: 'execute', status: 'in_progress' });
+      setTimeout(() => {
+        update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'still loading' } });
+        send({ method: '_x.ai/session_notification', params: { sessionId: sid, update: { sessionUpdate: 'turn_completed', prompt_id: 'wake', stop_reason: 'end_turn' } } });
+        log({ event: 'wake_turn' });
+      }, Number(wake[2]));
+    }, Number(wake[1]));
     const calls = text.startsWith('!steps') ? 9 : 1;
   const last = 130;
   const done = (stopReason, usage = true) => {

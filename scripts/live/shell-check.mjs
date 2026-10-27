@@ -172,7 +172,9 @@ try {
   await typeIn('and again?');
   await enter();
   await until('second turn', () => turns().length >= 2, 20000);
-  check('4 the commands ride along once: the next message is plain', !turns().at(-1).full.includes('<system-reminder>') && turns().at(-1).full === 'and again?', turns().at(-1).full.slice(0, 120));
+  // IDX-662: the next message may carry IDX's measured figures (their own reminder block), never the commands again.
+  const again = turns().at(-1).full;
+  check('4 the commands ride along once: the next message is plain', !again.includes('$ echo') && again.replace(/^<system-reminder>\n[^\n]* measured \(its own clock[\s\S]*?<\/system-reminder>\s*/, '') === 'and again?', again.slice(0, 160));
   await until('second turn over', async () => (await host.call('session.list', { projectId: project.id })).find((s) => s.id === chat.id)?.status !== 'working', 20000);
 
   // ---------- 5. safety ----------

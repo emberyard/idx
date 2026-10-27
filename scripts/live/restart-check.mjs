@@ -31,7 +31,7 @@ let run; let host; let M; let DIR; let BIN; let ENV; let LOG; let CTL;
 const clog = () => { try { return readFileSync(LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 const sess = async (id) => (await host.call('session.list', { includeArchived: true })).find((s) => s.id === id);
 /** The fake CLI logs by the CLI's own session id: map an IDX chat to it. */
-const noteTurns = async (id) => { const p = id === undefined ? undefined : (await sess(id))?.providerSessionId; return clog().filter((e) => e.event === 'turn' && e.full === NOTE && (p === undefined || e.sessionId === p)); };
+const noteTurns = async (id) => { const p = id === undefined ? undefined : (await sess(id))?.providerSessionId; return clog().filter((e) => e.event === 'turn' && e.full.replace(/^(?:<system-reminder>[\s\S]*?<\/system-reminder>\s*)+/, '') === NOTE /* IDX-662: measured figures may ride ahead */ && (p === undefined || e.sessionId === p)); };
 const startsOf = async (id) => { const p = (await sess(id))?.providerSessionId; return clog().filter((e) => e.event === 'start' && e.sessionId === p); };
 const q = (sel) => M.eval(`document.querySelector(${JSON.stringify(sel)})?.innerText.replace(/\\s+/g, ' ') ?? null`);
 const shot = async (name) => {

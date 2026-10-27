@@ -1359,6 +1359,28 @@ export const TURN_ACTUALS = {
   costNotMeasured: 'cost not measured',
   timeNotMeasured: 'time not measured',
   explain: 'Time is measured by IDX from turn start to turn end. Cost is shown only where the CLI reports it; "not measured" means it did not.',
+  /**
+   * IDX-662: IDX's measured figures, handed to the chat with the next message (hidden, like the Working rules) and shown as the chat's
+   * total in the header. Figures a CLI does not report are left out, never written as zero or "not measured" (`measured.ts`).
+   */
+  measured: {
+    tag: 'system-reminder',
+    prefix: `${PRODUCT_NAME} measured (its own clock; use these as your actuals):`,
+    lastTurn: (figures: string) => `last turn ${figures}`,
+    lastTurns: (n: number, figures: string) => `last ${n} turns ${figures}`,
+    chatSoFar: (figures: string, turns: number) => `this chat so far ${figures} over ${turns} ${turns === 1 ? 'turn' : 'turns'}`,
+    steps: (n: number) => `${n} ${n === 1 ? 'step' : 'steps'}`,
+    tokensOut: (t: string, n: number) => `${t} ${n === 1 ? 'token' : 'tokens'} out`,
+    cost: (usd: string) => `≈ $${usd} CLI estimate`,
+    noCost: 'This CLI reports no cost, so cost is left out.',
+    use: 'Do not repeat this line unless asked.',
+    /** The header chip: "Worked 1h 2m" (the chat's total on IDX's clock). */
+    chip: (time: string) => `Worked ${time}`,
+    titleChat: (figures: string, turns: number) => `This chat, measured by IDX: ${figures} over ${turns} ${turns === 1 ? 'turn' : 'turns'}.`,
+    titleLast: (figures: string) => `Last turn: ${figures}.`,
+    titleCli: (cli: string, time: string) => `${cli} itself reported ${time} for the same turns.`,
+    titleExplain: `Time is ${PRODUCT_NAME}'s own clock, turn start to turn end. Tokens and cost appear only where the CLI reports them.`,
+  },
 } as const;
 
 export const SEND_MODE = { claude: 'steer', gemini: 'host-hold', grok: 'native-queue', cursor: 'host-hold' } as const satisfies Record<keyof typeof MODELS.providerLabel, 'steer' | 'native-queue' | 'host-hold'>;
@@ -7680,13 +7702,11 @@ export const WORKING_RULES = {
       summary: 'State expected time and cost before a task and the actual after it.',
       defaultOn: true,
       text: [
-        'Before any task, state the expected time (agent time, your reviewer\'s time, clock finish) and expected cost (tokens or quota share, money, which pot).',
-        '- State the expectation only. Never write an actual time or cost yourself: you have no clock and cannot see the bill.',
-        '- The app measures each turn\'s time and cost and shows them under your reply. Quote a figure only if the user or a tool output gave it to you, with its source.',
-        '- If no measured figure was supplied, write "not measured". Never guess, round up to a plausible number, or write zero or free.',
-        '- For a gap over about 25% between your expectation and a supplied actual, say in one plain line what happened and why.',
-        '- Estimate from measured actuals, not gut.',
-        '- Final summaries carry an expected vs actual table; the actual column holds supplied figures or "not measured".',
+        'Before a task, state the expected time (agent time, your reviewer\'s time, clock finish) and expected cost (tokens or quota share, money, which pot), estimated from earlier measured actuals, not gut.',
+        `- For actuals, use the figures ${PRODUCT_NAME} hands you with the next message ("${PRODUCT_NAME} measured: ..."): time on its clock, steps, and tokens and cost where the CLI reports them. Never invent or round one.`,
+        `- A figure ${PRODUCT_NAME} did not supply is left out, never written as "not measured", zero or free; say once, in one line, why it is missing.`,
+        '- When an actual is over about 25% off the expectation, say in one line what happened and why.',
+        '- Final summaries carry a short expected vs actual table built from those figures.',
       ].join('\n'),
     },
     {
