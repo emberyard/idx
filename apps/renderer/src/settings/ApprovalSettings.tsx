@@ -18,7 +18,8 @@ export function ApprovalRows() {
   const settings = useAsync(() => client.call('settings.get', {}), [client]);
   const sec = settings.data?.approvalTimeoutSec ?? APPROVALS.timeout.defaultSec;
   const caution = settings.data?.approvalCautionWhenAway ?? APPROVALS.cautionWhenAway;
-  const save = (patch: { approvalTimeoutSec?: number; approvalCautionWhenAway?: boolean }) => {
+  const secrets = settings.data?.approvalBypassAskSecrets ?? APPROVALS.bypassAskSecrets;
+  const save = (patch: { approvalTimeoutSec?: number; approvalCautionWhenAway?: boolean; approvalBypassAskSecrets?: boolean }) => {
     void client.call('settings.set', patch).then(settings.retry, (e: unknown) => toast({ title: "Setting wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' }));
   };
   return (
@@ -31,12 +32,18 @@ export function ApprovalRows() {
       <Row label={C.cautionLabel} description={C.cautionHelp}>
         <Switch aria-label={C.cautionLabel} checked={caution} onChange={(e) => save({ approvalCautionWhenAway: e.target.checked })} />
       </Row>
+      <Row label={C.bypassSecretsLabel} description={C.bypassSecretsHelp}>
+        <div className="flex items-center gap-2">
+          {secrets !== APPROVALS.bypassAskSecrets ? <Button size="xs" variant="ghost-muted" onClick={() => save({ approvalBypassAskSecrets: APPROVALS.bypassAskSecrets })}>{C.reset}</Button> : null}
+          <Switch aria-label={C.bypassSecretsLabel} checked={secrets} onChange={(e) => save({ approvalBypassAskSecrets: e.target.checked })} />
+        </div>
+      </Row>
     </>
   );
 }
 
 const OUTCOME: Record<ApprovalEntry['outcome'], string> = {
-  asked: 'Asked you', held: 'Waiting for you', 'allowed-away': 'Allowed (you were away)', 'allowed-timeout': 'Allowed (no answer)', 'you-allowed': 'You allowed', 'you-denied': 'You denied',
+  asked: 'Asked you', held: 'Waiting for you', 'allowed-away': 'Allowed (you were away)', 'allowed-timeout': 'Allowed (no answer)', 'allowed-bypass': 'Allowed by Bypass', 'you-allowed': 'You allowed', 'you-denied': 'You denied',
 };
 
 /** Settings ▸ Diagnostics ▸ Approvals: what the judge decided and why, with a one-click override per kind. */
