@@ -387,10 +387,13 @@ export class GrokDriver implements SessionDriver {
     const ms = this.#handshakeMs()
     const init = await conn.request<AcpInitializeResult>('initialize', {
       protocolVersion: GROK_CLI.acpProtocolVersion,
-      // Grok reads and writes files itself (no fs/terminal callbacks into IDX); `nonInteractive` asks it never to prompt for a login.
+      // Grok reads and writes files itself (no fs/terminal callbacks into IDX).
+      // IDX-513: NEVER send `_meta.startupHints.nonInteractive` here. It is what grok's own headless `-p` sends: the session is then
+      // treated as having no user, so a command that needs approval is refused ("No user is available to approve this command in this
+      // non-interactive session") instead of sending session/request_permission, and the model gets the autonomous system prompt.
+      // A person is in front of an IDX chat; approvals must reach the card.
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
       clientInfo: { name: 'idx', title: 'IDX', version: this.#d.clientVersion ?? '0' },
-      _meta: { startupHints: { nonInteractive: true } },
     }, ms)
     this.#version = init.agentInfo?.version ?? ''
     const choice = pickAuthMethod(init.authMethods ?? [], init._meta?.defaultAuthMethodId)
