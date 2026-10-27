@@ -6,7 +6,7 @@ import { useFileDeps } from '../files/useFileDeps';
 import { useFileMenu } from '../files/useFileMenu';
 import { useActions, useIdx } from '../store/context';
 import { Button } from '../ui';
-import { isInsideProject, projectRelative } from './paths';
+import { fileParts, isInsideProject, projectRelative } from './paths';
 import type { ChangedFile } from './timeline';
 import { plural } from '../lib/format';
 
@@ -23,21 +23,23 @@ function Counts({ add, del }: { add: number; del: number }) {
  * One changed file. ticket 529: right-click gives the same file menu as everywhere else (open, editor, Reveal in Finder, copy path), with
  * "Open diff" first when the turn has one; the row's own click still opens the diff and the chip opens the file.
  */
-function ChangedRow({ file: f, rel, outside, sessionId, messageId, diffAvailable }: { file: ChangedFile; rel: string; outside: boolean; sessionId: string; messageId: string; diffAvailable: boolean }) {
+function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable }: { file: ChangedFile; rel: string; sessionId: string; messageId: string; diffAvailable: boolean }) {
   const actions = useActions();
   const deps = useFileDeps({ chat: sessionId });
   const menu = useFileMenu<HTMLLIElement>(() => fileMenu(deps, { abs: f.path }, diffAvailable
     ? [{ kind: 'item', id: 'file-open-diff', label: 'Open diff', icon: FileDiff, onSelect: () => actions.openDiff({ sessionId, messageId, path: rel }) }] : []), rel);
   const row = 'flex h-control-xs w-full items-center gap-2 font-mono text-2xs';
+  // ticket 632: the file name first (it never gets cut), then its folder, dim; the whole path is the tooltip.
+  const { name, dir } = fileParts(rel, CHANGED_FILES.elide);
   const body = (
     <>
-      <span className="min-w-0 flex-1 truncate text-left" title={rel}>{rel}</span>
-      {outside ? <span data-outside className="shrink-0 rounded-sm bg-muted px-1 font-sans text-2xs text-muted-foreground">{CHANGED_FILES.outside}</span> : null}
+      <span className="max-w-[70%] shrink-0 truncate text-left text-foreground" title={f.path}>{name}</span>
+      <span data-changed-dir className="min-w-0 flex-1 truncate text-left text-muted-foreground" title={f.path}>{dir}</span>
       <Counts add={f.add} del={f.del} />
     </>
   );
   return (
-    <li ref={menu.ref} data-changed-file={rel} className="flex items-center gap-1" onContextMenu={menu.onContextMenu}>
+    <li ref={menu.ref} data-changed-file={rel} className="group/row flex items-center gap-1" onContextMenu={menu.onContextMenu}>
       <div className="min-w-0 flex-1">
         {diffAvailable ? (
           <button type="button" aria-label={`Open diff of ${rel}`} onClick={() => actions.openDiff({ sessionId, messageId, path: rel })}
@@ -46,7 +48,8 @@ function ChangedRow({ file: f, rel, outside, sessionId, messageId, diffAvailable
           </button>
         ) : <div className={`${row} px-2`}>{body}</div>}
       </div>
-      <OpenChip item={{ kind: 'file', id: f.path }} label={FILE_OPEN.copy.chipTitle(rel)}><PanelRight aria-hidden />{CHANGED_FILES.openFile}</OpenChip>
+      {/* ticket 632: an icon that appears on hover or focus (same name and tooltip as before); the row's click opens the diff. */}
+      <OpenChip item={{ kind: 'file', id: f.path }} label={FILE_OPEN.copy.chipTitle(rel)} className="w-control-xs px-0 opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"><PanelRight aria-hidden /></OpenChip>
       {menu.menu}
     </li>
   );
@@ -61,6 +64,10 @@ export function FilesChangedCard({ sessionId, messageId, files, diffAvailable }:
   const root = useIdx((s) => s.projects[s.sessions[sessionId]?.projectId ?? s.activeProjectId ?? '']?.path ?? '');
   const add = files.reduce((n, f) => n + f.add, 0);
   const del = files.reduce((n, f) => n + f.del, 0);
+  const isOutside = (f: ChangedFile) => root !== '' && !isInsideProject(root, f.path);
+  const inside = files.filter((f) => !isOutside(f));
+  const outside = files.filter(isOutside);
+  const row = (f: ChangedFile) => <ChangedRow key={f.path} file={f} rel={projectRelative(root, f.path)} sessionId={sessionId} messageId={messageId} diffAvailable={diffAvailable} />;
   return (
     <section aria-label="Changed files" className="transcript-card border-border bg-card">
       <header className="sticky top-0 flex h-control items-center gap-2 px-3 text-xs font-medium">
@@ -73,9 +80,10 @@ export function FilesChangedCard({ sessionId, messageId, files, diffAvailable }:
         ) : null}
       </header>
       <ul className="px-1 pb-2">
-        {files.map((f) => (
-          <ChangedRow key={f.path} file={f} rel={projectRelative(root, f.path)} outside={root !== '' && !isInsideProject(root, f.path)} sessionId={sessionId} messageId={messageId} diffAvailable={diffAvailable} />
-        ))}
+        {inside.map(row)}
+        {/* ticket 632: files outside the project sit under ONE sub-header, not a badge on every row. */}
+        {outside.length > 0 ? <li role="presentation" data-outside className="px-2 pt-2 pb-0.5 text-2xs font-medium text-muted-foreground">{CHANGED_FILES.outside}</li> : null}
+        {outside.map(row)}
       </ul>
     </section>
   );

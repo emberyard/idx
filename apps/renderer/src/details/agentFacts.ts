@@ -11,11 +11,17 @@ export type AgentItem = Extract<TimelineItem, { kind: 'agent' }>;
 const field = (input: unknown, key: string): string | undefined =>
   input && typeof input === 'object' && typeof (input as Record<string, unknown>)[key] === 'string' ? String((input as Record<string, unknown>)[key]) : undefined;
 
+/** ticket 632: the CLI's built-in type id is not a name; a real custom agent's name stays. */
+const GENERIC_TYPES: ReadonlySet<string> = new Set(['general-purpose']);
+/** ticket 632: the tool result a background launch returns ("Async agent launched successfully. agentId: …"): an acknowledgement, never a result. */
+export const isLaunchAck = (text: string | null | undefined): boolean => /\bagentId\s*:|^\s*async agent launched/i.test(text ?? '');
+
 /** The sub-agent's name (its type), what it was asked in a few words, and the prompt it was given. */
 export function agentIdentity(item: AgentItem): { type: string; description: string; prompt: string } {
   const { task, call } = item;
+  const type = task?.subagentType ?? field(call.input, 'subagent_type') ?? 'Subagent';
   return {
-    type: task?.subagentType ?? field(call.input, 'subagent_type') ?? 'Subagent',
+    type: GENERIC_TYPES.has(type.trim().toLowerCase()) ? DETAILS.copy.agentName : type,
     description: task?.description || field(call.input, 'description') || '',
     prompt: field(call.input, 'prompt') ?? '',
   };
@@ -59,15 +65,16 @@ export function firstLine(text: string | null | undefined): string | null {
  */
 export function agentResultLine(item: AgentItem): string | null {
   const { task, call } = item;
-  if (task?.status === 'failed') return firstLine(task.error) ?? firstLine(call.output) ?? 'Failed';
+  if (task?.status === 'failed') return firstLine(task.error) ?? firstLine(isLaunchAck(call.output) ? null : call.output) ?? 'Failed';
   if (task?.status === 'running' || (!task && item.live)) {
-    if (task?.summary) return clip(task.summary);
+    if (task?.summary && !isLaunchAck(task.summary)) return clip(task.summary);
     const last = [...item.steps].reverse().find((e) => e.kind === 'tool');
     if (last?.kind === 'tool') return `Using ${last.call.name}`;
-    return task?.lastTool ? `Using ${task.lastTool}` : null;
+    if (task?.lastTool) return `Using ${task.lastTool}`;
+    return task?.background === true ? DETAILS.copy.workerRunningBackground : null;
   }
   if (call.isError) return firstLine(call.output) ?? 'Failed';
-  return firstLine(call.output) ?? firstLine(task?.summary) ?? null;
+  return firstLine(isLaunchAck(call.output) ? null : call.output) ?? firstLine(isLaunchAck(task?.summary) ? null : task?.summary) ?? null;
 }
 
 /** "14 steps · 1m 27s · 48.2k tokens" pieces for a chip or a header (each only when known). */

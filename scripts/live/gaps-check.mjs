@@ -45,6 +45,10 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
+  // ticket 632: the token line under answers is off by default and this suite reads it, so it starts with that setting on (the page reloads once to read it).
+  await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); p.showTurnUsage = true; localStorage.setItem('idx.prefs', JSON.stringify(p)); })()`);
+  await M.send('Page.reload');
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
   const path = join(DIR, 'projects', 'p');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
@@ -80,7 +84,7 @@ try {
   await calm(a);
   const chipText = await until('chip', () => q('[data-testid=plan-usage]'), 8000).catch(() => null);
   check('198: the composer shows the fullest window ("5-hour 86%") once the CLI reported', chipText === '5-hour 86%', chipText);
-  check('198: approaching is amber (data-tone)', (await M.eval(`document.querySelector('[data-testid=plan-usage]')?.dataset.tone`)) === 'approaching');
+  check('198: approaching is flagged (data-tone; neutral text since 632)', (await M.eval(`document.querySelector('[data-testid=plan-usage]')?.dataset.tone`)) === 'approaching');
   check('198: the chip sits inside the composer, not the page header', await M.eval(`!!document.querySelector('form[aria-label=Composer] [data-testid=plan-usage]')`));
   await M.eval(`document.querySelector('[data-testid=plan-usage]').click()`);
   const panel = await until('panel', () => q('[data-testid=plan-usage-panel]'), 4000).catch(() => null);

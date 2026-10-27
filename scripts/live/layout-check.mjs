@@ -41,7 +41,11 @@ async function audit(C) {
   const r = await C.eval('JSON.stringify({ vw: innerWidth, vh: innerHeight, out: window.__la() })').then(JSON.parse);
   const counts = Object.fromEntries(CATS.map((c) => [c, r.out[c].length]));
   const examples = Object.fromEntries(CATS.filter((c) => r.out[c].length).map((c) => [c, [...new Set(r.out[c])].slice(0, 3)]));
-  return { vw: r.vw, vh: r.vh, counts, examples, total: CATS.reduce((n, c) => n + counts[c], 0) };
+  // IDX-632 (C1): at a composer toolbar >= 620 px wide no picker label may be ellipsised: it shows in full or the chip is icon only.
+  const cut = await C.eval(`(() => { const out = []; for (const tb of document.querySelectorAll('[role=group][aria-label="Message options"]')) { if (tb.getBoundingClientRect().width < 620) continue; for (const l of tb.querySelectorAll('[data-picker-label]')) { if (getComputedStyle(l).display === 'none') continue; if (l.scrollWidth > l.clientWidth + 1) out.push((l.closest('[data-picker]')?.dataset.picker ?? '?') + ' "' + l.textContent.trim() + '"'); } } return out; })()`);
+  counts.chipcut = cut.length;
+  if (cut.length) examples.chipcut = cut.slice(0, 3);
+  return { vw: r.vw, vh: r.vh, counts, examples, total: CATS.reduce((n, c) => n + counts[c], 0) + cut.length };
 }
 
 const summary = {}; // screen -> { audits, violations, byCat }

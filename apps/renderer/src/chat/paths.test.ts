@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { projectRelative } from './paths';
+import { fileParts, projectRelative, shortFolder, tildePath } from './paths';
 
 describe('projectRelative', () => {
   it('strips the project root from an absolute path', () => {
@@ -17,5 +17,20 @@ describe('projectRelative', () => {
     expect(projectRelative('/Users/r/site', '/Users/r/other/a.ts')).toBe('/Users/r/other/a.ts');
     expect(projectRelative('/Users/r/site', '/Users/r/site-2/a.ts')).toBe('/Users/r/site-2/a.ts');
     expect(projectRelative('', '/x/a.ts')).toBe('/x/a.ts');
+  });
+});
+
+describe('ticket 632: a changed file as a row reads it', () => {
+  it('home shows as ~, a long folder is cut in the middle, the file name comes first', () => {
+    expect(tildePath('/Users/someone/Library/Caches/x/work/a.html')).toBe('~/Library/Caches/x/work/a.html');
+    expect(tildePath('/home/dev/x')).toBe('~/x');
+    expect(tildePath('/opt/x')).toBe('/opt/x');
+    expect(fileParts('/Users/someone/Library/Caches/x/work/a.html', '…')).toEqual({ name: 'a.html', dir: '~/…/work' });
+    expect(fileParts('src/a/b.ts', '…')).toEqual({ name: 'b.ts', dir: 'src/a' });
+    expect(fileParts('src/a/b/c/d.ts', '…')).toEqual({ name: 'd.ts', dir: 'src/…/c' });
+    expect(fileParts('README.md', '…')).toEqual({ name: 'README.md', dir: '' });
+    expect(fileParts('/tmp/x.md', '…')).toEqual({ name: 'x.md', dir: '/tmp' });
+    expect(fileParts('/x.md', '…')).toEqual({ name: 'x.md', dir: '/' });
+    expect(shortFolder('~/work', '…')).toBe('~/work');
   });
 });

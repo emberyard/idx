@@ -49,8 +49,8 @@ describe('Composer toolbar structure', () => {
       const c = toolbar.querySelector(`[data-picker="${role}"]`);
       expect(c).toHaveClass(cls);
       expect(c).toHaveClass('min-w-(--picker-min)');
-      // IDX-94: every chip keeps its label, the fixed profile chip of a started chat included.
-      expect(c?.querySelector('[data-picker-label]')).toHaveClass('truncate');
+      // IDX-632: every chip keeps its truncating label, except the fixed CLI chip of a started chat (icon only; the name is its aria-label).
+      if (role === 'profile') { expect(c?.querySelector('[data-picker-label]')).toBeNull(); expect(c).toHaveAccessibleName(/^CLI: /); } else expect(c?.querySelector('[data-picker-label]')).toHaveClass('truncate');
     }
     cleanup();
     renderWithIdx(<Composer />, { state: { ...state, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });

@@ -8,6 +8,16 @@ it('updates and persists prefs', () => {
   expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}').chatWidth).toBe('wide');
 });
 
+describe('ticket 632: token line under answers', () => {
+  it('is off for a new install and for stored prefs from an older build; only a stored true turns it on', () => {
+    expect(DEFAULT_PREFS.showTurnUsage).toBe(false);
+    expect(sanitizePrefs({}).showTurnUsage).toBe(false);
+    expect(sanitizePrefs({ chatWidth: 'wide' }).showTurnUsage).toBe(false);
+    expect(sanitizePrefs({ showTurnUsage: 'yes' }).showTurnUsage).toBe(false);
+    expect(sanitizePrefs({ showTurnUsage: true }).showTurnUsage).toBe(true);
+  });
+});
+
 describe('chat width (ticket 231)', () => {
   it('Auto is the default for a new install', () => {
     expect(DEFAULT_PREFS.chatWidth).toBe('auto');

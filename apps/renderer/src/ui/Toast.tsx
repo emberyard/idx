@@ -163,7 +163,7 @@ function ToastCard({ t, onDismiss, onHold }: { t: ToastItem; onDismiss: (id: str
         {t.description ? <p className="text-xs text-muted-foreground">{t.description}</p> : null}
         {t.action || t.secondaryAction ? (
           // ticket 631: the actions wrap in a narrow card instead of running past its edge (a clipped "Turn off all hints").
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div data-toast-actions className="mt-2 flex flex-wrap gap-2">
             {t.action ? (
               <Button size="xs" variant="outline" onClick={() => { t.action?.onClick(); onDismiss(t.id); }}>{t.action.label}</Button>
             ) : null}

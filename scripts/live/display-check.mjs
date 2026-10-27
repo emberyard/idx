@@ -594,7 +594,8 @@ try {
     const m2 = await menuOf('[data-chat-column="2"] [data-pickers] [data-picker=model]');
     check('columns: the model picker of column 3 (Gemini) anchors to its trigger', m2 && m2.inside && m2.near && m2.overlapX, m2);
     // Claude and Gemini together: each column's pickers show its own agent.
-    const chips = await M.eval(`JSON.stringify([...document.querySelectorAll('[data-chat-column]')].map((c) => c.querySelector('[data-pickers]')?.innerText.replace(/\\s+/g, ' ')))`).then(JSON.parse);
+    const chips = await M.eval(`JSON.stringify([...document.querySelectorAll('[data-chat-column]')].map((c) => (c.querySelector('[data-picker=profile]')?.getAttribute('aria-label') ?? '').replace(/^CLI: /, '') + ' ' + c.querySelector('[data-pickers]')?.innerText.replace(/\\s+/g, ' ')))`).then(JSON.parse);
+    // IDX-632: a started chat's CLI chip is icon only, so its name is read from the accessible name.
     check('columns: Claude and Gemini chats side by side show their own model and account chips', chips.length === 3 && chips[0].startsWith('Claude') && chips[1].startsWith('Claude') && chips[2].startsWith('Gemini') && chips.every((c) => /\bAuto\b/.test(c)), chips);
     // Two live sessions streaming at once: each column keeps its own transcript while both take a message every beat.
     await act('focusColumn', 0, { composer: true }); await sleep(300);
