@@ -13,7 +13,7 @@ interface SessionRow {
   provider_session_id: string | null; model: string | null; permission_mode: PermissionMode | null; last_error: string | null;
   created_at: number; updated_at: number; last_event_at: number; pinned: number; archived: number;
   archived_at?: number | null; archived_reason?: ArchiveReason | null;
-  chat_options?: string | null; title_source?: string | null; title_full?: string | null; phone_access?: number | null; transcript_mark?: string | null; preview?: string | null; handoff?: string | null; restart_interrupt?: string | null;
+  chat_options?: string | null; title_source?: string | null; title_full?: string | null; phone_access?: number | null; transcript_mark?: string | null; preview?: string | null; handoff?: string | null; restart_interrupt?: string | null; origin_project_name?: string | null;
 }
 const parseChatOptions = (raw: string | null | undefined): ChatOptions | undefined => {
   if (!raw) return undefined;
@@ -101,6 +101,7 @@ function toSession(r: SessionRow): Session {
     ...(r.phone_access === null || r.phone_access === undefined ? {} : { phoneAccess: r.phone_access === 1 }),
     ...(parseChatOptions(r.chat_options) ? { chatOptions: parseChatOptions(r.chat_options)! } : {}),
     ...(r.preview ? { preview: r.preview } : {}),
+    ...(r.origin_project_name ? { fromProject: r.origin_project_name } : {}),
     ...(parseHandoff(r.handoff) ? { handoff: parseHandoff(r.handoff)! } : {}),
     ...(parseRestartInterrupt(r.restart_interrupt) ? { restartInterrupt: parseRestartInterrupt(r.restart_interrupt)! } : {}),
   };

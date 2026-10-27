@@ -461,4 +461,12 @@ export const migrations: readonly string[] = [
     PRIMARY KEY (kind, subject)
   ) WITHOUT ROWID;
   `,
+  // v27 (IDX-655, Rahul 27 Oct: "we never delete chats"): deleting an archived project keeps its chats. The project row stays as a
+  // tombstone (`deleted_at`, hidden from every list; it keeps the folder path so a restored chat resumes where it ran), and each of
+  // its chats stays archived with the project's name recorded (`origin_project_name`) so the Archive says where it came from.
+  // Additive: two nullable columns, nothing existing is touched.
+  `
+  ALTER TABLE projects ADD COLUMN deleted_at INTEGER;
+  ALTER TABLE sessions ADD COLUMN origin_project_name TEXT;
+  `,
 ];

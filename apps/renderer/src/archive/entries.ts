@@ -1,4 +1,4 @@
-import { GLOSSARY } from '#config';
+import { ARCHIVE_PAGE, GLOSSARY } from '#config';
 import type { Project, Session } from '../host/rpc';
 import { isQuickChat, isSandbox, projectLabel, sessionLabel } from '../store/selectors';
 
@@ -33,7 +33,7 @@ export const projectEntry = (p: Project): ArchiveEntry => ({
 
 export const sessionEntry = (s: Session, home: Project | undefined): ArchiveEntry => ({
   key: `session:${s.id}`, kind: 'session', id: s.id, projectId: s.projectId, session: s,
-  group: 'Chats', title: sessionLabel(s), where: home ? projectLabel(home) : 'Unknown project',
+  group: 'Chats', title: sessionLabel(s), where: home ? projectLabel(home) : s.fromProject ? ARCHIVE_PAGE.deletedProject(s.fromProject) : 'Unknown project',
   archivedAt: s.archivedAt ?? null, reason: s.archivedReason ?? null, lastAt: s.lastEventAt,
 });
 
@@ -95,8 +95,7 @@ export function sortArchive(entries: readonly ArchiveEntry[], sort: ArchiveSort,
   });
 }
 
-/** Delete… (after its confirm) is for projects and sandboxes; every other row says why not. */
-export function deleteBlocker(e: Pick<ArchiveEntry, 'kind' | 'group'>): 'chat' | 'quickChat' | null {
-  if (e.kind === 'session') return 'chat';
-  return e.group === 'Chats' ? 'quickChat' : null;
+/** ticket 655: chats are never deleted (archive only). Delete… (after its confirm) is for project and sandbox rows only. */
+export function canDelete(e: Pick<ArchiveEntry, 'kind' | 'group'>): boolean {
+  return e.kind === 'project' && e.group !== 'Chats';
 }

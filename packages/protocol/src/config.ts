@@ -2054,18 +2054,21 @@ export const SIDEBAR_NAV = {
  * strips, Accounts, Diagnostics errors). A list over its cap shows "Show all N"; one over `filterOver` gets a filter box.
  */
 /**
- * IDX-455 (IDX-454 Lane A): the Archive page as one-line sortable table. Column heads, the kind word per entry, and why Delete…
- * cannot run on a row (a chat is only ever hidden; a quick chat's folder is the app's own).
+ * IDX-455 (IDX-454 Lane A): the Archive page as one-line sortable table. Column heads and the kind word per entry.
+ * IDX-655 (Rahul, 27 Oct): chats are never deleted, only archived. A chat row (in a project or with none) has Restore and
+ * nothing else: no ⋯, no Delete…. Delete… stays on project and sandbox rows only.
  */
 export const ARCHIVE_PAGE = {
   columns: { name: 'Name', kind: 'Kind', project: 'Project', archived: 'Archived', by: 'by' },
   kind: { Projects: 'Project', Sandboxes: 'Sandbox', Chats: 'Chat' },
   menuLabel: (title: string) => `More for ${title}`,
   delete: 'Delete…',
-  deleteBlocked: {
-    chat: 'A chat is never deleted. It stays here, hidden, until you restore it.',
-    quickChat: 'A chat with no project is never deleted. It stays here, hidden, until you restore it.',
-  },
+  intro: 'Archived items are hidden. Chats are never deleted; Restore puts one back where it was.',
+  /** IDX-655: a chat whose project was deleted (the chat was kept): where it came from, and what Restore does. */
+  deletedProject: (name: string) => `${name} · deleted project`,
+  chatsKept: 'Its chats are kept here in the Archive.',
+  restoredWithProject: (name: string) => `Back in ${name}: the project comes back with it.`,
+  settingsIntro: 'Archived projects, sandboxes and chats are hidden. Chats are never deleted. All of them live on the Archive page, where you can search and restore them, or delete a project or sandbox.',
 } as const;
 
 export const LIST_CAPS = {
@@ -6591,8 +6594,9 @@ export const DANGER_DIALOGS = {
   archiveDelete: {
     deleteTitle: (name: string) => `Delete “${name}”?`,
     removeTitle: (name: string) => `Remove “${name}”?`,
-    deleteLost: (path: string) => `Its chats and its folder (${path}) are deleted for good. This can't be undone.`,
-    removeLost: (path: string) => `Its chats leave ${PRODUCT_NAME} for good. Your folder (${path}) is not touched.`,
+    // IDX-655: chats are never deleted. The project goes; its chats stay in the Archive, and restoring one brings the project back.
+    deleteLost: (path: string) => `The sandbox's folder (${path}) is deleted; that can't be undone. Its chats are kept in the Archive; restoring one brings the sandbox back with an empty folder.`,
+    removeLost: (path: string) => `The project leaves ${PRODUCT_NAME}; your folder (${path}) is not touched. Its chats are kept in the Archive; restoring one brings the project back.`,
     deleteConfirm: 'Delete',
     removeConfirm: 'Remove',
   },
