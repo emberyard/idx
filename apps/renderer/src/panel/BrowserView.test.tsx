@@ -487,9 +487,57 @@ describe('ticket 76: many browser tabs', () => {
       const { useToasts } = await import('../ui/Toast');
       const t = useToasts.getState().items.at(-1)!;
       expect(t.title).toBe('Closed 2 tabs');
+      vi.mocked(pm().browser.openTab).mockImplementation(async (_p, url) => (url === 'http://a.test/' ? 'a2' : 'c2'));
       act(() => t.action!.onClick());
-      expect(vi.mocked(pm().browser.newTab).mock.calls).toEqual([['p1', 'http://a.test/'], ['p1', 'http://c.test/']]);
-      expect(pm().browser.selectTab).toHaveBeenLastCalledWith('p1', 'b');
+      // ticket 659: last to first, each back in its place (before the tab that followed it), then back on yours.
+      await vi.waitFor(() => expect(pm().browser.selectTab).toHaveBeenLastCalledWith('p1', 'b'));
+      expect(vi.mocked(pm().browser.openTab).mock.calls).toEqual([['p1', 'http://c.test/'], ['p1', 'http://a.test/']]);
+      expect(vi.mocked(pm().browser.moveTab).mock.calls).toEqual([['p1', 'a2', { before: 'b' }]]); // c was last: it stays at the end
+    });
+
+    it('ticket 659: site tabs down the side, remembered per project; the strip then holds no tabs', async () => {
+      const { useBrowserLayout } = await import('./browserLayout');
+      act(() => useBrowserLayout.setState({ byProject: {} }));
+      const sites = [tab({ id: 's1', url: 'http://a.test/', title: 'App', active: true }), tab({ id: 's2', url: 'https://docs.test/x', title: 'Docs', active: false })];
+      const { unmount } = renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state(sites)));
+      expect(screen.queryByTestId('browser-side-tabs')).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Show tabs on the side' }));
+      const list = screen.getByTestId('browser-side-tabs');
+      expect(within(list).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Appa.test/', 'Docsdocs.test/x']);
+      expect(document.querySelectorAll('[data-browser-tab]')).toHaveLength(0);
+      await userEvent.click(within(list).getByRole('tab', { name: /Docs/ }));
+      expect(pm().browser.selectTab).toHaveBeenLastCalledWith('p1', 's2');
+      expect(useBrowserLayout.getState().byProject.p1).toEqual({ sideTabs: true });
+      unmount();
+      const other = renderWithIdx(<BrowserView projectId="p2" />);
+      act(() => push(state(sites)));
+      expect(screen.queryByTestId('browser-side-tabs')).toBeNull(); // another project keeps its own layout
+      other.unmount();
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state(sites)));
+      expect(screen.getByTestId('browser-side-tabs')).toBeInTheDocument();
+      expect(JSON.parse(localStorage.getItem('idx.browser.layout.v1') ?? '{}').p1).toEqual({ sideTabs: true });
+    });
+
+    it('ticket 659: full width (⌘⇧J, also from the page) is remembered per project and comes back with it', async () => {
+      const { useBrowserLayout } = await import('./browserLayout');
+      act(() => useBrowserLayout.setState({ byProject: {} }));
+      let ui: (e: { projectId: string; tabId: string; action: 'maximize' }) => void = () => {};
+      vi.mocked(pm().browser.onUi).mockImplementation((cb) => { ui = cb as typeof ui; return () => {}; });
+      const opened = { rightPanel: { open: true, tab: 'browser' as const }, activeProjectId: 'p1' };
+      const a = renderWithIdx(<BrowserView projectId="p1" />, { state: opened as never });
+      act(() => push(state([tab()])));
+      act(() => ui({ projectId: 'p1', tabId: 't1', action: 'maximize' }));
+      expect(a.store.getState().panelMaximized).toBe(true);
+      expect(useBrowserLayout.getState().byProject.p1).toEqual({ full: true });
+      a.unmount();
+      const b = renderWithIdx(<BrowserView projectId="p1" />, { state: opened as never });
+      act(() => push(state([tab()])));
+      expect(b.store.getState().panelMaximized).toBe(true); // a fresh window restores it for this project
+      b.unmount();
+      const c = renderWithIdx(<BrowserView projectId="p2" />, { state: { ...opened, activeProjectId: 'p2' } as never });
+      expect(c.store.getState().panelMaximized).toBe(false); // nothing remembered for p2
     });
 
     it('a middle click closes a tab and puts it on the reopen stack', () => {
