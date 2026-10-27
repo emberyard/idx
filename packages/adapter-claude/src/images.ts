@@ -16,6 +16,13 @@ export function mediaTypeFor(path: string): ImageMediaType {
   return type;
 }
 
+/**
+ * IDX-689: every message IDX sends is typed by the person, so it says so (`origin: { kind: 'human' }`). Without it the CLI treats the
+ * message as unattributed (docs, SDKUserMessage `priority`, read 28 Oct 2026): Send now (`priority: 'now'`) then interrupts the turn
+ * instead of moving a running shell command or sub-agent to the background and reading the message in the same turn (CLI 2.1.286+).
+ */
+const HUMAN = { kind: 'human' } as const;
+
 export async function buildUserMessage(args: {
   uuid: UUID; text: string; imagePaths: readonly string[]; readFile?: ReadFileFn | undefined;
 }): Promise<SDKUserMessage> {
@@ -25,8 +32,8 @@ export async function buildUserMessage(args: {
     source: { type: 'base64' as const, media_type: mediaTypeFor(path), data: (await read(path)).toString('base64') },
   })));
   if (images.length === 0) {
-    return { type: 'user', message: { role: 'user', content: args.text }, parent_tool_use_id: null, uuid: args.uuid };
+    return { type: 'user', message: { role: 'user', content: args.text }, parent_tool_use_id: null, uuid: args.uuid, origin: HUMAN };
   }
   const textBlocks = args.text.length > 0 ? [{ type: 'text' as const, text: args.text }] : [];
-  return { type: 'user', message: { role: 'user', content: [...textBlocks, ...images] }, parent_tool_use_id: null, uuid: args.uuid };
+  return { type: 'user', message: { role: 'user', content: [...textBlocks, ...images] }, parent_tool_use_id: null, uuid: args.uuid, origin: HUMAN };
 }

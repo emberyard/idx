@@ -7,13 +7,16 @@
 // (long turns; orders a mid-turn message by its priority exactly as the real CLI was measured to) and fake-gemini-acp.mjs (no
 // mid-turn input: a second prompt aborts the running one). Never the user's data, CLIs, Keychain or screen; no sign-in; no model.
 //   1. Send: a message sent during a long tool call is read in the SAME turn, at the tool boundary (priority next, one result).
-//   2. Send now: while a reply is being written it cuts in at once; while a tool runs it waits for the tool (nothing killed).
+//   2. Send now: while a reply is being written it cuts in at once; while a tool runs the tool moves to the background (IDX-689; nothing killed).
 //   3. Redirect kills the running tool and sends. A queued message can be withdrawn; the queue can be reordered (ticket 340) and the agent reads it in the new order.
 //   4. Blocked: with an approval waiting, a typed message waits queued and approves nothing; once answered the agent reads it;
 //      Send now dismisses the card (never allows it) and sends. A stopped chat is resumed and then sent to.
 //   5. Nothing is lost: the CLI killed with a message unread, and the whole app killed with one unread, both hand it back.
 //   6. Gemini: the host holds the message (one prompt only reaches the CLI), refuses Send now with the reason, sends it when the turn ends.
 //   7. The window: hint text, ⌃↵ sends now, Enter with a card waiting asks first and sends nothing, a second Enter queues it.
+//   8. IDX-689: a message waiting behind ONE long shell command (with a background sub-agent): IDX holds nothing, the line names the step and
+//      its time, a status question gets IDX's own answer, Send now appears on the message after 30 s without moving anything, and moves the
+//      step to the background (never killed) so the message is read at once; with only background work left a new message runs at once.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -137,9 +140,13 @@ try {
   const tc = Date.now();
   await send(c, 'now please', 'now');
   const qc = await queued(c);
-  check('Send now during a tool: shown as "sending now" until the agent takes it', qc.length === 1 && qc[0].queuedAs === 'now', qc);
+  // IDX-689: with the step moved to the background the agent may take it within milliseconds, before this read: then it is simply not queued any more.
+  check('Send now during a tool: shown as "sending now" until the agent takes it', (qc.length === 1 && qc[0].queuedAs === 'now') || (qc.length === 0 && !!replayLog(c, 'now please')), qc);
   await until('taken', () => replayLog(c, 'now please'), 15000);
-  check('Send now during a tool: the running tool is NOT killed; the message is read when it finishes, as the next turn', cl(c).some((e) => e.event === 'tool' && e.how === 'finished') && !cl(c).some((e) => e.how === 'killed') && cl(c).find((e) => e.event === 'end')?.how === 'cut', { waited: replayLog(c, 'now please').t - tc });
+  // IDX-689: sent as the person's own message (origin human), Send now moves the running shell command to the background (it keeps running
+  // and reports when done) and the message is read at once in the same turn, instead of waiting for the command.
+  check('Send now during a tool: sent as the person\'s message (origin human); the tool is moved to the background, not killed; read at once in the same turn', userLog(c, 'now please')?.origin === 'human' && cl(c).some((e) => e.event === 'tool' && e.how === 'backgrounded') && !cl(c).some((e) => e.how === 'killed') && replayLog(c, 'now please').t - tc < 3000 && cl(c).find((e) => e.event === 'end')?.how === 'done', { took: replayLog(c, 'now please').t - tc });
+  await until('the backgrounded step still finishes', () => cl(c).some((e) => e.event === 'bg-done'), TOOL_MS + 5000).then(() => check('Send now during a tool: the step moved to the background still ran to its end', true), () => check('Send now during a tool: the step moved to the background still ran to its end', false));
   await calm(c);
 
   // ---------- 3. Redirect, withdraw ----------
@@ -314,6 +321,67 @@ try {
     await until('gemini hint', () => M.eval(`!!document.querySelector('[data-send-hint]')`), 10000);
     check('window: the Gemini hint says Queue and Redirect only; there is no Send now', await M.eval(`!/send now/.test(document.querySelector('[data-send-hint]').innerText) && /queue/.test(document.querySelector('[data-send-hint]').innerText) && !document.querySelector('button[aria-label="Send now"]')`));
     await host.call('session.interrupt', { id: gem.id });
+  }
+
+  // ---------- 8. IDX-689: a message waiting behind ONE long shell command (Rahul, 28 Oct 02:43: "my queued message don't get fed") ----------
+  // Rahul's chat: a background researcher sub-agent, then one long Bash with Claude's description. "status and eta??" sent with plain Enter.
+  {
+    const KOKORO_MS = 50000;
+    const k = await chat('claude', 'bypass');
+    await send(k, `!kokoro:${KOKORO_MS}:120000 make the video`);
+    await until('long step running', () => cl(k).some((e) => e.event === 'turn') && status(k).then((x) => x === 'working'));
+    await openChat(k.id);
+    await sleep(1500);
+    const ask = 'status and eta?? where you time being spent?';
+    await typeInto(ask);
+    const tk = Date.now();
+    await press('Enter');
+    await until('reached the CLI', () => userLog(k, 'status and eta'), 8000);
+    const got = userLog(k, 'status and eta');
+    check('IDX-689 fact: IDX holds nothing; the message reaches the CLI at once (priority next, origin human)', got.t - tk < 3000 && got.priority === 'next' && got.origin === 'human' && got.turnRunning === true, { ms: got.t - tk, got });
+    await sleep(4000);
+    check('IDX-689 fact (CLI rule, documented): a Send message is not read while the one shell command runs', !replayLog(k, 'status and eta'));
+    const line = await until('state line', () => M.eval(`document.querySelector('[data-queued-state]')?.innerText ?? null`), 5000);
+    check('IDX-689 window: the queued line names the step it waits for and its time', /^Waiting for the current step: Install local Kokoro TTS into a venv and retry the test line · \d+s$/.test(line), line);
+    const card = await M.eval(`(() => { const c = document.querySelector('[data-status-answer]'); return c ? { text: c.innerText, step: c.querySelector('[data-status-row="Current step"]')?.innerText ?? null } : null; })()`);
+    check('IDX-689 window: the status question gets IDX\'s own answer at once (current step and time), no interrupt', card !== null && /Install local Kokoro TTS/.test(card.step ?? '') && /still goes to the agent/.test(card.text) && !cl(k).some((e) => e.event === 'interrupt'), card);
+    const heldBox = await M.eval(`(() => { const b = document.querySelector('[data-queued-now]'); if (!b) return null; const r = b.getBoundingClientRect(); return { state: b.dataset.queuedNow, vis: getComputedStyle(b).visibility, w: r.width, h: r.height, top: Math.round(b.closest('[data-queued]').getBoundingClientRect().top) }; })()`);
+    check('IDX-689 window: Send now holds its place, invisible, before 30 s', heldBox?.state === 'held' && heldBox.vis === 'hidden' && heldBox.w > 0, heldBox);
+    await M.shot(join(OUT, 'idx689-waiting.png')).catch(() => null);
+    await until('Send now shown after 30 s', () => M.eval(`document.querySelector('[data-queued-now]')?.dataset.queuedNow === 'shown'`), 40000, 500);
+    const shownBox = await M.eval(`(() => { const b = document.querySelector('[data-queued-now]'); const r = b.getBoundingClientRect(); return { vis: getComputedStyle(b).visibility, w: r.width, h: r.height, top: Math.round(b.closest('[data-queued]').getBoundingClientRect().top), at: Date.now() }; })()`);
+    check('IDX-689 window: after ~30 s Send now is a visible button on the message; nothing moved when it appeared', shownBox.vis === 'visible' && shownBox.w === heldBox.w && shownBox.h === heldBox.h && shownBox.top === heldBox.top, { heldBox, shownBox, waitedMs: shownBox.at - tk });
+    check('IDX-689 fact: still not read while the step runs (30 s in)', !replayLog(k, 'status and eta'));
+    await M.shot(join(OUT, 'idx689-sendnow-shown.png')).catch(() => null);
+    const tn = Date.now();
+    await M.eval(`document.querySelector('[data-queued-now]').click()`);
+    await until('read after Send now', () => replayLog(k, 'status and eta'), 8000);
+    const promoted = cl(k).filter((e) => e.event === 'user' && e.text.startsWith('status and eta')).at(-1);
+    check('IDX-689: Send now on the message: the CLI gets it as now (origin human) and reads it at once', promoted?.priority === 'now' && promoted.origin === 'human' && replayLog(k, 'status and eta').t - tn < 3000, { ms: replayLog(k, 'status and eta').t - tn, promoted });
+    check('IDX-689: the long step was moved to the background, never killed; no stop, no confirm', cl(k).some((e) => e.event === 'tool' && e.how === 'backgrounded') && !cl(k).some((e) => e.how === 'killed' || e.event === 'interrupt') && !(await M.eval(`!!document.querySelector('[role=alertdialog]')`)));
+    check('IDX-689: the message was cancelled once in the CLI queue and pushed again, read exactly once', cl(k).filter((e) => e.event === 'cancel' && e.cancelled).length === 1 && cl(k).filter((e) => e.event === 'replay' && e.text.startsWith('status and eta')).length === 1);
+    await calm(k);
+    check('IDX-689: nothing left queued, nothing handed back, no "Stopped by you"', (await queued(k)).length === 0 && (await host.call('session.takeReturned', { id: k.id })).length === 0 && !(await messages(k)).messages.some((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped')));
+    // The turn has ended but the background sub-agent and the moved shell command still run (the main loop is idle).
+    check('IDX-689 fact: after the turn, the sub-agent still runs (bg-research not done)', !cl(k).some((e) => e.event === 'bg-done' && e.task === 'bg-research'));
+    const tb2 = Date.now();
+    await send(k, 'one more thing');
+    await until('read while the sub-agent runs on', () => replayLog(k, 'one more thing'), 8000);
+    check('IDX-689 fact: with only background work left, a new message is read at once as a new turn (not held)', replayLog(k, 'one more thing').t - tb2 < 3000 && !cl(k).some((e) => e.event === 'bg-done' && e.task === 'bg-research'), { ms: replayLog(k, 'one more thing').t - tb2 });
+    await calm(k);
+  }
+
+  // ---------- 8b. IDX-689: without Send now a message is read when the step ends, in the same turn (not at turn end, not never) ----------
+  {
+    const n = await chat();
+    await send(n, '!long:6000 one step');
+    await until('tool running', () => cl(n).some((e) => e.event === 'turn'));
+    await send(n, 'status?');
+    await turnEnded(n);
+    const endN = cl(n).find((e) => e.event === 'end');
+    const toolEnd = cl(n).find((e) => e.event === 'tool' && e.how === 'finished');
+    check('IDX-689 fact: plain Send is read right when the running tool ends, inside that turn', endN?.folded.length === 1 && toolEnd && replayLog(n, 'status?').t - toolEnd.t < 1000 && cl(n).filter((e) => e.event === 'turn').length === 1, { endN, gap: toolEnd && replayLog(n, 'status?').t - toolEnd.t });
+    await calm(n);
   }
 
   const shot = await M.shot(join(OUT, 'sendnow-window.png')).catch(() => null);

@@ -24,6 +24,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // NEXT (not yet released)
+    version: '0.1.54', date: '2026-10-28',
+    headlines: ['A message you send while Claude runs one long step no longer waits unseen: it says what it waits for, and Send now gets it read at once.'],
+    improved: [
+      'A message sent while Claude runs a long command now says what it waits for and for how long ("Waiting for the current step: Install … · 8m"). After 30 seconds a Send now button appears on it: the step moves to the background and keeps running, and Claude reads your message right away. Nothing is stopped.',
+      'Asking "status?" or "eta?" while Claude works shows an instant answer from the live step list (current step, time, sub-agents, last output), and your message still goes to Claude.',
+    ],
+    fixed: [
+      'Send now (and Esc with messages waiting) no longer cuts or kills a long command Claude is running; the command moves to the background and Claude reads your message in the same turn.',
+    ],
+  },
+  {
     version: '0.1.53', date: '2026-10-28',
     headlines: ['You can start a chat in Bypass from your phone, or switch one to Bypass.', 'A failed background job no longer leaves a chat stuck on a red error, and chats read in the order of their times.'],
     new: [

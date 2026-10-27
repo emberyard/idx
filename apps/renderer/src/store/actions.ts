@@ -221,6 +221,8 @@ export interface Actions {
    * composer. Resolves false when it was already delivered (nothing to undo then).
    */
   withdrawQueued(sessionId: string, messageId: string, edit: boolean): Promise<boolean>;
+  /** ticket 689: Send now on one message already queued with Send (the running step moves to the background; nothing is stopped). */
+  promoteQueued(sessionId: string, messageId: string): Promise<boolean>;
   /**
    * ticket 340: put the chat's queued messages in `order` (the ids as shown, the wanted order). Only ever called by a person's gesture (buttons,
    * the handle's keys, drag). Resolves the queue's new ids in order (the agent's own queue gets new ids for messages that moved), or null when
@@ -1723,6 +1725,16 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         set((s) => ({ composerPut: { key: sessionId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
       }
       return true;
+    },
+    async promoteQueued(sessionId, messageId) {
+      try {
+        const r = await client.call('session.promoteQueued', { sessionId, messageId });
+        if (r.state === 'read') toast({ title: SENDING.queuedNow.read });
+        return r.state === 'now';
+      } catch (e) {
+        fail(SENDING.queuedNow.failed)(e);
+        return false;
+      }
     },
     async reorderQueued(sessionId, order) {
       try {

@@ -246,6 +246,18 @@ export class FakeDriver implements SessionDriver {
     if (this.cancelAnswer) this.events.emit('messageRemoved', { id: messageId });
     return this.cancelAnswer;
   }
+  /** IDX-689: Send now on a queued message, like the Claude driver: withdrawn, then sent again as Send now under a new id. */
+  async promoteQueued(messageId: string): Promise<{ id: string } | 'read' | null> {
+    this.record('promoteQueued', messageId);
+    if (!this.midTurnInput) return null;
+    const at = this.heldQueue.findIndex((q) => q.id === messageId);
+    if (at < 0) return this.cancelAnswer ? null : 'read';
+    const [q] = this.heldQueue.splice(at, 1);
+    this.events.emit('messageRemoved', { id: messageId });
+    const text = q!.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
+    const r = await this.send({ text, now: true });
+    return { id: r.messageId };
+  }
   /** ticket 340: what reorderQueued answers as already read (tests). */
   readOnReorder: string[] = [];
   async reorderQueued(order: readonly string[]): Promise<{ order: string[]; read: string[] }> {

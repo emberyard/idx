@@ -107,3 +107,44 @@ describe('IDX-665: no phantom "Stopped by you"; Esc sends the queue as one messa
     });
   }
 });
+
+describe('IDX-689: a message waiting behind a long step can go now without stopping that step', () => {
+  const queuedNow = (id: string) => env.sessions.messages(id).messages.filter((m) => m.queued === true);
+  it('claude: promoteQueued sends the waiting message as Send now; the step is not interrupted, no "Stopped by you"', async () => {
+    env = makeSessionEnv({ holdPrefix: '!hold' });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: '!hold install kokoro' });
+    const q = await env.sessions.send(s.id, { text: 'status and eta??' });
+    const driver = env.lastDriver();
+    const r = await env.sessions.promoteQueued(s.id, q.messageId);
+    expect(r.state).toBe('now');
+    expect(r.messageId).not.toBe(q.messageId);
+    expect(driver.calls.map((c) => c.method)).toContain('promoteQueued');
+    expect(driver.calls.map((c) => c.method)).not.toContain('interrupt');
+    expect(env.sessions.messages(s.id).messages.some((m) => m.role === 'user' && m.parts.some((p) => p.type === 'text' && p.text === 'status and eta??'))).toBe(true);
+    expect(stoppedRows(s.id)).toHaveLength(0);
+  });
+  it('claude: a message the agent already read is reported, not sent twice', async () => {
+    env = makeSessionEnv({ holdPrefix: '!hold' });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: '!hold one' });
+    const r = await env.sessions.promoteQueued(s.id, 'not-queued-anymore');
+    expect(r.state).toBe('read');
+  });
+  it('gemini (IDX holds the message): Send now on it is refused, as Send now is', async () => {
+    env = makeSessionEnv({ holdPrefix: '!hold', gemini: true });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'gemini' });
+    await env.sessions.send(s.id, { text: '!hold one' });
+    const q = await env.sessions.send(s.id, { text: 'status?' });
+    await expect(env.sessions.promoteQueued(s.id, q.messageId)).rejects.toThrow();
+    expect(queuedNow(s.id)).toHaveLength(1);
+  });
+  it('claude: Esc with messages queued sends them as Send now (the running step is not killed)', async () => {
+    env = makeSessionEnv({ holdPrefix: '!hold' });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: '!hold one' });
+    await env.sessions.send(s.id, { text: 'a' });
+    await env.sessions.takeQueued(s.id, 'redirect');
+    expect(env.lastDriver().calls.map((c) => c.method)).not.toContain('interrupt');
+  });
+});

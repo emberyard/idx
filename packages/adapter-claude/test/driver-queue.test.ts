@@ -315,3 +315,65 @@ describe('ClaudeDriver reorderQueued (ticket 340)', () => {
     await driver.stop();
   });
 });
+
+/**
+ * IDX-689 (Rahul, 28 Oct 02:43: "my queued message don't get fed"): one 8-minute shell command held a message sent with Send for the whole
+ * command. 'next' is read only when the running tool calls finish (documented); Send now ('now' + human origin) moves the command to the
+ * background and Claude reads the message in the same turn. Without the human origin the CLI treats 'now' as unattributed.
+ */
+describe('ClaudeDriver queued delivery (IDX-689)', () => {
+  it('every message says the person typed it (origin human), the first and the queued ones', async () => {
+    const t = new FakeTransport(gated());
+    const { driver, seen } = makeDriver(t);
+    await driver.start(startOpts);
+    await driver.send({ text: 'install it' });
+    await until(() => hasToolUse(seen), 'tool use');
+    await driver.send({ text: 'status and eta??' });
+    await driver.send({ text: 'and now', now: true });
+    t.last.openGate();
+    await until(() => t.last.inputs.length >= 3, 'inputs');
+    for (const m of t.last.inputs.slice(0, 3)) expect((m as { origin?: unknown }).origin).toEqual({ kind: 'human' });
+    await driver.stop();
+  });
+
+  it('promoteQueued: the waiting message is withdrawn and pushed again as now (same words, new id), nothing interrupted', async () => {
+    const t = new FakeTransport(gated());
+    const { driver, seen } = makeDriver(t);
+    const removed: string[] = [];
+    const queued: Array<{ id: string; as: string | undefined }> = [];
+    driver.events.on('messageRemoved', (r) => removed.push(r.id));
+    driver.events.on('message', (m) => { if (m.queued) queued.push({ id: m.id, as: m.queuedAs }); });
+    await driver.start(startOpts);
+    await driver.send({ text: 'install it' });
+    await until(() => hasToolUse(seen), 'tool use');
+    const q = await driver.send({ text: 'status and eta??' });
+    const r = await driver.promoteQueued(q.messageId);
+    expect(r).not.toBe('read');
+    expect(r).not.toBeNull();
+    const id = (r as { id: string }).id;
+    expect(id).not.toBe(q.messageId);
+    expect(removed).toEqual([q.messageId]);
+    expect(queued.at(-1)).toEqual({ id, as: 'now' });
+    expect(t.last.calls.find((c) => c.method === 'cancelAsyncMessage')?.args).toEqual([q.messageId]);
+    expect(t.last.calls.some((c) => c.method === 'interrupt')).toBe(false);
+    t.last.openGate();
+    await until(() => t.last.inputs.length >= 3, 'inputs');
+    expect(t.last.inputs[2]).toMatchObject({ uuid: id, priority: 'now', origin: { kind: 'human' } });
+    expect(inputText(t.last.inputs[2] as never)).toBe('status and eta??');
+    // Already 'now': nothing to do.
+    await expect(driver.promoteQueued(id)).resolves.toEqual({ id });
+    await driver.stop();
+  });
+
+  it('promoteQueued: a message the CLI already took is left alone (read); an unknown one is null', async () => {
+    const t = new FakeTransport(gated(false));
+    const { driver, seen } = makeDriver(t);
+    await driver.start(startOpts);
+    await driver.send({ text: 'install it' });
+    await until(() => hasToolUse(seen), 'tool use');
+    const q = await driver.send({ text: 'status?' });
+    await expect(driver.promoteQueued(q.messageId)).resolves.toBe('read');
+    await expect(driver.promoteQueued('nope')).resolves.toBeNull();
+    await driver.stop();
+  });
+});
