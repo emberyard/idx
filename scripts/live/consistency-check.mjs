@@ -9,7 +9,7 @@
 //   - the "In:" row: shown on the New chat page in a main window (no project), hidden in a chat of a project (its project is implied);
 //   - the Projects page at 1440, 1920, 2560, 3840, 5120 and a 390 px phone viewport: no horizontal page scroll, name and actions
 //     visible, Recent chats column only from RENDERER.projects.recentChatsMinWidth, search and sort work, empty search says so;
-//   - the Archive page with 28+ rows at the same sizes: no page scroll, header stays while the list scrolls, every row has Restore and ⋯;
+//   - the Archive page with 28+ rows at the same sizes: no page scroll, header stays while the list scrolls, every row has Restore; chat rows have no ⋯ or Delete (IDX-655), project rows keep ⋯;
 //   - chat menus (ticket 529): the chat header ⋯, the sidebar chat row (⋯ and right-click) and ⌘K spell and key every chat action from CHAT_ACTIONS
 //     (Rename chat, Pin chat, Fork chat, Retry last answer, Rewind…, Stop chat, Archive chat, Show terminal, Pop out to new window), a dimmed
 //     action keeps its row with the reason, and the changed-files card's right-click menu; each case has a hard 15 s cap.
@@ -145,8 +145,8 @@ try {
     const s = await pageScroll();
     const m = await C.eval(`(() => { const rows = [...document.querySelectorAll('[data-archive-row]')]; const sc = document.querySelector('[data-archive-page] .overflow-auto'); const head = document.querySelector('[data-archive-page] [role=columnheader]');
       const before = head.getBoundingClientRect().top; sc.scrollTop = 400; const after = head.getBoundingClientRect().top;
-      return { rows: rows.length, maxRow: Math.max(...rows.map((r) => Math.round(r.getBoundingClientRect().height))), restore: rows.every((r) => !!r.querySelector('button[aria-label^=Restore]')), more: rows.every((r) => !!r.querySelector('button[aria-haspopup]')), stickyHeld: Math.abs(before - after) <= 1, scrolls: sc.scrollHeight > sc.clientHeight }; })()`);
-    check(`${label}: archive has no page scroll, rows one line, Restore and ⋯ on every row, header sticks`, s.y <= 0 && m.rows >= 20 && m.maxRow <= 48 && m.restore && m.more && m.stickyHeld, { s, m });
+      return { rows: rows.length, maxRow: Math.max(...rows.map((r) => Math.round(r.getBoundingClientRect().height))), restore: rows.every((r) => !!r.querySelector('button[aria-label^=Restore]')), more: rows.every((r) => r.dataset.archiveKind === 'session' ? !r.querySelector('button[aria-haspopup]') : !!r.querySelector('button[aria-haspopup]')), stickyHeld: Math.abs(before - after) <= 1, scrolls: sc.scrollHeight > sc.clientHeight }; })()`);
+    check(`${label}: archive has no page scroll, rows one line, Restore on every row (IDX-655: chat rows have no ⋯ or Delete, project rows keep ⋯), header sticks`, s.y <= 0 && m.rows >= 20 && m.maxRow <= 48 && m.restore && m.more && m.stickyHeld, { s, m });
     await C.eval(`document.querySelector('[data-archive-page] .overflow-auto').scrollTop = 0`);
     await shot(`archive-${label}`);
     await C.eval(`window.__idxTest.actions.closeSettings()`);
