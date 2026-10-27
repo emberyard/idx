@@ -20,12 +20,12 @@ describe('Quiet files: the question (ticket 623)', () => {
   it('shows the file and the exact change; Allow once sends that answer, then the next CLI is asked', async () => {
     const { user, client } = renderWithIdx(<OtherFileAskDialog />, { state, client: createFakeHost({ 'otherFiles.decide': () => ({ outcome: 'trusted' }) }) });
     act(() => useOtherFileAsks.getState().offer([ask('claude'), ask('gemini')]));
-    const dlg = await screen.findByRole('dialog', { name: C.askTitle('Claude Code') });
+    const dlg = await screen.findByRole('region', { name: C.askTitle('Claude Code') });
     expect(within(dlg).getByText('/h/.claude.json')).toBeInTheDocument();
     expect(within(dlg).getByText(/hasTrustDialogAccepted": true/)).toBeInTheDocument();
     await user.click(within(dlg).getByRole('button', { name: C.once }));
     expect(client.calls.find((c) => c.method === 'otherFiles.decide')?.params).toEqual({ projectId: 'p1', cli: 'claude', choice: 'once' });
-    expect(await screen.findByRole('dialog', { name: C.askTitle('Gemini CLI') })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: C.askTitle('Gemini CLI') })).toBeInTheDocument();
   });
 
   it("Don't and Always send their answers", async () => {
@@ -36,14 +36,15 @@ describe('Quiet files: the question (ticket 623)', () => {
     expect(client.calls.filter((c) => c.method === 'otherFiles.decide').map((c) => (c.params as { choice: string }).choice)).toEqual(['never', 'always']);
   });
 
-  it('closing without an answer writes nothing and does not ask again in this window', async () => {
+  it('is not a modal; Not now writes nothing and does not ask again in this window', async () => {
     const { user, client } = renderWithIdx(<OtherFileAskDialog />, { state });
     act(() => useOtherFileAsks.getState().offer([ask('claude')]));
-    await screen.findByRole('dialog');
-    await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    act(() => useOtherFileAsks.getState().offer([ask('claude')]));
+    await screen.findByRole('region', { name: C.askTitle('Claude Code') });
     expect(screen.queryByRole('dialog')).toBeNull();
+    await user.click(screen.getByRole('button', { name: C.notNow }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: C.askTitle('Claude Code') })).toBeNull());
+    act(() => useOtherFileAsks.getState().offer([ask('claude')]));
+    expect(screen.queryByRole('region', { name: C.askTitle('Claude Code') })).toBeNull();
     expect(client.calls.some((c) => c.method === 'otherFiles.decide')).toBe(false);
   });
 });

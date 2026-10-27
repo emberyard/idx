@@ -1,10 +1,11 @@
 import { QUIET_FILES, type QuietFileChoice } from '#config';
-import { useRef } from 'react';
+import { X } from 'lucide-react';
+import { useId } from 'react';
 import { create } from 'zustand';
 import type { OtherFileAsk, OtherFileChange } from '../host/rpc';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { Button, Dialog, toast } from '../ui';
+import { Button, IconButton, toast } from '../ui';
 
 /**
  * ticket 623 Quiet files. The app never edits Claude Code's or Gemini CLI's own files on its own: the host says what it would change
@@ -33,13 +34,17 @@ export const useOtherFileAsks = create<{
   })),
 }));
 
-/** The question: the file, the exact lines before and after, and Allow once / Always for this project / Don't. */
+/**
+ * The question: the file, the exact lines before and after, and Allow once / Always for this project / Don't. A quiet card where
+ * notices appear (not a modal): it never blocks the window or takes focus, and nothing is written while it waits. Not now
+ * closes it without an answer.
+ */
 export function OtherFileAskDialog() {
   const client = useClient();
   const ask = useOtherFileAsks((s) => s.asks[0]);
   const drop = useOtherFileAsks((s) => s.drop);
   const project = useIdx((s) => (ask ? s.projects[ask.projectId] : undefined));
-  const first = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
   if (!ask) return null;
   const cli = QUIET_FILES.cliName[ask.cli];
   const name = project?.name ?? ask.projectId;
@@ -50,27 +55,31 @@ export function OtherFileAskDialog() {
     }, (e: unknown) => toast({ title: C.decideFailed, description: e instanceof Error ? e.message : String(e), tone: 'error' }));
   };
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) drop(ask, true); }} title={C.askTitle(cli)} description={C.askBody(cli, name)} initialFocusRef={first}>
-      <div data-other-file-ask={ask.cli} className="flex flex-col gap-3 px-4 pt-1 text-xs">
-        <div className="flex flex-col gap-1">
-          <span className="text-muted-foreground">{C.askFile}</span>
-          <code className="break-all">{ask.file}</code>
-        </div>
-        <div className="flex flex-col gap-1">
-          <span className="text-muted-foreground">{C.askChange}</span>
-          <pre data-other-file-diff className="overflow-x-auto rounded-md bg-muted px-2 py-1.5 font-mono leading-relaxed">
-            {ask.before.map((l, i) => <div key={`b${i}`} className="text-error">- {l}</div>)}
-            {ask.after.map((l, i) => <div key={`a${i}`} className="text-success">+ {l}</div>)}
-          </pre>
-        </div>
-        <p className="text-muted-foreground">{C.askBackup}</p>
+    <section role="region" aria-labelledby={titleId} data-other-file-ask={ask.cli}
+      className="glass fixed right-3 top-[calc(var(--idx-size-topbar)+var(--idx-size-row-slim))] z-40 mt-3 flex w-[min(28rem,calc(100vw-1.5rem))] flex-col gap-3 rounded-xl border border-border p-3 text-xs shadow-menu">
+      <div className="flex items-start gap-2">
+        <h2 id={titleId} className="min-w-0 flex-1 text-sm font-medium">{C.askTitle(cli)}</h2>
+        <IconButton size="xs" label={C.notNow} data-other-file-choice="later" onClick={() => drop(ask, true)}><X /></IconButton>
       </div>
-      <div className="flex flex-wrap justify-end gap-2 p-4">
-        <Button variant="ghost" data-other-file-choice="never" onClick={() => answer('never')}>{C.never}</Button>
-        <Button variant="outline" data-other-file-choice="always" onClick={() => answer('always')}>{C.always}</Button>
-        <Button ref={first} data-other-file-choice="once" onClick={() => answer('once')}>{C.once}</Button>
+      <p className="text-muted-foreground">{C.askBody(cli, name)}</p>
+      <div className="flex flex-col gap-1">
+        <span className="text-muted-foreground">{C.askFile}</span>
+        <code className="break-all">{ask.file}</code>
       </div>
-    </Dialog>
+      <div className="flex flex-col gap-1">
+        <span className="text-muted-foreground">{C.askChange}</span>
+        <pre data-other-file-diff className="overflow-x-auto rounded-md bg-muted px-2 py-1.5 font-mono leading-relaxed">
+          {ask.before.map((l, i) => <div key={`b${i}`} className="text-error">- {l}</div>)}
+          {ask.after.map((l, i) => <div key={`a${i}`} className="text-success">+ {l}</div>)}
+        </pre>
+      </div>
+      <p className="text-muted-foreground">{C.askBackup}</p>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button size="sm" variant="ghost" data-other-file-choice="never" onClick={() => answer('never')}>{C.never}</Button>
+        <Button size="sm" variant="outline" data-other-file-choice="always" onClick={() => answer('always')}>{C.always}</Button>
+        <Button size="sm" data-other-file-choice="once" onClick={() => answer('once')}>{C.once}</Button>
+      </div>
+    </section>
   );
 }
 

@@ -6507,6 +6507,7 @@ export const QUIET_FILES = {
     once: 'Allow once',
     always: 'Always for this project',
     never: "Don't",
+    notNow: 'Not now',
     section: `Files ${PRODUCT_NAME} changed`,
     sectionHelp: `Changes ${PRODUCT_NAME} made in other programs' own files, with your OK. Each one was backed up first. Undo puts back what was there.`,
     empty: `${PRODUCT_NAME} has not changed any other program's files.`,

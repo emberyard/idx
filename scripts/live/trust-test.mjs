@@ -77,7 +77,8 @@ try {
   await M.eval(`window.__idxTest.setState({ activeProjectId: ${JSON.stringify(balanced.project.id)} })`);
   const asked = await until('IDX asks before touching Claude Code\'s file', () => M.eval(`document.querySelector('[data-other-file-ask]')?.getAttribute('data-other-file-ask') ?? null`), 20000).catch(() => null);
   check('opening a Balanced project ASKS (Claude Code first) instead of writing', asked === 'claude', asked);
-  const dlgText = await M.eval(`document.querySelector('[role=dialog]')?.innerText ?? ''`);
+  const dlgText = await M.eval(`document.querySelector('[data-other-file-ask]')?.innerText ?? ''`);
+  check('the question is not a modal (the window stays usable)', !(await M.eval(`!!document.querySelector('[role=dialog]')`)));
   check('the question shows the file and the exact change', dlgText.includes(stateFile) && dlgText.includes('"hasTrustDialogAccepted": true') && dlgText.includes(QUIET_FILES.copy.once), dlgText.slice(0, 400));
   const pre = await host.call('session.create', { projectId: balanced.project.id, kind: 'claude', profileId: 'personal', permissionMode: TRUST_LEVELS.balanced.mode });
   await host.call('session.send', { id: pre.id, input: { text: 'hello' } });
