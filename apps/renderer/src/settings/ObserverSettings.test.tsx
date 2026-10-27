@@ -13,17 +13,17 @@ describe('Watch alerts settings (ticket 514)', () => {
   it('lists every rule on by default except Waiting (ticket 617: off until turned on); the switch turns one off and back on', async () => {
     const { user } = renderWithIdx(<ObserverSettings />);
     for (const id of OBSERVER.ids) {
-      const box = within(screen.getByText(`${OBSERVER.rules[id].word}: ${OBSERVER.rules[id].label}`).closest('[data-observer-setting]') as HTMLElement).getByRole('checkbox');
+      const box = within(screen.getByText(`${OBSERVER.rules[id].word}: ${OBSERVER.rules[id].label}`).closest('[data-observer-setting]') as HTMLElement).getByRole('switch');
       if (id === 'waiting') expect(box).not.toBeChecked(); else expect(box).toBeChecked();
     }
-    await user.click(screen.getByRole('checkbox', { name: /Waiting: / }));
+    await user.click(screen.getByRole('switch', { name: /Waiting: / }));
     expect(usePrefs.getState().observerOn).toEqual(['waiting']);
     expect(usePrefs.getState().observerOff).toEqual([]);
-    await user.click(screen.getByRole('checkbox', { name: /Waiting: / }));
+    await user.click(screen.getByRole('switch', { name: /Waiting: / }));
     expect(usePrefs.getState().observerOn).toEqual([]);
-    await user.click(screen.getByRole('checkbox', { name: /Stuck: / }));
+    await user.click(screen.getByRole('switch', { name: /Stuck: / }));
     expect(usePrefs.getState().observerOff).toEqual(['stuck']);
-    await user.click(screen.getByRole('checkbox', { name: /Stuck: / }));
+    await user.click(screen.getByRole('switch', { name: /Stuck: / }));
     expect(usePrefs.getState().observerOff).toEqual([]);
   });
 

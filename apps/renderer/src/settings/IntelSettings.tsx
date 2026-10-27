@@ -3,7 +3,7 @@ import type { HostSettings, IntelFilePlan, IntelPreview, Project } from '@idx/pr
 import { useMemo, useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { Badge, Button, Check, Dialog, toast } from '../ui';
+import { Badge, Button, Dialog, Switch, toast } from '../ui';
 import { Card, Row } from './parts';
 
 const U = INTEL_POINTERS.ui;
@@ -37,7 +37,7 @@ export function IntelSettings() {
       <p className="text-sm text-muted-foreground">{INTEL_POINTERS.intro}</p>
       <Card>
         <Row label={INTEL_POINTERS.masterLabel} description={INTEL_POINTERS.masterHelp}>
-          <Check aria-label={INTEL_POINTERS.masterLabel} checked={enabled} disabled={!settings.data || busy}
+          <Switch aria-label={INTEL_POINTERS.masterLabel} checked={enabled} disabled={!settings.data || busy}
             onChange={(e) => void run(() => client.call('settings.set', { intelFilesEnabled: e.target.checked }), '')} />
         </Row>
         {projects.length === 0 ? <Row label={U.noProjects}><span /></Row> : projects.map((p) => {

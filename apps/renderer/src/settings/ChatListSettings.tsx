@@ -1,7 +1,7 @@
 import { CHAT_IDENTITY, CHAT_LIST, resolveAboutChars, resolveChatListPerProject } from '#config';
 import { usePrefs } from '../theme/prefs';
 import { PrefRow } from './BrowserSettings';
-import { Button, Tabs } from '../ui';
+import { Button, Switch } from '../ui';
 import { Row } from './parts';
 
 const whole = (v: string, resolve: (n: number) => number): boolean => /^\d+$/.test(v.trim()) && resolve(Number(v)) === Number(v);
@@ -23,9 +23,8 @@ export function ChatListSettings() {
       {/* ticket 599 */}
       <Row label={I.settingsLabel} description={I.settingsHelp}>
         <div className="flex items-center gap-2">
-          <Tabs label={I.settingsLabel} value={aboutLine === false ? 'off' : 'on'} onValueChange={(v) => update({ chatAboutLine: v === 'off' ? false : null })}
-            items={[{ value: 'on', label: I.on }, { value: 'off', label: I.off }]} />
           <Button size="xs" variant="outline" disabled={aboutLine === null} onClick={() => update({ chatAboutLine: null })}>{I.reset}</Button>
+          <Switch aria-label={I.settingsLabel} checked={aboutLine !== false} onChange={(e) => update({ chatAboutLine: e.target.checked ? null : false })} />
         </div>
       </Row>
       <PrefRow label={I.lengthLabel} help={I.lengthHelp} value={aboutChars === null ? null : String(aboutChars)} placeholder={String(CHAT_IDENTITY.aboutChars)} invalid={I.invalid(ac.min, ac.max)} resetLabel={I.reset}

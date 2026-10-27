@@ -264,6 +264,8 @@ export interface IdxBridge {
     /** Full-page PNG under `<data dir>/screenshots/`; null when it failed. */
     captureFull(tabId: string): Promise<string | null>;
     devServers(projectId: string): Promise<DevServer[]>;
+    /** IDX-638: empties the project's Recent list. */
+    clearRecent(projectId: string): Promise<void>;
     onDevServers(cb: (e: { projectId: string; servers: DevServer[] }) => void): Unsubscribe;
     onUi(cb: (e: BrowserUiRequest) => void): Unsubscribe;
   };

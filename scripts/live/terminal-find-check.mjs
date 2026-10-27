@@ -191,8 +191,10 @@ try {
   await drag(wFrom, wTo);
   check('Copy on select is off by default: a drag-selection copies nothing', (await W.eval('window.__clip.length')) === 0, await W.eval('window.__clip'));
   await W.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'general' })`);
-  await until('settings', () => W.eval(`!!document.querySelector('[role=tablist][aria-label="Copy on select"]')`), 8000);
-  await W.eval(`[...document.querySelectorAll('[role=tablist][aria-label="Copy on select"] [role=tab]')].find((t) => t.textContent.trim() === 'On').click()`);
+  // IDX-638: Copy on select is one switch (role=switch), off by default.
+  await until('settings', () => W.eval(`!!document.querySelector('[role=switch][aria-label="Copy on select"]')`), 8000);
+  check('Copy on select: the switch reads off by default', await W.eval(`document.querySelector('[role=switch][aria-label="Copy on select"]').checked === false`));
+  await W.eval(`document.querySelector('[role=switch][aria-label="Copy on select"]').click()`);
   await sleep(300);
   await W.eval(`window.__idxTest.setState({ view: 'chat', rightPanel: { open: true, tab: 'terminal' } })`);
   await sleep(800);

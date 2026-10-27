@@ -140,7 +140,7 @@ describe('chat identity row (ticket 599)', () => {
   it('Settings: off gives the row back as before; the length cuts the line; each has Reset', async () => {
     const { user } = renderWithIdx(<><Sidebar /><ChatListSettings /></>, { state: state() });
     expect(rowOf(/fix the sidebar overflow/)).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: CHAT_IDENTITY.copy.off }));
+    await user.click(screen.getByRole('switch', { name: CHAT_IDENTITY.copy.settingsLabel }));
     expect(usePrefs.getState().chatAboutLine).toBe(false);
     expect(screen.queryByRole('button', { name: /fix the sidebar overflow/ })).toBeNull();
     expect(document.querySelector('[data-cli-mark="claude"]')).toBeNull();

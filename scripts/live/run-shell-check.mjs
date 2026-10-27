@@ -217,7 +217,9 @@ try {
   // ---- 11. Settings: switch Run off, then Reset ----
   await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'general' })`);
   await until('run setting', () => M.eval(`!!document.querySelector('[data-run-reset]')`), 8000);
-  await M.eval(`[...document.querySelectorAll('[role=tab]')].find((t) => t.closest('[data-row-layout]')?.innerText.includes('Run and Paste on shell blocks') && /^Off$/.test(t.innerText))?.click()`);
+  // IDX-638: the setting is one switch (role=switch) in its row, on by default; one click turns it off.
+  check('Run setting: one switch, on by default', await M.eval(`(() => { const sw = [...document.querySelectorAll('[role=switch]')].find((t) => t.closest('[data-row-layout]')?.innerText.includes('Run and Paste on shell blocks')); return !!sw && sw.checked; })()`));
+  await M.eval(`[...document.querySelectorAll('[role=switch]')].find((t) => t.closest('[data-row-layout]')?.innerText.includes('Run and Paste on shell blocks'))?.click()`);
   await sleep(300);
   await M.eval(`window.__idxTest.setState({ view: 'chat' })`);
   await sleep(500);

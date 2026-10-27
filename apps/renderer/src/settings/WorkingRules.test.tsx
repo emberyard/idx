@@ -32,7 +32,7 @@ describe('Settings ▸ Working rules (IDX-547)', () => {
   it('toggling a rule writes the whole workingRules record', async () => {
     const h = host({ workingRules: { [SECOND.id]: { on: true } } });
     const { user } = renderWithIdx(<WorkingRules />, { client: h.client });
-    const box = within(await card(FIRST.title)).getByRole('checkbox');
+    const box = within(await card(FIRST.title)).getByRole('switch');
     await waitFor(() => expect(box).toBeChecked());
     await user.click(box);
     await waitFor(() => expect(sets(h.client)).toEqual([{ workingRules: { [SECOND.id]: { on: true }, [FIRST.id]: { on: false } } }]));
@@ -82,7 +82,7 @@ describe('Settings ▸ Working rules (IDX-547)', () => {
   it('the master switch writes workingRulesEnabled', async () => {
     const h = host();
     const { user } = renderWithIdx(<WorkingRules />, { client: h.client });
-    const box = await screen.findByRole('checkbox', { name: C.masterLabel });
+    const box = await screen.findByRole('switch', { name: C.masterLabel });
     await waitFor(() => expect(box).toBeEnabled());
     await user.click(box);
     await waitFor(() => expect(sets(h.client)).toEqual([{ workingRulesEnabled: false }]));
@@ -98,7 +98,7 @@ describe('Settings ▸ Working rules (IDX-547)', () => {
     expect(await screen.findByText(C.projectHelp)).toBeInTheDocument();
     await waitFor(() => expect(h.client.calls.some((c) => c.method === 'rules.get' && (c.params as { projectId?: string }).projectId === 'p1')).toBe(true));
     const c = await card(FIRST.title);
-    await user.click(within(c).getByRole('checkbox'));
+    await user.click(within(c).getByRole('switch'));
     await waitFor(() => expect(sets(h.client)).toEqual([{ workingRulesByProject: { p1: { [FIRST.id]: { on: true } } } }]));
     expect(h.get().workingRules).toEqual({ [FIRST.id]: { on: false } });
   });

@@ -46,11 +46,11 @@ describe('sidebar layout (ticket 617)', () => {
     await user.click(screen.getByRole('menuitem', { name: SIDEBAR_LAYOUT.copy.hide('Open projects') }));
     expect(sections()).not.toContain('other-projects');
     expect(usePrefs.getState().sidebarItems).toEqual({ openProjects: false });
-    const box = screen.getByRole('checkbox', { name: 'Open projects' });
+    const box = screen.getByRole('switch', { name: 'Open projects' });
     expect(box).not.toBeChecked();
     await user.click(box);
     expect(sections()).toContain('other-projects');
-    await user.click(screen.getByRole('checkbox', { name: 'CLI mark on chat rows' }));
+    await user.click(screen.getByRole('switch', { name: 'CLI mark on chat rows' }));
     expect(document.querySelector('[data-chat-row="a"] [data-cli-mark]')).not.toBeNull();
     await user.click(screen.getByRole('button', { name: SIDEBAR_LAYOUT.copy.reset }));
     expect(usePrefs.getState().sidebarItems).toEqual({});

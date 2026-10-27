@@ -420,6 +420,14 @@ export class BrowserManager {
     this.persist();
   }
 
+  /** IDX-638: the start page's "Clear recent": this project's Recent list only (tabs stay). */
+  clearRecent(projectId: string): void {
+    if (!this.recent.get(projectId)?.length) return;
+    this.recent.delete(projectId);
+    this.emit(projectId);
+    this.persist();
+  }
+
   /** Projects with saved or open tabs (dev-server scans and restore). */
   projects(): string[] { return [...this.order.keys()]; }
 
