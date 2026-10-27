@@ -153,6 +153,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 
 | Command | What it checks |
 |---|---|
+| `live:phone` | IDX-624 phone remote in a headless iPhone-sized Chrome: pairing, Home, chats, approvals, Stop, new project / sandbox, Remove, off; S2: service worker, Turn on alerts (PushManager stubbed), alerts to a local fake push service (`fake-push.mjs`: VAPID JWT checked, payload decrypted, names and state only), per-kind switch and Reset, notification shown by the real worker, tap opens the chat, New reply marks cleared by reading, reconnect after the page sleeps through a gateway restart, no alert after Remove |
 | `live:switch` | startup, chat switching, pop-out, the ⌘W chain, sandboxes, window placement (grouping, lock, Move to Window, Bring Here) |
 | `live:agy` | Antigravity: a fake agy in two accounts gets two homes, no flags, nothing typed or written outside its folder, Check stays local, Resume only on request |
 | `live:cursor` | Cursor: a fake cursor-agent (formats captured from the real 2026.01.23) through the real host: account, pre-flight, model policy, Ask/Always/Bypass, Stop, resume, signed out, billed-only, no login ever; IDX-532: the model list is preloaded by a promptless probe (no prompt, no chat, process gone) |
@@ -222,6 +223,24 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:whatsnew` | the What's new card after an update (not on a first install), Help menu entry |
 | `live:chatdogfood` | chat vs the CLI: a 60-turn messy chat and a 500-message chat, captures, muscle-memory probes, typing latency (measurement plus checks) |
 | `live:chatstream` | streaming feel on a long thread: frame gaps, stick-to-bottom, scroll-up and selection while streaming (measurement, not a gate) |
+
+## Phone alerts (IDX-624 S2)
+
+What leaves the Mac, who can subscribe, and how it is tested. Code: `apps/host/src/phone/web-push.ts` (VAPID + aes128gcm on node:crypto, no
+dependency), `phone-push.ts` (when to alert, per-device settings), `apps/phone/src/sw.ts` + `sw-logic.ts` (service worker), `alerts.ts` and
+`screens/Alerts.tsx` (the phone's Alerts screen); words and limits in `PHONE_REMOTE.push` and `PHONE_REMOTE.app`.
+
+| Question | Answer |
+|---|---|
+| What leaves the Mac | One HTTPS POST per alert to the phone's push service (Apple `*.push.apple.com` for iOS). The body is encrypted to the phone's key (RFC 8291), so the push service sees only its size, the time, the urgency, a 32-character topic hash and our VAPID public key. Inside: project name, chat name, state word, chat id, the badge number. Never message text, tool output, paths or errors. |
+| Channels | Delivery is behind one interface, a sender per channel (`push-channels.ts` `PushChannel`; `PHONE_REMOTE.push.channels` = `webpush` today). Subscriptions are stored per phone and channel (`alerts.subscriptions[channel]`), each in its channel's own shape, checked by that channel. Native apps add `apns` / `fcm` as senders; the gateway calls, unread, reconnect and tap-to-open (by `sessionId`) do not change. |
+| Who can subscribe | Only a paired phone, over its socket (cookie checked, Origin checked). `phone.alerts.*` are device-scoped: the gateway sets `deviceId` to the caller's own device, so a phone cannot read or change another phone's alerts. The endpoint must be https on a known push service host (`push.endpointHosts`), so a phone cannot make the Mac POST to any other URL. |
+| Removing a phone | Settings ▸ Phone ▸ Remove deletes the device row, which holds the subscription; alerts read the device list for every alert, so none reaches it again (unit test and live:phone). A push service answering 404 or 410 drops the subscription and Settings says "stopped accepting alerts". |
+| Defaults and Reset | Alerts on, every kind on (`push.defaults`). The phone (Alerts screen) and Settings ▸ Phone (per phone) switch them off per kind; Reset appears only while a value differs. |
+| iOS limits | iOS/iPadOS 16.4+, only from the Home Screen app, only over HTTPS (the Tailscale address; plain home Wi-Fi gets no alerts), permission asked from a tap, and every push must show a notification (the worker always does). Read 27 Oct 2026: webkit.org/blog/13878, developer.apple.com "Sending web push notifications in web apps and browsers". Not verified on a real iPhone yet. |
+| Tests | No test calls a real push service. `scripts/live/fake-push.mjs` plays the push service and the phone: it verifies the VAPID JWT (signature, aud, exp, sub), TTL and Content-Encoding, decrypts the body, and refuses anything of the wrong shape. Unit: `apps/host/test/phone-push.test.ts`, `apps/phone/src/alerts.test.tsx`, `PhoneSettings.test.tsx`. Live: `live:phone` (PushManager stubbed in the page). |
+
+Unread on the phone: a chat with a finished reply nobody read (the host's `done` attention item, the Mac's New reply mark) shows "New reply" on its row and "N new" on its project; opening it on the phone dismisses the item, so it is read on the Mac too. Waking up: on `visibilitychange`, `pageshow` and `online` the phone pings its socket (`app.resumePingMs`); a frozen one is replaced at once and every screen reloads what it shows.
 
 ## Visual language: one channel per meaning (IDX-382)
 

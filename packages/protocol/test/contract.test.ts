@@ -29,7 +29,9 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   // IDX-157: chat process lifecycle.
   'processes.list', 'processes.stop', 'session.release', 'session.liveIds', 'project.releaseIdle',
   // IDX-624: the phone remote.
-  'phone.status', 'phone.configure', 'phone.startPairing', 'phone.revoke', 'phone.folders'];
+  'phone.status', 'phone.configure', 'phone.startPairing', 'phone.revoke', 'phone.folders',
+  // IDX-624 S2: phone alerts.
+  'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {
@@ -46,6 +48,9 @@ describe('rpc contract', () => {
       expect(phone.has(m)).toBe(false);
     }
     expect(PHONE_REMOTE.modes).not.toContain('bypass');
+    // IDX-624 S2: every method about the phone itself is device-scoped (the gateway sets its deviceId), and only those.
+    for (const m of PHONE_REMOTE.deviceScoped) expect(phone.has(m)).toBe(true);
+    expect([...phone].filter((m) => m.startsWith('phone.alerts.'))).toEqual([...PHONE_REMOTE.deviceScoped]);
   });
 
   it('covers every event in spec §5', () => {

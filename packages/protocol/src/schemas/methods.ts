@@ -4,7 +4,7 @@ import { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '../obs
 import { DB_SAFETY } from '../config-db-safety.js';
 import {
   RunningProcesses, ReleaseResult,
-  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
+  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhonePushChannel, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
   IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
@@ -373,6 +373,24 @@ export const methods = {
   'phone.revoke': { params: z.object({ deviceId: Id }), result: PhoneRemoteStatus },
   /** Folders a phone may add as a project (subfolders of the folders that hold projects; never the whole disk). */
   'phone.folders': { params: Empty, result: z.array(PhoneFolder) },
+  /**
+   * IDX-624 S2: a phone's alerts. From a phone the gateway sets `deviceId` to the calling phone's own (PHONE_REMOTE.deviceScoped) and
+   * `origin` to the page's checked Origin (the VAPID subject); Settings ▸ Phone calls get / set / test with the device it shows.
+   */
+  'phone.alerts.get': { params: z.object({ deviceId: Id }), result: PhoneAlerts },
+  'phone.alerts.set': {
+    params: z.object({ deviceId: Id, enabled: z.boolean().optional(), kinds: PhoneAlertKinds.partial().optional(), reset: z.literal(true).optional() }),
+    result: PhoneAlerts,
+  },
+  /** `subscription` is the channel's own shape (webpush: `PushSubscription.toJSON()`, checked by the host's channel); default channel webpush. */
+  'phone.alerts.subscribe': {
+    params: z.object({ deviceId: Id, channel: PhonePushChannel.optional(), subscription: z.record(z.string(), z.unknown()), origin: z.string().max(512).optional() }),
+    result: PhoneAlerts,
+  },
+  /** No `channel` = every channel of this phone. */
+  'phone.alerts.unsubscribe': { params: z.object({ deviceId: Id, channel: PhonePushChannel.optional() }), result: PhoneAlerts },
+  /** Sends one test alert to that phone now; `status` is the push service's answer (0 = not sent). */
+  'phone.alerts.test': { params: z.object({ deviceId: Id }), result: z.object({ sent: z.boolean(), status: z.number().int() }) },
   /** IDX-662: what IDX measured for the whole chat (every turn in the database, not just the loaded page). */
   'session.measured': { params: ById, result: ChatMeasured },
   /** IDX-63: Claude Code conversations in a project folder (or every IDX project) that IDX could open. */

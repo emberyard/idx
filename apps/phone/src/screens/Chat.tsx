@@ -28,6 +28,16 @@ export function ChatScreen({ id }: { id: string }) {
     void loadChat(conn, id).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   }, [conn, id, online]);
 
+  // IDX-624 S2: a finished reply read here is read: the New reply mark goes on the phone and on the Mac (the same attention item).
+  const unread = usePhone((s) => s.attention.some((a) => a.sessionId === id && a.kind === 'done'));
+  useEffect(() => {
+    if (!online || !unread) return undefined;
+    const mark = () => { if (document.visibilityState === 'visible') void conn.call('attention.dismiss', { sessionId: id }).catch(() => undefined); };
+    mark();
+    document.addEventListener('visibilitychange', mark);
+    return () => document.removeEventListener('visibilitychange', mark);
+  }, [conn, id, online, unread]);
+
   const messages = chat?.messages ?? [];
   const results = useMemo(() => resultsOf(messages), [messages]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());

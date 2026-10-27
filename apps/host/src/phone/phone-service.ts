@@ -9,6 +9,7 @@ import { listPhoneFolders } from './folders.js';
 import { type Gateway, startGateway } from './gateway.js';
 import { type GuardAccount, guardCall } from './guard.js';
 import { PairingCodes } from './pairing.js';
+import { PhonePush, type PhonePushDeps, alertState } from './phone-push.js';
 import { PhoneStore } from './phone-store.js';
 import { probeTailscale } from './tailscale.js';
 
@@ -33,6 +34,8 @@ export interface PhoneServiceDeps {
   account?: ((id: string | undefined) => GuardAccount | null) | undefined;
   /** A phone answered a request: the approvals log records it as from the phone. */
   onAnswer?: ((permissionId: string, decision: string) => void) | undefined;
+  /** IDX-624 S2: alerts (names, badge, the attention at start, and in tests a fake push service). */
+  push: Omit<PhonePushDeps, 'store' | 'now' | 'log'>;
 }
 
 /** IPv4 addresses a phone on the same Wi-Fi can reach (not loopback, not Tailscale's 100.64/10). */
@@ -54,6 +57,8 @@ export function lanAddresses(): string[] {
  */
 export class PhoneService {
   readonly store: PhoneStore;
+  /** IDX-624 S2: alerts to paired phones (`observe` gets every host broadcast). */
+  readonly push: PhonePush;
   private readonly pairing: PairingCodes;
   private gateway: Gateway | null = null;
   private error: string | undefined;
@@ -64,6 +69,7 @@ export class PhoneService {
   constructor(private readonly deps: PhoneServiceDeps) {
     this.store = new PhoneStore(deps.db);
     this.pairing = new PairingCodes(deps.now);
+    this.push = new PhonePush({ ...deps.push, store: this.store, now: deps.now, log: deps.log });
   }
 
   /** Start listening if the user left it on. Never throws (a busy port is shown in Settings). */
@@ -94,7 +100,8 @@ export class PhoneService {
           pairing: this.pairing,
           staticDir: this.deps.staticDir,
           upstreamUrl: this.deps.upstreamUrl,
-          guard: (method, params) => guardCall(method, params, { folders: async () => this.folders().map((f) => f.path), account: this.deps.account }),
+          guard: (method, params, caller) => guardCall(method, params, { folders: async () => this.folders().map((f) => f.path), account: this.deps.account, caller }),
+          onStop: (sessionId) => this.push.noteOwnStop(sessionId),
           allowedHosts: (port) => this.allowedHosts(port),
           onUnknownHost: (h) => { if (h.split(':')[0]!.endsWith('.ts.net')) void this.tailscale(cfg.port, false, true).catch(() => undefined); },
           onAnswer: this.deps.onAnswer,
@@ -164,6 +171,7 @@ export class PhoneService {
         ...(d.lastSeenAt !== undefined ? { lastSeenAt: d.lastSeenAt } : {}),
         ...(d.lastVia ? { lastVia: d.lastVia } : {}),
         connected: this.gateway?.connections(d.id) ?? 0,
+        alerts: alertState(d.alerts),
       })),
     };
   }
@@ -195,6 +203,7 @@ export class PhoneService {
     return { code, url, expiresAt, qr: encode(`${url}#${code}`, { ecc: 'M', border: 0 }).data };
   }
 
+  /** Removing a phone ends its sockets and deletes its row, and with it the push subscription: no alert reaches it again. */
   async revoke(deviceId: string): Promise<PhoneRemoteStatus> {
     if (this.store.remove(deviceId)) {
       this.gateway?.disconnect(deviceId);
@@ -203,6 +212,12 @@ export class PhoneService {
     const s = await this.status();
     this.deps.broadcast('phone.changed', s);
     return s;
+  }
+
+  /** An alert setting changed (on the phone or here): Settings ▸ Phone shows it. */
+  alertsChanged<T>(value: T): T {
+    this.changed();
+    return value;
   }
 
   folders(): PhoneFolder[] {

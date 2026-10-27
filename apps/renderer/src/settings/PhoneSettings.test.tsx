@@ -94,4 +94,40 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(client.calls.find((c) => c.method === 'phone.revoke')?.params).toEqual({ deviceId: 'd1' });
     expect(await screen.findByText(C.noDevices)).toBeInTheDocument();
   });
+
+  it('ticket 624 S2: alerts per phone and per kind, Reset only when changed, and a test alert', async () => {
+    const AL = PHONE_REMOTE.push.copy;
+    const kinds = { ...PHONE_REMOTE.push.defaults.kinds };
+    const device = { id: 'd1', name: 'iPhone', pairedAt: Date.now(), connected: 1, alerts: { subscribed: true, channels: ['webpush' as const], enabled: true, kinds, custom: false } };
+    const client = createFakeHost({
+      'phone.status': () => on({ devices: [device] }),
+      'phone.alerts.set': (p) => {
+        const q = p as { kinds?: Record<string, boolean>; reset?: true };
+        const next = q.reset ? kinds : { ...kinds, ...(q.kinds ?? {}) };
+        return { deviceId: 'd1', publicKey: 'B', subscribed: true, channels: ['webpush'], enabled: true, kinds: next, custom: !q.reset };
+      },
+      'phone.alerts.test': () => ({ sent: true, status: 201 }),
+    });
+    const { user } = renderWithIdx(ui, { ...phone, client });
+    const finished = await screen.findByRole('switch', { name: `${AL.kindLabel.finished}: iPhone` });
+    expect(finished).toBeChecked();
+    expect(screen.queryByTestId('phone-alerts-reset')).toBeNull();
+    await user.click(finished);
+    expect(client.calls.find((c) => c.method === 'phone.alerts.set')?.params).toEqual({ deviceId: 'd1', kinds: { finished: false } });
+    await waitFor(() => expect(screen.getByRole('switch', { name: `${AL.kindLabel.finished}: iPhone` })).not.toBeChecked());
+    await user.click(await screen.findByTestId('phone-alerts-reset'));
+    expect(client.calls.filter((c) => c.method === 'phone.alerts.set').at(-1)?.params).toEqual({ deviceId: 'd1', reset: true });
+    await waitFor(() => expect(screen.queryByTestId('phone-alerts-reset')).toBeNull());
+    await user.click(screen.getByTestId('phone-alerts-test'));
+    expect(client.calls.find((c) => c.method === 'phone.alerts.test')?.params).toEqual({ deviceId: 'd1' });
+    expect(await screen.findByText(PHONE_REMOTE.app.alertsTestSent)).toBeInTheDocument();
+  });
+
+  it('ticket 624 S2: a phone whose push subscription is gone says how to turn alerts on again', async () => {
+    const device = { id: 'd1', name: 'iPhone', pairedAt: Date.now(), connected: 0, alerts: { subscribed: false, channels: [], enabled: true, kinds: { ...PHONE_REMOTE.push.defaults.kinds }, custom: false, problem: 'gone' as const } };
+    const client = createFakeHost({ 'phone.status': () => on({ devices: [device] }) });
+    renderWithIdx(ui, { ...phone, client });
+    expect(await screen.findByText(PHONE_REMOTE.push.copy.gone)).toBeInTheDocument();
+    expect(screen.queryByTestId('phone-alerts-test')).toBeNull();
+  });
 });

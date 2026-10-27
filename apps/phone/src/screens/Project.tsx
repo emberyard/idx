@@ -1,7 +1,7 @@
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { go, hrefOf } from '../app';
-import { chatsOf, usePhone } from '../store';
-import { Header, StatusTag, ago } from '../parts/ui';
+import { chatsOf, unreadIds, usePhone } from '../store';
+import { ChatTag, Header, ago } from '../parts/ui';
 
 const A = PHONE_REMOTE.app;
 
@@ -9,7 +9,9 @@ const A = PHONE_REMOTE.app;
 export function ProjectScreen({ id }: { id: string }) {
   const project = usePhone((s) => s.projects.find((p) => p.id === id));
   const sessions = usePhone((s) => s.sessions);
+  const attention = usePhone((s) => s.attention);
   const chats = chatsOf({ sessions }, id);
+  const unread = unreadIds({ attention, sessions });
   return (
     <main className="screen">
       <Header back title={project?.name ?? GLOSSARY.projects} subtitle={project?.path}
@@ -23,7 +25,7 @@ export function ProjectScreen({ id }: { id: string }) {
                   <span className="row-title">{c.title || GLOSSARY.newChat}</span>
                   <span className="row-sub">{AGENT_CHOICE_LABEL[c.kind as keyof typeof AGENT_CHOICE_LABEL] ?? c.kind} · {ago(c.lastEventAt)}{c.preview ? ` · ${c.preview}` : ''}</span>
                 </span>
-                <StatusTag status={c.status} />
+                <ChatTag status={c.status} unread={unread.has(c.id)} />
               </a>
             </li>
           ))}

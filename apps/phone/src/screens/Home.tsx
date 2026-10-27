@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, PRODUCT_NAME } from '@idx/protocol/config';
 import { go, hrefOf } from '../app';
-import { chatsOf, needsYou, usePhone } from '../store';
-import { Header, Section, StatusTag, ago } from '../parts/ui';
+import { chatsOf, needsYou, unreadIds, usePhone } from '../store';
+import { ChatTag, Header, Section, ago } from '../parts/ui';
 
 const A = PHONE_REMOTE.app;
 
@@ -12,12 +12,13 @@ export function Home() {
   const sessions = usePhone((s) => s.sessions);
   const attention = usePhone((s) => s.attention);
   const rows = useMemo(() => needsYou({ attention, sessions, projects }), [attention, sessions, projects]);
+  const unread = useMemo(() => unreadIds({ attention, sessions }), [attention, sessions]);
   const real = projects.filter((p) => !p.archived && !p.quick);
   const loose = useMemo(() => projects.filter((p) => !p.archived && p.quick).flatMap((p) => chatsOf({ sessions }, p.id)).sort((a, b) => b.lastEventAt - a.lastEventAt), [projects, sessions]);
 
   return (
     <main className="screen">
-      <Header title={PRODUCT_NAME} />
+      <Header title={PRODUCT_NAME} action={<a className="btn btn-small" href={hrefOf({ name: 'alerts' })} data-testid="open-alerts">{A.alerts}</a>} />
       <Section title={A.needsYou} count={rows.length}>
         {rows.length === 0 ? <p className="empty">{A.nothingNeedsYou}</p> : (
           <ul className="list" data-testid="needs-you">
@@ -42,13 +43,15 @@ export function Home() {
             {real.map((p) => {
               const chats = chatsOf({ sessions }, p.id);
               const working = chats.filter((c) => c.status === 'working').length;
+              const fresh = chats.filter((c) => unread.has(c.id)).length;
               return (
                 <li key={p.id}>
-                  <a className="row" href={hrefOf({ name: 'project', id: p.id })}>
+                  <a className="row" href={hrefOf({ name: 'project', id: p.id })} data-unread={fresh > 0 || undefined}>
                     <span className="row-main">
                       <span className="row-title">{p.name}</span>
                       <span className="row-sub">{A.chatCount(chats.length)}{chats[0] ? ` · ${ago(chats[0].lastEventAt)}` : ''}</span>
                     </span>
+                    {fresh > 0 ? <span className="tag tag-new" data-testid="project-unread">{A.unreadCount(fresh)}</span> : null}
                     {working > 0 ? <span className="tag tag-working">{A.working}</span> : null}
                     <span className="chev" aria-hidden>›</span>
                   </a>
@@ -69,7 +72,7 @@ export function Home() {
                     <span className="row-title">{c.title || GLOSSARY.newChat}</span>
                     <span className="row-sub">{AGENT_CHOICE_LABEL[c.kind as keyof typeof AGENT_CHOICE_LABEL] ?? c.kind} · {ago(c.lastEventAt)}</span>
                   </span>
-                  <StatusTag status={c.status} />
+                  <ChatTag status={c.status} unread={unread.has(c.id)} />
                 </a>
               </li>
             ))}

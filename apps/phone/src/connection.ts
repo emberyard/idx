@@ -21,6 +21,8 @@ export class Connection {
   private attempt = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
+  /** Sockets replaced by `resume()`: their late close must not schedule another reconnect. */
+  private readonly abandoned = new WeakSet<RpcClient>();
   state: ConnState = 'connecting';
 
   constructor(private readonly url: string, private readonly probePaired: () => Promise<boolean>, private readonly socket: (url: string) => WebSocket = (u) => new WebSocket(u)) {}
@@ -56,6 +58,7 @@ export class Connection {
       for (const l of this.onlineListeners) l();
     }, () => undefined);
     client.onClose(() => {
+      if (this.abandoned.has(client)) return;
       if (this.client === client) this.client = null;
       if (this.stopped) return;
       void (opened ? Promise.resolve(true) : this.probePaired().catch(() => true)).then((paired) => {
@@ -75,7 +78,32 @@ export class Connection {
   retryNow(): void {
     if (this.stopped || this.state === 'online' || this.state === 'unpaired') return;
     if (this.timer) clearTimeout(this.timer);
+    this.attempt = 0;
     this.connect();
+  }
+
+  /**
+   * IDX-624 S2: the phone woke up (page visible again, back from the bfcache, network back). A socket iOS froze can still look
+   * open, so an "online" one must answer a ping within `resumePingMs`; if it does not, it is dropped and a new one opens at once
+   * (state goes to connecting, so every screen reloads what it shows once the new socket is up). Resolves to what happened.
+   */
+  async resume(): Promise<'kept' | 'reconnected' | 'retried' | 'skipped'> {
+    if (this.stopped || this.state === 'unpaired') return 'skipped';
+    const client = this.client;
+    if (this.state !== 'online' || !client) {
+      this.retryNow();
+      return 'retried';
+    }
+    const alive = await client.call('host.ping', {}, { timeoutMs: PHONE_REMOTE.app.resumePingMs }).then(() => true, () => false);
+    if (alive || this.client !== client || this.stopped) return 'kept';
+    this.abandoned.add(client);
+    this.client = null;
+    client.close();
+    if (this.timer) clearTimeout(this.timer);
+    this.attempt = 0;
+    this.set('connecting');
+    this.connect();
+    return 'reconnected';
   }
 
   call<M extends MethodName>(method: M, params: MethodParams<M>): Promise<MethodResult<M>> {
