@@ -38,5 +38,8 @@ describe('danger dialogs (ticket 586)', () => {
     expect(C.revert.hunkLost(2, 'a.ts')).toMatch(/lost/);
     expect(C.archiveDelete.deleteLost('/p')).toMatch(/can't be undone/);
     expect(C.archiveDelete.removeLost('/p')).toMatch(/not touched/);
+    // ticket 655: chats are never deleted; both texts say so
+    expect(C.archiveDelete.deleteLost('/p')).toMatch(/chats are kept/);
+    expect(C.archiveDelete.removeLost('/p')).toMatch(/chats are kept/);
   });
 });

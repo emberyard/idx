@@ -57,10 +57,11 @@ import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from '
 import { ShellRuns, shellContextText } from './shell-runs.js';
 import { BackgroundJobs } from './background-jobs.js';
 import { plainCommand } from '@idx/protocol/jobs';
+import { summarizeTool } from '@idx/protocol/approvals';
 import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
-import { BACKGROUND_JOBS, CONTEXT_MAP, OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
+import { APPROVALS, BACKGROUND_JOBS, CONTEXT_MAP, OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
 
 export interface SessionServiceDeps extends HostDeps {
   readonly drivers: DriverRegistry;
@@ -114,7 +115,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-157: idle stop (ms; 0 = never) and the live cap, read at each check (Settings may change the first). */
   readonly lifecycle?: ChatLifecycleSettings | undefined;
   /** ticket 190: smart approvals (judge, timeout, away). Absent in tests that don't check them. */
-  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf'>>) | undefined;
+  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf' | 'bypassAllows'>>) | undefined;
 }
 
 /** IDX-77: one read-back. `markerKey` groups a handoff's turns under one marker; `minQuietMs` skips a store mid-write. */
@@ -2516,6 +2517,18 @@ export class SessionService {
       ...(p.elicitation === undefined ? {} : { elicitation: p.elicitation }),
     };
     this.store.insertPermission(permission);
+    // IDX-660: a Bypass chat whose CLI asks anyway is answered Allow once here, with no card; a quiet line in the turn says so.
+    let bypass = false;
+    try { bypass = permission.elicitation === undefined && (this.deps.approvals?.bypassAllows?.(sessionId, permission) ?? false); } catch (err) { this.deps.log(`approvals bypass check failed for ${sessionId}`, err); }
+    if (bypass) {
+      const message: Message = {
+        id: `${APPROVALS.bypassNoticePrefix}${newId()}`, sessionId, role: 'system', ts: this.deps.now(),
+        parts: [{ type: 'notice', kind: 'info', title: APPROVALS.copy.bypassAllowed, detail: summarizeTool(permission.tool, permission.input) }],
+      };
+      this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+      void this.answerPermission(sessionId, permission.id, 'allow').catch((err) => this.deps.log(`bypass allow failed for ${sessionId}`, err));
+      return;
+    }
     // ticket 190: the judge decides whether this waits, counts down or is answered at once; a failure never blocks the card.
     let plan: { autoAllowAt?: number } = {};
     // IDX-234: an MCP elicitation is never judged, timed out or auto-answered: only the person answers it.

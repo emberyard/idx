@@ -869,6 +869,19 @@ export const ACTION_COPY = {
 } as const;
 
 /**
+ * IDX-565 (Rahul, 27 Oct): Pop out is never a header button (a stray click opened a window). The right panel header has one
+ * menu, right after its tabs and away from Maximize / Close, holding Pop out (for what the tab shows; left out when there is
+ * nothing to pop out), Maximize / Restore and Close. The row label is the app-wide `ACTION_COPY.popOut`; the hover text says what goes.
+ */
+export const PANEL_MENU = {
+  label: 'Panel menu',
+  popOutWhat: { files: 'Opens the file shown in its own window', browser: 'Opens this browser tab in its own window', diff: 'Opens the changes in their own window', terminal: 'Opens this terminal in its own window', details: 'Opens this item in its own window' },
+  maximize: 'Maximize panel',
+  restore: 'Restore panel',
+  close: 'Close panel',
+} as const;
+
+/**
  * ticket 639 (menus audit, ticket 635): the project menu's own words. One builder (`apps/renderer/src/shell/placeMenu.ts`) makes the
  * menu for the sidebar row (⋯ and right-click), the project tab (⌄ and right-click), the Projects page and the Project menu in the
  * menu bar; ⌘K lists the same rows. Settings of the project sit under Project settings ▸, the rare rows under More ▸.
@@ -1605,6 +1618,15 @@ export const TAB_DRAG = { clickSlopPx: 12 } as const;
  * gap away from the icon (the drag handle) and the tab's own menu, and only shows on hover, keyboard focus or for the tab in front.
  */
 /**
+ * IDX-656 (Rahul, 27 Oct): a project tab carries the same risk shape as the sidebar's Bypass badge (the shield with "!", ShieldAlert)
+ * when that project starts chats in a mode that runs tools unasked and the app default does not. A mode marker, not attention: muted
+ * ink (never the Needs-you amber or the danger red), no count, no motion; the words are its hover text and accessible name.
+ */
+export const TAB_MODE_MARK = {
+  hint: (mode: string, description: string) => `New chats in this project start in ${mode}. ${description}`,
+} as const;
+
+/**
  * IDX-638 (panels audit F8): holding ⌘ alone this long shows each project tab's ⌘1…⌘9 slot number in place of its icon; it hides on release,
  * on any other key except a digit, or when the window loses focus. Clicking a tab then no longer pops the ⌘-number tip (the numbers teach it).
  */
@@ -2032,18 +2054,21 @@ export const SIDEBAR_NAV = {
  * strips, Accounts, Diagnostics errors). A list over its cap shows "Show all N"; one over `filterOver` gets a filter box.
  */
 /**
- * IDX-455 (IDX-454 Lane A): the Archive page as one-line sortable table. Column heads, the kind word per entry, and why Delete…
- * cannot run on a row (a chat is only ever hidden; a quick chat's folder is the app's own).
+ * IDX-455 (IDX-454 Lane A): the Archive page as one-line sortable table. Column heads and the kind word per entry.
+ * IDX-655 (Rahul, 27 Oct): chats are never deleted, only archived. A chat row (in a project or with none) has Restore and
+ * nothing else: no ⋯, no Delete…. Delete… stays on project and sandbox rows only.
  */
 export const ARCHIVE_PAGE = {
   columns: { name: 'Name', kind: 'Kind', project: 'Project', archived: 'Archived', by: 'by' },
   kind: { Projects: 'Project', Sandboxes: 'Sandbox', Chats: 'Chat' },
   menuLabel: (title: string) => `More for ${title}`,
   delete: 'Delete…',
-  deleteBlocked: {
-    chat: 'A chat is never deleted. It stays here, hidden, until you restore it.',
-    quickChat: 'A chat with no project is never deleted. It stays here, hidden, until you restore it.',
-  },
+  intro: 'Archived items are hidden. Chats are never deleted; Restore puts one back where it was.',
+  /** IDX-655: a chat whose project was deleted (the chat was kept): where it came from, and what Restore does. */
+  deletedProject: (name: string) => `${name} · deleted project`,
+  chatsKept: 'Its chats are kept here in the Archive.',
+  restoredWithProject: (name: string) => `Back in ${name}: the project comes back with it.`,
+  settingsIntro: 'Archived projects, sandboxes and chats are hidden. Chats are never deleted. All of them live on the Archive page, where you can search and restore them, or delete a project or sandbox.',
 } as const;
 
 export const LIST_CAPS = {
@@ -6590,8 +6615,9 @@ export const DANGER_DIALOGS = {
   archiveDelete: {
     deleteTitle: (name: string) => `Delete “${name}”?`,
     removeTitle: (name: string) => `Remove “${name}”?`,
-    deleteLost: (path: string) => `Its chats and its folder (${path}) are deleted for good. This can't be undone.`,
-    removeLost: (path: string) => `Its chats leave ${PRODUCT_NAME} for good. Your folder (${path}) is not touched.`,
+    // IDX-655: chats are never deleted. The project goes; its chats stay in the Archive, and restoring one brings the project back.
+    deleteLost: (path: string) => `The sandbox's folder (${path}) is deleted; that can't be undone. Its chats are kept in the Archive; restoring one brings the sandbox back with an empty folder.`,
+    removeLost: (path: string) => `The project leaves ${PRODUCT_NAME}; your folder (${path}) is not touched. Its chats are kept in the Archive; restoring one brings the project back.`,
     deleteConfirm: 'Delete',
     removeConfirm: 'Remove',
   },
@@ -6859,6 +6885,17 @@ export const APPROVALS = {
   logMax: 200,
   maxPathDepth: 64,
   logFile: 'approvals.jsonl',
+  /** IDX-660: id prefix of the "Allowed by Bypass" notice rows. */
+  bypassNoticePrefix: 'bypass-allowed:',
+  /** IDX-660: default of "Still ask before sending a secret off this Mac" (Bypass). */
+  bypassAskSecrets: true,
+  /** Commands that can send a file's bytes to another machine, and the friendly name of a secret by its path (first match). */
+  sendCommands: ['curl', 'wget', 'scp', 'sftp', 'rsync', 'nc', 'ncat', 'http', 'https', 'aws', 'gsutil', 'rclone'],
+  secretNames: [
+    { re: '/\\.cache/huggingface/|/\\.huggingface/', name: 'Hugging Face token' }, { re: '/\\.ssh/', name: 'SSH key' }, { re: '/\\.aws/', name: 'AWS credentials' },
+    { re: '/\\.config/gcloud/', name: 'Google Cloud credentials' }, { re: '/\\.kube/', name: 'Kubernetes credentials' }, { re: '/\\.netrc$|/\\.git-credentials$', name: 'saved logins' },
+    { re: '/\\.env(\\.[^/]*)?$', name: 'secrets file (.env)' }, { re: '\\.(pem|p12)$', name: 'private key' },
+  ] as readonly { re: string; name: string }[],
   copy: {
     timeoutLabel: 'If I don’t answer',
     timeoutHelp: 'Safe requests are allowed after this long and the chat goes on. Serious ones always wait for you.',
@@ -6867,6 +6904,12 @@ export const APPROVALS = {
     never: 'Never',
     countdown: (s: number) => `auto-allowing in ${s} s`,
     alwaysAsk: 'Always ask for this kind',
+    /** IDX-660: the quiet line in the turn when a Bypass chat's CLI asked anyway and IDX allowed it. */
+    bypassAllowed: 'Allowed by Bypass',
+    bypassSecretsLabel: 'Still ask before sending a secret off this Mac',
+    bypassSecretsHelp: 'In Bypass everything else runs without asking. A command that uploads a token, key or credentials file still waits for you.',
+    reset: 'Reset',
+    sendsSecret: (what: string, to: string) => `Sends your ${what} to ${to}`,
     askedAlready: 'Always asked',
     empty: 'Nothing judged yet.',
   },
@@ -6884,7 +6927,7 @@ export const APPROVALS = {
   contentTools: ['AskUserQuestion', 'ExitPlanMode'],
   pathKeys: ['file_path', 'notebook_path', 'path', 'absolute_path', 'dir_path', 'directory'],
   /** A path (lower-cased, resolved) containing any of these is a credential or a safeguard. */
-  credentialDirs: ['/.ssh/', '/.aws/', '/.gnupg/', '/library/keychains/', '/.kube/', '/.docker/config', '/.config/gcloud/', '/.config/gh/', '/.config/claude-vault/', '/.azure/', '/.config/claude-sheets/'],
+  credentialDirs: ['/.cache/huggingface/', '/.huggingface/', '/.ssh/', '/.aws/', '/.gnupg/', '/library/keychains/', '/.kube/', '/.docker/config', '/.config/gcloud/', '/.config/gh/', '/.config/claude-vault/', '/.azure/', '/.config/claude-sheets/'],
   credentialFiles: '^(\\.netrc|\\.npmrc|\\.pypirc|\\.git-credentials|\\.atlassian-token|.*\\.pem|.*\\.p12|id_(rsa|ed25519|ecdsa)(\\.pub)?|credentials(\\.json)?|secrets?\\.(json|ya?ml|env)|\\.env(\\..+)?)$',
   credentialFileOk: '^\\.env\\.(example|sample|template)$',
   safeguardPaths: ['/.claude/settings', '/.claude/hooks', '/.git/hooks/', '/.claude/agents/'],

@@ -61,7 +61,9 @@ describe('database', () => {
     const before = { sessions: db.prepare('SELECT * FROM sessions ORDER BY id').all(), messages: db.prepare('SELECT * FROM messages ORDER BY id').all(), profiles: db.prepare('SELECT * FROM profiles ORDER BY id').all() };
     expect(migrate(db)).toBe(migrations.length);
     expect(db.pragma('user_version', { simple: true })).toBe(migrations.length);
-    expect({ sessions: db.prepare('SELECT * FROM sessions ORDER BY id').all(), messages: db.prepare('SELECT * FROM messages ORDER BY id').all(), profiles: db.prepare('SELECT * FROM profiles ORDER BY id').all() }).toEqual(before);
+    // v27 (IDX-655) adds one nullable column to sessions; every older value is unchanged.
+    expect({ sessions: db.prepare('SELECT * FROM sessions ORDER BY id').all(), messages: db.prepare('SELECT * FROM messages ORDER BY id').all(), profiles: db.prepare('SELECT * FROM profiles ORDER BY id').all() })
+      .toEqual({ ...before, sessions: (before.sessions as object[]).map((r) => ({ ...r, origin_project_name: null })) });
     const rows = db.prepare('SELECT * FROM usage_events ORDER BY id').all() as Array<Record<string, unknown>>;
     expect(rows.map((r) => r['id'])).toEqual(['turn:m1', 'turn:m2']);
     expect(rows[0]).toMatchObject({ kind: 'turn', cli: 'claude', origin: 'chat', model: 'opus', requested_model: 'default', account_id: 'personal', in_total: 1000, out: 50, calls: 3, cost_usd: 0.02, cost_source: 'cli', fast: 1, effort: 'high', duration_ms: 900, session_id: 'c', project_id: 'p', day: '2026-10-20', cache_read: null, pool: null });
@@ -95,9 +97,12 @@ describe('database', () => {
       const before = rowsOf(db, oldTables);
       expect(db.pragma('user_version', { simple: true })).toBe(25);
       expect(migrate(db)).toBe(migrations.length);
-      expect(db.pragma('user_version', { simple: true })).toBe(26);
+      expect(db.pragma('user_version', { simple: true })).toBe(27);
       expect(tables(db)).toEqual([...oldTables, 'safety_prefs'].sort());
-      expect(rowsOf(db, oldTables)).toEqual(before);
+      // v27 (IDX-655) adds nullable deleted_at / origin_project_name; every older value is unchanged.
+      expect(rowsOf(db, oldTables)).toEqual({ ...before,
+        projects: (before['projects'] as object[]).map((r) => ({ ...r, deleted_at: null })),
+        sessions: (before['sessions'] as object[]).map((r) => ({ ...r, origin_project_name: null })) });
       expect(db.prepare('SELECT count(*) AS n FROM safety_prefs').get()).toEqual({ n: 0 });
       expect(db.pragma('foreign_key_list(safety_prefs)')).toEqual([]);
       expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
@@ -161,7 +166,7 @@ describe('database', () => {
     const cols = (t: string): string[] => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
     // IDX-62 (v7), IDX-63 (v8), IDX-68 accounts (v9), IDX-65 browser views (v10), IDX-76 preview (v11), IDX-77 handoff (v12)
     // IDX-110 quick (v13), IDX-174 archive reason (v14) and IDX-180 title source (v15) land, in that order.
-    expect(migrations.length).toBe(26); // IDX-412 adds v26 (safety_prefs); IDX-496 adds v25 (usage_events); ticket 202 adds v21 (chat_options); IDX-422 adds v22 (restart_interrupt); IDX-458 adds v23 (grok kind); IDX-459 adds v24 (cursor kind)
+    expect(migrations.length).toBe(27); // IDX-655 adds v27 (project tombstone, chats kept); IDX-412 adds v26 (safety_prefs); IDX-496 adds v25 (usage_events); ticket 202 adds v21 (chat_options); IDX-422 adds v22 (restart_interrupt); IDX-458 adds v23 (grok kind); IDX-459 adds v24 (cursor kind)
     expect(cols('sessions')).toContain('restart_interrupt'); // IDX-422 (v22)
     expect(cols('profiles')).toContain('note'); // ticket 282 (v20)
     expect(cols('profiles')).toEqual(expect.arrayContaining(['sharing_mode', 'sharing_items'])); // ticket 279 (v19)
