@@ -198,3 +198,12 @@ describe('Chat menu items without a key (ticket 529)', () => {
     expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
   });
 });
+
+describe('ticket 638: ⌘1…⌘9 follow the strip as shown', () => {
+  it('a pinned project shown first in the strip is ⌘1, even when it was opened last', async () => {
+    const projects = { p1: makeProject({ id: 'p1', quick: false }), p2: makeProject({ id: 'p2', quick: false }), p3: makeProject({ id: 'p3', quick: false, pinned: true }) };
+    const { store } = renderWithIdx(<Probe />, { state: { windowProjectIds: ['p1', 'p2', 'p3'], activeProjectId: 'p2', projects, nav: DEFAULT_NAV } });
+    await act(async () => { fireEvent.keyDown(window, { key: '1', metaKey: true }); });
+    expect(store.getState().activeProjectId).toBe('p3');
+  });
+});

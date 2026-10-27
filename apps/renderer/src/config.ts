@@ -14,7 +14,7 @@ export { CURSOR_CLI, CLI_CHIP, TERMINAL_START_CLIS, GEMINI_TERMINAL_START, TERMI
 export { CLI_SWITCH, GROK_START, NEW_CHAT_CLI, USAGE_LEDGER } from '@idx/protocol/config';
 export { PROJECT_MENU } from '@idx/protocol/config';
 export type { ProjectMenuCommand } from '@idx/protocol/config';
-export type { StartCliId } from '@idx/protocol/config';
+export type { CliId, StartCliId } from '@idx/protocol/config';
 export type { TrustLevelId, PermissionDef, PermissionGroup, PermissionStatus } from '@idx/protocol/config';
 export { ELICITATION, CHAT_OPTIONS, CHECKLIST, ATTENTION } from '@idx/protocol/config';
 export { CHANGELOG, CHANGELOG_SECTIONS, changelogEntry, changelogUpTo } from '@idx/protocol/changelog';
@@ -23,7 +23,7 @@ export type { AccountKindInfo, AccountKindId, AgentChoice, EarlyModel, AccountCa
 export { DATA_REMOVAL, DOCK_MENU } from '@idx/protocol/config-desktop';
 export { ATTENTION_STATE, type AttentionReasonId, type AttentionStateId } from '@idx/protocol/config';
 export { SIDEBAR_ITEMS, SIDEBAR_ITEM_IDS, SIDEBAR_LAYOUT, type SidebarItemId, type SidebarSectionId } from '@idx/protocol/config';
-export { SIDEBAR_NAV, LIVE_REORDER, PROJECT_CLOSE, TAB_DRAG, NEEDS_YOU, FILE_OPEN, SENT_FILES, AGE_LABELS, COMPACT_TIME } from '@idx/protocol/config';
+export { SIDEBAR_NAV, LIVE_REORDER, PROJECT_CLOSE, STRIP_SLOTS, TAB_DRAG, NEEDS_YOU, FILE_OPEN, SENT_FILES, AGE_LABELS, COMPACT_TIME } from '@idx/protocol/config';
 export { FOLDER_DROP, ACTION_COPY, CHAT_ACTIONS, CHAT_MENU, MENU_DANGER, CHAT_ACTION_SURFACES, menuBarLabel } from '@idx/protocol/config';
 export type { ChatActionId, ChatActionSurface, ChatMenuCommand } from '@idx/protocol/config';
 export { CLI_MARK } from '@idx/protocol/config';

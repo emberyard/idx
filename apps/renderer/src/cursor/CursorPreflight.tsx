@@ -3,22 +3,25 @@ import { accountKind } from '../accounts/parts';
 import { useClient, useIdx } from '../store/context';
 import { useAsync } from '../lib/useAsync';
 import { CursorSetupNotice } from './CursorSetupNotice';
+import { type PreflightFold, useReportProblem } from '../home/preflightFold';
 
 /**
  * ticket 475: New chat page, Cursor. Shown only when a Cursor account exists; hidden when installed, signed in and current.
  * Missing / signed out / old build: the same inline notice the composer shows.
  */
-export function CursorPreflight() {
+export function CursorPreflight(fold: PreflightFold = {}) {
   const has = useIdx((s) => s.profiles.some((p) => ACCOUNT_KIND_INFO[accountKind(p)].agent === 'cursor'));
   if (!has) return null;
-  return <CursorPreflightCheck />;
+  return <CursorPreflightCheck {...fold} />;
 }
 
-function CursorPreflightCheck() {
+function CursorPreflightCheck({ folded = false, onProblem }: PreflightFold) {
   const client = useClient();
   const nonce = useIdx((s) => s.claudeCheckNonce);
   const check = useAsync(() => client.call('cursor.check', {}), [client, nonce]);
   const c = check.data;
+  useReportProblem('cursor', !!c && (!c.found || c.signedIn === false || cursorBuildIsOld(c.version)), onProblem);
+  if (folded) return null;
   if (!c) return null;
   const common = { onRetry: check.retry, retryLabel: CLI_READINESS.checkAgain, className: 'mt-3 w-full text-left' };
   if (!c.found) return <CursorSetupNotice kind="missing" {...common} detail={c.ignoredPath && c.error ? c.error : undefined} />;

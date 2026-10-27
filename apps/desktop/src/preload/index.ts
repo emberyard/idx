@@ -112,6 +112,7 @@ const bridge: IdxBridge = {
     selection: (tabId) => invoke<string>(IPC.browserSelection, tabId),
     captureFull: (tabId) => invoke<string | null>(IPC.browserCaptureFull, tabId),
     devServers: (projectId) => invoke<DevServer[]>(IPC.browserDevServers, projectId),
+    clearRecent: (projectId) => invoke<void>(IPC.browserClearRecent, projectId),
     onDevServers: (cb) => subscribe<{ projectId: string; servers: DevServer[] }>(IPC.browserDevServersChanged, cb),
     onUi: (cb) => subscribe<BrowserUiRequest>(IPC.browserUi, cb),
   },

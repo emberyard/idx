@@ -53,16 +53,19 @@ describe('Project Trust dialog', () => {
 });
 
 describe('Trust level tabs (ticket 586)', () => {
-  it('Bypass shows a shield and a red outline before it is picked; picked it also shows a check', async () => {
+  it('ticket 638: Bypass shows only a shield before it is picked (no red, so it never looks picked); picked it is red with a check', async () => {
     usePrefs.getState().update({ alwaysBypass: true, alwaysBypassIntroduced: true });
     usePrefs.getState().update({ alwaysBypass: false });
     const { user } = renderWithIdx(<TrustLevelRow />);
     const tab = screen.getByRole('tab', { name: 'Bypass' });
     expect(tab).toHaveAttribute('aria-selected', 'false');
     expect(tab.querySelector('svg')).not.toBeNull();
-    expect(tab).toHaveClass('border-error');
+    expect(tab.className).not.toMatch(/error/);
+    expect(tab).toHaveClass('text-muted-foreground');
     expect(tab.querySelector('[data-tab-check]')).toBeNull();
-    expect(screen.getByRole('tab', { name: 'Careful' })).not.toHaveClass('border-error');
+    // The real choice (Balanced) is the one raised option.
+    expect(screen.getByRole('tab', { name: 'Balanced' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Balanced' })).toHaveClass('bg-popover');
     await user.click(tab);
     const picked = screen.getByRole('tab', { name: 'Bypass' });
     expect(picked).toHaveAttribute('aria-selected', 'true');

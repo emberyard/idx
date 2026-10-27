@@ -13,7 +13,7 @@ import { useClient, useIdx } from '../store/context';
 import { modelLabel } from '../composer/models';
 import type { ModelInfo } from '../host/rpc';
 import { cn } from '../lib/cn';
-import { AsyncBoundary, Badge, Button, Check, EmptyState, FOLD_HEADER, FoldAllTextButton, FoldChevron, type FoldMemory, SkeletonList, toast, useFold, useFoldGroup } from '../ui';
+import { AsyncBoundary, Badge, Button, EmptyState, FOLD_HEADER, FoldAllTextButton, FoldChevron, type FoldMemory, SkeletonList, Switch, toast, useFold, useFoldGroup } from '../ui';
 import { Card, Row } from './parts';
 import { UsageMeter } from '../accounts/parts';
 import { RunningNow } from './RunningNow';
@@ -171,7 +171,7 @@ function UsageLedgerCard() {
   return (
     <Card>
       <Row label={C.switchLabel} description={st ? (st.enabled ? C.switchOn : C.switchOff) : C.blurb} compact>
-        <Check aria-label={C.switchLabel} checked={st?.enabled ?? true} disabled={status.status !== 'ready'}
+        <Switch aria-label={C.switchLabel} checked={st?.enabled ?? true} disabled={status.status !== 'ready'}
           onChange={(e) => { void client.call('settings.set', { usageTracking: e.target.checked }).then(status.retry, fail("Setting wasn't saved")); }} />
       </Row>
       <Row label="Saved" description={C.blurb} compact>

@@ -213,6 +213,8 @@ export const size = {
   sidebar: '256px', 'sidebar-min': '200px', 'session-card': '78px', 'row-slim': '36px',
   control: '32px', 'control-sm': '28px', 'control-xs': '24px', input: '30px',
   'menu-item': '28px', 'menu-min': '200px', badge: '18px', kbd: '20px',
+  /** IDX-638: the one On/Off switch (every boolean setting): track and thumb; the hit target is the control-xs row around it. */
+  'switch-w': '32px', 'switch-h': '18px', 'switch-thumb': '14px',
   icon: '16px', 'icon-sm': '14px', 'icon-status': '12px',
   /**
    * Reading width (IDX-18, IDX-231). `chat` is the floor and the Narrow width; in a wide chat column the transcript and composer

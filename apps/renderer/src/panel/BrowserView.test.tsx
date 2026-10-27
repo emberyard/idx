@@ -506,3 +506,23 @@ describe('IDX-631: browser tabs and Recent', () => {
     expect(screen.getByRole('button', { name: 'docs.example.com/guide' })).toBeInTheDocument();
   });
 });
+
+describe('ticket 638: Recent shows at most 5, with Clear recent', () => {
+  it('shows the 5 newest of a longer stored list; Clear recent asks main to empty this project only', async () => {
+    vi.mocked(pm().browser.devServers).mockResolvedValue([]);
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([], Array.from({ length: 12 }, (_, i) => `https://site${i}.example.com/`))));
+    const recent = within(screen.getByRole('region', { name: 'Recent' }));
+    const rows = recent.getAllByRole('button').filter((b) => b.dataset.action !== 'clear-recent');
+    expect(rows.map((b) => b.textContent)).toEqual(['site0.example.com/', 'site1.example.com/', 'site2.example.com/', 'site3.example.com/', 'site4.example.com/']);
+    await userEvent.click(recent.getByRole('button', { name: 'Clear recent' }));
+    expect(pm().browser.clearRecent).toHaveBeenCalledWith('p1');
+  });
+
+  it('no Recent rows = no Clear recent', () => {
+    vi.mocked(pm().browser.devServers).mockResolvedValue([]);
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([], [])));
+    expect(screen.queryByRole('button', { name: 'Clear recent' })).toBeNull();
+  });
+});

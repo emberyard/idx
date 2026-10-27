@@ -307,7 +307,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
         {/* Keyed by project + tab: a change unmounts the old host, whose cleanup hides the OLD placement (v0.1.6). */}
         {showNative ? <NativeViewHost key={`${projectId}:${active.id}`} place={place} /> : null}
         {!active || !page ? (
-          <BrowserStartPage projectId={projectId} servers={servers} recent={state.recent} onOpen={open} />
+          <BrowserStartPage projectId={projectId} servers={servers} recent={state.recent} onOpen={open} onClearRecent={() => api.clearRecent(projectId)} />
         ) : failure && !popped ? (
           <BrowserViewError error={failure} onRetry={() => api.navigateTab(active.id, failure.url)} onCopy={() => void copyUrl()}
             onOpenExternal={() => cmd({ type: 'openIn', app: 'default' })} onReveal={(path) => void preload().revealInFinder(path)} />

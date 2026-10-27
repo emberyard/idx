@@ -18,6 +18,7 @@ import { focusedArea, notePane, paneOf } from '../store/closeFocused';
 import { resetDisplaySize, stepDisplaySize } from '../display/useDisplaySize';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { moveInList, reorderTargetNow } from '../sidebar/reorder';
+import { shownStripOrder } from '../sidebar/projectOrder';
 import { setHintAttentionProbe } from '../keys/hints';
 import type { ShortcutGuideGroup } from '#config';
 import type { IdxState } from '../store/store';
@@ -189,7 +190,8 @@ export function useGlobalShortcuts() {
     'session.prev': () => cycleSession(-1),
     'session.next': () => cycleSession(1),
     'project.switch': (i) => {
-      const id = stripOrder(store.getState())[i ?? 0];
+      // ticket 638: slot N is the Nth tab as the strip shows it (pinned first), the number shown on it while ⌘ is held.
+      const id = shownStripOrder(store.getState())[i ?? 0];
       if (id) void actions.openProject(id);
     },
   });

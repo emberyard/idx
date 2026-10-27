@@ -95,9 +95,9 @@ describe('ticket 322: Settings ▸ General ▸ Copy on select', () => {
   it('is Off by default and remembers On', async () => {
     const client = createFakeHost({ 'claude.defaults': () => ({ permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true }), 'settings.get': () => ({ sandboxCleanupDays: 14 }) });
     const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'general' } });
-    const group = await screen.findByRole('tablist', { name: 'Copy on select' });
-    expect(within(group).getByRole('tab', { name: 'Off' })).toHaveAttribute('aria-selected', 'true');
-    await user.click(within(group).getByRole('tab', { name: 'On' }));
+    const sw = await screen.findByRole('switch', { name: 'Copy on select' });
+    expect(sw).not.toBeChecked();
+    await user.click(sw);
     expect(usePrefs.getState().terminalCopyOnSelect).toBe(true);
     usePrefs.getState().update({ terminalCopyOnSelect: false });
   });

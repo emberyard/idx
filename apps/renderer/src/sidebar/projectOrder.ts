@@ -1,7 +1,8 @@
 import type { Project } from '../host/rpc';
 import type { Actions } from '../store/actions';
 import { effectiveProjectSort, type NavState } from '../store/nav';
-import { byPinRank } from '../store/selectors';
+import { byPinRank, stripOrder } from '../store/selectors';
+import type { IdxState } from '../store/store';
 import { applyManualOrder } from './manualOrder';
 
 /**
@@ -16,6 +17,13 @@ export function sharedProjectOrder(ids: readonly string[], projects: Record<stri
   const rest = ids.filter((id) => !projects[id]?.pinned);
   return [...pinned, ...(effectiveProjectSort(nav) === 'manual' ? applyManualOrder(rest, nav.order.projects) : rest)];
 }
+
+/**
+ * ticket 638: the project tabs exactly as the strip shows them (pinned first, then Manual or opening order). ⌘1…⌘9 pick from this list,
+ * so the slot numbers shown while ⌘ is held are the keys that open them.
+ */
+export const shownStripOrder = (s: Pick<IdxState, 'windowProjectIds' | 'projects'> & { nav: Pick<NavState, 'projectSort' | 'order'> }): string[] =>
+  sharedProjectOrder(stripOrder(s), s.projects, { projectSort: s.nav.projectSort, order: { projects: s.nav.order.projects, chats: {} } });
 
 /**
  * ticket 383: a tab dropped in its own window's strip at `at` (an insertion index into `shown`, the strip as shown): the same move the

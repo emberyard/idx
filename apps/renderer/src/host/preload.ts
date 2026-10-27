@@ -171,6 +171,8 @@ export interface IdxPreload {
     forwardTab(tabId: string): void;
     reloadTab(tabId: string): void;
     devServers(projectId: string): Promise<DevServer[]>;
+    /** ticket 638: the start page's "Clear recent". */
+    clearRecent(projectId: string): void;
     onDevServers(projectId: string, cb: (servers: DevServer[]) => void): () => void;
     onUi(cb: (e: BrowserUiRequest) => void): () => void;
   };
@@ -328,6 +330,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       forwardTab: (tabId) => quiet(b.browser.forward(tabId)),
       reloadTab: (tabId) => quiet(b.browser.reload(tabId)),
       devServers: (projectId) => b.browser.devServers(projectId).catch(() => []),
+      clearRecent: (projectId) => quiet(b.browser.clearRecent(projectId)),
       onDevServers: (projectId, cb) => b.browser.onDevServers((e) => { if (e.projectId === projectId) cb(e.servers); }),
       onUi: (cb) => b.browser.onUi(cb),
     },
