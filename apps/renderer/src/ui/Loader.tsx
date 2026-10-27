@@ -1,0 +1,30 @@
+import { useLayoutEffect, useRef } from 'react';
+import { cn } from '../lib/cn';
+
+/**
+ * ticket 651: the ONE loader. A faint full track with a short arc on it, in the quiet ink (never amber: amber is only for "needs you").
+ * The track is what makes it read as "in progress" at 10 px; an open ring without one looked like a refresh arrow or a half-drawn
+ * circle, and when it stepped (a sixth of a turn, then a third-of-a-second hold) or stood still it read as stuck.
+ *
+ *   moving (default)  one smooth, linear turn per `--idx-motion-loader-period`; compositor-only (transform), no main-thread work.
+ *   still             a list row (ticket 630: no spinning in lists): the same mark, not turning, breathing slowly (opacity).
+ *   reduced motion    every loader breathes instead of turning (styles.css `[data-loader-mark]`), so it never freezes into an arc.
+ *
+ * Every moving loader is phase-locked to the document clock (startTime 0): two loaders on screen turn together, and a re-render or a
+ * remount continues the turn where it was instead of jumping back to the top.
+ */
+export function Loader({ still = false, className }: { still?: boolean; className?: string | undefined }) {
+  const ref = useRef<SVGSVGElement>(null);
+  useLayoutEffect(() => {
+    for (const a of ref.current?.getAnimations?.() ?? []) {
+      try { a.startTime = 0; } catch { /* an animation without a timeline: nothing to align */ }
+    }
+  }, [still]);
+  return (
+    <svg ref={ref} aria-hidden viewBox="0 0 16 16" fill="none" data-loader-mark={still ? 'still' : 'moving'}
+      className={cn('size-2.5 shrink-0 text-muted-foreground', still ? 'animate-loader-breathe' : 'animate-loader', className)}>
+      <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="2.5" strokeOpacity="0.25" />
+      <path d="M8 2a6 6 0 0 1 6 6" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+    </svg>
+  );
+}

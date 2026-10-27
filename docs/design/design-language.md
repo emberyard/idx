@@ -101,7 +101,7 @@ Rules:
 - **Exits** play through `usePresence` (`ui/presence.ts`): the layer stays mounted for `--idx-motion-exit`, marked `data-closing`, input off; 0ms (unmount at once) under reduced motion.
 - **Nothing animates at launch or restore.** Panel, drawer and sidebar get their enter class only when they appear after `RENDERER.motionSettleMs`; transcript rows and permission cards only when they arrive live (rows present at load, and older pages prepended later, are just there). The class is fixed at mount, so re-renders never restart or cut an animation.
 - **Reduced motion:** the global `prefers-reduced-motion` rule collapses every duration to a cut and turns off smooth scrolling.
-- Duty-cycled indicators (skeleton 2.4s, status pulse 2s, both `steps()`) are unchanged.
+- Repeating indicators are smooth (IDX-651): skeleton 2.4s and status pulse 2s ease in and out; the one loader (`ui/Loader.tsx`, a faint track with a short arc) turns linearly in `--idx-motion-loader-period`, and breathes in `--idx-motion-loader-breathe` when still (list rows) or under reduced motion. Stepped timing was dropped: a jump-then-hold read as stuck (`pnpm live:loaders` measures it).
 
 ### 7.1 Reference (T3 Code)
 - Mostly **150–200ms** transitions of colour/opacity/scale only. Sidebar reorder is 150ms ease-out (`c/Sidebar.motion.ts:1`). Dialogs are 200ms ease-in-out scale+opacity (`ui/dialog-styles.ts:2,8`). Toggles are 200ms.

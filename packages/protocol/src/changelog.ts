@@ -24,18 +24,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // NEXT: not released yet. Feature and fix PRs add their lines here; the release PR sets the date and bumps the version.
+    version: '0.1.50', date: '2026-10-27',
+    headlines: ['Working indicators turn smoothly and no longer look stuck.', 'A project you are not looking at shows a dot when one of its chats has a reply you have not read.'],
+    new: [
+      'A reply you have not read now also shows its dot on the project: on the project tab, on a folded project in the sidebar, and on a folded sidebar section. If a chat there needs you, that wins instead. The dot goes away when you open the chat.',
+    ],
+    improved: [
+      'One calm loader everywhere a chat is working: a faint ring with a short arc that turns smoothly. In the sidebar it stays still and breathes slowly. With reduced motion it breathes instead of turning, so it never looks frozen.',
+      'Pulsing labels, loading placeholders and the page loading line fade smoothly instead of in steps.',
+      'Chats in the sidebar are ordered by latest activity by default: a message you send or a reply moves a chat to the top. Clicking, reading or opening a chat never moves it, and nothing moves while your pointer or keyboard is in the sidebar; rows slide into place a moment after you leave it. Settings > General > Sidebar chats > Chat order switches back to Newest created.',
+    ],
+  },
+  {
     version: '0.1.49', date: '2026-10-27',
     headlines: ['When Grok wakes itself up (a timer, a loop, a background job), its new messages now appear in the open chat as they happen.'],
     fixed: [
       'Grok turns that start on their own, such as a timer or a background task finishing, now show in the chat within a few seconds. Before, they only appeared after your next message, as one "Updated from terminal" batch, and Grok was restarted, which cancelled its timers.',
-    ],
-  },
-  {
-    // NEXT: not released yet. Feature and fix PRs add their lines here; the release PR sets the date and bumps the version.
-    version: '0.1.49', date: '2026-10-27',
-    headlines: ['Sidebar chats are listed by latest activity: the chat where something was last said is at the top.'],
-    improved: [
-      'Chats in the sidebar are ordered by latest activity by default: a message you send or a reply moves a chat to the top. Clicking, reading or opening a chat never moves it, and nothing moves while your pointer or keyboard is in the sidebar; rows slide into place a moment after you leave it. Settings > General > Sidebar chats > Chat order switches back to Newest created.',
     ],
   },
   {
