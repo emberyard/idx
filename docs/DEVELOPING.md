@@ -194,6 +194,8 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:colour` | project colour: clear accents in both themes, choose / Automatic in the project menu, same colour on tab, the Projects page and ⌘K, remembered after a relaunch |
 | `live:sentfiles` | sent files under the answer text: readable thumbnails with name and size, file cards, calm missing state, Retry tip below the row |
 | `live:folderdrop` | a Finder folder dropped anywhere in the window opens as a project; message-box drop still attaches; missed drop never replaces the app |
+| `live:rollup` | IDX-652 project roll-up: a reply landing in a project you are not in puts the chat row's ink dot on its tab, its folded row and the folded Open projects header (on screen, not clipped); an approval there wins (tab keeps its quiet count, folded header shows the needs-you look); reading the chat clears every mark with the chat's dot; nothing reorders; `--shots` saves both themes |
+| `live:loaders` | IDX-651 loaders while a chat streams: per frame, the header, live line and sidebar loaders (same element and animation the whole time, longest held position <= 120 ms, sidebar never a still open ring), frame gaps and long tasks, then reduced motion (breathes, never frozen); 2x close-ups to the out dir |
 | `live:chatworking` | chat working-state audit: human step titles, Command button, failure reasons, background-work strip, status line in words, Running / Finished chip |
 | `live:startover` | a chat the CLI cannot open ("Session ID is already in use"): opens fresh or Start this chat over, empty chat wording |
 | `live:links` | open links either way: Browser panel, other browser, sign-in links, remembered sites |

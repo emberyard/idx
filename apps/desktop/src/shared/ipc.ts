@@ -34,6 +34,7 @@ export const IPC = {
   browserConsole: 'idx:browser:console',
   browserSelection: 'idx:browser:selection',
   browserCaptureFull: 'idx:browser:capture-full',
+  browserSnapshot: 'idx:browser:snapshot',
   browserDevServers: 'idx:browser:dev-servers',
   browserSetPrefs: 'idx:browser:set-prefs',
   /** IDX-638: the start page's "Clear recent" (one project's Recent list). */

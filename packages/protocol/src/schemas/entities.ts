@@ -987,6 +987,8 @@ export const HostSettings = z.object({
   approvalTimeoutSec: z.number().int().min(0).max(APPROVALS.timeout.maxSec).refine((n) => n === 0 || n >= APPROVALS.timeout.minSec).optional(),
   /** ticket 190: also allow CAUTION requests on timeout, only while no window is focused. */
   approvalCautionWhenAway: z.boolean().optional(),
+  /** IDX-660: in Bypass, still ask before a command sends a secret file off this Mac (default on). */
+  approvalBypassAskSecrets: z.boolean().optional(),
   /** IDX-191: archive chats that never got a message after they sat idle (Settings > General). Absent = off (IDX-192): a one-time start-up pass already archived the old blank chats. */
   tidyEmptyChats: z.boolean().optional(),
   /** IDX-496: the local usage ledger records each turn. Absent = on; off records nothing new (saved rows stay until reset). */
