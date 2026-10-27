@@ -24,7 +24,6 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
-    // NEXT (not yet released)
     version: '0.1.54', date: '2026-10-28',
     headlines: ['A message you send while Claude runs one long step no longer waits unseen: it says what it waits for, and Send now gets it read at once.'],
     improved: [
