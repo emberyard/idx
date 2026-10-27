@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { render } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockMatchMedia } from '../test/media';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
@@ -80,17 +80,26 @@ describe('Home holds through the host round trip (IDX-25)', () => {
     mockMatchMedia(() => true);
     const client = host(win(['p1', 'p2'], 'p1'));
     // Like main + host: every persisted window record is echoed back to the renderer as window.changed.
+    // IDX-668: count echoes still in flight so the test waits for them to land (a condition) instead of sleeping a guessed time.
+    let inFlight = 0;
+    const echoesLanded = (): Promise<void> => waitFor(() => expect(inFlight).toBe(0), { timeout: 5000 });
     vi.mocked(pm().persistWindow).mockImplementation(async (w) => {
-      setTimeout(() => client.emit('window.changed', { window: { id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: w.projectIds, activeProjectId: w.activeProjectId, layout: {} } as never }), 20);
+      inFlight++;
+      setTimeout(() => {
+        client.emit('window.changed', { window: { id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: w.projectIds, activeProjectId: w.activeProjectId, layout: {} } as never });
+        inFlight--;
+      }, 20);
     });
     const store = createIdxStore('w1');
     render(<App client={client} store={store} />);
     await screen.findByRole('tab', { name: /idx/ });
     // Let boot-time saves echo back first (on a loaded machine they can land after the key press and win).
-    await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
+    await waitFor(() => expect(pm().persistWindow).toHaveBeenCalled(), { timeout: 5000 });
+    await echoesLanded();
     act(() => { fireEvent.keyDown(window, { key: 'h', metaKey: true, shiftKey: true }); });
     await waitFor(() => expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({ activeProjectId: null, projectIds: ['p1', 'p2'] })));
-    await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
+    await echoesLanded(); // the Home save's echo has come back; Home must hold
+    await act(async () => { await Promise.resolve(); });
     expect(store.getState().activeProjectId).toBeNull();
     expect(screen.getByRole('heading', { name: PROJECTS_PAGE.title })).toBeInTheDocument();
     expect(screen.getAllByRole('tab', { name: /idx|site/ })).toHaveLength(2);
@@ -101,6 +110,10 @@ describe('Home holds through the host round trip (IDX-25)', () => {
 describe('⌘W and closing tabs (IDX-25)', () => {
   // ticket 633: the last focused area is module state; each test starts in the chat area.
   beforeEach(() => notePane('main'));
+  // IDX-668: closeFocused('strip') / ('panel') queues a two-frame focus move (focusAreaItem) that outlives these store-only tests.
+  // Under load it fired during a LATER test's App, put focus on its project tab, and the next ⌘W closed the project (view 'projects').
+  // Drain the frames queued by the test that just ended so nothing leaks into the next one.
+  afterEach(async () => { for (let i = 0; i < 2; i++) await new Promise<void>((r) => requestAnimationFrame(() => r())); });
   const setup = (windowProjectIds: string[]) => {
     const store = createIdxStore('w1', {
       boot: { status: 'ready', error: null }, windowProjectIds, activeProjectId: 'p1', projects: { p1, p2 },
