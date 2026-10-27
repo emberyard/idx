@@ -5,6 +5,7 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { Button } from '../ui';
 import { useAsync } from '../lib/useAsync';
 import { GeminiSetupNotice } from './GeminiSetupNotice';
+import { type PreflightFold, useReportProblem } from '../home/preflightFold';
 
 /** The Gemini profile Home's check is about: the draft's when it is Gemini, else the first Gemini profile (null: none). */
 function useGeminiProfileId(): string | null {
@@ -21,22 +22,25 @@ function useGeminiProfileId(): string | null {
  * is never told about a CLI it does not use). Installed + signed in → one quiet line. Signed out → add a free key or
  * sign in with Google. Missing → install / set path (and, when `agy` is there, that the terminal still works).
  */
-export function GeminiPreflight() {
+export function GeminiPreflight(fold: PreflightFold = {}) {
   const profileId = useGeminiProfileId();
   if (!profileId) return null;
-  return <GeminiPreflightCheck profileId={profileId} />;
+  return <GeminiPreflightCheck profileId={profileId} {...fold} />;
 }
 
-function GeminiPreflightCheck({ profileId }: { profileId: string }) {
+function GeminiPreflightCheck({ profileId, folded = false, onProblem }: { profileId: string } & PreflightFold) {
   const client = useClient();
   const nonce = useIdx((s) => s.claudeCheckNonce);
   const check = useAsync(() => client.call('gemini.check', { profileId }), [client, profileId, nonce]);
   const c = check.data;
+  // ticket 638: the Antigravity line is not a set-up card: it always shows; only the Gemini card folds.
+  useReportProblem('gemini', !!c && c.agy?.where !== 'chat' && (!c.found || c.auth === 'none'), onProblem);
   // Loading, or a host too old to answer: say nothing rather than alarm.
   if (!c) return null;
   // A business Antigravity sign-in runs Gemini chats in agy: its line is the whole story (ticket 70).
   if (c.agy?.where === 'chat') return <AgyPreflightLine agy={c.agy} />;
   const agyLine = c.agy ? <AgyPreflightLine agy={c.agy} /> : null;
+  if (folded) return agyLine;
   if (!c.found) {
     return <>
       <GeminiSetupNotice kind="missing" check={c} onRetry={check.retry} retryLabel="Check again" className="mt-3 w-full text-left" />

@@ -450,3 +450,33 @@ it('IDX-631: a tab\'s hover text is its name and its folder, not a sentence abou
   renderWithIdx(<ProjectStrip />, { state: { ...state, projects: { ...state.projects, p1: mkp({ id: 'p1', name: 'idx', kind: 'repo', path: '/Users/me/code/idx' }) } } });
   expect(screen.getByRole('tab', { name: /idx/ })).toHaveAttribute('title', 'idx\n…/code/idx');
 });
+
+describe('ticket 638 (panels audit F8): slot numbers show only while ⌘ is held', () => {
+  const three = { ...state, windowProjectIds: ['p1', 'p2', 'p3'], projects: { ...state.projects, p3: mkp({ id: 'p3', name: 'docs', pinned: true }) } };
+  const slots = () => [...document.querySelectorAll<HTMLElement>('[data-strip-slot]')].map((s) => s.textContent);
+  it('nothing at rest; after holding ⌘ alone each tab shows its number in strip order (pinned first); release hides them', async () => {
+    renderWithIdx(<ProjectStrip />, { state: three });
+    expect(slots()).toEqual([]);
+    fireEvent.keyDown(window, { key: 'Meta', metaKey: true });
+    expect(slots()).toEqual([]); // not before the hold delay
+    await waitFor(() => expect(slots()).toEqual(['1', '2', '3']));
+    // The pinned project is first in the strip and is slot 1.
+    expect(document.querySelector('[data-strip-tab="p3"] [data-strip-slot="1"]')).not.toBeNull();
+    fireEvent.keyUp(window, { key: 'Meta' });
+    expect(slots()).toEqual([]);
+  });
+  it('a ⌘ chord (⌘C) is a shortcut, not a look: the numbers never show', async () => {
+    renderWithIdx(<ProjectStrip />, { state: three });
+    fireEvent.keyDown(window, { key: 'Meta', metaKey: true });
+    fireEvent.keyDown(window, { key: 'c', metaKey: true });
+    await new Promise((r) => setTimeout(r, 400));
+    expect(slots()).toEqual([]);
+  });
+  it('a click on a tab switches without a ⌘-number tip', async () => {
+    const { useToasts } = await import('../ui/Toast');
+    useToasts.setState({ items: [] });
+    renderWithIdx(<ProjectStrip />, { state: three });
+    for (let n = 0; n < 4; n++) fireEvent.click(screen.getByRole('tab', { name: n % 2 ? /idx/ : /sandbox-7/ }));
+    expect(useToasts.getState().items).toEqual([]);
+  });
+});

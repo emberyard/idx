@@ -1533,6 +1533,12 @@ export const TAB_DRAG = { clickSlopPx: 12 } as const;
  * IDX-415 closing a project must be hard to do by mistake and easy to take back. The close button sits at the end of the tab, a clear
  * gap away from the icon (the drag handle) and the tab's own menu, and only shows on hover, keyboard focus or for the tab in front.
  */
+/**
+ * IDX-638 (panels audit F8): holding ⌘ alone this long shows each project tab's ⌘1…⌘9 slot number in place of its icon; it hides on release,
+ * on any other key except a digit, or when the window loses focus. Clicking a tab then no longer pops the ⌘-number tip (the numbers teach it).
+ */
+export const STRIP_SLOTS = { holdMs: 300, max: 9 } as const;
+
 export const PROJECT_CLOSE = {
   /** Close button hit target (square, px) and the gap (px) between it and the tab body / menu button. */
   hit: 24,
@@ -3527,6 +3533,9 @@ export const CLI_READINESS = {
   copyInstall: 'Copy install command',
   copyUpdate: 'Copy update command',
   checkAgain: 'Check again',
+  /** IDX-638 (panels audit F16): the New chat page folds every CLI that is not ready, except the one the composer is on, into one line. */
+  notSetUp: (names: string): string => `Not set up: ${names}`,
+  setUp: 'Set up…',
   signedInRetry: 'I signed in, try again',
   accountDetail: {
     grokSignedOut: 'Run `grok` once in a terminal to sign in',

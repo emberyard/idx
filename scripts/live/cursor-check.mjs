@@ -229,9 +229,12 @@ try {
   // ---- IDX-475: the New chat page and Settings > Accounts say the same thing: signed out, old build, missing
   const M2 = await rendererFor(PORTS, winId, 20_000);
   const homeNotice = async (kind) => {
-    await M2.eval(`window.__idxTest.setState((s) => ({ activeProjectId: null, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
+    // IDX-638: the full card shows for the CLI the composer is on; the others fold into one "Not set up" line.
+    await M2.eval(`window.__idxTest.setState((s) => ({ activeProjectId: null, draft: { ...s.draft, profileId: 'cursor' }, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
     return until(`Home cursor notice ${kind}`, () => M2.eval(`document.querySelector('[data-testid=cursor-setup-notice]')?.getAttribute('data-kind') === ${JSON.stringify(kind)}`), 15_000).then(() => true, () => false);
   };
+  await M2.eval(`window.__idxTest.setState((s) => ({ activeProjectId: null, draft: { ...s.draft, profileId: null }, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
+  check('New chat page, signed out, composer on Claude: Cursor is named on the one "Not set up" line, no Cursor card', await until('Home cursor folded', () => M2.eval(`/Not set up: .*Cursor/.test(document.querySelector('[data-testid=cli-not-set-up]')?.textContent ?? '') && !document.querySelector('[data-testid=cursor-setup-notice]')`), 15_000).then(() => true, () => false));
   check('New chat page, signed out: one inline notice (run `cursor-agent login`)', await homeNotice('signed-out'));
   check('Settings account row, signed out: not-signed-in', (await host.call('account.status', { id: 'cursor' })).state === 'not-signed-in');
   const oldDir = join(BIN, 'old-build');
@@ -251,6 +254,7 @@ try {
   check('New chat page, missing: inline notice with the install command as text', await homeNotice('missing') && await M2.eval(`document.querySelector('[data-testid=cursor-command]')?.textContent === ${JSON.stringify('curl https://cursor.com/install -fsS | bash')}`));
   check('Settings account row, missing: cli-missing', (await host.call('account.status', { id: 'cursor' })).problem === 'cli-missing');
   if (process.argv[2]) { mkdirSync(process.argv[2], { recursive: true }); await M2.shot(join(process.argv[2], 'cursor-home-missing.png')).catch(() => undefined); }
+  await M2.eval(`window.__idxTest.setState((s) => ({ draft: { ...s.draft, profileId: null } }))`);
   M2.close();
   renameSync(join(BIN, 'cursor-agent.off'), join(BIN, 'cursor-agent'));
 
