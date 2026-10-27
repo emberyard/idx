@@ -96,7 +96,7 @@ try {
   // ---------- 2. one approval ----------
   const pAsk = ids[7];
   const ask = await host.call('session.create', { projectId: pAsk, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
-  await host.call('session.send', { id: ask.id, input: { text: '!permission rm -rf build-output' } });
+  await host.call('session.send', { id: ask.id, input: { text: '!permission sudo rm -rf node_modules && pnpm install' } });
   await until('host permission', async () => (await host.call('attention.list', {})).some((a) => a.sessionId === ask.id && a.kind === 'permission'), 15000);
   await until('badge 1', async () => (await lastBadge()) === '1', 10000).catch(() => null);
   await sleep(1500);
