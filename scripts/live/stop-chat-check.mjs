@@ -111,7 +111,8 @@ try {
   const aAfter = await rows(A.id);
   check('Stop chat: the chat is not archived, not errored, history intact', aAfter && !aAfter.archived && aAfter.status !== 'error' && (await host.call('session.messages', { id: A.id })).messages.length >= 2, aAfter);
   const itemA2 = await rowMenu(A.id);
-  check('row menu: for a stopped chat Stop chat is disabled and says Already stopped', itemA2?.disabled === true && itemA2.text.includes(CHAT_STOP.copy.menuAlready), itemA2);
+  // ticket 632 (menus audit): a stopped chat has no Stop chat row (left out, not dimmed).
+  check('row menu: a stopped chat has no Stop chat row', itemA2 === null, itemA2);
   await closeMenu();
   await host.call('session.send', { id: A.id, input: { text: 'hello again A' } });
   await until('A resumed', async () => logEvents().some((e) => e.event === 'start' && e.sessionId === A.providerSessionId && e.pid !== pidA), 15_000);

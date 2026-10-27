@@ -227,6 +227,7 @@ try {
   await M.eval(`document.querySelector('[data-testid=chat-setting-fast] button')?.click()`); await sleep(250);
   await M.eval(`[...document.querySelectorAll('[data-testid=chat-setting-fast] [role=radio]')].find((e) => /^On/.test(e.innerText.trim()))?.click()`);
   check('202: Fast mode on is sent to the CLI', !!(await until('fast', () => clog().find((e) => e.event === 'apply_flag_settings' && e.settings?.fastMode === true), 8000).catch(() => null)));
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(300); // close Chat settings
   await send(c, 'hello with options');
   await calm(c);
   const foot = await until('footer', () => M.eval(`[...document.querySelectorAll('[data-testid=answer-usage]')].map((e) => e.title).join(' | ')`), 8000).catch(() => '');
