@@ -8,7 +8,13 @@
 //   2. Terminal drawer focused: one more terminal tab in the panel.
 //   3. Browser page focused (key as the OS sends it, main's before-input-event): one more Browser tab; no terminal, no chat.
 //   4. Browser panel chrome focused (a panel tab button): one more Browser tab.
-//   5. Composer focused: a New chat draft (no host session, no terminal, no Browser tab); Files panel focused: the same.
+//   5. Composer focused: a New chat draft (no host session, no terminal, no Browser tab); Files panel focused: nothing (IDX-633).
+// IDX-633 ⌘W / ⌘T act only in the focused area, walked for real:
+//   6. Browser panel: ⌘T x2, then ⌘W until its last tab is gone (+1): each ⌘W closes one Browser tab, focus stays in the panel,
+//      the extra one says "Nothing to close"; the chat, the project tabs and the window are untouched.
+//   7. Terminal panel: the same walk with terminal tabs.
+//   8. Chat area (panel open): ⌘W closes the chat view, then "Nothing to close" twice; the panel, project tabs and window stay.
+//   9. Project tabs (strip focused): ⌘W closes the focused project tab, focus moves to the next tab, then "Nothing to close".
 // Exit 0 only when every check passes. Results (JSON) go to outDir.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -124,7 +130,108 @@ try {
   await cmdT();
   await sleep(1200);
   a = await snap();
-  check('⌘T with the Files panel focused is a New chat draft', a.browser === b.browser && a.sessions === b.sessions && (await M.eval(`!!document.querySelector('aside[aria-label=Panel] [role=tablist][aria-label=Terminals]')`)) === false, { b, a });
+  check('⌘T with the Files panel focused makes nothing (no chat, no tab; IDX-633)', a.browser === b.browser && a.sessions === b.sessions && (await M.eval(`!!document.querySelector('aside[aria-label=Panel] [role=tablist][aria-label=Terminals]')`)) === false, { b, a });
+
+  // ---------- IDX-633 walks ----------
+  const cmdW = () => key('w', 'KeyW', 87, META);
+  const stripCount = () => M.eval(`document.querySelectorAll('[role=tablist][aria-label="Projects"] [role=tab]').length`);
+  const winOpen = async () => (await run.main.eval('__idxWindows.list()')).some((w) => w.id === first.id);
+  const area = () => M.eval(`(() => { const a = document.activeElement; if (!a || a === document.body) return 'body'; return a.closest('[data-close-pane]')?.getAttribute('data-close-pane') ?? 'main'; })()`);
+  const noteShown = () => M.eval(`[...document.querySelectorAll('[role=status], [role=alert], [data-toast], li')].some((n) => n.textContent?.includes('Nothing to close')) || document.body.innerText.includes('Nothing to close')`);
+  const chatShown = async () => (await M.eval(STATE)).text.includes('echo: Alpha chat one');
+  const openAlpha = async () => {
+    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${s1.id}"] button')`))) { await clickButton(M, '^Expand alpha$'); await sleep(300); }
+    await M.eval(`document.querySelector('[data-chat-row="${s1.id}"] button')?.click()`);
+    await until('alpha chat back', chatShown, 8000);
+  };
+  const waitNoteGone = () => until('note gone', async () => !(await noteShown()), 6000).catch(() => null);
+
+  /** ⌘T x2 then ⌘W until the area is empty, plus one: every step stays in the area. */
+  const walk = async (name, count, focusArea) => {
+    await openAlpha();
+    if (!(await panelOpen())) await key('j', 'KeyJ', 74, META);
+    await until('panel open', panelOpen, 5000);
+    await focusArea();
+    await sleep(400);
+    const strip0 = await stripCount();
+    const k = await count();
+    for (let i = 0; i < 2; i++) {
+      const n = await count();
+      await cmdT();
+      await until(`${name} +1`, async () => (await count()) === n + 1, 8000).catch(() => null);
+      await sleep(500);
+    }
+    const afterT = await count();
+    check(`${name}: ⌘T x2 adds two ${name} tabs, nothing else`, afterT === k + 2 && (await stripCount()) === strip0, { k, afterT });
+    const steps = [];
+    await waitNoteGone();
+    for (let i = 0; i < afterT; i++) {
+      const n = await count();
+      await cmdW();
+      await until(`${name} -1`, async () => (await count()) === n - 1, 8000).catch(() => null);
+      await sleep(450);
+      steps.push({ left: await count(), area: await area(), panel: await panelOpen(), chat: await chatShown(), note: await noteShown() });
+    }
+    const last = steps.at(-1);
+    check(`${name}: each ⌘W closed one ${name} tab and focus stayed in the panel (never the chat)`,
+      steps.every((x, i) => x.left === afterT - i - 1 && x.chat && !x.note && x.area !== 'main' && (x.left === 0 || x.area === 'panel')) && last?.left === 0 && last.panel === false, steps);
+    await cmdW();
+    await sleep(700);
+    const extra = { left: await count(), area: await area(), panel: await panelOpen(), chat: await chatShown(), note: await noteShown(), strip: await stripCount(), win: await winOpen() };
+    check(`${name}: ⌘W with no ${name} tab left says "Nothing to close"; chat, project tabs and window untouched (⌘W x${afterT + 1})`,
+      extra.left === 0 && extra.chat && extra.note && extra.strip === strip0 && extra.win && !extra.panel && extra.area !== 'main', extra);
+    // ⌘T from the emptied area makes that area's item again (never a chat).
+    const sess0 = await sessions();
+    await cmdT();
+    await until(`${name} back`, async () => (await count()) === 1, 8000).catch(() => null);
+    check(`${name}: ⌘T in the emptied area opens a ${name} tab again (not a chat)`, (await count()) === 1 && (await sessions()) === sess0 && await chatShown(), { n: await count() });
+  };
+
+  // 6. Browser
+  await walk('Browser', browserTabs, async () => { await panelTab('browser'); });
+  // 7. Terminal
+  await walk('terminal', () => termTabs().catch(() => 0), async () => { await panelTab('terminal'); await sleep(300); if ((await termTabs()) > 0) await until('term focus', focusTerm, 8000).catch(() => null); });
+
+  // 8. Chat area with the panel open: the chat view closes, then nothing; never the panel or the project tab.
+  {
+    await openAlpha();
+    if (!(await panelOpen())) await key('j', 'KeyJ', 74, META);
+    await until('panel open', panelOpen, 5000);
+    await panelTab('files');
+    await waitNoteGone();
+    const strip0 = await stripCount();
+    await focusComposer();
+    await cmdW();
+    await sleep(700);
+    const one = { chat: await chatShown(), area: await area(), panel: await panelOpen(), strip: await stripCount() };
+    check('chat area: ⌘W closes the chat view only (focus stays in the chat area, the panel stays open)', !one.chat && one.area === 'main' && one.panel && one.strip === strip0, one);
+    const more = [];
+    for (let i = 0; i < 2; i++) { await cmdW(); await sleep(500); more.push({ panel: await panelOpen(), strip: await stripCount(), win: await winOpen(), note: await noteShown(), area: await area() }); }
+    check('chat area: two more ⌘W say "Nothing to close"; panel, project tabs and window untouched', more.every((x) => x.panel && x.strip === strip0 && x.win && x.note && x.area === 'main'), more);
+  }
+
+  // 9. Project tabs: the strip focused.
+  {
+    const betaPath = join(DIR, 'projects', 'beta');
+    mkdirSync(betaPath, { recursive: true });
+    const p2 = await host.call('project.create', { path: betaPath });
+    await openProject(M, p2.id);
+    await until('two project tabs', async () => (await stripCount()) === 2, 8000);
+    await waitNoteGone();
+    await M.eval(`document.querySelector('[data-strip-tab="${p2.id}"]')?.focus()`);
+    await cmdW();
+    await until('beta closed', async () => (await stripCount()) === 1, 6000).catch(() => null);
+    await sleep(500);
+    const a1 = { strip: await stripCount(), area: await area(), focused: await M.eval(`document.activeElement?.getAttribute('data-strip-tab')`) };
+    check('project tabs: ⌘W on the focused project tab closes it; focus moves to the next project tab', a1.strip === 1 && a1.area === 'strip' && a1.focused === p1.id, a1);
+    await cmdW();
+    await until('alpha closed', async () => (await stripCount()) === 0, 6000).catch(() => null);
+    await sleep(500);
+    await cmdW();
+    await sleep(600);
+    const a3 = { strip: await stripCount(), win: await winOpen(), note: await noteShown() };
+    check('project tabs: the last tab closes, then ⌘W says "Nothing to close" and the window stays (⌘W x3)', a3.strip === 0 && a3.win && a3.note, a3);
+  }
   host.close();
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));

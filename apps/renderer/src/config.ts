@@ -56,3 +56,4 @@ export { SETTINGS_RESET } from '@idx/protocol/config';
 export type { SettingsResetEntry } from '@idx/protocol/config';
 export { DIALOG_SEVERITY, DANGER_DIALOGS } from '@idx/protocol/config';
 export type { DialogSeverity } from '@idx/protocol/config';
+export { FOCUS_KEYS } from '@idx/protocol/config';
