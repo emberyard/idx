@@ -85,6 +85,10 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
+  // ticket 632: the token line under answers is off by default (Settings > General); this suite reads it (499 footer), so it starts with that setting on (the page reloads once to read it).
+  await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); p.showTurnUsage = true; localStorage.setItem('idx.prefs', JSON.stringify(p)); })()`);
+  await M.send('Page.reload');
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
 
   // ---------- 1. account + pre-flight ----------
   const profiles = await host.call('profile.list', {});

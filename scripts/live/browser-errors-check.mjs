@@ -220,7 +220,8 @@ try {
   await sleep(1800);
   await click('button[aria-label^="Developer tools"]');
   await sleep(300);
-  check('10 the Developer menu holds Console, Device toolbar, DevTools and Network', await M.eval(`(() => { const t = [...document.querySelectorAll('[role^=menuitem]')].map((b) => b.innerText); return ['Console', 'Device toolbar', 'DevTools docked', 'DevTools in a separate', 'Close DevTools'].every((w) => t.some((x) => x.includes(w))) && t.some((x) => /Slow 3G/.test(x)); })()`));
+  // ticket 639: a row that cannot work now is left out, so Close DevTools is absent while DevTools is closed
+  check('10 the Developer menu holds Console, Device toolbar, DevTools and Network', await M.eval(`(() => { const t = [...document.querySelectorAll('[role^=menuitem]')].map((b) => b.innerText); return ['Console', 'Device toolbar', 'DevTools docked', 'DevTools in a separate'].every((w) => t.some((x) => x.includes(w))) && t.some((x) => /Slow 3G/.test(x)) && !t.some((x) => x.includes('Close DevTools')); })()`));
   await shot('developer-menu');
   await menuItem(/Console/);
   await until('console open', async () => M.eval(`!!document.querySelector('section[aria-label=Console]')`), WAIT);
