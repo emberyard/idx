@@ -7,22 +7,25 @@
 // (scripts/live/fake-claude-perm.mjs) that asks exactly when the real CLI's permission mode would. Never the user's
 // ~/.claude.json, ~/.claude, ~/.gemini, IDX data, Keychain or screen; no sign-in.
 //   1. Careful (ask): a Bash call is asked; Balanced (accept-edits): an Edit is not asked, Bash is; Full (bypass): nothing is.
-//   2. Pre-trust: trust.folder on the Balanced and Full projects writes hasTrustDialogAccepted into the SCRATCH
-//      .claude.json (other keys kept, backup made) and TRUST_FOLDER into the scratch trustedFolders.json; the Careful
-//      project is never trusted, so its fake CLI would show the trust dialog (trusted:false) while the other two would not.
+//   2. IDX-623 Quiet files: opening a Balanced project and starting a chat in it changes NO file outside IDX's data folder
+//      (whole scratch HOME and the project, byte-for-byte) while IDX's question is on screen (hidden window, CDP). "Allow once"
+//      then writes hasTrustDialogAccepted into the SCRATCH .claude.json (other keys kept), the backup lands in IDX's data
+//      folder (never beside the file), and the change is listed in Settings > Files IDX changed; "Don't" for Gemini writes
+//      nothing. Full is allowed "Always" over RPC; Careful is never asked, so its fake CLI sees an untrusted folder. Undo puts
+//      back what was there and keeps the CLI's own keys.
 //   3. Nothing this run wrote (its scratch folder paths) reached the real ~/.claude.json or its backup (read-only content check).
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ROOT, hostRpc, killLeftovers, launch, log, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-trust-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-trust-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
 const { list, check } = results();
-const { TRUST_LEVELS } = await import(pathToFileURL(join(ROOT, 'packages/protocol/dist/config.js')).href);
+const { TRUST_LEVELS, QUIET_FILES } = await import(pathToFileURL(join(ROOT, 'packages/protocol/dist/config.js')).href);
 
 const BIN = join(DIR, 'bin');
 const HOME = join(DIR, 'home');
@@ -41,6 +44,14 @@ const realState = join(homedir(), '.claude.json');
 // What this run can prove is a content check: nothing it wrote (its unique scratch DIR, which holds every folder it trusts) may appear in the real
 // file or in the `.idx-backup` beside it. Read-only; an absent file reads as ''.
 const realText = (f) => { try { return existsSync(f) ? readFileSync(f, 'utf8') : ''; } catch { return ''; } };
+/** Every file under `dir` with its bytes and mtime (IDX-623: "nothing outside IDX's data folder changed"). */
+const snapshot = (dir) => {
+  const out = {};
+  const walk = (d) => { for (const n of readdirSync(d)) { const p = join(d, n); const st = statSync(p); if (st.isDirectory()) walk(p); else out[p] = `${st.mtimeMs}:${readFileSync(p, 'utf8')}`; } };
+  if (existsSync(dir)) walk(dir);
+  return out;
+};
+const diffOf = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]);
 const leaked = () => ({ state: realText(realState).includes(DIR), backup: realText(realState + '.idx-backup').includes(DIR) });
 
 let run;
@@ -55,20 +66,54 @@ try {
   const balanced = await mk('balanced');
   const full = await mk('full');
 
-  // 2. pre-trust only for the two that are not Careful (what the app does when a project opens at that level)
-  const t1 = await host.call('trust.folder', { projectId: balanced.project.id });
-  const t2 = await host.call('trust.folder', { projectId: full.project.id });
-  const t2again = await host.call('trust.folder', { projectId: full.project.id });
+  // 2. IDX-623: nothing outside IDX's data folder changes until the user allows it.
+  await host.call('safety.set', { trustByProject: { [careful.project.id]: 'careful', [balanced.project.id]: 'balanced', [full.project.id]: 'full' } });
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  const M = await rendererFor(PORTS, first.id);
+  await until('window ready', () => M.eval(`!!window.idx && !!window.__idxTest`), 30000);
+  const homeBefore = snapshot(HOME);
+  const projBefore = snapshot(balanced.path);
+  await openProject(M, balanced.project.id);
+  await M.eval(`window.__idxTest.setState({ activeProjectId: ${JSON.stringify(balanced.project.id)} })`);
+  const asked = await until('IDX asks before touching Claude Code\'s file', () => M.eval(`document.querySelector('[data-other-file-ask]')?.getAttribute('data-other-file-ask') ?? null`), 20000).catch(() => null);
+  check('opening a Balanced project ASKS (Claude Code first) instead of writing', asked === 'claude', asked);
+  const dlgText = await M.eval(`document.querySelector('[data-other-file-ask]')?.innerText ?? ''`);
+  check('the question is not a modal (the window stays usable)', !(await M.eval(`!!document.querySelector('[role=dialog]')`)));
+  check('the question shows the file and the exact change', dlgText.includes(stateFile) && dlgText.includes('"hasTrustDialogAccepted": true') && dlgText.includes(QUIET_FILES.copy.once), dlgText.slice(0, 400));
+  const pre = await host.call('session.create', { projectId: balanced.project.id, kind: 'claude', profileId: 'personal', permissionMode: TRUST_LEVELS.balanced.mode });
+  await host.call('session.send', { id: pre.id, input: { text: 'hello' } });
+  await until('chat replied while the question is open', async () => (await host.call('session.messages', { id: pre.id })).messages.some((x) => x.role === 'assistant'), 20000);
+  const homeDiff = diffOf(homeBefore, snapshot(HOME));
+  const projDiff = diffOf(projBefore, snapshot(balanced.path));
+  check('a chat started and NO file outside IDX\'s data folder changed (scratch HOME + project, bytes and mtime) before the user answered', homeDiff.length === 0 && projDiff.length === 0, { homeDiff, projDiff });
+  await M.eval(`document.querySelector('[data-other-file-choice="once"]').click()`);
+  const gemAsked = await until('then Gemini CLI is asked', () => M.eval(`document.querySelector('[data-other-file-ask]')?.getAttribute('data-other-file-ask') === 'gemini' || null`), 10000).catch(() => null);
+  check('Gemini CLI gets its own question', gemAsked === true);
+  const gemBefore = snapshot(join(HOME, '.gemini'));
+  await M.eval(`document.querySelector('[data-other-file-choice="never"]').click()`);
+  const t1 = await until('Claude Code file changed after Allow once', () => { const st = JSON.parse(readFileSync(stateFile, 'utf8')); return st.projects?.[balanced.path]?.hasTrustDialogAccepted === true ? st : null; }, 10000).catch(() => null);
+  check('Allow once: hasTrustDialogAccepted written for the Balanced project only', !!t1 && !t1.projects[full.path] && !t1.projects[careful.path], t1 && Object.keys(t1.projects));
+  check("Don't: Gemini CLI's folder untouched", diffOf(gemBefore, snapshot(join(HOME, '.gemini'))).length === 0);
+  check('no backup was left beside Claude Code\'s file', !existsSync(stateFile + '.idx-backup'));
+  const listed = (await host.call('otherFiles.list', {})).entries;
+  const e1 = listed.find((e) => e.projectId === balanced.project.id && e.cli === 'claude');
+  check('the change is listed, with its backup inside IDX\'s data folder', !!e1 && e1.choice === 'once' && typeof e1.backup === 'string' && e1.backup.startsWith(join(DIR, 'data')) && existsSync(e1.backup), listed);
+  await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'permissions' })`);
+  const row = await until('Settings > Files IDX changed shows it', () => M.eval(`(() => { const r = document.querySelector('[data-files-changed] [data-file-change="${e1?.id}"]'); return r ? r.innerText : null; })()`), 10000).catch(() => null);
+  check('Settings > Files IDX changed lists it with Undo', !!row && row.includes(QUIET_FILES.copy.undo), row);
+  await M.eval(`window.__idxTest.setState({ view: 'chats' })`).catch(() => null);
+  const t2 = await host.call('otherFiles.decide', { projectId: full.project.id, cli: 'claude', choice: 'always' });
+  const t2g = await host.call('otherFiles.decide', { projectId: full.project.id, cli: 'gemini', choice: 'always' });
+  const t2again = await host.call('otherFiles.ask', { projectId: full.project.id });
   const state = JSON.parse(readFileSync(stateFile, 'utf8'));
-  check('trust.folder trusts Claude for Balanced and Full projects', t1.claude === 'trusted' && t2.claude === 'trusted'
-    && state.projects[balanced.path]?.hasTrustDialogAccepted === true && state.projects[full.path]?.hasTrustDialogAccepted === true, { t1, t2 });
-  check('idempotent: a second call changes nothing', t2again.claude === 'already' && t2again.gemini === 'already', t2again);
+  check('Always (Full project): trusted, and asking again asks nothing', t2.outcome === 'trusted' && t2g.outcome === 'trusted' && t2again.asks.length === 0 && state.projects[full.path]?.hasTrustDialogAccepted === true, { t2, t2g, t2again });
   check('other keys kept; Careful project not trusted', state.numStartups === 3 && state.theme === 'dark' && state.projects['/elsewhere']?.allowedTools?.[0] === 'Bash(ls:*)' && !state.projects[careful.path], Object.keys(state.projects));
-  check('a backup of the pre-edit file was made', existsSync(stateFile + '.idx-backup'));
   const gem = JSON.parse(readFileSync(join(HOME, '.gemini', 'trustedFolders.json'), 'utf8'));
-  check('Gemini trustedFolders.json (scratch) holds TRUST_FOLDER for both', gem[balanced.path] === 'TRUST_FOLDER' && gem[full.path] === 'TRUST_FOLDER' && !(careful.path in gem), gem);
+  check('Gemini trustedFolders.json (scratch) holds TRUST_FOLDER for Full only', gem[full.path] === 'TRUST_FOLDER' && !(balanced.path in gem) && !(careful.path in gem), gem);
+  await host.call('otherFiles.decide', { projectId: balanced.project.id, cli: 'gemini', choice: 'once' }); // the mode checks below need both trusted
 
-  // 1. modes: what each trust level asks
+  // 1. modes: what each trust level asks (starts before this point were the IDX-623 chat that ran before the user answered)
+  const startsBefore = events().filter((e) => e.event === 'start').length;
   const run1 = async (p, level, prompt) => {
     const mode = TRUST_LEVELS[level].mode;
     const s = await host.call('session.create', { projectId: p.project.id, kind: 'claude', profileId: 'personal', permissionMode: mode });
@@ -89,7 +134,7 @@ try {
   check('Bypass: Bash is never asked', (await run1(full, 'full', '!sudo')) === false);
   await sleep(500);
   const ev = events();
-  const starts = ev.filter((e) => e.event === 'start');
+  const starts = ev.filter((e) => e.event === 'start').slice(startsBefore);
   const trustedOf = (p) => starts.filter((e) => e.cwd === p.path).map((e) => e.trusted);
   check('the CLI sees the folder as trusted for Balanced and Full, untrusted for Careful (its trust dialog would show only there)',
     trustedOf(balanced).every(Boolean) && trustedOf(full).every(Boolean) && trustedOf(careful).length > 0 && trustedOf(careful).every((t) => !t), { careful: trustedOf(careful), balanced: trustedOf(balanced), full: trustedOf(full) });
@@ -105,6 +150,11 @@ try {
   await host.call('terminal.open', { terminalId: 'term-handoff', projectId: full.project.id, cwd: full.path, cols: 100, rows: 30, launch: { type: 'claude-handoff', sessionId: hs.id } });
   const tstart = await until('terminal claude started', async () => events().filter((e) => e.event === 'start').slice(before).find((e) => (e.args ?? []).includes('--resume')), 20000).catch(() => null);
   check('Open in terminal: claude starts with --permission-mode bypassPermissions (the live mode), not the user default', !!tstart && tstart.args.join(' ').includes('--permission-mode bypassPermissions'), tstart?.args);
+
+  // 2c. Undo puts back what was there (the mark goes; the CLI's own keys stay)
+  const undone = await host.call('otherFiles.undo', { id: e1.id });
+  const st3 = JSON.parse(readFileSync(stateFile, 'utf8'));
+  check('Undo: the Balanced trust mark is gone, everything else is kept', undone.entries.find((e) => e.id === e1.id)?.undoneAt !== null && st3.projects[balanced.path]?.hasTrustDialogAccepted !== true && st3.projects[full.path]?.hasTrustDialogAccepted === true && st3.numStartups === 3, st3.projects);
 
   // 3. the real files were not touched
   const lk = leaked();

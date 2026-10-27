@@ -6,7 +6,10 @@ import type { HostSettings, MacPane } from '@idx/protocol/schemas';
 import { ApprovalService } from '../approvals/approval-service.js';
 import type { ProjectService } from '../projects/project-service.js';
 import { fullDiskAccess } from './macos.js';
-import { listAllowRules, removeAllowRule, trustClaudeFolder, trustGeminiFolder, type TrustRuntime } from './trust-files.js';
+import { join } from 'node:path';
+import { QUIET_FILES } from '@idx/protocol/config';
+import { QuietFiles } from './quiet-files.js';
+import { listAllowRules, removeAllowRule, type TrustRuntime } from './trust-files.js';
 
 export interface ApprovalsRpc {
   setFocus(windowId: string, focused: boolean, sessionId: string | null): void;
@@ -19,26 +22,36 @@ export interface TrustDeps {
   projects: Pick<ProjectService, 'get' | 'list'>;
   log: (message: string) => void;
   runtime?: TrustRuntime | undefined;
+  /** IDX's own data folder: the only place the change list and backups are written (IDX-623). */
+  dataDir: string;
+  now?: (() => number) | undefined;
   /** Opens a URL with macOS `open`; injected in tests (never opens System Settings there). */
   open?: ((url: string) => void) | undefined;
 }
 
-/** IDX-169/170 handlers. Only folders the user added as projects are ever trusted. */
-export function registerTrust(server: Pick<RpcServer, 'handle'>, d: TrustDeps): void {
+/**
+ * IDX-169/170 handlers. Only folders the user added as projects are ever trusted, and (IDX-623) only after the user said yes to the
+ * exact change: `otherFiles.ask` writes nothing.
+ */
+export function registerTrust(server: Pick<RpcServer, 'handle'>, d: TrustDeps): QuietFiles {
   const open = d.open ?? ((url: string) => { spawn('open', [url], { stdio: 'ignore', detached: true }).unref(); });
-  server.handle('trust.folder', (p) => {
-    const project = d.projects.get(p.projectId);
-    const claude = trustClaudeFolder(project.path, d.runtime);
-    const gemini = trustGeminiFolder(project.path, d.runtime);
-    if (claude === 'trusted' || gemini === 'trusted') d.log(`trust: ${project.path} claude=${claude} gemini=${gemini}`);
-    return { claude, gemini };
+  const now = d.now ?? Date.now;
+  const quiet = new QuietFiles({ dataDir: d.dataDir, projects: d.projects, runtime: d.runtime, now, log: d.log });
+  // First run of this version: list what an earlier IDX wrote (read only). Never fatal to the host.
+  try { quiet.scanEarlier(); } catch (e) { d.log(`files: could not list earlier changes: ${(e as Error).message}`); }
+  server.handle('otherFiles.ask', (p) => ({ asks: quiet.ask(p.projectId) }));
+  server.handle('otherFiles.decide', (p) => ({ outcome: quiet.decide(p.projectId, p.cli, p.choice) }));
+  server.handle('otherFiles.list', () => ({ entries: quiet.list() }));
+  server.handle('otherFiles.undo', (p) => {
+    try { return { entries: quiet.undo(p.id) }; } catch (e) { throw new RpcError(RpcErrorCode.InvalidParams, (e as Error).message); }
   });
   server.handle('trust.rules', () => ({
     rules: d.projects.list().flatMap((pr) => listAllowRules(pr.path).map((rule) => ({ projectId: pr.id, projectName: pr.name, rule }))),
   }));
   server.handle('trust.removeRule', (p) => {
     const project = d.projects.get(p.projectId);
-    try { return { removed: removeAllowRule(project.path, p.rule) }; } catch (e) {
+    const backup = join(quiet.dir, QUIET_FILES.backupsDir, `${now()}-settings.local.json`);
+    try { return { removed: removeAllowRule(project.path, p.rule, backup) }; } catch (e) {
       throw new RpcError(RpcErrorCode.InvalidParams, `Could not edit this project's Claude settings: ${(e as Error).message}`);
     }
   });
@@ -55,4 +68,5 @@ export function registerTrust(server: Pick<RpcServer, 'handle'>, d: TrustDeps): 
     if (process.platform === 'darwin') open(TRUST.panes[p.pane].url);
     return { ok: true as const };
   });
+  return quiet;
 }

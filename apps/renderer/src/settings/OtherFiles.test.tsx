@@ -1,0 +1,73 @@
+import { QUIET_FILES } from '#config';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { OtherFileAsk, OtherFileChange } from '../host/rpc';
+import { createFakeHost } from '../test/fakeHost';
+import { makeProject } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { FilesChanged, OtherFileAskDialog, useOtherFileAsks } from './OtherFiles';
+
+const C = QUIET_FILES.copy;
+const ask = (cli: 'claude' | 'gemini'): OtherFileAsk => ({
+  projectId: 'p1', cli, file: cli === 'claude' ? '/h/.claude.json' : '/h/.gemini/trustedFolders.json',
+  before: ['projects › /p › hasTrustDialogAccepted (not set)'], after: ['projects › /p › "hasTrustDialogAccepted": true'],
+});
+const state = { projects: { p1: makeProject({ id: 'p1', name: 'api' }) } };
+
+beforeEach(() => { useOtherFileAsks.setState({ asks: [], dismissed: new Set() }); });
+
+describe('Quiet files: the question (ticket 623)', () => {
+  it('shows the file and the exact change; Allow once sends that answer, then the next CLI is asked', async () => {
+    const { user, client } = renderWithIdx(<OtherFileAskDialog />, { state, client: createFakeHost({ 'otherFiles.decide': () => ({ outcome: 'trusted' }) }) });
+    act(() => useOtherFileAsks.getState().offer([ask('claude'), ask('gemini')]));
+    const dlg = await screen.findByRole('region', { name: C.askTitle('Claude Code') });
+    expect(within(dlg).getByText('/h/.claude.json')).toBeInTheDocument();
+    expect(within(dlg).getByText(/hasTrustDialogAccepted": true/)).toBeInTheDocument();
+    await user.click(within(dlg).getByRole('button', { name: C.once }));
+    expect(client.calls.find((c) => c.method === 'otherFiles.decide')?.params).toEqual({ projectId: 'p1', cli: 'claude', choice: 'once' });
+    expect(await screen.findByRole('region', { name: C.askTitle('Gemini CLI') })).toBeInTheDocument();
+  });
+
+  it("Don't and Always send their answers", async () => {
+    const { user, client } = renderWithIdx(<OtherFileAskDialog />, { state });
+    act(() => useOtherFileAsks.getState().offer([ask('claude'), ask('gemini')]));
+    await user.click(await screen.findByRole('button', { name: C.never }));
+    await user.click(await screen.findByRole('button', { name: C.always }));
+    expect(client.calls.filter((c) => c.method === 'otherFiles.decide').map((c) => (c.params as { choice: string }).choice)).toEqual(['never', 'always']);
+  });
+
+  it('is not a modal; Not now writes nothing and does not ask again in this window', async () => {
+    const { user, client } = renderWithIdx(<OtherFileAskDialog />, { state });
+    act(() => useOtherFileAsks.getState().offer([ask('claude')]));
+    await screen.findByRole('region', { name: C.askTitle('Claude Code') });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.click(screen.getByRole('button', { name: C.notNow }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: C.askTitle('Claude Code') })).toBeNull());
+    act(() => useOtherFileAsks.getState().offer([ask('claude')]));
+    expect(screen.queryByRole('region', { name: C.askTitle('Claude Code') })).toBeNull();
+    expect(client.calls.some((c) => c.method === 'otherFiles.decide')).toBe(false);
+  });
+});
+
+describe('Settings > Files changed (ticket 623)', () => {
+  const entry = (over: Partial<OtherFileChange>): OtherFileChange => ({
+    id: 'e1', at: 1, cli: 'claude', kind: 'trust', projectId: 'p1', projectName: 'api', file: '/h/.claude.json', backup: '/d/b', source: 'idx', choice: 'once', undoneAt: null, ...over,
+  });
+  it('lists changes and earlier ones, and Undo calls the host', async () => {
+    let entries = [entry({}), entry({ id: 'e2', source: 'earlier', choice: null, backup: null, cli: 'gemini' })];
+    const client = createFakeHost({
+      'otherFiles.list': () => ({ entries }),
+      'otherFiles.undo': (p) => { entries = entries.map((e) => (e.id === (p as { id: string }).id ? { ...e, undoneAt: 2 } : e)); return { entries }; },
+    });
+    const { user } = renderWithIdx(<FilesChanged />, { client });
+    expect(await screen.findByText(C.trustMark('Claude Code', 'api'))).toBeInTheDocument();
+    expect(screen.getByText(C.earlier)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: `${C.undo}: ${C.trustMark('Claude Code', 'api')}` }));
+    expect(client.calls.find((c) => c.method === 'otherFiles.undo')?.params).toEqual({ id: 'e1' });
+    expect(await screen.findByText(C.undone)).toBeInTheDocument();
+  });
+  it('says so when nothing was changed', async () => {
+    renderWithIdx(<FilesChanged />);
+    expect(await screen.findByText(C.empty)).toBeInTheDocument();
+  });
+});

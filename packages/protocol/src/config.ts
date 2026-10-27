@@ -6577,6 +6577,49 @@ export const TRUST = {
   },
 } as const;
 
+// ---- IDX-623 Quiet files: IDX asks before it edits another program's own file, backs it up, lists it, can undo it ----
+
+export const QUIET_FILE_CLIS = ['claude', 'gemini'] as const;
+export type QuietFileCli = (typeof QUIET_FILE_CLIS)[number];
+export const QUIET_FILE_CHOICES = ['once', 'always', 'never'] as const;
+export type QuietFileChoice = (typeof QUIET_FILE_CHOICES)[number];
+
+export const QUIET_FILES = {
+  /** Inside the IDX data folder: the list of changes, the per-project answers, and the backups. */
+  dir: 'files-changed',
+  ledgerFile: 'ledger.json',
+  backupsDir: 'backups',
+  /** Most entries kept in the list (oldest dropped first; their backups stay on disk). */
+  maxEntries: 500,
+  cliName: { claude: 'Claude Code', gemini: 'Gemini CLI' } as Record<QuietFileCli, string>,
+  copy: {
+    askTitle: (cli: string) => `Let ${cli} skip its "trust this folder" question?`,
+    askBody: (cli: string, project: string) =>
+      `${cli} asks whether you trust a folder the first time it runs there. ${PRODUCT_NAME} can answer yes for ${project} by changing one line in ${cli}'s own settings file. Nothing else in that file changes.`,
+    askFile: 'File',
+    askChange: 'Change',
+    askBackup: `A copy of the file is saved in ${PRODUCT_NAME}'s own folder first. Undo it any time in Settings > Files ${PRODUCT_NAME} changed.`,
+    once: 'Allow once',
+    always: 'Always for this project',
+    never: "Don't",
+    notNow: 'Not now',
+    section: `Files ${PRODUCT_NAME} changed`,
+    sectionHelp: `Changes ${PRODUCT_NAME} made in other programs' own files, with your OK. Each one was backed up first. Undo puts back what was there.`,
+    empty: `${PRODUCT_NAME} has not changed any other program's files.`,
+    loading: 'Loading…',
+    readError: 'Could not read the list.',
+    undo: 'Undo',
+    undone: 'Undone',
+    earlier: `Found from an earlier ${PRODUCT_NAME}. ${PRODUCT_NAME} or you may have set this.`,
+    oldBackup: `An old backup copy an earlier ${PRODUCT_NAME} left beside the file. Undo moves it into ${PRODUCT_NAME}'s own folder.`,
+    trustMark: (cli: string, project: string) => `${cli}: trust ${project}`,
+    oldBackupLabel: (cli: string) => `${cli}: old backup copy`,
+    undoFailed: "Couldn't undo",
+    decideFailed: "Couldn't change the file",
+    notChanged: 'The file was not changed.',
+  },
+} as const;
+
 // ---- Permissions center (IDX-209): every macOS permission IDX or its agents may touch, in plain words ----
 
 export const PERMISSION_STATUSES = ['granted', 'denied', 'not-asked', 'unknown'] as const;
