@@ -11,13 +11,14 @@ import { lastAnswerMarkdown, transcriptMarkdown } from '../chat/transcriptMarkdo
 import { runLastShell } from '../chat/RunShell';
 import { copySessionMarkdown, useSessionCopyPrefs } from '../chat/copySession';
 import { useShortcuts } from '../keys/shortcuts';
-import { cycleChatWidth } from '../lib/readingWidth';
+import { cycleChatWidth, useReadingWidth } from '../lib/readingWidth';
 import { cycleChatDetailLevel, setAllFolds } from '../chat/detailLevel';
 import { buildTimeline } from '../chat/timeline';
 import { copyText } from '../lib/clipboard';
 import { useWindowDrag } from '../lib/dropModel';
 import { useSessionActions } from '../store/sessionActions';
 import { Transcript } from '../chat/Transcript';
+import { OutgoingRows } from '../chat/OutgoingRows';
 import { Composer } from '../composer/Composer';
 import { cn } from '../lib/cn';
 import { useEdgeFadeY } from '../lib/useEdgeFade';
@@ -116,10 +117,13 @@ export function ChatView() {
   useEffect(() => () => { if (useRewind.getState().sessionId === sessionId) useRewind.getState().close(); }, [sessionId]);
   // ticket 456 New chat page: no project in front of this window. The composer alone, with an "In:" row; the cursor waits in the composer.
   const home = !projectId;
+  // ticket 663: a draft's first message is on screen at once (docked, like a chat) while its chat is created and its CLI starts.
+  const draftOutKey = sessionId ? null : projectId ?? '';
+  const draftSending = useIdx((s) => draftOutKey !== null && (s.outgoing[draftOutKey]?.length ?? 0) > 0);
   // ticket 643: with chat columns only the focused column asks (one question on screen, not one per column).
   const askHere = !!projectId && (focused || !multi);
   useEffect(() => { if (home) actions.focusComposer(); }, [home, actions]);
-  const centred = home || empty;
+  const centred = (home || empty) && !draftSending;
   // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow.
   const composerSlot = useRef<HTMLDivElement>(null);
   const below = useRef<HTMLDivElement>(null);
@@ -194,7 +198,7 @@ export function ChatView() {
         <div ref={scroller} data-transcript-scroller onScroll={topFade.onScroll}
           data-fade={!home && !centred && (topFade.fade === 'start' || topFade.fade === 'both') ? 'start' : undefined}
           className={cn('min-h-0 overflow-y-auto', !home && !centred && 'edge-fade-y', home ? 'flex-initial pt-8' : 'flex-1 basis-0', centred && 'flex flex-col justify-end')}>
-          {home ? <HomeHero /> : empty ? <NewChatHero project={project} /> : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}
+          {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty ? <NewChatHero project={project} /> : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}
           {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} /> : null}
         </div>
       </div>
@@ -208,6 +212,16 @@ export function ChatView() {
       {home ? <InRow /> : null}
       <div ref={below} data-testid="chat-below" aria-hidden={home ? undefined : true}
         className={cn('min-h-0 basis-0', centred ? 'grow' : 'grow-0')} />
+    </div>
+  );
+}
+
+/** ticket 663: the first message of a New chat, in the transcript's column, until the chat exists and takes it over. */
+function DraftOutgoing({ outKey }: { outKey: string }) {
+  const width = useReadingWidth();
+  return (
+    <div role="log" aria-label="Transcript" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-8 pt-6', width)}>
+      <OutgoingRows outKey={outKey} sessionId={null} />
     </div>
   );
 }
