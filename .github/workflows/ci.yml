@@ -57,6 +57,10 @@ jobs:
       - name: Changelog has an entry for this version
         run: node scripts/release-notes.ts --check
 
+      # IDX-695: the README header version must equal package.json's (bump it in the release PR).
+      - name: README version matches package.json
+        run: node scripts/check-readme-version.mjs
+
       - name: Typecheck
         run: pnpm typecheck
 
