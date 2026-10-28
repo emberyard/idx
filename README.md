@@ -6,7 +6,7 @@
 One window per project, chat and terminal side by side, every sub-agent one click from full size, and you always choose the account.
 
 [![CI](https://github.com/emberyard/idx/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emberyard/idx/actions/workflows/ci.yml)
-&nbsp;macOS, Apple Silicon&nbsp;·&nbsp;v0.1.41&nbsp;·&nbsp;private beta, working name
+&nbsp;macOS, Apple Silicon&nbsp;·&nbsp;v0.1.55&nbsp;·&nbsp;private beta, working name
 
 [Landing page](https://emberyard.github.io/idx-site/) · [Download](https://github.com/emberyard/idx-releases/releases/latest) · [What's new](https://github.com/emberyard/idx-releases/releases) · [Developing](docs/DEVELOPING.md)
 
@@ -42,6 +42,13 @@ Each project gets its own window (or a tab in one). The sidebar shows "this proj
 chats that are waiting on you first, and `⌘K` jumps to any project or chat. **Projects** (`⌘0`) is the launch page: a
 full-width table of every project with search, sort and a Recent chats column, plus a tab for chats that have no project.
 Chats and their windows come back after a restart or a crash.
+
+The sidebar is calm on purpose. Amber means one thing: it needs you. A **Watch list** names chats that are stuck, failing,
+over time or waiting too long, one line each. Background jobs a chat started show in the chat, and one with no new output
+for 30 minutes is marked **Possibly stuck** (Stop asks first). The time beside a chat is its last message or reply, which is
+also the sort order, and rows never move under your cursor. A reply you have not read shows a dot on the chat and its project.
+**Done with this** parks chats unused for a week into one row, and Undo brings them back. Every approval shows a risk level
+(safe, caution or serious) and why.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://emberyard.github.io/idx-site/img/switcher-light-1485.webp">
@@ -100,15 +107,24 @@ Files tree, Diff and Settings lists. Long code blocks fold to their first lines 
 
 ### Send, Send now, and a queue you can reorder
 
-Type while the agent is working. **Send** queues your message and the agent reads it at the next tool boundary;
-**Send now** cuts the reply being written (never a running tool); **Redirect** stops the tool too. Queued messages can
-be reordered by drag or keyboard, and the agent reads them in your order. Esc asks before it stops a turn, so a stray
-key does not cost you a long run.
+Type while the agent is working. **Send** queues your message, and it says what it waits for ("Waiting for the current
+step: Install … · 8m"). After 30 seconds a **Send now** button appears: the running step moves to the background and keeps
+going, Claude reads your message at once, and nothing is stopped. **Redirect** is the one that does stop the turn,
+including a running tool. Queued messages can be reordered by drag or keyboard, and the agent reads them in your order.
+Esc with messages queued sends them as one message. Stop always asks first.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://emberyard.github.io/idx-site/img/sendnow-light-900.webp">
   <img src="https://emberyard.github.io/idx-site/img/sendnow-dark-900.webp" alt="A message typed into the box while a command is running" width="560">
 </picture>
+
+### From your phone
+
+Turn it on in **Settings ▸ Phone**, scan the QR code with your iPhone and add the page to your Home Screen. Tailscale is
+recommended. The phone talks to your Mac directly; nothing goes through another company's server. From the phone you can
+see what **Needs you**, approve or deny, read and reply, stop a chat, and start new chats and new projects. Starting or
+switching a chat to **Bypass** asks the same once-per-project question as on the Mac. Alerts (needs you, finished, failed,
+stopped) show only the project, the chat and what happened; they need iOS 16.4 or later and the app on the Home Screen.
 
 ### Accounts and limits are yours to handle
 
@@ -121,6 +137,16 @@ every account change is a click of yours.
   <source media="(prefers-color-scheme: light)" srcset="https://emberyard.github.io/idx-site/img/limit-light-900.webp">
   <img src="https://emberyard.github.io/idx-site/img/limit-dark-900.webp" alt="Connected accounts, and a chat that stopped at a session limit with the reset time" width="560">
 </picture>
+
+### Browser, working rules and records
+
+The Browser panel has a **Reports** list (titles, folders, newest first, a dot when a file changed), site tabs that can
+sit down the side, and **Attach page to chat**, which adds the address, title, newest console errors, selected text and a
+screenshot to your next message without sending it. **Settings ▸ Working rules** are standing rules IDX hands to every chat
+on any CLI. They ask the model and cannot force it. Parallel thinking, Bounded waits, No unverified claims and Verify before
+done are on by default. The app measures each turn's time itself, so agents do not restate it. **Settings ▸ Diagnostics ▸
+Usage ledger** is a local record of each turn's usage; nothing is sent anywhere. IDX also backs up its own database before an
+update that changes it and once a day (Settings ▸ Data ▸ Backups).
 
 ### What's new, in the app
 
@@ -172,8 +198,8 @@ pnpm monorepo, TypeScript throughout.
 
 ## Quality: live checks
 
-Unit and renderer tests gate every PR in CI (`pnpm typecheck && pnpm test && pnpm build`). On top of that, close to sixty
-live harnesses drive a hidden scratch copy of the real app (fresh data, fake CLIs, over CDP; never your data or screen)
+Unit and renderer tests gate every PR in CI (`pnpm typecheck && pnpm test && pnpm build`). On top of that, about eighty
+live scripts drive a hidden scratch copy of the real app (fresh data, fake CLIs, over CDP; never your data or screen)
 and check what unit tests cannot: layout at 720 to 3840 px wide, menus staying inside windows, 120 terminals across
 windows, restore after a crash, sending while an agent runs. Run one with `pnpm build && pnpm live:<name>`; the list and
 what each checks is in [docs/DEVELOPING.md](docs/DEVELOPING.md).
