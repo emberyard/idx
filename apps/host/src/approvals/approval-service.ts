@@ -4,10 +4,11 @@ import { APPROVALS, DATA_PERMISSIONS, type ApprovalLevel } from '@idx/protocol/c
 import { type Judgement, judgeTool, summarizeTool } from '@idx/protocol/approvals';
 import { bypassVerdict, type BypassVerdict } from '@idx/protocol/bypass-policy';
 import { BYPASS_HELD, heldKeyLabel } from '@idx/protocol/config-bypass';
+import { AWAY_ANSWER, awayAnswers, awayPlanMode, classifyWaiting, isAway, type AwayKind, type AwayPresence } from '@idx/protocol/config-away';
 import type { HostSettings, PermissionRisk } from '@idx/protocol/schemas';
 
 /** ticket 179: what happened to one request. `asked` = waiting for the user (a card is showing). */
-export type ApprovalOutcome = 'asked' | 'held' | 'allowed-away' | 'allowed-timeout' | 'allowed-bypass' | 'you-allowed' | 'you-denied';
+export type ApprovalOutcome = 'asked' | 'held' | 'allowed-away' | 'allowed-timeout' | 'allowed-bypass' | 'you-allowed' | 'you-denied' | 'away-chose';
 export interface ApprovalEntry {
   id: string; ts: number; sessionId: string; tool: string; summary: string;
   level: ApprovalLevel; ruleId: string; reason: string; outcome: ApprovalOutcome;
@@ -35,6 +36,12 @@ export interface ApprovalDeps {
   /** Allow once; rejects when the request was already answered. */
   allow(sessionId: string, permissionId: string): Promise<unknown>;
   timers?: { set(fn: () => void, ms: number): unknown; clear(t: unknown): void } | undefined;
+  /** IDX-742: Labs ▸ Answer for me when away, for the chat's project. Absent = the feature is off. */
+  awayAllowed?: ((projectId: string | undefined) => boolean) | undefined;
+  /** IDX-742: answer a question / plan for the person (allow, with the chosen answers or plan mode); rejects when already answered. */
+  answerAway?: ((sessionId: string, permissionId: string, extra: { answers?: Record<string, string | string[]>; mode?: string }) => Promise<unknown>) | undefined;
+  /** IDX-742: leave the visible note in the chat ("IDX chose 'X' because you were away"). */
+  noteAway?: ((sessionId: string, permissionId: string, what: string) => void) | undefined;
 }
 
 /**
@@ -46,11 +53,55 @@ export class ApprovalService {
   readonly #entries = new Map<string, ApprovalEntry>();
   readonly #focus = new Map<string, { focused: boolean; sessionId: string | null }>();
   readonly #timers = new Map<string, unknown>();
+  readonly #awayTimers = new Map<string, unknown>();
   readonly #t: NonNullable<ApprovalDeps['timers']>;
 
   constructor(private readonly d: ApprovalDeps) {
     this.#t = d.timers ?? { set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t as ReturnType<typeof setTimeout>) };
     this.#load();
+  }
+
+  /** IDX-742: desktop main's presence report (idle time, locked, asleep, a window in front). */
+  #presence: AwayPresence | null = null;
+  presence(p: Omit<AwayPresence, 'at' | 'appFocused'> & { appFocused?: boolean | undefined }): void { this.#presence = { ...p, appFocused: p.appFocused ?? false, at: this.d.now() }; }
+  /** IDX-742: is the person away right now (presence when fresh, else the windows' focus reports)? */
+  away(): boolean { return isAway({ presence: this.#presence, windowFocused: this.#appFocused(), now: this.d.now() }); }
+
+  /**
+   * IDX-742: a question or plan is waiting. Critical ones (a tool approval, anything held, a form, money / delete / secret words, a
+   * question with no options) are never touched and wait for the person as before. A non-critical one with a recommended or first
+   * option is answered by IDX once the wait has passed while the person is away. Returns the kind for the log.
+   */
+  watchAway(sessionId: string, permission: { id: string; tool: string; input: unknown; isQuestion?: boolean | undefined; elicitation?: unknown }): AwayKind {
+    const info = this.d.session(sessionId);
+    const kind = classifyWaiting({ ...permission, tool: APPROVALS.toolAlias[permission.tool] ?? permission.tool });
+    if (!info || (kind !== 'choice' && kind !== 'plan') || !(this.d.awayAllowed?.(info.projectId) ?? false)) return kind;
+    const minutes = this.d.settings.get().approvalAwayMinutes ?? AWAY_ANSWER.defaultMinutes;
+    this.#awayTimer(sessionId, permission, kind, minutes * 60_000);
+    return kind;
+  }
+
+  #awayTimer(sessionId: string, permission: { id: string; tool: string; input: unknown }, kind: 'choice' | 'plan', ms: number): void {
+    const old = this.#awayTimers.get(permission.id);
+    if (old !== undefined) this.#t.clear(old);
+    this.#awayTimers.set(permission.id, this.#t.set(() => this.#awayDue(sessionId, permission, kind), ms));
+  }
+
+  #awayDue(sessionId: string, permission: { id: string; tool: string; input: unknown }, kind: 'choice' | 'plan'): void {
+    this.#awayTimers.delete(permission.id);
+    const info = this.d.session(sessionId);
+    if (!info || !(this.d.awayAllowed?.(info.projectId) ?? false)) return; // switched off (or the chat is gone) while it waited
+    if (!this.away()) { this.#awayTimer(sessionId, permission, kind, AWAY_ANSWER.recheckMs); return; }
+    const pick = kind === 'plan' ? (() => { const m = awayPlanMode(info.mode); return { extra: { mode: m.mode }, what: m.what }; })() : (() => { const a = awayAnswers(permission.input); return a ? { extra: { answers: a.answers }, what: a.what } : null; })();
+    if (!pick || !this.d.answerAway) return;
+    const prior = this.#entries.get(permission.id);
+    this.d.answerAway(sessionId, permission.id, pick.extra).then(() => {
+      this.#record({
+        id: permission.id, ts: this.d.now(), sessionId, tool: permission.tool, summary: pick.what, level: 'safe', ruleId: 'away.chose', reason: AWAY_ANSWER.copy.noteReason, outcome: 'away-chose',
+        ...(info.projectId === undefined ? {} : { projectId: info.projectId }), ...(prior?.via ? { via: prior.via } : {}),
+      });
+      try { this.d.noteAway?.(sessionId, permission.id, pick.what); } catch (err) { this.d.log(`away note failed: ${String(err)}`); }
+    }).catch(() => { /* answered meanwhile */ });
   }
 
   setFocus(windowId: string, focused: boolean, sessionId: string | null): void { this.#focus.set(windowId, { focused, sessionId }); }
@@ -162,6 +213,8 @@ export class ApprovalService {
     this.#fromPhone.delete(permissionId);
     const t = this.#timers.get(permissionId);
     if (t !== undefined) { this.#t.clear(t); this.#timers.delete(permissionId); }
+    const at = this.#awayTimers.get(permissionId);
+    if (at !== undefined) { this.#t.clear(at); this.#awayTimers.delete(permissionId); }
     const e = this.#entries.get(permissionId);
     if (e && (e.outcome === 'asked' || e.outcome === 'held') && resolution !== 'cancelled') {
       this.#record({ ...e, outcome: resolution === 'deny' ? 'you-denied' : 'you-allowed', ...(phone !== undefined ? { via: 'phone' as const } : {}), ...(resolution === 'always' ? { always: true } : {}) });

@@ -9211,6 +9211,13 @@ export const LABS = {
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
     },
     {
+      // IDX-742: acts on its own (answers an agent's question or plan), so it is a Labs feature.
+      id: 'approvals.away-answer', name: 'Answer for me when away',
+      what: 'When you are away (idle, locked or no IDX window in front) and a chat asks a question or shows a plan that has a recommended or first option, IDX picks that option after the wait set in Settings ▸ Trust & permissions (3 minutes). It leaves a note in the chat with Change and records it in Diagnostics.',
+      writes: 'Only the answer to that chat and a note row. Never a held action, money, secrets, a form or a question with no options.',
+      since: '0.1.58', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       // IDX-716: a background reader of other apps' files (the CLIs' own chat stores), so it is a Labs feature.
       id: 'chats.started-elsewhere', name: 'Chats started elsewhere',
       what: 'Lists the chats each CLI saved for a project\'s folder outside the app (terminal, other apps), lets you preview, hide or open one here, and adds their text to ⌘K search.',

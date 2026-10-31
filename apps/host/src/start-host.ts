@@ -31,7 +31,8 @@ import type { PhoneTailscale } from '@idx/protocol/schemas';
 import { registerTrust } from './trust/index.js';
 import { ApprovalService } from './approvals/approval-service.js';
 import { realpathSync } from 'node:fs';
-import { SessionService } from './sessions/session-service.js';
+import { SessionService, type AnswerExtra } from './sessions/session-service.js';
+import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import { SettingsService } from './settings/settings-service.js';
 import { IntelService } from './intel/intel-service.js';
 import { RulesService } from './rules/rules-service.js';
@@ -81,6 +82,8 @@ export interface StartHostOptions {
   backupTiming?: { firstCheckDelayMs?: number; checkEveryMs?: number } | undefined;
   /** IDX-716 (tests): where the CLIs' own chat stores are (a scratch home); default: the host's HOME and the CLIs' env overrides. */
   outsideHomes?: (() => StoreHomes) | undefined;
+  /** IDX-742: a brand-new data folder (no chats, safety prefs never imported) starts in Autonomous. Only the real entry (main.ts) turns this on. */
+  autonomousDefault?: boolean | undefined;
   /** IDX-708 (tests): the Labs registry to use instead of `LABS.features`. */
   labsFeatures?: readonly LabFeature[] | undefined;
   dataDir?: string | undefined;
@@ -313,6 +316,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   if (!options.noSmokeScheduler) smokeScheduler.start();
   const safety = new SafetyPrefsService({ db, now, changed: (snap) => deps.broadcast('safety.changed', snap) });
   // IDX-708: Settings ▸ Labs. The test row exists only when a test asks for it (never in a shipped registry).
+  // IDX-742: first run of a brand-new data folder: Autonomous (Bypass + the held list). An existing install is never changed here (it gets the one-time offer).
+  if (options.autonomousDefault === true && !safety.get().imported && (db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n === 0) {
+    safety.set({ alwaysBypass: true, alwaysBypassIntroduced: true });
+    settings.set({ autonomousStart: true, autonomousOffer: 'yes' });
+    log('new install: new chats start in Autonomous');
+  }
   const labs = new LabsService({ db, log, changed: (snap) => deps.broadcast('labs.changed', snap), ...(options.labsFeatures ? { features: options.labsFeatures } : process.env[LABS_TEST_ENV] === '1' ? { features: [...LABS.features, LAB_TEST_FIXTURE] } : {}) });
   const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
   const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
@@ -351,6 +360,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     session: (id) => { try { const s = sessionsRef?.get(id); const p = s ? projects.get(s.projectId) : undefined; return s && p ? { cwd: p.path, mode: s.permissionMode ?? 'ask', projectId: p.id } : undefined; } catch { return undefined; } },
     resolvePath: realOrSelf,
     allow: (sid, pid) => allowOnce(sid, pid),
+    // IDX-742: Labs ▸ Answer for me when away.
+    awayAllowed: (projectId) => labs.allows(AWAY_ANSWER.labId, { projectId: projectId ?? null }),
+    answerAway: (sid, pid, extra) => (sessionsRef ? sessionsRef.answerPermission(sid, pid, 'allow', extra as AnswerExtra) : Promise.reject(new Error('not ready'))),
+    noteAway: (sid, pid, what) => { sessionsRef?.noteAway(sid, pid, what); },
   });
   let sessionsRef: SessionService | null = null;
   // IDX-699: the host decides whether work runs; desktop main holds the power blocker.
@@ -419,7 +432,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, smoke: { store: smokeStore }, time, outside, safety, labs, projectCards, keepAwake, snooze, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, smoke: { store: smokeStore }, time, outside, safety, labs, projectCards, keepAwake, snooze, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.

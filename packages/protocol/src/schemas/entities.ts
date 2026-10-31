@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AWAY_ANSWER } from '../config-away.js';
 import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES, KEEP_AWAKE } from '../config.js';
 
 export const Id = z.string().min(1);
@@ -652,6 +653,8 @@ export const NoticePart = z.object({
   linkSessionId: z.string().optional(),
   linkLabel: z.string().optional(),
   /** IDX-739: "Stop asking for <label> in this project?" after enough Allows of one held kind in Bypass. `answer` once he chose. */
+  /** IDX-742: IDX answered a question or plan for the person while they were away; `chose` is the option it picked (the row offers Change). */
+  awayChoice: z.object({ chose: z.string().max(300) }).optional(),
   bypassOffer: z.object({ projectId: z.string(), key: z.string().max(200), label: z.string(), project: z.string(), answer: z.enum(['yes', 'no']).optional() }).optional(),
   /** compact: tokens before and after (after is absent on older CLIs). */
   preTokens: z.number().int().nonnegative().optional(),
@@ -1097,6 +1100,12 @@ export const HostSettings = z.object({
   approvalTimeoutSec: z.number().int().min(0).max(APPROVALS.timeout.maxSec).refine((n) => n === 0 || n >= APPROVALS.timeout.minSec).optional(),
   /** ticket 190: also allow CAUTION requests on timeout, only while no window is focused. */
   approvalCautionWhenAway: z.boolean().optional(),
+  /** IDX-742: the global trust level "Autonomous" (Bypass + the held list) is what the person chose, not plain Bypass. */
+  autonomousStart: z.boolean().optional(),
+  /** IDX-742: the one-time "Start new chats in Autonomous?" card: yes, or not now (absent = not shown yet). */
+  autonomousOffer: z.enum(['yes', 'later']).optional(),
+  /** IDX-742: minutes a non-critical question or plan waits while the person is away before IDX picks the recommended option (Labs ▸ Answer for me when away). */
+  approvalAwayMinutes: z.number().min(AWAY_ANSWER.minMinutes).max(AWAY_ANSWER.maxMinutes).optional(),
   /** IDX-660: in Bypass, still ask before a command sends a secret file off this Mac (default on). */
   approvalBypassAskSecrets: z.boolean().optional(),
   /** IDX-191: archive chats that never got a message after they sat idle (Settings > General). Absent = off (IDX-192): a one-time start-up pass already archived the old blank chats. */

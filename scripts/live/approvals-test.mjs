@@ -10,6 +10,7 @@
 //   3. Chat in focus: the card waits, then the timeout (5 s here) allows it.   4. SERIOUS (sudo) stays pending past the
 //   timeout and does not block another chat.   5. CAUTION waits unless the away rule is on and nobody is focused.
 //   6. Every decision is in approvals.log with rule and reason; "Always ask for this kind" turns a SAFE kind into a held one.
+//   7. IDX-742 Answer for me when away: recommended option after the wait while away (note + Diagnostics); never free text, deploy words, held requests, Labs Off, or you at the keyboard.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -155,6 +156,43 @@ try {
   await until('forced chat asks', async () => (await pending(forced)) === 1, 10000);
   await sleep(7000);
   check('"Always ask for this kind": a SAFE kind is now held even when away', (await pending(forced)) === 1 && (await approvals()).entries.some((e) => e.id && e.outcome === 'held' && e.ruleId === 'read.safe'));
+  // 7. IDX-742 Answer for me when away: a non-critical question is answered with its recommended option once the wait passes while
+  // you are away; free text, money / deploy words and held Bypass requests keep waiting; the Labs switch Off and a window in front stop it.
+  await host.call('approvals.focus', { windowId: 'w1', focused: false, sessionId: null });
+  await host.call('settings.set', { approvalAwayMinutes: 0.05 }); // 3 s
+  const answeredEv = (text) => events().find((e) => e.event === 'asked' && e.tool === 'AskUserQuestion' && e.command === text);
+  const offChat = await chat('bypass', '!ask');
+  await until('lab-off question waits', async () => (await pending(offChat)) === 1, 15000);
+  await sleep(6000);
+  check('IDX-742: with Labs ▸ Answer for me when away Off, a question keeps waiting even when away', (await pending(offChat)) === 1 && !(await approvals()).entries.some((e) => e.outcome === 'away-chose'));
+  await host.call('labs.set', { id: 'approvals.away-answer', state: 'on' });
+  const focusChat = await chat('bypass', 'hello');
+  await until('focus chat idle', () => replied(focusChat), 20000);
+  await host.call('approvals.focus', { windowId: 'w1', focused: true, sessionId: focusChat.id });
+  await host.call('settings.set', { approvalAwayMinutes: 0.05 });
+  await host.call('time.presence', { idleMs: 0, locked: false, asleep: false, appFocused: true });
+  await host.call('session.send', { id: focusChat.id, input: { text: '!ask' } });
+  await until('in-focus question waits', async () => (await pending(focusChat)) === 1, 15000);
+  await sleep(7000);
+  check('IDX-742: with a window in front and you active, the question keeps waiting past the time', (await pending(focusChat)) === 1);
+  await host.call('time.presence', { idleMs: 0, locked: true, asleep: false, appFocused: true }); // screen locked = away
+  await until('locked: answered with the recommended option', async () => (await pending(focusChat)) === 0, 30000);
+  const got = events().filter((e) => e.event === 'asked' && e.tool === 'AskUserQuestion' && e.command === '!ask').at(-1);
+  check('IDX-742: away (locked) -> IDX answered the recommended option', got?.behavior === 'allow' && got?.answers?.['Which test runner?'] === 'vitest (Recommended)', got);
+  const noteMsg = (await host.call('session.messages', { id: focusChat.id })).messages.find((m) => m.parts.some((x) => x.type === 'notice' && x.awayChoice));
+  check('IDX-742: a visible note says what IDX chose and why (with Change)', /^IDX chose "vitest \(Recommended\)" because you were away/.test(noteMsg?.parts?.[0]?.title ?? '') && noteMsg?.parts?.[0]?.awayChoice?.chose === 'vitest (Recommended)', noteMsg?.parts?.[0]);
+  check('IDX-742: it is recorded in Diagnostics (approvals.log: away-chose)', (await approvals()).entries.some((e) => e.outcome === 'away-chose' && e.sessionId === focusChat.id && e.summary === 'vitest (Recommended)'));
+  check('IDX-742: the question that arrived while the switch was Off is not answered behind your back after it is turned On', (await pending(offChat)) === 1);
+  for (const [text, label] of [['!askfree', 'a free-text question (no options)'], ['!askrisk', 'a question about deploying to production']]) {
+    const c = await chat('bypass', text);
+    await until(`${label} waits`, async () => (await pending(c)) === 1, 15000);
+    await sleep(7000);
+    check(`IDX-742: ${label} keeps waiting while away`, (await pending(c)) === 1 && !(await approvals()).entries.some((e) => e.sessionId === c.id && e.outcome === 'away-chose'));
+  }
+  const heldChat = await chat('bypass', '!cmd npm publish');
+  await until('held request waits', async () => (await pending(heldChat)) === 1, 15000);
+  await sleep(7000);
+  check('IDX-742: a held Bypass request (npm publish) still waits while away', (await pending(heldChat)) === 1 && !(await approvals()).entries.some((e) => e.sessionId === heldChat.id && e.outcome === 'away-chose'));
   const asked = events().filter((e) => e.event === 'asked');
   check('the fake CLI saw judge-allowed answers only for safe/timeout cases (no sudo allowed)', !asked.some((e) => e.command.startsWith('sudo') && e.behavior === 'allow'), asked.map((e) => `${e.command}:${e.behavior}`));
 } catch (err) {

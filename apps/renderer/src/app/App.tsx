@@ -39,6 +39,7 @@ import { useMarkSeen } from './useMarkSeen';
 import { createLazyRegistry, TerminalCopyKeys, TerminalRegistryProvider } from '../terminal';
 import { modeForProject } from '../store/modes';
 import { FocusReporter } from '../settings/ApprovalSettings';
+import { AutonomousOffer } from '../settings/AutonomousOffer';
 import { DriftBanner, PermissionsIntro, PermissionsWatcher } from '../settings/Permissions';
 import { ProjectTrustDialog, TrustEffects } from '../settings/TrustSettings';
 import { createIdxStore, type IdxStore } from '../store/store';
@@ -228,6 +229,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <PermissionsWatcher />
       <PermissionsIntro />
       <DriftBanner />
+      <AutonomousOffer />
       <TrustEffects />
       <FocusReporter />
       <ToastViewport />

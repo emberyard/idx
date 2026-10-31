@@ -1,4 +1,5 @@
 import { APPROVALS, PHONE_REMOTE } from '#config';
+import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { preload } from '../host/preload';
@@ -19,7 +20,8 @@ export function ApprovalRows() {
   const sec = settings.data?.approvalTimeoutSec ?? APPROVALS.timeout.defaultSec;
   const caution = settings.data?.approvalCautionWhenAway ?? APPROVALS.cautionWhenAway;
   const secrets = settings.data?.approvalBypassAskSecrets ?? APPROVALS.bypassAskSecrets;
-  const save = (patch: { approvalTimeoutSec?: number; approvalCautionWhenAway?: boolean; approvalBypassAskSecrets?: boolean }) => {
+  const awayMin = settings.data?.approvalAwayMinutes ?? AWAY_ANSWER.defaultMinutes;
+  const save = (patch: { approvalAwayMinutes?: number; approvalTimeoutSec?: number; approvalCautionWhenAway?: boolean; approvalBypassAskSecrets?: boolean }) => {
     void client.call('settings.set', patch).then(settings.retry, (e: unknown) => toast({ title: "Setting wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' }));
   };
   return (
@@ -28,6 +30,14 @@ export function ApprovalRows() {
         <DropdownMenu label={C.timeoutLabel} align="end"
           entries={APPROVALS.timeout.choices.map((s) => ({ kind: 'item' as const, id: String(s), label: s === APPROVALS.timeout.never ? C.never : `Within ${s} s`, checked: s === sec, description: s === APPROVALS.timeout.never ? 'Wait for me' : 'Judge decides', onSelect: () => save({ approvalTimeoutSec: s }) }))}
           trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`${C.timeoutLabel}: ${secLabel(sec)}`}>{secLabel(sec)}<ChevronDown /></Button>} />
+      </Row>
+      <Row label={AWAY_ANSWER.copy.minutesLabel} description={AWAY_ANSWER.copy.minutesHelp}>
+        <div className="flex items-center gap-2">
+          {awayMin !== AWAY_ANSWER.defaultMinutes ? <Button size="xs" variant="ghost-muted" data-action="reset-away-minutes" onClick={() => save({ approvalAwayMinutes: AWAY_ANSWER.defaultMinutes })}>{AWAY_ANSWER.copy.reset}</Button> : null}
+          <DropdownMenu label={AWAY_ANSWER.copy.minutesLabel} align="end"
+            entries={AWAY_ANSWER.minuteChoices.map((m) => ({ kind: 'item' as const, id: String(m), label: AWAY_ANSWER.copy.minutesText(m), checked: m === awayMin, onSelect: () => save({ approvalAwayMinutes: m }) }))}
+            trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`${AWAY_ANSWER.copy.minutesLabel}: ${AWAY_ANSWER.copy.minutesText(awayMin)}`}>{AWAY_ANSWER.copy.minutesText(awayMin)}<ChevronDown /></Button>} />
+        </div>
       </Row>
       <Row label={C.cautionLabel} description={C.cautionHelp}>
         <Switch aria-label={C.cautionLabel} checked={caution} onChange={(e) => save({ approvalCautionWhenAway: e.target.checked })} />
@@ -43,7 +53,7 @@ export function ApprovalRows() {
 }
 
 const OUTCOME: Record<ApprovalEntry['outcome'], string> = {
-  asked: 'Asked you', held: 'Waiting for you', 'allowed-away': 'Allowed (you were away)', 'allowed-timeout': 'Allowed (no answer)', 'allowed-bypass': 'Allowed by Bypass', 'you-allowed': 'You allowed', 'you-denied': 'You denied',
+  asked: 'Asked you', held: 'Waiting for you', 'allowed-away': 'Allowed (you were away)', 'allowed-timeout': 'Allowed (no answer)', 'allowed-bypass': 'Allowed by Bypass', 'you-allowed': 'You allowed', 'you-denied': 'You denied', 'away-chose': AWAY_ANSWER.copy.diagnostics,
 };
 
 /** Settings ▸ Diagnostics ▸ Approvals: what the judge decided and why, with a one-click override per kind. */

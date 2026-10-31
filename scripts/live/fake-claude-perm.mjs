@@ -92,6 +92,15 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       log({ event: 'asked', tool, command, mode, behavior: answer.behavior ?? 'cancelled', updatedPermissions: answer.updatedPermissions });
     } else log({ event: 'ran', tool, mode });
   }
+  // IDX-742: `!ask` (options, one marked Recommended), `!askfree` (no options), `!askrisk` (options about deploying): an AskUserQuestion that waits for an answer.
+  if (/^!ask(free|risk)?$/.test(prompt)) {
+    const kind = prompt.slice(4);
+    const questions = [kind === 'free' ? { question: 'What should the file be called?', header: 'Name', multiSelect: false, options: [] }
+      : kind === 'risk' ? { question: 'Deploy to production now?', header: 'Deploy', multiSelect: false, options: [{ label: 'Yes (Recommended)', description: '' }, { label: 'No', description: '' }] }
+      : { question: 'Which test runner?', header: 'Runner', multiSelect: false, options: [{ label: 'jest', description: '' }, { label: 'vitest (Recommended)', description: '' }] }];
+    const answer = await ask('AskUserQuestion', { questions });
+    log({ event: 'asked', tool: 'AskUserQuestion', command: prompt, mode, behavior: answer.behavior ?? 'cancelled', answers: answer.updatedInput?.answers });
+  }
   const reply = `fake reply to: ${prompt.slice(0, 40)}`;
   const msgId = `msg_${randomUUID()}`;
   send({ type: 'assistant', message: { id: msgId, type: 'message', role: 'assistant', model: 'default', content: [{ type: 'text', text: reply }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
