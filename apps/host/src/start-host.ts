@@ -104,8 +104,8 @@ export interface StartHostOptions {
   shellEnv?: ShellEnvService | undefined;
   eagerResume?: number | undefined;
   register?: ((ctx: HostContext) => void | Promise<void>) | undefined;
-  /** Subsystem E (terminals, files, Gemini driver) is always on; tests may inject a fake PTY spawner. */
-  subsystemE?: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession'>> | undefined;
+  /** Subsystem E (terminals, files, Gemini driver) is always on; tests may inject a fake PTY spawner and CLI finder. */
+  subsystemE?: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession' | 'geminiWhich'>> | undefined;
   log?: Log | undefined;
   now?: (() => number) | undefined;
   /**
@@ -146,6 +146,8 @@ export interface HostContext {
   readonly metrics: MetricsService;
   readonly usage: UsageLedger;
   readonly errors: ErrorStore;
+  /** IDX-624 phone remote; IDX-690: tests wait on `phone.push.idle()` instead of sleeping. */
+  readonly phone: PhoneService;
 }
 
 export interface RunningHost {
@@ -426,7 +428,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     drivers.cursor = (sessionId) => new CursorAcpDriver(sessionId, { cursorPath: () => cursorCli.path(), cursorVersion: () => cursorCli.version(), baseEnv: process.env, clientVersion: HOST_VERSION });
   }
 
-  const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, errors };
+  const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, errors, phone };
   try {
     await options.register?.(context);
     writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now() });

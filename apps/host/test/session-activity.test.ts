@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { waitFor } from './helpers.js';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
 let env: SessionEnv;
@@ -127,9 +128,10 @@ describe('IDX-398 / IDX-403 background jobs through the session service', () => 
     const { s, d } = await started();
     d.events.emit('message', { id: 'a-1', sessionId: s.id, role: 'assistant', ts: 1003, parts: [{ type: 'tool_use', id: 'tu_d', name: 'Bash', input: { command: 'nohup ./idx-no-such-job-398.sh > job.log 2>&1 &' } }] });
     d.events.emit('message', { id: 'tool:tu_d', sessionId: s.id, role: 'tool', ts: 1004, parts: [{ type: 'tool_result', id: 'tu_d', output: '', isError: false }] });
-    await new Promise((r) => setTimeout(r, 300));
-    const msgs = env.sessions.messages(s.id).messages;
+    // IDX-690: the host checks the real process list (`ps -axo`) first; on a busy Mac that alone took over the 300 ms this
+    // once slept. Wait for the ended line itself (returns as soon as it is written; the cap only bounds a hang).
+    const msgs = await waitFor(() => { const m = env.sessions.messages(s.id).messages; return m.some((x) => x.id === 'job-ended:job:tu_d:0') ? m : undefined; }, 8000);
     expect(msgs.find((m) => m.id === 'job:tu_d:0')?.parts[0]).toMatchObject({ type: 'task', status: 'completed', exitUnknown: true, detached: true });
     expect(msgs.find((m) => m.id === 'job-ended:job:tu_d:0')?.parts[0]).toMatchObject({ title: 'Background job ended: idx-no-such-job-398.sh' });
-  });
+  }, 15000);
 });

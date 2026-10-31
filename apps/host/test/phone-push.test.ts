@@ -195,8 +195,8 @@ describe('phone alerts end to end', () => {
     return endpoint;
   }
 
-  /** Lets any alert still on its way arrive (they are sent without waiting). */
-  const settle = (): Promise<void> => new Promise((r) => { setTimeout(r, 100); });
+  /** Every alert already on its way has arrived (they are sent without waiting). IDX-690: waits on the sends themselves, not 100 ms. */
+  const settle = (): Promise<void> => host!.context.phone.push.idle();
   /** Polls an async check (RPC) until it holds. */
   const until = async (fn: () => Promise<boolean>, timeoutMs = 3000): Promise<void> => {
     const start = Date.now();
