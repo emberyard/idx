@@ -30,6 +30,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // NEXT (not yet released)
+  {
+    version: '0.1.60', date: '2026-11-07',
+    headlines: ['Settings > Labs > Frecency (Off): the projects and chats you open most come first in the command bar and the New chat project row.'],
+    new: [
+      'Settings > Labs > Frecency (Off): IDX remembers how often and how lately you open each project, chat, file and web page, on this Mac only, and puts your habits first in the command bar, Go to project and the New chat project row. A better typed match still wins. Off changes nothing; Forget clears the list.',
+    ],
+    switches: ['Frecency'],
+  },
   {
     version: '0.1.59', date: '2026-10-31',
     headlines: ['Simpler IDX: one Put away for chats you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 9 sections.', 'Rewind can put a project folder back to how it was before any turn, in every CLI, and undo that (Settings > Labs > Turn snapshots).'],

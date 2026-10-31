@@ -671,4 +671,19 @@ export const migrations: readonly string[] = [
   ) WITHOUT ROWID;
   CREATE INDEX chat_forks_parent ON chat_forks(parent_id);
   `,
+  // v39 (IDX-539): frecency (Labs ▸ Frecency, ships Off). One row per thing opened (kind: project / chat / file / url; key: its id, path or
+  // page address without query). `score` was true at `last_ts` and halves every FRECENCY.halfLifeDays; `hits` is the plain count. No foreign
+  // keys (a row outlives the chat it names; a missing one is skipped when read). Additive: one new table, an older build ignores it.
+  `
+  CREATE TABLE frecency (
+    kind TEXT NOT NULL,
+    key TEXT NOT NULL,
+    score REAL NOT NULL,
+    hits INTEGER NOT NULL,
+    first_ts INTEGER NOT NULL,
+    last_ts INTEGER NOT NULL,
+    PRIMARY KEY (kind, key)
+  ) WITHOUT ROWID;
+  CREATE INDEX frecency_kind_last ON frecency(kind, last_ts);
+  `,
 ];

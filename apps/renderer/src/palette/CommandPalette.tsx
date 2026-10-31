@@ -33,6 +33,7 @@ import { placeNoun, placeTargets, projectPaletteRows } from '../shell/placeMenu'
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useTheme } from '../theme/theme';
 import { Dialog, Kbd, Listbox, moveActive, optionDomId, toast } from '../ui';
+import { refreshFrecency, useFrecencyScores } from '../store/frecency';
 import { type PaletteItem, rankPalette } from './palette';
 import { shortPath } from '../browse/Browser';
 import { distinctChatLabel } from '../store/chatTitles';
@@ -80,6 +81,9 @@ export function CommandPalette() {
   }, [client0, open]);
   const archiveCount = archive?.entries.length ?? 0;
 
+  // ticket 539: Labs ▸ Frecency. Null while Off: the rows carry no score and rank exactly as before.
+  const fre = useFrecencyScores();
+  useEffect(() => { if (open) void refreshFrecency(); }, [open]);
   const items = useMemo<PaletteItem[]>(() => {
     const st = store.getState();
     // D1: quick chats have no strip tab; ⌘K labels them "Quick chat" and opening one selects its newest session.
@@ -97,7 +101,7 @@ export function CommandPalette() {
     const projectItems = shownProjects.map((p): PaletteItem => ({
       id: `project:${p.id}`, group: 'Projects', label: projectLabel(p),
       hint: isQuickChat(p) ? SANDBOX_CHAT_HINT : isSandbox(p) ? SANDBOX_PROJECT_HINT : (nameCount.get(projectLabel(p)) ?? 0) > 1 ? shortPath(p.path) : '',
-      match: p.path, recency: p.lastOpenedAt,
+      match: p.path, recency: p.lastOpenedAt, ...(fre ? { frecency: fre.project[p.id] ?? 0 } : {}),
       running: ['needs_you', 'working'].includes(isProjectBusy(st, p.id) ?? ''),
       run: () => void actions.openChat(p.id),
       runNewWindow: () => void actions.openProjectWindow(p.id),
@@ -107,7 +111,7 @@ export function CommandPalette() {
     // ticket 76: fifty chats called "hi" are told apart by their first prompt, else by when they were last used.
     const secondary = distinctChatLabel(listed);
     const sessionItems = listed.map((x): PaletteItem => ({
-      id: `session:${x.id}`, group: 'Chats', label: sessionLabel(x), recency: x.lastEventAt, sessionId: x.id,
+      id: `session:${x.id}`, group: 'Chats', label: sessionLabel(x), recency: x.lastEventAt, sessionId: x.id, ...(fre ? { frecency: fre.chat[x.id] ?? 0 } : {}),
       hint: [placeOf(projects[x.projectId]), secondary.get(x.id) ?? (x.preview && x.preview !== sessionLabel(x) ? x.preview : '')].filter(Boolean).join(' · '),
       running: x.status === 'working' || x.status === 'needs_you',
       run: () => {
@@ -245,7 +249,7 @@ export function CommandPalette() {
     }
     return recentOnly ? [...projectItems, ...sessionItems] : [...projectItems, ...sessionItems, ...commands];
     // `open`: the active project/session are read from the store each time the palette opens.
-  }, [open, recentOnly, scope, openByWindow, myWindow, projects, sessions, store, actions, setTheme, yantra, archiveCount, handoff.confirm, makeChatOps, closingHelp, askStop]);
+  }, [open, recentOnly, scope, openByWindow, myWindow, projects, sessions, store, actions, setTheme, yantra, archiveCount, handoff.confirm, makeChatOps, closingHelp, askStop, fre]);
   const prompt = scope === 'projects' ? 'Go to a project (recent first)' : scope === 'switch' ? 'Switch to a project or chat' : recentOnly ? 'Open a recent project or chat' : 'Search projects, chats and commands';
 
   // Full-text search over message text (audit Later): asked of the host after a pause, listed under the ranked items.

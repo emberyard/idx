@@ -9840,6 +9840,13 @@ export const LABS = {
       since: '0.1.57', ships: 'off', limited: { kind: 'cap', unit: 'folders', default: 100, min: 10, max: 1000 },
     },
     {
+      // IDX-539: remembers opens (projects, chats, files, page addresses) in IDX's own database and orders existing lists by it.
+      id: 'nav.frecency', name: 'Frecency',
+      what: 'Remembers how often and how lately you open each project, chat, file and web page, and uses that to put the ones you use most first in ⌘K, Go to project and the New chat project row. No new screens; typed matches still win.',
+      writes: 'Only a small list on this Mac: ids, file paths and page addresses without the part after ?, never titles, messages or contents. Limited = only opens inside the chosen projects are remembered. Turning it Off stops recording and restores the usual order; Forget clears the list.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       // IDX-716: a background reader of other apps' files (the CLIs' own chat stores), so it is a Labs feature.
       id: 'chats.started-elsewhere', name: 'Chats started elsewhere',
       what: 'Lists the chats each CLI saved for a project\'s folder outside the app (terminal, other apps), lets you preview, hide or open one here, and adds their text to ⌘K search.',

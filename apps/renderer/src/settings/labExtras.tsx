@@ -1,9 +1,11 @@
 import { AUTO_PARK, CHAT_LIST, type LabState } from '#config';
+import { FRECENCY } from '@idx/protocol/config-frecency';
 import { FOUND_FOLDERS } from '@idx/protocol/config-found-folders';
 import type { LabRow } from '@idx/protocol/schemas';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { autoParkCandidates, useAutoParkInput, useMergedChats } from '../sidebar/autoPark';
 import { useClient, useIdx } from '../store/context';
+import { refreshFrecency } from '../store/frecency';
 import { placeOf, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
 import { Button, Dialog, toast } from '../ui';
@@ -106,8 +108,33 @@ function FoundFoldersDetail({ row }: { row: LabRow }) {
   );
 }
 
+/** ticket 539: how much Frecency has remembered, and the one way to clear it (Off never deletes). */
+function FrecencyDetail({ row }: { row: LabRow }) {
+  const client = useClient();
+  const [n, setN] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    Promise.all(FRECENCY.kinds.map((k) => client.call('frecency.scores', { kind: k, limit: 1 }))).then((rs) => { if (live) setN(rs.reduce((a, r) => a + r.total, 0)); }, () => undefined);
+    return () => { live = false; };
+  }, [client, row.state]);
+  // The host answers nothing while Off, so a count is shown only when it is on; Forget works in every state.
+  const [sure, setSure] = useState(false);
+  const forget = () => {
+    if (!sure) { setSure(true); return; }
+    setSure(false);
+    client.call('frecency.forget', {}).then(() => { setN(0); void refreshFrecency(); toast({ title: FRECENCY.copy.forgotten }); }, () => undefined);
+  };
+  return (
+    <div className="flex items-center gap-3" data-frecency-detail={n ?? undefined}>
+      {row.state !== 'off' && n !== null ? <p className="text-xs text-muted-foreground">{FRECENCY.copy.detail(n)}</p> : null}
+      <Button size="sm" variant="outline" onClick={forget} onBlur={() => setSure(false)}>{sure ? FRECENCY.copy.forgetConfirm : FRECENCY.copy.forget}</Button>
+    </div>
+  );
+}
+
 export const LAB_EXTRAS: Readonly<Record<string, LabExtra>> = {
   [FOUND_FOLDERS.labId]: { Detail: FoundFoldersDetail },
+  [FRECENCY.labId]: { Detail: FrecencyDetail },
   [AUTO_PARK.labId]: {
     Detail: AutoParkDetail,
     confirmFirst: (row, next) => row.state === 'off' && next !== 'off' && !usePrefs.getState().autoParkConfirmed,

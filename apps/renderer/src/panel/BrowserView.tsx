@@ -11,6 +11,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type Bounds, type BrowserState, type BrowserTab, preload } from '../host/preload';
 import { cn } from '../lib/cn';
+import { noteOpen } from '../store/frecency';
 import { poppedElsewhere } from '../store/selectors';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { type PanelCloseResult, registerPanelCloser } from '../store/closeFocused';
@@ -78,6 +79,9 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
   useLayoutEffect(() => { if (addressFocused) addressRef.current?.select(); }, [addressFocused]);
   // Ticket 524: the bar always shows the real address, also while the panel explains why the page did not load.
   const shownUrl = active?.error?.url ?? active?.url ?? '';
+  // ticket 539: a page that loaded (not a failed one) counts as an open of its address (a no-op unless Labs ▸ Frecency is on).
+  const loadedUrl = active && !active.error ? active.url : '';
+  useEffect(() => { if (loadedUrl) noteOpen('url', loadedUrl, projectId); }, [loadedUrl, projectId]);
   useEffect(() => setAddress(shownUrl), [shownUrl, active?.id]);
   const actions = useActions();
   const servers = useDevServers(projectId);
