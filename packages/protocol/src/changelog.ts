@@ -30,6 +30,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     new: [
       'Keeps the Mac awake while any chat (Claude, Gemini, Grok, Cursor) is working or a background job runs, and lets go a few seconds after the work ends, when you quit, or if the background service stops. A small "Keeping the Mac awake" note in the top bar says when it is holding and why.',
       'Settings > General > "Keep the Mac awake while chats work": Always, On power adapter only (the default, so a MacBook on battery is never held up) or Never, with Reset. You can still sleep the Mac yourself: the Apple menu > Sleep and closing a MacBook lid still sleep it.',
+      'Projects page: each project now says what it is (the README heading and first sentence, or a manifest description), its stack, git remote and branch, and whether it is Active, Quiet (14 days) or Dormant (90 days). A folder with uncommitted changes, unpushed commits or no remote is marked "Unsaved work". A Dormant folder with nothing unsaved gets a quiet "Suggest archive" that only hides it in the app. Hover a project in the sidebar for the same card.',
     ],
   },
   {

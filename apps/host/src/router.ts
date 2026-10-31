@@ -23,6 +23,7 @@ import type { MetricsService } from './metrics/metrics-service.js';
 import type { UsageLedger } from './usage/usage-ledger.js';
 import type { SafetyPrefsService } from './safety/safety-prefs.js';
 import type { KeepAwakeService } from './power/keep-awake-service.js';
+import type { ProjectCardService } from './projects/project-cards-service.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
 
@@ -53,6 +54,8 @@ export interface HostServices {
   safety?: SafetyPrefsService | undefined;
   /** IDX-699 (optional so older test wiring keeps compiling; startHost always passes it). */
   keepAwake?: KeepAwakeService | undefined;
+  /** IDX-706 (optional so older test wiring keeps compiling; startHost always passes it). */
+  projectCards?: ProjectCardService | undefined;
   /** The login-shell env merged into the host's (absent in tests that do not manage it). */
   shellEnv?: ShellEnvService | undefined;
 }
@@ -192,6 +195,8 @@ export function registerCoreHandlers(
   });
 
   server.handle('project.list', (p) => s.projects.list(p));
+  // IDX-706: the "what is this" cards: cache first, stale ones read in the background.
+  server.handle('project.cards', (p) => s.projectCards?.cards(p) ?? { cards: [], refreshing: 0 });
   server.handle('project.create', (p) => s.projects.create(p));
   server.handle('project.createSandbox', (p) => s.projects.createSandbox(p));
   server.handle('project.promote', async (p) => {

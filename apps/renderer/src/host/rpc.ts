@@ -6,6 +6,8 @@
 import type { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '@idx/protocol/observability';
 import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
+import type { ProjectCardsResult } from '@idx/protocol/schemas';
+export type { ProjectCard, ProjectCardsResult } from '@idx/protocol/schemas';
 import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from '@idx/protocol/schemas';
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult } from '@idx/protocol/schemas';
 export type { RewindMode, RewindPlan, RewindResult };
@@ -228,6 +230,8 @@ export interface RpcMap {
   'safety.get': { params: Empty; result: SafetyPrefsSnapshot };
   'safety.set': { params: SafetyPrefsPatch; result: SafetyPrefsSnapshot };
   'safety.import': { params: SafetyPrefsLegacy; result: SafetyPrefsSnapshot };
+  /** ticket 706: the "what is this" cards of the listed projects (cache first, stale ones read in the background). */
+  'project.cards': { params: { ids?: string[]; refresh?: boolean }; result: ProjectCardsResult };
   /** ticket 496: usage ledger state, daily rollup, feature event, reset and JSON export. */
   'usage.status': { params: Empty; result: UsageStatus };
   'usage.daily': { params: { days?: number }; result: UsageDailyRow[] };

@@ -478,4 +478,13 @@ export const migrations: readonly string[] = [
     (SELECT MAX(m.ts) FROM messages m WHERE m.session_id = sessions.id AND m.role IN ('user', 'assistant') AND m.parts LIKE '%"type":"text"%'),
     created_at);
   `,
+  // v29 (IDX-706): the "what is this" card cache. Facts read from files and git (JSON), keyed by project; no foreign key (a card is only a cache and is dropped with its project).
+  `
+  CREATE TABLE project_cards (
+    project_id TEXT PRIMARY KEY,
+    path TEXT NOT NULL,
+    facts TEXT NOT NULL,
+    computed_at INTEGER NOT NULL
+  );
+  `,
 ];
