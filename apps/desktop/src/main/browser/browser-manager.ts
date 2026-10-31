@@ -1,4 +1,5 @@
 import { BROWSER, BROWSER_LOAD, cleanRecent, recentUrl } from '@idx/protocol/config';
+import { annotateCallScript, annotatePageScript, type AnnotateTake } from '@idx/protocol/annotate-page';
 import type { BrowserCommand, BrowserLoadError, BrowserSnapshot, BrowserTab, BrowserTabMove, BrowserTabsEvent, ConsoleEntry, DeviceMode, DevToolsMode, FindState, ThrottleId } from '../../shared/bridge';
 import type { Rect, Size } from '../windows/bounds';
 import type { BrowserKeyAction } from './browser-keys';
@@ -23,6 +24,10 @@ export interface ViewHandle {
   stop(): void;
   /** IDX-559: the text selected in the page now ('' = none). */
   selection(): Promise<string>;
+  /** IDX-516: runs one Annotate script (`@idx/protocol/annotate-page`) in the page's own isolated world and returns its JSON answer. */
+  annotate(code: string): Promise<string>;
+  /** IDX-516: PNG of the box `view` (viewport CSS px, `vw` = the viewport's CSS width) with a margin, hidden overlay included by the caller. */
+  captureRect(view: { x: number; y: number; w: number; h: number; vw: number }): Promise<Buffer>;
   /** Places the page (and docked DevTools, when open). */
   setBounds(page: Rect, devtools: Rect | null): void;
   /** PNG of what the page shows now (device mode: at the device's full resolution). */
@@ -326,6 +331,31 @@ export class BrowserManager {
     const v = this.tabs.get(tabId)?.view;
     if (!v) return '';
     try { return await v.selection(); } catch { return ''; }
+  }
+
+  /**
+   * IDX-516: Annotate. `start` puts the highlight overlay in the page, `take` collects the pick (and tells if the script is gone: a navigation
+   * replaces the document), `resume` lets the person pick again, `stop` removes the overlay. A failed read is "not alive", never an exception.
+   */
+  async annotate(tabId: string, op: 'start' | 'take' | 'resume' | 'stop'): Promise<AnnotateTake> {
+    const v = this.tabs.get(tabId)?.view;
+    const gone: AnnotateTake = { alive: false, pick: null };
+    if (!v) return gone;
+    try {
+      const raw = await v.annotate(op === 'start' ? annotatePageScript() : annotateCallScript(op));
+      const r = JSON.parse(raw) as Partial<AnnotateTake>;
+      return { alive: r.alive === true, pick: r.pick ?? null, ...(r.esc ? { esc: true } : {}) };
+    } catch { return gone; }
+  }
+
+  /** IDX-516: the cropped screenshot of a pick: the overlay is hidden while the page is captured, then shown again. Null on any failure. */
+  async annotateShot(tabId: string, view: { x: number; y: number; w: number; h: number; vw: number }): Promise<Buffer | null> {
+    const v = this.tabs.get(tabId)?.view;
+    if (!v) return null;
+    try {
+      await v.annotate(annotateCallScript('hideOverlay')).catch(() => '');
+      try { return await v.captureRect(view); } finally { await v.annotate(annotateCallScript('show')).catch(() => ''); }
+    } catch { return null; }
   }
 
   consoleOf(tabId: string): ConsoleEntry[] { return [...(this.tabs.get(tabId)?.console ?? [])]; }

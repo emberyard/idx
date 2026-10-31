@@ -740,6 +740,22 @@ Home is where a main window lands with nothing in front (`view: 'home'`, `store/
 
 Tests: `home/HomePage.test.tsx`. Live: `pnpm build && scripts/live/live-lock.sh home pnpm live:home [outDir]` (lands on Home, sections and rows, recap quote, amber only on Needs you, held order under the pointer, a row opens its chat, layout audit at 1440 / 3840 / 720 with pictures). Harness launch waits accept `[data-home-page]` beside `[data-projects-page]`.
 
+## Browser: Annotate (ticket 516)
+
+Labs ▸ Annotate (`browser.annotate`, ships On). A mode of the Browser panel: the crosshair button (⌥⌘A, `browser.annotate`) turns it on for the tab in front. Words, limits and the text format are the `ANNOTATE` table in config.ts; nothing is spelled in a component.
+
+| Part | Where |
+|---|---|
+| Page script | `packages/protocol/src/annotate-page.ts` (plain-JS string, tested in a DOM by `panel/annotatePage.test.tsx`). Main runs it in its own isolated world (`ANNOTATE.worldId`) through `ViewHandle.annotate`. A closed shadow root on the document element holds the highlight (`pointer-events: none`); window capture listeners swallow mouse, pointer, touch and submit events so the page never sees the pick. Click = element (selector, trimmed HTML without `style`/`value`/`srcset` attributes and script bodies, text, computed styles from `ANNOTATE.styleProps`), drag over `ANNOTATE.limits.minDragPx` = area (the smallest element holding it is named). A pick freezes the highlight until `resume`. |
+| Polling | `useAnnotate` asks `take` every `ANNOTATE.limits.pollMs` while the mode is on. `alive: false` means a new document replaced the script: the mode starts it again. Esc in the page: cancels a pick, else ends the mode. |
+| Screenshot | `annotateShot` hides the overlay, captures the page (`ViewHandle.capture`, so device mode and zoom fold in), crops the pick plus `cropPadPx` in image pixels (scale = image width / viewport width), caps the longest side at `cropMaxPx`, and shows the overlay again even when the capture fails. Saved like the other captures (attachable). |
+| Send | Ask and Request change: `formatAnnotation` (Markdown, any CLI) into the message box through `mentionInComposer` + the PNG through `attachToComposer`. It never sends. A failed shot still adds the text and says so. |
+| Comments | Host table `page_annotations` (migration v44), `AnnotationService`, RPC `annotate.list|add|resolve|remove`. Keyed by `annotationPageKey(url)` (scheme, host, path, query; no fragment, no trailing slash). Only http(s) and file pages; `ANNOTATE.limits.perPage` per page. Adding follows the Labs switch; reading, resolving and deleting keep working when it is Off (a switch is a state, not a cleanup). |
+| UI | `panel/BrowserAnnotate.tsx`: the bar is docked above the page and the list below it, because a floating popover would sit behind the native page view. The list is also in the ⋯ menu ("Comments on this page"); resolved comments fold until asked for. |
+| Not built | No network recorder, no screenshot of the whole page, no comment pins drawn on the page (a comment is found again by its selector in the list), no event to other windows (a pop-out window reads the list when it opens). |
+
+Tests: `annotate.test.ts` (protocol), `annotations.test.ts` (host), `browser-manager.test.ts` / `register.test.ts` (main), `BrowserAnnotate.test.tsx`, `annotatePage.test.tsx`. Live: `pnpm build && scripts/live/live-lock.sh annotate pnpm live:annotate [outDir]` (real pointer and keys into a fixture page).
+
 ## Chat memory record: What IDX knows (IDX-460 A1/A2)
 
 IDX's own record of what a chat is about, built ONLY from rows the host already stores. No model, no network. Words and caps: `CHAT_MEMORY` in config.ts. Labs ▸ Chat memory record (`chats.memory-record`, ships Limited = projects).

@@ -1,12 +1,12 @@
 import { dragEndAsClick, dragSlop } from '../lib/clickSlop';
 import { liveReorder } from '../lib/liveReorder';
 import { usePrefs } from '../theme/prefs';
-import { BROWSER_ATTACH, BROWSER_LOAD, formatPageContext, BROWSER_THROTTLE, keysFor, LIST_CAPS, OPEN_LINKS } from '#config';
+import { ANNOTATE, BROWSER_ATTACH, BROWSER_LOAD, formatPageContext, BROWSER_THROTTLE, keysFor, LIST_CAPS, OPEN_LINKS } from '#config';
 import { looksLikeSignIn, siteOf } from '../links/classify';
 import { useLinkMenuEntries } from '../links/LinkParts';
 import { markLoginWarned, shouldWarnLogin } from '../links/loginWarning';
 import {
-  ArrowLeft, ArrowRight, Bug, Ellipsis, ExternalLink, FileText, PanelLeft, PanelTop, Paperclip, PictureInPicture2, Plus, RotateCw, Square, X,
+  ArrowLeft, ArrowRight, Bug, Crosshair, Ellipsis, ExternalLink, FileText, PanelLeft, PanelTop, Paperclip, PictureInPicture2, Plus, RotateCw, Square, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type Bounds, type BrowserState, type BrowserTab, preload } from '../host/preload';
@@ -18,6 +18,9 @@ import { type PanelCloseResult, registerPanelCloser } from '../store/closeFocuse
 import { Button, DropdownMenu, EmptyState, IconButton, Input, type MenuEntry, menuModel, Tooltip, toast } from '../ui';
 import { useRegisterPopOut } from './panelPopOut';
 import { BrowserConsoleDrawer } from './BrowserViewConsole';
+import { BrowserAnnotateBar, BrowserAnnotateList } from './BrowserAnnotate';
+import { useAnnotate } from './useAnnotate';
+import { useLab } from '../store/labs';
 import { BrowserDeviceBar, presetMode } from './BrowserViewDevice';
 import { BrowserFindBar } from './BrowserViewFind';
 import { BrowserStartPage } from './BrowserViewStart';
@@ -102,6 +105,10 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     toast({ title: OPEN_LINKS.copy.loginWarning, tone: 'warning', action: { label: OPEN_LINKS.copy.loginWarningAction, onClick: () => { if (active) void api.command(active.id, { type: 'openIn', app: 'default' }); } } });
   }, [pageUrl]); // eslint-disable-line react-hooks/exhaustive-deps
   const popped = useIdx((s) => (active && !onlyTab ? poppedElsewhere(s, { kind: 'browser', projectId, ref: { tabId: active.id } }) : null));
+  // ticket 516: Annotate (Labs). Off for a page that did not load, a popped-out tab and a page that is not web or a local file.
+  const annotateLab = useLab(ANNOTATE.labId).allows({ projectId });
+  const annotate = useAnnotate(projectId, active, annotateLab && !!active && !active.error && !popped);
+  const annotateOpen = annotate.comments.filter((c) => c.status === 'open').length;
   // ticket 658: Reports (local HTML files, a list beside the page) and Sites (the short tab row). Lives in BrowserReports.tsx.
   const rep = useBrowserReports(projectId, state.tabs, active, api);
   const store = useIdxStore();
@@ -207,6 +214,16 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     else api.newTab(projectId, url);
   }, [active, api, projectId]);
   const cmd = useCallback((c: Parameters<typeof api.command>[1]) => { if (active) void api.command(active.id, c); }, [active, api]);
+  const annotateToggle = useRef<() => void>(() => {});
+  annotateToggle.current = () => { if (annotate.pageKey) annotate.toggle(); };
+  // ⌥⌘A with the panel's toolbar in focus (main forwards it from the page).
+  useEffect(() => {
+    if (!annotateLab) return;
+    const keys = SHORTCUTS.find((x) => x.id === 'browser.annotate')?.keys ?? [];
+    const onKey = (e: KeyboardEvent) => { if (keys.some((k) => matchShortcut(e, k))) { e.preventDefault(); annotateToggle.current(); } };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [annotateLab]);
   const openFind = useCallback(() => { setFindOpen(true); setFindNonce((n) => n + 1); }, []);
   const toggleDevice = useCallback(() => { if (active) cmd({ type: 'device', device: active.device ? null : presetMode('iphone') }); }, [active, cmd]);
 
@@ -217,6 +234,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     else if (e.action === 'address') { addressRef.current?.focus(); addressRef.current?.select(); }
     else if (e.action === 'device') toggleDevice();
     else if (e.action === 'allTabs') { if (!onlyTab) setPickerOpen(true); }
+    else if (e.action === 'annotate') { if (annotateLab) annotateToggle.current(); }
     else if (e.action === 'maximize') { if (!onlyTab) actions.toggleMaximizePanel(); }
     // ticket 53: ⌘W in the page closes this tab (the panel's focus chain); a pop-out window closes itself.
     else if (e.action === 'close') { if (onlyTab) preload().closeThisWindow(); else void actions.closeFocused('panel'); }
@@ -290,11 +308,12 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     { kind: 'separator', id: 's3' },
     { kind: 'item', id: 'shot', label: BROWSER_ATTACH.copy.shotVisible, disabled: !page, onSelect: () => void attach(false) },
     { kind: 'item', id: 'shot-full', label: BROWSER_ATTACH.copy.shotFull, disabled: !page, onSelect: () => void attach(true) },
+    ...(annotateLab ? [{ kind: 'item' as const, id: 'annotate-list', label: ANNOTATE.copy.openList, ...(annotateOpen > 0 ? { description: ANNOTATE.copy.countBadge(annotateOpen) } : {}), checked: annotate.listOpen, disabled: !annotate.pageKey, onSelect: annotate.toggleList }] : []),
     { kind: 'separator', id: 's4' },
     { kind: 'item', id: 'copy', label: bar.copyAddress, disabled: !page, onSelect: () => void copyUrl() },
     { kind: 'item', id: 'chrome', label: bar.openChrome, disabled: !page, onSelect: () => cmd({ type: 'openIn', app: 'chrome' }) },
     // ticket 639 (ticket 530): Pop out is the panel header's, the same place on every tab.
-  ]), [active, page, cmd, openFind]); // eslint-disable-line react-hooks/exhaustive-deps
+  ]), [active, page, cmd, openFind, annotateLab, annotateOpen, annotate.listOpen, annotate.pageKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // ticket 527: Developer menu = Console (with counts), Device toolbar, DevTools docked / window, Network.
   const problems = (active?.errors ?? 0) + (active?.warnings ?? 0);
   const developer: MenuEntry[] = useMemo(() => menuModel([
@@ -429,6 +448,15 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
         <Tooltip label={BROWSER_ATTACH.copy.actionHelp}>
           <Button aria-label={BROWSER_ATTACH.copy.action} size="sm" variant="ghost-muted" className="shrink-0 gap-1 px-1.5" disabled={!page} onClick={() => void attachPage()}><Paperclip />{bar.attachShort}</Button>
         </Tooltip>
+        {annotateLab ? (
+          <Tooltip label={ANNOTATE.copy.help} keys={keysFor('browser.annotate')}>
+            <IconButton label={annotate.on ? ANNOTATE.copy.actionOn : ANNOTATE.copy.action} size="sm" className="relative" aria-pressed={annotate.on}
+              variant={annotate.on ? 'secondary' : 'ghost-muted'} disabled={!annotate.pageKey} onClick={annotate.toggle}>
+              <Crosshair />
+              {annotateOpen > 0 ? <span data-testid="annotate-count" aria-label={ANNOTATE.copy.countBadge(annotateOpen)} className="absolute -right-0.5 -top-0.5 rounded-full bg-hover px-1 text-2xs leading-none tabular-nums text-foreground">{annotateOpen}</span> : null}
+            </IconButton>
+          </Tooltip>
+        ) : null}
         <DropdownMenu label={bar.developer} align="end" entries={developer}
           trigger={(p) => (
             <Tooltip label={bar.developer} keys={keysFor('browser.devtools')}>
@@ -444,6 +472,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
         {loading ? <div role="progressbar" aria-label={bar.loading} data-testid="browser-progress" className="absolute inset-x-0 bottom-0 h-0.5 animate-pulse-status bg-ring" /> : null}
       </form>
       {active?.device ? <BrowserDeviceBar device={active.device} onChange={(d) => cmd({ type: 'device', device: d })} /> : null}
+      {annotateLab && annotate.on && active && page ? <BrowserAnnotateBar a={annotate} /> : null}
       {findOpen && active && page ? (
         <BrowserFindBar tab={active} focusNonce={findNonce}
           onFind={(text, forward, next) => cmd({ type: 'find', text, forward, next })}
@@ -476,6 +505,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
         ) : null}
       </div>
       </div>
+      {annotateLab && annotate.listOpen && active && page ? <BrowserAnnotateList a={annotate} onClose={annotate.closeList} /> : null}
       {consoleOpen && active ? <BrowserConsoleDrawer tab={active} onClose={() => setConsoleOpen(false)} /> : null}
     </div>
   );

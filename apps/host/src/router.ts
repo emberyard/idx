@@ -37,6 +37,7 @@ import type { ChatTimeline } from '@idx/protocol/schemas';
 import type { ContextLedger } from './context/context-ledger.js';
 import type { FrecencyService } from './frecency/frecency-service.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
+import type { AnnotationService } from './annotations/annotation-service.js';
 import type { OrchestrationService } from './orchestration/orchestration-service.js';
 import type { LessonsService } from './lessons/lessons-service.js';
 import type { OutsideChatsService } from './outside/outside-service.js';
@@ -89,6 +90,8 @@ export interface HostServices {
   safety?: SafetyPrefsService | undefined;
   /** IDX-698: snoozed chats. */
   snooze?: SnoozeService | undefined;
+  /** IDX-516: comments on Browser pages. */
+  annotations?: AnnotationService | undefined;
   /** IDX-729: child chats under a main chat (Labs ▸ Orchestration). */
   orchestration?: OrchestrationService | undefined;
   /** IDX-522: the lessons ledger (Labs ▸ Lessons). */
@@ -185,6 +188,12 @@ export function registerCoreHandlers(
   server.handle('lesson.setStatus', (p) => lessons().setStatus(p));
   server.handle('snooze.list', () => snooze().list());
   server.handle('snooze.set', (p) => snooze().set(p.sessionId, p.wakeAt));
+  // IDX-516: comments on Browser pages (Labs > Annotate).
+  const annotations = (): AnnotationService => { if (!s.annotations) throw new RpcError(RpcErrorCode.Conflict, 'Annotate is not available'); return s.annotations; };
+  server.handle('annotate.list', (p) => annotations().list(p.projectId, p.pageKey));
+  server.handle('annotate.add', (p) => annotations().add(p));
+  server.handle('annotate.resolve', (p) => annotations().resolve(p.id, p.resolved));
+  server.handle('annotate.remove', (p) => { annotations().remove(p.id); return ok; });
   server.handle('snooze.wake', (p) => { snooze().wake(p.sessionId, p.quiet === true); return ok; });
   // IDX-496: the usage ledger (local only; counts, ids and names).
   server.handle('smoke.last', () => ({ enabled: s.settings.get().dailyRealCliCheck === true, runs: s.smoke?.store.read() ?? [] }));
