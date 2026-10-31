@@ -116,9 +116,9 @@ try {
   await until('closed', () => C.eval(`!document.querySelector('[data-testid=rewind-panel]')`), 5000).catch(() => undefined);
 
   // 4. Labs Off: not offered any more, nothing deleted
-  const keptCount = jsonl(join(store, 'idx', 'snapshots.jsonl')).length;
   await host.call('labs.set', { id: LAB, state: 'off' });
-  await sleep(400);
+  await sleep(1500); // the plan the panel re-read after Undo may still be storing its check snapshot
+  const keptCount = jsonl(join(store, 'idx', 'snapshots.jsonl')).length;
   await openPanel();
   await until('panel body', () => C.eval(`!!document.querySelector('[data-testid=rewind-prompt]')`), 10000).catch(() => undefined);
   await sleep(500);

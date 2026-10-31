@@ -28,6 +28,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // NEXT (not yet released)
+  {
+    version: '0.1.58', date: '2026-10-31',
+    headlines: ['Rewind can put a project folder back to how it was before any turn, in every CLI, and undo that (Settings > Labs > Turn snapshots).'],
+    new: [
+      'Settings > Labs > Turn snapshots (Limited to the projects you pick): IDX saves the project folder at the start and end of every turn, for every CLI, in its own data folder (nothing is added to your folder; files over 50 MB and .env files are left out; kept 30 days). Rewind then offers "Restore files to before this turn" in any chat, and the restore can itself be undone. When a second chat starts editing a folder another chat is editing, it says so.',
+    ],
+    switches: ['Turn snapshots'],
+  },
   {
     version: '0.1.57', date: '2026-10-31',
     headlines: ['The model menu now shows each CLI\'s newest models first, with older ones under More models.', 'Settings > Labs switches for new features, and Settings > About > Install previous version to go back one release.'],
@@ -52,7 +61,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Where did my time go: a day or week view of your time in chats, the time agents worked, and how long they waited on you, per project, chat, CLI and ticket. Time nobody measured (idle, screen locked, Mac asleep, app closed) is shown as such, never as zero. Open it from the clock in the sidebar footer, the command bar or Settings > Time.',
       'Your time counts only while an app window is in front and you used the keyboard or pointer in the last 3 minutes. It stays on this Mac, records times and ids only, and follows the Record usage switch in Settings > Diagnostics, where the time ledger also has Export (JSON or CSV) and Reset.',
       'The chat header\'s time shows one more line on hover: your time, the agent\'s time and how long it waited on you in that chat.',
-      'Settings > Labs > Turn snapshots (Limited to the projects you pick): IDX saves the project folder at the start and end of every turn, for every CLI, in its own data folder (nothing is added to your folder; files over 50 MB and .env files are left out; kept 30 days). Rewind then offers "Restore files to before this turn" in any chat, and the restore can itself be undone. When a second chat starts editing a folder another chat is editing, it says so.',
     ],
     improved: [
       'Every Mode menu lists all six modes for every CLI. A mode that CLI does not have stays in the list, dimmed, with the reason. Auto carries a Caution tag.',
@@ -62,7 +70,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A scroll up or down in a chat that curved sideways at the end could go Back. Only a sideways two-finger swipe does now.',
       'Redraw terminal could leave a scrambled screen as it was when the Mac or the program was busy. The program in the terminal now always gets the chance to repaint itself.',
     ],
-    switches: ['Auto-park old chats', 'Reopen cost hint', 'Chats started elsewhere', 'Turn snapshots'],
+    switches: ['Auto-park old chats', 'Reopen cost hint', 'Chats started elsewhere'],
   },
   {
     version: '0.1.56', date: '2026-10-31',
