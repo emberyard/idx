@@ -340,15 +340,23 @@ export class WindowManager {
 
   update(windowId: string, patch: WindowPatch): WindowState | undefined {
     if (!this.handles.has(windowId)) return undefined;
+    // IDX-731: the renderer's change number and the newest push it had seen travel with the patch, never into the model.
+    const { rev, seenSeq, ...modelPatch } = patch;
+    // IDX-576: a renderer change that left this window earlier can arrive after a newer one (the socket was busy) and put
+    // the project just left back in front. A lower rev is already covered by a later change: do not write it, and do not
+    // move tabs it still names.
+    if (rev !== undefined && rev < (this.appliedRev.get(windowId) ?? 0)) {
+      if (seenSeq !== undefined && seenSeq < (this.pushSeq.get(windowId) ?? 0)) this.push(windowId);
+      const kept = this.model.get(windowId);
+      return kept ? toState(kept) : undefined;
+    }
+    patch = modelPatch;
     // IDX-7: a view window never claims projects (its renderer shows one project's view, it does not own it).
     if (this.isView(windowId)) patch = patch.layout === undefined ? {} : { layout: patch.layout };
     for (const p of patch.projectIds ?? []) {
       const owner = this.model.windowOf(p);
       if (owner !== undefined && owner !== windowId) this.moveProject(p, windowId);
     }
-    // IDX-731: the renderer's change number and the newest push it had seen travel with the patch, never into the model.
-    const { rev, seenSeq, ...modelPatch } = patch;
-    patch = modelPatch;
     // IDX-165: the lock is main's: whatever layout the renderer sends, the role key never comes from it.
     const keep = this.model.get(windowId);
     if (patch.layout !== undefined && patch.layout !== null && typeof patch.layout === 'object' && keep) {

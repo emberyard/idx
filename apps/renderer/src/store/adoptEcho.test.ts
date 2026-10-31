@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { acceptWindowPush, nextWindowRev, noteWindowSeq, resetWindowEcho, seenWindowSeq, windowRevFailed } from './adoptEcho';
+import { acceptWindowPush, nextWindowRev, noteWindowSeq, noteWindowSnapshot, resetWindowEcho, seenWindowSeq, shouldAdoptWindowEcho, windowRevFailed } from './adoptEcho';
 
 beforeEach(() => resetWindowEcho());
 
@@ -54,5 +54,14 @@ describe('IDX-731: window-state pushes are numbered; stale echoes are ignored', 
     noteWindowSeq(7);
     expect(acceptWindowPush({ seq: 7, rev: 0 })).toBe(false);
     expect(acceptWindowPush({ seq: 8, rev: 0 })).toBe(true);
+  });
+});
+
+describe('IDX-576: a host window echo cannot put back the project just left', () => {
+  it('applies the first restore, then only an echo of the strip last sent', () => {
+    expect(shouldAdoptWindowEcho(['a'], 'a')).toBe(true);
+    noteWindowSnapshot(['a', 'b'], 'b');
+    expect(shouldAdoptWindowEcho(['a', 'b'], 'b')).toBe(true);
+    expect(shouldAdoptWindowEcho(['a', 'b'], 'a')).toBe(false);
   });
 });

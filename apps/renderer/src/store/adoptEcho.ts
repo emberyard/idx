@@ -46,5 +46,27 @@ export function acceptWindowPush(p: { seq?: number | undefined; rev?: number | u
   return p.rev === undefined || p.rev >= sentRev;
 }
 
+/**
+ * IDX-576: the last strip this window sent to main, or adopted from a push that matched it.
+ * A host `window.changed` carries no sequence number. One saved before a project switch can arrive after it and
+ * put the project just left back in front. An echo is applied only when it is that snapshot (or nothing has been sent yet,
+ * so the first restore still comes from the host). A newer local switch is kept.
+ */
+let latestWindowKey = '';
+
+export function windowSnapshotKey(projectIds: readonly string[], activeProjectId: string | null): string {
+  return JSON.stringify({ projectIds: [...projectIds], activeProjectId });
+}
+
+export function noteWindowSnapshot(projectIds: readonly string[], activeProjectId: string | null): void {
+  latestWindowKey = windowSnapshotKey(projectIds, activeProjectId);
+}
+
+/** True when a host echo of this window should replace the strip. */
+export function shouldAdoptWindowEcho(projectIds: readonly string[], activeProjectId: string | null): boolean {
+  if (latestWindowKey === '') return true;
+  return latestWindowKey === windowSnapshotKey(projectIds, activeProjectId);
+}
+
 /** Tests only. */
-export function resetWindowEcho(): void { revCounter = Date.now(); sentRev = 0; seenSeq = 0; }
+export function resetWindowEcho(): void { revCounter = Date.now(); sentRev = 0; seenSeq = 0; latestWindowKey = ''; }
