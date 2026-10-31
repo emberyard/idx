@@ -39,6 +39,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     ],
     improved: [
       'The practice versions of the coding tools used in our tests are now compared with real recordings on every change, so a test can no longer pass against a shape the real tool never sends.',
+      'Releases are now cut by one script, so a version bump can no longer miss a file.',
+      'Releasing a version is one checked command instead of a hand-edited list of steps.',
     ],
     fixed: [
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
