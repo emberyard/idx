@@ -195,8 +195,9 @@ describe('turn snapshots (IDX-625)', { timeout: 30_000 }, () => {
     expect(notes).toHaveLength(1);
     expect(notes[0]).toMatchObject({ title: SNAPSHOTS.copy.secondWriter('Chat A') });
     expect(sessions.messages(a.id, { limit: 500 }).messages.flatMap((m) => m.parts).some((p) => p.type === 'notice')).toBe(false);
-    await waitFor(() => (existsSync(join(env.deps.paths.root, SNAPSHOTS.dirName, SNAPSHOTS.oneWriterLog)) ? true : undefined));
-    const rec = JSON.parse(readFileSync(join(env.deps.paths.root, SNAPSHOTS.dirName, SNAPSHOTS.oneWriterLog), 'utf8').trim()) as Record<string, unknown>;
+    const logFile = join(env.deps.paths.root, SNAPSHOTS.dirName, SNAPSHOTS.oneWriterLog);
+    const line = await waitFor(() => { try { const t = readFileSync(logFile, 'utf8'); return t.endsWith('\n') ? t.trim() : undefined; } catch { return undefined; } });
+    const rec = JSON.parse(line) as Record<string, unknown>;
     expect(rec).toMatchObject({ projectId, writer: a.id, second: b.id });
   });
 
