@@ -6,6 +6,8 @@
 import type { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '@idx/protocol/observability';
 import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
+import type { ProjectCardsResult } from '@idx/protocol/schemas';
+export type { ProjectCard, ProjectCardsResult } from '@idx/protocol/schemas';
 import type { LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
 import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
 export type { Snooze };
@@ -240,6 +242,8 @@ export interface RpcMap {
   'safety.get': { params: Empty; result: SafetyPrefsSnapshot };
   'safety.set': { params: SafetyPrefsPatch; result: SafetyPrefsSnapshot };
   'safety.import': { params: SafetyPrefsLegacy; result: SafetyPrefsSnapshot };
+  /** ticket 706: the "what is this" cards of the listed projects (cache first, stale ones read in the background). */
+  'project.cards': { params: { ids?: string[]; refresh?: boolean }; result: ProjectCardsResult };
   /** ticket 708: Settings ▸ Labs and the rollback kit. */
   'labs.get': { params: Empty; result: LabsSnapshot };
   'labs.set': { params: LabsSetParams; result: LabsSnapshot };

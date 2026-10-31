@@ -48,7 +48,7 @@ Lean env = `GROK_CLAUDE_MCPS_ENABLED`, `GROK_CURSOR_MCPS_ENABLED`, `GROK_CLAUDE_
 | Plan | plan | `session/set_mode plan` |
 | Auto | auto | `session/new _meta.autoMode`; live `_x.ai/yolo_mode_changed` |
 | Bypass | always-approve | `session/new _meta.yoloMode`; live notification |
-| Don't ask | none | not offered |
+| Don't ask | none in ACP (terminal: `--permission-mode dontAsk`, 1.0.70 help) | dimmed with the reason (IDX-711); a terminal resume passes the flag |
 
 ## Privacy (repo upload of July)
 

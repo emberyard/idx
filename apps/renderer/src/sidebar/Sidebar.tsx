@@ -1,4 +1,5 @@
 import { useEdgeFadeY } from '../lib/useEdgeFade';
+import { useProjectCardsSync } from '../projects/cards';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { hintShortcut } from '../keys/hints';
 import { GLOSSARY, keysFor, SHORTCUT_LEARNING, SIDEBAR_LAYOUT, SIDEBAR_NAV } from '#config';
@@ -52,6 +53,7 @@ function NavItem({ icon, label, keys, current, onClick, count }: { icon: ReactNo
  * has no Other projects: one project, one window. Rows never move under the pointer (stableOrder.ts).
  */
 export function Sidebar() {
+  useProjectCardsSync(); // ticket 706: the hover text of a project line
   const focused = useIdx(focusedProjectId);
   const inFront = useIdx(thisProjectId);
   // ticket 564: a chat with no project (or New chat) has no project in front, but it must not rearrange the projects: the one that was in

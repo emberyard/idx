@@ -1,4 +1,4 @@
-import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, MENU_DANGER, AGENT_CHOICE_LABEL, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, geminiPermissionModes, cursorPermissionModes, cursorUnavailableModes, grokPermissionModes, permissionModeInfo, permissionModeDescription } from '#config';
+import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, MENU_DANGER, AGENT_CHOICE_LABEL, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, MODEL_MENU, MODE_RISK, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
 import { ChevronDown, Cpu, Plus, ShieldCheck, ShieldOff, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
@@ -22,7 +22,7 @@ import { BilledModelConfirm } from './BilledModelConfirm';
 import { confirmBilledModel, needsBilledConfirm } from './billedModel';
 import { CustomModelDialog, nextCustomList } from './CustomModelDialog';
 import { useUsedModelEntries } from '../chat/usedModels';
-import { buildModelMenu, chipModel, isAutoChoice, modelChipLabel, useChatAgent, useChatModels } from './models';
+import { buildModelMenu, chipModel, isAutoChoice, modelChipLabel, splitLatest, useChatAgent, useChatModels, type ModelMenu, type ModelRow } from './models';
 
 const chip = 'h-control-sm gap-1 px-2 text-muted-foreground';
 /**
@@ -71,6 +71,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   }, [hasSession, status, models, current, menu, store, projectId]);
   // ticket 97: typing an id the CLI does not list is offered on Gemini accounts only.
   const customAccount = provider === 'gemini' && account?.provider === 'gemini' ? account : undefined;
+  const latestFirst = usePrefs((p) => p.latestModelsFirst);
 
   const entries: MenuEntry[] = [
     { kind: 'label', id: 'provider', label: menu.providerLabel },
@@ -79,7 +80,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
       ...(menu.auto.description ? { description: menu.auto.description } : {}),
       onSelect: () => pick(menu.auto.value),
     },
-    ...modelRowEntries(menu, current, pick),
+    ...(latestFirst ? latestFirstEntries(menu, current, pick) : modelRowEntries(menu, current, pick)),
   ];
   if (models.length === 0) {
     // ticket 98: only with nothing known at all; a cached list is shown while the host refreshes it.
@@ -138,6 +139,35 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
 }
 
 /**
+ * ticket 710: the rows under Auto when "Latest models first" is on: a Latest group (each featured family's newest row, from the CLI's own
+ * list), the chat's own model when it is an older one (checked, tagged Older, so a chat on a legacy model reads right), then one
+ * "More models (N)" row that opens every other row in place (← goes back). Nothing the CLI lists is left out. With nothing to put
+ * under More the menu is the flat list, as before.
+ */
+function latestFirstEntries(menu: ModelMenu, current: string, pick: (value: string) => void): MenuEntry[] {
+  const { latest, more } = splitLatest(menu);
+  if (more.length === 0) return modelRowEntries(menu, current, pick);
+  const C = MODEL_MENU.copy;
+  const auto = isAutoChoice(current, menu);
+  const older = auto ? undefined : more.find((r) => r.value === current);
+  const tagged = (r: ModelRow, extra?: string): Partial<MenuEntry> => {
+    const tags = [r.early ? MODELS.early.tag : null, menu.provider === 'cursor' && r.billing !== 'included' ? MODELS.cursorGroups.billedTag : null, extra ?? null].filter(Boolean);
+    return (tags.length > 0 ? { tag: tags.join(' · ') } : {}) as Partial<MenuEntry>;
+  };
+  const item = (r: ModelRow, idPrefix = '', extra?: string): MenuEntry => ({
+    kind: 'item', id: `${idPrefix}${r.value}`, label: r.label, checked: r.value === current && !auto,
+    ...(r.description ? { description: r.description } : {}), ...tagged(r, extra), onSelect: () => pick(r.value),
+  } as MenuEntry);
+  const sub = modelRowEntries({ ...menu, rows: more }, current, pick);
+  return [
+    { kind: 'label', id: 'group-latest', label: C.latest },
+    ...latest.map((r) => item(r)),
+    ...(older ? [item(older, 'current:', C.olderTag)] : []),
+    { kind: 'item', id: 'more-models', label: C.more(more.length), description: C.moreHint, submenu: sub, onSelect: () => undefined },
+  ];
+}
+
+/**
  * ticket 470: the rows under Auto. Cursor splits into two groups (included in the plan, then billed per token with a tag);
  * every other CLI stays one flat list. Custom rows are added by the caller.
  */
@@ -179,7 +209,7 @@ export function ModePicker() {
   const claudeMode = useClaudeDefaults((d) => d.defaults?.permissionMode ?? null);
   const alwaysBypass = usePrefs((p) => p.alwaysBypass);
   const rememberChoice = usePrefs((p) => p.rememberModeChoice);
-  const { agent: chatAgent, cursor } = useChatAgent();
+  const { agent: chatAgent } = useChatAgent();
   const agent = chatAgent; // ticket 471: every CLI has its own mode memory (Cursor no longer shares Gemini's)
   const rememberOn = usePrefs((p) => p.rememberModeChoice);
   // ticket 330: where a blank composer's mode came from (read when the mode or the memory changes).
@@ -188,6 +218,7 @@ export function ModePicker() {
   const fromSettings = !hasChat && !alwaysBypass && source === 'claude-settings' ? claudeMode : null;
   const [confirming, setConfirming] = useState(false);
   const allowed = useAllowedModes();
+  const agentModes = useIdx((s) => s.agentModes);
   const store = useIdxStore();
   useEffect(() => {
     if (!hasChat && !allowed.includes(mode)) store.setState((s) => ({ draft: { ...s.draft, mode: DEFAULT_PERMISSION_MODE } }));
@@ -206,12 +237,13 @@ export function ModePicker() {
         entries={[
           ...PERMISSION_MODES.filter((m) => allowed.includes(m.id) || m.id === mode).map((m): MenuEntry => ({
             kind: 'item', id: m.id, label: m.label, description: `${m.id === fromSettings ? `${permissionModeDescription(m.id, chatAgent)} · ${FROM_CLAUDE_SETTINGS}` : permissionModeDescription(m.id, chatAgent)}${m.dangerous ? `. ${MENU_DANGER.bypass}` : ''}`,
+            ...(MODE_RISK.caution.includes(m.id) ? { tag: MODE_RISK.cautionTag } : {}),
             checked: m.id === mode, destructive: m.dangerous, onSelect: () => choose(m.id),
           })),
-          // ticket 562: a mode Cursor cannot do stays in the list, dimmed, with the reason (never faked).
-          ...(cursor ? cursorUnavailableModes().map((u): MenuEntry => ({
+          // ticket 562 / ticket 711: a mode this CLI cannot do stays in the list, dimmed, with the reason (never faked, never hidden).
+          ...unavailableModes(chatAgent, allowed, agentModes ?? undefined).filter((u) => u.id !== mode).map((u): MenuEntry => ({
             kind: 'item', id: u.id, label: permissionModeInfo(u.id).label, description: u.reason, disabled: true, onSelect: () => undefined,
-          })) : []),
+          })),
           // ticket 169: on = a pick also becomes the project's default for new chats; off = this chat only.
           ...(projectId && !alwaysBypass ? [
             { kind: 'separator', id: 'remember-sep' } as MenuEntry,

@@ -73,7 +73,9 @@ export const AGY_STREAM_MODE: Record<IdxPermissionMode, { args: string[]; detail
   ask: { args: [], detail: 'Antigravity cannot ask before each step in the chat view: it edits files in this project and skips commands, and IDX asks you before re-running skipped ones.' },
   'accept-edits': { args: ['--mode', 'accept-edits'] },
   plan: { args: ['--mode', 'plan'] },
-  auto: { args: ['--mode', 'accept-edits'], detail: 'Antigravity has no classifier mode; using accept-edits.' },
+  // IDX-711: agy 1.4.12 has `--mode auto` (Preview), but antigravity.google/docs/cli/modes: not for business or enterprise accounts,
+  // and this chat-view driver runs only for business accounts, so it keeps the safer accept-edits.
+  auto: { args: ['--mode', 'accept-edits'], detail: "Antigravity's Auto mode is not offered to business accounts; using accept-edits." },
   'dont-ask': { args: [], detail: 'Antigravity has no deny-unless-allowed mode; it skips commands and IDX asks before re-running them.' },
   bypass: { args: ['--dangerously-skip-permissions'] },
 }

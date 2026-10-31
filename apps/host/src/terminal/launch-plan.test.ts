@@ -101,7 +101,7 @@ describe('planLaunch', () => {
     }
     it.each([
       ['ask', ''], ['accept-edits', " '--permission-mode' 'acceptEdits'"], ['plan', " '--permission-mode' 'plan'"],
-      ['auto', " '--permission-mode' 'auto'"], ['dont-ask', ''], ['bypass', " '--permission-mode' 'bypassPermissions'"],
+      ['auto', " '--permission-mode' 'auto'"], ['dont-ask', " '--permission-mode' 'dontAsk'"] /* IDX-711: grok --help 1.0.70 */, ['bypass', " '--permission-mode' 'bypassPermissions'"],
     ] as const)('grok %s', async (mode, flags) => {
       expect((await go({ kind: 'grok', permissionMode: mode, cliPath: '/g/grok' })).launchLine).toBe(`exec command '/g/grok' '--resume' '${ID}'${flags}`)
     })
@@ -111,7 +111,7 @@ describe('planLaunch', () => {
       expect(p).toMatchObject({ cwd: '/real', captureClaude: false })
     })
     it.each([
-      ['ask', ''], ['accept-edits', ''], ['plan', " '--mode' 'plan'"], ['auto', ''], ['dont-ask', ''], ['bypass', ''],
+      ['ask', ''], ['accept-edits', ''], ['plan', " '--mode' 'plan'"], ['auto', " '--auto-review'"] /* IDX-711: Smart Auto */, ['dont-ask', ''], ['bypass', ''],
     ] as const)('cursor %s (never --force: the terminal asks, like Ask)', async (mode, flags) => {
       expect((await go({ kind: 'cursor', permissionMode: mode, cliPath: '/c/cursor-agent' })).launchLine).toBe(`exec command '/c/cursor-agent' '--resume' '${ID}'${flags}`)
     })
@@ -127,7 +127,7 @@ describe('planLaunch', () => {
     const LEAN = { GROK_TELEMETRY_ENABLED: '0', GROK_TELEMETRY_TRACE_UPLOAD: '0', GROK_TELEMETRY_MIXPANEL_ENABLED: '0', GROK_EXTERNAL_OTEL: '0', GROK_CLAUDE_MCPS_ENABLED: '0', GROK_CURSOR_MCPS_ENABLED: '0', GROK_CLAUDE_SKILLS_ENABLED: '0', GROK_CURSOR_SKILLS_ENABLED: '0', GROK_CLAUDE_HOOKS_ENABLED: '0', GROK_CURSOR_HOOKS_ENABLED: '0' }
     it.each([
       ['ask', ''], ['accept-edits', " '--permission-mode' 'acceptEdits'"], ['plan', " '--permission-mode' 'plan'"],
-      ['auto', " '--permission-mode' 'auto'"], ['dont-ask', ''], ['bypass', " '--permission-mode' 'bypassPermissions'"],
+      ['auto', " '--permission-mode' 'auto'"], ['dont-ask', " '--permission-mode' 'dontAsk'"] /* IDX-711: grok --help 1.0.70 */, ['bypass', " '--permission-mode' 'bypassPermissions'"],
     ] as const)('grok %s: --session-id <id>, the mode as --permission-mode, never --always-approve', async (mode, flags) => {
       const line = await fresh({ kind: 'grok', permissionMode: mode, cliPath: '/g/grok' })
       expect(line).toBe(`exec command '/g/grok' '--session-id' '${ID}'${flags}`)
@@ -144,7 +144,7 @@ describe('planLaunch', () => {
       expect(line).toBe(`exec command '/usr/bin/env' ${Object.entries(LEAN).map(([k, v]) => `'${k}=${v}'`).join(' ')} '/g/grok' '--session-id' '${ID}'`)
     })
     it.each([
-      ['ask', ''], ['accept-edits', ''], ['plan', " '--mode' 'plan'"], ['auto', ''], ['dont-ask', ''], ['bypass', " '--force'"],
+      ['ask', ''], ['accept-edits', ''], ['plan', " '--mode' 'plan'"], ['auto', " '--auto-review'"] /* IDX-711: Smart Auto */, ['dont-ask', ''], ['bypass', " '--force'"],
     ] as const)('cursor %s: --model <included>, no id, --force only for Bypass', async (mode, flags) => {
       const line = await fresh({ kind: 'cursor', providerSessionId: '', permissionMode: mode, cliPath: '/c/cursor-agent', cursorModel: 'composer-2.5' })
       expect(line).toBe(`exec command '/c/cursor-agent' '--model' 'composer-2.5'${flags}`)

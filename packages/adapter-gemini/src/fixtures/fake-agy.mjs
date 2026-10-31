@@ -41,7 +41,7 @@ if (args[0] !== 'models' && args.length > 0) {
   }
   const flag = (n) => args[args.indexOf(n) + 1]
   if (args.includes('--output-format') && (flag('--output-format') !== 'stream-json' || flag('--input-format') !== 'stream-json')) refuse('stream mode needs --output-format stream-json --input-format stream-json')
-  if (args.includes('--mode') && !['ask', 'accept-edits', 'plan'].includes(flag('--mode'))) refuse(`unknown mode ${flag('--mode')}`)
+  if (args.includes('--mode') && !['ask', 'accept-edits', 'auto', 'plan'].includes(flag('--mode'))) refuse(`unknown mode ${flag('--mode')}`)
 }
 if (!args.includes('--output-format')) {
   // Interactive `agy` (Home ▸ Sign in runs this in the terminal): a stand-in screen, never a real sign-in.

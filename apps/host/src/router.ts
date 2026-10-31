@@ -26,6 +26,7 @@ import type { LabsService } from './labs/labs-service.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
 import type { OutsideChatsService } from './outside/outside-service.js';
 import type { KeepAwakeService } from './power/keep-awake-service.js';
+import type { ProjectCardService } from './projects/project-cards-service.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
 
@@ -58,6 +59,8 @@ export interface HostServices {
   snooze?: SnoozeService | undefined;
   /** IDX-699 (optional so older test wiring keeps compiling; startHost always passes it). */
   keepAwake?: KeepAwakeService | undefined;
+  /** IDX-706 (optional so older test wiring keeps compiling; startHost always passes it). */
+  projectCards?: ProjectCardService | undefined;
   /** IDX-708 (optional so older test wiring keeps compiling; startHost always passes it). */
   labs?: LabsService | undefined;
   /** IDX-716 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -212,6 +215,8 @@ export function registerCoreHandlers(
   });
 
   server.handle('project.list', (p) => s.projects.list(p));
+  // IDX-706: the "what is this" cards: cache first, stale ones read in the background.
+  server.handle('project.cards', (p) => s.projectCards?.cards(p) ?? { cards: [], refreshing: 0 });
   server.handle('project.create', (p) => s.projects.create(p));
   server.handle('project.createSandbox', (p) => s.projects.createSandbox(p));
   server.handle('project.promote', async (p) => {
