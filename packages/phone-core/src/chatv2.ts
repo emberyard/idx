@@ -1,0 +1,82 @@
+import { PHONE_CHAT_V2, PHONE_CHAT_LAB_ID } from '@idx/protocol/config';
+import type { Message, Permission } from '@idx/protocol/schemas';
+
+/** IDX-746 P6: pure helpers behind the phone's Chat v2 screen (no React, no platform). */
+
+export type Risk = 'low' | 'medium' | 'high';
+
+/** The Mac's judge level as the phone shows it. No level reads as medium: one tap, but never claimed to be low. */
+export function riskOf(p: Pick<Permission, 'risk'>): Risk {
+  const level = p.risk?.level;
+  return level ? PHONE_CHAT_V2.riskOf[level] : 'medium';
+}
+
+/** High risk is answered only by a press and hold; nothing else is. */
+export const needsHold = (p: Pick<Permission, 'risk'>): boolean => riskOf(p) === 'high';
+
+/** Whether the Labs switch (a row of `labs.get`) turns Chat v2 on for this chat's project. Limited = only the chosen projects. */
+export function chatV2On(rows: ReadonlyArray<{ id: string; state: string; projects: readonly string[] }> | null | undefined, projectId: string | null | undefined): boolean {
+  const row = rows?.find((r) => r.id === PHONE_CHAT_LAB_ID);
+  if (!row) return false;
+  if (row.state === 'on') return true;
+  return row.state === 'limited' && !!projectId && row.projects.includes(projectId);
+}
+
+export interface DiffLine { kind: 'add' | 'del' | 'ctx'; text: string }
+export interface DiffView { file: string; added: number; removed: number; lines: DiffLine[] }
+
+const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+const rec = (v: unknown): Record<string, unknown> | undefined => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : undefined);
+const split = (t: string): string[] => (t === '' ? [] : t.replace(/\n$/, '').split('\n'));
+
+/**
+ * The change a file tool asks for, as a read-only diff: Edit (old -> new), MultiEdit (each edit), Write (all new). It shows the
+ * tool's own strings and never reads a file. Not a file tool, or an input that does not fit = null.
+ */
+export function diffOf(name: string, input: unknown): DiffView | null {
+  if (!PHONE_CHAT_V2.editTools.includes(name)) return null;
+  const i = rec(input);
+  if (!i) return null;
+  const file = str(i.file_path) ?? str(i.notebook_path) ?? str(i.path) ?? '';
+  const lines: DiffLine[] = [];
+  const edit = (oldS: string | undefined, newS: string | undefined) => {
+    for (const t of split(oldS ?? '')) lines.push({ kind: 'del', text: t });
+    for (const t of split(newS ?? '')) lines.push({ kind: 'add', text: t });
+  };
+  if (name === 'MultiEdit' && Array.isArray(i.edits)) {
+    for (const e of i.edits) { const r = rec(e); if (r) edit(str(r.old_string), str(r.new_string)); }
+  } else if (name === 'Write') {
+    edit(undefined, str(i.content));
+  } else if (name === 'NotebookEdit') {
+    edit(undefined, str(i.new_source));
+  } else {
+    edit(str(i.old_string), str(i.new_string));
+  }
+  if (lines.length === 0) return null;
+  return { file, added: lines.filter((l) => l.kind === 'add').length, removed: lines.filter((l) => l.kind === 'del').length, lines };
+}
+
+/** The last `max` lines of an output (the end of a test run is what matters), with how many were left out above. */
+export function tail(output: string, max: number = PHONE_CHAT_V2.outputMaxLines): { lines: string[]; hidden: number } {
+  const all = output.replace(/\s+$/, '').split('\n');
+  if (output.trim() === '') return { lines: [], hidden: 0 };
+  return all.length <= max ? { lines: all, hidden: 0 } : { lines: all.slice(-max), hidden: all.length - max };
+}
+
+export type ToolState = 'running' | 'done' | 'failed';
+export interface ToolCardData { id: string; name: string; input: unknown; state: ToolState; output: string; diff: DiffView | null }
+
+/** Every tool call in a message list with its result (the result row is a later `tool` message, matched by id). */
+export function toolCardsOf(messages: readonly Message[]): Map<string, ToolCardData> {
+  const results = new Map<string, { output: string; isError: boolean }>();
+  for (const m of messages) for (const p of m.parts) if (p.type === 'tool_result') results.set(p.id, { output: p.output, isError: p.isError });
+  const out = new Map<string, ToolCardData>();
+  for (const m of messages) {
+    for (const p of m.parts) {
+      if (p.type !== 'tool_use') continue;
+      const r = results.get(p.id);
+      out.set(p.id, { id: p.id, name: p.name, input: p.input, state: r ? (r.isError ? 'failed' : 'done') : 'running', output: r?.output ?? '', diff: diffOf(p.name, p.input) });
+    }
+  }
+  return out;
+}
