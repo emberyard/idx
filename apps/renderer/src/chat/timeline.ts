@@ -31,7 +31,7 @@ export type NoticePart = Extract<Part, { type: 'notice' }>;
 export type ShellPart = Extract<Part, { type: 'shell' }>;
 export type TimelineItem =
   /** `queued` (ticket 63): sent mid-turn, not yet delivered to Claude; always shown last, editable / cancellable. */
-  | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 199: how it was sent, and who holds it until the agent reads it. */ queuedAs?: 'next' | 'now'; heldBy?: 'cli' | 'host'; /** ticket 505: Grok: queued messages ahead of this one. */ queuePosition?: number; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[]; /** IDX-739: sent while the agent worked and now received by it. */ delivered?: true }
+  | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 199: how it was sent, and who holds it until the agent reads it. */ queuedAs?: 'next' | 'now'; heldBy?: 'cli' | 'host'; /** ticket 505: Grok: queued messages ahead of this one. */ queuePosition?: number; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[]; /** ticket 739: sent while the agent worked and now received by it. */ delivered?: true }
   /** ticket 63: "Updated from terminal": the turns after it were read back from a terminal session. */
   | { kind: 'synced'; id: string; count: number; note?: string | undefined; fork?: boolean | undefined; branchable?: boolean | undefined; /** ticket 650: turns the chat's own CLI ran on its own (a timer or background job woke it). */ self?: true }
   | { kind: 'work'; id: string; /** ticket 505: the turn's changed-files card count, when it has one (the row then says the same number). */ fileCount?: number; durationMs: number | null; startedAt: number; /** ticket 661: a turn split by the agent's sentences: when this run of steps began (`durationMs` is then the run's own). */ runStartedAt?: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the turn's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true; /** ticket 693: the last row of a finished turn whose CLI reported a cost: the row shows it (metered accounts only). */ turnEnd?: true; /** ticket 693: the agent's own "Expected: …" for this turn against the app's clock for the whole turn. */ expected?: TurnExpected }
@@ -48,7 +48,7 @@ export type TimelineItem =
   | { kind: 'notice'; id: string; part: NoticePart; /** ticket 146: consecutive hook lines folded into this one row. */ group?: NoticePart[]; /** ticket 313: identical consecutive hook-block notices folded into this one (how many). */ repeat?: number };
 
 /** ticket 693: what the agent said it expected (its words) and the turn's time on the app's clock. */
-export interface TurnExpected { label: string; actualMs: number; over: boolean; /** IDX-739: the turn still runs; there is no measured time to set against it yet. */ live?: true }
+export interface TurnExpected { label: string; actualMs: number; over: boolean; /** ticket 739: the turn still runs; there is no measured time to set against it yet. */ live?: true }
 
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
 /** ticket 187: `usage` on every finished answer (with or without a work row): its footer is always visible. `sameModel`: the previous footer named the same model, so this one leaves the name out. */
@@ -242,7 +242,7 @@ function foldTurn(turn: Turn, live: boolean, side: Side, summaryLimits?: EndOfTu
       if (exp && turnMs !== null) end.expected = { label: exp.label, actualMs: turnMs, over: overExpectation(exp, turnMs) };
     }
   } else {
-    // IDX-739: the "Expected: …" line is hidden from the reply, so the running row already shows it as a chip (no measured time yet).
+    // ticket 739: the "Expected: …" line is hidden from the reply, so the running row already shows it as a chip (no measured time yet).
     const run = items.findLast((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work' && i.live);
     const exp = run ? parseExpectation(parts.flatMap(({ part }) => (part.type === 'text' ? [part.text] : [])).join('\n')) : null;
     if (run && exp) run.expected = { label: exp.label, actualMs: 0, over: false, live: true };

@@ -69,7 +69,7 @@ import { summarizeTool } from '@idx/protocol/approvals';
 import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
-import { APPROVALS, BACKGROUND_JOBS, CONTEXT_MAP, OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
+import { APPROVALS, BACKGROUND_JOBS, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
 
 export interface SessionServiceDeps extends HostDeps {
   /** IDX-702: reads the branch of a chat's folder for its labels (default: git). Tests pass a fake. */
@@ -903,7 +903,7 @@ export class SessionService {
 
   /** IDX-739: a message IDX held (an agent that cannot take one mid-turn) is with the agent now: stored and shown with the "Delivered" chip. */
   private markDelivered(sessionId: string, messageId: string): void {
-    const row = this.store.listMessages(sessionId, { limit: 50 }).find((m) => m.id === messageId);
+    const row = this.store.listMessages(sessionId, { limit: MID_RUN.recentScan }).find((m) => m.id === messageId);
     if (!row || row.delivered) return;
     this.emit(sessionId, { type: 'message', message: this.store.upsertMessage({ ...row, delivered: true }) });
   }

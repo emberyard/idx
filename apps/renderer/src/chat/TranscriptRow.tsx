@@ -312,11 +312,11 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
 type TextItem = Extract<TimelineItem, { kind: 'text' }>;
 
 function TextRow({ item, sessionId, latest }: { item: TextItem; sessionId: string; latest: boolean }) {
-  // IDX-739: the agent's "Expected: …" line is shown as a chip on the Worked line, not in the reply. Display only: the stored text, Copy and the
+  // ticket 739: the agent's "Expected: …" line is shown as a chip on the Worked line, not in the reply. Display only: the stored text, Copy and the
   // answer's markdown are untouched. A reply that is only that line is shown as written, never hidden.
   const stripped = useMemo(() => withoutExpectation(item.text), [item.text]);
   const text = stripped.trim() === '' ? item.text : stripped;
-  // IDX-739: a long finished answer shows its opening block and folds the rest (display only; Copy answer keeps all of it).
+  // ticket 739: a long finished answer shows its opening block and folds the rest (display only; Copy answer keeps all of it).
   const split = useMemo(() => (item.answer && !item.streaming ? splitLongReply(text) : null), [item.answer, item.streaming, text]);
   if (stripped.trim() === '' && !item.answer) return null;
   // Only a reply that is streaming fades in. A row that mounts finished (a whole answer arriving at once,
@@ -340,7 +340,7 @@ function TextRow({ item, sessionId, latest }: { item: TextItem; sessionId: strin
   );
 }
 
-/** IDX-739: the opening block of a long reply, then one line that opens the rest (remembered per chat like every fold). */
+/** ticket 739: the opening block of a long reply, then one line that opens the rest (remembered per chat like every fold). */
 function LongReplyFold({ id, head, rest, lines }: { id: string; head: string; rest: string; lines: number }) {
   const fold = useFold(id, false);
   return (

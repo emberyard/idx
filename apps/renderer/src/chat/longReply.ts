@@ -8,7 +8,7 @@ const TABLE_ROW = /^\s*\|.*\|\s*$/;
 const nonBlank = (lines: readonly string[]): number => lines.reduce((n, l) => (l.trim() === '' ? n : n + 1), 0);
 
 /**
- * IDX-739: where a long reply folds. A reply of more than `LONG_REPLY.foldAfterLines` non-blank lines keeps its opening block: from the
+ * ticket 739: where a long reply folds. A reply of more than `LONG_REPLY.foldAfterLines` non-blank lines keeps its opening block: from the
  * start to just before the next heading, or to the end of the first table, whichever comes first (a reply that opens with a heading
  * keeps that heading and what follows it). Fenced code is never cut. Null when the reply is short, has no such break, or the rest is
  * too small to be worth a fold. Pure display: `head + rest` is the text exactly as written.

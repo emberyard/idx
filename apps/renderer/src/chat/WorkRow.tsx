@@ -72,7 +72,7 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
           {files > 0 ? ` \u00b7 ${plural(files, 'file')}` : null}
           {cost ? <span data-turn-cost>{` \u00b7 ${cost}`}</span> : null}
           {exp ? (
-            // IDX-739: the agent's "Expected: …" line is hidden from the reply and shown here, as a small chip.
+            // ticket 739: the agent's "Expected: …" line is hidden from the reply and shown here, as a small chip.
             <span data-expected={exp.live ? 'running' : exp.over ? 'over' : 'within'} title={exp.live ? TURN_ACTUALS.expected.titleLive(exp.label) : TURN_ACTUALS.expected.title(exp.label, formatDuration(exp.actualMs), exp.over)}
               className={cn('ml-2 inline-block rounded-full border px-2 text-xs align-middle', exp.over ? 'border-warning-foreground/40 text-warning-foreground' : 'border-border')}>
               {`${TURN_ACTUALS.expected.note(exp.label)}${exp.over ? ` (${TURN_ACTUALS.expected.over})` : ''}`}

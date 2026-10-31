@@ -8623,6 +8623,8 @@ export const MID_RUN = {
   deliveredTitle: 'Sent while the agent was working; the agent has now received it.',
   /** Longest quote of the person's message put into the ask. */
   quoteMaxChars: 240,
+  /** How many of the newest messages the host looks through to find the one it just handed to an agent. */
+  recentScan: 50,
   /** The reason handed back to the agent by the turn-end hook. */
   reask: (quotes: readonly string[]): string =>
     `Answer the message the user sent while you were working, which you have not replied to yet:\n${quotes.map((q) => `> ${q}`).join('\n')}`,
