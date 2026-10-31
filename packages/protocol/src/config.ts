@@ -1529,7 +1529,8 @@ export const STOPPED_ASK = {
     failed: "Couldn't resume the chat",
     failedDetail: 'Your answer is kept on the card. Try again, or type a message below.',
     railQuestion: 'Stopped · question waiting',
-    railApproval: 'Needs your OK to continue',
+    /** ticket 755: the wait itself is the header word (`NEEDS_YOU.label`) plus the sidebar count. This rail used to add a second name. */
+    railApproval: '',
     railPlan: 'Stopped · plan waiting',
     railOpen: 'Open to resume and answer',
   },
@@ -3450,7 +3451,8 @@ export const LIVE_STATUS = {
     thinking: 'Thinking',
     writing: 'Writing the answer',
     working: 'Working',
-    waitingYou: 'Waiting for your answer',
+    /** ticket 755: the same word as the header. The thread line does not print it again. */
+    waitingYou: NEEDS_YOU.label,
     reconnecting: 'Reconnecting to the app',
     reconnectingDetail: 'Your chat is safe; the line comes back when the connection does',
     retrying: (attempt: number, max: number): string => `Retrying\u2026${max > 0 ? ` (${attempt}/${max})` : ''}`,

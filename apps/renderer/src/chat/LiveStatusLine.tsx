@@ -24,6 +24,7 @@ function Line({ sessionId, input }: { sessionId: string; input: LiveStatusInput 
   const askStop = useAskStop();
   const s: LiveStatus | null = liveStatus({ ...input, now, lastSignalAt: lastSignal(sessionId) });
   // ticket 393: jobs left running are the Background work list's to show (names, clocks, progress); the line would only repeat it.
+  // ticket 755: a wait is dropped by the parent, so this line is only a step that is still going.
   if (!s || s.kind === 'background') return null;
   const quiet = quietLevel(s);
   const text = liveStatusText(s, level, now);
@@ -55,6 +56,6 @@ export function LiveStatusLine({ sessionId, items }: { sessionId: string; items:
   const input = useMemo<LiveStatusInput>(() => ({ status, connection, items, messages, activity, usage, pending, approval, sending, lastSignalAt: lastSignal(sessionId), now }), [status, connection, items, messages, activity, usage, pending, approval, sending, sessionId, now]);
   // Present or not is decided here, from the chat's state; the ticking child only keeps the clock.
   const s = liveStatus(input);
-  if (!s || s.kind === 'background') return null;
+  if (!s || s.kind === 'background' || s.kind === 'waiting-you') return null;
   return <Line sessionId={sessionId} input={input} />;
 }

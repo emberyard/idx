@@ -1,6 +1,5 @@
 import { AGENT_ACTIVITY, LIVE_STATUS, type DetailLevelId } from '#config';
 import type { Activity, LiveUsage, Message, Permission, SessionStatus } from '../host/rpc';
-import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import { formatDuration, formatTokens } from '../lib/format';
 import { toolSummary } from './tools';
 import { bashHeadline } from './toolSteps';
@@ -30,7 +29,7 @@ export interface LiveStatusInput {
   usage?: LiveUsage | undefined;
   /** Cards waiting for the person (approvals, questions). */
   pending: number;
-  /** ticket 660: one of them is a tool approval (not a question, plan or form): the line says "Needs your OK to continue". */
+  /** ticket 660: one of them is a tool approval (not a question, plan or form). The thread line does not say so; the header word does. */
   approval?: boolean | undefined;
   /** Sends in flight (the message has left the box, the host has not confirmed it). */
   sending: number;
@@ -132,7 +131,7 @@ function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
     return { ...base, kind: 'reconnecting', label: LIVE_STATUS.copy.reconnecting, step: LIVE_STATUS.copy.reconnectingDetail, stoppable: false, quietMs: null };
   }
   if (i.status === 'needs_you' || (i.pending > 0 && working)) {
-    return { ...base, kind: 'waiting-you', label: i.approval === true ? APPROVAL_CARD.copy.waiting : LIVE_STATUS.copy.waitingYou, stoppable: false, quietMs: null, since: i.lastSignalAt ?? null };
+    return { ...base, kind: 'waiting-you', label: LIVE_STATUS.copy.waitingYou, stoppable: false, quietMs: null, since: i.lastSignalAt ?? null };
   }
   if (working) {
     if (i.activity?.kind === 'retry') return { ...base, kind: 'retrying', label: LIVE_STATUS.copy.retrying(i.activity.attempt, i.activity.maxRetries), step: i.activity.error ? i.activity.error.replaceAll('_', ' ') : undefined, since: i.lastSignalAt ?? null };
