@@ -14,6 +14,7 @@ import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
+import { SyncCheckResult } from './sync-check.js';
 import { OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow } from './orchestration.js';
 import { FoundConfigSchema, FoundListResult } from './found-folder.js';
 import { CompareListResult, CompareRun, CompareStartParams } from './compare.js';
@@ -21,6 +22,8 @@ import { ChatTicket, JiraIssue, JiraStatus, PrInfo } from './jira-links.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
+import { ChatTimeline, HealthSummary, HealthSummaryParams } from './health.js';
+import { Annotation, AnnotateAddParams, AnnotateListParams, AnnotateRemoveParams, AnnotateResolveParams } from './annotation.js';
 import { Lesson, LessonAddParams, LessonSearchParams, LessonSetStatusParams, LessonUpdateParams } from './lessons.js';
 import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
 import { ChatRecap, ChatResult, ChatResultParams, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
@@ -342,6 +345,13 @@ export const methods = {
    * `refresh` = read them again even if the cache is young (still not more often than PROJECT_CARDS.forceMinMs). Reads files and git; writes only the card cache.
    */
   'project.cards': { params: z.object({ ids: z.array(ProjectId).max(500).optional(), refresh: z.boolean().optional() }), result: ProjectCardsResult },
+  /**
+   * IDX-520 (Labs `diagnostics.sync-check`): the Sync check list in Settings ▸ Diagnostics. Reads each allowed project's git history of
+   * the last SYNC_CHECK.windowDays days and the chats' stored rows, and (only if Jira is connected) the status of the ticket keys in merged
+   * work. Read-only: it writes nothing anywhere (no git, no Jira, no file); the answer is kept in memory for SYNC_CHECK.cacheMs. `refresh`
+   * asks for a new run (not more often than SYNC_CHECK.minRerunMs); `projectId` limits it to one project. Off answers `enabled: false`.
+   */
+  'syncCheck.run': { params: z.object({ projectId: ProjectId.optional(), refresh: z.boolean().optional() }), result: SyncCheckResult },
   /**
    * IDX-725 (IDX-706 phase 2): Found folders, behind Settings ▸ Labs. `found.list` answers at once from IDX's own cache (and, only when `kick` is true and the
    * last pass is old, starts one); `found.scan` starts a pass now. A pass reads folders and the CLIs' history, capped per tick, and writes only IDX's own rows.
@@ -713,6 +723,11 @@ export const methods = {
   'snooze.set': { params: SnoozeSetParams, result: z.array(Snooze) },
   /** Wake now: the chat is back in its list with the New reply dot (`quiet` = without the dot: Undo of a snooze). */
   'snooze.wake': { params: z.object({ sessionId: Id, quiet: z.boolean().optional() }), result: Ok },
+  /** IDX-516: comments the person left on a page of the Browser panel (Labs ▸ Annotate), kept per page address. `add` returns the new row; refused while the switch is Off. */
+  'annotate.list': { params: AnnotateListParams, result: z.array(Annotation) },
+  'annotate.add': { params: AnnotateAddParams, result: Annotation },
+  'annotate.resolve': { params: AnnotateResolveParams, result: Annotation },
+  'annotate.remove': { params: AnnotateRemoveParams, result: Ok },
 
   'window.register': {
     params: z.object({
@@ -795,6 +810,10 @@ export const methods = {
   'claude.defaults': { params: Empty, result: ClaudeDefaults },
   /** IDX-67: host health for Settings ▸ Diagnostics (versions, uptime, memory, running chats). Never content. */
   'diagnostics.info': { params: Empty, result: DiagnosticsInfo },
+  /** Ticket 521: warnings and errors in the last hour or day, grouped by message (Labs `diagnostics.health`; read-only over the log files). */
+  'health.summary': { params: HealthSummaryParams, result: HealthSummary },
+  /** Ticket 521: one chat's timeline, from its stored rows (read-only). */
+  'session.timeline': { params: ById, result: ChatTimeline },
   /** IDX-549: backups of idx.db (Settings > Data): the list, the keep count, where they live. */
   'db.status': { params: Empty, result: DbBackupStatus },
   /** IDX-549: Back up now. Takes a consistent copy while the app runs; resolves with the new backup. */

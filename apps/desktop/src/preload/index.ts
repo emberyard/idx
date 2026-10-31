@@ -3,7 +3,7 @@ import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
   PreparedAttachment, PermissionState, PathInfo,
   BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport,
-  BridgeBootstrap, StopDevServerResult, RecoveryResult, RecoveryRun, BrowserCommand, BrowserReport, BrowserSnapshot, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState, RollbackInfo, RollbackProgress, RollbackResult,
+  BridgeBootstrap, StopDevServerResult, RecoveryResult, RecoveryRun, AnnotateTake, BrowserCommand, BrowserReport, BrowserSnapshot, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState, RollbackInfo, RollbackProgress, RollbackResult,
 } from '../shared/bridge';
 import { toIdxFileUrl } from '../shared/file-url';
 import { heldChannel, latestChannel } from '../shared/held-channel';
@@ -115,6 +115,8 @@ const bridge: IdxBridge = {
     command: (tabId, cmd: BrowserCommand) => invoke<void>(IPC.browserCommand, tabId, cmd),
     console: (tabId) => invoke<ConsoleEntry[]>(IPC.browserConsole, tabId),
     selection: (tabId) => invoke<string>(IPC.browserSelection, tabId),
+    annotate: (tabId, op) => invoke<AnnotateTake>(IPC.browserAnnotate, tabId, op),
+    annotateShot: (tabId, view) => invoke<string | null>(IPC.browserAnnotateShot, tabId, view),
     captureFull: (tabId) => invoke<string | null>(IPC.browserCaptureFull, tabId),
     snapshot: (tabId) => invoke<BrowserSnapshot | null>(IPC.browserSnapshot, tabId),
     devServers: (projectId) => invoke<DevServer[]>(IPC.browserDevServers, projectId),

@@ -778,4 +778,22 @@ export const migrations: readonly string[] = [
   ) WITHOUT ROWID;
   CREATE INDEX frecency_kind_last ON frecency(kind, last_ts);
   `,
+  // v44 (IDX-516): comments left on pages of the Browser panel (Labs > Annotate). Additive: one new table, no foreign keys (a comment outlives its project's row until the project is removed by the host).
+  // Renumbered from v43 so it stays after frecency.
+  `
+  CREATE TABLE page_annotations (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    page_key TEXT NOT NULL,
+    url TEXT NOT NULL,
+    title TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('ask','comment','change')),
+    note TEXT NOT NULL,
+    target TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('open','resolved')),
+    created_at INTEGER NOT NULL,
+    resolved_at INTEGER
+  ) WITHOUT ROWID;
+  CREATE INDEX page_annotations_page ON page_annotations(project_id, page_key, created_at);
+  `,
 ];

@@ -5425,6 +5425,171 @@ export function formatPageContext(i: PageContextInput): string {
   return out.join('\n');
 }
 
+/** IDX-516: the Labs id of Annotate (shared by the LABS row and the ANNOTATE table). */
+export const ANNOTATE_LAB_ID = 'browser.annotate';
+/**
+ * IDX-516: "Annotate" in the Browser panel. A mode where hovering a page highlights the element under the pointer and a click or a drag
+ * picks an element or an area; the pick is then sent to the chat as Markdown (address, selector, trimmed HTML, key computed styles,
+ * selected text) plus a cropped screenshot, or saved as a comment on that page. Comments are kept per page address (host table
+ * `page_annotations`) and can be marked resolved. Plain text + one image, so every CLI can read it. Labs ▸ Annotate (`browser.annotate`).
+ */
+export const ANNOTATE = {
+  labId: ANNOTATE_LAB_ID,
+  /** The isolated world the page script lives in (blankWorldId is 524). */
+  worldId: 516,
+  /** What the note is: a question for the agent, a remark kept on the page, or a change the agent should make. */
+  kinds: ['ask', 'comment', 'change'] as const,
+  limits: {
+    /** Characters kept per field of a pick (longer is cut with an ellipsis). */
+    htmlChars: 1_200,
+    textChars: 400,
+    selectionChars: 1_000,
+    selectorChars: 300,
+    noteChars: 2_000,
+    styleValueChars: 120,
+    /** Most comments kept per page address; the host refuses more. */
+    perPage: 200,
+    /** The smallest drag that counts as a drag, not a click (CSS px). */
+    minDragPx: 6,
+    /** Margin added around the pick in the screenshot (CSS px) and the longest side of it. */
+    cropPadPx: 12,
+    cropMaxPx: 2_400,
+    /** How often the panel asks the page whether something was picked while the mode is on. */
+    pollMs: 150,
+  },
+  /** Computed styles listed in the text (a short, useful set; never the whole computed style). */
+  styleProps: ['display', 'position', 'width', 'height', 'margin', 'padding', 'color', 'background-color', 'font-family', 'font-size', 'font-weight', 'line-height', 'border', 'border-radius', 'opacity', 'z-index'] as const,
+  /** Attributes dropped from the HTML sent (they can hold secrets or are noise). */
+  dropAttrs: ['value', 'nonce', 'integrity', 'srcset', 'style'] as const,
+  /** Drawn by the page overlay (a page has no access to IDX tokens, so these are the only literal colours, kept here). */
+  overlay: { outline: '2px solid #3b82f6', fill: 'rgba(59,130,246,0.14)', labelBg: '#1e3a8a', labelFg: '#ffffff', zIndex: 2147483647 },
+  copy: {
+    action: 'Annotate',
+    actionOn: 'Stop annotating',
+    help: 'Point at an element or drag over an area of the page, then ask about it, comment on it or request a change',
+    shortcutLabel: 'Annotate the page',
+    hint: 'Click an element or drag over an area. Esc stops.',
+    picked: (what: string) => `Selected ${what}`,
+    area: 'an area',
+    kindLabels: { ask: 'Ask', comment: 'Comment', change: 'Request change' } as Readonly<Record<'ask' | 'comment' | 'change', string>>,
+    kindHelp: {
+      ask: 'Sends a question about this to the chat',
+      comment: 'Saves a note on this page. Nothing is sent',
+      change: 'Sends a change request about this to the chat',
+    } as Readonly<Record<'ask' | 'comment' | 'change', string>>,
+    notePlaceholder: { ask: 'What do you want to know?', comment: 'Your note', change: 'What should change?' } as Readonly<Record<'ask' | 'comment' | 'change', string>>,
+    send: 'Send to chat',
+    save: 'Save comment',
+    cancel: 'Cancel',
+    sent: 'Added to your message',
+    saved: 'Comment saved',
+    sentFailed: "Couldn't add it to your message",
+    shotFailed: "Couldn't capture that part of the page, so the message has no screenshot",
+    saveFailed: "Couldn't save the comment",
+    pickFailed: "Couldn't read that part of the page",
+    listTitle: 'Comments on this page',
+    listEmpty: 'No comments on this page yet. Annotate it to add one.',
+    listOpen: (n: number) => `${n} open`,
+    listResolved: (n: number) => `${n} resolved`,
+    resolve: 'Mark resolved',
+    reopen: 'Reopen',
+    remove: 'Delete comment',
+    sendAgain: 'Send to chat',
+    showResolved: 'Show resolved',
+    hideResolved: 'Hide resolved',
+    close: 'Close the list',
+    openList: 'Comments on this page',
+    countBadge: (n: number) => `${n} open comment${n === 1 ? '' : 's'}`,
+  },
+  /** The text block (Markdown). */
+  text: {
+    heading: (kind: 'ask' | 'comment' | 'change') => ({ ask: 'Question about the page', comment: 'Comment on the page', change: 'Change requested on the page' })[kind],
+    note: 'Note',
+    url: 'Address',
+    title: 'Title',
+    target: 'Target',
+    selector: 'Selector',
+    html: 'HTML',
+    text: 'Text',
+    styles: 'Computed styles',
+    selection: 'Selected text',
+    area: 'Area (CSS px, from the page top-left)',
+    viewport: 'Viewport',
+    screenshot: 'A cropped screenshot of the target is attached.',
+    cut: '…',
+    areaKind: 'area',
+  },
+} as const;
+export type AnnotationKind = (typeof ANNOTATE.kinds)[number];
+
+/** What a pick reads from the page (shared by the page script, the host table and the formatter). */
+export interface AnnotationTarget {
+  kind: 'element' | 'area';
+  /** A CSS selector that finds the element again ('' for an area). */
+  selector: string;
+  tag: string;
+  /** The element's outer HTML, trimmed (attributes in `ANNOTATE.dropAttrs` removed, children cut). */
+  html: string;
+  /** Visible text of the element. */
+  text: string;
+  /** Text selected on the page when it was picked. */
+  selection: string;
+  /** Key computed styles (`ANNOTATE.styleProps`), only those that have a value. */
+  styles: Record<string, string>;
+  /** The box in CSS px, relative to the page's top-left (scroll included). */
+  rect: { x: number; y: number; w: number; h: number };
+  viewport: { w: number; h: number };
+}
+
+export interface AnnotationTextInput {
+  kind: AnnotationKind;
+  note: string;
+  url: string;
+  title: string;
+  target: AnnotationTarget;
+  hasScreenshot: boolean;
+}
+
+function annCut(v: string, max: number): string {
+  const t = v.replace(/\r\n?/g, '\n');
+  return t.length > max ? `${t.slice(0, max)}${ANNOTATE.text.cut}` : t;
+}
+
+/** The page address a comment belongs to: scheme + host + path + query, no fragment, no trailing slash on a path (so `/a`, `/a/` and `/a#x` are one page). '' for an address that is not http(s) or file. */
+export function annotationPageKey(url: string): string {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:' && u.protocol !== 'file:') return '';
+    const path = u.pathname.length > 1 ? u.pathname.replace(/\/+$/, '') : u.pathname;
+    return `${u.protocol}//${u.host}${path}${u.search}`;
+  } catch { return ''; }
+}
+
+/** The pick as one Markdown block any CLI can read. Pure; the screenshot travels as an attachment. */
+export function formatAnnotation(i: AnnotationTextInput): string {
+  const T = ANNOTATE.text;
+  const L = ANNOTATE.limits;
+  const t = i.target;
+  const out: string[] = [`**${T.heading(i.kind)}**`, ''];
+  const note = i.note.trim();
+  if (note) out.push(`${T.note}: ${annCut(note, L.noteChars)}`, '');
+  out.push(`- ${T.url}: ${i.url}`);
+  if (i.title.trim()) out.push(`- ${T.title}: ${annCut(i.title.trim(), L.textChars).replace(/\n/g, ' ')}`);
+  out.push(`- ${T.target}: ${t.kind === 'area' ? T.areaKind : `<${t.tag}>`}`);
+  if (t.selector) out.push(`- ${T.selector}: \`${annCut(t.selector, L.selectorChars).replace(/`/g, "'")}\``);
+  out.push(`- ${T.area}: x ${Math.round(t.rect.x)}, y ${Math.round(t.rect.y)}, ${Math.round(t.rect.w)} x ${Math.round(t.rect.h)}`);
+  out.push(`- ${T.viewport}: ${Math.round(t.viewport.w)} x ${Math.round(t.viewport.h)}`);
+  const text = t.text.trim();
+  if (text) out.push(`- ${T.text}: ${annCut(text, L.textChars).replace(/\s+/g, ' ')}`);
+  const sel = t.selection.trim();
+  if (sel) out.push(`- ${T.selection}: ${annCut(sel, L.selectionChars).replace(/\n/g, ' ')}`);
+  const styles = Object.entries(t.styles).filter(([k, v]) => (ANNOTATE.styleProps as readonly string[]).includes(k) && v);
+  if (styles.length > 0) out.push(`- ${T.styles}: ${styles.map(([k, v]) => `${k}: ${annCut(v, L.styleValueChars).replace(/\s+/g, ' ')}`).join('; ')}`);
+  if (t.html.trim()) out.push('', `${T.html}:`, '```html', annCut(t.html.trim(), L.htmlChars).replace(/```/g, "'''"), '```');
+  if (i.hasScreenshot) out.push('', T.screenshot);
+  return out.join('\n');
+}
+
 export const BROWSER_LOAD = {
   /** Wait this long after a page finishes loading before judging it empty (late-rendering apps get a moment). */
   blankCheckDelayMs: 1_200,
@@ -5698,6 +5863,8 @@ export const SHORTCUTS = [
   { id: 'browser.hardReload', keys: ['mod+shift+r'], label: 'Hard reload (skip the cache)', scope: 'browser' },
   { id: 'browser.devtools', keys: ['mod+alt+i'], label: 'Developer tools', scope: 'browser' },
   { id: 'browser.device', keys: ['mod+shift+m'], label: 'Device toolbar', scope: 'browser' },
+  // IDX-516: Annotate mode (Labs ▸ Annotate).
+  { id: 'browser.annotate', keys: ['mod+alt+a'], label: 'Annotate the page', scope: 'browser' },
   { id: 'browser.address', keys: ['mod+l'], label: 'Focus the address field', scope: 'browser' },
   { id: 'browser.back', keys: ['mod+['], label: 'Back', scope: 'browser' },
   { id: 'browser.forward', keys: ['mod+]'], label: 'Forward', scope: 'browser' },
@@ -5762,7 +5929,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'find.next': G('chat'), 'find.prev': G('chat'), 'find.close': G('chat'),
   'browser.find': G('browser', true), 'browser.zoomIn': G('browser', true), 'browser.zoomOut': G('browser', true), 'browser.zoomReset': G('browser', true),
   'browser.reload': G('browser', true), 'browser.hardReload': G('browser', true), 'browser.devtools': G('browser', true), 'browser.device': G('browser'),
-  'browser.address': G('browser', true), 'browser.back': G('browser', true), 'browser.forward': G('browser', true), 'browser.allTabs': G('browser'),
+  'browser.address': G('browser', true), 'browser.back': G('browser', true), 'browser.forward': G('browser', true), 'browser.allTabs': G('browser'), 'browser.annotate': G('browser'),
   'link.open': G('chat'), 'link.otherWay': G('chat'), 'terminal.find': G('terminal', true),
   'details.open': G('chat'), 'details.next': G('files'), 'details.prev': G('files'), 'details.closeItem': G('files'), 'details.dismiss': G('files'),
   'details.back': G('files'), 'details.forward': G('files'), 'details.follow': G('files'),
@@ -8263,6 +8430,51 @@ export const USAGE_PAGE = {
 export type UsageRangeId = (typeof USAGE_PAGE.ranges)[number]['id'];
 
 /**
+ * IDX-521: signal vs noise. The host log writes one line for a message and then counts its repeats (`HEALTH.dedupe`); the Health
+ * panel (Settings > Diagnostics > Log health, Labs `diagnostics.health`) groups warnings and errors by message; a warning that keeps
+ * repeating raises one notice; Details > Timeline lists one chat's events. Files stay where `OBSERVABILITY.log` puts them.
+ */
+export const HEALTH = {
+  labId: 'diagnostics.health',
+  /** Same message (digits and ids ignored) inside this window = one line plus a count line when the window ends. */
+  dedupe: { windowMs: 60_000, sweepMs: 15_000, maxKeys: 500, keyMaxChars: 300 },
+  /** A warning or error seen this many times in one window raises one in-app notice, then stays quiet for the cooldown. */
+  notice: { afterRepeats: 25, cooldownMs: 60 * 60_000, maxKeys: 200 },
+  /** The two ranges the panel offers. */
+  windows: { hour: 60 * 60_000, day: 24 * 60 * 60_000 },
+  /** Reading the logs: only the newest bytes of each file, at most this many groups sent. */
+  read: { maxBytesPerFile: 8 * 1024 * 1024, maxGroups: 100 },
+  /** One chat's timeline: newest events kept beyond this. */
+  timeline: { maxEvents: 400, minWaitMs: 1_000 },
+  /** Plain explanations, first match wins. Matched against the message text. */
+  explanations: [
+    { id: 'emfile', pattern: /EMFILE|ENFILE|too many open files/i, text: `The Mac ran out of open-file slots. ${PRODUCT_NAME} falls back to refreshing folders when you open them; closing big projects or other apps that watch files helps.` },
+    { id: 'enospc', pattern: /ENOSPC|no space left|inotify/i, text: 'The disk is full or a file-watching limit was reached. Free some space; nothing is lost.' },
+    { id: 'eacces', pattern: /EACCES|EPERM|operation not permitted/i, text: 'macOS or the folder permissions refused access. Check Settings > Trust & permissions.' },
+    { id: 'timeout', pattern: /timed? ?out|ETIMEDOUT/i, text: 'Something took too long to answer. It is retried; if it keeps repeating, check the network or restart the CLI.' },
+    { id: 'network', pattern: /ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|fetch failed/i, text: 'A network call failed. Usually a dropped connection; it is retried.' },
+    { id: 'rpc', pattern: /rpc handler failed/i, text: 'A request from a window failed inside the background service. The window shows its own error; this line is the host side of it.' },
+  ] as readonly { id: string; pattern: RegExp; text: string }[],
+  copy: {
+    section: 'Log health',
+    blurb: 'Warnings and errors from the log files, grouped by message. Repeats are counted, not listed.',
+    hour: 'Last hour', day: 'Last day',
+    empty: { hour: 'No warnings or errors in the last hour.', day: 'No warnings or errors in the last day.' },
+    count: (n: number) => (n === 1 ? '1 time' : `${n.toLocaleString('en-US')} times`),
+    firstLast: (first: string, last: string) => `first ${first} · last ${last}`,
+    levelWarn: 'Warning', levelError: 'Error',
+    noticeTitle: (n: number) => `A warning repeated ${n.toLocaleString('en-US')} times`,
+    noticeOpen: 'See Log health',
+    timelineOpen: 'Timeline', timelineClose: 'Hide timeline',
+    timelineTip: 'What happened in this chat, in order: start, turns, failed tools, approvals and waits. From stored rows only.',
+    timelineEmpty: 'Nothing recorded for this chat yet.',
+    timelineKinds: { start: 'Started', turn: 'Turn started', turn_end: 'Turn finished', tool_failure: 'Tool failed', approval: 'Approval asked', wait: 'Waited for you' } as Record<string, string>,
+    approvalOutcome: { allow: 'allowed', deny: 'denied', always: 'always allowed', cancelled: 'cancelled' } as Record<string, string>,
+    pending: 'not answered',
+  },
+} as const;
+
+/**
  * IDX-496 usage ledger: one append-only row per turn (and per feature event) in the host database. Local only: nothing
  * here leaves the Mac. Counts, ids and names only, never content. Ids are stable and the rows hold no local paths, so a
  * later sync can copy them as they are.
@@ -10593,10 +10805,31 @@ export const LABS = {
       since: '0.1.59', ships: 'on', limited: { kind: 'projects' },
     },
     {
+      // IDX-516: the Browser panel's Annotate mode. It highlights the page the person is looking at and reads the element they pick; comments go to the IDX database only. Ships On (the ticket's call).
+      id: ANNOTATE_LAB_ID, name: 'Annotate',
+      what: 'In the Browser panel, Annotate lets you point at an element or drag over an area of a page, then Ask, Comment or Request a change: the address, selector, trimmed HTML, key styles and a cropped screenshot go to the chat for any CLI. Comments are kept per page and can be marked resolved.',
+      writes: 'Only the IDX database (comments per page address). While the mode is on it adds a highlight to the page you are looking at and reads the element you pick; the page itself is never changed or saved.',
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-520: SYNC_CHECK.labId. Read-only; it runs only when the Diagnostics list is asked, never at start.
+      id: 'diagnostics.sync-check', name: 'Sync check',
+      what: 'A list in Settings > Diagnostics of drift between git, your chats, Jira and the docs: merged work with no ticket key, a chat with changes and no pull request, a merged ticket Jira still shows as open, and code changed with no docs. Each line opens the chat, pull request or ticket.',
+      writes: 'Nothing. It reads each project\'s git history of the last 14 days and your chats, and, only if Jira is connected, the status of the ticket keys it finds (read-only requests to your Jira site). It never changes git, a pull request or a ticket. Limited = only the chosen projects.',
+      since: '0.1.60', ships: 'limited', limited: { kind: 'projects' },
+    },
+    {
       // IDX-746 P6: the phone app's new Chat screen. A display and answer change on the phone; it writes nothing on the Mac.
       id: PHONE_CHAT_LAB_ID, name: 'Phone chat v2',
       what: 'The iPhone app\'s new Chat screen: tool steps as cards, read-only diffs, a risk level on every approval (low and medium answer with one tap, high needs a press and hold), the approval pinned above the message box, a sheet for model and mode, and Stop / Continue. Off is the current screen.',
       writes: 'Nothing new. Answers and mode changes use the same calls the phone already makes; "always allow" is never offered on the phone.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-521: HEALTH.labId. The log de-duplication itself is always on (it only writes fewer lines); the panel, notice and timeline are the switch.
+      id: 'diagnostics.health', name: 'Health panel and chat timeline',
+      what: 'Settings ▸ Diagnostics ▸ Log health lists warnings and errors from the last hour or day, grouped by message with counts, first and last seen and a plain explanation where known; a warning that keeps repeating raises one notice. Details ▸ Timeline lists a chat\'s start, turns, failed tools, approvals and waits.',
+      writes: `Nothing outside the ${PRODUCT_NAME} data folder: it reads the log files and the chat's stored rows. The log files stay where they are.`,
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
@@ -10618,6 +10851,13 @@ export const LABS = {
       id: 'setup.first-run', name: 'First-run setup',
       what: 'On a brand-new install, one skippable card shows which of the five CLIs are installed and signed in, lets you pick the CLI new chats start with, shows how the theme follows your system and where your data lives.',
       writes: 'Only two settings on this Mac (New chats start with, and that the card was shown). It checks the CLIs read-only: it never signs in, installs, updates or sends a message.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-400: follow mode in the chat transcript. Renderer only.
+      id: 'chats.follow-mode', name: 'Follow mode',
+      what: 'While a chat works, the newest step opens by itself and older passing steps fold. Scrolling or clicking in the chat pauses it until the turn ends. A failed step stays open.',
+      writes: 'Nothing. It changes only which steps are open on screen while a turn runs; your own open and close clicks always win. Limited = only windows showing one of the chosen projects.',
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
   ] as readonly LabFeature[],

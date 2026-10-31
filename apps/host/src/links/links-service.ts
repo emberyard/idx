@@ -91,6 +91,29 @@ export class LinksService {
 
   /** One read-only GET. Throws a plain-words error (`JIRA_LINKS.copy.reasons`); the token is in no message. */
   async issue(key: string, projectId?: string | null): Promise<JiraIssue> {
+    const { body, site } = await this.getIssue(key, projectId, JIRA_LINKS.fields);
+    const b = (body ?? {}) as { key?: unknown; fields?: { summary?: unknown; description?: unknown } };
+    const summary = typeof b.fields?.summary === 'string' ? b.fields.summary : '';
+    if (summary === '') throw this.fail('other');
+    this.summaries.set(key, summary.slice(0, JIRA_LINKS.maxSummaryChars));
+    return { key, summary, description: adfToText(b.fields?.description), url: jiraBrowseUrl(site, key) };
+  }
+
+  /**
+   * IDX-520 (Sync check): the status of one ticket, from the same read-only GET path with `fields=status` only. `done` is Jira's own
+   * status category (`done`), never a status name. Same switch, same token handling and same plain-words errors as `issue`.
+   */
+  async issueStatus(key: string, projectId?: string | null): Promise<{ key: string; status: string; done: boolean; url: string }> {
+    const { body, site } = await this.getIssue(key, projectId, JIRA_LINKS.statusFields);
+    const st = ((body ?? {}) as { fields?: { status?: { name?: unknown; statusCategory?: { key?: unknown } } } }).fields?.status;
+    const name = typeof st?.name === 'string' ? st.name : '';
+    const category = typeof st?.statusCategory?.key === 'string' ? st.statusCategory.key : '';
+    if (name === '' || category === '') throw this.fail('other');
+    return { key, status: name.slice(0, JIRA_LINKS.maxSummaryChars), done: category === JIRA_LINKS.doneCategory, url: jiraBrowseUrl(site, key) };
+  }
+
+  /** The one read-only GET of `/rest/api/3/issue/{key}` for `fields`; the token is read for this request only and never leaves it. */
+  private async getIssue(key: string, projectId: string | null | undefined, fields: string): Promise<{ body: unknown; site: string }> {
     if (!isTicketKey(key)) throw invalid(`${key.slice(0, JIRA_LINKS.keyEchoChars)} is not a ticket key (like PROJECT-123)`);
     if (!this.deps.labs.allows(JIRA_LINKS.labId, { projectId: projectId ?? null })) throw this.fail('off');
     const c = this.stored();
@@ -99,7 +122,7 @@ export class LinksService {
     let token: string;
     try { token = this.deps.secrets.read(c.ref); } catch { throw this.fail('locked'); }
     const doFetch = this.deps.fetch ?? ((url, init) => fetch(url, init));
-    const url = `${c.site}/rest/api/3/issue/${encodeURIComponent(key)}?fields=${JIRA_LINKS.fields}`;
+    const url = `${c.site}/rest/api/3/issue/${encodeURIComponent(key)}?fields=${fields}`;
     let res: Awaited<ReturnType<Fetch>>;
     try {
       res = await doFetch(url, {
@@ -118,11 +141,7 @@ export class LinksService {
     if (res.status < H.ok || res.status >= H.redirect) { this.deps.log(`jira.issue ${key}: status ${res.status}`); throw this.fail('other'); }
     let body: unknown;
     try { body = await res.json(); } catch { throw this.fail('other'); }
-    const b = (body ?? {}) as { key?: unknown; fields?: { summary?: unknown; description?: unknown } };
-    const summary = typeof b.fields?.summary === 'string' ? b.fields.summary : '';
-    if (summary === '') throw this.fail('other');
-    this.summaries.set(key, summary.slice(0, JIRA_LINKS.maxSummaryChars));
-    return { key, summary, description: adfToText(b.fields?.description), url: jiraBrowseUrl(c.site, key) };
+    return { body, site: c.site };
   }
 
   // ---- A chat's ticket ----------------------------------------------------------------------------------------------

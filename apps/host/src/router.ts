@@ -32,9 +32,12 @@ import { USAGE_TIMELINE } from '@idx/protocol/config-usage-timeline';
 import type { MacPresence } from './phone/mac-presence.js';
 import type { SafetyPrefsService } from './safety/safety-prefs.js';
 import type { LabsService } from './labs/labs-service.js';
+import type { HealthService } from './health/health-service.js';
+import type { ChatTimeline } from '@idx/protocol/schemas';
 import type { ContextLedger } from './context/context-ledger.js';
 import type { FrecencyService } from './frecency/frecency-service.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
+import type { AnnotationService } from './annotations/annotation-service.js';
 import type { OrchestrationService } from './orchestration/orchestration-service.js';
 import type { LessonsService } from './lessons/lessons-service.js';
 import type { OutsideChatsService } from './outside/outside-service.js';
@@ -43,6 +46,7 @@ import type { ProjectCardService } from './projects/project-cards-service.js';
 import type { FoundFoldersService } from './found/found-service.js';
 import type { CompareService } from './compare/compare-service.js';
 import type { LinksService } from './links/links-service.js';
+import type { SyncCheckService } from './sync/sync-check-service.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
 
@@ -87,6 +91,8 @@ export interface HostServices {
   safety?: SafetyPrefsService | undefined;
   /** IDX-698: snoozed chats. */
   snooze?: SnoozeService | undefined;
+  /** IDX-516: comments on Browser pages. */
+  annotations?: AnnotationService | undefined;
   /** IDX-729: child chats under a main chat (Labs ▸ Orchestration). */
   orchestration?: OrchestrationService | undefined;
   /** IDX-522: the lessons ledger (Labs ▸ Lessons). */
@@ -95,6 +101,8 @@ export interface HostServices {
   keepAwake?: KeepAwakeService | undefined;
   /** IDX-706 (optional so older test wiring keeps compiling; startHost always passes it). */
   projectCards?: ProjectCardService | undefined;
+  /** IDX-520 (optional so older test wiring keeps compiling; startHost always passes it). */
+  syncCheck?: SyncCheckService | undefined;
   foundFolders?: FoundFoldersService | undefined;
   /** IDX-539: frecency (Labs ▸ Frecency). */
   frecency?: FrecencyService | undefined;
@@ -104,6 +112,9 @@ export interface HostServices {
   links?: LinksService | undefined;
   /** IDX-708 (optional so older test wiring keeps compiling; startHost always passes it). */
   labs?: LabsService | undefined;
+  /** Ticket 521: Log health and a chat's timeline (read-only). */
+  health?: HealthService | undefined;
+  chatTimeline?: ((sessionId: string) => ChatTimeline) | undefined;
   /** IDX-716 (optional so older test wiring keeps compiling; startHost always passes it). */
   outside?: OutsideChatsService | undefined;
   /** IDX-460 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -135,6 +146,9 @@ export function registerCoreHandlers(
       dbBytes,
     };
   });
+  // Ticket 521: Labs ▸ Health panel and chat timeline. Without the service (old test wiring) the RPC is a Conflict, never a made-up answer.
+  server.handle('health.summary', (p) => { if (!s.health) throw new RpcError(RpcErrorCode.Conflict, 'Log health is not available'); return s.health.summary(p.window); });
+  server.handle('session.timeline', (p) => { if (!s.chatTimeline) throw new RpcError(RpcErrorCode.Conflict, 'The chat timeline is not available'); return s.chatTimeline(p.id); });
   server.handle('metrics.week', (p) => s.metrics?.week(p.days) ?? { days: [], timings: {} });
   // IDX-412: the safety prefs. Without the service (old test wiring) the RPC is a Conflict, never a made-up answer.
   const safety = (): SafetyPrefsService => { if (!s.safety) throw new RpcError(RpcErrorCode.Conflict, 'Safety settings are not available'); return s.safety; };
@@ -177,6 +191,12 @@ export function registerCoreHandlers(
   server.handle('lesson.setStatus', (p) => lessons().setStatus(p));
   server.handle('snooze.list', () => snooze().list());
   server.handle('snooze.set', (p) => snooze().set(p.sessionId, p.wakeAt));
+  // IDX-516: comments on Browser pages (Labs > Annotate).
+  const annotations = (): AnnotationService => { if (!s.annotations) throw new RpcError(RpcErrorCode.Conflict, 'Annotate is not available'); return s.annotations; };
+  server.handle('annotate.list', (p) => annotations().list(p.projectId, p.pageKey));
+  server.handle('annotate.add', (p) => annotations().add(p));
+  server.handle('annotate.resolve', (p) => annotations().resolve(p.id, p.resolved));
+  server.handle('annotate.remove', (p) => { annotations().remove(p.id); return ok; });
   server.handle('snooze.wake', (p) => { snooze().wake(p.sessionId, p.quiet === true); return ok; });
   // IDX-496: the usage ledger (local only; counts, ids and names).
   server.handle('smoke.last', () => ({ enabled: s.settings.get().dailyRealCliCheck === true, runs: s.smoke?.store.read() ?? [] }));
@@ -325,6 +345,7 @@ export function registerCoreHandlers(
 
   server.handle('project.list', (p) => s.projects.list(p));
   // IDX-706: the "what is this" cards: cache first, stale ones read in the background.
+  server.handle('syncCheck.run', (p) => s.syncCheck?.check(p) ?? { enabled: false, ranAt: null, findings: [], more: 0, notes: [], counts: { projects: 0, commits: 0, chats: 0 } });
   server.handle('project.cards', (p) => s.projectCards?.cards(p) ?? { cards: [], refreshing: 0 });
   // IDX-597: Try it N ways (Labs). Off answers an empty list; every other call is refused by the service.
   const needCompare = (): CompareService => { if (!s.compare) throw new RpcError(RpcErrorCode.NotFound, 'Try it N ways is not available in this host'); return s.compare; };
