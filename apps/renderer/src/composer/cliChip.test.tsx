@@ -35,7 +35,7 @@ const draftState = (profileId: string, extra: Record<string, unknown> = {}): Rec
 });
 const order = () => Array.from(document.querySelectorAll<HTMLElement>('[data-picker]')).map((e) => e.dataset.picker);
 
-// IDX-710: the flat model list (Latest models first: Off); the split is latestModels.test.tsx.
+// ticket 710: the flat model list (Latest models first: Off); the split is latestModels.test.tsx.
 beforeEach(() => usePrefs.setState(sanitizePrefs({ latestModelsFirst: false })));
 
 describe('ticket 472: CLI chip first, named by the CLI', () => {

@@ -23,7 +23,7 @@ describe('permission mode picker (IDX-12)', () => {
     const { user } = renderWithIdx(<ModePicker />, { state: state() });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     const items = screen.getAllByRole('menuitemcheckbox');
-    // IDX-711: Auto carries the caution tag after its name.
+    // ticket 711: Auto carries the caution tag after its name.
     expect(items.map((i) => i.textContent)).toEqual(PERMISSION_MODES.map((m) => `${m.label}${MODE_RISK.caution.includes(m.id) ? MODE_RISK.cautionTag : ''}${m.description}${m.dangerous ? `. ${MENU_DANGER.bypass}` : ''}`));
     expect(items.map((i) => within(i).getByText(PERMISSION_MODES[items.indexOf(i)]!.label).textContent))
       .toEqual(['Ask first', 'Accept edits', 'Auto', "Don't ask", 'Plan only', 'Bypass']);
@@ -99,7 +99,7 @@ describe('Cursor permission mode picker (IDX-562)', () => {
     profiles: [makeProfile({ id: 'cur', provider: 'cursor' })],
     agentModes: ['agent', 'plan', 'ask'],
   });
-  it('offers Bypass, Accept edits and Auto (Smart Auto, IDX-711) next to Ask and Plan, and shows Don\'t ask dimmed with the reason', async () => {
+  it('offers Bypass, Accept edits and Auto (Smart Auto, ticket 711) next to Ask and Plan, and shows Don\'t ask dimmed with the reason', async () => {
     const { user } = renderWithIdx(<ModePicker />, { state: cursorState() });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     const items = screen.getAllByRole('menuitemcheckbox');
@@ -111,7 +111,7 @@ describe('Cursor permission mode picker (IDX-562)', () => {
   });
 });
 
-describe('IDX-711: every CLI lists all six modes, a missing one dimmed with its reason', () => {
+describe('ticket 711: every CLI lists all six modes, a missing one dimmed with its reason', () => {
   const agentState = (kind: 'gemini' | 'grok', agentModes: string[] | null) => ({
     ...state(),
     sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: kind, kind }) },

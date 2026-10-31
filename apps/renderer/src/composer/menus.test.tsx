@@ -83,7 +83,7 @@ describe('composer menus', () => {
     const client = host();
     const { user } = renderWithIdx(<Composer />, { client, state: state() });
     await user.click(await screen.findByRole('button', { name: 'Model: Auto' }));
-    // ticket 76: the provider label, Auto first and explained. IDX-710: then Latest (each family's newest), the older Fam A one level down.
+    // ticket 76: the provider label, Auto first and explained. ticket 710: then Latest (each family's newest), the older Fam A one level down.
     const menu = screen.getByRole('menu', { name: 'Model' });
     expect(menu).toHaveTextContent(/^Claude/);
     expect(screen.getByRole('menuitemcheckbox', { name: 'Auto', description: /Claude Code picks \(now Fam A 5\.5\)/ })).toHaveAttribute('aria-checked', 'true');

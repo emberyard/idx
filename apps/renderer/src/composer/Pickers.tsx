@@ -139,7 +139,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
 }
 
 /**
- * IDX-710: the rows under Auto when "Latest models first" is on: a Latest group (each featured family's newest row, from the CLI's own
+ * ticket 710: the rows under Auto when "Latest models first" is on: a Latest group (each featured family's newest row, from the CLI's own
  * list), the chat's own model when it is an older one (checked, tagged Older, so a chat on a legacy model reads right), then one
  * "More models (N)" row that opens every other row in place (← goes back). Nothing the CLI lists is left out. With nothing to put
  * under More the menu is the flat list, as before.
@@ -240,7 +240,7 @@ export function ModePicker() {
             ...(MODE_RISK.caution.includes(m.id) ? { tag: MODE_RISK.cautionTag } : {}),
             checked: m.id === mode, destructive: m.dangerous, onSelect: () => choose(m.id),
           })),
-          // ticket 562 / IDX-711: a mode this CLI cannot do stays in the list, dimmed, with the reason (never faked, never hidden).
+          // ticket 562 / ticket 711: a mode this CLI cannot do stays in the list, dimmed, with the reason (never faked, never hidden).
           ...unavailableModes(chatAgent, allowed, agentModes ?? undefined).filter((u) => u.id !== mode).map((u): MenuEntry => ({
             kind: 'item', id: u.id, label: permissionModeInfo(u.id).label, description: u.reason, disabled: true, onSelect: () => undefined,
           })),

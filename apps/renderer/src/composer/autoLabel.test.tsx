@@ -9,7 +9,7 @@ import { usePrefs } from '../theme/prefs';
 import { Composer } from './Composer';
 import { buildModelMenu, cursorAutoTarget } from './models';
 
-// IDX-710: these cases check the flat list (Settings > Latest models first: Off); the Latest / More split is latestModels.test.tsx.
+// ticket 710: these cases check the flat list (Settings > Latest models first: Off); the Latest / More split is latestModels.test.tsx.
 beforeEach(() => usePrefs.getState().update({ latestModelsFirst: false }));
 
 /** IDX-470: one name, "Auto", for "the CLI picks the model", on every CLI, draft and started; Cursor's menu in two groups. */
@@ -115,7 +115,7 @@ describe('IDX-470: mode copy per CLI', () => {
     expect(permissionModeDescription('accept-edits', 'grok')).toMatch(/^Done by /);
     expect(permissionModeDescription('bypass', 'grok')).not.toMatch(/^Done by /); // Grok's own always-approve
   });
-  it('IDX-711: Gemini says what each of its own modes does', () => {
+  it('ticket 711: Gemini says what each of its own modes does', () => {
     for (const id of ['ask', 'accept-edits', 'plan', 'bypass'] as const) expect(permissionModeDescription(id, 'gemini')).toBe(GEMINI_MODE_COPY[id]);
     expect(permissionModeDescription('bypass', 'gemini')).toMatch(/yolo/);
   });

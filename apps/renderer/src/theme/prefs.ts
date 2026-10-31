@@ -35,7 +35,7 @@ export interface Prefs {
   sessionHeader: boolean;
   /** ticket 632: the token line under each answer ("1.8k out"). Off by default. */
   showTurnUsage: boolean;
-  /** IDX-710: the model menu lists each CLI's newest models first and older ones under More models (On by default). */
+  /** ticket 710: the model menu lists each CLI's newest models first and older ones under More models (On by default). */
   latestModelsFirst: boolean;
   /** Last profile used for a new session, per project id. */
   profileByProject: Record<string, string>;

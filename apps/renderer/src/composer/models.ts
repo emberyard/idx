@@ -57,7 +57,7 @@ export const isDefaultModel = (m: ModelInfo): boolean => m.isDefault === true ||
 
 export type ModelProvider = keyof typeof MODELS.providerLabel;
 
-export interface ModelRow { value: string; label: string; description?: string; /** IDX-710: the id its family and version are read from (the resolved model when the CLI gives one). */ familyId?: string; /** ticket 97: typed by the user, saved on the account. */ custom?: boolean; /** ticket 153: built-in early model (shows the Early tag). */ early?: boolean; /** ticket 470, Cursor: the model draws on the plan (`included`) or bills per token (`billed`); unset on other CLIs. */ billing?: 'included' | 'billed' }
+export interface ModelRow { value: string; label: string; description?: string; /** ticket 710: the id its family and version are read from (the resolved model when the CLI gives one). */ familyId?: string; /** ticket 97: typed by the user, saved on the account. */ custom?: boolean; /** ticket 153: built-in early model (shows the Early tag). */ early?: boolean; /** ticket 470, Cursor: the model draws on the plan (`included`) or bills per token (`billed`); unset on other CLIs. */ billing?: 'included' | 'billed' }
 /**
  * The model picker, flat: the auto row (always), then every other model. ticket 470: Cursor rows carry `billing`, and `autoTarget`
  * is the included model its Auto row resolves to (undefined = none listed, so the row reads plain "Auto").
@@ -89,7 +89,7 @@ export function cursorAutoTarget(models: readonly ModelInfo[]): string | undefin
   return undefined;
 }
 
-/** IDX-710: the family id only when it is not the value itself (the resolved model behind an alias such as `opus`). */
+/** ticket 710: the family id only when it is not the value itself (the resolved model behind an alias such as `opus`). */
 const fam = (m: ModelInfo): { familyId?: string } => (idOf(m) !== m.value ? { familyId: idOf(m) } : {});
 
 function truncate(text: string, max: number): string {
@@ -202,7 +202,7 @@ function geminiRows(list: readonly ModelInfo[]): ModelRow[] {
 }
 
 /**
- * IDX-710: an id's family and version for the Latest split: `MODEL_MENU.variantWords` (effort, fast, thinking, preview...) are dropped
+ * ticket 710: an id's family and version for the Latest split: `MODEL_MENU.variantWords` (effort, fast, thinking, preview...) are dropped
  * (never the first word), then `parseModelId` reads the rest, so `claude-opus-4-8-thinking-high-fast` is family `claude-opus` 4.8 and
  * `gemini-3.1-pro-preview-customtools` is `gemini-pro` 3.1. Words only; no model id is known here.
  */
@@ -213,11 +213,11 @@ export function modelFamily(id: string): Parsed {
   return parseModelId(kept.join('-'));
 }
 
-/** IDX-710: the model menu split into Latest (newest of each featured family) and More (everything else, never dropped). */
+/** ticket 710: the model menu split into Latest (newest of each featured family) and More (everything else, never dropped). */
 export interface LatestSplit { latest: ModelRow[]; more: ModelRow[] }
 
 /**
- * IDX-710: which listed rows sit under Latest. Only the newest version of each family qualifies (ties: the CLI's first row); a CLI whose
+ * ticket 710: which listed rows sit under Latest. Only the newest version of each family qualifies (ties: the CLI's first row); a CLI whose
  * `MODEL_MENU.families` table names families keeps only those, in the table's order, else every family in the menu's order; at most
  * `maxLatest`. Custom ids are not part of the split (the caller keeps them in their own group). Pure: the rows come from the CLI.
  */

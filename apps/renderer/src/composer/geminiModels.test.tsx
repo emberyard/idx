@@ -10,7 +10,7 @@ import { Composer } from './Composer';
 import { customModelNote, nextCustomList } from './CustomModelDialog';
 import { savedCustomModels } from './models';
 
-// IDX-710: these cases check the flat list (Settings > Latest models first: Off); the Latest / More split is latestModels.test.tsx.
+// ticket 710: these cases check the flat list (Settings > Latest models first: Off); the Latest / More split is latestModels.test.tsx.
 beforeEach(() => usePrefs.getState().update({ latestModelsFirst: false }));
 
 /** The brand word from config: names come from the id's shape (IDX-92), never a list in IDX. */

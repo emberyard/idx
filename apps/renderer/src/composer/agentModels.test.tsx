@@ -7,7 +7,7 @@ import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
 import { Composer } from './Composer';
 
-// IDX-710: these cases check the flat list (Settings > Latest models first: Off); the Latest / More split is latestModels.test.tsx.
+// ticket 710: these cases check the flat list (Settings > Latest models first: Off); the Latest / More split is latestModels.test.tsx.
 beforeEach(() => usePrefs.getState().update({ latestModelsFirst: false }));
 
 /** IDX-532: a brand-new Grok / Cursor chat shows the remembered list at once, says when it is refreshing or old, and says why when it has none. */

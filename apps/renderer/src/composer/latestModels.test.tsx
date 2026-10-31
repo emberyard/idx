@@ -12,13 +12,13 @@ import { Composer } from './Composer';
 import { buildModelMenu, modelFamily, splitLatest } from './models';
 
 /**
- * IDX-710: the Latest first model menu. Synthetic ids in the renderer cases (same SHAPES as the real lists: aliases resolving to the
+ * ticket 710: the Latest first model menu. Synthetic ids in the renderer cases (same SHAPES as the real lists: aliases resolving to the
  * newest of a family, dated older ids, effort / fast variants); the Cursor case reads the real capture of cursor-agent 2026.10.22.
  */
 
 beforeEach(() => usePrefs.setState(sanitizePrefs({})));
 
-describe('modelFamily (IDX-710)', () => {
+describe('modelFamily (ticket 710)', () => {
   it('drops version numbers, variant words, date stamps and option brackets; never the first word', () => {
     expect(modelFamily('fam-opus-4-8-thinking-high-fast')).toEqual({ family: 'fam-opus', version: [4, 8] });
     expect(modelFamily('fam-opus-5-5[context=300k,effort=medium,fast=false]')).toEqual({ family: 'fam-opus', version: [5, 5] });
@@ -45,7 +45,7 @@ const claudeList: ModelInfo[] = [
   { value: 'fam-a-4-7', displayName: 'Fam A 4.7', description: 'Everyday work', resolvedModel: 'fam-a-4-7' },
 ];
 
-describe('splitLatest (IDX-710)', () => {
+describe('splitLatest (ticket 710)', () => {
   it('Claude-shaped list: the four aliases are Latest, every older id is under More, nothing is lost', () => {
     const menu = buildModelMenu(claudeList, 'claude');
     const { latest, more } = splitLatest(menu);
@@ -107,7 +107,7 @@ const state = (model: string | null, kind: 'claude' | 'cursor' = 'claude') => ({
 });
 const host = (list: ModelInfo[] = claudeList) => createFakeHost({ 'session.models': () => list });
 
-describe('Latest first model menu (IDX-710)', () => {
+describe('Latest first model menu (ticket 710)', () => {
   it('Latest group first, then one More models row that opens every older model in place; picking one there sets it', async () => {
     const client = host();
     const { user } = renderWithIdx(<Composer />, { client, state: state('default') });
