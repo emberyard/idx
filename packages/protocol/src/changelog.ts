@@ -48,6 +48,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'The chat header shows the ticket as a chip that opens it in your browser, and the pull request of the chat\'s branch with its checks (passing, failing or running), read through your own gh. Without gh or a sign-in, nothing shows.',
       'Antigravity can report its weekly and 5-hour limits when you turn the switch on. Grok and Cursor still cannot.',
       'Settings has Read Antigravity usage, Read Grok usage and Read Cursor usage. Each is off until you turn it on. Antigravity reads the limits its own command prints. Grok and Cursor have no such command, so a check says they do not report usage.',
+      'The iPhone app can show four tabs (Inbox, Projects, Search, Activity) and allow low and medium risk requests with a swipe (Settings > Labs > Phone app v2).',
+      'Phone app v2 (Off): the iPhone app gets a tab bar. The Inbox splits into Needs you, Running and Done, each approval shows its risk (low, medium, high, question or plan), and a low or medium risk request is allowed with a swipe or the Allow button. High risk, questions and plans always open the chat. Activity lists what each chat did last. With the switch Off the app looks exactly as before.',
     ],
     improved: [
       'The practice versions of the coding tools used in our tests are now compared with real recordings on every change, so a test can no longer pass against a shape the real tool never sends.',
@@ -58,7 +60,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     fixed: [
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card', 'Jira and PR beside the chat'],
+    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2'],
   },
   {
     version: '0.1.59', date: '2026-10-31',

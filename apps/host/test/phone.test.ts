@@ -78,7 +78,9 @@ describe('phone pairing lockout (review 3)', () => {
 
 describe('phone guard', () => {
   it('refuses every method outside the allow-list', async () => {
-    for (const m of ['settings.set', 'phone.revoke', 'phone.configure', 'phone.startPairing', 'terminal.open', 'session.runShell', 'files.read', 'account.delete', 'secrets.provide', 'safety.set']) {
+    // IDX-746: a phone may read the Labs switches (to see whether phone.v2 is on) and never move one.
+    expect(await guardCall('labs.get', {}, noFolders)).toMatchObject({ ok: true });
+    for (const m of ['settings.set', 'phone.revoke', 'phone.configure', 'phone.startPairing', 'terminal.open', 'session.runShell', 'files.read', 'account.delete', 'secrets.provide', 'safety.set', 'labs.set', 'labs.rollback']) {
       expect(await guardCall(m, {}, noFolders)).toEqual({ ok: false, message: GUARD_COPY.method });
     }
   });

@@ -888,6 +888,8 @@ export const PHONE_REMOTE = {
     // IDX-674 P0: read-only results. A finished answer's short summary and files (`session.result`), what finished while you were away
     // (`session.results`), and a turn's changes (`session.diff`, read only; revert stays on the Mac).
     'session.result', 'session.results', 'session.diff',
+    // IDX-746: read-only, so the phone can tell whether the Mac turned the v2 shell on (Settings ▸ Labs ▸ Phone app v2). `labs.set` stays Mac-only.
+    'labs.get',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test'] as const,
@@ -9900,6 +9902,12 @@ export const LABS = {
    * lists as "no flag needed". IDX-705 adds the first two: auto-park (acts on its own) and the reopen cost hint; IDX-716 Chats started elsewhere follows.
    */
   features: [
+    {
+      id: 'phone.v2', name: 'Phone app v2',
+      what: 'Gives the iPhone app four tabs (Inbox, Projects, Search, Activity), an Inbox with Needs you, Running and Done, a risk chip on each approval and swipe to allow a low or medium risk request. Off keeps the single Inbox screen.',
+      writes: 'Nothing on the Mac. A swipe to allow answers that chat\'s approval exactly as the Allow button in the chat does.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
     {
       id: 'chats.auto-park', name: 'Auto-park old chats',
       what: 'Moves a chat to the "N parked chats" fold on its own after 7 idle days, or once the chat merged its own pull request. Never a chat that works, waits on you, is flagged, pinned or snoozed; any activity brings it back.',

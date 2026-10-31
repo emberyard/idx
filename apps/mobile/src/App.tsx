@@ -4,11 +4,16 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import { loadHosts, type PairedHost } from './hosts';
-import { connect, loadHome } from './net';
+import { connect, loadHome, loadLabs } from './net';
 import { onProject, onProjectRemoved, onSessionEvent, useApp } from './store';
 import { useTheme } from './theme';
 import { ChatScreen } from './screens/Chat';
+import { ActivityScreen } from './screens/Activity';
 import { InboxScreen } from './screens/Inbox';
+import { InboxV2 } from './screens/InboxV2';
+import { ComingSoon } from './screens/ComingSoon';
+import { TabBar } from './tabs';
+import { View } from 'react-native';
 import { NewChatScreen } from './screens/NewChat';
 import { PairScreen } from './screens/Pair';
 import { ResultsScreen } from './screens/Results';
@@ -38,15 +43,30 @@ function Paired({ host }: { host: PairedHost }) {
     case 'chat': return <ChatScreen key={route.id} id={route.id} conn={conn} />;
     case 'new-chat': return <NewChatScreen conn={conn} />;
     case 'results': return <ResultsScreen conn={conn} />;
-    default: return <InboxScreen conn={conn} />;
+    default: return <Root conn={conn} />;
   }
+}
+
+/** IDX-746: with the Mac's Phone app v2 switch on, the four-tab shell; otherwise the single Inbox screen, as before. */
+function Root({ conn }: { conn: Connection }) {
+  const v2 = useApp((x) => x.v2);
+  const tab = useApp((x) => x.tab);
+  if (!v2) return <InboxScreen conn={conn} />;
+  return (
+    <View style={{ flex: 1 }} testID="shell-v2">
+      <View style={{ flex: 1 }}>
+        {tab === 'activity' ? <ActivityScreen /> : tab === 'inbox' ? <InboxV2 conn={conn} /> : <ComingSoon tab={tab} />}
+      </View>
+      <TabBar />
+    </View>
+  );
 }
 
 function useLive(conn: Connection): void {
   useEffect(() => {
     const offs = [
       conn.onState((st) => useApp.setState((x) => ({ conn: st, offlineSince: st === 'online' ? null : x.offlineSince ?? Date.now() }))),
-      conn.onOnline(() => { void loadHome(conn).catch(() => undefined); }),
+      conn.onOnline(() => { void loadHome(conn).catch(() => undefined); void loadLabs(conn); }),
       conn.on('session.event', (p) => onSessionEvent(p.sessionId, p.event)),
       conn.on('attention.changed', (p) => useApp.setState({ attention: p.items })),
       conn.on('snooze.changed', (p) => useApp.setState({ snoozes: p.items })),

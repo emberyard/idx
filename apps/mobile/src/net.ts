@@ -2,6 +2,8 @@ import { Connection, pairOutcome, socketUrlOf, type PairError, type PairTarget }
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { WebSocketLike } from '@idx/protocol/rpc';
 import type { PairedHost } from './hosts';
+import { firstPending, swipeApprovable } from '@idx/phone-core';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { setChat, setHome, useApp } from './store';
 
 const auth = (h: PairedHost): Record<string, string> => ({ Authorization: `Bearer ${h.token}` });
@@ -57,4 +59,42 @@ export async function loadHome(c: Connection): Promise<void> {
 export async function loadChat(c: Connection, id: string): Promise<void> {
   const { messages, pendingPermissions } = await c.call('session.messages', { id, limit: PHONE_REMOTE.app.pageSize });
   setChat(id, messages, pendingPermissions);
+}
+
+/** IDX-746: is the v2 shell on? One read-only call; an older Mac (refuses `labs.get`), an unknown switch or any failure reads Off, so the old Inbox stays. */
+export async function loadLabs(c: Connection): Promise<void> {
+  const snap = await c.call('labs.get', {}).catch(() => null);
+  const row = snap?.features.find((f) => f.id === PHONE_V2.labId);
+  useApp.setState({ v2: !!row && row.state !== 'off' });
+}
+
+/** The oldest waiting request of each given chat (for the risk chip). A chat that fails to answer is left without one ("Checking…"). */
+export async function loadWaiting(c: Connection, ids: readonly string[]): Promise<void> {
+  const got = await Promise.all(ids.map(async (id) => {
+    const r = await c.call('session.messages', { id, limit: 1 }).catch(() => null);
+    return [id, r ? firstPending(r.pendingPermissions) : undefined] as const;
+  }));
+  useApp.setState((s) => {
+    const waiting = { ...s.waiting };
+    for (const [id, p] of got) { if (p) waiting[id] = p; else delete waiting[id]; }
+    for (const id of Object.keys(waiting)) if (!ids.includes(id)) delete waiting[id];
+    return { waiting };
+  });
+}
+
+/**
+ * Swipe (or tap) Allow on an Inbox row. The request is read again first, and only a plain low or medium risk request that the Mac
+ * did not hold is answered; anything else (changed meanwhile, high risk, a question) is left for the chat. Returns whether it was allowed.
+ */
+export async function allowFromInbox(c: Connection, sessionId: string): Promise<boolean> {
+  const r = await c.call('session.messages', { id: sessionId, limit: 1 }).catch(() => null);
+  const p = r ? firstPending(r.pendingPermissions) : undefined;
+  if (!p || !swipeApprovable(p)) return false;
+  try {
+    await c.call('session.answerPermission', { id: sessionId, permissionId: p.id, decision: 'allow' });
+    useApp.setState((s) => { const { [sessionId]: _gone, ...waiting } = s.waiting; return { waiting }; });
+    return true;
+  } catch {
+    return false;
+  }
 }
