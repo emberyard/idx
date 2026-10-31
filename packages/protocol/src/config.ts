@@ -1424,7 +1424,7 @@ type ChatActionRow = { readonly label: string; readonly shortcut?: string; reado
  * separator above it, a shield in the danger colour and `aria-describedby` on this line. Chat actions read these in `buildChatActions`.
  */
 export const MENU_DANGER = {
-  bypass: 'Nothing asks first, and what runs cannot be taken back. Switch mode to stop',
+  bypass: 'Asks only before publishing, spending, force-pushing main or deleting outside the project. What runs cannot be taken back',
   archive: 'Leaves the sidebar. Undo: Archive page, Restore',
   rewind: 'Goes back to an earlier point. Restored files are not un-restored',
   retry: 'Asks the last prompt again. Files it changes stay changed',
@@ -1532,7 +1532,7 @@ export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
   { id: 'auto', label: 'Auto', description: 'A classifier approves or denies each call; asks when unsure', dangerous: false },
   { id: 'dont-ask', label: "Don't ask", description: 'Never prompts; denies anything not pre-approved', dangerous: false },
   { id: 'plan', label: 'Plan only', description: 'Plans without executing tools', dangerous: false },
-  { id: 'bypass', label: 'Bypass', description: 'Bypasses all permission checks', dangerous: true },
+  { id: 'bypass', label: 'Bypass', description: 'Runs everything; still asks before publishing, spending, force-pushing main or deleting outside the project', dangerous: true },
 ];
 
 /** IDX-351: Shift+Tab walks these (the CLI's default, acceptEdits, plan). Auto, Don't ask and Bypass are chosen on purpose from the chip; from any of them one press goes back to the first. */
@@ -3048,6 +3048,14 @@ export const TERMINAL = {
     /** Renderer rebuilds after a context loss (not manual ones): more than `maxAutoRebuilds` within `autoRebuildWindowMs` leaves the terminal on the DOM renderer. */
     maxAutoRebuilds: 2,
     autoRebuildWindowMs: 60_000,
+    /**
+     * IDX-733: Redraw terminal makes the program repaint by sizing the PTY one column narrower and back. The two sizes must reach
+     * the program one after the other: a Node TUI (Claude Code, Gemini) reads the size when its SIGWINCH handler runs and repaints
+     * only if it changed, so a narrow-and-back that lands in one host tick (busy host) repaints nothing (measured with node-pty:
+     * 0 of 5 back-to-back, 5 of 5 with a 5 ms gap). The width comes back after the host confirms the narrow size AND the program
+     * writes something, or after this long when it stays quiet (a shell at its prompt).
+     */
+    nudgeMaxMs: 1_000,
     copy: {
       label: 'Redraw terminal',
       button: 'Redraw',
@@ -3955,7 +3963,61 @@ export const ABOUT = {
 export const HARNESS_VERIFIED = {
   claudeCode: { min: '2.1.283', max: '2.1.296' },
   agy: '1.4.2',
+  /** Real smoke passed on these (31 Oct 2026, IDX-709): Grok 1.0.70 and cursor-agent 2026.10.22-27dcf5f. */
+  grok: '1.0.70',
+  cursor: '2026.10.22-27dcf5f',
 } as const;
+
+/**
+ * IDX-709: the daily real-CLI check. One tiny prompt per installed CLI, in a throwaway git repo, on the logins already on this Mac.
+ * It never opens a login flow (a signed-out CLI is recorded as signed out). It costs a few cents of the person's own plans per run, so
+ * it is Off until switched on (Settings > Diagnostics). `pnpm smoke:real` runs the same code by hand.
+ */
+export const REAL_SMOKE = {
+  prompt: 'Reply with the word ok and nothing else',
+  /** The CLIs checked, in order: the login-shell command name, its prompt flags, and the extra env or flags its headless run needs. */
+  clis: [
+    { id: 'claude', bin: 'claude', label: 'Claude Code', args: ['-p'] },
+    // gemini blocks an untrusted folder in headless mode; its env switch trusts this run only and writes nothing (IDX-625 capture, 31 Oct 2026).
+    { id: 'gemini', bin: 'gemini', label: 'Gemini CLI', args: ['-p'], env: { GEMINI_CLI_TRUST_WORKSPACE: 'true' } },
+    { id: 'grok', bin: 'grok', label: 'Grok', args: ['-p'] },
+    // cursor-agent blocks an untrusted folder without --trust, which writes a small marker for the folder (removed after the run).
+    { id: 'cursor', bin: 'cursor-agent', label: 'Cursor CLI', args: ['-p', '--trust'] },
+    { id: 'agy', bin: 'agy', label: 'Antigravity CLI', args: ['-p'] },
+  ] as const,
+  timeoutMs: 90_000,
+  /** After a timeout kill, wait this long for the process to close before moving on; the git set-up steps get this long each. */
+  killGraceMs: 500,
+  gitTimeoutMs: 20_000,
+  /** How much of a CLI's reply or error is kept. */
+  detailChars: 160,
+  signedOutDetail: `Not signed in (${PRODUCT_NAME} never signs in for you)`,
+  /** The version probe is quick; a CLI that cannot print its version in this time is recorded as failed. */
+  versionTimeoutMs: 15_000,
+  /** Runs kept for Diagnostics (newest first). */
+  keepRuns: 14,
+  /** Scheduler: look again this often; run when the last run is older than `dailyMs`. First look is this long after the host starts. */
+  checkEveryMs: 60 * 60 * 1000,
+  firstCheckDelayMs: 5 * 60 * 1000,
+  dailyMs: 24 * 60 * 60 * 1000,
+  /** Where the results live under the data folder. */
+  fileName: 'real-cli-smoke.json',
+  tempPrefix: 'idx-real-smoke-',
+  /** Output of a CLI that is not signed in (tested on the combined output, case-insensitive). Never matched on a passing reply. */
+  signedOut: ['not logged in', 'not signed in', 'please sign in', 'please log in', 'run /login', 'login required', 'authentication required', 'unauthenticated', 'accounts.google.com/o/oauth2', 'no api key', 'not authenticated', 'sign in to continue', 'log in to continue'] as readonly string[],
+  copy: {
+    section: 'Real CLI check',
+    switchLabel: 'Daily real-CLI check',
+    switchOn: `On: once a day ${PRODUCT_NAME} sends one tiny prompt to each CLI you have installed and records whether it still answers. It uses your existing logins and a few cents of your own plans.`,
+    switchOff: 'Off. Turn it on to learn early when a CLI update breaks something.',
+    none: 'No check has run yet.',
+    lastRun: (when: string): string => `Last check ${when}`,
+    pass: 'Answered', fail: 'Failed', signedOut: 'Signed out', timeout: 'Timed out', missing: 'Not installed',
+    checkHarness: 'Newer than checked: check the harness',
+    handCommand: `Run it by hand with \`pnpm smoke:real\` in the ${PRODUCT_NAME} repo.`,
+  },
+} as const;
+export type RealSmokeCliId = (typeof REAL_SMOKE.clis)[number]['id'];
 
 /**
  * IDX-70 — Antigravity CLI (`agy`) in the chat view: the terms gate, re-verified live on 2026-10-13.
@@ -4083,7 +4145,9 @@ export const GEMINI_CLI = {
     plan: { modeId: 'plan' },
     auto: { modeId: 'autoEdit', detail: 'Gemini has no classifier mode; using Auto Edit (edits auto-approved, other tools ask).' },
     'dont-ask': { modeId: 'default', detail: 'Gemini has no deny-unless-allowed mode; using Default (asks before tools).' },
-    bypass: { modeId: 'yolo' },
+    // IDX-739: Bypass runs Gemini in its default mode and IDX answers every ask itself (all allowed except the Bypass held list),
+    // so publishing, spending and deletes outside the project still reach the person. yolo would skip IDX entirely.
+    bypass: { modeId: 'default' },
   } as Readonly<Record<PermissionModeId, { readonly modeId: string; readonly detail?: string }>>,
   /** IDX-98: the empty folder the no-turn model probe runs in (`initialize` + `session/new`, then closed), under the data root. */
   probeDirName: 'gemini-probe',
@@ -4233,7 +4297,7 @@ export const GROK_CLI = {
     'accept-edits': `Done by ${PRODUCT_NAME}: approves Grok's file edit requests; asks for the rest`,
     plan: 'Grok plans without executing tools',
     auto: "Grok's own auto mode: Grok decides which calls need you",
-    bypass: `Grok's always-approve: skips all permission checks`,
+    bypass: `Done by ${PRODUCT_NAME}: approves every Grok request except publishing, spending, force-push to main and deletes outside the project`,
   } as Readonly<Partial<Record<PermissionModeId, string>>>,
 } as const;
 
@@ -4378,7 +4442,8 @@ export const CURSOR_CLI = {
     // `cursor-agent --auto-review acp` parses (exit 0 on EOF; an unknown root flag exits 1). A launch flag, like Plan on 2026.01.23.
     auto: { approve: 'none', args: ['--auto-review'] },
     'dont-ask': { approve: 'none', detail: 'Cursor has no deny-unless-allowed mode; it asks before each change, like Ask.' },
-    bypass: { approve: 'all' },
+    // IDX-739: every request reaches IDX, which allows all but the Bypass held list.
+    bypass: { approve: 'none' },
   } as Readonly<Record<PermissionModeId, { readonly approve: 'none' | 'edits' | 'all'; readonly args?: readonly string[]; readonly detail?: string }>>,
   /** IDX-470: what each mode means for Cursor (Ask, Accept edits and Bypass are done by IDX, not by Cursor). */
   modeCopy: {
@@ -4386,19 +4451,19 @@ export const CURSOR_CLI = {
     'accept-edits': `Done by ${PRODUCT_NAME}: approves Cursor's file edit requests; asks for the rest`,
     plan: 'Read-only: Cursor plans without editing (set when the chat starts)',
     auto: "Cursor's Smart Auto: its classifier runs safe calls and asks for the rest (set when the chat starts)",
-    bypass: `Done by ${PRODUCT_NAME}: approves every Cursor request`,
+    bypass: `Done by ${PRODUCT_NAME}: approves every Cursor request except publishing, spending, force-push to main and deletes outside the project`,
   } as Readonly<Partial<Record<PermissionModeId, string>>>,
 } as const;
 
 /** IDX-470: the chat agents whose mode lines can differ. */
-export type ModeAgent = 'claude' | 'gemini' | 'grok' | 'cursor';
+export type ModeAgent = 'claude' | 'gemini' | 'grok' | 'cursor' | 'antigravity';
 
 /** IDX-711: what each mode means for Gemini CLI (its own mode names: default, auto_edit, plan, yolo; `gemini --help` 0.65.0). */
 export const GEMINI_MODE_COPY: Readonly<Partial<Record<PermissionModeId, string>>> = {
   ask: "Gemini's default mode: asks before each tool",
   'accept-edits': "Gemini's auto_edit: edit tools run without asking; the rest ask",
   plan: "Gemini's plan mode: read-only",
-  bypass: "Gemini's yolo: every tool runs without asking",
+  bypass: `Done by ${PRODUCT_NAME}: approves every Gemini request except publishing, spending, force-push to main and deletes outside the project`,
 };
 /** IDX-711: modes Gemini CLI does not have, shown dimmed with this reason (`gemini --help` 0.65.0 approval modes). */
 export const GEMINI_UNAVAILABLE_MODES: Readonly<Partial<Record<PermissionModeId, string>>> = {
@@ -4406,9 +4471,35 @@ export const GEMINI_UNAVAILABLE_MODES: Readonly<Partial<Record<PermissionModeId,
   'dont-ask': 'Gemini CLI has no deny-unless-allowed mode.',
 };
 
+/**
+ * IDX-734: Antigravity (`agy`) terminal chats. `agy --help` 1.4.12: `--mode` takes accept-edits, auto, plan; Ask first is agy's own default
+ * (no flag); Skip permissions is `--dangerously-skip-permissions` ("Auto-approve all tool permission requests without prompting").
+ * agy has no deny-unless-allowed mode. A mode is a launch flag, so a change on a running chat applies the next time agy starts or resumes.
+ */
+export const AGY_MODE_COPY: Readonly<Partial<Record<PermissionModeId, string>>> = {
+  ask: "agy's default: asks before each tool",
+  'accept-edits': "agy's accept-edits: file edits run without asking; the rest ask",
+  plan: "agy's plan mode: plans first, no changes",
+  auto: "agy's auto mode (Preview): agy decides which calls need you",
+  bypass: "agy's skip-permissions: every tool runs without asking",
+};
+export const AGY_UNAVAILABLE_MODES: Readonly<Partial<Record<PermissionModeId, string>>> = {
+  'dont-ask': 'agy has no deny-unless-allowed mode (its modes are default, accept-edits, auto, plan and skip-permissions).',
+};
+/** IDX-734: the modes an Antigravity chat offers (all but Don't ask). */
+export function agyPermissionModes(): PermissionModeId[] {
+  return PERMISSION_MODE_IDS.filter((id) => AGY_UNAVAILABLE_MODES[id] === undefined);
+}
+export const AGY_MODES = {
+  /** Said under the Mode menu of an Antigravity chat: the flag is read when agy starts. */
+  appliesNext: 'A mode change applies the next time Antigravity starts or resumes. The running terminal keeps its current mode.',
+  /** Auto is a Preview feature of agy; its row says so next to the caution tag. */
+  autoTag: 'Preview',
+} as const;
+
 /** IDX-470: one mode's one-line description for one CLI. Claude's wording is the base; Gemini, Grok and Cursor override what differs. */
 export function permissionModeDescription(id: PermissionModeId, agent: ModeAgent = 'claude'): string {
-  const own = agent === 'grok' ? GROK_CLI.modeCopy[id] : agent === 'cursor' ? CURSOR_CLI.modeCopy[id] : agent === 'gemini' ? GEMINI_MODE_COPY[id] : undefined;
+  const own = agent === 'grok' ? GROK_CLI.modeCopy[id] : agent === 'cursor' ? CURSOR_CLI.modeCopy[id] : agent === 'gemini' ? GEMINI_MODE_COPY[id] : agent === 'antigravity' ? AGY_MODE_COPY[id] : undefined;
   return own ?? permissionModeInfo(id).description;
 }
 
@@ -4419,8 +4510,8 @@ export function permissionModeDescription(id: PermissionModeId, agent: ModeAgent
  */
 export function unavailableModes(agent: ModeAgent, offered: readonly string[], reported?: readonly string[]): Array<{ id: PermissionModeId; reason: string }> {
   if (agent === 'claude') return [];
-  const table: Readonly<Partial<Record<PermissionModeId, string>>> = agent === 'grok' ? GROK_CLI.unavailableModes : agent === 'gemini' ? GEMINI_UNAVAILABLE_MODES : Object.fromEntries(cursorUnavailableModes(reported).map((u) => [u.id, u.reason]));
-  return PERMISSION_MODE_IDS.filter((id) => !offered.includes(id)).map((id) => ({ id, reason: table[id] ?? `${MODELS.providerLabel[agent]} did not report this mode.` }));
+  const table: Readonly<Partial<Record<PermissionModeId, string>>> = agent === 'grok' ? GROK_CLI.unavailableModes : agent === 'gemini' ? GEMINI_UNAVAILABLE_MODES : agent === 'antigravity' ? AGY_UNAVAILABLE_MODES : Object.fromEntries(cursorUnavailableModes(reported).map((u) => [u.id, u.reason]));
+  return PERMISSION_MODE_IDS.filter((id) => !offered.includes(id)).map((id) => ({ id, reason: table[id] ?? `${agent === 'antigravity' ? CLI_FEATURES.names.antigravity : MODELS.providerLabel[agent]} did not report this mode.` }));
 }
 
 /** Home pre-flight labels for each detected sign-in state. */
@@ -4894,6 +4985,13 @@ export const BROWSER_LOAD = {
     project: 'In this project', projectPage: 'index.html', projectPageHelp: 'The page at the top of this project',
     running: 'Running in this project', noServer: 'No dev server is running in this project. Start one in a terminal or a chat and it shows up here.',
     lastFile: 'Last opened file', recent: 'Recent',
+    /** IDX-735: Stop on a dev server row, asked first; only that exact process tree is stopped, by pid. */
+    stop: 'Stop', stopAria: (hp: string) => `Stop the server at ${hp}`,
+    stopQuestion: (hp: string) => `Stop the server at ${hp}?`,
+    stopFailed: (hp: string) => `Could not stop the server at ${hp}. It may have ended already.`,
+    startedBy: (title: string) => `Started by chat "${title}"`,
+    startedByGone: 'Started by a chat that is no longer here',
+    leaked: 'Left running', leakedHelp: 'The chat that started this server has ended, but the server is still running.',
     /** IDX-638: empties this project's Recent list (and the last opened file it remembers). */
     clearRecent: 'Clear recent',
     /** IDX-631: a Recent row that was a search shows its search text, never the search address. */
@@ -6056,6 +6154,30 @@ export const DRAFT_STASH = {
     hint: 'Ctrl+S on an empty box brings it back',
     count: (n: number) => (n === 1 ? 'Stashed draft' : `${n} stashed drafts`),
   },
+} as const;
+
+/**
+ * IDX-735: a compaction is ONE quiet row in the chat: "Context compacted · 75.8k→13.3k tokens", expandable. The /compact
+ * command the person typed and the hook lines the CLI prints around it fold into it instead of showing as separate blocks.
+ */
+export const COMPACT_ROW = {
+  title: 'Context compacted',
+  /** What the row opens to. */
+  detail: {
+    manual: 'You ran /compact.',
+    auto: 'Claude Code compacted the conversation by itself because it was getting full.',
+    before: (tokens: string) => `Before: ${tokens} tokens`,
+    after: (tokens: string) => `After: ${tokens} tokens`,
+    hooks: (names: string) => `Hooks that ran after it: ${names}`,
+  },
+  /** The CLI's own title for an automatic compaction (rows already stored say so in their title). */
+  autoTitle: /automatically/i,
+  /** The command the person typed. */
+  command: /^\/compact(\s|$)/,
+  /** The hook event Claude Code runs after a compaction. */
+  hookEvent: /^SessionStart:compact\b/,
+  /** How far back (in rows) the typed /compact is looked for behind the hook lines. */
+  lookBack: 4,
 } as const;
 
 /**
@@ -7395,7 +7517,7 @@ export const TRUST_LEVELS: Readonly<Record<TrustLevelId, {
 }>> = {
   careful: { label: 'Careful', summary: 'Asks before every risky step.', mode: 'ask', claude: 'default', gemini: 'default' },
   balanced: { label: 'Balanced', summary: 'Accepts file edits inside the project; asks for commands and anything outside it.', mode: 'accept-edits', claude: 'acceptEdits', gemini: 'auto_edit' },
-  full: { label: GLOSSARY.bypass, summary: 'Never asks in your projects.', mode: 'bypass', claude: 'bypassPermissions', gemini: 'yolo (Gemini only allows it in a trusted folder; IDX trusts the folder)' },
+  full: { label: GLOSSARY.bypass, summary: 'Never asks in your projects.', mode: 'bypass', claude: 'bypassPermissions', gemini: 'default, every ask answered by IDX (all allowed except the Bypass held list)' },
 };
 
 /**
@@ -8392,7 +8514,7 @@ export const CLI_SWITCH = {
   modes: {
     claude: PERMISSION_MODE_IDS as readonly PermissionModeId[],
     gemini: geminiPermissionModes(undefined),
-    antigravity: ['ask'] as readonly PermissionModeId[],
+    antigravity: agyPermissionModes(),
     grok: grokPermissionModes(),
     // Cursor offers Ask first, Accept edits, Plan only and Bypass (IDX-562: done by IDX answering its requests); Smart Auto (IDX-711) only once the build reports its modes; Don't ask is not real.
     cursor: cursorPermissionModes(undefined),
@@ -8901,7 +9023,7 @@ export const SETTINGS_RESET = {
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
-    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'keepAwake', 'CLI paths'] as readonly string[],
+    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'trackerBaseUrl', 'keepAwake', 'CLI paths'] as readonly string[],
   },
   copy: {
     button: (section: string) => `Reset ${section} to default`,

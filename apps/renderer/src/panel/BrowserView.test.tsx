@@ -11,6 +11,7 @@ import { useOverlayStore } from '../ui';
 import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
 import { BrowserView } from './BrowserView';
 import { preload } from '../host/preload';
+import { makeSession } from '../test/fixtures';
 
 function Keys() { useGlobalShortcuts(); return null; }
 
@@ -48,6 +49,41 @@ describe('BrowserView', () => {
     expect(screen.getByRole('button', { name: 'localhost:5173/about' })).toBeInTheDocument();
     await userEvent.type(screen.getByRole('textbox', { name: 'Address' }), 'how to center a div{Enter}');
     expect(pm().browser.newTab).toHaveBeenLastCalledWith('p1', 'how to center a div');
+  });
+
+  it('IDX-735: a dev server row names the chat that started it, flags it when left running, and Stop asks first', async () => {
+    const servers: DevServer[] = [
+      { url: 'http://localhost:5173', port: 5173, pid: 4100, process: 'node', chatId: 's1' },
+      { url: 'http://localhost:8080', port: 8080, pid: 4500, process: 'python3', chatId: 'gone', leaked: true },
+    ];
+    vi.mocked(pm().browser.devServers).mockResolvedValue(servers);
+    renderWithIdx(<BrowserView projectId="p1" />, { state: { sessions: { s1: makeSession({ id: 's1', title: 'Fix login' }) } } as never });
+    act(() => push(state([], [])));
+    const row = await screen.findByRole('button', { name: /localhost:5173.*node · 4100/ });
+    const wrap = row.closest('[data-dev-server]') as HTMLElement;
+    expect(wrap).toHaveTextContent('Started by chat "Fix login"');
+    expect(wrap.querySelector('[data-dev-server-leaked]')).toBeNull();
+    const leaked = document.querySelector('[data-dev-server="8080"]') as HTMLElement;
+    expect(leaked.querySelector('[data-dev-server-leaked]')).toHaveTextContent('Left running');
+    // Stop asks first: nothing is stopped until it is confirmed; Cancel keeps it running
+    await userEvent.click(within(wrap).getByRole('button', { name: 'Stop the server at localhost:5173' }));
+    expect(pm().browser.stopDevServer).not.toHaveBeenCalled();
+    expect(within(wrap).getByRole('group', { name: 'Stop the server at localhost:5173?' })).toBeInTheDocument();
+    await userEvent.click(within(wrap).getByRole('button', { name: 'Cancel' }));
+    expect(pm().browser.stopDevServer).not.toHaveBeenCalled();
+    await userEvent.click(within(wrap).getByRole('button', { name: 'Stop the server at localhost:5173' }));
+    await userEvent.click(within(wrap).getByRole('button', { name: 'Stop' }));
+    expect(pm().browser.stopDevServer).toHaveBeenCalledWith('p1', 4100);
+  });
+
+  it('IDX-735: a Stop that fails says so in plain words', async () => {
+    vi.mocked(pm().browser.devServers).mockResolvedValue([{ url: 'http://localhost:5173', port: 5173, pid: 4100, process: 'node' }]);
+    vi.mocked(pm().browser.stopDevServer).mockResolvedValueOnce({ ok: false, reason: 'still-running' });
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([], [])));
+    await userEvent.click(await screen.findByRole('button', { name: 'Stop the server at localhost:5173' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(await screen.findByText('Could not stop the server at localhost:5173. It may have ended already.')).toBeInTheDocument();
   });
 
   it('IDX-527: the start page is never empty: the project index.html, the last opened file, servers, or a hint', async () => {
@@ -104,7 +140,7 @@ describe('BrowserView', () => {
     expect(screen.getByRole('tab', { name: 'New tab' })).toBeInTheDocument();
     expect(screen.getByText(/No dev server is running/)).toBeInTheDocument();
     act(() => live([{ url: 'http://localhost:8080', port: 8080, pid: 7, process: 'python3' }]));
-    await userEvent.click(screen.getByRole('button', { name: /localhost:8080/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^localhost:8080/ }));
     expect(pm().browser.navigateTab).toHaveBeenCalledWith('t1', 'http://localhost:8080');
   });
 

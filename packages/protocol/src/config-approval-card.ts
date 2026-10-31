@@ -135,6 +135,6 @@ export const APPROVAL_CARD = {
     alwaysHintProject: 'Saved to this project’s Claude settings',
     alwaysHintGrok: 'For the rest of this chat; Grok may also remember it for this project',
     /** Shown when the chat is in Bypass and the CLI asked anyway (Grok keeps its own safety prompts, IDX-660 finding). */
-    bypassNote: (agent: string) => `This chat is in Bypass, and ${agent} asked anyway. Bypass still waits for you before a secret leaves this Mac.`,
+    bypassNote: (agent: string) => `This chat is in Bypass, and ${agent} asked anyway.`,
   },
 } as const;

@@ -44,8 +44,9 @@ export const START_FAILURE = {
    * IDX-551: detection on a chat start (ACP and SDK streams). No protocol output at all within `noOutputMs` of the start = a hung CLI
    * (the process is stopped). Lines that are not protocol frames are kept (`junkLines`, each cut to `lineChars`) and shown as the cause.
    * `IDX_START_NO_OUTPUT_MS` overrides the wait (tests and live checks).
+   * IDX-713: `reuseWindowMs` = how long after a failed start inside chat creation the first send reuses that failure instead of starting the CLI again.
    */
-  detect: { noOutputMs: 15_000, envNoOutputMs: 'IDX_START_NO_OUTPUT_MS', junkLines: 6, lineChars: 160, sampleChars: 120 },
+  detect: { noOutputMs: 15_000, reuseWindowMs: 10_000, envNoOutputMs: 'IDX_START_NO_OUTPUT_MS', junkLines: 6, lineChars: 160, sampleChars: 120 },
   /** How much of the terminal's last output goes into the failure's Details. */
   tailLines: 6,
   /** The exits, always in this order; an exit that does not apply is left out, never reordered. */

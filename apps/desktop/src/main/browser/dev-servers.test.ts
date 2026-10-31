@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEV_SERVER } from '@idx/protocol/config-desktop';
-import { attribute, DevServerScanner, isInspectorPort, parseCwds, parseListeners, parseProcs, scanDevServers, type ScannerDeps } from './dev-servers';
+import { attribute, chatOf, DevServerScanner, processTree, stopDevServer, isInspectorPort, parseCwds, parseListeners, parseProcs, scanDevServers, type ScannerDeps, type StopDeps } from './dev-servers';
 
 const PROJECT = '/Users/r/code/shop';
 const PARENT = '/Users/r/code'; // a folder above the project: the claude-mem worker's cwd lived in one like it
@@ -147,5 +147,108 @@ describe('verifier follow-ups (IDX-65)', () => {
     const again = await scanDevServers(d, known);
     expect(probe).toHaveBeenCalledTimes(1); // only postgres, never verified
     expect(again.get('shop')).toEqual(first.get('shop'));
+  });
+});
+
+describe('IDX-735: which chat started a server, left-running flag, Stop', () => {
+  // A chat CLI (5000, a process-group leader the host tracks) → its shell → pnpm → vite listening on 5173.
+  const row = (pid: number, ppid: number, cmd: string) => ` ${pid} ${ppid} ${cmd}`;
+  const psOf = (viteParent: number) => [
+    row(1, 0, '/sbin/launchd'), row(IDX, 1, 'IDX'), row(HOST, IDX, 'host'), row(5000, HOST, 'claude'),
+    row(5010, 5000, '/bin/zsh -c pnpm dev'), row(5015, 5010, 'node pnpm dev'), row(5020, viteParent, `node ${PROJECT}/node_modules/.bin/vite`),
+  ].join('\n');
+  it('chatOf: the first ancestor that is a live chat leader; IDX itself ends the walk', () => {
+    const procs = parseProcs(psOf(5015));
+    const chats = new Map([[5000, 's-A']]);
+    expect(chatOf(5020, procs, new Set([IDX, HOST]), chats, 32)).toBe('s-A');
+    expect(chatOf(5020, procs, new Set([IDX, HOST]), new Map(), 32)).toBeUndefined();
+    expect(chatOf(HOST, procs, new Set([IDX, HOST]), chats, 32)).toBeUndefined();
+    // a server reparented to launchd has no chat above it
+    expect(chatOf(5020, parseProcs(psOf(1)), new Set([IDX, HOST]), chats, 32)).toBeUndefined();
+  });
+  const scanDeps = (state: { ps: string; chats: Map<number, string> | null }, over: Partial<ScannerDeps> = {}): ScannerDeps => ({
+    exec: async (file, args) => (file === 'ps' ? state.ps : args.includes('cwd') ? `p5020\nfcwd\nn${PROJECT}` : 'p5020\nn*:5173'),
+    probe: async () => 'http', projects: () => [{ id: 'shop', path: PROJECT }], ownPids: () => new Set([IDX, HOST]),
+    ignoreCommands: DEV_SERVER.ignoreCommands, maxAncestors: 4, emit: vi.fn(), chatPids: async () => state.chats, ...over,
+  });
+  it('names the chat, then flags the server as left running once that chat has ended (and keeps the flag while the host cannot answer)', async () => {
+    const state = { ps: psOf(5015), chats: new Map([[5000, 's-A']]) as Map<number, string> | null };
+    const emit = vi.fn();
+    const sc = new DevServerScanner(scanDeps(state, { emit }), 1_000);
+    await sc.tick();
+    expect(sc.current('shop')).toEqual([expect.objectContaining({ port: 5173, pid: 5020, chatId: 's-A' })]);
+    expect(sc.current('shop')[0]!.leaked).toBeUndefined();
+    // the chat ends: its process is gone, the server was reparented to launchd and keeps listening
+    state.ps = psOf(1); state.chats = new Map();
+    await sc.tick();
+    expect(sc.current('shop')[0]).toMatchObject({ chatId: 's-A', leaked: true });
+    expect(emit).toHaveBeenLastCalledWith('shop', [expect.objectContaining({ leaked: true })]);
+    // the host does not answer: the flag stays as it was, nothing is invented
+    state.chats = null;
+    await sc.tick();
+    expect(sc.current('shop')[0]).toMatchObject({ chatId: 's-A', leaked: true });
+  });
+  it('a server no chat started carries no chat and is never flagged', async () => {
+    const state = { ps: psOf(1), chats: new Map([[5000, 's-A']]) as Map<number, string> | null };
+    const sc = new DevServerScanner(scanDeps(state), 1_000);
+    await sc.tick(); await sc.tick();
+    expect(sc.current('shop')[0]!.chatId).toBeUndefined();
+    expect(sc.current('shop')[0]!.leaked).toBeUndefined();
+  });
+
+  describe('stopDevServer', () => {
+    const listed = [{ url: 'http://localhost:5173', port: 5173, pid: 5020, process: 'node' }];
+    const rig = (procs: Map<number, string>, ppids: Map<number, number>, behave: (pid: number, sig: string) => void, own = new Set([IDX, HOST])) => {
+      const sent: Array<[number, string]> = [];
+      const d: StopDeps = {
+        exec: async () => [...procs].map(([pid, cmd]) => ` ${pid} ${ppids.get(pid) ?? 1} ${cmd}`).join('\n'),
+        signal: (pid, sig) => { sent.push([pid, sig]); const had = procs.has(pid); behave(pid, sig); return had; },
+        ownPids: () => own, sleep: async () => undefined, graceMs: 600, pollMs: 200,
+      };
+      return { d, sent };
+    };
+    const tree = () => ({
+      procs: new Map<number, string>([[IDX, 'IDX'], [HOST, 'host'], [5000, 'claude'], [5020, 'node vite'], [5021, 'esbuild --service'], [9999, 'unrelated']]),
+      ppids: new Map<number, number>([[5020, 5000], [5021, 5020], [9999, 5000], [5000, HOST]]),
+    });
+    it('processTree lists children before parents and nothing outside the tree', () => {
+      const t = tree();
+      const procs = parseProcs([...t.procs].map(([pid, cmd]) => ` ${pid} ${t.ppids.get(pid) ?? 1} ${cmd}`).join('\n'));
+      expect(processTree(5020, procs)).toEqual([5021, 5020]);
+    });
+    it('stops only that pid and its children, by pid, with SIGTERM (a sibling and the chat are never touched)', async () => {
+      const t = tree();
+      const { d, sent } = rig(t.procs, t.ppids, (pid, sig) => { if (sig === 'SIGTERM') t.procs.delete(pid); });
+      expect(await stopDevServer(d, listed, 5020)).toEqual({ ok: true, stopped: 2, forced: 0 });
+      expect(sent).toEqual([[5021, 'SIGTERM'], [5020, 'SIGTERM']]);
+      expect(t.procs.has(5000)).toBe(true); expect(t.procs.has(9999)).toBe(true);
+    });
+    it('a server that ignores SIGTERM gets SIGKILL after the grace; a still-running one is reported', async () => {
+      const t = tree();
+      const { d, sent } = rig(t.procs, t.ppids, (pid, sig) => { if (sig === 'SIGKILL') t.procs.delete(pid); });
+      expect(await stopDevServer(d, listed, 5020)).toEqual({ ok: true, stopped: 2, forced: 2 });
+      expect(sent.filter(([, s]) => s === 'SIGKILL').map(([p]) => p).sort()).toEqual([5020, 5021]);
+      const t2 = tree();
+      const stuck = rig(t2.procs, t2.ppids, () => undefined);
+      expect(await stopDevServer(stuck.d, listed, 5020)).toEqual({ ok: false, reason: 'still-running' });
+    });
+    it('refuses a pid the scan did not list, IDX\'s own processes, and never signals a reused pid running something else', async () => {
+      const t = tree();
+      const a = rig(t.procs, t.ppids, () => undefined);
+      expect(await stopDevServer(a.d, listed, 9999)).toEqual({ ok: false, reason: 'not-listed' });
+      expect(await stopDevServer(a.d, listed, 1)).toEqual({ ok: false, reason: 'not-listed' });
+      expect(a.sent).toEqual([]);
+      const own = rig(t.procs, t.ppids, () => undefined, new Set([IDX, HOST, 5020]));
+      expect(await stopDevServer(own.d, listed, 5020)).toEqual({ ok: false, reason: 'own-process' });
+      expect(own.sent).toEqual([]);
+      // 5021 exits on SIGTERM and its pid is reused by another program: 5020 still runs, so only 5020 is killed
+      const t3 = tree();
+      const reuse = rig(t3.procs, t3.ppids, (pid, sig) => {
+        if (sig === 'SIGTERM' && pid === 5021) t3.procs.set(5021, 'someone-elses-app');
+        if (sig === 'SIGKILL') t3.procs.delete(pid);
+      });
+      expect(await stopDevServer(reuse.d, listed, 5020)).toMatchObject({ ok: true });
+      expect(reuse.sent).not.toContainEqual([5021, 'SIGKILL']);
+    });
   });
 });
