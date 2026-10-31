@@ -1,6 +1,6 @@
 {
   "name": "@idx/protocol",
-  "version": "0.1.56",
+  "version": "0.1.57",
   "private": true,
   "description": "IDX protocol: zod schemas, RPC methods and events, RPC client/server, and all config constants",
   "type": "module",
@@ -21,6 +21,8 @@
     "./config-time-ledger": { "@idx/source": "./src/config-time-ledger.ts", "types": "./dist/config-time-ledger.d.ts", "default": "./dist/config-time-ledger.js" },
     "./time-ledger": { "@idx/source": "./src/time-ledger.ts", "types": "./dist/time-ledger.d.ts", "default": "./dist/time-ledger.js" },
     "./config-start-failure": { "@idx/source": "./src/config-start-failure.ts", "types": "./dist/config-start-failure.d.ts", "default": "./dist/config-start-failure.js" },
+    "./config-bypass": { "@idx/source": "./src/config-bypass.ts", "types": "./dist/config-bypass.d.ts", "default": "./dist/config-bypass.js" },
+    "./bypass-policy": { "@idx/source": "./src/bypass-policy.ts", "types": "./dist/bypass-policy.d.ts", "default": "./dist/bypass-policy.js" },
     "./config-approval-card": { "@idx/source": "./src/config-approval-card.ts", "types": "./dist/config-approval-card.d.ts", "default": "./dist/config-approval-card.js" },
     "./command-steps": { "@idx/source": "./src/command-steps.ts", "types": "./dist/command-steps.d.ts", "default": "./dist/command-steps.js" },
     "./observability": { "@idx/source": "./src/observability.ts", "types": "./dist/observability.d.ts", "default": "./dist/observability.js" },

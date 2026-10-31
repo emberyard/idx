@@ -97,7 +97,7 @@ describe('WindowManager moves', () => {
     expect(wm.moveProject('p2', 'w3')).toEqual({ ok: true, windowId: 'w3' });
     expect(wm.getState('w3')).toMatchObject({ projectIds: ['p3', 'p2'], activeProjectId: 'p2' });
     expect(wm.getState('w1')).toMatchObject({ projectIds: ['p1'], activeProjectId: 'p1' });
-    expect(handle('w1').sent.at(-1)).toEqual([IPC.windowState, wm.getState('w1')]);
+    expect(handle('w1').sent.at(-1)).toEqual([IPC.windowState, { ...wm.getState('w1'), seq: 1, rev: 0 }]);
     await persister.flush();
     expect(calls.sort()).toEqual(['save:w1:p1', 'save:w3:p3,p2']);
   });
@@ -499,5 +499,52 @@ describe('IDX-431: structural layout changes are written at once, sizes debounce
     wm.update('w1', { activeProjectId: 'p2' }); // not structural: debounced too
     await vi.advanceTimersByTimeAsync(399);
     expect(calls).toHaveLength(1);
+  });
+});
+
+// IDX-731: every pushed window state carries a number and the renderer change it already includes.
+describe('WindowManager window-state sequence numbers (IDX-731)', () => {
+  const pushes = (h: FakeHandle) => h.sent.filter(([c]) => c === IPC.windowState).map(([, s]) => s as { seq: number; rev: number; projectIds: string[] });
+
+  it('numbers each push 1, 2, 3 ... per window', async () => {
+    const { wm, handle } = await restored();
+    wm.moveProject('p2', 'w3');
+    wm.moveProject('p3', 'w1');
+    expect(pushes(handle('w1')).map((p) => p.seq)).toEqual([1, 2]);
+    expect(pushes(handle('w3')).map((p) => p.seq)).toEqual([1, 2]);
+  });
+
+  it('a push says which renderer change it includes (rev), 0 before any', async () => {
+    const { wm, handle } = await restored();
+    wm.moveProject('p2', 'w3');
+    expect(pushes(handle('w3')).at(-1)!.rev).toBe(0);
+    wm.update('w3', { activeProjectId: 'p3', rev: 41, seenSeq: 1 });
+    wm.moveProject('p1', 'w3');
+    expect(pushes(handle('w3')).at(-1)).toMatchObject({ rev: 41, projectIds: ['p3', 'p2', 'p1'] });
+  });
+
+  it('rev and seenSeq never reach the saved model', async () => {
+    const { wm } = await restored();
+    wm.update('w1', { activeProjectId: 'p1', rev: 5, seenSeq: 0 });
+    expect(JSON.stringify(wm.getState('w1')?.layout ?? null)).not.toMatch(/rev|seenSeq/);
+  });
+
+  it('a change made before the window saw main\'s latest push gets the merged state sent back; one made after does not', async () => {
+    const { wm, handle } = await restored();
+    wm.moveProject('p2', 'w3'); // w3 push 1
+    const before = pushes(handle('w3')).length;
+    wm.update('w3', { activeProjectId: 'p3', rev: 10, seenSeq: 1 }); // saw push 1: nothing to send
+    expect(pushes(handle('w3'))).toHaveLength(before);
+    wm.moveProject('p1', 'w3'); // push 2
+    wm.update('w3', { activeProjectId: 'p2', rev: 11, seenSeq: 1 }); // made before push 2 arrived
+    const last = pushes(handle('w3')).at(-1)!;
+    expect(last).toMatchObject({ seq: 3, rev: 11 });
+  });
+
+  it('a window\'s numbers are forgotten when it closes', async () => {
+    const { wm, handle } = await restored();
+    wm.moveProject('p2', 'w3');
+    handle('w3').close();
+    expect(wm.getState('w3')).toBeUndefined();
   });
 });

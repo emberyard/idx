@@ -1,4 +1,8 @@
+import { realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { isAbsolute, resolve } from 'node:path';
+import { bypassVerdict } from '@idx/protocol/bypass-policy';
+import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import type { HookCallback, Options, PermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import type { ChatOptions, IdxPermissionMode } from '@idx/protocol/driver';
 import { CLAUDE_PARITY, PERMISSIONS, PHONE_ACCESS, CLAUDE_SESSION_ENV, isClaudeSessionEnv } from '@idx/protocol/config';
@@ -72,6 +76,8 @@ export interface BuildOptionsInput {
    */
   macAutomationAllowed?: (() => boolean) | undefined;
   onAutomationAttempt?: ((command: string, blocked: boolean) => void) | undefined;
+  /** IDX-739: the host's Bypass settings (read at each tool call). Absent = the defaults (secrets held, nothing always-asked). */
+  bypassPolicy?: (() => { askSecrets: boolean; alwaysAsk: readonly string[] }) | undefined;
   /** IDX-342: ask the SDK for a model-written progress line on running sub-agents (task_progress.summary). Read at chat start. */
   agentProgressSummaries?: boolean | undefined;
 }
@@ -118,6 +124,40 @@ export function fileWillChangeHook(cwd: string, listener: (path: string, toolUse
   };
 }
 
+/** The real path of an absolute path; a path that does not exist yet resolves through its nearest existing folder (as the host does). */
+export function realOrSelf(p: string): string {
+  let cur = p;
+  const rest: string[] = [];
+  for (let i = 0; i < 64; i++) {
+    try { return [realpathSync(cur), ...rest.reverse()].join('/').replace('//', '/'); } catch { /* go up */ }
+    const slash = cur.lastIndexOf('/');
+    if (slash <= 0) return p;
+    rest.push(cur.slice(slash + 1));
+    cur = cur.slice(0, slash);
+  }
+  return p;
+}
+
+/**
+ * IDX-739: the Bypass held list for Claude. In bypassPermissions the CLI never calls `canUseTool`, so IDX judges every call here
+ * (an in-process SDK callback, nothing written to Claude's settings) with the shared classifier (`bypassVerdict`). Allowed calls
+ * get no decision (the CLI runs them, as Bypass always did). A held call answers `ask`: measured 31 Oct 2026 (SDK 0.3.302, CLI
+ * 2.1.295, permissionMode bypassPermissions): the callback fires with `permission_mode: 'bypassPermissions'`, an awaited 4 s hold
+ * worked, and `ask` reached `canUseTool`, so the request becomes IDX's normal card (the SDK prints a warning that canUseTool is
+ * shadowed in bypass; it was still called for the asked call). The host then shows "Held in Bypass: <reason>", or runs it when the
+ * person told Bypass to stop asking for that kind in this project. Other modes: no effect.
+ */
+export function bypassHoldHook(cwd: string, policy?: BuildOptionsInput['bypassPolicy'], home: string = homedir(), resolvePath: (p: string) => string = realOrSelf): HookCallback {
+  return async (input) => {
+    if (input.hook_event_name !== 'PreToolUse' || input.permission_mode !== 'bypassPermissions') return { continue: true };
+    let p: { askSecrets: boolean; alwaysAsk: readonly string[] } = { askSecrets: true, alwaysAsk: [] };
+    try { if (policy) p = policy(); } catch { /* defaults: the careful answer */ }
+    const v = bypassVerdict(input.tool_name, input.tool_input, { cwd: input.cwd || cwd, home, resolvePath, askSecrets: p.askSecrets, alwaysAsk: p.alwaysAsk });
+    if (!v.held) return { continue: true };
+    return { continue: true, hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: BYPASS_HELD.copy.heldLine(v.reason) } };
+  };
+}
+
 /** The `claude_code` preset plus what IDX appends: the Automation guard note (IDX-209) and the Working rules pack (IDX-547). */
 export function systemPromptFor(i: Pick<BuildOptionsInput, 'macAutomationAllowed' | 'rulesAppend'>): NonNullable<Options['systemPrompt']> {
   const parts: string[] = [];
@@ -161,7 +201,7 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
   // Ask-mode guard first (edit-guard.ts): "Ask first" asks before every edit, even when another hook says allow.
   const fileHooks: HookCallback[] = [askModeGuardHook(i.cwd)];
   if (i.onFileWillChange !== undefined) fileHooks.push(fileWillChangeHook(i.cwd, i.onFileWillChange));
-  options.hooks = { PreToolUse: [{ matcher: [...FILE_TOOLS].join('|'), hooks: fileHooks }] };
+  options.hooks = { PreToolUse: [{ matcher: [...FILE_TOOLS].join('|'), hooks: fileHooks }, { hooks: [bypassHoldHook(i.cwd, i.bypassPolicy)] }] };
   if (i.macAutomationAllowed !== undefined) {
     options.hooks.PreToolUse?.push({ matcher: 'Bash', hooks: [automationGuardHook(i.macAutomationAllowed, i.onAutomationAttempt)] });
   }

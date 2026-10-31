@@ -18,8 +18,14 @@ export interface Point { x: number; y: number }
 /** IDX-108: the folder dialog's purpose and words. `keep` starts in ~/code (else ~). */
 export interface PickFolderOptions { purpose?: 'add' | 'keep' | undefined; title?: string | undefined; buttonLabel?: string | undefined }
 export interface PanelRect { x: number; y: number; width: number; height: number }
-export interface WindowState { id: string; projectIds: string[]; activeProjectId: string | null; layout: unknown }
-export interface WindowPatch { projectIds?: string[] | undefined; activeProjectId?: string | null | undefined; layout?: unknown }
+/**
+ * IDX-731: `seq` numbers every state main pushes to a window (1, 2, 3 ...); `rev` is the newest renderer change (`WindowPatch.rev`)
+ * main had applied when it made the state. A renderer drops a push with an old `seq`, or one whose `rev` is older than a change it
+ * already sent (a late echo of an older state), so a Back/Forward switch never flashes the project it just left.
+ */
+export interface WindowState { id: string; projectIds: string[]; activeProjectId: string | null; layout: unknown; seq?: number | undefined; rev?: number | undefined }
+/** IDX-731: `rev` numbers the renderer's own changes; `seenSeq` is the newest `WindowState.seq` it had received when it made this one. */
+export interface WindowPatch { projectIds?: string[] | undefined; activeProjectId?: string | null | undefined; layout?: unknown; rev?: number | undefined; seenSeq?: number | undefined }
 /** `needsUnlock`: the target window is locked; main asked its user to unlock (IDX-165). */
 export type MoveOutcome = { ok: true; windowId: string } | { ok: false; reason: string; needsUnlock?: true; windowId?: string };
 /** IDX-7: what can be popped out of a project window (protocol `ViewSpec`). */
@@ -44,7 +50,15 @@ export type RecoveryRun = 'restoreLatest' | 'restoreBackup' | 'startFresh' | 'op
 export type RecoveryResult = { ok: true; /** Where the previous file was kept, when one was moved aside. */ keptAt?: string | null } | { ok: false; message: string };
 
 /** IDX-65: a dev server main found listening for a project (verified by HTTP, never read from printed text). */
-export interface DevServer { url: string; port: number; pid: number; process: string }
+export interface DevServer {
+  url: string; port: number; pid: number; process: string;
+  /** IDX-735: the chat that started it (its process tree led here), when known. */
+  chatId?: string;
+  /** IDX-735: that chat has ended and the server is still running. */
+  leaked?: boolean;
+}
+/** IDX-735: what Stop on a dev server did. */
+export type StopDevServerResult = { ok: true; stopped: number; forced: number } | { ok: false; reason: 'not-listed' | 'own-process' | 'still-running' };
 /** Device toolbar mode: a preset id or 'custom'; width/height are the CSS viewport (already swapped when rotated). */
 export interface DeviceMode { id: string; width: number; height: number; dpr: number; mobile: boolean; touch: boolean; rotated: boolean }
 export type DevToolsMode = 'bottom' | 'detach';
@@ -293,6 +307,8 @@ export interface IdxBridge {
     /** IDX-556: a still of the tab as shown now (null = not on screen or the capture failed). */
     snapshot(tabId: string): Promise<BrowserSnapshot | null>;
     devServers(projectId: string): Promise<DevServer[]>;
+    /** IDX-735: stops one listed dev server (that exact process tree, by pid). */
+    stopDevServer(projectId: string, pid: number): Promise<StopDevServerResult>;
     /** IDX-638: empties the project's Recent list. */
     clearRecent(projectId: string): Promise<void>;
     onDevServers(cb: (e: { projectId: string; servers: DevServer[] }) => void): Unsubscribe;

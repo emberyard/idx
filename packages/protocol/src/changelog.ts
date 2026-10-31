@@ -30,6 +30,22 @@ export interface ChangelogEntry {
 export const CHANGELOG: readonly ChangelogEntry[] = [
   // NEXT (not yet released)
   {
+    version: '0.1.58', date: '2026-10-31',
+    headlines: ['Bypass now still asks before publishing, deploying, spending, force-pushing main or deleting outside the project.', 'A new chat whose CLI hangs or fails to start now shows the could-not-start screen after one wait, not two.'],
+    fixed: [
+      'Bypass used to run everything except a secret leaving the Mac. Now publishing, deploys, spending, force-pushing main, deleting outside the project, admin rights, killing processes by name, changing safeguards or shell start-up files and running downloaded scripts wait for you, and the card says why. Everything else keeps running without a card. After you allow the same kind 3 times in a project, it offers once to stop asking there (never for spending, secrets or deletes outside the project). The list is in Settings > Trust & permissions.',
+      'Bypass now also asks before deleting a path it cannot work out (for example rm -rf $X/) and before running a script that curl or wget just downloaded in the same command.',
+      'When a new chat\'s CLI hangs or fails to start, the "could not start" screen now appears after one wait instead of two, and Retry always works.',
+      'On a busy Mac, going Back or Forward between projects could flash the project you had just left for a moment. It no longer does.',
+    ],
+    new: [
+      'Dev servers in the Browser start page: each one says which chat started it, shows "Left running" once that chat has ended, and has a Stop button. Stop asks first and ends only that server and what it started, never anything else.',
+    ],
+    improved: [
+      'A compaction now shows as one quiet row, "Context compacted · 75.8k→13.3k tokens", that opens to who started it and the hooks that ran after it. The typed /compact and the hook lines no longer show as separate blocks.',
+    ],
+  },
+  {
     version: '0.1.57', date: '2026-10-31',
     headlines: ['The model menu now shows each CLI\'s newest models first, with older ones under More models.', 'Settings > Labs switches for new features, and Settings > About > Install previous version to go back one release.'],
     new: [
@@ -61,6 +77,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     fixed: [
       'Back after moving between projects could return to the chat you had just left instead of the one before it. Back and Forward now follow the chats you really opened.',
       'A scroll up or down in a chat that curved sideways at the end could go Back. Only a sideways two-finger swipe does now.',
+      'Redraw terminal could leave a scrambled screen as it was when the Mac or the program was busy. The program in the terminal now always gets the chance to repaint itself.',
     ],
     switches: ['Auto-park old chats', 'Reopen cost hint', 'Chats started elsewhere'],
   },
