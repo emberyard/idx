@@ -152,8 +152,22 @@ export function revertHunk(current: string, after: string, hunks: readonly Patch
 
 export class TurnSnapshots {
   private readonly pending = new Map<string, Pending>();
+  /** IDX-690: git commands still running (a turn-start `git status` writes .git/index), so a shutdown can wait for them. */
+  private readonly running = new Set<Promise<unknown>>();
 
   constructor(private readonly root: string, private readonly log: Log) {}
+
+  /** Every git command started so far has exited (each is bounded by DIFFS.gitTimeoutMs). */
+  async settled(): Promise<void> {
+    while (this.running.size > 0) await Promise.allSettled([...this.running]);
+  }
+
+  private git(args: string[], cwd: string, maxBuffer: number): Promise<{ code: number; stdout: Buffer }> {
+    const p = run(args, cwd, maxBuffer);
+    this.running.add(p);
+    void p.finally(() => this.running.delete(p));
+    return p;
+  }
 
   /** A user message started (or queued into) a turn. Idempotent while the turn has captured nothing. */
   beginTurn(sessionId: string, cwd: string): void {
@@ -315,11 +329,11 @@ export class TurnSnapshots {
 
   private async probeGit(cwd: string): Promise<GitState | null> {
     try {
-      const top = await run(['rev-parse', '--show-toplevel'], cwd, DIFFS.gitLineMaxBytes);
+      const top = await this.git(['rev-parse', '--show-toplevel'], cwd, DIFFS.gitLineMaxBytes);
       if (top.code !== 0) return null;
       const topDir = canonical(top.stdout.toString('utf8').trim());
-      const head = (await run(['rev-parse', '--verify', '-q', 'HEAD'], topDir, DIFFS.gitLineMaxBytes)).code === 0;
-      const status = await run(['status', '--porcelain=v1', '-z', '--untracked-files=all'], topDir, DIFFS.gitStatusMaxBytes);
+      const head = (await this.git(['rev-parse', '--verify', '-q', 'HEAD'], topDir, DIFFS.gitLineMaxBytes)).code === 0;
+      const status = await this.git(['status', '--porcelain=v1', '-z', '--untracked-files=all'], topDir, DIFFS.gitStatusMaxBytes);
       if (status.code !== 0) return null;
       const dirty = new Set<string>();
       const entries = status.stdout.toString('utf8').split('\0');
@@ -339,10 +353,10 @@ export class TurnSnapshots {
     const rel = relative(git.top, file);
     if (rel.startsWith('..') || isAbsolute(rel) || git.dirty.has(file)) return { kind: 'unknown' };
     if (!git.head) return { kind: 'absent' };
-    const shown = await run(['show', `HEAD:${rel.split(sep).join('/')}`], git.top, DIFFS.maxFileBytes + 1);
+    const shown = await this.git(['show', `HEAD:${rel.split(sep).join('/')}`], git.top, DIFFS.maxFileBytes + 1);
     if (shown.code !== 0) {
       // Clean and not in HEAD: the file did not exist before the turn. A too-big blob also fails here.
-      const exists = await run(['cat-file', '-e', `HEAD:${rel.split(sep).join('/')}`], git.top, DIFFS.gitProbeMaxBytes);
+      const exists = await this.git(['cat-file', '-e', `HEAD:${rel.split(sep).join('/')}`], git.top, DIFFS.gitProbeMaxBytes);
       return exists.code === 0 ? { kind: 'too_large' } : { kind: 'absent' };
     }
     mkdirSync(p.dir, { recursive: true });
@@ -352,7 +366,7 @@ export class TurnSnapshots {
   }
 
   private async unified(rel: string, a: string | null, b: string | null): Promise<FileDiff> {
-    const res = await run(
+    const res = await this.git(
       ['diff', '--no-index', '--no-color', '--no-ext-diff', `-U${DIFFS.contextLines}`, '--', a ?? '/dev/null', b ?? '/dev/null'],
       this.root, 8 * DIFFS.maxFileBytes,
     );

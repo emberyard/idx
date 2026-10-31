@@ -302,7 +302,8 @@ describe('agy stream-json mapping', () => {
 describe('GeminiSession transport choice', () => {
   const deps = (want: 'acp' | 'agy-stream' | 'terminal') => ({
     acp: { geminiPath: () => '/x', spawn: (() => { throw new Error('spawned') }) as AcpSpawn }, // never a real process (timed out under load)
-    terminal: { terminals: { openHandle: () => Promise.reject(new Error('no pty in this test')) } },
+    // IDX-690: a fake finder too; without it the terminal driver asks the real login shell (`zsh -lic`), seconds under load.
+    terminal: { terminals: { openHandle: () => Promise.reject(new Error('no pty in this test')) }, which: async () => null },
     agy: { agyPath: () => '/x/agy', spawn: (() => { throw new Error('spawned') }) as AcpSpawn },
     choose: async () => want,
   })
