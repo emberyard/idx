@@ -2,8 +2,8 @@ import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useProjectCardsSync } from '../projects/cards';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { hintShortcut } from '../keys/hints';
-import { GLOSSARY, keysFor, SHORTCUT_LEARNING, SIDEBAR_LAYOUT, SIDEBAR_NAV } from '#config';
-import { Archive, ChevronDown, Keyboard, LayoutList, Settings, SquarePen } from 'lucide-react';
+import { GLOSSARY, keysFor, SHORTCUT_LEARNING, SIDEBAR_LAYOUT, SIDEBAR_NAV, TIME_LEDGER } from '#config';
+import { Archive, ChevronDown, Clock, Keyboard, LayoutList, Settings, SquarePen } from 'lucide-react';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -121,6 +121,10 @@ export function Sidebar() {
         <footer className="flex h-control items-center gap-1 px-2 pb-2">
           <Tooltip label="Settings" keys={keysFor('settings.open')}>
             <IconButton label="Settings" size="sm" variant="ghost-muted" onClick={() => actions.openSettings()}><Settings /></IconButton>
+          </Tooltip>
+          {/* ticket 732: "Where did my time go", next to Settings in the quiet footer (rarely used, out of the way of the daily controls). */}
+          <Tooltip label={TIME_LEDGER.copy.sidebarButton}>
+            <IconButton label={TIME_LEDGER.copy.sidebarButton} size="sm" variant="ghost-muted" data-testid="time-button" onClick={() => actions.openSettings('time')}><Clock /></IconButton>
           </Tooltip>
           {/* ticket 183: the guide is always one click away. Footer next to Settings: rarely used, so out of the way of the daily controls and no risk of a misclick. */}
           <Tooltip label="All keyboard shortcuts" keys={keysFor('shortcuts.guide')}>

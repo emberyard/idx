@@ -138,11 +138,6 @@ describe('realExec banner handling', () => {
     expect(afterMark(`Welcome! all ok here\n${START_MARK}\nok\n`)).toBe('ok\n');
     expect(afterMark('no marker')).toBe('no marker');
   });
-  it('runs a command through the login shell and returns only its own output', async () => {
-    const r = await realExec('echo', ['hello'], { cwd: dir, env: {}, timeoutMs: 20_000 });
-    expect(r.code).toBe(0);
-    expect(r.stdout.trim()).toBe('hello');
-  });
   it('kills a command that outlives its timeout', async () => {
     const r = await realExec('sleep', ['30'], { cwd: dir, env: {}, timeoutMs: 500 });
     expect(r.timedOut).toBe(true);

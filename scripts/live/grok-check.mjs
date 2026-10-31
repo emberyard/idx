@@ -60,6 +60,16 @@ async function menuRows(M, kind) {
   return M.eval(`(async () => { document.querySelector('[data-picker=${kind}]').click(); await new Promise((r) => setTimeout(r, 400));
     const t = [...document.querySelectorAll('[role^=menuitem]')].map((e) => e.innerText.split('\\n')[0].trim()); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return t; })()`);
 }
+// IDX-710 / IDX-711: every row of a picker's menu with its state (first line, dimmed, second line). `more` also opens the
+// "More models (N)" drill-down in place and returns its rows (the Back row left out) as `sub`.
+async function menuDetail(M, kind, more = false) {
+  return M.eval(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const rows = () => [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((e) => { const [first, ...rest] = e.innerText.split('\\n').map((x) => x.trim()).filter(Boolean); return { text: first ?? '', disabled: e.getAttribute('aria-disabled') === 'true', desc: rest.join(' ') }; });
+    document.querySelector('[data-picker=${kind}]').click(); await wait(400);
+    const top = rows(); let sub = null;
+    if (${more}) { const m = [...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((e) => /^More models \\(\\d+\\)/.test(e.innerText)); if (m) { m.click(); await wait(300); sub = rows().filter((r) => !/^Back/.test(r.text)); } }
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(150); return { top, sub }; })()`);
+}
 // IDX-464: a new chat's composer can still be the previous chat's for a moment (its textarea is on screen, its picker is disabled and
 // locked, and click() on a disabled button does nothing). So never click once and wait: every poll opens the picker only while it is
 // enabled and collapsed, and picks the row once the menu has it. Clicking only a collapsed picker also never toggles an open menu shut.
@@ -120,8 +130,11 @@ try {
   await until('draft composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !!document.querySelector('[data-picker=profile]')`));
   check('picker offers Grok', await pick(M, 'profile', '^Grok'));
   await sleep(600);
-  const modes = await menuRows(M, 'mode');
-  check('Grok mode menu: Ask first, Accept edits, Auto, Plan only, Bypass; no "Don\'t ask"', ['Ask first', 'Accept edits', 'Auto', 'Plan only', 'Bypass'].every((m) => modes.includes(m)) && !modes.some((m) => /Don.t ask/.test(m)), modes);
+  // IDX-711: every Mode menu lists all six modes; the one this CLI's chat view cannot set (Grok: Don't ask, terminal only) stays dimmed with its reason.
+  const modes = (await menuDetail(M, 'mode')).top;
+  const live = modes.filter((m) => !m.disabled).map((m) => m.text);
+  const dontAsk = modes.find((m) => /Don.t ask/.test(m.text));
+  check('Grok mode menu: Ask first, Accept edits, Auto, Plan only, Bypass to pick; Don\'t ask listed but dimmed with the terminal-only reason', ['Ask first', 'Accept edits', 'Auto', 'Plan only', 'Bypass'].every((m) => live.includes(m)) && !live.some((m) => /Don.t ask/.test(m)) && dontAsk?.disabled === true && /only in its terminal/.test(dontAsk.desc), modes);
   const models0 = await menuRows(M, 'model');
   check('IDX-532: Grok model menu on a brand-new chat already lists the CLI\'s models (nothing of Claude\'s, never "No models listed")', models0.some((m) => m === 'Auto') && models0.some((m) => /Fake Grok A/.test(m)) && models0.some((m) => /Fake Grok B/.test(m)) && !models0.some((m) => /Fake Large|Opus|Sonnet|No models listed/.test(m)), models0);
   const chipDraft = await chip(M, 'model');
@@ -467,7 +480,11 @@ try {
   await until('replayed chat done', async () => (await host.call('session.list', {})).find((x) => x.id === s3.id)?.status === 'done', 10000);
   const real = (await host.call('session.messages', { id: s3.id })).messages.flatMap((m) => m.parts);
   check('real capture: text, thinking, and the real usage (26,358 in / 88 out, grok-4.7)', real.some((p) => p.type === 'thinking') && real.some((p) => p.type === 'usage' && p.inputTokens === 26358 && p.outputTokens === 88 && p.model === 'grok-4.7'), real.map((p) => p.type));
-  check('real capture: the model menu holds the four recorded models', (await menuRows(M, 'model')).filter((r) => /^Grok 4/.test(r)).length === 4, await menuRows(M, 'model'));
+  // IDX-710: Latest first: the newest of each family (4.7, 4.7 Fast) in the menu, the two older ones under More models (2); none dropped.
+  const realMenu = await menuDetail(M, 'model', true);
+  const realTop = realMenu.top.map((r) => r.text);
+  const realAll = [...realTop, ...(realMenu.sub ?? []).map((r) => r.text)].filter((t) => /^Grok 4/.test(t));
+  check('real capture: Latest shows Grok 4.7 and Grok 4.7 Fast, More models (2) holds the other two, the four recorded models all there once', realTop.includes('Grok 4.7') && realTop.includes('Grok 4.7 Fast') && realTop.includes('More models (2)') && realMenu.sub?.filter((r) => /^Grok 4/.test(r.text)).length === 2 && new Set(realAll).size === 4 && realAll.length === 4, realMenu);
   rmSync(REPLAY, { force: true });
 
   // ---------- 7c. IDX-660: Bypass, and Grok asks anyway ----------

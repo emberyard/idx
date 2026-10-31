@@ -208,7 +208,7 @@ export function geminiRecordsToMessages(records: readonly GeminiRecord[], sessio
 const readJson = async (file: string): Promise<unknown> => { try { return JSON.parse(await readFile(file, 'utf8')) as unknown } catch { return undefined } }
 
 /** `<home>/.gemini/tmp/<slug>` dirs that belong to `cwd`: the registry's slug first, then any whose `.project_root` names it. */
-async function projectTempDirs(home: string, cwd: string): Promise<string[]> {
+export async function projectTempDirs(home: string, cwd: string): Promise<string[]> {
   const g = CHAT_SYNC.gemini
   const tmp = join(home, g.dir, g.tmpDir)
   // The CLI keys by its process.cwd(), which the OS reports with symlinks resolved; IDX may hold the linked path.
