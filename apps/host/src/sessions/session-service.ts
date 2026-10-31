@@ -64,7 +64,7 @@ import { transcriptFilePath } from './transcript-file.js';
 import type { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from './session-store.js';
 import { ShellRuns, shellContextText } from './shell-runs.js';
-import { BackgroundJobs } from './background-jobs.js';
+import { BackgroundJobs, type BackgroundJobsDeps } from './background-jobs.js';
 import { plainCommand } from '@idx/protocol/jobs';
 import { summarizeTool } from '@idx/protocol/approvals';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
@@ -114,6 +114,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly metrics?: Pick<MetricsService, 'count' | 'timing'> | undefined;
   /** IDX-496: the local usage ledger (one row per turn, feature events). Absent in tests that don't check it. */
   readonly usage?: Pick<UsageLedger, 'recordTurn' | 'recordEvent'> | undefined;
+  /** IDX-732 P5: the background-job history (optional so older wiring and tests compile). */
+  readonly jobHistory?: BackgroundJobsDeps['history'] | undefined;
   /**
    * IDX-78: per-account signals from a chat's CLI (usage from rate_limit_events, accountInfo(), the model list),
    * keyed by the chat's account. Absent in tests that don't check them.
@@ -467,6 +469,7 @@ export class SessionService {
       log: (msg) => deps.log(msg),
       changed: () => { deps.workChanged?.(); },
       isLive: (id) => this.isLive(id),
+      history: deps.jobHistory,
     });
     this.modelCache = new ModelCache(join(deps.paths.root, MODELS.cacheFile), deps.now);
     this.commandCache = new CommandCache(join(deps.paths.root, COMPOSER.commandCacheFile));

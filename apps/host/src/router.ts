@@ -129,6 +129,11 @@ export function registerCoreHandlers(
     if (!s.time) throw new RpcError(RpcErrorCode.Conflict, 'The time ledger is not available');
     return s.time.summary(p.from, p.to);
   });
+  server.handle('time.insights', (p) => {
+    if (!s.time) throw new RpcError(RpcErrorCode.Conflict, 'The time ledger is not available');
+    return s.time.insights(p.from, p.to);
+  });
+  server.handle('release.event', (p) => { s.time?.releaseEvent(p.kind, p.version, p.detail); return ok; });
   server.handle('time.session', (p) => s.time?.session(p.sessionId) ?? { focus: 0, review: 0, agent: 0, wait: 0, waits: 0, since: null });
   server.handle('time.presence', (p) => { s.time?.presence(p); return ok; });
   server.handle('time.reset', () => ({ deleted: s.time?.reset() ?? 0 }));

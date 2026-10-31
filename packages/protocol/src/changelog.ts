@@ -39,6 +39,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'On a busy Mac, going Back or Forward between projects could flash the project you had just left for a moment. It no longer does.',
     ],
     new: [
+      'Where did my time go also suggests a worklog for each ticket and day: your time and the agents\' time side by side, a one-line comment, and Copy and Open ticket buttons. Nothing is posted anywhere and no Jira sign-in is needed. The first time you open a ticket it asks where your tickets live.',
+      'Settings > Diagnostics has five new history cards: the last agent turns (long unfinished ones marked Possibly stuck), background jobs that stay listed after a restart, how fast you answer chats that need you (median and slowest 10%, on the Mac or the phone), releases and updates, and how much of each day IDX could measure.',
       'Settings > Diagnostics > Real CLI check: a daily test (Off until you switch it on) that sends one tiny prompt to each CLI you have installed, on your existing logins, and shows whether it still answers and whether it is newer than the version IDX was checked with. You can also run it yourself with pnpm smoke:real.',
       'Antigravity chats now have a Mode menu: Ask first, Accept edits, Auto (Preview), Plan and Bypass (agy\'s skip-permissions). Pick it before you start. On a running chat a change applies the next time Antigravity starts or resumes.',
       'Dev servers in the Browser start page: each one says which chat started it, shows "Left running" once that chat has ended, and has a Stop button. Stop asks first and ends only that server and what it started, never anything else.',

@@ -14,9 +14,10 @@ import { modelLabel } from '../composer/models';
 import type { ModelInfo } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { AsyncBoundary, Badge, Button, EmptyState, FOLD_HEADER, FoldAllTextButton, FoldChevron, type FoldMemory, SkeletonList, Switch, toast, useFold, useFoldGroup } from '../ui';
-import { Card, Row } from './parts';
+import { Card, Row, Section } from './parts';
 import { UsageMeter } from '../accounts/parts';
 import { RunningNow } from './RunningNow';
+import { HistoryCards } from './DiagnosticsHistory';
 import { autoLabel, limitWhy, useAccountMeta, useAccountMetaFeed } from '../accounts/meta';
 import { ListFilter, NoMatches, ShowAllButton, useCappedList } from '../ui/ListControls';
 
@@ -90,6 +91,7 @@ export function Diagnostics() {
             <Section title="Performance"><Performance week={d.week} startupMs={d.main.startupMs} /></Section>
             <Section title={USAGE_LEDGER.strings.title}><UsageLedgerCard /></Section>
             <Section title={TIME_LEDGER.copy.title}><TimeLedgerCard /></Section>
+            <HistoryCards />
             <Section title="Disk">
               <Card>
                 <Row label="Data folder" description={d.main.dataDir} compact><Value>{formatBytes(d.main.disk.totalBytes)}</Value></Row>
@@ -262,9 +264,6 @@ export function TimeLedgerCard() {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="flex flex-col gap-2"><h2 className="section-title">{title}</h2>{children}</section>;
-}
 const Value = ({ children }: { children: ReactNode }) => <span className="shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">{children}</span>;
 
 /** Budgets (PERF.budgets) next to the latest and average measured values. */
