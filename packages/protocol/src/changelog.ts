@@ -24,7 +24,6 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
-    // NEXT (not yet released)
     version: '0.1.56', date: '2026-10-31',
     headlines: ['The Mac no longer goes to sleep on its own while a chat is working or a background job runs. The screen can still turn off.', '⌘K now searches everything said in every chat and every CLI, ranked, with the match highlighted.'],
     new: [
