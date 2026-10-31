@@ -106,6 +106,7 @@ export const IPC_ARGS = {
   [IPC.browserSetTabPanel]: z.tuple([TabId, PanelRectSchema.nullable()]),
   [IPC.browserCommand]: z.tuple([TabId, BrowserCommandSchema]),
   [IPC.browserDevServers]: z.tuple([ProjectId]),
+  [IPC.browserStopDevServer]: z.tuple([ProjectId, z.number().int().positive()]),
   [IPC.browserClearRecent]: z.tuple([ProjectId]),
   [IPC.browserReports]: z.tuple([ProjectId]),
   [IPC.browserRemoveReport]: z.tuple([ProjectId, z.string().min(1).max(IPC_LIMITS.pathChars)]),

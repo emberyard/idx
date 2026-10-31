@@ -4825,6 +4825,13 @@ export const BROWSER_LOAD = {
     project: 'In this project', projectPage: 'index.html', projectPageHelp: 'The page at the top of this project',
     running: 'Running in this project', noServer: 'No dev server is running in this project. Start one in a terminal or a chat and it shows up here.',
     lastFile: 'Last opened file', recent: 'Recent',
+    /** IDX-735: Stop on a dev server row, asked first; only that exact process tree is stopped, by pid. */
+    stop: 'Stop', stopAria: (hp: string) => `Stop the server at ${hp}`,
+    stopQuestion: (hp: string) => `Stop the server at ${hp}?`,
+    stopFailed: (hp: string) => `Could not stop the server at ${hp}. It may have ended already.`,
+    startedBy: (title: string) => `Started by chat "${title}"`,
+    startedByGone: 'Started by a chat that is no longer here',
+    leaked: 'Left running', leakedHelp: 'The chat that started this server has ended, but the server is still running.',
     /** IDX-638: empties this project's Recent list (and the last opened file it remembers). */
     clearRecent: 'Clear recent',
     /** IDX-631: a Recent row that was a search shows its search text, never the search address. */
@@ -5987,6 +5994,30 @@ export const DRAFT_STASH = {
     hint: 'Ctrl+S on an empty box brings it back',
     count: (n: number) => (n === 1 ? 'Stashed draft' : `${n} stashed drafts`),
   },
+} as const;
+
+/**
+ * IDX-735: a compaction is ONE quiet row in the chat: "Context compacted · 75.8k→13.3k tokens", expandable. The /compact
+ * command the person typed and the hook lines the CLI prints around it fold into it instead of showing as separate blocks.
+ */
+export const COMPACT_ROW = {
+  title: 'Context compacted',
+  /** What the row opens to. */
+  detail: {
+    manual: 'You ran /compact.',
+    auto: 'Claude Code compacted the conversation by itself because it was getting full.',
+    before: (tokens: string) => `Before: ${tokens} tokens`,
+    after: (tokens: string) => `After: ${tokens} tokens`,
+    hooks: (names: string) => `Hooks that ran after it: ${names}`,
+  },
+  /** The CLI's own title for an automatic compaction (rows already stored say so in their title). */
+  autoTitle: /automatically/i,
+  /** The command the person typed. */
+  command: /^\/compact(\s|$)/,
+  /** The hook event Claude Code runs after a compaction. */
+  hookEvent: /^SessionStart:compact\b/,
+  /** How far back (in rows) the typed /compact is looked for behind the hook lines. */
+  lookBack: 4,
 } as const;
 
 /**

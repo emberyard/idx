@@ -44,7 +44,15 @@ export type RecoveryRun = 'restoreLatest' | 'restoreBackup' | 'startFresh' | 'op
 export type RecoveryResult = { ok: true; /** Where the previous file was kept, when one was moved aside. */ keptAt?: string | null } | { ok: false; message: string };
 
 /** IDX-65: a dev server main found listening for a project (verified by HTTP, never read from printed text). */
-export interface DevServer { url: string; port: number; pid: number; process: string }
+export interface DevServer {
+  url: string; port: number; pid: number; process: string;
+  /** IDX-735: the chat that started it (its process tree led here), when known. */
+  chatId?: string;
+  /** IDX-735: that chat has ended and the server is still running. */
+  leaked?: boolean;
+}
+/** IDX-735: what Stop on a dev server did. */
+export type StopDevServerResult = { ok: true; stopped: number; forced: number } | { ok: false; reason: 'not-listed' | 'own-process' | 'still-running' };
 /** Device toolbar mode: a preset id or 'custom'; width/height are the CSS viewport (already swapped when rotated). */
 export interface DeviceMode { id: string; width: number; height: number; dpr: number; mobile: boolean; touch: boolean; rotated: boolean }
 export type DevToolsMode = 'bottom' | 'detach';
@@ -293,6 +301,8 @@ export interface IdxBridge {
     /** IDX-556: a still of the tab as shown now (null = not on screen or the capture failed). */
     snapshot(tabId: string): Promise<BrowserSnapshot | null>;
     devServers(projectId: string): Promise<DevServer[]>;
+    /** IDX-735: stops one listed dev server (that exact process tree, by pid). */
+    stopDevServer(projectId: string, pid: number): Promise<StopDevServerResult>;
     /** IDX-638: empties the project's Recent list. */
     clearRecent(projectId: string): Promise<void>;
     onDevServers(cb: (e: { projectId: string; servers: DevServer[] }) => void): Unsubscribe;
