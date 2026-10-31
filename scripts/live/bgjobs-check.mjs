@@ -211,7 +211,9 @@ try {
     // IDX-758: one minute (the floor) of silence is not enough while the job is using the processor.
     await M.eval(`window.__idxTest.prefs.getState().update({ stuckJobMinutes: 1 })`);
     const g = await chat();
-    await openChat(g.id);
+    // Section F left the window on Settings, which has no chat rows.
+    await M.eval(`window.__idxTest.setState({ view: 'chat', activeProjectId: ${JSON.stringify(project.id)}, activeSessionByProject: { ${JSON.stringify(project.id)}: ${JSON.stringify(g.id)} } }); true`);
+    await sleep(600);
     await send(g, '!cpu');
     await calm(g);
     const msgs = async () => (await host.call('session.messages', { id: g.id, limit: 200 })).messages;
