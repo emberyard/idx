@@ -711,6 +711,8 @@ export const NoticePart = z.object({
   /** IDX-739: "Stop asking for <label> in this project?" after enough Allows of one held kind in Bypass. `answer` once he chose. */
   /** IDX-742: IDX answered a question or plan for the person while they were away; `chose` is the option it picked (the row offers Change). */
   awayChoice: z.object({ chose: z.string().max(300) }).optional(),
+  /** IDX-729: the summary card of a finished child chat (Labs ▸ Orchestration). `detail` holds the child's own last answer, quoted. */
+  childResult: z.object({ childId: z.string(), outcome: z.enum(['done', 'failed', 'stopped']), cli: z.string(), model: z.string().nullable(), filesChanged: z.number().int().nonnegative() }).optional(),
   bypassOffer: z.object({ projectId: z.string(), key: z.string().max(200), label: z.string(), project: z.string(), answer: z.enum(['yes', 'no']).optional() }).optional(),
   /** compact: tokens before and after (after is absent on older CLIs). */
   preTokens: z.number().int().nonnegative().optional(),

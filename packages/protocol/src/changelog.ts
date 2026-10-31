@@ -52,6 +52,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Correct course: while a chat works, type what is wrong and press Correct course. IDX turns it into a short "Stop / Instead" note and sends it the safest way that agent allows (Claude reads it in the same turn, Grok queues it, Gemini and Cursor get it when the turn ends), then shows Correction queued, seen or applied. It never stops a running step; Redirect is still your own choice.',
       'Scheduled work: when a Claude chat has jobs waiting (/loop, CronCreate, ScheduleWakeup), a small list under the chat shows when each runs next and its prompt, with Cancel (asks Claude to cancel it).',
       'Limit card: when Claude, Gemini, Grok or Cursor says a usage limit or quota is reached, the chat shows one card with the reset time when the CLI gave one. Wait sets a reminder, Switch account lists your other sign-ins of the same CLI, and Continue in another CLI opens a new chat with a hand-off of this one in the message box. Nothing is switched or sent for you.',
+      'Orchestration (Settings > Labs, limited to a few children at once): hand a task from one chat to a child chat on any CLI. A board shows each child with its state, CLI, model, time and last line; before a child starts, IDX checks the account\'s usage and asks only when it is near its limit; when a child finishes, its answer comes back to the main chat as one summary card. Nothing starts until you press Start child.',
       'New Grok chats can use the 500k context window (Settings > Grok). 256k stays the default.',
       'Every time Claude reports your plan usage (in a chat, or when asked) IDX keeps the reading with when it was taken, so pace and trends can be shown later. It stays on this Mac and follows the usage switch in Settings > Diagnostics.',
       'Re-check: ask Claude for an account\'s plan usage now, without starting a chat. If Claude cannot be read, the last figures stay and the reason is said in plain words.',
@@ -87,7 +88,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A chat that is waiting for its next /loop or scheduled run is no longer stopped by the idle timer, which used to end the schedule.',
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course', 'Try it N ways', 'Usage bar', 'Scheduled work', 'Usage page', 'Lessons', 'Phone chat v2', 'Close helper pages with their chat', 'Phone: new screens', 'Phone usage'],
+    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course', 'Try it N ways', 'Usage bar', 'Scheduled work', 'Usage page', 'Lessons', 'Phone chat v2', 'Close helper pages with their chat', 'Phone: new screens', 'Phone usage', 'Orchestration'],
   },
   {
     version: '0.1.59', date: '2026-10-31',

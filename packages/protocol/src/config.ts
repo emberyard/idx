@@ -10514,6 +10514,13 @@ export const LABS = {
       since: '0.1.60', ships: 'limited', limited: { kind: 'projects' },
     },
     {
+      // IDX-729: starts processes and acts for a main chat (hands work to other chats), so it is a Labs feature. Limited = the cap is "children at once".
+      id: 'orchestration', name: 'Orchestration',
+      what: 'A chat can hand tasks to child chats on any CLI. A board shows each child (state, CLI, model, time, last line, needs you), a usage check runs before a child starts and asks only when an account is near its limit, and each result comes back to the main chat as one summary card.',
+      writes: `Child chats in the ${PRODUCT_NAME} database, started only when you press Start child. A child runs in the same project folder as its main chat. It never answers an approval for you and never hands work on.`,
+      since: '0.1.60', ships: 'limited', limited: { kind: 'cap', unit: 'children at once', default: 4, min: 1, max: 8 },
+    },
+    {
       // IDX-737 S0: the simplify wave ships On with a way back for its first days (SIMPLER.wayBackDays). Off brings back every old control.
       id: SIMPLER_LAB_ID, name: `Simpler ${PRODUCT_NAME}`,
       what: 'One Put away instead of Done with this, Snooze, Come back to this and Mark as handled; no Watch list or Your turn filter (Stuck and Failing stay in Needs you); one line under each chat; the recap also holds the end-of-turn summary and the size to re-read; a shorter chat menu; Settings in 9 sections with the rarely used rows under Advanced.',
