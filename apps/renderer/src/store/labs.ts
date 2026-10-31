@@ -1,4 +1,4 @@
-import { LABS } from '#config';
+import { LABS, SIMPLER } from '#config';
 import { labAllows, labRow } from '@idx/protocol/labs';
 import type { LabState } from '#config';
 import type { LabRow, LabsSnapshot } from '@idx/protocol/schemas';
@@ -35,6 +35,25 @@ export const labs = {
 export function useLab(id: string): LabHandle {
   const row = useLabsStore((s) => labRow(s.snapshot, id));
   return handle(row ? { features: [row] } : null, id);
+}
+
+/**
+ * ticket 737: Simpler layout ships On, so it is the one switch that reads On until the host answers (no flash of the old layout at start,
+ * and the shipping default is what tests see). Off only when the host says so. Limited (projects) has no meaning for a layout: On.
+ */
+const simplerFrom = (row: LabRow | undefined): boolean => (row ? !row.retired && row.state !== 'off' : true);
+export const isSimpler = (): boolean => simplerFrom(labRow(useLabsStore.getState().snapshot, SIMPLER.labId));
+export function useSimpler(): boolean {
+  return useLabsStore((s) => simplerFrom(labRow(s.snapshot, SIMPLER.labId)));
+}
+/** Tests and live checks: the switch as the host would report it (null = no answer yet). */
+export function setSimplerForTest(on: boolean | null): void {
+  const snap = useLabsStore.getState().snapshot;
+  const others = (snap?.features ?? []).filter((f) => f.id !== SIMPLER.labId);
+  if (on === null) { useLabsStore.setState({ snapshot: others.length > 0 ? { ...snap!, features: others } : null }); return; }
+  const f = LABS.features.find((x) => x.id === SIMPLER.labId)!;
+  const row = { id: f.id, name: f.name, what: f.what, writes: f.writes, since: f.since, ships: f.ships, limited: f.limited, state: on ? 'on' : 'off', projects: [], cap: null } as LabRow;
+  useLabsStore.setState({ snapshot: { ...(snap ?? {}), features: [...others, row] } as LabsSnapshot, load: 'ready' });
 }
 
 let client: Pick<HostClient, 'call'> | null = null;

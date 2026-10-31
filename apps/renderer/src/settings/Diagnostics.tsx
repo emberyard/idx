@@ -1,7 +1,8 @@
 import { FileArchive, FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ApprovalsLog } from './ApprovalSettings';
 import { type ReactNode, useState } from 'react';
-import { ACCOUNTS, APPROVALS, FOLDS, GEMINI_CLI, geminiVersionStatus, LIST_CAPS, MODELS, OBSERVABILITY, PERF, TIME_LEDGER, USAGE_LEDGER } from '#config';
+import { ACCOUNTS, APPROVALS, FOLDS, GEMINI_CLI, geminiVersionStatus, LIST_CAPS, MODELS, OBSERVABILITY, PERF, SIMPLER, TIME_LEDGER, USAGE_LEDGER } from '#config';
+import { useSimpler } from '../store/labs';
 import { groupPrefix, sumPrefix, type MetricsWeek } from '@idx/protocol/observability';
 import { preload, type MainDiagnostics } from '../host/preload';
 import type { GeminiCheck, ShellEnvStatus } from '../host/rpc';
@@ -30,8 +31,21 @@ const settle = <T,>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
  * ticket 67 Settings ▸ Diagnostics: versions, host health, budgets vs measured timings, disk use, "Your week" (aggregate
  * counts only) and the recent error records. Everything here is local; nothing is sent anywhere.
  */
+/** ticket 737 (Simpler layout): the one door to "Where did my time go" in Settings (⌘K is the other); the sidebar clock and Settings ▸ Time are gone. */
+function TimeCard() {
+  const actions = useActions();
+  return (
+    <Card>
+      <Row label={SIMPLER.copy.timeCardTitle} description={SIMPLER.copy.timeCardBody}>
+        <Button size="sm" variant="outline" data-testid="time-open" onClick={() => actions.openSettings('time')}>{SIMPLER.copy.timeCardOpen}</Button>
+      </Row>
+    </Card>
+  );
+}
+
 export function Diagnostics() {
   const client = useClient();
+  const simpler = useSimpler();
   const data = useAsync(async () => {
     const [main, host, claude, gemini, week, shellEnv] = await Promise.all([
       preload().obs.diagnostics(),
@@ -56,6 +70,7 @@ export function Diagnostics() {
         skeleton={<SkeletonList rows={4} label="Loading diagnostics" />}>
         {d ? (
           <>
+            {simpler ? <TimeCard /> : null}
             <Section title="Your week"><YourWeek week={d.week} errorsThisWeek={d.main.errorsThisWeek} /></Section>
             <Section title="Versions">
               <Card>

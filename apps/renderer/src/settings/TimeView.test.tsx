@@ -8,6 +8,12 @@ import { SettingsNav } from './SettingsNav';
 import { SettingsView } from './SettingsView';
 import { ToastViewport } from '../ui';
 import { timeLine } from '../chat/MeasuredChip';
+import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
+import { setSimplerForTest } from '../store/labs';
+
+// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
+beforeEachLayout(() => setSimplerForTest(false));
+afterEachLayout(() => setSimplerForTest(null));
 
 const M = 60_000;
 const day = rangeOf('day', Date.now());

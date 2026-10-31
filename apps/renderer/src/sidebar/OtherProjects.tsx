@@ -1,6 +1,7 @@
 import { useWaitingChats } from '../store/useWaiting';
 import { useFoldRegion } from '../store/foldRegions';
-import { ACTION_COPY, CHAT_LIST, keysFor, PROJECT_CLOSE, RENDERER, SIDEBAR_NAV } from '#config';
+import { ACTION_COPY, CHAT_LIST, keysFor, PROJECT_CLOSE, PUT_AWAY, RENDERER, SIDEBAR_NAV } from '#config';
+import { useSimpler } from '../store/labs';
 import { Bell, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
@@ -119,6 +120,7 @@ function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; 
   const actions = useActions();
   const fallback = usePrefs((p) => p.chatOrder);
   const chatSort = useIdx((s) => chatSortChoice(s.nav, fallback));
+  const simpler = useSimpler();
   const [menuOpen, setMenuOpen] = useState(false);
   const [parkOpen, setParkOpen] = useState(false);
   // ticket 639: the list menu follows the menu model (Collapse all / Expand all only when they would change something).
@@ -131,10 +133,11 @@ function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; 
     { kind: 'item', id: 'chat-sort-created', label: CHAT_LIST.copy.sortCreated, icon: ListStart, checked: chatSort === 'created', onSelect: () => actions.setNav({ chatSort: 'created' }) },
     { kind: 'item', id: 'chat-sort-recent', label: CHAT_LIST.copy.sortRecent, icon: Clock, checked: chatSort === 'recent', onSelect: () => actions.setNav({ chatSort: 'recent' }) },
     { kind: 'item', id: 'chat-sort-manual', label: CHAT_LIST.copy.sortManual, icon: GripVertical, checked: chatSort === 'manual', onSelect: () => actions.setNav({ chatSort: 'manual' }) },
-    { kind: 'item', id: 'chat-sort-turn', label: CHAT_LIST.copy.sortTurn, icon: Bell, checked: chatSort === 'turn', onSelect: () => actions.setNav({ chatSort: 'turn' }) },
+    // ticket 737 (Simpler layout): no "Your turn first": Needs you lists those chats; a stored choice reads as Latest activity (effectiveChatSort).
+    ...(simpler ? [] : [{ kind: 'item', id: 'chat-sort-turn', label: CHAT_LIST.copy.sortTurn, icon: Bell, checked: chatSort === 'turn', onSelect: () => actions.setNav({ chatSort: 'turn' }) } satisfies MenuEntry]),
     { kind: 'separator', id: 'sep-sort' },
     // ticket 617: park the chats nobody used for a while (preview, then Undo in the toast).
-    { kind: 'item', id: 'park-old', label: CHAT_LIST.copy.parkBulk, icon: CircleCheckBig, onSelect: () => setParkOpen(true) },
+    { kind: 'item', id: 'park-old', label: simpler ? PUT_AWAY.copy.bulk : CHAT_LIST.copy.parkBulk, icon: CircleCheckBig, onSelect: () => setParkOpen(true) },
     { kind: 'item', id: 'collapse-all', label: SIDEBAR_NAV.copy.collapseAll, icon: ChevronsDownUp, disabled: expandedCount === 0, onSelect: () => actions.setNav({ expanded: [] }) },
     { kind: 'item', id: 'expand-all', label: SIDEBAR_NAV.copy.expandAll, icon: ChevronsUpDown, disabled: ids.length === 0 || expandedCount === ids.length, onSelect: () => actions.setNav({ expanded: ids }) },
   ]);

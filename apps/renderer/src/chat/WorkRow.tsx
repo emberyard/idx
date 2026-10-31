@@ -14,6 +14,7 @@ import { usageLine } from './usage';
 import { TurnFooter } from './TurnFooter';
 import { thinkingLabel, workCounts } from './workSummary';
 import { hidesThinking, useDetailLevelInForce, useFoldDefault } from './detailLevel';
+import { useSimpler } from '../store/labs';
 
 /**
  * One entry of a work fold (also a subagent's nested steps, ticket 62). `live`/`now` drive a running step's status and time.
@@ -49,7 +50,9 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
   const files = item.fileCount ?? counted;
   // ticket 693: the app owns actuals. The turn's cost sits on its last Worked line for an account billed per token (ticket 147: on a plan a
   // dollar figure reads like a bill), unless the token line under answers (which already says it) is on: one place per fact.
-  const footerOn = usePrefs((p) => p.showTurnUsage);
+  // ticket 737 (Simpler layout): the Show usage of each turn switch is gone; usage stays on hover.
+  const simplerUsage = useSimpler();
+  const footerOn = usePrefs((p) => p.showTurnUsage) && !simplerUsage;
   const cost = item.turnEnd && metered && !footerOn && item.usage && item.usage.costUsd > 0 ? `≈ ${formatUsd(item.usage.costUsd)}` : null;
   const exp = item.live ? undefined : item.expected;
   // ticket 246: the closed row says what is inside: "Worked for 1m 34s · 5 steps · 1 failed · 2 retried · 2 files".

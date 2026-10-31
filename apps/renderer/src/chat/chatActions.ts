@@ -1,4 +1,4 @@
-import { CHAT_ACTIONS, CHAT_STOP, CLI_FEATURES, MENU_DANGER, OBSERVER, SNOOZE, type SnoozePresetId, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
+import { CHAT_ACTIONS, CHAT_STOP, CLI_FEATURES, MENU_DANGER, OBSERVER, PUT_AWAY, SNOOZE, type SnoozePresetId, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
 import { AlarmClock, Archive, ArrowDownToLine, CheckCheck, CircleCheckBig, Undo2, Columns2, Copy, Flag, FlagOff, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
 import type { MenuEntry } from '../ui';
 import type { Message } from '../host/rpc';
@@ -14,6 +14,7 @@ import { measuredCost } from '../store/observer';
 import { usePrefs } from '../theme/prefs';
 import { lastAnswerMarkdown } from './transcriptMarkdown';
 import { lastShellBlock } from './shellRun';
+import { isSimpler } from '../store/labs';
 
 /*
  * ticket 529 (ticket 523 audit finding 5): THE chat-actions builder. One function turns a chat's state into the list of actions the chat
@@ -59,6 +60,8 @@ export interface ChatFacts {
   parked?: boolean;
   /** ticket 698: the chat is snoozed (in the "N snoozed" fold until its time or its reply). */
   chatSnoozed?: boolean;
+  /** ticket 737: Labs ▸ Simpler layout is on: one Put away / Bring back replaces park, snooze, come back and mark handled; no Watch alerts rows. Absent = off. */
+  simpler?: boolean;
 }
 
 /** What each action does. Optional ones are left out of the list when a surface cannot run them. */
@@ -97,6 +100,9 @@ export interface ChatActionOps {
   /** ticket 514: Watch alerts of this chat: snooze for `OBSERVER.snooze[].id`, stop snoozing; say what to expect (minutes or dollars), clear it. */
   snooze?(id: string): void;
   clearSnooze?(): void;
+  /** ticket 737 (Simpler layout): Put away for a `PUT_AWAY.presets` id (plain = until it replies; "Pick a time" opens its dialog) and Bring back. */
+  putAway?(id: SnoozePresetId): void;
+  bringBack?(): void;
   expectTime?(minutes: number): void;
   expectCost?(usd: number): void;
   clearExpect?(): void;
@@ -128,7 +134,7 @@ const DANGER: Partial<Record<ChatActionId, string>> = { retry: MENU_DANGER.retry
 const ICON: Partial<Record<ChatActionId, LucideIcon>> = {
   rename: Pencil, pin: Pin, unpin: PinOff, fork: GitFork, retry: RefreshCw, rewind: Rewind, stop: PowerOff, archive: Archive,
   showTerminal: SquareTerminal, showChat: MessageSquare, popOut: PictureInPicture2, dockBack: ArrowDownToLine, goToWindow: PictureInPicture2,
-  openColumn: Columns2, copyAnswer: Copy, runShell: Play, copyTranscript: Copy, copyMarkdown: Copy, copyId: Copy, copyResume: Copy, comeBack: Flag, clearComeBack: FlagOff, markHandled: CheckCheck, park: CircleCheckBig, unpark: Undo2, snoozeChat: AlarmClock, wakeChat: AlarmClock,
+  openColumn: Columns2, copyAnswer: Copy, runShell: Play, copyTranscript: Copy, copyMarkdown: Copy, copyId: Copy, copyResume: Copy, comeBack: Flag, clearComeBack: FlagOff, markHandled: CheckCheck, park: CircleCheckBig, unpark: Undo2, snoozeChat: AlarmClock, wakeChat: AlarmClock, putAway: AlarmClock, bringBack: Undo2,
 };
 const ENTRY_ID: Partial<Record<ChatActionId, string>> = {
   stop: 'stop-chat', popOut: 'pop-out', dockBack: 'dock-back', goToWindow: 'go-to-window', openColumn: 'open-column', copyTranscript: 'copy',
@@ -154,6 +160,7 @@ export function chatFacts(st: IdxState, sessionId: string, o: { inFront: boolean
     flagged: turn?.flagged === true, turn: turn?.turn ?? null, turnCause: turn?.cause ?? null,
     parked: usePrefs.getState().parked[sessionId] !== undefined,
     chatSnoozed: st.snoozes[sessionId] !== undefined,
+    simpler: isSimpler(),
   };
 }
 
@@ -180,6 +187,32 @@ export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: 
   };
   add('rename', ops.rename);
   add(f.pinned ? 'unpin' : 'pin', () => ops.pin(!f.pinned));
+  if (f.simpler) addPutAway(f, ops, add);
+  else addLegacyLifecycle(f, ops, add);
+  addTail(f, ops, add);
+  return out;
+}
+
+type Add = (id: ChatActionId, run: () => void, o?: { disabled?: boolean; reason?: string; hint?: string; submenu?: MenuEntry[] }) => void;
+
+/**
+ * ticket 737 (Simpler layout): the one lifecycle pair. Put away (until it replies, or a time; the snooze engine) while the chat is listed; Bring back
+ * while it is put away (snoozed, or parked by an older build). Not offered while the chat waits on the person: Needs you lists it anyway.
+ */
+function addPutAway(f: ChatFacts, ops: ChatActionOps, add: Add): void {
+  if (!ops.putAway || !ops.bringBack) return;
+  const { putAway, bringBack } = ops;
+  if (f.chatSnoozed || f.parked) { add('bringBack', bringBack); return; }
+  const reason = f.turn === 'you' && TURN.blockers.includes(f.turnCause as never) ? R.answerFirst : undefined;
+  const label = (id: SnoozePresetId): string => (id === 'reply' ? PUT_AWAY.copy.untilReply : SNOOZE.presets.find((x) => x.id === id)!.label);
+  add('putAway', () => putAway(PUT_AWAY.presets[0]!), {
+    disabled: reason !== undefined, ...(reason ? { reason } : {}),
+    submenu: PUT_AWAY.presets.map((id) => ({ kind: 'item', id: `put-away-${id}`, label: label(id), onSelect: () => putAway(id) } satisfies MenuEntry)),
+  });
+}
+
+/** The lifecycle rows before ticket 737 (Simpler layout off): come back, mark handled, park, snooze, Watch alerts, expectations. */
+function addLegacyLifecycle(f: ChatFacts, ops: ChatActionOps, add: Add): void {
   // ticket 502: whose turn it is. Come back to this (a flag, optional reminder) / Clear come-back flag, and Mark as handled for a finished reply.
   if (ops.comeBack && ops.clearComeBack && ops.markHandled) {
     const { comeBack, clearComeBack, markHandled } = ops;
@@ -227,6 +260,10 @@ export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: 
     ];
     add('expect', () => expectTime(OBSERVER.expect.minutes[1]!), { submenu: entries });
   }
+}
+
+/** Every chat action after the lifecycle rows (the same with Simpler layout on or off). */
+function addTail(f: ChatFacts, ops: ChatActionOps, add: Add): void {
   // Fork is Claude-only (the host forks Claude history); ticket 473: other CLIs keep the row, dimmed with the reason.
   const fork = f.cli === null ? { reason: CLI_FEATURES.unavailable } : featureState(f.cli, 'fork');
   const forkReason = 'reason' in fork ? fork.reason : !f.started ? R.nothingToFork : undefined;
@@ -260,7 +297,6 @@ export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: 
   if (ops.openColumn) add('openColumn', ops.openColumn);
   if (ops.copyId) add('copyId', ops.copyId);
   if (ops.copyResume && f.hasResume) add('copyResume', ops.copyResume);
-  return out;
 }
 
 /** Menu entries for `ids`, in that order (ids this surface does not have are skipped). A header-only submenu is attached by the caller. */

@@ -1,4 +1,4 @@
-import { ACTION_COPY, ATTENTION_STATE, CHAT_IDENTITY, CHAT_STOP, type ChatActionId, LAYOUT, LISTS, RESTART_RESUME, resolveAboutChars, STATUS_HINTS } from '#config';
+import { ACTION_COPY, ATTENTION_STATE, CHAT_IDENTITY, CHAT_LABELS, chatDidLine, CHAT_STOP, type ChatActionId, LAYOUT, LISTS, RESTART_RESUME, resolveAboutChars, STATUS_HINTS } from '#config';
 import { useLimitTip } from '../accounts/limit';
 import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
@@ -38,6 +38,7 @@ import { useChatAttention } from '../store/attention';
 import { lookOf } from '../ui/attentionVisual';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { aboutLine, aboutPlacement, labelsMeta, withLabelTicket } from './aboutLine';
+import { useSimpler } from '../store/labs';
 
 /** ticket 599 / 617: the rail colour comes from ATTENTION_VISUAL (ui/attentionVisual.ts): amber for a blocker, red for an error, nothing else. */
 
@@ -92,7 +93,11 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   // ticket 502: whose turn it is (the same answer as the chat header).
   const turn = useTurn(session.id, now);
   // ticket 599: what the chat is about, cut from the first and latest message you wrote (rules only). Off in Settings = the row as before.
-  const aboutOn = usePrefs((p) => p.chatAboutLine !== false);
+  // ticket 737 (Simpler layout): ONE line under the title (what the chat did, else what you asked), one switch (`prefs.rowLine`); the title stays the title.
+  const simpler = useSimpler();
+  const rowLineOn = usePrefs((p) => p.rowLine !== false);
+  const legacyAboutOn = usePrefs((p) => p.chatAboutLine !== false);
+  const aboutOn = simpler ? rowLineOn : legacyAboutOn;
   const aboutChars = usePrefs((p) => resolveAboutChars(p.chatAboutChars));
   // ticket 617: row details (Settings ▸ General ▸ Sidebar).
   const showCli = useItemShown('cliMark');
@@ -156,19 +161,25 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const popOut = () => (poppedViewId ? void preload().views.focus(poppedViewId) : void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId: session.id } }));
   // ticket 599: an auto title gives line 1 to the about line; a name you gave, a CLI title and a pinned chat keep it (the line goes beneath).
   const named = sessionLabel(session);
-  const title = about && placement === 'title' ? withLabelTicket(session, about) : named;
+  const title = !simpler && about && placement === 'title' ? withLabelTicket(session, about) : named;
   // ticket 382 one repeated-preview rule: the meta line never repeats the title.
   const said = preview ? distinctPreview(title, preview) : '';
-  const beneath = about && placement === 'beneath' ? distinctPreview(title, about) : '';
+  const beneath = about && (simpler || placement === 'beneath') ? distinctPreview(title, about) : '';
   // ticket 702: the "did" line and a ticket line 1 does not name (rules only, read by the host; off with the about line).
   const labelsText = aboutOn && wide && !slim ? labelsMeta(session, title) : '';
   const meta = [...detail.map((d) => d.text), beneath, labelsText, said].filter(Boolean);
+  // ticket 737: the row line is the "did" line when the chat changed something, else the about line; everything else is hover text.
+  const did = simpler && session.labels ? chatDidLine(session.labels) : '';
+  const rowLine = !simpler ? '' : did ? labelsText : [labelsText, beneath].filter(Boolean).join(CHAT_LABELS.copy.sep);
+  const showLine = simpler ? rowLine !== '' : meta.length > 0 && showMeta;
   // ticket 617: the rail and the turn tag mark a chat blocked on you only (approval, question, error); a finished reply keeps its unread dot, working its spinner.
   const blocked = isBlocker(turn);
   const rail = slim || attn.state !== 'needs_you' ? undefined : blocked ? turn!.cause : attn.reason ?? undefined;
   // ticket 617: the row shows title, a quiet age and a mark only when it needs you; the CLI mark, the second line and the mode badge are
   // Settings ▸ General ▸ Sidebar switches (CLI mark and second line off by default). Whatever is hidden is in the row's hover text.
-  const hoverText = [named, !showCli && cliName ? cliName : '', ...(showMeta ? [] : meta)].filter(Boolean).join(' \u00b7 ');
+  const hoverText = simpler
+    ? [named, !showCli && cliName ? cliName : '', ...meta.filter((m) => m !== rowLine)].filter(Boolean).join(' \u00b7 ')
+    : [named, !showCli && cliName ? cliName : '', ...(showMeta ? [] : meta)].filter(Boolean).join(' \u00b7 ');
   return (
     <div className={cn('group relative', DROP_LINE)} data-menu-open={menuOpen || undefined} data-chat-row={session.id} {...target}>
       {rail && look.rail ? <span aria-hidden data-turn-rail={rail} className={cn('pointer-events-none absolute inset-y-1.5 left-0 w-px rounded-full opacity-60', look.rail)} /> : null}
@@ -176,7 +187,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         type="button"
         aria-current={active || undefined}
         onClick={onSelect}
-        title={slim || (showCli && showMeta) ? undefined : hoverText}
+        title={slim || (!simpler && showCli && showMeta) ? undefined : hoverText}
         // ticket 180: double-click the title to rename it (Enter saves, Esc cancels).
         onDoubleClick={() => setRenaming(true)}
         // ticket 66: drag the chat out of the window to open it in its own window.
@@ -211,9 +222,9 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
             <span className="shrink-0"><Age at={activityAt(session)} now={now} /></span>
           </span>
         </span>
-        {meta.length > 0 && showMeta ? (
-          <span data-preview className="flex min-w-0 pl-5">
-            <Truncate text={meta.join(' · ')} className={cn('min-w-0 flex-1 text-xs', session.status === 'needs_you' && said ? 'text-warning-foreground' : 'text-sidebar-subtle-foreground')} />
+        {showLine ? (
+          <span data-preview data-row-line={simpler || undefined} className="flex min-w-0 pl-5">
+            <Truncate text={simpler ? rowLine : meta.join(' · ')} className={cn('min-w-0 flex-1 text-xs', !simpler && session.status === 'needs_you' && said ? 'text-warning-foreground' : 'text-sidebar-subtle-foreground')} />
           </span>
         ) : null}
       </button>

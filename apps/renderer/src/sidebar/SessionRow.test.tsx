@@ -9,6 +9,12 @@ import { rowDetail as rowParts } from './rowDetail';
 
 const rowDetail = (...a: Parameters<typeof rowParts>) => rowParts(...a).map((p) => p.text);
 import { SessionRow } from './SessionRow';
+import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
+import { setSimplerForTest } from '../store/labs';
+
+// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests (sidebar/simpler.test.tsx).
+beforeEachLayout(() => setSimplerForTest(false));
+afterEachLayout(() => setSimplerForTest(null));
 
 // Runtime-shaped list (as the CLI reports it); nothing here is a real model id.
 const models = [

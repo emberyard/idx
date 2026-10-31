@@ -4,6 +4,7 @@ import { usePrefs } from '../theme/prefs';
 import type { Usage } from './usage';
 import { TURN_ACTUALS, TURN_USAGE } from '#config';
 import { isMultiCall, usageBriefLine, usageLine, useMetered } from './usage';
+import { useSimpler } from '../store/labs';
 
 /**
  * ticket 187: the quiet one-line footer of a finished reply: "Gemini 3.5 Flash-Lite · 21.6k in · 35 out · 2s" (the model as
@@ -12,7 +13,9 @@ import { isMultiCall, usageBriefLine, usageLine, useMetered } from './usage';
  * row is shown, the footer leaves the time out ("12.4k out"): one place per fact.
  */
 export function TurnFooter({ sessionId, usage, sameModel = false, omitTime = false, className }: { sessionId: string; usage: Usage; sameModel?: boolean | undefined; /** the "Worked for …" row above already says how long it took */ omitTime?: boolean | undefined; className?: string | undefined }) {
-  const shown = usePrefs((p) => p.showTurnUsage);
+  // ticket 737 (Simpler layout): the switch is gone (its value is kept for the old layout).
+  const simpler = useSimpler();
+  const shown = usePrefs((p) => p.showTurnUsage) && !simpler;
   const metered = useMetered(sessionId);
   const modelLabel = useTurnModelLabel(usage);
   const full = usageLine(usage, { metered, modelLabel }); // the tooltip always holds the whole line, time included

@@ -11,6 +11,12 @@ import { usePrefs } from '../theme/prefs';
 import { useToasts } from '../ui/Toast';
 import { Sidebar } from './Sidebar';
 import { useTurnFilter } from './turnFilterStore';
+import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
+import { setSimplerForTest } from '../store/labs';
+
+// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests (sidebar/simpler.test.tsx).
+beforeEachLayout(() => setSimplerForTest(false));
+afterEachLayout(() => setSimplerForTest(null));
 
 /*
  * IDX-502: whose turn it is. Real sidebar and header over seeded chats: the tag on a row, the filter row with its counts, the list that takes

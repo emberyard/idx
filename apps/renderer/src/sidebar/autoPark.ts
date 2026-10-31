@@ -1,9 +1,11 @@
-import { AUTO_PARK, DAY_MS } from '#config';
+import { AUTO_PARK, DAY_MS, PUT_AWAY } from '#config';
 import type { MergedChat } from '@idx/protocol/schemas';
 import { useEffect, useRef, useState } from 'react';
 import type { Session } from '../host/rpc';
 import { useClient, useIdx } from '../store/context';
-import { labs, useLab } from '../store/labs';
+import { isSimpler, labs, useLab } from '../store/labs';
+import { putAwayMany } from '../store/putAway';
+import type { HostClient } from '../host/rpc';
 import { waitingChats } from '../store/needsYou';
 import { usePrefs } from '../theme/prefs';
 import { toast } from '../ui';
@@ -100,6 +102,7 @@ export function useMergedChats(active: boolean): ReadonlyMap<string, number> | n
 
 /** One per window (the sidebar). Off = does nothing at once; Limited = only the chosen projects. Parks idempotently; the window that parked shows the toast. */
 export function useAutoPark(): void {
+  const client = useClient();
   const lab = useLab(AUTO_PARK.labId);
   const active = lab.state !== 'off';
   const merged = useMergedChats(active);
@@ -125,17 +128,25 @@ export function useAutoPark(): void {
       // Asked again at the moment of acting (the switch may have moved).
       if (labs.get(AUTO_PARK.labId) === 'off') return;
       const picks = autoParkCandidates(latest.current());
-      if (picks.length > 0) parkNow(picks.map((p) => p.id));
+      if (picks.length > 0) parkNow(picks.map((p) => p.id), client);
     }, AUTO_PARK.settleMs);
     return () => window.clearTimeout(t);
   }, [active, tick, merged, sessions, lab.state, lab.row?.projects]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-function parkNow(ids: readonly string[]): void {
+function parkNow(ids: readonly string[], client: Pick<HostClient, 'call'>): void {
   const { parked, autoParkStamps, update } = usePrefs.getState();
   const fresh = ids.filter((id) => parked[id] === undefined);
   if (fresh.length === 0) return;
   const at = Date.now();
+  // ticket 737 (Simpler layout): the same rule puts the chats away (until they reply); the stamps still keep a chat you brought back from going again.
+  if (isSimpler()) {
+    const nextStamps = { ...autoParkStamps };
+    for (const id of fresh) nextStamps[id] = at;
+    update({ autoParkStamps: nextStamps });
+    void putAwayMany(client, fresh, PUT_AWAY.copy.autoPutAway(fresh.length));
+    return;
+  }
   const before = parked;
   const nextParked = { ...parked };
   const nextStamps = { ...autoParkStamps };

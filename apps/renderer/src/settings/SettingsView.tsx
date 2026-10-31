@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, ATTENTION, RESTART_RESUME, SHELL_MODE, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, MODE_MEMORY, MENU_DANGER, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, QUIET_FILES, TRUST, SHORTCUT_LEARNING, shortcutInfo, type ShortcutId, type EditorChoice, PHONE_ACCESS, PHONE_REMOTE, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo, SIDEBAR_NAV, keysFor, WORKING_RULES, INTEL_POINTERS, TURN_USAGE, MODEL_MENU, CLI_MARK, KEEP_AWAKE, type KeepAwakeMode, LABS, TIME_LEDGER, type AgentChoice } from '#config';
+import { AGENT_ACTIVITY, ATTENTION, RESTART_RESUME, SHELL_MODE, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, MODE_MEMORY, MENU_DANGER, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, QUIET_FILES, TRUST, SHORTCUT_LEARNING, shortcutInfo, type ShortcutId, type EditorChoice, PHONE_ACCESS, PHONE_REMOTE, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo, SIDEBAR_NAV, keysFor, WORKING_RULES, INTEL_POINTERS, TURN_USAGE, MODEL_MENU, CLI_MARK, KEEP_AWAKE, type KeepAwakeMode, LABS, TIME_LEDGER, type AgentChoice, SIMPLER, RECAP, SUGGEST, resolveRecapMinutes } from '#config';
 import { CliMark } from '../ui/CliMark';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { muteShortcut, resetShortcutHints } from '../keys/hints';
@@ -15,7 +15,7 @@ import { PhoneSettings } from './PhoneSettings';
 import { DataPrivacy } from './DataPrivacy';
 import { Diagnostics } from './Diagnostics';
 import { TimeView } from './TimeView';
-import { Card, Row, StackContext } from './parts';
+import { Advanced, Card, Row, StackContext } from './parts';
 import { RunShellSettings } from './RunShellSettings';
 import { ApprovalRows } from './ApprovalSettings';
 import { PermissionsCenter } from './Permissions';
@@ -28,13 +28,13 @@ import { WorkingRules } from './WorkingRules';
 import { FileOpenSettings, LinkSettings } from './LinkSettings';
 import { BrowserSettings } from './BrowserSettings';
 import { ChatListSettings } from './ChatListSettings';
-import { SidebarSettings } from './SidebarSettings';
+import { SidebarSettings, SimplerSidebarRows } from './SidebarSettings';
 import { SettingsReset } from './SettingsReset';
 import { EndOfTurnSettings } from './EndOfTurnSettings';
 import { RecapSettings } from './RecapSettings';
 import { ObserverSettings } from './ObserverSettings';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentType, useEffect, useMemo, useRef, useState } from 'react';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
 import { preload, type UpdateStatus } from '../host/preload';
@@ -42,7 +42,11 @@ import { cn } from '../lib/cn';
 import { formatShortcut } from '../lib/format';
 import { useEditor, useInstalledEditors } from '../lib/editor';
 import { useAsync } from '../lib/useAsync';
-import { useClient, useIdx, useIdxStore } from '../store/context';
+import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
+import { useSimpler } from '../store/labs';
+import { backToOldLayout, wayBackOpen } from '../store/simpler';
+import { groupTabs, simplerGroupOf } from './SettingsNav';
+import { PrefRow } from './BrowserSettings';
 import { modeForProject } from '../store/modes';
 import { loadClaudeDefaults, useClaudeDefaults } from '../store/claudeDefaults';
 import { usePrefs } from '../theme/prefs';
@@ -440,6 +444,157 @@ function General() {
   );
 }
 
+/** ticket 737: the way back to the old layout, at the top of General for SIMPLER.wayBackDays after Simpler layout was first seen. */
+function WayBackRow() {
+  const seen = usePrefs((p) => p.simplerSeenAt);
+  if (!wayBackOpen(seen, Date.now())) return null;
+  return (
+    <Row label={SIMPLER.copy.wayBackTitle} description={SIMPLER.copy.wayBackBody}>
+      <Button size="sm" variant="outline" data-simpler-way-back onClick={() => void backToOldLayout()}>{SIMPLER.copy.wayBack}</Button>
+    </Row>
+  );
+}
+
+/**
+ * ticket 737 (Simpler layout) Settings ▸ General: what most days need, then Advanced. Every row of the old General card is still here, on Chats or
+ * Appearance, or under an Advanced fold, except the Chat header and Show usage of each turn switches (their stored values are kept; the header
+ * shows, usage stays on hover). Shortcut hints are one switch; their style and Reset are under Advanced.
+ */
+function SimplerGeneral() {
+  const prefs = usePrefs();
+  return (
+    <Card>
+      <WayBackRow />
+      <NewChatCli />
+      <Row label={OPEN_MODE.copy.section} description={OPEN_MODE.copy.settingsHint}>
+        <Tabs label={OPEN_MODE.copy.section} value={prefs.chatSurface} onValueChange={(v) => prefs.update({ chatSurface: v, chatSurfaceChosen: true })}
+          items={OPEN_MODE.ids.map((id) => ({ value: id, label: OPEN_MODE.labels[id] }))} />
+      </Row>
+      <NotifyRows />
+      <KeepAwakeRow />
+      <DefaultEditor />
+      <LinkSettings />
+      <Row label={SHORTCUT_LEARNING.copy.hintsLabel} description={SHORTCUT_LEARNING.copy.hintsDescription}>
+        <Switch aria-label={SHORTCUT_LEARNING.copy.hintsLabel} checked={prefs.showShortcutHints} onChange={(e) => prefs.update({ showShortcutHints: e.target.checked })} />
+      </Row>
+      <Advanced id="general">
+        <Row label="Claude terminals after a restart" description="Resume each chat when its terminal is first shown, or offer Resume.">
+          <Tabs label="Claude terminals after a restart" value={prefs.autoResumeClaude ? 'resume' : 'ask'} onValueChange={(v) => prefs.update({ autoResumeClaude: v === 'resume' })}
+            items={[{ value: 'resume', label: 'Resume' }, { value: 'ask', label: 'Ask' }]} />
+        </Row>
+        <Row label={TERMINAL.scrollbackCopy.label} description={TERMINAL.scrollbackCopy.description}>
+          <Tabs label={TERMINAL.scrollbackCopy.label} value={String(prefs.terminalScrollback)} onValueChange={(v) => prefs.update({ terminalScrollback: Number(v) })}
+            items={TERMINAL.scrollbackChoices.map((n) => ({ value: String(n), label: n.toLocaleString('en-US') }))} />
+        </Row>
+        <Row label={TERMINAL_COPY_ON_SELECT.label} description={TERMINAL_COPY_ON_SELECT.description}>
+          <Switch aria-label={TERMINAL_COPY_ON_SELECT.label} checked={prefs.terminalCopyOnSelect} onChange={(e) => prefs.update({ terminalCopyOnSelect: e.target.checked })} />
+        </Row>
+        <Row label={MODEL_MENU.setting.label} description={MODEL_MENU.setting.description}>
+          <Switch aria-label={MODEL_MENU.setting.label} checked={prefs.latestModelsFirst} onChange={(e) => prefs.update({ latestModelsFirst: e.target.checked })} />
+        </Row>
+        <Row label={SHORTCUT_LEARNING.copy.modeLabel} description={SHORTCUT_LEARNING.copy.modeDescription}>
+          <Tabs label={SHORTCUT_LEARNING.copy.modeLabel} value={prefs.shortcutHintMode} onValueChange={(v) => prefs.update({ shortcutHintMode: v as 'normal' | 'relentless' })}
+            items={SHORTCUT_LEARNING.hints.modeIds.map((id) => ({ value: id, label: SHORTCUT_LEARNING.copy.modeLabels[id] }))} />
+          {prefs.shortcutHintMode !== SHORTCUT_LEARNING.hints.defaultMode ? <Button variant="outline" size="sm" onClick={() => prefs.update({ shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode })}>{SHORTCUT_LEARNING.copy.modeReset}</Button> : null}
+        </Row>
+        <Row label={SHORTCUT_LEARNING.copy.resetHints} description={SHORTCUT_LEARNING.copy.resetHintsDescription}>
+          <Button size="sm" variant="outline" onClick={resetShortcutHints}>{SHORTCUT_LEARNING.copy.resetHints}</Button>
+        </Row>
+        <PhoneAccessDefaultRow />
+        <FileOpenSettings />
+        <BrowserSettings />
+        <AgentProgressLines />
+        <SandboxCleanup />
+        <TidyEmptyChats />
+        <AutoContinueRows />
+      </Advanced>
+    </Card>
+  );
+}
+
+/** ticket 737 (Simpler layout) Settings ▸ Chats: the chat list, the recap and how a chat behaves; thresholds under Advanced. */
+function SimplerChats() {
+  const prefs = usePrefs();
+  const { min, max } = RECAP.limits;
+  return (
+    <Card>
+      <SimplerSidebarRows part="main" />
+      <Row label={RECAP.copy.settingLabel} description={RECAP.copy.settingHelp}>
+        <Switch aria-label={RECAP.copy.settingLabel} data-setting="recap" checked={prefs.recapOn} onChange={(e) => prefs.update({ recapOn: e.target.checked })} />
+      </Row>
+      <Row label={SUGGEST.copy.settingLabel} description={SUGGEST.copy.settingHelp}>
+        <Switch aria-label={SUGGEST.copy.settingLabel} data-setting="new-chat-suggest" checked={prefs.newChatSuggest} onChange={(e) => prefs.update({ newChatSuggest: e.target.checked })} />
+      </Row>
+      <Row label={INTERRUPT.setting.label} description={INTERRUPT.setting.description}>
+        <Switch aria-label={INTERRUPT.setting.label} checked={prefs.stopWithSingleEsc} onChange={(e) => prefs.update({ stopWithSingleEsc: e.target.checked })} />
+      </Row>
+      <ShellModeRow />
+      <RunShellSettings />
+      <Advanced id="chats">
+        <ChatListSettings simpler />
+        {prefs.recapOn ? (
+          <PrefRow label={RECAP.copy.minutesLabel} help={RECAP.copy.minutesHelp} value={prefs.recapMinutes === null ? null : String(prefs.recapMinutes)} placeholder={String(RECAP.idleMinutes)}
+            invalid={RECAP.copy.invalid(min, max)} resetLabel={RECAP.copy.reset}
+            check={(v) => /^\d+$/.test(v.trim()) && resolveRecapMinutes(Number(v)) === Number(v)}
+            onCommit={(v) => prefs.update({ recapMinutes: v === '' || Number(v) === RECAP.idleMinutes ? null : Number(v) })} onReset={() => prefs.update({ recapMinutes: null })} />
+        ) : null}
+        <EndOfTurnSettings />
+        <ObserverSettings only={['stuck', 'loop']} />
+        <SimplerSidebarRows part="advanced" />
+      </Advanced>
+    </Card>
+  );
+}
+
+/** ticket 737 (Simpler layout) Settings ▸ Appearance: the chat layout rows (from General) above display size, CLI marks and colours. */
+function SimplerAppearance() {
+  const prefs = usePrefs();
+  return (
+    <div className="flex flex-col gap-6">
+      <section aria-label="Chat layout" className="flex flex-col gap-2">
+        <h2 className="section-title">Chat layout</h2>
+        <Card>
+          <Row label={CHAT_WIDTH.copy.section} description={CHAT_WIDTH.copy.settingsHint}>
+            <Tabs label={CHAT_WIDTH.copy.section} value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
+              items={CHAT_WIDTH_IDS.map((id) => ({ value: id, label: CHAT_WIDTH.labels[id] }))} />
+            {prefs.chatWidth !== CHAT_WIDTH.default ? <Button variant="outline" size="sm" onClick={() => prefs.update({ chatWidth: CHAT_WIDTH.default })}>{CHAT_WIDTH.resetLabel}</Button> : null}
+          </Row>
+          <Row label={DETAIL_LEVEL.copy.section} description={DETAIL_LEVEL.copy.settingsHint}>
+            <Tabs label={DETAIL_LEVEL.copy.section} value={prefs.detailLevel} onValueChange={(v) => prefs.update({ detailLevel: v })}
+              items={DETAIL_LEVEL_IDS.map((id) => ({ value: id, label: DETAIL_LEVEL.labels[id] }))} />
+          </Row>
+          <Row label="Chat columns" description={`On a wide window, show 2 or 3 chats of a project side by side. A column is only shown while it stays at least ${LAYOUT.columns.minWidth} px wide; narrower windows show one chat.`}>
+            <Switch aria-label="Chat columns" checked={prefs.chatColumns} onChange={(e) => prefs.update({ chatColumns: e.target.checked })} />
+          </Row>
+          <Row label={SIDEBAR_NAV.copy.showTabs} description={SIDEBAR_NAV.copy.showTabsHint}>
+            <Switch aria-label={SIDEBAR_NAV.copy.showTabs} checked={prefs.showProjectTabs} onChange={(e) => prefs.update({ showProjectTabs: e.target.checked })} />
+          </Row>
+        </Card>
+      </section>
+      <Appearance />
+    </div>
+  );
+}
+
+/** ticket 737 (Simpler layout) Settings ▸ Accounts & CLIs: where each CLI is found (from General), then the accounts. Connections is the next tab. */
+function SimplerAccounts() {
+  return (
+    <div className="flex flex-col gap-6">
+      <section aria-label="CLIs" className="flex flex-col gap-2">
+        <h2 className="section-title">CLIs</h2>
+        <Card>
+          <ClaudeCodePath />
+          <GeminiCliPath />
+          <GrokCliPath />
+          <GrokClaudeSetupRow />
+          <GrokStartRows />
+        </Card>
+      </section>
+      <Accounts />
+    </div>
+  );
+}
+
 const SCHEMES: { value: ThemePreference; label: string; icon: typeof Sun; preview: 'light' | 'dark' | null }[] = [
   { value: 'system', label: 'System', icon: Monitor, preview: null },
   { value: 'light', label: 'Light', icon: Sun, preview: 'light' },
@@ -555,12 +710,28 @@ function Shortcuts() {
   );
 }
 
-const TITLES = { general: 'General', permissions: TRUST.section, appearance: 'Appearance', profiles: 'Accounts', connections: 'Connections', phone: PHONE_REMOTE.copy.section, shortcuts: 'Shortcuts', archive: 'Archive', data: DATA_REMOVAL.copy.section, time: TIME_LEDGER.copy.viewTitle, diagnostics: 'Diagnostics', rules: WORKING_RULES.section, context: INTEL_POINTERS.section, labs: LABS.section, about: 'About', notices: 'Third-party notices' } as const;
-const BODY = { general: General, permissions: Permissions, appearance: Appearance, profiles: Accounts, connections: Connections, phone: PhoneSettings, shortcuts: Shortcuts, archive: ArchiveSettings, data: DataPrivacy, time: TimeView, diagnostics: Diagnostics, rules: WorkingRules, context: IntelSettings, labs: LabsSettings, about: About, notices: Notices } as const;
+const TITLES = { general: 'General', chats: 'Chats', permissions: TRUST.section, appearance: 'Appearance', profiles: 'Accounts', connections: 'Connections', phone: PHONE_REMOTE.copy.section, shortcuts: 'Shortcuts', archive: 'Archive', data: DATA_REMOVAL.copy.section, time: TIME_LEDGER.copy.viewTitle, diagnostics: 'Diagnostics', rules: WORKING_RULES.section, context: INTEL_POINTERS.section, labs: LABS.section, about: 'About', notices: 'Third-party notices' } as const;
+const BODY = { general: General, chats: SimplerChats, permissions: Permissions, appearance: Appearance, profiles: Accounts, connections: Connections, phone: PhoneSettings, shortcuts: Shortcuts, archive: ArchiveSettings, data: DataPrivacy, time: TimeView, diagnostics: Diagnostics, rules: WorkingRules, context: IntelSettings, labs: LabsSettings, about: About, notices: Notices } as const;
+
+/** ticket 737 (Simpler layout): the pages that change shape in the nine-section layout. */
+const SIMPLER_BODY: Partial<Record<keyof typeof BODY, ComponentType>> = { general: SimplerGeneral, chats: SimplerChats, appearance: SimplerAppearance, profiles: SimplerAccounts };
+
+/** ticket 737 (Simpler layout): the tabs of a section that holds more than one page (Appearance | Shortcuts, About | Diagnostics | Labs, …). */
+function GroupTabs({ section }: { section: keyof typeof BODY }) {
+  const actions = useActions();
+  const group = simplerGroupOf(section);
+  if (group.holds.length < 2) return null;
+  const tabs = groupTabs(group);
+  const current = section === 'notices' ? 'about' : section === 'time' ? 'diagnostics' : section;
+  return <Tabs label={group.label} value={current} onValueChange={(v) => actions.openSettings(v as keyof typeof BODY)} items={tabs.map((t) => ({ value: t.id, label: t.label }))} />;
+}
 
 export function SettingsView() {
   const section = useIdx((s) => s.settingsSection);
-  const Body = BODY[section];
+  const simpler = useSimpler();
+  const Body = (simpler ? SIMPLER_BODY[section] : undefined) ?? BODY[section];
+  const group = simpler ? simplerGroupOf(section) : null;
+  const title = group && group.id === section ? group.label : TITLES[section];
   const page = useRef<HTMLDivElement>(null);
   const stack = useNarrowerThan(page, LAYOUT.settingsSplitMinWidth);
   const width = useReadingWidth();
@@ -568,9 +739,10 @@ export function SettingsView() {
     <div className="@container min-h-0 flex-1 overflow-y-auto">
       <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} className={cn('mx-auto flex w-full flex-col gap-4 px-gutter py-8', width)}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-xl font-semibold">{TITLES[section]}</h1>
-          <SettingsReset section={section} title={TITLES[section]} />
+          <h1 className="text-xl font-semibold">{title}</h1>
+          <SettingsReset section={section} title={title} />
         </div>
+        {simpler ? <GroupTabs section={section} /> : null}
         <StackContext.Provider value={stack}><Body /></StackContext.Provider>
       </div>
     </div>

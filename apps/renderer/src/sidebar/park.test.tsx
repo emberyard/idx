@@ -8,6 +8,12 @@ import { useToasts } from '../ui/Toast';
 import { keepIds, resetKept } from './listKeep';
 import { parkCandidates, parkChats, toUnpark } from './park';
 import { Sidebar } from './Sidebar';
+import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
+import { setSimplerForTest } from '../store/labs';
+
+// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests (sidebar/simpler.test.tsx).
+beforeEachLayout(() => setSimplerForTest(false));
+afterEachLayout(() => setSimplerForTest(null));
 
 /** ticket 617: park ("Done with this"), its automatic return, the bulk dialog and the window-life keep set. */
 const now = Date.now();

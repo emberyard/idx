@@ -76,3 +76,5 @@ export { BROWSER_REPORTS } from '@idx/protocol/config';
 export { RECAP, resolveRecapMinutes, SUGGEST, AUTO_PARK, REOPEN_COST } from '@idx/protocol/config';
 export { CHAT_LABELS, chatDidLine, splitLabelFilters, labelsMatch } from '@idx/protocol/config';
 export { MODEL_MENU, MODE_RISK, unavailableModes, GEMINI_MODE_COPY, GEMINI_UNAVAILABLE_MODES } from '@idx/protocol/config';
+// ticket 737 (Labs ▸ Simpler layout)
+export { PUT_AWAY, SIMPLER, SIMPLER_LAB_ID, type SimplerSectionId } from '@idx/protocol/config';

@@ -1,5 +1,6 @@
-import { Activity, Archive, ArrowLeft, Clock, FileText, FlaskConical, HardDrive, Info, Keyboard, ListChecks, Palette, Plug, ShieldCheck, SlidersHorizontal, Smartphone, UserRound } from 'lucide-react';
-import { ACTION_COPY, DATA_REMOVAL, INTEL_POINTERS, LABS, PHONE_REMOTE, TIME_LEDGER, TRUST, WORKING_RULES } from '#config';
+import { Activity, Archive, ArrowLeft, Clock, FileText, FlaskConical, HardDrive, Info, Keyboard, ListChecks, MessagesSquare, Palette, Plug, ShieldCheck, SlidersHorizontal, Smartphone, UserRound } from 'lucide-react';
+import { ACTION_COPY, DATA_REMOVAL, INTEL_POINTERS, LABS, PHONE_REMOTE, SIMPLER, type SimplerSectionId, TIME_LEDGER, TRUST, WORKING_RULES } from '#config';
+import { useSimpler } from '../store/labs';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
@@ -22,13 +23,26 @@ export const SECTIONS: { id: SettingsSection; label: string; icon: typeof Info }
   { id: 'about', label: 'About', icon: Info },
 ];
 
+/** ticket 737 (Simpler layout): the nine sections. Each holds one or more of the old pages; a page with company shows them as tabs. */
+const ICONS: Record<SimplerSectionId, typeof Info> = { general: SlidersHorizontal, chats: MessagesSquare, appearance: Palette, profiles: UserRound, phone: Smartphone, rules: ListChecks, permissions: ShieldCheck, data: HardDrive, about: Info };
+export const SIMPLER_SECTIONS: { id: SettingsSection; label: string; icon: typeof Info; holds: readonly SettingsSection[] }[] = SIMPLER.sections.map((g) => ({ id: g.id, label: g.label, icon: ICONS[g.id], holds: g.holds }));
+/** The nine-section group a page belongs to (Third-party notices and the time view sit under About). */
+export function simplerGroupOf(section: SettingsSection): (typeof SIMPLER_SECTIONS)[number] {
+  const page = section === 'notices' ? 'about' : section === 'time' ? 'diagnostics' : section;
+  return SIMPLER_SECTIONS.find((g) => g.holds.includes(page)) ?? SIMPLER_SECTIONS[0]!;
+}
+/** The pages of a group as tabs (labels from the old section list). */
+export const groupTabs = (g: (typeof SIMPLER_SECTIONS)[number]): { id: SettingsSection; label: string }[] =>
+  g.holds.map((id) => ({ id, label: id === g.id ? g.label : SECTIONS.find((x) => x.id === id)?.label ?? id }));
+
 export function SettingsNav() {
   // Sub-pages keep their parent selected (Third-party notices lives under About).
-  const current = useIdx((s) => (s.settingsSection === 'notices' ? 'about' : s.settingsSection));
+  const simpler = useSimpler();
+  const current = useIdx((s) => (simpler ? simplerGroupOf(s.settingsSection).id : s.settingsSection === 'notices' ? 'about' : s.settingsSection));
   const actions = useActions();
   return (
     <nav aria-label="Settings" className="surface-grain flex h-full w-full flex-col gap-0.5 border-r border-sidebar-border bg-sidebar p-2 text-sidebar-foreground">
-      {SECTIONS.map((s) => (
+      {(simpler ? SIMPLER_SECTIONS : SECTIONS).map((s) => (
         <button key={s.id} type="button" aria-current={s.id === current || undefined} onClick={() => actions.openSettings(s.id)}
           className={cn('flex h-control items-center gap-2 rounded-md px-2 text-sm transition-quick [&_svg]:size-icon [&_svg]:text-sidebar-muted-foreground',
             s.id === current ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover')}>
