@@ -50,7 +50,7 @@ export const FRAGMENT_FIELDS = ['headline', 'new', 'improved', 'fixed', 'removed
 const FRAGMENT_LISTS = ['new', 'improved', 'fixed', 'removed', 'switches'] as const;
 type FragmentList = (typeof FRAGMENT_LISTS)[number];
 
-const TICKET_KEY = /^[A-Z][A-Z0-9]+-\d+$/;
+const TICKET_KEY = /^[A-Z][A-Z0-9]+-\d+(?:-[a-z0-9]+)?$/;
 const TICKET_IN_PROSE = /\b[A-Z][A-Z0-9]+-\d+\b/;
 
 /**

@@ -922,6 +922,8 @@ export const PHONE_REMOTE = {
     'session.result', 'session.results', 'session.diff',
     // ticket 746 / 747: read-only. Usage and models feed the phone's new screens; phone.usage is the Usage glance; labs.get tells whether Phone chat v2, Phone app v2 and Phone: new screens are on. labs.set stays on the Mac.
     'account.usage', 'account.models', 'phone.usage', 'labs.get',
+    // IDX-746 P5: read-only. Project cards (branch, unsaved counts) for the Projects tab; message-text search and whether its index is ready for Search.
+    'project.cards', 'session.search', 'search.status',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test'] as const,

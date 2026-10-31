@@ -33,3 +33,25 @@ appId: dev.emberyard.idx.phone
     id: "tab-inbox"
 - assertVisible:
     id: "screen-inbox"
+# P5: Projects and Search (same preconditions).
+- tapOn:
+    id: "tab-projects"
+- assertVisible:
+    id: "screen-projects"
+- assertVisible:
+    id: "projects-filter"
+- tapOn:
+    id: "tab-search"
+- assertVisible:
+    id: "screen-search"
+- tapOn:
+    id: "search-input"
+- inputText: "pairing"
+- assertVisible:
+    id: "search-scope"
+- tapOn:
+    id: "filter-cli-claude"
+- tapOn:
+    id: "filter-clear"
+- tapOn:
+    id: "tab-inbox"
