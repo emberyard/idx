@@ -1,6 +1,6 @@
-import { Activity, Archive, ArrowLeft, Clock, FileText, FlaskConical, HardDrive, Info, Keyboard, ListChecks, MessagesSquare, Palette, Plug, ShieldCheck, SlidersHorizontal, Smartphone, UserRound } from 'lucide-react';
-import { ACTION_COPY, DATA_REMOVAL, INTEL_POINTERS, LABS, PHONE_REMOTE, SIMPLER, type SimplerSectionId, TIME_LEDGER, TRUST, WORKING_RULES } from '#config';
-import { useSimpler } from '../store/labs';
+import { Activity, Gauge, Archive, ArrowLeft, Clock, FileText, FlaskConical, HardDrive, Info, Keyboard, ListChecks, MessagesSquare, Palette, Plug, ShieldCheck, SlidersHorizontal, Smartphone, UserRound } from 'lucide-react';
+import { ACTION_COPY, DATA_REMOVAL, INTEL_POINTERS, LABS, PHONE_REMOTE, SIMPLER, USAGE_PAGE, type SimplerSectionId, TIME_LEDGER, TRUST, WORKING_RULES } from '#config';
+import { useLab, useSimpler } from '../store/labs';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
@@ -18,6 +18,7 @@ export const SECTIONS: { id: SettingsSection; label: string; icon: typeof Info }
   { id: 'archive', label: 'Archive', icon: Archive },
   { id: 'data', label: DATA_REMOVAL.copy.section, icon: HardDrive },
   { id: 'labs', label: LABS.section, icon: FlaskConical },
+  { id: 'usage', label: USAGE_PAGE.copy.section, icon: Gauge },
   { id: 'time', label: TIME_LEDGER.copy.nav, icon: Clock },
   { id: 'diagnostics', label: 'Diagnostics', icon: Activity },
   { id: 'about', label: 'About', icon: Info },
@@ -38,11 +39,12 @@ export const groupTabs = (g: (typeof SIMPLER_SECTIONS)[number]): { id: SettingsS
 export function SettingsNav() {
   // Sub-pages keep their parent selected (Third-party notices lives under About).
   const simpler = useSimpler();
+  const usageOn = useLab(USAGE_PAGE.labId).state !== 'off';
   const current = useIdx((s) => (simpler ? simplerGroupOf(s.settingsSection).id : s.settingsSection === 'notices' ? 'about' : s.settingsSection));
   const actions = useActions();
   return (
     <nav aria-label="Settings" className="surface-grain flex h-full w-full flex-col gap-0.5 border-r border-sidebar-border bg-sidebar p-2 text-sidebar-foreground">
-      {(simpler ? SIMPLER_SECTIONS : SECTIONS).map((s) => (
+      {(simpler ? SIMPLER_SECTIONS : SECTIONS.filter((s) => s.id !== 'usage' || usageOn)).map((s) => (
         <button key={s.id} type="button" aria-current={s.id === current || undefined} onClick={() => actions.openSettings(s.id)}
           className={cn('flex h-control items-center gap-2 rounded-md px-2 text-sm transition-quick [&_svg]:size-icon [&_svg]:text-sidebar-muted-foreground',
             s.id === current ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover')}>

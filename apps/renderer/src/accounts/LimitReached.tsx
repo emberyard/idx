@@ -1,16 +1,19 @@
-import { LIMIT_REACHED } from '#config';
-import { BellRing, ExternalLink, TriangleAlert, X } from 'lucide-react';
+import { CLI_MARK, LIMIT_CARD, LIMIT_REACHED } from '#config';
+import { ArrowRightLeft, BellRing, ExternalLink, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
 import { useReadingWidth } from '../lib/readingWidth';
 import { openLink } from '../links/openLink';
+import { forkTargets, useForkTo } from '../chat/ForkToCli';
 import { useIdx } from '../store/context';
+import { useLab } from '../store/labs';
 import { Button, IconButton, toast } from '../ui';
 import { ContinueWithAccount } from './ContinueWithAccount';
 import { useAccountCapabilities } from './capabilities';
 import { reminderKey, useChatLimit, useLimitReminders, whenText } from './limit';
 
+const L = LIMIT_CARD.copy;
 const C = { ...LIMIT_REACHED.copy, fallbackAccount: LIMIT_REACHED.fallbackAccount };
 
 /**
@@ -23,6 +26,9 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
   const { reach, account, now } = useChatLimit(sessionId);
   const session = useIdx((s) => s.sessions[sessionId]);
   const { caps } = useAccountCapabilities(account?.id);
+  const card = useLab(LIMIT_CARD.labId).allows();
+  const profiles = useIdx((s) => s.profiles);
+  const openFork = useForkTo((s) => s.open);
   const width = useReadingWidth();
   const [dismissed, setDismissed] = useState<string | null>(null);
   const rkey = reminderKey(session?.profileId ?? sessionId);
@@ -33,6 +39,9 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
   const key = `${reach.name}:${reach.resetsAt ?? ''}`;
   if (dismissed === key) return null;
   const resets = reach.resetsAt !== undefined ? whenText(reach.resetsAt, now) : null;
+  // ticket 728: the card says the CLI by name, and offers the hand-off only when another CLI has an account to receive it.
+  const cli = CLI_MARK.names[session.kind as keyof typeof CLI_MARK.names] ?? C.fallbackAccount;
+  const canHandOff = card && forkTargets(profiles).some((p) => p.provider !== session.kind);
   const waiting = reach.resetsAt !== undefined && reminded === reach.resetsAt;
   const wait = (): void => {
     const at = reach.resetsAt;
@@ -49,10 +58,13 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
         <TriangleAlert aria-hidden className="size-icon shrink-0 text-warning-foreground" />
         <span className="flex min-w-0 flex-1 basis-48 flex-col">
           <span data-testid="limit-title"><span className="font-medium text-warning-foreground">{C.lead}</span> {C.title(reach.name, accountName, resets)}</span>
-          <span data-testid="limit-next" className="text-xs text-muted-foreground">{C.next(resets)}</span>
+          <span data-testid="limit-next" className="text-xs text-muted-foreground">{card && session.kind !== 'claude' ? L.next(cli, resets) : C.next(resets)}</span>
         </span>
         <span className="flex flex-wrap items-center gap-1">
           <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly />
+          {canHandOff ? (
+            <Button size="xs" variant="ghost" data-testid="limit-handoff" title={L.continueTip} onClick={() => openFork(sessionId)}><ArrowRightLeft />{L.continueElsewhere}</Button>
+          ) : null}
           {reach.resetsAt !== undefined ? (
             waiting ? (
               <span data-testid="limit-waiting" className="flex items-center gap-1 text-xs text-muted-foreground" title={C.waitingNote}>

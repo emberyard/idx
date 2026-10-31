@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ACCOUNT_KIND_INFO, DATA_PERMISSIONS, USAGE_LEDGER, type AccountKindId } from '@idx/protocol/config';
-import { localDay, type UsageDailyRow, type UsageStatus } from '@idx/protocol/observability';
+import { ACCOUNT_KIND_INFO, DATA_PERMISSIONS, USAGE_LEDGER, USAGE_PAGE, type AccountKindId } from '@idx/protocol/config';
+import { attributeShares, localDay, type UsageDailyRow, type UsageEaters, type UsageStatus } from '@idx/protocol/observability';
 import type { HostSettings, Part } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
+import type { UsageSamples } from './usage-samples.js';
 
 type UsagePart = Extract<Part, { type: 'usage' }>;
 export type UsageKind = (typeof USAGE_LEDGER.kinds)[number];
@@ -67,6 +68,25 @@ export class UsageLedger {
     });
   }
 
+  /**
+   * IDX-747 P5: dollars the CLIs reported on METERED accounts today and this calendar month, and for one chat. Turns that reported
+   * no cost (NULL) add nothing; a plan account (metered 0 or unknown) never counts. Reads the ledger even when recording is off.
+   */
+  spend(sessionId?: string): { dayUsd: number; monthUsd: number; chatUsd: number | null } {
+    const now = this.d.now();
+    const day = localDay(now);
+    const monthPrefix = `${day.slice(0, 7)}-`;
+    const sum = (where: string, ...args: (string | number)[]): number => {
+      const r = this.d.db.prepare(`SELECT COALESCE(SUM(cost_usd), 0) AS v FROM usage_events WHERE kind = 'turn' AND metered = 1 AND cost_usd IS NOT NULL AND ${where}`).get(...args) as { v: number };
+      return r.v;
+    };
+    return {
+      dayUsd: sum('day = ?', day),
+      monthUsd: sum('day >= ? AND day <= ?', `${monthPrefix}01`, `${monthPrefix}31`),
+      chatUsd: sessionId ? sum('session_id = ?', sessionId) : null,
+    };
+  }
+
   status(): UsageStatus {
     const r = this.d.db.prepare('SELECT COUNT(*) AS n, MIN(day) AS since FROM usage_events').get() as { n: number; since: string | null };
     return { enabled: this.enabled(), rows: r.n, since: r.since };
@@ -98,6 +118,44 @@ export class UsageLedger {
     const path = join(dir, `${USAGE_LEDGER.exportFilePrefix}-${stamp}.json`);
     writeFileSync(path, JSON.stringify({ schema: 1, exportedAt: this.d.now(), table: 'usage_events', rows }, null, 1), { mode: DATA_PERMISSIONS.fileMode });
     return { path, rows: rows.length };
+  }
+
+  /**
+   * IDX-747 P4: per chat, what turns since `sinceMs` used (tokens, cost; NULL when no turn reported one) and, for plan accounts with readings,
+   * its estimated points of the weekly window (`attributeShares`). Read-only. A chat with no readings to split gets `sharePercent: null`.
+   */
+  eaters(sinceMs: number, samples: UsageSamples | undefined, accountId?: string): UsageEaters {
+    const turns = this.d.db.prepare(
+      `SELECT session_id AS sid, account_id AS acct, cli, ts, in_total AS i, out AS o, cost_usd AS c FROM usage_events
+       WHERE kind = 'turn' AND session_id IS NOT NULL AND ts >= @since AND (@acct IS NULL OR account_id = @acct) ORDER BY ts`,
+    ).all({ since: sinceMs, acct: accountId ?? null }) as Array<{ sid: string; acct: string | null; cli: string | null; ts: number; i: number | null; o: number | null; c: number | null }>;
+    const tokensOf = (t: { i: number | null; o: number | null }): number | null => (t.i === null && t.o === null ? null : (t.i ?? 0) + (t.o ?? 0));
+    const accounts = [...new Set(turns.map((t) => t.acct).filter((a): a is string => a !== null))];
+    const share = new Map<string, Map<string, number>>(); // account -> session -> points
+    const unassigned: UsageEaters['unassigned'] = [];
+    for (const a of accounts) {
+      const readings = (samples?.list({ accountId: a, sinceMs }) ?? []).filter((r) => r.windowId === USAGE_PAGE.shareWindowId && r.percent !== undefined)
+        .map((r) => ({ percent: r.percent!, resetsAt: r.resetsAt, at: r.measuredAt }));
+      if (readings.length < 2) continue;
+      const mine = turns.filter((t) => t.acct === a).map((t) => ({ sessionId: t.sid, at: t.ts, tokens: tokensOf(t) ?? 0 }));
+      const r = attributeShares(readings, mine);
+      share.set(a, r.bySession);
+      if (r.unassigned > 0) unassigned.push({ accountId: a, percent: r.unassigned });
+    }
+    const rows = new Map<string, UsageEaters['rows'][number]>();
+    for (const t of turns) {
+      const key = `${t.sid}\u0000${t.acct ?? ''}`;
+      const tok = tokensOf(t);
+      const prev = rows.get(key);
+      const sh = t.acct ? share.get(t.acct) : undefined;
+      rows.set(key, {
+        sessionId: t.sid, accountId: t.acct, cli: t.cli, turns: (prev?.turns ?? 0) + 1,
+        tokens: tok === null ? prev?.tokens ?? null : (prev?.tokens ?? 0) + tok,
+        costUsd: t.c === null ? prev?.costUsd ?? null : (prev?.costUsd ?? 0) + t.c,
+        sharePercent: sh ? sh.get(t.sid) ?? 0 : null, lastTs: t.ts,
+      });
+    }
+    return { rows: [...rows.values()].sort((x, y) => (y.sharePercent ?? -1) - (x.sharePercent ?? -1) || (y.tokens ?? -1) - (x.tokens ?? -1)), unassigned };
   }
 
   private account(profileId: string): { kind: AccountKindId; metered: boolean } | undefined {

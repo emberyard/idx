@@ -1,7 +1,10 @@
 import { create } from 'zustand';
-import { applySessionEvent, emptyCore, type ConnState, type CoreState } from '@idx/phone-core';
+import { applySessionEvent, emptyCore, type ConnState, type CoreState, type Negotiated } from '@idx/phone-core';
 import type { Message, Permission, Project, Session, SessionEvent } from '@idx/protocol/schemas';
 import type { PairedHost } from './hosts';
+
+/** IDX-746: the v2 shell's bottom tabs (`PHONE_V2.tabs`). With the switch Off only `inbox` exists and is the old single screen. */
+export type Tab = 'inbox' | 'projects' | 'search' | 'activity';
 
 export type Route =
   | { name: 'inbox' }
@@ -18,11 +21,23 @@ export interface AppState extends CoreState {
   offlineSince: number | null;
   /** IDX-743: the Mac's lists arrived at least once (the Inbox shows Loading until then, not an empty list). */
   homeLoaded: boolean;
+  /** IDX-746: the Mac's Settings ▸ Labs ▸ Phone app v2 is on (read through `labs.get`; an older Mac, or no answer, reads Off). */
+  v2: boolean;
+  /** The tab shown when no detail screen is open. */
+  tab: Tab;
+  /** IDX-746: the oldest waiting request of each chat that needs you (its risk chip and swipe-to-allow). */
+  waiting: Record<string, Permission>;
+  /** A one-line result of the last swipe (shown above the Inbox, cleared on the next action). */
+  inboxNote: string | null;
+  /** IDX-746: what the handshake learned about the Mac (null until it ran). */
+  compat: Negotiated | null;
 }
 
-export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', route: { name: 'inbox' }, offlineSince: null, homeLoaded: false }));
+export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', route: { name: 'inbox' }, offlineSince: null, homeLoaded: false, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, compat: null }));
 
 export const go = (route: Route): void => useApp.setState({ route });
+/** Switch tab (and leave any detail screen). */
+export const goTab = (tab: Tab): void => useApp.setState({ tab, route: { name: 'inbox' } });
 
 export function setHome(d: Pick<CoreState, 'projects' | 'attention' | 'profiles' | 'snoozes'> & { sessions: Session[] }): void {
   useApp.setState({ projects: d.projects, attention: d.attention, profiles: d.profiles, snoozes: d.snoozes, sessions: Object.fromEntries(d.sessions.map((x) => [x.id, x])), homeLoaded: true });
@@ -41,4 +56,4 @@ export const onProject = (p: Project): void => useApp.setState((s) => {
 export const onProjectRemoved = (id: string): void => useApp.setState((s) => ({ projects: s.projects.filter((p) => p.id !== id) }));
 
 /** Forget everything the last Mac sent (after Forget this Mac or a removed phone). */
-export const resetData = (): void => useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, homeLoaded: false });
+export const resetData = (): void => useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, homeLoaded: false, v2: false, tab: 'inbox', waiting: {}, inboxNote: null });
