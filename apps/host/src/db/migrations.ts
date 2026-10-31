@@ -671,4 +671,26 @@ export const migrations: readonly string[] = [
   ) WITHOUT ROWID;
   CREATE INDEX chat_forks_parent ON chat_forks(parent_id);
   `,
+  // v39 (IDX-729): Orchestration (Labs). One row per delegated child: the main chat it belongs to, the task, the CLI / account it was asked to run on,
+  // its place in the queue (no chat yet while queued) and, once it ended, the stored result as JSON. Additive: one new table, no foreign keys
+  // (a link to a chat that is gone is skipped when read). An older build ignores the table.
+  `
+  CREATE TABLE orch_children (
+    child_id TEXT PRIMARY KEY,
+    main_id TEXT NOT NULL,
+    session_id TEXT,
+    task TEXT NOT NULL,
+    cli TEXT NOT NULL,
+    profile_id TEXT NOT NULL,
+    model TEXT,
+    note TEXT,
+    created_at INTEGER NOT NULL,
+    started_at INTEGER,
+    finished_at INTEGER,
+    stopped INTEGER NOT NULL DEFAULT 0,
+    result_json TEXT
+  ) WITHOUT ROWID;
+  CREATE INDEX orch_children_main ON orch_children(main_id, created_at);
+  CREATE INDEX orch_children_session ON orch_children(session_id);
+  `,
 ];

@@ -1,0 +1,287 @@
+import { randomUUID } from 'node:crypto';
+import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import { boardCounts, childState, ORCHESTRATION, quotaGate, type GateAccount } from '@idx/protocol/config-orchestration';
+import type { Message, OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchResult, OrchRow, PermissionMode, Session, SessionKind, SessionStatus } from '@idx/protocol/schemas';
+import type { Db } from '../db/database.js';
+
+interface Row {
+  child_id: string; main_id: string; session_id: string | null; task: string; cli: string; profile_id: string; model: string | null; note: string | null;
+  created_at: number; started_at: number | null; finished_at: number | null; stopped: number; result_json: string | null;
+}
+
+/** What the service needs from the rest of the host (injected, so tests need no real CLI). */
+export interface OrchestrationDeps {
+  db: Db;
+  now: () => number;
+  log: (m: string, e?: unknown) => void;
+  /** The Labs switch: whether it is on at all, and the cap (children at once per main chat). */
+  lab: () => { on: boolean; cap: number };
+  session: (id: string) => Session | undefined;
+  /** The newest rows of a chat, oldest first. */
+  recent: (sessionId: string, limit: number) => Message[];
+  /** A new chat in the main chat's project (same folder), not yet sent to. */
+  createChild: (p: { projectId: string; kind: SessionKind; profileId: string; model?: string | undefined; permissionMode: PermissionMode; title: string; meteredConsent: boolean }) => Promise<Session>;
+  send: (sessionId: string, text: string) => Promise<unknown>;
+  interrupt: (sessionId: string) => Promise<void>;
+  /** Every account with the usage its CLI last reported. */
+  accounts: () => GateAccount[];
+  /** Add a row to the main chat (the summary card). */
+  post: (mainId: string, message: Message) => void;
+  changed: (mainId: string) => void;
+}
+
+const clip = (s: string, n: number): string => (s.length <= n ? s : `${s.slice(0, Math.max(0, n - 1)).trimEnd()}…`);
+const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
+const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+
+/**
+ * IDX-729 (IDX-704 plan P2/P3): a main chat hands tasks to child chats. A child is an ordinary chat (any CLI, own account) in the main chat's
+ * project; this service owns the link, the queue (per main chat: the Labs cap; across the Mac: `machineMax`), the quota gate, the board and
+ * the result that comes back to the main chat as one summary card. Rules only: the board and the card quote the child's own rows, nothing
+ * here calls a model. A child never approves anything (its approvals reach the person in the usual places), never hands work on (depth
+ * `maxDepth`), and a main chat's permission mode is its ceiling. Stopping a child keeps its chat.
+ */
+export class OrchestrationService {
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private pumping = false;
+  private again = false;
+
+  constructor(private readonly d: OrchestrationDeps) {}
+
+  private rows(mainId: string): Row[] {
+    return this.d.db.prepare('SELECT * FROM orch_children WHERE main_id = ? ORDER BY created_at ASC, child_id ASC').all(mainId) as Row[];
+  }
+  private byId(childId: string): Row | undefined { return this.d.db.prepare('SELECT * FROM orch_children WHERE child_id = ?').get(childId) as Row | undefined; }
+  private bySession(sessionId: string): Row | undefined { return this.d.db.prepare('SELECT * FROM orch_children WHERE session_id = ?').get(sessionId) as Row | undefined; }
+  private running(mainId?: string): number {
+    const sql = `SELECT COUNT(*) AS n FROM orch_children WHERE session_id IS NOT NULL AND finished_at IS NULL AND stopped = 0${mainId ? ' AND main_id = ?' : ''}`;
+    return ((mainId ? this.d.db.prepare(sql).get(mainId) : this.d.db.prepare(sql).get()) as { n: number }).n;
+  }
+
+  /** The chat is a child of another (it cannot hand work on). */
+  isChild(sessionId: string): boolean { return this.bySession(sessionId) !== undefined; }
+
+  /** The main chat of a child chat, for the breadcrumb. */
+  mainOf(sessionId: string): { mainId: string; childId: string; task: string } | undefined {
+    const r = this.bySession(sessionId);
+    return r ? { mainId: r.main_id, childId: r.child_id, task: r.task } : undefined;
+  }
+
+  async delegate(p: OrchDelegateParams): Promise<OrchDelegateResult> {
+    const lab = this.d.lab();
+    if (!lab.on) throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.labOff);
+    const main = this.d.session(p.mainId);
+    if (!main || main.archived) throw new RpcError(RpcErrorCode.NotFound, ORCHESTRATION.errors.noMain);
+    if (this.isChild(p.mainId)) throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.notMain);
+    if (p.cli === 'shell') throw new RpcError(RpcErrorCode.InvalidParams, ORCHESTRATION.errors.badCli);
+    const task = p.task.trim();
+    if (!task) throw new RpcError(RpcErrorCode.InvalidParams, ORCHESTRATION.errors.badTask);
+    if (task.length > ORCHESTRATION.taskMax) throw new RpcError(RpcErrorCode.InvalidParams, ORCHESTRATION.errors.tooLong(ORCHESTRATION.taskMax));
+    // Quota gate: the asked-for account, else the CLI's first account of the main chat's. Asks only when a window is above its threshold.
+    const accounts = this.d.accounts().filter((a) => a.provider === p.cli || a.id === p.profileId);
+    const wanted = p.profileId ?? accounts[0]?.id ?? main.profileId;
+    const gate = quotaGate(accounts, wanted, { allowMetered: p.allowMetered === true, confirmed: p.confirmQuota === true });
+    const label = (id: string): string => accounts.find((a) => a.id === id)?.label ?? id;
+    if (!gate.ok) {
+      const message = gate.reason === 'metered'
+        ? ORCHESTRATION.copy.meteredAsk(label(gate.profileId))
+        : ORCHESTRATION.copy.quotaAsk(label(gate.profileId), ORCHESTRATION.copy.quotaWindow[gate.window ?? ''] ?? gate.window ?? '', gate.percent ?? 0);
+      return { status: 'ask', reason: gate.reason, profileId: gate.profileId, message, ...(gate.window ? { window: gate.window } : {}), ...(gate.percent !== undefined ? { percent: gate.percent } : {}) };
+    }
+    const id = randomUUID();
+    const note = gate.switchedFrom ? ORCHESTRATION.copy.quotaSwitched(label(gate.switchedFrom), label(gate.profileId)) : null;
+    this.d.db.prepare('INSERT INTO orch_children (child_id, main_id, task, cli, profile_id, model, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, p.mainId, task, p.cli, gate.profileId, p.model ?? null, note, this.d.now());
+    await this.pump();
+    const row = this.byId(id);
+    if (!row) throw new RpcError(RpcErrorCode.InternalError, ORCHESTRATION.errors.gone);
+    const out = this.toRow(row, this.d.now());
+    return { status: out.state === 'queued' ? 'queued' : 'started', row: out };
+  }
+
+  /** Start queued children while there is room (per main chat and across the Mac). One pass at a time; first in, first out. */
+  async pump(): Promise<void> {
+    // A pass already running notices the request and loops once more (a delegate during a start is never left waiting for the timer).
+    if (this.pumping) { this.again = true; return; }
+    this.pumping = true;
+    try {
+      do {
+        this.again = false;
+        await this.pumpOnce();
+      } while (this.again);
+    } finally { this.pumping = false; }
+  }
+
+  private async pumpOnce(): Promise<void> {
+    {
+      const lab = this.d.lab();
+      if (!lab.on) return;
+      for (;;) {
+        const queued = this.d.db.prepare('SELECT * FROM orch_children WHERE session_id IS NULL AND finished_at IS NULL AND stopped = 0 ORDER BY created_at ASC, child_id ASC').all() as Row[];
+        if (queued.length === 0 || this.running() >= ORCHESTRATION.machineMax) return;
+        const next = queued.find((q) => this.running(q.main_id) < lab.cap);
+        if (!next) return;
+        await this.start(next);
+      }
+    }
+  }
+
+  private async start(r: Row): Promise<void> {
+    const main = this.d.session(r.main_id);
+    if (!main || main.archived) { this.finishRow(r, { outcome: 'failed', text: '', filesChanged: 0, error: ORCHESTRATION.errors.noMain, finishedAt: this.d.now() }); return; }
+    // A reserved slot (so two passes never start the same row): the chat id is filled in below.
+    this.d.db.prepare('UPDATE orch_children SET started_at = ? WHERE child_id = ?').run(this.d.now(), r.child_id);
+    try {
+      const child = await this.d.createChild({
+        projectId: main.projectId, kind: r.cli as SessionKind, profileId: r.profile_id, ...(r.model ? { model: r.model } : {}),
+        // The main chat's mode is the child's ceiling: it never starts in a more permissive one.
+        permissionMode: main.permissionMode ?? 'ask', title: clip(oneLine(r.task), ORCHESTRATION.titleChars), meteredConsent: this.isMetered(r.profile_id),
+      });
+      this.d.db.prepare('UPDATE orch_children SET session_id = ? WHERE child_id = ?').run(child.id, r.child_id);
+      this.d.changed(r.main_id);
+      await this.d.send(child.id, r.task);
+    } catch (e) {
+      this.d.log(`orchestration: child ${r.child_id} could not start: ${(e as Error).message}`);
+      const fresh = this.byId(r.child_id) ?? r;
+      this.finishRow(fresh, { outcome: 'failed', text: '', filesChanged: 0, error: clip((e as Error).message, ORCHESTRATION.lastLineChars), finishedAt: this.d.now() });
+    }
+    this.d.changed(r.main_id);
+  }
+
+  private isMetered(profileId: string): boolean { return this.d.accounts().find((a) => a.id === profileId)?.metered === true; }
+
+  /** Stop one child (a queued one never starts). The chat and its work stay. */
+  async stop(childId: string): Promise<void> {
+    const r = this.byId(childId);
+    if (!r) throw new RpcError(RpcErrorCode.NotFound, ORCHESTRATION.errors.gone);
+    if (r.finished_at !== null || r.stopped === 1) return;
+    this.d.db.prepare('UPDATE orch_children SET stopped = 1, finished_at = ? WHERE child_id = ?').run(this.d.now(), childId);
+    if (r.session_id) { try { await this.d.interrupt(r.session_id); } catch (e) { this.d.log(`orchestration: stop ${childId}: ${(e as Error).message}`); } }
+    this.d.changed(r.main_id);
+    await this.pump();
+  }
+
+  /** The session service tells us when a chat's status changes. A child's turn ending is its result; working again after a result reopens it. */
+  statusChanged(sessionId: string, status: SessionStatus): void {
+    const r = this.bySession(sessionId);
+    if (!r || r.stopped === 1) return;
+    try {
+      if (status === 'working' && r.finished_at !== null) {
+        this.d.db.prepare('UPDATE orch_children SET finished_at = NULL, result_json = NULL WHERE child_id = ?').run(r.child_id);
+        this.d.changed(r.main_id);
+      } else if ((status === 'done' || status === 'error') && r.finished_at === null) {
+        this.finishRow(r, this.resultFor(r, status === 'done' ? 'done' : 'failed'));
+        void this.pump();
+      } else this.d.changed(r.main_id);
+    } catch (e) { this.d.log(`orchestration: status ${sessionId}: ${(e as Error).message}`); }
+  }
+
+  /** The result is the child's own last answer, quoted, plus what it changed. No model summary. */
+  private resultFor(r: Row, outcome: 'done' | 'failed'): OrchResult {
+    const rows = r.session_id ? this.d.recent(r.session_id, 60) : [];
+    const lastText = [...rows].reverse().find((m) => m.role === 'assistant' && textOf(m) !== '');
+    const files = new Set<string>();
+    for (const m of rows) for (const p of m.parts) if (p.type === 'files_changed') for (const f of p.files) files.add(f.path);
+    const err = r.session_id ? this.d.session(r.session_id)?.lastError : undefined;
+    return {
+      outcome, text: lastText ? clip(textOf(lastText), ORCHESTRATION.resultTextChars) : '', filesChanged: files.size,
+      ...(outcome === 'failed' && err ? { error: clip(oneLine(err), ORCHESTRATION.lastLineChars) } : {}), finishedAt: this.d.now(),
+    };
+  }
+
+  private finishRow(r: Row, result: OrchResult): void {
+    this.d.db.prepare('UPDATE orch_children SET finished_at = ?, result_json = ? WHERE child_id = ?').run(result.finishedAt, JSON.stringify(result), r.child_id);
+    this.postCard(this.byId(r.child_id) ?? r, result);
+    this.d.changed(r.main_id);
+  }
+
+  /** The summary card in the main chat: a quiet notice row carrying the child's answer, marked as coming from a child. */
+  private postCard(r: Row, result: OrchResult): void {
+    try {
+      const c = ORCHESTRATION.copy;
+      const task = clip(oneLine(r.task), ORCHESTRATION.titleChars);
+      this.d.post(r.main_id, {
+        id: `child-result:${randomUUID()}`, sessionId: r.main_id, role: 'system', ts: this.d.now(),
+        parts: [{
+          type: 'notice', kind: 'info', title: c.cardTitle(c.state[result.outcome] ?? result.outcome, task), tone: result.outcome === 'failed' ? 'warning' : 'info',
+          detail: [result.text || result.error || c.cardNoText, result.filesChanged > 0 ? c.cardFiles(result.filesChanged) : c.cardFilesNone].join('\n\n'),
+          ...(r.session_id ? { linkSessionId: r.session_id, linkLabel: c.cardOpen } : {}),
+          childResult: { childId: r.child_id, outcome: result.outcome, cli: r.cli, model: r.model, filesChanged: result.filesChanged },
+        }],
+      });
+    } catch (e) { this.d.log(`orchestration: card failed: ${(e as Error).message}`); }
+  }
+
+  private lastLine(r: Row): string {
+    if (!r.session_id) return '';
+    const rows = this.d.recent(r.session_id, 12);
+    const m = [...rows].reverse().find((x) => x.role === 'assistant' && textOf(x) !== '');
+    return m ? clip(oneLine(textOf(m)), ORCHESTRATION.lastLineChars) : '';
+  }
+
+  private tokensOf(r: Row): number | undefined {
+    if (!r.session_id) return undefined;
+    let sum = 0;
+    for (const m of this.d.recent(r.session_id, 400)) for (const p of m.parts) if (p.type === 'usage' && p.totalTokens > 0) sum += p.totalTokens;
+    return sum > 0 ? sum : undefined;
+  }
+
+  private toRow(r: Row, now: number, ahead?: number): OrchRow {
+    const s = r.session_id ? this.d.session(r.session_id) : undefined;
+    const result = r.result_json ? (JSON.parse(r.result_json) as OrchResult) : undefined;
+    const state = childState({
+      queued: r.session_id === null && r.finished_at === null, stopped: r.stopped === 1,
+      finished: r.finished_at !== null ? (result?.outcome === 'failed' ? 'failed' : 'done') : null,
+      status: s?.status ?? null, lastEventAt: s?.lastEventAt ?? r.started_at ?? r.created_at, now,
+    });
+    const tokens = this.tokensOf(r);
+    return {
+      childId: r.child_id, ...(r.session_id ? { sessionId: r.session_id } : {}), mainId: r.main_id, task: r.task, cli: r.cli as SessionKind, profileId: r.profile_id, model: r.model,
+      state, createdAt: r.created_at, startedAt: r.started_at, finishedAt: r.finished_at,
+      lastLine: state === 'stuck' ? ORCHESTRATION.copy.stuckLine(Math.round((now - (s?.lastEventAt ?? now)) / 60_000)) : this.lastLine(r) || (result?.error ?? ''),
+      ...(ahead !== undefined ? { ahead } : {}), ...(tokens !== undefined ? { tokens } : {}), ...(r.note ? { note: r.note } : {}), ...(result ? { result } : {}),
+    };
+  }
+
+  board(mainId: string): OrchBoard {
+    const now = this.d.now();
+    const all = this.rows(mainId).slice(-ORCHESTRATION.boardMax);
+    const queuedAll = this.d.db.prepare('SELECT child_id FROM orch_children WHERE session_id IS NULL AND finished_at IS NULL AND stopped = 0 ORDER BY created_at ASC, child_id ASC').all() as Array<{ child_id: string }>;
+    const rows = all.map((r) => this.toRow(r, now, r.session_id === null && r.finished_at === null ? queuedAll.findIndex((q) => q.child_id === r.child_id) : undefined));
+    const reported = rows.flatMap((r) => (r.tokens !== undefined ? [r.tokens] : []));
+    return { mainId, perMain: this.d.lab().cap, rows, tokens: reported.length > 0 ? reported.reduce((a, b) => a + b, 0) : null };
+  }
+
+  /** The stored result of one child (or its live row while it works). Read-only. */
+  collect(childId: string): OrchRow {
+    const r = this.byId(childId);
+    if (!r) throw new RpcError(RpcErrorCode.NotFound, ORCHESTRATION.errors.gone);
+    return this.toRow(r, this.d.now());
+  }
+
+  /** Counts for the main chat's row, in the same words as the board. */
+  summaryOf(mainId: string): ReturnType<typeof boardCounts> {
+    return boardCounts(this.board(mainId).rows.map((x) => x.state));
+  }
+
+  /** A timer: starts queued children that now fit and tells windows when a child turned Stuck (a pure time change). */
+  start_(): void {
+    if (this.timer) return;
+    this.timer = setInterval(() => { void this.pump(); this.stuckSweep(); }, ORCHESTRATION.stuckCheckMs);
+    this.timer.unref?.();
+  }
+  stop_(): void { if (this.timer) clearInterval(this.timer); this.timer = null; }
+
+  private stuckWas = new Set<string>();
+  private stuckSweep(): void {
+    const now = this.d.now();
+    const live = this.d.db.prepare('SELECT * FROM orch_children WHERE session_id IS NOT NULL AND finished_at IS NULL AND stopped = 0').all() as Row[];
+    const nowStuck = new Set<string>();
+    for (const r of live) {
+      const s = this.d.session(r.session_id!);
+      if (s && childState({ queued: false, stopped: false, finished: null, status: s.status, lastEventAt: s.lastEventAt, now }) === 'stuck') nowStuck.add(r.child_id);
+    }
+    for (const r of live) if (nowStuck.has(r.child_id) !== this.stuckWas.has(r.child_id)) this.d.changed(r.main_id);
+    this.stuckWas = nowStuck;
+  }
+}

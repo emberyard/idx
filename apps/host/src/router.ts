@@ -28,6 +28,7 @@ import type { SafetyPrefsService } from './safety/safety-prefs.js';
 import type { LabsService } from './labs/labs-service.js';
 import type { ContextLedger } from './context/context-ledger.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
+import type { OrchestrationService } from './orchestration/orchestration-service.js';
 import type { OutsideChatsService } from './outside/outside-service.js';
 import type { KeepAwakeService } from './power/keep-awake-service.js';
 import type { ProjectCardService } from './projects/project-cards-service.js';
@@ -70,6 +71,8 @@ export interface HostServices {
   safety?: SafetyPrefsService | undefined;
   /** IDX-698: snoozed chats. */
   snooze?: SnoozeService | undefined;
+  /** IDX-729: child chats under a main chat (Labs ▸ Orchestration). */
+  orchestration?: OrchestrationService | undefined;
   /** IDX-699 (optional so older test wiring keeps compiling; startHost always passes it). */
   keepAwake?: KeepAwakeService | undefined;
   /** IDX-706 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -136,6 +139,12 @@ export function registerCoreHandlers(
   server.handle('context.forks', (p) => memory().forks(p.chatId));
   // IDX-698: snoozed chats. Without the service (old test wiring) the RPC is a Conflict.
   const snooze = (): SnoozeService => { if (!s.snooze) throw new RpcError(RpcErrorCode.Conflict, 'Snooze is not available'); return s.snooze; };
+  // IDX-729: Orchestration. Without the service (old test wiring) the RPC is a Conflict; the service itself checks the Labs switch.
+  const orch = (): OrchestrationService => { if (!s.orchestration) throw new RpcError(RpcErrorCode.Conflict, 'Orchestration is not available'); return s.orchestration; };
+  server.handle('orchestration.board', (p) => orch().board(p.mainId));
+  server.handle('orchestration.delegate', (p) => orch().delegate(p));
+  server.handle('orchestration.stop', async (p) => { await orch().stop(p.childId); return ok; });
+  server.handle('orchestration.collect', (p) => orch().collect(p.childId));
   server.handle('snooze.list', () => snooze().list());
   server.handle('snooze.set', (p) => snooze().set(p.sessionId, p.wakeAt));
   server.handle('snooze.wake', (p) => { snooze().wake(p.sessionId, p.quiet === true); return ok; });

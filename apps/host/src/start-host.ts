@@ -62,6 +62,9 @@ import { LabsService, rollbackLosses } from './labs/labs-service.js';
 import { LAB_TEST_FIXTURE, LABS_TEST_ENV } from './labs/test-fixture.js';
 import { ContextLedger } from './context/context-ledger.js';
 import { SnoozeService } from './snooze/snooze-service.js';
+import { OrchestrationService } from './orchestration/orchestration-service.js';
+import { labCap } from '@idx/protocol/labs';
+import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
 import { OutsideChatsService } from './outside/outside-service.js';
 import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
@@ -394,6 +397,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     noteAway: (sid, pid, what) => { sessionsRef?.noteAway(sid, pid, what); },
   });
   let sessionsRef: SessionService | null = null;
+  let orchestrationRef: OrchestrationService | null = null; // IDX-729: built right after the session service (it needs it)
   // IDX-699: the host decides whether work runs; desktop main holds the power blocker.
   const projectCards = new ProjectCardService({ db, now, log, projects });
   // IDX-725: Found folders (Labs, ships Off). Constructing it reads nothing; a pass starts only when the renderer asks and the switch is not Off.
@@ -410,7 +414,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   history.recover(now());
   const sessions = new SessionService({
     jobHistory: history,
-    ...deps, drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, memory, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    ...deps, drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -435,6 +439,26 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     lifecycle,
   });
   sessionsRef = sessions;
+  // IDX-729: Orchestration (Labs, Limited by a cap). Constructing it reads nothing; a child starts only when the person presses Start child.
+  const orchestration = new OrchestrationService({
+    db, now, log,
+    lab: () => { const row = labs.row(ORCHESTRATION.labId); return { on: labs.allows(ORCHESTRATION.labId, { count: 0 }), cap: row ? Math.min(ORCHESTRATION.perMainMax, labCap(row) || ORCHESTRATION.perMainDefault) : ORCHESTRATION.perMainDefault }; },
+    session: (id) => { try { return sessions.get(id); } catch { return undefined; } },
+    recent: (id, limit) => sessions.messages(id, { limit }).messages,
+    createChild: (p) => sessions.create({ projectId: p.projectId, kind: p.kind, profileId: p.profileId, title: p.title, permissionMode: p.permissionMode, ...(p.model ? { model: p.model } : {}), meteredConsent: p.meteredConsent }),
+    send: (id, text) => sessions.send(id, { text }),
+    interrupt: (id) => sessions.interrupt(id),
+    accounts: () => {
+      const usage = new Map(accounts.usage().map((u) => [u.accountId, u]));
+      return profiles.list().map((pr) => ({
+        id: pr.id, label: pr.label, provider: pr.provider, metered: pr.metered === true,
+        windows: (usage.get(pr.id)?.windows ?? []).map((w) => ({ id: w.id, ...(w.percent !== undefined ? { percent: w.percent } : {}) })),
+      }));
+    },
+    post: (mainId, message) => { sessions.addRow(mainId, message); },
+    changed: (mainId) => deps.broadcast('orchestration.changed', { mainId }),
+  });
+  orchestrationRef = orchestration;
   // IDX-625: a removed sandbox's folder goes into its turn snapshots first (when Turn snapshots is on for it).
   projects.beforeRemoveFolder = async (projectId, path) => { await sessions.turnSnaps.before(projectId, path, 'before-delete'); };
   // IDX-716: chats started elsewhere (read-only over the CLIs' own stores; lazy, plus a slow background pass for Labs-allowed projects).
@@ -466,7 +490,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, smoke: { store: smokeStore }, time, presence: macPresence, outside, safety, labs, projectCards, foundFolders, memory, keepAwake, snooze, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, smoke: { store: smokeStore }, time, presence: macPresence, outside, safety, labs, projectCards, foundFolders, memory, keepAwake, snooze, orchestration, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind },
   });
@@ -585,6 +609,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   void sessions.archiveEmptyChats(undefined, { once: emptyOnce }).then((ids) => { if (ids.length > 0) log(`archived ${ids.length} empty chat(s) (never got a message)`); }, () => undefined); // ticket 176
   phase('chat lifecycle', () => { sessions.startLifecycle(envNumber(CHAT_PROCESSES.envCheckIntervalMs) ?? CHAT_PROCESSES.checkIntervalMs); }, undefined);
   phase('working watchdog', () => { sessions.startWorkingWatchdog(); }, undefined); // IDX-561
+  phase('orchestration', () => { orchestration.start_(); }, undefined); // IDX-729: starts queued children that fit, notices Stuck
   phase('snooze', () => { snooze.start(); }, undefined); // IDX-698: wakes every snooze whose time passed while closed, then checks on a timer
   void sessions.refreshModelsIfStale();
   // IDX-98: every account's model + mode lists warm in the background, so a new chat's menus are ready before a send.
@@ -627,6 +652,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       // IDX-158: chats stop cleanly while there is time; then every group still running (terminals, stragglers) ends.
       await Promise.race([sessions.stopAll(), new Promise((r) => { setTimeout(r, CHAT_PROCESSES.quitStopWaitMs).unref?.(); })]);
       snooze.stop();
+      orchestration.stop_();
       outside.stop();
       time.close();
       macPresence.stop();
