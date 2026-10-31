@@ -1,4 +1,5 @@
-import { AGENT_ACTIVITY, ATTENTION, RESTART_RESUME, SHELL_MODE, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, MODE_MEMORY, MENU_DANGER, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, QUIET_FILES, TRUST, SHORTCUT_LEARNING, shortcutInfo, type ShortcutId, type EditorChoice, PHONE_ACCESS, PHONE_REMOTE, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo, SIDEBAR_NAV, keysFor, WORKING_RULES, INTEL_POINTERS, TURN_USAGE, MODEL_MENU, KEEP_AWAKE, type KeepAwakeMode, LABS } from '#config';
+import { AGENT_ACTIVITY, ATTENTION, RESTART_RESUME, SHELL_MODE, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, MODE_MEMORY, MENU_DANGER, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, QUIET_FILES, TRUST, SHORTCUT_LEARNING, shortcutInfo, type ShortcutId, type EditorChoice, PHONE_ACCESS, PHONE_REMOTE, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo, SIDEBAR_NAV, keysFor, WORKING_RULES, INTEL_POINTERS, TURN_USAGE, MODEL_MENU, CLI_MARK, KEEP_AWAKE, type KeepAwakeMode, LABS, type AgentChoice } from '#config';
+import { CliMark } from '../ui/CliMark';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { muteShortcut, resetShortcutHints } from '../keys/hints';
 import { useLearn } from '../keys/learnStore';
@@ -471,12 +472,38 @@ function DisplaySize() {
   );
 }
 
+/** ticket 712: how the CLI marks draw: monochrome (default, calm) or each CLI tinted its own `cli-*` hue. The letters always name the CLI. */
+function CliMarkStyle() {
+  const colour = usePrefs((p) => p.cliMarkColour === true);
+  const update = usePrefs((p) => p.update);
+  const C = CLI_MARK.copy;
+  return (
+    <section aria-label={C.section} className="flex flex-col gap-2">
+      <h2 className="section-title">{C.section}</h2>
+      <Card>
+        <Row label={C.colourLabel} description={C.colourHelp}>
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-3">
+            <span data-cli-mark-preview className="flex items-center gap-1">
+              {(Object.keys(CLI_MARK.marks) as AgentChoice[]).map((a) => (
+                <CliMark key={a} agent={a} always surface="panel" />
+              ))}
+            </span>
+            <Segmented label={C.section} value={colour ? 'colour' : 'mono'} onValueChange={(v) => update({ cliMarkColour: v === 'colour' ? true : null })}
+              options={[{ value: 'mono', label: C.mono }, { value: 'colour', label: C.colour }]} />
+          </div>
+        </Row>
+      </Card>
+    </section>
+  );
+}
+
 function Appearance() {
   const pref = useTheme((t) => t.preference);
   const set = useTheme((t) => t.setPreference);
   return (
     <div className="flex flex-col gap-6">
     <DisplaySize />
+    <CliMarkStyle />
     <section aria-label="Color scheme" className="flex flex-col gap-2">
     <h2 className="section-title">Color scheme</h2>
     <div role="radiogroup" aria-label="Color scheme" className="grid grid-cols-3 gap-3">

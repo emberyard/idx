@@ -27,7 +27,7 @@ describe('Settings ▸ Diagnostics ▸ Running now (ticket 157)', () => {
     const { user } = renderWithIdx(<RunningNow />, { client });
     const panel = await screen.findByTestId('running-now');
     expect(within(panel).getByText('Fix the build')).toBeInTheDocument();
-    expect(within(panel).getByText(/Claude Code · idx · idle 2m 5s · 2 processes/)).toBeInTheDocument();
+    expect(within(panel).getByText(/Claude · idx · idle 2m 5s · 2 processes/)).toBeInTheDocument();
     expect(within(panel).getByText(/Gemini CLI · site · working/)).toBeInTheDocument();
     expect(within(panel).getByText('450 MB')).toBeInTheDocument();
     expect(within(panel).getByText('Terminal tabs (3)')).toBeInTheDocument();

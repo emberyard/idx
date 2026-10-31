@@ -2393,6 +2393,81 @@ export const CHAT_IDENTITY = {
     off: 'Off',
   },
 } as const;
+/**
+ * IDX-702 (C1): rule-based chat labels. The host reads what it already holds about a chat (title, first asks, the branch of its folder, the
+ * files each turn changed, PR links in what was said) and keeps a few plain facts: ticket, branch, area, PR and a "did" line. No model, no
+ * network, no cost. A failure leaves the chat exactly as it was; a title the person set is never touched.
+ */
+export const CHAT_LABELS = {
+  /** A ticket key: letters/digits, a dash, digits (Jira style). Matched on a word boundary, upper case (a branch may be lower case). */
+  ticketSource: '(?<![A-Za-z0-9_])([A-Z][A-Z0-9]{1,9})-(\\d{1,6})(?![A-Za-z0-9_])',
+  /** Prefixes that look like a ticket but are not (UTF-8, SHA-256, ISO-8601 ...). Upper case. */
+  notTickets: ['UTF', 'SHA', 'ISO', 'MD', 'AES', 'RSA', 'HTTP', 'HTTPS', 'TLS', 'SSL', 'TCP', 'UDP', 'IPV', 'RFC', 'CVE', 'CWE', 'ES', 'ECMA', 'GPT', 'WCAG', 'MP', 'ARM', 'WIN', 'COVID', 'SSH', 'EC', 'BASE', 'BLAKE', 'PBKDF', 'HS', 'RS', 'ED', 'IEEE', 'ANSI', 'DDR', 'USB', 'PDF', 'CSS', 'HTML', 'JSON', 'NODE', 'PYTHON', 'GEMINI', 'CLAUDE', 'OPUS', 'SONNET', 'HAIKU', 'GROK', 'GLM', 'QWEN'] as readonly string[],
+  /** How many of the person's first asks are read for a ticket (after the title and the branch). */
+  firstAsks: 3,
+  /** Newest messages read for files and PR links (the first asks are always read). A bound, so a huge chat costs the same as a big one. */
+  scanMessages: 400,
+  /** A first-level folder with these names is a container: the area is the folder under it ("apps/host"). */
+  containerDirs: ['apps', 'packages', 'libs', 'services', 'modules', 'projects', 'src', 'crates', 'cmd', 'internal'] as readonly string[],
+  /** Areas kept per chat (most files first). */
+  areasMax: 2,
+  /** Longest branch / area / ticket text kept. */
+  textMax: 80,
+  /** Wait after the last message before labels are read again (one read per burst). */
+  debounceMs: 1500,
+  /** Longest git call. */
+  gitTimeoutMs: 2000,
+  /** The title prefix of an automatic title: "IDX-702 · Fix the thing". */
+  titleJoiner: ' · ',
+  /** ⌘K: `label:` matches any label word (ticket, branch, area, CLI, PR); `ticket:` matches the ticket. */
+  filters: { label: 'label', ticket: 'ticket' },
+  copy: {
+    files: (n: number) => (n === 1 ? '1 file' : `${n} files`),
+    pr: (n: number) => `PR #${n}`,
+    sep: ' · ',
+    add: '+',
+    del: '−',
+    ticketTip: (k: string) => `Ticket ${k}`,
+    branchTip: (b: string) => `Branch ${b}`,
+    areaTip: (a: string) => `Most of the changes are in ${a}`,
+    prTip: (n: number) => `Pull request #${n}, seen in this chat`,
+    chipsLabel: 'Labels of this chat',
+    derived: 'Read from this chat on this Mac. No AI.',
+  },
+} as const;
+/** IDX-702: the "did" line of a chat, "7 files · +210 −40 · PR #123"; '' when it changed nothing and has no PR. */
+export function chatDidLine(l: { did?: { files: number; add: number; del: number } | undefined; pr?: number | undefined } | undefined): string {
+  if (!l) return '';
+  const c = CHAT_LABELS.copy;
+  const bits: string[] = [];
+  if (l.did && l.did.files > 0) bits.push(c.files(l.did.files), `${c.add}${l.did.add} ${c.del}${l.did.del}`);
+  if (l.pr !== undefined) bits.push(c.pr(l.pr));
+  return bits.join(c.sep);
+}
+
+/** IDX-702: the `label:` / `ticket:` words of a ⌘K query, split from the rest. */
+export function splitLabelFilters(raw: string): { text: string; labels: string[]; tickets: string[] } {
+  const labels: string[] = [];
+  const tickets: string[] = [];
+  const f = CHAT_LABELS.filters;
+  const re = new RegExp(`(?:^|\\s)(${f.label}|${f.ticket}):("[^"]*"|\\S*)`, 'gi');
+  const text = raw.replace(re, (_m, key: string, value: string) => {
+    const v = value.replace(/^"|"$/g, '').trim().toLowerCase();
+    if (v) (key.toLowerCase() === f.ticket ? tickets : labels).push(v);
+    return ' ';
+  }).replace(/\s+/g, ' ').trim();
+  return { text, labels, tickets };
+}
+
+/** IDX-702: does a chat's label set satisfy every `label:` word (contained in any label) and `ticket:` word (start of the ticket)? Case-insensitive. */
+export function labelsMatch(l: { ticket?: string | undefined; branch?: string | undefined; areas?: readonly string[] | undefined; cli?: string | undefined; model?: string | undefined; pr?: number | undefined } | undefined, f: { labels: readonly string[]; tickets: readonly string[] }): boolean {
+  if (f.labels.length === 0 && f.tickets.length === 0) return true;
+  if (!l) return false;
+  if (!f.tickets.every((t) => l.ticket?.toLowerCase().startsWith(t) === true)) return false;
+  const words = [l.ticket, l.branch, ...(l.areas ?? []), l.cli, l.model, l.pr === undefined ? undefined : `pr${l.pr}`, l.pr === undefined ? undefined : String(l.pr)].filter((x): x is string => !!x).map((x) => x.toLowerCase());
+  return f.labels.every((q) => words.some((w) => w.includes(q)));
+}
+
 export const resolveAboutChars = (raw: number | null | undefined): number =>
   typeof raw === 'number' && Number.isInteger(raw) && raw >= CHAT_IDENTITY.limits.aboutChars.min && raw <= CHAT_IDENTITY.limits.aboutChars.max ? raw : CHAT_IDENTITY.aboutChars;
 
@@ -2501,7 +2576,7 @@ export const SIDEBAR_ITEMS = [
   { id: 'chats', kind: 'section', label: 'Chats', help: 'Chats with no project.', default: true },
   { id: 'openProjects', kind: 'section', label: 'Open projects', help: 'One line for each other open project.', default: true },
   { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },
-  { id: 'cliMark', kind: 'detail', label: 'CLI mark on chat rows', help: 'Cc, Ge, Gk, Cu: which CLI a chat runs. Always in the row\u2019s hover text.', default: false },
+  { id: 'cliMark', kind: 'detail', label: 'CLI mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which CLI a chat runs on. Always in the row\u2019s hover text.', default: false },
   { id: 'rowMeta', kind: 'detail', label: 'Second line on chat rows', help: 'Model, what the chat is about and its last words, under the title. Always in the row\u2019s hover text.', default: false },
   { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'Bypass or Auto when a chat runs in a mode other than its project\u2019s.', default: true },
 ] as const;
@@ -6318,12 +6393,36 @@ export const BILLED_MODEL_CONFIRM = {
  * only for a CLI other than the user's default, so a list of the default CLI looks as it did before.
  */
 /** IDX-609: marks never use I, l, 1, O or 0 (in the system font a capital I and a lower-case l look alike: 'Cl' read as 'CI'); a test pins it. */
+/**
+ * IDX-712: one `CliMark` everywhere a chat is named (sidebar rows, Needs you, approvals rail, Projects page, chat header and column
+ * headers, ⌘K chats, the chat browser, the phone app). Neutral monograms on purpose, not vendor logos (checked 31 Oct 2026 on each
+ * vendor's brand page): Anthropic's trademark guidelines need written permission for its logo, Google's Partner Marketing Hub needs an
+ * approval for a Gemini or Antigravity icon, and only xAI and Cursor publish logos for this; three letters and two logos would read as
+ * two systems, and Claude's brand orange sits in the amber band that means Needs you. Anthropic's Agent SDK branding rules also forbid
+ * labelling an SDK product "Claude Code", so a Claude chat is named "Claude" (the SDK's own allowed wording). The letters
+ * always carry the meaning (never colour alone); the optional colour (Settings ▸ Appearance ▸ CLI marks, off by default) only tints
+ * them with the `cli-*` tokens, which keep clear of amber, red and purple (packages/tokens).
+ */
 export const CLI_MARK = {
   marks: { claude: 'Cc', gemini: 'Ge', antigravity: 'Ag', grok: 'Gk', cursor: 'Cu' } as Record<AgentChoice, string>,
   names: { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor' } as Record<AgentChoice, string>,
-  copy: { label: (name: string): string => `Runs on ${name}` },
+  /** IDX-712: the CLI's name for the tooltip and the accessible name ("Runs on Claude · Opus 4.6 · Personal"). Claude, not "Claude Code" (Agent SDK branding rules). */
+  products: { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI' } as Record<AgentChoice, string>,
+  copy: {
+    label: (name: string): string => `Runs on ${name}`,
+    /** IDX-712: the CLI, then the model and the account where known (a part nobody reported is left out, never guessed). */
+    tooltip: (product: string, model: string | null, account: string | null): string => [`Runs on ${product}`, model, account].filter(Boolean).join(' · '),
+    /** Settings ▸ Appearance. */
+    section: 'CLI marks',
+    colourLabel: 'Colour',
+    colourHelp: 'Two letters name the CLI a chat runs on (Cc Claude, Ge Gemini CLI, Ag Antigravity, Gk Grok Build, Cu Cursor CLI). Monochrome keeps lists calm; Colour tints each CLI its own hue (never amber, red or purple).',
+    mono: 'Monochrome',
+    colour: 'Colour',
+  },
   /** The CLI assumed as the default when Settings names no default account. */
   fallbackDefault: 'claude' as AgentChoice,
+  /** IDX-712: the chat header drops its mark below this row width (the title keeps its room; the composer's CLI chip still names it). */
+  headerHideBelow: 420,
 } as const;
 
 export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {

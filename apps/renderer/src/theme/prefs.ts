@@ -169,6 +169,8 @@ export interface Prefs {
   /** ticket 599: Settings ▸ General ▸ Sidebar chats: the about line on a chat row (null = on, the CHAT_IDENTITY default) and its length (null = CHAT_IDENTITY.aboutChars). */
   chatAboutLine: boolean | null;
   chatAboutChars: number | null;
+  /** ticket 712: Settings ▸ Appearance ▸ CLI marks: tint each CLI mark its own `cli-*` hue. null = monochrome (the calm default). */
+  cliMarkColour: boolean | null;
   /** ticket 402: Settings ▸ General ▸ End-of-turn summary: seconds and steps before a turn ends with a summary card. null = the END_OF_TURN default. */
   endOfTurnSeconds: number | null;
   endOfTurnSteps: number | null;
@@ -199,7 +201,7 @@ export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, latestModelsFirst: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokStartByProject: {}, lastProfileId: null, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
-  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, observerLimits: {}, observerSnooze: {}, observerExpect: {},
+  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, observerLimits: {}, observerSnooze: {}, observerExpect: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
 const isDisplaySize = (v: unknown): v is DisplaySizeId => typeof v === 'string' && (DISPLAY_SIZE_IDS as readonly string[]).includes(v);
@@ -314,6 +316,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     chatListPerProject: typeof r.chatListPerProject === 'number' && resolveChatListPerProject(r.chatListPerProject) === r.chatListPerProject ? r.chatListPerProject : null,
     chatOrder: r.chatOrder === 'recent' || r.chatOrder === 'created' ? r.chatOrder : null,
     chatAboutLine: typeof r.chatAboutLine === 'boolean' ? r.chatAboutLine : null,
+    cliMarkColour: typeof r.cliMarkColour === 'boolean' ? r.cliMarkColour : null,
     chatAboutChars: typeof r.chatAboutChars === 'number' && resolveAboutChars(r.chatAboutChars) === r.chatAboutChars ? r.chatAboutChars : null,
     endOfTurnSeconds: typeof r.endOfTurnSeconds === 'number' && resolveEndOfTurnSeconds(r.endOfTurnSeconds) === r.endOfTurnSeconds ? r.endOfTurnSeconds : null,
     endOfTurnSteps: typeof r.endOfTurnSteps === 'number' && resolveEndOfTurnSteps(r.endOfTurnSteps) === r.endOfTurnSteps ? r.endOfTurnSteps : null,

@@ -187,7 +187,7 @@ function RecentChats() {
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="flex min-w-0 items-center gap-2">
                     <Truncate text={quick ? (p ? projectLabel(p) : sessionLabel(x)) : sessionLabel(x)} className="min-w-0 flex-1 text-sm text-foreground" />
-                    <CliMark session={x} className="border-border text-subtle-foreground" />
+                    <CliMark session={x} surface="panel" />
                   </span>
                   <span className="min-w-0 truncate text-xs text-muted-foreground">{quick || !p ? PROJECTS_PAGE.noProject : projectLabel(p)}</span>
                 </span>

@@ -48,6 +48,8 @@ export function makeSessionEnv(opts: {
   workChanged?: () => void;
   /** IDX-707: the env `!` commands start from; never the developer's real one. */
   shellBaseEnv?: NodeJS.ProcessEnv;
+  /** IDX-702: the branch the label rules see (default: none, so a test never shells out to git). */
+  labelBranch?: SessionServiceDeps['labelBranch'];
 } = {}): SessionEnv {
   const env = makeTestEnv();
   const made: FakeDriver[] = [];
@@ -86,6 +88,7 @@ export function makeSessionEnv(opts: {
     ...(opts.accountSignals ? { accountSignals: opts.accountSignals } : {}),
     ...(opts.lifecycle ? { lifecycle: opts.lifecycle } : {}),
     ...(opts.approvals ? { approvals: opts.approvals } : {}),
+    labelBranch: opts.labelBranch ?? (async () => undefined),
   });
   const project = projects.create({ path: env.root });
   return {

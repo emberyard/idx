@@ -35,7 +35,7 @@ export const MEASUREMENT = ['termmem', 'termperf'];
 /** Run only in the full set (release agent): audits and dogfood captures, no row selects them. */
 export const RELEASE_ONLY = [...MEASUREMENT, 'chatdogfood', 'chatstream', 'chatworking'];
 
-const VISUAL = ['layout', 'menus', 'colour', 'consistency', 'loaders'];
+const VISUAL = ['layout', 'menus', 'colour', 'consistency', 'loaders', 'climark'];
 /** display is 23 min of the 61: only for what changes sizes, readability or contrast. */
 const VISUAL_D = [...VISUAL, 'display'];
 const CHAT_VIEW = ['transcript', 'loaders', 'folds', 'status', 'details', 'links', 'chatlinks', 'newchat', 'menus', 'consistency', 'runshell', 'turn', 'latency'];
@@ -102,6 +102,7 @@ export const ROWS = [
   { id: 'host-proc', suites: ['lifecycle', 'stopchat', 'terminals'], globs: ['apps/host/src/proc/**'] },
   { id: 'host-projects', suites: ['openprojects', 'sidebar', 'archive', 'titles', 'switch', 'newchat', 'projectcards'], globs: ['apps/host/src/projects/**'] },
   { id: 'host-secrets', suites: ['accounts', 'trust'], globs: ['apps/host/src/secrets/**'] },
+  { id: 'labels', suites: ['labels', 'sidebar', 'titles', 'layout'], note: 'IDX-702 rule-based chat labels: the host labeler, header chips, the row did line, the ⌘K filters', globs: ['apps/host/src/sessions/chat-label*.ts', 'apps/renderer/src/chat/LabelChips.tsx'] },
   { id: 'host-sessions', suites: SESSIONS, globs: ['apps/host/src/sessions/**'] },
   { id: 'host-terminal', suites: TERMINAL, globs: ['apps/host/src/terminal/**'] },
   { id: 'host-windows', suites: ['switch', 'dock', 'openprojects', 'restart'], globs: ['apps/host/src/views/**', 'apps/host/src/windows/**'] },

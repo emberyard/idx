@@ -97,7 +97,7 @@ function WorkingRow({ session }: { session: Session }) {
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-2">
           <Truncate text={sessionLabel(session)} className="min-w-0 flex-1 text-sm font-medium text-foreground" />
-          <CliMark session={session} className="border-border text-subtle-foreground" />
+          <CliMark session={session} surface="panel" />
         </span>
         <span className="truncate text-xs text-muted-foreground">{detail}</span>
       </span>
@@ -118,7 +118,7 @@ function WaitingChat({ entry, now }: { entry: RailEntry; now: number }) {
         className="flex min-w-0 items-center gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <StatusGlyph kind={worst ? glyphOfRisk(worst) : 'approval'} label={NEEDS_YOU.label} {...(worst ? { title: APPROVAL_RISK[worst].hint } : {})} />
         <Truncate text={sessionLabel(session)} className={cn('min-w-0 flex-1 text-sm font-medium', st ? st.head : 'text-warning-foreground')} />
-        <CliMark session={session} className={cn(worst === 'serious' ? 'border-error text-error-foreground' : 'border-warning-border text-warning-foreground')} />
+        <CliMark session={session} surface={worst === 'serious' ? 'error' : 'warning'} />
         <span className={cn('shrink-0 text-xs tabular-nums', st ? st.icon : 'text-warning-foreground')}>{formatAge(now - entry.since)}</span>
       </button>
       {/* Newest request first. A chat waiting on an error or a prompt in its terminal has no request to answer here. */}

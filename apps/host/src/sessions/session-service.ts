@@ -1,4 +1,6 @@
 import { channelFor } from '@idx/protocol/working-rules';
+import { ChatLabeler } from './chat-labeler.js';
+import { stripTicketPrefix } from './chat-labels.js';
 import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnMeasure } from '@idx/protocol/measured';
 import type { RulesService } from '../rules/rules-service.js';
 import { randomUUID } from 'node:crypto';
@@ -70,6 +72,8 @@ import type { UsageLedger } from '../usage/usage-ledger.js';
 import { APPROVALS, BACKGROUND_JOBS, CONTEXT_MAP, OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
 
 export interface SessionServiceDeps extends HostDeps {
+  /** IDX-702: reads the branch of a chat's folder for its labels (default: git). Tests pass a fake. */
+  readonly labelBranch?: ((folder: string) => Promise<string | undefined>) | undefined;
   readonly drivers: DriverRegistry;
   readonly projects: ProjectService;
   readonly profiles: ProfileService;
@@ -390,10 +394,26 @@ export class SessionService {
   readonly restart: RestartService;
   /** IDX-398 / IDX-399 / IDX-403: detached shell jobs, job output tails, and attention when a background job ends. */
   readonly jobs: BackgroundJobs;
+  /** IDX-702: rule-based chat labels (ticket, branch, area, PR, did line). Failure-safe, off the send path. */
+  private readonly labeler: ChatLabeler;
 
   constructor(private readonly deps: SessionServiceDeps) {
     this.store = new SessionStore(deps.db);
     this.recapReader = new ChatRecapReader(deps.db);
+    this.labeler = new ChatLabeler({
+      getSession: (id) => this.store.getSession(id),
+      messages: (id, first, last) => this.store.messagesForLabels(id, first, last),
+      folder: (projectId) => { try { return this.deps.projects.get(projectId).path; } catch { return undefined; } },
+      save: (id, patch) => {
+        const session = this.store.updateSession(id, {
+          ...(patch.labels === undefined ? {} : { labels: Object.keys(patch.labels).length > 0 ? patch.labels : undefined }),
+          ...(patch.title === undefined ? {} : { title: patch.title }),
+        });
+        this.emit(id, { type: 'session', session });
+      },
+      branch: deps.labelBranch,
+      log: deps.log,
+    });
     this.shellRuns = new ShellRuns({
       store: this.store,
       emit: (sessionId, event) => { this.emit(sessionId, event); },
@@ -766,6 +786,7 @@ export class SessionService {
       this.restart.clear(id); // IDX-422: a new message ends the interruption mark
       this.deps.metrics?.count(`prompts.${session.kind}`);
       if (first) this.titleFromFirstPrompt(id, input.text, input.images);
+      this.labeler.schedule(id);
       return sent;
     } catch (err) {
       this.setStatus(id, 'error', { error: `Send failed: ${errorMessage(err)}` });
@@ -2149,10 +2170,14 @@ export class SessionService {
     return this.deps.lifecycle ?? { idleStopMs: () => 0, maxLive: () => CHAT_PROCESSES.budget.ceilingChats };
   }
 
+  /** IDX-702: read the chat's labels now (they are otherwise read shortly after it changes). Never throws. */
+  refreshLabels(id: string): Promise<void> { return this.labeler.refresh(id); }
+
   stopLifecycle(): void {
     if (this.lifecycleTimer) clearInterval(this.lifecycleTimer);
     this.lifecycleTimer = null;
     this.jobs.dispose();
+    this.labeler.dispose();
   }
 
   /** IDX-275: an Antigravity chat has no prompt to name it from (IDX never reads the terminal): folder name and time instead. */
@@ -2344,8 +2369,9 @@ export class SessionService {
     const session = this.store.getSession(id);
     const t = raw ? cliTitle(raw) : undefined;
     if (!session || session.titleSource === 'user' || !t) return;
-    if (session.title === t.title && session.titleSource === 'cli' && session.titleFull === t.full) return;
+    if (stripTicketPrefix(session.title) === t.title && session.titleSource === 'cli' && session.titleFull === t.full) return;
     this.update(id, { title: t.title, titleSource: 'cli', titleFull: t.full });
+    this.labeler.schedule(id);
     this.deps.projects.retitleSandbox(session.projectId, session.title, t.title);
   }
 
@@ -2565,7 +2591,7 @@ export class SessionService {
     this.emit(sessionId, { type: 'message', message: out });
     // IDX-653: a message you sent or a reply with text is real activity (the sidebar's Activity order); a stream delta, a queued line or a tool step is not.
     if (!m.partial && !m.queued && isActivityMessage(out)) this.update(sessionId, { lastActivityAt: this.deps.now() });
-    if (!m.partial && !m.queued) { this.trackTurn(sessionId, out); this.countMessage(sessionId, out); this.ledgerTurn(sessionId, out); this.noteAnswered(sessionId, out); this.jobs.observe(sessionId, out); }
+    if (!m.partial && !m.queued) { this.trackTurn(sessionId, out); this.countMessage(sessionId, out); this.ledgerTurn(sessionId, out); this.noteAnswered(sessionId, out); this.jobs.observe(sessionId, out); this.labeler.schedule(sessionId); }
   }
 
   /** IDX-370: a finished assistant reply with real text proves the account works: the plan-limit verdict stored before it no longer stands. */
