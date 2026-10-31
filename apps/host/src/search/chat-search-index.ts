@@ -38,7 +38,8 @@ export class ChatSearchIndex {
 
   status(): SearchIndexStatus {
     const st = this.state();
-    const indexed = (this.db.prepare('SELECT COUNT(*) AS n FROM chat_fts_map').get() as { n: number }).n;
+    // IDX-716: rows of chats started elsewhere (`outside|…`) are not IDX messages: they never count toward "N of M indexed".
+    const indexed = (this.db.prepare("SELECT COUNT(*) AS n FROM chat_fts_map WHERE message_id < 'outside|' OR message_id >= 'outside}'").get() as { n: number }).n;
     if (!st.enabled) return { enabled: false, state: 'off', indexed: 0, total: 0 };
     const building = !st.backfilled;
     return { enabled: true, state: building ? 'building' : 'ready', indexed, total: building ? Math.max(this.total, indexed) : indexed };
@@ -135,6 +136,58 @@ export class ChatSearchIndex {
     this.db.transaction(() => {
       this.db.exec('DELETE FROM chat_fts; DELETE FROM chat_fts_map;');
     })();
+    this.epoch++;
+  }
+
+  /** IDX-716: bumped whenever the index is emptied (switch, Rebuild), so the outside-chat indexer knows to put its rows back. */
+  epoch = 0;
+
+  /** IDX-716: the switch (Settings > Data). Outside rows are written only while it is on. */
+  enabled(): boolean { return this.state().enabled === 1; }
+
+  /**
+   * IDX-716: the text of one chat started elsewhere, under the key `outside|<projectId>|<cli>|<id>` (its `session_id` in the index; it
+   * joins no IDX chat, so the normal search never returns it and an older build ignores it). Replaces what the key held. Each row is
+   * also in `chat_fts_map` (`<key>|<n>`) so it is found and dropped without a scan. No-op while the switch is off.
+   */
+  putOutside(key: string, docs: ReadonlyArray<{ text: string; role: 'user' | 'assistant'; ts: number }>): void {
+    if (!this.enabled()) return;
+    const db = this.db;
+    db.transaction(() => {
+      this.dropOutsideRows(key);
+      const ins = db.prepare('INSERT INTO chat_fts (text, message_id, session_id, role, ts) VALUES (?, ?, ?, ?, ?)');
+      const map = db.prepare('INSERT OR REPLACE INTO chat_fts_map (message_id, doc) VALUES (?, ?)');
+      docs.forEach((d, i) => {
+        if (!d.text.trim()) return;
+        const mid = `${key}|${i}`;
+        const r = ins.run(d.text, mid, key, d.role, d.ts);
+        map.run(mid, Number(r.lastInsertRowid));
+      });
+    })();
+  }
+
+  dropOutside(key: string): void {
+    this.db.transaction(() => { this.dropOutsideRows(key); })();
+  }
+
+  private dropOutsideRows(key: string): void {
+    const lo = `${key}|`;
+    const hi = `${key}|￿`;
+    this.db.prepare('DELETE FROM chat_fts WHERE rowid IN (SELECT doc FROM chat_fts_map WHERE message_id >= ? AND message_id < ?)').run(lo, hi);
+    this.db.prepare('DELETE FROM chat_fts_map WHERE message_id >= ? AND message_id < ?').run(lo, hi);
+  }
+
+  /** IDX-716: ranked hits among chats started elsewhere only (the caller filters by project, CLI and the Labs switch). */
+  searchOutside(rawQuery: string, opts: { prefix: string; limit: number }): Array<{ key: string; messageId: string; role: 'user' | 'assistant'; ts: number; hit: Pick<SessionSearchHit, 'snippet' | 'matchStart' | 'matchLength' | 'matches'> }> {
+    const match = matchExpression(parseSearchQuery(rawQuery).text);
+    if (!match || !this.enabled()) return [];
+    const rows = this.db.prepare(`SELECT message_id, session_id, role, ts, snippet(chat_fts, 0, char(1), char(2), '…', @tokens) AS snip
+      FROM chat_fts WHERE chat_fts MATCH @match AND session_id >= @lo AND session_id < @hi ORDER BY bm25(chat_fts), ts DESC LIMIT @limit`)
+      .all({ match, tokens: SEARCH.index.snippetTokens, lo: opts.prefix, hi: `${opts.prefix}￿`, limit: opts.limit }) as Array<{ message_id: string; session_id: string; role: string; ts: number; snip: string }>;
+    return rows.map((r) => {
+      const h = toHit({ ...r, project_id: '', kind: 'claude' });
+      return { key: r.session_id, messageId: r.message_id, role: r.role === 'user' ? 'user' : 'assistant', ts: r.ts, hit: { snippet: h.snippet, matchStart: h.matchStart, matchLength: h.matchLength, matches: h.matches } };
+    });
   }
 
   private clearTimer(): void {

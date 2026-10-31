@@ -605,6 +605,73 @@ export const TERMINAL_CHATS = {
 } as const;
 
 /**
+ * IDX-716 Chats started elsewhere: conversations each CLI keeps on this Mac for a project's folder that were started outside IDX
+ * (a terminal, Orca, Cursor, another app). Read by the host only, read-only, on request and in a slow background pass for the
+ * projects the Labs switch allows; never at startup, never written to. "Open in IDX" adopts one: the next send resumes it by the
+ * CLI's own id in the same folder (no file moves, no fork). Text goes into the ⌘K index (IDX-700) tagged as outside.
+ */
+export const OUTSIDE_CHATS = {
+  labId: 'chats.started-elsewhere',
+  /** Rows listed per project, newest first (after removing the ones IDX holds and the hidden ones). */
+  listLimit: 60,
+  /** Session files looked at per CLI per folder, newest first (T3 Code-style budget: a huge store never stalls a list). */
+  scanLimit: 300,
+  /** A file bigger than this is listed but not parsed (no count, no preview, not indexed). */
+  maxParseBytes: 48 * 1024 * 1024,
+  /** A list is answered from the cache for this long (Orca-style rescan budget); a Refresh or a new project path reads again. */
+  cacheMs: 30_000,
+  /** The background pass (index for ⌘K): first run after start, then every `everyMs`; one project at a time, `pauseMs` apart. */
+  background: { firstMs: 30_000, everyMs: 10 * 60_000, pauseMs: 250 },
+  /** Preview: messages shown, characters per message. */
+  previewMessages: 120,
+  previewChars: 4000,
+  /** A listed title cut from the first prompt, and the first prompt line itself (characters). */
+  titleChars: 120,
+  firstPromptChars: 200,
+  /** Bytes read from the start of a Gemini session file to find its id for the list. */
+  headBytes: 8192,
+  /** Characters of one chat put into the search index (the newest text wins when it is longer). */
+  indexChars: 400_000,
+  /** Host settings key holding the hidden ids of one project (`<prefix><projectId>` → JSON array of `<cli>:<id>`). */
+  hiddenKeyPrefix: 'outside.hidden:',
+  /** The search index's session id for an outside chat: `outside|<projectId>|<cli>|<native id>`. */
+  indexPrefix: 'outside|',
+  copy: {
+    title: 'Started elsewhere',
+    row: (n: number) => `${n} started elsewhere`,
+    rowHint: 'Chats for this folder started outside the app (a terminal, another app). Click to see them.',
+    description: (project: string) => `Chats for ${project} that each CLI saved on this Mac, started outside the app. Open one to continue it here.`,
+    menuItem: 'Chats started elsewhere…',
+    open: `Open in ${PRODUCT_NAME}`,
+    opening: 'Opening…',
+    preview: 'Preview',
+    hide: 'Hide',
+    unhide: 'Show again',
+    hiddenFold: (n: number) => (n === 1 ? '1 hidden' : `${n} hidden`),
+    refresh: 'Refresh',
+    empty: 'No chats started elsewhere for this folder.',
+    loadFailed: "Chats started elsewhere didn't load",
+    messages: (n: number) => (n === 1 ? '1 message' : `${n} messages`),
+    steps: (n: number) => (n === 1 ? '1 step' : `${n} steps`),
+    countUnknown: 'size not read',
+    cannotRead: (cli: string, why: string) => `Can't read ${cli} history: ${why}`,
+    notInstalled: 'no saved chats on this Mac',
+    tooBig: 'too large to read',
+    textNotReadable: 'Its messages are stored in a format the app cannot read; only the title and the CLI\'s own preview are shown.',
+    previewEmpty: 'No messages to show.',
+    previewTruncated: (n: number) => `Showing the last ${n} messages.`,
+    turnOnTitle: 'Show chats from every CLI here',
+    turnOnBody: 'Gemini, Grok, Cursor and Antigravity chats for this folder are read from each CLI\'s own files, read-only. It is a Labs switch.',
+    turnOn: 'Show for this project',
+    paletteTag: 'Started elsewhere',
+    paletteHit: (cli: string) => `${cli} · started elsewhere`,
+    untitled: 'Untitled chat',
+    roles: { user: 'You', assistant: 'Agent' },
+    openFailed: "Couldn't open that chat here",
+  },
+} as const;
+
+/**
  * IDX-114 Pick projects from Yantra. TEMPORARY: lives only until Rahul is fully off Yantra; delete this block with
  * `apps/host/src/yantra-import/`, `apps/renderer/src/yantra-import/` and `packages/protocol/src/schemas/yantra-import.ts`.
  * Yantra's project list is only ever read (never written; Yantra is never launched); folders are linked in place.
@@ -9032,7 +9099,7 @@ export const LABS = {
   /**
    * The registry: register a feature here in the PR that builds it (no sample rows). Snooze (IDX-698) landed first without a
    * switch: it writes only to the IDX database and acts only on the person's own choice (their wake time), which the policy
-   * lists as "no flag needed". IDX-705 adds the first two: auto-park (acts on its own) and the reopen cost hint.
+   * lists as "no flag needed". IDX-705 adds the first two: auto-park (acts on its own) and the reopen cost hint; IDX-716 Chats started elsewhere follows.
    */
   features: [
     {
@@ -9046,6 +9113,13 @@ export const LABS = {
       what: 'On the recap of a big chat that has been idle for over an hour, says how much the CLI would re-read to continue, and makes "Fresh with hand-off" the main button.',
       writes: 'Nothing. It reads the size the CLI reported; a CLI that reports none says so.',
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-716: a background reader of other apps' files (the CLIs' own chat stores), so it is a Labs feature.
+      id: 'chats.started-elsewhere', name: 'Chats started elsewhere',
+      what: 'Lists the chats each CLI saved for a project\'s folder outside the app (terminal, other apps), lets you preview, hide or open one here, and adds their text to ⌘K search.',
+      writes: 'Writes nothing outside the app: reads Claude, Gemini, Grok, Cursor and Antigravity chat files read-only, in the background now and then.',
+      since: '0.1.58', ships: 'limited', limited: { kind: 'projects' },
     },
   ] as readonly LabFeature[],
   states: LAB_STATES,
@@ -9082,13 +9156,16 @@ export const ROLLBACK = {
   /** Dev flavor only (live checks): points the feed at a local fake. A packaged prod build ignores it. */
   testFeedEnv: 'IDX_ROLLBACK_FEED_URL',
   /**
-   * Database schema (`migrations.length`) of every shipped release from minTarget to 0.1.55, read from each tag's
-   * `apps/host/src/db/migrations.ts` on 31 Oct 2026. Frozen: from 0.1.56 the host records the schema of every version it
-   * runs in `<data>/version-schemas.json`, so new releases need no entry here.
+   * Database schema (`migrations.length`) of every shipped release from minTarget on, read from each tag's
+   * `apps/host/src/db/migrations.ts`. NOT frozen (IDX-733): 0.1.56 shipped before the host learnt to record its own schema in
+   * `<data>/version-schemas.json` (that came with 0.1.57), and that file only knows versions this Mac actually ran, so a person who
+   * skipped a release still needs the entry here. Every bump PR adds the previous release; CI (`node scripts/check-rollback-schemas.mjs`)
+   * fails when a released tag below the package version is missing or has the wrong number.
    */
   knownSchemas: {
     '0.1.43': 26, '0.1.44': 26, '0.1.45': 26, '0.1.46': 26, '0.1.47': 26, '0.1.48': 26, '0.1.49': 26,
     '0.1.50': 28, '0.1.51': 28, '0.1.52': 28, '0.1.53': 28, '0.1.54': 28, '0.1.55': 28,
+    '0.1.56': 30,
   } as Readonly<Record<string, number>>,
   /** Beside idx.db: `{ "<version>": <schema> }`, written by the host at each start. */
   versionSchemasFile: 'version-schemas.json',
