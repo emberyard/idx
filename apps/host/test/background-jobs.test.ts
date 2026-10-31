@@ -154,3 +154,56 @@ describe('ps parsing', () => {
     expect(parsePs('  12 00:05 node a.js\nbad line\n 99 2-00:00:00 /bin/sh -c x\n')).toEqual([{ pid: 12, elapsedMs: 5000, args: 'node a.js' }, { pid: 99, elapsedMs: 172_800_000, args: '/bin/sh -c x' }]);
   });
 });
+
+describe('IDX-699 running count (keeps the Mac awake)', () => {
+  const taskMsg = (r: ReturnType<typeof rig>, id: string, status: string, over: Record<string, unknown> = {}) =>
+    r.jobs.observe('s1', r.msg({ id: `t-${id}-${status}`, role: 'system', ts: 1, parts: [{ type: 'task', taskId: id, taskType: 'local_bash', description: 'sleep 99', status, background: true, startedAt: 1, ...over }] } as never));
+
+  it('counts a running detached job until its process goes, and reports each change', async () => {
+    const alive = new Set([4242]);
+    const r = rig({ alive });
+    expect(r.jobs.runningCount()).toBe(0);
+    r.bash('tu1', 'nohup python3 pull2.py > upload.log 2>&1 & echo $!');
+    r.result('tu1', '4242\n');
+    await r.flush();
+    expect(r.jobs.runningCount()).toBe(1);
+    alive.delete(4242);
+    r.jobs.tick();
+    expect(r.jobs.runningCount()).toBe(0);
+  });
+
+  it('counts an SDK background task while running and drops it when it ends or fails', () => {
+    const r = rig();
+    taskMsg(r, 'a', 'running');
+    taskMsg(r, 'b', 'running');
+    expect(r.jobs.runningCount()).toBe(2);
+    taskMsg(r, 'a', 'completed');
+    taskMsg(r, 'b', 'failed');
+    expect(r.jobs.runningCount()).toBe(0);
+  });
+
+  it('a foreground (not background) task is the turn itself, never counted', () => {
+    const r = rig();
+    taskMsg(r, 'f', 'running', { background: false });
+    expect(r.jobs.runningCount()).toBe(0);
+  });
+
+  it('a job reported by a chat whose CLI is gone is not counted, and the host is told each time the set changes', () => {
+    const live = new Set(['s1']);
+    const changes: string[] = [];
+    const stored = new Map<string, Message>();
+    const jobs = new BackgroundJobs({
+      now: () => 1, put: (_s, m) => { stored.set(m.id, m); }, folder: () => '/w', getMessage: (id) => stored.get(id), recentMessages: () => [],
+      onEnded: () => undefined, log: () => undefined, changed: () => { changes.push('c'); }, isLive: (id) => live.has(id),
+      setInterval: () => 1, clearInterval: () => undefined,
+    });
+    const part = (status: string) => MessageSchema.parse({ id: `m-${status}`, sessionId: 's1', role: 'system', ts: 1, parts: [{ type: 'task', taskId: 'x', taskType: 'local_bash', description: 'd', status, background: true, startedAt: 1 }] }) as Message;
+    jobs.observe('s1', part('running'));
+    expect(jobs.runningCount()).toBe(1);
+    expect(changes).toHaveLength(1);
+    live.delete('s1');
+    expect(jobs.runningCount()).toBe(0);
+    jobs.observe('s1', part('completed'));
+    expect(changes).toHaveLength(2);
+  });
+});

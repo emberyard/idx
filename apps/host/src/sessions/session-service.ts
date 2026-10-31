@@ -69,6 +69,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly projects: ProjectService;
   readonly profiles: ProfileService;
   readonly attention: AttentionService;
+  /** IDX-699: a chat's status or a background job changed; the keep-awake count may have changed. */
+  readonly workChanged?: (() => void) | undefined;
   /** IDX-46: when set, every Claude launch first checks a `claude` CLI exists (absent in tests with fake drivers). */
   readonly claudeCli?: Pick<ClaudeCliService, 'ensure'> | undefined;
   /** IDX-38: when set, every Gemini session first checks a way to run it exists (gemini, or agy in the terminal). */
@@ -425,6 +427,8 @@ export class SessionService {
         else if (outcome === 'completed' || outcome === 'ended') this.deps.attention.raise(s, 'done');
       },
       log: (msg) => deps.log(msg),
+      changed: () => { deps.workChanged?.(); },
+      isLive: (id) => this.isLive(id),
     });
     this.modelCache = new ModelCache(join(deps.paths.root, MODELS.cacheFile), deps.now);
     this.commandCache = new CommandCache(join(deps.paths.root, COMPOSER.commandCacheFile));
@@ -440,6 +444,16 @@ export class SessionService {
     const s = this.store.getSession(id);
     if (!s) throw notFound('session', id);
     return s;
+  }
+
+  /** IDX-699: chats (any CLI, terminal chats too) that are Working now. A chat waiting on the person is not work. */
+  workingCount(): number {
+    return this.store.listSessions({}).filter((x) => x.status === 'working').length;
+  }
+
+  /** IDX-699: background jobs running now (see BackgroundJobs.runningCount). */
+  jobsRunning(): number {
+    return this.jobs.runningCount();
   }
 
   /** IDX-67: chats with a running CLI process. */
@@ -3267,6 +3281,7 @@ export class SessionService {
     // IDX-422: a turn running again (here or in the terminal) ends the interruption mark.
     if (status === 'working' && before.status !== 'working') this.restart.clear(id);
     if (status === 'working') { if (before.status !== 'working') this.workingSince.set(id, now); } else this.workingSince.delete(id);
+    if (before.status !== status) this.deps.workChanged?.();
     return this.store.getSession(id) ?? session;
   }
 

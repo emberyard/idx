@@ -140,6 +140,8 @@ export interface IdxPreload {
   onHost(cb: (host: { port: number; token: string }) => void): () => void;
   onMenuCommand(cb: (command: MenuCommand) => void): () => void;
   onFocusSession(cb: (target: { projectId: string; sessionId: string }) => void): () => void;
+  /** ticket 699: main's note that it is (or is no longer) keeping the Mac awake, and for how much work. */
+  onKeepAwake(cb: (note: { holding: boolean; chats: number; jobs: number }) => void): () => void;
   /** ticket 104: another window asked this one to start a new chat in its project. */
   onNewChatIn(cb: (target: { projectId: string }) => void): () => void;
   browser: {
@@ -305,6 +307,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     onHost: (cb) => b.onHost((h) => cb({ port: h.port, token: h.token })),
     onMenuCommand: (cb) => b.onMenuCommand(cb),
     onFocusSession: (cb) => b.onFocusSession(cb),
+    onKeepAwake: (cb) => (b.onKeepAwake ? b.onKeepAwake(cb) : () => {}),
     onNewChatIn: (cb) => (b.onNewChatIn ? b.onNewChatIn(cb) : () => {}),
     browser: {
       show,
