@@ -6,6 +6,7 @@ import { usePrependOnly } from '../chat/useHistoryPaging';
 import { fullHistory } from '../store/hydrate';
 import { scrollMemory } from '../store/restoreMemory';
 import { SessionHeader } from '../chat/SessionHeader';
+import { CostBar } from '../chat/CostBar';
 import { LimitBanner } from '../chat/ChatStatus';
 import { lastAnswerMarkdown, transcriptMarkdown } from '../chat/transcriptMarkdown';
 import { runLastShell } from '../chat/RunShell';
@@ -212,6 +213,7 @@ export function ChatView() {
       {!centred && sessionId ? <LimitBanner sessionId={sessionId} /> : null}
       {/* ticket 643: the quiet-files question sits in the flow above the message box of a chat in its project, never over other UI. */}
       {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
+      {sessionId ? <div className="flex justify-center px-gutter"><CostBar sessionId={sessionId} /></div> : null}
       <div ref={composerSlot} data-testid="composer-slot">
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
