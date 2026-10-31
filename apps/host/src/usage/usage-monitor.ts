@@ -104,7 +104,7 @@ export class UsageMonitor {
     let raw: unknown;
     try { raw = await this.d.read(id); } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      this.d.log(`usage read failed for ${id}: ${msg.slice(0, 200)}`);
+      this.d.log(`usage read failed for ${id}: ${msg.slice(0, USAGE_SAMPLES.logMax)}`);
       if (/\b429\b|rate.?limit|too many requests/i.test(msg)) return { ok: false, kind: 'rate_limited' };
       if (/timed out/i.test(msg)) return { ok: false, kind: 'timeout' };
       return { ok: false, kind: 'failed' };

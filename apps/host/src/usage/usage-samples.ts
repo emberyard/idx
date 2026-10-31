@@ -1,4 +1,4 @@
-import { USAGE_SAMPLES, type UsageSampleSource } from '@idx/protocol/config';
+import { DAY_MS, USAGE_SAMPLES, type UsageSampleSource } from '@idx/protocol/config';
 import type { UsageSample, UsageWindow } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
 
@@ -54,7 +54,7 @@ export class UsageSamples {
 
   /** Drops samples older than `keepDays`. */
   prune(): number {
-    try { return this.d.db.prepare('DELETE FROM usage_samples WHERE measured_at < ?').run(this.d.now() - USAGE_SAMPLES.keepDays * 86_400_000).changes; } catch (e) { this.d.log('usage samples: prune failed', e); return 0; }
+    try { return this.d.db.prepare('DELETE FROM usage_samples WHERE measured_at < ?').run(this.d.now() - USAGE_SAMPLES.keepDays * DAY_MS).changes; } catch (e) { this.d.log('usage samples: prune failed', e); return 0; }
   }
 
   /** Settings > Diagnostics > Reset. */

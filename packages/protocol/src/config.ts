@@ -7789,6 +7789,8 @@ export const USAGE_SAMPLES = {
   /** Samples older than this are pruned. */
   keepDays: 90,
   listMax: 2000,
+  /** A failed reading's message is cut to this long in the log. */
+  logMax: 200,
   /** Labs row id: the 5-minute poll is automatic, so it is a switch (Re-check by hand always works). */
   labId: 'usage.readings',
   copy: {
