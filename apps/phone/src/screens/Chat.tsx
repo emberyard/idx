@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GLOSSARY, PHONE_REMOTE, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
-import { loadChat, loadSafety, useConn } from '../app';
+import { loadChat, loadResult, loadSafety, useConn } from '../app';
 import { prependChat, upsertSession, usePhone } from '../store';
 import { MessageView, RichText, resultsOf } from '../parts/Message';
 import { PermissionCard } from '../parts/PermissionCard';
+import { ResultCard } from '../parts/ResultCard';
 import { BypassSheet, Header, ModeBadge, startOf, statusWord, useCliName } from '../parts/ui';
 
 const A = PHONE_REMOTE.app;
@@ -48,6 +49,14 @@ export function ChatScreen({ id }: { id: string }) {
     void loadChat(conn, id).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   }, [conn, id, online]);
 
+  // IDX-674 P0: the result card follows the chat: read again whenever a turn ends (status leaves working) or the socket comes back.
+  const status = session?.status;
+  const result = usePhone((s) => s.results?.[id] ?? null);
+  useEffect(() => {
+    if (!online || status === 'working') return;
+    void loadResult(conn, id);
+  }, [conn, id, online, status]);
+
   // IDX-624 S2: a finished reply read here is read: the New reply mark goes on the phone and on the Mac (the same attention item).
   const unread = usePhone((s) => s.attention.some((a) => a.sessionId === id && a.kind === 'done'));
   useEffect(() => {
@@ -66,7 +75,7 @@ export function ChatScreen({ id }: { id: string }) {
   useLayoutEffect(() => {
     const el = list.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [messages.length, streaming.join('').length, pending.length]);
+  }, [messages.length, streaming.join('').length, pending.length, result?.finishedAt]);
 
   const loadEarlier = async () => {
     const oldest = messages[0];
@@ -124,6 +133,7 @@ export function ChatScreen({ id }: { id: string }) {
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {working && streaming.length === 0 ? <p className="working" role="status">{A.working}</p> : null}
         {pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}
+        {result && !working && pending.length === 0 ? <ResultCard result={result} /> : null}
       </div>
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}

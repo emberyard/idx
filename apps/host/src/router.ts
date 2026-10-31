@@ -23,6 +23,7 @@ import type { ViewService } from './views/view-service.js';
 import type { MetricsService } from './metrics/metrics-service.js';
 import type { UsageLedger } from './usage/usage-ledger.js';
 import type { TimeLedger } from './time/time-ledger.js';
+import type { MacPresence } from './phone/mac-presence.js';
 import type { SafetyPrefsService } from './safety/safety-prefs.js';
 import type { LabsService } from './labs/labs-service.js';
 import type { ContextLedger } from './context/context-ledger.js';
@@ -61,6 +62,8 @@ export interface HostServices {
   smoke?: { store: { read(): import('@idx/protocol/observability').SmokeRun[] } } | undefined;
   /** IDX-732 (optional so older test wiring keeps compiling; startHost always passes it). */
   time?: TimeLedger | undefined;
+  /** IDX-674 P0: whether the person is at this Mac (phone alerts stay quiet then); fed by the same presence samples. */
+  presence?: MacPresence | undefined;
   /** IDX-412 (optional so older test wiring keeps compiling; startHost always passes it). */
   safety?: SafetyPrefsService | undefined;
   /** IDX-698: snoozed chats. */
@@ -152,7 +155,7 @@ export function registerCoreHandlers(
   });
   server.handle('release.event', (p) => { s.time?.releaseEvent(p.kind, p.version, p.detail); return ok; });
   server.handle('time.session', (p) => s.time?.session(p.sessionId) ?? { focus: 0, review: 0, agent: 0, wait: 0, waits: 0, since: null });
-  server.handle('time.presence', (p) => { s.time?.presence(p); return ok; });
+  server.handle('time.presence', (p) => { s.time?.presence(p); s.presence?.report(p); return ok; });
   server.handle('time.reset', () => ({ deleted: s.time?.reset() ?? 0 }));
   server.handle('time.export', (p) => {
     if (!s.time) throw new RpcError(RpcErrorCode.Conflict, 'The time ledger is not available');
@@ -347,6 +350,9 @@ export function registerCoreHandlers(
   server.handle('session.phoneState', (p) => s.sessions.phoneState(p.id));
   server.handle('session.measured', (p) => s.sessions.measured(p.id));
   server.handle('session.recap', (p) => s.sessions.recap(p.id));
+  // IDX-674 P0: the phone's result card and catch-up list (stored rows only, rules only).
+  server.handle('session.result', (p) => s.sessions.result(p.id));
+  server.handle('session.results', (p) => s.sessions.results(p));
   server.handle('session.suggest', (p) => s.sessions.suggest(p));
   server.handle('session.mergedPrs', () => s.sessions.mergedPrs());
   server.handle('session.terminalChats', (p) => s.sessions.terminalChats(p));

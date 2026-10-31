@@ -2,8 +2,9 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore } 
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { Connection } from './connection';
 import { listenForAlertTaps, registerServiceWorker, setBadge } from './alerts';
-import { badgeCount, onProject, onProjectRemoved, onSessionEvent, setChat, setHome, usePhone } from './store';
+import { badgeCount, catchUpSince, onProject, onProjectRemoved, onSessionEvent, setChat, setHome, usePhone } from './store';
 import { AlertsScreen } from './screens/Alerts';
+import { ChangesScreen } from './screens/Changes';
 import { Home } from './screens/Home';
 import { ProjectScreen } from './screens/Project';
 import { ChatScreen } from './screens/Chat';
@@ -21,12 +22,14 @@ export type Route =
   | { name: 'home' }
   | { name: 'project'; id: string }
   | { name: 'chat'; id: string }
+  | { name: 'changes'; id: string; summaryId: string }
   | { name: 'new-chat'; projectId: string }
   | { name: 'new-project' }
   | { name: 'alerts' };
 
 export function parseRoute(hash: string): Route {
-  const [, a, b] = hash.replace(/^#/, '').split('/');
+  const [, a, b, c, d] = hash.replace(/^#/, '').split('/');
+  if (a === 'c' && b && c === 'changes' && d) return { name: 'changes', id: decodeURIComponent(b), summaryId: decodeURIComponent(d) };
   if (a === 'p' && b) return { name: 'project', id: decodeURIComponent(b) };
   if (a === 'c' && b) return { name: 'chat', id: decodeURIComponent(b) };
   if (a === 'new-chat' && b) return { name: 'new-chat', projectId: decodeURIComponent(b) };
@@ -39,6 +42,7 @@ export function hrefOf(r: Route): string {
   switch (r.name) {
     case 'project': return `#/p/${encodeURIComponent(r.id)}`;
     case 'chat': return `#/c/${encodeURIComponent(r.id)}`;
+    case 'changes': return `#/c/${encodeURIComponent(r.id)}/changes/${encodeURIComponent(r.summaryId)}`;
     case 'new-chat': return `#/new-chat/${encodeURIComponent(r.projectId)}`;
     case 'new-project': return '#/new-project';
     case 'alerts': return '#/alerts';
@@ -66,7 +70,26 @@ export async function loadHome(conn: Connection): Promise<void> {
   ]);
   setHome({ projects, sessions, attention, profiles });
   usePhone.setState({ snoozes });
-  await loadSafety(conn);
+  await Promise.all([loadSafety(conn), loadCatchUp(conn)]);
+}
+
+/** IDX-674 P0: what finished while you were away (since the list was last cleared here). An older Mac without results shows none. */
+export async function loadCatchUp(conn: Connection): Promise<void> {
+  const since = catchUpSince();
+  const got = await conn.call('session.results', since !== undefined ? { since } : {}).catch(() => []);
+  const catchUp = Array.isArray(got) ? got : [];
+  // A chat started on the Mac after Home loaded is not in the phone's list yet: read the list again so its row has a name.
+  if (catchUp.some((r) => !usePhone.getState().sessions[r.sessionId])) {
+    const sessions = await conn.call('session.list', {}).catch(() => null);
+    if (Array.isArray(sessions)) usePhone.setState((s) => ({ sessions: { ...s.sessions, ...Object.fromEntries(sessions.map((x) => [x.id, x])) } }));
+  }
+  usePhone.setState({ catchUp });
+}
+
+/** IDX-674 P0: one chat's latest finished answer (the result card). */
+export async function loadResult(conn: Connection, id: string): Promise<void> {
+  const r = await conn.call('session.result', { id }).catch(() => null);
+  usePhone.setState((s) => ({ results: { ...s.results, [id]: r && typeof r === 'object' && 'files' in r ? r : null } }));
 }
 
 /** IDX-679: the Mac's safety prefs. If they cannot be read the phone assumes the most careful ones (nothing confirmed), as the desktop does. */
@@ -135,6 +158,7 @@ export function App({ conn }: { conn: Connection }) {
       <Banner />
       {route.name === 'project' ? <ProjectScreen id={route.id} />
         : route.name === 'chat' ? <ChatScreen key={route.id} id={route.id} />
+          : route.name === 'changes' ? <ChangesScreen key={`${route.id}:${route.summaryId}`} id={route.id} summaryId={route.summaryId} />
           : route.name === 'new-chat' ? <NewChat projectId={route.projectId} />
             : route.name === 'new-project' ? <NewProject />
               : route.name === 'alerts' ? <AlertsScreen />
