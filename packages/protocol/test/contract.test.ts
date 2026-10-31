@@ -24,6 +24,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   // IDX-114 (temporary): Pick projects from Yantra.
   'yantra.detect', 'yantra.projects', 'yantra.add',
   'safety.get', 'safety.set', 'safety.import', // IDX-412
+  'power.keepAwake', // IDX-699
   'otherFiles.ask', 'otherFiles.decide', 'otherFiles.list', 'otherFiles.undo', 'trust.rules', 'trust.removeRule', 'permissions.macos', 'permissions.openPane',
   'approvals.focus', 'approvals.log', 'approvals.alwaysAsk',
   // IDX-157: chat process lifecycle.

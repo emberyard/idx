@@ -44,6 +44,8 @@ export function makeSessionEnv(opts: {
   approvals?: SessionServiceDeps['approvals'];
   /** IDX-547: wires a real RulesService over these (mutable) host settings; also registers fake cursor drivers. */
   rulesSettings?: HostSettings;
+  /** IDX-699 */
+  workChanged?: () => void;
 } = {}): SessionEnv {
   const env = makeTestEnv();
   const made: FakeDriver[] = [];
@@ -76,6 +78,7 @@ export function makeSessionEnv(opts: {
     ...(opts.claudeDefaults ? { claudeDefaults: opts.claudeDefaults } : {}), ...(opts.settings ? { settings: opts.settings } : {}), ...(opts.checkTranscripts ? { checkTranscripts: true } : {}),
     ...(opts.claudeSessions ? { claudeSessions: opts.claudeSessions } : {}),
     ...(opts.metrics ? { metrics: opts.metrics } : {}),
+    ...(opts.workChanged ? { workChanged: opts.workChanged } : {}),
     ...(opts.usage ? { usage: opts.usage } : {}),
     ...(opts.accountSignals ? { accountSignals: opts.accountSignals } : {}),
     ...(opts.lifecycle ? { lifecycle: opts.lifecycle } : {}),
