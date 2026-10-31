@@ -1,4 +1,5 @@
-import { APPROVALS, COMPOSER, ENV_DATA_DIR, GROK_CLI, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS, scrubClaudeSessionEnv } from '@idx/protocol/config';
+#!/usr/bin/env node
+import { APPROVALS, COMPOSER, ENV_DATA_DIR, HEADLESS, hostUrl, GROK_CLI, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { readClaudeDefaults } from './claude/user-settings.js';
 import { ShellEnvService } from './env/shell-env.js';
 import { setLoginEnvReady } from './env/login-shell.js';
@@ -15,6 +16,18 @@ import { idxPaths, idxPathsFromRoot } from '@idx/protocol/config';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { historyImageSaver } from './sessions/history-images.js';
+import { parseHostArgs } from './headless/options.js';
+import { headlessSecretsKey } from './secrets/headless-key.js';
+
+// IDX-701 B1: `idx-host --headless --data <dir> --bind <addr>` runs the host on its own (Linux box, remote machine).
+// Without --headless nothing changes: the desktop spawns this file and talks to it over loopback.
+const args = parseHostArgs(process.argv.slice(2), process.env, homedir());
+if (args.kind === 'help' || args.kind === 'error') {
+  if (args.kind === 'error') process.stderr.write(`idx-host: ${args.message}\n`);
+  process.stderr.write(`${HEADLESS.copy.usage}\n`);
+  process.exit(args.kind === 'error' ? 2 : 0);
+}
+const headless = args.kind === 'headless' ? args.options : null;
 
 // Switch test (13 Oct): never inherit a Claude Code session's identity (IDX started from inside one); every Claude this
 // host starts (chats, terminals, the model probe) gets a clean env and keeps its transcript.
@@ -22,11 +35,11 @@ const scrubbed = scrubClaudeSessionEnv(process.env);
 if (scrubbed.length > 0) console.error(`[idx-host] removed inherited Claude Code session env: ${scrubbed.join(', ')}`);
 
 // IDX-34: the desktop's one-time provider token arrives on stdin (never in env, where `ps eww` would show it).
-const secretsProviderToken = process.env[ENV_SECRETS_PROVIDER_STDIN] === '1'
+const secretsProviderToken = !headless && process.env[ENV_SECRETS_PROVIDER_STDIN] === '1'
   ? await readFirstLine(process.stdin, SECRETS.providerStdinTimeoutMs)
   : undefined;
 delete process.env[ENV_SECRETS_PROVIDER_STDIN];
-const dataDir = process.env[ENV_DATA_DIR];
+const dataDir = headless?.dataDir ?? process.env[ENV_DATA_DIR];
 // IDX-67: structured, rotated, redacted host log (`logs/host.jsonl`) and error records (`diagnostics/errors.jsonl`).
 const obs = hostObservability(dataDir ? idxPathsFromRoot(dataDir) : idxPaths(homedir()), HOST_VERSION);
 let starting = true;
@@ -61,6 +74,13 @@ try {
     cursorProbe: ({ cursorCli, paths }) => defaultCursorProbe(process.env, { cursorPath: () => cursorCli.path(), dataRoot: paths.root, clientVersion: HOST_VERSION }),
     shellEnv, secretsProviderToken, ...(dataDir ? { dataDir } : {}),
     log: obs.log, errors: obs.errors,
+    ...(headless ? {
+      headless: true, bind: headless.bind, port: headless.port,
+      secretsSelfProvide: () => headlessSecretsKey({
+        root: headless.dataDir, mode: headless.secrets,
+        warn: (m) => { process.stderr.write(`[idx-host] ${m}\n`); obs.log(m); },
+      }),
+    } : {}),
   });
 } catch (err) {
   starting = false; // the failure is handled here, not by the last-resort catch
@@ -70,6 +90,11 @@ try {
 starting = false;
 // The only stdout line on a good start. The desktop supervisor matches on pid; the token is read from the 0600 lockfile, never printed.
 process.stdout.write(`${JSON.stringify({ type: 'ready', port: host.port, pid: process.pid })}\n`);
+if (headless) {
+  // Never the token: it is in the owner-only host.json of the data folder.
+  const where = hostUrl(host.port, '', headless.bind).replace(/\?token=$/, '');
+  process.stderr.write(`[idx-host] headless host ${HOST_VERSION} listening on ${where} (data ${headless.dataDir}; token in host.json, owner-only)\n`);
+}
 
 // IDX-158: last resort if the host exits without close() (an uncaught error path): no CLI group outlives it.
 process.on('exit', () => { children.killAllNow(); });

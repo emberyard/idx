@@ -21,7 +21,8 @@ import { AccountMetaStore } from './accounts/account-meta.js';
 import { retitleUntitledChats, shortenAutoTitles } from './projects/chat-titles.js';
 import { ProjectService } from './projects/project-service.js';
 import { loadInsecureKey } from './secrets/insecure-key.js';
-import { SecretStore } from './secrets/secret-store.js';
+import { SecretStore, type SecretsProvision } from './secrets/secret-store.js';
+import { loadHostId } from './headless/host-id.js';
 import { registerCoreHandlers } from './router.js';
 import { registerYantraImport } from './yantra-import/index.js';
 import { DraftEdit } from './composer/draft-edit.js';
@@ -88,6 +89,12 @@ export interface StartHostOptions {
   labsFeatures?: readonly LabFeature[] | undefined;
   dataDir?: string | undefined;
   port?: number | undefined;
+  /** IDX-701: the address to listen on (default 127.0.0.1). main.ts allows only loopback or a Tailscale address. */
+  bind?: string | undefined;
+  /** IDX-701: started with `--headless` (no desktop); reported by `host.info`. */
+  headless?: boolean | undefined;
+  /** IDX-701: a headless host's own secrets key (Secret Service or key file), instead of waiting for the desktop. */
+  secretsSelfProvide?: (() => Promise<SecretsProvision>) | undefined;
   /** A registry, or a builder that gets the host's `claude` resolver (IDX-46) for the real Claude driver. */
   drivers?: DriverRegistry | ((ctx: { claudeCli: ClaudeCliService; settings: SettingsService; paths: IdxPaths }) => DriverRegistry) | undefined;
   /** IDX-46: check that a `claude` CLI exists before every Claude launch (the daemon with the real driver). */
@@ -224,6 +231,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // Owner-only data folder, also when an older build or Electron created it with the default 0755.
   for (const dir of [paths.root, paths.logs]) chmodSync(dir, DATA_PERMISSIONS.dirMode);
   reserveLock(paths.lockfile);
+  const bind = options.bind ?? HOST_BIND_ADDRESS;
 
   let db: ReturnType<typeof openDatabase>;
   let server: RpcServer;
@@ -258,7 +266,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const backups = new BackupService({ db, dataDir: paths.root, now, log, ...(options.backupTiming ?? {}) });
   try {
     server = await startRpcServer({
-      host: HOST_BIND_ADDRESS, port: options.port ?? HOST_PORT, token,
+      host: bind, port: options.port ?? HOST_PORT, token,
       onError: (err) => {
         log('rpc handler failed', err);
         // IDX-67: an unexpected handler failure (not a typed RpcError the UI already explains) is an error record.
@@ -281,6 +289,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     providerToken: options.secretsProviderToken,
     insecureKey: insecure ? loadInsecureKey(paths.root) : undefined,
     hasPlaintext: () => profilesRef?.hasPlaintext() ?? false,
+    selfProvide: options.secretsSelfProvide,
   });
   let accountsRef: AccountService | null = null;
   const profiles = new ProfileService(deps, secrets, { prepareFolder: async (a) => { await accountsRef?.prepareFolder(a); } });
@@ -290,6 +299,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     if (moved > 0) log(`moved ${moved} plaintext profile value(s) into the encrypted secret store`);
   });
   secrets.unlockInsecure();
+  if (options.secretsSelfProvide && !insecure) {
+    const st = await secrets.unlockSelf();
+    log(`secrets: ${st.state}${st.message ? ` (${st.message})` : ''}`);
+  }
+  const hostId = phase('host id', () => loadHostId(paths.root), 'unknown');
   const projects = new ProjectService(deps);
   const views = new ViewService(deps);
   const metrics = new MetricsService(db, now);
@@ -439,6 +453,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   let terminalCount = (): number => 0;
   registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, smoke: { store: smokeStore }, time, presence: macPresence, outside, safety, labs, projectCards, foundFolders, memory, keepAwake, snooze, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
+    machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind },
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
   registerYantraImport(server, { projects, log });
@@ -457,7 +472,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const phone = new PhoneService({
     db, now, log, broadcast: deps.broadcast, home: homedir(),
     projects: () => projects.list({ includeArchived: true }),
-    upstreamUrl: () => hostUrl(server.port, token),
+    upstreamUrl: () => hostUrl(server.port, token, bind),
     staticDir: options.phoneDir !== undefined ? options.phoneDir : (process.env[ENV_PHONE_DIR] || fileURLToPath(new URL('../../phone/dist', import.meta.url))),
     loopbackPairing: process.env[ENV_PHONE_LOOPBACK_PAIRING] === '1',
     account: (id) => { try { const p = profiles.get(id ?? DEFAULT_PROFILE_ID); return { provider: p.provider, kind: p.kind, metered: p.metered }; } catch { return null; } },
@@ -531,7 +546,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, time, errors, phone };
   try {
     await options.register?.(context);
-    writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now() });
+    writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now(), address: bind, hostId });
     // IDX-700: past chat text is indexed once, in the background, in short chunks (a no-op when it is already done or switched off).
     sessions.searchIndex().startBackfill();
     outside.start(); // IDX-716: first background pass after OUTSIDE_CHATS.background.firstMs (never at startup itself)
@@ -581,7 +596,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   return {
     port: server.port,
     token,
-    url: hostUrl(server.port, token),
+    url: hostUrl(server.port, token, bind),
     paths,
     context,
     eagerResume,

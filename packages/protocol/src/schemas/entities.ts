@@ -942,8 +942,28 @@ export const HostLock = z.object({
   version: z.string(),
   protocol: z.number().int(),
   startedAt: Timestamp,
+  /** IDX-701: the address the host listens on (absent = 127.0.0.1) and this data folder's stable host id. */
+  address: z.string().optional(),
+  hostId: z.string().optional(),
 });
 export type HostLock = z.infer<typeof HostLock>;
+
+/**
+ * IDX-701 ("the machine is just a value"): a path on one host. Today every path a host returns is on that host; a client
+ * that talks to several hosts (B2) keys paths by `{ host, path }` with `host` = that host's `host.info` id.
+ */
+export const HostPath = z.object({ host: z.string().min(1), path: z.string() });
+export type HostPath = z.infer<typeof HostPath>;
+
+/** IDX-701: which machine a client is talking to. */
+export const HostInfo = z.object({
+  hostId: z.string().min(1),
+  platform: z.string(),
+  headless: z.boolean(),
+  address: z.string(),
+  version: z.string(),
+});
+export type HostInfo = z.infer<typeof HostInfo>;
 
 /** `/` menu entry, fed by the SDK's `supportedCommands()` (subsystem D). */
 export const SlashCommand = z.object({
@@ -1065,7 +1085,9 @@ export type FileDiff = z.infer<typeof FileDiff>;
  * `unavailable` = no usable store, saving is refused (`message` says why and what to do); `insecure` =
  * IDX_INSECURE_SECRETS=1 test key. `sealed` = encrypted keys exist; `keyRequested` = the host is waiting for the key.
  */
-export const SecretsState = z.enum(['keychain', 'locked', 'unavailable', 'insecure']);
+// IDX-701: a headless host unlocks itself: `secret-service` = the key is in the system Secret Service (as safe as `keychain`);
+// `keyfile` = no keyring answered, the key is an owner-only file next to idx.db (`message` says so, shown as a warning).
+export const SecretsState = z.enum(['keychain', 'locked', 'unavailable', 'insecure', 'secret-service', 'keyfile']);
 export type SecretsState = z.infer<typeof SecretsState>;
 export const SecretsStatus = z.object({
   state: SecretsState,

@@ -201,6 +201,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:dock` | the Dock menu and window titles |
 | `live:accounts` | Settings ▸ Accounts: sign-in inside the row, folders, Share my setup, existing folder, capabilities |
 | `live:gaps` | Claude gaps: plan usage, MCP elicitation, MCP servers, effort / fast mode, Chat settings popover (IDX-504), background, agent checklist |
+| `live:subagents` | Sub-agents (IDX-704): the closed fold under a chat row, its children (name, role, CLI mark, state, elapsed, last line), calm refresh, the Sub-agents board from ⌘K and the Details header, "not reported" for a Grok chat (fake claude with background sub-agents, fake grok) |
 | `live:bgjobs` | Background jobs (IDX-398/399/403): SDK background shell and a detached `nohup … &` job (fake claude, real child processes): plain name, raw command on hover, live 3-line tail with percent / n of m / ETA, ended vs failed (quiet New reply mark vs Needs you error + notification), the finished-job notification only with the toggle on, Stop on a detached job |
 | `live:climark` | CLI marks (IDX-712): a chat on each of the five CLIs; the right letters on sidebar rows (Antigravity from its account), every chat header names its CLI after the title, ⌘K marks the non-default CLIs, Settings ▸ Appearance ▸ Colour gives five colours none of them amber, no header overlap or sideways scroll from 3840 to 760 wide; `--shots` pictures at 3840, 1440, 900 and 760, dark and light, mono and colour |
 | `live:projectcards` | IDX-706 the "what is this" project cards: eight fake projects (clean pushed, dirty, dormant clean, dormant dirty, no git, monorepo, hostile 300-char text, 5000+ entries); the first `project.cards` call answers at once from the cache; every card right (description, state, Unsaved work, Suggest archive); the Projects page at 1440 and 3840 (rows stay 44 px, no overlap or clipping, long text cut with hover text); the sidebar project line carries the card on hover and stays inside at widths 200 to 420; nothing in any project folder changed (every file and the git index compared before and after). Pictures go to outDir |
@@ -487,8 +488,9 @@ Crash safety: open spans carry `hb_ts`, updated every 60 s with `time_state.hear
   Custom endpoint (an AI gateway or local models such as Ollama).
 - SQLite database: `<data>/idx.db` (projects, sessions, windows, profiles, message cache). Claude transcripts
   stay in `~/.claude/projects`.
-- `<data>/host.json` is the host lockfile, mode `0600`: `{ pid, port, token, version, protocol, startedAt }`.
-  Clients connect to `ws://127.0.0.1:<port>/?token=<token>`. Never log the token.
+- `<data>/host.json` is the host lockfile, mode `0600`: `{ pid, port, token, version, protocol, startedAt, address, hostId }`.
+  Clients connect to `ws://<address>:<port>/?token=<token>` (address 127.0.0.1 unless a headless host was given a
+  Tailscale address). Never log the token. `<data>/host-id` is the data folder's stable host id (`host.info`, IDX-701).
 - The desktop restarts a host that exits or misses three pings in a row (5 s interval, 3 s timeout).
 
 ## Referral manifest (IDX-485)
@@ -705,6 +707,13 @@ Account env values (e.g. `GEMINI_API_KEY` from Settings ▸ Accounts) are never 
   `<data>/secrets.insecure.key` (`0600`). Anyone who can read the data folder can read the secrets; the app never sets it.
   A host started without a provider token (and without this flag) can read no secrets and save none.
 
+## Headless host (IDX-701)
+
+`node apps/host/dist/main.js --headless --data <dir> --bind <addr>` runs the host with no app window (Linux first). Binds
+loopback or a Tailscale address only; keys go to the Secret Service (`secret-tool`) or, loudly labelled, an owner-only key
+file; a systemd user unit is in `apps/host/deploy/`. CI runs `scripts/headless/smoke.mjs` on Ubuntu;
+`scripts/headless/docker-smoke.sh [keyring]` is the same proof in a container. Full guide: `docs/headless-host.md`.
+
 ## Licence status
 
 IDX is private and proprietary: all rights reserved (see `LICENSE`; `package.json` says `UNLICENSED`). It is not open
@@ -722,6 +731,7 @@ the app bundle stays). Full list, sources and the by-hand commands: `docs/uninst
 - Design language and tokens: `docs/design/design-language.md`, `docs/design/reference-tokens.dtcg.json`
 - Plans, deviations, integration checklists: `docs/superpowers/plans/`
 - Uninstall and every on-disk location: `docs/uninstall.md`
+- Headless host on Linux (flags, secrets, systemd): `docs/headless-host.md`
 - Agent rules: `CLAUDE.md`
 
 ## A chat never stays Working for ever (IDX-561)

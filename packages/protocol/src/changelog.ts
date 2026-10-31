@@ -28,7 +28,6 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
-  // NEXT (not yet released)
   {
     version: '0.1.58', date: '2026-10-31',
     headlines: ['Bypass now still asks before publishing, deploying, spending, force-pushing main or deleting outside the project.', 'Chat memory record (Settings > Labs): IDX can write down what each chat is about, kept on this Mac, for the projects you pick.'],
@@ -39,6 +38,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'On a busy Mac, going Back or Forward between projects could flash the project you had just left for a moment. It no longer does.',
     ],
     new: [
+      'For a second machine: the IDX engine can now run on its own on a Linux computer, with no app window, reachable only from that computer or your Tailscale network. Saved keys use the system keyring there, or a clearly marked owner-only key file. Connecting the app to it comes next.',
+      'Sub-agents are easier to follow. A chat that started sub-agents or background jobs gets a small closed fold under its row in the chats list ("3 sub-agents · 1 running"); open it to see each one\'s name, what it was asked, its CLI, state, time and last line. Details has a new Sub-agents board for every chat open in the window, also in ⌘K as "Show sub-agents and background jobs". It only opens when you ask, refreshes about once a minute, and a CLI that does not report sub-agents says so.',
       'Phone: a finished answer ends with a short result card: its first sentence or two (taken from the answer, never rewritten), the files it changed, and See changes, a read-only view of the diff. Home lists what finished while you were away, with Clear.',
       'Phone alerts stay quiet while you are using this Mac. If a chat still waits on you when you step away (2 minutes without keyboard or pointer, or the screen locked), the alert arrives then.',
       'With Chat memory record on, a chat\'s menu and ⌘K have Fork to another CLI…: pick the CLI, account and model, and a new chat opens in the same project with a hand-off message in the box: what IDX recorded (each line with its source), the last turns word for word and where the full transcript is. Nothing is sent until you press Enter. The two chats link to each other in Details > What IDX knows. Claude to Claude still uses Fork chat, which keeps the whole history.',

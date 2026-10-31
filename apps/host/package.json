@@ -1,10 +1,11 @@
 {
   "name": "@idx/host",
-  "version": "0.1.57",
+  "version": "0.1.58",
   "private": true,
   "description": "IDX host: long-lived Node daemon (projects, sessions, windows, attention, SQLite) behind a local JSON-RPC WebSocket",
   "type": "module",
   "main": "./dist/main.js",
+  "bin": { "idx-host": "./dist/main.js" },
   "exports": {
     ".": {
       "@idx/source": "./src/index.ts",
