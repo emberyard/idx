@@ -4484,6 +4484,12 @@ export const GROK_CLI = {
    */
   setConfigMethod: 'session/set_config_option',
   configIds: { model: 'model', effort: 'reasoning_effort' },
+  /**
+   * IDX-557: `session/new` and `session/load` `_meta.contextWindow` (grok 1.0.70 binary, `parse_context_window_meta`:
+   * a positive integer; a bad value is ignored). Not a `configOptions` id and not a CLI flag (`grok --help` 1.0.70).
+   * The terminal sets the same choice with `/context-window`. 256000 is what every model advertises as `totalContextTokens`.
+   */
+  contextMetaKey: 'contextWindow',
   /** Terminal flags (`grok --help`, 1.0.67): `-m, --model <MODEL>` and `--reasoning-effort <EFFORT>` (alias `--effort`). */
   terminalFlags: { model: '-m', effort: '--reasoning-effort' },
   /**
@@ -8959,6 +8965,22 @@ export const GROK_START = {
   settingsWord: 'Settings',
 } as const;
 
+/**
+ * IDX-557: the context window a new Grok chat asks for. Grok 1.0.70 advertises `[256000, 500000]` and starts at 256000.
+ * Passed as `session/new` `_meta.contextWindow` (`GROK_CLI.contextMetaKey`).
+ */
+export const GROK_CONTEXT = {
+  windows: [256_000, 500_000] as const,
+  default: 256_000 as const,
+  labels: { 256000: '256k', 500000: '500k' } as Readonly<Record<256000 | 500000, string>>,
+  settingLabel: 'Context window',
+  hint: 'New Grok chats. 256k is what Grok starts on. 500k is the other size it advertises (the terminal command is /context-window). On the public API, a prompt of 200k tokens or more is billed at the higher rate for the whole request. Whether a grok.com subscription meters 500k the same way is not confirmed.',
+} as const;
+export type GrokContextWindow = (typeof GROK_CONTEXT.windows)[number];
+export function grokContextWindow(v: unknown): GrokContextWindow {
+  return (GROK_CONTEXT.windows as readonly unknown[]).includes(v) ? (v as GrokContextWindow) : GROK_CONTEXT.default;
+}
+
 export const NEW_CHAT_CLI = {
   ids: ['last', 'claude', 'gemini', 'antigravity', 'grok', 'cursor'] as readonly StartCliId[],
   default: 'last' as StartCliId,
@@ -9207,6 +9229,8 @@ export const RECAP = {
   /** The last reply: at most this many lines and characters, verbatim. */
   replyLines: 2,
   replyChars: 240,
+  /** The card is a few short lines: done, files, decisions, still open, then idle or state if there is room. */
+  maxLines: 5,
   pathsMax: 50,
   /** A ticket key such as IDX-705 (the same shape Jira and Linear use). */
   ticketPattern: /\b[A-Z][A-Z0-9]{1,9}-\d{1,6}\b/g,
@@ -9223,6 +9247,11 @@ export const RECAP = {
     started: 'Started',
     lastAsked: 'Last you asked',
     lastReply: 'Last reply',
+    doneLine: 'Done',
+    decisions: 'Decisions',
+    stillOpen: 'Still open',
+    /** A pull request the chat named and did not merge. */
+    prOpen: 'not merged',
     changed: 'Changed',
     state: 'State',
     idle: 'Idle for',
@@ -9618,6 +9647,7 @@ export const SETTINGS_RESET = {
           return `${r.word} ${off ? OBSERVER.copy.off : OBSERVER.copy.on}${r.unit && !off ? ` (${resolveObserverLimit(id, lim)} ${r.unit})` : ''}`;
         }).join(', ') },
       { keys: ['grokStart'], label: GROK_START.modelLabel, show: (v) => { const g = v.grokStart as { model: string | null; effort: string | null } | undefined; return g && (g.model || g.effort) ? [g.model, g.effort].filter(Boolean).join(' · ') : GROK_START.cliDefault; } },
+      { keys: ['grokContextWindow'], label: GROK_CONTEXT.settingLabel, show: (v) => GROK_CONTEXT.labels[grokContextWindow(v.grokContextWindow)] },
     ],
     permissions: [
       { keys: ['rememberModeChoice'], label: MODE_MEMORY.label, show: resetOnOff('rememberModeChoice') },

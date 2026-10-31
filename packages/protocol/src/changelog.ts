@@ -33,12 +33,25 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   // NEXT (not yet released)
   {
     version: '0.1.60', date: '2026-11-01',
-    headlines: ['Usage: every reading of your Claude plan limits is now kept, and Re-check asks Claude again on the spot.', 'Settings > Labs > Usage bar (Off): a thin bar at the bottom of the window with every account\'s usage, and a panel with Re-check.'],
+    headlines: [
+      'New Grok chats can use the 500k context window (Settings > Grok). 256k stays the default.',
+      'Behind the scenes: a new check keeps the test stand-ins for Claude, Gemini, Grok and Cursor in step with what the real tools send.',
+    ],
     new: [
       'Every time Claude reports your plan usage (in a chat, or when asked) IDX keeps the reading with when it was taken, so pace and trends can be shown later. It stays on this Mac and follows the usage switch in Settings > Diagnostics.',
       'Re-check: ask Claude for an account\'s plan usage now, without starting a chat. If Claude cannot be read, the last figures stay and the reason is said in plain words.',
       'Settings > Labs > Keep usage up to date (Off): while IDX is open, asks each Claude plan account for its usage every 5 minutes, slower when Claude asks for a pause.',
       'Usage bar: one thin line along the bottom of the window shows each account\'s fullest usage window and when it resets. Click it for every window with an even-pace marker, when it was last checked, Re-check per account or for all, and which account has the most room. Unknown is shown as "Not reported", never 0.',
+      'A reopened chat recap is a few short lines, and bold, italic and code in those lines draw as such.',
+      'Settings > Grok > Context window: 256k or 500k. New Grok chats ask Grok for that size, and the context meter uses it.',
+    ],
+    improved: [
+      'The practice versions of the coding tools used in our tests are now compared with real recordings on every change, so a test can no longer pass against a shape the real tool never sends.',
+      'Releases are now cut by one script, so a version bump can no longer miss a file.',
+      'Releasing a version is one checked command instead of a hand-edited list of steps.',
+    ],
+    fixed: [
+      'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
     switches: ['Keep usage up to date', 'Usage bar'],
   },
