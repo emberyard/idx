@@ -29,6 +29,7 @@ import type { SnoozeService } from './snooze/snooze-service.js';
 import type { OutsideChatsService } from './outside/outside-service.js';
 import type { KeepAwakeService } from './power/keep-awake-service.js';
 import type { ProjectCardService } from './projects/project-cards-service.js';
+import type { FoundFoldersService } from './found/found-service.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
 
@@ -55,6 +56,8 @@ export interface HostServices {
   metrics?: MetricsService | undefined;
   /** IDX-496 (optional so older test wiring keeps compiling; startHost always passes it). */
   usage?: UsageLedger | undefined;
+  /** IDX-709: the daily real-CLI check's results (optional so older test wiring keeps compiling). */
+  smoke?: { store: { read(): import('@idx/protocol/observability').SmokeRun[] } } | undefined;
   /** IDX-732 (optional so older test wiring keeps compiling; startHost always passes it). */
   time?: TimeLedger | undefined;
   /** IDX-412 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -65,6 +68,7 @@ export interface HostServices {
   keepAwake?: KeepAwakeService | undefined;
   /** IDX-706 (optional so older test wiring keeps compiling; startHost always passes it). */
   projectCards?: ProjectCardService | undefined;
+  foundFolders?: FoundFoldersService | undefined;
   /** IDX-708 (optional so older test wiring keeps compiling; startHost always passes it). */
   labs?: LabsService | undefined;
   /** IDX-716 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -116,6 +120,7 @@ export function registerCoreHandlers(
   server.handle('snooze.set', (p) => snooze().set(p.sessionId, p.wakeAt));
   server.handle('snooze.wake', (p) => { snooze().wake(p.sessionId, p.quiet === true); return ok; });
   // IDX-496: the usage ledger (local only; counts, ids and names).
+  server.handle('smoke.last', () => ({ enabled: s.settings.get().dailyRealCliCheck === true, runs: s.smoke?.store.read() ?? [] }));
   server.handle('usage.status', () => s.usage?.status() ?? { enabled: false, rows: 0, since: null });
   server.handle('usage.daily', (p) => s.usage?.daily(p.days) ?? []);
   server.handle('usage.event', (p) => { s.usage?.recordEvent(p.kind, p.featureId, { sessionId: p.sessionId, projectId: p.projectId }); return ok; });
@@ -126,6 +131,11 @@ export function registerCoreHandlers(
     if (!s.time) throw new RpcError(RpcErrorCode.Conflict, 'The time ledger is not available');
     return s.time.summary(p.from, p.to);
   });
+  server.handle('time.insights', (p) => {
+    if (!s.time) throw new RpcError(RpcErrorCode.Conflict, 'The time ledger is not available');
+    return s.time.insights(p.from, p.to);
+  });
+  server.handle('release.event', (p) => { s.time?.releaseEvent(p.kind, p.version, p.detail); return ok; });
   server.handle('time.session', (p) => s.time?.session(p.sessionId) ?? { focus: 0, review: 0, agent: 0, wait: 0, waits: 0, since: null });
   server.handle('time.presence', (p) => { s.time?.presence(p); return ok; });
   server.handle('time.reset', () => ({ deleted: s.time?.reset() ?? 0 }));
@@ -234,6 +244,14 @@ export function registerCoreHandlers(
   server.handle('project.list', (p) => s.projects.list(p));
   // IDX-706: the "what is this" cards: cache first, stale ones read in the background.
   server.handle('project.cards', (p) => s.projectCards?.cards(p) ?? { cards: [], refreshing: 0 });
+  // IDX-725: Found folders (Labs). Off answers an empty list and does no work; nothing here adds a project or writes in a folder.
+  const noFound = { enabled: false, cap: null, folders: [], ignored: 0, scan: { running: false, startedAt: null, finishedAt: null, dirsListed: 0, reading: 0, partial: false, skippedHuge: 0, error: null } };
+  server.handle('found.list', (p) => s.foundFolders?.list(p) ?? noFound);
+  server.handle('found.scan', () => s.foundFolders?.scan() ?? noFound);
+  server.handle('found.ignore', (p) => s.foundFolders?.ignore(p.path, p.scope) ?? noFound);
+  server.handle('found.restore', () => s.foundFolders?.restore() ?? noFound);
+  server.handle('found.config', () => s.foundFolders?.config() ?? { roots: [], excludes: [], depth: 4, isDefault: true });
+  server.handle('found.setConfig', (p) => s.foundFolders?.setConfig(p) ?? { roots: [], excludes: [], depth: 4, isDefault: true });
   server.handle('project.create', (p) => s.projects.create(p));
   server.handle('project.createSandbox', (p) => s.projects.createSandbox(p));
   server.handle('project.promote', async (p) => {

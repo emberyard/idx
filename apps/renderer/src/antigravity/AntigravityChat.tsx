@@ -8,7 +8,7 @@ import { TerminalView } from '../terminal';
 import { Button } from '../ui';
 import { StartFailure } from '../startfailure/StartFailure';
 import { markWorking, setDraftStartFailure, useDraftStartFailure } from '../startfailure/failedStarts';
-import { CliPicker } from '../composer/Pickers';
+import { CliPicker, ModePicker } from '../composer/Pickers';
 import { decodeBox } from '../composer/shellMode';
 import { draftMemory } from '../store/restoreMemory';
 
@@ -86,6 +86,8 @@ export function AntigravityChat({ projectId, sessionId }: { projectId: string; s
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-3 py-1.5 text-2xs text-muted-foreground">
         <span>{ANTIGRAVITY.copy.typeInTerminal}</span>
         <FaqLink />
+        {/* ticket 734: the Mode menu of an Antigravity chat; agy reads the flag when it starts, so the menu says a change waits for the next start or resume. */}
+        <ModePicker />
         {exited ? <Button size="xs" variant="ghost" disabled={busy} onClick={resume}>{resumable ? ANTIGRAVITY.copy.resume : 'Open Antigravity again'}</Button> : null}
       </div>
     </div>
@@ -121,6 +123,7 @@ export function AntigravityStart() {
       ) : null}
       <div className="flex items-center gap-2">
         <CliPicker terminalStart />
+        <ModePicker />
         <Button size="sm" disabled={busy} onClick={start}>Open Antigravity</Button>
       </div>
       {/* ticket 663: the click shows at once; the terminal follows when agy has started. */}

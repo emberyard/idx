@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, AGENT_CHOICE_LABEL, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, GLOSSARY, ACCOUNTS, PERMISSION_MODES, permissionModeInfo, permissionModeDescription } from '#config';
+import { AGENT_ACTIVITY, AGENT_CHOICE_LABEL, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, GLOSSARY, ACCOUNTS, PERMISSION_MODES, permissionModeInfo, permissionModeDescription, AGY_MODES } from '#config';
 import { Brain, Check, ChevronDown, Cpu, Gauge, Palette, ShieldCheck, ShieldOff, SlidersHorizontal, UserRound, Zap, type LucideIcon } from 'lucide-react';
 import { type ReactNode, useCallback, useRef, useState } from 'react';
 import { AccountIcon } from '../accounts/parts';
@@ -104,13 +104,14 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
     }
   }
 
-  if (own) rows.push(dim('mode', R.mode, own, ShieldCheck));
-  else {
+  // ticket 734: Antigravity's Mode is a launch flag the app sets (applies on the next start or resume), so only its model and effort stay dimmed.
+  {
     const info = permissionModeInfo(mode);
     rows.push({
       id: 'mode', label: R.mode, icon: info.dangerous ? ShieldOff : ShieldCheck, tone: info.dangerous ? 'error' : undefined, value: GLOSSARY.chip.mode(info.label, mode),
+      ...(cli === 'antigravity' && started ? { note: AGY_MODES.appliesNext } : {}),
       options: PERMISSION_MODES.filter((m) => allowed.includes(m.id) || m.id === mode).map((m): Option => ({
-        id: m.id, label: m.label, description: permissionModeDescription(m.id, agent), checked: m.id === mode,
+        id: m.id, label: m.label, description: permissionModeDescription(m.id, cli === 'antigravity' ? 'antigravity' : agent), checked: m.id === mode,
         // Bypass asks once per project: the toolbar chip owns that question.
         onSelect: () => { if (m.dangerous && m.id !== mode && !bypassConfirmed(projectId)) openChip('mode'); else void actions.setMode(m.id); },
       })),

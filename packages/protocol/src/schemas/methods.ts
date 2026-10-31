@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER } from '../config.js';
-import { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '../observability.js';
+import { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
-import { TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
+import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
   RunningProcesses, ReleaseResult,
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhonePushChannel, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
@@ -12,6 +12,7 @@ import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
+import { FoundConfigSchema, FoundListResult } from './found-folder.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
@@ -279,6 +280,18 @@ export const methods = {
    * `refresh` = read them again even if the cache is young (still not more often than PROJECT_CARDS.forceMinMs). Reads files and git; writes only the card cache.
    */
   'project.cards': { params: z.object({ ids: z.array(ProjectId).max(500).optional(), refresh: z.boolean().optional() }), result: ProjectCardsResult },
+  /**
+   * IDX-725 (IDX-706 phase 2): Found folders, behind Settings ▸ Labs. `found.list` answers at once from IDX's own cache (and, only when `kick` is true and the
+   * last pass is old, starts one); `found.scan` starts a pass now. A pass reads folders and the CLIs' history, capped per tick, and writes only IDX's own rows.
+   * `found.ignore` hides a folder (or, with scope `parent`, every folder directly inside its parent); `found.restore` brings ignored ones back.
+   * `found.config` / `found.setConfig` are the roots, excludes and depth. Nothing here adds a project or touches a folder on disk.
+   */
+  'found.list': { params: z.object({ kick: z.boolean().optional() }), result: FoundListResult },
+  'found.scan': { params: Empty, result: FoundListResult },
+  'found.ignore': { params: z.object({ path: z.string().min(1).max(4096), scope: z.enum(['folder', 'parent']).optional() }), result: FoundListResult },
+  'found.restore': { params: Empty, result: FoundListResult },
+  'found.config': { params: Empty, result: FoundConfigSchema },
+  'found.setConfig': { params: z.object({ roots: z.array(z.string().min(1).max(512)).max(12).optional(), excludes: z.array(z.string().min(1).max(512)).max(200).optional(), depth: z.number().int().min(1).max(6).optional(), reset: z.boolean().optional() }), result: FoundConfigSchema },
   'project.list': { params: z.object({ includeArchived: z.boolean().optional() }), result: z.array(Project) },
   'project.create': { params: z.object({ path: z.string().min(1), name: z.string().min(1).optional() }), result: Project },
   /**
@@ -667,6 +680,8 @@ export const methods = {
   'metrics.record': { params: z.object({ timing: z.enum(OBSERVABILITY.timings), ms: z.number().finite().nonnegative().max(3_600_000) }), result: Ok },
   /** IDX-496: the usage ledger's state (recording on/off, rows held, since when). */
   'usage.status': { params: Empty, result: UsageStatus },
+  /** IDX-709: the daily real-CLI check: whether it is on and the recent runs (Settings > Diagnostics). */
+  'smoke.last': { params: Empty, result: SmokeStatus },
   /** IDX-496: the daily rollup (per CLI x pool x account x model), newest first. */
   'usage.daily': { params: z.object({ days: z.number().int().min(1).max(USAGE_LEDGER.dailyMaxDays).optional() }), result: z.array(UsageDailyRow) },
   /** IDX-496: a feature event for frecency and the usage timeline (open, switch, terminal, search). Ids only, never content. */
@@ -708,6 +723,10 @@ export const methods = {
     params: z.object({ idleMs: z.number().int().nonnegative().max(365 * 86_400_000), locked: z.boolean(), asleep: z.boolean(), appFocused: z.boolean().optional() }),
     result: Ok,
   },
+  /** IDX-732 P5: the Diagnostics history cards for [from, to): turn timeline, needs-you response times, background jobs, releases and updates, share of each day measured. */
+  'time.insights': { params: TimeSummaryParams, result: TimeInsights },
+  /** IDX-732 P5: desktop main reports a release or update event (started on a version, update found / downloaded / restart asked / failed). Times are the host's. */
+  'release.event': { params: z.object({ kind: ReleaseEventKind.exclude(['installed']), version: z.string().min(1).max(64), detail: z.string().max(300).optional() }), result: Ok },
   /** IDX-732: delete every time span (recording stays as the switch has it). */
   'time.reset': { params: Empty, result: z.object({ deleted: z.number().int().nonnegative() }) },
   /** IDX-732: every span as JSON or CSV in the Downloads folder. */

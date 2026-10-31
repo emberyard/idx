@@ -1,11 +1,12 @@
 import { AUTO_PARK, CHAT_LIST, type LabState } from '#config';
+import { FOUND_FOLDERS } from '@idx/protocol/config-found-folders';
 import type { LabRow } from '@idx/protocol/schemas';
-import { useMemo, useRef, type ComponentType } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { autoParkCandidates, useAutoParkInput, useMergedChats } from '../sidebar/autoPark';
-import { useIdx } from '../store/context';
+import { useClient, useIdx } from '../store/context';
 import { placeOf, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
-import { Button, Dialog } from '../ui';
+import { Button, Dialog, toast } from '../ui';
 
 /*
  * ticket 705: what a Labs row adds beyond its switch, by feature id. `Detail` sits under the row; `confirmFirst` says whether moving the
@@ -65,7 +66,48 @@ function AutoParkConfirm({ row, next, onDone }: { row: LabRow; next: LabState; o
   );
 }
 
+/** ticket 725: Found folders. Where to look and what to leave alone: roots (one per line), excludes (a name, or a whole path), depth. Saved in the app's own settings; the next scan uses them. */
+function FoundFoldersDetail({ row }: { row: LabRow }) {
+  const C = FOUND_FOLDERS.copy;
+  const client = useClient();
+  const [roots, setRoots] = useState('');
+  const [excludes, setExcludes] = useState('');
+  const [depth, setDepth] = useState<number>(FOUND_FOLDERS.depth.default);
+  const [isDefault, setIsDefault] = useState(true);
+  const [loaded, setLoaded] = useState(false);
+  const fill = (c: { roots: string[]; excludes: string[]; depth: number; isDefault: boolean }) => { setRoots(c.roots.join('\n')); setExcludes(c.excludes.join('\n')); setDepth(c.depth); setIsDefault(c.isDefault); setLoaded(true); };
+  useEffect(() => { let live = true; void client.call('found.config', {}).then((c) => { if (live) fill(c); }).catch(() => undefined); return () => { live = false; }; }, [client]);
+  const lines = (t: string) => t.split('\n').map((l) => l.trim()).filter(Boolean);
+  const save = async (reset: boolean) => {
+    try {
+      fill(await client.call('found.setConfig', reset ? { reset: true } : { roots: lines(roots), excludes: lines(excludes), depth }));
+      toast({ title: C.settingsSaved, tone: 'success' });
+    } catch { toast({ title: C.settingsInvalid, tone: 'error' }); }
+  };
+  const area = 'min-h-16 w-full rounded-md border border-border bg-background p-2 font-mono text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  return (
+    <div data-found-settings={row.state} className="flex flex-col gap-2 text-xs text-muted-foreground">
+      <label className="flex flex-col gap-1">{C.settingsRoots}
+        <textarea data-found-roots value={roots} rows={2} disabled={!loaded} onChange={(e) => setRoots(e.target.value)} className={area} spellCheck={false} />
+      </label>
+      <label className="flex flex-col gap-1">{C.settingsExcludes}
+        <textarea data-found-excludes value={excludes} rows={4} disabled={!loaded} onChange={(e) => setExcludes(e.target.value)} className={area} spellCheck={false} />
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-2">{C.settingsDepth}
+          <input data-found-depth type="number" min={FOUND_FOLDERS.depth.min} max={FOUND_FOLDERS.depth.max} value={depth} disabled={!loaded} onChange={(e) => setDepth(Number(e.target.value) || FOUND_FOLDERS.depth.default)}
+            className="h-control-sm w-16 rounded-md border border-border bg-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+        </label>
+        <span className="flex-1" />
+        <Button size="xs" variant="ghost" data-found-reset disabled={!loaded || isDefault} onClick={() => void save(true)}>{C.settingsReset}</Button>
+        <Button size="xs" variant="outline" data-found-save disabled={!loaded} onClick={() => void save(false)}>{C.settingsSave}</Button>
+      </div>
+    </div>
+  );
+}
+
 export const LAB_EXTRAS: Readonly<Record<string, LabExtra>> = {
+  [FOUND_FOLDERS.labId]: { Detail: FoundFoldersDetail },
   [AUTO_PARK.labId]: {
     Detail: AutoParkDetail,
     confirmFirst: (row, next) => row.state === 'off' && next !== 'off' && !usePrefs.getState().autoParkConfirmed,

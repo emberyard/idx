@@ -82,6 +82,7 @@ function bashVerdict(command: string, ctx: BypassContext, depth: number): Bypass
   }
   const vars = new Map<string, string>([['HOME', ctx.home], ['PWD', ctx.cwd], ['TMPDIR', '/tmp']]);
   let worst: Judgement | null = null;
+  const downloads = new Set<string>(); // files curl / wget wrote earlier in this line (IDX-741)
   for (const raw of segments) {
     const assigns = raw.words.every((w) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
     if (assigns && raw.redirects.length === 0) {
@@ -89,8 +90,11 @@ function bashVerdict(command: string, ctx: BypassContext, depth: number): Bypass
       continue;
     }
     const seg: Segment = { words: raw.words.map((w) => subst(w, vars)), redirects: raw.redirects.map((w) => subst(w, vars)) };
+    const ran = ranDownload(seg, downloads);
+    if (ran) return held('pipe-to-shell', 'runs a downloaded script', `Runs a script just downloaded: ${ran}`, { ruleId: 'pipe-to-shell', level: 'serious' });
     const v = segmentVerdict(seg, ctx, depth);
     if (v.held) return v;
+    noteDownloads(seg, downloads);
     const j = judgeSegment(seg, ctx);
     if (!worst || rank(j.level) > rank(worst.level)) worst = j;
   }
@@ -100,6 +104,61 @@ function bashVerdict(command: string, ctx: BypassContext, depth: number): Bypass
     if (v.held) return v;
   }
   return allowed(worst ?? { level: 'safe', ruleId: 'bash.noop', reason: 'Nothing to run' });
+}
+
+/** Interpreters that run a script file given as their first argument. */
+const SCRIPT_RUNNERS = ['bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'source', '.', 'python', 'python3', 'node', 'perl', 'ruby', 'deno', 'bun', 'osascript'];
+const plainPath = (p: string): string => p.replace(/^(\.\/)+/, '');
+const urlFile = (w: string): string => { const m = /^[a-z]+:\/\/[^/]+\/([^?#]*)/i.exec(w); return m ? (m[1]!.split('/').pop() ?? '') : ''; };
+
+/** IDX-741: remember the files a `curl` / `wget` step writes (`-o f`, `--output f`, `-O`, `> f`, wget's default name). */
+function noteDownloads(seg: Segment, downloads: Set<string>): void {
+  const w = stripPrefixes(seg.words);
+  const cmd = base(w[0] ?? '');
+  if (cmd !== 'curl' && cmd !== 'wget') return;
+  const rest = w.slice(1);
+  let named = false;
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i]!;
+    const eq = /^--output(?:-document)?=(.+)$/.exec(a);
+    if (eq) { downloads.add(plainPath(eq[1]!)); named = true; continue; }
+    if (a === '--output' || a === '--output-document' || (/^-[A-Za-z]*o$/.test(a) && cmd === 'curl') || (/^-[A-Za-z]*O$/.test(a) && cmd === 'wget')) {
+      const v = rest[i + 1];
+      if (v !== undefined && v !== '-') downloads.add(plainPath(v));
+      named = true; i++; continue;
+    }
+    if (/^-o.+/.test(a) && cmd === 'curl') { downloads.add(plainPath(a.slice(2))); named = true; continue; }
+  }
+  for (const r of seg.redirects) if (r !== '/dev/null' && !r.startsWith('&')) { downloads.add(plainPath(r)); named = true; }
+  const remoteName = cmd === 'wget' ? !named : rest.some((a) => a === '-O' || a === '--remote-name' || /^-[A-Za-z]*O[A-Za-z]*$/.test(a));
+  if (remoteName) for (const a of rest) { const f = urlFile(a); if (f) downloads.add(f); }
+}
+
+/** IDX-741: the downloaded file this step runs (`bash i.sh`, `./f`, `source f`, `python3 f.py`), or '' when it runs none. */
+function ranDownload(seg: Segment, downloads: ReadonlySet<string>): string {
+  if (downloads.size === 0) return '';
+  const w = stripPrefixes(seg.words);
+  if (w.length === 0) return '';
+  const hit = (p: string | undefined): string => (p !== undefined && downloads.has(plainPath(p)) ? plainPath(p) : '');
+  if (hit(w[0])) return hit(w[0]);
+  if (!SCRIPT_RUNNERS.includes(base(w[0]!))) return '';
+  const rest = w.slice(1);
+  if (rest.some((a) => /^-[a-z]*[ce][a-z]*$/.test(a))) return ''; // inline code (bash -c) is judged as its own line
+  return hit(positionals(rest)[0]);
+}
+
+/** IDX-741: a recursive delete (or `find … -delete`) whose target still holds a `$VAR` or back-tick IDX cannot resolve. */
+function unresolvedDelete(cmd: string, rest: readonly string[]): string {
+  const unresolved = (w: string): boolean => /[$`]/.test(w);
+  if (cmd === 'rm' || cmd === 'rmdir' || cmd === 'unlink') {
+    const recursive = rest.some((w) => /^-[a-zA-Z]*[rR][a-zA-Z]*$/.test(w) || w === '--recursive');
+    return recursive ? (positionals(rest).find(unresolved) ?? '') : '';
+  }
+  if (cmd === 'find' && rest.some((w) => w === '-delete' || ((w === '-exec' || w === '-execdir' || w === '-ok') && /^(rm|rmdir|unlink|shred)$/.test(base(rest[rest.indexOf(w) + 1] ?? ''))))) {
+    const stop = rest.findIndex((w) => w.startsWith('-') || w === '(' || w === '!');
+    return (stop < 0 ? rest : rest.slice(0, stop)).find(unresolved) ?? '';
+  }
+  return '';
 }
 
 const rank = (l: ApprovalLevel): number => (l === 'safe' ? 0 : l === 'caution' ? 1 : 2);
@@ -219,6 +278,8 @@ function segmentVerdict(seg: Segment, ctx: BypassContext, depth: number): Bypass
   if (j.ruleId === 'write.safeguard' || j.ruleId === 'write.dotfile') return held('guardrail', `${cmd} ${shortPath(pos.at(-1) ?? '', ctx)}`, j.reason, j);
   if (j.ruleId === 'write.outside') return held('write-outside', `${cmd} ${shortPath(pos.at(-1) ?? '', ctx)}`, j.reason, j);
   if (j.ruleId === 'delete.outside') return held('delete-outside', `${cmd} ${shortPath(pos.at(-1) ?? '', ctx)}`, j.reason, j);
+  const unres = unresolvedDelete(cmd, rest);
+  if (unres) return held('delete-outside', `${cmd} unresolved path`, `Deletes a path IDX can’t resolve: ${unres}`, { ruleId: 'delete.outside', level: 'serious' });
   if (cmd === 'find' && rest.some((w) => w === '-delete' || ((w === '-exec' || w === '-execdir' || w === '-ok') && /^(rm|rmdir|unlink|shred)$/.test(base(rest[rest.indexOf(w) + 1] ?? ''))))) {
     for (const p of pos.filter((w) => w.startsWith('/') || w.startsWith('~') || w.startsWith('.'))) {
       const z = judgeSegment({ words: ['rm', '-r', `${p.replace(/\/+$/, '')}/_`], redirects: [] }, ctx); // what is found below p, not p itself
