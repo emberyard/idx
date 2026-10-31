@@ -15,6 +15,9 @@
 // IDX-513: `initialize._meta.startupHints.nonInteractive: true` marks the connection headless, as grok's own `-p` sends it (xai-org/grok-build
 // headless.rs; session/handle.rs "spawned non-interactive ... headless -p / SDK"). Then, like the real 1.0.70, a command that needs approval is
 // REFUSED with the real text and no session/request_permission is sent. Hints that are not an object are ignored ("ignoring startupHints that don't parse").
+// IDX-551 START FAULTS (`FAKE_GROK_START=<mode>` or `FAKE_GROK_START_FILE=<file holding a mode>`, read at each spawn; `--version` still answers):
+//   hang = stays up and says nothing · garbage = prints non-protocol lines, then stays up · silent = exits 0 at once, printing nothing ·
+//   garbage-exit = prints non-protocol lines and exits 0 · (anything else / absent = normal).
 // Env: FAKE_GROK_AUTH=none or FAKE_GROK_AUTH_FILE=<file holding "none"> (only the browser method: "not signed in") · FAKE_GROK_LOG=<file> (JSON lines of what happened).
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -46,6 +49,17 @@ if (argv[0] !== 'agent') {
 if (argv.join(' ') !== 'agent --no-leader stdio') { process.stderr.write(`fake grok: unexpected args ${argv.join(' ')}\n`); process.exit(2); }
 log({ event: 'spawn', argv, env: Object.fromEntries(['GROK_TELEMETRY_ENABLED', 'GROK_TELEMETRY_TRACE_UPLOAD', 'GROK_TELEMETRY_MIXPANEL_ENABLED', 'GROK_EXTERNAL_OTEL', 'GROK_DISABLE_AUTOUPDATER', 'GROK_CLAUDE_MCPS_ENABLED', 'GROK_CURSOR_MCPS_ENABLED', 'GROK_CLAUDE_SKILLS_ENABLED', 'GROK_CLAUDE_HOOKS_ENABLED', 'XAI_API_KEY'].map((k) => [k, process.env[k] === undefined ? null : k === 'XAI_API_KEY' ? '(set)' : process.env[k]])) });
 
+{
+  const f = process.env.FAKE_GROK_START_FILE;
+  const mode = (f && existsSync(f) ? readFileSync(f, 'utf8').trim() : '') || process.env.FAKE_GROK_START || '';
+  if (mode) log({ event: 'start_fault', mode });
+  if (mode === 'silent') process.exit(0);
+  if (mode === 'garbage' || mode === 'garbage-exit') {
+    process.stdout.write('Welcome to Grok Build v9.9 (fake)\nloading your workspace... ok\nsegmentation fault (core dumped)\n');
+    if (mode === 'garbage-exit') process.exit(0);
+  }
+  if (mode === 'hang' || mode === 'garbage') { process.on('SIGTERM', () => process.exit(143)); setInterval(() => undefined, 1 << 30); await new Promise(() => undefined); } // a live process that never speaks
+}
 const send = (o) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n');
 const NO_EFFORT = process.env.FAKE_GROK_NO_EFFORT === '1';
 const NO_CONFIG = process.env.FAKE_GROK_NO_CONFIG === '1';

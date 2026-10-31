@@ -30,7 +30,8 @@ export class AcpRequestError extends Error {
 }
 /** The agent process went away (or never answered) while a request was pending. */
 export class AcpClosedError extends Error {
-  constructor(message: string) {
+  /** IDX-551: true when a request ran out of time (the agent is alive but silent), false when the process went away. */
+  constructor(message: string, readonly timedOut = false) {
     super(message)
     this.name = 'AcpClosedError'
   }
@@ -58,6 +59,9 @@ export class AcpConnection {
   #nextId = 0
   readonly #pending = new Map<number, { resolve(v: unknown): void; reject(e: Error): void; timer: ReturnType<typeof setTimeout> | undefined }>()
   #stderr = ''
+  /** IDX-551: frames seen on stdout, and the lines that were not frames (oldest first, capped). */
+  #frames = 0
+  readonly #junk: string[] = []
   #closed = false
   #exited!: () => void
   /** IDX-157: resolves once the agent process has exited (or failed to start). */
@@ -76,6 +80,10 @@ export class AcpConnection {
 
   get closed(): boolean { return this.#closed }
   get stderrTail(): string { return this.#stderr }
+  /** IDX-551: how many protocol frames the agent has sent. 0 after a start = it never spoke ACP. */
+  get framesSeen(): number { return this.#frames }
+  /** IDX-551: stdout lines that were not protocol frames. */
+  get junkLines(): readonly string[] { return this.#junk }
 
   request<T>(method: string, params: Json, timeoutMs?: number): Promise<T> {
     if (this.#closed) return Promise.reject(new AcpClosedError(`${this.#label} is not running (${method})`))
@@ -83,7 +91,7 @@ export class AcpConnection {
     return new Promise<T>((resolve, reject) => {
       const timer = timeoutMs === undefined ? undefined : setTimeout(() => {
         this.#pending.delete(id)
-        reject(new AcpClosedError(`${this.#label} did not answer ${method} within ${timeoutMs} ms`))
+        reject(new AcpClosedError(`${this.#label} did not answer ${method} within ${timeoutMs} ms`, true))
       }, timeoutMs)
       this.#pending.set(id, { resolve: (v) => resolve(v as T), reject, timer })
       this.#write({ jsonrpc: '2.0', id, method, params })
@@ -102,11 +110,19 @@ export class AcpConnection {
     try { this.#proc.stdin.write(`${JSON.stringify(msg)}\n`) } catch { /* reported via exit */ }
   }
 
+  #noteJunk(line: string): void {
+    this.#junk.push(line.slice(0, 300))
+    if (this.#junk.length > 12) this.#junk.shift()
+  }
+
   #onLine(line: string): void {
     const trimmed = line.trim()
-    if (!trimmed.startsWith('{')) return // stray log output; the CLI keeps stdout for protocol frames
+    if (trimmed === '') return
+    if (!trimmed.startsWith('{')) { this.#noteJunk(trimmed); return } // stray log output; the CLI keeps stdout for protocol frames
     let m: Json
-    try { m = JSON.parse(trimmed) as Json } catch { return }
+    try { m = JSON.parse(trimmed) as Json } catch { this.#noteJunk(trimmed); return }
+    if (typeof m.jsonrpc === 'string' || 'id' in m || 'method' in m) this.#frames++
+    else { this.#noteJunk(trimmed); return }
     const id = m.id
     const method = typeof m.method === 'string' ? m.method : undefined
     if (method !== undefined && (typeof id === 'number' || typeof id === 'string')) { void this.#answer(id, method, (m.params ?? {}) as Json); return }

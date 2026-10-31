@@ -2,6 +2,7 @@ import type {
   ArchiveReason, SessionSearchHit,
   ChatOptions, Message, Permission, PermissionMode, PermissionResolution, Role, Session, SessionKind, SessionStatus,
 } from '@idx/protocol/schemas';
+import { parseColumn } from '../util/tolerant.js';
 import { ChatOptions as ChatOptionsSchema, Part } from '@idx/protocol/schemas';
 import { ACCOUNTS, LISTS, PROMPT_HISTORY } from '@idx/protocol/config';
 import type Database from 'better-sqlite3';
@@ -53,7 +54,7 @@ export interface OutboxEntry {
 }
 interface OutboxRow { id: string; session_id: string; text: string; images: string; delivery: 'queue' | 'now'; held_by: 'cli' | 'host'; state: 'queued' | 'returned'; reason: string | null; created_at: number }
 const outboxEntry = (r: OutboxRow): OutboxEntry => ({
-  id: r.id, sessionId: r.session_id, text: r.text, images: JSON.parse(r.images) as string[], delivery: r.delivery,
+  id: r.id, sessionId: r.session_id, text: r.text, images: parseColumn<string[]>(r.images, [], { table: 'outbox', id: r.id, column: 'images' }), delivery: r.delivery,
   heldBy: r.held_by, state: r.state, ...(r.reason === null ? {} : { reason: r.reason }), createdAt: r.created_at,
 });
 interface MessageRow { id: string; session_id: string; role: Role; parts: string; ts: number; checkpoint_id: string | null; parent_tool_use_id?: string | null }
@@ -131,11 +132,11 @@ const toMessage = (r: MessageRow): Message => ({
 
 function toPermission(r: PermissionRow): Permission {
   return {
-    id: r.id, sessionId: r.session_id, tool: r.tool, input: JSON.parse(r.input) as unknown,
-    ...(r.suggestions === null ? {} : { suggestions: JSON.parse(r.suggestions) as unknown[] }),
+    id: r.id, sessionId: r.session_id, tool: r.tool, input: parseColumn<unknown>(r.input, {}, { table: 'permissions', id: r.id, column: 'input' }),
+    ...(r.suggestions === null ? {} : { suggestions: parseColumn<unknown[]>(r.suggestions, [], { table: 'permissions', id: r.id, column: 'suggestions' }) }),
     ...(r.resolved_as === null ? {} : { resolvedAs: r.resolved_as }),
     ts: r.ts,
-    ...(r.meta === null ? {} : (JSON.parse(r.meta) as PermissionMeta)),
+    ...(r.meta === null ? {} : parseColumn<PermissionMeta>(r.meta, {} as PermissionMeta, { table: 'permissions', id: r.id, column: 'meta' })),
   };
 }
 
@@ -323,7 +324,7 @@ export class SessionStore {
       ORDER BY m.ts DESC, m.rowid DESC LIMIT @limit`).all({ pattern, limit: opts.limit }) as Array<Omit<MessageRow, 'checkpoint_id'> & { project_id: string }>;
     const needle = query.toLowerCase();
     return rows.flatMap((r) => {
-      for (const part of JSON.parse(r.parts) as Part[]) {
+      for (const part of validParts(r.parts)) { // IDX-550: a message with unreadable parts is skipped, not a failed search
         if (part.type !== 'text') continue;
         const at = part.text.toLowerCase().indexOf(needle);
         if (at < 0) continue;
@@ -349,7 +350,7 @@ export class SessionStore {
     const seen = new Set<string>();
     const out: string[] = [];
     for (const r of rows) {
-      const parts = JSON.parse(r.parts) as Part[];
+      const parts = validParts(r.parts);
       // IDX-357: a command run with `!` is history too, as `!command` (the message box brings it back in shell mode).
       const ran = parts.find((p): p is Extract<Part, { type: 'shell' }> => p.type === 'shell');
       const text = ran ? `!${ran.command.trim()}` : parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
@@ -400,7 +401,7 @@ export class SessionStore {
   lastUsage(sessionId: string): { ts: number; model?: string; requestedModel?: string; profileId?: string } | undefined {
     const rows = this.db.prepare(`SELECT ts, parts FROM messages WHERE session_id = ? AND parts LIKE '%"type":"usage"%' ORDER BY ts DESC, rowid DESC LIMIT 3`).all(sessionId) as Array<{ ts: number; parts: string }>;
     for (const r of rows) {
-      const u = (JSON.parse(r.parts) as Array<Record<string, unknown>>).find((p) => p.type === 'usage');
+      const u = (parseColumn<Array<Record<string, unknown>>>(r.parts, [], { table: 'messages', id: String(r.ts), column: 'parts' })).find((p) => p.type === 'usage');
       if (!u) continue;
       return { ts: r.ts, ...(typeof u.model === 'string' ? { model: u.model } : {}), ...(typeof u.requestedModel === 'string' ? { requestedModel: u.requestedModel } : {}), ...(typeof u.profileId === 'string' ? { profileId: u.profileId } : {}) };
     }

@@ -6,7 +6,7 @@ import { PRODUCT_NAME } from './config.js';
  */
 
 /** What went wrong, in the few ways a start can fail. Everything unrecognised is `unknown`. */
-export type StartFailureKind = 'no-model' | 'cli-missing' | 'not-signed-in' | 'trust' | 'resume-failed' | 'exited' | 'unknown';
+export type StartFailureKind = 'hung' | 'garbage' | 'silent-exit' | 'no-model' | 'cli-missing' | 'not-signed-in' | 'trust' | 'resume-failed' | 'exited' | 'unknown';
 
 /** What "Fix it here" does for a kind: `none` hides the button. */
 export type StartFailureFix = 'model' | 'install' | 'sign-in' | 'trust' | 'start-over' | 'none';
@@ -14,6 +14,10 @@ export type StartFailureFix = 'model' | 'install' | 'sign-in' | 'trust' | 'start
 export const START_FAILURE = {
   /** Message text -> kind, first match wins. The host's own words (a `conflict` message, a spawn error, the CLI's refusal). */
   patterns: [
+    // IDX-551: the host's own sentences (see `describeStartProblem`) come first; a sample of the CLI's output must not steer them.
+    { kind: 'hung', re: /did not answer within \d+ seconds/i },
+    { kind: 'garbage', re: /printed something IDX could not read/i },
+    { kind: 'silent-exit', re: /closed right away without printing anything/i },
     { kind: 'no-model', re: /listed no (included )?models?|no included model/i },
     { kind: 'cli-missing', re: /not installed|not found|exited with code 127|ENOENT|could not be found|was not found|no such file or directory/i },
     { kind: 'not-signed-in', re: /not signed in|not logged in|sign in|log in first|login required|unauthori[sz]ed|authentication required/i },
@@ -22,6 +26,9 @@ export const START_FAILURE = {
     { kind: 'exited', re: /exited with|exit code|terminated|crashed|killed by signal/i },
   ] as readonly { kind: StartFailureKind; re: RegExp }[],
   kinds: {
+    'hung': { title: 'The CLI did not answer', reason: 'It started but never said anything, so IDX stopped it.', fix: 'none', fixLabel: '', fixHint: '' },
+    'garbage': { title: 'The CLI printed something unreadable', reason: 'It started but did not speak the way IDX expects.', fix: 'none', fixLabel: '', fixHint: '' },
+    'silent-exit': { title: 'The CLI closed without answering', reason: 'It started and closed again without saying anything.', fix: 'none', fixLabel: '', fixHint: '' },
     'no-model': { title: 'No model to start on', reason: `This account lists no model that is included in your plan, and ${PRODUCT_NAME} never starts a billed model on its own.`, fix: 'model', fixLabel: 'Pick a model', fixHint: 'Pick one below, then it starts again.' },
     'cli-missing': { title: 'The CLI is not installed', reason: `${PRODUCT_NAME} could not find the command on this Mac.`, fix: 'install', fixLabel: 'Install or set the path', fixHint: 'Install it, or point the app at where it lives.' },
     'not-signed-in': { title: 'Not signed in', reason: `The CLI is installed but has no login yet. ${PRODUCT_NAME} never signs in for you.`, fix: 'sign-in', fixLabel: 'How to sign in', fixHint: 'Sign in once in a terminal, then try again.' },
@@ -33,6 +40,12 @@ export const START_FAILURE = {
   /** A terminal that ends this soon after it was opened never started: with a non-zero code inside `earlyExitMs`, or any code inside `instantExitMs`. */
   earlyExitMs: 10_000,
   instantExitMs: 3_000,
+  /**
+   * IDX-551: detection on a chat start (ACP and SDK streams). No protocol output at all within `noOutputMs` of the start = a hung CLI
+   * (the process is stopped). Lines that are not protocol frames are kept (`junkLines`, each cut to `lineChars`) and shown as the cause.
+   * `IDX_START_NO_OUTPUT_MS` overrides the wait (tests and live checks).
+   */
+  detect: { noOutputMs: 15_000, envNoOutputMs: 'IDX_START_NO_OUTPUT_MS', junkLines: 6, lineChars: 160, sampleChars: 120 },
   /** How much of the terminal's last output goes into the failure's Details. */
   tailLines: 6,
   /** The exits, always in this order; an exit that does not apply is left out, never reordered. */
@@ -65,4 +78,50 @@ export const START_FAILURE = {
 export function classifyStartFailure(message: string): StartFailureKind {
   for (const p of START_FAILURE.patterns) if (p.re.test(message)) return p.kind;
   return 'unknown';
+}
+
+/** What a start found, before it becomes words. */
+export interface StartProblem {
+  /** `Grok`, `Claude`, ... */
+  cli: string;
+  kind: 'hung' | 'garbage' | 'silent-exit';
+  /** The wait that ran out (hung). */
+  seconds?: number | undefined;
+  /** Lines the CLI printed that are not protocol frames, oldest first, plus its stderr lines. */
+  lines?: readonly string[] | undefined;
+}
+
+const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/**
+ * IDX-551: the plain sentence for a failed start, then the CLI's last lines (what "Details" and Copy details show).
+ * The first line is the reason; `classifyStartFailure` recognises it again on the renderer side.
+ */
+export function describeStartProblem(p: StartProblem): string {
+  const lines = (p.lines ?? []).map((l) => clip(l.trim(), START_FAILURE.detect.lineChars)).filter((l) => l !== '').slice(-START_FAILURE.detect.junkLines);
+  const sample = lines[0] ? clip(lines[0], START_FAILURE.detect.sampleChars) : '';
+  const first = p.kind === 'hung' ? `${p.cli} did not answer within ${p.seconds ?? 0} seconds, so IDX stopped it.`
+    : p.kind === 'garbage' ? `${p.cli} printed something IDX could not read${sample ? `: "${sample}"` : '.'}`
+      : `${p.cli} closed right away without printing anything.`;
+  return lines.length > 0 ? `${first}\nLast lines from ${p.cli}:\n${lines.map((l) => `  ${l}`).join('\n')}` : first;
+}
+
+/** IDX-551: the no-output wait, with the env override (a positive number of ms) for tests and live checks. */
+export function startNoOutputMs(env: Readonly<Record<string, string | undefined>>): number {
+  const n = Number(env[START_FAILURE.detect.envNoOutputMs]);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : START_FAILURE.detect.noOutputMs;
+}
+
+/**
+ * IDX-551: what a failed start of a CLI that never spoke the protocol was. Null when it did speak (frames seen) or when it left only
+ * stderr (the drivers' own wording for that already shows it). The CLI's stderr lines follow what it printed to stdout.
+ */
+export function diagnoseStart(i: { cli: string; frames: number; junk: readonly string[]; stderr: string; timedOut: boolean; exited: boolean; noOutputMs: number }): string | null {
+  if (i.frames > 0) return null;
+  const err = i.stderr.split('\n').map((l) => l.trim()).filter((l) => l !== '');
+  const lines = [...i.junk, ...err];
+  if (i.junk.length > 0) return describeStartProblem({ cli: i.cli, kind: 'garbage', lines });
+  if (i.timedOut) return describeStartProblem({ cli: i.cli, kind: 'hung', seconds: Math.max(1, Math.round(i.noOutputMs / 1000)), lines });
+  if (i.exited && err.length === 0) return describeStartProblem({ cli: i.cli, kind: 'silent-exit' });
+  return null;
 }

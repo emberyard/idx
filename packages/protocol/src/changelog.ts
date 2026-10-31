@@ -24,6 +24,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // NEXT (not yet released)
+    version: '0.1.56', date: '2026-10-31',
+    headlines: ['A CLI that hangs or prints something unreadable now says so, with its last lines. One damaged saved window no longer stops the app from starting.'],
+    fixed: [
+      'A chat on a CLI that never answered waited 30 seconds and then said "timed out". It now stops after 15 seconds and says which CLI did not answer.',
+      'A CLI that printed text IDX could not read, or closed at once without a word, showed a vague error. The failed-start screen now names the cause and shows the CLI\'s last lines, with Retry, Switch to Terminal, Choose another CLI and Copy details.',
+      'One damaged saved window or popped-out view could leave the background service half started, so no windows came back and nothing said why. The damaged item is now skipped and noted quietly under Diagnostics, and everything else starts.',
+      'If the background service does not report ready in time, you now get the Recovery screen with its last output, Retry, Open data folder and Copy details instead of a bare dialog.',
+    ],
+  },
+  {
     version: '0.1.55', date: '2026-10-28',
     headlines: ['Agents no longer narrate the time and cost of the last reply, and are told never to claim a number, result or "done" they did not see.'],
     improved: [

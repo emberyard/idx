@@ -4,6 +4,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { dirname, extname, isAbsolute } from 'node:path'
 import { GROK_CLI, GROK_ERRORS, MODELS } from '@idx/protocol/config'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
+import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
   CommandInfo, DriverEvents, EffortId, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
   PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
@@ -108,6 +109,8 @@ export class GrokDriver implements SessionDriver {
   readonly #d: GrokDeps
   #status: SessionStatus = 'idle'
   #conn: AcpConnection | null = null
+  /** IDX-551: the connection of the start in progress (kept after an exit tears `#conn` down), read to say why the start failed. */
+  #openConn: AcpConnection | null = null
   #acpSessionId: string | undefined
   #providerSessionId: string | undefined
   #cwd = ''
@@ -375,11 +378,14 @@ export class GrokDriver implements SessionDriver {
     if (this.#conn) await this.stop()
     this.#stopping = false
     try {
+      this.#openConn = null
       await this.#open(opts, loadId)
     } catch (err) {
       const raw = errMsg(err)
       const notSignedIn = err instanceof NotSignedInError
-      const { text, cause } = notSignedIn ? { text: raw, cause: 'not_signed_in' as const } : grokFailureText(raw, err instanceof AcpRequestError ? err.code : undefined)
+      const open = this.#openConn
+      const diag = open ? diagnoseStart({ cli: 'Grok', frames: open.framesSeen, junk: open.junkLines, stderr: open.stderrTail, timedOut: err instanceof AcpClosedError && err.timedOut, exited: err instanceof AcpClosedError && !err.timedOut, noOutputMs: startNoOutputMs(process.env) }) : null
+      const { text, cause } = notSignedIn ? { text: raw, cause: 'not_signed_in' as const } : diag ? { text: diag, cause: undefined } : grokFailureText(raw, err instanceof AcpRequestError ? err.code : undefined)
       this.events.emit('failure', { message: text, code: cause ?? (err instanceof AcpClosedError ? 'exited' : undefined) })
       const conn = this.#conn
       this.#teardown()
@@ -406,7 +412,10 @@ export class GrokDriver implements SessionDriver {
       exit: (x) => this.#onExit(conn, x),
     })
     this.#conn = conn
+    this.#openConn = conn
     const ms = this.#handshakeMs()
+    // IDX-551: the first answer has its own, shorter wait: a CLI that says nothing at all is hung, not slow.
+    const first = Math.min(ms, startNoOutputMs(process.env))
     const init = await conn.request<AcpInitializeResult>('initialize', {
       protocolVersion: GROK_CLI.acpProtocolVersion,
       // Grok reads and writes files itself (no fs/terminal callbacks into IDX).
@@ -416,7 +425,7 @@ export class GrokDriver implements SessionDriver {
       // A person is in front of an IDX chat; approvals must reach the card.
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
       clientInfo: { name: 'idx', title: 'IDX', version: this.#d.clientVersion ?? '0' },
-    }, ms)
+    }, first)
     this.#version = init.agentInfo?.version ?? ''
     const choice = pickAuthMethod(init.authMethods ?? [], init._meta?.defaultAuthMethodId)
     if ('needsLogin' in choice) throw new NotSignedInError()

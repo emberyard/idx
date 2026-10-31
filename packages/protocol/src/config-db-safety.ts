@@ -8,7 +8,9 @@ import { PRODUCT_NAME } from './config.js';
 
 /** What a startup check found wrong. `shrunk`, `backup-failed` and `restore-failed` are warnings: the person may open anyway. */
 export type DbProblemKind =
-  | 'empty' | 'missing' | 'not-sqlite' | 'corrupt' | 'newer' | 'shrunk' | 'locked' | 'unreadable' | 'backup-failed' | 'restore-failed';
+  | 'empty' | 'missing' | 'not-sqlite' | 'corrupt' | 'newer' | 'shrunk' | 'locked' | 'unreadable' | 'backup-failed' | 'restore-failed'
+  /** IDX-550: not a database problem. The host did not say it was ready in time; the same screen shows its last output and Retry. */
+  | 'host-silent';
 
 /** The exits of the Recovery screen. An exit that does not apply is left out, never reordered. */
 export type RecoveryAction = 'restoreLatest' | 'chooseBackup' | 'startFresh' | 'openAnyway' | 'retry' | 'openFolder' | 'copy' | 'quit';
@@ -84,6 +86,8 @@ export const DB_SAFETY = {
   nameMax: 200,
   /** An "open anyway" answer counts for this long and for one start. */
   ackTtlMs: 10 * 60 * 1000,
+  /** Ticket 550: unreadable stored rows are remembered (for the quiet notice) up to this many, each reason cut to this many characters. */
+  rowProblems: { keep: 50, reasonChars: 160 },
   /** Control files in the data folder. */
   files: {
     marker: 'db-marker.json',
@@ -113,6 +117,7 @@ export const DB_RECOVERY = {
     locked: { title: 'Your chats file is in use', reason: `Another copy of ${PRODUCT_NAME} or another program has idx.db open. Close it, then try again.`, warn: false },
     unreadable: { title: 'Your chats file cannot be read', reason: `The Mac refused to read idx.db (permissions or a disk error). ${PRODUCT_NAME} did not touch it.`, warn: false },
     'backup-failed': { title: 'No safety copy could be made', reason: `${PRODUCT_NAME} makes a copy of your data before it upgrades it, and that copy failed (often a full disk). Free some space and try again.`, warn: true },
+    'host-silent': { title: 'The background service did not start', reason: `${PRODUCT_NAME} started its service, but it never said it was ready, so no windows were restored. Your chats and data were not touched.`, warn: false },
     'restore-failed': { title: 'The backup could not be restored', reason: 'Your current data was not changed.', warn: true },
   },
   /** Labels, in the fixed order of the screen. */

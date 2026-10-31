@@ -2,6 +2,7 @@ import type { Bounds, PanelLayout, AppWindow, WindowKind } from '@idx/protocol/s
 import type { HostDeps } from '../context.js';
 import { notFound } from '../errors.js';
 import { newId } from '../util/ids.js';
+import { decodeRows, expect } from '../util/tolerant.js';
 import type { ViewService } from '../views/view-service.js';
 
 interface WindowRow { id: string; kind?: string; bounds: string; project_ids: string; active_project_id: string | null; layout: string; updated_at: number }
@@ -28,11 +29,18 @@ const toWindow = (r: WindowRow): AppWindow => ({
   id: r.id,
   // IDX-7: only view windows carry a kind on the wire; absent = a project window (every pre-IDX-7 record).
   ...(r.kind === 'view' ? { kind: 'view' as const } : {}),
-  bounds: JSON.parse(r.bounds) as Bounds,
-  projectIds: JSON.parse(r.project_ids) as string[],
+  bounds: json<Bounds>(r.bounds, 'windows.bounds', (b) => typeof b === 'object' && b !== null && !Array.isArray(b)),
+  projectIds: json<string[]>(r.project_ids, 'windows.project_ids', (v) => Array.isArray(v) && v.every((x) => typeof x === 'string')),
   activeProjectId: r.active_project_id,
-  layout: JSON.parse(r.layout) as PanelLayout,
+  layout: json<PanelLayout>(r.layout, 'windows.layout', (b) => typeof b === 'object' && b !== null && !Array.isArray(b)),
 });
+
+/** IDX-550: parses a stored column and checks its shape; a bad value throws, and `list()` then skips the whole row. */
+function json<T>(raw: string, what: string, shaped: (v: unknown) => boolean): T {
+  const v: unknown = JSON.parse(raw);
+  expect(shaped(v), what);
+  return v as T;
+}
 
 /**
  * Dedupes the strip. `activeProjectId: null` is explicit ("no project in front" = the renderer's Home,
@@ -49,7 +57,8 @@ export class WindowService {
   constructor(private readonly deps: HostDeps, private readonly views?: ViewService, private readonly onProjectSwitch?: () => void) {}
 
   list(): AppWindow[] {
-    return (this.deps.db.prepare('SELECT * FROM windows ORDER BY rowid').all() as WindowRow[]).map(toWindow);
+    // IDX-550: a window row that cannot be read is skipped (and logged); the others still restore.
+    return decodeRows('windows', this.deps.db.prepare('SELECT * FROM windows ORDER BY rowid').all() as WindowRow[], toWindow);
   }
 
   get(id: string): AppWindow {

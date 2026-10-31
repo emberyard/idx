@@ -23,8 +23,11 @@ export interface StartupDeps {
   registerIpc(): void;
   /** How long to wait for the first ready host before asking the user. */
   firstReadyTimeoutMs: number;
-  /** Show "host failed to start" (with recent host output) and resolve with the user's choice. */
-  hostStartFailed(): Promise<'retry' | 'quit'>;
+  /**
+   * Show "host failed to start" (with recent host output) and resolve with the user's choice. IDX-550: `ready` resolves if the host
+   * comes up while the screen is showing (a slow start, or Retry's own); the screen then closes and this resolves 'ready'.
+   */
+  hostStartFailed(ready: Promise<unknown>): Promise<'retry' | 'quit' | 'ready'>;
   /**
    * IDX-549: the host exited asking for the person (exit 78: a database it will not open as it is). `next()` resolves at each such
    * exit; `handle()` shows the Recovery screen and resolves with the person's decision, after which the host is already being started again.
@@ -64,8 +67,9 @@ async function firstEndpoint(d: StartupDeps): Promise<HostEndpoint | null> {
       continue;
     }
     d.log('error', `host not ready after ${d.firstReadyTimeoutMs}ms`);
-    if ((await d.hostStartFailed()) === 'quit') return null;
-    d.supervisor.retryNow();
+    const choice = await d.hostStartFailed(d.supervisor.ready());
+    if (choice === 'quit') return null;
+    if (choice === 'retry') d.supervisor.retryNow();
     fatalP = d.fatal?.next();
     endpoint = await wait(d.supervisor.ready(), fatalP);
   }
