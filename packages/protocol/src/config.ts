@@ -10247,6 +10247,13 @@ export const LABS = {
       since: '0.1.60', ships: 'limited', limited: { kind: 'projects' },
     },
     {
+      // IDX-522: writes only to the IDX database and only when the person saves a lesson, but it is a new ledger, so it ships Off.
+      id: 'lessons.ledger', name: 'Lessons',
+      what: 'A ledger of issues, errors and fixes you save from a chat answer. Search it from the command palette (Lessons…) or the host call lesson.search. Nothing is ever added to a chat by itself.',
+      writes: 'Only a lessons table in the IDX database, when you save one. Entries are never deleted; a wrong one is marked false, an outdated one superseded.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       // IDX-742: acts on its own (answers an agent's question or plan), so it is a Labs feature.
       id: 'approvals.away-answer', name: 'Answer for me when away',
       what: 'When you are away (idle, locked or no IDX window in front) and a chat asks a question or shows a plan that has a recommended or first option, IDX picks that option after the wait set in Settings ▸ Trust & permissions (3 minutes). It leaves a note in the chat with Change and records it in Diagnostics.',
@@ -10473,3 +10480,40 @@ export const ROLLBACK = {
 export function fallbackShellFor(platform: string): string {
   return platform === 'darwin' ? CLAUDE_CLI.fallbackShell : CLAUDE_CLI.fallbackShellOther;
 }
+
+/**
+ * IDX-522 Lessons ledger (first slice). A local, CLI-independent ledger of issues, errors and fixes the person chose to keep: title, symptom,
+ * fix, project, CLI, date, status and evidence links. Entries are never deleted (a wrong one is marked `false`, an outdated one `superseded`,
+ * one a newer entry contradicts becomes `disputed`). Searched on demand only (⌘K "Lessons", the host RPC `lesson.search`); nothing is ever
+ * injected into a chat by itself, and no model is called. Switch: Settings ▸ Labs ▸ Lessons (`labId`, ships Off).
+ */
+export const LESSONS = {
+  labId: 'lessons.ledger',
+  statuses: ['active', 'disputed', 'superseded', 'false'] as const,
+  limits: { title: 160, symptom: 4_000, fix: 4_000, evidence: 8, evidenceLabel: 120, evidenceRef: 400, maxRows: 10_000, listDefault: 50, listMax: 200, queryChars: 200, contradicts: 20, queryWords: 12, searchDebounceMs: 120 },
+  evidenceKinds: ['message', 'file', 'link', 'commit', 'note'] as const,
+  copy: {
+    title: 'Lessons',
+    palette: 'Lessons…',
+    paletteHint: 'Issues, errors and fixes you saved',
+    saveAs: 'Save as lesson',
+    saveTip: 'Save this answer as a lesson: a short note of the problem and the fix, searchable later',
+    saved: 'Saved as a lesson',
+    dialogSave: 'Save as lesson',
+    description: 'Kept on this Mac only. Never added to a chat by itself: you or an agent look it up when needed.',
+    searchPlaceholder: 'Search lessons',
+    empty: 'No lessons yet. Use "Save as lesson" under an answer to keep one.',
+    noMatch: 'No lesson matches.',
+    off: 'Lessons is off. Turn it on in Settings ▸ Labs ▸ Lessons.',
+    fields: { title: 'Title', symptom: 'What went wrong', fix: 'What fixed it', contradicts: 'Contradicts' },
+    statusLabel: { active: 'Active', disputed: 'Disputed', superseded: 'Superseded', false: 'False' },
+    disputedBy: (title: string) => `Disputed by a newer lesson: ${title}`,
+    markFalse: 'Mark false',
+    markSuperseded: 'Mark superseded',
+    markActive: 'Mark active',
+    save: 'Save',
+    cancel: 'Cancel',
+    close: 'Close',
+    noProject: 'No project',
+  },
+} as const;
