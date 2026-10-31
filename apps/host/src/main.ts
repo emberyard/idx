@@ -59,6 +59,7 @@ setLoginEnvReady(shellEnv.refresh());
 let host!: Awaited<ReturnType<typeof startHost>>;
 try {
   host = await startHost({
+    logRepeats: obs,
     // IDX-742: a brand-new data folder starts new chats in Autonomous (IDX_AUTONOMOUS_DEFAULT=0 for tests that expect the old default).
     autonomousDefault: process.env.IDX_AUTONOMOUS_DEFAULT !== '0',
     drivers: ({ claudeCli, settings, paths, labs }) => defaultDrivers(process.env, { saveImage: historyImageSaver(join(paths.root, COMPOSER.imageStoreDir)), claudeExecutable: () => claudeCli.currentPath(), macAutomationAllowed: () => settings.get().agentsControlMacApps === true, agentProgressSummaries: () => settings.get().agentProgressSummaries !== false, promptSuggestions: () => labs.state(NEXT_STEPS.labId) !== 'off', bypassPolicy: () => ({ askSecrets: settings.get().approvalBypassAskSecrets ?? APPROVALS.bypassAskSecrets, alwaysAsk: settings.get().approvalAlwaysAsk ?? [] }) }),

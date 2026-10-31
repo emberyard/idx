@@ -174,6 +174,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'The chat header shows the ticket as a chip that opens it in your browser, and the pull request of the chat\'s branch with its checks (passing, failing or running), read through your own gh. Without gh or a sign-in, nothing shows.',
       'Lessons (Settings > Labs > Lessons, off by default): under an answer, "Save as lesson" keeps a problem and its fix on this Mac. Search them from the command palette (Lessons…); a newer lesson that contradicts an older one marks it disputed, and nothing is ever deleted or added to a chat by itself.',
       'Antigravity can report its weekly and 5-hour limits when you turn the switch on. Grok and Cursor still cannot.',
+      'Settings > Labs > Health panel and chat timeline (Off): Settings > Diagnostics > Log health lists warnings and errors from the last hour or day, one row per message with how often, first and last seen, and a plain explanation where known. A warning that keeps repeating raises one notice. Details > Timeline lists a chat\'s start, turns, failed tools, approvals and waits.',
       'Settings has Read Antigravity usage, Read Grok usage and Read Cursor usage. Each is off until you turn it on. Antigravity reads the limits its own command prints. Grok and Cursor have no such command, so a check says they do not report usage.',
       'The iPhone app can show four tabs (Inbox, Projects, Search, Activity) and allow low and medium risk requests with a swipe (Settings > Labs > Phone app v2).',
       'Phone app v2 (Off): the iPhone app gets a tab bar. The Inbox splits into Needs you, Running and Done, each approval shows its risk (low, medium, high, question or plan), and a low or medium risk request is allowed with a swipe or the Allow button. High risk, questions and plans always open the chat. Activity lists what each chat did last. With the switch Off the app looks exactly as before.',
@@ -189,12 +190,13 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Releases are now cut by one script, so a version bump can no longer miss a file.',
       'Releasing a version is one checked command instead of a hand-edited list of steps.',
       'A permanent fault test runs on every change: damaged or older databases, rows the app cannot read, and CLIs that print garbage, hang, die mid-answer or send huge lines. Your messages are kept in every case.',
+      'The background service log writes a message that repeats once and then one count line, instead of the same line over and over; the two chattiest info lines are now debug lines.',
     ],
     fixed: [
       'A chat that is waiting for its next /loop or scheduled run is no longer stopped by the idle timer, which used to end the schedule.',
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course', 'Try it N ways', 'Usage bar', 'Scheduled work', 'Usage page', 'Lessons', 'Phone chat v2', 'Close helper pages with their chat', 'Phone: new screens', 'Phone usage', 'Orchestration', 'Frecency', 'Layered defaults', 'Usage timeline', 'First-run setup', 'Follow mode'],
+    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course', 'Try it N ways', 'Usage bar', 'Scheduled work', 'Usage page', 'Lessons', 'Phone chat v2', 'Close helper pages with their chat', 'Phone: new screens', 'Phone usage', 'Orchestration', 'Frecency', 'Layered defaults', 'Usage timeline', 'First-run setup', 'Follow mode', 'Health panel and chat timeline'],
   },
   {
     version: '0.1.59', date: '2026-10-31',

@@ -83,5 +83,7 @@ export { MODEL_MENU, MODE_RISK, unavailableModes, GEMINI_MODE_COPY, GEMINI_UNAVA
 // ticket 737 (Labs ▸ Simpler layout)
 export { CLOSE_MANY, PUT_AWAY, SIMPLER, SIMPLER_LAB_ID, type SimplerSectionId } from '@idx/protocol/config';
 export { CHAT_MEMORY, CHAT_FORK } from '@idx/protocol/config';
+// ticket 521 (Labs ▸ Health panel and chat timeline)
+export { HEALTH } from '@idx/protocol/config';
 export { REAL_SMOKE } from '@idx/protocol/config';
 export { AGY_MODES, AGY_MODE_COPY, AGY_UNAVAILABLE_MODES, agyPermissionModes } from '@idx/protocol/config';
