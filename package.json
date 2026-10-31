@@ -83,6 +83,7 @@
     "live:chatlinks": "node --no-warnings scripts/live/chatlinks-check.mjs",
     "live:limits": "node --no-warnings scripts/live/limits-check.mjs",
     "live:limitcard": "node --no-warnings scripts/live/limitcard-check.mjs",
+    "live:geminiterm": "node --no-warnings scripts/live/geminiterm-check.mjs",
     "live:stopped": "node --no-warnings scripts/live/stopped-check.mjs",
     "live:startover": "node --no-warnings scripts/live/start-over-check.mjs",
     "live:gaps": "node --no-warnings scripts/live/gaps-check.mjs",

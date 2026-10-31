@@ -100,6 +100,7 @@ export const ROWS = [
 
   // ---- host areas ----
   { id: 'host-rules', suites: ['rules', 'grok', 'draft'], note: 'IDX-547 Working rules service', globs: ['apps/host/src/rules/**'] },
+  { id: 'gemini-acp-depth', suites: ['geminiterm'], note: 'IDX-238 Gemini terminal/* through IDX (Labs), background shells, usage_update, updates after a turn', globs: ['scripts/live/geminiterm-check.mjs', 'scripts/live/fake-gemini-acp.mjs', 'packages/adapter-gemini/src/acp-driver.ts', 'packages/adapter-gemini/src/acp-terminals.ts'] },
   { id: 'limit-card', suites: ['limitcard', 'limits'], note: 'IDX-728 limit card: quota notice, hand-off, Labs switch', globs: ['scripts/live/limitcard-check.mjs', 'scripts/live/fake-gemini-acp.mjs', 'scripts/live/fake-cursor-acp.mjs'] },
   { id: 'host-accounts', suites: ['accounts', 'acctui', 'switchcarry'], globs: ['apps/host/src/accounts/**', 'apps/host/src/profiles/**'] },
   { id: 'host-perms', suites: PERMS, globs: ['apps/host/src/approvals/**', 'apps/host/src/trust/**'] },

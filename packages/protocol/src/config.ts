@@ -4660,6 +4660,40 @@ export type GeminiSignIn = (typeof GEMINI_SIGN_IN.methods)[number]['id'];
  * session/request_permission, session/update (agent_message_chunk, agent_thought_chunk, tool_call, tool_call_update,
  * available_commands_update, user_message_chunk on load). Docs: geminicli.com/docs, agentclientprotocol.com.
  */
+/**
+ * IDX-238: Gemini over ACP, depth. Labs ▸ "Gemini runs commands through IDX" (`chats.gemini-terminal`, ships Off) makes IDX tell the CLI
+ * it can run commands (`clientCapabilities.terminal`); the CLI then asks IDX to start, read, wait for, kill and release them
+ * (`terminal/*`). A command still running when the turn ends is a background shell and shows in the Background work list.
+ * Shapes follow the ACP schema (`terminal/create|output|wait_for_exit|kill|release`); the 0.65.0 capture holds no terminal exchange yet.
+ */
+export const GEMINI_TERMINAL = {
+  labId: 'chats.gemini-terminal',
+  /** Commands one chat may hold at once (running or finished and not released); more are refused. */
+  maxPerChat: 8,
+  /** Output kept per command when the CLI names no limit, and the most it may ask for (bytes). The oldest output is dropped first. */
+  defaultOutputBytes: 1_048_576,
+  maxOutputBytes: 8_388_608,
+  /** Grace between SIGTERM and SIGKILL when a command is killed or released while it runs (ms). */
+  killGraceMs: 2000,
+  /** Updates the CLI sends with no prompt running (a late reply, a finished background command): the reply they started ends after this much silence (ms). */
+  afterTurnQuietMs: 1500,
+  /** Task type of a background command in the Background work list (the SDK's own name for a shell). */
+  taskType: 'local_bash',
+  /** Characters of the command's last output line kept on its finished row. */
+  summaryChars: 200,
+  /** Shell used when the CLI sends one string (no args) that needs it. */
+  shell: '/bin/sh',
+  /** Message id prefixes: a command's task row, the context reading. */
+  messagePrefix: 'gemini-term:',
+  contextMessageId: 'gemini-context',
+  copy: {
+    refusedOff: 'Gemini asked IDX to run a command, but "Gemini runs commands through IDX" is off in Settings ▸ Labs.',
+    tooMany: (n: number) => `Too many commands at once for one chat (limit ${n}).`,
+    notAbsolute: (p: string) => `Not an absolute folder: ${p}`,
+    unknown: (id: string) => `No such terminal: ${id}`,
+  },
+} as const;
+
 export const GEMINI_CLI = {
   /** Built-in sub-agents of Gemini CLI 0.64 (bundle read, not run): a tool title naming one of them gives the Agent chip its name. */
   subagentNames: ['codebase_investigator', 'cli_help', 'generalist'] as readonly string[],
@@ -10749,6 +10783,13 @@ export const LABS = {
       what: 'When a chat\'s CLI reports a usage limit or quota, shows one calm card with Wait, Switch account and Continue in another CLI (a hand-off draft, never sent).',
       writes: 'A quiet "limit reached" note row in that chat (IDX database). Nothing else; it never switches account or sends by itself.',
       since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-238: starts processes on the Mac on the CLI's request, so it is a Labs feature (Off).
+      id: 'chats.gemini-terminal', name: 'Gemini runs commands through IDX',
+      what: 'Gemini chats let IDX run the shell commands Gemini asks for (instead of Gemini running them itself). A command that keeps running after the answer shows under Background work, with its end.',
+      writes: 'Starts processes in the chat\'s folder when Gemini asks (after the usual approval). Keeps their output in memory only; nothing is written to disk. Ends them when the chat stops.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
       // IDX-747 P6: read-only on the Mac; the phone gets a new screen and one more alert kind, so it is a Labs feature (Off).
