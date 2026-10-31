@@ -41,6 +41,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Limit card: when Claude, Gemini, Grok or Cursor says a usage limit or quota is reached, the chat shows one card with the reset time when the CLI gave one. Wait sets a reminder, Switch account lists your other sign-ins of the same CLI, and Continue in another CLI opens a new chat with a hand-off of this one in the message box. Nothing is switched or sent for you.',
       'New Grok chats can use the 500k context window (Settings > Grok). 256k stays the default.',
       'Settings > Grok > Context window: 256k or 500k. New Grok chats ask Grok for that size, and the context meter uses it.',
+      'Try it N ways (Settings > Labs, off by default): send one task to 2 to 4 agents, any mix of CLIs and accounts. In code mode each run gets its own copy of the project (a git worktree on the same starting commit; your folder is not touched); in research mode there is no copy and you compare the answers. A compare view shows each run\'s answer, changes, tests, time, cost and risk notes side by side. You keep one; discarding a copy saves its work to its branch first and keeps the branch. Open it from ⌘K.',
       'Behind the scenes: a new check keeps the test stand-ins for Claude, Gemini, Grok and Cursor in step with what the real tools send.',
     ],
     improved: [
@@ -51,7 +52,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     fixed: [
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card'],
+    switches: ['Limit card', 'Try it N ways'],
   },
   {
     version: '0.1.59', date: '2026-10-31',

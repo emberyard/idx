@@ -671,4 +671,35 @@ export const migrations: readonly string[] = [
   ) WITHOUT ROWID;
   CREATE INDEX chat_forks_parent ON chat_forks(parent_id);
   `,
+  // v39 (IDX-597): Try it N ways. One row per run and one per lane (a lane is an ordinary chat plus, in code mode, its git worktree and
+  // branch). Additive: two new tables. No foreign keys (a lane whose chat is gone is skipped when read).
+  `
+  CREATE TABLE compare_runs (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK (mode IN ('code','research')),
+    task TEXT NOT NULL,
+    base_sha TEXT,
+    test_command TEXT,
+    kept_lane INTEGER,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX compare_runs_project ON compare_runs(project_id, created_at);
+  CREATE TABLE compare_lanes (
+    run_id TEXT NOT NULL,
+    n INTEGER NOT NULL,
+    session_id TEXT NOT NULL,
+    worktree TEXT,
+    branch TEXT,
+    port INTEGER,
+    state TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active','kept','discarded','archived')),
+    test_state TEXT NOT NULL DEFAULT 'none',
+    test_exit INTEGER,
+    test_tail TEXT NOT NULL DEFAULT '',
+    test_ms INTEGER,
+    install_error TEXT,
+    PRIMARY KEY (run_id, n)
+  ) WITHOUT ROWID;
+  CREATE INDEX compare_lanes_session ON compare_lanes(session_id);
+  `,
 ];

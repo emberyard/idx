@@ -86,6 +86,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly labs?: { allows(id: string, ctx?: { projectId?: string | null }): boolean } | undefined;
   /** IDX-702: reads the branch of a chat's folder for its labels (default: git). Tests pass a fake. */
   readonly labelBranch?: ((folder: string) => Promise<string | undefined>) | undefined;
+  /** IDX-597: the git worktree a Try it N ways run works in (null = this chat has none: it works in its project folder). */
+  readonly laneWorkspace?: ((sessionId: string) => string | null) | undefined;
   readonly drivers: DriverRegistry;
   readonly projects: ProjectService;
   readonly profiles: ProfileService;
@@ -1565,12 +1567,15 @@ export class SessionService {
    * a chat asks this (never `projects.get(...).path` directly), so a later per-chat copy (worktree) only changes this one
    * function. Today it is the project folder for every chat. Throws like `projects.get` for a project that is gone.
    */
-  workspaceFor(session: Pick<Session, 'projectId'>): Workspace {
+  workspaceFor(session: Pick<Session, 'projectId'> & { id?: string | undefined }): Workspace {
+    // IDX-597: a Try it N ways run in code mode works in its own git worktree, not in the project folder.
+    const lane = session.id === undefined ? null : this.deps.laneWorkspace?.(session.id) ?? null;
+    if (lane) return { host: 'local', path: lane };
     return { host: 'local', path: this.deps.projects.get(session.projectId).path };
   }
 
   /** `workspaceFor(session).path`: the chat's working directory. */
-  cwdFor(session: Pick<Session, 'projectId'>): string {
+  cwdFor(session: Pick<Session, 'projectId'> & { id?: string | undefined }): string {
     return this.workspaceFor(session).path;
   }
 
