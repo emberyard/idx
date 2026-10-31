@@ -136,6 +136,8 @@ export class GrokDriver implements SessionDriver {
   #alwaysAllowed = new AlwaysAllowMemory()
   /** Ticket 499: the effort the chat chose (undefined = Grok's own default) and the one Grok reports (`reasoning_effort` currentValue). */
   #wantedEffort: string | undefined
+  /** IDX-557: window asked for on this chat (256000 or 500000). Absent = Grok's advertised total. */
+  #contextWindow: 256000 | 500000 | undefined
   #currentEffort: string | undefined
   /** The session advertised a `model` config option, so a model switch uses `session/set_config_option` (docs) rather than `session/set_model`. */
   #modelViaConfig = false
@@ -374,6 +376,7 @@ export class GrokDriver implements SessionDriver {
   async #launch(opts: StartOptions, loadId: string | undefined): Promise<void> {
     this.#mode = opts.mode
     this.#wantedEffort = opts.chatOptions?.effort
+    this.#contextWindow = opts.chatOptions?.contextWindow
     if (opts.model !== undefined) this.#model = isAlias(opts.model) ? undefined : opts.model
     if (this.running && (loadId === undefined || loadId === this.#acpSessionId)) { this.#setStatus('idle'); return }
     if (this.#conn) await this.stop()
@@ -466,7 +469,9 @@ export class GrokDriver implements SessionDriver {
   /** `session/new|load` `_meta`: Grok's always-approve and auto flags (the other modes need nothing). */
   #sessionMeta(): Record<string, unknown> {
     const c = CANONICAL[this.#mode]
-    return c === 'always-approve' ? { yoloMode: true } : c === 'auto' ? { autoMode: true } : {}
+    const mode = c === 'always-approve' ? { yoloMode: true } : c === 'auto' ? { autoMode: true } : {}
+    // IDX-557: only the two sizes Grok 1.0.70 advertises. The binary ignores anything that is not a positive integer.
+    return this.#contextWindow === undefined ? mode : { ...mode, [GROK_CLI.contextMetaKey]: this.#contextWindow }
   }
 
   async #setPlan(on: boolean): Promise<void> {
@@ -700,7 +705,9 @@ export class GrokDriver implements SessionDriver {
     // Context meter: the LAST model call's prompt size (`_meta.inputTokens`), not the turn's aggregate `_meta.usage.inputTokens`
     // (a turn with a tool is two calls: the aggregate counts the whole prompt twice, 52,955 vs 26,585 in the 1.0.67 capture).
     const lastCall = result?._meta?.inputTokens
-    const windowMax = this.#models.find((m) => m.modelId === (result?._meta?.modelId ?? this.#currentModel))?._meta?.totalContextTokens
+    const advertised = this.#models.find((m) => m.modelId === (result?._meta?.modelId ?? this.#currentModel))?._meta?.totalContextTokens
+    // The model row keeps advertising 256000 even after /context-window 500k (1.0.67 capture). The chat's own choice is the meter's total.
+    const windowMax = this.#contextWindow ?? advertised
     if (typeof lastCall === 'number' && Number.isFinite(lastCall) && typeof windowMax === 'number' && windowMax > 0) {
       parts.push({ type: 'context', usedTokens: lastCall, maxTokens: windowMax, percentage: (lastCall / windowMax) * 100 })
     }

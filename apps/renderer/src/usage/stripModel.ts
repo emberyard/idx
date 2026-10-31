@@ -1,5 +1,6 @@
 import { ACCOUNTS, CLI_FEATURES, USAGE_STRIP } from '#config';
 import type { AccountDetails, AccountUsage, Profile } from '../host/rpc';
+import type { UsageCheck } from '@idx/protocol/schemas';
 import { capabilitiesOf } from '../accounts/capabilities';
 import { accountKind } from '../accounts/parts';
 import { isReached, usageGlance, windowInfo } from '../accounts/meta';
@@ -29,6 +30,8 @@ export interface StripAccount {
   planWindows: boolean;
   windows: StripWindow[];
   asOf: number | undefined;
+  /** ticket 747: how and when the figures were last read (absent on figures stored before readings were tracked). */
+  check: UsageCheck | undefined;
 }
 
 /** Where an even spread would stand: the share of the window already gone. Needs the window's length (config) and its reset time. */
@@ -63,7 +66,7 @@ export function stripAccounts(
   for (const p of profiles) {
     const u = usage[p.id];
     if (!u && !details[p.id]) continue;
-    const base = { id: p.id, label: p.label, cli: cliNameOf(p), asOf: u?.updatedAt };
+    const base = { id: p.id, label: p.label, cli: cliNameOf(p), asOf: u?.updatedAt, check: u?.check };
     if (capabilitiesOf(p).usageStyle !== 'plan-windows') { out.push({ ...base, reported: false, planWindows: false, windows: [] }); continue; }
     const glance = usageGlance(u, now);
     const windows = (glance?.windows ?? []).map((w): StripWindow => {

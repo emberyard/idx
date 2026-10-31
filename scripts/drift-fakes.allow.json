@@ -1,0 +1,39 @@
+{
+  "about": "IDX-730. Known, explained gaps between a fake CLI and its newest real capture. Each id is `<cli>|<check>|<message kind>|<path or enum=value>` as printed by `pnpm drift:fakes` (`*` matches any run). An entry that matches nothing fails the check (stale), so fixing a fake means deleting its line. Do not add a line to silence a NEW drift: fix the fake or refresh the capture.",
+  "entries": [
+    { "id": "grok|fake-invents|_x.ai/mcp/init_progress|", "reason": "The Grok capture was scrubbed of MCP, hook and settings notifications (fixture header note); the fake sends one MCP progress line on purpose." },
+    { "id": "grok|field-missing|_x.ai/session/prompt_complete|cancellationCategory", "reason": "Only the cancelled turn in the capture carries it; this check does not cancel a turn (live:grok does)." },
+    { "id": "grok|enum-missing|*=cancelled", "reason": "The capture's cancelled turn is not replayed by this check; live:grok covers Stop." },
+    { "id": "grok|field-missing|_x.ai/session_notification:turn_completed|update.*", "reason": "The real turn_completed carries usage and elapsed_ms; the fake sends only stop_reason there and puts usage on the session/prompt result _meta. IDX reads usage from the result (grok-map.ts). Backlog: copy the real shape." },
+    { "id": "grok|field-extra|session/new#result|modes*", "reason": "Real grok 1.0.67 session/new has no `modes`; the driver takes its modes from GROK_CLI.modes, not from this reply. Backlog: drop it from the fake." },
+    { "id": "grok|field-extra|session/request_permission|toolCall.*", "reason": "The capture holds a bash permission request only; the fake's `!edit` permission (diff content, rawInput.path, status) is derived from the ACP spec, not captured." },
+    { "id": "grok|enum-invented|session/request_permission|*", "reason": "Same: an edit permission request was never captured from Grok." },
+    { "id": "grok|fake-invents|session/set_config_option#result|", "reason": "Captured on 24 Oct 2026 (IDX-503, see the fake's header) but that exchange was not saved as a fixture. Backlog: save it." },
+    { "id": "grok|fake-invents|session/set_mode#result|", "reason": "No set_mode call in the saved Grok captures." },
+    { "id": "grok|fake-invents|session/update:config_option_update|", "reason": "Answer to set_config_option, see above." },
+    { "id": "grok|fake-never-sends|session/update:session_info_update|", "reason": "Session title notice from the real CLI; IDX ignores it. The fake does not model it." },
+    { "id": "grok|field-extra|session/update:tool_call|update.*", "reason": "The fake's `!edit` tool call (kind, status, diff content, rawInput.path) is not in the captured bash/read call." },
+    { "id": "grok|enum-invented|session/update:tool_call|*", "reason": "Same: edit and read tool kinds were not captured in the tool call." },
+    { "id": "grok|field-extra|session/update:tool_call_update|update.*", "reason": "Fake diff content and rawOutput.lines are not in the captured bash result." },
+    { "id": "grok|field-missing|session/update:tool_call_update|update.raw*", "reason": "The fake's tool_call_update carries a shorter rawInput/rawOutput than the real bash result (exit_code, output_file, truncated, ...). IDX reads text content and status." },
+    { "id": "grok|enum-*|session/update:tool_call_update|*", "reason": "The capture's tool is bash (kind execute, in_progress); the fake runs edit/read tools and goes straight to completed." },
+    { "id": "grok|field-missing|session/update:available_commands_update|update.availableCommands[].input.hint", "reason": "Slash-command input hints; the fake lists commands without them." },
+
+    { "id": "gemini|fake-never-sends|fs/write_text_file|", "reason": "Gemini asks the client to write the file after an edit approval; the fake approves and never asks. IDX declares writeTextFile support; live:draft does not cover edits." },
+    { "id": "gemini|fake-never-sends|session/set_mode#error|", "reason": "The real CLI refuses a mode it does not know (capture: set_mode error); the fake accepts any mode." },
+    { "id": "gemini|fake-never-sends|session/update:tool_call|", "reason": "The fake approves a shell command without announcing a tool_call; the real CLI sends tool_call and tool_call_update around every tool." },
+    { "id": "gemini|fake-never-sends|session/update:tool_call_update|", "reason": "Same as tool_call." },
+    { "id": "gemini|fake-never-sends|session/update:usage_update|", "reason": "Real 0.64 sends context usage after each turn; the fake does not. Backlog: copy it." },
+    { "id": "gemini|fake-never-sends|session/update:user_message_chunk|", "reason": "Sent only while replaying history on session/load; the fake's load replays nothing." },
+    { "id": "gemini|field-missing|initialize#result|agentCapabilities.*", "reason": "The fake advertises loadSession and image prompts only; the real CLI also reports audio, embeddedContext and MCP transports. IDX reads loadSession." },
+    { "id": "gemini|field-missing|initialize#result|authMethods*", "reason": "The fake lists no auth methods (it needs no login); the real one lists four." },
+    { "id": "gemini|field-missing|session/*#result|*.description", "reason": "The fake's model and mode rows carry id and name only." },
+    { "id": "gemini|field-extra|session/load#result|sessionId", "reason": "The fake echoes sessionId on session/load; the real result has none (IDX does not read it)." },
+    { "id": "gemini|field-missing|session/prompt#result|usage*", "reason": "The fake reports tokens in _meta.quota only; the real CLI also sends `usage` on the result and usage_update notices. Backlog: copy them." },
+    { "id": "gemini|field-missing|session/request_permission|toolCall.*", "reason": "The real edit approval carries diff content and locations; the fake asks for a shell command only." },
+    { "id": "gemini|enum-*|session/request_permission|*", "reason": "Real capture: an edit approval (kind edit); the fake: a shell approval (kind execute)." },
+
+    { "id": "claude|field-missing|result|modelUsage*", "reason": "The fake sends modelUsage: {}; the real result has one entry per model with cost and context window. IDX reads it in claude-map tests with the real fixture." },
+    { "id": "claude|field-missing|result|usage.*", "reason": "The fake's usage block holds the four basic token counts; the real one adds cache_creation, iterations, server_tool_use and more, all covered by the adapter's fixture tests." }
+  ]
+}

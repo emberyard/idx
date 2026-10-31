@@ -1,4 +1,4 @@
-import { ClaudeDriver, probeClaudeAccount, probeClaudeModels, type SaveImage } from '@idx/adapter-claude';
+import { ClaudeDriver, probeClaudeAccount, probeClaudeModels, probeClaudeUsage, type SaveImage } from '@idx/adapter-claude';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { probeGeminiCatalog } from '@idx/adapter-gemini';
@@ -8,7 +8,7 @@ import { toModelInfo } from './sessions/model-cache.js';
 import type { AccountProbe, AccountServiceDeps } from './accounts/account-service.js';
 import type { LaunchEnv } from './accounts/account-env.js';
 import { procContext } from '@idx/protocol/proc';
-import { ENV_FAKE_CHECKPOINTS, ENV_FAKE_DRIVER, FAKE_DRIVER_HOLD_PROMPT, FAKE_DRIVER_PERMISSION_PROMPT, GEMINI_CLI, GROK_CLI, CURSOR_CLI } from '@idx/protocol/config';
+import { ENV_FAKE_CHECKPOINTS, ENV_FAKE_DRIVER, FAKE_DRIVER_HOLD_PROMPT, FAKE_DRIVER_PERMISSION_PROMPT, GEMINI_CLI, GROK_CLI, CURSOR_CLI, USAGE_SAMPLES } from '@idx/protocol/config';
 import { MODELS } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
 import { claudeDriverConfig } from './claude-config.js';
@@ -22,14 +22,14 @@ import { FAKE_DEV_COMMANDS, FAKE_DEV_MODELS, FakeDriver } from './sessions/fake-
 export function defaultDrivers(
   env: Readonly<Record<string, string | undefined>> = process.env,
   /** IDX-46: the resolved `claude` (ClaudeCliService.currentPath), read when each driver is created. */
-  opts: { claudeExecutable?: (() => string) | undefined; macAutomationAllowed?: (() => boolean) | undefined; agentProgressSummaries?: (() => boolean) | undefined; saveImage?: SaveImage | undefined; bypassPolicy?: (() => { askSecrets: boolean; alwaysAsk: readonly string[] }) | undefined } = {},
+  opts: { claudeExecutable?: (() => string) | undefined; macAutomationAllowed?: (() => boolean) | undefined; agentProgressSummaries?: (() => boolean) | undefined; promptSuggestions?: (() => boolean) | undefined; saveImage?: SaveImage | undefined; bypassPolicy?: (() => { askSecrets: boolean; alwaysAsk: readonly string[] }) | undefined } = {},
 ): DriverRegistry {
   if (env[ENV_FAKE_DRIVER] === '1') {
     return { claude: (sessionId) => Object.assign(new FakeDriver(sessionId, { autoReply: true, permissionPrefix: FAKE_DRIVER_PERMISSION_PROMPT, holdPrefix: FAKE_DRIVER_HOLD_PROMPT, checkpoints: env[ENV_FAKE_CHECKPOINTS] === '1' }), { commands: FAKE_DEV_COMMANDS, models: FAKE_DEV_MODELS }) };
   }
   const cfg = claudeDriverConfig({ env });
   return {
-    claude: (sessionId) => new ClaudeDriver({ sessionId, ...cfg, claudeExecutable: opts.claudeExecutable?.() ?? cfg.claudeExecutable, baseEnv: { ...env }, macAutomationAllowed: opts.macAutomationAllowed, agentProgressSummaries: opts.agentProgressSummaries, saveImage: opts.saveImage, bypassPolicy: opts.bypassPolicy }),
+    claude: (sessionId) => new ClaudeDriver({ sessionId, ...cfg, claudeExecutable: opts.claudeExecutable?.() ?? cfg.claudeExecutable, baseEnv: { ...env }, macAutomationAllowed: opts.macAutomationAllowed, agentProgressSummaries: opts.agentProgressSummaries, promptSuggestions: opts.promptSuggestions, saveImage: opts.saveImage, bypassPolicy: opts.bypassPolicy }),
   };
 }
 
@@ -63,6 +63,26 @@ export function defaultAccountProbe(
     claudeExecutable: exe, cwd: ctx.cwd, baseEnv: { ...env }, profileEnv: launch.env, envUnset: launch.unset,
     clientApp: cfg.clientApp, timeoutMs: MODELS.probeTimeoutMs,
   })); };
+}
+
+/**
+ * IDX-747: one Claude account's plan usage with no chat and no turn (the SDK's experimental usage call after a promptless start).
+ * Absent under the fake driver: dev and live runs seed their own meters and must not be overwritten by a poll.
+ */
+export function defaultUsageReader(
+  env: Readonly<Record<string, string | undefined>>,
+  ctx: { ensureClaude: () => Promise<string>; cwd: string; resolveLaunch: (accountId: string) => Promise<LaunchEnv> },
+): ((accountId: string) => Promise<unknown>) | undefined {
+  if (env[ENV_FAKE_DRIVER] === '1') return undefined;
+  const cfg = claudeDriverConfig({ env });
+  return async (accountId) => {
+    const launch = await ctx.resolveLaunch(accountId);
+    const exe = await ctx.ensureClaude();
+    return asProbe(() => probeClaudeUsage({
+      claudeExecutable: exe, cwd: ctx.cwd, baseEnv: { ...env }, profileEnv: launch.env, envUnset: launch.unset,
+      clientApp: cfg.clientApp, timeoutMs: USAGE_SAMPLES.readTimeoutMs,
+    }));
+  };
 }
 
 /**

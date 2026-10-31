@@ -1,5 +1,7 @@
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { createRpcClient, type RpcClient, type WebSocketLike } from '@idx/protocol/rpc';
+import { PHONE_COMPAT } from '@idx/protocol/config-compat';
+import { negotiate, notSupported, type AppIdentity, type Negotiated } from './compat.ts';
 import type { EventName, EventPayload, MethodName, MethodParams, MethodResult } from '@idx/protocol/schemas';
 
 export type ConnState = 'connecting' | 'online' | 'offline' | 'unpaired';
@@ -27,12 +29,23 @@ export class Connection {
   /** Sockets replaced by `resume()`: their late close must not schedule another reconnect. */
   private readonly abandoned = new WeakSet<RpcClient>();
   state: ConnState = 'connecting';
+  /** IDX-746: what the last handshake learned about the Mac (null until it ran, or when the app did not ask for one). */
+  compat: Negotiated | null = null;
+  /** IDX-746: items dropped from lists and event types this app does not know, since the app started (Settings ▸ About reports them). */
+  readonly skipped = { items: 0, events: new Map<string, number>() };
+  private readonly compatListeners = new Set<(n: Negotiated) => void>();
 
   /**
    * `socket` opens the platform's WebSocket (the web app's rides the cookie; the native app adds `Authorization: Bearer`);
    * `probePaired` asks the Mac whether this phone is still paired (401 = removed).
    */
-  constructor(private readonly url: string, private readonly probePaired: () => Promise<boolean>, private readonly socket: (url: string) => WebSocketLike) {}
+  constructor(
+    private readonly url: string,
+    private readonly probePaired: () => Promise<boolean>,
+    private readonly socket: (url: string) => WebSocketLike,
+    /** IDX-746: who this app is. Given: the handshake runs on every connect before the connection counts as online. */
+    private readonly app?: AppIdentity,
+  ) {}
 
   start(): void {
     this.stopped = false;
@@ -53,16 +66,33 @@ export class Connection {
   private connect(): void {
     if (this.stopped) return;
     if (this.state !== 'online') this.set('connecting');
-    const client = createRpcClient(this.socket(this.url));
+    const client = createRpcClient(this.socket(this.url), {
+      lenient: true,
+      onSkipped: (i) => {
+        if (i.kind === 'item') this.skipped.items += i.count;
+        else this.skipped.events.set(i.name, (this.skipped.events.get(i.name) ?? 0) + i.count);
+      },
+    });
     this.client = client;
     const attach = client.on.bind(client) as unknown as (event: string, handler: AnyHandler) => () => void;
     for (const [event, set] of this.handlers) for (const h of set) attach(event, h);
     let opened = false;
-    client.ready.then(() => {
+    const goOnline = (): void => {
       opened = true;
       this.attempt = 0;
       this.set('online');
       for (const l of this.onlineListeners) l();
+    };
+    client.ready.then(() => {
+      if (!this.app) return goOnline();
+      const app = this.app;
+      // The handshake first: screens load only once the Mac's features are known. A failed one (socket closed) ends in the close handler.
+      negotiate((m, p) => client.call(m, p as never, { timeoutMs: PHONE_COMPAT.helloTimeoutMs }), app).then((n) => {
+        if (this.client !== client || this.stopped) return;
+        this.compat = n;
+        for (const l of this.compatListeners) l(n);
+        goOnline();
+      }, () => { if (this.client === client) client.close(); });
     }, () => undefined);
     client.onClose(() => {
       if (this.abandoned.has(client)) return;
@@ -115,6 +145,9 @@ export class Connection {
 
   call<M extends MethodName>(method: M, params: MethodParams<M>): Promise<MethodResult<M>> {
     if (!this.client || this.state !== 'online') return Promise.reject(new Error('offline'));
+    // IDX-746: a method this Mac lacks is never sent; the screen gets a distinct "not supported" error, not a policy refusal.
+    const missing = notSupported(this.compat, method);
+    if (missing) return Promise.reject(missing);
     return this.client.call(method, params);
   }
 
@@ -124,6 +157,12 @@ export class Connection {
     set.add(handler as AnyHandler);
     const off = this.client?.on(event, handler);
     return () => { set.delete(handler as AnyHandler); off?.(); };
+  }
+
+  /** The handshake finished (every connect): the Mac's version, features and whether the two work together. */
+  onCompat(l: (n: Negotiated) => void): () => void {
+    this.compatListeners.add(l);
+    return () => { this.compatListeners.delete(l); };
   }
 
   onState(l: (s: ConnState) => void): () => void {

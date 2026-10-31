@@ -58,7 +58,14 @@ export function reachFromMessages(messages: readonly Message[], now = Date.now()
   const at = latestLimitTs(messages);
   if (u && at !== undefined && u.updatedAt > at) return null;
   if (n.resetsAt === undefined && (at === undefined || now - at >= ACCOUNTS.usage.rejectionNoResetMs)) return null;
+  // ticket 728: a real answer after the notice means sending worked (a CLI's limit failure has no reset time to expire on).
+  if (at !== undefined && answeredAfter(messages, at)) return null;
   return { windowId: null, name: nameFromText(n.title), resetsAt: n.resetsAt };
+}
+
+/** A good assistant reply (real text that is not itself a limit message) written after `at`. */
+function answeredAfter(messages: readonly Message[], at: number): boolean {
+  return messages.some((m) => m.role === 'assistant' && m.ts > at && m.parentToolUseId === undefined && m.parts.some((p) => p.type === 'text' && p.text.trim() !== '' && !isLimitText(p.text)));
 }
 
 /** When the chat's newest limit notice was written. */

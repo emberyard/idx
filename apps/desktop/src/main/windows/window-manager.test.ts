@@ -541,6 +541,14 @@ describe('WindowManager window-state sequence numbers (IDX-731)', () => {
     expect(last).toMatchObject({ seq: 3, rev: 11 });
   });
 
+  it('a change with an older rev cannot overwrite the project already applied (IDX-576)', async () => {
+    const { wm } = await restored();
+    wm.update('w1', { activeProjectId: 'p2', rev: 10, seenSeq: 0 });
+    wm.update('w1', { activeProjectId: 'p1', rev: 9, seenSeq: 0 });
+    expect(wm.getState('w1')?.activeProjectId).toBe('p2');
+    expect(wm.pushNumbers('w1').rev).toBe(10);
+  });
+
   it('a window\'s numbers are forgotten when it closes', async () => {
     const { wm, handle } = await restored();
     wm.moveProject('p2', 'w3');
