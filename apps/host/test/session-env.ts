@@ -32,6 +32,8 @@ export function makeSessionEnv(opts: {
   usage?: SessionServiceDeps['usage'];
   /** IDX-728 */
   labs?: SessionServiceDeps['labs'];
+  /** IDX-747 */
+  spendGate?: SessionServiceDeps['spendGate'];
   /** IDX-78 */
   accountSignals?: SessionServiceDeps['accountSignals'];
   /** ticket 166: also register a (fake) gemini driver. */
@@ -40,6 +42,8 @@ export function makeSessionEnv(opts: {
   grok?: boolean;
   /** IDX-459: also register this Cursor driver (the real CursorAcpDriver over the fake cursor-agent). */
   cursor?: DriverRegistry['cursor'];
+  /** IDX-552: also register this Grok driver (the real GrokDriver over a fake CLI). */
+  grokDriver?: DriverRegistry['grok'];
   /** IDX-157 */
   lifecycle?: SessionServiceDeps['lifecycle'];
   /** IDX-234 */
@@ -74,6 +78,7 @@ export function makeSessionEnv(opts: {
       made.push(d);
       return d;
     } } : {}),
+    ...(opts.grokDriver ? { grok: opts.grokDriver } : {}),
     ...(opts.grok ? { grok: (sessionId: string) => {
       const d = new FakeDriver(sessionId, { kind: 'grok', autoReply: false, now: env.deps.now, queuesMidTurn: true, ...(opts.holdPrefix ? { holdPrefix: opts.holdPrefix } : {}) });
       made.push(d);
@@ -87,6 +92,7 @@ export function makeSessionEnv(opts: {
     ...(opts.claudeSessions ? { claudeSessions: opts.claudeSessions } : {}),
     ...(opts.metrics ? { metrics: opts.metrics } : {}),
     ...(opts.labs ? { labs: opts.labs } : {}),
+    ...(opts.spendGate ? { spendGate: opts.spendGate } : {}),
     ...(opts.workChanged ? { workChanged: opts.workChanged } : {}),
     ...(opts.shellBaseEnv ? { shellBaseEnv: opts.shellBaseEnv } : {}),
     ...(opts.usage ? { usage: opts.usage } : {}),

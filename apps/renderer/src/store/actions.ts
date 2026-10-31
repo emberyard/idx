@@ -503,6 +503,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const newSession = async (opts: { as?: ChatSurface } = {}): Promise<Session | null> => {
     // ticket 460 A3: a new draft is not the fork of anything unless Fork to another CLI marks it again right after.
     if (get().forkPending) set({ forkPending: null });
+    if (get().ticketPending) set({ ticketPending: null });
     const s = get();
     // ticket 99: ⌘T on Home has no project to add a chat to: it is New chat (the composer, ready to type), never nothing.
     if (!s.activeProjectId) { openNewChat(); return null; }
@@ -559,6 +560,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     // ticket 115: Claude chats of a "Terminal" project open as the real CLI (Gemini chats keep the chat view).
     // ticket 476: Grok and Cursor start as their own terminal UI only from the terminal Start card (explicit); Claude also by the project's surface.
     setDraftStartFailure(null);
+    const ticket = s.ticketPending && s.ticketPending.projectId === s.activeProjectId ? s.ticketPending.key : null; // ticket 726: read before the await; the box empties meanwhile
     const inTerminal = canStartInTerminal(draftProfile) && !agy && (kind === 'claude' ? (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal' : opts.as === 'terminal');
     try {
       const session = await client.call('session.create', {
@@ -580,6 +582,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (fork && fork.projectId === session.projectId) {
         set({ forkPending: null });
         void client.call('context.linkFork', { parentId: fork.parentId, childId: session.id }).catch(() => undefined);
+      }
+      // ticket 726: the ticket loaded into this draft stays with the chat. A failed tag never stops the chat.
+      if (ticket) {
+        set({ ticketPending: null });
+        void client.call('jira.tag', { sessionId: session.id, key: ticket }).catch(() => undefined);
       }
       // ticket 476: a Grok / Cursor terminal start is remembered as the terminal CLI, not as the project's chat CLI (D4: no accidental default).
       if (inTerminal && kind !== 'claude') usePrefs.getState().update({ lastTerminalProfileId: session.profileId });

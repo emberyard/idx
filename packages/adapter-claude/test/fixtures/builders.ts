@@ -76,3 +76,8 @@ export function errorResult(errors: string[]): SDKResultError {
 export const commandsChanged = (commands: SlashCommand[]): SDKCommandsChangedMessage => ({
   type: 'system', subtype: 'commands_changed', commands, uuid: uuid(), session_id: SID,
 });
+
+/** SDK `prompt_suggestion` (sdk.d.ts SDKPromptSuggestionMessage): one predicted next prompt, after the turn's `result`. */
+export function promptSuggestion(suggestion: string): SDKMessage {
+  return { type: 'prompt_suggestion', suggestion, uuid: uuid(), session_id: SID };
+}

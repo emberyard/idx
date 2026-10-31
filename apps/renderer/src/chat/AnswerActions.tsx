@@ -1,7 +1,9 @@
-import { keysFor } from '#config';
-import { Check, Copy, GitFork, RefreshCw } from 'lucide-react';
+import { keysFor, LESSONS } from '#config';
+import { BookmarkPlus, Check, Copy, GitFork, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '../lib/cn';
+import { openSaveLesson } from '../lessons/lessonsUi';
+import { useLab } from '../store/labs';
 import { useIdx } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
 import { IconButton, Tooltip } from '../ui';
@@ -17,6 +19,8 @@ export function AnswerActions({ sessionId, answer, latest }: { sessionId: string
   const sa = useSessionActions();
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const canFork = useIdx((s) => s.sessions[sessionId]?.providerSessionId !== undefined);
+  const lessons = useLab(LESSONS.labId);
+  const session = useIdx((s) => s.sessions[sessionId]);
   const [copied, setCopied] = useState(false);
   const copy = () => {
     void navigator.clipboard.writeText(answer.markdown).then(() => setCopied(true), () => setCopied(false));
@@ -40,6 +44,14 @@ export function AnswerActions({ sessionId, answer, latest }: { sessionId: string
             <IconButton label="Retry" size="sm" variant="ghost-muted" disabled={working}
               onClick={() => { if (answer.promptId) void sa.retryPrompt(sessionId, answer.promptId); }}>
               <RefreshCw />
+            </IconButton>
+          </Tooltip>
+        ) : null}
+        {lessons.allows({ projectId: session?.projectId ?? null }) ? (
+          <Tooltip side="bottom" label={LESSONS.copy.saveTip}>
+            <IconButton label={LESSONS.copy.saveAs} size="sm" variant="ghost-muted"
+              onClick={() => openSaveLesson({ sessionId, projectId: session?.projectId ?? null, cli: session?.kind ?? null, fix: answer.markdown, promptId: answer.promptId })}>
+              <BookmarkPlus />
             </IconButton>
           </Tooltip>
         ) : null}

@@ -19,7 +19,7 @@ import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter
 import { decideTerminalLaunch, transcriptFileState } from './transcript-file.js';
 import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, type SendingKind } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, type SendingKind } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -76,7 +76,8 @@ import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
-import { APPROVALS, BACKGROUND_JOBS, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, type AccountKindId } from '@idx/protocol/config';
+import { scheduledJobs } from '@idx/protocol/scheduled';
+import { APPROVALS, BACKGROUND_JOBS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, type AccountKindId } from '@idx/protocol/config';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
 export interface Workspace { host: 'local'; path: string }
@@ -86,7 +87,11 @@ export interface SessionServiceDeps extends HostDeps {
   readonly labs?: { allows(id: string, ctx?: { projectId?: string | null }): boolean } | undefined;
   /** IDX-702: reads the branch of a chat's folder for its labels (default: git). Tests pass a fake. */
   readonly labelBranch?: ((folder: string) => Promise<string | undefined>) | undefined;
+  /** IDX-597: the git worktree a Try it N ways run works in (null = this chat has none: it works in its project folder). */
+  readonly laneWorkspace?: ((sessionId: string) => string | null) | undefined;
   readonly drivers: DriverRegistry;
+  /** IDX-747 P5: a plain reason when a NEW chat on this metered account must not start (month spend past the line, action Stop); null = fine. Absent = never. */
+  readonly spendGate?: (() => string | null) | undefined;
   readonly projects: ProjectService;
   readonly profiles: ProfileService;
   readonly attention: AttentionService;
@@ -351,6 +356,8 @@ export class SessionService {
   private readonly recapReader: ChatRecapReader;
   private readonly resultReader: ChatResultReader;
   private readonly live = new Map<string, LiveDriver>();
+  /** IDX-235: when each live CLI process started (scheduled jobs live inside it). */
+  private readonly liveSince = new Map<string, number>();
   /** IDX-67: send time per session until its first streamed token (first-token latency). */
   private readonly sentAt = new Map<string, number>();
   /** IDX-67: completed message ids already counted (a re-delivered message is never counted twice). */
@@ -539,6 +546,9 @@ export class SessionService {
     const profile = this.deps.profiles.get(input.profileId ?? DEFAULT_PROFILE_ID);
     // IDX-68: a metered account runs only where the user confirmed it (never picked by IDX on its own).
     this.deps.profiles.requireConsent(profile.id, project.id, input.meteredConsent);
+    // IDX-747: "At the month limit: Stop new API-key chats" (Labs ▸ Spend alerts). Only a new chat; a running one is never cut off.
+    const spendStop = this.deps.profiles.isMetered(profile.id) ? this.deps.spendGate?.() ?? null : null;
+    if (spendStop !== null) throw conflict(spendStop);
     const now = this.deps.now();
     const session: Session = {
       id: newId(), projectId: project.id, profileId: profile.id, kind: input.kind,
@@ -1337,6 +1347,23 @@ export class SessionService {
   }
 
   /**
+   * IDX-401: the CLI's predicted next messages become chips above the message box. Only a CLI whose stream offers suggestions
+   * (`NEXT_STEPS.clis`), only while Labs ▸ Next-step chips is on for the chat's project, at most `maxChips`, each trimmed and
+   * unique, none longer than `maxChars`. Never stored, never sent. Fault-isolated: a failure is logged and dropped.
+   */
+  private noteSuggestions(sessionId: string, list: readonly string[]): void {
+    try {
+      const row = this.store.getSession(sessionId);
+      if (!row || !NEXT_STEPS.clis.includes(row.kind)) return;
+      if (!this.deps.labs?.allows(NEXT_STEPS.labId, { projectId: row.projectId })) return;
+      const clean = [...new Set(list.map((t) => t.trim()).filter((t) => t !== '' && t.length <= NEXT_STEPS.maxChars))].slice(0, NEXT_STEPS.maxChips);
+      if (clean.length > 0) this.emit(sessionId, { type: 'next_steps', suggestions: clean });
+    } catch (e) {
+      this.deps.log(`next-step chips: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  /**
    * IDX-728: a driver failure whose code means "a limit was reached" (`LIMIT_CARD.codes`, as each driver classifies it) leaves a quiet
    * `limit` notice row, the one the limit card reads (Claude writes its own from `rate_limit_event`). Only while Labs ▸ Limit card is on.
    * No reset time is invented: none of these CLIs reports one in the failure. Fault-isolated: a failure here is logged and dropped.
@@ -1565,12 +1592,15 @@ export class SessionService {
    * a chat asks this (never `projects.get(...).path` directly), so a later per-chat copy (worktree) only changes this one
    * function. Today it is the project folder for every chat. Throws like `projects.get` for a project that is gone.
    */
-  workspaceFor(session: Pick<Session, 'projectId'>): Workspace {
+  workspaceFor(session: Pick<Session, 'projectId'> & { id?: string | undefined }): Workspace {
+    // IDX-597: a Try it N ways run in code mode works in its own git worktree, not in the project folder.
+    const lane = session.id === undefined ? null : this.deps.laneWorkspace?.(session.id) ?? null;
+    if (lane) return { host: 'local', path: lane };
     return { host: 'local', path: this.deps.projects.get(session.projectId).path };
   }
 
   /** `workspaceFor(session).path`: the chat's working directory. */
-  cwdFor(session: Pick<Session, 'projectId'>): string {
+  cwdFor(session: Pick<Session, 'projectId'> & { id?: string | undefined }): string {
     return this.workspaceFor(session).path;
   }
 
@@ -2519,9 +2549,20 @@ export class SessionService {
     if (s.status === 'working' || entry.driver.status === 'working') return 'working';
     if (this.store.pendingPermissions(id).length > 0) return 'waiting for you';
     if (this.store.hasRunningTasks(id)) return 'background task running';
+    if (this.hasScheduledWork(id)) return SCHEDULED_WORK.copy.busy; // IDX-235: never end a chat that waits for its next fire (always on, no Labs switch)
     if (this.phone.get(id)?.status === 'on') return 'phone access on';
     if (this.followTimers.has(id) || this.handoffChain.has(id)) return 'in a terminal';
     return undefined;
+  }
+
+  /** IDX-235: the live Claude CLI holds a job (/loop, CronCreate, ScheduleWakeup) that has not fired yet. */
+  private hasScheduledWork(id: string): boolean {
+    try { return scheduledJobs(this.store.scheduleMessages(id), this.deps.now(), this.liveSince.get(id) ?? 0).length > 0; } catch { return false; }
+  }
+
+  /** IDX-235: the chat's waiting scheduled jobs, for the host's tests and Diagnostics. */
+  scheduledWork(id: string): ReturnType<typeof scheduledJobs> {
+    return scheduledJobs(this.store.scheduleMessages(id), this.deps.now(), this.liveSince.get(id) ?? 0);
   }
 
   private touch(id: string): void { this.lastUsed.set(id, this.deps.now()); }
@@ -2804,12 +2845,15 @@ export class SessionService {
       on('automationAttempt', (e) => { this.deps.log(PERMISSIONS.automationGuard.diagnosticsLine(e.blocked)); }),
       on('activity', (activity) => { this.emit(sessionId, { type: 'activity', activity }); }),
       on('turnUsage', (usage) => { this.emit(sessionId, { type: 'turn_usage', usage }); }),
+      // IDX-401: the CLI's predicted next messages, shown as chips only while the Labs switch is on for this project (checked now, not at chat start).
+      on('suggestions', (list) => { this.noteSuggestions(sessionId, list); }),
       // IDX-78: the chat's account learns its usage / plan from this CLI (never polled).
       on('usage', (info) => { this.deps.accountSignals?.usage(this.get(sessionId).profileId, info); }),
       on('account', (info) => { this.deps.accountSignals?.account(this.get(sessionId).profileId, info); }),
     ];
     entry.detach = () => { for (const off of offs) off(); deltas.flush(); deltas.dispose(); };
     this.live.set(sessionId, entry);
+    this.liveSince.set(sessionId, this.deps.now()); // IDX-235: jobs the agent scheduled before this CLI started died with the old one
     this.emitLive(sessionId);
     if (this.store.getSession(sessionId)?.kind === 'grok') this.startWakePoll();
     return entry;

@@ -1,7 +1,11 @@
-import { Connection, pairOutcome, socketUrlOf, type PairError, type PairTarget } from '@idx/phone-core';
+import { Connection, pairOutcome, probeHost, socketUrlOf, type PairError, type PairTarget } from '@idx/phone-core';
+import { PHONE_COMPAT } from '@idx/protocol/config-compat';
+import { APP_IDENTITY, APP_VERSION } from './appInfo';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { WebSocketLike } from '@idx/protocol/rpc';
 import type { PairedHost } from './hosts';
+import { firstPending, swipeApprovable } from '@idx/phone-core';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { setChat, setHome, useApp } from './store';
 
 const auth = (h: PairedHost): Record<string, string> => ({ Authorization: `Bearer ${h.token}` });
@@ -17,11 +21,18 @@ export function connect(h: PairedHost): Connection {
     const r = await fetch(`${h.origin}/`, { method: 'HEAD', headers: auth(h) });
     return r.status !== PHONE_REMOTE.http.unauthorized;
   };
-  return new Connection(socketUrlOf(h.origin), probe, (url) => new Ws(url, undefined, { headers: auth(h) }));
+  return new Connection(socketUrlOf(h.origin), probe, (url) => new Ws(url, undefined, { headers: auth(h) }), APP_IDENTITY);
 }
 
 /** Pairs with the code from the QR (or typed). The reply's body carries the token; nothing is stored until it is in the Keychain. */
 export async function pair(t: PairTarget, name: string): Promise<{ ok: true; host: PairedHost } | { ok: false; error: PairError }> {
+  // IDX-746: ask the Mac what it is before the code is sent, so a wrong-try is never spent on a Mac that cannot pair. A Mac from before the
+  // probe answers 401 (legacy): pairing goes the old way and `pairOutcome` catches a Mac that is too old.
+  const probe = await probeHost(t.origin, (url, init) => fetch(url, init));
+  if (probe.kind === 'info') {
+    if (!probe.compatible) return { ok: false, error: probe.protocol.current < PHONE_COMPAT.protocol.min ? 'outdated' : 'appOutdated' };
+    if (!probe.nativePairing) return { ok: false, error: 'outdated' };
+  }
   let res: Response;
   // A Mac that never answers ends as "could not pair" instead of a spinner (the gateway's own pre-pairing limit).
   const abort = new AbortController();
@@ -31,7 +42,7 @@ export async function pair(t: PairTarget, name: string): Promise<{ ok: true; hos
       signal: abort.signal,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: t.code, name, client: PHONE_REMOTE.native.pairClient }),
+      body: JSON.stringify({ code: t.code, name, client: PHONE_REMOTE.native.pairClient, appVersion: APP_VERSION, protocol: PHONE_COMPAT.protocol, features: PHONE_COMPAT.features.map((f) => f.id) }),
     });
   } catch {
     return { ok: false, error: 'failed' };
@@ -44,12 +55,25 @@ export async function pair(t: PairTarget, name: string): Promise<{ ok: true; hos
   return { ok: true, host: { origin: t.origin, deviceId: out.deviceId, token: out.token, label: new URL(t.origin).host, pairedAt: Date.now() } };
 }
 
+/**
+ * IDX-746 (R9): each section loads on its own. One failing call leaves that section as it was and the others show; only when every
+ * section failed does the load fail (the screen then says it cannot reach the Mac).
+ */
 export async function loadHome(c: Connection): Promise<void> {
-  const [projects, sessions, attention, profiles, snoozes] = await Promise.all([
-    c.call('project.list', {}), c.call('session.list', {}), c.call('attention.list', {}), c.call('profile.list', {}),
-    c.call('snooze.list', {}).catch(() => []),
+  const r = await Promise.allSettled([
+    c.call('project.list', {}), c.call('session.list', {}), c.call('attention.list', {}), c.call('profile.list', {}), c.call('snooze.list', {}),
   ]);
-  setHome({ projects, sessions, attention, profiles, snoozes });
+  const [projects, sessions, attention, profiles, snoozes] = r;
+  if (r.slice(0, 4).every((x) => x.status === 'rejected')) throw (projects as PromiseRejectedResult).reason;
+  const cur = useApp.getState();
+  setHome({
+    projects: projects.status === 'fulfilled' ? projects.value : cur.projects,
+    sessions: sessions.status === 'fulfilled' ? sessions.value : Object.values(cur.sessions),
+    attention: attention.status === 'fulfilled' ? attention.value : cur.attention,
+    profiles: profiles.status === 'fulfilled' ? profiles.value : cur.profiles,
+    // An older Mac does not know snoozes: none.
+    snoozes: snoozes.status === 'fulfilled' ? snoozes.value : [],
+  });
   void loadUsage(c);
   const s = await c.call('safety.get', {}).catch(() => null);
   if (s) useApp.setState({ safety: { trustByProject: s.trustByProject, bypassConfirmed: s.bypassConfirmed, alwaysBypass: s.alwaysBypass, defaultMode: s.defaultMode } });
@@ -64,4 +88,42 @@ export async function loadUsage(c: Connection): Promise<void> {
 export async function loadChat(c: Connection, id: string): Promise<void> {
   const { messages, pendingPermissions } = await c.call('session.messages', { id, limit: PHONE_REMOTE.app.pageSize });
   setChat(id, messages, pendingPermissions);
+}
+
+/** IDX-746: is the v2 shell on? One read-only call; an older Mac (refuses `labs.get`), an unknown switch or any failure reads Off, so the old Inbox stays. */
+export async function loadLabs(c: Connection): Promise<void> {
+  const snap = await c.call('labs.get', {}).catch(() => null);
+  const row = snap?.features.find((f) => f.id === PHONE_V2.labId);
+  useApp.setState({ v2: !!row && row.state !== 'off' });
+}
+
+/** The oldest waiting request of each given chat (for the risk chip). A chat that fails to answer is left without one ("Checking…"). */
+export async function loadWaiting(c: Connection, ids: readonly string[]): Promise<void> {
+  const got = await Promise.all(ids.map(async (id) => {
+    const r = await c.call('session.messages', { id, limit: 1 }).catch(() => null);
+    return [id, r ? firstPending(r.pendingPermissions) : undefined] as const;
+  }));
+  useApp.setState((s) => {
+    const waiting = { ...s.waiting };
+    for (const [id, p] of got) { if (p) waiting[id] = p; else delete waiting[id]; }
+    for (const id of Object.keys(waiting)) if (!ids.includes(id)) delete waiting[id];
+    return { waiting };
+  });
+}
+
+/**
+ * Swipe (or tap) Allow on an Inbox row. The request is read again first, and only a plain low or medium risk request that the Mac
+ * did not hold is answered; anything else (changed meanwhile, high risk, a question) is left for the chat. Returns whether it was allowed.
+ */
+export async function allowFromInbox(c: Connection, sessionId: string): Promise<boolean> {
+  const r = await c.call('session.messages', { id: sessionId, limit: 1 }).catch(() => null);
+  const p = r ? firstPending(r.pendingPermissions) : undefined;
+  if (!p || !swipeApprovable(p)) return false;
+  try {
+    await c.call('session.answerPermission', { id: sessionId, permissionId: p.id, decision: 'allow' });
+    useApp.setState((s) => { const { [sessionId]: _gone, ...waiting } = s.waiting; return { waiting }; });
+    return true;
+  } catch {
+    return false;
+  }
 }

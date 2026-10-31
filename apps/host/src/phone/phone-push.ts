@@ -1,4 +1,4 @@
-import { PHONE_REMOTE, PRODUCT_NAME } from '@idx/protocol/config';
+import { PHONE_REMOTE, PHONE_USAGE, PRODUCT_NAME } from '@idx/protocol/config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { Attention, AttentionKind, PhoneAlertKind, PhoneAlertKinds, PhoneAlertState, PhoneAlerts, PhonePushChannel, SessionEvent, SessionStatus } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
@@ -218,7 +218,7 @@ export class PhonePush {
     if (!m.parts.some((p) => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected')) return;
     if (this.limitSeen.has(m.id)) return;
     this.limitSeen.add(m.id);
-    if (this.limitSeen.size > 500) this.limitSeen.delete(this.limitSeen.values().next().value as string);
+    if (this.limitSeen.size > PHONE_USAGE.limitSeenMax) this.limitSeen.delete(this.limitSeen.values().next().value as string);
     this.alert('limit', sessionId);
   }
 

@@ -231,6 +231,8 @@ export type DriverEvents = {
   providerSession: [{ providerSessionId: string }];
   init: [InitInfo];
   commands: [CommandInfo[]];
+  /** IDX-401: the CLI's own predicted next messages for the turn that just ended (Claude `prompt_suggestion`). Optional: a CLI that offers none never emits it. */
+  suggestions: [string[]];
   checkpoint: [{ messageId: string; checkpointId: string }];
   paused: [HandoffInfo];
   failure: [{ message: string; code?: string | undefined }];
