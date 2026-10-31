@@ -34,8 +34,12 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     version: '0.1.60', date: '2026-11-01',
     headlines: [
+      'New Grok chats can use the 500k context window (Settings > Grok). 256k stays the default.',
       'Behind the scenes: a new check keeps the test stand-ins for Claude, Gemini, Grok and Cursor in step with what the real tools send.',
+    ],
+    new: [
       'A reopened chat recap is a few short lines, and bold, italic and code in those lines draw as such.',
+      'Settings > Grok > Context window: 256k or 500k. New Grok chats ask Grok for that size, and the context meter uses it.',
     ],
     improved: [
       'The practice versions of the coding tools used in our tests are now compared with real recordings on every change, so a test can no longer pass against a shape the real tool never sends.',

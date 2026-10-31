@@ -175,7 +175,7 @@ export interface InitInfo {
 }
 /** ticket 202: a chat's Claude-only knobs (SDK effort, fast mode, output style); absent = the CLI's own default. */
 export type EffortId = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-export interface ChatOptions { effort?: EffortId | undefined; fastMode?: boolean | undefined; outputStyle?: string | undefined }
+export interface ChatOptions { effort?: EffortId | undefined; fastMode?: boolean | undefined; outputStyle?: string | undefined; /** IDX-557: Grok context window in tokens (256000 or 500000). */ contextWindow?: 256000 | 500000 | undefined }
 /** ticket 202: what the running CLI reports about those knobs (system/init + initializationResult). */
 export interface ChatOptionsInfo {
   outputStyle?: string | undefined;
