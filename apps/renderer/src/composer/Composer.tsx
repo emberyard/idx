@@ -62,7 +62,6 @@ import { HISTORY_IDLE, type HistoryState, historyStep, keyIntent, mergeHistory, 
 import { ShellFirstUse } from './ShellFirstUse';
 import { EditingNote, StashNote } from './DraftNotes';
 import { NextStepChips } from './NextStepChips';
-import { useLab } from '../store/labs';
 import { stashPop, stashPush, useStashed } from './stash';
 import { useEditor } from '../lib/editor';
 import { decodeBox, encodeBox, loadShellSettings, saveShellSettings, useShellSettings } from './shellMode';
