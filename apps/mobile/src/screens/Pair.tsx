@@ -11,7 +11,7 @@ import { Btn, Group, Screen, T, s } from '../ui';
 
 const N = PHONE_REMOTE.native.copy;
 const P = PHONE_REMOTE.pairPage;
-const ERRORS: Record<PairError, string> = { wrong: P.wrong, expired: P.expired, limited: P.limited, full: P.full, failed: P.failed, outdated: N.pairOutdated };
+const ERRORS: Record<PairError, string> = { wrong: P.wrong, expired: P.expired, limited: P.limited, full: P.full, failed: P.failed, outdated: N.pairOutdated, appOutdated: N.pairAppOutdated };
 type Problem = { title: string; text: string };
 const problem = (k: keyof typeof N.pairErrorTitle, text: string): Problem => ({ title: N.pairErrorTitle[k], text });
 

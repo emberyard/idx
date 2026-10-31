@@ -12,7 +12,7 @@ const SPEC_METHODS = [
   'session.answerPermission', 'session.setModel', 'session.setMode', 'session.rename', 'session.archive',
   'terminal.open', 'terminal.write', 'terminal.resize', 'terminal.close',
   'files.tree', 'files.read', 'files.watch', 'files.watchDirs', 'attention.list', 'attention.dismiss',
-  'window.register', 'window.saveLayout', 'window.list', 'profile.list', 'host.ping', 'host.version',
+  'window.register', 'window.saveLayout', 'window.list', 'profile.list', 'host.ping', 'host.version', 'host.hello',
 ];
 const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'account.status', 'account.consent', 'account.usage', 'account.details', 'account.lastStatus', 'account.diagnose', 'account.info', 'account.setNote', 'account.validateFolder', 'account.sharing', 'account.setSharing', 'account.relinkShare', 'account.revealFolder', 'account.folderState', 'account.retiredFolders', 'account.revealRetired', 'account.deleteFolder', 'account.dismissFolder', 'account.models', 'account.checkEndpoint', 'session.setAccount', 'session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
   'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'rules.get', 'rules.forChat', 'intel.preview', 'intel.apply', 'intel.remove', 'session.setPinned',

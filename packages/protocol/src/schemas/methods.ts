@@ -195,9 +195,36 @@ export const FilesWatchState = z.object({
 export type FilesWatchState = z.infer<typeof FilesWatchState>;
 export const FilesRevealParams = z.object({ path: Id, app: z.enum(['finder', 'cursor']) });
 
+const ProtocolRange = z.object({ current: z.number().int(), min: z.number().int() });
+const HostHelloParams = z.object({
+  client: z.enum(['native', 'web']),
+  appVersion: z.string().max(32).optional(),
+  build: z.string().max(32).optional(),
+  protocol: ProtocolRange,
+  features: z.array(z.string().max(64)).max(200).default([]),
+});
+const HostHelloResult = z.object({
+  hostVersion: z.string(),
+  protocol: ProtocolRange,
+  /** Feature ids this Mac has (`PHONE_COMPAT.features`); an id this build does not know is simply ignored. */
+  features: z.array(z.string()),
+  methods: z.array(z.string()),
+  events: z.array(z.string()),
+  /** Renamed or retired names still answered, with the release they go away after. */
+  deprecated: z.array(z.object({ name: z.string(), removeAfter: z.string().optional() })).default([]),
+  phoneMin: z.string().nullable().default(null),
+  phoneLatest: z.string().nullable().default(null),
+});
+
 export const methods = {
   'host.ping': { params: Empty, result: z.object({ pong: z.literal(true), ts: Timestamp }) },
   'host.version': { params: Empty, result: z.object({ version: z.string(), protocol: z.number().int() }) },
+  /**
+   * IDX-746: the version and capability handshake, both ways. The client says who it is (`client`, `appVersion`, `protocol`, `features`);
+   * the Mac answers with what it is and what a phone may use. Every field the Mac adds later is optional here, so an older client keeps
+   * parsing the answer. A Mac before 0.1.60 refuses this call (not in its phone list): the phone then falls back to `host.version`.
+   */
+  'host.hello': { params: HostHelloParams, result: HostHelloResult },
   /** IDX-701: this host's stable id, platform and listen address (a client keys paths by `{ host, path }`). */
   'host.info': { params: Empty, result: HostInfo },
   'profile.list': { params: Empty, result: z.array(Profile) },

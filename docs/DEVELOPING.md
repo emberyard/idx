@@ -306,6 +306,16 @@ Unread on the phone: a chat with a finished reply nobody read (the host's `done`
 | Simulator | `node apps/mobile/scripts/sim-smoke.mjs [outDir] [--maestro]`: prebuild (CNG; `ios/` is gitignored), pods, a Release build for the simulator signed ad-hoc only ("Sign to Run Locally", identity `-`: no Apple account or certificate; a build with `CODE_SIGNING_ALLOWED=NO` has no entitlements and the Keychain then refuses the device token), a throwaway simulator booted headless with `simctl` (Simulator.app never opens), install, launch, still running, screenshot, optional Maestro flow by testID, then the simulator is deleted. Needs CocoaPods 1.15+ (`IDX_POD=<path>` for a newer one) and the iOS simulator platform matching Xcode. Passed 31 Oct 2026 on Xcode 26.6 / iOS 26.5, and paired against a scratch host (fake CLIs, loopback) with Inbox, Chat, New chat and Results checked in dark and light. |
 | Not done here | No signing, no Apple account, no TestFlight, no EAS. A device build needs Xcode signed in with the team, then `npx expo run:ios --device` (P5 does TestFlight internal). |
 
+## Phone ↔ Mac compatibility (IDX-746)
+
+Plan: `docs/design/phone-v2/compat-plan.md` (on branch `docs/IDX-746-747-design`). Everything is in `packages/protocol/src/config-compat.ts` (`PHONE_COMPAT`: protocol range, feature table with the first release of each, `legacyFeatures()` for Macs too old to answer).
+
+- **Handshake, both ways.** `GET /api/info` (no pairing; versions and ids only; the Host check still applies) is asked before a code is sent; pairing sends `appVersion`, `protocol`, `features` and gets the Mac's back; every connect runs `host.hello` first (phone-core `negotiate()`), falls back to `host.version` + the frozen table, then to "unknown" (chat basics only, nothing blocked). A dropped socket or timeout is never read as "old".
+- **Wire rules.** Add methods, events, fields and enum values; never rename or remove one inside the window; new fields optional; a changed meaning is a new name. A new phone-allowed method needs a `PHONE_COMPAT.features` row (so an older Mac is never called with it: `Connection.call` answers `NotSupported` -32030, distinct from `Forbidden`). A test checks every feature method exists and is phone-allowed.
+- **Tolerant decoding.** The phone's `Connection` decodes with `decodeLenient`: an item its schema rejects is dropped and counted (`Connection.skipped`), the rest of the list is kept; an unknown event type is counted. Strict decoding stays the default for every other client.
+- **Pairing.** "Wrong code" only when the Mac's body says `wrong`; a 403 the Mac did not explain is "Mac too old" (`outdated`).
+- **Releasing.** `apps/mobile/src/appInfo.ts` `APP_VERSION` must equal `apps/mobile/app.json` (a test checks it); bump both with the phone build.
+
 ## Phone results and quiet alerts (IDX-674 P0)
 
 | Part | Where | Rule |

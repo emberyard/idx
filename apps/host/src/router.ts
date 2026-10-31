@@ -1,6 +1,7 @@
 import type { IntelService } from './intel/intel-service.js';
 import type { RulesService } from './rules/rules-service.js';
-import { ACCOUNTS, CURSOR_CLI, HOST_BIND_ADDRESS, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
+import { ACCOUNTS, CURSOR_CLI, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
+import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { RpcServer } from '@idx/protocol/rpc/server';
@@ -174,6 +175,17 @@ export function registerCoreHandlers(
 
   server.handle('host.ping', () => ({ pong: true as const, ts: info.now() }));
   server.handle('host.version', () => ({ version: info.version, protocol: PROTOCOL_VERSION }));
+  // IDX-746: the handshake. The client's own version and features are read for validation only; the answer is what this Mac has.
+  server.handle('host.hello', () => ({
+    hostVersion: info.version,
+    protocol: { ...PHONE_COMPAT.protocol },
+    features: PHONE_COMPAT.features.map((f) => f.id),
+    methods: [...PHONE_REMOTE.methods],
+    events: [...PHONE_REMOTE.events],
+    deprecated: [],
+    phoneMin: PHONE_COMPAT.phoneMin,
+    phoneLatest: PHONE_COMPAT.phoneLatest,
+  }));
   // IDX-701: which machine this is (the `host` of `{ host, path }`).
   server.handle('host.info', () => ({ hostId: 'unknown', platform: process.platform, headless: false, address: HOST_BIND_ADDRESS, ...info.machine, version: info.version }));
   server.handle('profile.list', () => s.profiles.listPublic());
