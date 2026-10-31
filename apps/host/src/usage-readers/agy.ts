@@ -61,7 +61,7 @@ function bucketWindow(groupName: string, bucket: unknown): UsageWindow | null {
   const resetsAt = Date.parse(bucket.reset_time);
   if (!Number.isFinite(resetsAt)) return null;
   const label = bucket.window === 'weekly' ? 'weekly' : bucket.window === '5h' ? '5-hour' : bucket.window;
-  const usedPct = Math.round((1 - bucket.remaining_fraction) * 1000) / 10;
+  const usedPct = Math.round((1 - bucket.remaining_fraction) * 100 * USAGE_READERS.pctScale) / USAGE_READERS.pctScale;
   return { name: `${groupName} · ${label}`, usedPct, resetsAt };
 }
 

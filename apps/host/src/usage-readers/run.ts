@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { USAGE_READERS } from '@idx/protocol/config';
 import type { CliRun } from './types.js';
 
 /** One-shot CLI run. Stdin is closed. Never opens a browser login. */
@@ -6,7 +7,7 @@ export const defaultRun: CliRun = (bin, args, timeoutMs) => new Promise((resolve
   const child = execFile(bin, [...args], {
     timeout: timeoutMs,
     killSignal: 'SIGKILL',
-    maxBuffer: 1_000_000,
+    maxBuffer: USAGE_READERS.maxOutputBytes,
     env: { ...process.env, NO_COLOR: '1', NO_OPEN_BROWSER: '1' },
   }, (err, stdout, stderr) => {
     const e = err as (NodeJS.ErrnoException & { killed?: boolean; code?: number | string }) | null;
@@ -23,5 +24,5 @@ export const defaultRun: CliRun = (bin, args, timeoutMs) => new Promise((resolve
 
 /** Drop addresses before a failure reason is shown or logged. */
 export function redact(text: string): string {
-  return text.replace(/[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/g, '[email]').replace(/\s+/g, ' ').trim().slice(0, 180);
+  return text.replace(/[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/g, '[email]').replace(/\s+/g, ' ').trim().slice(0, USAGE_READERS.reasonMaxChars);
 }
