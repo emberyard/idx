@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, ATTENTION, RESTART_RESUME, SHELL_MODE, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, MODE_MEMORY, MENU_DANGER, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, QUIET_FILES, TRUST, SHORTCUT_LEARNING, shortcutInfo, type ShortcutId, type EditorChoice, PHONE_ACCESS, PHONE_REMOTE, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo, SIDEBAR_NAV, keysFor, WORKING_RULES, INTEL_POINTERS, TURN_USAGE } from '#config';
+import { AGENT_ACTIVITY, ATTENTION, RESTART_RESUME, SHELL_MODE, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, MODE_MEMORY, MENU_DANGER, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, QUIET_FILES, TRUST, SHORTCUT_LEARNING, shortcutInfo, type ShortcutId, type EditorChoice, PHONE_ACCESS, PHONE_REMOTE, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo, SIDEBAR_NAV, keysFor, WORKING_RULES, INTEL_POINTERS, TURN_USAGE, KEEP_AWAKE, type KeepAwakeMode } from '#config';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { muteShortcut, resetShortcutHints } from '../keys/hints';
 import { useLearn } from '../keys/learnStore';
@@ -139,6 +139,36 @@ function NotifyRows() {
         <Switch aria-label={C.soundLabel} checked={sound} disabled={settings.status !== 'ready' || !on} onChange={(e) => save({ notifySound: e.target.checked })} />
       </Row>
     </>
+  );
+}
+
+/**
+ * ticket 699: "Keep the Mac awake while chats work": Always / On power adapter only (default) / Never, stored by the host (`keepAwake`) with its
+ * own Reset. The host decides when work runs; desktop main holds the power blocker. A manual sleep and a closed MacBook lid still sleep the Mac.
+ */
+function KeepAwakeRow() {
+  const client = useClient();
+  const C = KEEP_AWAKE.copy;
+  const settings = useAsync(() => client.call('settings.get', {}), []);
+  const [picked, setPicked] = useState<KeepAwakeMode | null>(null);
+  const current: KeepAwakeMode = picked ?? settings.data?.keepAwake ?? KEEP_AWAKE.defaultMode;
+  const save = (v: KeepAwakeMode) => {
+    setPicked(v);
+    void client.call('settings.set', { keepAwake: v }).then(settings.retry, (e: unknown) => {
+      setPicked(null);
+      toast({ title: "Setting wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' });
+    });
+  };
+  return (
+    <Row label={C.label} description={C.help}>
+      <div className="flex items-center gap-2">
+        <Button size="xs" variant="outline" data-action="reset-keep-awake" disabled={settings.status !== 'ready' || current === KEEP_AWAKE.defaultMode} onClick={() => save(KEEP_AWAKE.defaultMode)}>{C.reset}</Button>
+        <DropdownMenu label={C.label} align="end"
+          entries={KEEP_AWAKE.modes.map((v) => ({ kind: 'item', id: v, label: C.modeLabels[v], checked: v === current, onSelect: () => { if (v !== current) save(v); } }))}
+          trigger={(p) => <Button {...p} variant="outline" size="sm" data-keep-awake-mode={current} disabled={settings.status === 'loading' && !settings.data}
+            aria-label={`${C.label}: ${C.modeLabels[current]}`}>{C.modeLabels[current]}<ChevronDown /></Button>} />
+      </div>
+    </Row>
   );
 }
 
@@ -395,6 +425,7 @@ function General() {
       <ShellModeRow />
       <SandboxCleanup />
       <NotifyRows />
+      <KeepAwakeRow />
       <AutoContinueRows />
       <TidyEmptyChats />
     </Card>

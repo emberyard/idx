@@ -9,6 +9,7 @@ import {
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
+import { KeepAwakeWorkSchema } from './events.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
 
@@ -632,6 +633,8 @@ export const methods = {
     }),
     result: Ok,
   },
+  /** IDX-699: the work that keeps the Mac awake right now (main asks once after it connects; the event keeps it current). */
+  'power.keepAwake': { params: Empty, result: KeepAwakeWorkSchema },
   /** IDX-412: the safety prefs (Trust levels, Always use Bypass, Bypass confirmations) held by the host. */
   'safety.get': { params: Empty, result: SafetyPrefsSnapshot },
   /** IDX-412: change some of them, key by key; returns the full answer. Other windows get `safety.changed`. */

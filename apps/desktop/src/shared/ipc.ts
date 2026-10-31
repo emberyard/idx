@@ -95,6 +95,8 @@ export const IPC = {
   hostChanged: 'idx:host:changed',
   menuCommand: 'idx:menu:command',
   focusSession: 'idx:focus-session',
+  /** IDX-699: main tells the windows whether it is keeping the Mac awake, and why (a quiet note in the top bar). */
+  keepAwake: 'idx:keep-awake',
   /** IDX-165: this window is locked; ask its user "Unlock this window to add it?" (a move or Bring Here targeted it). */
   unlockPrompt: 'idx:window:unlock-prompt',
   /** IDX-104: start a new chat in this window's project (asked for from another window). */

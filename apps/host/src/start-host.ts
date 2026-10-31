@@ -50,6 +50,7 @@ import { MetricsService } from './metrics/metrics-service.js';
 import { UsageLedger } from './usage/usage-ledger.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
 import { SnoozeService } from './snooze/snooze-service.js';
+import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
 import { ANTIGRAVITY, APPROVALS, CHAT_PROCESSES, GROK_CLI, OBSERVABILITY, UNITS, USAGE_LEDGER } from '@idx/protocol/config';
 import { describeError } from '@idx/protocol/observability';
@@ -310,8 +311,16 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     allow: (sid, pid) => allowOnce(sid, pid),
   });
   let sessionsRef: SessionService | null = null;
+  // IDX-699: the host decides whether work runs; desktop main holds the power blocker.
+  const keepAwake = new KeepAwakeService({
+    mode: () => settings.get().keepAwake,
+    chatsWorking: () => sessionsRef?.workingCount() ?? 0,
+    jobsRunning: () => sessionsRef?.jobsRunning() ?? 0,
+    broadcast: (e, payload) => deps.broadcast(e, payload),
+    log,
+  });
   const sessions = new SessionService({
-    ...deps, drivers, approvals, projects, profiles, attention, snooze, settings, rules, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    ...deps, drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, settings, rules, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -336,11 +345,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     lifecycle,
   });
   sessionsRef = sessions;
+  keepAwake.start();
   allowOnce = (sid, pid) => sessions.answerPermission(sid, pid, 'allow');
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, safety, snooze, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, safety, keepAwake, snooze, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
@@ -480,6 +490,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     async close() {
       if (closed) return;
       closed = true;
+      keepAwake.stop();
       await eagerResume;
       // IDX-158: chats stop cleanly while there is time; then every group still running (terminals, stragglers) ends.
       await Promise.race([sessions.stopAll(), new Promise((r) => { setTimeout(r, CHAT_PROCESSES.quitStopWaitMs).unref?.(); })]);

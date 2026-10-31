@@ -28,6 +28,10 @@ export interface BackgroundJobsDeps {
    */
   onEnded(sessionId: string, task: TaskPart, outcome: 'completed' | 'failed' | 'stopped' | 'ended'): void;
   log(msg: string): void;
+  /** IDX-699: the set of running background jobs changed (the keep-awake count). */
+  changed?: (() => void) | undefined;
+  /** IDX-699: whether the chat's CLI process is running (a job reported by a CLI that has gone is not counted). */
+  isLive?: ((sessionId: string) => boolean) | undefined;
   home?: string | undefined;
   /** Seams for tests: process checks, the process list, file reads, signals and the clock. */
   alive?: ((pid: number) => boolean) | undefined;
@@ -105,6 +109,8 @@ export class BackgroundJobs {
   private readonly watched = new Map<string, Watched>();
   /** Last status seen per SDK task (so only a running -> ended edge counts, never a replayed history row). */
   private readonly lastStatus = new Map<string, TaskPart['status']>();
+  /** IDX-699: SDK background tasks seen running (task id -> chat), until a row says otherwise. */
+  private readonly sdkRunning = new Map<string, string>();
   private timer: unknown = null;
   private ticking = false;
 
@@ -124,11 +130,23 @@ export class BackgroundJobs {
         this.pending.delete(p.id);
         if (p.isError !== true) void this.started(call, p.id, typeof p.output === 'string' ? p.output : '');
       } else if (p.type === 'task' && !p.detached) {
+        if (p.background && p.status === 'running') { if (!this.sdkRunning.has(p.taskId)) { this.sdkRunning.set(p.taskId, sessionId); this.d.changed?.(); } }
+        else if (this.sdkRunning.delete(p.taskId)) this.d.changed?.();
         const prev = this.lastStatus.get(p.taskId);
         this.lastStatus.set(p.taskId, p.status);
         if (prev === 'running' && p.status !== 'running' && p.background && p.taskType !== 'local_agent') this.d.onEnded(sessionId, p, p.status === 'failed' ? 'failed' : p.status === 'stopped' ? 'stopped' : 'completed');
       }
     }
+  }
+
+  /**
+   * IDX-699: background jobs running now: SDK tasks reported running by a chat whose CLI is still up, and detached jobs whose process
+   * IDX watches. Sub-agents of the running turn are not counted here (the turn itself is Working).
+   */
+  runningCount(): number {
+    let n = this.watched.size;
+    for (const sid of this.sdkRunning.values()) if (this.d.isLive?.(sid) ?? true) n += 1;
+    return n;
   }
 
   /** A detached job's row from its shell call. */
@@ -179,6 +197,7 @@ export class BackgroundJobs {
 
   private watch(w: Watched): void {
     this.watched.set(w.messageId, w);
+    this.d.changed?.();
     if (this.timer !== null) return;
     this.timer = (this.d.setInterval ?? ((fn: () => void, ms: number) => { const t = setInterval(fn, ms); t.unref?.(); return t; }))(() => this.tick(), BACKGROUND_JOBS.pollMs);
   }
@@ -191,6 +210,7 @@ export class BackgroundJobs {
       for (const w of [...this.watched.values()]) {
         if (this.alive(w.pid)) continue;
         this.watched.delete(w.messageId);
+        this.d.changed?.();
         const m = this.d.getMessage(w.messageId);
         const t = m?.parts.find((p): p is TaskPart => p.type === 'task');
         if (!m || !t || t.status !== 'running') continue;
@@ -239,6 +259,7 @@ export class BackgroundJobs {
     if (!w) return false;
     try { (this.d.kill ?? ((pid: number) => process.kill(pid, 'SIGTERM')))(w.pid); } catch (err) { this.d.log(`stop detached job ${taskId}: ${String(err)}`); }
     this.watched.delete(w.messageId);
+    this.d.changed?.();
     const m = this.d.getMessage(w.messageId);
     const t = this.taskOf(w.messageId);
     if (m && t) {

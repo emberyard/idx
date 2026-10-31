@@ -75,6 +75,7 @@ export const ROWS = [
   // ---- desktop main, leaf folders ----
   { id: 'desktop-menu', suites: ['menus', 'shortcuts', 'dock'], globs: ['apps/desktop/src/main/menu/**'] },
   { id: 'desktop-attention', suites: ['dock', 'termattn', 'status', 'attnsurfaces', 'bgjobs'], globs: ['apps/desktop/src/main/attention/**'] },
+  { id: 'keep-awake', suites: ['keepawake'], note: 'IDX-699 keep the Mac awake while work runs: host count, main blocker, top-bar note', globs: ['apps/desktop/src/main/power/keep-awake*', 'apps/host/src/power/**', 'apps/renderer/src/shell/KeepAwakeNote*', 'scripts/live/keep-awake-check.mjs'] },
   { id: 'desktop-windows', suites: ['switch', 'dock', 'openprojects', 'restart', 'newbyfocus'], globs: ['apps/desktop/src/main/windows/**'] },
   { id: 'desktop-browser', suites: ['browsererrors', 'browseroverlay', 'browsertabs', 'reports', 'links', 'fileopen', 'newbyfocus', 'openmode'], globs: ['apps/desktop/src/main/browser/**'] },
   { id: 'desktop-permissions', suites: ['permissions'], globs: ['apps/desktop/src/main/permissions/**'] },
