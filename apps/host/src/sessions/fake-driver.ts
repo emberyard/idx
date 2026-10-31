@@ -422,11 +422,11 @@ export class FakeDriver implements SessionDriver {
   }
 
   /** Simulates the provider process dying: `failure`, then an error status. */
-  crash(message: string): void {
+  crash(message: string, code?: string): void {
     // Like the real driver: messages the CLI had not read die with it.
     for (const q of this.heldQueue.splice(0)) this.events.emit('messageRemoved', { id: q.id });
     this.held = false;
-    this.events.emit('failure', { message });
+    this.events.emit('failure', { message, ...(code ? { code } : {}) });
     this.setStatus({ status: 'error', attention: 'error', detail: message });
   }
 

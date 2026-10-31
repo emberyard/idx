@@ -4484,6 +4484,12 @@ export const GROK_CLI = {
    */
   setConfigMethod: 'session/set_config_option',
   configIds: { model: 'model', effort: 'reasoning_effort' },
+  /**
+   * IDX-557: `session/new` and `session/load` `_meta.contextWindow` (grok 1.0.70 binary, `parse_context_window_meta`:
+   * a positive integer; a bad value is ignored). Not a `configOptions` id and not a CLI flag (`grok --help` 1.0.70).
+   * The terminal sets the same choice with `/context-window`. 256000 is what every model advertises as `totalContextTokens`.
+   */
+  contextMetaKey: 'contextWindow',
   /** Terminal flags (`grok --help`, 1.0.67): `-m, --model <MODEL>` and `--reasoning-effort <EFFORT>` (alias `--effort`). */
   terminalFlags: { model: '-m', effort: '--reasoning-effort' },
   /**
@@ -6467,6 +6473,32 @@ export const LIMIT_REACHED = {
     notifyTitle: (account: string) => `${account} is available again`,
     notifyBody: (window: string) => `Your ${window.toLowerCase()} limit has reset. Open ${PRODUCT_NAME} to carry on.`,
     dismiss: 'Dismiss',
+  },
+} as const;
+
+/**
+ * IDX-728: the limit card. One calm card in the chat when a CLI says a usage limit or quota is reached: Wait (with the reset time when the
+ * CLI gave one), Switch account (same CLI, another sign-in) and Continue in another CLI (the IDX-460 hand-off pack as a draft, never
+ * sent). Every press is the person's; nothing is automatic. Switch: Settings ▸ Labs ▸ Limit card (`labId`, ships On).
+ *
+ * What each CLI's limit signal is, as its driver reports it (the `failure` event's `code`, set by `classify*Error` in packages/adapter-*):
+ * Claude has its own `rate_limit_event` (a `limit` notice, ticket 314); Gemini and Grok report `quota`; Cursor `rate_limit` or
+ * `plan_blocked`. Antigravity and a terminal chat show no signal IDX can read, so they are "not detected": no card, no guess.
+ */
+export const LIMIT_CARD = {
+  labId: 'chats.limit-card',
+  /** Failure codes that mean "a limit was reached", per chat kind (the host writes a `limit` notice for them). */
+  codes: { gemini: ['quota'], grok: ['quota'], cursor: ['rate_limit', 'plan_blocked'] } as Readonly<Record<string, readonly string[]>>,
+  /** Where no limit signal is read: said in the PR, never guessed. */
+  notDetected: ['antigravity', 'terminal chats (any CLI)', 'shell'] as const,
+  /** The notice row's title; the card names the window from it (`Usage` when the CLI names none). */
+  noticeTitle: 'Usage limit reached',
+  /** The CLI's own words are kept this long in the notice's detail. */
+  detailChars: 300,
+  copy: {
+    next: (cli: string, resets: string | null) => `Sending still works, but ${cli} may refuse until ${resets ? 'the limit resets' : 'you switch account or the limit resets'}.${resets ? '' : ` ${cli} did not say when.`}`,
+    continueElsewhere: 'Continue in another CLI…',
+    continueTip: 'Opens a new chat in another CLI with a hand-off of this one in the message box. Nothing is sent until you press Enter.',
   },
 } as const;
 
@@ -8875,6 +8907,22 @@ export const GROK_START = {
   settingsWord: 'Settings',
 } as const;
 
+/**
+ * IDX-557: the context window a new Grok chat asks for. Grok 1.0.70 advertises `[256000, 500000]` and starts at 256000.
+ * Passed as `session/new` `_meta.contextWindow` (`GROK_CLI.contextMetaKey`).
+ */
+export const GROK_CONTEXT = {
+  windows: [256_000, 500_000] as const,
+  default: 256_000 as const,
+  labels: { 256000: '256k', 500000: '500k' } as Readonly<Record<256000 | 500000, string>>,
+  settingLabel: 'Context window',
+  hint: 'New Grok chats. 256k is what Grok starts on. 500k is the other size it advertises (the terminal command is /context-window). On the public API, a prompt of 200k tokens or more is billed at the higher rate for the whole request. Whether a grok.com subscription meters 500k the same way is not confirmed.',
+} as const;
+export type GrokContextWindow = (typeof GROK_CONTEXT.windows)[number];
+export function grokContextWindow(v: unknown): GrokContextWindow {
+  return (GROK_CONTEXT.windows as readonly unknown[]).includes(v) ? (v as GrokContextWindow) : GROK_CONTEXT.default;
+}
+
 export const NEW_CHAT_CLI = {
   ids: ['last', 'claude', 'gemini', 'antigravity', 'grok', 'cursor'] as readonly StartCliId[],
   default: 'last' as StartCliId,
@@ -9123,6 +9171,8 @@ export const RECAP = {
   /** The last reply: at most this many lines and characters, verbatim. */
   replyLines: 2,
   replyChars: 240,
+  /** The card is a few short lines: done, files, decisions, still open, then idle or state if there is room. */
+  maxLines: 5,
   pathsMax: 50,
   /** A ticket key such as IDX-705 (the same shape Jira and Linear use). */
   ticketPattern: /\b[A-Z][A-Z0-9]{1,9}-\d{1,6}\b/g,
@@ -9139,6 +9189,11 @@ export const RECAP = {
     started: 'Started',
     lastAsked: 'Last you asked',
     lastReply: 'Last reply',
+    doneLine: 'Done',
+    decisions: 'Decisions',
+    stillOpen: 'Still open',
+    /** A pull request the chat named and did not merge. */
+    prOpen: 'not merged',
     changed: 'Changed',
     state: 'State',
     idle: 'Idle for',
@@ -9534,6 +9589,7 @@ export const SETTINGS_RESET = {
           return `${r.word} ${off ? OBSERVER.copy.off : OBSERVER.copy.on}${r.unit && !off ? ` (${resolveObserverLimit(id, lim)} ${r.unit})` : ''}`;
         }).join(', ') },
       { keys: ['grokStart'], label: GROK_START.modelLabel, show: (v) => { const g = v.grokStart as { model: string | null; effort: string | null } | undefined; return g && (g.model || g.effort) ? [g.model, g.effort].filter(Boolean).join(' · ') : GROK_START.cliDefault; } },
+      { keys: ['grokContextWindow'], label: GROK_CONTEXT.settingLabel, show: (v) => GROK_CONTEXT.labels[grokContextWindow(v.grokContextWindow)] },
     ],
     permissions: [
       { keys: ['rememberModeChoice'], label: MODE_MEMORY.label, show: resetOnOff('rememberModeChoice') },
@@ -9825,6 +9881,13 @@ export const LABS = {
       writes: 'Nothing. It reads the size the CLI reported; a CLI that reports none says so.',
       // IDX-737: a read-only display needs no switch; with Simpler IDX the line is part of the recap. The row stays so a stored state still resolves.
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' }, retired: true,
+    },
+    {
+      // IDX-728: ships On (the person asked for it); every action on the card is a press, nothing runs by itself.
+      id: 'chats.limit-card', name: 'Limit card',
+      what: 'When a chat\'s CLI reports a usage limit or quota, shows one calm card with Wait, Switch account and Continue in another CLI (a hand-off draft, never sent).',
+      writes: 'A quiet "limit reached" note row in that chat (IDX database). Nothing else; it never switches account or sends by itself.',
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-742: acts on its own (answers an agent's question or plan), so it is a Labs feature.

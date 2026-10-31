@@ -33,12 +33,29 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   // NEXT (not yet released)
   {
     version: '0.1.60', date: '2026-11-01',
-    headlines: ['Type a Jira ticket key in New chat to load its title and description from Jira, read-only (Settings > Labs > Jira and PR beside the chat).', 'A chat shows its ticket and the pull request of its branch, with the state of its checks, in the header.'],
+    headlines: [
+      'A reopened chat recap is a few short lines, and bold, italic and code in those lines draw as such.',
+      'When a chat hits a usage limit, one calm card offers Wait, Switch account, or Continue in another CLI with a hand-off ready in the message box.',
+    ],
     new: [
+      'Limit card: when Claude, Gemini, Grok or Cursor says a usage limit or quota is reached, the chat shows one card with the reset time when the CLI gave one. Wait sets a reminder, Switch account lists your other sign-ins of the same CLI, and Continue in another CLI opens a new chat with a hand-off of this one in the message box. Nothing is switched or sent for you.',
+      'New Grok chats can use the 500k context window (Settings > Grok). 256k stays the default.',
+      'Settings > Grok > Context window: 256k or 500k. New Grok chats ask Grok for that size, and the context meter uses it.',
+      'Behind the scenes: a new check keeps the test stand-ins for Claude, Gemini, Grok and Cursor in step with what the real tools send.',
+      'Type a Jira ticket key in New chat to load its title and description from Jira, read-only (Settings > Labs > Jira and PR beside the chat).',
+      'A chat shows its ticket and the pull request of its branch, with the state of its checks, in the header.',
       'Settings > Connections has a Jira card: your site, email and an API token. The token is sealed in the app\'s own database and sent only to your Jira site. A line under it says where each key lives.',
       'The chat header shows the ticket as a chip that opens it in your browser, and the pull request of the chat\'s branch with its checks (passing, failing or running), read through your own gh. Without gh or a sign-in, nothing shows.',
     ],
-    switches: ['Jira and PR beside the chat'],
+    improved: [
+      'The practice versions of the coding tools used in our tests are now compared with real recordings on every change, so a test can no longer pass against a shape the real tool never sends.',
+      'Releases are now cut by one script, so a version bump can no longer miss a file.',
+      'Releasing a version is one checked command instead of a hand-edited list of steps.',
+    ],
+    fixed: [
+      'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
+    ],
+    switches: ['Limit card', 'Jira and PR beside the chat'],
   },
   {
     version: '0.1.59', date: '2026-10-31',
