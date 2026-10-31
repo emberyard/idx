@@ -35,6 +35,7 @@ import type { OutsideChatsService } from './outside/outside-service.js';
 import type { KeepAwakeService } from './power/keep-awake-service.js';
 import type { ProjectCardService } from './projects/project-cards-service.js';
 import type { FoundFoldersService } from './found/found-service.js';
+import type { CompareService } from './compare/compare-service.js';
 import type { LinksService } from './links/links-service.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
@@ -82,6 +83,8 @@ export interface HostServices {
   /** IDX-706 (optional so older test wiring keeps compiling; startHost always passes it). */
   projectCards?: ProjectCardService | undefined;
   foundFolders?: FoundFoldersService | undefined;
+  /** IDX-597 (optional so older test wiring keeps compiling; startHost always passes it). */
+  compare?: CompareService | undefined;
   /** IDX-726 / IDX-627: Jira and the chat's PR (Labs). */
   links?: LinksService | undefined;
   /** IDX-708 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -151,6 +154,7 @@ export function registerCoreHandlers(
   // IDX-496: the usage ledger (local only; counts, ids and names).
   server.handle('smoke.last', () => ({ enabled: s.settings.get().dailyRealCliCheck === true, runs: s.smoke?.store.read() ?? [] }));
   server.handle('usage.status', () => s.usage?.status() ?? { enabled: false, rows: 0, since: null });
+  server.handle('usage.spend', (p) => s.usage?.spend(p.sessionId) ?? { dayUsd: 0, monthUsd: 0, chatUsd: null });
   server.handle('usage.daily', (p) => s.usage?.daily(p.days) ?? []);
   server.handle('usage.event', (p) => { s.usage?.recordEvent(p.kind, p.featureId, { sessionId: p.sessionId, projectId: p.projectId }); return ok; });
   server.handle('usage.reset', () => ({ deleted: (s.usage?.reset() ?? 0) + (s.usageSamples?.reset() ?? 0) }));
@@ -288,6 +292,14 @@ export function registerCoreHandlers(
   server.handle('project.list', (p) => s.projects.list(p));
   // IDX-706: the "what is this" cards: cache first, stale ones read in the background.
   server.handle('project.cards', (p) => s.projectCards?.cards(p) ?? { cards: [], refreshing: 0 });
+  // IDX-597: Try it N ways (Labs). Off answers an empty list; every other call is refused by the service.
+  const needCompare = (): CompareService => { if (!s.compare) throw new RpcError(RpcErrorCode.NotFound, 'Try it N ways is not available in this host'); return s.compare; };
+  server.handle('compare.list', (p) => s.compare?.list(p) ?? { enabled: false, runs: [] });
+  server.handle('compare.start', (p) => needCompare().start(p));
+  server.handle('compare.get', (p) => needCompare().get(p.id));
+  server.handle('compare.runTests', (p) => needCompare().runTests(p.id, p.n));
+  server.handle('compare.keep', (p) => needCompare().keep(p.id, p.n));
+  server.handle('compare.discard', (p) => needCompare().discard(p.id, p.n));
   // IDX-725: Found folders (Labs). Off answers an empty list and does no work; nothing here adds a project or writes in a folder.
   const noFound = { enabled: false, cap: null, folders: [], ignored: 0, scan: { running: false, startedAt: null, finishedAt: null, dirsListed: 0, reading: 0, partial: false, skippedHuge: 0, error: null } };
   // IDX-726 / IDX-627: Jira and PR beside the chat (Labs). Without the service (old test wiring) nothing shows and nothing is saved.

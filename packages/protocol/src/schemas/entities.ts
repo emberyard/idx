@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AWAY_ANSWER } from '../config-away.js';
+import { SPEND_ALERTS } from '../config-spend.js';
 import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES, KEEP_AWAKE, USAGE_SAMPLES } from '../config.js';
 
 export const Id = z.string().min(1);
@@ -1187,6 +1188,13 @@ export const HostSettings = z.object({
   dailyRealCliCheck: z.boolean().optional(),
   /** IDX-496: the local usage ledger records each turn. Absent = on; off records nothing new (saved rows stay until reset). */
   usageTracking: z.boolean().optional(),
+  /** IDX-747 P5 (Labs ▸ Spend alerts): alert lines for metered accounts in dollars (absent field = SPEND_ALERTS.defaults, 0 = off) and what happens at the month line. */
+  spendAlerts: z.object({
+    dayUsd: z.number().min(0).max(SPEND_ALERTS.maxUsd).optional(),
+    monthUsd: z.number().min(0).max(SPEND_ALERTS.maxUsd).optional(),
+    chatUsd: z.number().min(0).max(SPEND_ALERTS.maxUsd).optional(),
+    atMonthLimit: z.enum(['warn', 'stop']).optional(),
+  }).optional(),
   /** IDX-732 P3: where tickets live, for "Open ticket" on a worklog suggestion: an https:// address with `{key}` for the ticket key, or the part before the key. Absent / empty = ask once. */
   trackerBaseUrl: z.string().max(300).optional(),
   /** IDX-416 / IDX-636: macOS notification + Dock bounce when a chat needs him while he is not looking at it. Absent = on. */

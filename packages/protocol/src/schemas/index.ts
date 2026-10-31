@@ -7,6 +7,7 @@ export * from './safety.js';
 export * from './project-card.js';
 export * from './jira-links.js';
 export * from './found-folder.js';
+export * from './compare.js';
 export * from './labs.js';
 export * from './snooze.js';
 export * from './outside.js';

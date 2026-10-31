@@ -2751,6 +2751,30 @@ export const resolveAboutChars = (raw: number | null | undefined): number =>
  * It reads only what the CLI already reported (the changed-files report, tool results, task events); a part with nothing to say is left out,
  * and nothing is guessed or asked of a model. The thresholds are Settings ▸ General ▸ End-of-turn summary, each with Reset.
  */
+/**
+ * IDX-401 / IDX-241: next-step chips. A CLI's own "predicted next message" (Claude SDK `prompt_suggestion`, needs the
+ * `promptSuggestions` option) shown above the message box after a turn. Only a CLI whose stream offers suggestions gets
+ * chips (`clis`); Gemini, Grok, Cursor and Antigravity report none, so they show nothing. Labs `chats.next-step-chips`, Off.
+ */
+export const NEXT_STEPS = {
+  labId: 'chats.next-step-chips',
+  /** CLIs whose stream carries suggestions. A new CLI that does adds its id here and maps the event in its driver. */
+  clis: ['claude'] as readonly string[],
+  /** Most chips shown at once. */
+  maxChips: 3,
+  /** A suggestion longer than this is dropped: a prediction that long is not a next message, and a chip stays short. */
+  maxChars: 280,
+  copy: {
+    label: 'Next step',
+    group: 'Suggested next messages',
+    /** Hover text of a chip. */
+    chipTitle: (text: string): string => `${text}\n\nClick to put this in the message box. Nothing is sent.`,
+    tabHint: 'Tab',
+    tabTitle: 'Press Tab in the empty message box to use the first one',
+    dismiss: 'Hide suggestions',
+  },
+} as const;
+
 export const END_OF_TURN = {
   /** A turn gets the card when it ran at least this many seconds OR took at least this many tool steps (and has something to show). */
   minSeconds: 120,
@@ -4168,7 +4192,8 @@ export const ABOUT = {
  */
 export const HARNESS_VERIFIED = {
   claudeCode: { min: '2.1.283', max: '2.1.296' },
-  agy: '1.4.2',
+  /** Real smoke passed (1 Nov 2026, IDX-242): agy 1.4.12. Gemini CLI 0.65.0 passed the same headless prompt; `GEMINI_CLI.verified.max` stays 0.64.0 until an ACP fixture from that CLI is recorded. */
+  agy: '1.4.12',
   /** Real smoke passed on these (31 Oct 2026, IDX-709): Grok 1.0.70 and cursor-agent 2026.10.22-27dcf5f. */
   grok: '1.0.70',
   cursor: '2026.10.22-27dcf5f',
@@ -5380,6 +5405,7 @@ export const SHORTCUTS = [
   { id: 'composer.history', keys: ['up', 'down'], label: 'Previous / next prompt', scope: 'composer' },
   // IDX-351: the CLI's own keys, verified against its interactive-mode doc: Shift+Tab cycles the permission mode; Esc Esc and Ctrl+C clear the draft (↑ brings it back; Ctrl+C on an empty box while a turn runs asks to stop).
   { id: 'composer.cycleMode', keys: ['shift+tab'], label: 'Cycle the permission mode: Ask first, Accept edits, Plan only', scope: 'composer' },
+  { id: 'composer.acceptNextStep', keys: ['tab'], label: 'Put the first next-step chip in the box (Settings > Labs > Next-step chips; never sends)', scope: 'composer' },
   { id: 'composer.clearDraft', keys: ['esc'], label: 'Press Esc twice with text in the message box to clear it (↑ brings it back)', scope: 'composer' },
   // IDX-352: Ctrl+R searches earlier prompts (the CLI's reverse search): type to filter, ↑↓ choose, ↵ or Tab puts it in the box (never sends), Esc keeps your draft, Ctrl+R again goes to the next older match.
   { id: 'composer.historySearch', keys: ['ctrl+r'], label: 'Search earlier prompts (↵ puts one in the box, Esc keeps your draft)', scope: 'composer' },
@@ -5480,7 +5506,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
   'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
-  'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
+  'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.acceptNextStep': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
   'composer.mention': G('chat'), 'composer.shellMode': G('chat'), 'composer.stash': G('chat'), 'composer.editor': G('chat'), 'composer.model': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
   'permission.allow': G('chat'), 'permission.always': G('chat'), 'permission.deny': G('chat'),
   'palette.move': G('everywhere'), 'palette.open': G('everywhere'), 'palette.close': G('everywhere'), 'palette.openNewWindow': G('everywhere'), 'palette.bringHere': G('everywhere'), 'palette.openInColumn': G('everywhere'),
@@ -9979,6 +10005,13 @@ export const LABS = {
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' }, retired: true,
     },
     {
+      // IDX-401 / IDX-241: asks the Claude CLI for one extra (cached) model call after each turn, so it is a Labs feature.
+      id: NEXT_STEPS.labId, name: 'Next-step chips',
+      what: 'After a turn, shows up to 3 short suggested next messages above the message box when the CLI offers them (Claude does, one per turn). Tab puts the first in the box, a click puts one in the box; nothing is ever sent for you.',
+      writes: 'Asks the Claude CLI to predict a next message after each turn (one extra model call that reuses the chat\'s cache, so it is nearly free). Nothing is stored; the chips are gone after the next message or a reload.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       // IDX-728: ships On (the person asked for it); every action on the card is a press, nothing runs by itself.
       id: 'chats.limit-card', name: 'Limit card',
       what: 'When a chat\'s CLI reports a usage limit or quota, shows one calm card with Wait, Switch account and Continue in another CLI (a hand-off draft, never sent).',
@@ -9986,11 +10019,32 @@ export const LABS = {
       since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
+      // IDX-747 P5: acts on its own (can refuse to start a new API-key chat at the month line), so it is a Labs feature. It ships On because it is a safety net, with Off as the way back.
+      id: 'usage.spend-alerts', name: 'Spend alerts',
+      what: 'Warns when an API-key account passes your daily, monthly or per-chat dollar line (new installs: $10 a day, $50 a month), says when a plan limit will run out at the current pace, and can stop new API-key chats at the month line.',
+      writes: 'Only your alert amounts on this Mac. It reads the cost figures the CLIs already reported in the usage ledger; it spends nothing and never cuts off a chat that is running.',
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-507: delivers a message into a running turn, so it is a Labs feature (Limited to the projects the person picks).
+      id: 'chats.correct-course', name: 'Correct course',
+      what: 'While a chat works, a Correct course button turns what you typed into a short correction (what to stop, what to do instead) and sends it the strongest safe way for that CLI: Claude reads it in the same turn, Grok queues it, Gemini and Cursor get it when the turn ends. The sent message shows Queued, Seen, then Applied. It never stops a running tool; Redirect stays your own choice.',
+      writes: 'Only a message in that chat, like Send. Nothing is stopped, killed or changed in your folders.',
+      since: '0.1.60', ships: 'limited', limited: { kind: 'projects' },
+    },
+    {
       // IDX-742: acts on its own (answers an agent's question or plan), so it is a Labs feature.
       id: 'approvals.away-answer', name: 'Answer for me when away',
       what: 'When you are away (idle, locked or no IDX window in front) and a chat asks a question or shows a plan that has a recommended or first option, IDX picks that option after the wait set in Settings ▸ Trust & permissions (3 minutes). It leaves a note in the chat with Change and records it in Diagnostics.',
       writes: 'Only the answer to that chat and a note row. Never a held action, money, secrets, a form or a question with no options.',
       since: '0.1.58', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-597: makes git worktrees and branches and starts several chats at once, so it is a Labs feature.
+      id: 'chats.try-n-ways', name: 'Try it N ways',
+      what: 'Sends one task to 2 to 4 agents (any CLI, model and account mix), each in its own copy of the project (a git worktree on the same starting commit) or, for research, with no copy. A compare view shows the answers, changes, tests, time, cost and risk notes side by side. You keep one and discard the others.',
+      writes: 'Makes git worktrees and branches named idx/try-… for the runs, under IDX\'s data folder, and starts one chat per run. Your project folder and its current branch are not touched. Discard removes a copy after saving its work to its branch; the branch stays.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
       id: 'projects.found-folders', name: 'Found folders',

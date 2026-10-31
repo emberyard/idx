@@ -34,6 +34,7 @@ import { ApprovalService } from './approvals/approval-service.js';
 import { realpathSync } from 'node:fs';
 import { SessionService, type AnswerExtra } from './sessions/session-service.js';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
+import { SPEND_ALERTS, formatUsd, monthStopApplies, resolveSpendLimits } from '@idx/protocol/config-spend';
 import { SettingsService } from './settings/settings-service.js';
 import { IntelService } from './intel/intel-service.js';
 import { RulesService } from './rules/rules-service.js';
@@ -60,6 +61,8 @@ import { MacPresence } from './phone/mac-presence.js';
 import { DiagHistory } from './time/history.js';
 import { ProjectCardService } from './projects/project-cards-service.js';
 import { FoundFoldersService } from './found/found-service.js';
+import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
+import { CompareService, laneWorktreeOf } from './compare/compare-service.js';
 import { LinksService } from './links/links-service.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
 import { LabsService, rollbackLosses } from './labs/labs-service.js';
@@ -103,7 +106,7 @@ export interface StartHostOptions {
   /** IDX-701: a headless host's own secrets key (Secret Service or key file), instead of waiting for the desktop. */
   secretsSelfProvide?: (() => Promise<SecretsProvision>) | undefined;
   /** A registry, or a builder that gets the host's `claude` resolver (IDX-46) for the real Claude driver. */
-  drivers?: DriverRegistry | ((ctx: { claudeCli: ClaudeCliService; settings: SettingsService; paths: IdxPaths }) => DriverRegistry) | undefined;
+  drivers?: DriverRegistry | ((ctx: { claudeCli: ClaudeCliService; settings: SettingsService; paths: IdxPaths; labs: LabsService }) => DriverRegistry) | undefined;
   /** IDX-46: check that a `claude` CLI exists before every Claude launch (the daemon with the real driver). */
   claudePreflight?: boolean | undefined;
   /** IDX-63: what new chats inherit from ~/.claude/settings.json (the daemon with the real driver). */
@@ -381,7 +384,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.accountFetch ? { fetch: options.accountFetch } : {}),
   });
   accountsRef = accounts;
-  const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli, settings, paths }) : options.drivers;
+  const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli, settings, paths, labs }) : options.drivers;
   // Mutable on purpose: subsystem E adds its drivers after the services exist (SessionService keeps this reference).
   const drivers: DriverRegistry = { ...given };
   const modelProbe = options.modelProbe?.({ claudeCli, paths });
@@ -418,7 +421,16 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   history.recover(now());
   const sessions = new SessionService({
     jobHistory: history,
-    ...deps, drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, memory, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    laneWorkspace: (sessionId) => laneWorktreeOf(db, sessionId),
+    ...deps, spendGate: () => {
+      if (!labs.allows(SPEND_ALERTS.labId)) return null;
+      try {
+        const limits = resolveSpendLimits(settings.get().spendAlerts);
+        const { monthUsd } = usage.spend();
+        return monthStopApplies(monthUsd, limits) ? SPEND_ALERTS.copy.stopped(formatUsd(monthUsd), formatUsd(limits.monthUsd)) : null;
+      } catch { return null; }
+    },
+    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, memory, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -443,6 +455,20 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     lifecycle,
   });
   sessionsRef = sessions;
+  // IDX-597: Try it N ways (Labs, ships Off). Constructing it does nothing; every action asks the switch first.
+  const compare = new CompareService({
+    db, now, log, root: paths.root, labs, projects,
+    sessions: {
+      create: (i) => sessions.create(i), send: (id, i) => sessions.send(id, i), get: (id) => sessions.get(id), archive: (id) => sessions.archive(id),
+      measured: (id) => sessions.measured(id),
+      lastAnswer: (id) => {
+        const rows = sessions.messages(id, { limit: TRY_N_WAYS.answerScan }).messages.filter((m) => m.role === 'assistant' && !m.queued);
+        const last = rows[rows.length - 1];
+        const text = last ? last.parts.flatMap((x) => (x.type === 'text' ? [x.text] : [])).join('\n').trim() : '';
+        return text || null;
+      },
+    },
+  });
   // IDX-726 / IDX-627: Jira and the chat's PR, read-only, behind Labs `integrations.jira-pr`. Constructing it reads and runs nothing.
   const links = new LinksService({
     db, now, log, labs, secrets,
@@ -489,7 +515,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, presence: macPresence, outside, safety, labs, projectCards, foundFolders, links, memory, keepAwake, snooze, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, presence: macPresence, outside, safety, labs, projectCards, foundFolders, compare, links, memory, keepAwake, snooze, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind },
   });
