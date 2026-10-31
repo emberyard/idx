@@ -19,7 +19,7 @@ pnpm workspace (`apps/*`, `packages/*`, `packages/salvage/*`).
 | `apps/renderer` | React UI loaded by every window (subsystem D). |
 | `packages/protocol` | zod schemas, RPC methods/events, RPC client/server, and all config constants (`config.ts`). |
 | `packages/adapter-claude` | Claude Code driver via the Agent SDK, using the installed `claude` CLI. |
-| `packages/adapter-gemini` | Gemini CLI over ACP in the chat view, with the terminal as fallback; the Antigravity `agy` stream-json driver (chat view for business accounts only). Verified Gemini CLI range: `GEMINI_CLI.verified` (0.63 to 0.64; 0.65 preview is reported as newer). |
+| `packages/adapter-gemini` | Gemini CLI over ACP in the chat view, with the terminal as fallback; the Antigravity `agy` stream-json driver (chat view for business accounts only). Verified Gemini CLI range: `GEMINI_CLI.verified` (0.63 to 0.65). |
 | `packages/adapter-grok` | Grok Build over ACP (`grok agent --no-leader stdio`), lean env by default (IDX-458). Design, evidence and open questions: `docs/adapters/grok.md`. |
 | `packages/adapter-cursor`, `packages/acp` | Cursor CLI over `cursor-agent acp` in the chat view (IDX-459); `@idx/acp` is the shared newline-delimited JSON-RPC client and ACP types (Gemini and Grok can move onto it). Design, evidence and the plan caveat (Grok and Composer included, other models billed): `docs/adapters/cursor.md`. |
 | `packages/tokens` | Design tokens (OKLCH tokens for both themes, with contrast tests). |
@@ -140,7 +140,7 @@ vitest shards) behind one required wrapper check named `gate` (about 3 min wall-
 | Fixture | Fake |
 |---|---|
 | `packages/adapter-grok/src/fixtures/grok-1.0.67-{acp,tool-acp}.jsonl` | `scripts/live/fake-grok.mjs` |
-| `packages/adapter-gemini/src/fixtures/gemini-0.64.0-acp.jsonl` | `scripts/live/fake-gemini-acp.mjs` |
+| `packages/adapter-gemini/src/fixtures/gemini-0.64.0-acp.jsonl` (shape; 0.65.0 is the version-gate capture) | `scripts/live/fake-gemini-acp.mjs` |
 | `packages/adapter-cursor/src/fixtures/cursor-2026.01.23-{signed-in,signed-out}-acp.jsonl`, `cursor-2026.10.22-session-new.json` | `scripts/live/fake-cursor-acp.mjs` (`FAKE_CURSOR_SHAPE=old|new`) |
 | `packages/adapter-claude/test/fixtures/claude-2.1.295-result-usage.json` | `scripts/live/fake-claude-sdk.mjs` |
 
