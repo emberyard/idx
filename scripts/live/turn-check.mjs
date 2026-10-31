@@ -18,6 +18,15 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { hostRpc, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
+// IDX-737: this check covers the old layout (Labs > Simpler IDX Off): Simpler IDX ships On, so switch it Off over the host first.
+// The Simpler layout has its own check (simpler-check.mjs).
+async function oldLayout(dir) {
+  const h = await hostRpc(dir);
+  try { await h.call('labs.set', { id: 'ui.simpler', state: 'off' }); } finally { h.close(); }
+  await sleep(500);
+}
+
+
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-turn-shots');
 const SHOTS = args.includes('--shots');
@@ -119,6 +128,7 @@ const APPLY = `(() => {
 try {
   const project = await seed();
   let { first, C } = await open();
+  await oldLayout(DIR);
   await openProject(C, project);
   await T(C, `return s.actions.openProject(${JSON.stringify(project)})`);
   await until('this project', () => C.eval(`!!document.querySelector('[data-this-project]')`), 15000);

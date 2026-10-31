@@ -9,6 +9,12 @@ import { useTheme } from '../theme/theme';
 import { DEFAULT_RESET_VALUES, hasReset, pendingResets, type ResetValues } from './resetModel';
 import { SettingsNav } from './SettingsNav';
 import { SettingsView } from './SettingsView';
+import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
+import { setSimplerForTest } from '../store/labs';
+
+// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
+beforeEachLayout(() => setSimplerForTest(false));
+afterEachLayout(() => setSimplerForTest(null));
 
 const ui = <><SettingsNav /><SettingsView /></>;
 const values = (over: Record<string, unknown> = {}): ResetValues => ({ ...DEFAULT_RESET_VALUES, ...over });

@@ -5,6 +5,12 @@ import { menuTree, openGroup } from '../test/chatMenu';
 import { renderWithIdx } from '../test/render';
 import { Sidebar } from './Sidebar';
 import { DEFAULT_NAV } from '../store/nav';
+import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
+import { setSimplerForTest } from '../store/labs';
+
+// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests (sidebar/simpler.test.tsx).
+beforeEachLayout(() => setSimplerForTest(false));
+afterEachLayout(() => setSimplerForTest(null));
 
 const now = Date.now();
 const state = () => ({

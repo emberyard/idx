@@ -1570,6 +1570,9 @@ export const CHAT_ACTIONS = {
   /** IDX-698: Snooze a chat (a time, or until it replies) and Wake now. Words and presets: `SNOOZE`. */
   snoozeChat: { label: 'Snooze', on: ['header', 'sidebar', 'palette'] },
   wakeChat: { label: 'Wake now', on: ['header', 'sidebar', 'palette'] },
+  /** IDX-737 (Simpler IDX): the ONE lifecycle verb pair, replacing the eight rows above (park, unpark, snoozeChat, wakeChat, comeBack, clearComeBack, markHandled, snooze/expect). Words: `PUT_AWAY`. */
+  putAway: { label: 'Put away', on: ['header', 'sidebar', 'palette'] },
+  bringBack: { label: 'Bring back', on: ['header', 'sidebar', 'palette'] },
   /** Words for a dimmed action: the reason on hover and focus. */
   reasons: {
     nothingToFork: 'Nothing to fork yet',
@@ -2524,6 +2527,37 @@ export const SNOOZE = {
   },
 } as const;
 export type SnoozePresetId = (typeof SNOOZE.presets)[number]['id'];
+
+/**
+ * IDX-737 (S0 Simplify, Labs "Simpler IDX"): ONE way to put a chat out of the list and get it back. "Put away" replaces Done with this,
+ * Park old chats, Snooze, Wake now, Come back to this, Clear come-back, Mark as handled and Bring back to the list. It is the snooze
+ * engine (`chat_snoozes`, IDX-698): plain Put away = until it replies (or needs you), or until a time. One fold per list ("N put away").
+ * Needs you always overrides. Pin and Archive stay as they are. Old parked chats and come-back reminders are copied into it once
+ * (`prefs.putAwayMigrated`); the old flags are kept, so turning Simpler IDX off shows them as before.
+ */
+export const PUT_AWAY = {
+  /** The submenu under Put away, in order: the snooze presets with "Until it replies" first (a plain click picks it). */
+  presets: ['reply', 'hour', 'evening', 'morning', 'pick'] as readonly SnoozePresetId[],
+  copy: {
+    menu: 'Put away',
+    back: 'Bring back',
+    untilReply: 'Until it replies',
+    row: (n: number) => `${n} put away`,
+    rowHint: 'Chats you put away. Each comes back at its time, or when it replies; a chat that needs you is always listed. Nothing is archived or stopped.',
+    putAway: (title: string, when: string) => `Put away “${title}” · ${when}`,
+    putAwayMany: (n: number) => (n === 1 ? 'Put away 1 chat' : `Put away ${n} chats`),
+    undo: 'Undo',
+    state: 'Put away',
+    bulk: 'Put away chats not used for…',
+    bulkTitle: 'Put away old chats',
+    bulkNote: 'They fold into one row at the end of each list and come back when they reply or need you. Nothing is deleted or archived.',
+    bulkPreview: (n: number) => (n === 0 ? 'No chat in the open projects matches.' : n === 1 ? '1 chat will be put away:' : `${n} chats will be put away:`),
+    bulkConfirm: (n: number) => (n === 1 ? 'Put away 1 chat' : `Put away ${n} chats`),
+    autoPutAway: (n: number) => (n === 1 ? 'Put away 1 old chat' : `Put away ${n} old chats`),
+    pickTitle: 'Put away until…',
+    pickConfirm: 'Put away',
+  },
+} as const;
 
 export const CHAT_LIST = {
   perProject: 10,
@@ -9763,6 +9797,9 @@ export interface LabFeature {
   readonly retired?: true;
 }
 
+/** IDX-737: the Labs id of Simpler IDX (shared by the LABS row and the SIMPLER table). */
+export const SIMPLER_LAB_ID = 'ui.simpler';
+
 export const LABS = {
   section: 'Labs',
   /**
@@ -9781,7 +9818,8 @@ export const LABS = {
       id: 'chats.reopen-cost', name: 'Reopen cost hint',
       what: 'On the recap of a big chat that has been idle for over an hour, says how much the CLI would re-read to continue, and makes "Fresh with hand-off" the main button.',
       writes: 'Nothing. It reads the size the CLI reported; a CLI that reports none says so.',
-      since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
+      // IDX-737: a read-only display needs no switch; with Simpler IDX the line is part of the recap. The row stays so a stored state still resolves.
+      since: '0.1.57', ships: 'off', limited: { kind: 'projects' }, retired: true,
     },
     {
       id: 'projects.found-folders', name: 'Found folders',
@@ -9809,6 +9847,13 @@ export const LABS = {
       writes: `A private git store in ${PRODUCT_NAME}'s data folder (nothing is written into your folder). Skips files over 50 MB, .env files and what your .gitignore ignores; kept 30 days.`,
       since: '0.1.59', ships: 'limited', limited: { kind: 'projects' },
     },
+    {
+      // IDX-737 S0: the simplify wave ships On with a way back for its first days (SIMPLER.wayBackDays). Off brings back every old control.
+      id: SIMPLER_LAB_ID, name: `Simpler ${PRODUCT_NAME}`,
+      what: 'One Put away instead of Done with this, Snooze, Come back to this and Mark as handled; no Watch list or Your turn filter (Stuck and Failing stay in Needs you); one line under each chat; the recap also holds the end-of-turn summary and the size to re-read; a shorter chat menu; Settings in 9 sections with the rarely used rows under Advanced.',
+      writes: 'Only the IDX database and this Mac\'s settings: parked chats and come-back reminders are copied into Put away once. The old values are kept, so Off shows everything as before.',
+      since: '0.1.59', ships: 'on', limited: { kind: 'projects' },
+    },
   ] as readonly LabFeature[],
   states: LAB_STATES,
   /** The host keeps each switch as one row of the `settings` table, key `lab:<id>` (no migration, so an older build can still open the file). */
@@ -9832,6 +9877,55 @@ export const LABS = {
     keepsData: 'Turning it Off keeps what it made.',
   },
 } as const;
+
+/**
+ * IDX-737 S0 "Simplify, no new features" (Labs ▸ Simpler IDX, ships On). Everything it removes stays stored and readable: with the switch Off
+ * the old controls come back with their old values. For `wayBackDays` after it is first seen, Settings ▸ General and ⌘K offer the old layout
+ * in one click. Five concepts: Project, Chat (Active · Put away · Archived, plus Pin), Needs you, Memory, Safety net.
+ */
+export const SIMPLER = {
+  labId: SIMPLER_LAB_ID,
+  wayBackDays: 7,
+  /** The settings budget: rows shown in all sections together before anything is opened (Advanced folds and lists of accounts, devices or rules not counted). */
+  maxVisibleRows: 40,
+  /** The chat menu budget: rows at the top level (Copy and More are one row each). */
+  maxMenuRows: 15,
+  copy: {
+    wayBackTitle: `Simpler ${PRODUCT_NAME} is on`,
+    wayBackBody: 'One Put away for every chat you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 9 sections. Nothing was deleted.',
+    wayBack: 'Use the old layout',
+    wayBackDone: `The old layout is back. Settings > Labs > Simpler ${PRODUCT_NAME} turns it on again.`,
+    paletteWayBack: `Use the old layout (Simpler ${PRODUCT_NAME} off)`,
+    advanced: 'Advanced',
+    advancedHint: 'Settings with a default that suits most days.',
+    /** Diagnostics: the one door to "Where did my time go" besides ⌘K. */
+    timeCardTitle: 'Where did my time go',
+    timeCardBody: 'Your time in chats, the time agents worked and how long they waited on you, by day or week.',
+    timeCardOpen: 'Open',
+    /**
+     * One attention vocabulary (the words of ATTENTION_STATE): the turn tag says Needs you / Working, and Not sure only for a terminal chat of a
+     * CLI without hooks; "Your turn", "AI working" and "Nothing pending" are gone. A row's cause word is the Needs you reason.
+     */
+    turnLabel: { you: 'Needs you', ai: 'Working', idle: '', unknown: 'Not sure' } as Readonly<Record<'you' | 'ai' | 'idle' | 'unknown', string>>,
+    turnLead: { you: 'Needs you', ai: 'Working', idle: 'Nothing waiting on you', unknown: 'Not sure' } as Readonly<Record<'you' | 'ai' | 'idle' | 'unknown', string>>,
+    turnCause: { approval: 'approve', question: 'answer', error: 'error', interrupted: 'cut off' } as Readonly<Record<string, string>>,
+    rowLineLabel: 'Line under each chat',
+    rowLineHelp: 'One line under the title: what the chat changed (files, lines, pull request) or what you asked it, made on this Mac from the chat, no AI and no cost. Model and last words are in the row\u2019s hover text.',
+  },
+  /** Settings ▸ the nine sections, in order. Each lists the old sections it holds (their pages become tabs inside it). */
+  sections: [
+    { id: 'general', label: 'General', holds: ['general'] },
+    { id: 'chats', label: 'Chats', holds: ['chats'] },
+    { id: 'appearance', label: 'Appearance', holds: ['appearance', 'shortcuts'] },
+    { id: 'profiles', label: 'Accounts & CLIs', holds: ['profiles', 'connections'] },
+    { id: 'phone', label: 'Phone', holds: ['phone'] },
+    { id: 'rules', label: 'Rules & memory', holds: ['rules', 'context'] },
+    { id: 'permissions', label: 'Trust', holds: ['permissions'] },
+    { id: 'data', label: 'Data', holds: ['data', 'archive'] },
+    { id: 'about', label: 'About', holds: ['about', 'diagnostics', 'labs'] },
+  ] as const,
+} as const;
+export type SimplerSectionId = (typeof SIMPLER.sections)[number]['id'];
 
 /**
  * IDX-708 rollback kit: Settings ▸ About ▸ Install previous version. Reads the same public feed the updater uses

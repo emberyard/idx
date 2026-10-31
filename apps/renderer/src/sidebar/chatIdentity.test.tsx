@@ -9,6 +9,12 @@ import { sanitizePrefs, usePrefs } from '../theme/prefs';
 import { ChatListSettings } from '../settings/ChatListSettings';
 import { Sidebar } from './Sidebar';
 import { useTurnFilter } from './turnFilterStore';
+import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
+import { setSimplerForTest } from '../store/labs';
+
+// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests (sidebar/simpler.test.tsx).
+beforeEachLayout(() => setSimplerForTest(false));
+afterEachLayout(() => setSimplerForTest(null));
 
 /* ticket 599: chat identity on the sidebar row: the about line, the state rail, the cause word, the CLI mark, Your turn first. */
 const now = Date.now();

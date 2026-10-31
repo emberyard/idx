@@ -7,7 +7,7 @@
 // Seeds one project with old chats in the database (quotes, a changed file, a usage row, a merged PR, old idle ones, one waiting on
 // an approval, one pinned), then in the real UI:
 //   1. reopening a chat idle for 3 h shows the recap card with the quoted asks, the files, the ticket and the merged PR; Continue first;
-//   2. with Labs > Reopen cost hint On, the big cold chat puts Fresh with hand-off first; Fresh opens a New chat draft with the hand-off text;
+//   2. with Labs > Simpler IDX On (the cost line needs no switch since IDX-737), the big cold chat puts Fresh with hand-off first; Fresh opens a New chat draft with the hand-off text;
 //   3. typing in New chat suggests the chat with the same ticket (and the one with the same words); choosing it sends the text there;
 //   4. Labs > Auto-park: the row previews "would park N", the first On asks with the list, then the old and merged chats fold; the
 //      waiting and pinned chats are never parked; activity brings a parked chat back; Undo brings the rest back and they stay.
@@ -17,6 +17,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, until } from './lib.mjs';
+
+// IDX-737: this check covers the old layout (Labs > Simpler IDX Off): Simpler IDX ships On, so switch it Off over the host first.
+// The Simpler layout has its own check (simpler-check.mjs).
+async function oldLayout(dir) {
+  const h = await hostRpc(dir);
+  try { await h.call('labs.set', { id: 'ui.simpler', state: 'off' }); } finally { h.close(); }
+  await sleep(500);
+}
+
 
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-recap-'));
@@ -87,6 +96,7 @@ try {
   await until('app', () => C.eval(`!!window.__idxTest`), 30000);
   await sleep(1200);
   await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
+  await oldLayout(DIR);
   await openAllProjects(C);
   const host = await hostRpc(DIR);
 
@@ -105,12 +115,13 @@ try {
   check('1 the merged chat says its PR was merged', prRow === '#12345 · merged', prRow);
 
   // ---------- 2. cost hint (Labs) and Fresh with hand-off ----------
-  await host.call('labs.set', { id: 'chats.reopen-cost', state: 'on' });
+  // IDX-737: the Reopen cost hint switch is retired; the line is part of the recap with Simpler IDX on (no switch of its own).
+  await host.call('labs.set', { id: 'ui.simpler', state: 'on' });
   await T(C, `return s.actions.openChat(${JSON.stringify(pid)}, ${JSON.stringify(CHAT.socket)})`);
   await sleep(500);
   await T(C, `return s.actions.openChat(${JSON.stringify(pid)}, ${JSON.stringify(CHAT.labels)})`);
   const fresh = await until('fresh primary', () => C.eval(`document.querySelector('[data-recap-card="${CHAT.labels}"]')?.dataset.recapFreshPrimary === 'true' ? document.querySelector('[data-recap-cost]')?.innerText : null`), 15000).catch(() => null);
-  check('2 Labs cost hint On: 230k tokens idle 3 h makes Fresh with hand-off first, with the re-read line', !!fresh && /230k tokens re-read/.test(fresh), fresh);
+  check('2 Simpler IDX: 230k tokens idle 3 h makes Fresh with hand-off first, with the re-read line', !!fresh && /230k tokens re-read/.test(fresh), fresh);
   await C.eval(`document.querySelector('[data-recap-action=fresh]')?.click()`);
   const box = await until('hand-off in New chat', () => C.eval(`(() => { const t = document.querySelector('textarea[aria-label=Message]'); return t && t.value.startsWith('Hand-off from an earlier chat') ? t.value : null; })()`), 15000).catch(() => null);
   const draft = await T(C, `const st = s.getState(); return { active: st.activeSessionByProject[${JSON.stringify(pid)}] ?? null, sessions: Object.keys(st.sessions).length }`);
@@ -118,6 +129,8 @@ try {
   await C.eval(`(() => { const t = document.querySelector('textarea[aria-label=Message]'); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(t, ''); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await sleep(300);
 
+  await host.call('labs.set', { id: 'ui.simpler', state: 'off' });
+  await sleep(500);
   // ---------- 3. suggestions while typing in New chat ----------
   await C.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
   await C.send('Input.insertText', { text: 'continue IDX-702 and the websocket reconnect' });

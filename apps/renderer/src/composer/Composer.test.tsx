@@ -11,6 +11,12 @@ import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
 import { usePrefs } from '../theme/prefs';
+import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
+import { setSimplerForTest } from '../store/labs';
+
+// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
+beforeEachLayout(() => setSimplerForTest(false));
+afterEachLayout(() => setSimplerForTest(null));
 
 const state = (status: 'idle' | 'working', extra = {}) => ({
   activeProjectId: 'p1',

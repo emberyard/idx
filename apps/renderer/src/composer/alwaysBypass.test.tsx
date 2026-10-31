@@ -12,6 +12,12 @@ import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { DEFAULT_PREFS, sanitizePrefs, usePrefs } from '../theme/prefs';
 import { ModePicker } from './Pickers';
+import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
+import { setSimplerForTest } from '../store/labs';
+
+// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
+beforeEachLayout(() => setSimplerForTest(false));
+afterEachLayout(() => setSimplerForTest(null));
 
 const chatState = (mode: PermissionMode = 'ask') => ({
   activeProjectId: 'p1',

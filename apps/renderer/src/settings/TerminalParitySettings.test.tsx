@@ -7,6 +7,12 @@ import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
 import { SettingsView } from './SettingsView';
 import { PROFILE_ENV_HELP } from './ProfileEnv';
+import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
+import { setSimplerForTest } from '../store/labs';
+
+// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
+beforeEachLayout(() => setSimplerForTest(false));
+afterEachLayout(() => setSimplerForTest(null));
 
 describe('ticket 63: Settings ▸ General ▸ Phone access for new chats', () => {
   it('"Follow Claude Code (on|off)" names the user\'s own setting; picking On saves phoneAccessDefault', async () => {

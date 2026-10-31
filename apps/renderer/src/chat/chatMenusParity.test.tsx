@@ -8,6 +8,12 @@ import { Sidebar } from '../sidebar/Sidebar';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { SessionHeader } from './SessionHeader';
+import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
+import { setSimplerForTest } from '../store/labs';
+
+// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
+beforeEachLayout(() => setSimplerForTest(false));
+afterEachLayout(() => setSimplerForTest(null));
 
 /*
  * ticket 529: the chat header menu, the sidebar chat row menu, a chat with no project's row menu and the command palette all offer
@@ -124,7 +130,7 @@ describe('chat menus agree (ticket 529)', () => {
     for (const id of ACTION_IDS.filter((x) => ROW[x]!.on.includes('palette'))) {
       if (id === 'forkTo') continue; // ticket 460 A3: only while Labs ▸ Chat memory record allows the project (forkTo.test.tsx)
       if (id === 'stop' || id === 'runShell' || id === 'markHandled') continue; // ticket 632: left out unless it can work (Stop while live, Mark as handled while the chat waits on you, Run last shell command with one to run)
-      if (id === 'unpin' || id === 'dockBack' || id === 'showChat' || id === 'clearComeBack' || id === 'unpark' || id === 'wakeChat') continue; // the other state of pin / pop out / show terminal / come back / park
+      if (id === 'unpin' || id === 'dockBack' || id === 'showChat' || id === 'clearComeBack' || id === 'unpark' || id === 'wakeChat' || id === 'putAway' || id === 'bringBack') continue; // ticket 737: Put away / Bring back are the Simpler layout's (simpler.test.tsx) // the other state of pin / pop out / show terminal / come back / park
       await user.clear(input);
       await user.type(input, ROW[id]!.label);
       const options = screen.queryAllByRole('option').map((o) => o.textContent ?? '');

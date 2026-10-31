@@ -10,7 +10,10 @@ import { cycleChatWidth, setChatWidth, currentChatWidth } from '../lib/readingWi
 import { cycleChatDetailLevel, setAllFolds, setChatDetailLevel } from '../chat/detailLevel';
 import { buildTimeline } from '../chat/timeline';
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
-import { keysFor, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER } from '#config';
+import { keysFor, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER, SIMPLER } from '#config';
+import { isSimpler } from '../store/labs';
+import { usePrefs } from '../theme/prefs';
+import { backToOldLayout, wayBackOpen } from '../store/simpler';
 import type { SessionSearchHit, TerminalChat } from '../host/rpc';
 import { relativeAge } from '../lib/format';
 import { agentOfSession } from '../ui/CliMark';
@@ -134,7 +137,7 @@ export function CommandPalette() {
       rename: () => { runShortcut('session.rename'); },
       copyAnswer: () => { runShortcut('answer.copy'); }, copyTranscript: () => { runShortcut('session.copyTranscript'); }, copyMarkdown: () => { runShortcut('session.copyMarkdown'); },
     // ticket 632 (menus audit): like the chat menus, only what can work now is listed.
-    })).filter((a) => !a.disabled).flatMap((a): PaletteItem[] => (a.id === 'snoozeChat' && a.submenu
+    })).filter((a) => !a.disabled).flatMap((a): PaletteItem[] => ((a.id === 'snoozeChat' || a.id === 'putAway') && a.submenu
       // ticket 698: the palette has no submenus: one command per Snooze choice ("Snooze: 1 hour"), each running that preset.
       ? a.submenu.flatMap((e) => (e.kind === 'item' ? [{ id: `cmd:chat.${a.id}.${e.id}`, group: 'Commands' as const, label: `${a.label}: ${e.label}`, recency: 0, running: false, run: e.onSelect }] : []))
       : [{ id: `cmd:chat.${a.id}`, group: 'Commands' as const, label: a.label, recency: 0, running: false, run: a.run,
@@ -201,6 +204,8 @@ export function CommandPalette() {
       sc('settings.open', 'Open settings', () => actions.openSettings()),
       // ticket 732: the time ledger's view.
       cmd('time-ledger', TIME_LEDGER.copy.paletteCommand, () => actions.openSettings('time')),
+      // ticket 737: the one-click way back to the old layout, while it is offered (SIMPLER.wayBackDays).
+      ...(isSimpler() && wayBackOpen(usePrefs.getState().simplerSeenAt, Date.now()) ? [cmd('simpler.off', SIMPLER.copy.paletteWayBack, () => void backToOldLayout())] : []),
       // ticket 167: every key-only action has a click path: the guide, reopen-closed and find-in-transcript were menu/key only.
       sc('shortcuts.guide', 'Keyboard shortcuts', () => openShortcutsGuide(focusGroupNow(store.getState()))),
       sc('tab.reopen', 'Reopen closed tab or window', () => void actions.reopenClosed()),

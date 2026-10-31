@@ -1,0 +1,137 @@
+#!/usr/bin/env node
+// Simpler IDX check (IDX-737 S0): live, hidden scratch IDX Dev, fake driver, CDP/RPC only. No real CLI, no sign-in, nothing on the
+// screen, never the real data folder.
+//
+//   pnpm build && scripts/live/live-lock.sh simpler pnpm live:simpler [outDir] [--shots]
+//
+// Labs > Simpler IDX ships On. In the real UI: the sidebar has no Watch list, no Your turn filter and no clock; the chat row menu has
+// Put away (no Snooze, Done with this, Come back to this, Mark as handled, Watch rows) and at most SIMPLER.maxMenuRows top rows; Put away >
+// Until it replies asks the host with no time and folds the chat into ONE "N put away" row; Bring back returns it; a chat parked by the
+// old layout is copied into Put away once; Settings shows 9 sections, General + Chats at most SIMPLER.maxVisibleRows rows before Advanced;
+// "Use the old layout" turns the switch Off over the host (the old controls come back) and On again works without a restart.
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { SIMPLER, PUT_AWAY } from '../../packages/protocol/src/config.ts';
+import { hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+
+const args = process.argv.slice(2);
+const SHOTS = args.includes('--shots');
+const OUT = args.find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-simpler-'));
+mkdirSync(OUT, { recursive: true });
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-simpler-scratch-')));
+const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
+const { list, check } = results();
+const facts = {};
+
+let run; let host; let M;
+try {
+  run = await launch(DIR, PORTS);
+  host = await hostRpc(DIR);
+  await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  M = await rendererFor(PORTS, first.id);
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement], [data-chat-row]')`), 30000);
+  await M.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
+  const lab = (await host.call('labs.get', {})).features.find((f) => f.id === SIMPLER.labId);
+  check('the switch ships On (host default)', lab?.state === 'on' && lab?.ships === 'on', lab);
+
+  const path = join(DIR, 'projects', 'simple');
+  mkdirSync(path, { recursive: true });
+  const project = await host.call('project.create', { path });
+  await openProject(M, project.id);
+  const chats = {};
+  for (const name of ['a', 'b', 'c']) { chats[name] = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' }); await sleep(30); }
+  await until('project tab', () => M.eval(`(() => { const t = [...document.querySelectorAll('[role=tab]')].find((x) => /simple/.test(x.textContent)); t?.click(); return !!t; })()`), 15000);
+  await until('chat rows', () => M.eval(`document.querySelectorAll('[data-this-project] [data-chat-row]').length === 3`), 20000);
+  const shot = async (tag) => {
+    if (!SHOTS) return;
+    for (const [w, h] of [[1440, 900], [3840, 2160]]) {
+      await M.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+      await sleep(400);
+      await M.shot(join(OUT, `simpler-${tag}-${w}.png`));
+    }
+    await M.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  };
+
+  // 1. The sidebar: no Watch list, no Your turn filter, no clock (even with their old switches on).
+  await M.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: { watch: true, turnFilter: true } })`);
+  await sleep(400);
+  facts.sidebar = await M.eval(`({ watch: !!document.querySelector('[data-watch-list]'), filter: !!document.querySelector('[data-turn-filter]'), clock: !!document.querySelector('[data-testid="time-button"]') })`);
+  await shot('1-sidebar');
+  check('1 no Watch list, no Your turn filter, no sidebar clock', !facts.sidebar.watch && !facts.sidebar.filter && !facts.sidebar.clock, facts.sidebar);
+
+  // 2. The chat row menu.
+  const rowMenu = async (id) => {
+    await M.eval(`(() => { const r = document.querySelector('[data-chat-row="${id}"] button'); const b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 8 })); })()`);
+    await until('row menu', () => M.eval(`!!document.querySelector('[role=menu]')`), 5000);
+  };
+  const menuItems = () => M.eval(`[...document.querySelectorAll('[role=menu]')].at(-1) ? [...[...document.querySelectorAll('[role=menu]')].at(-1).querySelectorAll(':scope [role=menuitem]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim()) : []`);
+  const clickItem = (re) => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => new RegExp(${JSON.stringify(re)}).test(x.innerText.trim())); e?.click(); return !!e; })()`);
+  await rowMenu(chats.b.id);
+  facts.menu = await menuItems();
+  check('2 the row menu has Put away and none of Snooze, Done with this, Come back to this, Mark as handled, Snooze Watch alerts, Expect',
+    facts.menu.some((t) => t.startsWith(PUT_AWAY.copy.menu)) && !facts.menu.some((t) => /^(Snooze|Done with this|Come back to this|Mark as handled|Expect this)/.test(t)), facts.menu);
+  check(`2 at most ${SIMPLER.maxMenuRows} rows at the top of the chat menu`, facts.menu.length > 0 && facts.menu.length <= SIMPLER.maxMenuRows, facts.menu.length);
+  await shot('2-menu');
+  await clickItem(`^${PUT_AWAY.copy.menu}`);
+  await until('put away choices', async () => (await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].map((e) => e.innerText.trim())`)).includes(PUT_AWAY.copy.untilReply), 5000);
+  await clickItem(`^${PUT_AWAY.copy.untilReply}`);
+  await until('snoozed on host', async () => (await host.call('snooze.list', {})).some((z) => z.sessionId === chats.b.id && z.wakeAt === null), 10000);
+  await sleep(500);
+  facts.fold = await M.eval(`document.querySelector('[data-this-project] [data-put-away-chats]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
+  facts.oldFolds = await M.eval(`document.querySelectorAll('[data-this-project] [data-snoozed-chats], [data-this-project] [data-parked-chats]').length`);
+  check('3 Put away > Until it replies: the host keeps it with no time; ONE "1 put away" row, no snoozed or parked rows', facts.fold === PUT_AWAY.copy.row(1) && facts.oldFolds === 0, facts);
+  await M.eval(`document.querySelector('[data-this-project] [data-put-away-chats]').click()`);
+  await sleep(300);
+  await shot('3-fold-open');
+  await M.eval(`document.querySelector('[data-put-away-back="${chats.b.id}"]').click()`);
+  await until('brought back', async () => (await host.call('snooze.list', {})).length === 0, 10000);
+  await sleep(400);
+  facts.back = await M.eval(`({ rows: document.querySelectorAll('[data-this-project] [data-chat-row]').length, fold: !!document.querySelector('[data-this-project] [data-put-away-chats]') })`);
+  check('3 Bring back: listed again, no fold', facts.back.rows === 3 && !facts.back.fold, facts.back);
+
+  // 4. A chat parked by the old layout is copied into Put away once (the old flag kept).
+  await M.eval(`window.__idxTest.prefs.getState().update({ parked: { ${JSON.stringify(chats.c.id)}: Date.now() }, putAwayMigrated: null })`);
+  const moved = await until('migrated', async () => (await host.call('snooze.list', {})).some((z) => z.sessionId === chats.c.id), 15000).catch(() => false);
+  await until('migration flag written', () => M.eval(`window.__idxTest.prefs.getState().putAwayMigrated !== null`), 5000).catch(() => undefined); // the flag is set just after the last snooze.set returns
+  facts.migrated = await M.eval(`({ done: window.__idxTest.prefs.getState().putAwayMigrated !== null, kept: Object.keys(window.__idxTest.prefs.getState().parked) })`);
+  check('4 a parked chat becomes Put away once; the old flag is kept', !!moved && facts.migrated.done && facts.migrated.kept.includes(chats.c.id), facts.migrated);
+
+  // 5. Settings in nine sections, General + Chats within the row budget before Advanced.
+  await M.eval(`window.__idxTest.actions.openSettings('general')`);
+  await until('settings', () => M.eval(`!!document.querySelector('nav[aria-label=Settings]')`), 10000);
+  facts.nav = await M.eval(`[...document.querySelectorAll('nav[aria-label=Settings] button')].map((b) => b.innerText.trim()).slice(0, 9)`);
+  check('5 Settings lists the nine sections', JSON.stringify(facts.nav) === JSON.stringify(SIMPLER.sections.map((g) => g.label)), facts.nav);
+  const visible = () => M.eval(`[...document.querySelectorAll('[data-settings-row]')].filter((r) => !r.closest('[data-advanced-rows]')).length`);
+  facts.rowsGeneral = await visible();
+  await shot('5-settings-general');
+  await M.eval(`window.__idxTest.actions.openSettings('chats')`);
+  await sleep(500);
+  facts.rowsChats = await visible();
+  await shot('5-settings-chats');
+  check(`5 General + Chats show at most ${SIMPLER.maxVisibleRows} rows before Advanced`, facts.rowsGeneral + facts.rowsChats <= SIMPLER.maxVisibleRows && facts.rowsGeneral > 0 && facts.rowsChats > 0, { general: facts.rowsGeneral, chats: facts.rowsChats });
+
+  // 6. The way back, then On again, without a restart.
+  await M.eval(`window.__idxTest.actions.openSettings('general')`);
+  await sleep(400);
+  const wayBack = await M.eval(`(() => { const b = document.querySelector('[data-simpler-way-back]'); b?.click(); return !!b; })()`);
+  const off = await until('switch off', async () => ((await host.call('labs.get', {})).features.find((f) => f.id === SIMPLER.labId)?.state === 'off' ? true : null), 10000).catch(() => false);
+  await M.eval(`window.__idxTest.actions.closeSettings()`);
+  const clock = await until('old layout back', () => M.eval(`!!document.querySelector('[data-testid="time-button"]') || null`), 10000).catch(() => false);
+  check('6 "Use the old layout" turns the switch Off over the host and the old controls come back', wayBack && off === true && clock === true, { wayBack, off, clock });
+  await host.call('labs.set', { id: SIMPLER.labId, state: 'on' });
+  const again = await until('simpler again', () => M.eval(`!document.querySelector('[data-testid="time-button"]') || null`), 10000).catch(() => false);
+  check('6 On again works at once', again === true);
+} catch (err) {
+  check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
+  if (run) log('app output tail:', run.output().slice(-1500));
+} finally {
+  host?.close();
+  if (run) await run.close();
+}
+writeFileSync(join(OUT, 'simpler-check.json'), JSON.stringify({ list, facts }, null, 2));
+const passed = list.filter((r) => r.ok).length;
+log(`${passed}/${list.length} passed — results in ${OUT}`);
+process.exit(passed === list.length && list.length > 0 ? 0 : 1);

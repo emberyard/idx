@@ -88,10 +88,10 @@ function FoundFoldersDetail({ row }: { row: LabRow }) {
   return (
     <div data-found-settings={row.state} className="flex flex-col gap-2 text-xs text-muted-foreground">
       <label className="flex flex-col gap-1">{C.settingsRoots}
-        <textarea data-found-roots value={roots} rows={2} disabled={!loaded} onChange={(e) => setRoots(e.target.value)} className={area} spellCheck={false} />
+        <textarea data-found-roots value={roots} rows={Math.max(2, roots.split("\n").length)} disabled={!loaded} onChange={(e) => setRoots(e.target.value)} className={area} spellCheck={false} />
       </label>
       <label className="flex flex-col gap-1">{C.settingsExcludes}
-        <textarea data-found-excludes value={excludes} rows={4} disabled={!loaded} onChange={(e) => setExcludes(e.target.value)} className={area} spellCheck={false} />
+        <textarea data-found-excludes value={excludes} rows={Math.max(4, excludes.split("\n").length)} disabled={!loaded} onChange={(e) => setExcludes(e.target.value)} className={area} spellCheck={false} />
       </label>
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-2">{C.settingsDepth}

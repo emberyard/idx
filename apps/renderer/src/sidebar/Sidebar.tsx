@@ -29,6 +29,9 @@ import { WatchList } from './WatchList';
 import { useTurnFilter } from './turnFilterStore';
 import { useOpenOnlyMigration } from './openOnlyMigration';
 import { useAutoUnpark } from './park';
+import { useSimpler } from '../store/labs';
+import { usePutAwayMigration } from '../store/putAway';
+import { useSimplerSeen } from '../store/simpler';
 import { sectionOrder, sidebarItem, useItemShown } from './layout';
 import { SectionMenu } from './SectionMenu';
 import { usePrefs } from '../theme/prefs';
@@ -67,9 +70,11 @@ export function Sidebar() {
   const onProjects = useIdx((s) => s.view === 'projects');
   const onHome = useIdx((s) => s.view === 'home'); // ticket 727
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
-  const showFilter = useItemShown('turnFilter');
+  // ticket 737 (Simpler layout): no Your turn filter and no Watch list (Stuck and Failing are Needs you reasons); their stored switches are kept.
+  const simpler = useSimpler();
+  const showFilter = useItemShown('turnFilter') && !simpler;
   const turnFiltered = useTurnFilter((t) => t.filter !== 'all') && showFilter;
-  const showWatch = useItemShown('watch');
+  const showWatch = useItemShown('watch') && !simpler;
   const showChats = useItemShown('chats');
   const showOpen = useItemShown('openProjects');
   const showArchive = useItemShown('archived');
@@ -85,6 +90,9 @@ export function Sidebar() {
   useOpenOnlyMigration(!focused);
   // ticket 617: a parked chat that waits on you or starts working is back in its list for good.
   useAutoUnpark();
+  // ticket 737: parked chats and come-back reminders are copied into Put away once (the old flags are kept).
+  usePutAwayMigration();
+  useSimplerSeen();
   // Every project's chats (status dots, counts, expansion): one cross-project list, shared with Home.
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
   return (
@@ -129,10 +137,12 @@ export function Sidebar() {
           <Tooltip label="Settings" keys={keysFor('settings.open')}>
             <IconButton label="Settings" size="sm" variant="ghost-muted" onClick={() => actions.openSettings()}><Settings /></IconButton>
           </Tooltip>
-          {/* ticket 732: "Where did my time go", next to Settings in the quiet footer (rarely used, out of the way of the daily controls). */}
-          <Tooltip label={TIME_LEDGER.copy.sidebarButton}>
-            <IconButton label={TIME_LEDGER.copy.sidebarButton} size="sm" variant="ghost-muted" data-testid="time-button" onClick={() => actions.openSettings('time')}><Clock /></IconButton>
-          </Tooltip>
+          {/* ticket 732: "Where did my time go", next to Settings in the quiet footer. ticket 737 (Simpler layout): gone; Diagnostics and ⌘K open it. */}
+          {simpler ? null : (
+            <Tooltip label={TIME_LEDGER.copy.sidebarButton}>
+              <IconButton label={TIME_LEDGER.copy.sidebarButton} size="sm" variant="ghost-muted" data-testid="time-button" onClick={() => actions.openSettings('time')}><Clock /></IconButton>
+            </Tooltip>
+          )}
           {/* ticket 183: the guide is always one click away. Footer next to Settings: rarely used, so out of the way of the daily controls and no risk of a misclick. */}
           <Tooltip label="All keyboard shortcuts" keys={keysFor('shortcuts.guide')}>
             <Button size="sm" variant="ghost-muted" data-testid="shortcuts-button" onClick={() => openShortcutsGuide()}>

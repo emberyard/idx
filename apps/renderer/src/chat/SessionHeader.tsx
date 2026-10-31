@@ -72,6 +72,7 @@ import { useChatWidthEntries } from './ChatWidthMenu';
 import { useDetailLevelEntries } from './DetailLevelMenu';
 import { chatTasks, latestContext } from './timeline';
 import { CliMark } from '../ui/CliMark';
+import { useSimpler } from '../store/labs';
 
 const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -126,7 +127,9 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const scope = useChatScope();
   // ticket 217: in chat columns the header says which chat each column is, so it is always shown there.
   const multi = (scope?.columns ?? 1) > 1;
-  const enabled = usePrefs((p) => p.sessionHeader) || embedded || multi;
+  // ticket 737 (Simpler layout): the Chat header switch is gone; the header always shows (the stored value is kept for the old layout).
+  const simplerHeader = useSimpler();
+  const enabled = usePrefs((p) => p.sessionHeader) || embedded || multi || simplerHeader;
   const sessionId = useChatSessionId();
   const focused = useChatFocused();
   const pendingHere = useIdx((s) => (sessionId ? s.permissions[sessionId]?.length ?? 0 : 0));

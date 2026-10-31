@@ -1,4 +1,6 @@
-import { createContext, type ReactNode, useContext } from 'react';
+import { SIMPLER } from '#config';
+import { ChevronRight } from 'lucide-react';
+import { createContext, type ReactNode, useContext, useState } from 'react';
 import { cn } from '../lib/cn';
 
 /** true when the page is narrower than `LAYOUT.settingsSplitMinWidth` — rows stack (one column). */
@@ -8,7 +10,7 @@ export const StackContext = createContext(false);
 export function Row({ label, description, compact = false, children }: { label: string; description?: ReactNode | undefined; compact?: boolean; children: ReactNode }) {
   const stack = useContext(StackContext);
   return (
-    <div data-row-layout={stack ? 'stack' : 'split'}
+    <div data-row-layout={stack ? 'stack' : 'split'} data-settings-row
       className={cn('flex gap-4 border-b border-border px-4 last:border-b-0', compact ? 'min-h-row-slim py-1.5' : 'min-h-session-card py-3',
         stack ? 'flex-col items-start gap-2' : 'flex-wrap items-center gap-y-2')}>
       {/* ticket 218: wide controls (the Display size choices) drop under their label when they do not fit beside it. */}
@@ -25,3 +27,22 @@ export function Section({ title, children }: { title: string; children: ReactNod
   return <section className="flex flex-col gap-2"><h2 className="section-title">{title}</h2>{children}</section>;
 }
 export const Card = ({ children }: { children: ReactNode }) => <div className="rounded-xl border border-border bg-card">{children}</div>;
+
+/**
+ * ticket 737 (Simpler layout): the rows whose default suits most days, folded at the end of a card. Closed by default; the rows inside keep
+ * their own Reset. `data-advanced` marks what the settings budget (SIMPLER.maxVisibleRows) does not count.
+ */
+export function Advanced({ id, children }: { id: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div data-advanced={id} className="border-t border-border first:border-t-0">
+      <button type="button" aria-expanded={open} data-advanced-toggle={id} onClick={() => setOpen(!open)}
+        className="flex min-h-row-slim w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-muted-foreground transition-quick hover:text-foreground">
+        <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', open && 'rotate-90')} />
+        <span className="flex-1">{SIMPLER.copy.advanced}</span>
+        <span className="min-w-0 truncate text-xs font-normal" title={SIMPLER.copy.advancedHint}>{SIMPLER.copy.advancedHint}</span>
+      </button>
+      {open ? <div data-advanced-rows={id} className="border-t border-border">{children}</div> : null}
+    </div>
+  );
+}

@@ -12,6 +12,12 @@ import { useObserverStore } from '../store/observerStore';
 import { resetObserverAlerts } from './ObserverEngine';
 import { Sidebar } from './Sidebar';
 import { useTurnFilter } from './turnFilterStore';
+import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
+import { setSimplerForTest } from '../store/labs';
+
+// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests (sidebar/simpler.test.tsx).
+beforeEachLayout(() => setSimplerForTest(false));
+afterEachLayout(() => setSimplerForTest(null));
 
 /*
  * ticket 514: the Observer in the real sidebar: Watch list lines, the mark on a row, the switches, snooze, the OS alert path (only Stuck and

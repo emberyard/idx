@@ -20,6 +20,8 @@ export interface ChangelogEntry {
   readonly new?: readonly string[];
   readonly improved?: readonly string[];
   readonly fixed?: readonly string[];
+  /** IDX-737: what this release took away or merged into something else, and where it went (plain words; "nothing removed" needs no line). */
+  readonly removed?: readonly string[];
   /**
    * IDX-708: the Settings ▸ Labs switches this release adds or moves, by their name (`LABS.features[].name` in config.ts;
    * a protocol test checks each name is registered). The release notes and the update headlines then say where the switch is.
@@ -31,13 +33,31 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   // NEXT (not yet released)
   {
     version: '0.1.59', date: '2026-10-31',
-    headlines: ['The iPhone app pairs in three short steps and feels like an iPhone app.', 'Rewind can put a project folder back to how it was before any turn, in every CLI, and undo that (Settings > Labs > Turn snapshots).'],
+    headlines: ['Simpler IDX: one Put away for chats you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 9 sections.', 'Rewind can put a project folder back to how it was before any turn, in every CLI, and undo that (Settings > Labs > Turn snapshots).'],
     new: [
+      'Put away a chat from its menu, the chat header or the command bar: until it replies, 1 hour, this evening, tomorrow morning, or a time you pick. It folds into one quiet "N put away" row under its project, with Bring back. A chat that needs you is always listed.',
+      'Chats you parked with Done with this, and come-back reminders still in the future, are moved into Put away once. Nothing is deleted.',
+      'For the next 7 days, Settings > General and the command bar have "Use the old layout", which brings every old control back with its old setting (Settings > Labs > Simpler IDX turns it on again).',
       'Settings > Labs > Turn snapshots (Limited to the projects you pick): IDX saves the project folder at the start and end of every turn, for every CLI, in its own data folder (nothing is added to your folder; files over 50 MB and .env files are left out; kept 30 days). Rewind then offers "Restore files to before this turn" in any chat, and the restore can itself be undone. When a second chat starts editing a folder another chat is editing, it says so.',
       'Home: the page a window opens on when no chat is in front (and in the sidebar and ⌘K). It lists what needs you, unread replies and pull requests to look at, what is working, the last chats you touched with what you last asked, old folders holding unsaved work, and the tickets your chats name. Nothing on it moves while your pointer is there. Projects stays one click or ⌘0 away.',
       'The coming iPhone app looks and feels like an iPhone app: a pairing screen with three short steps, a calmer Inbox where only Needs you stands out, and bigger Allow and Deny buttons.',
     ],
-    switches: ['Turn snapshots'],
+    improved: [
+      'The chat recap at the end of a chat now also shows the latest turn\'s summary (what failed, what was fixed, what still runs) and, for a big chat idle over an hour, how much the CLI would re-read. A chat used a moment ago shows just the summary.',
+      'One set of words for what needs you: tags say Needs you or Working, and Not sure only for a terminal chat that cannot tell.',
+    ],
+    removed: [
+      'Done with this, Park chats not used for, Snooze, Wake now, Come back to this, Clear come-back flag and Mark as handled are now Put away and Bring back.',
+      'The parked and snoozed rows under each project are now one "N put away" row.',
+      'The Watch list, the Over and Waiting alerts, Expect this to take or cost, and Snooze Watch alerts are gone. Stuck and Failing still show in Needs you.',
+      'The Your turn filter and the Your turn first chat order are gone: Needs you lists those chats.',
+      'The about line, the second line, the "did" line and the chips on chat rows are now one line under the title, with one switch (Settings > Chats). The chips stay in the chat header.',
+      'The end-of-turn card under each long turn is gone: the latest one is in the recap card. The Reopen cost hint switch is gone: its line is always in the recap.',
+      'The chat menu is shorter: Rename, Pin, Put away, Fork, Retry, Pop out, Copy, More, Stop, Rewind and Archive. Copy actions are under Copy.',
+      'Settings has 9 sections instead of 15 (General, Chats, Appearance, Accounts & CLIs, Phone, Rules & memory, Trust, Data, About); rarely changed rows are under Advanced. The Chat header and Show usage of each turn switches are gone (the header always shows; usage is on hover).',
+      'The clock in the sidebar and Settings > Time are gone: open Where did my time go from Settings > About > Diagnostics or the command bar.',
+    ],
+    switches: ['Turn snapshots', 'Simpler IDX'],
   },
   {
     version: '0.1.58', date: '2026-10-31',
@@ -1078,6 +1098,7 @@ export const CHANGELOG_SECTIONS = [
   { key: 'new', label: 'New' },
   { key: 'improved', label: 'Improved' },
   { key: 'fixed', label: 'Fixed' },
+  { key: 'removed', label: 'What we removed or merged' },
 ] as const;
 
 /** Markdown for a GitHub release body (also the update dialog text): headline, then New / Improved / Fixed. */

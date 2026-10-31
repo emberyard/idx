@@ -61,6 +61,7 @@ import { EditingNote, StashNote } from './DraftNotes';
 import { stashPop, stashPush, useStashed } from './stash';
 import { useEditor } from '../lib/editor';
 import { decodeBox, encodeBox, loadShellSettings, saveShellSettings, useShellSettings } from './shellMode';
+import { useSimpler } from '../store/labs';
 
 // ticket 221 / ticket 665: the button, ⌘. and Esc all ask "Stop this turn?" first (Esc with messages queued sends them instead).
 const SEND_KEY = formatShortcut(keysFor('composer.send'));
@@ -98,7 +99,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const focused = useChatFocused();
   const inColumn = useChatScope() !== null;
   // The chat header carries the Running tray and context meter; a hidden header (main window only) moves them here.
-  const headerShown = usePrefs((p) => p.sessionHeader);
+  const simplerHeader = useSimpler();
+  const headerShown = usePrefs((p) => p.sessionHeader) || simplerHeader;
   const statusHere = useIdx((s) => !headerShown && s.windowKind !== 'view');
   const status = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status : undefined));
   // ticket 78: the chat's (or the draft's) account, for the calm usage warning above the composer.
