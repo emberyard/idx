@@ -50,7 +50,8 @@ export const FRAGMENT_FIELDS = ['headline', 'new', 'improved', 'fixed', 'removed
 const FRAGMENT_LISTS = ['new', 'improved', 'fixed', 'removed', 'switches'] as const;
 type FragmentList = (typeof FRAGMENT_LISTS)[number];
 
-const TICKET_KEY = /^[A-Z][A-Z0-9]+-\d+$/;
+/** A ticket key, or one slice of a ticket (`IDX-755-a`) so parallel changes each keep a fragment. */
+const TICKET_KEY = /^[A-Z][A-Z0-9]+-\d+(?:-[a-z0-9]+)?$/;
 const TICKET_IN_PROSE = /\b[A-Z][A-Z0-9]+-\d+\b/;
 
 /**
