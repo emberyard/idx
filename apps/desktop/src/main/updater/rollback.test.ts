@@ -45,7 +45,7 @@ describe('rollback feed (IDX-708)', () => {
   it('the target schema: what this Mac recorded, else the frozen table, else unknown', () => {
     expect(schemaOf('0.1.55', {})).toBe(28);
     expect(schemaOf('0.1.57', { '0.1.57': 30 })).toBe(30);
-    expect(schemaOf('0.1.58', {})).toBeNull();
+    expect(schemaOf('0.9.9', {})).toBeNull();
   });
   it('restore: none on the same schema, the newest matching usable backup on a lower one, blocked without one or when unknown', () => {
     const backups = [
