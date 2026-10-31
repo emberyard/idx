@@ -1,7 +1,8 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { GLOSSARY, PHONE_REMOTE, PRODUCT_NAME } from '@idx/protocol/config';
-import { go, hrefOf } from '../app';
-import { chatsOf, needsYou, splitSnoozed, unreadIds, usePhone } from '../store';
+import { go, hrefOf, loadCatchUp, useConn } from '../app';
+import { catchUpRows, chatsOf, clearCatchUp, needsYou, splitSnoozed, unreadIds, usePhone } from '../store';
+import { filesLine } from '../parts/ResultCard';
 import { ChatTag, CliMark, Header, ModeBadge, Section, SnoozedList, ago } from '../parts/ui';
 
 const A = PHONE_REMOTE.app;
@@ -15,6 +16,13 @@ export function Home() {
   const unread = useMemo(() => unreadIds({ attention, sessions }), [attention, sessions]);
   const real = projects.filter((p) => !p.archived && !p.quick);
   const snoozes = usePhone((s) => s.snoozes);
+  const catchUp = usePhone((s) => s.catchUp ?? []);
+  // IDX-674 P0: read the catch-up list again whenever Home shows and whenever a chat finishes, waits or clears (Home stays mounted otherwise).
+  const conn = useConn();
+  const online = usePhone((s) => s.conn === 'online');
+  const turnKey = attention.map((a) => `${a.sessionId}:${a.kind}`).join(',');
+  useEffect(() => { if (online) void loadCatchUp(conn); }, [conn, online, turnKey]);
+  const missed = useMemo(() => catchUpRows({ catchUp, attention, sessions, projects }), [catchUp, attention, sessions, projects]);
   const { listed: loose, snoozed: looseSnoozed } = useMemo(() => splitSnoozed(projects.filter((p) => !p.archived && p.quick).flatMap((p) => chatsOf({ sessions }, p.id)).sort((a, b) => b.lastEventAt - a.lastEventAt), { snoozes, attention }), [projects, sessions, snoozes, attention]);
 
   return (
@@ -37,6 +45,24 @@ export function Home() {
           </ul>
         )}
       </Section>
+
+      {missed.length > 0 ? (
+        <Section title={A.catchUp} action={<button type="button" className="btn btn-small btn-quiet" data-testid="catch-up-clear" onClick={() => clearCatchUp()}>{A.catchUpClear}</button>}>
+          <ul className="list" data-testid="catch-up">
+            {missed.map(({ result: r, session, project }) => (
+              <li key={r.sessionId}>
+                <a className="row row-result" href={hrefOf({ name: 'chat', id: r.sessionId })} data-testid="catch-up-row">
+                  <span className="row-main">
+                    <span className="row-title">{session.title || GLOSSARY.newChat}</span>
+                    <span className="row-summary">{r.outcome === 'failed' ? A.catchUpFailed : r.spokenSummary ?? A.noSummary}</span>
+                    <span className="row-sub">{[project && !project.quick ? project.name : null, filesLine(r), ago(r.finishedAt)].filter(Boolean).join(' · ')}</span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
 
       <Section title={GLOSSARY.projects} action={<button type="button" className="btn btn-small" onClick={() => go({ name: 'new-project' })}>{A.newProject}</button>}>
         {real.length === 0 ? <p className="empty">{A.noProjects}</p> : (
