@@ -169,6 +169,25 @@ export type UpdateStatus =
   /** `version`: the update whose download failed (Retry checks again). */
   | { phase: 'error'; message: string; version?: string; failedAt?: number };
 
+/** IDX-708 rollback kit: the release before this one, from the updater's feed. */
+export interface RollbackRelease { version: string; tag: string; date: string | null; downloadBase: string; zipUrl: string | null; dmgUrl: string | null }
+/** Whether going back needs idx.db restored first: `required` names the backup put back; `no-backup` / `unknown` block the install. */
+export type RollbackRestore =
+  | { kind: 'none' }
+  | { kind: 'required'; backup: { name: string; createdAt: number; schema: number } }
+  | { kind: 'no-backup' }
+  | { kind: 'unknown' };
+export type RollbackInfo =
+  | { state: 'unavailable'; reason: 'dev' | 'none' | 'feed'; message: string }
+  /** `viaUpdater` false: the built-in updater is not used here (dev build, or no zip in the feed): DMG + guided restore instead. */
+  | { state: 'ready'; current: string; target: RollbackRelease; currentSchema: number | null; targetSchema: number | null; restore: RollbackRestore; viaUpdater: boolean };
+export type RollbackProgress =
+  | { phase: 'idle' }
+  | { phase: 'downloading'; version: string; percent: number }
+  | { phase: 'installing'; version: string }
+  | { phase: 'failed'; version: string; message: string };
+export type RollbackResult = { ok: true } | { ok: false; cancelled?: true; fallback?: true; message: string };
+
 /** IDX-209: one row of Settings ▸ Mac permissions. `detail` is a short plain-words note (why Unknown, what to do). */
 export interface PermissionState { id: string; status: PermissionStatus; detail?: string | undefined }
 
@@ -346,6 +365,17 @@ export interface IdxBridge {
     readonly current: RecoveryReport | null;
     onChange(cb: (report: RecoveryReport | null) => void): Unsubscribe;
     run(action: RecoveryRun, name?: string): Promise<RecoveryResult>;
+  };
+  /** IDX-708: Settings ▸ About ▸ Install previous version. */
+  readonly rollback: {
+    info(): Promise<RollbackInfo>;
+    /** Download through the updater, restore the backup if needed, restart into it. `fallback`: use the DMG instead. */
+    install(version: string): Promise<RollbackResult>;
+    /** The fallback: the DMG opens in the browser (download only). */
+    openDmg(version: string): Promise<RollbackResult>;
+    /** The fallback's second step: stop, put the backup back if needed, quit (the person then installs the DMG). */
+    restoreAndQuit(version: string): Promise<RollbackResult>;
+    onProgress(cb: (p: RollbackProgress) => void): Unsubscribe;
   };
   readonly update: {
     check(): Promise<void>;

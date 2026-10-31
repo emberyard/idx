@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { CHANGELOG, changelogProblems, renderReleaseNotes, switchLine, type ChangelogEntry } from '../src/changelog.js';
+import { LABS, ROLLBACK } from '../src/config.js';
+import { labAllows, labCap, labRow } from '../src/labs.js';
+import { LabRow, LabsSetParams, methods } from '../src/schemas/index.js';
+
+const row = (over: Partial<LabRow> = {}): LabRow => ({
+  id: 'x.y', name: 'X', what: 'w', writes: 'w', since: '0.1.56', ships: 'off', limited: { kind: 'projects' }, state: 'off', projects: [], cap: null, ...over,
+});
+
+describe('Labs (IDX-708)', () => {
+  it('labAllows: unknown = no; off never; on always; limited by project and by cap; retired never', () => {
+    expect(labAllows(undefined, { projectId: 'p' })).toBe(false);
+    expect(labAllows(row({ state: 'on' }))).toBe(true);
+    expect(labAllows(row({ state: 'limited', projects: ['p'] }), { projectId: 'p' })).toBe(true);
+    expect(labAllows(row({ state: 'limited', projects: ['p'] }), { projectId: 'q' })).toBe(false);
+    expect(labAllows(row({ state: 'limited', projects: ['p'] }))).toBe(false);
+    const cap = row({ state: 'limited', limited: { kind: 'cap', unit: 'children', default: 2, min: 1, max: 4 } });
+    expect([labAllows(cap, { count: 1 }), labAllows(cap, { count: 2 })]).toEqual([true, false]);
+    expect(labCap({ ...cap, cap: 0 })).toBe(1);
+    expect(labAllows(row({ state: 'on', retired: true }))).toBe(false);
+    expect(labRow({ features: [row()] }, 'x.y')?.name).toBe('X');
+  });
+
+  it('the wire shapes refuse an unknown state, a bad id and stray keys', () => {
+    expect(LabsSetParams.safeParse({ id: 'x.y', state: 'always' }).success).toBe(false);
+    expect(LabsSetParams.safeParse({ id: 'X Y', state: 'on' }).success).toBe(false);
+    expect(LabsSetParams.safeParse({ id: 'x.y', state: 'on', extra: 1 }).success).toBe(false);
+    expect(LabsSetParams.safeParse({ id: 'x.y', cap: null }).success).toBe(true);
+    expect(Object.keys(methods)).toEqual(expect.arrayContaining(['labs.get', 'labs.set', 'rollback.losses']));
+  });
+
+  it('every switch a changelog entry names is a registered Labs feature', () => {
+    const names = new Set(LABS.features.map((f) => f.name));
+    for (const e of CHANGELOG) for (const n of e.switches ?? []) expect(names.has(n), `${e.version} names "${n}"`).toBe(true);
+  });
+
+  it('the release notes name the switch', () => {
+    const e: ChangelogEntry = { version: '9.9.9', date: '2026-10-31', headlines: ['Auto-park.'], new: ['A thing.'], switches: ['Auto-park'] };
+    expect(renderReleaseNotes(e)).toContain(`\n${switchLine(['Auto-park'])}\n`);
+    expect(switchLine(['A', 'B'])).toBe('Switch: Settings ▸ Labs ▸ A, B');
+    expect(changelogProblems([{ ...e, switches: [' x'] }])).toEqual(['entry 9.9.9: a switch name is empty or has stray spaces']);
+    const { switches: _s, ...plain } = e;
+    expect(renderReleaseNotes(plain)).not.toContain('Switch:');
+  });
+
+  it('the rollback schema table is frozen at 0.1.55 and every entry is a real version from the minimum target', () => {
+    const versions = Object.keys(ROLLBACK.knownSchemas);
+    expect(versions[0]).toBe(ROLLBACK.minTarget);
+    expect(versions.at(-1)).toBe('0.1.55');
+    expect(Object.values(ROLLBACK.knownSchemas).every((n) => Number.isInteger(n) && n > 0)).toBe(true);
+  });
+});

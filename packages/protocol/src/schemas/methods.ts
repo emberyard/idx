@@ -11,6 +11,7 @@ import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
+import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
 export const SessionSearchHit = z.object({
@@ -630,6 +631,12 @@ export const methods = {
   /** IDX-699: the work that keeps the Mac awake right now (main asks once after it connects; the event keeps it current). */
   'power.keepAwake': { params: Empty, result: KeepAwakeWorkSchema },
   /** IDX-412: the safety prefs (Trust levels, Always use Bypass, Bypass confirmations) held by the host. */
+  /** IDX-708: Settings ▸ Labs: every registered switch with its position (host-owned, stored in the settings table). */
+  'labs.get': { params: Empty, result: LabsSnapshot },
+  /** IDX-708: move one switch (or its Limited choice); returns the full answer, every window gets `labs.changed`. Never deletes the feature's data. */
+  'labs.set': { params: LabsSetParams, result: LabsSnapshot },
+  /** IDX-708 rollback kit: what restoring a backup taken at `since` would lose (read only). */
+  'rollback.losses': { params: RollbackLossesParams, result: RollbackLosses },
   'safety.get': { params: Empty, result: SafetyPrefsSnapshot },
   /** IDX-412: change some of them, key by key; returns the full answer. Other windows get `safety.changed`. */
   'safety.set': { params: SafetyPrefsPatch, result: SafetyPrefsSnapshot },

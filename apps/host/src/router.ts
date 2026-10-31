@@ -22,6 +22,7 @@ import type { ViewService } from './views/view-service.js';
 import type { MetricsService } from './metrics/metrics-service.js';
 import type { UsageLedger } from './usage/usage-ledger.js';
 import type { SafetyPrefsService } from './safety/safety-prefs.js';
+import type { LabsService } from './labs/labs-service.js';
 import type { KeepAwakeService } from './power/keep-awake-service.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
@@ -53,6 +54,8 @@ export interface HostServices {
   safety?: SafetyPrefsService | undefined;
   /** IDX-699 (optional so older test wiring keeps compiling; startHost always passes it). */
   keepAwake?: KeepAwakeService | undefined;
+  /** IDX-708 (optional so older test wiring keeps compiling; startHost always passes it). */
+  labs?: LabsService | undefined;
   /** The login-shell env merged into the host's (absent in tests that do not manage it). */
   shellEnv?: ShellEnvService | undefined;
 }
@@ -88,6 +91,12 @@ export function registerCoreHandlers(
   server.handle('safety.get', () => safety().get());
   server.handle('safety.set', (p) => safety().set(p));
   server.handle('safety.import', (p) => safety().import(p));
+  // IDX-708: Settings ▸ Labs. Without the service (old test wiring) the list is empty: every feature reads Off.
+  server.handle('labs.get', () => s.labs?.get() ?? { features: [] });
+  server.handle('labs.set', (p) => {
+    if (!s.labs?.row(p.id)) throw new RpcError(RpcErrorCode.InvalidParams, `Unknown Labs feature: ${p.id}`);
+    return s.labs.set(p);
+  });
   // IDX-496: the usage ledger (local only; counts, ids and names).
   server.handle('usage.status', () => s.usage?.status() ?? { enabled: false, rows: 0, since: null });
   server.handle('usage.daily', (p) => s.usage?.daily(p.days) ?? []);

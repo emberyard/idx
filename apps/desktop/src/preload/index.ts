@@ -3,7 +3,7 @@ import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
   PreparedAttachment, PermissionState, PathInfo,
   BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport,
-  BridgeBootstrap, RecoveryResult, RecoveryRun, BrowserCommand, BrowserReport, BrowserSnapshot, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
+  BridgeBootstrap, RecoveryResult, RecoveryRun, BrowserCommand, BrowserReport, BrowserSnapshot, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState, RollbackInfo, RollbackProgress, RollbackResult,
 } from '../shared/bridge';
 import { toIdxFileUrl } from '../shared/file-url';
 import { heldChannel, latestChannel } from '../shared/held-channel';
@@ -166,6 +166,13 @@ const bridge: IdxBridge = {
     restoreBackup: (name) => invoke<{ ok: true } | { ok: false; cancelled?: true; message: string }>(IPC.dbRestore, name),
     plan: () => invoke<DataPlan>(IPC.dataPlan),
     removeAllAndQuit: () => invoke<{ ok: true } | { ok: false; message: string }>(IPC.dataRemoveAll),
+  },
+  rollback: {
+    info: () => invoke<RollbackInfo>(IPC.rollbackInfo),
+    install: (version) => invoke<RollbackResult>(IPC.rollbackInstall, version),
+    openDmg: (version) => invoke<RollbackResult>(IPC.rollbackOpenDmg, version),
+    restoreAndQuit: (version) => invoke<RollbackResult>(IPC.rollbackRestoreAndQuit, version),
+    onProgress: (cb) => subscribe<RollbackProgress>(IPC.rollbackProgress, cb),
   },
   update: {
     check: () => invoke<void>(IPC.updateCheck),

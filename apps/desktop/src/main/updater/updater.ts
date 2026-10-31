@@ -129,10 +129,18 @@ export class UpdaterController {
   private retryStep = 0;
   /** Headline changes by version, read from the release notes the feed carries (latest-mac.yml). */
   private readonly notes = new Map<string, string[]>();
+  /** IDX-708: Install previous version has the updater: its events and checks are not ours until `resume()`. */
+  private paused = false;
 
   constructor(private readonly d: UpdaterDeps) {}
 
   getStatus(): UpdateStatus { return this.status; }
+
+  /** IDX-708: hand the updater to Install previous version (no checks, events ignored) until `resume()`. */
+  pause(): void { this.paused = true; this.clearRetryTimer(); }
+  /** IDX-708: back to normal: the next scheduled check runs as usual. */
+  resume(): void { this.paused = false; }
+  get isPaused(): boolean { return this.paused; }
 
   start(): void {
     if (this.d.isDev) { this.set({ phase: 'disabled', reason: 'dev' }); return; }
@@ -147,6 +155,7 @@ export class UpdaterController {
    * in the status (About, Retry).
    */
   check(opts: { manual?: boolean; quiet?: boolean } = {}): void {
+    if (this.paused) return;
     if (this.d.isDev) {
       this.set({ phase: 'disabled', reason: 'dev' });
       if (opts.manual && !opts.quiet) this.d.notify?.({ kind: 'disabled' }); // the menu item must never do nothing
@@ -194,7 +203,7 @@ export class UpdaterController {
   }
 
   async install(): Promise<void> {
-    if (this.status.phase !== 'ready' || this.confirming) return;
+    if (this.paused || this.status.phase !== 'ready' || this.confirming) return;
     if (this.d.confirmRestart) {
       this.confirming = true;
       let ok = false;
@@ -219,10 +228,12 @@ export class UpdaterController {
   private init(): void {
     if (this.initialized) return;
     this.initialized = true;
-    const u = this.d.updater;
-    u.autoDownload = true;
-    u.autoInstallOnAppQuit = false; // Yantra v0.27.4: both install paths racing → SIGTRAP
-    u.allowDowngrade = false;
+    const real = this.d.updater;
+    // IDX-708: while paused, the events belong to Install previous version.
+    const u = { on: (event: UpdaterEvent, cb: (arg: unknown) => void): void => { real.on(event, (arg) => { if (!this.paused) cb(arg); }); } };
+    real.autoDownload = true;
+    real.autoInstallOnAppQuit = false; // Yantra v0.27.4: both install paths racing → SIGTRAP
+    real.allowDowngrade = false;
     u.on('checking-for-update', () => {
       // A ready update stays visible through a background check; a user check shows "checking" on it.
       if (this.readyVersion !== undefined) { if (this.manual) this.set(this.readyStatus(this.readyVersion, { checking: true })); return; }

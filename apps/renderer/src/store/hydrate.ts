@@ -1,5 +1,6 @@
 import { startAccountMetaFeed } from '../accounts/meta';
 import { startSafetyFeed } from './safetyPrefs';
+import { startLabsFeed } from './labs';
 import { CHAT_STOP, HISTORY, SEARCH } from '#config';
 import { toast } from '../ui/Toast';
 import { draftMemory } from './restoreMemory';
@@ -277,6 +278,8 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
   // ticket 412: the safety prefs come from the host; a new chat's mode is picked only after the first answer (or its failure: the most careful values).
   const safety = startSafetyFeed(client);
   offs.push(safety.off);
+  // IDX-708: Settings ▸ Labs switches (host-owned, broadcast to every window).
+  offs.push(startLabsFeed(client));
   set({ boot: LOADING });
   try {
     const [projects, windows, attention, rawProfiles] = await Promise.all([

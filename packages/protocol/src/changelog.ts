@@ -20,6 +20,11 @@ export interface ChangelogEntry {
   readonly new?: readonly string[];
   readonly improved?: readonly string[];
   readonly fixed?: readonly string[];
+  /**
+   * IDX-708: the Settings ▸ Labs switches this release adds or moves, by their name (`LABS.features[].name` in config.ts;
+   * a protocol test checks each name is registered). The release notes and the update headlines then say where the switch is.
+   */
+  readonly switches?: readonly string[];
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
@@ -30,6 +35,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     new: [
       'Keeps the Mac awake while any chat (Claude, Gemini, Grok, Cursor) is working or a background job runs, and lets go a few seconds after the work ends, when you quit, or if the background service stops. A small "Keeping the Mac awake" note in the top bar says when it is holding and why.',
       'Settings > General > "Keep the Mac awake while chats work": Always, On power adapter only (the default, so a MacBook on battery is never held up) or Never, with Reset. You can still sleep the Mac yourself: the Apple menu > Sleep and closing a MacBook lid still sleep it.',
+      'Settings > Labs: bigger new features will arrive here behind one switch each (Off, Limited or On). Turning one Off works at once, without a restart, and keeps what it made. None is listed yet.',
+      'Settings > About > Install previous version: goes back to the release before this one. When that version cannot read your current data, IDX first puts back the backup taken just before the update and lists exactly what is lost (chats since then) before you confirm. If the built-in updater cannot do it, it offers the DMG and a guided restore.',
     ],
   },
   {
@@ -987,6 +994,7 @@ export const CHANGELOG_SECTIONS = [
 export function renderReleaseNotes(e: ChangelogEntry, productName = 'IDX'): string {
   const out: string[] = [`## What's new in ${productName} ${e.version}`, ''];
   for (const h of e.headlines) out.push(`**${h}**`, '');
+  if (e.switches && e.switches.length > 0) out.push(switchLine(e.switches), '');
   for (const s of CHANGELOG_SECTIONS) {
     const lines = e[s.key];
     if (!lines || lines.length === 0) continue;
@@ -1028,6 +1036,11 @@ export function withReleaseNotes(yml: string, notes: string): string {
   return `${out.join('\n')}\n`;
 }
 
+/** IDX-708: the release-notes line naming the Labs switches (same words as `LABS.copy.releaseNote`; this file imports nothing). */
+export function switchLine(names: readonly string[]): string {
+  return `Switch: Settings ▸ Labs ▸ ${names.join(', ')}`;
+}
+
 /** The problems with a changelog list (empty = fine): order, dates, empty entries, ticket numbers in the prose. */
 export function changelogProblems(list: readonly ChangelogEntry[] = CHANGELOG): string[] {
   const bad: string[] = [];
@@ -1045,6 +1058,7 @@ export function changelogProblems(list: readonly ChangelogEntry[] = CHANGELOG): 
       if (line.trim() === '' || line !== line.trim()) bad.push(`${tag}: a line is empty or has stray spaces`);
       if (/\b[A-Z][A-Z0-9]+-\d+\b/.test(line)) bad.push(`${tag}: ticket number in "${line.slice(0, 40)}" (plain words only)`);
     }
+    for (const name of e.switches ?? []) if (name.trim() === '' || name !== name.trim()) bad.push(`${tag}: a switch name is empty or has stray spaces`);
   });
   return bad;
 }

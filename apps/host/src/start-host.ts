@@ -12,7 +12,7 @@ import { AttentionService } from './attention/attention-service.js';
 import { ClaudeCliService } from './claude/cli-service.js';
 import type { HostDeps, Log } from './context.js';
 import { migrations, openDatabase, type Db } from './db/database.js';
-import { clearAck, clearProblem } from './db/recovery-files.js';
+import { clearAck, clearProblem, recordVersionSchema } from './db/recovery-files.js';
 import { BackupService, preflightDatabase, problemFromOpenError, recordCleanState } from './db/safety.js';
 import { releaseLock, reserveLock, writeLock } from './lockfile.js';
 import { ProfileService } from './profiles/profile-service.js';
@@ -49,9 +49,11 @@ import { HOST_VERSION } from './version.js';
 import { MetricsService } from './metrics/metrics-service.js';
 import { UsageLedger } from './usage/usage-ledger.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
+import { LabsService, rollbackLosses } from './labs/labs-service.js';
+import { LAB_TEST_FIXTURE, LABS_TEST_ENV } from './labs/test-fixture.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
-import { ANTIGRAVITY, APPROVALS, CHAT_PROCESSES, GROK_CLI, OBSERVABILITY, UNITS, USAGE_LEDGER } from '@idx/protocol/config';
+import { ANTIGRAVITY, APPROVALS, CHAT_PROCESSES, GROK_CLI, LABS, OBSERVABILITY, UNITS, USAGE_LEDGER, type LabFeature } from '@idx/protocol/config';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
 import { GeminiCliService } from './gemini/gemini-cli-service.js';
@@ -68,6 +70,8 @@ import type { SessionStoreFns } from '@idx/adapter-claude';
 export interface StartHostOptions {
   /** IDX-549 (tests): when the daily backup check first runs and how often it repeats. */
   backupTiming?: { firstCheckDelayMs?: number; checkEveryMs?: number } | undefined;
+  /** IDX-708 (tests): the Labs registry to use instead of `LABS.features`. */
+  labsFeatures?: readonly LabFeature[] | undefined;
   dataDir?: string | undefined;
   port?: number | undefined;
   /** A registry, or a builder that gets the host's `claude` resolver (IDX-46) for the real Claude driver. */
@@ -213,6 +217,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     clearAck(paths.root);
     clearProblem(paths.root);
     recordCleanState(paths.root, migrations.length, now());
+    recordVersionSchema(paths.root, HOST_VERSION, migrations.length);
   } catch (err) {
     releaseLock(paths.lockfile);
     throw problemFromOpenError(paths.root, err, { appSchema: migrations.length, now: now(), appVersion: HOST_VERSION }) ?? err;
@@ -267,6 +272,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     exportDir: options.usageExportDir ?? (() => join(homedir(), USAGE_LEDGER.exportDir)),
   });
   const safety = new SafetyPrefsService({ db, now, changed: (snap) => deps.broadcast('safety.changed', snap) });
+  // IDX-708: Settings ▸ Labs. The test row exists only when a test asks for it (never in a shipped registry).
+  const labs = new LabsService({ db, log, changed: (snap) => deps.broadcast('labs.changed', snap), ...(options.labsFeatures ? { features: options.labsFeatures } : process.env[LABS_TEST_ENV] === '1' ? { features: [...LABS.features, LAB_TEST_FIXTURE] } : {}) });
   const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
   const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
   const grokCli = options.grokCli ?? new GrokCliService({ setting: () => settings.get().grokPath, log });
@@ -345,7 +352,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, safety, keepAwake, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, safety, labs, keepAwake, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
@@ -356,6 +363,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('db.status', () => backups.status());
   server.handle('db.backupNow', async () => ({ backup: await backups.backupNow('manual') }));
   server.handle('db.setBackupKeep', (p) => ({ keep: backups.setKeep(p.keep) }));
+  // IDX-708: Install previous version lists what restoring a backup would lose (read only).
+  server.handle('rollback.losses', (p) => rollbackLosses(db, p.since));
   server.handle('draft.editCreate', (p) => draftEdit.create(p.text));
   server.handle('draft.editRead', (p) => draftEdit.read(p.id));
   server.handle('draft.editDiscard', (p) => { draftEdit.discard(p.id); return { ok: true as const }; });

@@ -1,0 +1,91 @@
+import { FlaskConical } from 'lucide-react';
+import { LAB_STATES, LABS, type LabState } from '#config';
+import { labCap } from '@idx/protocol/labs';
+import type { LabRow } from '@idx/protocol/schemas';
+import { useMemo } from 'react';
+import { useIdx } from '../store/context';
+import { setLab, useLabsStore } from '../store/labs';
+import { Check, EmptyState, Tabs } from '../ui';
+import { Card } from './parts';
+
+/**
+ * IDX-708 Settings ▸ Labs: one row per registered feature with its Off / Limited / On switch, what it writes and since
+ * which version. The host owns the answer; a flip reaches every window at once (`labs.changed`) and never deletes the
+ * feature's data. Words: `LABS.copy`.
+ */
+export function LabsSettings() {
+  const snapshot = useLabsStore((s) => s.snapshot);
+  const load = useLabsStore((s) => s.load);
+  const rows = (snapshot?.features ?? []).filter((f) => !f.retired);
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-sm text-muted-foreground">{LABS.copy.intro}</p>
+      {load === 'unreachable' ? <p role="status" className="text-sm text-warning-foreground">{LABS.copy.unreachable}</p> : null}
+      {rows.length === 0 ? (
+        <Card><EmptyState compact icon={FlaskConical} title={LABS.section} description={LABS.copy.empty} /></Card>
+      ) : (
+        <Card>
+          <ul aria-label={LABS.section}>{rows.map((r) => <LabItem key={r.id} row={r} />)}</ul>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function LabItem({ row }: { row: LabRow }) {
+  const C = LABS.copy;
+  return (
+    <li data-lab={row.id} data-lab-state={row.state} className="flex flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0">
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="min-w-row-label-min flex-1">
+          <p className="text-sm font-medium">{row.name}</p>
+          <p className="text-xs break-words text-muted-foreground">{row.what}</p>
+        </div>
+        <Tabs label={row.name} value={row.state} onValueChange={(v) => void setLab({ id: row.id, state: v as LabState })}
+          items={LAB_STATES.map((s) => ({ value: s, label: C.stateLabels[s] }))} />
+      </div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+        <dt className="font-medium">{C.writes}</dt><dd className="break-words">{row.writes}</dd>
+        <dt className="sr-only">Version</dt><dd className="col-span-2">{C.since(row.since)} · {C.shipsAs(C.stateLabels[row.ships])} · {C.keepsData}</dd>
+      </dl>
+      {row.state === 'limited' ? <LimitedChoice row={row} /> : null}
+    </li>
+  );
+}
+
+/** What Limited means for this row: the chosen projects, or the cap. Kept while Off or On, so switching back restores it. */
+function LimitedChoice({ row }: { row: LabRow }) {
+  const C = LABS.copy;
+  const projectMap = useIdx((s) => s.projects);
+  const projects = useMemo(() => Object.values(projectMap).filter((p) => !p.archived).sort((a, b) => a.name.localeCompare(b.name)), [projectMap]);
+  if (row.limited.kind === 'cap') {
+    const { min, max, unit } = row.limited;
+    const cap = labCap(row);
+    return (
+      <label className="flex items-center gap-2 text-xs">
+        <span>{C.limitedCap(cap, unit)}</span>
+        <input type="range" aria-label={C.limitedCap(cap, unit)} min={min} max={max} value={cap} className="accent-primary"
+          onChange={(e) => void setLab({ id: row.id, cap: Number(e.target.value) })} />
+      </label>
+    );
+  }
+  const chosen = new Set(row.projects);
+  const toggle = (id: string, on: boolean) => {
+    const next = on ? [...row.projects, id] : row.projects.filter((p) => p !== id);
+    void setLab({ id: row.id, projects: next });
+  };
+  return (
+    <fieldset className="flex flex-col gap-1">
+      <legend className="text-xs font-medium">{C.limitedProjects}</legend>
+      {chosen.size === 0 ? <p className="text-xs text-muted-foreground">{C.limitedProjectsNone}</p> : null}
+      <ul aria-label={C.choose} className="flex max-h-licence-text-max flex-col overflow-y-auto">
+        {projects.map((p) => (
+          <li key={p.id} className="flex min-w-0 items-center gap-1 text-sm">
+            <Check checked={chosen.has(p.id)} aria-label={p.name} onChange={(e) => toggle(p.id, e.target.checked)} />
+            <span className="min-w-0 truncate" title={p.name}>{p.name}</span>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
+  );
+}

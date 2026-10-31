@@ -4,3 +4,4 @@ export * from './events.js';
 export * from './yantra-import.js';
 export * from './trust.js';
 export * from './safety.js';
+export * from './labs.js';
