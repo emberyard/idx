@@ -66,6 +66,7 @@ export function createPreloadMock(): IdxPreload {
     onHost: vi.fn(() => () => {}),
     onMenuCommand: vi.fn(() => () => {}),
     onFocusSession: vi.fn(() => () => {}),
+    onKeepAwake: vi.fn(() => () => {}),
     onNewChatIn: vi.fn(() => () => {}),
     browser: {
       show: vi.fn(), setBounds: vi.fn(), hide: vi.fn(), navigate: vi.fn(), back: vi.fn(),
