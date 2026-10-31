@@ -58,6 +58,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Every Mode menu lists all six modes for every CLI. A mode that CLI does not have stays in the list, dimmed, with the reason. Auto carries a Caution tag.',
     ],
     fixed: [
+      'Bypass now still asks before publishing, deploying, spending, force-pushing main or deleting outside the project. Everything else keeps running without a card, the card says why it waited, and after you allow the same kind 3 times in a project it offers once to stop asking there (never for spending, secrets or deletes outside the project). The list is in Settings > Trust & permissions.',
       'Back after moving between projects could return to the chat you had just left instead of the one before it. Back and Forward now follow the chats you really opened.',
       'A scroll up or down in a chat that curved sideways at the end could go Back. Only a sideways two-finger swipe does now.',
     ],

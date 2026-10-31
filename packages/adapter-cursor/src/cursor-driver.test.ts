@@ -148,13 +148,14 @@ describe('CursorAcpDriver against the fake cursor-agent', () => {
     expect(s.log().filter((l) => l.event === 'permission_answer').every((l) => (l.outcome as { optionId: string }).optionId === 'allow-once')).toBe(true)
   })
 
-  it('Bypass answers every request itself (no card, no --force); Accept edits only edits', async () => {
+  it('IDX-739: Bypass hands every request to the host (which allows all but the held list; no --force); Accept edits only edits', async () => {
     const b = setup()
     const bd = b.make()
     await start(bd.d, 'bypass')
     await bd.d.send({ text: '!permission ls' })
+    await until('request', () => bd.ev.permissions.length === 1)
+    bd.d.answerPermission(bd.ev.permissions[0]!.id, { decision: 'allow' })
     await until('done', () => bd.d.status === 'done')
-    expect(bd.ev.permissions).toHaveLength(0)
     expect(b.log().find((l) => l.event === 'start')).toMatchObject({ force: false, mode: 'agent' })
 
     const e = setup()
@@ -180,8 +181,9 @@ describe('CursorAcpDriver against the fake cursor-agent', () => {
     await until('done', () => d.status === 'done')
     await d.setMode('bypass')
     await d.send({ text: '!permission ls' })
+    await until('second request', () => ev.permissions.length === 2) // IDX-739: the host answers it (Bypass held list)
+    d.answerPermission(ev.permissions[1]!.id, { decision: 'allow' })
     await until('done again', () => d.status === 'done' && s.log().filter((l) => l.event === 'permission_answer').length === 2)
-    expect(ev.permissions).toHaveLength(1) // the second request was answered by IDX, no card
     expect(s.log().filter((l) => l.event === 'start')).toHaveLength(1)
   })
 

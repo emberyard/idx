@@ -95,11 +95,12 @@ describe('permissions', () => {
   it('cancels when no fitting option exists', () => {
     expect(permissionOutcome([], { decision: 'allow' })).toEqual({ outcome: 'cancelled' })
   })
-  it('modes: Ask asks, Accept edits answers edit kinds, Bypass answers everything', () => {
+  it('modes: Ask asks, Accept edits answers edit kinds, Bypass hands every request to the host (IDX-739 held list)', () => {
     expect(autoApproves('ask', 'edit')).toBe(false)
     expect(autoApproves('accept-edits', 'edit')).toBe(true)
     expect(autoApproves('accept-edits', 'execute')).toBe(false)
-    expect(autoApproves('bypass', 'execute')).toBe(true)
+    expect(autoApproves('bypass', 'execute')).toBe(false)
+    expect(autoApproves('bypass', 'edit')).toBe(false)
     expect(autoApproves('auto', 'edit')).toBe(false) // no classifier: falls back to asking
     expect(autoApproves('dont-ask', 'execute')).toBe(false)
   })

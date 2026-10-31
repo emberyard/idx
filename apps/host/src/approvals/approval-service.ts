@@ -2,6 +2,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname } from 'node:path';
 import { APPROVALS, DATA_PERMISSIONS, type ApprovalLevel } from '@idx/protocol/config';
 import { type Judgement, judgeTool, summarizeTool } from '@idx/protocol/approvals';
+import { bypassVerdict, type BypassVerdict } from '@idx/protocol/bypass-policy';
+import { BYPASS_HELD, heldKeyLabel } from '@idx/protocol/config-bypass';
 import type { HostSettings, PermissionRisk } from '@idx/protocol/schemas';
 
 /** ticket 179: what happened to one request. `asked` = waiting for the user (a card is showing). */
@@ -9,17 +11,25 @@ export type ApprovalOutcome = 'asked' | 'held' | 'allowed-away' | 'allowed-timeo
 export interface ApprovalEntry {
   id: string; ts: number; sessionId: string; tool: string; summary: string;
   level: ApprovalLevel; ruleId: string; reason: string; outcome: ApprovalOutcome;
+  /** IDX-739: held by the Bypass held list (its learn key) and the chat's project. */
+  bypassKey?: string | undefined; projectId?: string | undefined; learnable?: boolean | undefined;
+  via?: 'phone' | undefined; always?: boolean | undefined;
 }
+
+/** IDX-739: "Stop asking for <label> in this project?", made once after enough Allows of one held kind. */
+export interface BypassOffer { projectId: string; key: string; label: string }
+/** IDX-739: what bypassAllows decided. `false` = a card waits (held, or not Bypass); `quiet` = allowed with no row; `noted` = allowed with a quiet row. */
+export type BypassAnswer = false | 'quiet' | 'noted';
 
 export interface ApprovalDeps {
   now(): number;
   log(message: string): void;
-  settings: { get(): HostSettings };
+  settings: { get(): HostSettings; set?: ((p: Partial<HostSettings>) => HostSettings) | undefined };
   home: string;
   /** Where the decisions are kept (`approvals.jsonl`); null = memory only. */
   file: string | null;
   /** The chat's folder and permission mode; undefined = unknown chat (no judging). */
-  session(sessionId: string): { cwd: string; mode: string } | undefined;
+  session(sessionId: string): { cwd: string; mode: string; projectId?: string | undefined } | undefined;
   /** Real path of an absolute path (symlinks followed). */
   resolvePath?: ((p: string) => string) | undefined;
   /** Allow once; rejects when the request was already answered. */
@@ -64,25 +74,54 @@ export class ApprovalService {
     return { level: j.level, reason: j.reason, ruleId: j.ruleId };
   }
 
-  /** Called as a request arrives, before the card is sent. Returns when the judge will allow it (for the countdown). */
+  /** IDX-739: the Bypass verdict for a request in this chat (settings applied: the secret switch and "Always ask for this kind"). */
+  bypassVerdict(tool: string, input: unknown, cwd: string): BypassVerdict {
+    const s = this.d.settings.get();
+    return bypassVerdict(tool, input, { cwd, home: this.d.home, resolvePath: this.d.resolvePath, askSecrets: s.approvalBypassAskSecrets ?? APPROVALS.bypassAskSecrets, alwaysAsk: s.approvalAlwaysAsk ?? [] });
+  }
+
   /**
-   * IDX-660: the chat is in Bypass (the person said yes to everything) but its CLI asked anyway. Grok does this in always-approve
-   * whenever its own rule check cannot read a shell command ($VARS, loops, $( ), inline scripts: a "fail-closed" ask in grok-build
-   * gate_preflight.rs). Returns true when IDX should answer Allow once itself, with no card. Questions, plans and forms are for the
-   * person and are never answered. A CLI's own deny rule never reaches IDX (Grok rejects before YOLO), so nothing it denies is allowed here.
+   * IDX-739 (was IDX-660: everything but a secret was allowed): the chat is in Bypass and its CLI asked (Grok, Gemini and Cursor
+   * ask IDX for every call in Bypass; Claude asks only for what its PreToolUse callback held). Everything runs except the held list
+   * (`BYPASS_HELD`, `bypassVerdict`): those wait for the person as a normal card, saying why. A held kind he told Bypass to stop
+   * asking for in this project runs. Questions, plans and forms are for the person and are never answered.
+   * A CLI's own deny rule never reaches IDX (Grok rejects before asking), so nothing it denies is allowed here.
    */
-  bypassAllows(sessionId: string, permission: { id: string; tool: string; input: unknown; isQuestion?: boolean | undefined }): boolean {
+  bypassAllows(sessionId: string, permission: { id: string; tool: string; input: unknown; isQuestion?: boolean | undefined }): BypassAnswer {
     const info = this.d.session(sessionId);
     if (!info || info.mode !== 'bypass' || permission.isQuestion === true || (APPROVALS.contentTools as readonly string[]).includes(permission.tool)) return false;
-    const j = this.judge(permission.tool, permission.input, info.cwd);
-    const entry = { id: permission.id, ts: this.d.now(), sessionId, tool: permission.tool, summary: summarizeTool(permission.tool, permission.input), level: j.level, ruleId: j.ruleId, reason: j.reason };
-    // The one exception (a setting, default on): a command that sends a secret file off this Mac still waits for the person.
-    if (j.ruleId === 'secret.send' && (this.d.settings.get().approvalBypassAskSecrets ?? APPROVALS.bypassAskSecrets)) {
-      this.#record({ ...entry, outcome: 'held' });
-      return false;
+    const v = this.bypassVerdict(permission.tool, permission.input, info.cwd);
+    const entry = {
+      id: permission.id, ts: this.d.now(), sessionId, tool: permission.tool, summary: summarizeTool(permission.tool, permission.input), level: v.level, ruleId: v.ruleId, reason: v.reason,
+      ...(info.projectId === undefined ? {} : { projectId: info.projectId }),
+    };
+    if (v.held) {
+      const learned = v.learnable && v.key !== undefined && info.projectId !== undefined && (this.d.settings.get().approvalBypassAllowed?.[info.projectId] ?? []).includes(v.key);
+      if (!learned) {
+        this.#record({ ...entry, outcome: 'held', bypassKey: v.key, learnable: v.learnable });
+        return false;
+      }
+      this.#record({ ...entry, outcome: 'allowed-bypass', bypassKey: v.key, reason: BYPASS_HELD.copy.learnedReason });
+      return 'noted';
     }
     this.#record({ ...entry, outcome: 'allowed-bypass' });
-    return true;
+    return v.level === 'safe' ? 'quiet' : 'noted';
+  }
+
+  /** IDX-739: why a waiting request was held in Bypass (for the card), or undefined. Survives a host restart (the log is kept). */
+  heldOf(permissionId: string): { reason: string; label: string; key: string } | undefined {
+    const e = this.#entries.get(permissionId);
+    if (!e || e.bypassKey === undefined || e.outcome !== 'held') return undefined;
+    return { reason: e.reason, label: heldKeyLabel(e.bypassKey), key: e.bypassKey };
+  }
+
+  /** IDX-739: the person's answer to the offer. Yes = this kind runs in Bypass in that project from now on. */
+  answerOffer(projectId: string, key: string, accept: boolean): void {
+    const set = this.d.settings.set;
+    if (!set) return;
+    const s = this.d.settings.get();
+    const offered = add(s.approvalBypassOffered ?? {}, projectId, key);
+    set({ approvalBypassOffered: offered, ...(accept ? { approvalBypassAllowed: add(s.approvalBypassAllowed ?? {}, projectId, key) } : {}) });
   }
 
   plan(sessionId: string, permission: { id: string; tool: string; input: unknown }): { autoAllowAt?: number } {
@@ -117,8 +156,8 @@ export class ApprovalService {
     if (this.#fromPhone.size > APPROVALS.logMax * 2) this.#fromPhone.delete(this.#fromPhone.keys().next().value!);
   }
 
-  /** The request was answered (by the user or the judge). */
-  resolved(permissionId: string, resolution: string): void {
+  /** The request was answered (by the user or the judge). IDX-739: returns the one-time "stop asking here?" offer when it is due. */
+  resolved(permissionId: string, resolution: string): BypassOffer | undefined {
     const phone = this.#fromPhone.get(permissionId);
     this.#fromPhone.delete(permissionId);
     const t = this.#timers.get(permissionId);
@@ -126,7 +165,21 @@ export class ApprovalService {
     const e = this.#entries.get(permissionId);
     if (e && (e.outcome === 'asked' || e.outcome === 'held') && resolution !== 'cancelled') {
       this.#record({ ...e, outcome: resolution === 'deny' ? 'you-denied' : 'you-allowed', ...(phone !== undefined ? { via: 'phone' as const } : {}), ...(resolution === 'always' ? { always: true } : {}) });
+      if (resolution !== 'deny') return this.#offerFor(e);
     }
+    return undefined;
+  }
+
+  /** IDX-739: after `BYPASS_HELD.learnAfter` Allows of one learnable held kind in one project, offer once (never again after). */
+  #offerFor(e: ApprovalEntry): BypassOffer | undefined {
+    const { bypassKey: key, projectId } = e;
+    if (key === undefined || projectId === undefined || e.learnable !== true || !this.d.settings.set) return undefined;
+    const s = this.d.settings.get();
+    if ((s.approvalBypassOffered?.[projectId] ?? []).includes(key) || (s.approvalBypassAllowed?.[projectId] ?? []).includes(key)) return undefined;
+    const allows = [...this.#entries.values()].filter((x) => x.projectId === projectId && x.bypassKey === key && x.outcome === 'you-allowed').length;
+    if (allows < BYPASS_HELD.learnAfter) return undefined;
+    this.d.settings.set({ approvalBypassOffered: add(s.approvalBypassOffered ?? {}, projectId, key) });
+    return { projectId, key, label: heldKeyLabel(key) };
   }
 
   #timer(id: string, ms: number, fn: () => void): void {
@@ -173,10 +226,25 @@ export class ApprovalService {
     for (const [k, e] of this.#entries) if (e.outcome === 'asked' || e.outcome === 'held') this.#entries.set(k, { ...e, outcome: e.level === 'serious' ? 'held' : 'asked' });
   }
 
+  /** IDX-739: drops a learned kind (key undefined = every kind of the project; projectId undefined = everything). */
+  static withoutLearned(current: Readonly<Record<string, readonly string[]>>, projectId?: string, key?: string): Record<string, string[]> {
+    if (projectId === undefined) return {};
+    const out: Record<string, string[]> = Object.fromEntries(Object.entries(current).map(([k, v]) => [k, [...v]]));
+    if (key === undefined) delete out[projectId];
+    else { out[projectId] = (out[projectId] ?? []).filter((k) => k !== key); if (out[projectId]!.length === 0) delete out[projectId]; }
+    return out;
+  }
+
   /** "Always ask for this kind": adds or removes a rule id in the settings. */
   static toggleAlwaysAsk(current: readonly string[], ruleId: string, on: boolean): string[] {
     const set = new Set(current);
     if (on) set.add(ruleId); else set.delete(ruleId);
     return [...set];
   }
+}
+
+/** One more key for a project, newest kept when the list is full. */
+function add(map: Readonly<Record<string, readonly string[]>>, projectId: string, key: string): Record<string, string[]> {
+  const list = [...(map[projectId] ?? []).filter((k) => k !== key), key].slice(-BYPASS_HELD.maxKeysPerProject);
+  return { ...Object.fromEntries(Object.entries(map).map(([k, v]) => [k, [...v]])), [projectId]: list };
 }

@@ -17,6 +17,7 @@ import { loadAnswerDraft, type Picked, saveAnswerDraft } from '../store/answerDr
 import { useStoppedChat } from './stoppedAsk';
 import { riskIcon, riskStyle, type RiskLevel } from './risk';
 import { APPROVAL_CARD, DANGER_RULES } from '@idx/protocol/config-approval-card';
+import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { alwaysLabel, alwaysScope, commandHeadline, describeCommand } from '@idx/protocol/command-steps';
 import { CommandSteps } from './CommandSteps';
 import { focusCardIfIdle, focusIsIdle, guardKeyboard, refocusCard, useArmed } from './cardFocus';
@@ -186,6 +187,11 @@ export function RiskLine({ permission, className }: { permission: Pick<Permissio
   return <p data-risk-reason={r.level} title={APPROVAL_RISK[r.level].hint} className={cn('mt-1 text-sm', riskStyle(r.level).reason, className)}>{approvalRiskLine(r.level, r.reason)}</p>;
 }
 
+/** ticket 739: "Held in Bypass: <reason>" under the headline of a request the Bypass held list stopped. */
+export function HeldLine({ held, className }: { held: NonNullable<Permission['held']>; className?: string }) {
+  return <p data-bypass-held={held.key} title={BYPASS_HELD.copy.heldHint} className={cn('mt-2 text-sm font-medium text-attn-needs-foreground', className)}>{BYPASS_HELD.copy.heldLine(held.reason)}</p>;
+}
+
 /** ticket 660: red is only for a request that deletes or can spend money (by its steps, or the judge's rule for other tools). */
 export function permissionDanger(permission: Pick<Permission, 'tool' | 'input' | 'risk'>): boolean {
   const command = permission.tool === 'Bash' ? str(permission.input, 'command') : null;
@@ -249,7 +255,8 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
       {note ? <p data-note className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
       {!steps || risk === 'serious' ? <RiskLine permission={permission} className={danger ? '' : 'text-attn-needs-foreground font-normal'} /> : null}
       {steps && command ? <CommandSteps command={command} d={steps} /> : <PermissionBody permission={permission} />}
-      {bypass ? <p data-bypass-note className="mt-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.bypassNote(agent)}</p> : null}
+      {permission.held ? <HeldLine held={permission.held} />
+        : bypass ? <p data-bypass-note className="mt-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.bypassNote(agent)}</p> : null}
       <div className="mt-3 flex flex-wrap gap-2">
         <Button ref={allowRef} size="sm" disabled={resuming} onClick={guardKeyboard(armed, () => answer('allow'))}>{stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : 'Allow once'} <Kbd keys={KEYS.allow} tone="on-primary" /></Button>
         {allowAlways ? (

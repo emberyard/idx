@@ -75,6 +75,10 @@ if (!process.env.FAKE_GEMINI_CHILD) {
         send({ id: m.id, result: setup(p.sessionId) });
         commands(p.sessionId); // like the real CLI: the commands update follows (and ends) the history replay
         break;
+      case 'session/set_mode': // IDX-739: logged so a check can prove Bypass never asks for yolo
+        log({ event: 'set_mode', sessionId: p.sessionId, modeId: p.modeId });
+        send({ id: m.id, result: {} });
+        break;
       case 'session/set_model':
         current.set(p.sessionId, p.modelId);
         log({ event: 'set_model', sessionId: p.sessionId, modelId: p.modelId });
