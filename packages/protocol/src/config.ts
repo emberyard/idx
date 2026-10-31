@@ -9873,6 +9873,13 @@ export const LABS = {
       writes: 'Nothing. It changes only how windows draw. Limited = only windows showing one of the chosen projects.',
       since: '0.1.59', ships: 'off', limited: { kind: 'projects' },
     },
+    {
+      // IDX-400: follow mode in the chat transcript. Renderer only.
+      id: 'chats.follow-mode', name: 'Follow mode',
+      what: 'While a chat works, the newest step opens by itself and older passing steps fold. Scrolling or clicking in the chat pauses it until the turn ends. A failed step stays open.',
+      writes: 'Nothing. It changes only which steps are open on screen while a turn runs; your own open and close clicks always win. Limited = only windows showing one of the chosen projects.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
   ] as readonly LabFeature[],
   states: LAB_STATES,
   /** The host keeps each switch as one row of the `settings` table, key `lab:<id>` (no migration, so an older build can still open the file). */

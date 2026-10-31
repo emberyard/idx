@@ -30,6 +30,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // NEXT (not yet released): feature and fix PRs add their lines here; the release PR sets the date and version.
+  {
+    version: '0.1.60', date: '2026-11-01',
+    headlines: ['Follow mode (Settings > Labs, Off): while a chat works, the newest step opens by itself and older passing steps fold.'],
+    new: [
+      'Follow mode: while a chat works, the newest step opens by itself and older passing steps fold, so you watch the work without clicking. Scrolling or clicking in the chat pauses it until the turn ends; a failed step stays open and your own open and close clicks always win.',
+    ],
+    switches: ['Follow mode'],
+  },
   {
     version: '0.1.59', date: '2026-10-31',
     headlines: ['Simpler IDX: one Put away for chats you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 9 sections.', 'Rewind can put a project folder back to how it was before any turn, in every CLI, and undo that (Settings > Labs > Turn snapshots).'],

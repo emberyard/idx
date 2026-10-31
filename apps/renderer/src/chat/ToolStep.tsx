@@ -19,6 +19,7 @@ import {
 } from './toolSteps';
 import { plural } from '../lib/format';
 import { useFoldDefault } from './detailLevel';
+import { followToolDefault, useFollow } from './follow';
 import { isHookDenied, parseHookDenial } from './hookBlock';
 import { OpenChip, useMaybeChat } from '../details/OpenChip';
 import { refOfCall } from '../details/itemKinds';
@@ -340,7 +341,10 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const blocked = status === 'error' && isHookDenied(call);
   // The default follows the live status (a step that fails while streaming opens itself); the user's click wins from then on and is
   // remembered per chat under the tool_use id (the same id the detail panel uses).
-  const fold = useFold(call.id, useFoldDefault('tool', { failed: status === 'error' && !unrun && !blocked, edit: EDIT_TOOLS.includes(call.name) }));
+  const failedStep = status === 'error' && !unrun && !blocked;
+  const levelOpen = useFoldDefault('tool', { failed: failedStep, edit: EDIT_TOOLS.includes(call.name) });
+  // IDX-400 (Labs Follow mode): in the running block only the followed step opens by itself; a failed one stays open.
+  const fold = useFold(call.id, failedStep || followToolDefault(useFollow(), call.id, levelOpen));
   const open = fold.open;
   const rel = useRel();
   const Icon = toolIcon(call.name);

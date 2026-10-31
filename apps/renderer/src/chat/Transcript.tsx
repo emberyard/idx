@@ -1,6 +1,6 @@
 import { MessageSquareDashed, Sparkles } from 'lucide-react';
 import { HISTORY, SEARCH, resolveEndOfTurnLimits } from '#config';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadOlderMessages } from '../store/hydrate';
@@ -24,6 +24,11 @@ import { useDelayedFlag, useHistoryPaging } from './useHistoryPaging';
 import { chatSwitchPainted } from '../obs/obs';
 import { useChatFocused } from '../store/chatScope';
 import { latestSummary, RecapCard } from './RecapCard';
+import { FollowContext, followTarget } from './follow';
+import { useLab } from '../store/labs';
+
+/** Keys that scroll the transcript by hand (IDX-400: they pause Follow mode). */
+const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ']);
 
 export function Transcript({ sessionId }: { sessionId: string | null }) {
   const client = useClient();
@@ -44,6 +49,28 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const endSteps = usePrefs((p) => p.endOfTurnSteps);
   const items = useMemo(() => buildTimeline(messages, working, resolveEndOfTurnLimits(endSeconds, endSteps)), [messages, working, endSeconds, endSteps]);
   const logRef = useRef<HTMLDivElement>(null);
+  // IDX-400 Follow mode: on only while a turn works; a hand scroll or a click in the transcript freezes it until the turn ends.
+  const followLab = useLab('chats.follow-mode').allows({ projectId: project?.id ?? null });
+  const [paused, setPaused] = useState<{ sessionId: string | null; openId: string | null } | null>(null);
+  const pausedHere = paused !== null && paused.sessionId === sessionId;
+  const follow = useMemo(() => (followLab && working ? followTarget(items, pausedHere ? { openId: paused!.openId } : null) : null), [followLab, working, items, pausedHere, paused]);
+  const followNow = useRef(follow);
+  followNow.current = follow;
+  useEffect(() => { if (!working) setPaused(null); }, [working, sessionId]);
+  const following = follow !== null && !pausedHere;
+  useEffect(() => {
+    const log = logRef.current;
+    if (!following || !log) return;
+    // User input only (never a scroll event: the app's own scrolling must not pause it).
+    let el: HTMLElement | null = log.parentElement;
+    while (el && el.scrollHeight <= el.clientHeight && el.parentElement) el = el.parentElement;
+    const roots = [log, ...(el && el !== log ? [el] : [])];
+    const pause = () => setPaused((p) => p ?? { sessionId, openId: followNow.current?.openId ?? null });
+    const key = (e: KeyboardEvent) => { const t = e.target as HTMLElement | null; if (SCROLL_KEYS.has(e.key) && (!t || !/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName)) && !t?.isContentEditable) pause(); };
+    for (const r of roots) { r.addEventListener('wheel', pause, { passive: true }); r.addEventListener('touchmove', pause, { passive: true }); r.addEventListener('pointerdown', pause); }
+    window.addEventListener('keydown', key);
+    return () => { for (const r of roots) { r.removeEventListener('wheel', pause); r.removeEventListener('touchmove', pause); r.removeEventListener('pointerdown', pause); } window.removeEventListener('keydown', key); };
+  }, [following, sessionId]);
   const loadOlder = useCallback(() => { if (sessionId) void loadOlderMessages(client, store, sessionId); }, [client, store, sessionId]);
   useHistoryPaging({ logRef, sessionId, ready: load?.status === 'ready', messages, canLoadOlder: history.hasMore && !history.loadingOlder, loadOlder });
   const slowFirstPage = useDelayedFlag(load?.status === 'loading' || load === undefined, HISTORY.skeletonDelayMs);
@@ -111,7 +138,9 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-8 pt-6 [overflow-anchor:none]', width)}>
         <h2 className="sr-only">Transcript</h2>
         <LiveItemsContext.Provider value={items}>
+          <FollowContext.Provider value={follow}>
           {items.map((item) => <TranscriptRow key={item.id} item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />)}
+          </FollowContext.Provider>
         </LiveItemsContext.Provider>
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}
         <OutgoingRows outKey={sessionId} sessionId={sessionId} />
