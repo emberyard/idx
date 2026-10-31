@@ -47,7 +47,7 @@ Lean env = `GROK_CLAUDE_MCPS_ENABLED`, `GROK_CURSOR_MCPS_ENABLED`, `GROK_CLAUDE_
 | Accept edits | ask + IDX answers edit requests | driver |
 | Plan | plan | `session/set_mode plan` |
 | Auto | auto | `session/new _meta.autoMode`; live `_x.ai/yolo_mode_changed` |
-| Bypass | always-approve | `session/new _meta.yoloMode`; live notification |
+| Bypass | ask (IDX-739) | no `_meta`; IDX answers every `session/request_permission` with the Bypass held list (always-approve would skip IDX) |
 | Don't ask | none in ACP (terminal: `--permission-mode dontAsk`, 1.0.70 help) | dimmed with the reason (IDX-711); a terminal resume passes the flag |
 
 ## Privacy (repo upload of July)

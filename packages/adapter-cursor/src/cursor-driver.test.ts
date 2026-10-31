@@ -148,13 +148,14 @@ describe('CursorAcpDriver against the fake cursor-agent', () => {
     expect(s.log().filter((l) => l.event === 'permission_answer').every((l) => (l.outcome as { optionId: string }).optionId === 'allow-once')).toBe(true)
   })
 
-  it('Bypass answers every request itself (no card, no --force); Accept edits only edits', async () => {
+  it('IDX-739: Bypass hands every request to the host (which allows all but the held list; no --force); Accept edits only edits', async () => {
     const b = setup()
     const bd = b.make()
     await start(bd.d, 'bypass')
     await bd.d.send({ text: '!permission ls' })
+    await until('request', () => bd.ev.permissions.length === 1)
+    bd.d.answerPermission(bd.ev.permissions[0]!.id, { decision: 'allow' })
     await until('done', () => bd.d.status === 'done')
-    expect(bd.ev.permissions).toHaveLength(0)
     expect(b.log().find((l) => l.event === 'start')).toMatchObject({ force: false, mode: 'agent' })
 
     const e = setup()
@@ -180,8 +181,9 @@ describe('CursorAcpDriver against the fake cursor-agent', () => {
     await until('done', () => d.status === 'done')
     await d.setMode('bypass')
     await d.send({ text: '!permission ls' })
+    await until('second request', () => ev.permissions.length === 2) // IDX-739: the host answers it (Bypass held list)
+    d.answerPermission(ev.permissions[1]!.id, { decision: 'allow' })
     await until('done again', () => d.status === 'done' && s.log().filter((l) => l.event === 'permission_answer').length === 2)
-    expect(ev.permissions).toHaveLength(1) // the second request was answered by IDX, no card
     expect(s.log().filter((l) => l.event === 'start')).toHaveLength(1)
   })
 
@@ -371,5 +373,53 @@ describe('CursorAcpDriver on the 2026.10.22 shape (real session/new capture)', (
     await start(d)
     expect(await d.supportedModes()).toEqual([])
     expect(s.log().some((l) => l.event === 'set_mode' && l.modeId === 'composer-2.5')).toBe(true)
+  })
+})
+
+// IDX-713: start faults (same modes as Grok's, IDX-551): a CLI that never speaks ACP gets a plain reason and its last lines.
+describe('IDX-713: Cursor start faults', () => {
+  const startWith = async (mode: string, extra: Record<string, string> = {}) => {
+    const s = setup({ FAKE_CURSOR_START: mode, ...extra })
+    const { d, ev } = s.make()
+    const prev = process.env.IDX_START_NO_OUTPUT_MS
+    process.env.IDX_START_NO_OUTPUT_MS = '1500'
+    const t0 = Date.now()
+    try { await start(d) } catch (e) { return { ...s, d, ev, error: (e as Error).message, ms: Date.now() - t0 } } finally { if (prev === undefined) delete process.env.IDX_START_NO_OUTPUT_MS; else process.env.IDX_START_NO_OUTPUT_MS = prev }
+    throw new Error('the start should have failed')
+  }
+  const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch { return false } }
+  it('a hung CLI: stopped after the wait with a plain sentence, and no process is left', async () => {
+    const t = await startWith('hang')
+    expect(t.error).toBe('Cursor did not answer within 2 seconds, so IDX stopped it.')
+    expect(t.ms).toBeLessThan(6000)
+    expect(t.ev.failures.at(-1)?.message).toBe(t.error)
+    const pid = (t.log().find((l) => l.event === 'start_fault') as { pid: number }).pid
+    await new Promise((r) => setTimeout(r, 600))
+    expect(alive(pid)).toBe(false)
+  })
+  it('garbage on stdout: names what it printed and shows the last lines', async () => {
+    const t = await startWith('garbage')
+    expect(t.error.split('\n')[0]).toBe('Cursor printed something IDX could not read: "Welcome to Cursor Agent v9.9 (fake)"')
+    expect(t.error).toContain('segmentation fault (core dumped)')
+  })
+  it('garbage then exit 0: the same reason', async () => {
+    const t = await startWith('garbage-exit')
+    expect(t.error).toMatch(/^Cursor printed something IDX could not read/)
+  })
+  it('exit 0 with no output: says it closed right away without printing anything', async () => {
+    const t = await startWith('silent')
+    expect(t.error).toBe('Cursor closed right away without printing anything.')
+  })
+  it('the same driver starts normally once the fault is gone', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cursor-fault-')); dirs.push(dir)
+    const modeFile = join(dir, 'mode'); writeFileSync(modeFile, 'hang')
+    const s = setup({ FAKE_CURSOR_START_FILE: modeFile })
+    const { d } = s.make()
+    const prev = process.env.IDX_START_NO_OUTPUT_MS
+    process.env.IDX_START_NO_OUTPUT_MS = '1500'
+    try { await expect(start(d)).rejects.toThrow(/did not answer within 2 seconds/) } finally { if (prev === undefined) delete process.env.IDX_START_NO_OUTPUT_MS; else process.env.IDX_START_NO_OUTPUT_MS = prev }
+    writeFileSync(modeFile, '')
+    await start(d)
+    expect(d.status).toBe('idle')
   })
 })

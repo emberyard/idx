@@ -1,5 +1,6 @@
 import { detailsMemory } from '../details/detailsMemory';
 import { act, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { Message, Part } from '../host/rpc';
 import { applySessionEvent } from '../store/reduce';
@@ -146,12 +147,38 @@ describe('ticket 62 rendering', () => {
       makeMessage({ id: 'hook:1', role: 'system', parts: [{ type: 'notice', kind: 'hook', tone: 'warning', title: 'Blocked by PreToolUse hook', detail: 'PreToolUse:Bash\nrm -rf is not allowed' }], ts: 3 }),
     ];
     renderWithIdx(<Transcript sessionId="s1" />, { state: chatState(msgs, 'working', { activity: { s1: { kind: 'retry', attempt: 2, maxRetries: 10, delayMs: 500 } } }) });
-    expect(document.querySelector('[data-notice="compact"]')).toHaveTextContent(/Conversation compacted\s*· 79k tokens freed/);
+    // IDX-735: one quiet row, "Context compacted · 91k→12k tokens"; the typed /compact folds into it
+    expect(document.querySelector('[data-notice="compact"]')).toHaveTextContent(/Context compacted\s*· 91k→12k tokens/);
+    expect(screen.queryByText('/compact')).toBeNull();
     const hook = document.querySelector('[data-notice="hook"]') as HTMLElement;
     // ticket 313: calm, in plain words, with the hook's own message beside it
     expect(hook).toHaveTextContent('Blocked by your hook');
     expect(hook).toHaveTextContent('rm -rf is not allowed');
     expect(screen.getByTestId('live-status')).toHaveTextContent('Retrying… (2/10)');
+  });
+
+  it('IDX-735: a compaction is one expandable row: tokens before and after, who started it, the hooks that ran after it', async () => {
+    const hook = (id: string, ts: number, title: string, detail: string): Message => makeMessage({ id, role: 'system', parts: [{ type: 'notice', kind: 'hook', title, detail }], ts });
+    const msgs = [
+      makeMessage({ id: 'u1', role: 'user', parts: [textPart('/compact')], ts: 1 }),
+      hook('h1', 2, '# claude-mem status', 'SessionStart:compact\n# claude-mem status\n\nok'),
+      hook('h2', 3, 'Late-night session', 'SessionStart:compact\nLate-night session'),
+      makeMessage({ id: 'compact:1', role: 'system', parts: [{ type: 'notice', kind: 'compact', title: 'Conversation compacted', preTokens: 75_831, postTokens: 13_285 }], ts: 4 }),
+      makeMessage({ id: 'compact:2', role: 'system', parts: [{ type: 'notice', kind: 'compact', title: 'Conversation compacted automatically', preTokens: 160_000 }], ts: 5 }),
+      makeMessage({ id: 'compact:3', role: 'system', parts: [{ type: 'notice', kind: 'compact', tone: 'error', title: 'Compaction failed', detail: 'Not enough messages' }], ts: 6 }),
+    ];
+    const items = buildTimeline(msgs, false);
+    expect(items.map((i) => i.kind)).toEqual(['notice', 'notice', 'notice']);
+    expect(items[0]).toMatchObject({ part: { title: 'Context compacted', detail: 'You ran /compact.\nBefore: 75.8k tokens\nAfter: 13.3k tokens\nHooks that ran after it: claude-mem status, Late-night session' } });
+    expect(items[1]).toMatchObject({ part: { title: 'Context compacted', detail: 'Claude Code compacted the conversation by itself because it was getting full.\nBefore: 160k tokens' } });
+    expect(items[2]).toMatchObject({ part: { title: 'Compaction failed' } }); // a failure stays as it was
+    expect(buildTimeline(msgs, false)[0]).toBe(items[0]); // same rows in = same row object out (the row memo holds)
+    renderWithIdx(<Transcript sessionId="s1" />, { state: chatState(msgs) });
+    const row = document.querySelectorAll('[data-notice="compact"]')[0] as HTMLElement;
+    expect(row).toHaveTextContent(/Context compacted\s*· 75\.8k→13\.3k tokens/);
+    expect(row).not.toHaveTextContent('claude-mem');
+    await userEvent.click(within(row).getByRole('button'));
+    expect(row).toHaveTextContent('Hooks that ran after it: claude-mem status, Late-night session');
   });
 
   it('header: Running badge opens the tray with status, elapsed, output and Stop; context meter offers Compact now', async () => {

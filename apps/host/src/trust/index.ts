@@ -15,6 +15,8 @@ export interface ApprovalsRpc {
   setFocus(windowId: string, focused: boolean, sessionId: string | null): void;
   entries(): import('../approvals/approval-service.js').ApprovalEntry[];
   settings: { get(): HostSettings; set(p: { approvalAlwaysAsk: string[] }): HostSettings };
+  /** IDX-739: the answer to a "Stop asking for <kind> here?" row (the session service updates the row and the setting). */
+  answerBypassOffer?: ((sessionId: string, messageId: string, accept: boolean) => boolean) | undefined;
 }
 
 export interface TrustDeps {
@@ -65,6 +67,7 @@ export function registerTrust(server: Pick<RpcServer, 'handle'>, d: TrustDeps): 
     const next = ApprovalService.toggleAlwaysAsk(ap.settings.get().approvalAlwaysAsk ?? [], p.ruleId, p.on);
     return { alwaysAsk: ap.settings.set({ approvalAlwaysAsk: next }).approvalAlwaysAsk ?? [] };
   });
+  server.handle('approvals.bypassOffer', (p) => ({ ok: ap?.answerBypassOffer?.(p.sessionId, p.messageId, p.accept) ?? false }));
   server.handle('permissions.macos', () => ({ platform: process.platform, fullDisk: fullDiskAccess() }));
   server.handle('permissions.openPane', (p: { pane: MacPane }) => {
     if (process.platform === 'darwin') open(TRUST.panes[p.pane].url);
