@@ -277,6 +277,7 @@ export interface RpcMap {
   'usage.status': { params: Empty; result: UsageStatus };
   'smoke.last': { params: Empty; result: SmokeStatus };
   'usage.daily': { params: { days?: number }; result: UsageDailyRow[] };
+  'usage.spend': { params: { sessionId?: string }; result: { dayUsd: number; monthUsd: number; chatUsd: number | null } };
   'usage.event': { params: { kind: 'open' | 'switch' | 'terminal' | 'search'; featureId: string; projectId?: string; sessionId?: string }; result: { ok: true } };
   'usage.reset': { params: Empty; result: { deleted: number } };
   'usage.export': { params: Empty; result: { path: string; rows: number } };

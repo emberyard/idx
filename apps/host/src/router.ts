@@ -142,6 +142,7 @@ export function registerCoreHandlers(
   // IDX-496: the usage ledger (local only; counts, ids and names).
   server.handle('smoke.last', () => ({ enabled: s.settings.get().dailyRealCliCheck === true, runs: s.smoke?.store.read() ?? [] }));
   server.handle('usage.status', () => s.usage?.status() ?? { enabled: false, rows: 0, since: null });
+  server.handle('usage.spend', (p) => s.usage?.spend(p.sessionId) ?? { dayUsd: 0, monthUsd: 0, chatUsd: null });
   server.handle('usage.daily', (p) => s.usage?.daily(p.days) ?? []);
   server.handle('usage.event', (p) => { s.usage?.recordEvent(p.kind, p.featureId, { sessionId: p.sessionId, projectId: p.projectId }); return ok; });
   server.handle('usage.reset', () => ({ deleted: s.usage?.reset() ?? 0 }));

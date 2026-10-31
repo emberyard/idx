@@ -32,6 +32,7 @@ import { FileOpenSettings, LinkSettings } from './LinkSettings';
 import { BrowserSettings } from './BrowserSettings';
 import { ChatListSettings } from './ChatListSettings';
 import { SidebarSettings, SimplerSidebarRows } from './SidebarSettings';
+import { SpendSettings } from './SpendSettings';
 import { UsageStripSetting } from './UsageStripSetting';
 import { SettingsReset } from './SettingsReset';
 import { EndOfTurnSettings } from './EndOfTurnSettings';
@@ -438,6 +439,7 @@ function General() {
       <ChatListSettings />
       <SidebarSettings />
       <UsageStripSetting />
+      <SpendSettings />
       <EndOfTurnSettings />
       <RecapSettings />
       <ObserverSettings />

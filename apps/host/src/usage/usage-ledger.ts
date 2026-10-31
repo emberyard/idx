@@ -67,6 +67,25 @@ export class UsageLedger {
     });
   }
 
+  /**
+   * IDX-747 P5: dollars the CLIs reported on METERED accounts today and this calendar month, and for one chat. Turns that reported
+   * no cost (NULL) add nothing; a plan account (metered 0 or unknown) never counts. Reads the ledger even when recording is off.
+   */
+  spend(sessionId?: string): { dayUsd: number; monthUsd: number; chatUsd: number | null } {
+    const now = this.d.now();
+    const day = localDay(now);
+    const monthPrefix = `${day.slice(0, 7)}-`;
+    const sum = (where: string, ...args: (string | number)[]): number => {
+      const r = this.d.db.prepare(`SELECT COALESCE(SUM(cost_usd), 0) AS v FROM usage_events WHERE kind = 'turn' AND metered = 1 AND cost_usd IS NOT NULL AND ${where}`).get(...args) as { v: number };
+      return r.v;
+    };
+    return {
+      dayUsd: sum('day = ?', day),
+      monthUsd: sum('day >= ? AND day <= ?', `${monthPrefix}01`, `${monthPrefix}31`),
+      chatUsd: sessionId ? sum('session_id = ?', sessionId) : null,
+    };
+  }
+
   status(): UsageStatus {
     const r = this.d.db.prepare('SELECT COUNT(*) AS n, MIN(day) AS since FROM usage_events').get() as { n: number; since: string | null };
     return { enabled: this.enabled(), rows: r.n, since: r.since };

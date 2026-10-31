@@ -1,10 +1,12 @@
-import { ACCOUNTS } from '#config';
+import { ACCOUNTS, USAGE_STRIP } from '#config';
+import { SPEND_ALERTS, projectRunOut } from '@idx/protocol/config-spend';
 import { Gauge } from 'lucide-react';
 import { useMemo } from 'react';
 import { latestLimit } from '../chat/timeline';
 import type { Message } from '../host/rpc';
 import { useIdx } from '../store/context';
-import { resetText, topWindow, useAccountMeta, usageWarns, windowInfo } from './meta';
+import { useLab } from '../store/labs';
+import { resetText, topWindow, useAccountMeta, usageWarns, whenText, windowInfo } from './meta';
 
 /**
  * ticket 78: a calm line above the composer once the chat's account has used ≥ ACCOUNTS.usage.warnAtPercent of a
@@ -24,6 +26,7 @@ export function UsageWarning({ profileId, sessionId = null }: { profileId: strin
   const account = useIdx((s) => s.profiles.find((p) => p.id === profileId) ?? null);
   const usage = useAccountMeta((s) => (profileId ? s.usage[profileId] : undefined));
   const top = topWindow(usage);
+  const paceOn = useLab(SPEND_ALERTS.labId).state !== 'off';
   if (banner) return null;
   if (limit !== null) {
     const at = limit.resetsAt !== undefined ? resetText(limit.resetsAt) : null;
@@ -35,6 +38,17 @@ export function UsageWarning({ profileId, sessionId = null }: { profileId: strin
     );
   }
   if (!account || !top || !usageWarns(top) || top.percent === undefined) return null;
+  // IDX-747 P5: when the pace so far says this window runs out BEFORE its reset, say the time instead of only a percent.
+  const now = Date.now();
+  const outAt = paceOn && top.resetsAt !== undefined ? projectRunOut({ percent: top.percent, resetsAt: top.resetsAt, windowMs: USAGE_STRIP.windowMs[top.id], now }) : null;
+  if (outAt !== null && top.resetsAt !== undefined) {
+    return (
+      <p role="status" data-testid="usage-warning" data-pace className="mb-2 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
+        <Gauge aria-hidden className="size-icon-sm shrink-0 text-warning-foreground" />
+        <span className="min-w-0 truncate">{SPEND_ALERTS.copy.pace.runsOut(account.label, windowInfo(top.id).short, Math.min(100, top.percent), whenText(outAt, now), whenText(top.resetsAt, now))}</span>
+      </p>
+    );
+  }
   const reset = resetText(top.resetsAt);
   return (
     <p role="status" data-testid="usage-warning" className="mb-2 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">

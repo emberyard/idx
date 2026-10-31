@@ -41,17 +41,19 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Limit card: when Claude, Gemini, Grok or Cursor says a usage limit or quota is reached, the chat shows one card with the reset time when the CLI gave one. Wait sets a reminder, Switch account lists your other sign-ins of the same CLI, and Continue in another CLI opens a new chat with a hand-off of this one in the message box. Nothing is switched or sent for you.',
       'New Grok chats can use the 500k context window (Settings > Grok). 256k stays the default.',
       'Settings > Grok > Context window: 256k or 500k. New Grok chats ask Grok for that size, and the context meter uses it.',
+      'Spend alerts: an API-key account tells you when a day, the month or one chat passes your dollar line (new installs: $10 a day, $50 a month; Settings > General > Spend alerts), and at the month line you can choose to be told or to stop new API-key chats. Chats already running are never cut off.',
       'Behind the scenes: a new check keeps the test stand-ins for Claude, Gemini, Grok and Cursor in step with what the real tools send.',
     ],
     improved: [
       'The practice versions of the coding tools used in our tests are now compared with real recordings on every change, so a test can no longer pass against a shape the real tool never sends.',
+      'The usage line above the message box now says when a plan limit will run out at your pace, for example "runs out ~3:55 PM, before the 4:40 PM reset", not only a percent.',
       'Releases are now cut by one script, so a version bump can no longer miss a file.',
       'Releasing a version is one checked command instead of a hand-edited list of steps.',
     ],
     fixed: [
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card'],
+    switches: ['Limit card', 'Spend alerts'],
   },
   {
     version: '0.1.59', date: '2026-10-31',
