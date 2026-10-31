@@ -330,9 +330,57 @@ export function idxPaths(home: string): IdxPaths {
   return idxPathsFromRoot(joinPath(home, 'Library', 'Application Support', DATA_DIR_NAME));
 }
 
-export function hostUrl(port: number, token: string): string {
-  return `ws://${HOST_BIND_ADDRESS}:${port}/?token=${encodeURIComponent(token)}`;
+/** The host's WebSocket URL. `address` is the address it listens on (IDX-701: a headless host may bind a Tailscale address). */
+export function hostUrl(port: number, token: string, address: string = HOST_BIND_ADDRESS): string {
+  const host = address.includes(':') ? `[${address}]` : address;
+  return `ws://${host}:${port}/?token=${encodeURIComponent(token)}`;
 }
+
+/**
+ * IDX-701 B1: the host on its own, with no app window (`idx-host --headless`), on Linux first (a remote machine, later
+ * the Linux port). The machine is just a value: every running host has a stable id (`hostIdFile`), so a path can be
+ * written as `{ host, path }` once clients talk to more than one host.
+ */
+export const HEADLESS = {
+  flag: '--headless',
+  /** Fixed by default so a remote client (B2) and the systemd unit know where to connect; `--port 0` lets the OS pick. */
+  defaultPort: 47110,
+  /** Linux data folder when `--data` is absent: `$XDG_DATA_HOME/<dir>` or `~/.local/share/<dir>`. */
+  xdgDataDir: 'idx',
+  /** A random id for this data folder, owner-only, made on first start and never changed (the "host" of `{ host, path }`). */
+  hostIdFile: 'host-id',
+  /** Secrets mode `--secrets`: auto = Secret Service when it answers, else the key file (with a warning). */
+  secretModes: ['auto', 'secret-service', 'keyfile'] as const,
+  /** Fallback key file (raw 32-byte key, base64), owner-only (0600), next to idx.db. */
+  keyFile: 'secrets.headless.key',
+  /** freedesktop Secret Service through libsecret's `secret-tool` (package libsecret-tools). */
+  secretTool: {
+    binary: 'secret-tool',
+    service: 'idx-host',
+    rootAttribute: 'data-root',
+    label: 'IDX host secrets key',
+    timeoutMs: 5_000,
+  },
+  /** Addresses a headless host may listen on: loopback always; Tailscale (100.64.0.0/10, fd7a:115c:a1e0::/48) only when given explicitly. */
+  loopbackV4FirstOctet: 127,
+  /** 100.64.0.0/10: first octet 100, and the second octet's top two bits (mask 0xc0) equal 64's. */
+  tailscaleV4: { firstOctet: 100, secondOctet: 64, secondOctetMask: 0xc0 },
+  /** Group/other permission bits: a key file with any of them set is tightened to owner-only. */
+  othersModeBits: 0o077,
+  tailscaleV6Prefix: 'fd7a:115c:a1e0:',
+  copy: {
+    secretService: 'Encrypted with a key kept in the system Secret Service (libsecret)',
+    keyfile: (file: string, why: string): string => `Saved keys are protected only by the owner-only key file ${file} (${why}). Anyone who can read this folder as you can read them.`,
+    whyNoSecretTool: 'secret-tool is not installed',
+    whyNoSecretService: 'the Secret Service did not answer',
+    whyKeyfileChosen: 'chosen with --secrets keyfile',
+    whyNotLinux: 'the system keyring is only used on Linux in headless mode',
+    secretServiceRequired: 'The Secret Service is required (--secrets secret-service) but did not answer, so the host will not save keys.',
+    badBind: (addr: string): string => `Refusing to listen on ${addr}: a headless host listens only on loopback (127.0.0.1, ::1) or a Tailscale address (100.64.0.0/10, fd7a:115c:a1e0::/48).`,
+    usage: 'Usage: idx-host --headless [--data <dir>] [--bind <address>] [--port <n>] [--secrets auto|secret-service|keyfile]',
+  },
+} as const;
+export type HeadlessSecretMode = (typeof HEADLESS.secretModes)[number];
 
 // ---- Claude driver (plan B: the host passes these into the adapter; the adapter bakes in no defaults) ----
 
@@ -754,6 +802,66 @@ export const PHONE_REMOTE = {
   publicFiles: ['/icon.png', '/manifest.webmanifest', '/sw.js'] as const,
   /** The pairing POST body (code + name) is tiny; anything bigger is refused. */
   pairBodyMaxBytes: 4096,
+  /**
+   * IDX-674 P1: the native iPhone app (`apps/mobile`, Expo). It pairs with the same one-time code (scanned from the same QR),
+   * gets its device token in the pairing reply's body instead of a cookie, keeps it in the iOS Keychain (this device only,
+   * never iCloud) and sends it as `Authorization: Bearer <token>` on the socket. The host keeps only the SHA-256, as for the
+   * web app. A token is never read from a URL. Versions verified live 31 Oct 2026 (npm registry): expo 58.0.21, react-native 0.88.1.
+   */
+  native: {
+    /** `client` in the POST /api/pair body that asks for the token in the reply (no cookie). */
+    pairClient: 'native',
+    /** The only accepted Authorization shape: `Bearer` + the token's hex (tokenBytes × 2 characters). */
+    bearerPattern: /^Bearer ([0-9a-fA-F]{64})$/,
+    /** Keychain entry names (expo-secure-store keys: letters, digits, `.`, `-`, `_`). */
+    secureKeys: { hosts: 'idx.hosts.v1' },
+    /** Paired Macs the app remembers (one today; a remote host later is a second entry). */
+    maxHosts: 4,
+    /** The app's own words (shared ideas use PHONE_REMOTE.app, GLOSSARY and PERMISSION_MODES). */
+    copy: {
+      pairTitle: 'Pair with your Mac',
+      pairIntro: 'On your Mac, open Settings > Phone and tap Show pairing code. Then scan the code here.',
+      scan: 'Scan the code',
+      scanHelp: 'Point the camera at the code on your Mac.',
+      cameraDenied: 'The camera is off for this app. Type the address and code instead, or allow the camera in iPhone Settings.',
+      typeInstead: 'Type the address and code',
+      addressLabel: 'Address shown on your Mac',
+      addressPlaceholder: 'https://your-mac.tail-net.ts.net',
+      notAPairingCode: 'That is not a pairing code from your Mac.',
+      badAddress: 'Type the address shown on your Mac, starting with https:// (or http:// on home Wi-Fi).',
+      pair: 'Pair',
+      pairing: 'Pairing…',
+      /** A Mac whose IDX predates the native app refuses its pairing request outright. */
+      pairOutdated: 'Couldn\'t pair. Update IDX on your Mac, then try again.',
+      keychainFailed: 'Paired, but this iPhone could not keep the key in its Keychain. Try again.',
+      cancel: 'Cancel',
+      inbox: 'Inbox',
+      results: 'Results',
+      newChat: 'New chat',
+      recent: 'Recent',
+      /** IDX-737: the one fold for chats put away (snoozed on the Mac today); its rows use `SNOOZE.copy` for when they come back. */
+      putAway: (n: number): string => `${n} put away`,
+      project: 'Project',
+      noResults: 'No finished answers yet.',
+      summaryMissing: 'Open the chat to read the answer.',
+      lastSeen: (when: string): string => `Mac unreachable since ${when}`,
+      /** IDX-743: the pairing screen's one-line why and its three steps (the Mac's buttons are "Show QR code (…)"). */
+      pairWhy: 'Answer approvals and follow your chats from this iPhone.',
+      pairSteps: ['On your Mac: Settings ▸ Phone.', 'Click Show QR code.', 'Scan it with this iPhone.'] as readonly string[],
+      /** Short titles for the pairing error card; the line under each is the pairing page's own sentence (it says the fix). */
+      pairErrorTitle: {
+        wrong: 'Wrong code', expired: 'Code expired', limited: 'Too many tries', full: 'Too many phones', failed: 'Couldn\'t reach your Mac',
+        outdated: 'Update IDX on your Mac', camera: 'Camera is off', notCode: 'Not a pairing code', address: 'Check the address', keychain: 'Couldn\'t save the key',
+      },
+      loading: 'Loading your chats…',
+      emptyTitle: 'No chats yet',
+      emptyHint: 'Start one here or on your Mac.',
+      offlineTitle: 'Can\'t reach your Mac',
+      offlineHint: 'Your chats show here when it is back. Pull down to try now.',
+      /** The chat back button names where it goes (iOS convention). */
+      backToInbox: 'Inbox',
+    },
+  },
   /** HTTP status for a request whose Host or Origin is not this Mac (DNS rebinding): 421 Misdirected Request. */
   misdirected: 421,
   /** WebSocket close code when the phone's device was removed while the socket opened. */
@@ -777,6 +885,9 @@ export const PHONE_REMOTE = {
     'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
     // IDX-698: the phone shows snoozed chats and can Wake one (snoozing itself stays on the Mac).
     'snooze.list', 'snooze.wake',
+    // IDX-674 P0: read-only results. A finished answer's short summary and files (`session.result`), what finished while you were away
+    // (`session.results`), and a turn's changes (`session.diff`, read only; revert stays on the Mac).
+    'session.result', 'session.results', 'session.diff',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test'] as const,
@@ -853,6 +964,41 @@ export const PHONE_REMOTE = {
       endpoint: 'This is not a push service this Mac sends alerts to.',
     },
   },
+  /**
+   * IDX-674 P0: alerts stay quiet while you are at this Mac (keyboard or pointer input within `idleMs`, screen not locked, Mac awake;
+   * desktop main's presence sample, the same one the time ledger reads). A quiet alert is held, not dropped: when you step away it is
+   * sent then, if it still applies (the chat still waits on you, or the reply is still unread). No presence yet (no desktop app) = not at the Mac.
+   */
+  quiet: {
+    idleMs: 2 * 60_000,
+    /** A presence sample older than this says nothing (the desktop app quit or the Mac slept without saying so). */
+    staleMs: 60_000,
+    /** How often the host looks again without a new sample (idle growing past the limit, a sample going stale). */
+    checkMs: 15_000,
+    /** A held "finished" or "stopped" alert older than this is dropped instead of sent late (the catch-up list still shows it). */
+    holdMs: 6 * 60 * 60_000,
+  },
+  /**
+   * IDX-674 P0: a finished answer as the phone shows it (and the native app will read aloud): a short spoken-length summary taken from the
+   * reply by rules (first sentences, markdown, code and links removed; never a model call), the files the turn changed and its diff.
+   */
+  results: {
+    spoken: {
+      /** At most this many sentences, and the second only when the first is shorter than `shortChars`. */
+      maxSentences: 2,
+      shortChars: 80,
+      maxChars: 240,
+      /** Abbreviations whose dot does not end a sentence (lower case, without the dot). */
+      abbreviations: ['e.g', 'i.e', 'etc', 'vs', 'cf', 'approx', 'no', 'mr', 'mrs', 'ms', 'dr', 'st', 'fig'] as readonly string[],
+    },
+    /** `session.results` (catch-up): at most this many, and without a `since` this far back. */
+    catchupMax: 30,
+    catchupDefaultMs: 24 * 60 * 60_000,
+    /** A result names at most this many files; the count is always the full one. */
+    filesMax: 40,
+    /** The changes view shows this many lines of each file's patch; the rest is on the Mac. */
+    diffLinesMax: 200,
+  },
   tailscale: {
     /** Read-only checks; IDX never installs, signs in or changes Tailscale. */
     cliPaths: ['/Applications/Tailscale.app/Contents/MacOS/Tailscale', '/opt/homebrew/bin/tailscale', '/usr/local/bin/tailscale'],
@@ -892,7 +1038,10 @@ export const PHONE_REMOTE = {
     pairTitle: 'Pair a phone',
     pairButton: 'Show pairing code',
     pairNeedsAddress: 'Turn on home Wi-Fi above, or set up Tailscale, so your phone has an address to open.',
-    pairScan: 'Scan with the iPhone camera, or open the address and type the code. Then use Share > Add to Home Screen.',
+    pairScan: 'Scan with the iPhone camera, or open the address and type the code.',
+    /** IDX-674: the two pair buttons say what they show and which way the phone reaches this Mac. */
+    pairViaTailscale: 'Show QR code (Tailscale)',
+    pairViaLan: 'Show QR code (home Wi-Fi)',
     pairExpires: (min: number): string => `The code works once and expires in ${min} min.`,
     pairLocked: 'Too many wrong codes were tried. Show a new code to pair (a new code starts fresh).',
     logFromPhone: 'from phone',
@@ -997,6 +1146,21 @@ export const PHONE_REMOTE = {
     alertsReset: 'Reset to default',
     /** When the page comes back (the phone woke up), the socket must answer a ping this fast, or it is replaced. */
     resumePingMs: 2500,
+    /** IDX-674 P0: the result card, the changes view and the catch-up list. */
+    result: 'Result',
+    noSummary: 'Finished without a written answer.',
+    seeChanges: 'See changes',
+    changesTitle: 'Changes',
+    changesReadOnly: 'Read only. Undo and revert are on your Mac.',
+    noChanges: 'No changes to show for this answer.',
+    changesUnavailable: 'The changes for this answer are not kept any more.',
+    moreOnMac: (n: number): string => `${n} more line${n === 1 ? '' : 's'}. See the rest on your Mac.`,
+    binaryFile: 'Binary file: not shown.',
+    tooLargeFile: 'Too large to show here.',
+    catchUp: 'While you were away',
+    catchUpClear: 'Clear',
+    catchUpFailed: 'Stopped with an error',
+    filesCount: (n: number): string => `${n} file${n === 1 ? '' : 's'}`,
     /** One line per tool step: the verb, then the file, command or query. Unknown tools show their own name. */
     steps: {
       Bash: 'Ran', Read: 'Read', Edit: 'Edited', MultiEdit: 'Edited', Write: 'Wrote', NotebookEdit: 'Edited', Grep: 'Searched for', Glob: 'Listed',
@@ -1045,8 +1209,9 @@ export const CLAUDE_CLI = {
   npmPrefixEnv: 'NPM_CONFIG_PREFIX',
   /** nvm keeps one `bin` per Node version under here; each is searched, newest version first. */
   nvmVersionsDir: '~/.nvm/versions/node',
-  /** The login shell when `$SHELL` is unset. */
+  /** The login shell when `$SHELL` is unset (macOS; IDX-701: `fallbackShellOther` elsewhere, see `fallbackShellFor`). */
   fallbackShell: '/bin/zsh',
+  fallbackShellOther: '/bin/sh',
   /** A slow or hanging shell rc (prompts, network) must not hold the first chat hostage. */
   loginShellTimeoutMs: 5000,
   /** `claude --version` → "2.1.295 (Claude Code)". */
@@ -1373,6 +1538,8 @@ export const CHAT_ACTIONS = {
   pin: { label: 'Pin chat', on: ['header', 'sidebar', 'palette'] },
   unpin: { label: 'Unpin chat', on: ['header', 'sidebar', 'palette'] },
   fork: { label: 'Fork chat', shortcut: 'session.fork', on: ALL_SURFACES },
+  /** IDX-460 A3: hand the chat to another CLI (new chat draft with a hand-off pack). Behind Labs ▸ Chat memory record. */
+  forkTo: { label: 'Fork to another CLI\u2026', on: ['header', 'sidebar', 'palette'] },
   retry: { label: 'Retry last answer', command: 'chat-retry', on: ALL_SURFACES },
   rewind: { label: 'Rewind\u2026', command: 'chat-rewind', on: ALL_SURFACES },
   stop: { label: 'Stop chat', command: 'chat-stop', on: ALL_SURFACES },
@@ -1403,9 +1570,13 @@ export const CHAT_ACTIONS = {
   /** IDX-698: Snooze a chat (a time, or until it replies) and Wake now. Words and presets: `SNOOZE`. */
   snoozeChat: { label: 'Snooze', on: ['header', 'sidebar', 'palette'] },
   wakeChat: { label: 'Wake now', on: ['header', 'sidebar', 'palette'] },
+  /** IDX-737 (Simpler IDX): the ONE lifecycle verb pair, replacing the eight rows above (park, unpark, snoozeChat, wakeChat, comeBack, clearComeBack, markHandled, snooze/expect). Words: `PUT_AWAY`. */
+  putAway: { label: 'Put away', on: ['header', 'sidebar', 'palette'] },
+  bringBack: { label: 'Bring back', on: ['header', 'sidebar', 'palette'] },
   /** Words for a dimmed action: the reason on hover and focus. */
   reasons: {
     nothingToFork: 'Nothing to fork yet',
+    forkToCliOnly: 'Nothing to hand off yet',
     nothingToRetry: 'Nothing to retry yet',
     nothingToRewind: 'Nothing to rewind yet',
     turnRunning: 'Wait for the current turn',
@@ -2356,6 +2527,37 @@ export const SNOOZE = {
   },
 } as const;
 export type SnoozePresetId = (typeof SNOOZE.presets)[number]['id'];
+
+/**
+ * IDX-737 (S0 Simplify, Labs "Simpler IDX"): ONE way to put a chat out of the list and get it back. "Put away" replaces Done with this,
+ * Park old chats, Snooze, Wake now, Come back to this, Clear come-back, Mark as handled and Bring back to the list. It is the snooze
+ * engine (`chat_snoozes`, IDX-698): plain Put away = until it replies (or needs you), or until a time. One fold per list ("N put away").
+ * Needs you always overrides. Pin and Archive stay as they are. Old parked chats and come-back reminders are copied into it once
+ * (`prefs.putAwayMigrated`); the old flags are kept, so turning Simpler IDX off shows them as before.
+ */
+export const PUT_AWAY = {
+  /** The submenu under Put away, in order: the snooze presets with "Until it replies" first (a plain click picks it). */
+  presets: ['reply', 'hour', 'evening', 'morning', 'pick'] as readonly SnoozePresetId[],
+  copy: {
+    menu: 'Put away',
+    back: 'Bring back',
+    untilReply: 'Until it replies',
+    row: (n: number) => `${n} put away`,
+    rowHint: 'Chats you put away. Each comes back at its time, or when it replies; a chat that needs you is always listed. Nothing is archived or stopped.',
+    putAway: (title: string, when: string) => `Put away “${title}” · ${when}`,
+    putAwayMany: (n: number) => (n === 1 ? 'Put away 1 chat' : `Put away ${n} chats`),
+    undo: 'Undo',
+    state: 'Put away',
+    bulk: 'Put away chats not used for…',
+    bulkTitle: 'Put away old chats',
+    bulkNote: 'They fold into one row at the end of each list and come back when they reply or need you. Nothing is deleted or archived.',
+    bulkPreview: (n: number) => (n === 0 ? 'No chat in the open projects matches.' : n === 1 ? '1 chat will be put away:' : `${n} chats will be put away:`),
+    bulkConfirm: (n: number) => (n === 1 ? 'Put away 1 chat' : `Put away ${n} chats`),
+    autoPutAway: (n: number) => (n === 1 ? 'Put away 1 old chat' : `Put away ${n} old chats`),
+    pickTitle: 'Put away until…',
+    pickConfirm: 'Put away',
+  },
+} as const;
 
 export const CHAT_LIST = {
   perProject: 10,
@@ -6426,6 +6628,77 @@ export const REWIND = {
 } as const;
 
 /**
+ * IDX-625 P1: turn snapshots. A private git store per project in IDX's data folder (`GIT_DIR` there, `GIT_WORK_TREE` = the
+ * project folder), so nothing is written into the folder. A snapshot is taken when a turn starts and ends (every CLI), and
+ * before IDX itself changes files (Diff revert, Rewind, a restore, a sandbox delete). Files over `maxFileBytes`, `.env`
+ * files and the folder's own gitignored files are left out. Behind Settings ▸ Labs ▸ Turn snapshots (`labId`).
+ */
+export const SNAPSHOTS = {
+  labId: 'files.turn-snapshots',
+  /** `<data>/<dirName>/<project id>.git`. */
+  dirName: 'snapshots',
+  /** Files bigger than this are not copied (measured: big binaries double the store's disk). */
+  maxFileBytes: 50 * 1024 * 1024,
+  /** Snapshots (and their turn records) older than this are dropped. */
+  retentionDays: 30,
+  /** After this many failed snapshots in one day, a project gets no more snapshots until the next day. */
+  maxFailuresPerDay: 3,
+  /** Each git command; the first snapshot of a big folder reads every file once. */
+  gitTimeoutMs: 120_000,
+  /** A snapshot IDX waits for before it changes files itself (Diff revert, Rewind, restore); past this it goes ahead without one. */
+  beforeActionWaitMs: 30_000,
+  /** Quitting waits at most this long for snapshots still running (they only write into IDX's data folder). */
+  stopWaitMs: 3_000,
+  /** Characters of a failing git command's stderr kept in an error or log line, and the most read per command. */
+  errorChars: 300,
+  stderrMaxChars: 8192,
+  /** Files whose size is checked at once before a snapshot. */
+  statBatch: 64,
+  /** Prune (drop old snapshots, then `git gc`) at most this often per project. */
+  pruneEveryMs: 24 * 60 * 60 * 1000,
+  /** Never copied, on top of the folder's own .gitignore (gitignore syntax). Secrets and rebuildable trees. */
+  defaultExcludes: [
+    '.env', '.env.*', '!.env.example', '!.env.sample', '.DS_Store', 'node_modules/', '.venv/', 'venv/', '__pycache__/', '*.pyc',
+    '.pnpm-store/', '.turbo/', '.next/', '.cache/',
+  ] as readonly string[],
+  /** Tool names that change files (Claude's names; the Gemini, Grok, Cursor and agy drivers map theirs onto these). */
+  editTools: ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'] as readonly string[],
+  /** Author of every snapshot commit (never the user's git identity). */
+  author: { name: 'IDX snapshots', email: 'snapshots@idx.invalid' },
+  /** Second-writer records (one JSON line each) beside the stores. */
+  oneWriterLog: 'one-writer.jsonl',
+  copy: {
+    title: 'Turn snapshot',
+    restore: 'Restore files to before this turn',
+    restoreDetail: `Every file in this folder goes back to how it was before this prompt, whichever CLI or command changed it. ${PRODUCT_NAME} saves the current state first, so you can undo this.`,
+    taken: (time: string) => `Snapshot from ${time}`,
+    checking: 'Checking the snapshot…',
+    none: 'No snapshot before this turn: snapshots start once Turn snapshots is on for this project.',
+    nothing: 'No files differ from the snapshot.',
+    working: 'Stop the running turn first.',
+    confirm: (n: number) => `Restore ${n === 1 ? '1 file' : `${n} files`}`,
+    confirmTitle: 'Restore these files?',
+    skipped: (n: number) => `${n === 1 ? '1 file is' : `${n} files are`} left as they are (too big to snapshot, or ignored).`,
+    restored: (n: number) => `Restored ${n === 1 ? '1 file' : `${n} files`} to before this turn`,
+    undo: 'Undo restore',
+    undone: 'Restore undone: files are back as they were.',
+    failed: (why: string) => `Could not restore: ${why}`,
+    noticeTitle: (prompt: string) => `Restored files to before “${prompt}” (turn snapshot)`,
+    noticeUndoTitle: 'Undid a turn-snapshot restore',
+    noticeDetail: (time: string, files: number) => `${time} · ${files === 1 ? '1 file' : `${files} files`}`,
+    secondWriter: (other: string) => `Another chat is also editing this folder: ${other}. Both chats' changes are kept in turn snapshots.`,
+    secondWriterDetail: 'Two chats editing the same files can overwrite each other. A separate copy per chat comes later.',
+    /** What a restore does to each file. */
+    effects: { restore: 'comes back', revert: 'changed back', remove: 'removed' } as Record<'restore' | 'revert' | 'remove', string>,
+    cancel: 'Never mind',
+    more: (n: number) => `and ${n} more`,
+  },
+  /** Notices IDX adds to a chat (ids start with this). */
+  noticeIdPrefix: 'snapshot:',
+  previewFiles: 8,
+} as const;
+
+/**
  * IDX-50: the DMG window. electron-builder sizes the window from the 1x background (`background` + its `@2x`
  * sibling, merged into a HiDPI tiff by dmg-builder), so `window` is the background's 1x size in points. Icon
  * centres are in the same space; the background art (scripts/dmg-background.ts) is drawn around them.
@@ -6614,6 +6887,48 @@ export const CLI_MARK = {
   fallbackDefault: 'claude' as AgentChoice,
   /** IDX-712: the chat header drops its mark below this row width (the title keeps its room; the composer's CLI chip still names it). */
   headerHideBelow: 420,
+} as const;
+
+/**
+ * IDX-704 (P1): sub-agents shown well. The tree under a chat in the sidebar and the Sub-agents board in Details list what each CLI itself
+ * reports (Claude: task events; Gemini CLI: the `invoke_agent` tool). A CLI that reports nothing says so ("not reported"), never an empty list
+ * that reads as "none running". Progress (the last line, the elapsed time) refreshes at most once per `refreshMs`; a state change shows at once.
+ */
+export const SUBAGENT_BOARD = {
+  /** Most often the lines and times of a running sub-agent redraw; a change of state (running to done or failed) is not held back. */
+  refreshMs: 60_000,
+  /** A burst of messages is read once, this long after the last one (the transcript is not rebuilt on every streamed word). */
+  settleMs: 1500,
+  /** A finished or failed row stays listed this long after it ended, then drops off the tree and the board (the transcript keeps it). */
+  recentMs: 600_000,
+  /** Which CLIs tell IDX about their sub-agents today (checked against the adapters, 2026-10-31). */
+  reported: { claude: true, gemini: true, antigravity: false, grok: false, cursor: false } as Record<AgentChoice, boolean>,
+  names: { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI' } as Record<AgentChoice, string>,
+  /** Rows a chat's tree shows before "and n more" (the board has them all). */
+  treeMaxRows: 6,
+  lastLineMaxChars: 120,
+  copy: {
+    title: 'Sub-agents',
+    open: 'Sub-agents',
+    close: 'Back to items',
+    command: 'Show sub-agents and background jobs',
+    hint: 'Sub-agents and background jobs of the chats open in this window. Read-only; it refreshes about once a minute.',
+    none: 'Nothing is running in the chats open in this window.',
+    noneHint: 'Sub-agents and background jobs show here while they run, and for a while after.',
+    notReported: (cli: string): string => `${cli} does not report sub-agents, so none can be shown.`,
+    notReportedShort: 'not reported',
+    scopeNote: 'Only chats opened in this window are listed.',
+    running: (n: number): string => `${n} running`,
+    treeLabel: (n: number): string => `${n} sub-agent${n === 1 ? '' : 's'}`,
+    treeToggle: 'Show sub-agents',
+    treeToggleHide: 'Hide sub-agents',
+    more: (n: number): string => `and ${n} more`,
+    states: { running: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped' } as const,
+    kinds: { agent: 'Sub-agent', job: 'Background job' } as const,
+    openChat: 'Open chat',
+    openAgent: 'Open',
+    fresh: (age: string): string => `updated ${age} ago`,
+  },
 } as const;
 
 export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
@@ -8390,6 +8705,11 @@ export const DISPLAY = {
   steps: ['compact', 'default', 'comfortable', 'large', 'xlarge'] as readonly Exclude<DisplaySizeId, 'auto'>[],
   /** Auto: the first row whose `minWidth` (unzoomed window width, px) the window reaches. */
   auto: [{ minWidth: 3200, size: 'xlarge' }, { minWidth: 2400, size: 'comfortable' }] as readonly { minWidth: number; size: Exclude<DisplaySizeId, 'auto'> }[],
+  /**
+   * IDX-670: Auto while Settings ▸ Labs ▸ New look is on. The bundled Inter at 14 px reads bigger than the system font at 13.5, so a
+   * 4K window (3840 at 1x, anything from 3200 px) starts at Large instead of Extra large (plan: "Display size Large default at 3840@1x").
+   */
+  autoNewLook: [{ minWidth: 3200, size: 'large' }, { minWidth: 2400, size: 'comfortable' }] as readonly { minWidth: number; size: Exclude<DisplaySizeId, 'auto'> }[],
   autoFallback: 'default' as Exclude<DisplaySizeId, 'auto'>,
   hysteresis: 80,
   /** Hard limits for any factor handed to the window (a bad stored value can never make the app unusable). */
@@ -8955,6 +9275,56 @@ export const CHAT_MEMORY = {
   },
 } as const;
 export type ChatMemoryKind = (typeof CHAT_MEMORY.kinds)[number];
+
+/**
+ * IDX-460 A3: Fork to another CLI. A size-capped hand-off pack made from the memory record (each line with its source) and the last
+ * turns verbatim, plus where the full transcript is. No model summary (T3's portable hand-off rule: a budgeted selection, not a rewrite).
+ * It opens a NEW chat draft in the same project on the chosen CLI with the pack in the message box; nothing is sent until Enter.
+ * Claude to Claude keeps the native Fork (the whole history). Parent and fork are linked both ways. Same Labs switch as the record.
+ */
+export const CHAT_FORK = {
+  /** The whole pack, in characters (about 16k tokens at ~4 characters a token: T3's default cap). */
+  budgetChars: 64_000,
+  /** Newest turns quoted verbatim (a turn = the person's message and the replies after it), each cut at `turnChars`. */
+  turns: 6,
+  turnChars: 4_000,
+  /** Record lines per kind in the pack (newest first). */
+  perKind: 12,
+  /** A source time in the pack: ISO date and minute, UTC ("2026-10-31 09:40"). */
+  stampChars: 16,
+  copy: {
+    action: 'Fork to another CLI\u2026',
+    title: 'Fork to another CLI',
+    intro: 'Opens a new chat in this project on the CLI you pick, with a hand-off message in the box: what IDX recorded (each line with its source), the last turns word for word, and where the full transcript is. Nothing is sent until you press Enter. This chat stays as it is.',
+    account: 'CLI and account',
+    model: 'Model',
+    modelDefault: 'The CLI\u2019s default',
+    modelsLoading: 'Reading models\u2026',
+    claudeNative: 'Claude to Claude uses Fork chat: the new chat gets the whole history, not a hand-off.',
+    useNative: 'Fork chat',
+    confirm: 'Open the new chat',
+    cancel: 'Cancel',
+    noAccounts: 'No other CLI is set up. Add one in Settings \u25B8 Accounts.',
+    failed: 'Could not build the hand-off.',
+    size: (chars: number, budget: number) => `${Math.round(chars / 1000)}k of ${Math.round(budget / 1000)}k characters`,
+    forkedFrom: 'Forked from',
+    forkedTo: 'Forked to',
+    linkParent: (title: string, cli: string) => `Forked from \u201C${title}\u201D (${cli})`,
+    linkChild: (title: string, cli: string) => `Forked to \u201C${title}\u201D (${cli})`,
+    pack: {
+      heading: (cli: string, title: string, id: string) => `Hand-off from a ${cli} chat \u201C${title}\u201D (${PRODUCT_NAME} chat id ${id}). Continue the work here; that chat is kept.`,
+      transcript: (path: string) => `Its full transcript: ${path} (read it for anything not quoted here).`,
+      noTranscript: 'Its full transcript is not in a file this CLI can read; ask me for anything missing.',
+      recorded: `What ${PRODUCT_NAME} recorded (quoted, each with its source)`,
+      turns: 'Last turns, word for word',
+      omitted: (n: number) => `${n} earlier turn${n === 1 ? '' : 's'} left out to fit; they are in the transcript.`,
+      cut: '[cut to fit]',
+      me: 'Me',
+      reply: 'Reply',
+      next: 'Next:',
+    },
+  },
+} as const;
 export type ChatMemoryOrigin = (typeof CHAT_MEMORY.origins)[number];
 export type ChatMemorySourceKind = (typeof CHAT_MEMORY.sourceKinds)[number];
 
@@ -9044,6 +9414,81 @@ const resetOnOff = (key: string) => (v: Readonly<Record<string, unknown>>): stri
 const resetNumber = (key: string, fallback: number) => (v: Readonly<Record<string, unknown>>): string => (typeof v[key] === 'number' ? String(v[key]) : `Default (${fallback})`);
 const resetText = (key: string) => (v: Readonly<Record<string, unknown>>): string => (typeof v[key] === 'string' && v[key] !== '' ? String(v[key]) : 'Default');
 const resetLabel = (key: string, labels: Readonly<Record<string, string>>) => (v: Readonly<Record<string, unknown>>): string => labels[String(v[key])] ?? String(v[key]);
+/**
+ * IDX-626: the always-visible usage strip (each account's current window, its reset time and an "even pace" tick) and the
+ * prompt-cache countdown. Only what the CLI or the meters actually report is shown; unknown is "Not reported", never 0.
+ */
+export const USAGE_STRIP = {
+  /** Where the strip lives (Settings ▸ General ▸ Usage strip): the sidebar footer (default), the top bar, or nowhere. */
+  places: ['sidebar', 'topbar', 'off'] as const,
+  default: 'sidebar' as 'sidebar' | 'topbar' | 'off',
+  labels: { sidebar: 'Sidebar footer', topbar: 'Top bar', off: 'Off' } as Readonly<Record<'sidebar' | 'topbar' | 'off', string>>,
+  /**
+   * The length of a window, to place the "even pace" tick (how far through its window you are = where usage would stand if spread
+   * evenly). Claude names the window by id; the 5-hour window and the weekly ones are the lengths in their names. A window not listed
+   * here (extra usage, anything new) gets no tick: its length is not known.
+   */
+  windowMs: { five_hour: 5 * 60 * 60 * 1000, seven_day: 7 * 24 * 60 * 60 * 1000, seven_day_opus: 7 * 24 * 60 * 60 * 1000, seven_day_sonnet: 7 * 24 * 60 * 60 * 1000, seven_day_overage_included: 7 * 24 * 60 * 60 * 1000 } as Readonly<Record<string, number>>,
+  /** Percentage points ahead of the even pace before the popover says "ahead of even pace" (and behind, "under"). */
+  paceTolerancePoints: 5,
+  /** The strip shows this many windows per account (the fullest first); the popover lists all. */
+  stripWindowsPerAccount: 2,
+  /** The strip itself shows this many accounts; the popover lists all. */
+  stripAccounts: 3,
+  /** Re-draw interval for the clock-driven parts. */
+  tickMs: 30 * 1000,
+  copy: {
+    settingLabel: 'Usage strip',
+    settingHelp: 'Each account’s current usage window, when it resets and where an even pace would be. Only what the CLI reports.',
+    place: 'Show the usage strip in',
+    reset: 'Reset',
+    title: 'Usage',
+    notReported: 'Not reported',
+    notReportedBy: (cli: string) => `Not reported by ${cli}`,
+    nothingYet: 'Usage not reported yet',
+    nothingYetHelp: 'Claude reports plan usage while it works. Send a message and it appears here.',
+    pace: 'Even pace',
+    paceTick: (pct: number) => `Even pace: ${pct}% of the window has passed`,
+    ahead: (points: number) => `${points} points ahead of an even pace`,
+    behind: (points: number) => `${points} points under an even pace`,
+    onPace: 'On an even pace',
+    noPace: 'Window length not known, so no even-pace mark',
+    used: (pct: number) => `${pct}% used`,
+    resets: 'Resets',
+    asOf: (time: string) => `As last reported at ${time}`,
+    asOfNote: 'Reported by the CLI while it works, so this is not live.',
+    stripAria: (label: string, text: string) => `${label}: ${text}`,
+    popoverTitle: 'Usage by account',
+  },
+} as const;
+
+/**
+ * IDX-626: the prompt-cache countdown ("cache warm ~12m" / "cache cold") after a turn of a Claude chat.
+ * Anthropic's prompt-caching docs (https://platform.claude.com/docs/en/build-with-claude/prompt-caching, read 31 Oct 2026): the cache
+ * lives 5 minutes by default, 1 hour when the request asks for it; "the cache is refreshed for no additional cost each time the cached
+ * content is used"; the lifetime is measured from the start of the request that writes or reads it; the response `usage` carries
+ * `cache_read_input_tokens`, `cache_creation_input_tokens` and a per-lifetime split `cache_creation.ephemeral_5m_input_tokens` /
+ * `ephemeral_1h_input_tokens`. The lifetime is therefore NEVER assumed: it is read from that split on the chat's own turns, and with
+ * no split the countdown is left out.
+ */
+export const CACHE_WARM = {
+  docsUrl: 'https://platform.claude.com/docs/en/build-with-claude/prompt-caching',
+  docsReadOn: '2026-10-31',
+  ttlMs: { '5m': 5 * 60 * 1000, '1h': 60 * 60 * 1000 } as Readonly<Record<'5m' | '1h', number>>,
+  ttlNames: { '5m': '5 minutes', '1h': '1 hour' } as Readonly<Record<'5m' | '1h', string>>,
+  /** How many of a chat's newest usage reports are searched for the lifetime split (a turn that only read the cache has none). */
+  lookback: 8,
+  /** The countdown shows at least this many whole minutes; under it, "under a minute". */
+  tickMs: 15 * 1000,
+  copy: {
+    warm: (mins: number) => (mins < 1 ? 'cache warm <1m' : `cache warm ~${mins}m`),
+    cold: 'cache cold',
+    title: 'Prompt cache',
+    warmTip: (ttl: string) => `Claude keeps this chat’s earlier text saved for ${ttl} after each use. Sending while it is saved is faster and cheaper. About: counted from the end of the last turn.`,
+    coldTip: (ttl: string) => `The saved copy of this chat (kept ${ttl} after each use) has run out. The next message sends the whole chat again, which is slower and costs more.`,
+  },
+} as const;
+
 export const SETTINGS_RESET = {
   /** The Settings sections that get a Reset (the ids are `SettingsSection`s). */
   sections: {
@@ -9074,6 +9519,7 @@ export const SETTINGS_RESET = {
       { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
       { keys: ['sidebarItems', 'sidebarOrder', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
         show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') + (Array.isArray(v.sidebarOrder) ? `, order ${(v.sidebarOrder as string[]).join(' > ')}` : '') },
+      { keys: ['usageStrip'], label: USAGE_STRIP.copy.settingLabel, show: resetLabel('usageStrip', USAGE_STRIP.labels) },
       { keys: ['endOfTurnSeconds'], label: END_OF_TURN.copy.minSecondsLabel, show: resetNumber('endOfTurnSeconds', END_OF_TURN.minSeconds) },
       { keys: ['endOfTurnSteps'], label: END_OF_TURN.copy.minStepsLabel, show: resetNumber('endOfTurnSteps', END_OF_TURN.minSteps) },
       { keys: ['stuckJobMinutes'], label: STUCK_JOBS.copy.settingLabel, show: resetNumber('stuckJobMinutes', STUCK_JOBS.capMinutes) },
@@ -9356,6 +9802,9 @@ export interface LabFeature {
   readonly retired?: true;
 }
 
+/** IDX-737: the Labs id of Simpler IDX (shared by the LABS row and the SIMPLER table). */
+export const SIMPLER_LAB_ID = 'ui.simpler';
+
 export const LABS = {
   section: 'Labs',
   /**
@@ -9374,7 +9823,8 @@ export const LABS = {
       id: 'chats.reopen-cost', name: 'Reopen cost hint',
       what: 'On the recap of a big chat that has been idle for over an hour, says how much the CLI would re-read to continue, and makes "Fresh with hand-off" the main button.',
       writes: 'Nothing. It reads the size the CLI reported; a CLI that reports none says so.',
-      since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
+      // IDX-737: a read-only display needs no switch; with Simpler IDX the line is part of the recap. The row stays so a stored state still resolves.
+      since: '0.1.57', ships: 'off', limited: { kind: 'projects' }, retired: true,
     },
     {
       // IDX-742: acts on its own (answers an agent's question or plan), so it is a Labs feature.
@@ -9402,6 +9852,27 @@ export const LABS = {
       writes: `Only its own table in the ${PRODUCT_NAME} database on this Mac. Nothing in your folders, CLIs or accounts.`,
       since: '0.1.57', ships: 'limited', limited: { kind: 'projects' },
     },
+    {
+      // IDX-625 P1: SNAPSHOTS.labId.
+      id: 'files.turn-snapshots', name: 'Turn snapshots',
+      what: 'Saves the project folder at the start and end of every turn, for every CLI, so "Restore files to before this turn" works in any chat and can itself be undone. Says so when a second chat starts editing a folder another chat is working in.',
+      writes: `A private git store in ${PRODUCT_NAME}'s data folder (nothing is written into your folder). Skips files over 50 MB, .env files and what your .gitignore ignores; kept 30 days.`,
+      since: '0.1.59', ships: 'limited', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-737 S0: the simplify wave ships On with a way back for its first days (SIMPLER.wayBackDays). Off brings back every old control.
+      id: SIMPLER_LAB_ID, name: `Simpler ${PRODUCT_NAME}`,
+      what: 'One Put away instead of Done with this, Snooze, Come back to this and Mark as handled; no Watch list or Your turn filter (Stuck and Failing stay in Needs you); one line under each chat; the recap also holds the end-of-turn summary and the size to re-read; a shorter chat menu; Settings in 9 sections with the rarely used rows under Advanced.',
+      writes: 'Only the IDX database and this Mac\'s settings: parked chats and come-back reminders are copied into Put away once. The old values are kept, so Off shows everything as before.',
+      since: '0.1.59', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-670: the new look (B revised) arrives phase by phase behind one switch, so the old look stays one click away.
+      id: 'look.new', name: 'New look',
+      what: 'The new look, phase by phase: new colours (blue for working, finer lines, a Balanced theme), the bundled Inter and JetBrains Mono fonts, and Display size Large on a 4K window. Flips at once, no restart; Off is the old look.',
+      writes: 'Nothing. It changes only how windows draw. Limited = only windows showing one of the chosen projects.',
+      since: '0.1.59', ships: 'off', limited: { kind: 'projects' },
+    },
   ] as readonly LabFeature[],
   states: LAB_STATES,
   /** The host keeps each switch as one row of the `settings` table, key `lab:<id>` (no migration, so an older build can still open the file). */
@@ -9427,6 +9898,71 @@ export const LABS = {
 } as const;
 
 /**
+ * IDX-737 S0 "Simplify, no new features" (Labs ▸ Simpler IDX, ships On). Everything it removes stays stored and readable: with the switch Off
+ * the old controls come back with their old values. For `wayBackDays` after it is first seen, Settings ▸ General and ⌘K offer the old layout
+ * in one click. Five concepts: Project, Chat (Active · Put away · Archived, plus Pin), Needs you, Memory, Safety net.
+ */
+export const SIMPLER = {
+  labId: SIMPLER_LAB_ID,
+  wayBackDays: 7,
+  /** The settings budget: rows shown in all sections together before anything is opened (Advanced folds and lists of accounts, devices or rules not counted). */
+  maxVisibleRows: 40,
+  /** The chat menu budget: rows at the top level (Copy and More are one row each). */
+  maxMenuRows: 15,
+  copy: {
+    wayBackTitle: `Simpler ${PRODUCT_NAME} is on`,
+    wayBackBody: 'One Put away for every chat you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 9 sections. Nothing was deleted.',
+    wayBack: 'Use the old layout',
+    wayBackDone: `The old layout is back. Settings > Labs > Simpler ${PRODUCT_NAME} turns it on again.`,
+    paletteWayBack: `Use the old layout (Simpler ${PRODUCT_NAME} off)`,
+    advanced: 'Advanced',
+    advancedHint: 'Settings with a default that suits most days.',
+    /** Diagnostics: the one door to "Where did my time go" besides ⌘K. */
+    timeCardTitle: 'Where did my time go',
+    timeCardBody: 'Your time in chats, the time agents worked and how long they waited on you, by day or week.',
+    timeCardOpen: 'Open',
+    /**
+     * One attention vocabulary (the words of ATTENTION_STATE): the turn tag says Needs you / Working, and Not sure only for a terminal chat of a
+     * CLI without hooks; "Your turn", "AI working" and "Nothing pending" are gone. A row's cause word is the Needs you reason.
+     */
+    turnLabel: { you: 'Needs you', ai: 'Working', idle: '', unknown: 'Not sure' } as Readonly<Record<'you' | 'ai' | 'idle' | 'unknown', string>>,
+    turnLead: { you: 'Needs you', ai: 'Working', idle: 'Nothing waiting on you', unknown: 'Not sure' } as Readonly<Record<'you' | 'ai' | 'idle' | 'unknown', string>>,
+    turnCause: { approval: 'approve', question: 'answer', error: 'error', interrupted: 'cut off' } as Readonly<Record<string, string>>,
+    rowLineLabel: 'Line under each chat',
+    rowLineHelp: 'One line under the title: what the chat changed (files, lines, pull request) or what you asked it, made on this Mac from the chat, no AI and no cost. Model and last words are in the row\u2019s hover text.',
+  },
+  /** Settings ▸ the nine sections, in order. Each lists the old sections it holds (their pages become tabs inside it). */
+  sections: [
+    { id: 'general', label: 'General', holds: ['general'] },
+    { id: 'chats', label: 'Chats', holds: ['chats'] },
+    { id: 'appearance', label: 'Appearance', holds: ['appearance', 'shortcuts'] },
+    { id: 'profiles', label: 'Accounts & CLIs', holds: ['profiles', 'connections'] },
+    { id: 'phone', label: 'Phone', holds: ['phone'] },
+    { id: 'rules', label: 'Rules & memory', holds: ['rules', 'context'] },
+    { id: 'permissions', label: 'Trust', holds: ['permissions'] },
+    { id: 'data', label: 'Data', holds: ['data', 'archive'] },
+    { id: 'about', label: 'About', holds: ['about', 'diagnostics', 'labs'] },
+  ] as const,
+} as const;
+export type SimplerSectionId = (typeof SIMPLER.sections)[number]['id'];
+
+/**
+ * IDX-670 New look (B revised), phase P0: the switch and its scaffolding. The tokens live in `@idx/tokens` (`look.ts`); the renderer
+ * puts `data-look="v2"` (and `data-tone="balanced"` for the Balanced theme) on each window's root while the switch allows it there.
+ * Later phases switch whole components with `useNewLook()` / `<ByLook>` (apps/renderer/src/look/look.tsx).
+ */
+export const NEW_LOOK = {
+  labId: 'look.new',
+  /** The fourth colour scheme, offered only while the new look is on (Settings ▸ Appearance). */
+  balancedLabel: 'Balanced',
+  balancedHint: 'Between Light and Dark: a soft warm charcoal. New look only; with the new look Off it shows as Dark.',
+  /** The planned phases, in order (Port plan, lab-v2). A component switch names its phase so the old path can be deleted with it. */
+  phases: ['p0-tokens', 'pa-sidebar', 'pb-approval', 'pc-type', 'pd-shell', 'pe-panel'] as const,
+  fontsNotice: 'Fonts: Inter 4.1 and JetBrains Mono 2.304, SIL Open Font License 1.1, bundled with the app.',
+} as const;
+export type NewLookPhase = (typeof NEW_LOOK.phases)[number];
+
+/**
  * IDX-708 rollback kit: Settings ▸ About ▸ Install previous version. Reads the same public feed the updater uses
  * (`emberyard/idx-releases`: `releases.atom`, then the tag's `latest-mac.yml`).
  */
@@ -9446,7 +9982,7 @@ export const ROLLBACK = {
   knownSchemas: {
     '0.1.43': 26, '0.1.44': 26, '0.1.45': 26, '0.1.46': 26, '0.1.47': 26, '0.1.48': 26, '0.1.49': 26,
     '0.1.50': 28, '0.1.51': 28, '0.1.52': 28, '0.1.53': 28, '0.1.54': 28, '0.1.55': 28,
-    '0.1.56': 30,
+    '0.1.56': 30, '0.1.57': 33,
   } as Readonly<Record<string, number>>,
   /** Beside idx.db: `{ "<version>": <schema> }`, written by the host at each start. */
   versionSchemasFile: 'version-schemas.json',
@@ -9491,3 +10027,8 @@ export const ROLLBACK = {
     fallbackNoRestore: 'Quit',
   },
 } as const;
+
+/** IDX-701: the shell to use when `$SHELL` is unset: zsh on macOS, POSIX sh elsewhere (Linux boxes may have no zsh). */
+export function fallbackShellFor(platform: string): string {
+  return platform === 'darwin' ? CLAUDE_CLI.fallbackShell : CLAUDE_CLI.fallbackShellOther;
+}

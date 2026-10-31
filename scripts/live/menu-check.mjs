@@ -270,7 +270,7 @@ try {
   await M.eval(`window.idx.window.openPlace(${JSON.stringify(p2.id)}, { newWindow: true, sessionId: 'chat-c' })`);
   const pwId = await until('project window', async () => (await run.main.eval('__idxWindows.list()')).find((w) => !before.has(w.id))?.id ?? null);
   const PW = await rendererFor(PORTS, pwId);
-  await until('project window ready', () => PW.eval(`!!document.querySelector('[data-placement], [data-projects-page], [data-new-chat-page]')`));
+  await until('project window ready', () => PW.eval(`!!document.querySelector('[data-placement], [data-home-page], [data-projects-page], [data-new-chat-page]')`));
   for (const size of SIZES.slice(0, 2)) {
     await setSize(pwId, size);
     await allMenus(PW, { tag: `[project window ${size.name}]` });

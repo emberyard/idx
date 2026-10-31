@@ -1,4 +1,4 @@
-import { GEMINI_CLI, GEMINI_SIGN_IN, SECRETS, type GeminiSignIn as Method } from '#config';
+import { GEMINI_CLI, GEMINI_SIGN_IN, HEADLESS, SECRETS, type GeminiSignIn as Method } from '#config';
 import { KeyRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { preload } from '../host/preload';
@@ -28,14 +28,16 @@ export const canSaveIn = (s: SecretsStatus | null): boolean => s !== null && s.s
 /** The line under the key field: where the key is kept, or why it cannot be saved. */
 export function SecretsNote({ status }: { status: SecretsStatus | null }) {
   if (status === null) return null;
-  if (status.state === 'keychain' || status.state === 'locked') {
+  if (status.state === 'keychain' || status.state === 'locked' || status.state === 'secret-service') {
     return (
       <p className="flex items-center gap-1 text-xs text-muted-foreground">
-        <KeyRound aria-hidden className="size-icon-status" />{SECRETS.copy.keychain}
+        <KeyRound aria-hidden className="size-icon-status" />{status.state === 'secret-service' ? HEADLESS.copy.secretService : SECRETS.copy.keychain}
       </p>
     );
   }
-  return <p role={status.state === 'insecure' ? undefined : 'alert'} className={cn('text-xs', status.state === 'insecure' ? 'text-warning-foreground' : 'text-error-foreground')}>{status.message}</p>;
+  // Ticket 701: `keyfile` (a headless host with no keyring) is a warning like the test key, not an error.
+  const warning = status.state === 'insecure' || status.state === 'keyfile';
+  return <p role={warning ? undefined : 'alert'} className={cn('text-xs', warning ? 'text-warning-foreground' : 'text-error-foreground')}>{status.message}</p>;
 }
 
 /**

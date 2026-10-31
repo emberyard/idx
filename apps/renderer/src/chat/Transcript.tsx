@@ -23,7 +23,7 @@ import { OutgoingRows, useHasOutgoing } from './OutgoingRows';
 import { useDelayedFlag, useHistoryPaging } from './useHistoryPaging';
 import { chatSwitchPainted } from '../obs/obs';
 import { useChatFocused } from '../store/chatScope';
-import { RecapCard } from './RecapCard';
+import { latestSummary, RecapCard } from './RecapCard';
 
 export function Transcript({ sessionId }: { sessionId: string | null }) {
   const client = useClient();
@@ -118,7 +118,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <BackgroundWork sessionId={sessionId} />
         <LiveStatusLine sessionId={sessionId} items={items} />
         {/* ticket 705: where the chat stands, when it is opened after being idle (one per chat: keyed so the open time is per chat). */}
-        <RecapCard key={sessionId} sessionId={sessionId} />
+        <RecapCard key={sessionId} sessionId={sessionId} summary={latestSummary(items)} />
         {pending.map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}
       </div>
       </ChatLinksProvider>

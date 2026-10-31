@@ -12,12 +12,12 @@ import type { FoundConfigSchema, FoundListResult, ProjectCardsResult } from '@id
 export type { FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult } from '@idx/protocol/schemas';
 import type { LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
 import type { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
-import type { ContextAppendParams, ContextChanged, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams } from '@idx/protocol/schemas';
-export type { ContextEntry, ContextRecord };
+import type { ContextAppendParams, ContextChanged, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from '@idx/protocol/schemas';
+export type { ContextEntry, ContextRecord, ForkLinks, ForkPack };
 import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
 export type { Snooze };
-import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult } from '@idx/protocol/schemas';
-export type { RewindMode, RewindPlan, RewindResult };
+import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult } from '@idx/protocol/schemas';
+export type { RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult };
 export type { ChatMeasured };
 export type { ApprovalEntry };
 import type { OtherFileAsk, OtherFileChange } from '@idx/protocol/schemas';
@@ -221,6 +221,10 @@ export interface RpcMap {
   'context.update': { params: ContextUpdateParams; result: ContextEntry };
   'context.remove': { params: { entryId: string }; result: { ok: true } };
   'context.refresh': { params: { chatId: string }; result: ContextRecord };
+  /** ticket 460 A3: Fork to another CLI: the hand-off pack, the link once the fork exists, and a chat's fork links. */
+  'context.pack': { params: { chatId: string }; result: ForkPack };
+  'context.linkFork': { params: { parentId: string; childId: string }; result: { ok: true } };
+  'context.forks': { params: { chatId: string }; result: ForkLinks };
   /** ticket 63: Claude Code conversations (usually started in a terminal) the app could open; newest first. */
   'session.terminalChats': { params: { projectId?: string; limit?: number; recentOnly?: boolean }; result: TerminalChat[] };
   /** ticket 716: chats each CLI saved for this folder outside the app (cached by the host; `refresh` reads the stores again). */
@@ -311,6 +315,10 @@ export interface RpcMap {
   'session.rewindPlan': { params: { sessionId: string; messageId: string }; result: RewindPlan };
   /** ticket 227: rewind to this prompt: files, conversation (a new chat forked there), or both. */
   'session.rewind': { params: { sessionId: string; messageId: string; mode: RewindMode }; result: RewindResult };
+  /** ticket 625: what "Restore files to before this turn" would change (turn snapshots, any CLI). */
+  'session.snapshotPlan': { params: { sessionId: string; messageId: string }; result: SnapshotPlan };
+  'session.snapshotRestore': { params: { sessionId: string; messageId: string }; result: SnapshotRestoreResult };
+  'session.snapshotUndo': { params: { sessionId: string; messageId: string; undoId: string }; result: SnapshotRestoreResult };
   'session.setPinned': { params: { sessionId: string; pinned: boolean }; result: Session };
   'session.commands': { params: { projectId?: string; sessionId?: string }; result: SlashCommand[] };
   'session.models': { params: { profileId?: string; sessionId?: string }; result: ModelInfo[] };

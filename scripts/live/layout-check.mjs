@@ -19,6 +19,9 @@
 //   glass     a translucent surface holding controls (a header, toolbar, composer) with text of other content showing through it
 //   notitle   text truncated with an ellipsis and no title / label to read the rest
 // Results (counts per screen and size, first examples) go to outDir. Exit 0 only when every audit is clean.
+// IDX-670: `IDX_LIVE_LAYOUT_SHOTS=1` also saves one 1440x900 picture per screen (`screen-<name>.png`), so two builds can be compared
+// pixel by pixel (the New look switch Off must change nothing). `IDX_LIVE_LAYOUT_LOOK=on` turns Settings ▸ Labs ▸ New look On over the
+// host first (no restart) and checks the root attribute, the bundled fonts in use and that no font came from the network.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,6 +36,9 @@ const PORTS = await livePorts(['cdp', 'inspector']);
 const { list, check } = results();
 const SIZES = [[360, 640], [520, 760], [600, 700], [700, 500], [855, 700], [900, 520], [1280, 720], [1920, 1080], [3840, 2160], [5000, 1000]];
 const LONG = 'Averyveryverylongprojectnamewithoutanyspacesatall'.repeat(4);
+const SHOTS = process.env.IDX_LIVE_LAYOUT_SHOTS === '1';
+const LOOK_ON = process.env.IDX_LIVE_LAYOUT_LOOK === 'on';
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 
 /** Audits one window now; returns { counts, examples }. */
@@ -80,9 +86,15 @@ try {
   const alpha = projects[4]; const long = projects[0];
   sess('chat-fuzz', alpha.id, LONG);
   sess('chat-rtl', alpha.id, 'محادثة طويلة جدا '.repeat(8));
+  // IDX-626: fake meters for the usage strip (the long account name above is its worst case) and a finished turn with a cache lifetime for the cache chip.
+  mk(join(DIR, 'data', 'accounts'), { recursive: true });
+  const soon = Date.now() + 3 * 3_600_000;
+  wf(join(DIR, 'data', 'accounts', 'account-meta.json'), JSON.stringify({ personal: { usage: { accountId: 'personal', current: 'five_hour', updatedAt: Date.now() - 60_000, windows: [{ id: 'five_hour', percent: 86, resetsAt: soon }, { id: 'seven_day', percent: 40, resetsAt: soon + 4 * 86_400_000 }] } } }));
   sess('chat-cjk', alpha.id, '日本語のとても長いチャットのタイトル'.repeat(4));
   sess('chat-emoji', alpha.id, '🚀🎉🔥'.repeat(30));
   for (let i = 0; i < 4; i++) sess(`chat-long-${i}`, long.id, `${LONG} ${i}`);
+  msg('chat-rtl', 'cache-u', 'user', [{ type: 'text', text: 'hi' }]);
+  msg('chat-rtl', 'cache-a', 'assistant', [{ type: 'text', text: 'ok' }, { type: 'usage', inputTokens: 4200, outputTokens: 5, durationMs: 900, costUsd: 0, totalCostUsd: 0, totalTokens: 4205, cacheReadTokens: 4000, cacheWriteTokens: 200, cacheTtl: '1h' }]);
   msg('chat-fuzz', 'u1', 'user', [{ type: 'text', text: LONG.repeat(6) + ' https://example.com/' + 'very/long/path/'.repeat(30) + '?q=' + 'x'.repeat(200) }]);
   msg('chat-fuzz', 'a1', 'assistant', [{ type: 'text', text: [
     'Unbroken: ' + 'abcdefghij'.repeat(60),
@@ -110,6 +122,21 @@ try {
   await sleep(1500);
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
   await sleep(500);
+  // IDX-670: the root carries data-look only while Settings ▸ Labs ▸ New look allows it; with the switch at its default (Off) it never does.
+  check('New look Off by default: no data-look on the root', await M.eval(`document.documentElement.dataset.look === undefined`));
+  if (LOOK_ON) {
+    await host.call('labs.set', { id: 'look.new', state: 'on' });
+    await until('new look on, no restart', () => M.eval(`document.documentElement.dataset.look === 'v2'`), 10000).catch(() => undefined);
+    check('New look On: data-look="v2" without a restart', await M.eval(`document.documentElement.dataset.look === 'v2'`));
+    await M.eval(`document.fonts.ready.then(() => true)`);
+    const f = await M.eval(`(async () => { await document.fonts.load('14px "Inter Bundled"'); await document.fonts.load('13px "JetBrains Mono Bundled"'); await document.fonts.ready;
+      const res = performance.getEntriesByType('resource').filter((e) => /\\.(woff2?|ttf|otf)(\\?|$)/.test(e.name)).map((e) => e.name);
+      return { body: getComputedStyle(document.body).fontFamily, sans: document.fonts.check('14px "Inter Bundled"'), mono: document.fonts.check('13px "JetBrains Mono Bundled"'),
+        loaded: [...document.fonts].filter((x) => x.status === 'loaded').map((x) => x.family), fontUrls: res, remote: res.filter((u) => /^https?:/.test(u) && !/^https?:\\/\\/(127\\.0\\.0\\.1|localhost)[:/]/.test(u)) }; })()`);
+    check('New look On: body text is the bundled Inter', /Inter Bundled/.test(f.body) && f.sans && f.loaded.some((x) => /Inter Bundled/.test(x)), f);
+    check('New look On: the bundled JetBrains Mono loads', f.mono && f.loaded.some((x) => /JetBrains Mono Bundled/.test(x)), f);
+    check('New look On: no font from the network', f.remote.length === 0, f);
+  }
   const setSize = async (id, [w, h]) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(650); };
   const click = (C, re) => C.eval(`(() => { const b = [...document.querySelectorAll('button, [role=tab], a')].find((x) => new RegExp(${JSON.stringify(re)}, 'i').test((x.getAttribute('aria-label') || x.title || x.innerText || '').trim().split('\\n')[0])); if (b) b.click(); return !!b; })()`);
   await setSize(first.id, [1440, 900]);
@@ -134,6 +161,7 @@ try {
   const sweep = async (screen, sizes = SIZES) => {
     for (const s of sizes) { await setSize(first.id, s); record(screen, `${s[0]}x${s[1]}`, await audit(M)); }
     await setSize(first.id, [1440, 900]);
+    if (SHOTS) { await sleep(300); await M.shot(join(OUT, `screen-${slug(screen)}.png`)); }
   };
   const splitters = async (screen) => {
     const n = await M.eval(`document.querySelectorAll('[role=separator][aria-orientation]').length`);
@@ -144,7 +172,9 @@ try {
     }
   };
 
-  // Projects (was Home) and New chat
+  // IDX-727 Home (the landing page: hostile chat titles in Pick up where you left, tickets), Projects and New chat
+  await M.eval(`window.__idxTest.actions.openHome()`); await until('home page', () => M.eval(`!!document.querySelector('[data-home-page]')`), 8000).catch(() => undefined); await sleep(800);
+  await sweep('home');
   await click(M, '^Projects'); await sleep(600);
   await sweep('projects');
   await click(M, '^New chat'); await sleep(600);
@@ -195,10 +225,13 @@ try {
   // Settings pages
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
   await sleep(800);
-  for (const page of ['General', 'Trust', 'Appearance', 'Accounts', 'Connections', 'Shortcuts', 'Archive', 'Data', 'Time', 'Diagnostics', 'About', 'Third-party']) {
-    if (!(await click(M, `^${page}`))) { log('no settings page', page); continue; }
+  // IDX-737: Simpler IDX (On) has 9 sections with tabs; Chats is new, Time opens from Diagnostics. Advanced folds are opened so their rows are audited too, at 1440 and 3840 as well.
+  for (const page of ['general', 'chats', 'permissions', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'context', 'data', 'archive', 'about', 'diagnostics', 'time', 'labs', 'notices']) {
+    if (!(await M.eval(`(() => { const a = window.__idxTest?.actions; if (!a) return false; a.openSettings(${JSON.stringify(page)}); return true; })()`))) { log('no settings page', page); continue; }
     await sleep(700);
-    await sweep(`settings ${page}`, SIZES.filter((s) => s[0] <= 1920));
+    await M.eval(`document.querySelectorAll('[data-advanced-toggle][aria-expanded=false]').forEach((b) => b.click())`);
+    await sleep(300);
+    await sweep(`settings ${page}`, [[1440, 900], [3840, 2160], ...SIZES.filter((s) => s[0] <= 1920)]);
   }
   host.close();
 } catch (err) {

@@ -12,3 +12,5 @@ coverage/
 **/.tokenize/
 *.tsbuildinfo
 .tokenize/
+# Metro / watchman (apps/mobile)
+.watchman-cookie-*

@@ -4,7 +4,7 @@ import { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageStatus }
 import { DB_SAFETY } from '../config-db-safety.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
-  RunningProcesses, ReleaseResult,
+  RunningProcesses, ReleaseResult, HostInfo,
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhonePushChannel, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
   IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
@@ -17,8 +17,8 @@ import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safe
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
 import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
-import { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
-import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams } from './context.js';
+import { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
+import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from './context.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
 export const SessionSearchHit = z.object({
@@ -75,6 +75,32 @@ export const RewindPlan = z.object({
   retentionDays: z.number().int().positive(),
 });
 export type RewindPlan = z.output<typeof RewindPlan>;
+/** IDX-625 P1: "Restore files to before this turn" from the turn snapshots (any CLI). Paths are relative to the chat's folder. */
+export const SnapshotPlan = z.object({
+  messageId: Id,
+  available: z.boolean(),
+  /** Plain words, present when unavailable. */
+  reason: z.string().optional(),
+  /** When the snapshot it would restore was stored. */
+  snapshotAt: Timestamp.nullable(),
+  /** `restore` = the file comes back, `revert` = it goes back to its old content, `remove` = it did not exist then. */
+  files: z.array(z.object({ path: z.string(), effect: z.enum(['restore', 'revert', 'remove']), add: z.number().int().nonnegative(), del: z.number().int().nonnegative(), binary: z.boolean() })),
+  /** On disk but not snapshotted (too big, ignored): left as they are. */
+  skipped: z.array(z.string()),
+  /** The last restore made to this turn, while it can still be undone. */
+  undo: z.object({ undoId: z.string(), at: Timestamp, files: z.number().int().nonnegative() }).nullable(),
+});
+export type SnapshotPlan = z.output<typeof SnapshotPlan>;
+export const SnapshotRestoreResult = z.object({
+  messageId: Id,
+  files: z.number().int().nonnegative(),
+  written: z.array(z.string()),
+  deleted: z.array(z.string()),
+  skipped: z.array(z.string()),
+  /** The snapshot taken just before; `session.snapshotUndo` puts it back. */
+  undoId: z.string(),
+});
+export type SnapshotRestoreResult = z.output<typeof SnapshotRestoreResult>;
 export const RewindResult = z.object({
   mode: RewindMode,
   /** The chat to show: the new fork after a conversation rewind, else the same chat. */
@@ -171,6 +197,8 @@ export const FilesRevealParams = z.object({ path: Id, app: z.enum(['finder', 'cu
 export const methods = {
   'host.ping': { params: Empty, result: z.object({ pong: z.literal(true), ts: Timestamp }) },
   'host.version': { params: Empty, result: z.object({ version: z.string(), protocol: z.number().int() }) },
+  /** IDX-701: this host's stable id, platform and listen address (a client keys paths by `{ host, path }`). */
+  'host.info': { params: Empty, result: HostInfo },
   'profile.list': { params: Empty, result: z.array(Profile) },
   /** IDX addition: set (or clear with null) one env var on a profile, e.g. GEMINI_API_KEY. Returns the masked profile. */
   'profile.setEnv': {
@@ -358,6 +386,12 @@ export const methods = {
   'session.rewindPlan': { params: z.object({ id: Id, messageId: Id }), result: RewindPlan },
   /** IDX-227: rewind to this prompt: files, conversation (a new chat forked there), or both. */
   'session.rewind': { params: z.object({ id: Id, messageId: Id, mode: RewindMode }), result: RewindResult },
+  /** IDX-625: what "Restore files to before this turn" would change (a snapshot of now is taken to compare). */
+  'session.snapshotPlan': { params: z.object({ id: Id, messageId: Id }), result: SnapshotPlan },
+  /** IDX-625: restore the chat's folder to the snapshot before this turn; the current files are saved first (undo). */
+  'session.snapshotRestore': { params: z.object({ id: Id, messageId: Id }), result: SnapshotRestoreResult },
+  /** IDX-625: undo a snapshot restore (puts back the files saved just before it). */
+  'session.snapshotUndo': { params: z.object({ id: Id, messageId: Id, undoId: z.string().regex(/^[0-9a-f]{40,64}$/) }), result: SnapshotRestoreResult },
   'session.send': { params: z.object({ id: Id, input: UserInput }), result: z.object({ messageId: Id }) },
   /** IDX-357: run a command typed after `!` in the message box (this Mac, the project folder). Only ever called by the user's Enter in shell mode. */
   'session.runShell': { params: z.object({ id: Id, command: z.string().min(1).max(SHELL_MODE.commandMaxChars) }), result: z.object({ messageId: Id }) },
@@ -440,6 +474,10 @@ export const methods = {
   'session.measured': { params: ById, result: ChatMeasured },
   /** IDX-705 O1: the recap card's quotes and counts for one chat (stored rows only, no model). */
   'session.recap': { params: ById, result: ChatRecap },
+  /** IDX-674 P0: the chat's latest finished answer (spoken-length summary, files changed, diff id); null = no answer yet or a turn is running. */
+  'session.result': { params: ById, result: ChatResult.nullable() },
+  /** IDX-674 P0: what finished while you were away: the latest answer of each live chat that finished since `since`, newest first. */
+  'session.results': { params: ChatResultsParams, result: z.array(ChatResult) },
   /** IDX-705 O2: up to 3 recent chats that look like the same work as the New chat text (ticket, branch, then words). */
   'session.suggest': { params: SuggestParams, result: z.array(ChatSuggestion) },
   /** IDX-705 O4: chats that merged their own pull request (`gh pr merge` that did not fail). */
@@ -454,6 +492,11 @@ export const methods = {
   'context.remove': { params: z.object({ entryId: Id }).strict(), result: z.object({ ok: z.literal(true) }) },
   /** IDX-460: rebuild a chat's record from its stored rows now (Labs switch permitting); returns the record. */
   'context.refresh': { params: z.object({ chatId: Id }).strict(), result: ContextRecord },
+  /** IDX-460 A3: the hand-off pack of a chat (record lines with sources + last turns verbatim + transcript path), capped at `CHAT_FORK.budgetChars`. */
+  'context.pack': { params: z.object({ chatId: Id }).strict(), result: ForkPack },
+  /** IDX-460 A3: record that `childId` was forked from `parentId` (both records get a link line; `context.forks` lists them). */
+  'context.linkFork': { params: z.object({ parentId: Id, childId: Id }).strict(), result: z.object({ ok: z.literal(true) }) },
+  'context.forks': { params: z.object({ chatId: Id }).strict(), result: ForkLinks },
   /** IDX-63: Claude Code conversations in a project folder (or every IDX project) that IDX could open. */
   'session.terminalChats': {
     params: z.object({ projectId: ProjectId.optional(), limit: z.number().int().positive().optional(), recentOnly: z.boolean().optional() }),

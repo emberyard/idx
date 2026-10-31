@@ -6,7 +6,8 @@
 // Each child holds FAKE_CLI_MB (default 60) MB of touched memory. Starts are logged to $FAKE_GEMINI_LOG.
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { isAbsolute, join, relative } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
@@ -52,6 +53,8 @@ if (!process.env.FAKE_GEMINI_CHILD) {
       toolCall: { toolCallId: `run_shell_command__run_shell_command_${Date.now()}_0`, status: 'pending', title: command, kind: 'execute', content: [] } } });
   });
   const held = new Map(); // sessionId -> end the held prompt (stopReason)
+  // IDX-625: the folder each session runs in (session/new|load `cwd`), for `!write` (a file change with no tool event, like a shell command).
+  const cwds = new Map();
   const modelOf = (sid) => current.get(sid) ?? 'auto';
   const setup = (sessionId) => ({
     sessionId,
@@ -79,12 +82,14 @@ if (!process.env.FAKE_GEMINI_CHILD) {
         break;
       case 'session/new': {
         const id = randomUUID();
+        if (typeof p.cwd === 'string') cwds.set(id, p.cwd);
         log({ event: 'start', mode: 'new', sessionId: id });
         send({ id: m.id, result: setup(id) });
         commands(id);
         break;
       }
       case 'session/load':
+        if (typeof p.cwd === 'string') cwds.set(p.sessionId, p.cwd);
         log({ event: 'start', mode: 'load', sessionId: p.sessionId });
         send({ id: m.id, result: setup(p.sessionId) });
         commands(p.sessionId); // like the real CLI: the commands update follows (and ends) the history replay
@@ -117,6 +122,19 @@ if (!process.env.FAKE_GEMINI_CHILD) {
             send({ id: m.id, result: { stopReason: 'end_turn' } });
           });
           break;
+        }
+        // IDX-625: `!write <file> <text>[; <file> <text>]` writes inside the session folder and says nothing about it (no tool event).
+        if (text.startsWith('!write ')) {
+          const cwd = cwds.get(p.sessionId);
+          for (const part of text.slice('!write '.length).split(';')) {
+            const w = /^\s*(\S+)\s(.*)$/s.exec(part);
+            if (!cwd || !w) continue;
+            const file = join(cwd, w[1]);
+            const rel = relative(cwd, file);
+            if (rel.startsWith('..') || isAbsolute(rel)) continue;
+            writeFileSync(file, w[2]);
+            log({ event: 'write', sessionId: p.sessionId, file: rel });
+          }
         }
         // Auto routes to a real model per turn (reported in the response's model_usage, like the real CLI's ACP agent).
         const ran = modelOf(p.sessionId) === 'auto' ? 'fake-gemini-flash' : modelOf(p.sessionId);

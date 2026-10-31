@@ -20,6 +20,9 @@
 //        task then reads "Shell · background" and the turn goes on; the Needs-you rail counts the tasks of a working chat.
 //   243: the agent keeps a checklist with TaskCreate / TaskUpdate; the header shows "To-do 1/2" naming the item in hand, its list says each
 //        status in words, and the thread reads "Add to checklist" instead of a tool id.
+//   626: the usage strip (sidebar footer by default; top bar / off by the setting) shows each account's fullest window, percent, reset time
+//        and an even-pace tick, with a popover of every window; a Claude chat shows "cache warm ~Nm" after a turn only when the CLI
+//        reported the cache lifetime (cache_creation split), nothing otherwise.
 // Exit 0 only when every check passes.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -44,11 +47,11 @@ try {
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
-  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
   // ticket 632: the token line under answers is off by default and this suite reads it, so it starts with that setting on (the page reloads once to read it).
   await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); p.showTurnUsage = true; localStorage.setItem('idx.prefs', JSON.stringify(p)); })()`);
   await M.send('Page.reload');
-  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
   const path = join(DIR, 'projects', 'p');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
@@ -59,6 +62,8 @@ try {
   const calm = (s) => until('chat calm', async () => ['idle', 'done'].includes(await status(s)), 30000);
   const openChat = async (id) => {
     if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
+    // IDX-626: a project lists its newest chats and folds the rest behind "See N more"; with more chats in this run, open the fold when the row is not there yet.
+    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('button')].filter((b) => /^See \\d+ more/.test(b.innerText.trim())).forEach((b) => b.click())`); await sleep(400); }
     await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
     await M.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
     await sleep(900);
@@ -117,6 +122,61 @@ try {
   check('198: Settings ▸ Accounts shows "As last reported at <time>" under the bars', !!row && /^As last reported at \d/.test(row), row);
   await until('key row', () => M.eval(`!![...document.querySelectorAll('[data-account]')].find((r) => r.innerText.includes('Work key'))`), 8000);
   check('198: an API-key account shows the one-line reason, not bars', await M.eval(`/Pay per token/.test([...document.querySelectorAll('[data-account]')].find((r) => r.innerText.includes('Work key'))?.querySelector('[data-testid=usage-style-note]')?.innerText ?? '')`));
+  });
+
+  await section('626', async () => {
+  // IDX-626: the usage strip (fake meters = the rate_limit_events of `!usage`) and the prompt-cache countdown (fake `!cache:*` results).
+  const a = await chat();
+  await openChat(a.id);
+  await send(a, '!usage warn');
+  await calm(a);
+  const strip = await until('strip', () => q('nav[aria-label=Sidebar] [data-testid=usage-strip]'), 8000).catch(() => null);
+  check('626: the strip sits in the sidebar footer and names the account, its fullest window and the percent', /5-hour/.test(strip ?? '') && /86%/.test(strip ?? ''), strip);
+  check('626: it shows when the window resets', await M.eval(`!!document.querySelector('nav[aria-label=Sidebar] [data-testid=usage-strip] [data-testid=strip-reset]')`));
+  const pace = await M.eval(`Number(document.querySelector('nav[aria-label=Sidebar] [data-testid=usage-strip] [data-testid=even-pace]')?.dataset.pace ?? NaN)`);
+  check('626: the even-pace tick is where an even spread would stand (3 h left of 5 h = about 40%)', pace >= 38 && pace <= 42, pace);
+  check('626: the strip is inside the window, not clipped (width within the sidebar)', await M.eval(`(() => { const s = document.querySelector('[data-testid=usage-strip]').getBoundingClientRect(); const n = document.querySelector('nav[aria-label=Sidebar]').getBoundingClientRect(); return s.left >= n.left - 1 && s.right <= n.right + 1 && s.height > 0; })()`));
+  await M.eval(`document.querySelector('[data-testid=usage-strip] button').click()`);
+  const panel = await until('strip panel', () => q('[data-testid=usage-strip-panel]'), 4000).catch(() => null);
+  check('626: the popover lists both windows with reset times, the pace in words and "As last reported at"', /Current session/.test(panel ?? '') && /This week/.test(panel ?? '') && (panel?.match(/Resets/g) ?? []).length === 2 && /even pace/i.test(panel ?? '') && /As last reported at \d/.test(panel ?? ''), panel);
+  await pressKey('Escape', 'Escape', 27);
+  check('626: Escape closes the popover', await until('closed', async () => (await q('[data-testid=usage-strip-panel]')) === null, 3000).catch(() => false));
+  // Where it lives is the person's choice: top bar, then off, then back (stored like Settings does; the page reloads once to read it).
+  const setWhere = async (where) => {
+    await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); p.usageStrip = ${JSON.stringify(where)}; localStorage.setItem('idx.prefs', JSON.stringify(p)); })()`);
+    await M.send('Page.reload');
+    await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
+    await sleep(800);
+  };
+  await setWhere('topbar');
+  const top = await until('top bar strip', () => q('header[role=banner] [data-testid=usage-strip]'), 8000).catch(() => null);
+  check('626: "Top bar" moves the strip to the top bar and out of the sidebar', /86%/.test(top ?? '') && (await q('nav[aria-label=Sidebar] [data-testid=usage-strip]')) === null, top);
+  await setWhere('off');
+  check('626: "Off" removes it everywhere', (await q('[data-testid=usage-strip]')) === null);
+  await setWhere('sidebar');
+  check('626: back to the sidebar footer after a reload (default restored)', (await until('back', () => q('nav[aria-label=Sidebar] [data-testid=usage-strip]'), 8000).catch(() => null)) !== null);
+  // Prompt-cache countdown.
+  const c5 = await chat();
+  await openChat(c5.id);
+  check('626: no cache chip before any turn', (await q('[data-testid=cache-warm]')) === null);
+  await send(c5, '!cache:5m');
+  await calm(c5);
+  const warm5 = await until('cache chip', () => q('[data-testid=cache-warm]'), 8000).catch(() => null);
+  const usagePart = (await host.call('session.messages', { id: c5.id })).messages.flatMap((m) => m.parts.filter((x) => x.type === 'usage').map((x) => ({ ts: m.ts, ...x }))).pop();
+  check('626: after a turn the chat says "cache warm ~Nm" (5-minute lifetime reported by the CLI)', /^cache warm ~[345]m$/.test(warm5 ?? ''), { warm5, ttl: usagePart?.cacheTtl ?? null, w: usagePart?.cacheWriteTokens ?? null, ts: usagePart?.ts, now: Date.now() });
+  check('626: the chip carries the lifetime it used', (await M.eval(`document.querySelector('[data-testid=cache-warm]')?.dataset.ttl`)) === '5m');
+  const c1 = await chat();
+  await openChat(c1.id);
+  await send(c1, '!cache:1h');
+  await calm(c1);
+  const warm1 = await until('cache chip 1h', () => q('[data-testid=cache-warm]'), 8000).catch(() => null);
+  check('626: a 1-hour lifetime counts from an hour (about an hour)', /^cache warm ~(5[89]|60)m$/.test(warm1 ?? ''), warm1);
+  const cn = await chat();
+  await openChat(cn.id);
+  await send(cn, '!cache:nosplit');
+  await calm(cn);
+  await sleep(1500);
+  check('626: cache tokens but no lifetime reported: the countdown is left out', (await q('[data-testid=cache-warm]')) === null);
   });
 
   await section('234', async () => {

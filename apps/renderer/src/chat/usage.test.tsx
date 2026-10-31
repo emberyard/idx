@@ -9,6 +9,12 @@ import { costText, latestUsage, usageLine } from './usage';
 import { buildTimeline } from './timeline';
 import { WorkRow } from './WorkRow';
 import { SessionHeader } from './SessionHeader';
+import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
+import { setSimplerForTest } from '../store/labs';
+
+// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
+beforeEachLayout(() => setSimplerForTest(false));
+afterEachLayout(() => setSimplerForTest(null));
 
 // ticket 632: the token line under answers is off by default; these tests are about the line, so they turn it on.
 beforeEach(() => usePrefs.getState().update({ showTurnUsage: true }));

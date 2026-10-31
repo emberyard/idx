@@ -29,3 +29,16 @@ describe('Display size', () => {
     expect(scaleOf('default')).toBe(1);
   });
 });
+
+describe('ticket 670: Auto with the new look', () => {
+  it('a 4K window (from 3200 px) starts at Large, not Extra large; laptops unchanged', async () => {
+    const { autoRows, autoSize } = await import('./displayScale');
+    expect(autoSize(3840, null, autoRows(true))).toBe('large');
+    expect(autoSize(3200, null, autoRows(true))).toBe('large');
+    expect(autoSize(3840, null, autoRows(false))).toBe('xlarge');
+    expect(autoSize(2560, null, autoRows(true))).toBe('comfortable');
+    expect(autoSize(1440, null, autoRows(true))).toBe(autoSize(1440, null, autoRows(false)));
+    // a window that was Extra large under the old table re-picks Large when the switch flips
+    expect(autoSize(3840, 'xlarge', autoRows(true))).toBe('large');
+  });
+});

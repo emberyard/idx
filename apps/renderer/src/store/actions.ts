@@ -166,6 +166,8 @@ export interface Actions {
    * in front, the strip keeps its tabs. A project's own window has no such page: it opens the project switcher.
    */
   openProjects(): void;
+  /** ticket 727: Home, like Projects: nothing in front, the tabs stay. */
+  openHome(): void;
   /** ticket 697: Back (-1) / Forward (1) through the chats and projects this window opened. False when there is nowhere to go. Never reorders the sidebar. */
   historyStep(dir: -1 | 1): boolean;
   /** ticket 66: merge into this window's navigation state (persisted with the layout). */
@@ -498,6 +500,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    * `startClaudeTerminal` (Start / Enter), never by opening the view.
    */
   const newSession = async (opts: { as?: ChatSurface } = {}): Promise<Session | null> => {
+    // ticket 460 A3: a new draft is not the fork of anything unless Fork to another CLI marks it again right after.
+    if (get().forkPending) set({ forkPending: null });
     const s = get();
     // ticket 99: ⌘T on Home has no project to add a chat to: it is New chat (the composer, ready to type), never nothing.
     if (!s.activeProjectId) { openNewChat(); return null; }
@@ -570,6 +574,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       });
       openedDrafts.delete(session.projectId);
       set((st) => ({ sessions: { ...st.sessions, [session.id]: session }, messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } } }));
+      // ticket 460 A3: the draft was a Fork to another CLI: link the new chat to its parent (both ways). A failed link never stops the chat.
+      const fork = get().forkPending;
+      if (fork && fork.projectId === session.projectId) {
+        set({ forkPending: null });
+        void client.call('context.linkFork', { parentId: fork.parentId, childId: session.id }).catch(() => undefined);
+      }
       // ticket 476: a Grok / Cursor terminal start is remembered as the terminal CLI, not as the project's chat CLI (D4: no accidental default).
       if (inTerminal && kind !== 'claude') usePrefs.getState().update({ lastTerminalProfileId: session.profileId });
       else { rememberProfile(session.projectId, session.profileId); if (inTerminal) usePrefs.getState().update({ lastTerminalProfileId: session.profileId }); }
@@ -961,6 +971,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       activeProjectId: null,
       windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, null),
       view: 'projects', projectsTab: tab, paletteOpen: false,
+    }));
+  };
+
+  /** ticket 727: Home; like Projects it rests a window with nothing in front (a project's own window shows it too). */
+  const openHome = () => {
+    set((s) => ({
+      activeProjectId: null,
+      windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, null),
+      view: 'home', paletteOpen: false,
     }));
   };
 
@@ -1684,6 +1703,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       view: 'chat', composerFocus: s.composerFocus + 1, composerInsert: { text, nonce: (s.composerInsert?.nonce ?? 0) + 1 },
     })),
     openProjects: () => openProjects(),
+    openHome,
     async send({ text, attachments, mode }) {
       // A New chat is opening: the session in front is about to change, so nothing is sent to it (the composer keeps the text).
       if (get().startingChat) return { sent: false, cliMissing: false };

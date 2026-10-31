@@ -40,7 +40,7 @@ const VISUAL = ['layout', 'menus', 'colour', 'consistency', 'loaders', 'climark'
 const VISUAL_D = [...VISUAL, 'display'];
 const CHAT_VIEW = ['transcript', 'loaders', 'folds', 'status', 'details', 'links', 'chatlinks', 'newchat', 'menus', 'consistency', 'runshell', 'turn', 'latency'];
 const COMPOSER = ['draft', 'chatkeys', 'shell', 'sendnow', 'attach', 'sentfiles', 'newchat', 'switchcarry', 'menus', 'latency', 'modelmenu'];
-const SESSIONS = ['bgjobs', 'lifecycle', 'sendnow', 'stopchat', 'stopped', 'startover', 'titles', 'status', 'transcript', 'draft', 'gaps', 'rewind', 'restart', 'switchcarry'];
+const SESSIONS = ['bgjobs', 'lifecycle', 'sendnow', 'stopchat', 'stopped', 'startover', 'titles', 'status', 'transcript', 'draft', 'gaps', 'rewind', 'snapshots', 'restart', 'switchcarry'];
 const TERMINAL = ['terminals', 'scatter', 'termrecovery', 'termstart', 'termattn', 'termcopy', 'termfind', 'newbyfocus', 'startfail', 'runshell'];
 const PERMS = ['trust', 'approvals', 'permissions', 'approvalcard'];
 
@@ -56,11 +56,14 @@ export const ROWS = [
   // ---- shared core: full ----
   { id: 'live-harness-core', suites: 'full', note: 'the live harness itself', globs: ['scripts/live/lib.mjs', 'scripts/live/stealth.cjs', 'scripts/live/live-lock.sh'] },
   { id: 'root-and-deps', suites: 'full', globs: ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.base.json', '**/package.json', '**/tsconfig*.json', '.npmrc'] },
+  { id: 'simpler', suites: ['simpler', 'sidebar', 'calm', 'consistency', 'menus', 'snooze', 'recap'], note: 'IDX-737 Labs > Simpler IDX: Put away, one fold, row line, recap, chat menu, Settings in 9 sections, the way back', globs: ['apps/renderer/src/store/putAway.ts', 'apps/renderer/src/store/simpler.ts', 'apps/renderer/src/settings/SettingsNav.tsx', 'apps/renderer/src/settings/parts.tsx', 'scripts/live/simpler-check.mjs'] },
   { id: 'phone-remote', suites: ['phone'], note: 'IDX-624 phone gateway, Settings > Phone and the phone app', globs: ['apps/phone/**', 'apps/host/src/phone/**', 'apps/renderer/src/settings/PhoneSettings.tsx', 'scripts/live/phone-check.mjs'] },
   { id: 'db-recovery', suites: ['dbrecovery', 'hoststart'], note: 'IDX-549 database backup, startup check and Recovery screen; IDX-550 silent-host screen', globs: ['apps/host/src/db/safety.ts', 'apps/host/src/db/recovery-files.ts', 'apps/host/src/db-recovery.ts', 'apps/host/src/startup-failure.ts', 'apps/desktop/src/main/recovery.ts', 'apps/desktop/src/main/startup.ts', 'packages/protocol/src/config-db-safety.ts', 'apps/renderer/src/startfailure/RecoveryScreen.tsx', 'apps/renderer/src/settings/BackupsCard.tsx', 'scripts/live/db-recovery-check.mjs'] },
   { id: 'protocol-working-rules', suites: ['rules', 'grok', 'draft'], note: 'IDX-547 Working rules pack: resolution + shipped default', globs: ['packages/protocol/src/working-rules.ts', 'packages/protocol/rules/**'] },
   { id: 'protocol-config', suites: 'full', consumers: true, globs: ['packages/protocol/src/config.ts', 'packages/protocol/src/config-desktop.ts'],
     note: 'constants files: the suites of the files that read the CHANGED constants (compared old vs new); full if that cannot be told' },
+  { id: 'subagents', suites: ['subagents', 'details', 'bgjobs'], note: 'IDX-704 sub-agent tree under a chat and the Sub-agents board in Details',
+    globs: ['apps/renderer/src/subagents/**', 'scripts/live/subagents-check.mjs', 'scripts/live/fake-claude-subagents.mjs'] },
   { id: 'background-jobs', suites: ['bgjobs', 'gaps', 'status'], note: 'IDX-398/399/403 detached jobs, job output tail, the Background work card',
     globs: ['packages/protocol/src/jobs.ts', 'apps/host/src/sessions/background-jobs.ts', 'apps/renderer/src/chat/BackgroundWork.tsx', 'apps/renderer/src/chat/jobs.ts', 'scripts/live/bgjobs-check.mjs', 'scripts/live/fake-claude-bgjobs.mjs'] },
   { id: 'approval-card', suites: ['approvalcard', 'approvals', 'stopped'], note: 'IDX-660 tool approval card: steps, tags, Always allow scope', globs: ['packages/protocol/src/command-steps.ts', 'packages/protocol/src/config-approval-card.ts', 'apps/renderer/src/chat/PermissionCard.tsx', 'apps/renderer/src/chat/CommandSteps.tsx'] },
@@ -105,6 +108,7 @@ export const ROWS = [
   { id: 'host-projects', suites: ['openprojects', 'sidebar', 'archive', 'titles', 'switch', 'newchat', 'projectcards'], globs: ['apps/host/src/projects/**'] },
   { id: 'host-secrets', suites: ['accounts', 'trust'], globs: ['apps/host/src/secrets/**'] },
   { id: 'labels', suites: ['labels', 'sidebar', 'titles', 'layout'], note: 'IDX-702 rule-based chat labels: the host labeler, header chips, the row did line, the ⌘K filters', globs: ['apps/host/src/sessions/chat-label*.ts', 'apps/renderer/src/chat/LabelChips.tsx'] },
+  { id: 'host-snapshots', suites: ['snapshots', 'rewind'], note: 'IDX-625 turn snapshots: shadow store, turn edges, restore', globs: ['apps/host/src/snapshots/**', 'scripts/live/snapshots-check.mjs'] },
   { id: 'host-sessions', suites: SESSIONS, globs: ['apps/host/src/sessions/**'] },
   { id: 'host-terminal', suites: TERMINAL, globs: ['apps/host/src/terminal/**'] },
   { id: 'host-windows', suites: ['switch', 'dock', 'openprojects', 'restart'], globs: ['apps/host/src/views/**', 'apps/host/src/windows/**'] },
@@ -134,6 +138,7 @@ export const ROWS = [
   { id: 'r-details', suites: ['details', 'fileopen', 'sentfiles'], globs: ['apps/renderer/src/details/**'] },
   { id: 'r-display', suites: ['display', 'layout'], globs: ['apps/renderer/src/display/**'] },
   { id: 'r-files', suites: ['fileopen', 'chatlinks', 'hugefiles', 'details', 'folderdrop'], globs: ['apps/renderer/src/files/**'] },
+  { id: 'home', suites: ['home', 'layout', 'consistency'], note: 'IDX-727 Home (the landing page): its lists, the held order, where a window lands', globs: ['apps/renderer/src/home/HomePage.tsx', 'apps/renderer/src/home/homeSections.ts', 'apps/renderer/src/home/recapLine.ts', 'packages/protocol/src/config-home.ts', 'scripts/live/home-check.mjs'] },
   { id: 'r-home', suites: ['openprojects', 'consistency', 'folderdrop', 'openmode', 'whatsnew', 'projectcards', 'foundfolders'], globs: ['apps/renderer/src/home/**', 'apps/renderer/src/projects/**'] },
   { id: 'r-keys', suites: ['shortcuts', 'chatkeys'], globs: ['apps/renderer/src/keys/**'] },
   { id: 'r-links', suites: ['links', 'browsererrors'], globs: ['apps/renderer/src/links/**'] },
@@ -142,10 +147,11 @@ export const ROWS = [
   { id: 'r-palette', suites: ['menus', 'shortcuts', 'openprojects', 'search', 'outside'], globs: ['apps/renderer/src/palette/**'] },
   { id: 'host-outside', suites: ['outside'], note: 'IDX-716 chats started elsewhere: CLI store readers, dialog, sidebar row, ⌘K outside hits', globs: ['apps/host/src/outside/**', 'apps/renderer/src/shell/StartedElsewhere.tsx', 'apps/renderer/src/sidebar/StartedElsewhereRow.tsx', 'scripts/live/outside-check.mjs', 'scripts/live/outside-fixture.mjs'] },
   { id: 'host-search', suites: ['search', 'outside'], note: 'IDX-700 chat-text search index (FTS5 in idx.db), ⌘K message hits, Settings > Data switch', globs: ['apps/host/src/search/**', 'apps/renderer/src/settings/SearchIndexCard.tsx', 'apps/renderer/src/ui/Listbox.tsx', 'scripts/live/search-check.mjs'] },
-  { id: 'r-rewind', suites: ['rewind'], globs: ['apps/renderer/src/rewind/**'] },
+  { id: 'r-rewind', suites: ['rewind', 'snapshots'], globs: ['apps/renderer/src/rewind/**'] },
   { id: 'r-settings-appearance', suites: [...VISUAL_D, 'whatsnew'], globs: ['apps/renderer/src/settings/Appearance*'] },
   { id: 'r-settings', suites: ['accounts', 'acctui', 'permissions', 'trust', 'approvals', 'limits', 'archive', 'whatsnew', 'shortcuts', 'menus', 'colour', 'runshell'], globs: ['apps/renderer/src/settings/**'] },
   { id: 'r-shell', suites: ['switch', 'sidebar', 'openprojects', 'menus', 'newbyfocus', 'folderdrop', 'dock', 'termattn', 'consistency', 'attnsurfaces', 'rollup'], globs: ['apps/renderer/src/shell/**'] },
+  { id: 'fork', suites: ['fork', 'consistency'], note: 'IDX-460 A3 Fork to another CLI (hand-off pack, links)', globs: ['apps/host/src/context/fork-pack.ts', 'apps/renderer/src/chat/ForkToCli.tsx', 'scripts/live/fork-check.mjs'] },
   { id: 'memory', suites: ['memory', 'details'], note: 'IDX-460 chat memory record (What IDX knows)', globs: ['apps/host/src/context/**', 'apps/renderer/src/details/MemoryView.tsx', 'scripts/live/memory-check.mjs'] },
   { id: 'recap', suites: ['recap', 'sidebar', 'calm', 'consistency'], note: 'IDX-705 recap card, New chat suggestions, Labs auto-park and cost hint', globs: ['apps/host/src/recap/**', 'apps/renderer/src/chat/RecapCard.tsx', 'apps/renderer/src/chat/recap.ts', 'apps/renderer/src/newchat/ChatSuggestions.tsx', 'apps/renderer/src/store/newChatText.ts', 'apps/renderer/src/sidebar/autoPark.ts', 'apps/renderer/src/settings/labExtras.tsx', 'apps/renderer/src/settings/RecapSettings.tsx', 'scripts/live/recap-check.mjs'] },
   { id: 'snooze', suites: ['snooze', 'sidebar', 'consistency', 'menus', 'phone'], note: 'IDX-698 Snooze: the host service, the Snooze menu rows, the picker and the N snoozed fold', globs: ['apps/host/src/snooze/**', 'apps/renderer/src/chat/SnoozePicker.tsx', 'apps/renderer/src/lib/snoozeTime.ts', 'apps/renderer/src/store/useSnooze.ts'] },

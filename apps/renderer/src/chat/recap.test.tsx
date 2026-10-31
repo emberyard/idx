@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import { act } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { REOPEN_COST, RECAP } from '#config';
+import { END_OF_TURN, PUT_AWAY, REOPEN_COST, RECAP } from '#config';
 import type { ChatRecap, LabsSnapshot } from '@idx/protocol/schemas';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeSession, textPart } from '../test/fixtures';
@@ -9,7 +9,13 @@ import { renderWithIdx } from '../test/render';
 import { useLabsStore } from '../store/labs';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { costHint, handoffMessage, recapView, replyExcerpt, shouldShowRecap } from './recap';
-import { RecapCard } from './RecapCard';
+import { latestSummary, RecapCard } from './RecapCard';
+import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
+import { setSimplerForTest } from '../store/labs';
+
+// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
+beforeEachLayout(() => setSimplerForTest(false));
+afterEachLayout(() => setSimplerForTest(null));
 
 /** ticket 705 O1: the recap card (quotes only), the hand-off text and the Labs cost hint. */
 
@@ -123,5 +129,39 @@ describe('RecapCard', () => {
     const { user } = setup({ idleMs: 2 * HOUR });
     await user.click(await screen.findByRole('button', { name: RECAP.copy.done }));
     expect(usePrefs.getState().parked.s1).toBeGreaterThan(0);
+  });
+});
+
+// ticket 737 (Labs ▸ Simpler layout On): one card for where the chat stands: recap + the latest end-of-turn summary + the cost line (no switch).
+describe('RecapCard, Simpler layout', () => {
+  const summary = { id: 'm9-summary', summary: { fixed: [], failed: [{ id: 't1', label: 'pnpm test', reason: 'Exit code 1' }], running: [], steps: 9, durationMs: 120_000 } };
+  const setup = (o: { idleMs: number; withSummary?: boolean }) => {
+    const now = Date.now();
+    const s = makeSession({ id: 's1', projectId: 'p1', lastEventAt: now - o.idleMs, lastActivityAt: now - o.idleMs });
+    useLabsStore.setState({ snapshot: null, load: 'loading' }); // no answer yet = Simpler on
+    const client = createFakeHost({ 'session.recap': () => facts() });
+    return renderWithIdx(<RecapCard sessionId="s1" summary={o.withSummary ? summary : null} />, {
+      client,
+      state: { sessions: { s1: s }, messages: { s1: [makeMessage({ role: 'user', parts: [textPart('hi')] })] }, profiles: [makeProfile()] },
+    });
+  };
+  it('the cost line shows without a Labs switch, the latest turn summary sits inside, and Put away replaces Done with this', async () => {
+    const { user, client } = setup({ idleMs: 2 * HOUR, withSummary: true });
+    await screen.findByRole('region', { name: RECAP.copy.title });
+    expect(document.querySelector('[data-recap-cost="known"]')).toHaveTextContent('210k');
+    expect(document.querySelector('[data-recap-card] [data-turn-summary][data-in-recap]')).toHaveTextContent('pnpm test');
+    await user.click(screen.getByRole('button', { name: PUT_AWAY.copy.menu }));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'snooze.set')?.params).toEqual({ sessionId: 's1', wakeAt: null }));
+  });
+  it('a chat used a moment ago shows only the end-of-turn summary, in the same card; Continue hides it', async () => {
+    const { user } = setup({ idleMs: 60_000, withSummary: true });
+    expect(await screen.findByRole('region', { name: END_OF_TURN.copy.title })).toHaveAttribute('data-recap-summary-only');
+    await user.click(screen.getByRole('button', { name: RECAP.copy.continue }));
+    expect(screen.queryByRole('region', { name: END_OF_TURN.copy.title })).toBeNull();
+  });
+  it('latestSummary: only when nothing was sent after it', () => {
+    const items = [{ kind: 'user', id: 'u1', text: 'x', images: [] }, { kind: 'summary', ...summary }] as Parameters<typeof latestSummary>[0];
+    expect(latestSummary(items)?.id).toBe(summary.id);
+    expect(latestSummary([...items, { kind: 'user', id: 'u2', text: 'y', images: [] }] as Parameters<typeof latestSummary>[0])).toBeNull();
   });
 });

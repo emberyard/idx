@@ -18,7 +18,7 @@ import { SubagentCard } from '../details/AgentChip';
 import { AnswerActions } from './AnswerActions';
 import { BubbleAttachments } from './BubbleAttachments';
 import { SentText } from './SentText';
-import { TurnSummaryCard } from './TurnSummaryCard';
+import { SummaryRow } from './TurnSummaryCard';
 import { FilesChangedCard } from './FilesChangedCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { ShellRunRow } from './ShellRunRow';
@@ -302,7 +302,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
     case 'files':
       return <FilesChangedCard sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} />;
     case 'summary':
-      return <TurnSummaryCard id={item.id} summary={item.summary} />;
+      return <SummaryRow id={item.id} summary={item.summary} />;
     case 'agent':
       return <SubagentCard item={item} sessionId={sessionId} />;
     case 'notice':

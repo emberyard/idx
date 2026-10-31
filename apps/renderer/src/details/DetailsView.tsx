@@ -1,4 +1,4 @@
-import { CHAT_MEMORY, CLI_LOADED, DETAILS, keysFor, shortcutInfo } from '#config';
+import { CHAT_MEMORY, CLI_LOADED, DETAILS, SUBAGENT_BOARD, keysFor, shortcutInfo } from '#config';
 import { ArrowLeft, ArrowRight, Bot, BookOpen, FileText, ChevronLeft, ChevronRight, Copy, Layers, PanelRight, Pin, PinOff, Radio, Square, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useState } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
@@ -23,6 +23,8 @@ import { agentItemsOf, agentRef, itemsOfKind, resolveItem, useChatTimeline, type
 import { DiffItemView, OutputView, PlanView, TodosView } from './ItemViews';
 import { FileView } from './FileView';
 import { CliLoadedView } from './CliLoadedView';
+import { SubagentBoard } from '../subagents/SubagentBoard';
+import { useSubagentBoard } from '../subagents/boardStore';
 import { MemoryView } from './MemoryView';
 import { useLab } from '../store/labs';
 import { toolIcon } from '../chat/tools';
@@ -157,6 +159,8 @@ function ItemBody({ resolved, chat, root, timeline }: { resolved: Resolved; chat
 /** The right panel's fifth tab. Nothing in it opens by itself; it shows what the user opened from a chip, for the chat in front. */
 export function DetailsView({ projectId }: { projectId: string }) {
   const chat = useChatSessionId();
+  // ticket 704: the Sub-agents board replaces the body while it is on (a click or ⌘K turned it on; nothing else does).
+  const board = useSubagentBoard((s) => s.open);
   const project = useIdx((s) => s.projects[projectId]);
   const timeline = useChatTimeline(chat);
   const { level } = useChatDetailLevel(chat);
@@ -175,7 +179,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (chat && runningId && details.follow && !details.paused) detailsMemory.followTo(chat, { kind: 'agent', id: runningId });
   }, [chat, runningId, details.follow, details.paused, details.active]);
-  if (!chat) return <EmptyState icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />;
+  if (!chat) return board ? <div data-testid="details-panel" className="min-h-0 flex-1 overflow-y-auto"><SubagentBoard /></div> : <EmptyState icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />;
   const active = details.active;
   const resolved = active ? resolveItem(timeline, active) : undefined;
   const same = useMemo(() => (active ? itemsOfKind(timeline, active.kind, project?.path ?? '') : []), [timeline, active, project?.path]);
@@ -206,7 +210,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
   };
   return (
     <div data-testid="details-panel" onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-row-slim shrink-0 items-center gap-1 border-b border-border px-2">
+      <div className="flex min-h-row-slim shrink-0 flex-wrap items-center gap-x-1 gap-y-0.5 border-b border-border px-2 py-0.5">
         {same.length > 1 ? (
           <Tooltip label={DETAILS.copy.previousOf(active?.kind ?? 'agent')} keys={keysFor('details.prev')}>
             <IconButton label={DETAILS.copy.previousOf(active?.kind ?? 'agent')} size="sm" variant="ghost-muted" disabled={at <= 0 && at !== -1} onClick={() => step(-1)}><ChevronLeft /></IconButton>
@@ -234,6 +238,10 @@ export function DetailsView({ projectId }: { projectId: string }) {
         <Tooltip label={CLI_LOADED.title}>
           <Button size="xs" variant="ghost-muted" aria-label={CLI_LOADED.open} aria-pressed={showLoaded} data-testid="cli-loaded-toggle"
             className={cn(showLoaded && 'bg-hover text-foreground')} onClick={() => { setMemoryFor(null); setLoadedFor(showLoaded ? null : chat); }}><Layers />{showLoaded ? CLI_LOADED.close : CLI_LOADED.open}</Button>
+        </Tooltip>
+        <Tooltip label={SUBAGENT_BOARD.copy.hint}>
+          <Button size="xs" variant="ghost-muted" aria-label={SUBAGENT_BOARD.copy.open} aria-pressed={board} data-testid="subagent-board-toggle"
+            className={cn(board && 'bg-hover text-foreground')} onClick={() => useSubagentBoard.getState().set(!board)}><Bot />{SUBAGENT_BOARD.copy.open}</Button>
         </Tooltip>
         {memoryOn ? (
           <Tooltip label={CHAT_MEMORY.copy.tip}>
@@ -267,7 +275,8 @@ export function DetailsView({ projectId }: { projectId: string }) {
           <DetailLevelContext.Provider value={level}>
             <ProjectRootContext.Provider value={project?.path ?? ''}>
               <ChatLinksProvider projectId={projectId} root={project?.path ?? ''}>
-                {showLoaded ? <CliLoadedView sessionId={chat} />
+                {board ? <SubagentBoard />
+                  : showLoaded ? <CliLoadedView sessionId={chat} />
                   : showMemory ? <MemoryView sessionId={chat} projectId={projectId} />
                   : !active ? <EmptyState icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />
                   : resolved ? <ItemBody resolved={resolved} chat={chat} root={project?.path ?? ''} timeline={timeline} />

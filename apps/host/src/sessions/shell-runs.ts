@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { StringDecoder } from 'node:string_decoder';
-import { SHELL_MODE, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { SHELL_MODE, scrubClaudeSessionEnv, fallbackShellFor } from '@idx/protocol/config';
 import { killGroup, procContext, spawnGroup } from '@idx/protocol/proc';
 import type { Message, SessionEvent, ShellPart } from '@idx/protocol/schemas';
 import { buildPtyEnv, loadEnvFile } from '@idx/salvage-pty';
@@ -184,7 +184,7 @@ export class ShellRuns {
     }
 
     if (entry.stoppedByUser) { finish({ status: 'stopped', exitCode: null }); return { messageId, done: Promise.resolve() }; }
-    const shell = env.SHELL && env.SHELL !== '' ? env.SHELL : '/bin/zsh';
+    const shell = env.SHELL && env.SHELL !== '' ? env.SHELL : fallbackShellFor(process.platform);
     // The shell stays the leader of the group (`exit $?` after the command keeps it from exec-ing the last command), so a host that dies
     // hard can recognise the group it started and stop it at the next start (child-registry: the leader must still run what was recorded).
     entry.done = new Promise<void>((resolve) => {

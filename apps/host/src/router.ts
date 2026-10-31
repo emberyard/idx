@@ -1,6 +1,6 @@
 import type { IntelService } from './intel/intel-service.js';
 import type { RulesService } from './rules/rules-service.js';
-import { ACCOUNTS, CURSOR_CLI, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
+import { ACCOUNTS, CURSOR_CLI, HOST_BIND_ADDRESS, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { RpcServer } from '@idx/protocol/rpc/server';
@@ -23,6 +23,7 @@ import type { ViewService } from './views/view-service.js';
 import type { MetricsService } from './metrics/metrics-service.js';
 import type { UsageLedger } from './usage/usage-ledger.js';
 import type { TimeLedger } from './time/time-ledger.js';
+import type { MacPresence } from './phone/mac-presence.js';
 import type { SafetyPrefsService } from './safety/safety-prefs.js';
 import type { LabsService } from './labs/labs-service.js';
 import type { ContextLedger } from './context/context-ledger.js';
@@ -61,6 +62,8 @@ export interface HostServices {
   smoke?: { store: { read(): import('@idx/protocol/observability').SmokeRun[] } } | undefined;
   /** IDX-732 (optional so older test wiring keeps compiling; startHost always passes it). */
   time?: TimeLedger | undefined;
+  /** IDX-674 P0: whether the person is at this Mac (phone alerts stay quiet then); fed by the same presence samples. */
+  presence?: MacPresence | undefined;
   /** IDX-742: the same presence report, for "Answer for me when away". */
   onPresence?: ((p: { idleMs: number; locked: boolean; asleep: boolean; appFocused?: boolean | undefined }) => void) | undefined;
   /** IDX-412 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -87,7 +90,7 @@ const ok = { ok: true as const };
 export function registerCoreHandlers(
   server: Pick<RpcServer, 'handle'>,
   s: HostServices,
-  info: { version: string; now: () => number; terminals?: () => number; dbPath?: string },
+  info: { version: string; now: () => number; terminals?: () => number; dbPath?: string; machine?: { hostId: string; platform: string; headless: boolean; address: string } },
 ): void {
   // IDX-67: Settings ▸ Diagnostics and the Report bundle. Counts and versions only, never content.
   server.handle('diagnostics.info', () => {
@@ -127,6 +130,10 @@ export function registerCoreHandlers(
   server.handle('context.update', (p) => known(() => memory().update(p)));
   server.handle('context.remove', (p) => { memory().remove(p.entryId); return ok; });
   server.handle('context.refresh', (p) => { memory().rebuild(p.chatId); return memory().read({ chatId: p.chatId }); });
+  // IDX-460 A3: Fork to another CLI. The transcript path comes from the recap (only the session service knows the account's folder).
+  server.handle('context.pack', async (p) => { const r = await s.sessions.recap(p.chatId); return known(() => memory().pack(p.chatId, r.transcriptPath)); });
+  server.handle('context.linkFork', (p) => { known(() => memory().linkFork(p.parentId, p.childId)); return ok; });
+  server.handle('context.forks', (p) => memory().forks(p.chatId));
   // IDX-698: snoozed chats. Without the service (old test wiring) the RPC is a Conflict.
   const snooze = (): SnoozeService => { if (!s.snooze) throw new RpcError(RpcErrorCode.Conflict, 'Snooze is not available'); return s.snooze; };
   server.handle('snooze.list', () => snooze().list());
@@ -150,7 +157,7 @@ export function registerCoreHandlers(
   });
   server.handle('release.event', (p) => { s.time?.releaseEvent(p.kind, p.version, p.detail); return ok; });
   server.handle('time.session', (p) => s.time?.session(p.sessionId) ?? { focus: 0, review: 0, agent: 0, wait: 0, waits: 0, since: null });
-  server.handle('time.presence', (p) => { s.time?.presence(p); try { s.onPresence?.(p); } catch { /* a convenience */ } return ok; });
+  server.handle('time.presence', (p) => { s.time?.presence(p); s.presence?.report(p); try { s.onPresence?.(p); } catch { /* a convenience */ } return ok; });
   server.handle('time.reset', () => ({ deleted: s.time?.reset() ?? 0 }));
   server.handle('time.export', (p) => {
     if (!s.time) throw new RpcError(RpcErrorCode.Conflict, 'The time ledger is not available');
@@ -164,6 +171,8 @@ export function registerCoreHandlers(
 
   server.handle('host.ping', () => ({ pong: true as const, ts: info.now() }));
   server.handle('host.version', () => ({ version: info.version, protocol: PROTOCOL_VERSION }));
+  // IDX-701: which machine this is (the `host` of `{ host, path }`).
+  server.handle('host.info', () => ({ hostId: 'unknown', platform: process.platform, headless: false, address: HOST_BIND_ADDRESS, ...info.machine, version: info.version }));
   server.handle('profile.list', () => s.profiles.listPublic());
   server.handle('profile.setEnv', (p) => s.profiles.setEnv(p.id, p.name, p.value));
   // IDX-68 Accounts.
@@ -319,6 +328,10 @@ export function registerCoreHandlers(
   server.handle('session.fork', (p) => s.sessions.fork(p.id));
   server.handle('session.rewindPlan', (p) => s.sessions.rewindPlan(p.id, p.messageId));
   server.handle('session.rewind', (p) => s.sessions.rewind(p.id, p.messageId, p.mode));
+  // IDX-625 P1: turn snapshots (Settings ▸ Labs ▸ Turn snapshots).
+  server.handle('session.snapshotPlan', (p) => s.sessions.snapshotPlan(p.id, p.messageId));
+  server.handle('session.snapshotRestore', (p) => s.sessions.snapshotRestore(p.id, p.messageId));
+  server.handle('session.snapshotUndo', (p) => s.sessions.snapshotUndo(p.id, p.messageId, p.undoId));
   server.handle('session.send', (p) => s.sessions.send(p.id, p.input));
   server.handle('session.runShell', (p) => s.sessions.runShell(p.id, p.command));
   server.handle('session.stopShell', async (p) => {
@@ -345,6 +358,9 @@ export function registerCoreHandlers(
   server.handle('session.phoneState', (p) => s.sessions.phoneState(p.id));
   server.handle('session.measured', (p) => s.sessions.measured(p.id));
   server.handle('session.recap', (p) => s.sessions.recap(p.id));
+  // IDX-674 P0: the phone's result card and catch-up list (stored rows only, rules only).
+  server.handle('session.result', (p) => s.sessions.result(p.id));
+  server.handle('session.results', (p) => s.sessions.results(p));
   server.handle('session.suggest', (p) => s.sessions.suggest(p));
   server.handle('session.mergedPrs', () => s.sessions.mergedPrs());
   server.handle('session.terminalChats', (p) => s.sessions.terminalChats(p));

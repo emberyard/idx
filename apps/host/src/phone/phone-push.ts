@@ -25,6 +25,11 @@ export interface PhonePushDeps {
   badge: () => number;
   /** The attention items when the host starts (already known: no alert for them). */
   initialAttention: readonly Attention[];
+  /**
+   * IDX-674 P0: the person is at this Mac now (presence). While true an alert is held instead of sent; `releaseHeld()` sends the held ones
+   * that still apply once they step away. Absent = never at the Mac (every alert goes out).
+   */
+  atMac?: (() => boolean) | undefined;
 }
 
 /** The alert kind an attention item means (a permission and a question both wait for an answer). */
@@ -71,6 +76,8 @@ export class PhonePush {
   private readonly status = new Map<string, SessionStatus>();
   private readonly lastSent = new Map<string, number>();
   private readonly ownStops = new Map<string, number>();
+  /** IDX-674 P0: alerts held while the person was at the Mac (one per chat and kind, the newest time). */
+  private readonly held = new Map<string, { kind: PhoneAlertKind; sessionId: string; at: number }>();
   private readonly inflight = new Set<Promise<unknown>>();
   private readonly webpush: WebPushChannel;
   /** One sender per channel; a native channel (APNs, FCM) is one more entry. */
@@ -163,6 +170,27 @@ export class PhonePush {
     }
   }
 
+  /** IDX-674 P0: alerts held while you were at the Mac (tests and Diagnostics). */
+  heldCount(): number { return this.held.size; }
+
+  /**
+   * IDX-674 P0: you stepped away from the Mac: send each held alert that still applies. A wait still waits (the chat's attention item is
+   * still an approval or an error), a reply is still unread, a stop is recent; anything else was seen on the Mac and is dropped.
+   */
+  releaseHeld(): void {
+    const t = this.deps.now();
+    const held = [...this.held.values()].sort((a, b) => a.at - b.at);
+    this.held.clear();
+    for (const h of held) {
+      const now = this.attention.get(h.sessionId);
+      const still = h.kind === 'approval' ? now === 'permission' || now === 'question'
+        : h.kind === 'failed' ? now === 'error'
+          : h.kind === 'finished' ? now === 'done' && t - h.at <= PHONE_REMOTE.quiet.holdMs
+            : t - h.at <= PHONE_REMOTE.quiet.holdMs && this.status.get(h.sessionId) !== 'working';
+      if (still) this.alert(h.kind, h.sessionId);
+    }
+  }
+
   /** Tests: every alert sent so far has finished. */
   async idle(): Promise<void> {
     while (this.inflight.size > 0) await Promise.allSettled([...this.inflight]);
@@ -194,6 +222,11 @@ export class PhonePush {
   private alert(kind: PhoneAlertKind, sessionId: string): void {
     const key = `${sessionId}:${kind}`;
     const t = this.deps.now();
+    // IDX-674 P0: quiet while you are at the Mac (the Mac shows it); held, and sent when you step away if it still applies.
+    if (this.deps.atMac?.() === true) {
+      this.held.set(key, { kind, sessionId, at: t });
+      return;
+    }
     if (t - (this.lastSent.get(key) ?? -Infinity) < P.cooldownMs) return;
     const wants = this.deps.store.devices().filter((d) => {
       const s = alertState(d.alerts);

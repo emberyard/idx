@@ -8,7 +8,7 @@ import { Row } from './parts';
 const whole = (id: ObserverRuleId, v: string): boolean => /^\d+$/.test(v.trim()) && resolveObserverLimit(id, Number(v)) === Number(v);
 
 /** ticket 514, Settings ▸ General ▸ Watch alerts: each rule has an On/Off switch and, where it has one, a threshold with its default and Reset. */
-export function ObserverSettings() {
+export function ObserverSettings({ only }: { /** ticket 737 (Simpler layout): just these rules (Stuck and Failing, the Needs you reasons). */ only?: readonly ObserverRuleId[] } = {}) {
   const C = OBSERVER.copy;
   const off = usePrefs((p) => p.observerOff);
   const onList = usePrefs((p) => p.observerOn);
@@ -16,8 +16,8 @@ export function ObserverSettings() {
   const update = usePrefs((p) => p.update);
   return (
     <>
-      <Row label={C.settingsTitle} description={C.settingsNote}><span /></Row>
-      {OBSERVER.ids.map((id) => {
+      {only ? null : <Row label={C.settingsTitle} description={C.settingsNote}><span /></Row>}
+      {OBSERVER.ids.filter((id) => !only || only.includes(id)).map((id) => {
         const r = OBSERVER.rules[id];
         const isOn = observerRuleOn(id, off, onList);
         // ticket 617: a rule that is off by default is remembered in `observerOn`; every other rule in `observerOff`.

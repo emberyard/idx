@@ -1,4 +1,4 @@
-import { TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_LIST, CHAT_WIDTH, CHAT_WIDTH_IDS, SIDEBAR_ITEM_IDS, SIDEBAR_LAYOUT, type ChatWidthId, DEFAULT_TRUST_LEVEL, SAFETY_PREFS, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, RUN_SHELL, NEW_CHAT_CLI, SHORTCUT_LEARNING, resolveAboutChars, resolveAttachErrors, resolveChatListPerProject, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, resolveStuckMinutes, resolveRecapMinutes, type StartCliId, type AgentChoice } from '#config';
+import { USAGE_STRIP, TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_LIST, CHAT_WIDTH, CHAT_WIDTH_IDS, SIDEBAR_ITEM_IDS, SIDEBAR_LAYOUT, type ChatWidthId, DEFAULT_TRUST_LEVEL, SAFETY_PREFS, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, RUN_SHELL, NEW_CHAT_CLI, SHORTCUT_LEARNING, resolveAboutChars, resolveAttachErrors, resolveChatListPerProject, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, resolveStuckMinutes, resolveRecapMinutes, type StartCliId, type AgentChoice } from '#config';
 import { create } from 'zustand';
 import type { EffortId, PermissionMode } from '../host/rpc';
 import { pruneMarks, type TurnMark } from '../store/turnMarks';
@@ -137,6 +137,8 @@ export interface Prefs {
   observerOff: string[];
   /** ticket 617: the rules that are off by default (Waiting) that the person turned on. */
   observerOn: string[];
+  /** ticket 626: Settings ▸ General ▸ Usage strip: where the always-visible usage strip lives (sidebar footer, top bar, off). */
+  usageStrip: 'sidebar' | 'topbar' | 'off';
   /** ticket 617: chats the person parked ("Done with this"), by id, with the time. Local only; a chat that needs you or starts working is unparked. */
   parked: Record<string, number>;
   /** ticket 617: Settings ▸ General ▸ Sidebar: only the parts that differ from SIDEBAR_ITEMS' default (id -> shown). */
@@ -185,6 +187,12 @@ export interface Prefs {
   autoParkStamps: Record<string, number>;
   /** ticket 705 O4: the "would park N chats" preview was confirmed once (the first time the Labs switch left Off). */
   autoParkConfirmed: boolean;
+  /** ticket 737 (Simpler layout): when parked chats and come-back reminders were copied into Put away (once; the old flags are kept). null = not yet. */
+  putAwayMigrated: number | null;
+  /** ticket 737: when this Mac first ran with Simpler layout on; the one-click way back shows for SIMPLER.wayBackDays after it. */
+  simplerSeenAt: number | null;
+  /** ticket 737: the one line under each chat row (Simpler layout). null = on (the default); false = off. */
+  rowLine: boolean | null;
 }
 /** ticket 499: a Grok model id and effort level to start new chats on. */
 export interface GrokStart { model: string | null; effort: EffortId | null }
@@ -201,7 +209,7 @@ export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, latestModelsFirst: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokStartByProject: {}, lastProfileId: null, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
-  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, observerLimits: {}, observerSnooze: {}, observerExpect: {},
+  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, observerLimits: {}, observerSnooze: {}, observerExpect: {}, putAwayMigrated: null, simplerSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default,
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
 const isDisplaySize = (v: unknown): v is DisplaySizeId => typeof v === 'string' && (DISPLAY_SIZE_IDS as readonly string[]).includes(v);
@@ -300,6 +308,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     turnMarks: turnMarks(r.turnMarks),
     observerOff: parseObserverOff(r.observerOff),
     observerOn: parseObserverOff(r.observerOn),
+    usageStrip: (USAGE_STRIP.places as readonly unknown[]).includes(r.usageStrip) ? (r.usageStrip as Prefs['usageStrip']) : USAGE_STRIP.default,
     parked: parseParked(r.parked),
     sidebarItems: boolMap(r.sidebarItems, SIDEBAR_ITEM_IDS),
     sidebarFolds: boolMap(r.sidebarFolds, Object.keys(SIDEBAR_LAYOUT.folds)),
@@ -326,6 +335,9 @@ export function sanitizePrefs(raw: unknown): Prefs {
     newChatSuggest: r.newChatSuggest !== false,
     autoParkStamps: parseParked(r.autoParkStamps),
     autoParkConfirmed: r.autoParkConfirmed === true,
+    putAwayMigrated: typeof r.putAwayMigrated === 'number' && Number.isFinite(r.putAwayMigrated) ? r.putAwayMigrated : null,
+    simplerSeenAt: typeof r.simplerSeenAt === 'number' && Number.isFinite(r.simplerSeenAt) ? r.simplerSeenAt : null,
+    rowLine: typeof r.rowLine === 'boolean' ? r.rowLine : null,
     browserAttachErrors: typeof r.browserAttachErrors === 'number' && resolveAttachErrors(r.browserAttachErrors) === r.browserAttachErrors ? r.browserAttachErrors : null,
     displaySizeByWindow: isRecord(r.displaySizeByWindow) ? Object.fromEntries(Object.entries(r.displaySizeByWindow).filter((e): e is [string, DisplaySizeId] => isDisplaySize(e[1]))) : {},
   };

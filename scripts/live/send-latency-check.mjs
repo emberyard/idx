@@ -131,7 +131,7 @@ let run;
 let host;
 const sessions = async () => (await host.call('session.list', {})).filter((s) => s.kind !== 'shell');
 const settled = (id) => until(`${id} settled`, async () => { const s = (await host.call('session.list', {})).find((x) => x.id === id); return s && s.status !== 'working' && s.status !== 'needs_you' ? s : null; }, 30000);
-const ready = (M) => until('window ready', () => M.eval(`!!window.idx && !!window.__idxTest && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`), 60000);
+const ready = (M) => until('window ready', () => M.eval(`!!window.idx && !!window.__idxTest && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 60000);
 
 try {
   run = await launch(DIR, PORTS, ENV);

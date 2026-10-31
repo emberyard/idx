@@ -661,4 +661,14 @@ export const migrations: readonly string[] = [
   );
   CREATE INDEX context_entries_project ON context_entries(project_id, deleted);
   `,
+  // v38 (IDX-460 A3): Fork to another CLI. One row per fork: the new chat and the chat it was handed off from. Additive: one new table.
+  // No foreign keys (a link to a chat that is gone is skipped when read).
+  `
+  CREATE TABLE chat_forks (
+    child_id TEXT PRIMARY KEY,
+    parent_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  CREATE INDEX chat_forks_parent ON chat_forks(parent_id);
+  `,
 ];

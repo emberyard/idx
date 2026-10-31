@@ -15,6 +15,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
+// IDX-737: this check covers the old layout (Labs > Simpler IDX Off): Simpler IDX ships On, so switch it Off over the host first.
+// The Simpler layout has its own check (simpler-check.mjs).
+async function oldLayout(dir) {
+  const h = await hostRpc(dir);
+  try { await h.call('labs.set', { id: 'ui.simpler', state: 'off' }); } finally { h.close(); }
+  await sleep(500);
+}
+
+
 const args = process.argv.slice(2);
 const SHOTS = args.includes('--shots');
 const pos = args.filter((a) => !a.startsWith('--'));
@@ -41,7 +50,7 @@ try {
   const open = async () => {
     const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
     M = await rendererFor(PORTS, first.id);
-    await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement], [data-chat-row]')`));
+    await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement], [data-chat-row]')`));
     await M.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined);
     await M.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
   };
@@ -49,6 +58,7 @@ try {
   const path = join(DIR, 'projects', 'snz');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
+  await oldLayout(DIR);
   await openProject(M, project.id);
   const mkChat = async () => host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
   // Newest-created first in the list: e, d, c, b, a. Created in this order with a gap so the order is fixed.

@@ -155,8 +155,9 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 
 | Command | What it checks |
 |---|---|
-| `live:phone` | IDX-624 phone remote in a headless iPhone-sized Chrome: pairing, Home, chats, approvals, Stop, new project / sandbox, Remove, off; S2: service worker, Turn on alerts (PushManager stubbed), alerts to a local fake push service (`fake-push.mjs`: VAPID JWT checked, payload decrypted, names and state only), per-kind switch and Reset, notification shown by the real worker, tap opens the chat, New reply marks cleared by reading, reconnect after the page sleeps through a gateway restart, no alert after Remove |
+| `live:phone` | IDX-624 phone remote in a headless iPhone-sized Chrome: pairing, Home, chats, approvals, Stop, new project / sandbox, Remove, off; S2: service worker, Turn on alerts (PushManager stubbed), alerts to a local fake push service (`fake-push.mjs`: VAPID JWT checked, payload decrypted, names and state only), per-kind switch and Reset, notification shown by the real worker, tap opens the chat, New reply marks cleared by reading, reconnect after the page sleeps through a gateway restart, no alert after Remove; IDX-674 P0: result card, read-only changes, catch-up list and Clear, alerts held while at the Mac and sent on stepping away |
 | `live:labsrollback` | IDX-708 Settings ▸ Labs in two hidden windows (On in one shows in the other at once, no reload; Off back; Limited + a ticked project) with the test-only switch (`IDX_TEST_LABS=1`), then Settings ▸ About ▸ Install previous version against a LOCAL fake feed (`IDX_ROLLBACK_FEED_URL`, dev builds only) up to the danger confirm (backup named, the chat made in the run listed as lost, Cancel focused), Cancel changes nothing, and a dev build's confirm leads to the DMG + guided steps. Refuses any .zip/.dmg request; never touches a real data folder |
+| `live:home` | IDX-727 Home: a window with nothing in front lands there; sections in fixed order, each chat in one section, recap quote, unsaved old folder, tickets from labels, amber only on Needs you, a new row joins at the end while the pointer is on the page, layout clean at 1440 / 3840 / 720 |
 | `live:recap` | IDX-705 recap card on reopen (quotes, files, ticket, merged PR), Labs cost hint making Fresh with hand-off primary and the hand-off draft, New chat suggestions while typing (ticket then words) and the chip sending there, Labs auto-park preview, confirm, park, activity brings back, Undo; a waiting or pinned chat is never parked |
 | `live:time` | IDX-732 time ledger (P3 worklog cards and P5 history cards included): your time (focused chat, fresh input, credited to the chat and its ticket), idle over 3 min ends it at the last input, the REAL lock-screen / unlock-screen / suspend / resume listeners open their gaps and sleep ends the agent span, a held approval recorded as a wait from request to answer, the view from the sidebar footer (tiles, lanes, gaps by cause, Week) with the layout audit at 1440x900 and 3840x2160 and pictures, Export CSV ids and times only |
 | `live:keepawake` | IDX-699 keep the Mac awake while work runs: reads the REAL `powerSaveBlocker` (id and `isStarted`) through `__idxKeepAwake`; idle holds nothing, a working chat holds one blocker and the top bar says why, two chats share it, release within the grace after the last stops, Never / Always / adapter-only incl. a pretend battery, the quit path, a SIGKILLed host (exact pid). Never sleeps the Mac or touches `pmset` |
@@ -201,6 +202,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:dock` | the Dock menu and window titles |
 | `live:accounts` | Settings ▸ Accounts: sign-in inside the row, folders, Share my setup, existing folder, capabilities |
 | `live:gaps` | Claude gaps: plan usage, MCP elicitation, MCP servers, effort / fast mode, Chat settings popover (IDX-504), background, agent checklist |
+| `live:subagents` | Sub-agents (IDX-704): the closed fold under a chat row, its children (name, role, CLI mark, state, elapsed, last line), calm refresh, the Sub-agents board from ⌘K and the Details header, "not reported" for a Grok chat (fake claude with background sub-agents, fake grok) |
 | `live:bgjobs` | Background jobs (IDX-398/399/403): SDK background shell and a detached `nohup … &` job (fake claude, real child processes): plain name, raw command on hover, live 3-line tail with percent / n of m / ETA, ended vs failed (quiet New reply mark vs Needs you error + notification), the finished-job notification only with the toggle on, Stop on a detached job |
 | `live:climark` | CLI marks (IDX-712): a chat on each of the five CLIs; the right letters on sidebar rows (Antigravity from its account), every chat header names its CLI after the title, ⌘K marks the non-default CLIs, Settings ▸ Appearance ▸ Colour gives five colours none of them amber, no header overlap or sideways scroll from 3840 to 760 wide; `--shots` pictures at 3840, 1440, 900 and 760, dark and light, mono and colour |
 | `live:projectcards` | IDX-706 the "what is this" project cards: eight fake projects (clean pushed, dirty, dormant clean, dormant dirty, no git, monorepo, hostile 300-char text, 5000+ entries); the first `project.cards` call answers at once from the cache; every card right (description, state, Unsaved work, Suggest archive); the Projects page at 1440 and 3840 (rows stay 44 px, no overlap or clipping, long text cut with hover text); the sidebar project line carries the card on hover and stays inside at widths 200 to 420; nothing in any project folder changed (every file and the git index compared before and after). Pictures go to outDir |
@@ -210,6 +212,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:folderdrop` | a Finder folder dropped anywhere in the window opens as a project; message-box drop still attaches; missed drop never replaces the app |
 | `live:activitysort` | IDX-653 Latest activity order: three chats with replies list newest first; clicking chats (their CLI starts, status changes) never reorders past the idle delay; a reply landing while the pointer or keyboard focus is in the sidebar moves nothing (sampled every 150 ms); leaving applies the order after `LISTS.resortIdleMs` and the moved rows slide |
 | `live:snooze` | IDX-698 Snooze: the row menu offers the five choices, a snoozed chat folds into one "N snoozed" row (when it comes back, Wake now), Wake now / a passed time / a reply each bring it back with the New reply dot, Needs you overrides a snooze, Pick a time refuses the past, the snooze survives an app relaunch, listed rows keep their order; `--shots` saves pictures |
+| `live:simpler` | IDX-737 Labs > Simpler IDX (ships On): no Watch list, Your turn filter or sidebar clock; the row menu has Put away and at most 15 top rows; Put away > Until it replies folds the chat into ONE "N put away" row and Bring back returns it; a parked chat is copied into Put away once; Settings shows 9 sections and General + Chats at most 40 rows before Advanced; Use the old layout turns the switch Off over the host and On works again without a restart; `--shots` saves 1440 and 3840 pictures. The old-layout checks (snooze, observer, turn, calm, time, chat labels, recap 3-4) switch it Off first |
 | `live:rollup` | IDX-652 project roll-up: a reply landing in a project you are not in puts the chat row's ink dot on its tab, its folded row and the folded Open projects header (on screen, not clipped); an approval there wins (tab keeps its quiet count, folded header shows the needs-you look); reading the chat clears every mark with the chat's dot; nothing reorders; `--shots` saves both themes |
 | `live:loaders` | IDX-651 loaders while a chat streams: per frame, the header, live line and sidebar loaders (same element and animation the whole time, longest held position <= 120 ms, sidebar never a still open ring), frame gaps and long tasks, then reduced motion (breathes, never frozen); 2x close-ups to the out dir |
 | `live:chatworking` | chat working-state audit: human step titles, Command button, failure reasons, background-work strip, status line in words, Running / Finished chip |
@@ -255,6 +258,33 @@ dependency), `phone-push.ts` (when to alert, per-device settings), `apps/phone/s
 | Tests | No test calls a real push service. `scripts/live/fake-push.mjs` plays the push service and the phone: it verifies the VAPID JWT (signature, aud, exp, sub), TTL and Content-Encoding, decrypts the body, and refuses anything of the wrong shape. Unit: `apps/host/test/phone-push.test.ts`, `apps/phone/src/alerts.test.tsx`, `PhoneSettings.test.tsx`. Live: `live:phone` (PushManager stubbed in the page). |
 
 Unread on the phone: a chat with a finished reply nobody read (the host's `done` attention item, the Mac's New reply mark) shows "New reply" on its row and "N new" on its project; opening it on the phone dismisses the item, so it is read on the Mac too. Waking up: on `visibilitychange`, `pageshow` and `online` the phone pings its socket (`app.resumePingMs`); a frozen one is replaced at once and every screen reloads what it shows.
+
+## Native iPhone app (IDX-674 P1)
+
+`apps/mobile` is an Expo app (iOS first) on the same host gateway as the web phone app. Shared logic is `packages/phone-core` (pure: state updates, the Inbox, result cards, pairing codes, the reconnecting `Connection`); the web app moves onto it after IDX-674 P0 lands (P0 edits `apps/phone/src/store.ts` in parallel).
+
+| Topic | Fact |
+|---|---|
+| Versions | Verified live 31 Oct 2026 (npm registry `npm view`): `expo` 58.0.21 (latest tag, published 28 Oct), `react-native` 0.88.1 (27 Oct), React 19.3.0; module versions from the SDK 58 `bundledNativeModules.json` (expo-camera ~58.0.14, expo-secure-store ~58.0.2, jest-expo ~58.0.13). `npx expo install --check` and `expo-doctor` pass (20/20) with `typescript` excluded: the repo pins TS 7.0.2, Expo expects ~6.0.3 and only uses it for type checks. |
+| Monorepo | Expo sets Metro up for pnpm workspaces itself (SDK 52+, docs.expo.dev/guides/monorepos). `metro.config.js` adds the `@idx/source` condition and maps NodeNext `./x.js` imports inside `packages/` to the `.ts` file. `npx expo export --platform ios` bundles (774 modules). |
+| Pairing | The QR in Settings > Phone is `<origin>/pair#<code>`; `parsePairingUrl` takes the origin and code. `POST /api/pair` with `client: 'native'` and no browser Origin returns `{ token, deviceId }` in the body (no cookie). |
+| Auth | `Authorization: Bearer <64 hex>` on the socket (React Native's WebSocket headers) and on HTTP; same SHA-256 store, allow-list, guard, rate limit and connection cap as the cookie. Never a query-string token. A request with no Origin is accepted only with a bearer token or the native pairing flag; a request with an Origin must name this Mac (`originOk` in `gateway.ts`). |
+| Token | `expo-secure-store`, `WHEN_UNLOCKED_THIS_DEVICE_ONLY` (not iCloud Keychain, not restored to another phone), one key `PHONE_REMOTE.native.secureKeys.hosts` holding the paired-host list (one host today; a remote host later is a second entry). |
+| Screens | Inbox (Needs you first and the only loud part; the rest quiet, newest first; one "N put away" fold for snoozed chats), Chat (messages, Allow / Deny, plan, single questions, Stop, composer), New chat (project, agent, Ask / Accept edits / Plan; Bypass waits for Face ID in P2), Results (latest answer per chat: 1-2 sentence summary, P0's `spokenSummary` when the Mac sends it, files changed). Colours and sizes only from `@idx/tokens` through `src/theme.ts`; words from `PHONE_REMOTE.app` / `.native.copy`. Every control has a testID. |
+| Look (IDX-743) | iOS-shaped and calm: SF system font at Apple's default Dynamic Type sizes (`ios.text` in `packages/tokens`, scaled up to `ios.maxFontScale`), 4/8 pt spacing, 44 pt hit targets and 50 pt big buttons, inset grouped lists, chevron back button naming where it goes. Accent = the tokens' steel blue (`info-foreground` fill in light, `info` in dark with ink text; `ACCENT` in `apps/mobile/src/theme.ts`, contrast tested), never the Mac's ink fill. Amber only for Needs you and requests, red only for errors; CLI marks are neutral letters. Every shared piece is in `apps/mobile/src/ui.tsx` (Bar, LargeHeader, Btn, Chip, Group, Row, EmptyState, ConnectionLine). No haptics: `expo-haptics` is not a dependency (add it with Allow/Deny haptics if wanted). |
+| Tests | `pnpm --dir apps/mobile test` (jest-expo: Keychain options, pairing request, theme has no purple, accent contrast, code fences, Inbox order and its Loading / offline / empty states) and `packages/phone-core` (vitest). |
+| Simulator | `node apps/mobile/scripts/sim-smoke.mjs [outDir] [--maestro]`: prebuild (CNG; `ios/` is gitignored), pods, a Release build for the simulator signed ad-hoc only ("Sign to Run Locally", identity `-`: no Apple account or certificate; a build with `CODE_SIGNING_ALLOWED=NO` has no entitlements and the Keychain then refuses the device token), a throwaway simulator booted headless with `simctl` (Simulator.app never opens), install, launch, still running, screenshot, optional Maestro flow by testID, then the simulator is deleted. Needs CocoaPods 1.15+ (`IDX_POD=<path>` for a newer one) and the iOS simulator platform matching Xcode. Passed 31 Oct 2026 on Xcode 26.6 / iOS 26.5, and paired against a scratch host (fake CLIs, loopback) with Inbox, Chat, New chat and Results checked in dark and light. |
+| Not done here | No signing, no Apple account, no TestFlight, no EAS. A device build needs Xcode signed in with the team, then `npx expo run:ios --device` (P5 does TestFlight internal). |
+
+## Phone results and quiet alerts (IDX-674 P0)
+
+| Part | Where | Rule |
+|---|---|---|
+| Spoken summary | `packages/protocol/src/spoken.ts` (`spokenSummary`) | The reply's first sentence, plus the second when the first is under `PHONE_REMOTE.results.spoken.shortChars`; at most `maxChars`. Markdown, code blocks, tables, headings, pictures and HTML are removed, bare links become "a link", list items are sentences. Rules only: never a model call. The native app reads this aloud later (IDX-674 P3). |
+| Result | `apps/host/src/recap/chat-result.ts`, `session.result` / `session.results` | Read-only over stored rows: the last reply since the person's last ask (tool results are not asks), the turn summary row (`worked` / `files_changed`) and its id for `session.diff`. None while working; `failed` when the chat ended in an error. Catch-up = each live chat's latest result since `since` (default a day), newest first, at most `results.catchupMax`. |
+| Phone | `parts/ResultCard.tsx`, `screens/Changes.tsx`, Home "While you were away" | Quiet styling (hairline, no attention colour); a chat that needs you is never in the catch-up list. Changes are read only, each file cut to `results.diffLinesMax` lines with "N more lines" pointing at the Mac. Clear stores its time in the page's localStorage (a convenience; absent = the Mac's default). |
+| Quiet while at the Mac | `apps/host/src/phone/mac-presence.ts`, `phone-push.ts` (`atMac`, `releaseHeld`) | At the Mac = a fresh `time.presence` sample (`quiet.staleMs`), input within `quiet.idleMs`, not locked, not asleep. Alerts are held, one per chat and kind; on stepping away each is sent only if it still applies (still waiting, still unread, a recent stop; finished/stopped older than `quiet.holdMs` are dropped). No sample (no desktop app) = away. |
+| Tests | `packages/protocol/test/spoken.test.ts`, `apps/host/test/phone-results.test.ts`, `apps/phone/src/results.test.tsx`, `live:phone` P0 section | live:phone pins presence with `IDX_TEST_POWER_HOOK` (`__idxPresence.override`) so the Mac's real idle time never decides a check. |
 
 ## Visual language: one channel per meaning (IDX-382)
 
@@ -460,8 +490,9 @@ Crash safety: open spans carry `hb_ts`, updated every 60 s with `time_state.hear
   Custom endpoint (an AI gateway or local models such as Ollama).
 - SQLite database: `<data>/idx.db` (projects, sessions, windows, profiles, message cache). Claude transcripts
   stay in `~/.claude/projects`.
-- `<data>/host.json` is the host lockfile, mode `0600`: `{ pid, port, token, version, protocol, startedAt }`.
-  Clients connect to `ws://127.0.0.1:<port>/?token=<token>`. Never log the token.
+- `<data>/host.json` is the host lockfile, mode `0600`: `{ pid, port, token, version, protocol, startedAt, address, hostId }`.
+  Clients connect to `ws://<address>:<port>/?token=<token>` (address 127.0.0.1 unless a headless host was given a
+  Tailscale address). Never log the token. `<data>/host-id` is the data folder's stable host id (`host.info`, IDX-701).
 - The desktop restarts a host that exits or misses three pings in a row (5 s interval, 3 s timeout).
 
 ## Referral manifest (IDX-485)
@@ -538,7 +569,7 @@ Policy (IDX-706 roadmap §2): a feature that writes outside the IDX database (fo
 | Storage | One row per switch in the host `settings` table, key `lab:<id>`, JSON `{ state, projects, cap }`; no migration (an older build opens the file unchanged and ignores the rows). Broadcast `labs.changed` to every window. |
 | Tests | Unit tests pass their own registry (`startHost({ labsFeatures })`, `new LabsService({ features })`); the hidden live check uses `LAB_TEST_FIXTURE` (`IDX_TEST_LABS=1`), which no shipped registry contains. |
 
-Status on 31 Oct 2026: three rows, all shipping Off: `chats.auto-park` (Auto-park old chats) and `chats.reopen-cost` (Reopen cost hint) from IDX-705, and `projects.found-folders` (Found folders, Limited = the most recent N folders) from IDX-725. Snooze (IDX-698) landed before this registry without a switch: it writes only to the IDX database (`chat_snoozes`) and acts only on the person's own pick, which the policy puts under "no flag needed" (decision for Rahul if he wants it switchable). A row can add a line under its switch and a confirm before it is first turned on: `apps/renderer/src/settings/labExtras.tsx` (`LAB_EXTRAS[id]`: `Detail`, `confirmFirst`, `Confirm`).
+Status on 31 Oct 2026: seven rows (Off unless noted): `chats.auto-park` (Auto-park old chats) and `chats.reopen-cost` (Reopen cost hint) from IDX-705, and `projects.found-folders` (Found folders, Limited = the most recent N folders) from IDX-725; `chats.started-elsewhere` (IDX-716, Limited); `chats.memory-record` (Chat memory record, IDX-460, Limited); and `files.turn-snapshots` (Turn snapshots, IDX-625, Limited). `look.new` (IDX-670 New look; it writes nothing, it is a switch so the old look stays one click away). Snooze (IDX-698) landed before this registry without a switch: it writes only to the IDX database (`chat_snoozes`) and acts only on the person's own pick, which the policy puts under "no flag needed" (decision for Rahul if he wants it switchable). A row can add a line under its switch and a confirm before it is first turned on: `apps/renderer/src/settings/labExtras.tsx` (`LAB_EXTRAS[id]`: `Detail`, `confirmFirst`, `Confirm`).
 
 ## Found folders (IDX-725, IDX-706 phase 2)
 
@@ -568,6 +599,33 @@ Status on 31 Oct 2026: three rows, all shipping Off: `chats.auto-park` (Auto-par
 
 Tests: `apps/host/test/chat-recap.test.ts`, `chat/recap.test.tsx`, `newchat/ChatSuggestions.test.tsx`, `sidebar/autoPark.test.ts`, `settings/LabsSettings.test.tsx` (preview + confirm). Live: `pnpm build && scripts/live/live-lock.sh recap pnpm live:recap [outDir]` (hidden scratch app, seeded old chats: recap on reopen, cost hint, hand-off draft, suggestions while typing and the chip send, auto-park preview, confirm, park, activity brings back, Undo, needs-you and pinned never parked). Not covered: a PR merged outside the chat (IDX reads no GitHub state), and the branch tier only matches a branch written in the chat (sessions store no git branch).
 
+## Turn snapshots and `cwdFor` (IDX-625 P1)
+
+| What | Where / rule |
+|---|---|
+| Where a chat works | `SessionService.cwdFor(session)` / `workspaceFor(session)` (`{ host: 'local', path }`). Every launch, terminal line, transcript lookup, shell run, job, diff and snapshot of a chat asks it; never `projects.get(...).path` for a chat's folder (project-wide code such as intel files, trust or the terminal-chat list keeps the project path). A per-chat copy (P2) changes only this function. |
+| Store | `apps/host/src/snapshots/shadow-store.ts`: one git store per project at `<data>/snapshots/<project>.git`, always run with `GIT_DIR` there and `GIT_WORK_TREE` = the folder, `GIT_CONFIG_GLOBAL=/dev/null` (no user hooks, filters, signing). Root commits kept by `refs/idx/s/<id>`; records in `idx/snapshots.jsonl` and `idx/turns.jsonl`. Files over `SNAPSHOTS.maxFileBytes` (50 MB) are seen by `ls-files` first and never read in; the folder's .gitignore plus `SNAPSHOTS.defaultExcludes` (.env, node_modules …) apply; nested repos are left out. One queue per project. |
+| Turn edges | `SnapshotService` (`snapshot-service.ts`), driven by the session service for every driver: the user message opens a turn (turn-start snapshot, never awaited), status idle/done/error ends it (turn-end), a CLI launch takes a baseline. "Before this turn" = the newest snapshot stored before the turn's start snapshot (a CLI can change files before it says anything, so the start snapshot itself is only a fallback for a first turn); hand edits between turns show in the restore list and are in its undo. |
+| Before IDX changes files | Diff revert, Rewind (code), a restore and a removed sandbox await `turnSnaps.before(...)` (capped at `SNAPSHOTS.beforeActionWaitMs`; off or failed = go ahead). A restore itself refuses to run without its pre-restore snapshot (its undo). |
+| Faults | Never on the send path; failures are logged and dropped; `SNAPSHOTS.maxFailuresPerDay` (3) failures stop a project until the next day. A stale `index.lock` is removed. |
+| One writer | `noteEdit` (an Edit/Write tool step or Claude's pre-edit hook): a second chat that starts editing the same folder while another chat's running turn has edited it gets one quiet notice per turn; recorded in `<data>/snapshots/one-writer.jsonl`. |
+| UI | Rewind panel ▸ `SnapshotRestore` (only while the Labs row allows the chat's project): files that would change, a second press to confirm, then Undo. RPC `session.snapshotPlan / snapshotRestore / snapshotUndo`. |
+| Perf | 30,000 files (opt-in test `IDX_SNAPSHOT_PERF=1 … shadow-store-perf.test.ts`, load average ~28): first snapshot 34 s, then 0.3 s unchanged or one file changed. |
+| Check | `pnpm build && scripts/live/live-lock.sh snapshots pnpm live:snapshots` (fake Gemini-kind CLI with no hooks: turn → restore → undo through the UI; the folder gets no new files). |
+
+## Home (IDX-727)
+
+Home is where a main window lands with nothing in front (`view: 'home'`, `store/hydrate.ts`), and is in the sidebar (between New chat and Projects) and ⌘K. Projects keeps ⌘0. Read-only, so no Labs switch (IDX-737 simplicity review: a display needs no flag; the Focus switch was cut).
+
+| Part | Where |
+|---|---|
+| Lists (pure) | `apps/renderer/src/home/homeSections.ts`: one chat in at most one of Needs you (`needsYouList`) > Working > Ready for review (unread `done` item, or a `labels.pr` within `HOME_PAGE.prSeenMs`) > Pick up where you left (last `pickUpMax` touched; parked and snoozed left out). Unsaved work = project cards Quiet/Dormant with `unsaved`. My tickets = chats grouped by `labels.ticket` (no Jira call), loudest state of its chats |
+| Page | `home/HomePage.tsx`: fixed section order, 1 / 2 / 3 columns by page width (`HOME_PAGE.columns`); rows held in place while the pointer or focus is on the page (`useSidebarHold` + `useStableOrder`); amber only through `lookOf` on Needs you |
+| Recap line | `home/recapLine.ts`: `session.recap` once per chat per last event, quoted last (else first) ask |
+| Words | `HOME_PAGE` in `packages/protocol/src/config-home.ts`; state words are `ATTENTION_STATE` (no new vocabulary) |
+
+Tests: `home/HomePage.test.tsx`. Live: `pnpm build && scripts/live/live-lock.sh home pnpm live:home [outDir]` (lands on Home, sections and rows, recap quote, amber only on Needs you, held order under the pointer, a row opens its chat, layout audit at 1440 / 3840 / 720 with pictures). Harness launch waits accept `[data-home-page]` beside `[data-projects-page]`.
+
 ## Chat memory record: What IDX knows (IDX-460 A1/A2)
 
 IDX's own record of what a chat is about, built ONLY from rows the host already stores. No model, no network. Words and caps: `CHAT_MEMORY` in config.ts. Labs ▸ Chat memory record (`chats.memory-record`, ships Limited = projects).
@@ -580,6 +638,7 @@ IDX's own record of what a chat is about, built ONLY from rows the host already 
 | When | `ContextLedger.schedule` after a turn ends (status leaves working), debounced `CHAT_MEMORY.debounceMs`; `labs.allows` checked at the moment of each rebuild. One transaction; any failure is logged and dropped (`dropped` counter), the chat never sees it. |
 | API (IDX-625 interface) | `context.read {chatId}` or `{projectId}` (roll-up: newest first, a file / link / open item once), `context.append` (origin user, optional `messageId` of that chat), `context.update` (text or pin), `context.remove`, `context.refresh`; event `context.changed`. |
 | View | Details ▸ What IDX knows (`details/MemoryView.tsx`, only while the switch allows the project): groups in `CHAT_MEMORY.kinds` order, source words, age, Show in chat (`revealMessage`), pin / edit ("edited by you") / delete; This chat / Project. |
+| Fork to another CLI (A3) | `CHAT_ACTIONS.forkTo` (header, sidebar, ⌘K; only while the switch allows the project) opens `chat/ForkToCli.tsx`: an account (every chat-view CLI; Antigravity is terminal-only) and a model. `context.pack` (`apps/host/src/context/fork-pack.ts`, pure) = heading with the parent's CLI, title and id, transcript path (Claude; others say it is not readable), record lines per kind with their source words and UTC time, then the newest `CHAT_FORK.turns` turns verbatim that fit in `CHAT_FORK.budgetChars` (left-out turns are counted). The renderer opens a New chat draft on that account and model with the pack in the box (`composerPut`) and sets `forkPending`; the first send creates the chat and calls `context.linkFork` (table `chat_forks`, v35, plus a "Forked to / from" line in both records). `context.forks` lists both directions; What IDX knows shows them as links. Claude to Claude offers the native Fork chat instead. Live: `pnpm live:fork`. |
 
 Tests: `apps/host/test/context-extract.test.ts` (one transcript per CLI shape, Gemini/Grok/Cursor parts made by each adapter's own mapping functions), `context-ledger.test.ts` (after the turn, idempotent, edits win, roll-up, Labs Off, failing writes), `details/memory.test.tsx`. Live: `pnpm build && scripts/live/live-lock.sh memory pnpm live:memory [outDir]`.
 
@@ -677,6 +736,13 @@ Account env values (e.g. `GEMINI_API_KEY` from Settings ▸ Accounts) are never 
   `<data>/secrets.insecure.key` (`0600`). Anyone who can read the data folder can read the secrets; the app never sets it.
   A host started without a provider token (and without this flag) can read no secrets and save none.
 
+## Headless host (IDX-701)
+
+`node apps/host/dist/main.js --headless --data <dir> --bind <addr>` runs the host with no app window (Linux first). Binds
+loopback or a Tailscale address only; keys go to the Secret Service (`secret-tool`) or, loudly labelled, an owner-only key
+file; a systemd user unit is in `apps/host/deploy/`. CI runs `scripts/headless/smoke.mjs` on Ubuntu;
+`scripts/headless/docker-smoke.sh [keyring]` is the same proof in a container. Full guide: `docs/headless-host.md`.
+
 ## Licence status
 
 IDX is private and proprietary: all rights reserved (see `LICENSE`; `package.json` says `UNLICENSED`). It is not open
@@ -694,6 +760,7 @@ the app bundle stays). Full list, sources and the by-hand commands: `docs/uninst
 - Design language and tokens: `docs/design/design-language.md`, `docs/design/reference-tokens.dtcg.json`
 - Plans, deviations, integration checklists: `docs/superpowers/plans/`
 - Uninstall and every on-disk location: `docs/uninstall.md`
+- Headless host on Linux (flags, secrets, systemd): `docs/headless-host.md`
 - Agent rules: `CLAUDE.md`
 
 ## A chat never stays Working for ever (IDX-561)

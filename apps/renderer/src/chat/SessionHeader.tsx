@@ -64,6 +64,7 @@ function PhoneChip({ phone, className }: { phone: PhoneState | undefined; classN
 }
 
 import { ChecklistChip, ContextMeter, RunningTray } from './ChatStatus';
+import { CacheWarmChip } from './CacheWarmChip';
 import { chatCli, featureState, standardEntry } from './cliFeatures';
 import { NeedsYouSheet } from '../app/ApprovalsRail';
 import { buildChatMenu } from './chatMenu';
@@ -71,6 +72,7 @@ import { useChatWidthEntries } from './ChatWidthMenu';
 import { useDetailLevelEntries } from './DetailLevelMenu';
 import { chatTasks, latestContext } from './timeline';
 import { CliMark } from '../ui/CliMark';
+import { useSimpler } from '../store/labs';
 
 const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -125,7 +127,9 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const scope = useChatScope();
   // ticket 217: in chat columns the header says which chat each column is, so it is always shown there.
   const multi = (scope?.columns ?? 1) > 1;
-  const enabled = usePrefs((p) => p.sessionHeader) || embedded || multi;
+  // ticket 737 (Simpler layout): the Chat header switch is gone; the header always shows (the stored value is kept for the old layout).
+  const simplerHeader = useSimpler();
+  const enabled = usePrefs((p) => p.sessionHeader) || embedded || multi || simplerHeader;
   const sessionId = useChatSessionId();
   const focused = useChatFocused();
   const pendingHere = useIdx((s) => (sessionId ? s.permissions[sessionId]?.length ?? 0 : 0));
@@ -335,6 +339,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         <ChecklistChip sessionId={sessionId} />
         <RunningTray sessionId={sessionId} open={jobsOpen} onOpenChange={setJobsOpen} anchor={moreRef} />
         <ContextMeter sessionId={sessionId} open={contextOpen} onOpenChange={setContextOpen} anchor={moreRef} />
+        {/* ticket 626: a quiet "cache warm ~Nm" / "cache cold" after a Claude turn, only when the CLI reported the cache lifetime. */}
+        <CacheWarmChip sessionId={sessionId} />
       </span>
       {/* ticket 632 (H7): no width button here: ⌃⌘W and the chat menu's Chat width set it (a hidden header puts the button in the composer). */}
       {/* ticket 58: no model / mode chips here — the composer right below shows (and changes) both. */}

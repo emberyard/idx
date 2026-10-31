@@ -2,12 +2,13 @@ import { DISPLAY } from '#config';
 import { useEffect, useRef } from 'react';
 import { preload } from '../host/preload';
 import { usePrefs } from '../theme/prefs';
-import { type FixedSize, resolveSize, scaleOf, stepSize } from './displayScale';
+import { newLookOn, useNewLook } from '../look/look';
+import { autoRows, type FixedSize, resolveSize, scaleOf, stepSize } from './displayScale';
 
 /** The size this window runs at right now (its own choice, else the global one, Auto resolved from the real width). */
 export function currentSize(prev: FixedSize | null = null): FixedSize {
   const { displaySize, displaySizeByWindow } = usePrefs.getState();
-  return resolveSize(displaySizeByWindow[preload().windowId], displaySize, window.outerWidth, prev);
+  return resolveSize(displaySizeByWindow[preload().windowId], displaySize, window.outerWidth, prev, autoRows(newLookOn()));
 }
 
 /** ⌘+ / ⌘-: this window only, one step from what it runs at now. */
@@ -34,11 +35,13 @@ export function resetDisplaySize(): void {
 export function useDisplaySize(): void {
   const global = usePrefs((p) => p.displaySize);
   const own = usePrefs((p) => p.displaySizeByWindow[preload().windowId]);
+  // ticket 670: New look on = Auto picks Large (not Extra large) from 3200 px; a flip re-picks at once.
+  const newLook = useNewLook();
   const size = useRef<FixedSize | null>(null);
   const applied = useRef<number | null>(null);
   useEffect(() => {
     const apply = () => {
-      const next = resolveSize(own, global, window.outerWidth, size.current);
+      const next = resolveSize(own, global, window.outerWidth, size.current, autoRows(newLook));
       size.current = (own ?? global) === 'auto' ? next : null; // stickiness belongs to Auto picks only
       document.documentElement.dataset.displaySize = next;
       const scale = scaleOf(next);
@@ -52,5 +55,5 @@ export function useDisplaySize(): void {
     const onResize = () => { apply(); window.clearTimeout(settle); settle = window.setTimeout(apply, DISPLAY.settleMs); };
     window.addEventListener('resize', onResize);
     return () => { window.removeEventListener('resize', onResize); window.clearTimeout(settle); };
-  }, [own, global]);
+  }, [own, global, newLook]);
 }

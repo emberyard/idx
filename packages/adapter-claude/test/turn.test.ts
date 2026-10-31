@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { classify, TurnTracker } from '../src/turn.js';
+import { cacheTtlOf, classify, TurnTracker } from '../src/turn.js';
 import { errorResult, result } from './fixtures/builders.js';
 
 const ctx = { interrupted: false, durationMs: 192_000, summaryId: 'turn:x', sessionId: 'idx-s1', now: 5 };
@@ -43,6 +43,16 @@ describe('turn', () => {
     // A result that does not carry a cache key leaves it out (never 0).
     expect(new TurnTracker().finish(result({ usage: { input_tokens: 5, output_tokens: 1 } as never }), ctx).summary?.parts[0]).not.toHaveProperty('cacheReadTokens');
     expect(new TurnTracker().finish(result({ usage: { input_tokens: 5, output_tokens: 1, speed: 'fast' } as never }), ctx).summary?.parts[0]).toMatchObject({ fastMode: true });
+  });
+  it('IDX-626: the cache lifetime comes from the CLI\'s own cache_creation split (real 2.1.295 capture = 1h); no split, or nothing written, leaves it out', () => {
+    const cap = JSON.parse(readFileSync(new URL('./fixtures/claude-2.1.295-result-usage.json', import.meta.url), 'utf8')) as { usage: never; modelUsage: never; total_cost_usd: number };
+    expect(new TurnTracker().finish(result({ usage: cap.usage, modelUsage: cap.modelUsage, total_cost_usd: cap.total_cost_usd }), ctx).summary?.parts[0]).toMatchObject({ cacheTtl: '1h' });
+    expect(cacheTtlOf({ ephemeral_5m_input_tokens: 120, ephemeral_1h_input_tokens: 0 })).toBe('5m');
+    expect(cacheTtlOf({ ephemeral_5m_input_tokens: 120, ephemeral_1h_input_tokens: 900 })).toBe('5m'); // both written: the shorter (a countdown must not over-promise)
+    expect(cacheTtlOf({ ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 0 })).toBeUndefined(); // a read-only turn wrote nothing
+    expect(cacheTtlOf(undefined)).toBeUndefined();
+    expect(cacheTtlOf({ ephemeral_1h_input_tokens: 'lots' })).toBeUndefined();
+    expect(new TurnTracker().finish(result({ usage: { input_tokens: 5, output_tokens: 1, cache_read_input_tokens: 9 } as never }), ctx).summary?.parts[0]).not.toHaveProperty('cacheTtl');
   });
   it('IDX-101: a reply ending in "?" (plain, bold, after tools) finishes as done, never waiting on you', () => {
     for (const text of ['Shall I continue?', '**Want me to proceed?**  ', 'Which DB should I use?']) {
