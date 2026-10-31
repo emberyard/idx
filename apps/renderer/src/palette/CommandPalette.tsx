@@ -10,8 +10,8 @@ import { cycleChatWidth, setChatWidth, currentChatWidth } from '../lib/readingWi
 import { cycleChatDetailLevel, setAllFolds, setChatDetailLevel } from '../chat/detailLevel';
 import { buildTimeline } from '../chat/timeline';
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
-import { keysFor, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER, SIMPLER } from '#config';
-import { isSimpler } from '../store/labs';
+import { keysFor, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER, SIMPLER, USAGE_PAGE } from '#config';
+import { isSimpler, labs } from '../store/labs';
 import { usePrefs } from '../theme/prefs';
 import { backToOldLayout, wayBackOpen } from '../store/simpler';
 import type { SessionSearchHit, TerminalChat } from '../host/rpc';
@@ -204,6 +204,8 @@ export function CommandPalette() {
       sc('settings.open', 'Open settings', () => actions.openSettings()),
       // ticket 732: the time ledger's view.
       cmd('time-ledger', TIME_LEDGER.copy.paletteCommand, () => actions.openSettings('time')),
+      // IDX-747: the Usage page (Labs `usage.page`).
+      ...(labs.allows(USAGE_PAGE.labId) ? [cmd('usage-page', USAGE_PAGE.copy.paletteCommand, () => actions.openSettings('usage'))] : []),
       // ticket 737: the one-click way back to the old layout, while it is offered (SIMPLER.wayBackDays).
       ...(isSimpler() && wayBackOpen(usePrefs.getState().simplerSeenAt, Date.now()) ? [cmd('simpler.off', SIMPLER.copy.paletteWayBack, () => void backToOldLayout())] : []),
       // ticket 167: every key-only action has a click path: the guide, reopen-closed and find-in-transcript were menu/key only.

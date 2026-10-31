@@ -43,6 +43,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Settings > Labs > Keep usage up to date (Off): while IDX is open, asks each Claude plan account for its usage every 5 minutes, slower when Claude asks for a pause.',
       'Limit card: when Claude, Gemini, Grok or Cursor says a usage limit or quota is reached, the chat shows one card with the reset time when the CLI gave one. Wait sets a reminder, Switch account lists your other sign-ins of the same CLI, and Continue in another CLI opens a new chat with a hand-off of this one in the message box. Nothing is switched or sent for you.',
       'New Grok chats can use the 500k context window (Settings > Grok). 256k stays the default.',
+      'Settings > Usage: one card per account with its 5-hour and weekly use, when it resets, whether you are ahead of an even pace and when it would run out (marked Estimated), money spent on key-billed accounts with a credit left you can set, and a list of which chats used the most. Switch: Settings > Labs > Usage page.',
       'Settings > Grok > Context window: 256k or 500k. New Grok chats ask Grok for that size, and the context meter uses it.',
       'Behind the scenes: a new check keeps the test stand-ins for Claude, Gemini, Grok and Cursor in step with what the real tools send.',
     ],
@@ -54,7 +55,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     fixed: [
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Keep usage up to date', 'Limit card'],
+    switches: ['Keep usage up to date', 'Limit card', 'Usage page'],
   },
   {
     version: '0.1.59', date: '2026-10-31',
