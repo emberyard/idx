@@ -38,6 +38,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'When a chat hits a usage limit, one calm card offers Wait, Switch account, or Continue in another CLI with a hand-off ready in the message box.',
     ],
     new: [
+      'Phone usage (Settings > Labs > Phone usage, Off): the phone gets a Usage screen with each account\'s plan windows as its CLI last reported them ("Unknown" where nothing was reported, never 0%), and an alert when a chat hits a usage limit. The alert says only the project, the chat name and "Hit a usage limit".',
       'Limit card: when Claude, Gemini, Grok or Cursor says a usage limit or quota is reached, the chat shows one card with the reset time when the CLI gave one. Wait sets a reminder, Switch account lists your other sign-ins of the same CLI, and Continue in another CLI opens a new chat with a hand-off of this one in the message box. Nothing is switched or sent for you.',
       'New Grok chats can use the 500k context window (Settings > Grok). 256k stays the default.',
       'Settings > Grok > Context window: 256k or 500k. New Grok chats ask Grok for that size, and the context meter uses it.',
@@ -51,7 +52,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     fixed: [
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card'],
+    switches: ['Limit card', 'Phone usage'],
   },
   {
     version: '0.1.59', date: '2026-10-31',

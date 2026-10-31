@@ -1,13 +1,14 @@
 import { create } from 'zustand';
 import { applySessionEvent, emptyCore, type ConnState, type CoreState } from '@idx/phone-core';
-import type { Message, Permission, Project, Session, SessionEvent } from '@idx/protocol/schemas';
+import type { Message, Permission, PhoneUsage, Project, Session, SessionEvent } from '@idx/protocol/schemas';
 import type { PairedHost } from './hosts';
 
 export type Route =
   | { name: 'inbox' }
   | { name: 'chat'; id: string }
   | { name: 'new-chat' }
-  | { name: 'results' };
+  | { name: 'results' }
+  | { name: 'usage' };
 
 export interface AppState extends CoreState {
   /** `null` while the Keychain is read; `[]` = not paired (the pairing screen). */
@@ -18,9 +19,11 @@ export interface AppState extends CoreState {
   offlineSince: number | null;
   /** IDX-743: the Mac's lists arrived at least once (the Inbox shows Loading until then, not an empty list). */
   homeLoaded: boolean;
+  /** IDX-747 P6: the Mac's Usage answer (`null` = not asked yet or an older Mac; `enabled: false` = Labs ▸ Phone usage is Off). */
+  usage: PhoneUsage | null;
 }
 
-export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', route: { name: 'inbox' }, offlineSince: null, homeLoaded: false }));
+export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', route: { name: 'inbox' }, offlineSince: null, homeLoaded: false, usage: null }));
 
 export const go = (route: Route): void => useApp.setState({ route });
 
@@ -41,4 +44,4 @@ export const onProject = (p: Project): void => useApp.setState((s) => {
 export const onProjectRemoved = (id: string): void => useApp.setState((s) => ({ projects: s.projects.filter((p) => p.id !== id) }));
 
 /** Forget everything the last Mac sent (after Forget this Mac or a removed phone). */
-export const resetData = (): void => useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, homeLoaded: false });
+export const resetData = (): void => useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, homeLoaded: false, usage: null });
