@@ -77,6 +77,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     fixed: [
       'A chat that is waiting for its next /loop or scheduled run is no longer stopped by the idle timer, which used to end the schedule.',
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
+      'In Bypass, kill -0 (only checks that a process is still there) and stopping the process id written in a file are allowed. A held command shows the held line first, with the reason beside it, and counts it as held.',
     ],
     switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course', 'Try it N ways', 'Usage bar', 'Scheduled work', 'Usage page', 'Lessons', 'Phone chat v2'],
   },

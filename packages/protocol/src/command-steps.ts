@@ -247,10 +247,20 @@ export function describeCommand(cmd: string): CommandDescription {
   return { steps, counted, danger: steps.some((s) => STEP_TAGS[s.tag].danger) };
 }
 
-/** The card's first line: "Grok wants to run 3 read-only checks (2 on AWS)". */
-export function commandHeadline(d: CommandDescription, agent: string): string {
+/**
+ * The card's first line: "Grok wants to run 3 read-only checks (2 on AWS)".
+ * ticket 753: `heldTexts` are steps Bypass held. They count as "held", not as their tag
+ * ("1 held · 2 run code · 6 read-only").
+ */
+export function commandHeadline(d: CommandDescription, agent: string, heldTexts?: readonly string[]): string {
   const c = APPROVAL_CARD.copy;
-  const counted = d.counted.length > 0 ? d.counted : d.steps;
+  const all = d.counted.length > 0 ? d.counted : d.steps;
+  const held = heldTexts && heldTexts.length > 0 ? all.filter((s) => heldTexts.includes(s.text)) : [];
+  const counted = held.length > 0 ? all.filter((s) => !heldTexts!.includes(s.text)) : all;
+  if (held.length > 0 && held.length + counted.length > 1) {
+    const parts = [c.held(held.length), ...STEP_TAG_ORDER.map((t) => [t, counted.filter((s) => s.tag === t).length] as const).filter(([, n]) => n > 0).map(([t, n]) => STEP_TAGS[t].count(n))];
+    return c.mixed(agent, held.length + counted.length, parts.join(' · '));
+  }
   if (counted.length === 0) return c.one(agent, STEP_TAGS.unknown.one);
   const providers = [...new Set(counted.map((s) => s.provider).filter((p): p is string => p !== null))];
   if (counted.length === 1) {
