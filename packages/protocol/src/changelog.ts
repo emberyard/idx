@@ -43,6 +43,10 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'New Grok chats can use the 500k context window (Settings > Grok). 256k stays the default.',
       'Settings > Grok > Context window: 256k or 500k. New Grok chats ask Grok for that size, and the context meter uses it.',
       'Behind the scenes: a new check keeps the test stand-ins for Claude, Gemini, Grok and Cursor in step with what the real tools send.',
+      'Type a Jira ticket key in New chat to load its title and description from Jira, read-only (Settings > Labs > Jira and PR beside the chat).',
+      'A chat shows its ticket and the pull request of its branch, with the state of its checks, in the header.',
+      'Settings > Connections has a Jira card: your site, email and an API token. The token is sealed in the app\'s own database and sent only to your Jira site. A line under it says where each key lives.',
+      'The chat header shows the ticket as a chip that opens it in your browser, and the pull request of the chat\'s branch with its checks (passing, failing or running), read through your own gh. Without gh or a sign-in, nothing shows.',
     ],
     improved: [
       'The practice versions of the coding tools used in our tests are now compared with real recordings on every change, so a test can no longer pass against a shape the real tool never sends.',
@@ -52,7 +56,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     fixed: [
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card', 'Correct course'],
+    switches: ['Limit card', 'Jira and PR beside the chat', 'Correct course'],
   },
   {
     version: '0.1.59', date: '2026-10-31',
