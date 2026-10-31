@@ -93,6 +93,7 @@ export const ROWS = [
 
   // ---- host areas ----
   { id: 'host-rules', suites: ['rules', 'grok', 'draft'], note: 'IDX-547 Working rules service', globs: ['apps/host/src/rules/**'] },
+  { id: 'limit-card', suites: ['limitcard', 'limits'], note: 'IDX-728 limit card: quota notice, hand-off, Labs switch', globs: ['scripts/live/limitcard-check.mjs', 'scripts/live/fake-gemini-acp.mjs', 'scripts/live/fake-cursor-acp.mjs'] },
   { id: 'host-accounts', suites: ['accounts', 'acctui', 'switchcarry'], globs: ['apps/host/src/accounts/**', 'apps/host/src/profiles/**'] },
   { id: 'host-perms', suites: PERMS, globs: ['apps/host/src/approvals/**', 'apps/host/src/trust/**'] },
   { id: 'host-attention', suites: ['termattn', 'dock', 'status', 'attnsurfaces', 'bgjobs'], globs: ['apps/host/src/attention/**'] },
@@ -128,7 +129,7 @@ export const ROWS = [
   { id: 'r-chat', suites: CHAT_VIEW, globs: ['apps/renderer/src/chat/**', 'apps/renderer/src/claude/**'] },
   { id: 'r-composer', suites: COMPOSER, globs: ['apps/renderer/src/composer/**'] },
   { id: 'r-app', suites: [...CHAT_VIEW, 'draft', 'sendnow', 'stopchat', 'stopped', 'switch', 'openprojects'], globs: ['apps/renderer/src/app/**'] },
-  { id: 'r-accounts', suites: ['accounts', 'acctui'], globs: ['apps/renderer/src/accounts/**'] },
+  { id: 'r-accounts', suites: ['accounts', 'acctui', 'limitcard'], globs: ['apps/renderer/src/accounts/**'] },
   { id: 'r-agents', suites: ['agy', 'termstart'], globs: ['apps/renderer/src/antigravity/**'] },
   { id: 'r-cursor', suites: ['cursor', 'termstart'], globs: ['apps/renderer/src/cursor/**'] },
   { id: 'r-gemini', suites: ['switchcarry', 'draft'], globs: ['apps/renderer/src/gemini/**'] },

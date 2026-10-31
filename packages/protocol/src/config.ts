@@ -6471,6 +6471,32 @@ export const LIMIT_REACHED = {
 } as const;
 
 /**
+ * IDX-728: the limit card. One calm card in the chat when a CLI says a usage limit or quota is reached: Wait (with the reset time when the
+ * CLI gave one), Switch account (same CLI, another sign-in) and Continue in another CLI (the IDX-460 hand-off pack as a draft, never
+ * sent). Every press is the person's; nothing is automatic. Switch: Settings ▸ Labs ▸ Limit card (`labId`, ships On).
+ *
+ * What each CLI's limit signal is, as its driver reports it (the `failure` event's `code`, set by `classify*Error` in packages/adapter-*):
+ * Claude has its own `rate_limit_event` (a `limit` notice, ticket 314); Gemini and Grok report `quota`; Cursor `rate_limit` or
+ * `plan_blocked`. Antigravity and a terminal chat show no signal IDX can read, so they are "not detected": no card, no guess.
+ */
+export const LIMIT_CARD = {
+  labId: 'chats.limit-card',
+  /** Failure codes that mean "a limit was reached", per chat kind (the host writes a `limit` notice for them). */
+  codes: { gemini: ['quota'], grok: ['quota'], cursor: ['rate_limit', 'plan_blocked'] } as Readonly<Record<string, readonly string[]>>,
+  /** Where no limit signal is read: said in the PR, never guessed. */
+  notDetected: ['antigravity', 'terminal chats (any CLI)', 'shell'] as const,
+  /** The notice row's title; the card names the window from it (`Usage` when the CLI names none). */
+  noticeTitle: 'Usage limit reached',
+  /** The CLI's own words are kept this long in the notice's detail. */
+  detailChars: 300,
+  copy: {
+    next: (cli: string, resets: string | null) => `Sending still works, but ${cli} may refuse until ${resets ? 'the limit resets' : 'you switch account or the limit resets'}.${resets ? '' : ` ${cli} did not say when.`}`,
+    continueElsewhere: 'Continue in another CLI…',
+    continueTip: 'Opens a new chat in another CLI with a hand-off of this one in the message box. Nothing is sent until you press Enter.',
+  },
+} as const;
+
+/**
  * IDX-221: stopping a running turn is never an accident. Esc on a turn that has been working a while (or has run tools)
  * opens a small confirm right above the composer (Enter = Stop, Esc = Keep going); ⌘. and the Stop button stop at once.
  * Settings ▸ General ▸ "Stop with a single Esc" (default off) skips the confirm, like the claude CLI.
@@ -9825,6 +9851,13 @@ export const LABS = {
       writes: 'Nothing. It reads the size the CLI reported; a CLI that reports none says so.',
       // IDX-737: a read-only display needs no switch; with Simpler IDX the line is part of the recap. The row stays so a stored state still resolves.
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' }, retired: true,
+    },
+    {
+      // IDX-728: ships On (the person asked for it); every action on the card is a press, nothing runs by itself.
+      id: 'chats.limit-card', name: 'Limit card',
+      what: 'When a chat\'s CLI reports a usage limit or quota, shows one calm card with Wait, Switch account and Continue in another CLI (a hand-off draft, never sent).',
+      writes: 'A quiet "limit reached" note row in that chat (IDX database). Nothing else; it never switches account or sends by itself.',
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-742: acts on its own (answers an agent's question or plan), so it is a Labs feature.
