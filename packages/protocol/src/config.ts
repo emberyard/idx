@@ -2559,6 +2559,59 @@ export const PUT_AWAY = {
   },
 } as const;
 
+/**
+ * IDX-598: close many at once, and the per-project "Open now" list. Wording and numbers only; the logic is in
+ * `apps/renderer/src/openNow/`. Browser tabs reuse `BROWSER_LOAD.tabs` (Undo already restores them); terminals and chats ask first
+ * with the count; a chat is Put away (the snooze engine), never deleted or archived.
+ */
+export const CLOSE_MANY = {
+  labId: 'chats.close-helpers',
+  /** How long to wait for a project's Browser panel to say which tabs it has before treating it as having none. */
+  stateWaitMs: 500,
+  /** A chat counts as "finished" when it is not working, not waiting on you, not pinned, not put away and not the one in front. */
+  copy: {
+    openNow: 'Open now…',
+    openNowTitle: (project: string) => `Open now in ${project}`,
+    openNowNote: 'Everything this project has open. Closing a browser tab or terminal never touches your files; a chat is put away, not deleted.',
+    empty: 'Nothing is open in this project.',
+    sections: { browser: 'Browser tabs', terminals: 'Terminals', servers: 'Running dev servers', chats: 'Chats' },
+    closeAllIn: (n: number) => `Close all ${n}`,
+    putAwayAllFinished: (n: number) => `Put away ${n} finished`,
+    closeRow: 'Close',
+    putAwayRow: 'Put away',
+    openRow: 'Go to',
+    startPage: 'New tab',
+    /** The idle age, always said as what it counts. */
+    idle: (age: string) => `idle ${age}`,
+    loaded: (age: string) => `loaded ${age} ago`,
+    ageNone: 'age not reported',
+    serverAge: 'running',
+    // Project menu rows
+    menuFinished: 'Put away finished chats',
+    menuFinishedNone: 'No finished chat to put away',
+    // Terminals
+    closeTerminal: 'Close terminal',
+    closeOtherTerminals: 'Close other terminals',
+    closeAllTerminals: 'Close all terminals',
+    terminalMenu: 'Terminal tab actions',
+    // Confirms (count first; what happens; what does not)
+    confirmTerminalsTitle: (n: number) => (n === 1 ? 'Close 1 terminal?' : `Close ${n} terminals?`),
+    confirmTerminalsBody: (running: number) => (running > 0
+      ? `${running === 1 ? '1 of them is' : `${running} of them are`} still running a command. Closing stops ${running === 1 ? 'it' : 'them'}. Undo opens fresh shells in the same folder; scrollback and running commands do not come back.`
+      : 'Undo opens fresh shells in the same folder; scrollback does not come back.'),
+    confirmTerminalsGo: (n: number) => (n === 1 ? 'Close 1 terminal' : `Close ${n} terminals`),
+    confirmChatsTitle: (n: number) => (n === 1 ? 'Put away 1 finished chat?' : `Put away ${n} finished chats?`),
+    confirmChatsBody: 'They fold into the “put away” row and come back when they reply. Nothing is archived, stopped or deleted. Chats that work or wait on you are not touched.',
+    confirmChatsGo: (n: number) => (n === 1 ? 'Put away 1 chat' : `Put away ${n} chats`),
+    cancel: 'Cancel',
+    done: 'Done',
+    closedTerminals: (n: number) => (n === 1 ? 'Closed 1 terminal' : `Closed ${n} terminals`),
+    undo: 'Undo',
+    // Helper pages closed with their chat
+    helperClosed: (n: number) => (n === 1 ? 'Closed 1 page the app opened for it' : `Closed ${n} pages the app opened for it`),
+  },
+} as const;
+
 export const CHAT_LIST = {
   perProject: 10,
   /** How many more rows one "See more" adds. */
@@ -9818,6 +9871,12 @@ export const LABS = {
       what: 'Moves a chat to the "N parked chats" fold on its own after 7 idle days, or once the chat merged its own pull request. Never a chat that works, waits on you, is flagged, pinned or snoozed; any activity brings it back.',
       writes: 'Only the parked list on this Mac (the same list as "Done with this"). Nothing is archived, stopped or deleted.',
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      id: 'chats.close-helpers', name: 'Close helper pages with their chat',
+      what: 'When you put a chat away, closes the Browser tabs the app itself opened for it (a page or report it showed from that chat). A tab you opened yourself, or one you were already on, is never closed. Undo on the toast opens them again.',
+      writes: 'Nothing on disk. It closes Browser tabs in this app and remembers, in memory only, which tabs it opened for which chat.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
       id: 'chats.reopen-cost', name: 'Reopen cost hint',

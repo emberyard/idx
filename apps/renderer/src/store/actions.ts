@@ -1,5 +1,8 @@
-import { OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, agyPermissionModes } from '#config';
+import { CLOSE_MANY, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
+import { openPageForChat } from '../openNow/helpers';
+import { finishedChats } from '../openNow/model';
+import { askPutAwayFinished, useOpenNow } from '../openNow/state';
 import type { ChatOptions, EffortId, Permission, Profile, Project, RewindMode, RewindResult, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, OutsideChat, OutsideCli, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
@@ -109,6 +112,10 @@ export interface Actions {
    * running on the host and it stays in Home's recents and ⌘K. ⌘⇧T brings it back in the same slot.
    */
   closeProject(projectId: string): void;
+  /** ticket 598: the project's Open now list (browser tabs, terminals, dev servers, chats). */
+  openNow(projectId: string): void;
+  /** ticket 598: ask to put away the project's finished chats (the confirm shows the count); says so when there are none. */
+  putAwayFinished(projectId: string): void;
   /** ticket 415: the close itself, after the question a project with working or waiting chats asks once. Toast with Undo (position and active state come back). */
   closeProjectNow(projectId: string): void;
   /** ⌘⇧T: the last closed tab or popped-out view in this window; with none left, the last closed window. */
@@ -281,7 +288,8 @@ export interface Actions {
   signOutAccount(accountId: string): Promise<string | null>;
   openPanel(tab: PanelTab): void;
   /** ticket 151: a web page (or a local file:// page) in a new tab of the project's Browser panel, in front. */
-  openUrlInPanel(projectId: string, url: string): void;
+  /** ticket 598: `forChat` = the chat this page is shown for; the tab the app opens is closed when that chat is put away (Labs switch). */
+  openUrlInPanel(projectId: string, url: string, forChat?: string | null): void;
   /** ticket 152: a project file (path relative to the project) in the Files panel's viewer, in front. */
   /** ticket 317: `line` (1-based) scrolls the preview to that line. */
   openFileInPanel(projectId: string, path: string, line?: number): void;
@@ -1095,6 +1103,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (spec.kind === 'chats' && spec.projectId === null && !focusedProjectId(get())) { openProjects('noProject'); return; }
       if (spec.kind === 'chats') { set({ view: 'chats', chatsFor: spec.projectId, paletteOpen: false }); return; }
       openProjects();
+    },
+    openNow: (projectId) => useOpenNow.getState().open(projectId),
+    putAwayFinished(projectId) {
+      const ids = finishedChats(get(), projectId).map((x) => x.id);
+      if (!askPutAwayFinished(ids, projectId)) toast({ title: CLOSE_MANY.copy.menuFinishedNone });
     },
     async openTerminalIn(projectId) {
       if (!(await placeHere(projectId))) return;
@@ -1989,8 +2002,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     signOutAccount: (accountId) => openLaunchTab({ type: 'account-login', accountId, logout: true }),
     openPanel: (tab) => set({ rightPanel: { open: true, tab } }),
-    openUrlInPanel(projectId, url) {
-      preload().browser.newTab(projectId, url);
+    openUrlInPanel(projectId, url, forChat) {
+      if (forChat) void openPageForChat(projectId, forChat, url).catch(() => undefined);
+      else preload().browser.newTab(projectId, url);
       set({ rightPanel: { open: true, tab: 'browser' } });
     },
     openFileInPanel: (projectId, path, line) => set((st) => ({

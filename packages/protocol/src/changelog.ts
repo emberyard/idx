@@ -30,6 +30,18 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // NEXT (not yet released)
+  {
+    version: '0.1.60', date: '2026-11-01',
+    headlines: ['Close many at once: close other or all terminals, put away all finished chats of a project, each with the count and an Undo.', 'A new "Open now" list per project shows its browser tabs, terminals, dev servers and chats with how long each has been idle.'],
+    new: [
+      'Project menu > More > Open now… lists everything a project has open: browser tabs, terminals, running dev servers and chats, each with its idle age where the app knows it. Close a tab or terminal, or put away a finished chat, right from the list.',
+      'Right-click a terminal tab to close the other terminals or all of them. It asks first with the count (and says how many still run a command); Undo opens fresh shells in the same folder.',
+      'Project menu > More > Put away finished chats puts away every chat of the project that is not working, waiting on you, pinned or in front, with the count in the confirm and one Undo. Nothing is archived or deleted.',
+      'Settings > Labs > Close helper pages with their chat (Off): when you put a chat away, the Browser pages the app itself opened for it close too. A page you opened yourself never does.',
+    ],
+    switches: ['Close helper pages with their chat'],
+  },
   {
     version: '0.1.59', date: '2026-10-31',
     headlines: ['Simpler IDX: one Put away for chats you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 9 sections.', 'Rewind can put a project folder back to how it was before any turn, in every CLI, and undo that (Settings > Labs > Turn snapshots).'],

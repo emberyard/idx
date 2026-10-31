@@ -77,7 +77,7 @@ export function openInApp(d: FileOpenDeps, t: FileTarget, by: 'mouse' | 'keyboar
   if (d.chat && (inDetails || detailsCan)) { showInDetails(d.actions, d.chat, { kind: 'file', id: t.abs }, by); return; }
   if (!d.projectId) return;
   if (target.kind === 'files') d.actions.openFileInPanel(d.projectId, target.rel, t.line);
-  else d.actions.openUrlInPanel(d.projectId, target.url);
+  else d.actions.openUrlInPanel(d.projectId, target.url, d.chat);
 }
 
 /** The editor (or macOS default app). If the system cannot open it (the file is gone), the file shows its calm "no longer there" state in the app instead; no error toast. */
