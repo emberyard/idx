@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { PHONE_REMOTE } from '#config';
 import type { PhoneRemoteStatus } from '@idx/protocol/schemas';
 import { createFakeHost } from '../test/fakeHost';
@@ -81,6 +82,22 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(await screen.findByTestId('phone-pair-locked')).toHaveTextContent(C.pairLocked);
     await user.click(screen.getByTestId('phone-pair-lan'));
     await waitFor(() => expect(screen.queryByTestId('phone-pair-locked')).toBeNull());
+  });
+
+  it('IDX-746: a phone too old (or too new) for this Mac gets a plain notice; a fine phone gets none', async () => {
+    const dev = { id: 'd1', name: 'Work iPhone', pairedAt: Date.now() - 3_600_000, connected: 0 };
+    const old = createFakeHost({ 'phone.status': () => on({ devices: [{ ...dev, appVersion: '0.1.40', compat: 'phone-old' as const }] }) });
+    const first = renderWithIdx(ui, { ...phone, client: old });
+    expect(await screen.findByTestId('phone-compat')).toHaveTextContent(PHONE_COMPAT.copy.phoneOld.body('0.1.40'));
+    expect(screen.getByTestId('phone-compat')).toHaveTextContent(PHONE_COMPAT.copy.phoneOld.title);
+    first.unmount();
+    const ahead = createFakeHost({ 'phone.status': () => on({ devices: [{ ...dev, compat: 'mac-old' as const }] }) });
+    const second = renderWithIdx(ui, { ...phone, client: ahead });
+    expect(await screen.findByTestId('phone-compat')).toHaveTextContent(PHONE_COMPAT.copy.macBehind.body);
+    second.unmount();
+    renderWithIdx(ui, { ...phone, client: createFakeHost({ 'phone.status': () => on({ devices: [{ ...dev, appVersion: '0.1.56' }] }) }) });
+    await screen.findByText('Work iPhone');
+    expect(screen.queryByTestId('phone-compat')).toBeNull();
   });
 
   it('Remove asks first, then revokes the phone', async () => {

@@ -66,3 +66,7 @@ Verified 24 Oct 2026 against `--help`, the vendors' docs and one tiny capture pe
 - Nothing is written into the CLI's own config folders (`~/.grok`, `~/.cursor`) by IDX.
 - Status of a terminal chat without hooks comes from the terminal's output and says so on hover.
 - Live checks per CLI: `live:agy`, `live:grok`, `live:cursor`, `live:termstart`, `live:switchcarry`, `live:terminals`; the full list is in `docs/DEVELOPING.md`.
+
+## Correct course (IDX-507, Labs `chats.correct-course`, Limited)
+
+One composer action for every chat CLI (`packages/protocol/src/config-correct-course.ts`): `composeBrief` turns the typed text into "Correction from the user… / Stop: … / Instead: …" (rules only), `correctionPlan(kind)` picks the strongest SAFE method, never Redirect: Claude `now` (Send now: read in the same turn, a running tool moves to the background), Grok `queue` (its own queue; ACP steer/interject is unverified, see grok.md), Gemini and Cursor `queue` (held by IDX, sent when the turn ends), Antigravity not offered (terminal only, IDX never types into it). `CorrectionChip` shows Queued → Seen → Applied from the row's flags and whether the agent produced output after it (IDX cannot know it obeyed). Live check not yet written: extend `live:sendnow` with a Correct course click per CLI (fake CLIs).

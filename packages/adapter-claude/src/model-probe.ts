@@ -81,6 +81,35 @@ export async function probeClaudeAccount(i: ModelProbeInput): Promise<{ models: 
   }
 }
 
+/**
+ * IDX-747: one account's plan usage with no turn: the same promptless start as `probeClaudeAccount`, then the SDK's experimental
+ * usage call with `skipBehaviors` (no scan of local transcripts). Returns the raw answer; `undefined` when this SDK has no such call
+ * (the caller says "Could not check"). Spends no tokens. The probe is closed afterwards.
+ */
+export async function probeClaudeUsage(i: ModelProbeInput): Promise<unknown> {
+  const input = new AsyncQueue<SDKUserMessage>();
+  const q = (i.query ?? realQuery)({
+    prompt: input,
+    options: {
+      cwd: i.cwd, pathToClaudeCodeExecutable: i.claudeExecutable, settingSources: ['user'], settings: { ...PHONE_ACCESS.startupOverride },
+      persistSession: false, strictMcpConfig: true, mcpServers: {}, env: probeEnv(i),
+    },
+  });
+  const drain = (async () => { try { for await (const _ of q) { /* no turn runs */ } } catch { /* closed */ } })();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`usage read timed out after ${i.timeoutMs} ms`)), i.timeoutMs); });
+    const call = q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET;
+    if (typeof call !== 'function') return undefined;
+    return await Promise.race([call.call(q, { skipBehaviors: true }), timeout]);
+  } finally {
+    if (timer) clearTimeout(timer);
+    input.close();
+    q.close();
+    await Promise.race([drain, new Promise((r) => setTimeout(r, 1_000))]);
+  }
+}
+
 /** The probe runs no turn and asks for no transcript: the persistence override (set for real chats) is left off. */
 function probeEnv(i: ModelProbeInput): Record<string, string | undefined> {
   const env = mergeEnv(i.baseEnv, i.profileEnv ?? {}, i.clientApp, i.envUnset ?? []);

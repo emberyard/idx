@@ -526,6 +526,17 @@ describe('GrokDriver over the fake CLI', () => {
     return make({ FAKE_GROK_REPLAY_FILE: pointer })
   }
 
+  it('IDX-557: a 500k chat sends _meta.contextWindow and the meter uses 500k even though the model still advertises 256k', async () => {
+    const t = make()
+    await t.d.start(t.opts({ chatOptions: { contextWindow: 500_000 } }))
+    expect((t.log().find((l) => l.event === 'session') as { meta?: unknown }).meta).toEqual({ contextWindow: 500_000 })
+    const done = t.settle('done')
+    await t.d.send({ text: 'hello' })
+    await done
+    const parts = t.messages.filter((m) => m.role !== 'user').flatMap((m) => m.parts)
+    expect(parts.find((p) => p.type === 'context')).toMatchObject({ usedTokens: 130, maxTokens: 500_000 })
+  })
+
   it('REAL grok 1.0.67 (lean env), say hi: models from the handshake, no authenticate, thinking + text, real usage and cost, `_x.ai/*` noise ignored', async () => {
     const t = replay('grok-1.0.67-acp.jsonl')
     await t.d.start(t.opts())

@@ -36,6 +36,10 @@ Generic ACP code is its own package, `@idx/acp` (connection with an agent label,
 | Mid-turn input | A second `session/prompt` cancels the running one (same as Gemini): IDX holds the message until the turn ends. | S |
 | Reported errors | A blocked account (sign in, upgrade, payment, settings) arrives as ordinary reply text with `end_turn`. | S |
 
+## Plan usage (IDX-747, 31 Oct 2026, cursor-agent 2026.10.22-27dcf5f)
+
+`cursor-agent --help` has no usage command. `status --format json` reports authentication (`status`, `isAuthenticated`, token-present flags, and account fields). `about --format json` reports `cliVersion`, `subscriptionTier` (seen: a plan name), and account fields. Neither gives a used percent, a cap, or a reset time. The reader `read()` in `apps/host/src/usage-readers/cursor.ts` returns `{ error: 'Cursor CLI does not report usage' }`. Settings ▸ **Read Cursor usage** is off until turned on. IDX does not call the Cursor dashboard with the saved sign-in. Captures were redacted; they are not stored.
+
 ## How it maps onto IDX
 
 | IDX | Cursor |

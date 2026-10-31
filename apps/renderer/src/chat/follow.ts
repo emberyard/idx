@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 import type { TimelineItem } from './timeline';
 
 /**
- * IDX-400 Follow mode (Labs `chats.follow-mode`). While a turn works, the newest step of the running work block opens itself and the
+ * ticket 400 Follow mode (Labs `chats.follow-mode`). While a turn works, the newest step of the running work block opens itself and the
  * older passing steps of that block fold. It only sets fold DEFAULTS: a fold the person opened or closed by hand (foldMemory) always
  * wins, and a failed step stays open (`foldDefaultOpen`). Scrolling or clicking in the transcript freezes it where it is (the newest
  * step it had opened stays open, nothing else moves) until the turn ends.

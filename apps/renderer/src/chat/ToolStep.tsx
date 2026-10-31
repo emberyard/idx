@@ -343,7 +343,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   // remembered per chat under the tool_use id (the same id the detail panel uses).
   const failedStep = status === 'error' && !unrun && !blocked;
   const levelOpen = useFoldDefault('tool', { failed: failedStep, edit: EDIT_TOOLS.includes(call.name) });
-  // IDX-400 (Labs Follow mode): in the running block only the followed step opens by itself; a failed one stays open.
+  // ticket 400 (Labs Follow mode): in the running block only the followed step opens by itself; a failed one stays open.
   const fold = useFold(call.id, failedStep || followToolDefault(useFollow(), call.id, levelOpen));
   const open = fold.open;
   const rel = useRel();

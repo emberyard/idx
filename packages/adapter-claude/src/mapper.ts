@@ -19,6 +19,8 @@ export type MapperEvent =
   | { kind: 'replay'; uuid: string }
   | { kind: 'init'; info: InitInfo }
   | { kind: 'commands'; commands: SlashCommand[] }
+  /** IDX-401: the CLI's predicted next user message (arrives after the turn's `result`). */
+  | { kind: 'suggestion'; text: string }
   | { kind: 'result'; result: SDKResultMessage }
   /** Main-thread model output arrived (a turn is under way, even one Claude started on its own). */
   | { kind: 'output' }
@@ -140,6 +142,7 @@ export class TranscriptMapper {
         this.#streamMessageId = undefined;
         return [...closed, ...this.#activity.clearActivity(), { kind: 'result', result: msg }];
       }
+      case 'prompt_suggestion': return typeof msg.suggestion === 'string' && msg.suggestion.trim() !== '' ? [{ kind: 'suggestion', text: msg.suggestion.trim() }] : [];
       default: return [];
     }
   }

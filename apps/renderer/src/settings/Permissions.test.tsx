@@ -69,6 +69,36 @@ describe('Settings ▸ Mac permissions (IDX-209)', () => {
     expect(client.calls.filter((c) => c.method === 'settings.set').map((c) => c.params)).toEqual([{ agentsControlMacApps: true }, { agentsControlMacApps: false }]);
   });
 
+  it('a slow on-save cannot finish after off (IDX-434)', async () => {
+    fakeMac();
+    let stored = false;
+    let release: (() => void) | null = null;
+    let n = 0;
+    const client = createFakeHost({
+      'settings.get': () => ({ sandboxCleanupDays: 0, agentsControlMacApps: stored }),
+      'settings.set': (p) => {
+        const value = (p as { agentsControlMacApps: boolean }).agentsControlMacApps;
+        n += 1;
+        if (n === 1) {
+          return new Promise((res) => {
+            release = () => { stored = value; res({ sandboxCleanupDays: 0, agentsControlMacApps: value }); };
+          });
+        }
+        stored = value;
+        return { sandboxCleanupDays: 0, agentsControlMacApps: value };
+      },
+    });
+    const { user } = renderWithIdx(<PermissionsCenter />, { client });
+    const box = await screen.findByRole('switch', { name: PERMISSIONS.automationGuard.label });
+    await waitFor(() => expect(box).not.toBeDisabled());
+    await user.click(box);
+    await user.click(box);
+    expect(box).not.toBeChecked();
+    (release as (() => void) | null)?.();
+    await waitFor(() => expect(stored).toBe(false));
+    expect(client.calls.filter((c) => c.method === 'settings.set').map((c) => c.params)).toEqual([{ agentsControlMacApps: true }, { agentsControlMacApps: false }]);
+  });
+
   it('Set up all recommended explains each step before its prompt, is skippable, and finishes', async () => {
     const mac = fakeMac();
     const { user } = renderWithIdx(<PermissionsCenter />);

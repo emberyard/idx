@@ -105,6 +105,8 @@ export interface IdxState {
   activity: Record<string, Activity>;
   /** ticket 404: tokens the CLI has reported so far for a working chat's turn. Never persisted; gone when the chat stops working. */
   liveUsage: Record<string, LiveUsage>;
+  /** ticket 401: the CLI's predicted next messages for the chat's last turn (Labs: Next-step chips). Never persisted; gone when the chat works again. */
+  nextSteps: Record<string, string[]>;
   attention: AttentionItem[];
   /** ticket 698: snoozed chats by chat id (the host's `chat_snoozes`, pushed by `snooze.changed`). */
   snoozes: Record<string, Snooze>;
@@ -161,6 +163,8 @@ export interface IdxState {
   composerPut: { key: string; text: string; nonce: number } | null;
   /** ticket 460 A3: the next chat created from the draft in `projectId` is a fork of `parentId` (linked both ways once it exists). */
   forkPending: { projectId: string; parentId: string } | null;
+  /** ticket 726: the next chat created from the draft in `projectId` is tagged with this Jira ticket key (set when New chat loaded the ticket into the box). */
+  ticketPending: { projectId: string; key: string } | null;
   /** ticket 199: messages sent mid-turn that the agent has since read (the CLI replayed them): the transcript says "Seen". By message id; this window only. */
   seenMidTurn: Record<string, true>;
   /** ticket 63: phone access (Remote Control) per chat, from session.phoneState and 'phone' events. */
@@ -246,6 +250,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     permissions: {},
     activity: {},
     liveUsage: {},
+    nextSteps: {},
     attention: [],
     snoozes: {},
     profiles: [],
@@ -276,6 +281,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     composerInsert: null,
     composerPut: null,
     forkPending: null,
+    ticketPending: null,
     seenMidTurn: {},
     phone: {},
     live: {},

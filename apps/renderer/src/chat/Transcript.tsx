@@ -6,6 +6,7 @@ import { useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadOlderMessages } from '../store/hydrate';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS, NO_HISTORY } from '../store/store';
 import { BackgroundWork } from './BackgroundWork';
+import { ScheduledWork } from './ScheduledWork';
 import { LiveStatusLine } from './LiveStatusLine';
 import { LiveItemsContext } from './liveItems';
 import { PermissionCard } from './PermissionCard';
@@ -27,7 +28,7 @@ import { latestSummary, RecapCard } from './RecapCard';
 import { FollowContext, followTarget } from './follow';
 import { useLab } from '../store/labs';
 
-/** Keys that scroll the transcript by hand (IDX-400: they pause Follow mode). */
+/** Keys that scroll the transcript by hand (ticket 400: they pause Follow mode). */
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ']);
 
 export function Transcript({ sessionId }: { sessionId: string | null }) {
@@ -49,7 +50,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const endSteps = usePrefs((p) => p.endOfTurnSteps);
   const items = useMemo(() => buildTimeline(messages, working, resolveEndOfTurnLimits(endSeconds, endSteps)), [messages, working, endSeconds, endSteps]);
   const logRef = useRef<HTMLDivElement>(null);
-  // IDX-400 Follow mode: on only while a turn works; a hand scroll or a click in the transcript freezes it until the turn ends.
+  // ticket 400 Follow mode: on only while a turn works; a hand scroll or a click in the transcript freezes it until the turn ends.
   const followLab = useLab('chats.follow-mode').allows({ projectId: project?.id ?? null });
   const [paused, setPaused] = useState<{ sessionId: string | null; openId: string | null } | null>(null);
   const pausedHere = paused !== null && paused.sessionId === sessionId;
@@ -145,6 +146,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}
         <OutgoingRows outKey={sessionId} sessionId={sessionId} />
         <BackgroundWork sessionId={sessionId} />
+        <ScheduledWork sessionId={sessionId} />
         <LiveStatusLine sessionId={sessionId} items={items} />
         {/* ticket 705: where the chat stands, when it is opened after being idle (one per chat: keyed so the open time is per chat). */}
         <RecapCard key={sessionId} sessionId={sessionId} summary={latestSummary(items)} />

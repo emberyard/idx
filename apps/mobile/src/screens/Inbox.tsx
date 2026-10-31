@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { inboxOf, type Connection } from '@idx/phone-core';
+import { has, inboxOf, type Connection } from '@idx/phone-core';
+import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { GLOSSARY, PHONE_REMOTE, PRODUCT_NAME, SNOOZE } from '@idx/protocol/config';
 import { forgetHost } from '../hosts';
 import { loadHome } from '../net';
@@ -31,6 +32,8 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
   const [showAway, setShowAway] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const unpaired = state === 'unpaired';
+  // IDX-746: an older Mac has no results; the entry stays, greyed, and says which IDX has it.
+  const hasResults = has(useApp((x) => x.compat), 'results.v1');
   const origin = useApp((x) => x.hosts?.[0]?.origin ?? null);
   // Removed on the Mac: forget the token here too, and go back to pairing.
   const pairAgain = async () => {
@@ -117,7 +120,8 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
 
   return (
     <Screen testID="screen-inbox">
-      <LargeHeader title={PRODUCT_NAME} action={<Btn kind="plain" label={N.results} onPress={() => go({ name: 'results' })} testID="open-results" />} />
+      <LargeHeader title={PRODUCT_NAME} action={<Btn kind="plain" label={N.results} onPress={() => go({ name: 'results' })} disabled={!hasResults} testID="open-results" />} />
+      {hasResults ? null : <T style={[TYPE.footnote, st.needs, { color: c['muted-foreground'] }]} testID="results-needs">{PHONE_COMPAT.copy.needsFeature(featureSince('results.v1'))}</T>}
       {unpaired ? <View style={s.pad}><Btn big kind="primary" label={A.pairAgain} onPress={() => void pairAgain()} testID="pair-again" /></View> : null}
       <ScrollView contentContainerStyle={st.list} testID="inbox-list"
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>
@@ -144,6 +148,7 @@ function Plus({ color }: { color: string }) {
 const st = StyleSheet.create({
   list: { flexGrow: 1, paddingBottom: SPACE.xl },
   calm: { marginHorizontal: SPACE.lg + SPACE.lg },
+  needs: { marginHorizontal: SPACE.lg + SPACE.lg, marginBottom: SPACE.xs },
   fold: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: SPACE.xxl + SPACE.md, marginTop: SPACE.md, marginHorizontal: SPACE.lg + SPACE.lg },
   toolbar: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.xs, borderTopWidth: HAIRLINE },
   plus: { width: SPACE.md + SPACE.xs, height: SPACE.md + SPACE.xs, alignItems: 'center', justifyContent: 'center' },

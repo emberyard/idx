@@ -1,18 +1,20 @@
 import { z } from 'zod';
-import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER } from '../config.js';
+import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER, USAGE_SAMPLES } from '../config.js';
 import { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
   RunningProcesses, ReleaseResult, HostInfo,
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhonePushChannel, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
-  IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
+  IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
 import { FoundConfigSchema, FoundListResult } from './found-folder.js';
+import { CompareListResult, CompareRun, CompareStartParams } from './compare.js';
+import { ChatTicket, JiraIssue, JiraStatus, PrInfo } from './jira-links.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
@@ -194,9 +196,36 @@ export const FilesWatchState = z.object({
 export type FilesWatchState = z.infer<typeof FilesWatchState>;
 export const FilesRevealParams = z.object({ path: Id, app: z.enum(['finder', 'cursor']) });
 
+const ProtocolRange = z.object({ current: z.number().int(), min: z.number().int() });
+const HostHelloParams = z.object({
+  client: z.enum(['native', 'web']),
+  appVersion: z.string().max(32).optional(),
+  build: z.string().max(32).optional(),
+  protocol: ProtocolRange,
+  features: z.array(z.string().max(64)).max(200).default([]),
+});
+const HostHelloResult = z.object({
+  hostVersion: z.string(),
+  protocol: ProtocolRange,
+  /** Feature ids this Mac has (`PHONE_COMPAT.features`); an id this build does not know is simply ignored. */
+  features: z.array(z.string()),
+  methods: z.array(z.string()),
+  events: z.array(z.string()),
+  /** Renamed or retired names still answered, with the release they go away after. */
+  deprecated: z.array(z.object({ name: z.string(), removeAfter: z.string().optional() })).default([]),
+  phoneMin: z.string().nullable().default(null),
+  phoneLatest: z.string().nullable().default(null),
+});
+
 export const methods = {
   'host.ping': { params: Empty, result: z.object({ pong: z.literal(true), ts: Timestamp }) },
   'host.version': { params: Empty, result: z.object({ version: z.string(), protocol: z.number().int() }) },
+  /**
+   * IDX-746: the version and capability handshake, both ways. The client says who it is (`client`, `appVersion`, `protocol`, `features`);
+   * the Mac answers with what it is and what a phone may use. Every field the Mac adds later is optional here, so an older client keeps
+   * parsing the answer. A Mac before 0.1.60 refuses this call (not in its phone list): the phone then falls back to `host.version`.
+   */
+  'host.hello': { params: HostHelloParams, result: HostHelloResult },
   /** IDX-701: this host's stable id, platform and listen address (a client keys paths by `{ host, path }`). */
   'host.info': { params: Empty, result: HostInfo },
   'profile.list': { params: Empty, result: z.array(Profile) },
@@ -316,11 +345,30 @@ export const methods = {
    * `found.config` / `found.setConfig` are the roots, excludes and depth. Nothing here adds a project or touches a folder on disk.
    */
   'found.list': { params: z.object({ kick: z.boolean().optional() }), result: FoundListResult },
+  // IDX-597: Try it N ways (Labs). `compare.list` answers `enabled: false` when the switch is Off; the others refuse.
+  'compare.list': { params: z.object({ projectId: z.string().optional() }), result: CompareListResult },
+  'compare.start': { params: CompareStartParams, result: CompareRun },
+  'compare.get': { params: z.object({ id: z.string() }), result: CompareRun },
+  'compare.runTests': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
+  'compare.keep': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
+  'compare.discard': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
   'found.scan': { params: Empty, result: FoundListResult },
   'found.ignore': { params: z.object({ path: z.string().min(1).max(4096), scope: z.enum(['folder', 'parent']).optional() }), result: FoundListResult },
   'found.restore': { params: Empty, result: FoundListResult },
   'found.config': { params: Empty, result: FoundConfigSchema },
   'found.setConfig': { params: z.object({ roots: z.array(z.string().min(1).max(512)).max(12).optional(), excludes: z.array(z.string().min(1).max(512)).max(200).optional(), depth: z.number().int().min(1).max(6).optional(), reset: z.boolean().optional() }), result: FoundConfigSchema },
+  /**
+   * IDX-726 / IDX-627 (Labs `integrations.jira-pr`): read-only Jira and PR beside the chat. `jira.save` seals the token in the secret store
+   * (the answer never carries it); `jira.issue` is one GET of `/rest/api/3/issue/{key}`; `jira.tag` / `jira.chat` keep and read a chat's ticket key;
+   * `pr.status` runs the person's own `gh pr view` in the chat's folder and answers null when there is nothing to show (no gh, not signed in, no PR).
+   */
+  'jira.status': { params: Empty, result: JiraStatus },
+  'jira.save': { params: z.object({ site: z.string().min(1).max(200), email: z.string().min(1).max(254), token: z.string().max(512).optional() }), result: JiraStatus },
+  'jira.clear': { params: Empty, result: JiraStatus },
+  'jira.issue': { params: z.object({ key: z.string().min(1).max(32), projectId: z.string().min(1).nullable().optional() }), result: JiraIssue },
+  'jira.tag': { params: z.object({ sessionId: Id, key: z.string().min(1).max(32) }), result: ChatTicket },
+  'jira.chat': { params: z.object({ sessionId: Id }), result: ChatTicket.nullable() },
+  'pr.status': { params: z.object({ sessionId: Id }), result: PrInfo.nullable() },
   'project.list': { params: z.object({ includeArchived: z.boolean().optional() }), result: z.array(Project) },
   'project.create': { params: z.object({ path: z.string().min(1), name: z.string().min(1).optional() }), result: Project },
   /**
@@ -669,6 +717,9 @@ export const methods = {
       projectIds: z.array(Id).optional(),
       activeProjectId: Id.nullable().optional(),
       layout: PanelLayout.optional(),
+      /** IDX-576: the push number and renderer change this save already includes. Echoed on `window.changed`; not stored. */
+      seq: z.number().optional(),
+      rev: z.number().optional(),
     }),
     result: AppWindow,
   },
@@ -737,6 +788,8 @@ export const methods = {
   /** IDX-709: the daily real-CLI check: whether it is on and the recent runs (Settings > Diagnostics). */
   'smoke.last': { params: Empty, result: SmokeStatus },
   /** IDX-496: the daily rollup (per CLI x pool x account x model), newest first. */
+  /** IDX-747 P5: dollars the CLIs reported for metered accounts today and this month (and for one chat). Turns with no reported cost add nothing, never 0 by guess. */
+  'usage.spend': { params: z.object({ sessionId: z.string().optional() }), result: z.object({ dayUsd: z.number(), monthUsd: z.number(), chatUsd: z.number().nullable() }) },
   'usage.daily': { params: z.object({ days: z.number().int().min(1).max(USAGE_LEDGER.dailyMaxDays).optional() }), result: z.array(UsageDailyRow) },
   /** IDX-496: a feature event for frecency and the usage timeline (open, switch, terminal, search). Ids only, never content. */
   'usage.event': {
@@ -765,6 +818,10 @@ export const methods = {
   /** IDX-496: delete every ledger row. */
   'usage.reset': { params: Empty, result: z.object({ deleted: z.number().int().nonnegative() }) },
   /** IDX-496: write every ledger row as JSON to the Downloads folder; returns the file and the row count. */
+  /** IDX-747: read plan usage again now, for one account or all (omit `accountId`). Returns one row per account asked; a failure keeps the old figures. */
+  'usage.recheck': { params: z.object({ accountId: Id.optional() }), result: z.array(UsageRecheckRow) },
+  /** IDX-747: stored readings, oldest first (history for pace and trends). */
+  'usage.samples': { params: z.object({ accountId: Id.optional(), sinceMs: Timestamp.optional(), limit: z.number().int().min(1).max(USAGE_SAMPLES.listMax).optional() }), result: z.array(UsageSample) },
   'usage.export': { params: Empty, result: z.object({ path: z.string(), rows: z.number().int().nonnegative() }) },
   /** IDX-732: the time ledger's state (recording follows `usageTracking`), how many spans it holds, the idle limit. */
   'time.status': { params: Empty, result: TimeStatus },
