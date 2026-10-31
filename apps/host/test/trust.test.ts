@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -223,6 +223,71 @@ describe('Quiet files: ask first, back up, list, undo (IDX-623)', () => {
     expect(d.safeParse({ projectId, cli: 'claude', choice: 'yes' }).success).toBe(false);
     expect(d.safeParse({ projectId, cli: 'cursor', choice: 'once' }).success).toBe(false);
     expect(methods['otherFiles.undo'].params.safeParse({ id: '' }).success).toBe(false);
+  });
+});
+
+describe('Let Claude read AGENTS.md: one @AGENTS.md line in CLAUDE.md (IDX-703)', () => {
+  const project = () => ({ id: 'p1', name: 'Proj', path: folder });
+  const make = (sharing = true) => { const t = { v: 5000 }; return new QuietFiles({ dataDir: data, projects: { get: () => project(), list: () => [project()] }, runtime: rt(), sharing: () => sharing, now: () => t.v++ }); };
+  const importAsks = (q: QuietFiles) => q.ask('p1').filter((a) => a.kind === 'claude-md-import');
+  const claudeMd = () => join(folder, 'CLAUDE.md');
+
+  it('offers the exact one-line change, writes nothing, and only when CLAUDE.md and AGENTS.md both exist and sharing is on', () => {
+    writeFileSync(join(folder, 'AGENTS.md'), '# a\n');
+    expect(importAsks(make())).toEqual([]); // no CLAUDE.md
+    writeFileSync(claudeMd(), '# Notes\nuse pnpm\n');
+    const before = snapshot(home);
+    expect(importAsks(make())).toEqual([{ projectId: 'p1', cli: 'claude', kind: 'claude-md-import', file: claudeMd(), before: [], after: ['@AGENTS.md'] }]);
+    expect(snapshot(home)).toEqual(before);
+    expect(importAsks(make(false))).toEqual([]); // shared context off for the project
+    rmSync(join(folder, 'AGENTS.md'));
+    expect(importAsks(make())).toEqual([]); // nothing to import
+  });
+
+  it('no offer when CLAUDE.md already imports AGENTS.md, or is a link', () => {
+    writeFileSync(join(folder, 'AGENTS.md'), '# a\n');
+    writeFileSync(claudeMd(), '# Notes\n@./AGENTS.md\n');
+    expect(importAsks(make())).toEqual([]);
+    rmSync(claudeMd());
+    symlinkSync(join(folder, 'AGENTS.md'), claudeMd());
+    expect(importAsks(make())).toEqual([]);
+  });
+
+  it('applying puts the line first, backs up the original, lists it; Undo removes only that line; no second offer while it is there', () => {
+    writeFileSync(join(folder, 'AGENTS.md'), '# a\n');
+    writeFileSync(claudeMd(), '# Notes\nuse pnpm\n', { mode: 0o640 });
+    const q = make();
+    expect(q.decide('p1', 'claude', 'once', 'claude-md-import')).toBe('trusted');
+    expect(readFileSync(claudeMd(), 'utf8')).toBe('@AGENTS.md\n# Notes\nuse pnpm\n');
+    expect(statSync(claudeMd()).mode & 0o777).toBe(0o640);
+    expect(readdirSync(folder).sort()).toEqual(['AGENTS.md', 'CLAUDE.md']); // no temp file left
+    const [e] = q.list();
+    expect(e).toMatchObject({ kind: 'claude-md-import', cli: 'claude', projectId: 'p1', file: claudeMd(), source: 'idx', undoneAt: null });
+    expect(readFileSync(e!.backup!, 'utf8')).toBe('# Notes\nuse pnpm\n');
+    expect(OtherFileChange.array().safeParse(q.list()).success).toBe(true);
+    expect(importAsks(q)).toEqual([]);
+    writeFileSync(claudeMd(), `${readFileSync(claudeMd(), 'utf8')}later line\n`); // the person kept editing
+    q.undo(e!.id);
+    expect(readFileSync(claudeMd(), 'utf8')).toBe('# Notes\nuse pnpm\nlater line\n');
+    expect(q.list()[0]?.undoneAt).not.toBeNull();
+    expect(importAsks(q)).toHaveLength(1); // offered again, since the line is gone
+  });
+
+  it("Don't: nothing written and never asked again; the trust questions are unaffected", () => {
+    writeFileSync(join(folder, 'AGENTS.md'), '# a\n');
+    writeFileSync(claudeMd(), '# Notes\n');
+    const q = make();
+    expect(q.decide('p1', 'claude', 'never', 'claude-md-import')).toBe('skipped');
+    expect(readFileSync(claudeMd(), 'utf8')).toBe('# Notes\n');
+    expect(importAsks(make())).toEqual([]);
+    expect(methods['otherFiles.decide'].params.safeParse({ projectId: '00000000-0000-4000-8000-000000000001', cli: 'claude', choice: 'once', kind: 'claude-md-import' }).success).toBe(true);
+  });
+
+  it('deciding after the file changed to already import it writes nothing', () => {
+    writeFileSync(join(folder, 'AGENTS.md'), '# a\n');
+    writeFileSync(claudeMd(), '@AGENTS.md\n');
+    expect(make().decide('p1', 'claude', 'once', 'claude-md-import')).toBe('already');
+    expect(readFileSync(claudeMd(), 'utf8')).toBe('@AGENTS.md\n');
   });
 });
 

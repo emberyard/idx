@@ -13,6 +13,8 @@
 //      folder (never beside the file), and the change is listed in Settings > Files IDX changed; "Don't" for Gemini writes
 //      nothing. Full is allowed "Always" over RPC; Careful is never asked, so its fake CLI sees an untrusted folder. Undo puts
 //      back what was there and keeps the CLI's own keys.
+//   2d. IDX-703: shared context on + a CLAUDE.md without the import -> the app asks "Let Claude read AGENTS.md?", shows the one added
+//      line, writes nothing until Add the line, backs up into IDX's folder, lists it; Undo (Settings) removes only that line.
 //   3. Nothing this run wrote (its scratch folder paths) reached the real ~/.claude.json or its backup (read-only content check).
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -192,6 +194,45 @@ try {
   const undone = await host.call('otherFiles.undo', { id: e1.id });
   const st3 = JSON.parse(readFileSync(stateFile, 'utf8'));
   check('Undo: the Balanced trust mark is gone, everything else is kept', undone.entries.find((e) => e.id === e1.id)?.undoneAt !== null && st3.projects[balanced.path]?.hasTrustDialogAccepted !== true && st3.projects[full.path]?.hasTrustDialogAccepted === true && st3.numStartups === 3, st3.projects);
+
+  // 2d. IDX-703: shared context writes AGENTS.md, but Claude Code ignores it when CLAUDE.md exists: IDX asks before adding `@AGENTS.md` to CLAUDE.md.
+  const shared = await mk('shared');
+  const mdOrig = '# Notes\nuse pnpm\n';
+  writeFileSync(join(shared.path, 'CLAUDE.md'), mdOrig);
+  await host.call('safety.set', { trustByProject: { [shared.project.id]: 'balanced' } });
+  await host.call('otherFiles.decide', { projectId: shared.project.id, cli: 'claude', choice: 'never' });
+  await host.call('otherFiles.decide', { projectId: shared.project.id, cli: 'gemini', choice: 'never' });
+  const imp = (r) => r.asks.filter((a) => a.kind === 'claude-md-import');
+  check('IDX-703: no offer while shared context is off for the project', imp(await host.call('otherFiles.ask', { projectId: shared.project.id })).length === 0);
+  await host.call('settings.set', { intelFilesEnabled: true });
+  await host.call('intel.apply', { projectId: shared.project.id });
+  check('IDX-703: shared context wrote AGENTS.md and left CLAUDE.md alone', existsSync(join(shared.path, 'AGENTS.md')) && readFileSync(join(shared.path, 'CLAUDE.md'), 'utf8') === mdOrig);
+  const impAsks = imp(await host.call('otherFiles.ask', { projectId: shared.project.id }));
+  check('IDX-703: the offer is the exact one-line change, and asking wrote nothing', impAsks.length === 1 && impAsks[0].after.join() === '@AGENTS.md' && impAsks[0].before.length === 0 && readFileSync(join(shared.path, 'CLAUDE.md'), 'utf8') === mdOrig, impAsks);
+  await M.eval(`window.__idxTest.setState({ view: 'chat' })`).catch(() => null);
+  await openProject(M, shared.project.id);
+  await M.eval(`window.__idxTest.setState({ activeProjectId: ${JSON.stringify(shared.project.id)} })`);
+  await M.eval(`window.__idxTest.actions.openProject(${JSON.stringify(shared.project.id)})`).catch(() => null);
+  await M.eval(`window.__idxTest.getState().view === 'chat' || window.__idxTest.setState({ view: 'chat' })`).catch(() => null);
+  const impText = await until('the app asks "Let Claude read AGENTS.md?"', () => M.eval(`document.querySelector('[data-other-file-ask]')?.innerText?.includes(${JSON.stringify(QUIET_FILES.copy.importAskTitle)}) ? document.querySelector('[data-other-file-ask]').innerText : null`), 20000).catch(() => null);
+  check('IDX-703: the question shows in the project chat', !!impText, impText);
+  await M.eval(`document.querySelector('[data-other-file-ask] [data-other-file-details]')?.click()`);
+  await sleep(300);
+  const impDetail = await M.eval(`document.querySelector('[data-other-file-ask]')?.innerText ?? ''`);
+  check('IDX-703: it shows the file and the added line, and nothing is written yet', impDetail.includes(join(shared.path, 'CLAUDE.md')) && impDetail.includes('@AGENTS.md') && readFileSync(join(shared.path, 'CLAUDE.md'), 'utf8') === mdOrig, impDetail.slice(0, 300));
+  await M.eval(`document.querySelector('[data-other-file-choice="once"]').click()`);
+  const mdNow = await until('CLAUDE.md gets the line', () => { const t = readFileSync(join(shared.path, 'CLAUDE.md'), 'utf8'); return t.startsWith('@AGENTS.md\n') ? t : null; }, 10000).catch(() => null);
+  check('IDX-703: apply puts @AGENTS.md first and keeps the rest byte for byte', mdNow === `@AGENTS.md\n${mdOrig}`, mdNow);
+  const e2 = (await host.call('otherFiles.list', {})).entries.find((e) => e.kind === 'claude-md-import' && e.projectId === shared.project.id);
+  check('IDX-703: it is listed with a backup of the original inside IDX\'s data folder', !!e2 && e2.undoneAt === null && e2.backup?.startsWith(join(DIR, 'data')) && readFileSync(e2.backup, 'utf8') === mdOrig, e2);
+  check('IDX-703: no second offer while the line is there', imp(await host.call('otherFiles.ask', { projectId: shared.project.id })).length === 0);
+  await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'permissions' })`);
+  const row2 = await until('Settings > Files IDX changed shows it', () => M.eval(`(() => { const r = document.querySelector('[data-files-changed] [data-file-change="${e2?.id}"]'); return r ? r.innerText : null; })()`), 10000).catch(() => null);
+  check('IDX-703: Settings > Files IDX changed lists it with Undo', !!row2 && row2.includes(QUIET_FILES.copy.undo), row2);
+  await M.eval(`[...document.querySelectorAll('[data-file-change="${e2?.id}"] button')].find((b) => b.innerText.trim() === ${JSON.stringify(QUIET_FILES.copy.undo)})?.click()`);
+  const mdBack = await until('Undo removes the line', () => { const t = readFileSync(join(shared.path, 'CLAUDE.md'), 'utf8'); return t === mdOrig ? t : null; }, 10000).catch(() => null);
+  check('IDX-703: Undo (clicked in Settings) removes only that line', mdBack === mdOrig, readFileSync(join(shared.path, 'CLAUDE.md'), 'utf8'));
+  await M.eval(`window.__idxTest.setState({ view: 'chats' })`).catch(() => null);
 
   // 3. the real files were not touched
   const lk = leaked();

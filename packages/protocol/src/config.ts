@@ -7328,6 +7328,16 @@ export const QUIET_FILES = {
     earlier: `Found from an earlier ${PRODUCT_NAME}. ${PRODUCT_NAME} or you may have set this.`,
     oldBackup: `An old backup copy an earlier ${PRODUCT_NAME} left beside the file. Undo moves it into ${PRODUCT_NAME}'s own folder.`,
     trustMark: (cli: string, project: string) => `${cli}: trust ${project}`,
+    /** IDX-703: Claude Code reads AGENTS.md only when the project has no CLAUDE.md, unless CLAUDE.md imports it. */
+    importKind: 'claude-md-import',
+    importLine: '@AGENTS.md',
+    importFile: 'CLAUDE.md',
+    importAskTitle: 'Let Claude read AGENTS.md?',
+    importBody: (project: string) =>
+      `${PRODUCT_NAME} wrote shared context pointers into AGENTS.md for ${project}. This project also has a CLAUDE.md, and then Claude Code ignores AGENTS.md. ${PRODUCT_NAME} can add one line at the top of CLAUDE.md that imports it. Nothing else in the file changes.`,
+    importAdd: 'Add the line',
+    importMark: (project: string) => `Claude Code: read AGENTS.md in ${project}`,
+    importUndoNote: 'Undo removes that one line.',
     oldBackupLabel: (cli: string) => `${cli}: old backup copy`,
     undoFailed: "Couldn't undo",
     decideFailed: "Couldn't change the file",

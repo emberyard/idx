@@ -5,6 +5,7 @@ import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { Badge, Button, Dialog, Switch, toast } from '../ui';
 import { Card, Row } from './parts';
+import { isImport, useOtherFileAsks } from './OtherFiles';
 
 const U = INTEL_POINTERS.ui;
 
@@ -18,6 +19,7 @@ export function IntelSettings() {
   const [removing, setRemoving] = useState<Project | null>(null);
   const [resetting, setResetting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const offer = useOtherFileAsks((s) => s.offer);
   const enabled = settings.data?.intelFilesEnabled === true;
   const written = settings.data?.intelFiles ?? {};
   const writtenCount = Object.keys(written).length;
@@ -61,7 +63,7 @@ export function IntelSettings() {
             {preview.data.files.map((f) => <FilePreview key={`${f.where}:${f.path}`} file={f} />)}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setPreview(null)}>{U.cancel}</Button>
-              <Button disabled={busy || preview.data.blocked} onClick={() => { const id = preview.project.id; setPreview(null); void run(() => client.call('intel.apply', { projectId: id }), U.writtenDone); }}>{U.writeButton}</Button>
+              <Button disabled={busy || preview.data.blocked} onClick={() => { const id = preview.project.id; setPreview(null); void run(async () => { await client.call('intel.apply', { projectId: id }); await offerImport(id); }, U.writtenDone); }}>{U.writeButton}</Button>
             </div>
           </div>
         ) : null}
@@ -82,6 +84,11 @@ export function IntelSettings() {
       </Dialog>
     </div>
   );
+
+  /** Once pointers are in AGENTS.md, a project with a CLAUDE.md gets the question "Let Claude read AGENTS.md?" (nothing written yet). */
+  async function offerImport(projectId: string): Promise<void> {
+    try { offer((await client.call('otherFiles.ask', { projectId })).asks.filter(isImport)); } catch { /* the question is also asked when the project is opened */ }
+  }
 
   async function removeAndReport(projectId: string | undefined): Promise<void> {
     const r = await client.call('intel.remove', projectId ? { projectId } : {});

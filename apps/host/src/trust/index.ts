@@ -22,6 +22,8 @@ export interface TrustDeps {
   projects: Pick<ProjectService, 'get' | 'list'>;
   log: (message: string) => void;
   runtime?: TrustRuntime | undefined;
+  /** IDX-703: shared context pointers are written for this project (then the CLAUDE.md import is offered). */
+  sharing?: ((projectId: string) => boolean) | undefined;
   /** IDX's own data folder: the only place the change list and backups are written (IDX-623). */
   dataDir: string;
   now?: (() => number) | undefined;
@@ -36,11 +38,11 @@ export interface TrustDeps {
 export function registerTrust(server: Pick<RpcServer, 'handle'>, d: TrustDeps): QuietFiles {
   const open = d.open ?? ((url: string) => { spawn('open', [url], { stdio: 'ignore', detached: true }).unref(); });
   const now = d.now ?? Date.now;
-  const quiet = new QuietFiles({ dataDir: d.dataDir, projects: d.projects, runtime: d.runtime, now, log: d.log });
+  const quiet = new QuietFiles({ dataDir: d.dataDir, projects: d.projects, runtime: d.runtime, sharing: d.sharing, now, log: d.log });
   // First run of this version: list what an earlier IDX wrote (read only). Never fatal to the host.
   try { quiet.scanEarlier(); } catch (e) { d.log(`files: could not list earlier changes: ${(e as Error).message}`); }
   server.handle('otherFiles.ask', (p) => ({ asks: quiet.ask(p.projectId) }));
-  server.handle('otherFiles.decide', (p) => ({ outcome: quiet.decide(p.projectId, p.cli, p.choice) }));
+  server.handle('otherFiles.decide', (p) => ({ outcome: quiet.decide(p.projectId, p.cli, p.choice, p.kind) }));
   server.handle('otherFiles.list', () => ({ entries: quiet.list() }));
   server.handle('otherFiles.undo', (p) => {
     try { return { entries: quiet.undo(p.id) }; } catch (e) { throw new RpcError(RpcErrorCode.InvalidParams, (e as Error).message); }
