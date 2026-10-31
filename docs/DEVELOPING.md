@@ -206,6 +206,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:termrecovery` | IDX-462 stale terminal repairs itself (lost WebGL context, focus, tab switch) and the Redraw terminal button, on a replayed real Grok session |
 | `live:status` | the status line never lies: slow tool named in words, parallel sub-agents, a background shell, a silent tool |
 | `live:limits` | plan-limit truth: the strip, hint, chip and Diagnostics agree; "limit reached" only on a standing genuine rejection |
+| `live:geminiterm` | IDX-238 Gemini ACP depth on the fake gemini: Labs ▸ Gemini runs commands through IDX Off/On/Off (terminal capability, output as the tool result, refused out loud), a background command in Background work (running, completed with its last line), the CLI's later reply, context reading from `usage_update`; the fake rejects wrong answer shapes |
 | `live:limitcard` | IDX-728 limit card for Gemini / Grok / Cursor quota failures (fake `!quota` / `!fail`): one note, the card, the hand-off draft (nothing sent), Labs ▸ Limit card Off |
 | `live:stopped` | a question or approval on a stopped chat: Resume and send answer / allow / deny, Needs you wording, nothing resumes by itself |
 | `live:fileopen` | one file-opening model: click opens a project file in Details (HTML and files outside the project in the Browser panel), ⌘-click the editor, line jump, missing file note |
@@ -640,6 +641,17 @@ Settings ▸ Labs ▸ Workflow rows (`chats.workflow-rows`, ships Off). A Claude
 | Current phase, per-agent progress, per-agent transcript, cost | no event carries them (agents inside a workflow have no task id) | shown as "Not reported by Claude Code" |
 
 The facts ride on `TaskPart.workflow` (optional, no migration; an older build ignores it). A new field must come from a real event, never a guess. Live: `live:gaps` section 237 (not yet run on a Mac).
+
+## Gemini ACP depth (IDX-238)
+
+| Part | How |
+|---|---|
+| terminal/* | Labs ▸ Gemini runs commands through IDX (`chats.gemini-terminal`, ships Off; `GEMINI_TERMINAL` in config.ts). On: `initialize` says `clientCapabilities.terminal: true` and `AcpTerminals` (`packages/adapter-gemini/src/acp-terminals.ts`) answers `terminal/create`, `output`, `wait_for_exit`, `kill`, `release` for that chat's own session id: real child processes in their own group (`spawnGroup`), output kept in memory only (newest `outputByteLimit` bytes, cap `GEMINI_TERMINAL.maxOutputBytes`), at most `maxPerChat` per chat, the host's env (never the account's secrets) plus the request's `env`, a one-string command with shell characters runs through `/bin/sh -c`. The switch is read at launch (the capability) AND on every `terminal/create`, so Off refuses the next command out loud without a restart. Approval stays Gemini's own `session/request_permission` (Bypass held list included). A chat that stops or whose CLI dies ends every command. |
+| Background shells | A command still running when its tool step finishes, or when the answer ends, gets a `task` row (`taskType` `local_bash`, `background: true`, message id `gemini-term:<id>`), so the existing Background work list, keep-awake count and end notice (`BackgroundJobs.observe`) pick it up. It ends there with Completed / Failed (exit code) / Stopped (IDX or the person ended it) and its last output line as the summary. |
+| usage_update | `{ used, size }` is the context meter: one `context` part under the stable message id `gemini-context` (each update replaces the last; a malformed reading is skipped). `result.usage` (`thoughtTokens`, `cachedReadTokens`, `cachedWriteTokens`) adds reasoning and cache counts to the turn's usage line; `_meta.quota` still wins for input/output. |
+| Updates after a turn | An update with no `session/prompt` running (a reply the CLI began itself, a late tool update, a command ending in the background) is shown: the chat turns Working, and settles to Done after `GEMINI_TERMINAL.afterTurnQuietMs` of silence (there is no prompt result to wait for). A late update for a tool of the last turn alone never changes the status. A message the person sends ends that reply first. Mode echoes outside a turn are still dropped. |
+| Not captured | The 0.65.0 capture (IDX-750) declares `terminal: false` and holds no tool exchange, so the exact frames Gemini sends for `terminal/*` and for background shells are from the ACP schema, not a recording. The fake (`fake-gemini-acp.mjs`: `!term`, `!termargs`, `!bg`, `!late`, `!badusage`) rejects answers that break the schema. Record a real exchange with the ACP recorder (IDX-750) with the switch On and compare. |
+| Tests | `acp-terminals.test.ts`, `acp-terminal-driver.test.ts` (the driver against the fake), `gemini-cli-verified.test.ts` (capture replay: context + reasoning), `pnpm drift:fakes`; live: `scripts/live/live-lock.sh geminiterm pnpm live:geminiterm`. |
 
 ## Close many at once and Open now (IDX-598)
 

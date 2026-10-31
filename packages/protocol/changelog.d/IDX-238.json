@@ -1,0 +1,9 @@
+{
+  "new": [
+    "Gemini chats show the context meter from the CLI's own usage reports, and a reply Gemini starts on its own after an answer (or a command that finishes later) now appears instead of being dropped.",
+    "Gemini runs commands through IDX (Settings > Labs, off): Gemini hands its shell commands to IDX, and a command that keeps running after the answer shows under Background work until it ends."
+  ],
+  "switches": [
+    "Gemini runs commands through IDX"
+  ]
+}
