@@ -353,7 +353,7 @@ export interface RpcMap {
   'files.watchDirs': { params: { root: string; owner: string; dirs: string[] }; result: FilesWatchState };
   'attention.list': { params: Empty; result: AttentionItem[] };
   /** ticket 698: snoozed chats (a time, or until the chat replies), kept by the host. */
-  /** IDX-729 */
+  /** ticket 729 */
   'orchestration.board': { params: { mainId: string }; result: OrchBoard };
   'orchestration.delegate': { params: OrchDelegateParams; result: OrchDelegateResult };
   'orchestration.stop': { params: { childId: string }; result: { ok: true } };
@@ -451,7 +451,7 @@ export interface EventMap {
   'terminal.claudeSession': { terminalId: string; providerSessionId: string };
   'attention.changed': { items: AttentionItem[] };
   'snooze.changed': { items: Snooze[] };
-  /** IDX-729 */
+  /** ticket 729 */
   'orchestration.changed': { mainId: string };
   'project.changed': { project: Project };
   'project.removed': { id: string };

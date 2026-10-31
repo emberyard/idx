@@ -9,7 +9,7 @@ import { CliMark } from '../ui/CliMark';
 const C = ORCHESTRATION.copy;
 
 /**
- * IDX-729: the summary card a finished child leaves in its main chat: the child's own last answer, quoted, the number of files it changed
+ * ticket 729: the summary card a finished child leaves in its main chat: the child's own last answer, quoted, the number of files it changed
  * and Open child. It says it came from a child and is information, not an instruction (the main chat's own rules still apply). Quiet: ink,
  * red only for a failure; it never asks for anything.
  */

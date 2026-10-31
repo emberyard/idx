@@ -51,7 +51,7 @@ function BoardChat({ session, now, report }: { session: Session; now: number; re
  * tells the app nothing about its sub-agents rather than show an empty list.
  */
 export function SubagentBoard() {
-  // IDX-729: the chat in front's children (Labs ▸ Orchestration; the section renders nothing while the switch is off).
+  // ticket 729: the chat in front's children (Labs ▸ Orchestration; the section renders nothing while the switch is off).
   const front = useChatSessionId();
   const now = useNow(SUBAGENT_BOARD.refreshMs);
   const sessions = useIdx((s) => s.sessions);

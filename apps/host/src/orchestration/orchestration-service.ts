@@ -178,7 +178,7 @@ export class OrchestrationService {
 
   /** The result is the child's own last answer, quoted, plus what it changed. No model summary. */
   private resultFor(r: Row, outcome: 'done' | 'failed'): OrchResult {
-    const rows = r.session_id ? this.d.recent(r.session_id, 60) : [];
+    const rows = r.session_id ? this.d.recent(r.session_id, ORCHESTRATION.scan.result) : [];
     const lastText = [...rows].reverse().find((m) => m.role === 'assistant' && textOf(m) !== '');
     const files = new Set<string>();
     for (const m of rows) for (const p of m.parts) if (p.type === 'files_changed') for (const f of p.files) files.add(f.path);
@@ -214,7 +214,7 @@ export class OrchestrationService {
 
   private lastLine(r: Row): string {
     if (!r.session_id) return '';
-    const rows = this.d.recent(r.session_id, 12);
+    const rows = this.d.recent(r.session_id, ORCHESTRATION.scan.lastLine);
     const m = [...rows].reverse().find((x) => x.role === 'assistant' && textOf(x) !== '');
     return m ? clip(oneLine(textOf(m)), ORCHESTRATION.lastLineChars) : '';
   }
@@ -222,7 +222,7 @@ export class OrchestrationService {
   private tokensOf(r: Row): number | undefined {
     if (!r.session_id) return undefined;
     let sum = 0;
-    for (const m of this.d.recent(r.session_id, 400)) for (const p of m.parts) if (p.type === 'usage' && p.totalTokens > 0) sum += p.totalTokens;
+    for (const m of this.d.recent(r.session_id, ORCHESTRATION.scan.tokens)) for (const p of m.parts) if (p.type === 'usage' && p.totalTokens > 0) sum += p.totalTokens;
     return sum > 0 ? sum : undefined;
   }
 
@@ -238,7 +238,7 @@ export class OrchestrationService {
     return {
       childId: r.child_id, ...(r.session_id ? { sessionId: r.session_id } : {}), mainId: r.main_id, task: r.task, cli: r.cli as SessionKind, profileId: r.profile_id, model: r.model,
       state, createdAt: r.created_at, startedAt: r.started_at, finishedAt: r.finished_at,
-      lastLine: state === 'stuck' ? ORCHESTRATION.copy.stuckLine(Math.round((now - (s?.lastEventAt ?? now)) / 60_000)) : this.lastLine(r) || (result?.error ?? ''),
+      lastLine: state === 'stuck' ? ORCHESTRATION.copy.stuckLine(Math.round((now - (s?.lastEventAt ?? now)) / ORCHESTRATION.minuteMs)) : this.lastLine(r) || (result?.error ?? ''),
       ...(ahead !== undefined ? { ahead } : {}), ...(tokens !== undefined ? { tokens } : {}), ...(r.note ? { note: r.note } : {}), ...(result ? { result } : {}),
     };
   }

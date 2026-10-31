@@ -4,13 +4,13 @@ import type { OrchBoard } from '../host/rpc';
 import { useClient } from '../store/context';
 import { useLab } from '../store/labs';
 
-/** IDX-729: Labs ▸ Orchestration is on (or limited) for this window. Unknown until the host answers = off. */
+/** ticket 729: Labs ▸ Orchestration is on (or limited) for this window. Unknown until the host answers = off. */
 export function useOrchestrationOn(): boolean {
   return useLab(ORCHESTRATION.labId).allows({ count: 0 });
 }
 
 /**
- * IDX-729: one main chat's board. Read from the host on open, again whenever it says this chat's children changed, and every
+ * ticket 729: one main chat's board. Read from the host on open, again whenever it says this chat's children changed, and every
  * `boardRefreshMs` (a child turning Stuck is only a passing of time). Read-only; nothing here starts a child.
  */
 export function useOrchBoard(mainId: string | null, enabled: boolean): { board: OrchBoard | null; error: string | null; refresh: () => void } {

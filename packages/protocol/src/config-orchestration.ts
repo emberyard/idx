@@ -28,6 +28,11 @@ export const ORCHESTRATION = {
   resultTextChars: 1200,
   /** At most this many children listed on a board (older finished ones fold). */
   boardMax: 100,
+  /** How many recent rows of a child chat are read for its result, last line and tokens. */
+  scan: { result: 60, lastLine: 12, tokens: 400 },
+  minuteMs: MIN,
+  /** Sort position of a state this table does not know. */
+  unknownStateOrder: 99,
   /** States in the board's column order. */
   states: ['needs_you', 'working', 'queued', 'stuck', 'failed', 'done', 'stopped'] as const,
   copy: {

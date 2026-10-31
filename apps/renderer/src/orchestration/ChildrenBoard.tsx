@@ -51,7 +51,7 @@ function Row({ row, now, onStop }: { row: OrchRow; now: number; onStop: (id: str
 }
 
 /**
- * IDX-729: the status board of the chat in front: its children (Needs you first, then Working, Queued, Stuck, Failed, Done, Stopped), one
+ * ticket 729: the status board of the chat in front: its children (Needs you first, then Working, Queued, Stuck, Failed, Done, Stopped), one
  * line each with state, CLI, model, elapsed time and last line, and the Delegate… button. Shown only while Labs ▸ Orchestration is on and
  * only for a chat that is not itself a child; a quiet panel with no children says how to start one and starts nothing.
  */
@@ -62,7 +62,7 @@ export function ChildrenBoard({ mainId }: { mainId: string }) {
   const { board, error, refresh } = useOrchBoard(mainId, on);
   const [dialog, setDialog] = useState(false);
   if (!on) return null;
-  const rows = [...(board?.rows ?? [])].sort((a, b) => (ORDER.get(a.state) ?? 99) - (ORDER.get(b.state) ?? 99) || b.createdAt - a.createdAt);
+  const rows = [...(board?.rows ?? [])].sort((a, b) => (ORDER.get(a.state) ?? ORCHESTRATION.unknownStateOrder) - (ORDER.get(b.state) ?? ORCHESTRATION.unknownStateOrder) || b.createdAt - a.createdAt);
   const counts = boardCounts(rows.map((r) => r.state));
   const stop = (childId: string): void => { void client.call('orchestration.stop', { childId }).then(refresh, (e: unknown) => { toast({ title: C.stop, description: e instanceof Error ? e.message : String(e), tone: 'error' }); }); };
   return (

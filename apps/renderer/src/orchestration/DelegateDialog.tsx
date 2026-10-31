@@ -9,7 +9,7 @@ type Ask = Extract<OrchDelegateResult, { status: 'ask' }>;
 const CLIS = ['claude', 'gemini', 'grok', 'cursor'] as const;
 
 /**
- * IDX-729: Delegate… A task, a CLI and an account. Nothing starts until Start child. The host's quota gate answers first; when an account is
+ * ticket 729: Delegate… A task, a CLI and an account. Nothing starts until Start child. The host's quota gate answers first; when an account is
  * near its limit (or billed per token) its question appears here with the person's choices, and nothing is started until they pick one.
  */
 export function DelegateDialog({ open, onOpenChange, mainId, onStarted }: { open: boolean; onOpenChange: (v: boolean) => void; mainId: string; onStarted: () => void }) {
