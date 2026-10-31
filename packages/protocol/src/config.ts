@@ -3586,6 +3586,8 @@ export const FILES = {
    * refresh-on-open and on window focus.
    */
   watchDirBudget: 200,
+  /** How many times to retry the root watch after EMFILE before that project falls back to refresh-on-open. */
+  watchRootRetries: 5,
   /** One watcher warning per project per this long; the next one says how many were held back (was 687 lines in a day). */
   watchLogMinIntervalMs: 60_000,
   /** A burst of more paths than this in one debounce window is reported as 'changed' without a stat per path. */
