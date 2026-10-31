@@ -1,0 +1,35 @@
+# IDX-746 P4: the v2 shell, by testID. Needs a paired app whose Mac has Settings > Labs > Phone app v2 on (the pairing screen flow in
+# sim-smoke.mjs covers the unpaired app). Not run in CI; run on the Mac:  maestro test apps/mobile/scripts/maestro/v2-shell.yaml
+appId: dev.emberyard.idx.phone
+---
+- assertVisible:
+    id: "shell-v2"
+- assertVisible:
+    id: "tab-inbox"
+- assertVisible:
+    id: "tab-projects"
+- assertVisible:
+    id: "tab-search"
+- assertVisible:
+    id: "tab-activity"
+# The Inbox keeps the testIDs the old Inbox had.
+- assertVisible:
+    id: "screen-inbox"
+- assertVisible:
+    id: "open-new-chat"
+- assertVisible:
+    id: "open-results"
+- tapOn:
+    id: "tab-activity"
+- assertVisible:
+    id: "screen-activity"
+- tapOn:
+    id: "activity-results"
+- assertVisible:
+    id: "screen-results"
+- tapOn:
+    id: "bar-back"
+- tapOn:
+    id: "tab-inbox"
+- assertVisible:
+    id: "screen-inbox"

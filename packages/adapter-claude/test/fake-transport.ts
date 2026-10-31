@@ -95,6 +95,8 @@ export class FakeQuery implements QueryHandle {
           break;
         }
         case 'emit':
+          // The real CLI sends prompt_suggestion only when the query asked for promptSuggestions (SDK 0.3.302 sdk.d.ts).
+          if (step.message.type === 'prompt_suggestion' && this.options.promptSuggestions !== true) break;
           yield step.message;
           break;
         case 'permission': {

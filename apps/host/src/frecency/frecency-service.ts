@@ -4,7 +4,7 @@ import type { Db } from '../db/database.js';
 interface Row { key: string; score: number; last_ts: number }
 
 /**
- * IDX-539: frecency. One row per thing opened in `frecency` (migration v39): a score that halves every `FRECENCY.halfLifeDays` and gains 1
+ * IDX-539: frecency. One row per thing opened in `frecency` (migration v41): a score that halves every `FRECENCY.halfLifeDays` and gains 1
  * per open. Local only; ids, paths and page addresses without query, never content. It records and answers only while Labs ▸ Frecency
  * allows it (Off: nothing is written and `scores` is empty, but nothing is deleted either; `forget` is the one deletion). A write that
  * fails is logged and dropped: this must never break opening a chat.

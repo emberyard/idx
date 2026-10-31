@@ -1,6 +1,7 @@
 import { AutoParkEngine } from '../sidebar/AutoParkEngine';
 import { PlugZap } from 'lucide-react';
 import { YantraPickerHost } from '../yantra-import/YantraPicker';
+import { CompareDialogHost } from '../compare/CompareDialog';
 import { useEffect, useRef, useState } from 'react';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
 import { createHostClient, type ReconnectingHostClient, untypedClient } from '../host/client';
@@ -228,6 +229,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <ForkToCli />
       <CloseProjectDialog />
       <YantraPickerHost />
+      <CompareDialogHost />
       <ProjectTrustDialog />
       <PermissionsWatcher />
       <PermissionsIntro />

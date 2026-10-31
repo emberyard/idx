@@ -1,0 +1,56 @@
+import { screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { JIRA_LINKS } from '@idx/protocol/config-jira';
+import type { LabRow } from '@idx/protocol/schemas';
+import { createFakeHost } from '../test/fakeHost';
+import { makeProject, makeSession } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { useLabsStore } from '../store/labs';
+import { LinkChips, useChatLinks } from './LinkChips';
+
+const open = vi.fn();
+vi.mock('../host/preload', () => ({ preload: () => ({ openExternal: open }) }));
+
+const labRow = (state: LabRow['state']): LabRow => ({ id: JIRA_LINKS.labId, name: 'Jira and PR beside the chat', what: 'w', writes: 'Reads only.', since: '0.1.60', ships: 'limited', limited: { kind: 'projects' }, state, projects: [], cap: null });
+afterEach(() => { useLabsStore.setState({ snapshot: null, load: 'loading' }); open.mockClear(); });
+
+function Probe() {
+  const { ticket, pr } = useChatLinks('s1');
+  return <LinkChips ticket={ticket} pr={pr} />;
+}
+const state = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } };
+const pr = { number: 42, state: 'OPEN' as const, checks: 'failing' as const, draft: false, url: 'https://github.com/o/r/pull/42' };
+const ticket = { key: 'IDX-123', url: 'https://t.example.net/browse/IDX-123', summary: 'Fix the login' };
+
+describe('Ticket chip and PR beside the chat (IDX-726 / IDX-627)', () => {
+  it('shows the ticket key and the PR with its check state in words; each opens in the browser', async () => {
+    useLabsStore.setState({ snapshot: { features: [labRow('on')] }, load: 'ready' });
+    const { user } = renderWithIdx(<Probe />, { client: createFakeHost({ 'jira.chat': () => ticket, 'pr.status': () => pr }), state });
+    const t = await screen.findByRole('button', { name: /IDX-123/ });
+    expect(t).toHaveTextContent('IDX-123');
+    const p = await screen.findByRole('button', { name: /Pull request #42/ });
+    expect(p).toHaveTextContent('PR #42');
+    expect(p).toHaveTextContent('failing');
+    expect(p).toHaveAttribute('data-pr-checks', 'failing');
+    await user.click(t);
+    await user.click(p);
+    expect(open.mock.calls).toEqual([[ticket.url], [pr.url]]);
+  });
+
+  it('shows nothing when there is no tag and no PR (gh missing or signed out answers null)', async () => {
+    useLabsStore.setState({ snapshot: { features: [labRow('on')] }, load: 'ready' });
+    const client = createFakeHost({ 'jira.chat': () => null, 'pr.status': () => null });
+    renderWithIdx(<Probe />, { client, state });
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'pr.status')).toBe(true));
+    expect(screen.queryByTestId('link-chips')).toBeNull();
+  });
+
+  it('asks the host nothing while the switch is Off', async () => {
+    useLabsStore.setState({ snapshot: { features: [labRow('off')] }, load: 'ready' });
+    const client = createFakeHost({ 'jira.chat': () => ticket, 'pr.status': () => pr });
+    renderWithIdx(<Probe />, { client, state });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(client.calls.filter((c) => c.method === 'jira.chat' || c.method === 'pr.status')).toEqual([]);
+    expect(screen.queryByTestId('link-chips')).toBeNull();
+  });
+});

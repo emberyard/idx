@@ -8,7 +8,7 @@ import { makeMessage, makeProfile, makeSession, textPart } from '../test/fixture
 import { renderWithIdx } from '../test/render';
 import { useLabsStore } from '../store/labs';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
-import { costHint, handoffMessage, recapView, replyExcerpt, shouldShowRecap } from './recap';
+import { changedDetail, costHint, handoffMessage, recapLines, recapView, replyExcerpt, shouldShowRecap } from './recap';
 import { latestSummary, RecapCard } from './RecapCard';
 import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
 import { setSimplerForTest } from '../store/labs';
@@ -40,6 +40,13 @@ describe('recap words (pure)', () => {
     expect(v.lastReply).toBe('Opened the PR. CI is green.');
     expect(v.files).toBe(RECAP.copy.files(2, 6, 2));
     expect(v.pr).toEqual({ url: PR_URL, label: `#${PR}`, merged: true });
+    const lines = recapLines(v, { changed: changedDetail(facts()), state: null, idle: '2h' });
+    expect(lines.map((l) => l.id)).toEqual(['done', 'changed', 'decisions', 'open', 'idle']);
+    expect(recapLines(v, { changed: null, state: 'Your turn', idle: '2h' }).map((l) => l.id)).toContain('state');
+    expect(lines).toHaveLength(RECAP.maxLines);
+    expect(lines.find((l) => l.id === 'changed')?.text).toContain('a.ts');
+    expect(lines.find((l) => l.id === 'decisions')?.text).toContain(`#${PR}`);
+    expect(lines.find((l) => l.id === 'open')?.text).toBe('now open the PR');
     expect(recapView(facts({ lastAsks: ['Build the IDX-702 labels'] })).lastAsked).toBeNull();
     expect(Array.from(replyExcerpt('x'.repeat(RECAP.replyChars * 2))).length).toBeLessThanOrEqual(RECAP.replyChars);
   });
@@ -84,12 +91,22 @@ describe('RecapCard', () => {
   const lab = (state: 'on' | 'off'): LabsSnapshot => ({ features: [{ id: REOPEN_COST.labId, name: 'Reopen cost hint', what: 'w', writes: 'w', since: '0.1.57', ships: 'off', limited: { kind: 'projects' }, state, projects: [], cap: null }] });
   const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 
+  it('renders bold in the last reply instead of the marks', async () => {
+    setup({ idleMs: 2 * HOUR, f: facts({ lastReply: 'Shipped **labels** in `RecapCard.tsx`.' }) });
+    const card = await screen.findByRole('region', { name: RECAP.copy.title });
+    const done = card.querySelector('[data-recap-row="done"] dd')!;
+    expect(done.querySelector('strong')).toHaveTextContent('labels');
+    expect(done.querySelector('code')).toHaveTextContent('RecapCard.tsx');
+    expect(done.textContent).not.toContain('**');
+    expect(done).not.toHaveAttribute('title', expect.stringContaining('**'));
+  });
+
   it('shows the quotes after the idle threshold, with Continue first; Continue hides it', async () => {
     const { user, client } = setup({ idleMs: 2 * HOUR });
     expect(await screen.findByRole('region', { name: RECAP.copy.title })).toBeInTheDocument();
     expect(client.calls.some((c) => c.method === 'session.recap')).toBe(true);
     expect(screen.getByText('now open the PR')).toBeInTheDocument();
-    expect(screen.getByText(`#${PR} · ${RECAP.copy.merged}`)).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`#${PR} · ${RECAP.copy.merged}`))).toBeInTheDocument();
     const buttons = screen.getAllByRole('button').map((b) => b.textContent);
     expect(buttons).toEqual([RECAP.copy.continue, RECAP.copy.fresh, RECAP.copy.done]);
     expect(document.querySelector('[data-recap-cost]')).toBeNull(); // the Labs hint is Off by default

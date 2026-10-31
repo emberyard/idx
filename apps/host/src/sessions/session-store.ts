@@ -4,7 +4,7 @@ import type {
 } from '@idx/protocol/schemas';
 import { parseColumn } from '../util/tolerant.js';
 import { ChatLabels as ChatLabelsSchema, ChatOptions as ChatOptionsSchema, Part } from '@idx/protocol/schemas';
-import { ACCOUNTS, LISTS, PROMPT_HISTORY } from '@idx/protocol/config';
+import { ACCOUNTS, LISTS, PROMPT_HISTORY, SCHEDULED_WORK } from '@idx/protocol/config';
 import type Database from 'better-sqlite3';
 import { titleFromPrompt } from '../projects/sandbox.js';
 import type { Db } from '../db/database.js';
@@ -592,6 +592,21 @@ export class SessionStore {
   /** IDX-157: a task row (subagent, background shell) of this chat is still running (its CLI must not be stopped). */
   hasRunningTasks(sessionId: string): boolean {
     return this.db.prepare(`SELECT 1 FROM messages WHERE session_id = ? AND (id LIKE 'task:%' OR id LIKE '%:task:%') AND parts LIKE '%"status":"running"%' LIMIT 1`).get(sessionId) !== undefined;
+  }
+
+  /**
+   * IDX-235: the messages that schedule or cancel a job (CronCreate / CronDelete / ScheduleWakeup calls) and the results of those calls,
+   * oldest first. Bounded by what the chat scheduled, not by its length.
+   */
+  scheduleMessages(sessionId: string): Message[] {
+    const names = Object.values(SCHEDULED_WORK.tools);
+    const calls = (this.stmt(`SELECT id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id, delivered FROM messages WHERE session_id = ? AND (${names.map(() => 'parts LIKE ?').join(' OR ')}) ORDER BY ts ASC, rowid ASC`)
+      .all(sessionId, ...names.map((n) => `%"name":"${n}"%`)) as MessageRow[]).map(toMessage);
+    if (calls.length === 0) return [];
+    const ids = calls.flatMap((m) => m.parts.flatMap((p) => (p.type === 'tool_use' && (names as string[]).includes(p.name) ? [p.id] : [])));
+    const results = (this.stmt(`SELECT id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id, delivered FROM messages WHERE session_id = ? AND parts LIKE '%"type":"tool_result"%' AND (${ids.map(() => 'parts LIKE ?').join(' OR ')}) ORDER BY ts ASC, rowid ASC`)
+      .all(sessionId, ...ids.map((i) => `%"id":${JSON.stringify(i)}%`)) as MessageRow[]).map(toMessage);
+    return [...calls, ...results].sort((a, b) => a.ts - b.ts);
   }
 
   /** IDX-460: every approval of a chat, answered or not, oldest first (what the memory record reads its decisions from). */

@@ -32,6 +32,8 @@ const StoredDevice = z.object({
   lastSeenAt: z.number().optional(),
   lastVia: z.enum(['tailscale', 'lan']).optional(),
   alerts: StoredAlerts.optional(),
+  /** IDX-746: what the phone last told us about itself (handshake or pairing); versions only. */
+  app: z.object({ version: z.string().optional(), protocol: z.object({ current: z.number().int(), min: z.number().int() }).optional() }).optional(),
 });
 export type StoredDevice = z.infer<typeof StoredDevice>;
 
@@ -99,6 +101,16 @@ export class PhoneStore {
     const i = devices.findIndex((d) => d.id === id);
     if (i < 0) return;
     devices[i] = { ...devices[i]!, lastSeenAt: now, lastVia: via };
+    this.write(DEVICES_KEY, devices);
+  }
+
+  /** IDX-746: remember the phone's app version and protocol (already validated by the caller). */
+  setApp(id: string, app: { version?: string | undefined; protocol?: { current: number; min: number } | undefined }): void {
+    const devices = this.devices();
+    const i = devices.findIndex((d) => d.id === id);
+    if (i < 0) return;
+    const prev = devices[i]!.app ?? {};
+    devices[i] = { ...devices[i]!, app: { ...(app.version ?? prev.version ? { version: app.version ?? prev.version } : {}), ...(app.protocol ?? prev.protocol ? { protocol: app.protocol ?? prev.protocol } : {}) } };
     this.write(DEVICES_KEY, devices);
   }
 

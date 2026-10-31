@@ -1,0 +1,80 @@
+// IDX-544: the pure parts of scripts/release/release.mjs (version bump, README line, changelog NEXT rewrite, knownSchemas row) and its dry run.
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const ROOT = new URL('../../../', import.meta.url).pathname;
+const lib = (await import(new URL('../../../scripts/release/release.mjs', import.meta.url).href)) as any;
+
+describe('release.mjs pure parts (IDX-544)', () => {
+  it('compares versions numerically, not as text', () => {
+    expect(lib.compareVersions('0.1.60', '0.1.59')).toBeGreaterThan(0);
+    expect(lib.compareVersions('0.1.9', '0.1.10')).toBeLessThan(0);
+    expect(lib.compareVersions('0.2.0', '0.1.99')).toBeGreaterThan(0);
+    expect(lib.compareVersions('1.0.0', '1.0.0')).toBe(0);
+  });
+
+  it('bumps only the package version and keeps every other byte', () => {
+    const t = '{\n  "name": "@idx/host",\n  "version": "0.1.59",\n  "dependencies": { "x": "0.1.59" }\n}\n';
+    expect(lib.bumpPackageJson(t, '0.1.59', '0.1.60')).toBe(t.replace('"version": "0.1.59"', '"version": "0.1.60"'));
+    expect(() => lib.bumpPackageJson(t, '0.1.58', '0.1.60')).toThrow(/expected 0.1.58/);
+    expect(() => lib.bumpPackageJson('{}', '0.1.59', '0.1.60')).toThrow(/no "version"/);
+  });
+
+  it('bumps the README header line and nothing else', () => {
+    const t = 'x v0.1.59 in prose\n&nbsp;macOS, Apple Silicon&nbsp;·&nbsp;v0.1.59&nbsp;·&nbsp;private beta\n';
+    expect(lib.bumpReadme(t, '0.1.59', '0.1.60')).toBe('x v0.1.59 in prose\n&nbsp;macOS, Apple Silicon&nbsp;·&nbsp;v0.1.60&nbsp;·&nbsp;private beta\n');
+    expect(() => lib.bumpReadme(t, '0.1.58', '0.1.60')).toThrow(/expected v0.1.58/);
+    expect(() => lib.bumpReadme('nothing', '0.1.59', '0.1.60')).toThrow(/no header line/);
+  });
+
+  const log = (next: string) => `export const CHANGELOG = [\n${next}  {\n    version: '0.1.59', date: '2026-10-31',\n    headlines: ['old'],\n  },\n];\n`;
+  const nextEntry = "  // NEXT (not yet released)\n  {\n    version: '0.1.60', date: '2026-11-07',\n    headlines: ['new thing'],\n    new: ['a'],\n  },\n";
+
+  it('turns the NEXT entry into the release: version, date, marker gone, rest untouched', () => {
+    const out = lib.rewriteChangelogNext(log(nextEntry), '0.1.60', '2026-11-08');
+    expect(out).not.toMatch(/NEXT/);
+    expect(out).toContain("    version: '0.1.60', date: '2026-11-08',\n    headlines: ['new thing'],\n    new: ['a'],");
+    expect(out).toContain("version: '0.1.59', date: '2026-10-31'");
+    expect(out.split('\n')).toHaveLength(log(nextEntry).split('\n').length - 1);
+  });
+
+  it('refuses a changelog it cannot rewrite safely', () => {
+    expect(() => lib.rewriteChangelogNext(log(''), '0.1.60', '2026-11-08')).toThrow(/no "\/\/ NEXT/);
+    expect(() => lib.rewriteChangelogNext(log(nextEntry + nextEntry), '0.1.60', '2026-11-08')).toThrow(/more than one/);
+    expect(() => lib.rewriteChangelogNext(log(nextEntry), '0.1.59', '2026-11-08')).toThrow(/already has an entry/);
+    expect(() => lib.rewriteChangelogNext(log("  // NEXT (not yet released)\n  { version: '0.1.60' },\n"), '0.1.60', '2026-11-08')).toThrow(/"\{" line/);
+    expect(() => lib.rewriteChangelogNext(log(nextEntry), '0.1.60', '8 Nov')).toThrow(/bad date/);
+  });
+
+  const cfg = "  knownSchemas: {\n    '0.1.50': 28, '0.1.55': 28,\n    '0.1.56': 30, '0.1.58': 38,\n  } as Readonly<Record<string, number>>,\n";
+  it('adds the previous release to ROLLBACK.knownSchemas once, on the last row', () => {
+    const out = lib.addKnownSchema(cfg, '0.1.59', 40);
+    expect(out).toBe(cfg.replace("'0.1.58': 38,", "'0.1.58': 38, '0.1.59': 40,"));
+    expect(lib.addKnownSchema(out, '0.1.59', 40)).toBe(out);
+    expect(() => lib.addKnownSchema(out, '0.1.59', 41)).toThrow(/already says/);
+    expect(() => lib.addKnownSchema('nothing', '0.1.59', 40)).toThrow(/not found/);
+  });
+
+  it('works on the real files: every bumped package.json is at the root version, README and config rewrite', () => {
+    const read = (f: string) => readFileSync(`${ROOT}${f}`, 'utf8');
+    const v = JSON.parse(read('package.json')).version;
+    expect(lib.RELEASE.bumped).toHaveLength(12);
+    for (const f of lib.RELEASE.bumped) expect(lib.bumpPackageJson(read(f), v, '9.9.9')).toContain('"version": "9.9.9"');
+    expect(lib.bumpReadme(read('README.md'), v, '9.9.9')).toContain('v9.9.9');
+    expect(lib.addKnownSchema(read('packages/protocol/src/config.ts'), '9.9.8', 1)).toContain("'9.9.8': 1,");
+  });
+
+  it('names the branch, title and tag with the ticket key', () => {
+    expect(lib.names('0.1.60', 'IDX-544')).toEqual({ branch: 'feat/IDX-544-release-v0.1.60', title: 'IDX-544 Release v0.1.60: version bump', tag: 'v0.1.60' });
+    expect(lib.RELEASE.requiredChecks).toHaveLength(7);
+  });
+
+  it('usage errors exit 2 and never touch git', () => {
+    const run = (args: string[]) => spawnSync('node', ['scripts/release/release.mjs', ...args], { cwd: ROOT, encoding: 'utf8' });
+    expect(run([]).status).toBe(2);
+    expect(run(['0.1.60']).status).toBe(2);
+    expect(run(['banana', '--ticket', 'IDX-1']).status).toBe(2);
+    expect(run(['0.1.60', '--ticket', 'nope']).status).toBe(2);
+  });
+});
