@@ -1,4 +1,4 @@
-import { CURSOR_CLI, DANGER_DIALOGS, GEMINI_UNAVAILABLE_MODES, GROK_CLI, MENU_DANGER, MODE_RISK, PERMISSION_MODES } from '#config';
+import { AGY_MODES, AGY_MODE_COPY, AGY_UNAVAILABLE_MODES, CURSOR_CLI, DANGER_DIALOGS, GEMINI_UNAVAILABLE_MODES, GROK_CLI, MENU_DANGER, MODE_RISK, PERMISSION_MODES, TRUST } from '#config';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createActions } from '../store/actions';
@@ -135,5 +135,45 @@ describe('ticket 711: every CLI lists all six modes, a missing one dimmed with i
     expect(auto).toHaveTextContent(MODE_RISK.cautionTag);
     const dimmed = screen.getAllByRole('menuitem').filter((i) => i.getAttribute('aria-disabled') === 'true').map((i) => i.textContent ?? '');
     expect(dimmed).toEqual([`Don't ask${GROK_CLI.unavailableModes['dont-ask']!.replaceAll('`', '')}`]); // the description renders code spans without backticks
+  });
+});
+
+describe('IDX-734: Antigravity (agy) terminal chats have a Mode menu', () => {
+  const agyProfile = makeProfile({ id: 'agy', provider: 'gemini', kind: 'antigravity-default' });
+  const agyState = (over: Record<string, unknown> = {}) => ({
+    ...state(),
+    sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'agy', kind: 'gemini', providerSessionId: 'agy:x' }) },
+    profiles: [agyProfile],
+    ...over,
+  });
+  it('lists Ask first, Accept edits, Auto (Caution, Preview), Plan, Bypass with agy words; Don\'t ask dimmed with the reason; says a change waits for the next start', async () => {
+    const { user } = renderWithIdx(<ModePicker />, { state: agyState() });
+    await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
+    const live = screen.getAllByRole('menuitemcheckbox').filter((i) => i.getAttribute('aria-disabled') !== 'true').map((i) => i.textContent ?? '');
+    expect(live.map((t) => ['Ask first', 'Accept edits', 'Auto', 'Plan only', 'Bypass'].find((l) => t.startsWith(l)))).toEqual(['Ask first', 'Accept edits', 'Auto', 'Plan only', 'Bypass']);
+    expect(live[0]).toContain(AGY_MODE_COPY.ask);
+    const auto = live.find((t) => t.startsWith('Auto'))!;
+    expect(auto).toContain(MODE_RISK.cautionTag);
+    expect(auto).toContain(AGY_MODES.autoTag);
+    expect(auto).toContain(AGY_MODE_COPY.auto);
+    expect(screen.getAllByRole('menuitem').filter((i) => i.getAttribute('aria-disabled') === 'true').map((i) => i.textContent ?? ''))
+      .toEqual([`Don't ask${AGY_UNAVAILABLE_MODES['dont-ask']}`]);
+    expect(screen.getByText(AGY_MODES.appliesNext)).toBeInTheDocument();
+  });
+  it('a pick on a running chat is saved on the chat (session.setMode) and never becomes Gemini\'s remembered mode; no "remember" row', async () => {
+    const { user, client } = renderWithIdx(<ModePicker />, { state: agyState() });
+    await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
+    expect(screen.queryByText(TRUST.rememberChoice)).toBeNull();
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /^Auto/ }));
+    expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'auto' } });
+    expect(usePrefs.getState().modeByProject).toEqual({});
+    expect(usePrefs.getState().lastGeminiMode).toBeFalsy();
+  });
+  it('on the Start card (no chat yet) the pick lands in the draft', async () => {
+    const { user, store } = renderWithIdx(<ModePicker />, { state: { ...state(), sessions: {}, activeSessionByProject: {}, profiles: [agyProfile], draft: { model: null, mode: 'ask' as const, profileId: 'agy' } } });
+    await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
+    expect(screen.queryByText(AGY_MODES.appliesNext)).toBeNull(); // nothing is running yet
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /^Plan only/ }));
+    expect(store.getState().draft.mode).toBe('plan');
   });
 });

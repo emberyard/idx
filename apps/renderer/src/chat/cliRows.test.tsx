@@ -57,7 +57,11 @@ describe('ticket 144/145: rows v0.1.16 stored for /compact read as the CLI meant
     expect(items.some((i) => i.kind === 'user' && i.text.includes('<'))).toBe(false);
     renderWithIdx(<Transcript sessionId="s1" />, { state: state(rahul) });
     expect(document.body.textContent).not.toMatch(/local-command|Updated from terminal/);
-    expect(screen.getByText('Conversation compacted')).toBeInTheDocument();
+    // IDX-735: ONE quiet row; the typed /compact and the SessionStart:compact hook lines are folded into it
+    expect(screen.getByText('Context compacted')).toBeInTheDocument();
+    expect(items.filter((i) => i.kind === 'notice' && i.part.kind === 'compact')).toHaveLength(1);
+    expect(items.some((i) => i.kind === 'user' && i.text === '/compact')).toBe(false);
+    expect(items.some((i) => i.kind === 'notice' && i.part.kind === 'hook' && /SessionStart:compact/.test(i.part.detail ?? ''))).toBe(false);
   });
   it('a real terminal turn still shows its marker', () => {
     const extra = [...rahul, sys('synced:x', 30, [{ type: 'synced', source: 'terminal', count: 1 }]), user('x', 30, [textPart('from the terminal')])];

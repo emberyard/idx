@@ -214,6 +214,11 @@ export class HostConnection implements HostApi {
     await this.call('time.presence', p);
   }
 
+  /** IDX-732 P5: a release or update step for the Diagnostics history (the host stamps the time). */
+  async releaseEvent(p: { kind: 'started' | 'found' | 'ready' | 'restart' | 'failed'; version: string; detail?: string }): Promise<void> {
+    await this.call('release.event', p);
+  }
+
   /** IDX-699: asks the host once (after connecting). */
   async keepAwakeNow(): Promise<KeepAwakeWork | null> {
     const parsed = KeepAwakeWorkSchema.safeParse(await this.call('power.keepAwake', {}));

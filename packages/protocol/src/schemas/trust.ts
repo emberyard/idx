@@ -31,6 +31,9 @@ export const ApprovalEntry = z.object({
   /** IDX-624: answered from a paired phone (`always` = Always allow from the phone). */
   via: z.enum(['phone']).optional(),
   always: z.boolean().optional(),
+  /** IDX-739: held by the Bypass held list (learn key) and the project it was asked in. */
+  bypassKey: z.string().optional(),
+  projectId: z.string().optional(),
 });
 export type ApprovalEntry = z.infer<typeof ApprovalEntry>;
 
@@ -41,6 +44,8 @@ export const trustMethods = {
   'approvals.log': { params: z.object({}), result: z.object({ entries: z.array(ApprovalEntry), alwaysAsk: z.array(z.string()) }) },
   /** ticket 190: "Always ask for this kind": the judge never answers this rule id. */
   'approvals.alwaysAsk': { params: z.object({ ruleId: z.string().min(1).max(64), on: z.boolean() }), result: z.object({ alwaysAsk: z.array(z.string()) }) },
+  /** IDX-739: the answer to "Stop asking for <kind> in this project?" (the notice row in the chat). */
+  'approvals.bypassOffer': { params: z.object({ sessionId: z.string().min(1), messageId: z.string().min(1), accept: z.boolean() }), result: z.object({ ok: z.boolean() }) },
   /**
    * IDX-623: what IDX would change in Claude Code's / Gemini CLI's own trust file for this project, nothing written. A CLI the
    * user answered "Always" for is kept trusted here (that is the standing yes); "Don't" and already-trusted ask nothing.
