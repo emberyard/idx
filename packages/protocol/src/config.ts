@@ -9860,6 +9860,13 @@ export const LABS = {
       since: '0.1.59', ships: 'limited', limited: { kind: 'projects' },
     },
     {
+      // IDX-726 + IDX-627: JIRA_LINKS.labId (config-jira.ts). Read-only on both sides.
+      id: 'integrations.jira-pr', name: 'Jira and PR beside the chat',
+      what: 'Type a ticket key like IDX-123 in New chat to load its title and description from Jira into the message box. The chat keeps the key as a chip in its header, and shows the pull request of its branch with the state of its checks.',
+      writes: `Reads from your Jira site with a token you paste (sealed in ${PRODUCT_NAME}'s own database) and runs your own gh command in the chat's folder. Never writes to Jira or GitHub; the only things saved are the site, the email, the sealed token and each chat's ticket key.`,
+      since: '0.1.60', ships: 'limited', limited: { kind: 'projects' },
+    },
+    {
       // IDX-737 S0: the simplify wave ships On with a way back for its first days (SIMPLER.wayBackDays). Off brings back every old control.
       id: SIMPLER_LAB_ID, name: `Simpler ${PRODUCT_NAME}`,
       what: 'One Put away instead of Done with this, Snooze, Come back to this and Mark as handled; no Watch list or Your turn filter (Stuck and Failing stay in Needs you); one line under each chat; the recap also holds the end-of-turn summary and the size to re-read; a shorter chat menu; Settings in 9 sections with the rarely used rows under Advanced.',

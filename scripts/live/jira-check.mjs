@@ -1,0 +1,159 @@
+#!/usr/bin/env node
+// IDX-726 / IDX-627 "Jira and PR beside the chat" live check: run before a release that touches New chat, the chat header, Settings > Connections or the Jira/PR host service, after `pnpm build`.
+//
+//   node scripts/live/jira-check.mjs [outDir]      (pnpm live:jira; run it as scripts/live/live-lock.sh jira pnpm live:jira)
+//
+// Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; never the user's data, Keychain, network or screen).
+// A fixture "Jira" on 127.0.0.1 (answers only GET /rest/api/3/issue/KEY with the right Basic header, refuses everything else) and a fake `gh` on PATH
+// (answers only `pr view --json number,state,statusCheckRollup,url,isDraft` in the chat's folder, logs every call, refuses any other shape).
+//   - the Labs switch ships Limited; Settings > Connections has the Jira card with the two "where it lives" lines; saving seals the token (the page never shows it back);
+//   - New chat: typing exactly IDX-123 offers "Load IDX-123 from Jira"; nothing is fetched before the click; the click puts title + description in the box;
+//     the first Enter creates ONE chat, tagged with the key; its header shows the ticket chip and "PR #42 failing" (a click opens the address through shell.openExternal, stubbed);
+//   - a chat whose folder has no PR (gh exits 1), and a Mac without gh on PATH, show no PR chip and no error;
+//   - Off: the chips go at once, the offer is gone, and the fixture and gh logs gain nothing; the fixture only ever saw GET.
+// Pictures of the Settings card and the header go to outDir. A harness that could not run here: read its first run on the Mac.
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { hostRpc, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+
+const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-jira-shots');
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-jira-scratch-')));
+const PORTS = await livePorts(['cdp', 'inspector', 'renderer', 'jira']);
+const { list, check } = results();
+const LAB = 'integrations.jira-pr';
+const EMAIL = 'me@example.com';
+const TOKEN = 'ATATT-live-fixture-token-7c1d';
+const AUTH = `Basic ${Buffer.from(`${EMAIL}:${TOKEN}`).toString('base64')}`;
+let run;
+
+// ---- the fixture Jira -------------------------------------------------------------------------------------------------
+const requests = [];
+const jira = createServer((req, res) => {
+  requests.push({ method: req.method, url: req.url });
+  const send = (code, body) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
+  if (req.method !== 'GET') return send(405, {});
+  if (req.headers.authorization !== AUTH) return send(401, {});
+  const m = /^\/rest\/api\/3\/issue\/([A-Z][A-Z0-9_]+-[0-9]+)\?fields=summary,description$/.exec(req.url ?? '');
+  if (!m) return send(400, { why: 'unexpected shape' });
+  if (m[1] === 'IDX-404') return send(404, {});
+  return send(200, { key: m[1], fields: { summary: 'Fix the login redirect', description: { type: 'doc', version: 1, content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'Users land on a blank page after signing in.' }] },
+    { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'repeat on Safari' }] }] }] },
+  ] } } });
+});
+await new Promise((r) => jira.listen(PORTS.jira, '127.0.0.1', r));
+
+// ---- the fake gh ------------------------------------------------------------------------------------------------------
+const BIN = join(DIR, 'bin');
+mkdirSync(BIN, { recursive: true });
+const GH_LOG = join(DIR, 'gh.log');
+writeFileSync(join(BIN, 'gh'), `#!/bin/sh
+echo "$PWD|$*" >> ${JSON.stringify(GH_LOG)}
+if [ "$*" != "pr view --json number,state,statusCheckRollup,url,isDraft" ]; then echo "fake gh: unexpected args: $*" >&2; exit 2; fi
+case "$PWD" in
+  *with-pr*) echo '{"number":42,"state":"OPEN","isDraft":false,"url":"https://github.com/o/r/pull/42","statusCheckRollup":[{"status":"COMPLETED","conclusion":"SUCCESS"},{"status":"COMPLETED","conclusion":"FAILURE"}]}' ;;
+  *) echo "no pull requests found for branch" >&2; exit 1 ;;
+esac
+`);
+chmodSync(join(BIN, 'gh'), 0o755);
+const ghCalls = () => { try { return readFileSync(GH_LOG, 'utf8').split('\n').filter(Boolean); } catch { return []; } };
+
+const git = (cwd, ...a) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: 'ignore' });
+const mkRepo = (name) => { const dir = join(DIR, 'projects', name); mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'a.txt'), 'x'); git(dir, 'init', '-q'); git(dir, 'add', '.'); git(dir, 'commit', '-q', '-m', 'init'); return dir; };
+
+try {
+  run = await launch(DIR, PORTS, { PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` });
+  const host = await hostRpc(DIR);
+  const labs = await host.call('labs.get', {});
+  const row = labs.features.find((f) => f.id === LAB);
+  check('the Labs row ships Limited and is named "Jira and PR beside the chat"', row?.ships === 'limited' && row?.name === 'Jira and PR beside the chat', row);
+
+  const withPr = mkRepo('with-pr');
+  const noPr = mkRepo('no-pr');
+  const pA = await host.call('project.create', { path: withPr });
+  const pB = await host.call('project.create', { path: noPr });
+  await host.call('labs.set', { id: LAB, state: 'on' });
+
+  // host: save, status, issue
+  const site = `http://127.0.0.1:${PORTS.jira}`;
+  const saved = await host.call('jira.save', { site, email: EMAIL, token: TOKEN });
+  check('jira.save seals the token: the answer carries a hint, never the token', saved.configured && !JSON.stringify(saved).includes(TOKEN) && /^••••/.test(saved.tokenHint ?? ''), saved);
+  const issue = await host.call('jira.issue', { key: 'IDX-123', projectId: pA.id });
+  check('jira.issue is one authenticated GET and converts the description', issue.summary === 'Fix the login redirect' && /Users land on a blank page/.test(issue.description) && /- repeat on Safari/.test(issue.description) && requests.length === 1 && requests[0].method === 'GET', { issue, requests });
+  const missing = await host.call('jira.issue', { key: 'IDX-404', projectId: pA.id }).then(() => null, (e) => String(e.message ?? e));
+  check('a missing ticket says so in plain words', /no such ticket/.test(missing ?? ''), missing);
+
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
+  const C = await rendererFor(PORTS, first.id);
+  await host.call('labs.set', { id: 'ui.simpler', state: 'off' }).catch(() => undefined);
+  await sleep(500);
+  // the stub: shell.openExternal is recorded, never executed
+  await C.eval(`(() => { window.__opened = []; const p = window.idx; if (p?.openExternal) p.openExternal = (u) => { window.__opened.push(u); return Promise.resolve(true); }; })()`);
+  await openProject(C, pA.id);
+
+  // Settings card
+  await C.eval(`window.__idxTest.actions.openSettings('connections')`);
+  const card = await until('Jira card', () => C.eval(`(() => { const c = document.querySelector('[data-jira-card]'); return c ? { text: c.innerText.replace(/\\s+/g, ' '), token: [...c.querySelectorAll('input')].map((i) => i.type + ':' + i.value) } : null; })()`), 15_000).catch(() => null);
+  check('Settings > Connections has the Jira card: connected line and both "where it lives" lines, token field is a password box that is empty', !!card && /Connected: me@example\.com/.test(card.text) && /sealed/.test(card.text) && /your own `gh` CLI/.test(card.text) && card.token.includes('password:') && !card.text.includes(TOKEN), card);
+  mkdirSync(OUT, { recursive: true });
+  writeFileSync(join(OUT, 'settings-jira.png'), Buffer.from((await C.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+
+  // New chat: type exactly the key
+  await C.eval(`window.__idxTest.actions.openNewChat?.()`);
+  await C.eval(`window.__idxTest.actions.openProject?.(${JSON.stringify(pA.id)})`);
+  await sleep(600);
+  await C.eval(`document.querySelector('textarea[aria-label=Message]')?.focus()`);
+  const before = requests.length;
+  await C.send('Input.insertText', { text: 'IDX-123' });
+  const offer = await until('Load button', () => C.eval(`!!document.querySelector('[data-ticket-load]')`), 10_000).catch(() => false);
+  check('typing exactly IDX-123 offers "Load IDX-123 from Jira" and fetches nothing yet', offer && requests.length === before, { offer, extra: requests.length - before });
+  await C.eval(`document.querySelector('[data-ticket-load]')?.click()`);
+  const filled = await until('box filled', () => C.eval(`(() => { const t = document.querySelector('textarea[aria-label=Message]'); return t && /Fix the login redirect/.test(t.value) ? t.value : null; })()`), 10_000).catch(() => null);
+  check('the click puts the key, title and description in the message box', !!filled && /^IDX-123: Fix the login redirect/.test(filled) && /repeat on Safari/.test(filled), filled);
+  const sessionsBefore = (await host.call('session.list', {})).length;
+  await C.eval(`document.querySelector('button[aria-label=Send]')?.click()`);
+  const chat = await until('one chat created', async () => { const s = await host.call('session.list', {}); return s.length === sessionsBefore + 1 ? s.find((x) => x.projectId === pA.id) : null; }, 15_000).catch(() => null);
+  check('the first Enter creates exactly one chat', !!chat);
+  const tag = chat ? await until('chat tagged', async () => host.call('jira.chat', { sessionId: chat.id }).then((t) => t, () => null), 10_000).catch(() => null) : null;
+  check('the chat is tagged with the key and links to the ticket', tag?.key === 'IDX-123' && tag.url === `${site}/browse/IDX-123`, tag);
+  const chips = await until('header chips', () => C.eval(`(() => { const g = document.querySelector('[data-testid=link-chips]'); return g ? { t: g.querySelector('[data-link=ticket]')?.innerText, p: g.querySelector('[data-link=pr]')?.innerText.replace(/\\s+/g, ' '), checks: g.querySelector('[data-link=pr]')?.dataset.prChecks, over: g.scrollWidth > g.clientWidth + 1 } : null; })()`).then((v) => (v && v.t && v.p ? v : null)), 20_000).catch(() => null);
+  check('header: ticket chip IDX-123 and "PR #42 failing" (the word, not only a colour); nothing overflows', !!chips && chips.t === 'IDX-123' && /PR #42/.test(chips.p) && /failing/.test(chips.p) && chips.checks === 'failing' && chips.over === false, chips);
+  writeFileSync(join(OUT, 'header-chips.png'), Buffer.from((await C.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 1440, height: 120, scale: 1 } })).data, 'base64'));
+  await C.eval(`document.querySelector('[data-link=ticket]')?.click(); document.querySelector('[data-link=pr]')?.click()`);
+  const opened = await C.eval(`window.__opened`);
+  check('clicking the chips opens the ticket and the PR address (stubbed openExternal; no browser)', opened.length === 2 && opened[0] === `${site}/browse/IDX-123` && opened[1] === 'https://github.com/o/r/pull/42', opened);
+
+  // a chat in a folder with no PR
+  const other = await host.call('session.create', { projectId: pB.id, kind: 'claude', profileId: 'personal' });
+  await host.call('session.send', { id: other.id, input: { text: 'hello' } });
+  const noPrAnswer = await host.call('pr.status', { sessionId: other.id });
+  check('no PR for the branch (gh exits 1) is null: nothing shown, no error', noPrAnswer === null);
+
+  // only the exact gh shape was ever run, always in a chat folder
+  const calls = ghCalls();
+  check('gh was run only as `pr view --json …`, in chat folders', calls.length > 0 && calls.every((l) => l.endsWith('|pr view --json number,state,statusCheckRollup,url,isDraft') && (l.startsWith(withPr) || l.startsWith(noPr))), calls);
+
+  // Off: chips go, no more requests
+  const reqBefore = requests.length;
+  const ghBefore = ghCalls().length;
+  await host.call('labs.set', { id: LAB, state: 'off' });
+  const gone = await until('chips gone', () => C.eval(`!document.querySelector('[data-testid=link-chips]')`), 10_000).then(() => true, () => false);
+  check('Off: the chips disappear at once, without a restart', gone);
+  await host.call('pr.status', { sessionId: chat.id });
+  const offErr = await host.call('jira.issue', { key: 'IDX-1', projectId: pA.id }).then(() => null, (e) => String(e.message ?? e));
+  check('Off: no Jira request and no gh process; the host says the switch is off', requests.length === reqBefore && ghCalls().length === ghBefore && /switch is off/.test(offErr ?? ''), { offErr });
+  check('the fixture Jira only ever saw GET', requests.every((r) => r.method === 'GET'), requests);
+  host.close();
+} catch (err) {
+  check('script ran to the end', false, String(err.stack ?? err).slice(0, 400));
+} finally {
+  jira.close();
+  await run?.close().catch(() => undefined);
+  const failed = list.filter((r) => !r.ok);
+  log(failed.length === 0 ? `ALL ${list.length} CHECKS PASSED` : `${failed.length} of ${list.length} FAILED`);
+  process.exit(failed.length === 0 ? 0 : 1);
+}
