@@ -69,6 +69,32 @@ export const RewindPlan = z.object({
   retentionDays: z.number().int().positive(),
 });
 export type RewindPlan = z.output<typeof RewindPlan>;
+/** IDX-625 P1: "Restore files to before this turn" from the turn snapshots (any CLI). Paths are relative to the chat's folder. */
+export const SnapshotPlan = z.object({
+  messageId: Id,
+  available: z.boolean(),
+  /** Plain words, present when unavailable. */
+  reason: z.string().optional(),
+  /** When the snapshot it would restore was stored. */
+  snapshotAt: Timestamp.nullable(),
+  /** `restore` = the file comes back, `revert` = it goes back to its old content, `remove` = it did not exist then. */
+  files: z.array(z.object({ path: z.string(), effect: z.enum(['restore', 'revert', 'remove']), add: z.number().int().nonnegative(), del: z.number().int().nonnegative(), binary: z.boolean() })),
+  /** On disk but not snapshotted (too big, ignored): left as they are. */
+  skipped: z.array(z.string()),
+  /** The last restore made to this turn, while it can still be undone. */
+  undo: z.object({ undoId: z.string(), at: Timestamp, files: z.number().int().nonnegative() }).nullable(),
+});
+export type SnapshotPlan = z.output<typeof SnapshotPlan>;
+export const SnapshotRestoreResult = z.object({
+  messageId: Id,
+  files: z.number().int().nonnegative(),
+  written: z.array(z.string()),
+  deleted: z.array(z.string()),
+  skipped: z.array(z.string()),
+  /** The snapshot taken just before; `session.snapshotUndo` puts it back. */
+  undoId: z.string(),
+});
+export type SnapshotRestoreResult = z.output<typeof SnapshotRestoreResult>;
 export const RewindResult = z.object({
   mode: RewindMode,
   /** The chat to show: the new fork after a conversation rewind, else the same chat. */
@@ -340,6 +366,12 @@ export const methods = {
   'session.rewindPlan': { params: z.object({ id: Id, messageId: Id }), result: RewindPlan },
   /** IDX-227: rewind to this prompt: files, conversation (a new chat forked there), or both. */
   'session.rewind': { params: z.object({ id: Id, messageId: Id, mode: RewindMode }), result: RewindResult },
+  /** IDX-625: what "Restore files to before this turn" would change (a snapshot of now is taken to compare). */
+  'session.snapshotPlan': { params: z.object({ id: Id, messageId: Id }), result: SnapshotPlan },
+  /** IDX-625: restore the chat's folder to the snapshot before this turn; the current files are saved first (undo). */
+  'session.snapshotRestore': { params: z.object({ id: Id, messageId: Id }), result: SnapshotRestoreResult },
+  /** IDX-625: undo a snapshot restore (puts back the files saved just before it). */
+  'session.snapshotUndo': { params: z.object({ id: Id, messageId: Id, undoId: z.string().regex(/^[0-9a-f]{40,64}$/) }), result: SnapshotRestoreResult },
   'session.send': { params: z.object({ id: Id, input: UserInput }), result: z.object({ messageId: Id }) },
   /** IDX-357: run a command typed after `!` in the message box (this Mac, the project folder). Only ever called by the user's Enter in shell mode. */
   'session.runShell': { params: z.object({ id: Id, command: z.string().min(1).max(SHELL_MODE.commandMaxChars) }), result: z.object({ messageId: Id }) },

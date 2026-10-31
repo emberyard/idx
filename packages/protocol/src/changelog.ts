@@ -48,6 +48,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Settings > General: switches for the chat recap (with its idle minutes) and for the New chat suggestions, both on, each with Reset.',
       'Settings > Labs > Auto-park old chats (Off): folds chats idle for 7 days, or that merged their own pull request, into the parked row on their own. Never a chat that works, waits on you, is flagged, pinned or snoozed; any activity brings it back, and Undo is one click. Before you first turn it on, it shows what it would park.',
       'Settings > Labs > Reopen cost hint (Off): on the recap of a big chat idle for over an hour, says how much the CLI would re-read to continue and puts Fresh with hand-off first. A CLI that does not report its size says so.',
+      'Settings > Labs > Turn snapshots (Limited to the projects you pick): IDX saves the project folder at the start and end of every turn, for every CLI, in its own data folder (nothing is added to your folder; files over 50 MB and .env files are left out; kept 30 days). Rewind then offers "Restore files to before this turn" in any chat, and the restore can itself be undone. When a second chat starts editing a folder another chat is editing, it says so.',
     ],
     improved: [
       'Every Mode menu lists all six modes for every CLI. A mode that CLI does not have stays in the list, dimmed, with the reason. Auto carries a Caution tag.',
@@ -56,7 +57,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Back after moving between projects could return to the chat you had just left instead of the one before it. Back and Forward now follow the chats you really opened.',
       'A scroll up or down in a chat that curved sideways at the end could go Back. Only a sideways two-finger swipe does now.',
     ],
-    switches: ['Auto-park old chats', 'Reopen cost hint'],
+    switches: ['Auto-park old chats', 'Reopen cost hint', 'Turn snapshots'],
   },
   {
     version: '0.1.56', date: '2026-10-31',
