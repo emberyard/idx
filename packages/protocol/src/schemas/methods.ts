@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER, USAGE_SAMPLES } from '../config.js';
 import { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
+import { FRECENCY } from '../config-frecency.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
   RunningProcesses, ReleaseResult, HostInfo,
@@ -815,6 +816,13 @@ export const methods = {
     }),
     result: Ok,
   },
+  /**
+   * IDX-539: frecency (Labs ▸ Frecency). `frecency.record` notes one open (Off or outside a Limited project: nothing is written);
+   * `frecency.scores` answers the decayed scores of one kind, best first (Off: empty); `frecency.forget` clears the list (also while Off).
+   */
+  'frecency.record': { params: z.object({ kind: z.enum(FRECENCY.kinds), key: z.string().min(1).max(FRECENCY.keyMaxChars), projectId: z.string().min(1).optional() }), result: Ok },
+  'frecency.scores': { params: z.object({ kind: z.enum(FRECENCY.kinds), limit: z.number().int().min(1).max(FRECENCY.scoresMax).optional() }), result: z.object({ scores: z.array(z.object({ key: z.string(), score: z.number() })), total: z.number().int() }) },
+  'frecency.forget': { params: Empty, result: z.object({ removed: z.number().int() }) },
   /** IDX-699: the work that keeps the Mac awake right now (main asks once after it connects; the event keeps it current). */
   'power.keepAwake': { params: Empty, result: KeepAwakeWorkSchema },
   /** IDX-412: the safety prefs (Trust levels, Always use Bypass, Bypass confirmations) held by the host. */

@@ -266,6 +266,10 @@ export interface RpcMap {
   'safety.import': { params: SafetyPrefsLegacy; result: SafetyPrefsSnapshot };
   /** ticket 706: the "what is this" cards of the listed projects (cache first, stale ones read in the background). */
   'project.cards': { params: { ids?: string[]; refresh?: boolean }; result: ProjectCardsResult };
+  /** ticket 539: frecency (Labs ▸ Frecency): note an open, read the decayed scores of one kind, forget everything. */
+  'frecency.record': { params: { kind: 'project' | 'chat' | 'file' | 'url'; key: string; projectId?: string }; result: { ok: true } };
+  'frecency.scores': { params: { kind: 'project' | 'chat' | 'file' | 'url'; limit?: number }; result: { scores: Array<{ key: string; score: number }>; total: number } };
+  'frecency.forget': { params: Empty; result: { removed: number } };
   'compare.list': { params: { projectId?: string }; result: CompareListResult };
   'compare.start': { params: CompareStartParams; result: CompareRun };
   'compare.get': { params: { id: string }; result: CompareRun };

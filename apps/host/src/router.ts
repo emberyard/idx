@@ -30,6 +30,7 @@ import type { MacPresence } from './phone/mac-presence.js';
 import type { SafetyPrefsService } from './safety/safety-prefs.js';
 import type { LabsService } from './labs/labs-service.js';
 import type { ContextLedger } from './context/context-ledger.js';
+import type { FrecencyService } from './frecency/frecency-service.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
 import type { OrchestrationService } from './orchestration/orchestration-service.js';
 import type { LessonsService } from './lessons/lessons-service.js';
@@ -89,6 +90,8 @@ export interface HostServices {
   /** IDX-706 (optional so older test wiring keeps compiling; startHost always passes it). */
   projectCards?: ProjectCardService | undefined;
   foundFolders?: FoundFoldersService | undefined;
+  /** IDX-539: frecency (Labs ▸ Frecency). */
+  frecency?: FrecencyService | undefined;
   /** IDX-597 (optional so older test wiring keeps compiling; startHost always passes it). */
   compare?: CompareService | undefined;
   /** IDX-726 / IDX-627: Jira and the chat's PR (Labs). */
@@ -321,6 +324,10 @@ export function registerCoreHandlers(
   server.handle('compare.discard', (p) => needCompare().discard(p.id, p.n));
   // IDX-725: Found folders (Labs). Off answers an empty list and does no work; nothing here adds a project or writes in a folder.
   const noFound = { enabled: false, cap: null, folders: [], ignored: 0, scan: { running: false, startedAt: null, finishedAt: null, dirsListed: 0, reading: 0, partial: false, skippedHuge: 0, error: null } };
+  // IDX-539: frecency. Without the service (old test wiring) records are dropped and the list is empty.
+  server.handle('frecency.record', (p) => { s.frecency?.record(p.kind, p.key, p.projectId); return ok; });
+  server.handle('frecency.scores', (p) => s.frecency?.scores(p.kind, p.limit) ?? { scores: [], total: 0 });
+  server.handle('frecency.forget', () => ({ removed: s.frecency?.forget() ?? 0 }));
   // IDX-726 / IDX-627: Jira and PR beside the chat (Labs). Without the service (old test wiring) nothing shows and nothing is saved.
   const links = (): LinksService => { if (!s.links) throw new RpcError(RpcErrorCode.Conflict, 'Jira and PR links are not available'); return s.links; };
   server.handle('jira.status', () => s.links?.status() ?? { enabled: false, configured: false, site: null, email: null, tokenHint: null });
