@@ -83,14 +83,10 @@ describe('SessionRow (IDX-15)', () => {
   // ticket 617: the CLI mark and the second line are off by default (Settings ▸ Sidebar); this block tests them shown.
   beforeEach(() => { usePrefs.setState({ sidebarItems: { cliMark: true, rowMeta: true } }); });
   afterEach(() => { usePrefs.setState({ sidebarItems: {} }); });
-  it('IDX-382: a chat in another mode than its project shows ONE badge (ticket 617: neutral on a row, never red); the project\'s own mode says nothing', () => {
+  it('IDX-755: Bypass is the composer chip only, so a chat row in Bypass has no badge', () => {
     const b = row({ permissionMode: 'bypass' });
-    const badge = b.querySelector('[data-mode-badge]');
-    expect(badge).toHaveTextContent('Bypass');
-    expect(badge).toHaveAttribute('data-mode-badge', 'danger');
-    expect(badge).not.toHaveClass('text-error-foreground'); // ticket 617 / 630: danger stays loud in the composer and header, not on every row
-    expect(badge).toHaveAccessibleName(/Permission mode: Bypass/);
-    expect(b).not.toHaveTextContent('Mode:');
+    expect(b.querySelector('[data-mode-badge]')).toBeNull();
+    expect(b).not.toHaveTextContent('Bypass');
   });
   it('IDX-382: a chat in the mode its project starts in has no badge, even Bypass', () => {
     usePrefs.getState().update({ alwaysBypass: true });

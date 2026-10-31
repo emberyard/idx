@@ -43,7 +43,7 @@ describe('Project Trust dialog', () => {
   it('sets a level for the project, confirms Full access once, and can follow Settings again', async () => {
     const { user } = renderWithIdx(<ProjectTrustDialog />, { state: { projects: { p1: makeProject({ id: 'p1', name: 'api' }) } } });
     act(() => useTrustDialog.getState().open('p1'));
-    await user.click(await screen.findByRole('tab', { name: 'Careful' }));
+    await user.click(await screen.findByRole('tab', { name: 'Ask first' }));
     expect(usePrefs.getState().trustByProject).toEqual({ p1: 'careful' });
     await user.click(screen.getByRole('tab', { name: 'Bypass' }));
     await user.click(within(screen.getByRole('dialog', { name: /Turn on Bypass/ })).getByRole('button', { name: DANGER_DIALOGS.bypass.confirm }));
@@ -65,8 +65,8 @@ describe('Trust level tabs (ticket 586)', () => {
     expect(tab).toHaveClass('text-muted-foreground');
     expect(tab.querySelector('[data-tab-check]')).toBeNull();
     // The real choice (Balanced) is the one raised option.
-    expect(screen.getByRole('tab', { name: 'Balanced' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Balanced' })).toHaveClass('bg-popover');
+    expect(screen.getByRole('tab', { name: 'Accept edits' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Accept edits' })).toHaveClass('bg-popover');
     await user.click(tab);
     const picked = screen.getByRole('tab', { name: 'Bypass' });
     expect(picked).toHaveAttribute('aria-selected', 'true');

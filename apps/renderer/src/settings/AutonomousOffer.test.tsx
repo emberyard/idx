@@ -11,11 +11,12 @@ import { TrustLevelRow } from './TrustSettings';
 
 beforeEach(() => { resetAutonomousOffer(); useSafetyState.setState({ state: 'ready' }); usePrefs.getState().update({ alwaysBypass: false, defaultMode: 'accept-edits' }); });
 
-describe('Start new chats in Autonomous? (ticket 742)', () => {
+describe('Start new chats in Bypass? (ticket 742, ticket 755)', () => {
   it('shows once for an existing install and changes nothing until Yes', async () => {
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 14 }), 'settings.set': () => ({ sandboxCleanupDays: 14 }), 'labs.set': () => ({ features: [] }), 'labs.get': () => ({ features: [] }) });
     const { user } = renderWithIdx(<Offer />, { client });
-    expect(await screen.findByText('Start new chats in Autonomous?')).toBeInTheDocument();
+    expect(await screen.findByText('Start new chats in Bypass?')).toBeInTheDocument();
+    expect(screen.queryByText(/Autonomous/)).toBeNull();
     expect(usePrefs.getState().alwaysBypass).toBe(false);
     expect(client.calls.some((c) => c.method === 'settings.set')).toBe(false);
     await user.click(screen.getByRole('button', { name: 'Yes' }));
@@ -26,7 +27,7 @@ describe('Start new chats in Autonomous? (ticket 742)', () => {
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 14 }), 'settings.set': () => ({ sandboxCleanupDays: 14 }) });
     const { user } = renderWithIdx(<Offer />, { client });
     await user.click(await screen.findByRole('button', { name: 'Not now' }));
-    await waitFor(() => expect(screen.queryByText('Start new chats in Autonomous?')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Start new chats in Bypass?')).toBeNull());
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ autonomousOffer: 'later' });
     expect(usePrefs.getState().alwaysBypass).toBe(false);
     expect(client.calls.some((c) => c.method === 'labs.set')).toBe(false);
@@ -35,20 +36,21 @@ describe('Start new chats in Autonomous? (ticket 742)', () => {
     const answered = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 14, autonomousOffer: 'later' as const }) });
     const a = renderWithIdx(<Offer />, { client: answered });
     await waitFor(() => expect(answered.calls.some((c) => c.method === 'settings.get')).toBe(true));
-    expect(screen.queryByText('Start new chats in Autonomous?')).toBeNull();
+    expect(screen.queryByText('Start new chats in Bypass?')).toBeNull();
     a.unmount();
     resetAutonomousOffer();
     usePrefs.getState().update({ alwaysBypass: true });
     const on = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 14 }) });
     const b = renderWithIdx(<Offer />, { client: on });
     await act(async () => {});
-    expect(screen.queryByText('Start new chats in Autonomous?')).toBeNull();
+    expect(screen.queryByText('Start new chats in Bypass?')).toBeNull();
   });
-  it('the New chats start in row has an Autonomous tab that sets Bypass and the Autonomous mark', async () => {
+  it('the New chats start in row uses Bypass once (ticket 755: no second Autonomous tab)', async () => {
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 14 }), 'settings.set': () => ({ sandboxCleanupDays: 14 }) });
-    const { user } = renderWithIdx(<TrustLevelRow />, { client });
-    await user.click(await screen.findByRole('tab', { name: 'Autonomous' }));
-    expect(usePrefs.getState().alwaysBypass).toBe(true);
-    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ autonomousStart: true });
+    renderWithIdx(<TrustLevelRow />, { client });
+    expect(screen.queryByRole('tab', { name: 'Autonomous' })).toBeNull();
+    expect(await screen.findByRole('tab', { name: 'Ask first' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Accept edits' })).toBeInTheDocument();
+    expect(screen.getAllByRole('tab', { name: 'Bypass' })).toHaveLength(1);
   });
 });
