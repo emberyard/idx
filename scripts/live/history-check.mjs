@@ -36,7 +36,7 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0], LAUNCH_MS);
   const M = await rendererFor(PORTS, first.id, LAUNCH_MS);
   await M.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }).catch(() => null);
-  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-placement], [data-projects-page], [data-new-chat-page]') && !document.querySelector('[aria-label^="Starting"]')`), LAUNCH_MS);
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-placement], [data-home-page], [data-projects-page], [data-new-chat-page]') && !document.querySelector('[aria-label^="Starting"]')`), LAUNCH_MS);
   const host = await hostRpc(DIR);
 
   const mk = async (name) => {

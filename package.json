@@ -60,6 +60,7 @@
     "live:turn": "node --no-warnings scripts/live/turn-check.mjs",
     "live:calm": "node --no-warnings scripts/live/calm-check.mjs",
     "live:recap": "node --no-warnings scripts/live/recap-check.mjs",
+    "live:home": "node --no-warnings scripts/live/home-check.mjs",
     "live:attnsurfaces": "node --no-warnings scripts/live/attention-surfaces-check.mjs",
     "live:observer": "node --no-warnings scripts/live/observer-check.mjs",
     "live:keepawake": "node --no-warnings scripts/live/keep-awake-check.mjs",

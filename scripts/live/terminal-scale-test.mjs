@@ -44,7 +44,7 @@ writeFileSync(FAKE_LOG, '');
 const fakeLog = () => readFileSync(FAKE_LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 const ENV = { FAKE_CLAUDE_LOG: FAKE_LOG, PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` };
 
-const ready = (c) => until('window ready', () => c.eval(`!!window.__idxTest && !!document.querySelector('[data-placement], [data-projects-page], [data-new-chat-page]') && !document.querySelector('[aria-label^="Starting"]')`), 30000)
+const ready = (c) => until('window ready', () => c.eval(`!!window.__idxTest && !!document.querySelector('[data-placement], [data-home-page], [data-projects-page], [data-new-chat-page]') && !document.querySelector('[aria-label^="Starting"]')`), 30000)
   .catch(async (err) => { throw new Error(`${err.message}; window shows ${JSON.stringify(await c.eval(STATE).catch(() => null))}`); });
 const st = (c, expr) => c.eval(`(() => { const s = window.__idxTest.getState(); return ${expr}; })()`);
 const act = (c, expr) => c.eval(`(async () => { const a = window.__idxTest.actions; const s = window.__idxTest.getState(); return ${expr}; })()`);

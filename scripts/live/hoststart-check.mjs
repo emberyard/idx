@@ -30,7 +30,7 @@ const open = async (env = {}, { withHost = true } = {}) => {
   run = await launch(DIR, PORTS, env);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0], 60000);
   M = await rendererFor(PORTS, first.id);
-  if (withHost) { host = await hostRpc(DIR); await until('window ready', () => M.eval(`!!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`), 40000); }
+  if (withHost) { host = await hostRpc(DIR); await until('window ready', () => M.eval(`!!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 40000); }
   return first;
 };
 const quit = async () => { try { host?.close(); } catch { /* gone */ } host = undefined; try { M?.close(); } catch { /* gone */ } await run.close().catch(() => {}); await sleep(1500); };

@@ -310,8 +310,8 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       profiles,
       windowProjectIds,
       activeProjectId,
-      // ticket 456: a main window with nothing in front launches into Projects (what was Home); a saved window state is unchanged (nothing persists a view).
-      view: activeProjectId === null && !me?.layout?.dedicatedProjectId ? 'projects' : 'chat',
+      // ticket 456 / ticket 727: a main window with nothing in front launches into Home (Projects is one click or ⌘0 away); a saved window state is unchanged (nothing persists a view).
+      view: activeProjectId === null && !me?.layout?.dedicatedProjectId ? 'home' : 'chat',
       ...(me?.layout?.rightPanel ? { sidebarOpen: me.layout.sidebarOpen, rightPanel: me.layout.rightPanel, sizes: me.layout.sizes ?? DEFAULT_SIZES } : {}),
       ...(me?.layout?.drawer ? { drawer: me.layout.drawer } : {}),
       ...(me?.layout?.nav ? { nav: navFromSaved(me.layout.nav) } : {}),
