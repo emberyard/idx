@@ -1,7 +1,7 @@
 import { FileArchive, FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ApprovalsLog } from './ApprovalSettings';
 import { type ReactNode, useState } from 'react';
-import { ACCOUNTS, APPROVALS, FOLDS, GEMINI_CLI, geminiVersionStatus, LIST_CAPS, MODELS, OBSERVABILITY, PERF, USAGE_LEDGER } from '#config';
+import { ACCOUNTS, APPROVALS, FOLDS, GEMINI_CLI, geminiVersionStatus, LIST_CAPS, MODELS, OBSERVABILITY, PERF, TIME_LEDGER, USAGE_LEDGER } from '#config';
 import { groupPrefix, sumPrefix, type MetricsWeek } from '@idx/protocol/observability';
 import { preload, type MainDiagnostics } from '../host/preload';
 import type { GeminiCheck, ShellEnvStatus } from '../host/rpc';
@@ -9,7 +9,7 @@ import { formatBytes, formatDuration, formatTokens, formatUsd } from '../lib/for
 import { productName } from '../lib/productName';
 import { useAsync } from '../lib/useAsync';
 import { openReport } from '../obs/obs';
-import { useClient, useIdx } from '../store/context';
+import { useActions, useClient, useIdx } from '../store/context';
 import { modelLabel } from '../composer/models';
 import type { ModelInfo } from '../host/rpc';
 import { cn } from '../lib/cn';
@@ -88,6 +88,7 @@ export function Diagnostics() {
             <Section title="Account usage"><AccountUsage /></Section>
             <Section title="Performance"><Performance week={d.week} startupMs={d.main.startupMs} /></Section>
             <Section title={USAGE_LEDGER.strings.title}><UsageLedgerCard /></Section>
+            <Section title={TIME_LEDGER.copy.title}><TimeLedgerCard /></Section>
             <Section title="Disk">
               <Card>
                 <Row label="Data folder" description={d.main.dataDir} compact><Value>{formatBytes(d.main.disk.totalBytes)}</Value></Row>
@@ -186,6 +187,42 @@ function UsageLedgerCard() {
               <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
             </>
           ) : <Button size="sm" variant="ghost" disabled={!st || st.rows === 0} onClick={() => setConfirming(true)}>{C.resetLabel}</Button>}
+        </span>
+      </Row>
+    </Card>
+  );
+}
+
+/**
+ * ticket 732: the time ledger's size, Export (JSON, CSV) and Reset, next to the usage ledger whose switch it shares. Reset asks once,
+ * inline (no native dialog). The view itself is Settings ▸ Time.
+ */
+export function TimeLedgerCard() {
+  const client = useClient();
+  const actions = useActions();
+  const C = TIME_LEDGER.copy;
+  const status = useAsync(() => client.call('time.status', {}), [client]);
+  const [confirming, setConfirming] = useState(false);
+  const fail = (title: string) => (err: unknown) => { toast({ title, description: err instanceof Error ? err.message : String(err), tone: 'error' }); };
+  const st = status.data;
+  const exp = (format: 'json' | 'csv') => { void client.call('time.export', { format }).then((r) => { toast({ title: C.exported(r.path) }); }, fail(C.exportFailed)); };
+  return (
+    <Card>
+      <Row label={C.title} description={`${C.blurb} ${C.switchNote}`} compact>
+        <Button size="sm" variant="outline" data-testid="time-open" onClick={() => actions.openSettings('time')}>{C.open}</Button>
+      </Row>
+      <Row label="Saved" compact>
+        <span className="flex flex-wrap items-center justify-end gap-2" data-testid="time-ledger-card">
+          <Value>{st ? (st.rows === 0 ? C.none : `${C.count(st.rows)}${st.since ? ` · ${C.since(st.since)}` : ''}`) : '—'}</Value>
+          <Button size="sm" variant="outline" disabled={!st || st.rows === 0} onClick={() => exp('json')}>{C.exportJson}</Button>
+          <Button size="sm" variant="outline" disabled={!st || st.rows === 0} onClick={() => exp('csv')}>{C.exportCsv}</Button>
+          {confirming ? (
+            <>
+              <span className="text-xs text-muted-foreground">{C.resetConfirm}</span>
+              <Button size="sm" variant="destructive" onClick={() => { setConfirming(false); void client.call('time.reset', {}).then(() => { toast({ title: C.resetDone }); status.retry(); }, fail("Couldn't reset")); }}>Delete</Button>
+              <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
+            </>
+          ) : <Button size="sm" variant="ghost" disabled={!st || st.rows === 0} aria-label={C.resetAria} onClick={() => setConfirming(true)}>{C.resetLabel}</Button>}
         </span>
       </Row>
     </Card>

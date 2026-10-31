@@ -7,5 +7,6 @@ export * from './safety.js';
 export * from './project-card.js';
 export * from './labs.js';
 export * from './snooze.js';
+export * from './outside.js';
 export * from './recap.js';
 export * from './context.js';
